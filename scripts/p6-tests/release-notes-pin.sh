@@ -21,8 +21,18 @@ printf -- '- Rust core pin: `%s`\n' "$short" > "$t/good.md"
 printf -- '- App version: `1.0.1`\n' > "$t/none.md"
 printf -- '- Rust core pin: `%s`\n' "$(printf 'a%.0s' $(seq 12))" > "$t/other.md"
 printf -- 'Rust core pin: %s\n' "$short" > "$t/bare.md"
-bash "$s" check "$t/good.md" "$short" >/dev/null 2>&1 || bad "a body with the pin was refused"
-for n in none other bare; do
+printf -- '- Rust core pin: `%s`x\n' "$short" > "$t/glued.md"
+printf -- '- Rust core pin: `%s` (more words)\n' "$short" > "$t/tail.md"
+# The line exactly as release.yml writes it, rendered with this pin: the check
+# must accept what the publish step really writes (2026-11-28, run 46179157585:
+# the check wanted the bare line and refused the real one at publish time).
+line="$(grep -oE 'echo "- Rust core pin: .*"$' "$root/.github/workflows/release.yml" | head -1)"
+[ -n "$line" ] || bad "release.yml writes no \`- Rust core pin:\` line"
+OLCBOX_CORE_PIN="$short" bash -c "$line" > "$t/real.md"
+for n in good tail real; do
+  bash "$s" check "$t/$n.md" "$short" >/dev/null 2>&1 || bad "a body with the pin ($n) was refused"
+done
+for n in none other bare glued; do
   if bash "$s" check "$t/$n.md" "$short" >/dev/null 2>&1; then bad "a body ($n) without the pin was accepted"; fi
 done
 if bash "$s" check "$t/missing.md" "$short" >/dev/null 2>&1; then bad "a missing file was accepted"; fi
