@@ -50,22 +50,12 @@ on:
         description: Transports passed to every carrier (empty = each carrier's own set)
         type: string
         default: ''
-  # TEMPORARY, to prove the new workflow before it is on the default branch (a
-  # workflow that is only on a topic branch cannot be dispatched): a push to this
-  # branch that says [gate-live] in its message runs it once, on the core commit
-  # that carries the live step. Removed in the commit after the proof.
-  push:
-    branches:
-      - rust/t/GX2-rust-live-gate
-    paths:
-      - .github/workflows/gate-rust-live.yml
 permissions:
   contents: read
 
 jobs:
   plan:
     name: Legs
-    if: ${{ github.event_name != 'push' || contains(github.event.head_commit.message, '[gate-live]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -74,7 +64,7 @@ jobs:
     steps:
       - id: p
         env:
-          PROVIDERS: ${{ inputs.providers || 'jitsi,salutejazz,vkcalls,mtslink' }}
+          PROVIDERS: ${{ inputs.providers }}
         run: |
           set -euo pipefail
           legs='[]'
@@ -104,7 +94,7 @@ jobs:
 
       - name: Check the core out at the pin
         env:
-          PIN: ${{ inputs.pin || (github.event_name == 'push' && 'cdf76e2f7b41cb5c7fbe49edc55447df1847b826' || '') }}
+          PIN: ${{ inputs.pin }}
         run: |
           set -euo pipefail
           olcbox/scripts/rust-core-checkout.sh "$RUNNER_TEMP/core" "$PIN" | tail -n 1
@@ -126,7 +116,7 @@ jobs:
             ~/.cargo/registry/cache
             ~/.cargo/git/db
             ${{ runner.temp }}/core/target
-          key: gate-fakes-${{ hashFiles('olcbox/scripts/ghostlane-core-pin.sh') }}-${{ inputs.pin || (github.event_name == 'push' && 'cdf76e2f' || '') }}
+          key: gate-fakes-${{ hashFiles('olcbox/scripts/ghostlane-core-pin.sh') }}-${{ inputs.pin }}
           restore-keys: gate-fakes-
 
       - name: Build the engine as it ships
@@ -190,7 +180,7 @@ jobs:
 
       - name: Check the core out at the pin
         env:
-          PIN: ${{ inputs.pin || (github.event_name == 'push' && 'cdf76e2f7b41cb5c7fbe49edc55447df1847b826' || '') }}
+          PIN: ${{ inputs.pin }}
         run: |
           set -euo pipefail
           olcbox/scripts/rust-core-checkout.sh "$RUNNER_TEMP/core" "$PIN" | tail -n 1

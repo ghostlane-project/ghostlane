@@ -292,10 +292,13 @@ cmd_run_rust() {
   local -a flags=(-olcrtc.gate -olcrtc.gate-rust-live -olcrtc.gate-rust-only -olcrtc.gate-target=local
     "-olcrtc.gate-providers=${GATE_PROVIDER}" "-olcrtc.gate-rust-live-scenarios=${RUST_LIVE_SCENARIOS}"
     "-olcrtc.gate-rust-bin=${shim}" "-olcrtc.gate-dir=${dir}")
-  if [ "${GATE_PROVIDER}" = salutejazz ]; then
-    flags+=(-olcrtc.gate-transports=datachannel)
-  elif [ -n "${GATE_TRANSPORTS:-}" ]; then
+  # The Rust client carries SaluteJazz and Jitsi over datachannel alone (it has no
+  # seichannel and no Jitsi vp8channel), so those two legs name it; VK Calls and MTS
+  # Link have the one transport the Go legs run, vp8channel. A manual run's transports win.
+  if [ -n "${GATE_TRANSPORTS:-}" ]; then
     flags+=("-olcrtc.gate-transports=${GATE_TRANSPORTS}")
+  elif [ "${GATE_PROVIDER}" = salutejazz ] || [ "${GATE_PROVIDER}" = jitsi ]; then
+    flags+=(-olcrtc.gate-transports=datachannel)
   fi
   set +e
   (cd "${engine}" && GOFLAGS=-mod=readonly go test -count=1 -timeout "${RUST_LIVE_TIMEOUT}" -tags "${OLC_GO_TAGS}" \

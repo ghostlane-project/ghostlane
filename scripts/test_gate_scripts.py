@@ -1736,6 +1736,19 @@ class RustClient(unittest.TestCase):
             self.assertFalse([a for a in argv if MTS_ROOM in a])
             self.assertEqual(json.loads(live), json.loads((out / "gate-report.json").read_text()))
             self.assertFalse((out / "olc-engine-client").exists(), "the shim is not uploaded")
+            for provider, held, want in (("jitsi", {"GATE_JITSI_HOSTS": "jitsi.example.invalid"}, "datachannel"),
+                                         ("salutejazz", {}, "datachannel")):
+                box.go_log.unlink()
+                r = box.run("gate-run.sh", "run-rust", str(core), str(engine), str(out),
+                            env=box.env(GATE_PROVIDER=provider, STUB_GO_LIVE_REPORT=live, **held))
+                self.assertEqual(0, r.returncode, r.stderr)
+                self.assertIn(f"-olcrtc.gate-transports={want}", box.go_calls()[0]["argv"], provider)
+            box.go_log.unlink()
+            r = box.run("gate-run.sh", "run-rust", str(core), str(engine), str(out),
+                        env=box.env(GATE_PROVIDER="jitsi", GATE_JITSI_HOSTS="jitsi.example.invalid",
+                                    GATE_TRANSPORTS="vp8channel", STUB_GO_LIVE_REPORT=live))
+            self.assertEqual(0, r.returncode, r.stderr)
+            self.assertIn("-olcrtc.gate-transports=vp8channel", box.go_calls()[0]["argv"])
             bad = box.run("gate-run.sh", "run-rust", str(core), str(engine), str(out),
                           env=box.env(GATE_PROVIDER="telemost", GATE_TELEMOST_ROOMS=MTS_ROOM))
             self.assertEqual(1, bad.returncode)

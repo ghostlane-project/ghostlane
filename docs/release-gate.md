@@ -141,6 +141,14 @@ flavour is already part of every verdict.
   never join one room at once, and a dispatch of it by hand waits for a release's
   leg. Its report is scrubbed like a Go leg's and uploaded as
   `gate-rust-live-<carrier>`.
+- The Rust client carries SaluteJazz and Jitsi over datachannel alone (it has no
+  seichannel and no Jitsi vp8channel), so those two legs name that transport; VK Calls
+  and MTS Link have the one transport the Go legs run. The Go legs' Jitsi
+  seichannel and vp8channel cells have no Rust counterpart.
+- The live step is the core's overlay (`olc/interop`, `TestGateRustLive`), so the
+  core's pin must hold the commit that lets it run Jitsi, MTS Link and VK Calls
+  (xray-rust `cdf76e2f`, branch `p6/t/GX-live-carriers`, until a pin move carries it).
+  A leg whose core refuses the carrier fails as `did not run`.
 - `gate-merge-reports.py rust-live` folds those reports in beside the fakes' and the
   Go cells: ids `engine-linux/<carrier>/<transport>/rust/<scenario>` (the Go legs'
   own, with the client `rust`), one leg per carrier with `live: true`; a carrier
