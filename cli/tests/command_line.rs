@@ -13,7 +13,9 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use common::{fixture_text, ghostlane, FakeDaemon, Scratch};
-use ghostlane_cli::commands::{self, apply_proxy_env, default_state_dir};
+use ghostlane_cli::commands::{
+    self, apply_proxy_env, default_socket_path, default_state_dir, profile,
+};
 use ghostlane_cli::ipc::{self, CallError, EntryView, ProxyView, Request, Response, Status};
 use ghostlane_cli::store::{self, Config, Proxy, Selection};
 
@@ -624,11 +626,103 @@ fn the_state_directory_is_the_packages_unless_the_environment_names_one() {
     assert_eq!(default_state_dir(&image), "/data");
 }
 
+/// An environment holding only the given names.
+fn env_of(pairs: &'static [(&'static str, &'static str)]) -> impl Fn(&str) -> String {
+    move |name: &str| {
+        pairs
+            .iter()
+            .find(|(key, _)| *key == name)
+            .map(|(_, value)| (*value).to_string())
+            .unwrap_or_default()
+    }
+}
+
+/// The router profile: the environment names it, else the build does (the
+/// router tarballs are built with GHOSTLANE_BUILD_PROFILE=router).
+#[test]
+fn the_profile_is_the_environments_else_the_builds() {
+    assert_eq!(profile(&env_of(&[]), ""), "server");
+    assert_eq!(profile(&env_of(&[]), "router"), "router");
+    assert_eq!(
+        profile(&env_of(&[("GHOSTLANE_PROFILE", "router")]), ""),
+        "router"
+    );
+    assert_eq!(
+        profile(&env_of(&[("GHOSTLANE_PROFILE", "server")]), "router"),
+        "server"
+    );
+    // a word it does not know is the server's profile, never a guess
+    assert_eq!(
+        profile(&env_of(&[("GHOSTLANE_PROFILE", "openwrt")]), ""),
+        "server"
+    );
+}
+
+/// A router keeps its config under /etc/ghostlane (Entware's init script
+/// names /opt/etc/ghostlane through GHOSTLANE_STATE_DIR).
+#[test]
+fn a_router_keeps_its_state_under_etc_unless_the_environment_names_a_directory() {
+    assert_eq!(
+        default_state_dir(&env_of(&[("GHOSTLANE_PROFILE", "router")])),
+        "/etc/ghostlane"
+    );
+    assert_eq!(
+        default_state_dir(&env_of(&[
+            ("GHOSTLANE_PROFILE", "router"),
+            ("GHOSTLANE_STATE_DIR", "/opt/etc/ghostlane"),
+        ])),
+        "/opt/etc/ghostlane"
+    );
+}
+
+/// The control socket: GHOSTLANE_SOCKET, else the profile's place (a router
+/// has /var/run, not always /run).
+#[test]
+fn the_socket_is_the_environments_else_the_profiles() {
+    assert_eq!(
+        default_socket_path(&env_of(&[])),
+        ghostlane_cli::ipc::DEFAULT_SOCKET_PATH
+    );
+    assert_eq!(
+        default_socket_path(&env_of(&[("GHOSTLANE_PROFILE", "router")])),
+        "/var/run/ghostlane.sock"
+    );
+    assert_eq!(
+        default_socket_path(&env_of(&[
+            ("GHOSTLANE_PROFILE", "router"),
+            ("GHOSTLANE_SOCKET", "/opt/var/run/ghostlane.sock"),
+        ])),
+        "/opt/var/run/ghostlane.sock"
+    );
+}
+
+/// The client commands find the daemon through GHOSTLANE_SOCKET, so a router's
+/// wrapper or init script names the socket once and `ghostlane status` needs
+/// no flag.
+#[test]
+fn the_client_reaches_the_socket_the_environment_names() {
+    let daemon = rendering_daemon();
+    let output = program()
+        .arg("status")
+        .env("GHOSTLANE_SOCKET", daemon.socket())
+        .output()
+        .expect("the program runs");
+    let (code, stderr) = ended(&output);
+    assert_eq!(code, Some(0), "{stderr}");
+    assert!(
+        String::from_utf8_lossy(&output.stdout).contains("State:     up"),
+        "{}",
+        String::from_utf8_lossy(&output.stdout)
+    );
+}
+
 /// The program itself, without what the environment of a test run may hold.
 fn program() -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_ghostlane"));
     for name in [
         "GHOSTLANE_STATE_DIR",
+        "GHOSTLANE_SOCKET",
+        "GHOSTLANE_PROFILE",
         "GHOSTLANE_PROXY_LISTEN",
         "GHOSTLANE_PROXY_PORT",
         "GHOSTLANE_PROXY_USER",

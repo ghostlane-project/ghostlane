@@ -1393,6 +1393,144 @@ jobs:
             cli/dist/ghostlane-cli-*
             cli/dist/install.sh
 
+  # The router CLI (openspec change ghostlane-router-client): the Rust program
+  # and the core's engine with the rooms for mipsel (most cheap routers,
+  # Keenetic and OpenWrt) and aarch64, built with the core's own router recipe
+  # (scripts/build-ghostlane-router.sh runs xray-rust's
+  # scripts/ghostlane/router-build.sh from the core's checkout: a pinned
+  # nightly, -Zbuild-std for mipsel, musl.cc's cross compilers). Per leg:
+  #   ghostlane-cli-<ver>-router-<arch>.tar.gz      the programs, the Entware
+  #                                                 init script, the config
+  #   ghostlane-cli-<ver>-router-<arch>-engine.upx  the engine packed with UPX
+  #   ghostlane-cli-<ver>-router-<arch>.ipk         Entware's package, made from
+  #                                                 that tarball
+  # K1 reads every one, the packed engine unpacked first; the programs run
+  # under qemu-user, packed and plain. The sums are signed with the CLI key in
+  # a signed run only.
+  #
+  # A core commit without the router recipe (a pin older than the router
+  # atomics) builds nothing here: the leg says so in a warning and its summary
+  # and stays green, so the rest of the release is not held. Moving the pin
+  # to a core with scripts/ghostlane/router-build.sh turns the legs on.
+  build-cli-router:
+    needs: [release_version, plan, gate]
+    if: needs.plan.outputs.cli == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: mipsel
+            target: mipsel-unknown-linux-musl
+            qemu: qemu-mipsel-static
+          - arch: aarch64
+            target: aarch64-unknown-linux-musl
+            qemu: qemu-aarch64-static
+    env:
+      OLCBOX_VERSION: ${{ needs.release_version.outputs.version }}
+      OLCBOX_CRYPT_KEY_V1: ${{ secrets.OLCBOX_CRYPT_KEY_V1 }}
+      CORE_OUT: ${{ github.workspace }}/out/router
+      ROUTER_TOOLCHAINS: ${{ runner.temp }}/router-toolchains
+    steps:
+      - uses: actions/checkout@v7
+      - name: Signing key is set
+        if: needs.plan.outputs.signed == 'true'
+        env:
+          CLI_RELEASE_SIGNING_KEY: ${{ secrets.CLI_RELEASE_SIGNING_KEY }}
+        run: |
+          [ -n "${CLI_RELEASE_SIGNING_KEY}" ] || { echo "::error::CLI_RELEASE_SIGNING_KEY is not set; the CLI release is signed or not built"; exit 1; }
+      - name: The core has the router recipe
+        id: core
+        run: |
+          set -euo pipefail
+          bash scripts/ghostlane-core-resolve.sh > "$RUNNER_TEMP/core.env"
+          cat "$RUNNER_TEMP/core.env" >> "$GITHUB_STEP_SUMMARY"
+          supported="$(GHOSTLANE_CORE_SRC="$CORE_OUT/src" bash scripts/build-ghostlane-router.sh --supported)"
+          echo "supported=$supported" >> "$GITHUB_OUTPUT"
+          if [ "$supported" != yes ]; then
+            echo "::warning::the core at the pin has no scripts/ghostlane/router-build.sh: no router package in this release (move the pin to a core with the router atomics)"
+            echo "No router package: the core at the pin has no router recipe." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Host tools
+        if: steps.core.outputs.supported == 'yes'
+        run: |
+          set -euo pipefail
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends cmake clang libclang-dev qemu-user-static
+          sh cli/packaging/router/install-upx.sh "$RUNNER_TEMP/upx"
+          echo "$RUNNER_TEMP/upx" >> "$GITHUB_PATH"
+      - name: The engine for ${{ matrix.target }}
+        if: steps.core.outputs.supported == 'yes'
+        run: |
+          set -euo pipefail
+          GHOSTLANE_CORE_SRC="$CORE_OUT/src" bash scripts/build-ghostlane-router.sh "$CORE_OUT" "${{ matrix.target }}"
+          cat "$CORE_OUT/report/${{ matrix.target }}.txt" >> "$GITHUB_STEP_SUMMARY"
+      - name: Build, package
+        if: steps.core.outputs.supported == 'yes'
+        run: |
+          set -euo pipefail
+          [ -n "${OLCBOX_CRYPT_KEY_V1}" ] || echo "::warning::OLCBOX_CRYPT_KEY_V1 is not set; this CLI build cannot read crypt1 lists"
+          VERSION="${OLCBOX_VERSION}" CRYPT_KEY_V1="${OLCBOX_CRYPT_KEY_V1}" bash cli/packaging/router/build-router.sh "${{ matrix.arch }}"
+      # K1 on every router asset. A UPX file is the engine compressed, which K1
+      # cannot read through: it reads the unpacked copy, which must be the
+      # same program as the plain engine in the tarball.
+      - name: No Go in the router assets
+        if: steps.core.outputs.supported == 'yes'
+        run: |
+          set -euo pipefail
+          name="ghostlane-cli-${OLCBOX_VERSION}-router-${{ matrix.arch }}"
+          cp "cli/dist/$name-engine.upx" "$RUNNER_TEMP/engine-unpacked"
+          upx -q -d "$RUNNER_TEMP/engine-unpacked" > /dev/null
+          bash scripts/check-no-go.sh --summary "$GITHUB_STEP_SUMMARY" \
+            "cli/dist/$name.tar.gz" "cli/dist/$name.ipk" "$RUNNER_TEMP/engine-unpacked"
+      - name: The programs run under qemu-user, plain and packed
+        if: steps.core.outputs.supported == 'yes'
+        run: |
+          set -euo pipefail
+          name="ghostlane-cli-${OLCBOX_VERSION}-router-${{ matrix.arch }}"
+          dir="$RUNNER_TEMP/router"
+          mkdir "$dir"
+          tar -C "$dir" -xzf "cli/dist/$name.tar.gz"
+          ${{ matrix.qemu }} "$dir/ghostlane-engine" version | tee "$dir/plain.json"
+          grep -q '"rooms":true' "$dir/plain.json"
+          cp "cli/dist/$name-engine.upx" "$dir/packed"
+          chmod 0755 "$dir/packed"
+          ${{ matrix.qemu }} "$dir/packed" version | tee "$dir/packed.json"
+          cmp "$dir/plain.json" "$dir/packed.json"
+          GHOSTLANE_ENGINE="$dir/ghostlane-engine" ${{ matrix.qemu }} "$dir/ghostlane" version --json | tee "$dir/version.json"
+          grep -q "\"version\": \"${OLCBOX_VERSION}\"" "$dir/version.json"
+          ${{ matrix.qemu }} "$dir/ghostlane" help run | grep -q 'On a router'
+      - name: Sums
+        if: steps.core.outputs.supported == 'yes'
+        working-directory: cli/dist
+        run: |
+          set -euo pipefail
+          name="ghostlane-cli-${OLCBOX_VERSION}-router-${{ matrix.arch }}"
+          sha256sum "$name.tar.gz" "$name-engine.upx" "$name.ipk" > "$name-SHA256SUMS"
+          cat "$name-SHA256SUMS"
+      - name: Sign
+        if: needs.plan.outputs.signed == 'true' && steps.core.outputs.supported == 'yes'
+        working-directory: cli
+        env:
+          CLI_RELEASE_SIGNING_KEY: ${{ secrets.CLI_RELEASE_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          name="ghostlane-cli-${OLCBOX_VERSION}-router-${{ matrix.arch }}"
+          printf '%s\n' "${CLI_RELEASE_SIGNING_KEY}" > "$RUNNER_TEMP/cli-signing.pem"
+          openssl pkeyutl -sign -inkey "$RUNNER_TEMP/cli-signing.pem" -rawin -in "dist/$name-SHA256SUMS" -out "dist/$name-SHA256SUMS.sig"
+          rm -f "$RUNNER_TEMP/cli-signing.pem"
+          openssl pkeyutl -verify -pubin -inkey packaging/cli-release.pub.pem -rawin -in "dist/$name-SHA256SUMS" -sigfile "dist/$name-SHA256SUMS.sig"
+      - name: Upload artifact
+        if: steps.core.outputs.supported == 'yes'
+        uses: actions/upload-artifact@v7
+        with:
+          name: Ghostlane-cli-router-${{ matrix.arch }}
+          path: cli/dist/ghostlane-cli-*-router-${{ matrix.arch }}*
+
   build-android:
     needs: [release_version, plan, gate]
     if: needs.plan.outputs.android == 'true'
@@ -2260,6 +2398,7 @@ jobs:
       - staple-macos
       - build-linux
       - build-cli
+      - build-cli-router
       - build-android
       - build-ios
     # Only a full build publishes. A partial run would otherwise replace the nightly

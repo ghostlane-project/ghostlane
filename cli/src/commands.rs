@@ -194,6 +194,12 @@ GHOSTLANE_PROXY_PASS: a listen that is not loopback needs the credentials.
 For --mode tun the container needs --cap-add NET_ADMIN --device /dev/net/tun.
 Other flags: --probe-url <url> (liveness probe through the tunnel).
 Image: ghcr.io/ghostlane-project/ghostlane-cli (see docs/cli.md).
+
+On a router (GHOSTLANE_PROFILE=router; the router packages are built so) the
+state directory is /etc/ghostlane and the socket /var/run/ghostlane.sock;
+GHOSTLANE_STATE_DIR and GHOSTLANE_SOCKET name others (Entware: /opt/etc and
+/opt/var/run), for the commands too. The router's own tools route (XKeen,
+Podkop): point them at the SOCKS5 port, 127.0.0.1:1080. See docs/routers.md.
 "#;
 
 fn help_for(command: &str) -> Option<&'static str> {
@@ -344,8 +350,10 @@ fn version(args: &[String], stdout: &mut dyn Write, stderr: &mut dyn Write) -> u
 }
 
 fn client(command: &str, args: &[String], stdout: &mut dyn Write, stderr: &mut dyn Write) -> u8 {
+    let getenv = |name: &str| std::env::var(name).unwrap_or_default();
+    let socket = default_socket_path(&getenv);
     let mut flags = FlagSet::new(command)
-        .text("socket", ipc::DEFAULT_SOCKET_PATH, "control socket")
+        .text("socket", &socket, "control socket")
         .boolean("json", "machine-readable output")
         .boolean(
             "tun",
@@ -797,14 +805,62 @@ fn parse_bool(text: &str) -> Option<bool> {
     }
 }
 
+/// The profile this build starts in: `GHOSTLANE_BUILD_PROFILE` at build
+/// time. The router tarballs are built with `router`; every other package
+/// with nothing, the server's profile.
+pub const BUILD_PROFILE: &str = match option_env!("GHOSTLANE_BUILD_PROFILE") {
+    Some(profile) => profile,
+    None => "",
+};
+
+/// `router` or `server`: `GHOSTLANE_PROFILE` when set, else the build's
+/// (`built`, [`BUILD_PROFILE`] in the program). A router keeps its config
+/// under /etc/ghostlane and its socket in /var/run; the proxy, not the tun,
+/// is the default in both. A word other than `router` is the server's.
+pub fn profile(getenv: &dyn Fn(&str) -> String, built: &str) -> &'static str {
+    let named = getenv("GHOSTLANE_PROFILE");
+    let chosen = if named.is_empty() {
+        built
+    } else {
+        named.as_str()
+    };
+    if chosen == "router" {
+        "router"
+    } else {
+        "server"
+    }
+}
+
+fn is_router(getenv: &dyn Fn(&str) -> String) -> bool {
+    profile(getenv, BUILD_PROFILE) == "router"
+}
+
 /// `GHOSTLANE_STATE_DIR` when set (the Docker image sets it to /data, the
-/// volume), else the package's directory.
+/// volume; Entware's init script /opt/etc/ghostlane), else the profile's:
+/// /etc/ghostlane on a router, the package's directory elsewhere.
 pub fn default_state_dir(getenv: &dyn Fn(&str) -> String) -> String {
     let dir = getenv("GHOSTLANE_STATE_DIR");
-    if dir.is_empty() {
-        "/var/lib/ghostlane".to_string()
-    } else {
+    if !dir.is_empty() {
         dir
+    } else if is_router(getenv) {
+        "/etc/ghostlane".to_string()
+    } else {
+        "/var/lib/ghostlane".to_string()
+    }
+}
+
+/// The control socket, for the daemon and the commands alike:
+/// `GHOSTLANE_SOCKET` when set, else /var/run/ghostlane.sock on a router
+/// (Keenetic and OpenWrt have /var/run; /run is not on every one), else the
+/// systemd unit's runtime directory.
+pub fn default_socket_path(getenv: &dyn Fn(&str) -> String) -> String {
+    let path = getenv("GHOSTLANE_SOCKET");
+    if !path.is_empty() {
+        path
+    } else if is_router(getenv) {
+        "/var/run/ghostlane.sock".to_string()
+    } else {
+        ipc::DEFAULT_SOCKET_PATH.to_string()
     }
 }
 
@@ -876,8 +932,9 @@ pub fn apply_proxy_env(
 fn run_daemon(args: &[String], stderr: &mut dyn Write) -> u8 {
     let getenv = |name: &str| std::env::var(name).unwrap_or_default();
     let state_default = default_state_dir(&getenv);
+    let socket_default = default_socket_path(&getenv);
     let mut flags = FlagSet::new("run")
-        .text("socket", ipc::DEFAULT_SOCKET_PATH, "control socket path")
+        .text("socket", &socket_default, "control socket path")
         .text(
             "state-dir",
             &state_default,
