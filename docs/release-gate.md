@@ -24,6 +24,7 @@ hand.
 | `unit` (x2) | `go test -race ./...` of the engine, default build and lean build | none |
 | `suite` (x4) | One leg per provider: `jitsi`, `salutejazz`, `vkcalls`, `mtslink`; `telemost` and `wbstream` only when a manual run names them (Telemost: [olcrtc#58](https://github.com/ghostlane-project/olcrtc/issues/58)) | that provider's own (`salutejazz` has none) |
 | `fakes` | The Rust client: the shipped `ghostlane-engine`, built from the core at the pin, runs the engine's suite as the client `rust` against the three fake carriers (SaluteJazz, VK Calls, MTS Link). No room, no secret. It runs in every run that is not skipped by request, a dry run included | none |
+| `rust_live` (x4) | The Rust client in the live rooms (`gate-rust-live.yml`): the shipped `ghostlane-engine` runs the engine's suite as the client `rust`, scenarios S0 to S3 and the Go legs' thresholds, in the first room of each carrier's pool (`jitsi`, `salutejazz`, `vkcalls`, `mtslink`; SaluteJazz makes its own). Same three guards as `suite`, and the same per-carrier concurrency group | the carrier's own, handed by `gate.yml`'s call |
 | `verdict` | Merges the legs, folds in the Rust client, compares with the previous release, renders the markdown, leak-checks it, uploads `Ghostlane-gate-report`, decides | none |
 
 Each suite leg runs the same steps:
@@ -126,6 +127,25 @@ flavour is already part of every verdict.
   and each carrier is a leg with client `rust` and build `ghostlane-engine`. A
   carrier with no report, or one whose target, client or cells are wrong, becomes
   one marker cell, `<fake>-linux/<carrier>/*/rust/*`, failed as `did not run`.
+- The `rust_live` job is `.github/workflows/gate-rust-live.yml`, called by `gate.yml`
+  behind the three guards of a suite leg (a dry run, a skip by request and a run
+  nobody called on a branch under `rust/` join no room). One job builds the engine
+  as it ships; one leg per carrier the Rust client has runs `scripts/gate-run.sh
+  run-rust`, which takes the core's own `olc/interop` overlay on the engine at the
+  harness's pin and runs its live step (`TestGateRustLive`) with the Rust client
+  alone (the shim of the fakes in front of the engine), S0 to S3, in the first
+  entry of the carrier's pool (`GATE_JITSI_HOSTS`, `GATE_VKCALLS_ROOMS`,
+  `GATE_MTSLINK_ROOMS`; SaluteJazz makes its room). The thresholds are the
+  suite's own: the same code reads them for both clients. The leg shares the
+  concurrency group `ghostlane-gate-<carrier>` with the Go leg, so the two clients
+  never join one room at once, and a dispatch of it by hand waits for a release's
+  leg. Its report is scrubbed like a Go leg's and uploaded as
+  `gate-rust-live-<carrier>`.
+- `gate-merge-reports.py rust-live` folds those reports in beside the fakes' and the
+  Go cells: ids `engine-linux/<carrier>/<transport>/rust/<scenario>` (the Go legs'
+  own, with the client `rust`), one leg per carrier with `live: true`; a carrier
+  with no usable report becomes the marker cell `engine-linux/<carrier>/*/rust/*`,
+  failed as `did not run`. `decide` fails a live job that failed or was cancelled.
 - `decide` fails a report that has no cell of the client `rust`, and a `fakes` job
   that did not succeed. It is not asked of a gate skipped by request, which is no
   gate. A dry run is not skipped by request: its skipped report takes the fakes
@@ -433,16 +453,17 @@ Nothing in the workflows refers to it yet. When it comes:
 | File | Role |
 | --- | --- |
 | `.github/workflows/gate.yml` | The gate: resolve, unit, suite, fakes, verdict |
+| `.github/workflows/gate-rust-live.yml` | The Rust client's live legs: the core's engine in the rooms of the Go legs; called by `gate.yml` (guarded), and by hand (it joins the rooms at once) |
 | `.github/workflows/gate-fakes.yml` | The Rust client's leg: the core's engine against the fake carriers; called by `gate.yml`, and on its own on `rust/all` |
 | `.github/workflows/release.yml` | Calls it (`gate` job); builds and publish need it; the pin as a commit; the report in the notes and assets |
 | `.github/workflows/pr-checks.yml` | Builds against the pinned commit and Go; runs the scripts' tests |
 | `scripts/olcrtc-pin.sh` | The pin (or `--ref`) to a full commit, with checks |
 | `scripts/gate-resolve.sh` | Mode, revision, legs; `check <provider>` for a leg's secrets |
-| `scripts/gate-run.sh` | Every engine name; unit, plan, run, render, compare |
+| `scripts/gate-run.sh` | Every engine name; unit, plan, run, run-rust, render, compare |
 | `scripts/gate-fakes.sh` | The Rust client's leg: the core's interop harness for each fake carrier, one report apiece |
 | `scripts/gate-mask.sh` | `::add-mask::` for every secret value |
 | `scripts/gate-scrub.py` | Scrub and verify what is uploaded |
-| `scripts/gate-merge-reports.py` | Merge, rust fold, header, skipped stub, decide |
+| `scripts/gate-merge-reports.py` | Merge, rust and rust-live folds, header, skipped stub, decide |
 | `scripts/gate-previous-report.sh` | The baseline release's report |
 | `scripts/gate-api.sh` | Read-only GitHub API calls (curl) |
 | `scripts/test_gate_scripts.py` | Offline tests for all of the above |

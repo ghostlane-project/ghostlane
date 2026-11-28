@@ -17,6 +17,11 @@ name: Release gate
 # - push: the pin or the gate changed ("pin"), on any branch but those under
 #   rust/.
 #
+# The Rust client in the live rooms (D12, K4): the `rust_live` job
+# (gate-rust-live.yml) runs the shipped ghostlane-engine as the suite's client in
+# the rooms of the suite legs, S0-S3, with the same thresholds; its cells are
+# folded into the report as the client `rust` beside the Go legs' own.
+#
 # The Rust client (D12, K4): the `fakes` job (gate-fakes.yml) runs the shipped ghostlane-engine
 # as the engine suite's client against the three fake carriers, with no room
 # and no secret, in every run that is not skipped by request, a dry run
@@ -388,9 +393,26 @@ jobs:
     if: ${{ needs.resolve.outputs.skip != 'true' || needs.resolve.outputs.dry == 'true' }}
     uses: ./.github/workflows/gate-fakes.yml
 
+  # The Rust client in the same live rooms: .github/workflows/gate-rust-live.yml,
+  # one leg per carrier it has, S0-S3 and the Go legs' thresholds, the cells under
+  # the client `rust`. It joins rooms, so it carries the suite's three guards, and
+  # the room secrets reach it only through this call.
+  rust_live:
+    name: Rust client live (ghostlane-engine)
+    needs: resolve
+    if: ${{ needs.resolve.outputs.skip != 'true' && !inputs.dry && !(!inputs.mode && startsWith(github.ref, 'refs/heads/rust/')) }}
+    uses: ./.github/workflows/gate-rust-live.yml
+    with:
+      providers: ${{ needs.resolve.outputs.providers }}
+      transports: ${{ needs.resolve.outputs.transports }}
+    secrets:
+      GATE_JITSI_HOSTS: ${{ secrets.GATE_JITSI_HOSTS }}
+      GATE_VKCALLS_ROOMS: ${{ secrets.GATE_VKCALLS_ROOMS }}
+      GATE_MTSLINK_ROOMS: ${{ secrets.GATE_MTSLINK_ROOMS }}
+
   verdict:
     name: Verdict
-    needs: [resolve, unit, suite, fakes]
+    needs: [resolve, unit, suite, fakes, rust_live]
     if: ${{ !cancelled() && needs.resolve.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -504,6 +526,27 @@ jobs:
           if [ "$DRY" = true ]; then args+=(--md gate/gate-report.md); fi
           python3 olcbox/scripts/gate-merge-reports.py rust --report gate/gate-report.json --rust-dir fakes "${args[@]}"
 
+      # The Rust client in the live rooms: its cells beside the Go legs' own, one leg
+      # per carrier. A leg that uploaded nothing still owes its cells, and the fold
+      # fails them. The Go legs' folds above and the fakes' do not touch them.
+      - name: Download the live Rust reports
+        if: ${{ !cancelled() && needs.resolve.outputs.skip != 'true' }}
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          pattern: gate-rust-live-*
+          path: rustlive
+          merge-multiple: true
+
+      - name: Fold in the Rust client, live
+        id: rustlive
+        if: ${{ !cancelled() && needs.resolve.outputs.skip != 'true' }}
+        run: |
+          set -euo pipefail
+          mkdir -p rustlive
+          python3 olcbox/scripts/gate-merge-reports.py rust-live --report gate/gate-report.json \
+            --live-dir rustlive --providers "$PROVIDERS"
+
       - name: The previous release's report
         id: prev
         if: ${{ !cancelled() && needs.resolve.outputs.skip != 'true' }}
@@ -514,7 +557,7 @@ jobs:
 
       - name: The report as markdown
         id: md
-        if: ${{ !cancelled() && steps.merge.outcome == 'success' && steps.rust.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.merge.outcome == 'success' && steps.rust.outcome == 'success' && steps.rustlive.outcome == 'success' }}
         env:
           UNIT_RESULT: ${{ needs.unit.result }}
           SUITE_RESULT: ${{ needs.suite.result }}
@@ -588,7 +631,9 @@ jobs:
           UNIT_RESULT: ${{ needs.unit.result }}
           SUITE_RESULT: ${{ needs.suite.result }}
           FAKES_RESULT: ${{ needs.fakes.result }}
+          RUST_LIVE_RESULT: ${{ needs.rust_live.result }}
           RUST_OUTCOME: ${{ steps.rust.outcome }}
+          RUSTLIVE_OUTCOME: ${{ steps.rustlive.outcome }}
           REGRESSION: ${{ steps.md.outputs.regression }}
           SKIPPED_OUTCOME: ${{ steps.skipped.outcome }}
           DRY: ${{ needs.resolve.outputs.dry }}
@@ -602,13 +647,13 @@ jobs:
           if [ "$SKIP" = true ]; then
             steps+=(--step "skipped report=${SKIPPED_OUTCOME}")
           else
-            steps+=(--step "merge=${MERGE_OUTCOME}" --step "markdown=${MD_OUTCOME}")
+            steps+=(--step "merge=${MERGE_OUTCOME}" --step "live Rust client=${RUSTLIVE_OUTCOME}" --step "markdown=${MD_OUTCOME}")
           fi
           # The Rust client is folded in by every run but a skip by request.
           if [ "$SKIP" != true ] || [ "$DRY" = true ]; then
             steps+=(--step "rust client=${RUST_OUTCOME}")
           fi
           python3 olcbox/scripts/gate-merge-reports.py decide --report gate/gate-report.json \
-            --skip "$SKIP" --dry "$DRY" --fakes-result "$FAKES_RESULT" \
+            --skip "$SKIP" --dry "$DRY" --fakes-result "$FAKES_RESULT" --rust-live-result "$RUST_LIVE_RESULT" \
             --unit-result "$UNIT_RESULT" --suite-result "$SUITE_RESULT" \
             --regression "${REGRESSION:-false}" --severity "$SEVERITY" "${steps[@]}"

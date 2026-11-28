@@ -38,16 +38,23 @@
 # runs out of it. Later entries are spares: moving one to the front is how a
 # room that rotted is replaced (docs/release-gate.md).
 #
-# The Rust client's leg (the shipped ghostlane-engine against the fake carriers)
-# is a script of its own, not an entry here: it joins no room, so a dry run
-# walks it, and scripts/test-release-dry.sh reads every other word after this
-# file's name in gate.yml as a call that may join one.
+# The Rust client's leg on the fakes (the shipped ghostlane-engine against the fake
+# carriers) is a script of its own, not an entry here: it joins no room, so a dry
+# run walks it, and scripts/test-release-dry.sh reads every other word after this
+# file's name in gate.yml as a call that may join one. The Rust client's LIVE leg
+# does join one, so it is an entry here, `run-rust` (see below).
 #
 # Usage (the engine checkout is GATE_ENGINE_DIR, default $GITHUB_WORKSPACE/olcrtc):
 #   gate-run.sh paths                          what the resolve job checks for
 #   gate-run.sh unit <default|lean>            the engine's unit tests, one build
 #   gate-run.sh plan <cli|mobile> <dir>        dry run -> <dir>/plan.txt
 #   gate-run.sh run <cli|mobile> <dir>         the cells -> <dir>/gate-report.json
+#   gate-run.sh run-rust <core dir> <engine bin> <dir>
+#                                              the Rust client in the same rooms:
+#                                              the shipped ghostlane-engine as the
+#                                              client of the engine's suite, cells
+#                                              S0-S3 under the client rust ->
+#                                              <dir>/gate-report.json
 #   gate-run.sh summary <leg dir>              one markdown line per flavour
 #   gate-run.sh render <report.json>           the engine's table
 #   gate-run.sh compare <warn|fail> <prev> <cur>
@@ -192,18 +199,10 @@ cmd_plan() {
   echo "${GATE_PROVIDER}/${client}: $(wc -l <"${dir}/plan.txt") cells planned" >&2
 }
 
-cmd_run() {
-  local client="${1:-}" dir="${2:-}"
-  [ -n "${dir}" ] || die "usage: gate-run.sh run <cli|mobile> <dir>"
-  local -a build_flags suite
-  go_build_flags "${client}"
-  absolute_dir "${dir}"
-  suite_flags "${client}" "${dir}"
-  [ -n "${GATE_ENGINE_SHA:-}" ] || die "GATE_ENGINE_SHA is not set"
-
-  # Report metadata, then the leg's secrets under the engine's names. Exported
-  # by the shell, so they reach go test through its environment and never
-  # through anybody's argv; the repository names are dropped after.
+# leg_secrets: the leg's room secrets under the engine's names, from the repository's.
+# Exported by the shell, so they reach go test through its environment and never
+# through anybody's argv; the repository names are dropped after.
+leg_secrets() {
   export OLCRTC_GATE_ENGINE_COMMIT="${GATE_ENGINE_SHA}"
   export OLCRTC_GATE_ENGINE_REF="${GATE_ENGINE_VERSION:-}"
   export OLCRTC_GATE_APP_VERSION="${GATE_APP_VERSION:-}"
@@ -241,9 +240,76 @@ cmd_run() {
   esac
   unset GATE_TELEMOST_ROOMS GATE_WBSTREAM_ROOMS GATE_WBSTREAM_TOKEN GATE_JITSI_HOSTS GATE_VKCALLS_ROOMS \
     GATE_MTSLINK_ROOMS
+}
+
+cmd_run() {
+  local client="${1:-}" dir="${2:-}"
+  [ -n "${dir}" ] || die "usage: gate-run.sh run <cli|mobile> <dir>"
+  local -a build_flags suite
+  go_build_flags "${client}"
+  absolute_dir "${dir}"
+  suite_flags "${client}" "${dir}"
+  [ -n "${GATE_ENGINE_SHA:-}" ] || die "GATE_ENGINE_SHA is not set"
+
+  leg_secrets
 
   (cd "${engine_dir}" && go test -count=1 "${build_flags[@]}" -timeout "$(go_timeout "${client}")" \
     -run "${SUITE_RUN}" -v "${SUITE_PKG}" "${suite[@]}") 2>&1 | tee "${dir}/go-test.log"
+}
+
+# run-rust <core dir> <ghostlane-engine binary> <dir>: the shipped engine as the
+# client of the engine's suite, in the rooms the Go legs of this provider join
+# (the first entry of the same pool, so the per-provider concurrency group of
+# gate.yml keeps the two out of each other's room). The suite is the core's own
+# overlay on the engine at the exits' pin (olc/interop of <core dir>): its live
+# step, TestGateRustLive, with the Rust client alone and the cells S0-S3 (the
+# Go legs' scenarios and thresholds: the same code reads them). The overlay
+# writes <dir>/live-<provider>/gate-report.json; it is copied to
+# <dir>/gate-report.json, where gate-merge-reports.py rust-live reads it.
+readonly RUST_LIVE_TEST='^TestGateRustLive$'
+readonly RUST_LIVE_SCENARIOS=S0,S1,S2,S3
+readonly RUST_LIVE_TIMEOUT=40m
+cmd_run_rust() {
+  local core="${1:-}" bin="${2:-}" dir="${3:-}"
+  [ -n "${dir}" ] || die "usage: gate-run.sh run-rust <core dir> <ghostlane-engine binary> <dir>"
+  case "${GATE_PROVIDER:-}" in
+    jitsi | salutejazz | vkcalls | mtslink) ;;
+    *) die "GATE_PROVIDER must be jitsi, salutejazz, vkcalls or mtslink: the Rust client has no other carrier" ;;
+  esac
+  [ -x "${bin}" ] || die "no engine binary at ${bin}"
+  local interop="${core}/olc/interop"
+  [ -f "${interop}/lib.sh" ] || die "the core at ${core} has no olc/interop (is it a checkout at the pin?)"
+  absolute_dir "${dir}"
+  # shellcheck source=/dev/null
+  . "${interop}/lib.sh"
+  GATE_ENGINE_SHA="${OLC_PIN}"
+  leg_secrets
+
+  local engine="${OLC_WORK}/engine" shim="${dir}/olc-engine-client" rc=0
+  olc_prepare "${engine}"
+  olc_engine_client "${bin}" "${shim}"
+  rm -rf "${dir}/live-${GATE_PROVIDER}" "${dir}/${REPORT_NAME}"
+  local -a flags=(-olcrtc.gate -olcrtc.gate-rust-live -olcrtc.gate-rust-only -olcrtc.gate-target=local
+    "-olcrtc.gate-providers=${GATE_PROVIDER}" "-olcrtc.gate-rust-live-scenarios=${RUST_LIVE_SCENARIOS}"
+    "-olcrtc.gate-rust-bin=${shim}" "-olcrtc.gate-dir=${dir}")
+  if [ "${GATE_PROVIDER}" = salutejazz ]; then
+    flags+=(-olcrtc.gate-transports=datachannel)
+  elif [ -n "${GATE_TRANSPORTS:-}" ]; then
+    flags+=("-olcrtc.gate-transports=${GATE_TRANSPORTS}")
+  fi
+  set +e
+  (cd "${engine}" && GOFLAGS=-mod=readonly go test -count=1 -timeout "${RUST_LIVE_TIMEOUT}" -tags "${OLC_GO_TAGS}" \
+    ./internal/gate -run "${RUST_LIVE_TEST}" -v "${flags[@]}") 2>&1 | grep -v '^=== \(RUN\|PAUSE\|CONT\)' | tee "${dir}/go-test.log"
+  rc=${PIPESTATUS[0]}
+  set -e
+  olc_guard "${engine}" || true
+  rm -f "${shim}"
+  if [ -f "${dir}/live-${GATE_PROVIDER}/${REPORT_NAME}" ]; then
+    cp "${dir}/live-${GATE_PROVIDER}/${REPORT_NAME}" "${dir}/${REPORT_NAME}"
+  else
+    echo "${GATE_PROVIDER}: the live step wrote no ${REPORT_NAME}" >&2
+  fi
+  return "${rc}"
 }
 
 cmd_summary() {
@@ -305,9 +371,10 @@ case "${sub}" in
   unit) cmd_unit "$@" ;;
   plan) cmd_plan "$@" ;;
   run) cmd_run "$@" ;;
+  run-rust) cmd_run_rust "$@" ;;
   summary) cmd_summary "$@" ;;
   render) cmd_render "$@" ;;
   compare) cmd_compare "$@" ;;
   merge) cmd_merge "$@" ;;
-  *) die "usage: gate-run.sh paths|unit|plan|run|summary|render|compare|merge ..." ;;
+  *) die "usage: gate-run.sh paths|unit|plan|run|run-rust|summary|render|compare|merge ..." ;;
 esac
