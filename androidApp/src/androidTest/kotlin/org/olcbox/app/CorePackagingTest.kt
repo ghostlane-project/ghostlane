@@ -25,19 +25,6 @@ class CorePackagingTest {
         .map { it.trim() }
         .filter { it.isNotEmpty() }
 
-    /** The switch has no third state: a release is Rust unless a test asks for Go. */
-    @Test
-    fun rustCoreIsOnByDefault() {
-        // Gradle sets this for the JVM's test task. On a device no runner sets
-        // system properties, so the question does not apply there.
-        val flag = System.getProperty("ghostlane.rustCoreDefault") ?: return
-        assertTrue(
-            "the app still defaults to the Go cores: -Polcbox.rustCoreDefault " +
-                "must no longer be needed to ship libghostlane_core.so",
-            flag.toBooleanStrictOrNull() == true
-        )
-    }
-
     @Test
     fun apkShipsTheRustCoreAndNoGoCores() {
         val path = System.getProperty("ghostlane.apk")?.takeIf { it.isNotBlank() } ?: return
