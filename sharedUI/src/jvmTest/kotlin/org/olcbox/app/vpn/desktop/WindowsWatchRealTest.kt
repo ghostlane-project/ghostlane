@@ -137,7 +137,7 @@ class WindowsWatchRealTest {
 
     /** `index|nexthop` for each route to [prefix], whatever interface it is on. */
     private fun routesTo(prefix: String): List<String> = powershell(
-        "Get-NetRoute -DestinationPrefix '$prefix' -ErrorAction SilentlyContinue | ForEach-Object { \"\$(\$_.InterfaceIndex)|\$(\$_.NextHop)\" }; exit 0"
+        "Get-NetRoute -DestinationPrefix '$prefix' -ErrorAction SilentlyContinue | ForEach-Object { \$_.InterfaceIndex.ToString() + '|' + \$_.NextHop }; exit 0"
     ).lines().map { it.trim() }.filter { it.isNotEmpty() }
 
     @Test fun aSparedRouteOfTheTunFollowsTheMoveAndBackAndNothingIsLeftAtTheStop() = runBlocking {
