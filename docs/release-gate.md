@@ -330,6 +330,90 @@ takes about 15 to 20 minutes, and every build waits for it. The ceilings are:
 
 These are calibration values. Revisit them after the first runs.
 
+## Where the legs run
+
+A leg runs on GitHub's runner unless the repository variable
+`GATE_OWN_RUNNER_PROVIDERS` names its provider (a comma-separated list, for
+example `salutejazz,mtslink`). A named leg runs on the project's own runner,
+`gl-gate-1` (labels `self-hosted`, `gl-gate`), on a server of the project's in
+Germany. `scripts/gate-resolve.sh` decides for each leg and the suite job takes
+its `runs-on` from the leg.
+
+**Why.** GitHub's runners are in the United States, and the path from there to
+the Russian meeting services is slow and loses packets. Measured on 2026-11-29,
+SaluteJazz, two pairs of runs started at the same second:
+
+| | GitHub's runner | The own runner's server |
+| --- | --- | --- |
+| The suite, both flavours | 26 to 28 minutes | 6.5 to 7.5 minutes |
+| First handshake (cli S0; the limit is 5 minutes) | 231 s, and once not at all | 20 to 34 s |
+| Download (mobile S2) | 0.4 to 0.6 Mbit/s, 0 of 6 pulls | 3.2 to 4.1 Mbit/s, 6 of 6 |
+| Upload (mobile S3) | 0.5 to 0.7 Mbit/s | 3.8 to 3.9 Mbit/s |
+| Latency under load, p95 (the limit is 5 s) | 9.2 to 13.4 s | 2.0 to 2.5 s |
+| Round trip to the carriers' media servers | about 175 ms, 3 of 40 lost | about 45 ms, none lost |
+
+The cells that ghostlane-project/olcrtc#49 marks as known failures on a "slow
+Sber leg" were that path, not the service.
+
+**From which refs.** The own runner takes a job only from the workflows in its
+list (`scripts/gate-runner/allowed-workflows`): the gate on `main`, and a
+release on `main` or `rust/all`. A run from any other ref keeps every leg on
+GitHub's runner whatever the variable says. A test holds the script's refs and
+the runner's list together.
+
+**One job at a time.** The runner takes one job, exits, and starts again
+empty, so two legs on it run one after the other. A leg that waits for the
+runner spends none of its 80 minutes.
+
+**Going back.** Empty or delete the variable and run again: every leg is on
+GitHub's runner, as before 2026-11-29. Do that when a leg stays "waiting for a
+runner": the server is down, or the runner is too old for GitHub (see Upkeep).
+
+### The runner is for a public repository
+
+Anyone can open a pull request here, so the server is protected from the job,
+not the other way round. `scripts/gate-runner/` holds all of it, and
+`install.sh` there says the same at more length.
+
+- **Which jobs.** The repository asks for approval before any workflow of an
+  outside contributor runs (Settings, Actions, "Require approval for all
+  external contributors"). That is one lock. The second is on the runner: a
+  hook that runs before a job's first step ends every job whose event is not
+  `workflow_dispatch`, `schedule` or `push`, or whose workflow is not in the
+  list. It ends it by killing the job's worker, because a failed hook alone
+  still lets a step marked `if: always()` run. Such a job shows as failed at
+  "Set up runner" with no log; the reason is in the runner's own
+  `refused.log`.
+- **What a job is.** An unprivileged user of its own (`glgate`), uid 0 only
+  inside user namespaces that map to that user alone. No sudo, no Docker.
+- **What a job sees.** A root of its own: the system's programs read-only, the
+  certificate stores, the runner read-only, and a work volume of 8 GB that is
+  made anew before every job. Nothing else of the server: no home directory,
+  no `/opt`, no `/var`, no socket of another service, four processes.
+- **What a job reaches.** It has a network namespace of its own. The one way
+  out is `slirp4netns`, and an nftables table that matches this user's sockets
+  only lets those packets go to public IPv4 addresses through the uplink and
+  nowhere else: no address of the server itself, no container, no tunnel, no
+  private range.
+- **What a job leaves.** Nothing. The runner exits after one job, every
+  process of the job goes with it, and the next start is on an empty volume.
+  The runner cannot change its own files, so it cannot update itself either.
+
+`check.sh` proves the sandbox on the server: it runs `probe.sh` where a job
+runs and one layer out, and proves the runner does not start without the
+guard. Run it after any change there.
+
+### Upkeep
+
+| What | How |
+| --- | --- |
+| Install on a server | `scripts/gate-runner/install.sh` as root, then the four steps it prints |
+| Register | `register.sh`, a registration token on standard input |
+| A newer runner release | `runner-update.sh`, daily by `glgate-update.timer`: the release is checked against its published checksum and switched to between jobs. GitHub stops handing jobs to a runner about 30 days after a newer release |
+| A new ref that releases | Add it to `OWN_RUNNER_REFS` in `scripts/gate-resolve.sh` and its `release.yml` line to `allowed-workflows`, then run `install.sh` again |
+| The runner's logs | `journalctl -u glgate-runner`; the listener's and worker's logs of the last 15 jobs are under `/var/lib/glgate/diag` |
+| Is it there | Settings, Actions, Runners: `gl-gate-1` is Idle, or Active under a leg |
+
 ## Re-pinning
 
 `OLCRTC_VERSION` in `scripts/cores-pins.sh` is the engine revision the **gate**
@@ -445,4 +529,5 @@ Nothing in the workflows refers to it yet. When it comes:
 | `scripts/gate-merge-reports.py` | Merge, rust fold, header, skipped stub, decide |
 | `scripts/gate-previous-report.sh` | The baseline release's report |
 | `scripts/gate-api.sh` | Read-only GitHub API calls (curl) |
+| `scripts/gate-runner/` | The project's own runner for the legs `GATE_OWN_RUNNER_PROVIDERS` names: its sandbox, guard, units, install, check and update |
 | `scripts/test_gate_scripts.py` | Offline tests for all of the above |

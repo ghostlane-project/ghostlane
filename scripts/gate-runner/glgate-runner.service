@@ -1,0 +1,67 @@
+[Unit]
+Description=Ghostlane release gate runner (a public repository's jobs, sandboxed)
+Documentation=https://github.com/ghostlane-project/ghostlane/blob/main/docs/release-gate.md
+Requires=glgate-guard.service glgate-fresh.service
+After=glgate-guard.service glgate-fresh.service network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=exec
+User=glgate
+Group=glgate
+UMask=0077
+ExecStart=/var/lib/glgate/sbin/outer.sh
+Restart=always
+RestartSec=10
+RestartSteps=5
+RestartMaxDelaySec=300
+KillMode=control-group
+TimeoutStopSec=20
+
+# What it may use.
+MemoryMax=6G
+MemorySwapMax=0
+TasksMax=4096
+AllowedCPUs=4-7
+LimitNOFILE=65536
+
+# What it sees: a root of its own that holds the system's programs, the
+# certificate stores, the runner (read-only) and its work volume.
+RootDirectory=/var/lib/glgate/root
+MountAPIVFS=yes
+ProtectProc=invisible
+PrivateTmp=yes
+PrivateIPC=yes
+PrivateDevices=yes
+BindReadOnlyPaths=/usr
+TemporaryFileSystem=/usr/local:ro /dev/shm:rw,nosuid,nodev,mode=1777
+BindReadOnlyPaths=/etc/pki/tls/certs /etc/pki/tls/openssl.cnf /etc/pki/tls/openssl.d -/etc/pki/tls/ct_log_list.cnf -/etc/pki/tls/fips_local.cnf /etc/pki/ca-trust/extracted /etc/crypto-policies /etc/alternatives /etc/ld.so.cache /etc/ld.so.conf /etc/ld.so.conf.d
+BindReadOnlyPaths=/var/lib/glgate/sbin /var/lib/glgate/etc /var/lib/glgate/runner
+BindPaths=/var/lib/glgate/work /var/lib/glgate/work/_diag:/var/lib/glgate/runner/_diag
+BindPaths=/dev/net/tun
+DeviceAllow=/dev/net/tun rw
+ProtectSystem=strict
+ReadWritePaths=/var/lib/glgate/work /var/lib/glgate/runner/_diag
+ProtectControlGroups=yes
+ProtectKernelModules=yes
+ProtectClock=yes
+
+# What it may reach, besides the guard: no private or local range.
+IPAddressAllow=10.0.2.0/24
+IPAddressDeny=10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10 169.254.0.0/16 224.0.0.0/4 fc00::/7 fe80::/10 ff00::/8
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+
+# What it may become: nothing more than its user.
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+LockPersonality=yes
+RestrictNamespaces=user net pid mnt ipc uts
+SystemCallArchitectures=native
+SystemCallFilter=~@reboot @swap @module @raw-io @clock @cpu-emulation @obsolete
+
+[Install]
+WantedBy=multi-user.target

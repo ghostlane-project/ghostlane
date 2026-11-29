@@ -172,6 +172,9 @@ jobs:
           GATE_ENGINE_REF: ${{ inputs.engine_ref }}
           GATE_PROVIDERS: ${{ inputs.providers }}
           GATE_TRANSPORTS: ${{ inputs.transports }}
+          # The providers whose leg runs on the project's own runner; empty or
+          # unset, every leg runs on GitHub's (see the suite job).
+          GATE_OWN_RUNNER_PROVIDERS: ${{ vars.GATE_OWN_RUNNER_PROVIDERS }}
         run: |
           set -euo pipefail
           # Through a file, so a failure part-way writes no output at all.
@@ -224,7 +227,14 @@ jobs:
     # under rust/. A release called from there without dry is a run that
     # signs, and walks its legs as on main.
     if: ${{ needs.resolve.outputs.skip != 'true' && !inputs.dry && !(!inputs.mode && startsWith(github.ref, 'refs/heads/rust/')) }}
-    runs-on: ubuntu-latest
+    # GitHub's runner, or the project's own for the providers the repository
+    # variable GATE_OWN_RUNNER_PROVIDERS names: resolve says which for each leg.
+    # The own runner stands in Europe, where the path to the Russian meeting
+    # services is several times faster than from GitHub's; it runs one job at a
+    # time in a sandbox and takes a job only from the workflows in its list
+    # (scripts/gate-runner/, docs/release-gate.md "Where the legs run"). Emptying
+    # the variable puts every leg back on GitHub's.
+    runs-on: ${{ matrix.runner }}
     # Setup about 3, plan up to 10, cli up to 25, mobile up to 35, scrub and
     # upload about 2: the job's limit stays above its steps' so the always()
     # steps still run after a step times out.

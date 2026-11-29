@@ -69,6 +69,13 @@ ENGINE = "/repos/ghostlane-project/olcrtc"
 PROVIDERS = ["jitsi", "telemost", "wbstream", "salutejazz", "vkcalls", "mtslink"]
 DEFAULT_PROVIDERS = ["jitsi", "salutejazz", "vkcalls", "mtslink"]
 
+# Where a leg runs: GitHub's runner, or the project's own (scripts/gate-runner/).
+HOSTED = "ubuntu-latest"
+OWN = ["self-hosted", "gl-gate"]
+# The refs the project's own runner takes a leg from; its list names a workflow
+# for each (scripts/gate-runner/allowed-workflows).
+OWN_RUNNER_REFS = ["refs/heads/main", "refs/heads/rust/all"]
+
 
 def pin_routes(date=PIN_DATE, sha=PIN_SHA, gate=True):
     routes = {
@@ -287,8 +294,8 @@ class Resolve(unittest.TestCase):
         out = outputs(r.stdout)
         self.assertEqual("scheduled", out["mode"])
         self.assertEqual(PIN_SHA, out["engine_sha"])
-        self.assertEqual({"include": [{"provider": "jitsi"}, {"provider": "salutejazz"},
-                                      {"provider": "vkcalls"}, {"provider": "mtslink"}]},
+        self.assertEqual({"include": [{"provider": "jitsi", "runner": HOSTED}, {"provider": "salutejazz", "runner": HOSTED},
+                                      {"provider": "vkcalls", "runner": HOSTED}, {"provider": "mtslink", "runner": HOSTED}]},
                          json.loads(out["legs"]))
         self.assertEqual("jitsi,salutejazz,vkcalls,mtslink", out["providers"])
         self.assertEqual("false", out["skip"])
@@ -296,6 +303,77 @@ class Resolve(unittest.TestCase):
         self.assertEqual("warn", out["severity"])
         self.assertEqual("main@1234567", out["app_version"])
         self.assertEqual("", out["current_tag"])
+
+    # Where the legs run. The repository variable GATE_OWN_RUNNER_PROVIDERS names
+    # the providers whose leg goes to the project's own runner; the runner takes
+    # a job only from the refs in its list, so from any other ref a leg stays on
+    # GitHub's.
+    def runners(self, out):
+        return {leg["provider"]: leg["runner"] for leg in json.loads(out["legs"])["include"]}
+
+    def test_with_no_variable_every_leg_runs_on_githubs_runner(self):
+        for ref in OWN_RUNNER_REFS:
+            r = self.resolve(pin_routes(), GATE_EVENT="schedule", GITHUB_REF=ref, GATE_OWN_RUNNER_PROVIDERS="")
+            self.assertEqual(0, r.returncode, r.stderr)
+            self.assertEqual({p: HOSTED for p in DEFAULT_PROVIDERS}, self.runners(outputs(r.stdout)), ref)
+
+    def test_the_legs_the_variable_names_run_on_the_projects_own_runner(self):
+        r = self.resolve(pin_routes(), GATE_EVENT="schedule", GITHUB_REF="refs/heads/main",
+                         GATE_OWN_RUNNER_PROVIDERS=" salutejazz,\n mtslink ")
+        self.assertEqual(0, r.returncode, r.stderr)
+        self.assertEqual({"jitsi": HOSTED, "salutejazz": OWN, "vkcalls": HOSTED, "mtslink": OWN},
+                         self.runners(outputs(r.stdout)))
+
+    def test_a_release_that_signs_uses_the_own_runner_from_each_ref_it_lists(self):
+        for ref in OWN_RUNNER_REFS:
+            r = self.resolve(pin_routes(), GATE_EVENT="workflow_dispatch", GATE_CALL_MODE="release",
+                             GATE_CALL_ENGINE_SHA=PIN_SHA, GATE_CALL_ENGINE_VERSION=PIN_VERSION,
+                             GATE_CALL_APP_VERSION="1.0.7", GATE_CALL_DRY="false", GITHUB_REF=ref,
+                             GATE_OWN_RUNNER_PROVIDERS="salutejazz,mtslink")
+            self.assertEqual(0, r.returncode, r.stderr)
+            self.assertEqual({"jitsi": HOSTED, "salutejazz": OWN, "vkcalls": HOSTED, "mtslink": OWN},
+                             self.runners(outputs(r.stdout)), ref)
+
+    def test_from_a_ref_the_own_runner_does_not_list_every_leg_stays_on_githubs(self):
+        # The own runner ends a job from any other ref (scripts/gate-runner/job-started.sh),
+        # so a leg sent there would only fail.
+        for ref in ("refs/heads/fix/a-topic", "refs/heads/rust/t/a-batch", "refs/tags/v1.0.7", "refs/heads/main2",
+                    "refs/heads/rust/all/x", ""):
+            r = self.resolve(pin_routes(), GATE_EVENT="workflow_dispatch", GATE_CALL_MODE="release",
+                             GATE_CALL_ENGINE_SHA=PIN_SHA, GATE_CALL_ENGINE_VERSION=PIN_VERSION,
+                             GATE_CALL_APP_VERSION="1.0.7", GATE_CALL_DRY="false", GITHUB_REF=ref,
+                             GATE_OWN_RUNNER_PROVIDERS="salutejazz,mtslink")
+            self.assertEqual(0, r.returncode, r.stderr)
+            self.assertEqual({p: HOSTED for p in DEFAULT_PROVIDERS}, self.runners(outputs(r.stdout)), ref)
+
+    def test_a_provider_the_variable_names_and_the_run_does_not_walk_adds_no_leg(self):
+        r = self.resolve(pin_routes(), GATE_EVENT="workflow_dispatch", GITHUB_REF="refs/heads/main",
+                         GATE_PROVIDERS="jitsi", GATE_OWN_RUNNER_PROVIDERS="salutejazz,mtslink")
+        self.assertEqual(0, r.returncode, r.stderr)
+        self.assertEqual({"jitsi": HOSTED}, self.runners(outputs(r.stdout)))
+
+    def test_a_name_in_the_variable_that_is_no_provider_fails_the_run(self):
+        r = self.resolve(pin_routes(), GATE_EVENT="schedule", GITHUB_REF="refs/heads/main",
+                         GATE_OWN_RUNNER_PROVIDERS="salutejaz")
+        self.assertEqual(1, r.returncode)
+        self.assertIn("GATE_OWN_RUNNER_PROVIDERS", r.stderr)
+        self.assertIn("salutejaz", r.stderr)
+
+    def test_the_own_runners_list_names_the_gate_on_main_and_a_release_on_each_ref(self):
+        want = {"ghostlane-project/ghostlane/.github/workflows/gate.yml@refs/heads/main"}
+        want |= {f"ghostlane-project/ghostlane/.github/workflows/release.yml@{ref}" for ref in OWN_RUNNER_REFS}
+        listed = (HERE / "gate-runner" / "allowed-workflows").read_text().split()
+        self.assertEqual(sorted(want), sorted(listed))
+        # And the script's own list is this file's.
+        script = (HERE / "gate-resolve.sh").read_text()
+        self.assertIn("readonly OWN_RUNNER_REFS=(%s)" % " ".join(OWN_RUNNER_REFS), script)
+
+    def test_the_suite_job_runs_where_its_leg_says(self):
+        gate = (HERE.parent / ".github" / "workflows" / "gate.yml").read_text()
+        suite = gate.split("\n  suite:\n", 1)[1].split("\n  fakes:\n", 1)[0]
+        self.assertIn("\n    runs-on: ${{ matrix.runner }}\n", suite)
+        resolve = gate.split("\n  resolve:\n", 1)[1].split("\n  unit:\n", 1)[0]
+        self.assertIn("GATE_OWN_RUNNER_PROVIDERS: ${{ vars.GATE_OWN_RUNNER_PROVIDERS }}", resolve)
 
     def test_a_push_is_the_pin_mode(self):
         r = self.resolve(pin_routes(), GATE_EVENT="push")
@@ -360,7 +438,7 @@ class Resolve(unittest.TestCase):
         r = self.resolve(pin_routes(), GATE_EVENT="workflow_dispatch", GATE_PROVIDERS=" salutejazz ")
         self.assertEqual(0, r.returncode, r.stderr)
         out = outputs(r.stdout)
-        self.assertEqual({"include": [{"provider": "salutejazz"}]}, json.loads(out["legs"]))
+        self.assertEqual({"include": [{"provider": "salutejazz", "runner": HOSTED}]}, json.loads(out["legs"]))
         self.assertEqual("true", out["limited"])
 
     def test_a_manual_run_that_names_no_provider_walks_the_default_legs(self):
@@ -375,7 +453,7 @@ class Resolve(unittest.TestCase):
         r = self.resolve(pin_routes(), GATE_EVENT="workflow_dispatch", GATE_PROVIDERS="wbstream")
         self.assertEqual(0, r.returncode, r.stderr)
         out = outputs(r.stdout)
-        self.assertEqual({"include": [{"provider": "wbstream"}]}, json.loads(out["legs"]))
+        self.assertEqual({"include": [{"provider": "wbstream", "runner": HOSTED}]}, json.loads(out["legs"]))
         self.assertEqual("true", out["limited"])
         # Named beside every default leg it is a fifth, in its place in the
         # list, and nothing is left out: not a limited run.
@@ -412,7 +490,7 @@ class Resolve(unittest.TestCase):
         r = self.resolve(pin_routes(), GATE_EVENT="workflow_dispatch", GATE_PROVIDERS="telemost")
         self.assertEqual(0, r.returncode, r.stderr)
         out = outputs(r.stdout)
-        self.assertEqual({"include": [{"provider": "telemost"}]}, json.loads(out["legs"]))
+        self.assertEqual({"include": [{"provider": "telemost", "runner": HOSTED}]}, json.loads(out["legs"]))
         self.assertEqual("true", out["limited"])
 
     def test_a_manual_run_refuses_an_unknown_provider_or_none(self):

@@ -1,0 +1,26 @@
+# The gate runner's user reaches public IPv4 addresses through the uplink
+# interface and nothing else: not the host's own addresses, not a container,
+# not a tunnel, not a private network.
+#
+# The hooked chain holds one rule, and that rule matches positively: a packet
+# of this user's socket goes to the verdicts. A packet that belongs to no full
+# socket (a SYN-ACK, a reset, a tunnel's outer packet) can never match it and
+# is accepted, so the table changes nothing for anything else on the host.
+# Never write it the other way round ("meta skuid != uid return" and the drops
+# after it): for a packet with no socket that rule does not match either, and
+# the drops then take the host's own traffic.
+table inet glgate_guard
+delete table inet glgate_guard
+table inet glgate_guard {
+	chain verdicts {
+		oifname != "@UPLINK@" counter drop
+		meta nfproto ipv6 counter drop
+		ip daddr { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.0.0.0/24, 192.168.0.0/16, 198.18.0.0/15, 224.0.0.0/3 } counter drop
+		fib daddr type != unicast counter drop
+		counter accept
+	}
+	chain output {
+		type filter hook output priority filter; policy accept;
+		meta skuid @UID@ jump verdicts
+	}
+}
