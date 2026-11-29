@@ -11,7 +11,7 @@
 #            mipsel_74kc   mips32r2 as well (BCM47xx 74K, ramips RT3883)
 #   aarch64  aarch64_cortex-a53   MediaTek Filogic and MT7622, Raspberry Pi 3
 #            aarch64_cortex-a72   mvebu Armada 8040, Raspberry Pi 4
-#            aarch64_cortex-a76   Raspberry Pi 5 and Rockchip RK35xx
+#            aarch64_cortex-a76   Raspberry Pi 5 (bcm27xx/bcm2712)
 #            aarch64_generic      Rockchip and other generic arm64 boards
 # Left out: mipsel_mips32 (old Broadcom, mips32 release 1: our binary is
 # mips32r2), mipsel_24kc_24kf (one development board), every big-endian MIPS.

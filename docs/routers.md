@@ -129,10 +129,10 @@ one CPU family; only the name differs.
 |---|---|---|
 | `mipsel_24kc` | MIPS little-endian | MT7621 and MT7628/MT7688 routers (most cheap ones) |
 | `mipsel_74kc` | MIPS little-endian | some Broadcom and Ralink boxes |
-| `aarch64_cortex-a53` | ARM64 | MediaTek Filogic and MT7622 routers, Raspberry Pi 3 |
+| `aarch64_cortex-a53` | ARM64 | MediaTek Filogic and MT7622 routers, Qualcomm IPQ807x routers, Raspberry Pi 3 |
 | `aarch64_cortex-a72` | ARM64 | mvebu (Armada 8040), Raspberry Pi 4 |
-| `aarch64_cortex-a76` | ARM64 | Raspberry Pi 5, Rockchip RK35xx boards |
-| `aarch64_generic` | ARM64 | Rockchip and other generic ARM64 boards |
+| `aarch64_cortex-a76` | ARM64 | Raspberry Pi 5 |
+| `aarch64_generic` | ARM64 | Rockchip boards (RK33xx, RK35xx) and other generic ARM64 boards |
 
 Any other name (`mips_24kc`, `arm_cortex-a7_neon-vfpv4`, `x86_64`, and also
 `mipsel_mips32`) has no package. Big-endian MIPS and 32-bit ARM are not
@@ -205,9 +205,10 @@ selection) stays in `/etc/ghostlane`: delete that directory to forget them.
 The two programs take about 19 MB of flash when installed (the figure of the
 Entware package; the release's job summary prints the installed sizes of each
 file). That does not fit the 8 to 16 MB flash of a small router: use a router
-with 32 MB or more, or extroot (the overlay on a USB stick). The UPX engine
-(about 6 MB for the two programs) is in the `.tar.gz` and `-engine.upx` files,
-not in these packages. In use it takes about 20 to 30 MB of RAM while a line is
+with 32 MB or more, or extroot (the overlay on a USB stick). The engine packed
+with UPX (about 6 MB for the two programs) is a file of its own, `-engine.upx`
+in the table above, for an install by hand from the `.tar.gz`: it is not in
+these packages. In use Ghostlane takes about 20 to 30 MB of RAM while a line is
 busy: fine on 128 MB, tight on 64 MB.
 
 ## OpenWrt with Podkop
