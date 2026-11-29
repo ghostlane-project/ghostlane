@@ -22,17 +22,18 @@ ENTRY = ROOT / "docs" / "providers" / "remnawave-app-config.json"
 README = ROOT / "README.MD"
 SERVER_LISTS = ROOT / "docs" / "server-lists.md"
 LINK_VECTORS = ROOT / "sharedUI" / "src" / "commonTest" / "resources" / "vectors" / "links.json"
+DESKTOP_DIR = ROOT / "sharedUI" / "src" / "jvmMain" / "kotlin" / "org" / "olcbox" / "app" / "desktop"
 DESKTOP_MAIN = ROOT / "desktopApp" / "src" / "main" / "kotlin" / "main.kt"
+LINUX_GRADLE = ROOT / "desktopApp" / "gradle" / "native-linux.gradle.kts"
 
 # The page's own languages: `en` and its `additionalLocales`.
 LOCALES = ["en", "fa", "fr", "ru", "zh"]
 
-# Where a click on the page's button opens the app today. Windows registers no
-# handler for the link (main.kt says so), and the Linux AppImage carries a
-# desktop entry that nothing installs, so on those two the button would do
-# nothing: they join when the app opens the link there.
-PLATFORMS = ["android", "androidTV", "ios", "macos"]
-WAITING = ["linux", "windows"]
+# Where a click on the page's button opens the app: the phones and macOS by
+# the system, Windows and Linux by what the app registers itself at start
+# (a test below reads the code for it). A platform joins this list only when
+# the app opens the link there.
+PLATFORMS = ["android", "androidTV", "ios", "linux", "macos", "windows"]
 
 # The keys Remnawave's page reads from an app, and the two it may carry.
 REQUIRED = {"id", "name", "isFeatured", "urlScheme", "installationStep", "addSubscriptionStep", "connectAndUseStep"}
@@ -141,17 +142,37 @@ class TheEntry(unittest.TestCase):
                         "%s%s.%s: %r" % (platform, path, locale, words),
                     )
 
-    def test_a_platform_waits_only_while_its_button_would_do_nothing(self):
-        doc = load()
-        for platform in WAITING:
-            self.assertNotIn(platform, doc["platforms"])
+    def test_the_desktop_entries_stand_on_what_the_code_registers(self):
+        windows = (DESKTOP_DIR / "WindowsLinkRegistration.kt").read_text(encoding="utf-8")
+        linux = (DESKTOP_DIR / "LinuxLinkRegistration.kt").read_text(encoding="utf-8")
+        handoff = (DESKTOP_DIR / "LinkHandoff.kt").read_text(encoding="utf-8")
         main = DESKTOP_MAIN.read_text(encoding="utf-8")
-        self.assertIn(
-            "Windows has no handler registered",
-            main,
-            "Windows opens the link now: add its entry and take it off WAITING",
-        )
-
+        scheme_names = (ROOT / "sharedUI/src/commonMain/kotlin/org/olcbox/app/net/ImportLink.kt").read_text(encoding="utf-8")
+        # The two schemes the entry writes are the ones the parser knows, and
+        # the registry code writes the keys of each under the user's own hive.
+        self.assertIn('const val GHOSTLANE_SCHEME = "ghostlane"', scheme_names)
+        self.assertIn('const val SCHEME = "proofkit"', scheme_names)
+        self.assertIn("ImportLink.GHOSTLANE_SCHEME, ImportLink.SCHEME", windows)
+        self.assertIn('"Software\\\\Classes\\\\$scheme"', windows)
+        self.assertIn("\\\\shell\\\\open\\\\command", windows)
+        self.assertIn('"URL Protocol"', windows)
+        self.assertIn("HKEY_CURRENT_USER", windows)
+        self.assertNotIn("HKEY_LOCAL_MACHINE", windows)
+        self.assertNotIn("reg.exe", windows.replace("never reg.exe", ""))
+        # The Linux entry carries both schemes, here and in the AppImage's own entry.
+        mime = "MimeType=x-scheme-handler/ghostlane;x-scheme-handler/proofkit;"
+        self.assertIn('"x-scheme-handler/ghostlane", "x-scheme-handler/proofkit"', linux)
+        self.assertIn(mime, LINUX_GRADLE.read_text(encoding="utf-8"))
+        self.assertIn('"APPIMAGE"', linux)
+        desktop_file = re.search(r'DESKTOP_FILE = "([^"]+)"', linux).group(1)
+        self.assertIn(desktop_file, LINUX_GRADLE.read_text(encoding="utf-8"))
+        # A running app takes a second start's link, and the entry point starts it.
+        self.assertIn("DesktopLinkRegistration.registerInBackground()", main)
+        self.assertIn("handoff.enter(start.link)", main)
+        self.assertIn("pendingImportLink.value = links.last()", main)
+        self.assertIn("MAX_BYTES = 8192", handoff)
+        self.assertNotIn("has no handler registered", main)
+        self.assertEqual(PLATFORMS, sorted(load()["platforms"]))
 
 PAGE = ROOT / "docs" / "providers.md"
 READER = ROOT / "sharedUI" / "src" / "commonMain" / "kotlin" / "org" / "olcbox" / "app" / "data" / "datasource" / "LocationsDatasource.kt"
@@ -194,10 +215,16 @@ class ThePage(unittest.TestCase):
         self.assertIn("ghostlane://add/", page)
         self.assertIn("(providers.md)", SERVER_LISTS.read_text(encoding="utf-8"))
 
-    def test_the_page_says_where_the_link_does_not_open_the_app(self):
+    def test_the_page_says_where_the_link_opens_the_app_and_when(self):
         page = PAGE.read_text(encoding="utf-8")
-        for platform in WAITING:
-            self.assertRegex(page, r"(?i)\b%s\b" % platform, "the page is silent about %s" % platform)
+        for platform in ("iPhone", "Android", "macOS", "Windows", "Linux"):
+            self.assertIn(platform, page.split("The other forms of the link")[0], platform)
+        self.assertNotIn("registers no handler", page)
+        # Linux works once the AppImage has been started; the page and the
+        # entry's own step for Linux say so.
+        self.assertIn("after the app has been started once", page)
+        linux = load()["platforms"]["linux"][0]["addSubscriptionStep"]["description"]["en"]
+        self.assertIn("started once", linux)
 
 
 def walk_cases(node):
