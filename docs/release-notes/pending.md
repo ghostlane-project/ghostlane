@@ -9,3 +9,7 @@ A VLESS link over WebSocket or HTTP upgrade with `allowInsecure=1` (a server wit
 ### MikroTik
 
 `docs/routers.md` has a guide for RouterOS 7: the CLI's container image runs on a MikroTik as it is, with the router sending its devices to the container's proxy port. Checked on a Cloud Hosted Router 7.25.2. A container in tun mode is not a gateway for other devices; `docs/cli.md` said otherwise and is corrected.
+
+### A leftover proxy address of our own is cleaned up on macOS and Windows
+
+An older build that was quit, updated or crashed in proxy mode could leave the system's automatic proxy configuration pointing at the app's own address, `http://127.0.0.1:10809/proxy.pac`, and every later proxy session put it back. The app no longer restores that address, on macOS or on Windows, and on macOS it switches it off before the tunnel starts. A proxy configuration of the user's, or of another program, is left as it is.
