@@ -261,7 +261,7 @@ cli.pkg.tarball                      | c | docs/cli.md::tar.gz | A tarball
 cli.repo.apt                         | c | docs/cli.md::Debian, Ubuntu and derivatives | The signed apt repository
 cli.repo.dnf                         | c | docs/cli.md::Fedora, RHEL, Rocky, Alma | The signed dnf repository
 cli.docker.image                     | c | docs/cli.md::ghcr.io/ghostlane-project/ghostlane-cli | The Docker image (distroless, amd64, arm64, arm/v7)
-cli.docker.tun                       | c | docs/cli.md::--cap-add NET_ADMIN | Tun mode in a container, for the namespace's non-root processes and forwarded traffic
+cli.docker.tun                       | c | docs/cli.md::--cap-add NET_ADMIN | Tun mode in a container, for the namespace's non-root processes (forwarded traffic is not carried)
 cli.arch.amd64                       | c | docs/cli.md::amd64 | Linux amd64
 cli.arch.arm64                       | c | docs/cli.md::arm64 | Linux arm64
 cli.arch.arm7                        | c | docs/cli.md::arm7 | Linux armv7
