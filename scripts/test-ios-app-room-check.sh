@@ -127,8 +127,9 @@ import PackageDescription
 let sharedUI = "$shared"
 let core = "$slice"
 let compile: [SwiftSetting] = [.unsafeFlags(["-F", sharedUI, "-I", core + "/Headers/OlcFfiFFI"])]
+// "-Xlinker -ObjC", not "-ObjC": swiftc links this and Xcode 27 refuses -ObjC as its own argument ("unknown argument: '-ObjC'").
 let link: [LinkerSetting] = [
-    .unsafeFlags(["-ObjC", "-F", sharedUI, "-framework", "SharedUI", "-L", core, $flags]),
+    .unsafeFlags(["-Xlinker", "-ObjC", "-F", sharedUI, "-framework", "SharedUI", "-L", core, $flags]),
 ]
 
 let package = Package(
