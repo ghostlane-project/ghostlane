@@ -204,6 +204,19 @@ fn maybe_base64(v: &str) -> String {
     v.to_string()
 }
 
+/// A device refusal read from an answer: its kind (`limit`, `no-device` or
+/// `blocked`) and the provider's reason, empty when it gave none.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AnswerRefusal {
+    pub kind: String,
+    pub reason: String,
+}
+
+/// STUB (test first): no answer is a refusal yet.
+pub fn answer_refusal(_status: u16, _headers: &[(&str, &str)], _body: &[u8]) -> Option<AnswerRefusal> {
+    None
+}
+
 /// The words a device refusal is told with, in the app's words.
 pub fn refusal_text(kind: &str, announce: &str) -> String {
     let a = announce.trim();

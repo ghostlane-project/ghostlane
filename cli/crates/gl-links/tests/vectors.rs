@@ -17,6 +17,7 @@ use sha2::{Digest, Sha256};
 const LINKS: &str = "sharedUI/src/commonTest/resources/vectors/links.json";
 const CRYPT1: &str = "sharedUI/src/commonTest/resources/vectors/crypt1.json";
 const LISTS: &str = "sharedUI/src/commonTest/resources/vectors/lists.json";
+const PANELS: &str = "sharedUI/src/commonTest/resources/vectors/panel-answers.json";
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..")
@@ -579,12 +580,88 @@ fn fetch_device_fields_are_the_vectors() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
+/// A server line as `scheme://[user@]host:port...`: its scheme, host and port.
+fn server_parts(raw: &str) -> (String, String, u16) {
+    let (scheme, rest) = raw.split_once("://").unwrap_or_else(|| panic!("no scheme: {raw}"));
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    let hostport = authority.rsplit('@').next().unwrap_or("");
+    let (host, port) = hostport.rsplit_once(':').unwrap_or((hostport, "0"));
+    (scheme.to_string(), host.to_string(), port.parse().unwrap_or(0))
+}
+
+/// What a provider panel's answer comes to, by the captures in `panel-answers.json`:
+/// a refusal (whatever the status), servers, or a rejection.
+#[test]
+fn panel_answers_are_the_vectors() {
+    let v = vector(PANELS);
+    let mut failures = Vec::new();
+    for case in cases(&v) {
+        let name = text(case, "name");
+        let status = case["status"].as_u64().expect("status") as u16;
+        let headers: Vec<(&str, &str)> = case["headers"]
+            .as_object()
+            .expect("headers")
+            .iter()
+            .map(|(k, v)| (k.as_str(), v.as_str().unwrap_or("")))
+            .collect();
+        let body = text(case, "body").as_bytes();
+        let expect = &case["expect"];
+        let got = list::answer_refusal(status, &headers, body);
+        if let Some(want) = expect["refusal"].as_object() {
+            match got {
+                None => failures.push(format!("{name}: no refusal, want {want:?}")),
+                Some(r) => {
+                    let kind = want["kind"].as_str().unwrap_or("");
+                    let reason = want["reason"].as_str().unwrap_or("");
+                    if r.kind != kind || r.reason != reason {
+                        failures.push(format!(
+                            "{name}: refusal {:?} {:?}, want {kind} {reason:?}",
+                            r.kind, r.reason
+                        ));
+                    }
+                }
+            }
+            continue;
+        }
+        if let Some(r) = got {
+            failures.push(format!("{name}: refused as {:?}, want none", r.kind));
+            continue;
+        }
+        if let Some(code) = expect["rejected"].as_u64() {
+            if u64::from(status) != code || (200..=299).contains(&status) {
+                failures.push(format!("{name}: status {status}, want rejected {code}"));
+            }
+            continue;
+        }
+        let want = expect["servers"].as_array().expect("servers");
+        let lines = list::decode_body(body);
+        let entries = list::entries("https://panel.example/sub", &lines);
+        let served: Vec<_> = entries.iter().filter(|e| e.connectable()).collect();
+        if served.len() != want.len() {
+            failures.push(format!("{name}: {} servers, want {}", served.len(), want.len()));
+            continue;
+        }
+        for (entry, w) in served.iter().zip(want) {
+            let (scheme, host, port) = server_parts(&entry.raw);
+            if scheme != text(w, "scheme")
+                || host != text(w, "host")
+                || u64::from(port) != w["port"].as_u64().unwrap_or(0)
+                || entry.label != text(w, "label")
+            {
+                failures.push(format!("{name}: server {scheme} {host} {port} {:?}, want {w}", entry.label));
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
 /// The digests are in sha256sum's order, not the order of the files above.
 fn listing() -> String {
     let mut files: BTreeSet<String> = BTreeSet::new();
     files.insert(LINKS.to_string());
     files.insert(CRYPT1.to_string());
     files.insert(LISTS.to_string());
+    files.insert(PANELS.to_string());
     files
         .iter()
         .map(|f| {
@@ -607,4 +684,24 @@ fn the_digests_name_every_vector_file_as_it_is() {
         held == wanted,
         "cli/crates/gl-links/vectors.sha256 is not the vectors as they are; it should read:\n{wanted}"
     );
+}
+
+#[test]
+fn a_blocked_device_has_words_of_its_own() {
+    assert_eq!(
+        list::refusal_text("blocked", ""),
+        "Your provider has blocked this device. Ask your provider."
+    );
+    assert_eq!(list::refusal_text("blocked", "Lab: no"), "Lab: no");
+}
+
+#[test]
+fn the_blocked_flag_is_read_first() {
+    let all = [
+        ("x-hwid-not-supported", "true"),
+        ("X-Hwid-Max-Devices-Reached", "true"),
+        ("X-HWID-BLOCKED", " True "),
+    ];
+    assert_eq!(list::parse_headers(&all).refusal, "blocked");
+    assert_eq!(list::parse_headers(&all[..2]).refusal, "limit");
 }
