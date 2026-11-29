@@ -24,8 +24,9 @@
 #                                                  (make-ipk.sh)
 #
 # No ghostlane-hev: a router routes with its own tools (XKeen, Podkop), and
-# the tun stays off. VERSION and CRYPT_KEY_V1 as for the other packages; UPX
-# names the upx program (default: upx on PATH, install-upx.sh fetches it).
+# the tun stays off. VERSION and CRYPT_KEY_V1 as for the other packages;
+# GHOSTLANE_UPX names the upx program (default: upx on PATH, install-upx.sh
+# fetches it). Not UPX: upx itself reads that variable as its options.
 set -euo pipefail
 
 arch="${1:?usage: build-router.sh <mipsel|aarch64>}"
@@ -41,7 +42,7 @@ version="${VERSION:-dev}"
 core_out="${CORE_OUT:-$root/out/router}"
 engine="$core_out/bin/$target/ghostlane-engine"
 [ -s "$engine" ] || { echo "build-router.sh: no ghostlane-engine for $target at $engine (scripts/build-ghostlane-router.sh makes it)" >&2; exit 1; }
-upx="${UPX:-upx}"
+upx="${GHOSTLANE_UPX:-upx}"
 
 # the core's router environment for this target, from the same checkout
 export GHOSTLANE_CORE_SRC="${GHOSTLANE_CORE_SRC:-$core_out/src}"
@@ -72,7 +73,7 @@ dist="$cli/dist"
 name="ghostlane-cli-$version-router-$arch"
 tar -C "$stage" --owner=0 --group=0 --numeric-owner -czf "$dist/$name.tar.gz" .
 cp "$engine" "$dist/$name-engine.upx"
-"$upx" -q --best --lzma "$dist/$name-engine.upx" > /dev/null
+env -u UPX "$upx" -q --best --lzma "$dist/$name-engine.upx" > /dev/null
 bash "$here/make-ipk.sh" "$arch" "$dist/$name.tar.gz" "$dist"
 echo "== router $arch ($target):"
 ls -l "$dist/$name"* | awk '{print $5, $9}'
