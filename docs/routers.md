@@ -6,9 +6,12 @@ rooms). It holds your subscription, its lines and its rooms, fails over between
 them, and offers one local proxy port: SOCKS5 and HTTP on `127.0.0.1:1080`.
 
 It does not route the router's traffic itself. The router's own tools do that,
-and they already do it well: XKeen on Keenetic, Podkop on OpenWrt. You point
-them at Ghostlane's port, and they decide which sites and devices go through
-it.
+and they already do it well: XKeen on Keenetic, Podkop on OpenWrt, the
+firewall's own redirect on MikroTik. You point them at Ghostlane's port, and
+they decide which sites and devices go through it.
+
+MikroTik RouterOS 7 has no package: it runs the
+[container image](cli.md#containers). See [MikroTik](#mikrotik-routeros-7-container).
 
 Packages, on the [Releases](https://github.com/ghostlane-project/ghostlane/releases) page:
 
@@ -241,6 +244,236 @@ port:
 Podkop's domain and subnet lists then go through Ghostlane, and everything
 else stays direct.
 
+## MikroTik (RouterOS 7 container)
+
+RouterOS 7 runs containers, and Ghostlane's CLI is published as one:
+`ghcr.io/ghostlane-project/ghostlane-cli` (amd64, arm64 and arm/v7, the same
+image as [Docker](cli.md#containers)). The container runs Ghostlane in proxy
+mode. RouterOS then sends the devices you choose into its SOCKS5 port with its
+own `socksify` redirect, so no device needs a proxy setting.
+
+This was checked on RouterOS 7.25.2, the CHR (x86_64 virtual router, free
+licence) under QEMU, with a line to a local test server. It is not yet checked
+on a physical MikroTik or on ARM: the image for arm64 and arm/v7 is the same
+build, but treat the first install on a device as a test, and tell us what your
+router does. Every command below is one that was run on that router; the disk
+is called `pcie1` there, on a router with a USB stick it is `usb1` or `disk1`
+(`/disk/print` shows it).
+
+### Which MikroTik
+
+- Containers need the `container` package, and it exists for **arm, arm64 and
+  x86** only. `/system/resource/print` shows `architecture-name`. Routers that
+  say `mipsbe`, `mmips`, `smips`, `ppc` or `tile` (the small and old ones, for
+  example hAP lite, hEX and hEX S) cannot run containers at all, with any image.
+- MikroTik says the hEX Refresh (EN7562CT) runs only 32-bit ARM v5 images, which
+  ours is not (it needs v7): not for this image.
+- It needs a disk. The image is a 49 MB download and 47 MiB on disk once
+  unpacked, so the router's internal flash (16 to 128 MB on most models) is not
+  the place: use a USB stick or an NVMe/SATA disk. MikroTik recommends an
+  external disk of about 100 MB/s.
+- RAM: RouterOS showed the container at 3 to 4 MiB when started by hand, and 35
+  MiB after a boot, with six downloads running. The CHR's free licence holds
+  every interface to 1 Mbit/s, so a line at full speed was not measured: expect
+  more. RouterOS itself takes a share of the router's RAM that differs by model:
+  read `free-memory` in `/system/resource/print` before you start. The routers
+  usually named for containers are arm64 ones (hAP ax2 and ax3, RB5009,
+  CCR2004) and arm ones (hAP ac2 and ac3); that list is from MikroTik users, not
+  from a check of ours: your own `architecture-name` decides.
+- RouterOS 7. The redirect used below (`socksify`) is in RouterOS since 7.20.
+
+### Enable containers (once)
+
+The `container` package is an extra package: download `container-<version>.npk`
+for your architecture and version from MikroTik's download page, copy it to the
+router (WinBox Files, or `scp`), and reboot. The router installs it at the boot.
+
+```routeros
+/system/reboot
+/system/package/print       # container is in the list
+```
+
+Then switch containers on in the device mode. It is a protection against
+somebody turning them on from the network: RouterOS asks for a physical act.
+
+```routeros
+/system/device-mode/update container=yes
+```
+
+It prints a countdown (`turn off power in 3m36s`). Within that time pull the
+power of the router and plug it back (on a CHR: stop the virtual machine and
+start it again). MikroTik's page says the reset button
+works on a router that has one; only the CHR was checked here. After the start:
+
+```routeros
+/system/device-mode/print     # container: yes
+/disk/format pcie1 file-system=ext4 label=data
+```
+
+(`/disk/format` is the spelling on 7.25.2; format the disk in WinBox, Disks, if
+your RouterOS does not know it.)
+
+### Network for the container
+
+A virtual ethernet pair joins the container to a bridge of its own, and the
+router masquerades what leaves it:
+
+```routeros
+/interface/veth/add name=veth1 address=172.17.0.2/24 gateway=172.17.0.1
+/interface/bridge/add name=containers
+/ip/address/add address=172.17.0.1/24 interface=containers
+/interface/bridge/port/add bridge=containers interface=veth1
+/ip/firewall/nat/add chain=srcnat action=masquerade src-address=172.17.0.0/24 comment=containers
+```
+
+The router needs a DNS server of its own to pull an image:
+`/ip/dns/set servers=1.1.1.1`. Without one the pull fails with `check registry
+failed: resolving error`.
+
+### Install: pull from ghcr
+
+The image pulls without an account.
+
+```routeros
+/container/config/set registry-url=https://ghcr.io tmpdir=pcie1/pull
+/container/envs/add list=gl key=GHOSTLANE_PROXY_LISTEN value=0.0.0.0
+/container/envs/add list=gl key=GHOSTLANE_PROXY_USER value=lan
+/container/envs/add list=gl key=GHOSTLANE_PROXY_PASS value=<a password of your own>
+/container/mounts/add list=gl src=/pcie1/gl-data dst=/data
+/container/add remote-image=ghostlane-project/ghostlane-cli:1.0.503 interface=veth1 root-dir=pcie1/gl name=ghostlane logging=yes start-on-boot=yes envlist=gl mountlists=gl cmd="run --subscription <subscription URL> --connect DE --mode proxy"
+/container/print              # wait for S (stopped): the image is pulled
+/container/start ghostlane
+```
+
+Use the version of the newest release instead of `1.0.503`. `cmd` replaces the image's `run`: it is the same
+arguments as in [Containers](cli.md#containers), `--connect` takes a country, a
+label or a number. The proxy listens on every address of the container, which
+Ghostlane allows only with a user and a password: the three variables above.
+The state (your list, the selection, the device id) is the mount: it stays when
+you remove the container and add it again.
+
+The subscription URL goes into `cmd` in quotes. A URL with `?`, `&` and `#`
+worked as it is.
+
+### Install: from a file
+
+Where the router cannot reach ghcr, take the image to a computer that can
+(Docker or Podman), save the platform of your router and copy the file to the
+router's disk (`scp`, or WinBox Files):
+
+```sh
+docker pull --platform linux/arm64 ghcr.io/ghostlane-project/ghostlane-cli:1.0.503   # linux/amd64, linux/arm/v7
+docker save ghcr.io/ghostlane-project/ghostlane-cli:1.0.503 -o ghostlane-cli.tar
+```
+
+The file is about 43 MB for arm64 and arm/v7, 50 MB for amd64. Then, in place
+of the `remote-image=` of the step above (the envs, the mount and the network
+are the same):
+
+```routeros
+/container/add file=pcie1/ghostlane-cli.tar interface=veth1 root-dir=pcie1/gl name=ghostlane logging=yes start-on-boot=yes envlist=gl mountlists=gl cmd="run --subscription <subscription URL> --connect DE --mode proxy"
+/container/print
+/container/start ghostlane
+```
+
+The CHR (amd64) took the file and ran it. The arm64 and arm/v7 files were saved
+the same way but not run.
+
+### Read the log and the state
+
+The image is distroless: it has no shell, `/container/shell ghostlane` answers
+`no shell found`. Two ways to see what Ghostlane does:
+
+```routeros
+/log/print where topics~"container"                        # logging=yes sends its output to the router's log
+/container/shell ghostlane cmd="/usr/bin/ghostlane status" no-sh timeout=15
+/container/shell ghostlane cmd="/usr/bin/ghostlane list" no-sh timeout=15
+```
+
+The log says `up: DE test (vless)` once a line is connected. `status` is
+the same as `ghostlane status` anywhere else: the line, the selection, the
+proxy address. A start can begin with `list ... fetch: io: Host is
+unreachable` while the veth comes up; the next try succeeds.
+
+### Send a device's traffic into it
+
+**A device with a proxy setting.** The container's port is on the container's
+address (172.17.0.2), which the LAN does not see. Publish it on the router's LAN
+address (here 192.168.88.1):
+
+```routeros
+/ip/firewall/nat/add chain=dstnat action=dst-nat dst-address=192.168.88.1 dst-port=1080 protocol=tcp to-addresses=172.17.0.2 to-ports=1080 comment=ghostlane-proxy
+```
+
+A device's proxy is then SOCKS5 or HTTP at `192.168.88.1:1080` with the user and
+the password of the variables (`curl -x socks5h://lan:<password>@192.168.88.1:1080 …`
+and `curl -x http://lan:<password>@192.168.88.1:1080 …` both went through the
+line; without the password the proxy refuses).
+
+**A device with no setting: the router's `socksify`.** RouterOS 7.20 and newer
+can redirect TCP connections of chosen devices to a SOCKS5 server, with no
+setting on the device:
+
+```routeros
+/ip/socksify/add name=gl socks5-server=172.17.0.2 socks5-port=1080 connection-timeout=10 disabled=no
+/ip/socksify/set 0 socks5-user=lan socks5-password=<the password of the variables>
+/ip/socksify/disable 0
+/ip/socksify/enable 0
+/ip/firewall/filter/add chain=input action=accept protocol=tcp dst-port=952 src-address=192.168.88.0/24 comment=socksify
+/ip/firewall/nat/add chain=dstnat action=socksify socksify-service=gl protocol=tcp dst-port=80,443 dst-address-type=!local src-address=192.168.88.10 comment=socksify-lan
+```
+
+The device `192.168.88.10` now reaches ports 80 and 443 of the internet through
+the line, with nothing set on it (a connection of that device to a test address
+came out of the line's server). Notes:
+
+- The user and password are needed because Ghostlane refuses a proxy on a
+  non-loopback address without them. RouterOS 7.25.2 has `socks5-user` and
+  `socks5-password` on `/ip/socksify`; MikroTik's page for it does not name them.
+  A record changes only after `disable` and `enable` (a number, not the name,
+  goes to `set`, `disable` and `enable`).
+- The `input` rule is needed if your `input` chain drops what is not yours: the
+  redirected connections arrive at the router's port 952. Without it, with a
+  drop rule behind it, the device's connections timed out. Put it before the
+  drop.
+- TCP only. A device's DNS (UDP) and everything on UDP go out the router's own
+  way, not through the line. The line sees addresses, not names: the device
+  resolves them first.
+- It does not carry connections to private addresses (192.168.x.x, 10.x.x.x…):
+  the router logs `cannot socksify LAN destination` (add `/system/logging/add
+  topics=socksify action=memory` to see it) and the connection is closed.
+- The redirect does not wait for the container: with the container stopped, the
+  device's connections on those ports hang and fail. They do not leak out the
+  router's own way.
+- `src-address` is the matcher. One device was tested.
+
+### Update
+
+A new release is a new tag. The container, its envs and its state stay:
+
+```routeros
+/container/stop ghostlane
+/container/set ghostlane remote-image=ghostlane-project/ghostlane-cli:1.0.503
+/container/repull ghostlane
+/container/start ghostlane
+/container/shell ghostlane cmd="/usr/bin/ghostlane version" no-sh timeout=15
+```
+
+A move from 1.0.472 to 1.0.503 kept the list and the selection and the line came
+up again. For a container made from a file, remove it and add it again with the
+new file.
+
+### What does not work
+
+- **Ghostlane as the router's gateway** (`--mode tun`, a routing table with the
+  container as the next hop). The container accepts forwarded packets but sends
+  them straight back, outside the tunnel: they loop between the router and the
+  container until they die. Do not use it; use `socksify`.
+- **UDP, DNS and IPv6** of the devices through the line (see `socksify` above).
+- **Routers without arm, arm64 or x86** (see above), and routers whose only
+  storage is the internal flash.
+- A shell in the container.
+
 ## Without XKeen or Podkop
 
 Any program that speaks SOCKS5 or HTTP proxy can use the port: on the router
@@ -251,5 +484,6 @@ itself, or, with the LAN address and a user and password set, from the LAN.
 - a LuCI page and UCI settings for OpenWrt;
 - OpenWrt packages in a feed (`opkg update` and `apk update` do not find
   Ghostlane yet: install the file);
-- a container image for MikroTik RouterOS;
+- MikroTik: a package for RouterOS (it takes the container only), the container as
+  a gateway, a check on a physical router;
 - big-endian MIPS and 32-bit ARM routers.
