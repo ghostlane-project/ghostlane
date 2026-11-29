@@ -202,9 +202,10 @@ selection) stays in `/etc/ghostlane`: delete that directory to forget them.
 
 ### Flash and RAM
 
-The two programs take about 19 MB of flash when installed (the figure of the
-Entware package; the release's job summary prints the installed sizes of each
-file). That does not fit the 8 to 16 MB flash of a small router: use a router
+The package is about 10 MB to download. Installed, the two programs take about
+21 MB on a MIPS router and 19 MB on an ARM64 one (measured in the release's
+OpenWrt root filesystem; the release's job summary prints both figures for
+each file). That does not fit the 8 to 16 MB flash of a small router: use a router
 with 32 MB or more, or extroot (the overlay on a USB stick). The engine packed
 with UPX (about 6 MB for the two programs) is a file of its own, `-engine.upx`
 in the table above, for an install by hand from the `.tar.gz`: it is not in

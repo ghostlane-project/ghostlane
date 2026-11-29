@@ -5,7 +5,21 @@
 # build-ghostlane-core-ios.sh. Moving the core is a change of this one line
 # (the UniFFI Swift is generated from the library at each build).
 #
-# Now: ghostlane-project/xray-rust ce5bf7d3 (p6/integ, pin move PM6): eda98ba3 +
+# Now: ghostlane-project/xray-rust 7ae7653c (p6/integ, pin move PM7): ce5bf7d3 +
+# the olcRTC client nominates one ICE pair at a time (is-0.12.0 patch 3). With
+# two pairs nominated, direct and through TURN, VK Calls' ice-lite SFU sent a
+# room's media over each in turn: a third of it arrived and a room pulled
+# 2.4 Mbit/s where the Go client pulled 19.9; with the patch, 16.2 (live A/B,
+# fork runs 46243578188 and 46245972542). With it: RTCP on VK Calls as pion
+# sends it (plain receiver reports, transport-wide feedback every 100 ms that
+# names every number, no NACKs), a task of its own reading the UDP socket, and
+# receive statistics that are off unless OLC_RX_STATS=1. iOS closure: changed
+# (is, str0m, olc-rtc, olc-vkcalls), the library is 676752 bytes larger
+# (235683536): over the 131072 of one move, raised for this one by name
+# (IOS_SIZE_MAX_GROWTH=720896). By the symbol sizes of a Linux build the
+# statistics are tens of KB of it; the rest is the str0m patches 7 to 11 and
+# the VK Calls report code (an estimate, not measured on the iOS archive).
+# Before it: ce5bf7d3 (p6/integ, pin move PM6): eda98ba3 +
 # GotaTun's router patch carries its own 64-bit atomics alias (it named the
 # workspace's crate by path, which the upstream replay's go-oracles step, a tree
 # without the workspace, could not find). iOS closure: changed (vendor/gotatun),
@@ -50,5 +64,5 @@
 # end logged at info + ghostlane-core's `boring` feature (1.0.476: VK Calls'
 # SFU refused str0m's own DTLS hello with handshake_failure) + the VK, MTS and DTLS diagnostics at info (1.0.477: VK's hello unanswered; 1.0.478: no data channel opened, audio only; 1.0.479: none still) + sctp-proto vendored, reading the INIT ACK's Unrecognized Parameter VK's SFU sends (the channels open) + a VK signalling socket silent for 30 s is ended and the call rejoined; the debugging diagnostics back at debug (store build).
 GHOSTLANE_CORE_REPO="${GHOSTLANE_CORE_REPO:-ghostlane-project/xray-rust}"
-GHOSTLANE_CORE_COMMIT=ce5bf7d35df339f93141b59be9b2aa6648cc99ec
+GHOSTLANE_CORE_COMMIT=7ae7653cf82674724d97e3be4dbfe0306939bf3e
 GHOSTLANE_CORE_TOOLCHAIN="${GHOSTLANE_CORE_TOOLCHAIN:-1.96.0}"
