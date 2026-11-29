@@ -74,7 +74,9 @@ scripts/ghostlane-core-resolve.sh
 scripts/build-ghostlane-core-host.sh
 sharedUI/src/jvmTest/resources/reference-configs/*core-*.json
 scripts/rust-core-interop/lines/**
-scripts/xray-servers.txt"
+scripts/xray-servers.txt
+scripts/xcode-pin.sh
+.github/actions/select-xcode/action.yml"
 APP_PATHS=".github/workflows/rust-ios.yml
 scripts/test-ios-app-room-check.sh
 iosApp/Tests/AppRoomCheck/**
@@ -82,7 +84,9 @@ iosApp/iosApp/**
 iosApp/iosApp.xcodeproj/project.pbxproj
 sharedUI/src/iosMain/kotlin/org/olcbox/app/ios/IosBridge.kt
 scripts/ghostlane-core-pin.sh
-scripts/build-ghostlane-core-ios.sh"
+scripts/build-ghostlane-core-ios.sh
+scripts/xcode-pin.sh
+.github/actions/select-xcode/action.yml"
 
 die() {
   echo "FAIL $*" >&2
@@ -375,6 +379,7 @@ sharedUI/src/iosMain/kotlin/org/olcbox/app/vpn/IosVpnManager.kt engines=false ap
 sharedUI/src/jvmTest/resources/reference-configs/ios-core-reality.json engines=true app=false
 scripts/ghostlane-core-pin.sh engines=true app=true
 .github/workflows/rust-ios.yml engines=true app=true
+scripts/xcode-pin.sh engines=true app=true
 README.md engines=false app=false
 CASES
   printf 'README.md\niosApp/iosApp/Info.plist\n' > "$work/changed"

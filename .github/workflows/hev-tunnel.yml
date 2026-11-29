@@ -28,11 +28,14 @@ env:
 jobs:
   build:
     name: HevSocks5Tunnel.xcframework
-    runs-on: macos-latest
+    runs-on: xcode-27
     timeout-minutes: 40
 
     steps:
       - uses: actions/checkout@v7
+
+      - name: Select the pinned Xcode
+        uses: ./.github/actions/select-xcode
 
       - name: Pins match scripts/hev-pins.sh
         run: |
@@ -51,7 +54,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: dist/frameworks
-          key: hev-socks5-tunnel-${{ env.HEV_COMMIT }}-b${{ env.HEV_BUILD }}-${{ hashFiles('scripts/build-hev-ios.sh', 'scripts/hev-pins.sh') }}
+          key: hev-socks5-tunnel-${{ env.HEV_COMMIT }}-b${{ env.HEV_BUILD }}-${{ hashFiles('scripts/build-hev-ios.sh', 'scripts/hev-pins.sh') }}-xc${{ hashFiles('scripts/xcode-pin.sh') }}
 
       - name: Checkout hev-socks5-tunnel at the pin
         if: steps.cache.outputs.cache-hit != 'true'
