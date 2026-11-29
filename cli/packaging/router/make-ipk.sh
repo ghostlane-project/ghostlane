@@ -44,7 +44,7 @@ install -m 0755 "$work/src/S99ghostlane" "$d/etc/init.d/S99ghostlane"
 install -m 0600 "$work/src/ghostlane.conf" "$d/etc/ghostlane/ghostlane.conf"
 install -m 0644 "$work/src/routers.md" "$work/src/LICENSE" "$work/src/COPYRIGHT" "$d/share/doc/ghostlane/"
 
-size_kb=$(( ($(du -sk "$work/data" | cut -f1)) ))
+size_kb="$(du -sk "$work/data" | cut -f1)"
 cat > "$work/control/control" <<EOF
 Package: ghostlane
 Version: $version-1

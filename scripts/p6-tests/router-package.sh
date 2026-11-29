@@ -122,29 +122,34 @@ init() { GHOSTLANE_PREFIX="$prefix" GHOSTLANE_PIDFILE="$prefix/run.pid" sh "$pk/
 if init start > "$work/start.out" 2>&1; then ok "start: $(head -n 1 "$work/start.out")"; else bad "start failed: $(cat "$work/start.out")"; fi
 for _ in 1 2 3 4 5; do [ -f "$prefix/started" ] && break; sleep 1; done
 if [ -f "$prefix/started" ]; then
-  grep -qx "args=run --subscription https://sub.example/sub/a --connect DE --mode proxy" "$prefix/started" &&
-    ok "the daemon runs with the config's subscription and selection, in proxy mode" || bad "the daemon's arguments: $(head -n 1 "$prefix/started")"
+  if grep -qx "args=run --subscription https://sub.example/sub/a --connect DE --mode proxy" "$prefix/started"; then
+    ok "the daemon runs with the config's subscription and selection, in proxy mode"
+  else bad "the daemon's arguments: $(head -n 1 "$prefix/started")"; fi
   for want in GHOSTLANE_PROFILE=router "GHOSTLANE_STATE_DIR=$prefix/state" GHOSTLANE_PROXY_LISTEN=192.168.1.1 \
     GHOSTLANE_PROXY_PORT=1081 GHOSTLANE_PROXY_USER=u GHOSTLANE_PROXY_PASS=p; do
     grep -qx "$want" "$prefix/started" || bad "the daemon's environment has no $want"
   done
   ok "the daemon's environment: the router profile, the state directory and the proxy of the config"
-  [ "$(stat -c %a "$prefix/state")" = 700 ] && ok "the state directory is the owner's alone" || bad "the state directory is $(stat -c %a "$prefix/state")"
+  if [ "$(stat -c %a "$prefix/state")" = 700 ]; then ok "the state directory is the owner's alone"; else bad "the state directory is $(stat -c %a "$prefix/state")"; fi
 else
   bad "the daemon was not started"
 fi
 if init status > "$work/status.out" 2>&1 && grep -q "is running" "$work/status.out" && grep -q "State:     up" "$work/status.out"; then
   ok "status: running, and the program's status"
 else bad "status: $(cat "$work/status.out")"; fi
-init start > "$work/again.out" 2>&1 && grep -q "already running" "$work/again.out" && ok "a second start starts no second daemon" || bad "second start: $(cat "$work/again.out")"
+if init start > "$work/again.out" 2>&1 && grep -q "already running" "$work/again.out"; then
+  ok "a second start starts no second daemon"
+else bad "second start: $(cat "$work/again.out")"; fi
 pid="$(cat "$prefix/run.pid")"
 init stop > /dev/null 2>&1
 if kill -0 "$pid" 2>/dev/null; then bad "stop left the daemon running"; else ok "stop ends the daemon"; fi
-[ ! -f "$prefix/run.pid" ] && ok "stop removes the pid file" || bad "stop left the pid file"
+if [ ! -f "$prefix/run.pid" ]; then ok "stop removes the pid file"; else bad "stop left the pid file"; fi
 if init status > /dev/null 2>&1; then bad "status of a stopped daemon exits 0"; else ok "status of a stopped daemon exits non-zero"; fi
 touch "$prefix/die"
 if init start > "$work/die.out" 2>&1; then bad "a daemon that died at once was reported as started"; else
-  grep -q "address in use" "$work/die.out" && ok "a daemon that dies at once is reported with the end of its log" || bad "the failed start says: $(cat "$work/die.out")"
+  if grep -q "address in use" "$work/die.out"; then
+    ok "a daemon that dies at once is reported with the end of its log"
+  else bad "the failed start says: $(cat "$work/die.out")"; fi
 fi
 rm -f "$prefix/die"
 
@@ -178,4 +183,8 @@ if command -v shellcheck > /dev/null; then
   ok "shellcheck: nothing to say"
 fi
 
-[ "$fail" = 0 ] && echo "router-package: all passed" || { echo "router-package: FAILED"; exit 1; }
+if [ "$fail" != 0 ]; then
+  echo "router-package: FAILED"
+  exit 1
+fi
+echo "router-package: all passed"

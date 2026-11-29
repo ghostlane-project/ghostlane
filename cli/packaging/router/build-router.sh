@@ -76,4 +76,4 @@ cp "$engine" "$dist/$name-engine.upx"
 env -u UPX "$upx" -q --best --lzma "$dist/$name-engine.upx" > /dev/null
 bash "$here/make-ipk.sh" "$arch" "$dist/$name.tar.gz" "$dist"
 echo "== router $arch ($target):"
-ls -l "$dist/$name"* | awk '{print $5, $9}'
+for f in "$dist/$name"*; do echo "$(wc -c < "$f" | tr -d ' ') $f"; done

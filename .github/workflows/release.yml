@@ -1432,8 +1432,8 @@ jobs:
     env:
       OLCBOX_VERSION: ${{ needs.release_version.outputs.version }}
       OLCBOX_CRYPT_KEY_V1: ${{ secrets.OLCBOX_CRYPT_KEY_V1 }}
+      # the cross compilers go to $RUNNER_TEMP/router-toolchains (router-build.sh's default)
       CORE_OUT: ${{ github.workspace }}/out/router
-      ROUTER_TOOLCHAINS: ${{ runner.temp }}/router-toolchains
     steps:
       - uses: actions/checkout@v7
       - name: Signing key is set
