@@ -438,7 +438,11 @@ came out of the line's server). Notes:
   drop.
 - TCP only. A device's DNS (UDP) and everything on UDP go out the router's own
   way, not through the line. The line sees addresses, not names: the device
-  resolves them first.
+  resolves them first. That includes HTTP/3: a browser tries UDP 443 first
+  where a site offers it, and those packets do not take the line. A browser
+  falls back to TCP when UDP 443 does not answer, so dropping UDP 443 from
+  those devices in the router's `forward` chain keeps their browsing on the
+  line (the rule itself was not run in this check).
 - It does not carry connections to private addresses (192.168.x.x, 10.x.x.x…):
   the router logs `cannot socksify LAN destination` (add `/system/logging/add
   topics=socksify action=memory` to see it) and the connection is closed.
