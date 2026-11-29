@@ -1,0 +1,34 @@
+{
+  "about": "VLESS over TLS and gRPC whose link waives the certificate check (allowInsecure=1): the run's self-signed certificate, no pin (sing-box server)",
+  "shape": "vless-tls-grpc",
+  "expect": "page",
+  "tls_name": "vless.interop.test",
+  "link": "vless://44444444-4444-4444-4444-444444444444@127.0.0.1:{port}?security=tls&encryption=none&sni=vless.interop.test&fp=chrome&allowInsecure=1&type=grpc&serviceName=media%2Fsync#interop-vless-tls-grpc-insecure",
+  "mutant": {
+    "pointer": "/outbounds/0/settings/vnext/0/users/0/id",
+    "value": "44444444-4444-4444-4444-444444444443"
+  },
+  "inbounds": [
+    {
+      "type": "vless",
+      "tag": "in",
+      "listen": "127.0.0.1",
+      "listen_port": "{port}",
+      "users": [
+        {
+          "name": "u",
+          "uuid": "44444444-4444-4444-4444-444444444444"
+        }
+      ],
+      "tls": {
+        "enabled": true,
+        "certificate_path": "{cert_file}",
+        "key_path": "{key_file}"
+      },
+      "transport": {
+        "type": "grpc",
+        "service_name": "media/sync"
+      }
+    }
+  ]
+}

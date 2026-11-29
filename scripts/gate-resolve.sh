@@ -18,6 +18,10 @@
 #                               no store and publishes nothing (release.yml says
 #                               so for every such run), so no leg is walked
 #   GATE_ENGINE_REF, GATE_PROVIDERS, GATE_TRANSPORTS            a manual run's inputs
+#   GATE_OWN_RUNNER_PROVIDERS   the repository variable of that name: the providers
+#                               whose leg runs on the project's own runner
+#                               (scripts/gate-runner/); empty, every leg runs on
+#                               GitHub's
 #   GITHUB_REF, GITHUB_REF_NAME, GITHUB_SHA, GH_TOKEN
 #
 # and writes:
@@ -41,8 +45,9 @@
 #   limited                     true when a manual run left a default provider out
 #                               or named its transports
 #   providers, transports
-#   legs                        {"include":[{"provider":"jitsi"},...]}, one per
-#                               provider the run walks
+#   legs                        {"include":[{"provider":"jitsi","runner":"ubuntu-latest"},...]},
+#                               one per provider the run walks; runner is what
+#                               the leg's runs-on takes
 #
 # Outputs carry no secret: this job holds none. The legs check their own.
 set -euo pipefail
@@ -61,6 +66,17 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # engine walks it only when named, as this list does.
 readonly PROVIDERS=(jitsi telemost wbstream salutejazz vkcalls mtslink)
 readonly DEFAULT_PROVIDERS=(jitsi salutejazz vkcalls mtslink)
+
+# Where a leg runs. GitHub's runners reach the Russian meeting services over a
+# path that is several times slower than the one from Europe (docs/release-gate.md,
+# "Where the legs run"), so the project keeps a runner of its own for the legs
+# the repository variable GATE_OWN_RUNNER_PROVIDERS names. That runner takes a
+# job only from the workflows in its list (scripts/gate-runner/allowed-workflows):
+# the gate on main and a release on each ref below. From any other ref it would
+# end the job, so from there every leg stays on GitHub's.
+readonly OWN_RUNNER_REFS=(refs/heads/main refs/heads/rust/all)
+readonly OWN_RUNNER='["self-hosted","gl-gate"]'
+readonly HOSTED_RUNNER='"ubuntu-latest"'
 # What the skipped report of a dry run says, word for word
 # (scripts/test-release-dry.sh holds the copy it is compared with).
 readonly DRY_REASON="dry run: nothing is signed, uploaded to a store or published, and no live room is joined"
@@ -214,6 +230,23 @@ resolve() {
     limited=true
   fi
 
+  local -a own=()
+  local ref
+  if [ -n "$(trim "${GATE_OWN_RUNNER_PROVIDERS:-}")" ]; then
+    mapfile -t picked < <(entries "${GATE_OWN_RUNNER_PROVIDERS}")
+    for p in "${picked[@]}"; do
+      case " ${PROVIDERS[*]} " in
+        *" ${p} "*) ;;
+        *) die "the variable GATE_OWN_RUNNER_PROVIDERS names '${p}', which is no provider (jitsi, telemost, wbstream, salutejazz, vkcalls, mtslink)" ;;
+      esac
+    done
+    for ref in "${OWN_RUNNER_REFS[@]}"; do
+      if [ "${GITHUB_REF:-}" = "${ref}" ]; then
+        own=("${picked[@]}")
+      fi
+    done
+  fi
+
   # The pin can predate the gate (aaffe1e0 does): no internal/gate, no suite.
   # A skipped release does not run it, so it does not need it either.
   if [ "${skip}" = false ]; then
@@ -234,9 +267,16 @@ resolve() {
   fi
 
   local legs
-  legs="$(jq -cn '{include: [$ARGS.positional[] | {provider: .}]}' --args "${providers[@]}")"
+  legs="$(jq -cn --argjson own "${OWN_RUNNER}" --argjson hosted "${HOSTED_RUNNER}" --arg on_own " ${own[*]:-} " \
+    '{include: [$ARGS.positional[] | . as $p
+      | {provider: $p, runner: (if ($on_own | contains(" " + $p + " ")) then $own else $hosted end)}]}' \
+    --args "${providers[@]}")"
 
-  echo "gate: ${mode}, engine ${sha:0:12} (${version}), app ${app_version}, legs ${providers[*]}${transports:+, transports ${transports}}, skip ${skip}, dry ${dry}" >&2
+  local where=""
+  if [ "${#own[@]}" -gt 0 ]; then
+    where=" (on the project's own runner: ${own[*]})"
+  fi
+  echo "gate: ${mode}, engine ${sha:0:12} (${version}), app ${app_version}, legs ${providers[*]}${where}${transports:+, transports ${transports}}, skip ${skip}, dry ${dry}" >&2
   printf '%s\n' \
     "mode=${mode}" \
     "engine_repository=${repo}" \

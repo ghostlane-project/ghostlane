@@ -28,6 +28,7 @@ import org.olcbox.app.net.XrayConfig
 import org.olcbox.app.net.XrayGeodata
 import org.olcbox.app.net.core.CoreBlockedOnly
 import org.olcbox.app.net.core.CoreConfig
+import org.olcbox.app.net.core.CoreSupport
 import org.olcbox.app.net.core.lines.Reality
 import org.olcbox.app.vpn.AndroidConnectionMode
 import org.olcbox.app.vpn.AndroidSocksProxySettings
@@ -183,6 +184,9 @@ internal class RustEngineSession(
             // The hello the core sends in place of the one the link asks for, said where the start
             // is decided, as the iPhone's start says it (IosStart.Core's notes).
             Reality.helloNote(spec)?.let { addLog("Rust core: $it") }
+            // A link that waives certificate checks is carried, with the same words in the log as
+            // the iPhone's start gives (IosStart.Core's notes).
+            CoreSupport.waiverNote(spec)?.let { addLog("Rust core: $it") }
             // What the core builds: Global, a region's Bypass with its lists inline (as iOS), or only
             // blocked sites with Re:filter's list read from a file (CoreBlockedOnly); each with the
             // user's own direct and tunnel rules ahead of the lists (IosCore.effective: tunnel rules

@@ -1,4 +1,4 @@
-d8e8d6b6364405f03e7d3a58560931efbdc296f5af2a9353f8d0b8908a0dea32  sharedUI/src/commonTest/resources/vectors/core-inputs.json
+93721f71056a4814c62f1b4e82108d7cc06b21533c490361a16513b614092eef  sharedUI/src/commonTest/resources/vectors/core-inputs.json
 c4f1c7437fbf1d7ea85fb6db2af8e3b8c20e4234ff5c81535ab6bbd27900fba5  sharedUI/src/commonTest/resources/vectors/core-plans/proxy-and-lan-172.json
 bbc24648d4ddca0cf14cd895b8564fd455af4b10a85368be4e0c0fb49d619730  sharedUI/src/commonTest/resources/vectors/core-plans/proxy-and-lan-verbose.json
 632fdb32cb29dce0d3d0d881ddcae1158343ab49c21690d030c496bee7bd83be  sharedUI/src/commonTest/resources/vectors/core-plans/proxy-login-ipv6.json
@@ -20,6 +20,8 @@ ff0b31efaf1445b561268f58801429982b1699c4060336ee049c7c3a5e1d772d  sharedUI/src/j
 d13198ec52f8956b07af0eefd60bc573bbc867ddc48c6fe2c996d2db4a02c21b  sharedUI/src/jvmTest/resources/reference-configs/core-vless-tls-insecure.json
 91888d1b8d8b3947713512876e4d1f08adeda67f588ee818fd6ea972d6fb25ff  sharedUI/src/jvmTest/resources/reference-configs/core-vless-tls-vision.json
 8b011b69568d78fce6d0d27f4dca0d9ea58a783e8420b233aaf2faefca4d76cd  sharedUI/src/jvmTest/resources/reference-configs/core-vless-tls-xhttp-insecure.json
+e0087cdaa8f0d8948b737098e31a329beb541c14d8fea8f4f2b928067a57b8ec  sharedUI/src/jvmTest/resources/reference-configs/core-webtunnel-httpupgrade-insecure.json
+1418ad06491882ace981f929061c4468e48f94c830dac9c665ffed4d3e910da6  sharedUI/src/jvmTest/resources/reference-configs/core-webtunnel-ws-insecure.json
 5c8ad82c80c6c5aeb847527231aac0855de4d73f822072682ad0a6e1ef250481  sharedUI/src/jvmTest/resources/reference-configs/ios-core-grpc-reality.json
 27e9a14189269148e64d21db6647dd5559db596a1c348e01617cf626d60615bd  sharedUI/src/jvmTest/resources/reference-configs/ios-core-hysteria2.json
 b0565a39837a503f18d6fc51da94b2edf533d52b86d6d2bb80d1ea7090879bbb  sharedUI/src/jvmTest/resources/reference-configs/ios-core-reality.json

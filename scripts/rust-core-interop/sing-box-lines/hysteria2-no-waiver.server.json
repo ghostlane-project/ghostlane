@@ -1,0 +1,36 @@
+{
+  "about": "the reverse case of hysteria2-insecure: the same server and a link that waives nothing and pins nothing, so the self-signed certificate must be refused (sing-box server)",
+  "shape": "hysteria2",
+  "expect": "refused",
+  "against": "hysteria2-insecure",
+  "network": "udp",
+  "tls_name": "hy.example.com",
+  "link": "hysteria2://PASSWORD123@127.0.0.1:{port}?sni=hy.example.com&obfs=salamander&obfs-password=OBFSPW#interop-hysteria2-no-waiver",
+  "inbounds": [
+    {
+      "type": "hysteria2",
+      "tag": "in",
+      "listen": "127.0.0.1",
+      "listen_port": "{port}",
+      "users": [
+        {
+          "name": "u",
+          "password": "PASSWORD123"
+        }
+      ],
+      "obfs": {
+        "type": "salamander",
+        "password": "OBFSPW"
+      },
+      "tls": {
+        "enabled": true,
+        "server_name": "hy.example.com",
+        "alpn": [
+          "h3"
+        ],
+        "certificate_path": "{cert_file}",
+        "key_path": "{key_file}"
+      }
+    }
+  ]
+}

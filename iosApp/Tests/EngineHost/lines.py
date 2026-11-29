@@ -317,8 +317,10 @@ def plan(ref_dir, lines_dir):
     refs = references(ref_dir)
     specs = servers(lines_dir)
     # K5's lines for servers Xray cannot be (sing-box's, for VLESS over
-    # HTTP/2) sit beside lines/, in sing-box-lines/: this host runs only
-    # Xray's, so a reference with a line there is run by K5 alone.
+    # HTTP/2) sit beside lines/, in sing-box-lines/ (which also holds a copy of
+    # most of lines/ for a sing-box server, under the same names): this host
+    # runs only Xray's, so a reference with a line there and none in lines/ is
+    # run by K5 alone.
     beside = os.path.join(os.path.dirname(os.path.normpath(lines_dir)), "sing-box-lines")
     elsewhere = {n[:-len(SUFFIX)] for n in os.listdir(beside) if n.endswith(SUFFIX)} if os.path.isdir(beside) else set()
     found, problems = [], []

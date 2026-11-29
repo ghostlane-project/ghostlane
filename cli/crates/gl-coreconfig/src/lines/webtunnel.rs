@@ -41,15 +41,11 @@ impl Line for WebTunnel {
         }
     }
 
-    /// Refused: `allowInsecure` (a pin is the way to trust a self-signed
-    /// certificate) and a flow other than Vision.
+    /// Refused: a flow other than Vision. A link that waives certificate
+    /// checks (`allowInsecure`) is carried: the core honours the key only
+    /// when the config sets it, and warns.
     fn refusal(&self, spec: &Spec) -> Option<String> {
-        let s = own(spec);
-        if s.insecure {
-            Some(crate::WAIVED_CHECKS.to_string())
-        } else {
-            flow_refusal(s.flow.as_deref())
-        }
+        flow_refusal(own(spec).flow.as_deref())
     }
 
     fn pin_host(&self, spec: &Spec, address: &str) -> Spec {
@@ -66,6 +62,7 @@ impl Line for WebTunnel {
                 server_name: &s.sni,
                 fingerprint: Some(hello_name(Some(&s.fingerprint))),
                 alpn: &s.alpn,
+                insecure: s.insecure,
                 ..TlsOut::default()
             },
             &mut stream,

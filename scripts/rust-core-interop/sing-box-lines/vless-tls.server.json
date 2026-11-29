@@ -1,0 +1,32 @@
+{
+  "about": "VLESS over TLS on raw TCP, no flow, the run's certificate pinned for the test (sing-box server)",
+  "shape": "vless-tls",
+  "expect": "page",
+  "tls_name": "vless.interop.test",
+  "trust": "pin",
+  "link": "vless://44444444-4444-4444-4444-444444444444@127.0.0.1:{port}?security=tls&encryption=none&sni=vless.interop.test&fp=chrome&type=tcp#interop-vless-tls",
+  "mutant": {
+    "pointer": "/outbounds/0/settings/vnext/0/users/0/id",
+    "value": "44444444-4444-4444-4444-444444444443"
+  },
+  "inbounds": [
+    {
+      "type": "vless",
+      "tag": "in",
+      "listen": "127.0.0.1",
+      "listen_port": "{port}",
+      "users": [
+        {
+          "name": "u",
+          "uuid": "44444444-4444-4444-4444-444444444444"
+        }
+      ],
+      "tls": {
+        "enabled": true,
+        "certificate_path": "{cert_file}",
+        "key_path": "{key_file}"
+      }
+    }
+  ],
+  "udp": true
+}

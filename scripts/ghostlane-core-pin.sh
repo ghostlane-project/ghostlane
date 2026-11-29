@@ -5,7 +5,28 @@
 # build-ghostlane-core-ios.sh. Moving the core is a change of this one line
 # (the UniFFI Swift is generated from the library at each build).
 #
-# Now: ghostlane-project/xray-rust 7ae7653c (p6/integ, pin move PM7): ce5bf7d3 +
+# Now: ghostlane-project/xray-rust cc44f50f (p6/integ, pin move PM9): 6e80b035 +
+# an HTTPUpgrade upgrade a server refuses is tried once more without the
+# Sec-WebSocket-Key header (xray-transport httpupgrade_key_fallback.rs). The
+# core sends the key as current Xray does, and a sing-box server answers such
+# a request with 404, so every HTTPUpgrade line to a sing-box server failed. A
+# refusal is the server's own no (a 4xx other than 429, or a close before any
+# answer); the server is remembered for ten minutes (64 entries, forgotten on
+# a network change). iOS closure: changed (xray-transport, xray-core-rs), the
+# library is 133624 bytes larger (235825976; Core build 46298981242), 2552
+# over the step's limit, raised for this one move (IOS_SIZE_MAX_GROWTH=135000):
+# a second dial path and its memory, and no crate joined the closure (420
+# members before and after).
+# Before it: 6e80b035 (p6/integ, pin move PM8): 7ae7653c +
+# the olcRTC client keeps at most 40 messages unechoed towards a Jitsi bridge
+# (olc-jitsi relaywin.rs). The bridge queues 50 messages per endpoint and drops
+# the oldest without a log; after one lost packet everything behind the gap
+# reaches that queue at once, and the client had 70 to 90 on the way in a
+# 512 KiB window, so a large upload stalled for good on a lossy link. Lab: 97
+# pushes, none lost; live rooms 8 of 8 cells (fork run 46277377938). iOS
+# closure: changed (olc-jitsi), the library is 8816 bytes larger (235692352;
+# Core build 46281532170).
+# Before it: 7ae7653c (p6/integ, pin move PM7): ce5bf7d3 +
 # the olcRTC client nominates one ICE pair at a time (is-0.12.0 patch 3). With
 # two pairs nominated, direct and through TURN, VK Calls' ice-lite SFU sent a
 # room's media over each in turn: a third of it arrived and a room pulled
@@ -64,5 +85,5 @@
 # end logged at info + ghostlane-core's `boring` feature (1.0.476: VK Calls'
 # SFU refused str0m's own DTLS hello with handshake_failure) + the VK, MTS and DTLS diagnostics at info (1.0.477: VK's hello unanswered; 1.0.478: no data channel opened, audio only; 1.0.479: none still) + sctp-proto vendored, reading the INIT ACK's Unrecognized Parameter VK's SFU sends (the channels open) + a VK signalling socket silent for 30 s is ended and the call rejoined; the debugging diagnostics back at debug (store build).
 GHOSTLANE_CORE_REPO="${GHOSTLANE_CORE_REPO:-ghostlane-project/xray-rust}"
-GHOSTLANE_CORE_COMMIT=7ae7653cf82674724d97e3be4dbfe0306939bf3e
+GHOSTLANE_CORE_COMMIT=cc44f50fde03176c7507fea081ee79f11fbf5a1a
 GHOSTLANE_CORE_TOOLCHAIN="${GHOSTLANE_CORE_TOOLCHAIN:-1.96.0}"

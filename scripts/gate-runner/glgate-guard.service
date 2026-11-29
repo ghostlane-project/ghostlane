@@ -1,0 +1,13 @@
+[Unit]
+Description=Ghostlane gate runner: the guard on its user's traffic
+Before=glgate-runner.service
+After=network-pre.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /var/lib/glgate/etc/guard.nft
+ExecStop=/usr/sbin/nft delete table inet glgate_guard
+
+[Install]
+WantedBy=multi-user.target

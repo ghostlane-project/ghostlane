@@ -24,6 +24,14 @@ internal interface DesktopProxyController {
      */
     suspend fun recover() {}
 
+    /**
+     * Turns off a PAC URL of our own that an older build left enabled in the
+     * system (ghostlane-project/ghostlane#139). No-op where there is none to
+     * find; never touches a PAC that is the user's, nor while this controller's
+     * own session is on.
+     */
+    suspend fun clearOwnLeftovers() {}
+
     companion object {
         fun current(): DesktopProxyController {
             return when (DesktopPaths.os) {
@@ -33,6 +41,25 @@ internal interface DesktopProxyController {
                 DesktopOs.Other -> UnsupportedProxyController()
             }
         }
+    }
+}
+
+/**
+ * The PAC URL an older build's own server gave the system: the loopback host
+ * at the one port that server has ever listened on ([PacServer.PAC_PORT]),
+ * path `/proxy.pac`, nothing else. Scheme and host are matched without regard
+ * to case (URLs treat them so); the path is exact. Another port is another
+ * program's (`/proxy.pac` on loopback is a convention other proxy tools keep
+ * too), as is another host (a LAN address, `127.0.0.2`), https, another path,
+ * a query or fragment, no port, anything with blanks inside: the user's, and
+ * left alone.
+ */
+internal object OwnPacUrl {
+    private val shape = Regex("^(?i:http://(?:127\\.0\\.0\\.1|localhost)):([0-9]{1,5})/proxy\\.pac$")
+
+    fun isOurs(url: String?): Boolean {
+        val port = shape.matchEntire(url?.trim().orEmpty())?.groupValues?.get(1)?.toIntOrNull() ?: return false
+        return port == PacServer.PAC_PORT
     }
 }
 
@@ -77,6 +104,13 @@ internal class MacOsProxyController : DesktopProxyController {
             runCatching { runCommand(command) }
         }
         backup = null
+    }
+
+    override suspend fun clearOwnLeftovers() {
+        // Our own session's backup is held: not the moment to touch anything.
+        if (backup != null) return
+        val states = enabledNetworkServices().map { readAutoProxyState(it) }
+        staleOwnPacCommands(states).forEach { runCatching { runCommand(it) } }
     }
 
     private suspend fun enabledNetworkServices(): List<String> {
@@ -130,13 +164,21 @@ internal class MacOsProxyController : DesktopProxyController {
             }
         }
 
+        /** Switches off the autoproxy of each service where it is enabled with a URL of ours; nothing else. */
+        fun staleOwnPacCommands(states: List<MacOsAutoProxyState>): List<List<String>> {
+            return states
+                .filter { it.enabled && OwnPacUrl.isOurs(it.url) }
+                .map { listOf("networksetup", "-setautoproxystate", it.service, "off") }
+        }
+
         /** Turns our SOCKS proxy back off and puts any pre-existing PAC back as it was. */
         fun restoreCommands(states: List<MacOsAutoProxyState>): List<List<String>> {
             return states.flatMap { state ->
                 val off = listOf(
                     listOf("networksetup", "-setsocksfirewallproxystate", state.service, "off")
                 )
-                off + if (state.enabled && !state.url.isNullOrBlank()) {
+                // A PAC URL of ours is never put back: it is a leftover, not the user's.
+                off + if (state.enabled && !state.url.isNullOrBlank() && !OwnPacUrl.isOurs(state.url)) {
                     listOf(
                         listOf("networksetup", "-setautoproxyurl", state.service, state.url),
                         listOf("networksetup", "-setautoproxystate", state.service, "on")
@@ -193,7 +235,8 @@ internal class WindowsProxyController(
                 valueCommand("ProxyEnable", state.proxyEnable, isDword = true),
                 valueCommand("ProxyServer", state.proxyServer, isDword = false),
                 valueCommand("ProxyOverride", state.proxyOverride, isDword = false),
-                valueCommand("AutoConfigURL", state.autoConfigUrl, isDword = false)
+                // A PAC URL of ours is never put back: the value goes as if it was never there.
+                valueCommand("AutoConfigURL", state.autoConfigUrl?.takeUnless { OwnPacUrl.isOurs(it) }, isDword = false)
             )
         }
 

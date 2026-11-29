@@ -1440,6 +1440,9 @@ class DesktopVpnManager private constructor(
         // in fields. The helper takes no config and no rule-set file, and has
         // no verify inbound or local API: the line is checked through its own
         // port, and the tunnel's bytes are read from its interface.
+        // A PAC URL of ours that an older build left enabled in the system
+        // (#139): switched off before the tunnel, bounded, never a reason to fail.
+        clearOwnProxyLeftovers()
         val letsEveryLineOut = macOsTunController.start(
             corePort = corePort,
             // The tun's hev signs in to the engine's port with the login the
@@ -1452,6 +1455,21 @@ class DesktopVpnManager private constructor(
         macTunActive = true
         tunnelTraffic = macOsTunController.engineTunName?.let { MacTunTraffic(it) }
         return letsEveryLineOut
+    }
+
+    private suspend fun clearOwnProxyLeftovers() {
+        // Its own scope: the blocking commands cannot be cancelled, so the wait
+        // is what is bounded, and a slow `networksetup` finishes on its own.
+        val job = CoroutineScope(Dispatchers.IO).async { proxyController.clearOwnLeftovers() }
+        try {
+            if (withTimeoutOrNull(OWN_PAC_CLEANUP_WAIT_MS) { job.await() } == null) {
+                addLog("macOS TUN: clearing a leftover PAC took longer than ${OWN_PAC_CLEANUP_WAIT_MS / 1000} s, going on")
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            addLog("macOS TUN: clearing a leftover PAC failed: ${e.message}")
+        }
     }
 
     /**
@@ -3883,6 +3901,7 @@ class DesktopVpnManager private constructor(
          */
         const val LAN_ENGINE_START_MARK = "a line is being started"
         const val DIAGNOSTICS_TIMEOUT_MS = 2_000L
+        const val OWN_PAC_CLEANUP_WAIT_MS = 5_000L
         const val MAX_LOG_ENTRIES = 5_000
         const val CORE_SOCKS_READY_TIMEOUT_MS = 10_000L
         const val WINDOWS_TUN_READY_TIMEOUT_MS = 45_000L

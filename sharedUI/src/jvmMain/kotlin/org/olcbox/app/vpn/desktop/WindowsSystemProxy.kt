@@ -142,7 +142,12 @@ internal class WindowsSystemProxy(
         )
 
         fun restoreCommands(before: Map<String, RegistryValue?>): List<List<String>> =
-            before.map { (name, value) ->
+            before.map { (name, backedUp) ->
+                // The backed-up state is what was there before we enabled: a PAC URL
+                // of ours in it is a leftover of an older build, not the user's, and
+                // goes as if it was never set. (The live value of a session is
+                // never passed here; enable writes it, restore replaces it.)
+                val value = if (name == "AutoConfigURL" && OwnPacUrl.isOurs(backedUp?.data)) null else backedUp
                 if (value == null) listOf("reg", "delete", KEY, "/v", name, "/f") else setCommand(name, value)
             }
 

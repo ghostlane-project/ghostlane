@@ -210,13 +210,22 @@ container's network namespace, or another container's with
 `--network container:ghostlane`) add `--cap-add NET_ADMIN --device /dev/net/tun`
 and, if wanted, `--kill-switch`.
 
-**Tun mode in a container routes non-root processes and forwarded traffic
-only.** The image runs as root (Docker grants `NET_ADMIN` to root), and the
-tun excludes the daemon's uid — which is root's. So a root process in the same
-namespace (the default user of most images, including a sidecar on
-`--network container:ghostlane`) goes **direct**, outside the tun and outside
-the kill switch. Run the workload as a non-root user (`--user 1000` or the
-image's own), or use proxy mode, which routes exactly what you point at it.
+**Tun mode in a container routes non-root processes only.** The image runs as
+root (Docker grants `NET_ADMIN` to root), and the tun excludes the daemon's
+uid, which is root's. So a root process in the same namespace (the default
+user of most images, including a sidecar on `--network container:ghostlane`)
+goes **direct**, outside the tun and outside the kill switch. Run the workload
+as a non-root user (`--user 1000` or the image's own), or use proxy mode, which
+routes exactly what you point at it.
+
+**The container is not a gateway.** Packets it forwards for other machines
+(a router whose route points at the container) are not carried either: the
+kernel counts a forwarded packet as root's, so it takes the daemon's own
+exclusion and leaves outside the tun. Seen with the image under Docker and as
+a RouterOS container, where such packets went back and forth between the
+router and the container. Send other machines' traffic to the proxy port
+instead ([MikroTik](routers.md#mikrotik-routeros-7-container) does it with the
+router's own redirect).
 
 `ghostlane run` is the daemon in the foreground, usable in any container or
 init: `--state-dir` (or `GHOSTLANE_STATE_DIR`), `--socket` (or

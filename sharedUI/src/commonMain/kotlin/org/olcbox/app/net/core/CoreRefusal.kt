@@ -23,9 +23,10 @@ object CoreRefusal {
     const val HOSTNAME = "the server is named by a hostname, which the core would resolve through the tunnel's own resolver"
 
     /**
-     * `allowInsecure` on ordinary TLS, in the words every kind that refuses it
-     * uses: the core verifies every certificate (a pin is the way to trust a
-     * self-signed one). Whether a kind refuses it is that kind's rule.
+     * `allowInsecure` where it has no meaning, in the words every kind that
+     * refuses it uses: on a Reality line, whose core verifies the server by
+     * its key. On ordinary TLS the core honours it when the config sets it
+     * and no pin is beside it ([CoreSupport.waiverNote]).
      */
     const val WAIVED_CHECKS = "the link waives certificate checks (allowInsecure), which the core does not do"
 

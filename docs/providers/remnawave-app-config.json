@@ -1,0 +1,222 @@
+{
+  "platforms": {
+    "ios": [
+      {
+        "id": "ghostlane",
+        "name": "Ghostlane",
+        "isFeatured": false,
+        "urlScheme": "ghostlane://add/",
+        "installationStep": {
+          "buttons": [
+            {
+              "buttonLink": "https://apps.apple.com/app/id6795355210",
+              "buttonText": {
+                "en": "App Store",
+                "fa": "اپ استور",
+                "ru": "App Store",
+                "zh": "App Store",
+                "fr": "App Store"
+              }
+            },
+            {
+              "buttonLink": "https://testflight.apple.com/join/sU7aTHQv",
+              "buttonText": {
+                "en": "TestFlight",
+                "fa": "TestFlight",
+                "ru": "TestFlight",
+                "zh": "TestFlight",
+                "fr": "TestFlight"
+              }
+            }
+          ],
+          "description": {
+            "en": "Install the app from the App Store. If the App Store does not show it, install it through TestFlight.",
+            "fa": "برنامه را از اپ استور نصب کنید. اگر اپ استور آن را نشان نمی‌دهد، از طریق TestFlight نصب کنید.",
+            "ru": "Установите приложение из App Store. Если App Store его не показывает, установите через TestFlight.",
+            "zh": "从 App Store 安装应用。如果在 App Store 中找不到，请通过 TestFlight 安装。",
+            "fr": "Installe l’app depuis l’App Store. Si l’App Store ne l’affiche pas, installe‑la via TestFlight."
+          }
+        },
+        "addSubscriptionStep": {
+          "description": {
+            "en": "Click the button below: the app opens and adds the server list.",
+            "fa": "روی دکمه زیر کلیک کنید: برنامه باز می‌شود و فهرست سرورها را اضافه می‌کند.",
+            "ru": "Нажмите кнопку ниже: приложение откроется и добавит список серверов.",
+            "zh": "点击下方按钮：应用会打开并添加服务器列表。",
+            "fr": "Clique sur le bouton ci‑dessous : l’app s’ouvre et ajoute la liste de serveurs."
+          }
+        },
+        "connectAndUseStep": {
+          "description": {
+            "en": "Choose a server in the list and press the connect button. If a server does not answer, choose another one from the list.",
+            "fa": "یک سرور را از فهرست انتخاب کنید و دکمه اتصال را بزنید. اگر سروری پاسخ نمی‌دهد، سرور دیگری را از فهرست انتخاب کنید.",
+            "ru": "Выберите сервер в списке и нажмите кнопку подключения. Если сервер не отвечает, выберите другой из списка.",
+            "zh": "在列表中选择一个服务器，然后点击连接按钮。如果服务器没有响应，请从列表中选择另一个。",
+            "fr": "Choisis un serveur dans la liste et appuie sur le bouton de connexion. Si un serveur ne répond pas, choisis‑en un autre dans la liste."
+          }
+        }
+      }
+    ],
+    "android": [
+      {
+        "id": "ghostlane",
+        "name": "Ghostlane",
+        "isFeatured": false,
+        "urlScheme": "ghostlane://add/",
+        "installationStep": {
+          "buttons": [
+            {
+              "buttonLink": "https://play.google.com/store/apps/details?id=org.proofkit.app",
+              "buttonText": {
+                "en": "Open in Google Play",
+                "fa": "باز کردن در Google Play",
+                "ru": "Открыть в Google Play",
+                "zh": "在 Google Play 打开",
+                "fr": "Ouvre dans Google Play"
+              }
+            },
+            {
+              "buttonLink": "https://github.com/ghostlane-project/ghostlane/releases/latest",
+              "buttonText": {
+                "en": "APK on GitHub",
+                "fa": "APK در GitHub",
+                "ru": "APK на GitHub",
+                "zh": "GitHub 上的 APK",
+                "fr": "APK sur GitHub"
+              }
+            }
+          ],
+          "description": {
+            "en": "Install the app from Google Play. If Google Play is not working, download the APK from the releases page on GitHub: the file whose name ends in android-release.apk fits most phones.",
+            "fa": "برنامه را از Google Play نصب کنید. اگر Google Play کار نمی‌کند، فایل APK را از صفحه انتشارها در GitHub دانلود کنید: فایلی که نامش به android-release.apk ختم می‌شود برای بیشتر گوشی‌ها مناسب است.",
+            "ru": "Установите приложение из Google Play. Если Google Play не работает, скачайте APK со страницы релизов на GitHub: файл, имя которого заканчивается на android-release.apk, подходит большинству телефонов.",
+            "zh": "从 Google Play 安装应用。如果 Google Play 无法使用，请在 GitHub 的发布页面下载 APK：文件名以 android-release.apk 结尾的文件适用于大多数手机。",
+            "fr": "Installe l’app depuis Google Play. Si Google Play ne fonctionne pas, télécharge l’APK sur la page des versions sur GitHub : le fichier dont le nom se termine par android-release.apk convient à la plupart des téléphones."
+          }
+        },
+        "addSubscriptionStep": {
+          "description": {
+            "en": "Click the button below: the app opens and adds the server list.",
+            "fa": "روی دکمه زیر کلیک کنید: برنامه باز می‌شود و فهرست سرورها را اضافه می‌کند.",
+            "ru": "Нажмите кнопку ниже: приложение откроется и добавит список серверов.",
+            "zh": "点击下方按钮：应用会打开并添加服务器列表。",
+            "fr": "Clique sur le bouton ci‑dessous : l’app s’ouvre et ajoute la liste de serveurs."
+          }
+        },
+        "connectAndUseStep": {
+          "description": {
+            "en": "Choose a server in the list and press the connect button. If a server does not answer, choose another one from the list.",
+            "fa": "یک سرور را از فهرست انتخاب کنید و دکمه اتصال را بزنید. اگر سروری پاسخ نمی‌دهد، سرور دیگری را از فهرست انتخاب کنید.",
+            "ru": "Выберите сервер в списке и нажмите кнопку подключения. Если сервер не отвечает, выберите другой из списка.",
+            "zh": "在列表中选择一个服务器，然后点击连接按钮。如果服务器没有响应，请从列表中选择另一个。",
+            "fr": "Choisis un serveur dans la liste et appuie sur le bouton de connexion. Si un serveur ne répond pas, choisis‑en un autre dans la liste."
+          }
+        }
+      }
+    ],
+    "androidTV": [
+      {
+        "id": "ghostlane",
+        "name": "Ghostlane",
+        "isFeatured": false,
+        "urlScheme": "ghostlane://add/",
+        "installationStep": {
+          "buttons": [
+            {
+              "buttonLink": "https://play.google.com/store/apps/details?id=org.proofkit.app",
+              "buttonText": {
+                "en": "Open in Google Play",
+                "fa": "باز کردن در Google Play",
+                "ru": "Открыть в Google Play",
+                "zh": "在 Google Play 打开",
+                "fr": "Ouvre dans Google Play"
+              }
+            },
+            {
+              "buttonLink": "https://github.com/ghostlane-project/ghostlane/releases/latest",
+              "buttonText": {
+                "en": "APK on GitHub",
+                "fa": "APK در GitHub",
+                "ru": "APK на GitHub",
+                "zh": "GitHub 上的 APK",
+                "fr": "APK sur GitHub"
+              }
+            }
+          ],
+          "description": {
+            "en": "Install the app on the TV from Google Play, or download the APK from the releases page on GitHub. It is the same app as on a phone.",
+            "fa": "برنامه را از Google Play روی تلویزیون نصب کنید یا فایل APK را از صفحه انتشارها در GitHub دانلود کنید. این همان برنامه گوشی است.",
+            "ru": "Установите приложение на телевизор из Google Play или скачайте APK со страницы релизов на GitHub. Это то же приложение, что и на телефоне.",
+            "zh": "在电视上从 Google Play 安装应用，或在 GitHub 的发布页面下载 APK。它与手机上的应用是同一个。",
+            "fr": "Installe l’app sur la TV depuis Google Play, ou télécharge l’APK sur la page des versions sur GitHub. C’est la même app que sur un téléphone."
+          }
+        },
+        "addSubscriptionStep": {
+          "description": {
+            "en": "If this page is open on the TV, click the button below. If it is open on a phone: in Ghostlane on the TV choose “From your phone”, connect the phone to the same network as the TV, scan the code the TV shows, paste the link copied from this page and tap Send.",
+            "fa": "اگر این صفحه روی تلویزیون باز است، روی دکمه زیر کلیک کنید. اگر روی گوشی باز است: در Ghostlane روی تلویزیون «از گوشی» را انتخاب کنید، گوشی را به همان شبکه تلویزیون وصل کنید، کدی را که تلویزیون نشان می‌دهد اسکن کنید، لینک کپی‌شده از این صفحه را جای‌گذاری کنید و ارسال را بزنید.",
+            "ru": "Если эта страница открыта на телевизоре, нажмите кнопку ниже. Если на телефоне: в Ghostlane на телевизоре выберите «С телефона», подключите телефон к той же сети, что и телевизор, отсканируйте код с экрана телевизора, вставьте ссылку, скопированную с этой страницы, и нажмите «Отправить».",
+            "zh": "如果此页面是在电视上打开的，请点击下方按钮。如果是在手机上打开的：在电视上的 Ghostlane 中选择“从手机发送”，将手机连接到与电视相同的网络，扫描电视上显示的二维码，粘贴从本页面复制的链接，然后点击发送。",
+            "fr": "Si cette page est ouverte sur la TV, clique sur le bouton ci‑dessous. Si elle est ouverte sur un téléphone : dans Ghostlane sur la TV, choisis « From your phone », connecte le téléphone au même réseau que la TV, scanne le code affiché par la TV, colle le lien copié depuis cette page et appuie sur Send."
+          }
+        },
+        "connectAndUseStep": {
+          "description": {
+            "en": "Choose a server in the list and press the connect button. If a server does not answer, choose another one from the list.",
+            "fa": "یک سرور را از فهرست انتخاب کنید و دکمه اتصال را بزنید. اگر سروری پاسخ نمی‌دهد، سرور دیگری را از فهرست انتخاب کنید.",
+            "ru": "Выберите сервер в списке и нажмите кнопку подключения. Если сервер не отвечает, выберите другой из списка.",
+            "zh": "在列表中选择一个服务器，然后点击连接按钮。如果服务器没有响应，请从列表中选择另一个。",
+            "fr": "Choisis un serveur dans la liste et appuie sur le bouton de connexion. Si un serveur ne répond pas, choisis‑en un autre dans la liste."
+          }
+        }
+      }
+    ],
+    "macos": [
+      {
+        "id": "ghostlane",
+        "name": "Ghostlane",
+        "isFeatured": false,
+        "urlScheme": "ghostlane://add/",
+        "installationStep": {
+          "buttons": [
+            {
+              "buttonLink": "https://github.com/ghostlane-project/ghostlane/releases/latest",
+              "buttonText": {
+                "en": "Download from GitHub",
+                "fa": "دانلود از GitHub",
+                "ru": "Скачать с GitHub",
+                "zh": "从 GitHub 下载",
+                "fr": "Télécharge depuis GitHub"
+              }
+            }
+          ],
+          "description": {
+            "en": "Download the DMG for your Mac from the releases page on GitHub (arm64 for Apple silicon, amd64 for Intel), open it and move the app to Applications.",
+            "fa": "فایل DMG مناسب مک خود را از صفحه انتشارها در GitHub دانلود کنید (arm64 برای Apple silicon و amd64 برای Intel)، آن را باز کنید و برنامه را به Applications منتقل کنید.",
+            "ru": "Скачайте DMG для вашего Mac со страницы релизов на GitHub (arm64 для Apple silicon, amd64 для Intel), откройте его и перенесите приложение в «Программы».",
+            "zh": "在 GitHub 的发布页面下载适合您 Mac 的 DMG（Apple 芯片选 arm64，Intel 选 amd64），打开后将应用拖入“应用程序”。",
+            "fr": "Télécharge le DMG pour ton Mac sur la page des versions sur GitHub (arm64 pour Apple silicon, amd64 pour Intel), ouvre‑le et glisse l’app dans Applications."
+          }
+        },
+        "addSubscriptionStep": {
+          "description": {
+            "en": "Click the button below: the app opens and adds the server list.",
+            "fa": "روی دکمه زیر کلیک کنید: برنامه باز می‌شود و فهرست سرورها را اضافه می‌کند.",
+            "ru": "Нажмите кнопку ниже: приложение откроется и добавит список серверов.",
+            "zh": "点击下方按钮：应用会打开并添加服务器列表。",
+            "fr": "Clique sur le bouton ci‑dessous : l’app s’ouvre et ajoute la liste de serveurs."
+          }
+        },
+        "connectAndUseStep": {
+          "description": {
+            "en": "Choose a server in the list and press the connect button. If a server does not answer, choose another one from the list.",
+            "fa": "یک سرور را از فهرست انتخاب کنید و دکمه اتصال را بزنید. اگر سروری پاسخ نمی‌دهد، سرور دیگری را از فهرست انتخاب کنید.",
+            "ru": "Выберите сервер в списке и нажмите кнопку подключения. Если сервер не отвечает, выберите другой из списка.",
+            "zh": "在列表中选择一个服务器，然后点击连接按钮。如果服务器没有响应，请从列表中选择另一个。",
+            "fr": "Choisis un serveur dans la liste et appuie sur le bouton de connexion. Si un serveur ne répond pas, choisis‑en un autre dans la liste."
+          }
+        }
+      }
+    ]
+  }
+}

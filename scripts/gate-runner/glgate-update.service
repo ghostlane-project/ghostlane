@@ -1,0 +1,8 @@
+[Unit]
+Description=Ghostlane gate runner: the newest runner release
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/var/lib/glgate/sbin/runner-update.sh

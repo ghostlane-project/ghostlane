@@ -56,7 +56,7 @@ const QTYPES_FORWARDED: &str = "2-27,29-64,66-65535";
 pub const HOSTNAME: &str =
     "the server is named by a hostname, which the core would resolve through the tunnel's own resolver";
 
-/// `allowInsecure` on ordinary TLS, in the words every kind that refuses it uses.
+/// `allowInsecure` where it has no meaning (a Reality line), in the words every kind that refuses it uses.
 pub const WAIVED_CHECKS: &str =
     "the link waives certificate checks (allowInsecure), which the core does not do";
 
