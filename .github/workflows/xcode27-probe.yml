@@ -1,0 +1,23 @@
+# TEMPORARY probe (rust/t/xcode27): the Xcode applications on the xcode-27 image. Removed after.
+name: Xcode 27 probe 2
+on:
+  push:
+    paths:
+      - .github/workflows/xcode27-probe.yml
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: xcode-27
+    timeout-minutes: 10
+    steps:
+      - run: |
+          set +e
+          ls -la /Applications | grep -i xcode
+          for x in /Applications/Xcode*.app; do
+            echo "=== $x -> $(readlink "$x")"
+            for k in CFBundleName CFBundleShortVersionString CFBundleVersion DTXcode DTXcodeBuild DTSDKBuild ; do printf '%s=' $k; /usr/libexec/PlistBuddy -c "Print :$k" "$x/Contents/Info.plist" 2>&1; done
+            echo '-- version.plist'; cat "$x/Contents/version.plist" | tr -d '\n\t' ; echo
+            echo '-- xcodebuild'; DEVELOPER_DIR="$x/Contents/Developer" xcodebuild -version | tr '\n' ' '; echo
+            echo '-- all Info.plist keys with beta/seed'; plutil -p "$x/Contents/Info.plist" | grep -iE 'beta|seed|rc|prerelease'
+          done
