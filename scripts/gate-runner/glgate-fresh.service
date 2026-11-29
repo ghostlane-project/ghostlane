@@ -1,0 +1,9 @@
+[Unit]
+Description=Ghostlane gate runner: an empty work volume before every start
+Requires=glgate-guard.service
+After=glgate-guard.service
+Before=glgate-runner.service
+
+[Service]
+Type=oneshot
+ExecStart=/var/lib/glgate/sbin/fresh.sh
