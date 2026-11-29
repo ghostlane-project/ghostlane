@@ -105,7 +105,8 @@ sealed interface IosStart {
      * A line of the core: `core.json` is written from [spec], one of [line]'s
      * links, and handed over by [IosCore.handOver]. [notes] are for the app's
      * log: what the core does other than the link says (the Reality hello it
-     * has no form of, [Reality.helloNote]; a server's name resolved by the
+     * has no form of, [Reality.helloNote]; a link's waived certificate checks,
+     * [CoreSupport.waiverNote]; a server's name resolved by the
      * extension, [IosCore.HOST_PIN_NOTE]). For a server named by a hostname
      * [spec] is the link written for [IosCore.HOST_PIN_PLACEHOLDER] and
      * [hostPin] names the server.
@@ -201,7 +202,7 @@ object IosCore {
             return IosStart.Refused(refused(location, said))
         }
         val pin = if (named) IosHostPin(asked.host, refused(location, HOST_UNRESOLVED)) else null
-        val notes = listOfNotNull(Reality.helloNote(spec), pin?.let { HOST_PIN_NOTE })
+        val notes = listOfNotNull(Reality.helloNote(spec), CoreSupport.waiverNote(spec), pin?.let { HOST_PIN_NOTE })
         return IosStart.Core(spec, line, notes, pin)
     }
 

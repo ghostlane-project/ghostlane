@@ -5,7 +5,6 @@ import kotlinx.serialization.json.putJsonObject
 import org.olcbox.app.net.OutboundSpec
 import org.olcbox.app.net.TransportSpec
 import org.olcbox.app.net.core.CoreLine
-import org.olcbox.app.net.core.CoreRefusal
 import org.olcbox.app.net.core.CoreSupport
 import org.olcbox.app.net.core.putTls
 import org.olcbox.app.net.core.putTransport
@@ -28,13 +27,13 @@ internal object WebTunnel : CoreLine {
     }
 
     /**
-     * Refused: `allowInsecure`, since the core verifies every certificate
-     * (Xray removed the switch; a pin is the way to trust a self-signed one),
-     * and a flow other than Vision.
+     * Refused: a flow other than Vision. A link that waives certificate
+     * checks (`allowInsecure`) is carried: the core honours the key only when
+     * the config sets it, and warns ([CoreSupport.waiverNote]).
      */
     override fun refusal(spec: OutboundSpec): String? {
         spec as OutboundSpec.Vless
-        return if (spec.insecure) CoreRefusal.WAIVED_CHECKS else CoreSupport.flowRefusal(spec.flow)
+        return CoreSupport.flowRefusal(spec.flow)
     }
 
     override fun pinHost(spec: OutboundSpec, address: String): OutboundSpec =
@@ -45,7 +44,12 @@ internal object WebTunnel : CoreLine {
         putVless(spec)
         putJsonObject("streamSettings") {
             putTransport(spec.transport)
-            putTls(serverName = spec.sni, fingerprint = CoreSupport.helloName(spec.fingerprint), alpn = spec.alpn)
+            putTls(
+                serverName = spec.sni,
+                fingerprint = CoreSupport.helloName(spec.fingerprint),
+                alpn = spec.alpn,
+                insecure = spec.insecure,
+            )
         }
     }
 }

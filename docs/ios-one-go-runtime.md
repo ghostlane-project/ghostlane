@@ -375,9 +375,15 @@ extension's own engines are held under the phone's byte budget on a Mac
   handshake like Chrome's and with it replaces the core's receive windows by
   Chrome's 6 and 15 MiB, while Salamander hides that handshake. Without
   Salamander the parrot stays on.
-- A line the core would refuse (`IosCore.refusal`: `allowInsecure`, a flow
-  other than Vision, a fingerprint with no REALITY hello, Hysteria2 waived
-  with no pin, a pin not in hex, a Salamander password outside 4 to 4096
+- A link that waives certificate checks on ordinary TLS (`allowInsecure=1` or
+  `insecure=1` on VLESS, WebTunnel, Trojan or VMess) is carried: the config
+  says `allowInsecure` (the core honours it only then, and warns, naming the
+  outbound), the app's log says so too (`CoreSupport.waiverNote`, one of the
+  start's notes), and a link that does not say so is written without the key.
+  A Reality line never carries it.
+- A line the core would refuse (`IosCore.refusal`: `allowInsecure` on a
+  Reality line, a flow other than Vision, a fingerprint with no REALITY hello,
+  a pin not in hex, a Salamander password outside 4 to 4096
   bytes) is refused before the tunnel is asked, with a sentence that names
   the line. (At this step it went to Go whole, by `IosVpnManager.IOS_ENGINES`;
   the table and the Go engines are gone.) A server named by a hostname is not

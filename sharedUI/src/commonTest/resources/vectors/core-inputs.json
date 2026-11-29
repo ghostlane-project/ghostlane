@@ -1146,6 +1146,68 @@
       },
       "reference": "ios-core-webtunnel-httpupgrade",
       "helloNote": null
+    },
+    {
+      "name": "webtunnel-ws-insecure",
+      "kind": "WebTunnel",
+      "shape": "webtunnel-ws",
+      "link": "vless://33333333-3333-3333-3333-333333333333@127.0.0.1:443?security=tls&encryption=none&sni=wt.example.com&fp=chrome&type=ws&path=%2Fv&host=wt.example.com&alpn=h2%2Chttp%2F1.1&allowInsecure=1#webtunnel-ws-insecure",
+      "spec": {
+        "kind": "vless",
+        "uuid": "33333333-3333-3333-3333-333333333333",
+        "host": "127.0.0.1",
+        "port": 443,
+        "sni": "wt.example.com",
+        "publicKey": "",
+        "shortId": "",
+        "fingerprint": "chrome",
+        "flow": null,
+        "transport": {
+          "type": "ws",
+          "path": "/v",
+          "host": "wt.example.com"
+        },
+        "tag": "webtunnel-ws-insecure",
+        "plain": false,
+        "insecure": true,
+        "alpn": [
+          "h2",
+          "http/1.1"
+        ]
+      },
+      "reference": "core-webtunnel-ws-insecure",
+      "helloNote": null
+    },
+    {
+      "name": "webtunnel-httpupgrade-insecure",
+      "kind": "WebTunnel",
+      "shape": "webtunnel-httpupgrade",
+      "link": "vless://33333333-3333-3333-3333-333333333333@127.0.0.1:443?encryption=none&security=tls&sni=wt.example.com&host=wt.example.com&type=httpupgrade&path=%2Fu&fp=chrome&alpn=h2%2Chttp%2F1.1&allowInsecure=1#webtunnel-httpupgrade-insecure",
+      "spec": {
+        "kind": "vless",
+        "uuid": "33333333-3333-3333-3333-333333333333",
+        "host": "127.0.0.1",
+        "port": 443,
+        "sni": "wt.example.com",
+        "publicKey": "",
+        "shortId": "",
+        "fingerprint": "chrome",
+        "flow": null,
+        "transport": {
+          "type": "httpupgrade",
+          "path": "/u",
+          "host": "wt.example.com"
+        },
+        "tag": "webtunnel-httpupgrade-insecure",
+        "plain": false,
+        "insecure": true,
+        "alpn": [
+          "h2",
+          "http/1.1"
+        ]
+      },
+      "reference": "core-webtunnel-httpupgrade-insecure",
+      "helloNote": null
     }
   ],
   "plans": [
@@ -2583,7 +2645,7 @@
           "http/1.1"
         ]
       },
-      "refusal": "the link waives certificate checks (allowInsecure), which the core does not do"
+      "refusal": null
     },
     {
       "name": "webtunnel-other-flow",
