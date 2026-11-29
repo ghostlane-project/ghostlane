@@ -582,11 +582,17 @@ fn fetch_device_fields_are_the_vectors() {
 
 /// A server line as `scheme://[user@]host:port...`: its scheme, host and port.
 fn server_parts(raw: &str) -> (String, String, u16) {
-    let (scheme, rest) = raw.split_once("://").unwrap_or_else(|| panic!("no scheme: {raw}"));
+    let (scheme, rest) = raw
+        .split_once("://")
+        .unwrap_or_else(|| panic!("no scheme: {raw}"));
     let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
     let hostport = authority.rsplit('@').next().unwrap_or("");
     let (host, port) = hostport.rsplit_once(':').unwrap_or((hostport, "0"));
-    (scheme.to_string(), host.to_string(), port.parse().unwrap_or(0))
+    (
+        scheme.to_string(),
+        host.to_string(),
+        port.parse().unwrap_or(0),
+    )
 }
 
 /// What a provider panel's answer comes to, by the captures in `panel-answers.json`:
@@ -638,7 +644,11 @@ fn panel_answers_are_the_vectors() {
         let entries = list::entries("https://panel.example/sub", &lines);
         let served: Vec<_> = entries.iter().filter(|e| e.connectable()).collect();
         if served.len() != want.len() {
-            failures.push(format!("{name}: {} servers, want {}", served.len(), want.len()));
+            failures.push(format!(
+                "{name}: {} servers, want {}",
+                served.len(),
+                want.len()
+            ));
             continue;
         }
         for (entry, w) in served.iter().zip(want) {
@@ -648,7 +658,10 @@ fn panel_answers_are_the_vectors() {
                 || u64::from(port) != w["port"].as_u64().unwrap_or(0)
                 || entry.label != text(w, "label")
             {
-                failures.push(format!("{name}: server {scheme} {host} {port} {:?}, want {w}", entry.label));
+                failures.push(format!(
+                    "{name}: server {scheme} {host} {port} {:?}, want {w}",
+                    entry.label
+                ));
             }
         }
     }

@@ -749,7 +749,8 @@ mod answer_tests {
     #[test]
     fn every_panel_answer_is_judged_as_the_vectors_say() {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(PANELS);
-        let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        let text =
+            std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
         let v: Value = serde_json::from_str(&text).expect("panel-answers.json");
         let mut failures = Vec::new();
         for case in v["cases"].as_array().expect("cases") {
@@ -774,7 +775,9 @@ mod answer_tests {
                         headers,
                     }) => {
                         if k != kind || announce != reason || headers.refusal != kind {
-                            failures.push(format!("{name}: refused {k:?} {announce:?}, want {kind} {reason:?}"));
+                            failures.push(format!(
+                                "{name}: refused {k:?} {announce:?}, want {kind} {reason:?}"
+                            ));
                         }
                     }
                     other => failures.push(format!("{name}: {other:?}, want a refusal")),

@@ -228,11 +228,7 @@ pub const REFUSAL_NO_DEVICE: &str = "no-device";
 /// one line that is a URI at a placeholder address (`0.0.0.0` or 192.0.2.0/24):
 /// the reason is the `announce`, else the line's fragment, and its kind is read
 /// from the reason. A body with a real server, or more lines, is a list.
-pub fn answer_refusal(
-    status: u16,
-    headers: &[(&str, &str)],
-    body: &[u8],
-) -> Option<AnswerRefusal> {
+pub fn answer_refusal(status: u16, headers: &[(&str, &str)], body: &[u8]) -> Option<AnswerRefusal> {
     let parsed = parse_headers(headers);
     if !parsed.refusal.is_empty() {
         return Some(AnswerRefusal {
@@ -243,9 +239,9 @@ pub fn answer_refusal(
     if !(200..=299).contains(&status) {
         return None;
     }
-    let active = headers
-        .iter()
-        .any(|(k, v)| k.eq_ignore_ascii_case("x-hwid-active") && v.trim().eq_ignore_ascii_case("true"));
+    let active = headers.iter().any(|(k, v)| {
+        k.eq_ignore_ascii_case("x-hwid-active") && v.trim().eq_ignore_ascii_case("true")
+    });
     if !active {
         return None;
     }
