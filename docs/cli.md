@@ -219,8 +219,13 @@ the kill switch. Run the workload as a non-root user (`--user 1000` or the
 image's own), or use proxy mode, which routes exactly what you point at it.
 
 `ghostlane run` is the daemon in the foreground, usable in any container or
-init: `--state-dir` (or `GHOSTLANE_STATE_DIR`), `--socket`, `--subscription`,
+init: `--state-dir` (or `GHOSTLANE_STATE_DIR`), `--socket` (or
+`GHOSTLANE_SOCKET`, which the commands read too), `--subscription`,
 `--connect`, `--mode tun|proxy`, `--kill-switch`, `--probe-url`.
+
+On a router, `GHOSTLANE_PROFILE=router` (the router packages are built with it)
+keeps the state in `/etc/ghostlane` and the socket at
+`/var/run/ghostlane.sock`; see [routers.md](routers.md).
 
 ## Troubleshooting
 

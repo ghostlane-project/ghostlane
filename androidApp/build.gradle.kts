@@ -27,14 +27,10 @@ val olcboxVersionCode = providers.gradleProperty("olcbox.versionCode")
 // The Rust core (scripts/build-ghostlane-core-android.sh):
 // -PghostlaneCoreDir=<its output dir> packs libghostlane_core.so for each ABI and
 // compiles the UniFFI bindings and RustCoreEngine into the app. A release never
-// omits it. The Go engines are still in the tree for A7 to delete, but no Go
-// library is packaged and the tunnel starts on the Rust core.
-// -Polcbox.rustCoreDefault=false is only for an instrumented Go test; a normal
-// build, including every release, has the switch on.
+// omits it. No Go library is packaged and the tunnel starts on the Rust core.
 val ghostlaneCoreDir: File? = providers.gradleProperty("ghostlaneCoreDir").orNull
     ?.let { file(it) }
     ?.takeIf { it.resolve("jniLibs").isDirectory && it.resolve("kotlin").isDirectory }
-val rustCoreDefault = providers.gradleProperty("olcbox.rustCoreDefault").map { it.toBoolean() }.getOrElse(true)
 val defaultAndroidAbiFilters = listOf("armeabi-v7a", "arm64-v8a", "x86_64")
 val androidAbiFilters = providers.gradleProperty("olcbox.android.abiFilters")
     .map { value ->
@@ -88,7 +84,6 @@ android {
         versionCode = olcboxVersionCode.get()
         versionName = olcboxVersion.get()
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        buildConfigField("boolean", "RUST_CORE_DEFAULT", "$rustCoreDefault")
 
         ndk {
             abiFilters += androidAbiFilters
@@ -255,7 +250,6 @@ dependencies {
 // The packaging test reads the build's own answers, not a copy kept in prose.
 // A release can also point it at the APK and the AAB it is about to ship.
 tasks.withType<Test>().configureEach {
-    systemProperty("ghostlane.rustCoreDefault", rustCoreDefault.toString())
     systemProperty("ghostlane.abis", androidAbiFilters.joinToString(","))
     listOf("apk", "aab", "symbols").forEach { key ->
         providers.gradleProperty("ghostlane.$key").orNull?.let { systemProperty("ghostlane.$key", it) }

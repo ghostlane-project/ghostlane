@@ -1,14 +1,10 @@
-### Reality lines open on current Xray servers
+### Ghostlane runs on its Rust core on every platform
 
-A Google Play review said ordinary VLESS servers did not work while olcRTC did. It was wider than Android: Xray servers released since July 2026 refused every Reality line the app runs, on every platform. An Xray v26.7 server refuses a client that announces a version below 26.3.27, and sing-box announces 1.8.1. From v26.9.8, a hello without a post-quantum key share (X25519MLKEM768) ahead of X25519 is handed to the camouflage site instead, and sing-box removed that share from every Reality hello.
+Every package (Android, iOS, macOS, Windows, Linux and the CLI) now carries ghostlane-engine, built from the Rust core named below, with hev-socks5-tunnel as the tunnel. None carries sing-box, Xray or the Go olcRTC client anymore.
+- VLESS Reality, Hysteria2, WebTunnel and olcRTC rooms all run in the core, with the same routing rules on every platform.
+- Reality hellos are shaped like Chrome's by shaped-rustls; olcRTC's DTLS is BoringSSL, as in browsers.
+- LAN sharing, probes and the room checks run on the engine; on Windows and macOS the desktop app runs it by default.
 
-The app's sing-box is now built from its pinned release with a patch, the same tree on every platform. The patch:
-- keeps the key share;
-- sends Chrome's hello for a fingerprint whose hello has none;
-- announces 26.7.11.
+### Ghostlane for routers
 
-Android and the desktops move from Xray 25.3.6 to 26.7.11, the version iOS and the CLI already run. Reality lines open on Xray v26.4.25, v26.7.11 and v26.11.9. The tests now fetch a page through the tunnel from each of these servers, and the same line with a wrong key must not reach it. ([#160](https://github.com/ghostlane-project/ghostlane/pull/160))
-
-### A link written with Xray's names no longer stops the connection
-
-Links name uTLS fingerprints and VLESS flows as Xray does: `hellochrome_133`, `randomizednoalpn`, `xtls-rprx-vision-udp443`. sing-box knows other names, and one name it did not know made it refuse the whole configuration. The app now reads Xray's names as their sing-box equivalents. ([#161](https://github.com/ghostlane-project/ghostlane/pull/161))
+The CLI is packaged for routers: a tarball and an Entware package (Keenetic, ASUS Merlin) for mipsel and aarch64, with the engine and its olcRTC rooms inside. It offers a proxy port on the router; the router's own tools (XKeen, Podkop) send traffic to it. See `docs/routers.md`. Not yet tried on real hardware: tell us how it runs on yours.
