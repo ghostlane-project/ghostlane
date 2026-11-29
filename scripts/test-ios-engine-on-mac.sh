@@ -578,10 +578,12 @@ selftest() {
   "$PY" -I "$HOST/lines.py" lines "$REFS" "$LINES_DIR" > "$work/lines.txt" ||
     die "the lines: a reference with no server, or a shape no line carries (above)"
   # A line whose K5 server is sing-box's (scripts/rust-core-interop/sing-box-lines/)
-  # has no server on this host, and lines.py leaves it out.
+  # has no server on this host, and lines.py leaves it out. That folder also
+  # holds the lines Xray's set has, under the same name: those have a server
+  # here. (No comment inside the substitution below: a Mac's bash 3.2 reads an
+  # apostrophe in a comment there as an open quote and gives up on the file.)
   want="$(for f in "$REFS"/ios-core-*.json "$REFS"/core-*.json; do
     b="$(basename "$f" .json)"; b="${b#ios-}"; b="${b#core-}"
-    # (sing-box-lines/ also holds the lines Xray's set has, under the same name: those have a server here)
     if [ -f "$LINES_DIR/../sing-box-lines/$b.server.json" ] && [ ! -f "$LINES_DIR/$b.server.json" ]; then
       continue
     fi

@@ -91,7 +91,11 @@ jobs:
         run: |
           set -euo pipefail
           shellcheck --version | sed -n 2p
-          bash -n scripts/test-ios-engine-on-mac.sh scripts/test-ios-app-room-check.sh
+          # One file a call: bash reads the first name as the script and the rest as its arguments.
+          # (A Mac's own bash 3.2 reads both in scripts/p6-tests/ios-harness-no-mac.sh, on every pull request.)
+          for script in scripts/test-ios-engine-on-mac.sh scripts/test-ios-app-room-check.sh; do
+            bash -n "$script"
+          done
           shellcheck -x scripts/test-ios-engine-on-mac.sh scripts/test-ios-app-room-check.sh
           python3 -I -m py_compile iosApp/Tests/EngineHost/lines.py iosApp/Tests/EngineHost/local_servers.py
 
