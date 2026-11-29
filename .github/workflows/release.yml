@@ -1404,6 +1404,13 @@ jobs:
   #   ghostlane-cli-<ver>-router-<arch>-engine.upx  the engine packed with UPX
   #   ghostlane-cli-<ver>-router-<arch>.ipk         Entware's package, made from
   #                                                 that tarball
+  #   ghostlane_<ver>_<openwrt-arch>.ipk            OpenWrt's packages (opkg,
+  #   ghostlane_<ver>_<openwrt-arch>.apk            24.10) and (apk-tools 3, 25.12),
+  #                                                 one per architecture name of the
+  #                                                 CPU, with a procd init script;
+  #                                                 each is installed into an OpenWrt
+  #                                                 root filesystem under qemu-user,
+  #                                                 run and removed
   # K1 reads every one, the packed engine unpacked first; the programs run
   # under qemu-user, packed and plain. The sums are signed with the CLI key in
   # a signed run only.
@@ -1462,6 +1469,9 @@ jobs:
           sudo apt-get install -y -q --no-install-recommends cmake clang libclang-dev qemu-user-static
           sh cli/packaging/router/install-upx.sh "$RUNNER_TEMP/upx"
           echo "$RUNNER_TEMP/upx" >> "$GITHUB_PATH"
+          # apk-tools 3's `apk mkpkg` writes the OpenWrt 25.12 packages
+          sh cli/packaging/router/install-apk-tools.sh "$RUNNER_TEMP/apk-tools"
+          echo "$RUNNER_TEMP/apk-tools" >> "$GITHUB_PATH"
       - name: The engine for ${{ matrix.target }}
         if: steps.core.outputs.supported == 'yes'
         run: |
@@ -1484,8 +1494,11 @@ jobs:
           name="ghostlane-cli-${OLCBOX_VERSION}-router-${{ matrix.arch }}"
           cp "cli/dist/$name-engine.upx" "$RUNNER_TEMP/engine-unpacked"
           upx -q -d "$RUNNER_TEMP/engine-unpacked" > /dev/null
+          # an OpenWrt .ipk holds the same two programs under every architecture
+          # name: K1 reads one per CPU (the .apk is ADB, the same bytes again)
+          owrt="$(ls cli/dist/ghostlane_"${OLCBOX_VERSION}"_*.ipk | head -n 1)"
           bash scripts/check-no-go.sh --summary "$GITHUB_STEP_SUMMARY" \
-            "cli/dist/$name.tar.gz" "cli/dist/$name.ipk" "$RUNNER_TEMP/engine-unpacked"
+            "cli/dist/$name.tar.gz" "cli/dist/$name.ipk" "$owrt" "$RUNNER_TEMP/engine-unpacked"
       - name: The programs run under qemu-user, plain and packed
         if: steps.core.outputs.supported == 'yes'
         run: |
@@ -1503,13 +1516,26 @@ jobs:
           GHOSTLANE_ENGINE="$dir/ghostlane-engine" ${{ matrix.qemu }} "$dir/ghostlane" version --json | tee "$dir/version.json"
           grep -q "\"version\": \"${OLCBOX_VERSION}\"" "$dir/version.json"
           ${{ matrix.qemu }} "$dir/ghostlane" help run | grep -q 'On a router'
+      # The OpenWrt packages in OpenWrt itself: each architecture name's file
+      # is installed into OpenWrt's own root filesystem for the CPU (24.10.8
+      # with opkg, 25.12.6 with apk) entered with chroot, its programs run under
+      # qemu-user from /usr/bin, the init script is checked, and the package is
+      # removed again (cli/packaging/router/openwrt-check.sh). Not a physical router.
+      - name: The OpenWrt packages install, run and remove in OpenWrt (qemu-user)
+        if: steps.core.outputs.supported == 'yes'
+        run: |
+          set -euo pipefail
+          for fmt in ipk apk; do
+            bash cli/packaging/router/openwrt-check.sh "$fmt" "${{ matrix.arch }}" cli/dist "${OLCBOX_VERSION}" "${{ matrix.qemu }}" | tee -a "$RUNNER_TEMP/openwrt-check.log"
+          done
+          { echo "### OpenWrt packages, ${{ matrix.arch }}"; echo '```'; grep -E '^(==|size|ok|openwrt-check)' "$RUNNER_TEMP/openwrt-check.log"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Sums
         if: steps.core.outputs.supported == 'yes'
         working-directory: cli/dist
         run: |
           set -euo pipefail
           name="ghostlane-cli-${OLCBOX_VERSION}-router-${{ matrix.arch }}"
-          sha256sum "$name.tar.gz" "$name-engine.upx" "$name.ipk" > "$name-SHA256SUMS"
+          sha256sum "$name.tar.gz" "$name-engine.upx" "$name.ipk" ghostlane_"${OLCBOX_VERSION}"_*.ipk ghostlane_"${OLCBOX_VERSION}"_*.apk > "$name-SHA256SUMS"
           cat "$name-SHA256SUMS"
       - name: Sign
         if: needs.plan.outputs.signed == 'true' && steps.core.outputs.supported == 'yes'
@@ -1529,7 +1555,9 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: Ghostlane-cli-router-${{ matrix.arch }}
-          path: cli/dist/ghostlane-cli-*-router-${{ matrix.arch }}*
+          path: |
+            cli/dist/ghostlane-cli-*-router-${{ matrix.arch }}*
+            cli/dist/ghostlane_*
 
   build-android:
     needs: [release_version, plan, gate]
