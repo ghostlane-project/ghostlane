@@ -62,6 +62,35 @@ case "$XV" in 27.*) ok "the pin is Xcode $XV";; *) bad "XCODE_VERSION is $XV, no
 if grep -rnE "xcode-version: *'?\^?2[0-9]|Select Xcode 26|\^26\.0" "$wf" "$root/.github/actions" >"$out" 2>&1; then
   bad "an Xcode is named outside the pin: $(cat "$out")"; else ok "no workflow names an Xcode of its own"; fi
 
+
+# --- a beta or RC Xcode is refused by its path name, so a bump cannot pick one --
+rel="$root/scripts/check-xcode-release.sh"
+if [ ! -f "$rel" ]; then bad "scripts/check-xcode-release.sh does not exist"; else
+  apps="$tmp/apps"; mkdir -p "$apps"
+  for n in Xcode_27.2.app Xcode_27.app Xcode_27.2.0.app Xcode_27.3_beta.app Xcode_27.3_Beta_2.app Xcode-27.3-beta2.app Xcode_27.2_RC.app Xcode_27.2_Release_Candidate.app Xcode_27.3_seed.app; do
+    mkdir -p "$apps/$n/Contents/Developer"
+  done
+  ln -s "$apps/Xcode_27.3_beta.app" "$apps/Xcode.app"          # the default symlink points at a beta
+  ln -s "$apps/Xcode_27.2.app" "$apps/Xcode_ok_link.app"
+  for n in Xcode_27.2.app Xcode_27.app Xcode_27.2.0.app Xcode_ok_link.app; do
+    if bash "$rel" "$apps/$n" >"$out" 2>&1; then ok "$n is a release"; else bad "$n refused: $(cat "$out")"; fi
+    if bash "$rel" "$apps/$n/Contents/Developer" >"$out" 2>&1; then ok "$n/Contents/Developer (xcode-select -p) is a release"; else bad "$n developer dir refused: $(cat "$out")"; fi
+  done
+  for n in Xcode_27.3_beta.app Xcode_27.3_Beta_2.app Xcode-27.3-beta2.app Xcode_27.2_RC.app Xcode_27.2_Release_Candidate.app Xcode_27.3_seed.app Xcode.app; do
+    if bash "$rel" "$apps/$n" >"$out" 2>&1; then bad "$n was accepted"; else grep -qi 'beta\|release candidate\|RC\|seed' "$out" && ok "$n is refused, and says why" || bad "$n refused without a reason: $(cat "$out")"; fi
+    if bash "$rel" "$apps/$n/Contents/Developer" >"$out" 2>&1; then bad "$n developer dir was accepted"; else ok "$n/Contents/Developer is refused"; fi
+  done
+  # the pin itself is a plain version
+  for v in 27.2 27.1 27.2.1; do
+    if bash "$rel" --version "$v" >"$out" 2>&1; then ok "pin $v is plain"; else bad "pin $v refused: $(cat "$out")"; fi
+  done
+  for v in 27.3_beta 27.3-beta2 27.2_RC '^27.0' 27 ''; do
+    if bash "$rel" --version "$v" >"$out" 2>&1; then bad "pin '$v' was accepted"; else ok "pin '$v' is refused"; fi
+  done
+  bash "$rel" "$apps/Xcode_27.2.app" --version "$XV" >/dev/null 2>&1 && ok "the pinned $XV and its app pass together" || true
+fi
+grep -q 'check-xcode-release.sh' "$root/.github/actions/select-xcode/action.yml" && ok "the select-xcode action runs the release check" || bad "the select-xcode action does not run scripts/check-xcode-release.sh"
+
 # jobs that build for Apple: (file, job) must run on the pin's image and use the action
 python3 -I - "$wf" "$XR" <<'PY' || fail=1
 import re, sys

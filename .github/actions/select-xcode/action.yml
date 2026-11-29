@@ -16,6 +16,8 @@ runs:
       run: |
         set -euo pipefail
         . "${{ inputs.root }}/scripts/xcode-pin.sh"
+        # A beta, an RC or a range is never a pin (scripts/check-xcode-release.sh).
+        bash "${{ inputs.root }}/scripts/check-xcode-release.sh" --version "$XCODE_VERSION"
         echo "version=$XCODE_VERSION" >> "$GITHUB_OUTPUT"
     - name: Select Xcode ${{ steps.pin.outputs.version }}
       uses: maxim-lobanov/setup-xcode@v1
@@ -28,5 +30,7 @@ runs:
         . "${{ inputs.root }}/scripts/xcode-pin.sh"
         got="$(xcodebuild -version | sed -n 's/^Xcode //p')"
         [ "$got" = "$XCODE_VERSION" ] || { echo "::error::Xcode $got is selected, scripts/xcode-pin.sh pins $XCODE_VERSION (is this the $XCODE_RUNNER image?)"; exit 1; }
+        # Judged by the names on the path, as selected and with symlinks followed.
+        bash "${{ inputs.root }}/scripts/check-xcode-release.sh" "$(xcode-select -p)"
         xcodebuild -version | tr '\n' ' '; echo
         xcodebuild -version -sdk iphoneos | grep -E '^(SDKVersion|ProductBuildVersion)' | tr '\n' ' '; echo
