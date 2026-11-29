@@ -123,6 +123,7 @@
  "generic-array": "MIT",
  "getrandom": "MIT OR Apache-2.0",
  "ghash": "Apache-2.0 OR MIT",
+ "ghostlane-atomic64": "MPL-2.0",
  "ghostlane-cli": "GPL-3.0-or-later",
  "ghostlane-core": "MPL-2.0",
  "ghostlane-coreconfig": "GPL-3.0-or-later",
