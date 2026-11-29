@@ -84,10 +84,22 @@ for name in $names; do
       remove_cmd="opkg remove ghostlane"
       ;;
     apk)
-      in_root "echo $name > /etc/apk/arch; cat /etc/apk/arch; apk --version" || true
-      install_cmd="apk add --allow-untrusted --no-network $pf"
+      # apk takes one architecture. The root filesystem's own packages are of its
+      # native one: for another name of the CPU the architecture file is changed
+      # and apk is told to go on though its world no longer fits (the packages
+      # that came with the image), so the check of that name is the package's
+      # own architecture against the file, and the install, the scripts and the
+      # removal still run.
+      native="$(in_root "cat /etc/apk/arch")"
+      force=""
+      if [ "$native" != "$name" ]; then
+        in_root "echo $name > /etc/apk/arch"
+        force="--force-broken-world"
+      fi
+      in_root "apk --version; cat /etc/apk/arch" || true
+      install_cmd="apk add --allow-untrusted --no-network $force $pf"
       list_cmd="apk info -e ghostlane"
-      remove_cmd="apk del ghostlane"
+      remove_cmd="apk del $force ghostlane"
       ;;
   esac
   if ! in_root "$install_cmd"; then bad "$name: $install_cmd failed"; continue; fi
