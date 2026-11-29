@@ -21,6 +21,7 @@
 # passes `sh -n`, the service is enabled (/etc/rc.d/S99ghostlane), the config
 # is there, the package manager lists the package. After the removal: no
 # program, no init script, no rc.d link. Needs root (sudo when not root).
+# (apk, a name that is not the image's own: see the comment in the apk case.)
 set -euo pipefail
 
 usage="usage: openwrt-check.sh <ipk|apk> <mipsel|aarch64> <dist dir> <version> <qemu-user program>"
@@ -84,44 +85,57 @@ for name in $names; do
       remove_cmd="opkg remove ghostlane"
       ;;
     apk)
-      # apk takes one architecture. The root filesystem's own packages are of its
-      # native one: for another name of the CPU the architecture file is changed
-      # and apk is told to go on though its world no longer fits (the packages
-      # that came with the image), so the check of that name is the package's
-      # own architecture against the file, and the install, the scripts and the
-      # removal still run.
+      # apk takes one architecture, the image's own (/etc/apk/arch). The image
+      # is native for one name of the CPU only (mipsel_24kc, aarch64_generic):
+      # there the package is installed into the image itself. For another name
+      # apk is run on a new, empty root of its own (--initdb, --arch <name>):
+      # it accepts the package or not on that architecture alone, installs the
+      # files and removes them again, without scripts (the empty root has no
+      # shell). The image is never told another architecture: that makes apk
+      # purge the image's own packages.
       native="$(in_root "cat /etc/apk/arch")"
-      force=""
-      if [ "$native" != "$name" ]; then
-        in_root "echo $name > /etc/apk/arch"
-        force="--force-broken-world"
+      if [ "$native" = "$name" ]; then
+        install_cmd="apk add --allow-untrusted --no-network $pf"
+        list_cmd="apk info -e ghostlane"
+        remove_cmd="apk del ghostlane"
+        sub=""
+      else
+        sub=/tmp/apk-root
+        in_root "rm -rf $sub; mkdir -p $sub"
+        # the native architecture's package is refused by the image: the gate works
+        if in_root "apk add --allow-untrusted --no-network $pf" > "$work/refusal.log" 2>&1; then
+          bad "$name: the image (architecture $native) took a package of $name"
+          in_root "apk del ghostlane" || true
+        else ok "$name: the image's own architecture ($native) refuses it"; fi
+        install_cmd="apk --root $sub --initdb --arch $name add --allow-untrusted --no-network --no-scripts $pf"
+        list_cmd="apk --root $sub --arch $name info -e ghostlane"
+        remove_cmd="apk --root $sub --arch $name del --no-scripts ghostlane"
       fi
-      in_root "apk --version; cat /etc/apk/arch" || true
-      install_cmd="apk add --allow-untrusted --no-network $force $pf"
-      list_cmd="apk info -e ghostlane"
-      remove_cmd="apk del $force ghostlane"
       ;;
   esac
   if ! in_root "$install_cmd"; then bad "$name: $install_cmd failed"; continue; fi
   ok "$name: installed"
   in_root "$list_cmd" | grep -q ghostlane && ok "$name: the package manager lists it" || bad "$name: not listed after the install"
+  r="${sub:-}"
   for f in /usr/bin/ghostlane /usr/bin/ghostlane-engine /etc/init.d/ghostlane; do
-    if in_root "[ -x $f ]"; then ok "$name: $f is there and executable"; else bad "$name: no executable $f"; fi
+    if in_root "[ -x $r$f ]"; then ok "$name: $f is there and executable"; else bad "$name: no executable $f"; fi
   done
-  in_root "[ -f /etc/ghostlane/ghostlane.conf ]" && ok "$name: /etc/ghostlane/ghostlane.conf is there" || bad "$name: no config file"
-  in_root "sh -n /etc/init.d/ghostlane" && ok "$name: the init script passes sh -n" || bad "$name: the init script does not parse"
-  in_root "head -n 1 /etc/init.d/ghostlane | grep -q '^#!/bin/sh /etc/rc.common' && grep -q '^USE_PROCD=1' /etc/init.d/ghostlane" && ok "$name: the init script is a procd one" || bad "$name: the init script is not a procd script"
-  in_root "ls /etc/rc.d/S99ghostlane" > /dev/null 2>&1 && ok "$name: the service is enabled (/etc/rc.d/S99ghostlane)" || bad "$name: the service is not enabled"
+  in_root "[ -f $r/etc/ghostlane/ghostlane.conf ]" && ok "$name: /etc/ghostlane/ghostlane.conf is there" || bad "$name: no config file"
+  in_root "sh -n $r/etc/init.d/ghostlane" && ok "$name: the init script passes sh -n" || bad "$name: the init script does not parse"
+  in_root "head -n 1 $r/etc/init.d/ghostlane | grep -q '^#!/bin/sh /etc/rc.common' && grep -q '^USE_PROCD=1' $r/etc/init.d/ghostlane" && ok "$name: the init script is a procd one" || bad "$name: the init script is not a procd script"
+  if [ -z "$r" ]; then
+    in_root "ls /etc/rc.d/S99ghostlane" > /dev/null 2>&1 && ok "$name: the service is enabled (/etc/rc.d/S99ghostlane)" || bad "$name: the service is not enabled"
+  fi
   # the programs, from where the package put them
-  out="$(in_root "${OPENWRT_RUN_CHECKS:-/usr/bin/ghostlane version --json; /usr/bin/ghostlane help run}" 2>&1)" || { bad "$name: the programs do not run: $out"; out=""; }
+  out="$(in_root "${OPENWRT_RUN_CHECKS:-$r/usr/bin/ghostlane version --json; $r/usr/bin/ghostlane help run}" 2>&1)" || { bad "$name: the programs do not run: $out"; out=""; }
   if grep -q "\"version\": \"$version\"" <<<"$out" && grep -q 'On a router' <<<"$out"; then
     ok "$name: /usr/bin/ghostlane runs under $qemu: version $version, the router help"
   else bad "$name: the programs' answer lacks the version or the router help: $out"; fi
-  echo "size $name: $(root_run du -k "$rootfs/usr/bin/ghostlane" "$rootfs/usr/bin/ghostlane-engine" | tr '\n' ' ')installed (KiB), package $(wc -c < "$pkg") bytes"
+  echo "size $name: $(root_run du -k "$rootfs$r/usr/bin/ghostlane" "$rootfs$r/usr/bin/ghostlane-engine" | tr '\n' ' ')installed (KiB), package $(wc -c < "$pkg") bytes"
   if ! in_root "$remove_cmd"; then bad "$name: $remove_cmd failed"; continue; fi
   left=""
   for f in /usr/bin/ghostlane /usr/bin/ghostlane-engine /etc/init.d/ghostlane /etc/rc.d/S99ghostlane; do
-    if in_root "[ -e $f ]"; then left="$left $f"; fi
+    if in_root "[ -e $r$f ]"; then left="$left $r$f"; fi
   done
   if [ -z "$left" ]; then ok "$name: removed, no program, init script or rc.d link left"; else bad "$name: left behind:$left"; fi
 done
