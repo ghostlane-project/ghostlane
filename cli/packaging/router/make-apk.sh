@@ -23,8 +23,9 @@ arch="${1:?$usage}"
 tarball="${2:?$usage}"
 out="${3:?$usage}"
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# shellcheck source=openwrt-common.sh
+# shellcheck source=/dev/null
 . "$here/openwrt-common.sh"
+version=""
 openwrt_arches "$arch" > /dev/null || exit 2
 apk="$(command -v "${APK:-apk}" || true)"
 [ -n "$apk" ] || { echo "make-apk.sh: no apk program (APK=<path>; install-apk-tools.sh fetches apk-tools 3)" >&2; exit 1; }

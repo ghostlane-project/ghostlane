@@ -22,6 +22,7 @@
 # is there, the package manager lists the package. After the removal: no
 # program, no init script, no rc.d link. Needs root (sudo when not root).
 # (apk, a name that is not the image's own: see the comment in the apk case.)
+# shellcheck disable=SC2015 # "a && ok || bad": ok never fails
 set -euo pipefail
 
 usage="usage: openwrt-check.sh <ipk|apk> <mipsel|aarch64> <dist dir> <version> <qemu-user program>"
@@ -31,7 +32,7 @@ dist="${3:?$usage}"
 version="${4:?$usage}"
 qemu="${5:?$usage}"
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# shellcheck source=openwrt-common.sh
+# shellcheck source=/dev/null
 . "$here/openwrt-common.sh"
 names="$(openwrt_arches "$cpu")"
 

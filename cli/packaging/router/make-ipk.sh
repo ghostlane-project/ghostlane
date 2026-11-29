@@ -68,7 +68,7 @@ write_ipk() { # write_ipk <data dir> <control dir> <out file>
 }
 
 if [ "$flavour" = openwrt ]; then
-  # shellcheck source=openwrt-common.sh
+  # shellcheck source=/dev/null
   . "$here/openwrt-common.sh"
   openwrt_unpack "$arch" "$tarball" "$work" || { echo "make-ipk.sh: the tarball is not usable" >&2; exit 1; }
   size_kb="$(du -sk "$work/data" | cut -f1)"

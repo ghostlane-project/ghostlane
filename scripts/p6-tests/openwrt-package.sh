@@ -20,6 +20,7 @@
 # Needs bash, tar, gzip, python3 and sh. The .apk half needs apk-tools 3:
 # APK=<path>, or `apk` on PATH, or the pinned static one (install-apk-tools.sh,
 # needs the network); OPENWRT_REQUIRE_APK=1 makes a missing one a failure.
+# shellcheck disable=SC2015,SC2012,SC2013 # file names here are our own and have no spaces
 set -euo pipefail
 root="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
 pk="$root/cli/packaging/router"
