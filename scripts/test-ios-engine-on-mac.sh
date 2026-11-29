@@ -582,7 +582,10 @@ selftest() {
   want="$(for f in "$REFS"/ios-core-*.json "$REFS"/core-*.json; do
     b="$(basename "$f" .json)"; b="${b#ios-}"; b="${b#core-}"
     # (sing-box-lines/ also holds the lines Xray's set has, under the same name: those have a server here)
-    [ -f "$LINES_DIR/../sing-box-lines/$b.server.json" ] && [ ! -f "$LINES_DIR/$b.server.json" ] || basename "$f"
+    if [ -f "$LINES_DIR/../sing-box-lines/$b.server.json" ] && [ ! -f "$LINES_DIR/$b.server.json" ]; then
+      continue
+    fi
+    basename "$f"
   done | sort)"
   got="$(awk '{ print $2 }' "$work/lines.txt" | sort)"
   [ "$got" = "$want" ] ||
