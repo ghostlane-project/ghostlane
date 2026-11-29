@@ -1,0 +1,52 @@
+# TEMPORARY probe (rust/t/xcode27): which hosted images carry Xcode 27.
+# Removed before the pull request is ready.
+name: Xcode 27 probe
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/xcode27-probe.yml
+permissions:
+  contents: read
+jobs:
+  probe:
+    name: ${{ matrix.image }}
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [macos-15, macos-26, macos-latest, xcode-27]
+    runs-on: ${{ matrix.image }}
+    timeout-minutes: 15
+    steps:
+      - name: What the image carries
+        run: |
+          set +e
+          sw_vers; uname -m
+          echo '== /Applications'; ls /Applications | grep -i xcode
+          echo '== default xcodebuild'; xcodebuild -version
+          echo '== sdks'; xcodebuild -version -sdk 2>&1 | grep -E '^(SDKVersion|ProductBuildVersion|Path|PlatformVersion)|^[A-Za-z ]+ [0-9.]+ -sdk' | head -60
+          echo '== each Xcode: build and sdks'
+          for x in /Applications/Xcode_27*.app; do
+            [ -d "$x" ] || continue
+            echo "-- $x"; DEVELOPER_DIR="$x/Contents/Developer" xcodebuild -version
+            DEVELOPER_DIR="$x/Contents/Developer" xcodebuild -showsdks | grep -E 'iOS|macOS'
+          done
+          echo '== rust'; rustc --version; rustup target list --installed
+          echo '== clang'; xcrun clang --version | head -2
+          echo '== cmake'; cmake --version | head -1
+  select:
+    name: setup-xcode on xcode-27
+    runs-on: xcode-27
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        v: ['^27.0', '27.2']
+    steps:
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: ${{ matrix.v }}
+      - run: |
+          xcodebuild -version; xcode-select -p
+          xcodebuild -version -sdk iphoneos | grep -E '^(SDKVersion|ProductBuildVersion|PlatformVersion)'
+          xcodebuild -version -sdk macosx | grep -E '^(SDKVersion|ProductBuildVersion)'
