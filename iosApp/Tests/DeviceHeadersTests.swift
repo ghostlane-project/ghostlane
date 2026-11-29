@@ -160,6 +160,14 @@ enum DeviceHeadersTests {
         check(DeviceHeaders.refusal(in: ["x-hwid-not-supported": "true", "x-hwid-max-devices-reached": "true"])?.flag
             == "x-hwid-max-devices-reached", "the limit first")
 
+        // A blocked device, as 3x-ui writes it (its names in their own case), and read before the others.
+        check(DeviceHeaders.refusal(in: ["X-Hwid-Active": "true", "X-Hwid-Blocked": "true"])
+            == DeviceHeaders.Refusal(flag: "x-hwid-blocked", reason: nil), "a blocked device")
+        check(DeviceHeaders.refusal(in: ["x-hwid-not-supported": "true", "x-hwid-max-devices-reached": "true", "x-hwid-blocked": "true"])?.flag
+            == "x-hwid-blocked", "blocked first, then the limit, then an unread device")
+        check(DeviceHeaders.refusalFlags == ["x-hwid-blocked", "x-hwid-max-devices-reached", "x-hwid-not-supported"],
+              "the flags in the order the app reads them: \(DeviceHeaders.refusalFlags)")
+
         // Not a refusal: the list is served.
         check(DeviceHeaders.refusal(in: [:]) == nil, "no headers")
         check(DeviceHeaders.refusal(in: ["x-hwid-active": "true", "x-hwid-limit": "true", "announce": announce]) == nil,
@@ -190,10 +198,18 @@ enum DeviceHeadersTests {
         check(DeviceHeaders.refusal(answer: answer(200, ["x-HWID-not-SUPPORTED": "true"]), error: nil)?.flag == "x-hwid-not-supported",
               "a name in mixed case")
 
-        // Only an answer is a refusal: anything else takes the failure path.
+        // The flags are read whatever the status: a panel writes them on a 404 with no body.
         let flagged = ["X-HWID-Max-Devices-Reached": "true", "Announce": announce]
-        check(DeviceHeaders.refusal(answer: answer(403, flagged), error: nil) == nil, "a 4xx is a failure, whatever it says")
-        check(DeviceHeaders.refusal(answer: answer(500, flagged), error: nil) == nil, "a 5xx is a failure")
+        check(DeviceHeaders.refusal(answer: answer(403, flagged), error: nil) == expected, "a 4xx that carries the flag is a refusal")
+        check(DeviceHeaders.refusal(answer: answer(500, flagged), error: nil) == expected, "so is a 5xx that carries it")
+        check(DeviceHeaders.refusal(answer: answer(404, ["X-Hwid-Active": "true", "X-Hwid-Blocked": "true"]), error: nil)?.flag
+            == "x-hwid-blocked", "a 404 with the blocked flag")
+        check(DeviceHeaders.refusal(answer: answer(404, ["X-Hwid-Active": "true", "X-Hwid-Not-Supported": "true"]), error: nil)?.flag
+            == "x-hwid-not-supported", "a 404 with the unread-device flag")
+        // Without the flags a non-2xx answer is a failure, whatever else it says.
+        let companions = ["X-Hwid-Active": "true", "X-Hwid-Limit": "true"]
+        check(DeviceHeaders.refusal(answer: answer(404, companions), error: nil) == nil, "a 4xx without the flags is a failure")
+        check(DeviceHeaders.refusal(answer: answer(500, [:]), error: nil) == nil, "a 5xx without the flags is a failure")
         check(DeviceHeaders.refusal(answer: answer(200, flagged), error: NSError(domain: "test", code: 1)) == nil,
               "an error is a failure")
         check(DeviceHeaders.refusal(answer: nil, error: nil) == nil, "no response at all")
