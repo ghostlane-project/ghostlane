@@ -9,6 +9,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.olcbox.app.data.model.LocationConfig
 import org.olcbox.app.net.core.CoreLines
+import org.olcbox.app.net.core.CoreSupport
 import org.olcbox.app.net.core.lines.Reality
 import org.olcbox.app.net.core.lines.VlessHttp2
 import org.olcbox.app.net.core.lines.VlessShapes
@@ -498,7 +499,6 @@ class XrayConfigIosCoreTest {
         "hysteria2://PASSWORD123@127.0.0.1:443?sni=www.microsoft.com&pinSHA256=abcd#short-pin",
         "hysteria2://PASSWORD123@127.0.0.1:443?sni=www.microsoft.com&obfs=salamander&obfs-password=abc&pinSHA256=${IosCoreFixtures.PIN}#short-obfs",
         "hysteria2://PASSWORD123@hy.example.com:443?sni=www.microsoft.com&pinSHA256=${IosCoreFixtures.PIN}#hostname",
-        "vless://u@127.0.0.1:443?security=tls&sni=wt.example.com&type=ws&allowInsecure=1#insecure",
         "vless://u@127.0.0.1:443?security=reality&pbk=${IosCoreFixtures.PUBLIC_KEY}&type=tcp#no-sni",
         "vless://u@127.0.0.1:443?security=reality&pbk=${IosCoreFixtures.PUBLIC_KEY}&sni=a.example&flow=xtls-rprx-direct&type=tcp#old-flow",
         "vless://u@de.example.com:443?security=reality&pbk=${IosCoreFixtures.PUBLIC_KEY}&sni=a.example&type=tcp#hostname",
@@ -622,6 +622,17 @@ class XrayConfigIosCoreTest {
                 IosCore.start(located(IosCoreFixtures.link(line))),
                 "$line",
             )
+        }
+    }
+
+    @Test fun aLinkThatWaivesCertificateChecksStartsOnTheCoreAndTheLogIsToldSo() {
+        for (line in listOf(IosCoreLine.WebTunnelWs, IosCoreLine.WebTunnelHttpUpgrade)) {
+            val link = IosCoreFixtures.links.getValue(line).substringBefore('#') + "&allowInsecure=1#w"
+            val start = assertIs<IosStart.Core>(IosCore.start(located(link)), "$line")
+            assertEquals(line, start.line)
+            assertEquals(listOf(CoreSupport.WAIVER_NOTE), start.notes, "$line")
+            val tls = Json.parseToJsonElement(XrayConfig.buildIosCore(start.spec, login)).jsonObject.stream().obj("tlsSettings")
+            assertEquals(JsonPrimitive(true), tls["allowInsecure"], "$line")
         }
     }
 

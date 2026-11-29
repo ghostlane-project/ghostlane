@@ -73,11 +73,10 @@ internal fun JsonObjectBuilder.putTransport(transport: TransportSpec) {
  *
  * [insecure] is the link's own wish to waive certificate checks, written as
  * `allowInsecure` when a kind hands it on and never otherwise: not as `false`
- * either, so the config of a link that waives nothing is what it was. This
- * only passes the wish through. Whether a link that waives its checks is
- * carried at all is its kind's rule, said in its refusal, and the kinds here
- * today hand nothing on: each refuses such a link, or verifies it against
- * its published pin instead.
+ * either, so the config of a link that waives nothing is what it was. The
+ * core honours it only where this file's callers write it (ordinary TLS, with
+ * no [pin] beside it: Hysteria2 leaves it out when it pins) and says so in
+ * its log; [CoreSupport.waiverNote] is the app's own sentence for the same.
  */
 internal fun JsonObjectBuilder.putTls(
     serverName: String,

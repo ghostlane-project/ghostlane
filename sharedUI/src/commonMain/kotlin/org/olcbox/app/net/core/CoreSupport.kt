@@ -13,6 +13,30 @@ internal object CoreSupport {
     /** The names [helloName] answers as they are; a link's other spellings are read as the nearest of them. */
     private val HELLO_NAMES = setOf("chrome", "firefox", "edge", "safari", "360", "qq", "ios", "android", "random", "randomized")
 
+    /**
+     * The sentence for the caller's log when [waiverNote] says the line is
+     * written with `allowInsecure`. It names nothing of the link, no address.
+     */
+    const val WAIVER_NOTE =
+        "the link waives certificate checks (allowInsecure): the server's certificate is not verified, so anyone on the path can pose as that server"
+
+    /**
+     * [WAIVER_NOTE] when the config written for [spec] carries `allowInsecure`
+     * on ordinary TLS (VLESS, Trojan, VMess), or null: a link that waives
+     * nothing, a Reality line (the key means nothing there and is not
+     * written), a link with no TLS, and Hysteria2 (the core warns itself).
+     * Any caller may ask it about every line.
+     */
+    fun waiverNote(spec: OutboundSpec): String? {
+        val waives = when (spec) {
+            is OutboundSpec.Vless -> spec.insecure && !spec.plain && spec.publicKey.isBlank()
+            is OutboundSpec.Trojan -> spec.tls.insecure
+            is OutboundSpec.Vmess -> spec.tls?.insecure == true
+            else -> false
+        }
+        return if (waives) WAIVER_NOTE else null
+    }
+
     private val VISION_FLOWS = setOf("xtls-rprx-vision", "xtls-rprx-vision-udp443")
 
     /**
