@@ -14,9 +14,9 @@ import.url.http-refused              | c | docs/cli.md::an `http://` list is ref
 import.paste                         | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/ui/features/home/components/AddConfigurationSheet.kt::onPasteLinkClick | Paste links or a list into the app
 import.qr.scan                       | a,i | sharedUI/src/commonMain/kotlin/org/olcbox/app/ui/features/home/components/AddConfigurationSheet.kt::onScanQrClick | Scan a QR code with the camera
 import.file                          | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/ui/features/home/components/AddConfigurationSheet.kt::onImportFileClick | Open a file with a list or a saved bundle
-import.deeplink.ghostlane            | a,i,m,l,c | sharedUI/src/commonMain/kotlin/org/olcbox/app/net/ImportLink.kt::GHOSTLANE_SCHEME | A ghostlane://add?url= link imports a list without a paste
-import.deeplink.proofkit             | a,i,m,l | sharedUI/src/commonMain/kotlin/org/olcbox/app/net/ImportLink.kt::const val SCHEME | The older proofkit:// scheme keeps working for links already handed out
-import.deeplink.path                 | a,i,m,l | sharedUI/src/commonMain/kotlin/org/olcbox/app/net/ImportLink.kt::add/<list URL> | The path form ghostlane://add/<list URL>, raw or percent-encoded, also import/
+import.deeplink.ghostlane            | a,i,m,l,w,c | sharedUI/src/commonMain/kotlin/org/olcbox/app/net/ImportLink.kt::GHOSTLANE_SCHEME | A ghostlane://add?url= link imports a list without a paste
+import.deeplink.proofkit             | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/net/ImportLink.kt::const val SCHEME | The older proofkit:// scheme keeps working for links already handed out
+import.deeplink.path                 | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/net/ImportLink.kt::add/<list URL> | The path form ghostlane://add/<list URL>, raw or percent-encoded, also import/
 import.deeplink.web                  | a,i | sharedUI/src/commonMain/kotlin/org/olcbox/app/net/ImportLink.kt::WEB_ORIGIN | The web link carries the list in the fragment and opens the installed app
 import.body.base64                   | a,i,m,l,w,c | sharedUI/src/commonMain/kotlin/org/olcbox/app/data/datasource/SubscriptionBodyCodec.kt::decodeBase64 | A list body that is base64 of scheme lines (Happ and v2rayNG style)
 import.body.json                     | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/data/datasource/LocationsDatasource.kt::ImportMode.Restore | A saved bundle or a single location as JSON
