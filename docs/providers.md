@@ -10,7 +10,7 @@ Ghostlane is a client. It runs the list you serve and reports nothing about your
 ghostlane://add/<server-list URL>
 ```
 
-The URL goes in as it is, or percent-encoded. A tap on it opens the app and adds the list on iPhone, Android, Android TV and macOS. On Windows and Linux the app registers no handler for the link, so there a customer copies the list's URL and pastes it in the app. The other forms of the link are on the [Server lists](server-lists.md) page.
+The URL goes in as it is, or percent-encoded. A tap on it opens the app and adds the list on iPhone, Android, Android TV, macOS, Windows and Linux. On Windows the app registers the link for the current user the first time it starts (and again if its program moves). On Linux it does so when it runs from its AppImage, so the link works after the app has been started once from that file. A link clicked while the app is already running is handed to that window, which comes forward. A customer can always copy the list's URL and paste it in the app instead. The other forms of the link are on the [Server lists](server-lists.md) page.
 
 ## What the app reads from your list
 

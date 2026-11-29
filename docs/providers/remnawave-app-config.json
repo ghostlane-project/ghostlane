@@ -217,6 +217,100 @@
           }
         }
       }
+    ],
+    "windows": [
+      {
+        "id": "ghostlane",
+        "name": "Ghostlane",
+        "isFeatured": false,
+        "urlScheme": "ghostlane://add/",
+        "installationStep": {
+          "buttons": [
+            {
+              "buttonLink": "https://github.com/ghostlane-project/ghostlane/releases/latest",
+              "buttonText": {
+                "en": "Download from GitHub",
+                "fa": "دانلود از GitHub",
+                "ru": "Скачать с GitHub",
+                "zh": "从 GitHub 下载",
+                "fr": "Télécharge depuis GitHub"
+              }
+            }
+          ],
+          "description": {
+            "en": "Download the Windows installer (the file whose name ends in .msi or .exe) from the releases page on GitHub and run it.",
+            "fa": "نصب‌کننده ویندوز (فایلی که نامش به .msi یا .exe ختم می‌شود) را از صفحه انتشارها در GitHub دانلود و اجرا کنید.",
+            "ru": "Скачайте установщик для Windows (файл, имя которого заканчивается на .msi или .exe) со страницы релизов на GitHub и запустите его.",
+            "zh": "在 GitHub 的发布页面下载 Windows 安装程序（文件名以 .msi 或 .exe 结尾）并运行。",
+            "fr": "Télécharge l’installateur Windows (le fichier dont le nom se termine par .msi ou .exe) sur la page des versions sur GitHub et lance‑le."
+          }
+        },
+        "addSubscriptionStep": {
+          "description": {
+            "en": "Click the button below: the app opens and adds the server list.",
+            "fa": "روی دکمه زیر کلیک کنید: برنامه باز می‌شود و فهرست سرورها را اضافه می‌کند.",
+            "ru": "Нажмите кнопку ниже: приложение откроется и добавит список серверов.",
+            "zh": "点击下方按钮：应用会打开并添加服务器列表。",
+            "fr": "Clique sur le bouton ci‑dessous : l’app s’ouvre et ajoute la liste de serveurs."
+          }
+        },
+        "connectAndUseStep": {
+          "description": {
+            "en": "Choose a server in the list and press the connect button. If a server does not answer, choose another one from the list.",
+            "fa": "یک سرور را از فهرست انتخاب کنید و دکمه اتصال را بزنید. اگر سروری پاسخ نمی‌دهد، سرور دیگری را از فهرست انتخاب کنید.",
+            "ru": "Выберите сервер в списке и нажмите кнопку подключения. Если сервер не отвечает, выберите другой из списка.",
+            "zh": "在列表中选择一个服务器，然后点击连接按钮。如果服务器没有响应，请从列表中选择另一个。",
+            "fr": "Choisis un serveur dans la liste et appuie sur le bouton de connexion. Si un serveur ne répond pas, choisis‑en un autre dans la liste."
+          }
+        }
+      }
+    ],
+    "linux": [
+      {
+        "id": "ghostlane",
+        "name": "Ghostlane",
+        "isFeatured": false,
+        "urlScheme": "ghostlane://add/",
+        "installationStep": {
+          "buttons": [
+            {
+              "buttonLink": "https://github.com/ghostlane-project/ghostlane/releases/latest",
+              "buttonText": {
+                "en": "Download from GitHub",
+                "fa": "دانلود از GitHub",
+                "ru": "Скачать с GitHub",
+                "zh": "从 GitHub 下载",
+                "fr": "Télécharge depuis GitHub"
+              }
+            }
+          ],
+          "description": {
+            "en": "Download the AppImage for your computer from the releases page on GitHub (amd64 for most PCs, arm64 for ARM), make it executable and start it once.",
+            "fa": "فایل AppImage مناسب رایانه خود را از صفحه انتشارها در GitHub دانلود کنید (amd64 برای بیشتر رایانه‌ها، arm64 برای ARM)، آن را اجرایی کنید و یک بار اجرا کنید.",
+            "ru": "Скачайте AppImage для вашего компьютера со страницы релизов на GitHub (amd64 для большинства ПК, arm64 для ARM), сделайте файл исполняемым и запустите его один раз.",
+            "zh": "在 GitHub 的发布页面下载适合您电脑的 AppImage（大多数电脑选 amd64，ARM 选 arm64），设为可执行并运行一次。",
+            "fr": "Télécharge l’AppImage pour ton ordinateur sur la page des versions sur GitHub (amd64 pour la plupart des PC, arm64 pour ARM), rends‑le exécutable et lance‑le une fois."
+          }
+        },
+        "addSubscriptionStep": {
+          "description": {
+            "en": "Click the button below: the app opens and adds the server list. This works after the app has been started once from its AppImage.",
+            "fa": "روی دکمه زیر کلیک کنید: برنامه باز می‌شود و فهرست سرورها را اضافه می‌کند. این کار پس از یک بار اجرای برنامه از فایل AppImage آن کار می‌کند.",
+            "ru": "Нажмите кнопку ниже: приложение откроется и добавит список серверов. Это работает после того, как приложение один раз запущено из своего AppImage.",
+            "zh": "点击下方按钮：应用会打开并添加服务器列表。应用从其 AppImage 启动过一次之后，此方法才会生效。",
+            "fr": "Clique sur le bouton ci‑dessous : l’app s’ouvre et ajoute la liste de serveurs. Cela fonctionne une fois l’app lancée une fois depuis son AppImage."
+          }
+        },
+        "connectAndUseStep": {
+          "description": {
+            "en": "Choose a server in the list and press the connect button. If a server does not answer, choose another one from the list.",
+            "fa": "یک سرور را از فهرست انتخاب کنید و دکمه اتصال را بزنید. اگر سروری پاسخ نمی‌دهد، سرور دیگری را از فهرست انتخاب کنید.",
+            "ru": "Выберите сервер в списке и нажмите кнопку подключения. Если сервер не отвечает, выберите другой из списка.",
+            "zh": "在列表中选择一个服务器，然后点击连接按钮。如果服务器没有响应，请从列表中选择另一个。",
+            "fr": "Choisis un serveur dans la liste et appuie sur le bouton de connexion. Si un serveur ne répond pas, choisis‑en un autre dans la liste."
+          }
+        }
+      }
     ]
   }
 }
