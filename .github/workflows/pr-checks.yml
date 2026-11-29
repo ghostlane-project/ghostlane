@@ -414,6 +414,11 @@ jobs:
       - name: Offline tests
         run: python3 scripts/test_gate_scripts.py
 
+      # What a provider copies from docs/providers/ and reads in docs/providers.md,
+      # held to the app's own reader and to the README's downloads.
+      - name: Provider entries
+        run: python3 scripts/test_provider_entries.py
+
       # The program's own checks: every script in scripts/p6-tests/ runs, each
       # one a plain bash test that exits non-zero on a failure.
       - name: Script tests (scripts/p6-tests)

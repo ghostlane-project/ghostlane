@@ -70,7 +70,7 @@ origin changes the selection before that restart stops the tunnel.
   whatever an event did not cover. One fetch per 15 s at most, so a client
   cycling through dead rooms cannot storm the server. It asks as the app asks
   in its Identity mode (`DeviceHeaders`): the app's id as `x-hwid` (the
-  `clientId` the app hands over in `olcrtc.json`), `olcbox/<version>` as its
+  `clientId` the app hands over in `olcrtc.json`), `Ghostlane/<version> (olcbox)` as its
   user agent, and `x-device-os`, `x-ver-os`, `x-device-model` cut as the app
   cuts them, so a host that holds a list to a number of devices counts the
   refresh as the device the app is. An answer that turns the device away

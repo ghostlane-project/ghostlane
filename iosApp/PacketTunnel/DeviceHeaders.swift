@@ -18,8 +18,9 @@ import FoundationNetworking
 /// that names its device, and the rooms stop moving.
 ///
 /// What the app sends in its Identity mode (`LocationsDatasource.downloadTextFromUrl`):
-/// - `User-Agent`: `olcbox/<version>`, `CurrentAppInfo.userAgent`. The name is
-///   `GeneratedAppInfo.NAME` (sharedUI/build.gradle.kts); the version there is
+/// - `User-Agent`: `Ghostlane/<version> (olcbox)`, `CurrentAppInfo.userAgent`. The
+///   word in the comment is `GeneratedAppInfo.NAME` (sharedUI/build.gradle.kts),
+///   the name the app had before; the version there is
 ///   MARKETING_VERSION, which is this bundle's CFBundleShortVersionString.
 /// - `x-hwid`: the app's id (`PersistentDeviceIdentityProvider`, made the
 ///   first time the app needs one), which the app hands this process as
@@ -36,6 +37,8 @@ import FoundationNetworking
 enum DeviceHeaders {
     /// `GeneratedAppInfo.NAME`: what a host shows as the app.
     static let appName = "olcbox"
+    /// `USER_AGENT_PRODUCT` in AppInfo.kt: what a host reads first.
+    static let userAgentProduct = "Ghostlane"
     /// The longest a device header's value may be: `DEVICE_HEADER_MAX_CHARS`.
     static let maxChars = 64
     /// The longest reason a log line carries: `SubscriptionMetadata.ANNOUNCE_MAX_CHARS`.
@@ -93,11 +96,12 @@ enum DeviceHeaders {
         return headers
     }
 
-    /// `CurrentAppInfo.userAgent`: `olcbox/<version>`, or the name alone when
-    /// the bundle names no version.
+    /// `CurrentAppInfo.userAgent`: `Ghostlane/<version> (olcbox)`, or without
+    /// the version when the bundle names none.
     static func userAgent(appVersion: String?) -> String {
         let version = asciiHeader(appVersion ?? "")
-        return version.isEmpty ? appName : "\(appName)/\(version)"
+        let product = version.isEmpty ? userAgentProduct : "\(userAgentProduct)/\(version)"
+        return "\(product) (\(appName))"
     }
 
     /// As `UIDevice.systemVersion` writes it: `18.0`, `18.0.1`.

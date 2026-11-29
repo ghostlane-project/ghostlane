@@ -65,7 +65,7 @@ enum DeviceHeadersTests {
 
     static func headers() {
         check(fiveHeaders == [
-            "User-Agent": "olcbox/1.0.467",
+            "User-Agent": "Ghostlane/1.0.467 (olcbox)",
             "x-hwid": id,
             "x-device-os": "iOS",
             "x-ver-os": "18.0.1",
@@ -98,9 +98,9 @@ enum DeviceHeadersTests {
               "an id a header cannot carry is not sent")
         check(none["x-device-os"] == "iOS", "the device headers do not depend on the id")
 
-        check(DeviceHeaders.userAgent(appVersion: "1.0.467") == "olcbox/1.0.467", "name/version")
-        check(DeviceHeaders.userAgent(appVersion: nil) == "olcbox", "no version: the name alone")
-        check(DeviceHeaders.userAgent(appVersion: " ") == "olcbox", "a blank version: the name alone")
+        check(DeviceHeaders.userAgent(appVersion: "1.0.467") == "Ghostlane/1.0.467 (olcbox)", "name/version, the former name in the comment")
+        check(DeviceHeaders.userAgent(appVersion: nil) == "Ghostlane (olcbox)", "no version: the name alone")
+        check(DeviceHeaders.userAgent(appVersion: " ") == "Ghostlane (olcbox)", "a blank version: the name alone")
 
         // This machine, as the extension reads it: whatever the platform, the
         // same five names, the system and a version.
@@ -109,7 +109,7 @@ enum DeviceHeadersTests {
         check(live["x-device-os"] == "iOS", "iOS")
         check(!(live["x-ver-os"] ?? "").isEmpty, "a system version")
         check(!DeviceHeaders.machine().isEmpty, "utsname names a machine")
-        check(live["User-Agent"]?.hasPrefix("olcbox") == true, "the app's name")
+        check(live["User-Agent"]?.hasPrefix("Ghostlane") == true, "the app's name")
     }
 
     /// The request RoomKeeper sends, built by the function it calls: a real
@@ -126,7 +126,7 @@ enum DeviceHeadersTests {
             check(request.value(forHTTPHeaderField: name.uppercased()) == value, "\(name) read in any case")
         }
         check(request.value(forHTTPHeaderField: "x-hwid") == id, "the app's id")
-        check(request.value(forHTTPHeaderField: "User-Agent") == "olcbox/1.0.467", "the app's user agent, no browser's")
+        check(request.value(forHTTPHeaderField: "User-Agent") == "Ghostlane/1.0.467 (olcbox)", "the app's user agent, no browser's")
         check(request.allHTTPHeaderFields?.count == 6, "Accept and the five, nothing else: \(String(describing: request.allHTTPHeaderFields))")
 
         // An empty id leaves the header off the request, not empty on it.
@@ -287,8 +287,11 @@ enum DeviceHeadersTests {
         // The app's name in its user agent, and the user agent's shape.
         let name = one(#"\bNAME\b\s*(?::\s*String)?\s*=\s*"([^"]*)""#, in: read("sharedUI/build.gradle.kts"), "GeneratedAppInfo.NAME")
         check(name == DeviceHeaders.appName, "GeneratedAppInfo.NAME is \(String(describing: name))")
-        let agent = one(#"\buserAgent\b\s*(?::\s*String)?\s*=\s*"([^"]*)""#, in: all, "the user agent's template") ?? ""
-        check(has(#"(?i)^\$\{?[\w.]*name\}?/\$\{?[\w.]*version\}?$"#, in: agent), "the user agent is name/version: \(agent)")
+        // The user agent's shape (AppInfo.kt, userAgentOf): the product, a slash
+        // and the version, then the former name, which is NAME, in a comment.
+        _ = one(#""(\$USER_AGENT_PRODUCT/\$\{version\.trim\(\)\})""#, in: all, "the user agent is product/version")
+        _ = one(#"return\s+"(\$product \(\$formerName\))""#, in: all, "the former name follows the product in a comment")
+        _ = one(#"(userAgentOf\(value\.name,\s*value\.version\))"#, in: all, "the former name the user agent carries is the app info's name")
 
         // The cut: its length and its range of characters.
         let limit = one(#"\bDEVICE_HEADER_MAX_CHARS\b\s*(?::\s*Int)?\s*=\s*(\d+)"#, in: all, "DEVICE_HEADER_MAX_CHARS")
@@ -308,6 +311,8 @@ enum DeviceHeadersTests {
             check(fetch.contains("\"\(header)\""), "the list fetch names \(header) too")
         }
         check(fetch.contains("CurrentAppInfo.userAgent"), "the list fetch sends CurrentAppInfo.userAgent beside the device headers")
+        let product = one(#"\bUSER_AGENT_PRODUCT\s*=\s*"([^"]*)""#, in: all, "USER_AGENT_PRODUCT")
+        check(product == DeviceHeaders.userAgentProduct, "the product in the user agent is the app's: \(String(describing: product))")
         let accept = one(#"HttpHeaders\.Accept,\s*"([^"]*)""#, in: fetch, "the list fetch's Accept")
         check(accept == DeviceHeaders.listAccept, "Accept is the app's: \(String(describing: accept))")
 
