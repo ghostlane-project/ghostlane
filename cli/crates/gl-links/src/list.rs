@@ -310,6 +310,7 @@ fn is_placeholder_line(line: &str) -> bool {
         && parts[..3] == ["192", "0", "2"]
         && !parts[3].is_empty()
         && parts[3].len() <= 3
+        && parts[3].bytes().all(|b| b.is_ascii_digit())
         && parts[3].parse::<u8>().is_ok()
 }
 

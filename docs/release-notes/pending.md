@@ -21,3 +21,7 @@ An older build that was quit, updated or crashed in proxy mode could leave the s
 ### For providers: the app names itself Ghostlane, and a page of its own
 
 A provider's panel saw the app as `olcbox/<version>`, the name it had before, in its list of devices and in its rules. It now sends `Ghostlane/<version> (olcbox)`; the old word stays in the comment for a rule that looks for it. `docs/providers.md` is new: the link a provider's page writes, the headers the app reads and sends, how a device limit is answered, and a ready entry for a Remnawave page's list of apps (`docs/providers/remnawave-app-config.json`: iPhone, Android, Android TV and macOS, in the page's five languages).
+
+### The app says so when a provider turns your device away, on more kinds of panels
+
+When a provider turns a device away, because too many devices use the list or because the device is blocked, the app says so, with the provider's reason when there is one, and shows no servers until the provider lets the device in again. Before, some providers' answers were taken for an error, or for an empty list, and the old servers stayed. A blocked device now has its own sentence: "Your provider has blocked this device. Ask your provider."
