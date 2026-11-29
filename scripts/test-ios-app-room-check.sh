@@ -74,7 +74,9 @@ scripts/ghostlane-core-resolve.sh
 scripts/build-ghostlane-core-host.sh
 sharedUI/src/jvmTest/resources/reference-configs/*core-*.json
 scripts/rust-core-interop/lines/**
-scripts/xray-servers.txt"
+scripts/xray-servers.txt
+scripts/xcode-pin.sh
+.github/actions/select-xcode/action.yml"
 APP_PATHS=".github/workflows/rust-ios.yml
 scripts/test-ios-app-room-check.sh
 iosApp/Tests/AppRoomCheck/**
@@ -82,7 +84,9 @@ iosApp/iosApp/**
 iosApp/iosApp.xcodeproj/project.pbxproj
 sharedUI/src/iosMain/kotlin/org/olcbox/app/ios/IosBridge.kt
 scripts/ghostlane-core-pin.sh
-scripts/build-ghostlane-core-ios.sh"
+scripts/build-ghostlane-core-ios.sh
+scripts/xcode-pin.sh
+.github/actions/select-xcode/action.yml"
 
 die() {
   echo "FAIL $*" >&2
@@ -123,8 +127,9 @@ import PackageDescription
 let sharedUI = "$shared"
 let core = "$slice"
 let compile: [SwiftSetting] = [.unsafeFlags(["-F", sharedUI, "-I", core + "/Headers/OlcFfiFFI"])]
+// "-Xlinker -ObjC", not "-ObjC": swiftc links this and Xcode 27 refuses -ObjC as its own argument ("unknown argument: '-ObjC'").
 let link: [LinkerSetting] = [
-    .unsafeFlags(["-ObjC", "-F", sharedUI, "-framework", "SharedUI", "-L", core, $flags]),
+    .unsafeFlags(["-Xlinker", "-ObjC", "-F", sharedUI, "-framework", "SharedUI", "-L", core, $flags]),
 ]
 
 let package = Package(
@@ -375,6 +380,7 @@ sharedUI/src/iosMain/kotlin/org/olcbox/app/vpn/IosVpnManager.kt engines=false ap
 sharedUI/src/jvmTest/resources/reference-configs/ios-core-reality.json engines=true app=false
 scripts/ghostlane-core-pin.sh engines=true app=true
 .github/workflows/rust-ios.yml engines=true app=true
+scripts/xcode-pin.sh engines=true app=true
 README.md engines=false app=false
 CASES
   printf 'README.md\niosApp/iosApp/Info.plist\n' > "$work/changed"

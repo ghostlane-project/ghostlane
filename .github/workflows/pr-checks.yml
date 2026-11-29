@@ -151,7 +151,7 @@ jobs:
           # above; the shared Kotlin its tests read runs them in apple-compile.
           # A here-string: a pipe into grep -q can end in SIGPIPE under
           # pipefail once grep has its match.
-          if grep -qE '^iosApp/(PacketTunnel|Tests)/|^iosApp/iosApp\.xcodeproj/|^iosApp/iosApp/PrivacyInfo\.xcprivacy$|^scripts/test-ios-[a-z-]+\.sh$|^scripts/(fetch-cores-ios|fetch-hev-ios|cores-pins|hev-pins|ghostlane-core-pin|build-ghostlane-core-ios)\.sh$' <<< "$changed"; then
+          if grep -qE '^iosApp/(PacketTunnel|Tests)/|^iosApp/iosApp\.xcodeproj/|^iosApp/iosApp/PrivacyInfo\.xcprivacy$|^scripts/test-ios-[a-z-]+\.sh$|^scripts/(fetch-cores-ios|fetch-hev-ios|cores-pins|hev-pins|ghostlane-core-pin|build-ghostlane-core-ios|xcode-pin|check-ios-sdk)\.sh$|^\.github/actions/select-xcode/' <<< "$changed"; then
             echo 'ios_extension=true' >> "$GITHUB_OUTPUT"
             echo "The iPhone's tunnel extension is built and its tests run: this change touches it." >> "$GITHUB_STEP_SUMMARY"
           else
@@ -453,10 +453,12 @@ jobs:
        needs.scope.outputs.shared_kotlin == 'true') &&
       !cancelled()
     name: Apple Kotlin compilation
-    runs-on: macos-latest
+    runs-on: xcode-27
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
+      - name: Select the pinned Xcode
+        uses: ./.github/actions/select-xcode
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -486,7 +488,7 @@ jobs:
     needs: scope
     if: needs.scope.outputs.mac_helper == 'true' && !cancelled()
     name: hev for the macOS tunnel helper
-    runs-on: macos-15
+    runs-on: xcode-27
     timeout-minutes: 20
     env:
       HEV_SOURCE: androidApp/src/main/jni/hev-socks5-tunnel
@@ -497,12 +499,14 @@ jobs:
       - name: Which tree of hev
         id: hev
         run: echo "tree=$(git rev-parse "HEAD:$HEV_SOURCE")" >> "$GITHUB_OUTPUT"
+      - name: Select the pinned Xcode
+        uses: ./.github/actions/select-xcode
       - name: Is hev for macOS kept
         id: hev-cache
         uses: actions/cache/restore@v6
         with:
           path: out/hev-macos
-          key: core-build-hev-macos-${{ steps.hev.outputs.tree }}-${{ hashFiles('scripts/build-hev-macos.sh') }}
+          key: core-build-hev-macos-${{ steps.hev.outputs.tree }}-${{ hashFiles('scripts/build-hev-macos.sh') }}-xc${{ hashFiles('scripts/xcode-pin.sh') }}
           lookup-only: true
       - name: hev-socks5-tunnel for macOS
         if: steps.hev-cache.outputs.cache-hit != 'true'
@@ -550,7 +554,7 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: out/hev-macos
-          key: core-build-hev-macos-${{ steps.hev.outputs.tree }}-${{ hashFiles('scripts/build-hev-macos.sh') }}
+          key: core-build-hev-macos-${{ steps.hev.outputs.tree }}-${{ hashFiles('scripts/build-hev-macos.sh') }}-xc${{ hashFiles('scripts/xcode-pin.sh') }}
           fail-on-cache-miss: true
       # Every file of desktopApp/tunneldaemon, as native-macos.gradle.kts
       # builds the daemon; the helper asked over a pipe takes the check's
@@ -618,15 +622,13 @@ jobs:
        needs.scope.outputs.ios_extension == 'true') &&
       !cancelled()
     name: iPhone tunnel extension
-    runs-on: macos-latest
+    runs-on: xcode-27
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@v7
       # The release's Xcode (release.yml, build-ios).
-      - name: Select Xcode 26
-        uses: maxim-lobanov/setup-xcode@v1
-        with:
-          xcode-version: '^26.0'
+      - name: Select the pinned Xcode
+        uses: ./.github/actions/select-xcode
       # RoomList, RoomMemoryRecord and DeviceHeaders with their tests; the last
       # holds the extension's device headers to the Kotlin they copy.
       - name: The room keeper's tests
@@ -643,7 +645,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: sharedUI/build/generated/rust-core/ios
-          key: ghostlane-core-ios-${{ hashFiles('scripts/ghostlane-core-pin.sh', 'scripts/build-ghostlane-core-ios.sh') }}
+          key: ghostlane-core-ios-${{ hashFiles('scripts/ghostlane-core-pin.sh', 'scripts/build-ghostlane-core-ios.sh') }}-xc${{ hashFiles('scripts/xcode-pin.sh') }}
       # A file nothing references is not in the bundle (app-store-submission.md),
       # and until 2026-10-20 the manifest was such a file.
       - name: The privacy manifest is a plist, and one of the app's resources

@@ -268,6 +268,8 @@ OWN = [
     "scripts/build-ghostlane-core-android.sh",
     "scripts/build-hev-linux.sh",
     "scripts/build-hev-macos.sh",
+    "scripts/xcode-pin.sh",
+    ".github/actions/select-xcode/action.yml",
     "androidApp/src/main/jni/hev-socks5-tunnel/**",
 ]
 TARGETS = [
@@ -276,7 +278,8 @@ TARGETS = [
     "x86_64-pc-windows-msvc",
 ]
 ACTIONS = {"actions/checkout", "actions/cache/restore", "actions/cache/save",
-           "actions/upload-artifact", "android-actions/setup-android"}
+           "actions/upload-artifact", "android-actions/setup-android",
+           "./.github/actions/select-xcode"}
 # job -> the scripts whose hash must be in the key of the cache its build is kept in
 BUILDS = {
     "android": ["scripts/build-ghostlane-core-android.sh", "scripts/build-ghostlane-core-host.sh"],
@@ -314,7 +317,7 @@ def check(doc):
     text = yaml.safe_dump(doc)
     if re.search(r"\bsecrets\s*\.", text) or "secrets:" in text:
         bad.append("the workflow names a secret")
-    macs = [n for n, j in jobs.items() if "macos" in str(j.get("runs-on"))]
+    macs = [n for n, j in jobs.items() if "macos" in str(j.get("runs-on")) or str(j.get("runs-on")).startswith("xcode-")]
     if len(macs) != 1:
         bad.append("exactly one job may run on macOS, found %s" % macs)
     for n, j in jobs.items():
@@ -360,6 +363,8 @@ def check(doc):
         hashed = re.findall(r"'([^']+)'", m.group(1)) if m else []
         if sorted(hashed) != sorted(scripts):
             bad.append("the cache key of job %s must hash %s, found %s" % (n, scripts, hashed))
+        if n == "apple" and "hashFiles('scripts/xcode-pin.sh')" not in key:
+            bad.append("the cache key of job apple does not carry the Xcode pin")
         guard = [s for s in steps if "compiled.txt" in str(s.get("run", "")) and "exit 1" in str(s.get("run", ""))
                  and str(s.get("if", "")).replace(" ", "") == "steps.cache.outputs.cache-hit=='true'"]
         if len(guard) != 1:

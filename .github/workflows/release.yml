@@ -255,7 +255,7 @@ jobs:
           # and kills the step. `mobile` builds no macOS leg and would have died here.
           legs=""
           if [ "$mac_arm" = true ]; then
-            legs='{"runner":"macos-latest","arch":"arm64"}'
+            legs='{"runner":"xcode-27","arch":"arm64"}'
           fi
           if [ "$mac_intel" = true ]; then
             if [ -n "$legs" ]; then legs="$legs,"; fi
@@ -759,17 +759,26 @@ jobs:
 
       # The Core build's programs for the Macs, under its keys: a dry run of
       # this job builds nothing when the Core build has run at the pin.
+      # The arm64 leg is on the Xcode 27 image, as everything else Apple gets
+      # built on; the Intel leg has no Xcode 27 image (it is arm64 only) and
+      # builds the Intel helper with the Xcode of macos-15-intel.
+      - name: Select the pinned Xcode
+        if: matrix.arch == 'arm64'
+        uses: ./olcbox/.github/actions/select-xcode
+        with:
+          root: olcbox
+
       - name: The Core build's engine for the Macs
         uses: actions/cache/restore@v6
         with:
           path: olcbox/out/apple
-          key: core-build-apple-${{ steps.pin.outputs.commit }}-rust-${{ steps.pin.outputs.toolchain }}-${{ hashFiles('olcbox/scripts/build-ghostlane-core-host.sh') }}
+          key: core-build-apple-${{ steps.pin.outputs.commit }}-rust-${{ steps.pin.outputs.toolchain }}-${{ hashFiles('olcbox/scripts/build-ghostlane-core-host.sh') }}-xc${{ hashFiles('olcbox/scripts/xcode-pin.sh') }}
 
       - name: The Core build's hev for the Macs
         uses: actions/cache/restore@v6
         with:
           path: olcbox/out/hev-macos
-          key: core-build-hev-macos-${{ steps.pin.outputs.hev }}-${{ hashFiles('olcbox/scripts/build-hev-macos.sh') }}
+          key: core-build-hev-macos-${{ steps.pin.outputs.hev }}-${{ hashFiles('olcbox/scripts/build-hev-macos.sh') }}-xc${{ hashFiles('olcbox/scripts/xcode-pin.sh') }}
 
       - name: Setup JDK
         uses: actions/setup-java@v6
@@ -2004,7 +2013,7 @@ jobs:
   build-ios:
     needs: [release_version, plan, gate]
     if: needs.plan.outputs.ios == 'true'
-    runs-on: macos-latest
+    runs-on: xcode-27
     permissions:
       contents: read
 
@@ -2047,10 +2056,10 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Select Xcode 26
-        uses: maxim-lobanov/setup-xcode@v1
+      - name: Select the pinned Xcode
+        uses: ./olcbox/.github/actions/select-xcode
         with:
-          xcode-version: '^26.0'
+          root: olcbox
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6
@@ -2170,6 +2179,10 @@ jobs:
               exit 1
             fi
           done
+
+          # Built with the iOS 27 SDK, before anything is uploaded (ITMS-90725):
+          # DTSDKName, DTPlatformVersion and DTXcode of the app and its extension.
+          bash scripts/check-ios-sdk.sh "$app_path"
 
           # K1 on the archived app, before anything is uploaded: the app and the
           # extension inside it, at any nesting. Made into a zip because the
@@ -2293,6 +2306,11 @@ jobs:
               exit 1
             fi
           done
+
+          # Built with the iOS 27 SDK, read from the built plists (the app and its
+          # extension): App Store Connect refuses anything older from April 2027
+          # (ITMS-90725). scripts/check-ios-sdk.sh, held by scripts/p6-tests/xcode-27.sh.
+          bash scripts/check-ios-sdk.sh "$app_path"
 
           rm -rf build/ios-ipa/package dist
           mkdir -p build/ios-ipa/package/Payload dist
