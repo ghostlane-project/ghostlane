@@ -287,8 +287,11 @@ enum DeviceHeadersTests {
         // The app's name in its user agent, and the user agent's shape.
         let name = one(#"\bNAME\b\s*(?::\s*String)?\s*=\s*"([^"]*)""#, in: read("sharedUI/build.gradle.kts"), "GeneratedAppInfo.NAME")
         check(name == DeviceHeaders.appName, "GeneratedAppInfo.NAME is \(String(describing: name))")
-        let agent = one(#"\buserAgent\b\s*(?::\s*String)?\s*=\s*"([^"]*)""#, in: all, "the user agent's template") ?? ""
-        check(has(#"(?i)^\$\{?[\w.]*name\}?/\$\{?[\w.]*version\}?$"#, in: agent), "the user agent is name/version: \(agent)")
+        // The user agent's shape (AppInfo.kt, userAgentOf): the product, a slash
+        // and the version, then the former name, which is NAME, in a comment.
+        _ = one(#""(\$USER_AGENT_PRODUCT/\$\{version\.trim\(\)\})""#, in: all, "the user agent is product/version")
+        _ = one(#"return\s+"(\$product \(\$formerName\))""#, in: all, "the former name follows the product in a comment")
+        _ = one(#"(userAgentOf\(value\.name,\s*value\.version\))"#, in: all, "the former name the user agent carries is the app info's name")
 
         // The cut: its length and its range of characters.
         let limit = one(#"\bDEVICE_HEADER_MAX_CHARS\b\s*(?::\s*Int)?\s*=\s*(\d+)"#, in: all, "DEVICE_HEADER_MAX_CHARS")
