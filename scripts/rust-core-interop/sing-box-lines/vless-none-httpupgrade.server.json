@@ -24,8 +24,5 @@
         "path": "/u"
       }
     }
-  ],
-  "known": {
-    "vless-none-httpupgrade": "sing-box's httpupgrade server refuses a request that carries Sec-WebSocket-Key (its log: real websocket request received); the core's client sets that header (xray-transport httpupgrade.rs)"
-  }
+  ]
 }

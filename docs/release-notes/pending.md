@@ -6,6 +6,10 @@ Since the move to the Rust core a large upload through a Jitsi room (a video, a 
 
 A VLESS link over WebSocket or HTTP upgrade with `allowInsecure=1` (a server with a self-signed certificate) was refused since the move to the Rust core. It is carried now, as VLESS over TCP, gRPC and XHTTP, Trojan and Hysteria2 links already were, and the app's log says that the server's certificate is not verified. A pin beside the flag still wins, and a Reality line never reads it.
 
+### Lines over HTTP upgrade reach sing-box servers again
+
+Since the move to the Rust core a line over HTTP upgrade (`type=httpupgrade` in a link) did not connect to a server run by sing-box. The core sends the upgrade request with a `Sec-WebSocket-Key` header, as current Xray does, and a sing-box server answers such a request with 404. When a server refuses the upgrade (a 4xx answer, or a close before any answer), the app now opens one more connection and sends the request without that header, as Xray up to v26.4.25 did, and remembers the server for ten minutes, so later connections start that way and cost one connection. A network change forgets what it remembered. Servers run by Xray were not affected.
+
 ### MikroTik
 
 `docs/routers.md` has a guide for RouterOS 7: the CLI's container image runs on a MikroTik as it is, with the router sending its devices to the container's proxy port. Checked on a Cloud Hosted Router 7.25.2. A container in tun mode is not a gateway for other devices; `docs/cli.md` said otherwise and is corrected.
