@@ -357,7 +357,7 @@ jobs:
           export ANDROID_NDK_ROOT="${ANDROID_NDK_HOME}"
           cp -r androidApp/build/outputs/apk/github/debug "$RUNNER_TEMP/checked-debug"
           ./gradlew :androidApp:assembleGithubDebug -PghostlaneCoreDir="$GITHUB_WORKSPACE/olcbox/out/core" \
-            -Polcbox.rustCoreDefault=true -Polcbox.labSuffix=.rustlab 2>&1 | tail -20
+            -Polcbox.labSuffix=.rustlab 2>&1 | tail -20
           mkdir -p "$RUNNER_TEMP/lab"
           cp androidApp/build/outputs/apk/github/debug/*.apk "$RUNNER_TEMP/lab/"
           rm -rf androidApp/build/outputs/apk/github/debug && cp -r "$RUNNER_TEMP/checked-debug" androidApp/build/outputs/apk/github/debug
