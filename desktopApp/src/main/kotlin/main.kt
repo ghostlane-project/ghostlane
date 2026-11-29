@@ -167,7 +167,7 @@ private class DesktopAppDependencies {
 private const val WINDOWS_ELEVATED_START_ARGUMENT = "--olcbox-start-vpn-after-elevation"
 
 /**
- * The one-tap import link, `ghostlane://add/<list URL>` or `proofkit://…`, until the screen takes it.
+ * The one-tap import link, `ghostlane://add/<list URL>` or `proofkit://`, until the screen takes it.
  * Windows and Linux start a process per click with the link as its argument
  * (the registry command's `%1`, the desktop entry's `%u`); a first start's own
  * link feeds this directly, and a link clicked while the app is running is left
