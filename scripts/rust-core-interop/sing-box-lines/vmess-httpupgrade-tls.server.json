@@ -1,0 +1,42 @@
+{
+  "about": "VMess AEAD (auto) over HTTP upgrade with TLS, hello firefox; the core verifies the certificate, so the run's self-signed one is pinned (sing-box server)",
+  "shape": "vmess-httpupgrade-tls",
+  "expect": "page",
+  "tls_name": "vm.example.com",
+  "trust": "pin",
+  "link": "vmess://{\"v\":\"2\",\"ps\":\"interop-vmess-httpupgrade-tls\",\"add\":\"127.0.0.1\",\"port\":\"{port}\",\"id\":\"44444444-4444-4444-4444-444444444444\",\"aid\":\"0\",\"scy\":\"auto\",\"net\":\"httpupgrade\",\"type\":\"none\",\"host\":\"vm.example.com\",\"path\":\"/vu\",\"tls\":\"tls\",\"sni\":\"vm.example.com\",\"fp\":\"firefox\"}",
+  "mutant": {
+    "pointer": "/outbounds/0/settings/vnext/0/users/0/id",
+    "value": "44444444-4444-4444-4444-444444444445"
+  },
+  "inbounds": [
+    {
+      "type": "vmess",
+      "tag": "in",
+      "listen": "127.0.0.1",
+      "listen_port": "{port}",
+      "users": [
+        {
+          "name": "u",
+          "uuid": "44444444-4444-4444-4444-444444444444",
+          "alterId": 0
+        }
+      ],
+      "tls": {
+        "enabled": true,
+        "alpn": [
+          "http/1.1"
+        ],
+        "certificate_path": "{cert_file}",
+        "key_path": "{key_file}"
+      },
+      "transport": {
+        "type": "httpupgrade",
+        "path": "/vu"
+      }
+    }
+  ],
+  "known": {
+    "vmess-httpupgrade-tls": "sing-box's httpupgrade server refuses a request that carries Sec-WebSocket-Key (its log: real websocket request received); the core's client sets that header (xray-transport httpupgrade.rs)"
+  }
+}

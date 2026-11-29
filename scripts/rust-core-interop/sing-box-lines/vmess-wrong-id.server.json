@@ -1,0 +1,22 @@
+{
+  "about": "the VMess raw line with an id the server does not hold: a pass would prove the id is never checked (sing-box server)",
+  "shape": "vmess-raw",
+  "expect": "refused",
+  "against": "vmess-raw",
+  "link": "vmess://{\"v\":\"2\",\"ps\":\"interop-vmess-wrong-id\",\"add\":\"127.0.0.1\",\"port\":\"{port}\",\"id\":\"44444444-4444-4444-4444-444444444445\",\"aid\":\"0\",\"scy\":\"auto\",\"net\":\"tcp\",\"type\":\"none\",\"tls\":\"\"}",
+  "inbounds": [
+    {
+      "type": "vmess",
+      "tag": "in",
+      "listen": "127.0.0.1",
+      "listen_port": "{port}",
+      "users": [
+        {
+          "name": "u",
+          "uuid": "44444444-4444-4444-4444-444444444444",
+          "alterId": 0
+        }
+      ]
+    }
+  ]
+}

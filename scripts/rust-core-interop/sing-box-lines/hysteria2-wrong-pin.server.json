@@ -1,0 +1,36 @@
+{
+  "about": "the Hysteria2 line pinning a certificate the server does not have: the pin must be checked (sing-box server)",
+  "shape": "hysteria2",
+  "expect": "refused",
+  "against": "hysteria2",
+  "network": "udp",
+  "tls_name": "hy.example.com",
+  "link": "hysteria2://PASSWORD123@127.0.0.1:{port}?sni=hy.example.com&obfs=salamander&obfs-password=OBFSPW&pinSHA256={other_pin_colons}#interop-hysteria2-wrong-pin",
+  "inbounds": [
+    {
+      "type": "hysteria2",
+      "tag": "in",
+      "listen": "127.0.0.1",
+      "listen_port": "{port}",
+      "users": [
+        {
+          "name": "u",
+          "password": "PASSWORD123"
+        }
+      ],
+      "obfs": {
+        "type": "salamander",
+        "password": "OBFSPW"
+      },
+      "tls": {
+        "enabled": true,
+        "server_name": "hy.example.com",
+        "alpn": [
+          "h3"
+        ],
+        "certificate_path": "{cert_file}",
+        "key_path": "{key_file}"
+      }
+    }
+  ]
+}

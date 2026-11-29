@@ -1,0 +1,20 @@
+{
+  "about": "Shadowsocks AEAD, aes-256-gcm (sing-box server)",
+  "shape": "shadowsocks",
+  "expect": "page",
+  "link": "ss://aes-256-gcm:pw-aes-256@127.0.0.1:{port}#interop-shadowsocks-aes-256-gcm",
+  "mutant": {
+    "pointer": "/outbounds/0/settings/password",
+    "value": "pw-aes-257"
+  },
+  "inbounds": [
+    {
+      "type": "shadowsocks",
+      "tag": "in",
+      "listen": "127.0.0.1",
+      "listen_port": "{port}",
+      "method": "aes-256-gcm",
+      "password": "pw-aes-256"
+    }
+  ]
+}
