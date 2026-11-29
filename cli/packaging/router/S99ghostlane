@@ -1,0 +1,100 @@
+#!/bin/sh
+# /opt/etc/init.d/S99ghostlane: Ghostlane on a router with Entware (Keenetic,
+# ASUS Merlin). Entware's rc.unslung runs it with `start` at boot and `stop`
+# at shutdown; by hand: start | stop | restart | status.
+#
+# The daemon (`ghostlane run`) holds the subscription, the lines and the
+# rooms and offers a local SOCKS5/HTTP proxy; the router's own tools (XKeen,
+# Podkop) route through it. No tun: the router profile's default is the proxy.
+# Settings: /opt/etc/ghostlane/ghostlane.conf. busybox sh.
+
+PREFIX="${GHOSTLANE_PREFIX:-/opt}"
+CONF="${GHOSTLANE_CONF:-$PREFIX/etc/ghostlane/ghostlane.conf}"
+BIN="$PREFIX/bin/ghostlane"
+PIDFILE="${GHOSTLANE_PIDFILE:-/var/run/ghostlane.pid}"
+
+GHOSTLANE_STATE_DIR="$PREFIX/etc/ghostlane"
+GHOSTLANE_LOG="$PREFIX/var/log/ghostlane.log"
+GHOSTLANE_SUBSCRIPTION=""
+GHOSTLANE_CONNECT=""
+# shellcheck disable=SC1090
+[ -f "$CONF" ] && . "$CONF"
+GHOSTLANE_PROFILE=router
+export GHOSTLANE_PROFILE GHOSTLANE_STATE_DIR GHOSTLANE_SOCKET \
+  GHOSTLANE_PROXY_LISTEN GHOSTLANE_PROXY_PORT GHOSTLANE_PROXY_USER GHOSTLANE_PROXY_PASS
+
+running() {
+  [ -f "$PIDFILE" ] || return 1
+  pid="$(cat "$PIDFILE" 2>/dev/null)"
+  [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null
+}
+
+start() {
+  if running; then
+    echo "ghostlane is already running (pid $(cat "$PIDFILE"))"
+    return 0
+  fi
+  [ -x "$BIN" ] || { echo "ghostlane: no $BIN"; return 1; }
+  mkdir -p "$GHOSTLANE_STATE_DIR" "$(dirname "$GHOSTLANE_LOG")"
+  chmod 700 "$GHOSTLANE_STATE_DIR"
+  if [ -f "$GHOSTLANE_LOG" ] && [ "$(wc -c < "$GHOSTLANE_LOG")" -gt 524288 ]; then
+    : > "$GHOSTLANE_LOG"
+  fi
+  set -- run
+  if [ -n "$GHOSTLANE_SUBSCRIPTION" ]; then
+    set -- "$@" --subscription "$GHOSTLANE_SUBSCRIPTION"
+    [ -z "$GHOSTLANE_CONNECT" ] || set -- "$@" --connect "$GHOSTLANE_CONNECT" --mode proxy
+  fi
+  "$BIN" "$@" >> "$GHOSTLANE_LOG" 2>&1 &
+  echo $! > "$PIDFILE"
+  sleep 1
+  if running; then
+    echo "ghostlane started (pid $(cat "$PIDFILE")); log: $GHOSTLANE_LOG"
+  else
+    rm -f "$PIDFILE"
+    echo "ghostlane did not start; the end of $GHOSTLANE_LOG:"
+    tail -n 5 "$GHOSTLANE_LOG"
+    return 1
+  fi
+}
+
+stop() {
+  if ! running; then
+    rm -f "$PIDFILE"
+    echo "ghostlane is not running"
+    return 0
+  fi
+  pid="$(cat "$PIDFILE")"
+  kill "$pid"
+  # the daemon closes its line and its socket on SIGTERM
+  i=0
+  while kill -0 "$pid" 2>/dev/null && [ "$i" -lt 10 ]; do
+    sleep 1
+    i=$((i + 1))
+  done
+  kill -0 "$pid" 2>/dev/null && kill -9 "$pid"
+  rm -f "$PIDFILE"
+  echo "ghostlane stopped"
+}
+
+case "$1" in
+start) start ;;
+stop) stop ;;
+restart)
+  stop
+  start
+  ;;
+status)
+  if running; then
+    echo "ghostlane is running (pid $(cat "$PIDFILE"))"
+    "$BIN" status
+  else
+    echo "ghostlane is not running"
+    exit 1
+  fi
+  ;;
+*)
+  echo "usage: $0 start|stop|restart|status"
+  exit 2
+  ;;
+esac

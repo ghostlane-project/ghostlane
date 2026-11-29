@@ -25,6 +25,10 @@ manager; a Docker image, `ghcr.io/ghostlane-project/ghostlane-cli`. `ghostlane h
 and `ghostlane help <command>` explain every command with examples; the full
 guide is [docs/cli.md](../docs/cli.md).
 
+Routers (Keenetic and Merlin with Entware, OpenWrt): mipsel and aarch64
+packages with an Entware `.ipk`, a local SOCKS5/HTTP port for XKeen or Podkop,
+no tun by default: see [docs/routers.md](../docs/routers.md).
+
 What it connects: olcRTC rooms, VLESS Reality, Hysteria2 and XHTTP lines from
 the same lists — plain or encrypted (crypt1) — with failover between them,
 over tun (with an optional kill switch) or a local proxy; systemd and OpenRC.

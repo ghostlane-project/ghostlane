@@ -2,7 +2,13 @@
 //! cases it is paused and only moves when a case moves it, so a probe interval
 //! or a backoff is an amount of time, never a sleep on a runner.
 
-use std::sync::atomic::{AtomicI64, Ordering};
+// 32-bit MIPS routers have no 64-bit atomics: portable-atomic's fallback
+// there, std's own type everywhere else (no cost, no other crate).
+#[cfg(not(target_has_atomic = "64"))]
+use portable_atomic::AtomicI64;
+#[cfg(target_has_atomic = "64")]
+use std::sync::atomic::AtomicI64;
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
 use gocompat::time::Timestamp;

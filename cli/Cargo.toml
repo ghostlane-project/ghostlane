@@ -40,6 +40,11 @@ signal-hook = "0.3"
 # The list fetch: HTTPS with the roots built in (the image has no CA bundle).
 ureq = { version = "3", default-features = false, features = ["rustls"] }
 
+# 32-bit MIPS routers (mipsel-unknown-linux-musl) have no 64-bit atomics:
+# only they compile portable-atomic, for the daemon clock's AtomicI64.
+[target.'cfg(not(target_has_atomic = "64"))'.dependencies]
+portable-atomic = { version = "1.11", features = ["fallback"] }
+
 [profile.release]
 strip = true
 lto = "thin"

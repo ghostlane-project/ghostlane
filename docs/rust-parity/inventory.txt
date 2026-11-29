@@ -227,6 +227,8 @@ cli.env.ghostlane_proxy_port         | c | docs/cli.md::GHOSTLANE_PROXY_PORT | G
 cli.env.ghostlane_proxy_user         | c | docs/cli.md::GHOSTLANE_PROXY_USER | GHOSTLANE_PROXY_USER
 cli.env.ghostlane_proxy_pass         | c | docs/cli.md::GHOSTLANE_PROXY_PASS | GHOSTLANE_PROXY_PASS
 cli.env.ghostlane_state_dir          | c | docs/cli.md::GHOSTLANE_STATE_DIR | GHOSTLANE_STATE_DIR
+cli.env.ghostlane_socket             | c | docs/cli.md::GHOSTLANE_SOCKET | GHOSTLANE_SOCKET: the control socket, for the daemon and the commands
+cli.env.ghostlane_profile            | c | docs/cli.md::GHOSTLANE_PROFILE=router | GHOSTLANE_PROFILE=router: state in /etc/ghostlane, socket /var/run/ghostlane.sock (the router packages are built with it)
 cli.select.country                   | c | docs/cli.md::takes a country | connect DE: all of a country's lines, in the list's order, with failover between them
 cli.select.label-index               | c | docs/cli.md::exact label from | connect by an exact label or an index, for lists whose labels carry no country
 cli.select.stored                    | c | docs/cli.md::The selection is stored | The selection is stored, reconnected after a reboot, and retried when a refresh changes the list
