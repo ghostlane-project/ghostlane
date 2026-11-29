@@ -48,6 +48,12 @@ needs to know of the line:
             and waited for.
   tls_name  the name the run's certificate is made for (default
             interop.test).
+  udp       true: besides the page, the line's datagrams: a `<line>, udp` cell (and its mutated one) sends UDP through
+            the client's SOCKS5 UDP ASSOCIATE to an address the server redirects to a UDP echo on loopback, and
+            they must come back as they went.
+  known     {"<row>": "<reason>"}: a cell of this line (a row of the table; its mutated row follows it) that fails
+            today and is said so: it passes the run while it fails, and fails the run when it starts to pass. The
+            run prints it as a warning with both ends' configs and logs. Never for a cell a refusal by design covers.
   trust     "pin": the core trusts only public roots, so a line whose kind
             verifies a certificate by its chain alone cannot reach a
             self-signed test server. For such a line the driver adds one key
@@ -103,16 +109,29 @@ and are held to the same rules as a line's: no dump, a refusal, a dump that
 names no list or names one the run does not have, all fail.
 
 A second set of lines, scripts/rust-core-interop/sing-box-lines/, has the same
-files for servers Xray cannot be: sing-box's, for the transports Xray removed
-(VLESS over HTTP/2, `type=http`). It is its own run (`prepare --engine
-sing-box`, then the builder's dump of those links, then `run --engine
-sing-box --servers "<version>=<sing-box>"`). A line file there holds
-`inbounds` as sing-box writes them ({listen_port} as "{port}", and the
-placeholders above with {target_host} and {target_port} for a REALITY
-handshake); the driver adds the one outbound, `direct`, and a route rule that
-sends every connection to the page on loopback. A shape that only a line of
+files for servers Xray cannot be: sing-box's. It holds the transports Xray
+removed (VLESS over HTTP/2, `type=http`) and, under the Xray set's own names,
+every line of that set a sing-box server can serve (VLESS over REALITY, TLS
+and plain, Trojan, VMess AEAD, Shadowsocks AEAD and 2022, Hysteria2), so that
+the two runs' tables read side by side, row for row. Not there: XHTTP (sing-box
+has no such transport) and WebTunnel (ours). It is its own run (`prepare
+--engine sing-box`, then the builder's dump of those links, then `run --engine
+sing-box --servers "<version>=<sing-box>"`). A line file there holds `inbounds`
+as sing-box writes them ({listen_port} as "{port}", and the placeholders above
+with {target_host} and {target_port} for a REALITY handshake); the driver adds
+the one outbound, `direct`, and a route rule that sends every connection, TCP
+and UDP, to the page (or the UDP echo) on loopback. A shape that only a line of
 the other set carries is not a failure in a run: each set's shapes count as
 carried for the other's run.
+
+UDP. A line with `"udp": true` has two more cells, "<line>, udp" and its
+mutant: datagrams of 24 and 1000 bytes sent through the client's SOCKS5 UDP
+ASSOCIATE (the dump's inbound has `udp: true`, with its login) to 203.0.113.10:5353,
+which the server redirects to a UDP echo on loopback, must come back as they
+went. Known failures. A cell that fails against a server today, and is a
+finding rather than something this run can fix, is marked in its line's
+file (`known`): it passes the run while it fails, is printed as a warning
+with both ends' logs, and fails the run when it starts to pass.
 
 A cell gets three tries over the same pair of processes when it must reach
 the page (a REALITY server may spend its first connection on the target),
@@ -152,7 +171,7 @@ NAME = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 PLACEHOLDER = re.compile(r"\{([a-z_]+)\}")
 LINK_VALUES = ("port", "public_key", "other_public_key", "pin", "pin_colons", "other_pin_colons")
 SERVER_VALUES = LINK_VALUES + ("private_key", "target", "target_host", "target_port", "cert_file", "key_file")
-KEYS = {"about", "shape", "link", "expect", "against", "mutant", "network", "tls_name", "trust", "inbounds"}
+KEYS = {"about", "shape", "link", "expect", "against", "mutant", "network", "tls_name", "trust", "inbounds", "udp", "known"}
 LINE_OUTBOUND = "out"  # CoreConfig.LINE: the tag of the line's outbound in a dump
 VMESS = "vmess://"
 THROUGH = "http://203.0.113.10"
@@ -261,6 +280,11 @@ def check_line(name, line):
             raise Refused("%s: a mutant is for a line that reaches the page" % where)
     if line.get("network", "tcp") not in ("tcp", "udp"):
         raise Refused("%s: `network` is \"tcp\" or \"udp\"" % where)
+    if "udp" in line and (line["udp"] is not True or line["expect"] != "page"):
+        raise Refused("%s: `udp` is true, on a line that reaches the page" % where)
+    known = line.get("known", {})
+    if not (isinstance(known, dict) and all(isinstance(k, str) and isinstance(v, str) and v for k, v in known.items())):
+        raise Refused("%s: `known` maps a cell's row to the reason it fails today" % where)
     if line.get("trust") not in (None, "pin"):
         raise Refused("%s: `trust` is \"pin\" or absent" % where)
     if not isinstance(line["inbounds"], list) or not line["inbounds"]:
@@ -930,12 +954,126 @@ def routed(socks, port, pages, seconds, resolver=None):
     return None
 
 
+UDP_ASKED = ("203.0.113.10", 5353)   # TEST-NET-3 again: the server's redirect leads it to the echo
+UDP_SECONDS = 10
+
+
+def start_udp_echo(port):
+    """A UDP echo on 127.0.0.1:<port> (the page's number: TCP and UDP ports are apart); the thread is a daemon."""
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        sock.bind(("127.0.0.1", port))
+    except OSError as e:
+        raise Refused("cannot bind the UDP echo 127.0.0.1:%d/udp: %s" % (port, e))
+
+    def serve():
+        while True:
+            try:
+                data, peer = sock.recvfrom(65535)
+                sock.sendto(data, peer)
+            except OSError:
+                return
+    threading.Thread(target=serve, daemon=True).start()
+    return sock
+
+
+def recv_exactly(conn, n):
+    data = b""
+    while len(data) < n:
+        chunk = conn.recv(n - len(data))
+        if not chunk:
+            raise ConnectionError("the client closed the SOCKS connection")
+        data += chunk
+    return data
+
+
+def socks_address(conn):
+    """(host, port) of the address a SOCKS5 reply carries."""
+    atyp = recv_exactly(conn, 1)[0]
+    if atyp == 1:
+        host = socket.inet_ntoa(recv_exactly(conn, 4))
+    elif atyp == 4:
+        host = socket.inet_ntop(socket.AF_INET6, recv_exactly(conn, 16))
+    elif atyp == 3:
+        host = recv_exactly(conn, recv_exactly(conn, 1)[0]).decode(errors="replace")
+    else:
+        raise ConnectionError("SOCKS5 address type %d" % atyp)
+    return host, struct.unpack(">H", recv_exactly(conn, 2))[0]
+
+
+def udp_through(socks, seconds):
+    """None when datagrams sent through the client's SOCKS5 UDP ASSOCIATE (to UDP_ASKED, which the server
+    redirects to the echo) came back as they went, else what went wrong."""
+    port, user, password = socks
+    window = min(seconds, UDP_SECONDS)
+    control = udp = None
+    try:
+        control = socket.create_connection(("127.0.0.1", port), timeout=10)
+        control.sendall(b"\x05\x01\x02")
+        if recv_exactly(control, 2) != b"\x05\x02":
+            return "the client's SOCKS5 does not take a login"
+        u, p = user.encode(), password.encode()
+        control.sendall(b"\x01" + bytes([len(u)]) + u + bytes([len(p)]) + p)
+        if recv_exactly(control, 2) != b"\x01\x00":
+            return "the client refused the SOCKS5 login"
+        # Xray's SOCKS server, with a login required, refuses a UDP ASSOCIATE that does not name the client's
+        # own UDP address: the socket is bound first and its port declared.
+        udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        udp.bind(("127.0.0.1", 0))
+        udp.settimeout(2)
+        control.sendall(b"\x05\x03\x00\x01\x7f\x00\x00\x01" + struct.pack(">H", udp.getsockname()[1]))
+        head = recv_exactly(control, 3)
+        if head[0] != 5 or head[1] != 0:
+            return "UDP ASSOCIATE refused: reply %s" % head.hex()
+        host, bound = socks_address(control)
+        if host in ("0.0.0.0", "::"):
+            host = "127.0.0.1"
+        header = b"\x00\x00\x00\x01" + socket.inet_aton(UDP_ASKED[0]) + struct.pack(">H", UDP_ASKED[1])
+        deadline = time.monotonic() + window
+        sent = 0
+        while time.monotonic() < deadline:
+            payload = os.urandom(24) if sent % 2 == 0 else os.urandom(1000)
+            udp.sendto(header + payload, (host, bound))
+            sent += 1
+            try:
+                while True:
+                    data, _ = udp.recvfrom(65535)
+                    if data[:3] != b"\x00\x00\x00":
+                        continue
+                    atyp = data[3]
+                    skip = {1: 4, 4: 16}.get(atyp) if atyp != 3 else 1 + data[4]
+                    if skip is None:
+                        return "a reply with the address type %d" % atyp
+                    if data[4 + skip + 2:] == payload:
+                        return None
+                    return "the echo came back as other bytes (%d of %d)" % (len(data[4 + skip + 2:]), len(payload))
+            except socket.timeout:
+                continue
+        return "no datagram came back in %d s (%d sent)" % (window, sent)
+    except (OSError, ConnectionError) as e:
+        return "UDP through the client: %s" % e
+    finally:
+        for c in (udp, control):
+            if c:
+                c.close()
+
+
 def tail(path, lines=40):
     try:
         with open(path, errors="replace") as f:
             return "".join(f.readlines()[-lines:])
     except OSError:
         return "(no log)\n"
+
+
+def known_of(line, row):
+    """(reason, by the base's mark) for the cell <row> of <line>, or (None, False)."""
+    known = line.get("known") or {}
+    if row in known:
+        return known[row], False
+    if row.endswith(" (mutated)") and row[:-len(" (mutated)")] in known:
+        return known[row[:-len(" (mutated)")]], True
+    return None, False
 
 
 class Cell:
@@ -947,9 +1085,23 @@ class Cell:
         self.why = None         # what went wrong, or kept the cell from running
         self.attempts, self.seconds, self.note = 0, 0.0, ""
         self.dir = None
+        self.known, self.known_by_base = None, False   # the reason this cell fails today, and whether its line's mark gave it
 
     def verdict(self, cells):
-        """(ok, text)."""
+        """(ok, text). A cell its line's `known` marks as failing is held to that: it passes the run while it
+        fails, and fails the run when it starts to pass (the mark must go)."""
+        ok, text = self.judge(cells)
+        if not self.known:
+            return ok, text
+        if ok:
+            return (True, text) if self.known_by_base else (False, "FAILED: reaches what it must now, remove its `known` mark (%s)" % self.known)
+        return True, "KNOWN FAILURE (%s): %s" % (self.known, text)
+
+    def failing_as_known(self, cells):
+        return bool(self.known) and not self.judge(cells)[0]
+
+    def judge(self, cells):
+        """(ok, text), the cell as it stands, marks apart."""
         if self.reached is None:
             return False, "FAILED: " + (self.why or "not run")
         if self.expect == "page":
@@ -959,7 +1111,7 @@ class Cell:
         if self.reached:
             return False, "FAILED: reached the page, and must not"
         other = cells.get((self.version, self.against))
-        if other is None or not other.verdict(cells)[0]:
+        if other is None or not other.judge(cells)[0]:
             return False, "FAILED: proves nothing, %s did not reach the page on this server" % self.against
         return True, "refused, as it must"
 
@@ -1023,10 +1175,15 @@ def run_cell(cell, cells_dir, client, xray, server_config, client_config, socks,
         stop(server)
 
 
-def run(work, dumps, client, servers, out=sys.stdout, geodata=GEODATA, engine="xray"):
+def run(work, dumps, client, servers, out=sys.stdout, geodata=GEODATA, engine="xray", only=None):
     with open(os.path.join(work, "run.json")) as f:
         whole = json.load(f)
     plan, modes = whole["lines"], whole.get("modes") or []
+    if only:  # by hand, to look at a few lines again: the table then holds those and the run is no proof of the rest
+        plan = [e for e in plan if re.search(only, e["name"])]
+        modes = [m for m in modes if re.search(only, m["line"])]
+        if not plan:
+            raise Refused("--only %r names no line" % only)
     if not servers:
         raise Refused("no server release to run against")
     manifest_path = os.path.join(dumps, "manifest.json")
@@ -1035,6 +1192,7 @@ def run(work, dumps, client, servers, out=sys.stdout, geodata=GEODATA, engine="x
         with open(manifest_path) as f:
             manifest = json.load(f)
     page = start_page()
+    echo = start_udp_echo(page.server_address[1]) if any(e["line"].get("udp") for e in plan) else None
     target = start_reality_target(work)
     warm(target, page.server_address[1])
     upload = os.path.join(work, "upload.bin")
@@ -1053,6 +1211,8 @@ def run(work, dumps, client, servers, out=sys.stdout, geodata=GEODATA, engine="x
         rows.append(name)
         if line["expect"] == "page":
             rows.append(name + " (mutated)")
+        if line.get("udp"):
+            rows.extend([name + ", udp", name + ", udp (mutated)"])
         info = ((manifest or {}).get("lines") or {}).get(name)
         why, config, raw = None, None, None
         if manifest is None:
@@ -1162,18 +1322,22 @@ def run(work, dumps, client, servers, out=sys.stdout, geodata=GEODATA, engine="x
         for entry in plan:
             name, line = entry["name"], entry["line"]
             server_config = server_for(entry)
-            variants = [(name, line["expect"], None)]
+            variants = [(name, line["expect"], None, through)]
             if line["expect"] == "page":
-                variants.append((name + " (mutated)", "refused", name))
-            for row, expect, against in variants:
+                variants.append((name + " (mutated)", "refused", name, through))
+            if line.get("udp"):
+                variants.extend([(name + ", udp", "page", None, udp_through),
+                                 (name + ", udp (mutated)", "refused", name + ", udp", udp_through)])
+            for row, expect, against, how in variants:
                 cell = Cell(version, row, name, expect, against if row != name else line.get("against"))
+                cell.known, cell.known_by_base = known_of(line, row)
                 cells[(version, row)] = cell
                 what = dumped[name]
                 if isinstance(what, str):
                     cell.why = what
                 else:
                     raw, config, socks, mutant = what
-                    if row != name:
+                    if row.endswith("(mutated)"):
                         client_config = mutant
                     elif line.get("trust") == "pin":
                         client_config = config
@@ -1181,7 +1345,7 @@ def run(work, dumps, client, servers, out=sys.stdout, geodata=GEODATA, engine="x
                     else:
                         client_config = raw  # the builder's bytes, as they are
                     run_cell(cell, cells_dir, client, xray, server_config, client_config, socks, line.get("network", "tcp"),
-                             lambda seconds, s=socks: through(s, upload, seconds), engine=engine)
+                             lambda seconds, s=socks, h=how: h(s, upload, seconds) if h is through else h(s, seconds), engine=engine)
                 say("%-8s %-36s %s" % (version, row, cell.verdict(cells)[1]))
         # Each mode: its two pages through the dump, then the mutant's listed page, which must not come.
         for mode, row in mode_rows:
@@ -1222,13 +1386,18 @@ def run(work, dumps, client, servers, out=sys.stdout, geodata=GEODATA, engine="x
             problems.append("the builder's manifest names no shape")
 
     failed = [(key, cell) for key, cell in cells.items() if not cell.verdict(cells)[0]]
+    # Cells a line's `known` mark says fail today: they pass the run, and are said as loudly as a failure.
+    known_failing = [(key, cell) for key, cell in cells.items() if not cell.known_by_base and cell.failing_as_known(cells)]
     label = "sing-box" if engine == "sing-box" else "Xray"
     header = "| line | " + " | ".join("%s %s" % (label, v) for v, _ in servers) + " |"
     table = ["### The builder's dumps through xray-rust against official %s servers" % label, "",
              "A 2 MiB download and a 1 MiB upload through each line, checked by sha256; the client config is the "
              "builder's dump of the run's link. A mutated dump and a line marked to fail must not reach the page. "
              "A routing mode's row fetches its names through the dump of the line's link under the mode: a listed "
-             "name must bring the line's page and an unlisted one the page only a direct connection reaches.", "",
+             "name must bring the line's page and an unlisted one the page only a direct connection reaches. "
+             "A `, udp` row sends datagrams through the client's SOCKS5 UDP ASSOCIATE to an address the server redirects "
+             "to a UDP echo, and they must come back as they went. KNOWN FAILURE is a cell its line's file marks as "
+             "failing today: it does not fail the run while it fails, and fails it when it starts to pass.", "",
              header, "|---|" + "---|" * len(servers)]
     for row in rows:
         table.append("| `%s` | " % row + " | ".join(cells[(v, row)].verdict(cells)[1].replace("|", "\\|") for v, _ in servers) + " |")
@@ -1239,7 +1408,9 @@ def run(work, dumps, client, servers, out=sys.stdout, geodata=GEODATA, engine="x
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
             f.write(text + "\n")
-    for (version, row), cell in failed:
+    for (version, row), cell in known_failing:
+        say("::warning::KNOWN FAILURE %s %s: %s; %s" % (version, row, cell.known, cell.judge(cells)[1]))
+    for (version, row), cell in failed + known_failing:
         if not cell.dir:
             continue
         say("::group::%s %s: configs and logs" % (version, row))
@@ -1258,7 +1429,11 @@ def run(work, dumps, client, servers, out=sys.stdout, geodata=GEODATA, engine="x
     if failed or problems:
         say("::error::%d of %d cells failed%s" % (len(failed), len(cells), ", and %d more problems" % len(problems) if problems else ""))
         return 1
-    say("all %d cells passed" % len(cells))
+    if known_failing:
+        say("%d cells ran, %d passed and %d are known failures (marked in their line files)" % (
+            len(cells), len(cells) - len(known_failing), len(known_failing)))
+    else:
+        say("all %d cells passed" % len(cells))
     return 0
 
 
@@ -1496,6 +1671,44 @@ def selftest():
     refused("an unknown placeholder", lambda: check_line("l", dict(good, inbounds=[{"port": "{prot}"}])))
     refused("a key the driver does not know", lambda: check_line("l", dict(good, expected="page")))
     refused("a name that is no file name", lambda: check_line("L/1", good))
+    sb_lines = load_lines(SING_BOX_DIR)
+    check("the sing-box lines load (%d), each with a sing-box inbound (type, listen_port)" % len(sb_lines), len(sb_lines) > 0 and all(
+        all("type" in i and "listen_port" in i and "protocol" not in i for i in line["inbounds"]) for _, line in sb_lines))
+    refused("`udp` on a line that must not reach the page", lambda: check_line("l", dict(
+        good, expect="refused", against="m", mutant=None, udp=True)))
+    refused("a `known` that is no row's reason", lambda: check_line("l", dict(good, known={"l": ""})))
+    # A cell marked as failing passes the run while it fails, and fails it once it passes; its mutant follows it.
+    marked = {"known": {"l": "why"}}
+    base, mutant = Cell("v", "l", "l", "page"), Cell("v", "l (mutated)", "l", "refused", "l")
+    for c in (base, mutant):
+        c.known, c.known_by_base = known_of(marked, c.row)
+    cells_ = {("v", "l"): base, ("v", "l (mutated)"): mutant}
+    base.reached, base.why, mutant.reached = False, "no page", False
+    check("a known failure passes the run and says so", base.verdict(cells_) == (True, "KNOWN FAILURE (why): FAILED: no page")
+          and mutant.verdict(cells_)[0] and mutant.failing_as_known(cells_))
+    base.reached, base.why = True, None
+    check("a known failure that passes fails the run", not base.verdict(cells_)[0])
+
+    # udp_through against a stand-in SOCKS5 server whose UDP relay echoes (and one that never answers).
+    def socks_stand_in(answer):
+        listener = socket.socket(); listener.bind(("127.0.0.1", 0)); listener.listen(1)
+        relay = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); relay.bind(("127.0.0.1", 0))
+
+        def serve():
+            conn, _ = listener.accept()
+            recv_exactly(conn, 3); conn.sendall(b"\x05\x02")
+            recv_exactly(conn, 5)  # version, ulen, user (1), plen, pass (1)
+            conn.sendall(b"\x01\x00")
+            recv_exactly(conn, 10)
+            conn.sendall(b"\x05\x00\x00\x01\x7f\x00\x00\x01" + struct.pack(">H", relay.getsockname()[1]))
+            data, peer = relay.recvfrom(65535)
+            while answer:
+                relay.sendto(data, peer)
+                data, peer = relay.recvfrom(65535)
+        threading.Thread(target=serve, daemon=True).start()
+        return listener.getsockname()[1]
+    check("udp_through: an echo is None", udp_through((socks_stand_in(True), "u", "p"), 5) is None)
+    check("udp_through: silence is told", "no datagram" in (udp_through((socks_stand_in(False), "u", "p"), 3) or ""))
     check("a placeholder alone becomes the value, in text it is written in",
           fill({"port": "{port}", "dest": "127.0.0.1:{port}"}, {"port": 7}) == {"port": 7, "dest": "127.0.0.1:7"})
     vmess = shared(fill('vmess://{"add":"127.0.0.1","port":"{port}","id":"id-1"}', {"port": 7}))
@@ -1780,6 +1993,7 @@ def main():
     rn.add_argument("--client", required=True, help="the xray-rust CLI")
     rn.add_argument("--servers", required=True, help='"<version>=<xray binary> ..."')
     rn.add_argument("--engine", choices=ENGINES, default="xray", help="whose servers --servers names")
+    rn.add_argument("--only", default=None, help="a regex: run only the lines it matches (by hand; not for CI)")
     sub.add_parser("selftest")
     a = p.parse_args()
     for tool in ("curl", "openssl"):
@@ -1793,7 +2007,7 @@ def main():
             # The routing modes ride a line of the Xray set.
             return prepare(os.path.abspath(a.work), a.xray, lines, modes={} if a.engine == "sing-box" else None)
         return run(os.path.abspath(a.work), os.path.abspath(a.dumps), os.path.abspath(a.client), parse_servers(a.servers),
-                   engine=a.engine)
+                   engine=a.engine, only=a.only)
     except Refused as e:
         print("::error::%s" % e)
         return 2

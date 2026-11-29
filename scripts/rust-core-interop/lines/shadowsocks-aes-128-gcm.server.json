@@ -19,5 +19,6 @@
         "network": "tcp,udp"
       }
     }
-  ]
+  ],
+  "udp": true
 }

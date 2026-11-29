@@ -332,11 +332,14 @@ jobs:
           python3 scripts/rust-core-interop.py run --work "$RUN_DIR" --dumps "$RUN_DIR/dumps" \
             --client ~/.cache/rust-core-cli/xray-rust --servers "$XRAY_SERVERS"
 
-      # The transports Xray removed have servers of their own: the lines of
-      # scripts/rust-core-interop/sing-box-lines/ (VLESS over HTTP/2, over TLS
-      # and over REALITY) run against the official sing-box, in the same
-      # steps over the same work directory: their links, the builder's dump
-      # of them, and the cells.
+      # sing-box has servers of its own: the lines of
+      # scripts/rust-core-interop/sing-box-lines/ run against the official
+      # sing-box, in the same steps over the same work directory: their
+      # links, the builder's dump of them, and the cells. They are the
+      # transports Xray removed (VLESS over HTTP/2) and every line of the
+      # Xray set a sing-box server can serve, under the same names, with UDP
+      # through the lines marked `udp`; a cell that fails today is marked
+      # `known` in its file, passes the step, and is printed as a warning.
       - name: The sing-box server, by hash
         if: ${{ !cancelled() && steps.cli.outcome == 'success' }}
         run: |
@@ -356,7 +359,7 @@ jobs:
         if: ${{ !cancelled() && steps.cli.outcome == 'success' }}
         run: ./gradlew :sharedUI:jvmTest --rerun --tests 'org.olcbox.app.net.InteropDumpTest' --stacktrace
 
-      - name: Every sing-box line through the sing-box server
+      - name: Every sing-box line, and its UDP, through the sing-box server
         if: ${{ !cancelled() && steps.cli.outcome == 'success' }}
         run: |
           set -euo pipefail

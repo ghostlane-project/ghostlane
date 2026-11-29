@@ -1,0 +1,35 @@
+{
+  "about": "Trojan over gRPC with TLS (sing-box server)",
+  "shape": "trojan-grpc",
+  "expect": "page",
+  "tls_name": "trojan.interop.test",
+  "trust": "pin",
+  "link": "trojan://trojan-interop-password@127.0.0.1:{port}?security=tls&sni=trojan.interop.test&fp=chrome&type=grpc&serviceName=tr.grpc#interop-trojan-grpc",
+  "mutant": {
+    "pointer": "/outbounds/0/settings/servers/0/password",
+    "value": "trojan-interop-passwore"
+  },
+  "inbounds": [
+    {
+      "type": "trojan",
+      "tag": "in",
+      "listen": "127.0.0.1",
+      "listen_port": "{port}",
+      "users": [
+        {
+          "name": "u",
+          "password": "trojan-interop-password"
+        }
+      ],
+      "tls": {
+        "enabled": true,
+        "certificate_path": "{cert_file}",
+        "key_path": "{key_file}"
+      },
+      "transport": {
+        "type": "grpc",
+        "service_name": "tr.grpc"
+      }
+    }
+  ]
+}

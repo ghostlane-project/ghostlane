@@ -1,0 +1,31 @@
+{
+  "about": "VLESS with no TLS (security=none) over HTTP upgrade (sing-box server)",
+  "shape": "vless-none-httpupgrade",
+  "expect": "page",
+  "link": "vless://55555555-5555-5555-5555-555555555555@127.0.0.1:{port}?security=none&encryption=none&type=httpupgrade&path=%2Fu&host=none.interop.test#interop-vless-none-httpupgrade",
+  "mutant": {
+    "pointer": "/outbounds/0/settings/vnext/0/users/0/id",
+    "value": "55555555-5555-5555-5555-555555555553"
+  },
+  "inbounds": [
+    {
+      "type": "vless",
+      "tag": "in",
+      "listen": "127.0.0.1",
+      "listen_port": "{port}",
+      "users": [
+        {
+          "name": "u",
+          "uuid": "55555555-5555-5555-5555-555555555555"
+        }
+      ],
+      "transport": {
+        "type": "httpupgrade",
+        "path": "/u"
+      }
+    }
+  ],
+  "known": {
+    "vless-none-httpupgrade": "sing-box's httpupgrade server refuses a request that carries Sec-WebSocket-Key (its log: real websocket request received); the core's client sets that header (xray-transport httpupgrade.rs)"
+  }
+}

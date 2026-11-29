@@ -1,0 +1,27 @@
+{
+  "about": "the insecure Trojan line's link without allowInsecure, to the same kind of server: the core must refuse a certificate no public root signed (sing-box server)",
+  "shape": "trojan",
+  "expect": "refused",
+  "against": "trojan-insecure",
+  "tls_name": "trojan.interop.test",
+  "link": "trojan://trojan-interop-password@127.0.0.1:{port}?security=tls&sni=trojan.interop.test&fp=chrome&type=tcp#interop-trojan-insecure-no-flag",
+  "inbounds": [
+    {
+      "type": "trojan",
+      "tag": "in",
+      "listen": "127.0.0.1",
+      "listen_port": "{port}",
+      "users": [
+        {
+          "name": "u",
+          "password": "trojan-interop-password"
+        }
+      ],
+      "tls": {
+        "enabled": true,
+        "certificate_path": "{cert_file}",
+        "key_path": "{key_file}"
+      }
+    }
+  ]
+}
