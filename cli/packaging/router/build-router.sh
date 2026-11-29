@@ -22,11 +22,22 @@
 #   ghostlane-cli-<ver>-router-<arch>.ipk          the Entware package, made
 #                                                  from that tarball
 #                                                  (make-ipk.sh)
+#   ghostlane_<ver>_<openwrt-arch>.ipk             OpenWrt's packages for opkg
+#   ghostlane_<ver>_<openwrt-arch>.apk             (24.10 and older) and for
+#                                                  apk-tools 3 (25.12), one
+#                                                  file per OpenWrt
+#                                                  architecture name of the
+#                                                  CPU, with a procd init
+#                                                  script (make-ipk.sh
+#                                                  openwrt, make-apk.sh)
 #
 # No ghostlane-hev: a router routes with its own tools (XKeen, Podkop), and
 # the tun stays off. VERSION and CRYPT_KEY_V1 as for the other packages;
 # GHOSTLANE_UPX names the upx program (default: upx on PATH, install-upx.sh
 # fetches it). Not UPX: upx itself reads that variable as its options.
+# APK names the apk-tools 3 program that makes the .apk files (default: apk
+# on PATH, install-apk-tools.sh fetches it); a build without one stops, it
+# never writes an .apk of another format.
 set -euo pipefail
 
 arch="${1:?usage: build-router.sh <mipsel|aarch64>}"
@@ -75,5 +86,7 @@ tar -C "$stage" --owner=0 --group=0 --numeric-owner -czf "$dist/$name.tar.gz" .
 cp "$engine" "$dist/$name-engine.upx"
 env -u UPX "$upx" -q --best --lzma "$dist/$name-engine.upx" > /dev/null
 bash "$here/make-ipk.sh" "$arch" "$dist/$name.tar.gz" "$dist"
+bash "$here/make-ipk.sh" "$arch" "$dist/$name.tar.gz" "$dist" openwrt
+bash "$here/make-apk.sh" "$arch" "$dist/$name.tar.gz" "$dist"
 echo "== router $arch ($target):"
-for f in "$dist/$name"*; do echo "$(wc -c < "$f" | tr -d ' ') $f"; done
+for f in "$dist/$name"* "$dist"/ghostlane_"${version}"_*; do echo "$(wc -c < "$f" | tr -d ' ') $f"; done
