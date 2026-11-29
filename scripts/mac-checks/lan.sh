@@ -469,5 +469,5 @@ expect "no rule stands" "$(pfctl -a "$ANCHOR" -s rules 2>/dev/null | grep -c .)"
 kill -9 "$ECHO" 2>/dev/null
 if [ -s "$work/helper.err" ]; then echo "--- the helper said on its error stream"; tail -5 "$work/helper.err" | cut -c1-200; fi
 echo
-[ "$failed" -eq 0 ] && echo "LAN sharing works on a Mac" || echo "LAN sharing does not do not work on a Mac"
+[ "$failed" -eq 0 ] && echo "LAN sharing works on a Mac" || echo "LAN sharing does not work on a Mac"
 exit "$failed"
