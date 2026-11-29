@@ -33,6 +33,9 @@ clients read:
 - `profile-update-interval`;
 - `announce`, a short note shown under the list on Android and the desktop.
 
+Everything a provider's page and panel need in one place, with a ready entry for
+a Remnawave page: [For providers](providers.md).
+
 ## A list whose address is blocked
 
 Two headers keep a list alive when its address is blocked:

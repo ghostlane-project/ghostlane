@@ -13,3 +13,7 @@ A VLESS link over WebSocket or HTTP upgrade with `allowInsecure=1` (a server wit
 ### A leftover proxy address of our own is cleaned up on macOS and Windows
 
 An older build that was quit, updated or crashed in proxy mode could leave the system's automatic proxy configuration pointing at the app's own address, `http://127.0.0.1:10809/proxy.pac`, and every later proxy session put it back. The app no longer restores that address, on macOS or on Windows, and on macOS it switches it off before the tunnel starts. A proxy configuration of the user's, or of another program, is left as it is.
+
+### For providers: the app names itself Ghostlane, and a page of its own
+
+A provider's panel saw the app as `olcbox/<version>`, the name it had before, in its list of devices and in its rules. It now sends `Ghostlane/<version> (olcbox)`; the old word stays in the comment for a rule that looks for it. `docs/providers.md` is new: the link a provider's page writes, the headers the app reads and sends, how a device limit is answered, and a ready entry for a Remnawave page's list of apps (`docs/providers/remnawave-app-config.json`: iPhone, Android, Android TV and macOS, in the page's five languages).
