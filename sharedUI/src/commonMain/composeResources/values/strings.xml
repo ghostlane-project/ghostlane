@@ -300,6 +300,7 @@
     <string name="refresh_bulk_updated">Server lists updated: %1$d</string>
     <string name="refresh_device_limit_reached">This list has no place for this device. Ask your provider.</string>
     <string name="refresh_device_not_supported">The provider could not read this device's id. Refresh the list; if it stays so, ask your provider.</string>
+    <string name="refresh_device_blocked">Your provider has blocked this device. Ask your provider.</string>
     <string name="refresh_empty">Server list returned no locations</string>
     <string name="refresh_rejected">Server list rejected%1$s — it may have been revoked</string>
     <string name="refresh_server_error">Server list host error%1$s — try again later</string>

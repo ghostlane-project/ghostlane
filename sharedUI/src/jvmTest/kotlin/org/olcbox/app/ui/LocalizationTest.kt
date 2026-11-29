@@ -16,6 +16,7 @@ import org.jetbrains.compose.resources.getString
 import multiplatform_app.sharedui.generated.resources.allStringResources
 import org.olcbox.app.data.model.DeviceRefusal
 import org.olcbox.app.data.repository.DEVICE_LIMIT_REACHED_MESSAGE
+import org.olcbox.app.data.repository.DEVICE_BLOCKED_MESSAGE
 import org.olcbox.app.data.repository.DEVICE_NOT_SUPPORTED_MESSAGE
 import org.olcbox.app.data.repository.SubscriptionRefreshError
 import org.olcbox.app.data.repository.SubscriptionRefreshFailure
@@ -248,7 +249,8 @@ class LocalizationTest {
             // A refusal in the provider's words, and with none of them: ours.
             SubscriptionRefreshReport(failures = listOf(failure(SubscriptionRefreshError.DeviceRefused("Your provider: this link is already in use on its 1 device. Ask your provider to free one.")))),
             SubscriptionRefreshReport(updatedCount = 1, failures = listOf(failure(SubscriptionRefreshError.DeviceRefused("")))),
-            SubscriptionRefreshReport(failures = listOf(failure(SubscriptionRefreshError.DeviceRefused("", DeviceRefusal.NotSupported))))
+            SubscriptionRefreshReport(failures = listOf(failure(SubscriptionRefreshError.DeviceRefused("", DeviceRefusal.NotSupported)))),
+            SubscriptionRefreshReport(failures = listOf(failure(SubscriptionRefreshError.DeviceRefused("", DeviceRefusal.Blocked))))
         )
         inLocale("en") {
             reports.forEach { report ->
@@ -263,8 +265,11 @@ class LocalizationTest {
     @Test fun aRefusalWithoutTheProvidersWordsIsSaidInTheUsersLanguage() {
         val limit = SubscriptionRefreshError.DeviceRefused("", DeviceRefusal.LimitReached)
         val unread = SubscriptionRefreshError.DeviceRefused("", DeviceRefusal.NotSupported)
+        val blocked = SubscriptionRefreshError.DeviceRefused("", DeviceRefusal.Blocked)
         assertEquals(DEVICE_LIMIT_REACHED_MESSAGE, inLocale("en") { limit.localizedText() })
         assertEquals(DEVICE_NOT_SUPPORTED_MESSAGE, inLocale("en") { unread.localizedText() })
+        assertEquals(DEVICE_BLOCKED_MESSAGE, inLocale("en") { blocked.localizedText() })
+        assertEquals("Провайдер заблокировал это устройство. Обратитесь к провайдеру.", inLocale("ru") { blocked.localizedText() })
         assertEquals("В этом списке нет места для этого устройства. Обратитесь к провайдеру.", inLocale("ru") { limit.localizedText() })
         assertEquals(
             "Провайдер не смог прочитать идентификатор этого устройства. Обновите список; если не поможет, обратитесь к провайдеру.",

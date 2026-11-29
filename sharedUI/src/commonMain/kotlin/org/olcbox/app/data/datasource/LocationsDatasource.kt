@@ -1224,7 +1224,18 @@ class LocationsRepositoryImpl(
                     return@withProxyAuthentication null
                 }
 
+                val profile = response.subscriptionProfile()
                 if (response.status.value !in 200..299) {
+                    // The refusal flags are read whatever the status: a panel
+                    // writes them on a 404 with no body. That is the answer, and
+                    // not a rejection to be asked again as a browser.
+                    if (profile?.deviceRefusal != null) {
+                        return@withProxyAuthentication DownloadedSubscription(
+                            content = "",
+                            updateIntervalHours = response.profileUpdateIntervalHours(),
+                            profile = profile
+                        )
+                    }
                     val status = response.status.value
                     onFailure?.invoke(
                         if (status >= 500) SubscriptionRefreshError.ServerError
@@ -1234,7 +1245,6 @@ class LocationsRepositoryImpl(
                     return@withProxyAuthentication null
                 }
 
-                val profile = response.subscriptionProfile()
                 // A refusal is an answer however little it carries: what makes it
                 // one is in its headers, and its body is not read at all. Taken
                 // for an empty answer, it would be asked again without the id.
@@ -1253,6 +1263,22 @@ class LocationsRepositoryImpl(
                         onFailure?.invoke(SubscriptionRefreshError.Empty, null)
                         return@withProxyAuthentication null
                     }
+
+                // A panel that answers a refused device with a line in place of the
+                // list says `x-hwid-active` and writes one placeholder line: that
+                // too is the answer, with the line's reason, and none of it a server.
+                if (response.flag("x-hwid-active")) {
+                    placeholderRefusal(content, profile?.announce)?.let { refused ->
+                        return@withProxyAuthentication DownloadedSubscription(
+                            content = "",
+                            updateIntervalHours = response.profileUpdateIntervalHours(),
+                            profile = (profile ?: SubscriptionProfile()).copy(
+                                announce = refused.reason,
+                                deviceRefusal = refused.kind
+                            )
+                        )
+                    }
+                }
 
                 DownloadedSubscription(
                     content = content,
@@ -1929,18 +1955,22 @@ class LocationsRepositoryImpl(
      * if it is https itself: over plain http anyone on the path could write
      * these headers, and a moved list never comes back by itself.
      *
-     * And the two flags with which a host that holds its list to a number of
-     * devices refuses one, as Happ reads them: `x-hwid-max-devices-reached`,
+     * And the three flags with which a host that holds its list to a number of
+     * devices refuses one, as Happ reads them, read first to last in this order:
+     * `x-hwid-blocked`, the owner blocked this device; `x-hwid-max-devices-reached`,
      * the list in use on as many devices as it may be or this one removed from
      * it, and `x-hwid-not-supported`, a provider that lets in only an app that
-     * names its device. Its reason is in `announce`. `x-hwid-active` and
-     * `x-hwid-limit` come with them and say nothing more. A refusal over plain
+     * names its device. Its reason is in `announce`. The flags are read whatever
+     * the status. `x-hwid-active` and `x-hwid-limit` come with them, and on a
+     * served list too, and say nothing more; one answer line at a placeholder
+     * address is read from the body, see [placeholderRefusal]. A refusal over plain
      * http is believed. It takes the list's servers, which a later answer
      * gives back, and when one of them was selected it takes the selection
      * too, which no answer gives back: the person picks a server again.
      */
     private fun HttpResponse.subscriptionProfile(): SubscriptionProfile? {
         val deviceRefusal = when {
+            flag("x-hwid-blocked") -> DeviceRefusal.Blocked
             flag("x-hwid-max-devices-reached") -> DeviceRefusal.LimitReached
             flag("x-hwid-not-supported") -> DeviceRefusal.NotSupported
             else -> null

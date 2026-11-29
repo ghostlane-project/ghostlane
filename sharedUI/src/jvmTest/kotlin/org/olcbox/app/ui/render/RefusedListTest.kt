@@ -5,6 +5,7 @@ import org.olcbox.app.data.model.DeviceRefusal
 import org.olcbox.app.data.model.RefusedList
 import org.olcbox.app.data.model.SubscriptionMetadata
 import org.olcbox.app.data.repository.DEVICE_LIMIT_REACHED_MESSAGE
+import org.olcbox.app.data.repository.DEVICE_BLOCKED_MESSAGE
 import org.olcbox.app.data.repository.DEVICE_NOT_SUPPORTED_MESSAGE
 import org.olcbox.app.ui.components.kit.pkTied
 import kotlin.test.Test
@@ -51,6 +52,10 @@ class RefusedListTest {
             BoardFixture.Scene(connected = false, empty = true, refused = listOf(refused(null, DeviceRefusal.NotSupported)))
         )
         assertTrue(DEVICE_NOT_SUPPORTED_MESSAGE in unread, "an unread device is said as the list's limit: $unread")
+        val blocked = textsOn(
+            BoardFixture.Scene(connected = false, empty = true, refused = listOf(refused(null, DeviceRefusal.Blocked)))
+        )
+        assertTrue(DEVICE_BLOCKED_MESSAGE in blocked, "a blocked device is not said: $blocked")
     }
 
     @Test fun aRefusedListStandsBesideTheListsThatAreServed() {
