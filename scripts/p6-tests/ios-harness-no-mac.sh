@@ -65,11 +65,15 @@ chmod -R a+rX "$work"
 
 answer=""
 if [ -n "${MAC_BASH:-}" ]; then
-  answer="$("$MAC_BASH" "$work/in/ask.sh" "$work/in/planted.sh" "${harness[@]/#/$work/in/}" 2>&1)" || true
+  answer="$("$MAC_BASH" "$work/in/ask.sh" "$work/in/planted.sh" "${harness[@]/#/$work/in/}" 2> /dev/null)" || true
+  [ -n "$answer" ] || fail "MAC_BASH gave no answer: $MAC_BASH"
 elif command -v docker > /dev/null 2>&1 &&
   { [ "${GITHUB_ACTIONS:-}" = true ] || docker image inspect "$IMAGE" > /dev/null 2>&1; }; then
+  # Its standard output only: on a runner docker first says, on the other
+  # stream, that it pulls the image.
   answer="$(docker run --rm --network none -v "$work/in:/w:ro" "$IMAGE" \
-    bash /w/ask.sh /w/planted.sh "${harness[@]/#//w/}" 2>&1)" || true
+    bash /w/ask.sh /w/planted.sh "${harness[@]/#//w/}" 2> "$work/docker.err")" || true
+  [ -n "$answer" ] || { tail -n 5 "$work/docker.err"; fail "docker gave no answer from $IMAGE"; }
 elif [ "${GITHUB_ACTIONS:-}" = true ]; then
   fail "no bash 3.2 on this runner: neither MAC_BASH nor docker"
 else
@@ -78,7 +82,7 @@ fi
 
 if [ -n "$answer" ]; then
   echo "$answer" | sed 's/^/     /'
-  if echo "$answer" | sed -n 1p | grep -q 'version 3\.2\.'; then pass "the bash asked is a 3.2"; else fail "the bash asked is not a 3.2"; fi
+  if echo "$answer" | grep -q '^GNU bash, version 3\.2\.'; then pass "the bash asked is a 3.2"; else fail "the bash asked is not a 3.2"; fi
   if echo "$answer" | grep -q '^planted\.sh parses$'; then
     fail "this bash reads an apostrophe in a comment inside a substitution: it is not the one a Mac has"
   elif echo "$answer" | grep -q '^planted\.sh '; then
