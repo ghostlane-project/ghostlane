@@ -46,18 +46,20 @@ internal interface DesktopProxyController {
 
 /**
  * The PAC URL an older build's own server gave the system: the loopback host
- * at some port, path `/proxy.pac`, nothing else. Scheme and host are matched
- * without regard to case (URLs treat them so); the path is exact. Another host
- * (a LAN address, `127.0.0.2`), https, another path, a query or fragment, no
- * port or a port outside 1..65535, anything with blanks inside: the user's,
- * and left alone.
+ * at the one port that server has ever listened on ([PacServer.PAC_PORT]),
+ * path `/proxy.pac`, nothing else. Scheme and host are matched without regard
+ * to case (URLs treat them so); the path is exact. Another port is another
+ * program's (`/proxy.pac` on loopback is a convention other proxy tools keep
+ * too), as is another host (a LAN address, `127.0.0.2`), https, another path,
+ * a query or fragment, no port, anything with blanks inside: the user's, and
+ * left alone.
  */
 internal object OwnPacUrl {
     private val shape = Regex("^(?i:http://(?:127\\.0\\.0\\.1|localhost)):([0-9]{1,5})/proxy\\.pac$")
 
     fun isOurs(url: String?): Boolean {
         val port = shape.matchEntire(url?.trim().orEmpty())?.groupValues?.get(1)?.toIntOrNull() ?: return false
-        return port in 1..65535
+        return port == PacServer.PAC_PORT
     }
 }
 

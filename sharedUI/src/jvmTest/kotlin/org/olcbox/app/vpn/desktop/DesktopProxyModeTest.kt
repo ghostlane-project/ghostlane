@@ -245,13 +245,30 @@ class DesktopProxyModeTest {
     }
 
     @Test
-    fun aPacUrlOfOursIsTheLoopbackPacServerAtAnyPort() {
+    fun aPacUrlOfOursIsTheLoopbackPacServerAtItsOwnPort() {
+        assertEquals(10809, PacServer.PAC_PORT)
         for (url in listOf(
             "http://127.0.0.1:10809/proxy.pac", "http://localhost:10809/proxy.pac",
-            "http://127.0.0.1:1/proxy.pac", "http://127.0.0.1:65535/proxy.pac",
-            "http://127.0.0.1:54321/proxy.pac", "  http://127.0.0.1:10809/proxy.pac\n",
+            "  http://127.0.0.1:10809/proxy.pac\n",
             "HTTP://LOCALHOST:10809/proxy.pac", "Http://127.0.0.1:10809/proxy.pac"
         )) assertTrue(OwnPacUrl.isOurs(url), url)
+    }
+
+    /** `/proxy.pac` on loopback is other proxy tools' convention too: only our server's port is ours. */
+    @Test
+    fun aLoopbackPacAtAnotherPortIsAnotherProgramsAndLeftAlone() {
+        for (url in listOf(
+            "http://127.0.0.1:1089/proxy.pac", "http://localhost:1089/proxy.pac",
+            "http://127.0.0.1:10808/proxy.pac", "http://127.0.0.1:10810/proxy.pac",
+            "http://127.0.0.1:1/proxy.pac", "http://127.0.0.1:65535/proxy.pac",
+            "http://127.0.0.1:54321/proxy.pac", "http://127.0.0.1:010809/proxy.pac"
+        )) assertFalse(OwnPacUrl.isOurs(url), url)
+        assertEquals(
+            emptyList<List<String>>(),
+            MacOsProxyController.staleOwnPacCommands(
+                listOf(MacOsAutoProxyState("Wi-Fi", enabled = true, url = "http://127.0.0.1:1089/proxy.pac"))
+            )
+        )
     }
 
     @Test
