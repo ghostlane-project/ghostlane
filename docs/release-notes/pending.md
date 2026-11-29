@@ -1,15 +1,11 @@
-### VK Calls rooms are fast again
+### Uploads through a Jitsi room no longer stall
 
-Since the move to the Rust core (1.0.503) a VK Calls room downloaded at 2 to 4 Mbit/s. The app kept two paths to VK's media server marked as its chosen one, the direct path and the one through VK's relay, and the server sent the room's traffic over each in turn; about a third of it arrived. The app now marks one path at a time, as browsers do. In the same room, minutes apart: 2.4 Mbit/s before, 16.2 Mbit/s after.
+Since the move to the Rust core a large upload through a Jitsi room (a video, a backup) could stop and never go on when the connection lost a packet. A Jitsi bridge keeps at most 50 messages of a participant waiting and drops the oldest without a word; after one lost packet everything sent behind the gap reaches that queue at once, and the app could have 70 to 90 messages on the way. It now keeps at most 40 on the way.
 
-### Ghostlane for routers
+### A VLESS link over WebSocket that waives certificate checks connects again
 
-The CLI is packaged for routers, for mipsel and aarch64, with the engine and its olcRTC rooms inside:
-- OpenWrt packages with a service that starts with the router: `.ipk` for OpenWrt 24.10 and older, `.apk` for OpenWrt 25.12 and snapshots;
-- an Entware package (Keenetic, ASUS Merlin) and a plain tarball.
+A VLESS link over WebSocket or HTTP upgrade with `allowInsecure=1` (a server with a self-signed certificate) was refused since the move to the Rust core. It is carried now, as VLESS over TCP, gRPC and XHTTP, Trojan and Hysteria2 links already were, and the app's log says that the server's certificate is not verified. A pin beside the flag still wins, and a Reality line never reads it.
 
-It offers a proxy port on the router; the router's own tools (XKeen, Podkop) send traffic to it. See `docs/routers.md` for which file fits which router. The packages are checked in an emulated OpenWrt, not yet on a physical router: tell us how it runs on yours.
+### MikroTik
 
-### Built with Xcode 27
-
-The iPhone app and the macOS app for Apple Silicon are built with Xcode 27.2 and the iOS 27 SDK.
+`docs/routers.md` has a guide for RouterOS 7: the CLI's container image runs on a MikroTik as it is, with the router sending its devices to the container's proxy port. Checked on a Cloud Hosted Router 7.25.2. A container in tun mode is not a gateway for other devices; `docs/cli.md` said otherwise and is corrected.
