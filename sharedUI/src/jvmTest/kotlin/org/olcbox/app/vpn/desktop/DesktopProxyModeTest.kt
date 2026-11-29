@@ -244,6 +244,107 @@ class DesktopProxyModeTest {
         )
     }
 
+    @Test
+    fun aPacUrlOfOursIsTheLoopbackPacServerAtItsOwnPort() {
+        assertEquals(10809, PacServer.PAC_PORT)
+        for (url in listOf(
+            "http://127.0.0.1:10809/proxy.pac", "http://localhost:10809/proxy.pac",
+            "  http://127.0.0.1:10809/proxy.pac\n",
+            "HTTP://LOCALHOST:10809/proxy.pac", "Http://127.0.0.1:10809/proxy.pac"
+        )) assertTrue(OwnPacUrl.isOurs(url), url)
+    }
+
+    /** `/proxy.pac` on loopback is other proxy tools' convention too: only our server's port is ours. */
+    @Test
+    fun aLoopbackPacAtAnotherPortIsAnotherProgramsAndLeftAlone() {
+        for (url in listOf(
+            "http://127.0.0.1:1089/proxy.pac", "http://localhost:1089/proxy.pac",
+            "http://127.0.0.1:10808/proxy.pac", "http://127.0.0.1:10810/proxy.pac",
+            "http://127.0.0.1:1/proxy.pac", "http://127.0.0.1:65535/proxy.pac",
+            "http://127.0.0.1:54321/proxy.pac", "http://127.0.0.1:010809/proxy.pac"
+        )) assertFalse(OwnPacUrl.isOurs(url), url)
+        assertEquals(
+            emptyList<List<String>>(),
+            MacOsProxyController.staleOwnPacCommands(
+                listOf(MacOsAutoProxyState("Wi-Fi", enabled = true, url = "http://127.0.0.1:1089/proxy.pac"))
+            )
+        )
+    }
+
+    @Test
+    fun anyOtherPacUrlIsTheUsersAndLeftAlone() {
+        for (url in listOf(
+            "http://old/proxy.pac", "http://192.168.1.5:10809/proxy.pac", "http://127.0.0.2:10809/proxy.pac",
+            "http://127.0.0.1.evil.example:10809/proxy.pac", "http://localhost.example:10809/proxy.pac",
+            "https://127.0.0.1:10809/proxy.pac", "http://127.0.0.1:10809/wpad.pac",
+            "http://127.0.0.1:10809/PROXY.PAC", "http://127.0.0.1:10809/proxy.pac?x=1",
+            "http://127.0.0.1:10809/proxy.pac#a", "http://127.0.0.1:10809/proxy.pac/",
+            "http://127.0.0.1/proxy.pac", "http://127.0.0.1:/proxy.pac", "http://127.0.0.1:0/proxy.pac",
+            "http://127.0.0.1:65536/proxy.pac", "http://127.0.0.1:99999999/proxy.pac",
+            "http://user@127.0.0.1:10809/proxy.pac", "http://127.0.0.1:10809/x/proxy.pac",
+            "http://127.0.0.1:10 809/proxy.pac", "", "   "
+        )) assertFalse(OwnPacUrl.isOurs(url), url)
+        assertFalse(OwnPacUrl.isOurs(null))
+    }
+
+    @Test
+    fun macOsRestoreNeverPutsBackAPacUrlOfOurs() {
+        val restore = MacOsProxyController.restoreCommands(
+            listOf(
+                MacOsAutoProxyState("Wi-Fi", enabled = true, url = "http://127.0.0.1:10809/proxy.pac"),
+                MacOsAutoProxyState("USB", enabled = true, url = "http://old/proxy.pac")
+            )
+        )
+        assertEquals(
+            listOf(
+                listOf("networksetup", "-setsocksfirewallproxystate", "Wi-Fi", "off"),
+                listOf("networksetup", "-setautoproxystate", "Wi-Fi", "off"),
+                listOf("networksetup", "-setsocksfirewallproxystate", "USB", "off"),
+                listOf("networksetup", "-setautoproxyurl", "USB", "http://old/proxy.pac"),
+                listOf("networksetup", "-setautoproxystate", "USB", "on")
+            ),
+            restore
+        )
+        assertFalse(restore.flatten().any { it.contains("10809") })
+    }
+
+    @Test
+    fun theStalePacCommandsTouchOnlyAnEnabledServiceWithAUrlOfOurs() {
+        val commands = MacOsProxyController.staleOwnPacCommands(
+            listOf(
+                MacOsAutoProxyState("Wi-Fi", enabled = true, url = "http://old/proxy.pac"),
+                MacOsAutoProxyState("USB", enabled = false, url = "http://127.0.0.1:10809/proxy.pac"),
+                MacOsAutoProxyState("Ethernet", enabled = true, url = "http://127.0.0.1:10809/proxy.pac"),
+                MacOsAutoProxyState("Thunderbolt", enabled = true, url = null)
+            )
+        )
+        assertEquals(listOf(listOf("networksetup", "-setautoproxystate", "Ethernet", "off")), commands)
+    }
+
+    @Test
+    fun windowsRestoreDeletesAPacUrlOfOursAndWritesBackTheUsers() {
+        fun restore(url: String?) = WindowsProxyController.restoreCommands(
+            WindowsProxyState(proxyEnable = "0x1", proxyServer = null, proxyOverride = null, autoConfigUrl = url)
+        ).first { it.contains("AutoConfigURL") }
+
+        assertEquals("delete", restore("http://127.0.0.1:10809/proxy.pac")[1])
+        assertEquals("add", restore("http://corp.example/wpad.pac")[1])
+        assertContains(restore("http://corp.example/wpad.pac"), "http://corp.example/wpad.pac")
+    }
+
+    @Test
+    fun windowsSystemProxyRestoreDeletesABackedUpPacUrlOfOursOnly() {
+        fun commands(url: String) = WindowsSystemProxy.restoreCommands(
+            mapOf("AutoConfigURL" to RegistryValue("REG_SZ", url), "ProxyEnable" to RegistryValue("REG_DWORD", "0x1"))
+        )
+        val ours = commands("http://localhost:10809/proxy.pac")
+        assertEquals(listOf("reg", "delete", WindowsSystemProxy.KEY, "/v", "AutoConfigURL", "/f"), ours[0])
+        assertEquals("add", ours[1][1])
+        val users = commands("http://corp.example/wpad.pac")
+        assertEquals("add", users[0][1])
+        assertContains(users[0], "http://corp.example/wpad.pac")
+    }
+
     /**
      * In an olcRTC session the core is on 10808, and the verify listener used to take
      * 10809: the PAC server's old port, which a PAC URL an older build left enabled in
