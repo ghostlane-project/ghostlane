@@ -255,7 +255,7 @@ jobs:
           # and kills the step. `mobile` builds no macOS leg and would have died here.
           legs=""
           if [ "$mac_arm" = true ]; then
-            legs='{"runner":"macos-latest","arch":"arm64"}'
+            legs='{"runner":"xcode-27","arch":"arm64"}'
           fi
           if [ "$mac_intel" = true ]; then
             if [ -n "$legs" ]; then legs="$legs,"; fi
@@ -759,17 +759,26 @@ jobs:
 
       # The Core build's programs for the Macs, under its keys: a dry run of
       # this job builds nothing when the Core build has run at the pin.
+      # The arm64 leg is on the Xcode 27 image, as everything else Apple gets
+      # built on; the Intel leg has no Xcode 27 image (it is arm64 only) and
+      # builds the Intel helper with the Xcode of macos-15-intel.
+      - name: Select the pinned Xcode
+        if: matrix.arch == 'arm64'
+        uses: ./olcbox/.github/actions/select-xcode
+        with:
+          root: olcbox
+
       - name: The Core build's engine for the Macs
         uses: actions/cache/restore@v6
         with:
           path: olcbox/out/apple
-          key: core-build-apple-${{ steps.pin.outputs.commit }}-rust-${{ steps.pin.outputs.toolchain }}-${{ hashFiles('olcbox/scripts/build-ghostlane-core-host.sh') }}
+          key: core-build-apple-${{ steps.pin.outputs.commit }}-rust-${{ steps.pin.outputs.toolchain }}-${{ hashFiles('olcbox/scripts/build-ghostlane-core-host.sh') }}-xc${{ hashFiles('olcbox/scripts/xcode-pin.sh') }}
 
       - name: The Core build's hev for the Macs
         uses: actions/cache/restore@v6
         with:
           path: olcbox/out/hev-macos
-          key: core-build-hev-macos-${{ steps.pin.outputs.hev }}-${{ hashFiles('olcbox/scripts/build-hev-macos.sh') }}
+          key: core-build-hev-macos-${{ steps.pin.outputs.hev }}-${{ hashFiles('olcbox/scripts/build-hev-macos.sh') }}-xc${{ hashFiles('olcbox/scripts/xcode-pin.sh') }}
 
       - name: Setup JDK
         uses: actions/setup-java@v6
@@ -1404,6 +1413,13 @@ jobs:
   #   ghostlane-cli-<ver>-router-<arch>-engine.upx  the engine packed with UPX
   #   ghostlane-cli-<ver>-router-<arch>.ipk         Entware's package, made from
   #                                                 that tarball
+  #   ghostlane_<ver>_<openwrt-arch>.ipk            OpenWrt's packages (opkg,
+  #   ghostlane_<ver>_<openwrt-arch>.apk            24.10) and (apk-tools 3, 25.12),
+  #                                                 one per architecture name of the
+  #                                                 CPU, with a procd init script;
+  #                                                 each is installed into an OpenWrt
+  #                                                 root filesystem under qemu-user,
+  #                                                 run and removed
   # K1 reads every one, the packed engine unpacked first; the programs run
   # under qemu-user, packed and plain. The sums are signed with the CLI key in
   # a signed run only.
@@ -1462,6 +1478,9 @@ jobs:
           sudo apt-get install -y -q --no-install-recommends cmake clang libclang-dev qemu-user-static
           sh cli/packaging/router/install-upx.sh "$RUNNER_TEMP/upx"
           echo "$RUNNER_TEMP/upx" >> "$GITHUB_PATH"
+          # apk-tools 3's `apk mkpkg` writes the OpenWrt 25.12 packages
+          sh cli/packaging/router/install-apk-tools.sh "$RUNNER_TEMP/apk-tools"
+          echo "$RUNNER_TEMP/apk-tools" >> "$GITHUB_PATH"
       - name: The engine for ${{ matrix.target }}
         if: steps.core.outputs.supported == 'yes'
         run: |
@@ -1484,8 +1503,11 @@ jobs:
           name="ghostlane-cli-${OLCBOX_VERSION}-router-${{ matrix.arch }}"
           cp "cli/dist/$name-engine.upx" "$RUNNER_TEMP/engine-unpacked"
           upx -q -d "$RUNNER_TEMP/engine-unpacked" > /dev/null
+          # an OpenWrt .ipk holds the same two programs under every architecture
+          # name: K1 reads one per CPU (the .apk is ADB, the same bytes again)
+          owrt="$(ls cli/dist/ghostlane_"${OLCBOX_VERSION}"_*.ipk | head -n 1)"
           bash scripts/check-no-go.sh --summary "$GITHUB_STEP_SUMMARY" \
-            "cli/dist/$name.tar.gz" "cli/dist/$name.ipk" "$RUNNER_TEMP/engine-unpacked"
+            "cli/dist/$name.tar.gz" "cli/dist/$name.ipk" "$owrt" "$RUNNER_TEMP/engine-unpacked"
       - name: The programs run under qemu-user, plain and packed
         if: steps.core.outputs.supported == 'yes'
         run: |
@@ -1503,13 +1525,26 @@ jobs:
           GHOSTLANE_ENGINE="$dir/ghostlane-engine" ${{ matrix.qemu }} "$dir/ghostlane" version --json | tee "$dir/version.json"
           grep -q "\"version\": \"${OLCBOX_VERSION}\"" "$dir/version.json"
           ${{ matrix.qemu }} "$dir/ghostlane" help run | grep -q 'On a router'
+      # The OpenWrt packages in OpenWrt itself: each architecture name's file
+      # is installed into OpenWrt's own root filesystem for the CPU (24.10.8
+      # with opkg, 25.12.6 with apk) entered with chroot, its programs run under
+      # qemu-user from /usr/bin, the init script is checked, and the package is
+      # removed again (cli/packaging/router/openwrt-check.sh). Not a physical router.
+      - name: The OpenWrt packages install, run and remove in OpenWrt (qemu-user)
+        if: steps.core.outputs.supported == 'yes'
+        run: |
+          set -euo pipefail
+          for fmt in ipk apk; do
+            bash cli/packaging/router/openwrt-check.sh "$fmt" "${{ matrix.arch }}" cli/dist "${OLCBOX_VERSION}" "${{ matrix.qemu }}" | tee -a "$RUNNER_TEMP/openwrt-check.log"
+          done
+          { echo "### OpenWrt packages, ${{ matrix.arch }}"; echo '```'; grep -E '^(==|size|ok|openwrt-check)' "$RUNNER_TEMP/openwrt-check.log"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Sums
         if: steps.core.outputs.supported == 'yes'
         working-directory: cli/dist
         run: |
           set -euo pipefail
           name="ghostlane-cli-${OLCBOX_VERSION}-router-${{ matrix.arch }}"
-          sha256sum "$name.tar.gz" "$name-engine.upx" "$name.ipk" > "$name-SHA256SUMS"
+          sha256sum "$name.tar.gz" "$name-engine.upx" "$name.ipk" ghostlane_"${OLCBOX_VERSION}"_*.ipk ghostlane_"${OLCBOX_VERSION}"_*.apk > "$name-SHA256SUMS"
           cat "$name-SHA256SUMS"
       - name: Sign
         if: needs.plan.outputs.signed == 'true' && steps.core.outputs.supported == 'yes'
@@ -1529,7 +1564,9 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: Ghostlane-cli-router-${{ matrix.arch }}
-          path: cli/dist/ghostlane-cli-*-router-${{ matrix.arch }}*
+          path: |
+            cli/dist/ghostlane-cli-*-router-${{ matrix.arch }}*
+            cli/dist/ghostlane_*
 
   build-android:
     needs: [release_version, plan, gate]
@@ -2004,7 +2041,7 @@ jobs:
   build-ios:
     needs: [release_version, plan, gate]
     if: needs.plan.outputs.ios == 'true'
-    runs-on: macos-latest
+    runs-on: xcode-27
     permissions:
       contents: read
 
@@ -2047,10 +2084,10 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Select Xcode 26
-        uses: maxim-lobanov/setup-xcode@v1
+      - name: Select the pinned Xcode
+        uses: ./olcbox/.github/actions/select-xcode
         with:
-          xcode-version: '^26.0'
+          root: olcbox
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6
@@ -2170,6 +2207,10 @@ jobs:
               exit 1
             fi
           done
+
+          # Built with the iOS 27 SDK, before anything is uploaded (ITMS-90725):
+          # DTSDKName, DTPlatformVersion and DTXcode of the app and its extension.
+          bash scripts/check-ios-sdk.sh "$app_path"
 
           # K1 on the archived app, before anything is uploaded: the app and the
           # extension inside it, at any nesting. Made into a zip because the
@@ -2293,6 +2334,11 @@ jobs:
               exit 1
             fi
           done
+
+          # Built with the iOS 27 SDK, read from the built plists (the app and its
+          # extension): App Store Connect refuses anything older from April 2027
+          # (ITMS-90725). scripts/check-ios-sdk.sh, held by scripts/p6-tests/xcode-27.sh.
+          bash scripts/check-ios-sdk.sh "$app_path"
 
           rm -rf build/ios-ipa/package dist
           mkdir -p build/ios-ipa/package/Payload dist

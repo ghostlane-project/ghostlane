@@ -47,6 +47,8 @@ on:
       - scripts/build-ghostlane-core-android.sh
       - scripts/build-hev-linux.sh
       - scripts/build-hev-macos.sh
+      - scripts/xcode-pin.sh
+      - .github/actions/select-xcode/action.yml
       - 'androidApp/src/main/jni/hev-socks5-tunnel/**'
   workflow_dispatch:
     inputs:
@@ -231,19 +233,24 @@ jobs:
   apple:
     name: Apple (iOS, its simulator, macOS arm64 and x86_64)
     needs: plan
-    runs-on: macos-15
+    # The Xcode of scripts/xcode-pin.sh (its image: XCODE_RUNNER), and the keys below carry
+    # a hash of that file: a library of another Xcode is never restored.
+    runs-on: xcode-27
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
 
+      - name: Select the pinned Xcode
+        uses: ./.github/actions/select-xcode
+
       - name: Restore hev for macOS
         id: hev-cache
         uses: actions/cache/restore@v6
         with:
           path: out/hev-macos
-          key: core-build-hev-macos-${{ needs.plan.outputs.hev }}-${{ hashFiles('scripts/build-hev-macos.sh') }}
+          key: core-build-hev-macos-${{ needs.plan.outputs.hev }}-${{ hashFiles('scripts/build-hev-macos.sh') }}-xc${{ hashFiles('scripts/xcode-pin.sh') }}
 
       - name: hev-socks5-tunnel for macOS
         if: steps.hev-cache.outputs.cache-hit != 'true'
@@ -261,7 +268,7 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: out/apple
-          key: core-build-apple-${{ needs.plan.outputs.commit }}-rust-${{ needs.plan.outputs.toolchain }}-${{ hashFiles('scripts/build-ghostlane-core-host.sh') }}
+          key: core-build-apple-${{ needs.plan.outputs.commit }}-rust-${{ needs.plan.outputs.toolchain }}-${{ hashFiles('scripts/build-ghostlane-core-host.sh') }}-xc${{ hashFiles('scripts/xcode-pin.sh') }}
 
       - name: Build
         env:

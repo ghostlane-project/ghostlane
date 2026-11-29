@@ -150,6 +150,17 @@ from the job's summary first; the job log is for what the summary does not say.
   `scripts/mac-checks/` as root on `macos-latest` and `macos-15-intel`: utun, routes,
   exclusions, the pf group, and the clean-up after SIGKILL; LAN, the interface watch, probes
   and a room's rules.
+- **The Xcode of everything Apple.** `scripts/xcode-pin.sh` names it once (27.2 on the `xcode-27`
+  image, the only hosted image that carries Xcode 27; `macos-latest` is macOS 26 with Xcode up to 26.6,
+  `macos-15` has 16.x). The jobs that build for Apple (`build-ios`, the macOS arm64 leg, the Core
+  build's Apple job, `rust-ios.yml`, the iPhone extension, Apple Kotlin compilation, `mac-hev`,
+  `hev-tunnel.yml`) run on that image and select it through `.github/actions/select-xcode`. The
+  caches of what an Xcode builds (`core-build-apple`, `core-build-hev-macos`, `ghostlane-core-ios`,
+  `rust-ios-darwin`) carry `hashFiles('scripts/xcode-pin.sh')`, so a library of another Xcode is
+  never restored. `scripts/check-ios-sdk.sh` reads `DTSDKName` of the built app and its extension
+  and fails the release below the iOS 27 SDK (App Store Connect, ITMS-90725, from April 2027); it is
+  held by `scripts/p6-tests/xcode-27.sh`, which also holds the workflows to the pin. The macOS Intel
+  leg stays on `macos-15-intel`: no Xcode 27 image exists for Intel.
 - **K9, the Windows tun.** A fetch through Wintun, the engine's way out, the DNS guard and the
   sweep after `taskkill`, on `windows-latest` as administrator. The Windows system pieces
   (adapter counters, the system-proxy registry values, the LAN firewall rule) are

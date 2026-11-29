@@ -16,7 +16,9 @@ Packages, on the [Releases](https://github.com/ghostlane-project/ghostlane/relea
 |---|---|
 | `ghostlane-cli-<version>-router-mipsel.ipk` | Entware on mipsel routers (Keenetic, most MT7621 boxes): Entware's `mipsel-3.4` |
 | `ghostlane-cli-<version>-router-aarch64.ipk` | Entware on ARM64 routers: Entware's `aarch64-3.10` |
-| `ghostlane-cli-<version>-router-<arch>.tar.gz` | the two programs, the init script and the config, for any other firmware (OpenWrt) |
+| `ghostlane_<version>_<openwrt-arch>.ipk` | OpenWrt 24.10 and older (opkg), with a procd service: [OpenWrt](#openwrt) |
+| `ghostlane_<version>_<openwrt-arch>.apk` | OpenWrt 25.12 and snapshots (apk), the same |
+| `ghostlane-cli-<version>-router-<arch>.tar.gz` | the two programs, the init script and the config, for any other firmware |
 | `ghostlane-cli-<version>-router-<arch>-engine.upx` | the same engine packed with UPX, for a router short of flash |
 | `ghostlane-cli-<version>-router-<arch>-SHA256SUMS` (`.sig`) | the checksums, signed with the CLI's release key |
 
@@ -96,10 +98,125 @@ routing rules (`05_routing.json`), for example:
 and restart XKeen (`xkeen -restart`). XKeen keeps its own outbounds: Ghostlane
 is one more, the one that carries the rooms.
 
+## OpenWrt
+
+OpenWrt gets native packages: a `.ipk` for opkg (OpenWrt 24.10 and older) and
+an `.apk` for apk (OpenWrt 25.12 and snapshots). They install the two programs
+in `/usr/bin`, a procd service, `/etc/init.d/ghostlane`, that starts with the
+router and is restarted if it dies, and the settings in
+`/etc/ghostlane/ghostlane.conf`.
+
+These packages are checked in an emulated OpenWrt root filesystem (the release
+installs each file into OpenWrt's own root filesystem under qemu-user, runs
+the program from `/usr/bin`, and removes the package). They are not yet checked
+on a physical router. Treat the first install as a test, and tell us what your
+router does.
+
+### Which file
+
+OpenWrt installs a package only if its architecture is one of the router's.
+Read yours:
+
+```sh
+opkg print-architecture      # OpenWrt 24.10 and older: the name that is not `all` or `noarch`
+cat /etc/apk/arch            # OpenWrt 25.12 and snapshots
+```
+
+Take the file with that name in it. The programs are the same in every file of
+one CPU family; only the name differs.
+
+| The router says | CPU | Typical routers |
+|---|---|---|
+| `mipsel_24kc` | MIPS little-endian | MT7621 and MT7628/MT7688 routers (most cheap ones) |
+| `mipsel_74kc` | MIPS little-endian | some Broadcom and Ralink boxes |
+| `aarch64_cortex-a53` | ARM64 | MediaTek Filogic and MT7622 routers, Qualcomm IPQ807x routers, Raspberry Pi 3 |
+| `aarch64_cortex-a72` | ARM64 | mvebu (Armada 8040), Raspberry Pi 4 |
+| `aarch64_cortex-a76` | ARM64 | Raspberry Pi 5 |
+| `aarch64_generic` | ARM64 | Rockchip boards (RK33xx, RK35xx) and other generic ARM64 boards |
+
+Any other name (`mips_24kc`, `arm_cortex-a7_neon-vfpv4`, `x86_64`, and also
+`mipsel_mips32`) has no package. Big-endian MIPS and 32-bit ARM are not
+covered. `mipsel_mips32` is an old Broadcom CPU our build does not run on.
+
+### Install
+
+Copy the file to the router (`scp` to `/tmp`), or download it there, then:
+
+```sh
+opkg install /tmp/ghostlane_<version>_<openwrt-arch>.ipk              # 24.10 and older
+apk add --allow-untrusted /tmp/ghostlane_<version>_<openwrt-arch>.apk # 25.12 and snapshots
+```
+
+The `.apk` is not signed with an OpenWrt key, so apk needs `--allow-untrusted`.
+The release's `SHA256SUMS` file (signed) has the checksums: compare before you
+install.
+
+The install enables the service and starts it. Then:
+
+```sh
+ghostlane add 'https://…/sub/…'     # the subscription URL your provider gave you
+ghostlane list
+ghostlane connect DE
+ghostlane status
+```
+
+### Run and stop
+
+```sh
+/etc/init.d/ghostlane start      # also stop, restart, status, enable, disable
+/etc/init.d/ghostlane reload     # restarts it only if the config file changed
+logread -e ghostlane             # the log is the system log
+```
+
+The service starts with the router (`enable` is done at install; `disable`
+turns it off). The selection is kept: after a reboot Ghostlane connects the
+same line again.
+
+### Settings
+
+`/etc/ghostlane/ghostlane.conf`, the same settings as on Entware:
+`GHOSTLANE_PROXY_LISTEN`, `GHOSTLANE_PROXY_PORT` (the proxy, `127.0.0.1:1080`),
+`GHOSTLANE_PROXY_USER` and `GHOSTLANE_PROXY_PASS` (needed once the proxy
+listens on a LAN address, never `0.0.0.0`), `GHOSTLANE_SUBSCRIPTION` and
+`GHOSTLANE_CONNECT`. An upgrade keeps your edits. Run `/etc/init.d/ghostlane
+reload` after a change.
+
+### Point the devices at it
+
+Ghostlane offers a proxy, it does not route. On the router, Podkop or another
+tool that takes a SOCKS5 outbound sends the traffic you choose to
+`127.0.0.1:1080`: see [OpenWrt with Podkop](#openwrt-with-podkop). A device of
+the LAN can use the proxy directly once you set the router's LAN address, a
+user and a password in the config: the device's proxy setting is SOCKS5 or
+HTTP at `<router address>:1080`.
+
+### Remove
+
+```sh
+opkg remove ghostlane      # or: apk del ghostlane
+```
+
+The service is stopped and disabled, and the programs go. opkg keeps
+`/etc/ghostlane/ghostlane.conf` if you changed it. The state (your lists and the
+selection) stays in `/etc/ghostlane`: delete that directory to forget them.
+
+### Flash and RAM
+
+The two programs take about 19 MB of flash when installed (the figure of the
+Entware package; the release's job summary prints the installed sizes of each
+file). That does not fit the 8 to 16 MB flash of a small router: use a router
+with 32 MB or more, or extroot (the overlay on a USB stick). The engine packed
+with UPX (about 6 MB for the two programs) is a file of its own, `-engine.upx`
+in the table above, for an install by hand from the `.tar.gz`: it is not in
+these packages. In use Ghostlane takes about 20 to 30 MB of RAM while a line is
+busy: fine on 128 MB, tight on 64 MB.
+
 ## OpenWrt with Podkop
 
-Podkop routes chosen domains and subnets through a proxy with sing-box. Unpack
-the tarball for your architecture and start Ghostlane:
+Podkop routes chosen domains and subnets through a proxy with sing-box. Install
+Ghostlane first, from the packages above. Without them (a firmware that is not
+OpenWrt's own, or an architecture name that has no package) unpack the tarball
+for your architecture and start Ghostlane by hand:
 
 ```sh
 mkdir -p /usr/libexec/ghostlane
@@ -130,7 +247,8 @@ itself, or, with the LAN address and a user and password set, from the LAN.
 
 ## Not covered
 
-- OpenWrt packages (`.ipk` for 23.05 and 24.10, `.apk` for 25.x) with a procd
-  service, and a LuCI page;
+- a LuCI page and UCI settings for OpenWrt;
+- OpenWrt packages in a feed (`opkg update` and `apk update` do not find
+  Ghostlane yet: install the file);
 - a container image for MikroTik RouterOS;
 - big-endian MIPS and 32-bit ARM routers.

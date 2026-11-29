@@ -50,6 +50,8 @@ on:
       - 'sharedUI/src/jvmTest/resources/reference-configs/*core-*.json'
       - 'scripts/rust-core-interop/lines/**'
       - scripts/xray-servers.txt
+      - scripts/xcode-pin.sh
+      - .github/actions/select-xcode/action.yml
       - scripts/test-ios-app-room-check.sh
       - 'iosApp/Tests/AppRoomCheck/**'
       - 'iosApp/iosApp/**'
@@ -169,7 +171,7 @@ jobs:
     name: The extension's engines on a Mac
     needs: [harness, scope]
     if: needs.scope.outputs.engines == 'true'
-    runs-on: macos-15
+    runs-on: xcode-27
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
@@ -178,10 +180,8 @@ jobs:
 
       # The release's Xcode (release.yml, build-ios), as PR Checks' iPhone
       # tunnel extension job selects it.
-      - name: Select Xcode 26
-        uses: maxim-lobanov/setup-xcode@v1
-        with:
-          xcode-version: '^26.0'
+      - name: Select the pinned Xcode
+        uses: ./.github/actions/select-xcode
 
       - name: The commit of the core
         run: bash scripts/ghostlane-core-resolve.sh "$PIN" >> "$GITHUB_ENV"
@@ -192,8 +192,8 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: out/apple
-          key: core-build-apple-${{ env.GHOSTLANE_CORE_COMMIT }}-rust-${{ env.GHOSTLANE_CORE_TOOLCHAIN }}-${{ hashFiles('scripts/build-ghostlane-core-host.sh') }}
-          restore-keys: rust-ios-darwin-${{ env.GHOSTLANE_CORE_COMMIT }}-rust-${{ env.GHOSTLANE_CORE_TOOLCHAIN }}-${{ hashFiles('scripts/build-ghostlane-core-host.sh') }}
+          key: core-build-apple-${{ env.GHOSTLANE_CORE_COMMIT }}-rust-${{ env.GHOSTLANE_CORE_TOOLCHAIN }}-${{ hashFiles('scripts/build-ghostlane-core-host.sh') }}-xc${{ hashFiles('scripts/xcode-pin.sh') }}
+          restore-keys: rust-ios-darwin-${{ env.GHOSTLANE_CORE_COMMIT }}-rust-${{ env.GHOSTLANE_CORE_TOOLCHAIN }}-${{ hashFiles('scripts/build-ghostlane-core-host.sh') }}-xc${{ hashFiles('scripts/xcode-pin.sh') }}
 
       - name: The darwin library (kept when it came from a cache)
         id: core
@@ -215,7 +215,7 @@ jobs:
         uses: actions/cache/save@v6
         with:
           path: out/apple
-          key: rust-ios-darwin-${{ env.GHOSTLANE_CORE_COMMIT }}-rust-${{ env.GHOSTLANE_CORE_TOOLCHAIN }}-${{ hashFiles('scripts/build-ghostlane-core-host.sh') }}
+          key: rust-ios-darwin-${{ env.GHOSTLANE_CORE_COMMIT }}-rust-${{ env.GHOSTLANE_CORE_TOOLCHAIN }}-${{ hashFiles('scripts/build-ghostlane-core-host.sh') }}-xc${{ hashFiles('scripts/xcode-pin.sh') }}
 
       - name: Restore the UniFFI bindings
         id: bindings-cache
@@ -262,7 +262,7 @@ jobs:
     name: The app's room check in an iPhone simulator
     needs: [harness, scope]
     if: needs.scope.outputs.app == 'true'
-    runs-on: macos-15
+    runs-on: xcode-27
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
@@ -270,10 +270,8 @@ jobs:
           persist-credentials: false
 
       # The release's Xcode, as the job above.
-      - name: Select Xcode 26
-        uses: maxim-lobanov/setup-xcode@v1
-        with:
-          xcode-version: '^26.0'
+      - name: Select the pinned Xcode
+        uses: ./.github/actions/select-xcode
 
       # The extension's ghostlane-core at the pin, both slices and the UniFFI
       # bindings, under PR Checks' key for it; built here only when that is
@@ -282,7 +280,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: sharedUI/build/generated/rust-core/ios
-          key: ghostlane-core-ios-${{ hashFiles('scripts/ghostlane-core-pin.sh', 'scripts/build-ghostlane-core-ios.sh') }}
+          key: ghostlane-core-ios-${{ hashFiles('scripts/ghostlane-core-pin.sh', 'scripts/build-ghostlane-core-ios.sh') }}-xc${{ hashFiles('scripts/xcode-pin.sh') }}
 
       - name: ghostlane-core (kept when it came from the cache)
         run: |
