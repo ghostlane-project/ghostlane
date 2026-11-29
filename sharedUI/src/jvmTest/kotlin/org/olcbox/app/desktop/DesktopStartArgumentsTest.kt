@@ -57,10 +57,15 @@ class DesktopStartArgumentsTest {
         assertTrue(start.has(switch))
     }
 
-    @Test fun anElevatedRestartKeepsNoLinkAndKeepsTheRest() {
-        assertEquals(
-            listOf("-x", switch),
-            DesktopStartArguments.withoutLinks(listOf("-x", link, "Proofkit://add?url=u", switch))
-        )
+    @Test fun aLinkStartHandsNoArgumentToARestart() {
+        assertEquals(emptyList(), DesktopStartArguments.forRestart(listOf(link, "--x")))
+        assertEquals(emptyList(), DesktopStartArguments.forRestart(listOf("--x", link)))
+        assertEquals(emptyList(), DesktopStartArguments.forRestart(listOf("GHOSTLANE://add/https://example.org/x")))
+        assertEquals(emptyList(), DesktopStartArguments.forRestart(listOf("Proofkit:", switch)))
+    }
+
+    @Test fun aStartWithoutALinkHandsItsArgumentsToARestartAsTheyWere() {
+        assertEquals(listOf("--x"), DesktopStartArguments.forRestart(listOf("--x")))
+        assertEquals(emptyList(), DesktopStartArguments.forRestart(emptyList()))
     }
 }

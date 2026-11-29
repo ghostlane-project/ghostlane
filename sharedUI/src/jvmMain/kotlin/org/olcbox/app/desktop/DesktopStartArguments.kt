@@ -31,11 +31,13 @@ class DesktopStartArguments(args: Array<String>) {
         }
 
         /**
-         * The arguments of a running process without its links, for a restart:
-         * the link was taken at the first start and must not make the restart a
-         * link start, which would read no switch.
+         * The arguments a restart of this process gets. A link start hands none
+         * on: what follows a link may be text a page put there (a quote in the
+         * URL can split what the system passes), and the restart is not a link
+         * start, so it would read it as switches. The link was taken at the
+         * first start. Without a link the list is unchanged.
          */
-        fun withoutLinks(args: List<String>): List<String> =
-            args.filterNot { ImportLink.payloadOf(it) != null || looksLikeLink(it) }
+        fun forRestart(args: List<String>): List<String> =
+            if (args.any { ImportLink.payloadOf(it) != null || looksLikeLink(it) }) emptyList() else args
     }
 }

@@ -22,13 +22,19 @@ import java.util.UUID
  * as its argument. The first instance holds an exclusive lock on a file in the
  * app's own data directory for its whole life and watches a folder beside it. A
  * start that carries a link and finds the lock held leaves the link in that
- * folder and exits. A start without a link is not touched by any of this.
+ * folder and exits; a link that is no list leaves nothing and exits too, so a
+ * click never opens a second app. A start without a link is not touched by any
+ * of this, and a lock that cannot be told either way ends no start.
  *
  * What the running app reads from the folder came from another process, so it is
- * bounded: at most [MAX_BYTES], strict UTF-8, one line, and only a valid import
- * link is passed on; anything else is deleted.
+ * bounded: at most [MAX_BYTES], strict UTF-8, one line, taken within
+ * [MAX_AGE_MILLIS], and only a valid import link is passed on; anything else is
+ * deleted.
  */
-class LinkHandoff(private val dir: Path) {
+class LinkHandoff(
+    private val dir: Path,
+    private val clock: () -> Long = System::currentTimeMillis
+) {
 
     private val lockFile = dir.resolve(LOCK)
     private val inbox = dir.resolve(INBOX)
@@ -37,20 +43,25 @@ class LinkHandoff(private val dir: Path) {
 
     val holdsLock: Boolean get() = lock?.isValid == true
 
+    private enum class Claim { Held, OtherHolds, Unknown }
+
     /**
-     * Whether this process should go on and open a window: false only when it
-     * left [link] with the running app. A link that could not be left is not
-     * lost: this process opens a window of its own and takes it.
+     * Whether this process should go on and open a window: false only when
+     * another process holds the lock and this is a link start, after leaving
+     * [link] with it (a link that is no list, [link] null, leaves nothing and
+     * still opens no second app). A link that could not be left is not lost:
+     * this process opens a window of its own and takes it. When the lock cannot
+     * be told either way, the start goes on as it always did.
      */
-    fun enter(link: String?): Boolean {
-        val first = claim()
-        if (link == null || first) return true
+    fun enter(link: String?, isLinkStart: Boolean = link != null): Boolean {
+        if (claim() != Claim.OtherHolds || !isLinkStart) return true
+        if (link == null) return false
         return !deliver(link)
     }
 
-    /** Takes the lock for the life of the process; false when another process holds it. */
-    private fun claim(): Boolean {
-        if (holdsLock) return true
+    /** Takes the lock for the life of the process. */
+    private fun claim(): Claim {
+        if (holdsLock) return Claim.Held
         return try {
             ensureFolders()
             val opened = FileChannel.open(lockFile, StandardOpenOption.CREATE, StandardOpenOption.WRITE)
@@ -62,14 +73,14 @@ class LinkHandoff(private val dir: Path) {
             }
             if (taken == null) {
                 opened.close()
-                false
+                Claim.OtherHolds
             } else {
                 channel = opened
                 lock = taken
-                true
+                Claim.Held
             }
         } catch (_: Exception) {
-            false
+            Claim.Unknown
         }
     }
 
@@ -116,7 +127,12 @@ class LinkHandoff(private val dir: Path) {
         }
         return files.mapNotNull { file ->
             try {
-                if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) null else readLink(file)
+                when {
+                    !Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) -> null
+                    // A live app takes a file within half a second: an older one was left for an instance that died.
+                    clock() - Files.getLastModifiedTime(file, LinkOption.NOFOLLOW_LINKS).toMillis() > MAX_AGE_MILLIS -> null
+                    else -> readLink(file)
+                }
             } catch (_: Exception) {
                 null
             } finally {
@@ -127,7 +143,7 @@ class LinkHandoff(private val dir: Path) {
 
     private fun readLink(file: Path): String? {
         // One byte more than the limit tells an oversized file from one of exactly the limit.
-        val bytes = Files.newInputStream(file).use { it.readNBytes(MAX_BYTES + 1) }
+        val bytes = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS).use { it.readNBytes(MAX_BYTES + 1) }
         if (bytes.size > MAX_BYTES) return null
         val text = try {
             Charsets.UTF_8.newDecoder()
@@ -155,6 +171,7 @@ class LinkHandoff(private val dir: Path) {
         fun forThisUser(): LinkHandoff = LinkHandoff(DesktopPaths.appDataDir())
 
         const val MAX_BYTES = 8192
+        const val MAX_AGE_MILLIS = 60_000L
         const val LOCK = "instance.lock"
         const val INBOX = "link-inbox"
         private const val SUFFIX = ".link"

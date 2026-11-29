@@ -168,7 +168,7 @@ class TheEntry(unittest.TestCase):
         self.assertIn(desktop_file, LINUX_GRADLE.read_text(encoding="utf-8"))
         # A running app takes a second start's link, and the entry point starts it.
         self.assertIn("DesktopLinkRegistration.registerInBackground()", main)
-        self.assertIn("handoff.enter(start.link)", main)
+        self.assertIn("handoff.enter(start.link, start.isLinkStart)", main)
         self.assertIn("pendingImportLink.value = links.last()", main)
         self.assertIn("MAX_BYTES = 8192", handoff)
         self.assertNotIn("has no handler registered", main)

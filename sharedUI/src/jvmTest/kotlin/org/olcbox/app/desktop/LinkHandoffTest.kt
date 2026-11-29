@@ -196,4 +196,63 @@ class LinkHandoffTest {
             }
         }
     }
+
+    private fun dropAt(dir: Path, name: String, text: String, modified: Long) {
+        drop(dir, name, text.toByteArray())
+        Files.setLastModifiedTime(dir.resolve(LinkHandoff.INBOX).resolve(name), java.nio.file.attribute.FileTime.fromMillis(modified))
+    }
+
+    @Test fun aFileLeftForSixtySecondsIsStillTaken() {
+        withTempDir { dir ->
+            val handoff = LinkHandoff(dir) { 1_060_000L }
+            dropAt(dir, "a.link", link, 1_000_000L)
+            assertEquals(listOf(link), handoff.take())
+        }
+    }
+
+    @Test fun aFileLeftForLongerThanThatWasLeftForAnAppThatIsGoneAndIsDeletedUnread() {
+        withTempDir { dir ->
+            val handoff = LinkHandoff(dir) { 1_060_001L }
+            dropAt(dir, "a.link", link, 1_000_000L)
+            assertTrue(handoff.take().isEmpty())
+            assertTrue(inboxFiles(dir).isEmpty())
+        }
+    }
+
+    @Test fun aMalformedLinkStartWhileAnotherProcessHoldsTheLockExitsAndLeavesNothing() {
+        withTempDir { dir ->
+            val first = LinkHandoff(dir)
+            val second = LinkHandoff(dir)
+            try {
+                assertTrue(first.enter(null, isLinkStart = false))
+                assertFalse(second.enter(null, isLinkStart = true))
+                assertTrue(inboxFiles(dir).isEmpty())
+            } finally {
+                first.release()
+            }
+        }
+    }
+
+    @Test fun aMalformedLinkStartWithTheLockFreeGoesOn() {
+        withTempDir { dir ->
+            val only = LinkHandoff(dir)
+            try {
+                assertTrue(only.enter(null, isLinkStart = true))
+                assertTrue(only.holdsLock)
+            } finally {
+                only.release()
+            }
+        }
+    }
+
+    @Test fun aMalformedLinkStartWhereTheLockCannotBeToldGoesOn() {
+        withTempDir { dir ->
+            val notADirectory = dir.resolve("file")
+            Files.writeString(notADirectory, "x")
+            val handoff = LinkHandoff(notADirectory)
+            assertTrue(handoff.enter(null, isLinkStart = true))
+            assertFalse(handoff.holdsLock)
+            assertTrue(handoff.enter(link))
+        }
+    }
 }

@@ -189,7 +189,7 @@ fun main(args: Array<String>) {
     val start = DesktopStartArguments(args)
     val handoff = LinkHandoff.forThisUser()
     // A click on a link while the app runs ends here, after leaving the link with it.
-    if (!runCatching { handoff.enter(start.link) }.getOrDefault(true)) {
+    if (!runCatching { handoff.enter(start.link, start.isLinkStart) }.getOrDefault(true)) {
         exitProcess(0)
     }
     // AWT reads these once, as it starts, and application {} is what starts it.
