@@ -230,8 +230,9 @@ final class RoomKeeper: NSObject, SessionListener, @unchecked Sendable {
     private func fetched(data: Data?, response: URLResponse?, error: Error?) {
         fetching = false
         guard running, let parameters else { return }
-        // The host turned this device away: HTTP 200 with a flag, and a body of
-        // one placeholder line that names the reason as a server. No list, so
+        // The host turned this device away: a flag, on a 200 or on a 404 with
+        // no body, and when there is a body, one placeholder line that names the
+        // reason as a server. No list, so
         // nothing of it is read and the rooms held stay as they are. Nor is it
         // a hiccup to retry in 30 seconds: it holds until the provider frees a
         // place. The host is asked again at the next periodic refresh, or when

@@ -43,9 +43,10 @@ enum DeviceHeaders {
     static let maxChars = 64
     /// The longest reason a log line carries: `SubscriptionMetadata.ANNOUNCE_MAX_CHARS`.
     static let reasonMaxChars = 200
-    /// The two flags with which a host turns a device away, in the order the
-    /// app reads them.
-    static let refusalFlags = ["x-hwid-max-devices-reached", "x-hwid-not-supported"]
+    /// The three flags with which a host turns a device away, in the order the
+    /// app reads them: `x-hwid-blocked` (the owner blocked this device), then
+    /// `x-hwid-max-devices-reached`, then `x-hwid-not-supported`.
+    static let refusalFlags = ["x-hwid-blocked", "x-hwid-max-devices-reached", "x-hwid-not-supported"]
     /// What a list fetch accepts, as the app's does.
     static let listAccept = "text/plain, text/markdown, application/octet-stream, */*"
 
@@ -138,12 +139,16 @@ enum DeviceHeaders {
     }
 
     /// A host's answer that turns this device away, read as the app reads one
-    /// (`LocationsDatasource.subscriptionProfile`): HTTP 200 - on a 4xx every
-    /// app would keep its old list - whose `x-hwid-max-devices-reached` (the
-    /// list is in use on as many devices as it may be, or this one was removed
-    /// from it) or `x-hwid-not-supported` (the host admits only an app that
-    /// names its device) says `true`. Its body is the host's reason written as
-    /// a server line, for the apps that read no header: never a room.
+    /// (`LocationsDatasource.subscriptionProfile`): whatever its status, a panel
+    /// writes the flags on a 404 with no body too, one of whose flags says
+    /// `true`: `x-hwid-blocked` (the owner blocked this device),
+    /// `x-hwid-max-devices-reached` (the list is in use on as many devices as it
+    /// may be, or this one was removed from it) or `x-hwid-not-supported` (the
+    /// host admits only an app that names its device). Its body, when it has
+    /// one, is the host's reason written as a server line, for the apps that
+    /// read no header: never a room. A panel that writes only that line, at a
+    /// placeholder address, and no flag, is not read here: its line holds no
+    /// room of this location's carrier, so the rooms held stay as they are.
     struct Refusal: Equatable {
         /// The flag that said it.
         let flag: String
@@ -153,11 +158,10 @@ enum DeviceHeaders {
     }
 
     /// The refusal in what a list fetch came back with, or nil. Only an answer
-    /// can be one: no error, and a 2xx. Anything else is a failure, whatever
-    /// its headers say.
+    /// can be one: no error, and a response; its status is no matter. Without
+    /// the flags, anything but a 2xx is a failure.
     static func refusal(answer response: URLResponse?, error: Error?) -> Refusal? {
-        guard error == nil, let answer = response as? HTTPURLResponse,
-              (200..<300).contains(answer.statusCode) else { return nil }
+        guard error == nil, let answer = response as? HTTPURLResponse else { return nil }
         return refusal(in: answer.allHeaderFields)
     }
 

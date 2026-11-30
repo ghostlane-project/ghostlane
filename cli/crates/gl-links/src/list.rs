@@ -147,10 +147,12 @@ pub fn parse_headers(h: &[(&str, &str)]) -> Headers {
         ..Default::default()
     };
     let flag = |name: &str| get(name).eq_ignore_ascii_case("true");
-    if flag("X-Hwid-Max-Devices-Reached") {
-        out.refusal = "limit".to_string();
+    if flag("X-Hwid-Blocked") {
+        out.refusal = REFUSAL_BLOCKED.to_string();
+    } else if flag("X-Hwid-Max-Devices-Reached") {
+        out.refusal = REFUSAL_LIMIT.to_string();
     } else if flag("X-Hwid-Not-Supported") {
-        out.refusal = "no-device".to_string();
+        out.refusal = REFUSAL_NO_DEVICE.to_string();
     }
     if let Ok(n) = get("Profile-Update-Interval").parse::<i32>() {
         if n > 0 {
@@ -204,6 +206,114 @@ fn maybe_base64(v: &str) -> String {
     v.to_string()
 }
 
+/// A device refusal read from an answer: its kind (`limit`, `no-device` or
+/// `blocked`) and the provider's reason, empty when it gave none.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AnswerRefusal {
+    pub kind: String,
+    pub reason: String,
+}
+
+/// The kinds a refusal is told by, in the order the flags are read.
+pub const REFUSAL_BLOCKED: &str = "blocked";
+pub const REFUSAL_LIMIT: &str = "limit";
+pub const REFUSAL_NO_DEVICE: &str = "no-device";
+
+/// A device refusal in a list host's answer, or none.
+///
+/// Two forms. The flags `x-hwid-blocked`, `x-hwid-max-devices-reached` and
+/// `x-hwid-not-supported` say `true`: a refusal whatever the status (a panel
+/// writes them on a 404 too), the reason in `announce`. Or, on a 2xx with
+/// `x-hwid-active` true, a body that decodes as an import decodes it to exactly
+/// one line that is a URI at a placeholder address (`0.0.0.0` or 192.0.2.0/24):
+/// the reason is the `announce`, else the line's fragment, and its kind is read
+/// from the reason. A body with a real server, or more lines, is a list.
+pub fn answer_refusal(status: u16, headers: &[(&str, &str)], body: &[u8]) -> Option<AnswerRefusal> {
+    let parsed = parse_headers(headers);
+    if !parsed.refusal.is_empty() {
+        return Some(AnswerRefusal {
+            kind: parsed.refusal,
+            reason: announce_reason(&parsed.announce),
+        });
+    }
+    if !(200..=299).contains(&status) {
+        return None;
+    }
+    let active = headers.iter().any(|(k, v)| {
+        k.eq_ignore_ascii_case("x-hwid-active") && v.trim().eq_ignore_ascii_case("true")
+    });
+    if !active {
+        return None;
+    }
+    let lines = decode_body(body);
+    let [line] = lines.as_slice() else {
+        return None;
+    };
+    if !is_placeholder_line(line) {
+        return None;
+    }
+    let mut reason = announce_reason(&parsed.announce);
+    if reason.is_empty() {
+        reason = one_line(fragment_label_only(line).trim(), 200);
+    }
+    let kind = match reason.trim().to_lowercase().as_str() {
+        "device blocked" => REFUSAL_BLOCKED,
+        "hwid required" => REFUSAL_NO_DEVICE,
+        _ => REFUSAL_LIMIT,
+    };
+    Some(AnswerRefusal {
+        kind: kind.to_string(),
+        reason,
+    })
+}
+
+/// The provider's sentence in an `announce`, as it may be shown: empty for
+/// none, for `0` and for a base64 that did not decode.
+fn announce_reason(announce: &str) -> String {
+    let a = announce.trim();
+    let has_prefix = a
+        .get(..7)
+        .map(|p| p.eq_ignore_ascii_case("base64:"))
+        .unwrap_or(false);
+    if a.is_empty() || a == "0" || has_prefix {
+        return String::new();
+    }
+    one_line(a, 200)
+}
+
+/// The percent-decoded fragment of a line, empty when it has none.
+fn fragment_label_only(raw: &str) -> String {
+    raw.rsplit_once('#')
+        .map(|(_, frag)| url_decode(frag))
+        .unwrap_or_default()
+}
+
+/// Whether the line is `scheme://[user@]host[:port]...` with a placeholder host.
+fn is_placeholder_line(line: &str) -> bool {
+    let Some((scheme, rest)) = line.split_once("://") else {
+        return false;
+    };
+    let mut chars = scheme.chars();
+    let scheme_ok = chars.next().is_some_and(|c| c.is_ascii_alphabetic())
+        && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'));
+    if !scheme_ok {
+        return false;
+    }
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    let hostport = authority.rsplit('@').next().unwrap_or("");
+    let host = hostport.rsplit_once(':').map_or(hostport, |(h, _)| h);
+    if host == "0.0.0.0" {
+        return true;
+    }
+    let parts: Vec<&str> = host.split('.').collect();
+    parts.len() == 4
+        && parts[..3] == ["192", "0", "2"]
+        && !parts[3].is_empty()
+        && parts[3].len() <= 3
+        && parts[3].bytes().all(|b| b.is_ascii_digit())
+        && parts[3].parse::<u8>().is_ok()
+}
+
 /// The words a device refusal is told with, in the app's words.
 pub fn refusal_text(kind: &str, announce: &str) -> String {
     let a = announce.trim();
@@ -219,6 +329,9 @@ pub fn refusal_text(kind: &str, announce: &str) -> String {
     }
     if kind == "no-device" {
         return "The provider could not read this device's id. Refresh the list; if it stays so, ask your provider.".to_string();
+    }
+    if kind == REFUSAL_BLOCKED {
+        return "Your provider has blocked this device. Ask your provider.".to_string();
     }
     "This list has no place for this device. Ask your provider.".to_string()
 }

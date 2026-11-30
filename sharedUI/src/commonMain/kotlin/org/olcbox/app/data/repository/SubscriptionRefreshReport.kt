@@ -29,7 +29,7 @@ sealed interface SubscriptionRefreshError {
      * [message] is the provider's own sentence (`announce`), at most 200
      * characters, and empty when it sent none: the phrasing then falls back to
      * ours for the [refusal] ([DEVICE_LIMIT_REACHED_MESSAGE] or
-     * [DEVICE_NOT_SUPPORTED_MESSAGE] in English).
+     * [DEVICE_NOT_SUPPORTED_MESSAGE] or [DEVICE_BLOCKED_MESSAGE] in English).
      */
     data class DeviceRefused(
         val message: String,
@@ -48,6 +48,9 @@ const val DEVICE_LIMIT_REACHED_MESSAGE = "This list has no place for this device
 /** What a refusal of a request whose device the provider could not read says when it said nothing. */
 const val DEVICE_NOT_SUPPORTED_MESSAGE =
     "The provider could not read this device's id. Refresh the list; if it stays so, ask your provider."
+
+/** What a refusal of a device the provider blocked says when it said nothing. */
+const val DEVICE_BLOCKED_MESSAGE = "Your provider has blocked this device. Ask your provider."
 
 data class SubscriptionRefreshFailure(
     val url: String,
@@ -69,6 +72,7 @@ data class SubscriptionRefreshFailure(
             when (error.refusal) {
                 DeviceRefusal.LimitReached -> DEVICE_LIMIT_REACHED_MESSAGE
                 DeviceRefusal.NotSupported -> DEVICE_NOT_SUPPORTED_MESSAGE
+                DeviceRefusal.Blocked -> DEVICE_BLOCKED_MESSAGE
             }
         }
     }

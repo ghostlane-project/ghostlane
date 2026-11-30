@@ -86,6 +86,7 @@ impl Entry {
 pub const REFUSAL_NONE: &str = "";
 pub const REFUSAL_LIMIT: &str = "limit";
 pub const REFUSAL_NO_DEVICE: &str = "no-device";
+pub const REFUSAL_BLOCKED: &str = "blocked";
 
 /// The sentence a host's refusal carries when it sent no announcement.
 pub fn refusal_text(kind: &str, announce: &str) -> String {
@@ -99,6 +100,7 @@ pub fn refusal_text(kind: &str, announce: &str) -> String {
         REFUSAL_LIMIT => {
             "This list has no place for this device. Ask your provider.".to_string()
         }
+        REFUSAL_BLOCKED => "Your provider has blocked this device. Ask your provider.".to_string(),
         REFUSAL_NO_DEVICE => "The provider could not read this device's id. Refresh the list; if it stays so, ask your provider.".to_string(),
         other => other.to_string(),
     }
@@ -589,4 +591,18 @@ pub fn first_non_empty(first: &str, second: &str) -> String {
 
 pub fn mask(url: &str) -> String {
     store::mask_url(url)
+}
+
+#[cfg(test)]
+mod blocked_tests {
+    use super::*;
+
+    #[test]
+    fn a_blocked_device_has_words_of_its_own() {
+        assert_eq!(
+            refusal_text(REFUSAL_BLOCKED, ""),
+            "Your provider has blocked this device. Ask your provider."
+        );
+        assert_eq!(refusal_text(REFUSAL_BLOCKED, "Lab: no"), "Lab: no");
+    }
 }
