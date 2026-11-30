@@ -218,6 +218,7 @@
     <string name="no_server_lists">Нет списков серверов</string>
     <string name="no_server_lists_hint">Здесь появятся списки серверов, импортированные по HTTPS.</string>
     <string name="not_refreshed_yet">ещё не обновлялся</string>
+    <string name="notification_channel_list_expiry">Срок списка серверов</string>
     <string name="notification_connecting">Подключение…</string>
     <string name="notification_connection_failed">Не удалось подключиться</string>
     <string name="notification_holding">Переподключение. Приложения в VPN ждут; «Остановить» отключит VPN.</string>

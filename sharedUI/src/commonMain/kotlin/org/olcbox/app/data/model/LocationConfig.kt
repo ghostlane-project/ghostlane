@@ -428,7 +428,7 @@ data class SubscriptionMetadata(
     val expireNotice: Boolean? = null,
     @SerialName("expire_button_link")
     val expireButtonLink: String? = null,
-    /** `notification-subs-expire` on. Null is off. Read here; the notices are the next change's. */
+    /** `notification-subs-expire` on. Null is off. Android posts a notice in the last three days (`ExpiryNotice.kt`). */
     @SerialName("expire_notification")
     val expireNotification: Boolean? = null,
     /**

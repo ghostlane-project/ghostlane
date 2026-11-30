@@ -30,6 +30,7 @@ With the body, these response headers:
 | `sub-info-color` | The block's colour: `red`, `blue` or `green`. |
 | `sub-info-button-text`, `sub-info-button-link` | A button in the block: its words, at most 25 characters, and the `https://` address it opens in the browser. |
 | `sub-expire` | `true` or `1`: in the list's last three days, and once it has ended, the block says so in the app's words. |
+| `notification-subs-expire` | `true` or `1`: the Android app posts a notice in each of the list's last three days. [More below](#the-block-under-your-list). |
 | `sub-expire-button-link` | A Renew button beside those words, to an `https://` address. |
 | `hide-settings` | `true` or `1`: the app does not show the list's address and offers no share, QR code or router export for it. [More below](#a-list-whose-details-you-hide). |
 | `fallback-url` | A spare address the app asks when the list's own does not answer. |
@@ -39,7 +40,7 @@ The support button and the button to your site open an `http://` or `https://` a
 
 `fallback-url`, `new-url` and `new-domain` are honoured only from an HTTPS answer and only to an HTTPS address. The `sub-info-*` and `sub-expire` headers and `hide-settings` are read only from an HTTPS answer too: over plain HTTP the list loads without them.
 
-Not read: a `routing` header, and a body of full Xray configs in JSON. A panel that serves such a body to some apps by their `User-Agent` should serve Ghostlane the list of links. `notification-subs-expire` changes nothing: the app sends no notices.
+Not read: a `routing` header, and a body of full Xray configs in JSON. A panel that serves such a body to some apps by their `User-Agent` should serve Ghostlane the list of links.
 
 ## The block under your list
 
@@ -50,6 +51,8 @@ These are the names Happ reads, so a panel that sets them for Happ can send Ghos
 The button needs both its words and its link. The link has to start with `https://`, name a host and carry no user name or password, at most 2048 characters of ASCII; any other link gives no button, and the text stays. A press opens the address in the customer's browser. Nothing is opened inside the app.
 
 With `sub-expire` on, the app takes the list's end from `expire` of `subscription-userinfo`. When three days or fewer are left, and after the end, the block says how long is left or that the list has ended, in the app's own words and the customer's language, in place of your text. `sub-expire-button-link` puts a Renew button there, under the same rule for links. `sub-expire: false` switches it off again.
+
+With `notification-subs-expire: true` the Android app also posts a notice in each of the list's last three days, at most one a day, in the app's own words and the customer's language, with the list's name. It is posted only while the app is open or connected, only when the customer allows the app's notifications, and only from a list fetched within the last day. There is no notice on a television, on iPhone or in the desktop apps. `false` switches it off; an answer without the header leaves it as it was.
 
 On iPhone the block is not shown, neither your words nor the app's, and there is no button.
 

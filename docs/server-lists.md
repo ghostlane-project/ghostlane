@@ -37,6 +37,8 @@ clients read:
   Android and the desktop. Its button opens an `https://` address in the
   browser; the Android app from Google Play shows the block without the
   button;
+- `notification-subs-expire`: the Android app posts a notice in each of the
+  list's last three days, while the app is open or connected;
 - `hide-settings`: the provider asks the app not to show the list's address.
   Such a list offers no share, QR code or router export.
 
