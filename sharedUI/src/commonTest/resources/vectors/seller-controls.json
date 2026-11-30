@@ -1,0 +1,1006 @@
+{
+  "about": "What a seller's headers say to the app, in Happ's spelling, and what the app keeps with the list. Each case is one answer (https: whether it came over https; headers) read after an optional earlier https or http answer (before), and expect is what is stored with the list afterwards: info (text, color, button_text, button_link; no text = no block), expire (on, button_link), expire_notifications, hide_settings. A key left out is empty or false. A header that is absent leaves what is stored; the take-down values (info text 0 or empty, a false value for a flag) clear it; an answer over plain http is ignored whole, the take-down values included. Texts are one line, cut by characters; a link is kept only if it is https with a host and no credentials. Names and values follow the inventory of 2026-11-29, items 17 to 23 and 72.",
+  "body": "olcrtc://wbstream?vp8channel@first#cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc$First",
+  "cases": [
+    {
+      "name": "info-block-all-four-fields",
+      "https": true,
+      "headers": {
+        "sub-info-text": "Renew by 1 Dec",
+        "sub-info-color": "green",
+        "sub-info-button-text": "Renew",
+        "sub-info-button-link": "https://shop.example/renew"
+      },
+      "expect": {
+        "info": {
+          "text": "Renew by 1 Dec",
+          "color": "green",
+          "button_text": "Renew",
+          "button_link": "https://shop.example/renew"
+        }
+      }
+    },
+    {
+      "name": "info-text-alone-has-no-colour-and-no-button",
+      "https": true,
+      "headers": {
+        "sub-info-text": "Maintenance tonight"
+      },
+      "expect": {
+        "info": {
+          "text": "Maintenance tonight"
+        }
+      }
+    },
+    {
+      "name": "info-header-names-are-read-without-regard-to-case",
+      "https": true,
+      "headers": {
+        "Sub-Info-Text": "Hi",
+        "SUB-INFO-COLOR": "red"
+      },
+      "expect": {
+        "info": {
+          "text": "Hi",
+          "color": "red"
+        }
+      }
+    },
+    {
+      "name": "info-text-of-200-characters-is-kept",
+      "https": true,
+      "headers": {
+        "sub-info-text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "expect": {
+        "info": {
+          "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      }
+    },
+    {
+      "name": "info-text-of-201-characters-is-cut-to-200",
+      "https": true,
+      "headers": {
+        "sub-info-text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "expect": {
+        "info": {
+          "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      }
+    },
+    {
+      "name": "info-text-is-cut-by-characters-not-by-bytes-or-halves",
+      "https": true,
+      "headers": {
+        "sub-info-text": "base64:eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4ePCfmIB0YWls"
+      },
+      "expect": {
+        "info": {
+          "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx😀"
+        }
+      }
+    },
+    {
+      "name": "info-text-in-the-base64-form",
+      "https": true,
+      "headers": {
+        "sub-info-text": "base64:UGF5IGJ5IEZyaWRheQ=="
+      },
+      "expect": {
+        "info": {
+          "text": "Pay by Friday"
+        }
+      }
+    },
+    {
+      "name": "info-text-line-breaks-and-spaces-become-one-space",
+      "https": true,
+      "headers": {
+        "sub-info-text": "base64:b25lCgl0d28gIHRocmVl"
+      },
+      "expect": {
+        "info": {
+          "text": "one two three"
+        }
+      }
+    },
+    {
+      "name": "info-text-loses-the-characters-that-turn-the-text-round",
+      "https": true,
+      "headers": {
+        "sub-info-text": "base64:cGF54oCubm934oGmIQ=="
+      },
+      "expect": {
+        "info": {
+          "text": "paynow!"
+        }
+      }
+    },
+    {
+      "name": "info-text-that-is-not-base64-is-no-answer-and-keeps-the-stored-block",
+      "https": true,
+      "headers": {
+        "sub-info-text": "base64:%%%"
+      },
+      "before": {
+        "https": true,
+        "headers": {
+          "sub-info-text": "Renew by 1 Dec",
+          "sub-info-color": "green",
+          "sub-info-button-text": "Renew",
+          "sub-info-button-link": "https://shop.example/renew"
+        }
+      },
+      "expect": {
+        "info": {
+          "text": "Renew by 1 Dec",
+          "color": "green",
+          "button_text": "Renew",
+          "button_link": "https://shop.example/renew"
+        }
+      }
+    },
+    {
+      "name": "info-text-zero-takes-the-whole-block-down",
+      "https": true,
+      "headers": {
+        "sub-info-text": "0"
+      },
+      "before": {
+        "https": true,
+        "headers": {
+          "sub-info-text": "Renew by 1 Dec",
+          "sub-info-color": "green",
+          "sub-info-button-text": "Renew",
+          "sub-info-button-link": "https://shop.example/renew"
+        }
+      },
+      "expect": {}
+    },
+    {
+      "name": "info-text-zero-between-spaces-takes-it-down",
+      "https": true,
+      "headers": {
+        "sub-info-text": " 0 "
+      },
+      "before": {
+        "https": true,
+        "headers": {
+          "sub-info-text": "Renew by 1 Dec",
+          "sub-info-color": "green",
+          "sub-info-button-text": "Renew",
+          "sub-info-button-link": "https://shop.example/renew"
+        }
+      },
+      "expect": {}
+    },
+    {
+      "name": "info-text-empty-takes-the-whole-block-down",
+      "https": true,
+      "headers": {
+        "sub-info-text": ""
+      },
+      "before": {
+        "https": true,
+        "headers": {
+          "sub-info-text": "Renew by 1 Dec",
+          "sub-info-color": "green",
+          "sub-info-button-text": "Renew",
+          "sub-info-button-link": "https://shop.example/renew"
+        }
+      },
+      "expect": {}
+    },
+    {
+      "name": "info-text-blank-after-decoding-takes-it-down",
+      "https": true,
+      "headers": {
+        "sub-info-text": "base64:ICAg"
+      },
+      "before": {
+        "https": true,
+        "headers": {
+          "sub-info-text": "Renew by 1 Dec",
+          "sub-info-color": "green",
+          "sub-info-button-text": "Renew",
+          "sub-info-button-link": "https://shop.example/renew"
+        }
+      },
+      "expect": {}
+    },
+    {
+      "name": "info-without-its-text-header-keeps-the-stored-block",
+      "https": true,
+      "headers": {
+        "profile-title": "Lab"
+      },
+      "before": {
+        "https": true,
+        "headers": {
+          "sub-info-text": "Renew by 1 Dec",
+          "sub-info-color": "green",
+          "sub-info-button-text": "Renew",
+          "sub-info-button-link": "https://shop.example/renew"
+        }
+      },
+      "expect": {
+        "info": {
+          "text": "Renew by 1 Dec",
+          "color": "green",
+          "button_text": "Renew",
+          "button_link": "https://shop.example/renew"
+        }
+      }
+    },
+    {
+      "name": "info-colour-and-button-without-text-do-not-touch-the-stored-block",
+      "https": true,
+      "headers": {
+        "sub-info-color": "red",
+        "sub-info-button-text": "Go"
+      },
+      "before": {
+        "https": true,
+        "headers": {
+          "sub-info-text": "Renew by 1 Dec",
+          "sub-info-color": "green",
+          "sub-info-button-text": "Renew",
+          "sub-info-button-link": "https://shop.example/renew"
+        }
+      },
+      "expect": {
+        "info": {
+          "text": "Renew by 1 Dec",
+          "color": "green",
+          "button_text": "Renew",
+          "button_link": "https://shop.example/renew"
+        }
+      }
+    },
+    {
+      "name": "info-new-text-replaces-the-whole-block-button-included",
+      "https": true,
+      "headers": {
+        "sub-info-text": "New words"
+      },
+      "before": {
+        "https": true,
+        "headers": {
+          "sub-info-text": "Renew by 1 Dec",
+          "sub-info-color": "green",
+          "sub-info-button-text": "Renew",
+          "sub-info-button-link": "https://shop.example/renew"
+        }
+      },
+      "expect": {
+        "info": {
+          "text": "New words"
+        }
+      }
+    },
+    {
+      "name": "info-colour-outside-the-three-is-no-colour",
+      "https": true,
+      "headers": {
+        "sub-info-text": "Hi",
+        "sub-info-color": "purple"
+      },
+      "expect": {
+        "info": {
+          "text": "Hi"
+        }
+      }
+    },
+    {
+      "name": "info-colour-is-written-as-happ-writes-it",
+      "https": true,
+      "headers": {
+        "sub-info-text": "Hi",
+        "sub-info-color": "Red"
+      },
+      "expect": {
+        "info": {
+          "text": "Hi"
+        }
+      }
+    },
+    {
+      "name": "info-colour-blue",
+      "https": true,
+      "headers": {
+        "sub-info-text": "Hi",
+        "sub-info-color": " blue "
+      },
+      "expect": {
+        "info": {
+          "text": "Hi",
+          "color": "blue"
+        }
+      }
+    },
+    {
+      "name": "info-button-text-of-25-characters-is-kept",
+      "https": true,
+      "headers": {
+        "sub-info-text": "Hi",
+        "sub-info-button-text": "bbbbbbbbbbbbbbbbbbbbbbbbb",
+        "sub-info-button-link": "https://shop.example/renew"
+      },
+      "expect": {
+        "info": {
+          "text": "Hi",
+          "button_text": "bbbbbbbbbbbbbbbbbbbbbbbbb",
+          "button_link": "https://shop.example/renew"
+        }
+      }
+    },
+    {
+      "name": "info-button-text-of-26-characters-is-cut-to-25",
+      "https": true,
+      "headers": {
+        "sub-info-text": "Hi",
+        "sub-info-button-text": "bbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "sub-info-button-link": "https://shop.example/renew"
+      },
+      "expect": {
+        "info": {
+          "text": "Hi",
+          "button_text": "bbbbbbbbbbbbbbbbbbbbbbbbb",
+          "button_link": "https://shop.example/renew"
+        }
+      }
+    },
+    {
+      "name": "info-button-link-over-http-is-dropped-and-the-text-stays",
+      "https": true,
+      "headers": {
+        "sub-info-text": "Hi",
+        "sub-info-button-text": "Renew",
+        "sub-info-button-link": "http://shop.example/renew"
+      },
+      "expect": {
+        "info": {
+          "text": "Hi",
+          "button_text": "Renew"
+        }
+      }
+    },
+    {
+      "name": "info-button-link-of-another-scheme-is-dropped",
+      "https": true,
+      "headers": {
+        "sub-info-text": "Hi",
+        "sub-info-button-text": "Renew",
+        "sub-info-button-link": "tg://resolve?domain=seller"
+      },
+      "expect": {
+        "info": {
+          "text": "Hi",
+          "button_text": "Renew"
+        }
+      }
+    },
+    {
+      "name": "info-button-link-javascript-is-dropped",
+      "https": true,
+      "headers": {
+        "sub-info-text": "Hi",
+        "sub-info-button-text": "Renew",
+        "sub-info-button-link": "javascript:alert(1)"
+      },
+      "expect": {
+        "info": {
+          "text": "Hi",
+          "button_text": "Renew"
+        }
+      }
+    },
+    {
+      "name": "info-button-link-without-a-host-is-dropped",
+      "https": true,
+      "headers": {
+        "sub-info-text": "Hi",
+        "sub-info-button-text": "Renew",
+        "sub-info-button-link": "https:///renew"
+      },
+      "expect": {
+        "info": {
+          "text": "Hi",
+          "button_text": "Renew"
+        }
+      }
+    },
+    {
+      "name": "info-button-link-with-credentials-is-dropped",
+      "https": true,
+      "headers": {
+        "sub-info-text": "Hi",
+        "sub-info-button-text": "Renew",
+        "sub-info-button-link": "https://shop.example@evil.example/renew"
+      },
+      "expect": {
+        "info": {
+          "text": "Hi",
+          "button_text": "Renew"
+        }
+      }
+    },
+    {
+      "name": "info-button-link-with-a-space-is-dropped",
+      "https": true,
+      "headers": {
+        "sub-info-text": "Hi",
+        "sub-info-button-text": "Renew",
+        "sub-info-button-link": "https://shop.example/re new"
+      },
+      "expect": {
+        "info": {
+          "text": "Hi",
+          "button_text": "Renew"
+        }
+      }
+    },
+    {
+      "name": "info-button-link-over-2048-characters-is-dropped",
+      "https": true,
+      "headers": {
+        "sub-info-text": "Hi",
+        "sub-info-button-text": "Renew",
+        "sub-info-button-link": "https://shop.example/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "expect": {
+        "info": {
+          "text": "Hi",
+          "button_text": "Renew"
+        }
+      }
+    },
+    {
+      "name": "info-button-link-of-2048-characters-is-kept",
+      "https": true,
+      "headers": {
+        "sub-info-text": "Hi",
+        "sub-info-button-text": "Renew",
+        "sub-info-button-link": "https://shop.example/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "expect": {
+        "info": {
+          "text": "Hi",
+          "button_text": "Renew",
+          "button_link": "https://shop.example/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      }
+    },
+    {
+      "name": "info-button-link-with-the-scheme-in-capitals-is-kept-as-sent",
+      "https": true,
+      "headers": {
+        "sub-info-text": "Hi",
+        "sub-info-button-text": "Renew",
+        "sub-info-button-link": "HTTPS://shop.example/renew?a=1#top"
+      },
+      "expect": {
+        "info": {
+          "text": "Hi",
+          "button_text": "Renew",
+          "button_link": "HTTPS://shop.example/renew?a=1#top"
+        }
+      }
+    },
+    {
+      "name": "info-button-link-with-a-port-is-kept",
+      "https": true,
+      "headers": {
+        "sub-info-text": "Hi",
+        "sub-info-button-text": "Renew",
+        "sub-info-button-link": "https://shop.example:8443/"
+      },
+      "expect": {
+        "info": {
+          "text": "Hi",
+          "button_text": "Renew",
+          "button_link": "https://shop.example:8443/"
+        }
+      }
+    },
+    {
+      "name": "info-all-ignored-from-a-plain-http-answer",
+      "https": false,
+      "headers": {
+        "sub-info-text": "Renew by 1 Dec",
+        "sub-info-color": "green",
+        "sub-info-button-text": "Renew",
+        "sub-info-button-link": "https://shop.example/renew",
+        "sub-expire": "true",
+        "sub-expire-button-link": "https://shop.example/renew",
+        "notification-subs-expire": "true",
+        "hide-settings": "true"
+      },
+      "expect": {}
+    },
+    {
+      "name": "info-zero-from-a-plain-http-answer-does-not-take-the-block-down",
+      "https": false,
+      "headers": {
+        "sub-info-text": "0"
+      },
+      "before": {
+        "https": true,
+        "headers": {
+          "sub-info-text": "Renew by 1 Dec",
+          "sub-info-color": "green",
+          "sub-info-button-text": "Renew",
+          "sub-info-button-link": "https://shop.example/renew"
+        }
+      },
+      "expect": {
+        "info": {
+          "text": "Renew by 1 Dec",
+          "color": "green",
+          "button_text": "Renew",
+          "button_link": "https://shop.example/renew"
+        }
+      }
+    },
+    {
+      "name": "info-set-from-a-plain-http-answer-does-not-replace-the-block",
+      "https": false,
+      "headers": {
+        "sub-info-text": "Send money to evil"
+      },
+      "before": {
+        "https": true,
+        "headers": {
+          "sub-info-text": "Renew by 1 Dec",
+          "sub-info-color": "green",
+          "sub-info-button-text": "Renew",
+          "sub-info-button-link": "https://shop.example/renew"
+        }
+      },
+      "expect": {
+        "info": {
+          "text": "Renew by 1 Dec",
+          "color": "green",
+          "button_text": "Renew",
+          "button_link": "https://shop.example/renew"
+        }
+      }
+    },
+    {
+      "name": "expire-true-with-its-link",
+      "https": true,
+      "headers": {
+        "sub-expire": "true",
+        "sub-expire-button-link": "https://shop.example/renew"
+      },
+      "expect": {
+        "expire": {
+          "on": true,
+          "button_link": "https://shop.example/renew"
+        }
+      }
+    },
+    {
+      "name": "expire-one-is-on",
+      "https": true,
+      "headers": {
+        "sub-expire": "1"
+      },
+      "expect": {
+        "expire": {
+          "on": true
+        }
+      }
+    },
+    {
+      "name": "expire-true-in-capitals-is-on",
+      "https": true,
+      "headers": {
+        "sub-expire": " TRUE "
+      },
+      "expect": {
+        "expire": {
+          "on": true
+        }
+      }
+    },
+    {
+      "name": "expire-any-other-value-is-off-and-takes-its-link-down",
+      "https": true,
+      "headers": {
+        "sub-expire": "yes"
+      },
+      "before": {
+        "https": true,
+        "headers": {
+          "sub-expire": "true",
+          "sub-expire-button-link": "https://shop.example/renew"
+        }
+      },
+      "expect": {}
+    },
+    {
+      "name": "expire-false-is-off",
+      "https": true,
+      "headers": {
+        "sub-expire": "false"
+      },
+      "before": {
+        "https": true,
+        "headers": {
+          "sub-expire": "1",
+          "sub-expire-button-link": "https://shop.example/renew"
+        }
+      },
+      "expect": {}
+    },
+    {
+      "name": "expire-empty-is-no-answer-and-keeps-the-stored-state",
+      "https": true,
+      "headers": {
+        "sub-expire": ""
+      },
+      "before": {
+        "https": true,
+        "headers": {
+          "sub-expire": "true",
+          "sub-expire-button-link": "https://shop.example/renew"
+        }
+      },
+      "expect": {
+        "expire": {
+          "on": true,
+          "button_link": "https://shop.example/renew"
+        }
+      }
+    },
+    {
+      "name": "expire-absent-keeps-the-stored-state",
+      "https": true,
+      "headers": {
+        "profile-title": "Lab"
+      },
+      "before": {
+        "https": true,
+        "headers": {
+          "sub-expire": "true",
+          "sub-expire-button-link": "https://shop.example/renew"
+        }
+      },
+      "expect": {
+        "expire": {
+          "on": true,
+          "button_link": "https://shop.example/renew"
+        }
+      }
+    },
+    {
+      "name": "expire-link-over-http-gives-no-button-and-the-notice-stays-on",
+      "https": true,
+      "headers": {
+        "sub-expire": "true",
+        "sub-expire-button-link": "http://shop.example/renew"
+      },
+      "expect": {
+        "expire": {
+          "on": true
+        }
+      }
+    },
+    {
+      "name": "expire-link-with-credentials-gives-no-button",
+      "https": true,
+      "headers": {
+        "sub-expire": "true",
+        "sub-expire-button-link": "https://shop.example@evil.example/"
+      },
+      "expect": {
+        "expire": {
+          "on": true
+        }
+      }
+    },
+    {
+      "name": "expire-link-alone-without-sub-expire-is-ignored",
+      "https": true,
+      "headers": {
+        "sub-expire-button-link": "https://shop.example/renew"
+      },
+      "expect": {}
+    },
+    {
+      "name": "expire-link-alone-does-not-change-the-stored-link",
+      "https": true,
+      "headers": {
+        "sub-expire-button-link": "https://other.example/renew"
+      },
+      "before": {
+        "https": true,
+        "headers": {
+          "sub-expire": "true",
+          "sub-expire-button-link": "https://shop.example/renew"
+        }
+      },
+      "expect": {
+        "expire": {
+          "on": true,
+          "button_link": "https://shop.example/renew"
+        }
+      }
+    },
+    {
+      "name": "expire-on-again-without-a-link-drops-the-stored-link",
+      "https": true,
+      "headers": {
+        "sub-expire": "true"
+      },
+      "before": {
+        "https": true,
+        "headers": {
+          "sub-expire": "true",
+          "sub-expire-button-link": "https://shop.example/renew"
+        }
+      },
+      "expect": {
+        "expire": {
+          "on": true
+        }
+      }
+    },
+    {
+      "name": "expire-ignored-from-a-plain-http-answer",
+      "https": false,
+      "headers": {
+        "sub-expire": "true",
+        "sub-expire-button-link": "https://shop.example/renew"
+      },
+      "expect": {}
+    },
+    {
+      "name": "expire-off-from-a-plain-http-answer-does-not-take-it-down",
+      "https": false,
+      "headers": {
+        "sub-expire": "0"
+      },
+      "before": {
+        "https": true,
+        "headers": {
+          "sub-expire": "true",
+          "sub-expire-button-link": "https://shop.example/renew"
+        }
+      },
+      "expect": {
+        "expire": {
+          "on": true,
+          "button_link": "https://shop.example/renew"
+        }
+      }
+    },
+    {
+      "name": "expire-notifications-true",
+      "https": true,
+      "headers": {
+        "notification-subs-expire": "true"
+      },
+      "expect": {
+        "expire_notifications": true
+      }
+    },
+    {
+      "name": "expire-notifications-one",
+      "https": true,
+      "headers": {
+        "notification-subs-expire": "1"
+      },
+      "expect": {
+        "expire_notifications": true
+      }
+    },
+    {
+      "name": "expire-notifications-zero-turns-them-off",
+      "https": true,
+      "headers": {
+        "notification-subs-expire": "0"
+      },
+      "before": {
+        "https": true,
+        "headers": {
+          "notification-subs-expire": "true"
+        }
+      },
+      "expect": {}
+    },
+    {
+      "name": "expire-notifications-empty-keeps-the-stored-state",
+      "https": true,
+      "headers": {
+        "notification-subs-expire": ""
+      },
+      "before": {
+        "https": true,
+        "headers": {
+          "notification-subs-expire": "true"
+        }
+      },
+      "expect": {
+        "expire_notifications": true
+      }
+    },
+    {
+      "name": "expire-notifications-absent-keeps-the-stored-state",
+      "https": true,
+      "headers": {
+        "profile-title": "Lab"
+      },
+      "before": {
+        "https": true,
+        "headers": {
+          "notification-subs-expire": "1"
+        }
+      },
+      "expect": {
+        "expire_notifications": true
+      }
+    },
+    {
+      "name": "expire-notifications-ignored-from-a-plain-http-answer",
+      "https": false,
+      "headers": {
+        "notification-subs-expire": "true"
+      },
+      "expect": {}
+    },
+    {
+      "name": "hide-settings-true",
+      "https": true,
+      "headers": {
+        "hide-settings": "true"
+      },
+      "expect": {
+        "hide_settings": true
+      }
+    },
+    {
+      "name": "hide-settings-one",
+      "https": true,
+      "headers": {
+        "hide-settings": "1"
+      },
+      "expect": {
+        "hide_settings": true
+      }
+    },
+    {
+      "name": "hide-settings-true-in-capitals",
+      "https": true,
+      "headers": {
+        "Hide-Settings": "True"
+      },
+      "expect": {
+        "hide_settings": true
+      }
+    },
+    {
+      "name": "hide-settings-zero-lifts-the-hide",
+      "https": true,
+      "headers": {
+        "hide-settings": "0"
+      },
+      "before": {
+        "https": true,
+        "headers": {
+          "hide-settings": "true"
+        }
+      },
+      "expect": {}
+    },
+    {
+      "name": "hide-settings-false-lifts-the-hide",
+      "https": true,
+      "headers": {
+        "hide-settings": "false"
+      },
+      "before": {
+        "https": true,
+        "headers": {
+          "hide-settings": "true"
+        }
+      },
+      "expect": {}
+    },
+    {
+      "name": "hide-settings-empty-keeps-the-hide",
+      "https": true,
+      "headers": {
+        "hide-settings": ""
+      },
+      "before": {
+        "https": true,
+        "headers": {
+          "hide-settings": "true"
+        }
+      },
+      "expect": {
+        "hide_settings": true
+      }
+    },
+    {
+      "name": "hide-settings-absent-keeps-the-hide",
+      "https": true,
+      "headers": {
+        "profile-title": "Lab"
+      },
+      "before": {
+        "https": true,
+        "headers": {
+          "hide-settings": "true"
+        }
+      },
+      "expect": {
+        "hide_settings": true
+      }
+    },
+    {
+      "name": "hide-settings-absent-on-a-list-never-hidden-stays-shown",
+      "https": true,
+      "headers": {
+        "profile-title": "Lab"
+      },
+      "expect": {}
+    },
+    {
+      "name": "hide-settings-ignored-from-a-plain-http-answer",
+      "https": false,
+      "headers": {
+        "hide-settings": "true"
+      },
+      "expect": {}
+    },
+    {
+      "name": "hide-settings-zero-from-a-plain-http-answer-does-not-lift-the-hide",
+      "https": false,
+      "headers": {
+        "hide-settings": "0"
+      },
+      "before": {
+        "https": true,
+        "headers": {
+          "hide-settings": "true"
+        }
+      },
+      "expect": {
+        "hide_settings": true
+      }
+    },
+    {
+      "name": "every-control-in-one-answer",
+      "https": true,
+      "headers": {
+        "sub-info-text": "Renew by 1 Dec",
+        "sub-info-color": "green",
+        "sub-info-button-text": "Renew",
+        "sub-info-button-link": "https://shop.example/renew",
+        "sub-expire": "true",
+        "sub-expire-button-link": "https://shop.example/expired",
+        "notification-subs-expire": "1",
+        "hide-settings": "true"
+      },
+      "expect": {
+        "info": {
+          "text": "Renew by 1 Dec",
+          "color": "green",
+          "button_text": "Renew",
+          "button_link": "https://shop.example/renew"
+        },
+        "expire": {
+          "on": true,
+          "button_link": "https://shop.example/expired"
+        },
+        "expire_notifications": true,
+        "hide_settings": true
+      }
+    }
+  ]
+}

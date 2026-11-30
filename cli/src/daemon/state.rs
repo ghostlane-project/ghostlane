@@ -478,6 +478,11 @@ impl Daemon {
 
     fn fetch_into(&mut self, sub_url: &str) -> Result<Cache, FetchError> {
         let mut headers = Headers::default();
+        let before = store::load_cache(&self.deps.state_dir, sub_url)
+            .ok()
+            .flatten()
+            .map(|cache| cache.headers.seller)
+            .unwrap_or_default();
         let device = self.device();
         let (body, error) = match (self.deps.fetch)(sub_url, device) {
             Ok((body, answer)) => {
@@ -507,6 +512,9 @@ impl Daemon {
             return Err(err);
         }
         self.sub_err.remove(sub_url);
+        // What the seller's headers left before stays unless this answer says
+        // the control again.
+        headers.seller = std::mem::take(&mut headers.seller).over(&before);
         let cache = Cache {
             body,
             headers: headers.clone(),

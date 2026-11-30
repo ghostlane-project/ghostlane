@@ -26,12 +26,38 @@ With the body, these response headers:
 | `profile-web-page-url` | A button to your site. |
 | `profile-update-interval` | How often the list is fetched again, in hours. |
 | `announce` | A note of at most 200 characters under the list, on Android and the desktop; `0` takes it down. |
+| `sub-info-text` | A block under the list with your words, at most 200 characters, on Android and the desktop; `0` takes it down. [More below](#the-block-under-your-list). |
+| `sub-info-color` | The block's colour: `red`, `blue` or `green`. |
+| `sub-info-button-text`, `sub-info-button-link` | A button in the block: its words, at most 25 characters, and the `https://` address it opens in the browser. |
+| `sub-expire` | `true` or `1`: in the list's last three days, and once it has ended, the block says so in the app's words. |
+| `sub-expire-button-link` | A Renew button beside those words, to an `https://` address. |
+| `hide-settings` | `true` or `1`: the app does not show the list's address and offers no share, QR code or router export for it. [More below](#a-list-whose-details-you-hide). |
 | `fallback-url` | A spare address the app asks when the list's own does not answer. |
 | `new-url`, `new-domain` | Where the list lives from now on. |
 
-`fallback-url`, `new-url` and `new-domain` are honoured only from an HTTPS answer and only to an HTTPS address.
+The support button and the button to your site open an `http://` or `https://` address in the customer's browser.
 
-Not read: a `routing` header, the `sub-info-*` and `sub-expire` headers, `hide-settings`, and a body of full Xray configs in JSON. A panel that serves such a body to some apps by their `User-Agent` should serve Ghostlane the list of links.
+`fallback-url`, `new-url` and `new-domain` are honoured only from an HTTPS answer and only to an HTTPS address. The `sub-info-*` and `sub-expire` headers and `hide-settings` are read only from an HTTPS answer too: over plain HTTP the list loads without them.
+
+Not read: a `routing` header, and a body of full Xray configs in JSON. A panel that serves such a body to some apps by their `User-Agent` should serve Ghostlane the list of links. `notification-subs-expire` changes nothing: the app sends no notices.
+
+## The block under your list
+
+These are the names Happ reads, so a panel that sets them for Happ can send Ghostlane the same headers. The app reads them in a response's headers, not in the body.
+
+`sub-info-text` is plain text, or `base64:` and the text in base64 for anything that is not ASCII. It is shown as plain text: line breaks become spaces, nothing in it is made into a link, and what goes past 200 characters is cut. The block is one thing: the answer that brings `sub-info-text` brings its colour and its button with it, and a colour or a button sent without the text changes nothing. An answer without `sub-info-text` leaves the block as it was; `0` or an empty value takes it down.
+
+The button needs both its words and its link. The link has to start with `https://`, name a host and carry no user name or password, at most 2048 characters of ASCII; any other link gives no button, and the text stays. A press opens the address in the customer's browser. Nothing is opened inside the app.
+
+With `sub-expire` on, the app takes the list's end from `expire` of `subscription-userinfo`. When three days or fewer are left, and after the end, the block says how long is left or that the list has ended, in the app's own words and the customer's language, in place of your text. `sub-expire-button-link` puts a Renew button there, under the same rule for links. `sub-expire: false` switches it off again.
+
+On iPhone the block is not shown, neither your words nor the app's, and there is no button.
+
+## A list whose details you hide
+
+With `hide-settings: true` the app does not show the list's address: where it would stand, the settings say that the provider hid the details, and a list without a `profile-title` is named "Server list", not by its host. The list offers no share, no QR code and no router export. Of a server the app shows a customer its name, its protocol and transport and its latency, for any list, and the log names a server by a tag. `hide-settings: false` shows the address again; an answer without the header leaves the list as it was.
+
+This hides from the screen. It is not a secret: the list is on your customer's own device, and whoever asks your address with the same link gets the same body.
 
 ## Devices
 

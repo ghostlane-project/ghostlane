@@ -294,6 +294,34 @@ fn the_record_of_a_refused_list_has_no_body_and_says_why() {
     assert_eq!(saved, fixture_text("lists/aab6ff902f89d36e.json"));
 }
 
+/// What a seller's headers said is kept with the list and read back as it was;
+/// a list with none writes nothing, which the test below holds to Go's bytes.
+#[test]
+fn a_cache_with_a_sellers_controls_keeps_them() {
+    let fresh = Scratch::create();
+    let cache = Cache {
+        body: Some(Vec::new()),
+        headers: Headers {
+            seller: gl_links::SellerControls {
+                info: Some(gl_links::InfoBlock {
+                    text: "Renew by 1 Dec".to_string(),
+                    color: "green".to_string(),
+                    ..Default::default()
+                }),
+                hide_settings: Some(true),
+                ..Default::default()
+            },
+            ..Headers::default()
+        },
+        fetched_at: Timestamp::parse_rfc3339("2026-11-21T13:00:00.5+03:00").expect("a time"),
+    };
+    store::save_cache(fresh.path(), CACHED, &cache).expect("the cache is saved");
+    assert_eq!(
+        store::load_cache(fresh.path(), CACHED).expect("the cache is read"),
+        Some(cache)
+    );
+}
+
 #[test]
 fn a_cache_with_its_hosts_numbers_keeps_them() {
     let fresh = Scratch::create();
@@ -312,6 +340,7 @@ fn a_cache_with_its_hosts_numbers_keeps_them() {
             web_page_url: "https://x.example/?a=1&b=2".to_string(),
             announce: "hello".to_string(),
             refusal: String::new(),
+            seller: Default::default(),
         },
         fetched_at: Timestamp::parse_rfc3339("2026-11-21T13:00:00.5+03:00").expect("a time"),
     };

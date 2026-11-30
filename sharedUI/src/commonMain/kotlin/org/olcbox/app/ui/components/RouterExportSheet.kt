@@ -47,7 +47,7 @@ data class RouterEntry(val name: String, val link: String, val spec: OutboundSpe
  * Whether a server list offers "Router" at all. Not an encrypted one: its provider
  * chose that no one reads its servers out of it (owner's decision, 2026-09-25).
  */
-fun offersRouterExport(item: SubscriptionShareItem): Boolean = !pkSubscriptionIsSecret(item.url, item.originLink)
+fun offersRouterExport(item: SubscriptionShareItem): Boolean = !pkSubscriptionIsSecret(item.url, item.originLink, item.hidden)
 
 /** The servers of the list at [url] a router can carry; an olcRTC room needs the app, so it has none. */
 fun routerEntries(locations: List<LocationItem>, url: String): List<RouterEntry> =

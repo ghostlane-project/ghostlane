@@ -88,6 +88,40 @@ class AppUpdateServiceTest {
     }
 
     @Test
+    fun aStableNamedTwinOfAnInstallerIsNeverTheUpdate() {
+        // The release also carries each installer under a name without the
+        // version (scripts/release-stable-names.sh), listed FIRST here so that
+        // only the name can keep it from being picked.
+        val twins = listOf(
+            GithubReleaseAsset("Ghostlane-mac-arm64.dmg", "https://example/twin-mac-arm64"),
+            GithubReleaseAsset("Ghostlane-mac-x64.dmg", "https://example/twin-mac-x64"),
+            GithubReleaseAsset("Ghostlane-win-x64.msi", "https://example/twin-msi"),
+            GithubReleaseAsset("Ghostlane-win-x64.exe", "https://example/twin-exe"),
+            GithubReleaseAsset("Ghostlane-linux-x64.AppImage", "https://example/twin-appimage"),
+            GithubReleaseAsset("Ghostlane-universal.apk", "https://example/twin-apk")
+        )
+        val originals = listOf(
+            GithubReleaseAsset("Ghostlane-1.0.509-macos-arm64.dmg", "https://example/mac-arm64"),
+            GithubReleaseAsset("Ghostlane-1.0.509-macos-amd64.dmg", "https://example/mac-amd64"),
+            GithubReleaseAsset("Ghostlane-1.0.509-windows-amd64.msi", "https://example/msi"),
+            GithubReleaseAsset("Ghostlane-1.0.509-windows-amd64.exe", "https://example/exe"),
+            GithubReleaseAsset("Ghostlane-1.0.509-linux-amd64.AppImage", "https://example/appimage"),
+            GithubReleaseAsset("Ghostlane-1.0.509-android-release.apk", "https://example/apk")
+        )
+        val expected = listOf(
+            UpdatePlatform("macos", "arm64") to "https://example/mac-arm64",
+            UpdatePlatform("macos", "amd64") to "https://example/mac-amd64",
+            UpdatePlatform("windows", "amd64") to "https://example/msi",
+            UpdatePlatform("linux", "amd64") to "https://example/appimage",
+            UpdatePlatform("android", "arm64") to "https://example/apk"
+        )
+        for ((platform, url) in expected) {
+            assertEquals(url, AppUpdateService.selectAsset(twins + originals, platform)?.downloadUrl, "$platform")
+            assertEquals(null, AppUpdateService.selectAsset(twins, platform), "a twin alone was taken by $platform")
+        }
+    }
+
+    @Test
     fun prefersAndroidAbiSpecificApk() {
         val selected = AppUpdateService.selectAsset(
             assets = listOf(

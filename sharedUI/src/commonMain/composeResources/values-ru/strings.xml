@@ -162,6 +162,7 @@
     <string name="latency_on_connected">Задержка измеряется на подключённой локации</string>
     <string name="list_encrypted">Зашифрованный список</string>
     <string name="list_expires">до %1$s</string>
+    <string name="list_hidden_by_provider">Данные скрыты провайдером</string>
     <string name="list_updated">обн. %1$s</string>
     <string name="listen_address_required">Укажите адрес прослушивания</string>
     <string name="location_connection_type">Тип подключения</string>
@@ -379,6 +380,9 @@
     <string name="search_apps">Поиск приложений</string>
     <string name="seats_free">свободно: %1$d</string>
     <string name="seats_full">мест нет</string>
+    <string name="seller_expired">Срок списка серверов истёк.</string>
+    <string name="seller_expires_today">Срок списка серверов истекает сегодня.</string>
+    <string name="seller_renew">Продлить</string>
     <string name="server_list_added">Список серверов добавлен</string>
     <string name="server_list_not_found">Список серверов не найден</string>
     <string name="server_list_qr">QR-код списка серверов</string>
@@ -556,5 +560,11 @@
         <item quantity="few">Удалены %1$d локации</item>
         <item quantity="many">Удалено %1$d локаций</item>
         <item quantity="other">Удалено %1$d локации</item>
+    </plurals>
+    <plurals name="seller_expires_in_days">
+        <item quantity="one">Срок списка серверов истекает через %1$d день.</item>
+        <item quantity="few">Срок списка серверов истекает через %1$d дня.</item>
+        <item quantity="many">Срок списка серверов истекает через %1$d дней.</item>
+        <item quantity="other">Срок списка серверов истекает через %1$d дня.</item>
     </plurals>
 </resources>

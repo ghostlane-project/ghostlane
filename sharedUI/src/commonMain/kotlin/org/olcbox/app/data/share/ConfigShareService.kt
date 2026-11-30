@@ -61,7 +61,8 @@ object ConfigShareService {
                     updateIntervalHours = metadata?.updateIntervalHours,
                     lastRefreshAtEpochMs = metadata?.lastRefreshAtEpochMs,
                     locationCount = subscriptionEntries.size,
-                    originLink = subscriptionEntries.firstNotNullOfOrNull { it.subscriptionOriginLink }
+                    originLink = subscriptionEntries.firstNotNullOfOrNull { it.subscriptionOriginLink },
+                    hidden = subscriptionEntries.any { it.metadata?.subscription?.hideSettings == true }
                 )
             }
     }
@@ -74,12 +75,20 @@ data class SubscriptionShareItem(
     val lastRefreshAtEpochMs: Long?,
     val locationCount: Int,
     /** The encrypted link this subscription arrived as, when it did. */
-    val originLink: String? = null
+    val originLink: String? = null,
+    /** The host sent `hide-settings`: no share, no QR, no router export (see `listSettingsHidden`). */
+    val hidden: Boolean = false
 ) {
+    /** Whether the list may be handed on, as a link or a QR code. A hidden list is not. */
+    val offersShare: Boolean get() = !hidden
+
     /**
      * What QR/share hands out. Handing out the URL of a subscription that arrived
      * encrypted would decrypt it on the way to the second device — the endpoint is
      * exactly what the link was hiding.
      */
     val shareText: String get() = originLink ?: url
+
+    /** [shareText], or null for a list that offers no share and no QR: nothing is handed on. */
+    fun sharePayload(): String? = if (offersShare) shareText else null
 }

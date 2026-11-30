@@ -857,6 +857,52 @@ fun PkProviderNote(text: String, modifier: Modifier = Modifier) {
     )
 }
 
+/**
+ * A seller's block under its list: its words (or the app's own expiry line),
+ * in a [tone] of the palette, and at most one button. [text] is plain text,
+ * never made into a link; the button runs [onButtonClick], which hands a link
+ * that has passed `sellerLink` to the system browser.
+ */
+@Composable
+fun PkSellerBlock(
+    text: String,
+    tone: Color,
+    buttonText: String?,
+    onButtonClick: (() -> Unit)?,
+    modifier: Modifier = Modifier
+) {
+    val shape = RoundedCornerShape(12.dp)
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(tone.copy(alpha = 0.10f))
+            .border(1.dp, tone.copy(alpha = 0.45f), shape)
+            .padding(horizontal = 12.dp, vertical = 9.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        if (buttonText != null && onButtonClick != null) {
+            Text(
+                text = buttonText,
+                style = pkMono(11, 1.2),
+                color = tone,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .clickable(role = Role.Button, onClick = onButtonClick)
+                    .padding(horizontal = 16.dp, vertical = 10.dp)
+            )
+        }
+    }
+}
+
 @Composable
 fun PkPlanBar(
     label: String,
