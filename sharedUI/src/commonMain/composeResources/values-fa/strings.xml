@@ -300,6 +300,7 @@
     <string name="refresh_bulk_updated">فهرست‌های سرور به‌روز شد: %1$d</string>
     <string name="refresh_device_limit_reached">این فهرست جایی برای این دستگاه ندارد. از ارائه‌دهنده‌تان بپرسید.</string>
     <string name="refresh_device_not_supported">ارائه‌دهنده نتوانست شناسهٔ این دستگاه را بخواند. فهرست را به‌روز کنید؛ اگر همچنان چنین بود، از ارائه‌دهنده‌تان بپرسید.</string>
+    <string name="refresh_device_blocked">ارائه‌دهنده این دستگاه را مسدود کرده است. از ارائه‌دهنده‌تان بپرسید.</string>
     <string name="refresh_empty">فهرست سرورها هیچ مکانی برنگرداند</string>
     <string name="refresh_rejected">فهرست سرورها رد شد%1$s — شاید لغو شده باشد</string>
     <string name="refresh_server_error">خطای میزبان فهرست سرورها%1$s — بعداً دوباره تلاش کنید</string>

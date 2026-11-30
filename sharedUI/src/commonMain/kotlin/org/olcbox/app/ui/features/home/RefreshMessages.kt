@@ -5,6 +5,7 @@ import multiplatform_app.sharedui.generated.resources.refresh_bulk_failed
 import multiplatform_app.sharedui.generated.resources.refresh_bulk_none
 import multiplatform_app.sharedui.generated.resources.refresh_bulk_partial
 import multiplatform_app.sharedui.generated.resources.refresh_bulk_updated
+import multiplatform_app.sharedui.generated.resources.refresh_device_blocked
 import multiplatform_app.sharedui.generated.resources.refresh_device_limit_reached
 import multiplatform_app.sharedui.generated.resources.refresh_device_not_supported
 import multiplatform_app.sharedui.generated.resources.refresh_empty
@@ -70,6 +71,7 @@ suspend fun SubscriptionRefreshError.DeviceRefused.localizedText(): String =
 internal fun DeviceRefusal.fallbackText(): StringResource = when (this) {
     DeviceRefusal.LimitReached -> Res.string.refresh_device_limit_reached
     DeviceRefusal.NotSupported -> Res.string.refresh_device_not_supported
+    DeviceRefusal.Blocked -> Res.string.refresh_device_blocked
 }
 
 /**

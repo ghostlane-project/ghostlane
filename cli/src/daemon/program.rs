@@ -470,9 +470,6 @@ pub fn fetch(
         .call()
         .map_err(|e| FetchError::other(format!("list: fetch: {e}")))?;
     let status = response.status().as_u16();
-    if !(200..=299).contains(&status) {
-        return Err(FetchError::other(format!("list: HTTP {status}")));
-    }
     let pairs: Vec<(String, String)> = response
         .headers()
         .iter()
@@ -483,6 +480,32 @@ pub fn fetch(
                 .map(|v| (name.as_str().to_string(), v.to_string()))
         })
         .collect();
+    answer_of(status, &pairs, || {
+        let body = response
+            .body_mut()
+            .with_config()
+            .limit(MAX_BODY as u64 + 1)
+            .read_to_vec()
+            .map_err(|e| FetchError::other(format!("list: {e}")))?;
+        if body.len() > MAX_BODY {
+            return Err(FetchError::other(format!(
+                "list: body over {MAX_BODY} bytes"
+            )));
+        }
+        Ok(body)
+    })
+}
+
+/// What a host's answer comes to: its list, a refusal of this device, or a
+/// failure. The flags of a refusal are read whatever the status (a panel writes
+/// them on a 404), and then its body is never read; the one placeholder line a
+/// panel writes in place of a list (`gl_links::answer_refusal`) is read from the
+/// body of a 2xx. A refusal is final: the caller asks nothing again.
+fn answer_of(
+    status: u16,
+    pairs: &[(String, String)],
+    read_body: impl FnOnce() -> Result<Vec<u8>, FetchError>,
+) -> Result<(Vec<u8>, Headers), FetchError> {
     let refs: Vec<(&str, &str)> = pairs
         .iter()
         .map(|(n, v)| (n.as_str(), v.as_str()))
@@ -499,16 +522,15 @@ pub fn fetch(
     if status != 200 {
         return Err(FetchError::other(format!("list: HTTP {status}")));
     }
-    let body = response
-        .body_mut()
-        .with_config()
-        .limit(MAX_BODY as u64 + 1)
-        .read_to_vec()
-        .map_err(|e| FetchError::other(format!("list: {e}")))?;
-    if body.len() > MAX_BODY {
-        return Err(FetchError::other(format!(
-            "list: body over {MAX_BODY} bytes"
-        )));
+    let body = read_body()?;
+    if let Some(refused) = gl_links::answer_refusal(status, &refs, &body) {
+        headers.refusal = refused.kind.clone();
+        headers.announce = refused.reason.clone();
+        return Err(FetchError::Refused {
+            kind: refused.kind,
+            announce: refused.reason,
+            headers: Box::new(headers),
+        });
     }
     Ok((body, headers))
 }
@@ -713,5 +735,79 @@ impl Running {
         if let Some(thread) = thread {
             let _ = thread.join();
         }
+    }
+}
+
+#[cfg(test)]
+mod answer_tests {
+    use super::*;
+
+    const PANELS: &str = "../sharedUI/src/commonTest/resources/vectors/panel-answers.json";
+
+    /// What the program makes of every panel answer the vectors hold: one
+    /// decision per answer, a refusal final and its body never offered as a list.
+    #[test]
+    fn every_panel_answer_is_judged_as_the_vectors_say() {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(PANELS);
+        let text =
+            std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        let v: Value = serde_json::from_str(&text).expect("panel-answers.json");
+        let mut failures = Vec::new();
+        for case in v["cases"].as_array().expect("cases") {
+            let name = case["name"].as_str().unwrap_or("?");
+            let status = case["status"].as_u64().expect("status") as u16;
+            let pairs: Vec<(String, String)> = case["headers"]
+                .as_object()
+                .expect("headers")
+                .iter()
+                .map(|(k, v)| (k.clone(), v.as_str().unwrap_or("").to_string()))
+                .collect();
+            let body = case["body"].as_str().unwrap_or("").as_bytes().to_vec();
+            let expect = &case["expect"];
+            let got = answer_of(status, &pairs, || Ok(body.clone()));
+            if let Some(want) = expect["refusal"].as_object() {
+                let kind = want["kind"].as_str().unwrap_or("");
+                let reason = want["reason"].as_str().unwrap_or("");
+                match got {
+                    Err(FetchError::Refused {
+                        kind: k,
+                        announce,
+                        headers,
+                    }) => {
+                        if k != kind || announce != reason || headers.refusal != kind {
+                            failures.push(format!(
+                                "{name}: refused {k:?} {announce:?}, want {kind} {reason:?}"
+                            ));
+                        }
+                    }
+                    other => failures.push(format!("{name}: {other:?}, want a refusal")),
+                }
+            } else if let Some(code) = expect["rejected"].as_u64() {
+                match got {
+                    Err(FetchError::Other(why)) if why == format!("list: HTTP {code}") => {}
+                    other => failures.push(format!("{name}: {other:?}, want HTTP {code}")),
+                }
+            } else {
+                match got {
+                    Ok((served, _)) if served == body => {}
+                    other => failures.push(format!("{name}: {other:?}, want the list")),
+                }
+            }
+        }
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
+
+    /// A refusal on a status that is no 2xx never reads the body.
+    #[test]
+    fn a_refusal_on_a_404_reads_no_body() {
+        let pairs = vec![
+            ("X-Hwid-Active".to_string(), "true".to_string()),
+            ("X-Hwid-Blocked".to_string(), "true".to_string()),
+        ];
+        let got = answer_of(404, &pairs, || panic!("the body was read"));
+        assert!(
+            matches!(&got, Err(FetchError::Refused { kind, .. }) if kind == "blocked"),
+            "{got:?}"
+        );
     }
 }

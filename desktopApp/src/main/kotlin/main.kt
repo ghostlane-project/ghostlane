@@ -84,9 +84,12 @@ import java.awt.FileDialog
 import java.awt.Frame
 import java.io.File
 import java.security.SecureRandom
+import kotlin.system.exitProcess
 import kotlin.math.min
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.MultiFormatWriter
 import com.google.zxing.common.BitMatrix
@@ -96,7 +99,10 @@ import org.olcbox.app.data.datasource.LocationsRepositoryImpl
 import org.olcbox.app.data.exporter.JvmLogExporter
 import org.olcbox.app.data.importer.JvmConfigImporter
 import org.olcbox.app.data.share.ConfigShareService
+import org.olcbox.app.desktop.DesktopLinkRegistration
+import org.olcbox.app.desktop.DesktopStartArguments
 import org.olcbox.app.desktop.DesktopWindowChrome
+import org.olcbox.app.desktop.LinkHandoff
 import org.olcbox.app.desktop.rememberDesktopTrayIcon
 import org.olcbox.app.ui.components.kit.LocalWindowTitleBarInset
 import org.olcbox.app.ui.components.kit.PkBrand
@@ -161,28 +167,40 @@ private class DesktopAppDependencies {
 private const val WINDOWS_ELEVATED_START_ARGUMENT = "--olcbox-start-vpn-after-elevation"
 
 /**
- * The one-tap import link, `ghostlane://add?url=…` or `proofkit://…`, until the screen takes it.
- * Linux hands it over as an argument (the desktop entry's `%u`), macOS as an
- * AWT open-URI event; Windows has no handler registered in this release.
+ * The one-tap import link, `ghostlane://add/<list URL>` or `proofkit://`, until the screen takes it.
+ * Windows and Linux start a process per click with the link as its argument
+ * (the registry command's `%1`, the desktop entry's `%u`); a first start's own
+ * link feeds this directly, and a link clicked while the app is running is left
+ * by that second process in [LinkHandoff]'s folder and read from there. macOS
+ * hands it over as an AWT open-URI event.
  */
 private val pendingImportLink = MutableStateFlow<String?>(null)
 
-private fun watchForImportLinks(args: Array<String>) {
-    args.firstOrNull { ImportLink.payloadOf(it) != null }?.let { pendingImportLink.value = it }
+private fun watchForImportLinks(start: DesktopStartArguments) {
+    start.link?.let { pendingImportLink.value = it }
     if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.APP_OPEN_URI)) {
         Desktop.getDesktop().setOpenURIHandler { event -> pendingImportLink.value = event.uri.toString() }
     }
 }
 
 fun main(args: Array<String>) {
+    // Every read of the command line goes through this one object: a start
+    // with a link in it reads nothing else from it.
+    val start = DesktopStartArguments(args)
+    val handoff = LinkHandoff.forThisUser()
+    // A click on a link while the app runs ends here, after leaving the link with it.
+    if (!runCatching { handoff.enter(start.link, start.isLinkStart) }.getOrDefault(true)) {
+        exitProcess(0)
+    }
     // AWT reads these once, as it starts, and application {} is what starts it.
     DesktopWindowChrome.installProcessProperties()
-    runDesktopApplication(args)
+    runDesktopApplication(start, handoff)
 }
 
 @OptIn(ExperimentalComposeUiApi::class)
-private fun runDesktopApplication(args: Array<String>) = application {
-    remember { watchForImportLinks(args) }
+private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHandoff) = application {
+    remember { watchForImportLinks(start) }
+    remember { DesktopLinkRegistration.registerInBackground() }
     // Configure JNA to find native libraries in resources
     System.setProperty(
         "jna.library.path",
@@ -338,7 +356,7 @@ private fun runDesktopApplication(args: Array<String>) = application {
             dependencies.socksProxySettingsStore.save(safeProxySettings)
         }
         checkUpdate(manual = false)
-        if (WINDOWS_ELEVATED_START_ARGUMENT in args) {
+        if (start.has(WINDOWS_ELEVATED_START_ARGUMENT)) {
             dependencies.homeViewModel.loadCurrentConfig {
                 dependencies.homeViewModel.ToggleVpn()
             }
@@ -468,6 +486,23 @@ private fun runDesktopApplication(args: Array<String>) = application {
                         onComplete = { reloadLocationsAfterImport { scope.launch { desktopNotice = DesktopText.ServerListAdded.load() } } },
                         onError = { message -> desktopNotice = message }
                     )
+                }
+            }
+
+            // A link left by a second start (a click while the app runs) is read
+            // from the hand-off folder and goes the same way, and the window
+            // comes forward so the notice is seen.
+            LaunchedEffect(Unit) {
+                if (!handoff.holdsLock) return@LaunchedEffect
+                while (true) {
+                    val links = withContext(Dispatchers.IO) { handoff.take() }
+                    if (links.isNotEmpty()) {
+                        isWindowVisible = true
+                        windowState.isMinimized = false
+                        window.toFront()
+                        pendingImportLink.value = links.last()
+                    }
+                    delay(500)
                 }
             }
 

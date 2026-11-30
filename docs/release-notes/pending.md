@@ -21,3 +21,11 @@ An older build that was quit, updated or crashed in proxy mode could leave the s
 ### For providers: the app names itself Ghostlane, and a page of its own
 
 A provider's panel saw the app as `olcbox/<version>`, the name it had before, in its list of devices and in its rules. It now sends `Ghostlane/<version> (olcbox)`; the old word stays in the comment for a rule that looks for it. `docs/providers.md` is new: the link a provider's page writes, the headers the app reads and sends, how a device limit is answered, and a ready entry for a Remnawave page's list of apps (`docs/providers/remnawave-app-config.json`: iPhone, Android, Android TV and macOS, in the page's five languages).
+
+### A ghostlane:// link opens the app on Windows and Linux
+
+A button on a seller's page that writes `ghostlane://add/<server-list URL>` did nothing on Windows and on Linux: the app registered no handler there, and a click that did start it started a second copy instead of handing the link to the one already open. Now the app registers the link for the current user the first time it starts, on Windows in the user's own registry keys (no administrator rights, nothing machine-wide) and on Linux, when it runs from its AppImage, as a desktop entry in the user's applications folder. A click then opens the app and adds the list, and a click while the app is already running goes to that window, which comes forward; no second copy opens. On Linux the link works after the AppImage has been started once. Moving the program registers the new place at the next start. A start that carries a link reads nothing else from its command line, so a page cannot add a switch after its link. A second start without a link behaves as before. `docs/providers.md` and the Remnawave entry now list Windows and Linux.
+
+### The app says so when a provider turns your device away
+
+When a provider turns a device away, because too many devices use the list or because the device is blocked, the app says so, with the provider's reason when there is one, and shows no servers until the provider lets the device in again. Before, some providers' answers were taken for an error, or for an empty list, and the old servers stayed. A blocked device now has its own sentence: "Your provider has blocked this device. Ask your provider."

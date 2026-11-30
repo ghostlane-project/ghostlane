@@ -1,0 +1,738 @@
+{
+  "about": "Answers of provider panels to a list request, as captured in a lab on 2026-11-29 (all data made up). status, headers and body are what was served; expect is what the app and the command-line client both make of it: servers (scheme, host, port, label), a refusal (kind: limit, no-device or blocked; reason: the provider's words, empty when it gave none) or a rejection (a non-2xx status that is no refusal). A case named 'made from the capture' is a capture with one thing changed.",
+  "cases": [
+    {
+      "name": "remna-normal",
+      "panel": "Remnawave",
+      "version": "3.4.11",
+      "capture": "remna-1-ghostlane",
+      "status": 200,
+      "headers": {
+        "Content-Security-Policy": "default-src 'self';base-uri 'self';font-src 'self' https: data:;form-action 'self';frame-ancestors 'self';img-src 'self' data: https:;object-src 'none';script-src 'self' 'wasm-unsafe-eval';script-src-attr 'none';style-src 'self' https: 'unsafe-inline';upgrade-insecure-requests;connect-src 'self' https://raw.githubusercontent.com https://ungh.cc",
+        "Cross-Origin-Opener-Policy": "same-origin",
+        "Cross-Origin-Resource-Policy": "same-origin",
+        "Origin-Agent-Cluster": "?1",
+        "Referrer-Policy": "no-referrer",
+        "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
+        "X-Content-Type-Options": "nosniff",
+        "X-DNS-Prefetch-Control": "off",
+        "X-Download-Options": "noopen",
+        "X-Frame-Options": "SAMEORIGIN",
+        "X-Permitted-Cross-Domain-Policies": "none",
+        "X-XSS-Protection": "0",
+        "x-robots-tag": "noindex, nofollow, noarchive, nosnippet, noimageindex",
+        "Access-Control-Allow-Origin": "*",
+        "content-disposition": "attachment; filename=labuser",
+        "subscription-userinfo": "upload=0; download=0; total=0; expire=1830211200",
+        "support-url": "https://dummy.docs.rw",
+        "profile-title": "base64:UmVtbmF3YXZl",
+        "profile-web-page-url": "https://lab.example/api/sub/RF8Jk30XvVy9n-bb",
+        "profile-update-interval": "12",
+        "Content-Type": "text/plain; charset=utf-8",
+        "Content-Length": "296",
+        "ETag": "W/\"128-HwEZTKJcQ90LmzEYT4I2ztitxzo\"",
+        "Date": "Sun, 29 Nov 2026 23:38:42 GMT",
+        "Connection": "keep-alive",
+        "Keep-Alive": "timeout=5"
+      },
+      "body": "dmxlc3M6Ly8xMzE0Mzc2MC04N2FhLTRiMjQtYjMyYi05ODI3MWQ0M2M4NzlAbGFiLmV4YW1wbGU6NDQzP2VuY3J5cHRpb249bm9uZSZmbG93PXh0bHMtcnByeC12aXNpb24mdHlwZT10Y3Amc2VjdXJpdHk9cmVhbGl0eSZzbmk9ZXhhbXBsZS5jb20mZnA9Y2hyb21lJnBiaz1pUlVNWmYyRWdDeFRVM29obWx3RG1PbE1yYkJEczlRSGR0aXlzbkkxU2hrJnNpZD1hYjEyY2QzNCNMYWIlMjBIb3N0",
+      "expect": {
+        "servers": [
+          {
+            "scheme": "vless",
+            "host": "lab.example",
+            "port": 443,
+            "label": "Lab Host"
+          }
+        ]
+      }
+    },
+    {
+      "name": "remna-a-no-id",
+      "panel": "Remnawave",
+      "version": "3.4.11",
+      "capture": "remna-hwid-a-nohwid",
+      "status": 200,
+      "headers": {
+        "Content-Security-Policy": "default-src 'self';base-uri 'self';font-src 'self' https: data:;form-action 'self';frame-ancestors 'self';img-src 'self' data: https:;object-src 'none';script-src 'self' 'wasm-unsafe-eval';script-src-attr 'none';style-src 'self' https: 'unsafe-inline';upgrade-insecure-requests;connect-src 'self' https://raw.githubusercontent.com https://ungh.cc",
+        "Cross-Origin-Opener-Policy": "same-origin",
+        "Cross-Origin-Resource-Policy": "same-origin",
+        "Origin-Agent-Cluster": "?1",
+        "Referrer-Policy": "no-referrer",
+        "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
+        "X-Content-Type-Options": "nosniff",
+        "X-DNS-Prefetch-Control": "off",
+        "X-Download-Options": "noopen",
+        "X-Frame-Options": "SAMEORIGIN",
+        "X-Permitted-Cross-Domain-Policies": "none",
+        "X-XSS-Protection": "0",
+        "x-robots-tag": "noindex, nofollow, noarchive, nosnippet, noimageindex",
+        "Access-Control-Allow-Origin": "*",
+        "content-disposition": "attachment; filename=labuser",
+        "subscription-userinfo": "upload=0; download=0; total=0; expire=1830211200",
+        "support-url": "https://dummy.docs.rw",
+        "profile-title": "base64:UmVtbmF3YXZl",
+        "profile-web-page-url": "https://lab.example/api/sub/RF8Jk30XvVy9n-bb",
+        "profile-update-interval": "12",
+        "x-hwid-active": "true",
+        "x-hwid-not-supported": "true",
+        "x-hwid-limit": "true",
+        "Content-Type": "text/plain; charset=utf-8",
+        "Content-Length": "156",
+        "ETag": "W/\"9c-QmNCK0A8XaacPNyKMIjKbAxKYNo\"",
+        "Date": "Sun, 29 Nov 2026 23:38:59 GMT",
+        "Connection": "keep-alive",
+        "Keep-Alive": "timeout=5"
+      },
+      "body": "dmxlc3M6Ly8wMDAwMDAwMC0wMDAwLTAwMDAtMDAwMC0wMDAwMDAwMDAwMDBAMC4wLjAuMDoxP2VuY3J5cHRpb249bm9uZSZ0eXBlPXRjcCZzZWN1cml0eT1ub25lI0FwcCUyMG5vdCUyMHN1cHBvcnRlZA==",
+      "expect": {
+        "refusal": {
+          "kind": "no-device",
+          "reason": ""
+        }
+      }
+    },
+    {
+      "name": "remna-b-device-1",
+      "panel": "Remnawave",
+      "version": "3.4.11",
+      "capture": "remna-hwid-b-hwid1",
+      "status": 200,
+      "headers": {
+        "Content-Security-Policy": "default-src 'self';base-uri 'self';font-src 'self' https: data:;form-action 'self';frame-ancestors 'self';img-src 'self' data: https:;object-src 'none';script-src 'self' 'wasm-unsafe-eval';script-src-attr 'none';style-src 'self' https: 'unsafe-inline';upgrade-insecure-requests;connect-src 'self' https://raw.githubusercontent.com https://ungh.cc",
+        "Cross-Origin-Opener-Policy": "same-origin",
+        "Cross-Origin-Resource-Policy": "same-origin",
+        "Origin-Agent-Cluster": "?1",
+        "Referrer-Policy": "no-referrer",
+        "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
+        "X-Content-Type-Options": "nosniff",
+        "X-DNS-Prefetch-Control": "off",
+        "X-Download-Options": "noopen",
+        "X-Frame-Options": "SAMEORIGIN",
+        "X-Permitted-Cross-Domain-Policies": "none",
+        "X-XSS-Protection": "0",
+        "x-robots-tag": "noindex, nofollow, noarchive, nosnippet, noimageindex",
+        "Access-Control-Allow-Origin": "*",
+        "content-disposition": "attachment; filename=labuser",
+        "subscription-userinfo": "upload=0; download=0; total=0; expire=1830211200",
+        "x-hwid-active": "true",
+        "support-url": "https://dummy.docs.rw",
+        "profile-title": "base64:UmVtbmF3YXZl",
+        "profile-web-page-url": "https://lab.example/api/sub/RF8Jk30XvVy9n-bb",
+        "profile-update-interval": "12",
+        "Content-Type": "text/plain; charset=utf-8",
+        "Content-Length": "296",
+        "ETag": "W/\"128-HwEZTKJcQ90LmzEYT4I2ztitxzo\"",
+        "Date": "Sun, 29 Nov 2026 23:39:00 GMT",
+        "Connection": "keep-alive",
+        "Keep-Alive": "timeout=5"
+      },
+      "body": "dmxlc3M6Ly8xMzE0Mzc2MC04N2FhLTRiMjQtYjMyYi05ODI3MWQ0M2M4NzlAbGFiLmV4YW1wbGU6NDQzP2VuY3J5cHRpb249bm9uZSZmbG93PXh0bHMtcnByeC12aXNpb24mdHlwZT10Y3Amc2VjdXJpdHk9cmVhbGl0eSZzbmk9ZXhhbXBsZS5jb20mZnA9Y2hyb21lJnBiaz1pUlVNWmYyRWdDeFRVM29obWx3RG1PbE1yYkJEczlRSGR0aXlzbkkxU2hrJnNpZD1hYjEyY2QzNCNMYWIlMjBIb3N0",
+      "expect": {
+        "servers": [
+          {
+            "scheme": "vless",
+            "host": "lab.example",
+            "port": 443,
+            "label": "Lab Host"
+          }
+        ]
+      },
+      "note": "a normal answer that carries x-hwid-active"
+    },
+    {
+      "name": "remna-c-over-the-limit",
+      "panel": "Remnawave",
+      "version": "3.4.11",
+      "capture": "remna-hwid-c-hwid2",
+      "status": 200,
+      "headers": {
+        "Content-Security-Policy": "default-src 'self';base-uri 'self';font-src 'self' https: data:;form-action 'self';frame-ancestors 'self';img-src 'self' data: https:;object-src 'none';script-src 'self' 'wasm-unsafe-eval';script-src-attr 'none';style-src 'self' https: 'unsafe-inline';upgrade-insecure-requests;connect-src 'self' https://raw.githubusercontent.com https://ungh.cc",
+        "Cross-Origin-Opener-Policy": "same-origin",
+        "Cross-Origin-Resource-Policy": "same-origin",
+        "Origin-Agent-Cluster": "?1",
+        "Referrer-Policy": "no-referrer",
+        "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
+        "X-Content-Type-Options": "nosniff",
+        "X-DNS-Prefetch-Control": "off",
+        "X-Download-Options": "noopen",
+        "X-Frame-Options": "SAMEORIGIN",
+        "X-Permitted-Cross-Domain-Policies": "none",
+        "X-XSS-Protection": "0",
+        "x-robots-tag": "noindex, nofollow, noarchive, nosnippet, noimageindex",
+        "Access-Control-Allow-Origin": "*",
+        "content-disposition": "attachment; filename=labuser",
+        "subscription-userinfo": "upload=0; download=0; total=0; expire=1830211200",
+        "support-url": "https://dummy.docs.rw",
+        "profile-title": "base64:UmVtbmF3YXZl",
+        "profile-web-page-url": "https://lab.example/api/sub/RF8Jk30XvVy9n-bb",
+        "profile-update-interval": "12",
+        "x-hwid-active": "true",
+        "x-hwid-max-devices-reached": "true",
+        "x-hwid-limit": "true",
+        "Content-Type": "text/plain; charset=utf-8",
+        "Content-Length": "168",
+        "ETag": "W/\"a8-l9Bv8x7dpfsOW3PEe/uuB8svSl0\"",
+        "Date": "Sun, 29 Nov 2026 23:39:00 GMT",
+        "Connection": "keep-alive",
+        "Keep-Alive": "timeout=5"
+      },
+      "body": "dmxlc3M6Ly8wMDAwMDAwMC0wMDAwLTAwMDAtMDAwMC0wMDAwMDAwMDAwMDBAMC4wLjAuMDoxP2VuY3J5cHRpb249bm9uZSZ0eXBlPXRjcCZzZWN1cml0eT1ub25lI0xpbWl0JTIwb2YlMjBkZXZpY2VzJTIwcmVhY2hlZA==",
+      "expect": {
+        "refusal": {
+          "kind": "limit",
+          "reason": ""
+        }
+      }
+    },
+    {
+      "name": "remna-c-over-the-limit-announce",
+      "panel": "Remnawave",
+      "version": "3.4.11",
+      "capture": "remna-hwid-announce-c-hwid2",
+      "status": 200,
+      "headers": {
+        "Content-Security-Policy": "default-src 'self';base-uri 'self';font-src 'self' https: data:;form-action 'self';frame-ancestors 'self';img-src 'self' data: https:;object-src 'none';script-src 'self' 'wasm-unsafe-eval';script-src-attr 'none';style-src 'self' https: 'unsafe-inline';upgrade-insecure-requests;connect-src 'self' https://raw.githubusercontent.com https://ungh.cc",
+        "Cross-Origin-Opener-Policy": "same-origin",
+        "Cross-Origin-Resource-Policy": "same-origin",
+        "Origin-Agent-Cluster": "?1",
+        "Referrer-Policy": "no-referrer",
+        "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
+        "X-Content-Type-Options": "nosniff",
+        "X-DNS-Prefetch-Control": "off",
+        "X-Download-Options": "noopen",
+        "X-Frame-Options": "SAMEORIGIN",
+        "X-Permitted-Cross-Domain-Policies": "none",
+        "X-XSS-Protection": "0",
+        "x-robots-tag": "noindex, nofollow, noarchive, nosnippet, noimageindex",
+        "Access-Control-Allow-Origin": "*",
+        "content-disposition": "attachment; filename=labuser",
+        "subscription-userinfo": "upload=0; download=0; total=0; expire=1830211200",
+        "support-url": "https://dummy.docs.rw",
+        "profile-title": "base64:UmVtbmF3YXZl",
+        "profile-web-page-url": "https://lab.example/api/sub/RF8Jk30XvVy9n-bb",
+        "profile-update-interval": "12",
+        "x-hwid-active": "true",
+        "announce": "base64:TGFiOiBkZXZpY2UgbGltaXQgcmVhY2hlZA==",
+        "x-hwid-max-devices-reached": "true",
+        "x-hwid-limit": "true",
+        "Content-Type": "text/plain; charset=utf-8",
+        "Content-Length": "168",
+        "ETag": "W/\"a8-l9Bv8x7dpfsOW3PEe/uuB8svSl0\"",
+        "Date": "Sun, 29 Nov 2026 23:39:06 GMT",
+        "Connection": "keep-alive",
+        "Keep-Alive": "timeout=5"
+      },
+      "body": "dmxlc3M6Ly8wMDAwMDAwMC0wMDAwLTAwMDAtMDAwMC0wMDAwMDAwMDAwMDBAMC4wLjAuMDoxP2VuY3J5cHRpb249bm9uZSZ0eXBlPXRjcCZzZWN1cml0eT1ub25lI0xpbWl0JTIwb2YlMjBkZXZpY2VzJTIwcmVhY2hlZA==",
+      "expect": {
+        "refusal": {
+          "kind": "limit",
+          "reason": "Lab: device limit reached"
+        }
+      }
+    },
+    {
+      "name": "xui-normal",
+      "panel": "3x-ui",
+      "version": "v3.12.0",
+      "capture": "xui-1-ghostlane",
+      "status": 200,
+      "headers": {
+        "Cache-Control": "no-cache, no-store, must-revalidate",
+        "Content-Type": "text/plain; charset=utf-8",
+        "Expires": "0",
+        "Pragma": "no-cache",
+        "Profile-Update-Interval": "12",
+        "Subscription-Userinfo": "upload=0; download=0; total=0; expire=0",
+        "Date": "Sun, 29 Nov 2026 23:40:04 GMT",
+        "Content-Length": "380"
+      },
+      "body": "dmxlc3M6Ly9kN2MwMmM5MC1hZGJkLTQ4ZWQtYjA0NS0wZDIzMGVlOWM4OThAbGFiLmV4YW1wbGU6MjQ0NDM/ZW5jcnlwdGlvbj1ub25lJmZsb3c9eHRscy1ycHJ4LXZpc2lvbiZmcD1jaHJvbWUmcGJrPWlSVU1aZjJFZ0N4VFUzb2htbHdEbU9sTXJiQkRzOVFIZHRpeXNuSTFTaGsmc2VjdXJpdHk9cmVhbGl0eSZzaWQ9YWIxMmNkMzQmc25pPWV4YW1wbGUuY29tJnNweD0lMkZkYmMwNmUxZTkzOWZmZjEmc3VwcG9ydC14MjU1MTltbGtlbTc2OD10cnVlJnR5cGU9dGNwI2xhYi12bGVzcy1sYWJjbGllbnQK",
+      "expect": {
+        "servers": [
+          {
+            "scheme": "vless",
+            "host": "lab.example",
+            "port": 24443,
+            "label": "lab-vless-labclient"
+          }
+        ]
+      }
+    },
+    {
+      "name": "xui-b-device-1-limit-full",
+      "panel": "3x-ui",
+      "version": "v3.12.0",
+      "capture": "xui-hwid-default-announce-b-dev1",
+      "status": 200,
+      "headers": {
+        "Announce": "base64:TGFiIGdlbmVyYWwgYW5ub3VuY2U=",
+        "Cache-Control": "no-cache, no-store, must-revalidate",
+        "Content-Type": "text/plain; charset=utf-8",
+        "Expires": "0",
+        "Pragma": "no-cache",
+        "Profile-Update-Interval": "12",
+        "Subscription-Userinfo": "upload=0; download=0; total=0; expire=0",
+        "X-Hwid-Active": "true",
+        "X-Hwid-Limit": "true",
+        "Date": "Sun, 29 Nov 2026 23:47:38 GMT",
+        "Content-Length": "380"
+      },
+      "body": "dmxlc3M6Ly81YjdiNTcyNi00YjE4LTQzZmEtOWFmMS04NzVmYTY0N2FlMDVAbGFiLmV4YW1wbGU6MjQ0NDM/ZW5jcnlwdGlvbj1ub25lJmZsb3c9eHRscy1ycHJ4LXZpc2lvbiZmcD1jaHJvbWUmcGJrPWlSVU1aZjJFZ0N4VFUzb2htbHdEbU9sTXJiQkRzOVFIZHRpeXNuSTFTaGsmc2VjdXJpdHk9cmVhbGl0eSZzaWQ9YWIxMmNkMzQmc25pPWV4YW1wbGUuY29tJnNweD0lMkZkYmMwNmUxZTkzOWZmZjEmc3VwcG9ydC14MjU1MTltbGtlbTc2OD10cnVlJnR5cGU9dGNwI2xhYi12bGVzcy1sYWJjbGllbnQK",
+      "expect": {
+        "servers": [
+          {
+            "scheme": "vless",
+            "host": "lab.example",
+            "port": 24443,
+            "label": "lab-vless-labclient"
+          }
+        ]
+      },
+      "note": "a success that carries X-Hwid-Active and X-Hwid-Limit"
+    },
+    {
+      "name": "xui-x1-a-no-id",
+      "panel": "3x-ui",
+      "version": "v3.12.0",
+      "capture": "xui-hwid-default-announce-a-nohwid",
+      "status": 404,
+      "headers": {
+        "Cache-Control": "no-cache, no-store, must-revalidate",
+        "Expires": "0",
+        "Pragma": "no-cache",
+        "X-Hwid-Active": "true",
+        "X-Hwid-Not-Supported": "true",
+        "Date": "Sun, 29 Nov 2026 23:47:38 GMT",
+        "Content-Length": "0"
+      },
+      "body": "",
+      "expect": {
+        "refusal": {
+          "kind": "no-device",
+          "reason": ""
+        }
+      }
+    },
+    {
+      "name": "xui-x1-c-over-the-limit",
+      "panel": "3x-ui",
+      "version": "v3.12.0",
+      "capture": "xui-hwid-default-announce-c-dev2-over",
+      "status": 404,
+      "headers": {
+        "Cache-Control": "no-cache, no-store, must-revalidate",
+        "Expires": "0",
+        "Pragma": "no-cache",
+        "X-Hwid-Active": "true",
+        "X-Hwid-Limit": "true",
+        "X-Hwid-Max-Devices-Reached": "true",
+        "Date": "Sun, 29 Nov 2026 23:47:38 GMT",
+        "Content-Length": "0"
+      },
+      "body": "",
+      "expect": {
+        "refusal": {
+          "kind": "limit",
+          "reason": ""
+        }
+      }
+    },
+    {
+      "name": "xui-x1-d-blocked",
+      "panel": "3x-ui",
+      "version": "v3.12.0",
+      "capture": "xui-hwid-default-announce-d-blocked-dev1",
+      "status": 404,
+      "headers": {
+        "Cache-Control": "no-cache, no-store, must-revalidate",
+        "Expires": "0",
+        "Pragma": "no-cache",
+        "X-Hwid-Active": "true",
+        "X-Hwid-Blocked": "true",
+        "Date": "Sun, 29 Nov 2026 23:47:38 GMT",
+        "Content-Length": "0"
+      },
+      "body": "",
+      "expect": {
+        "refusal": {
+          "kind": "blocked",
+          "reason": ""
+        }
+      }
+    },
+    {
+      "name": "xui-x2-a-no-id",
+      "panel": "3x-ui",
+      "version": "v3.12.0",
+      "capture": "xui-hwid-withconfig-announce-a-nohwid",
+      "status": 200,
+      "headers": {
+        "Announce": "base64:SFdJRCByZXF1aXJlZA==",
+        "Cache-Control": "no-cache, no-store, must-revalidate",
+        "Content-Length": "48",
+        "Content-Type": "text/plain; charset=utf-8",
+        "Expires": "0",
+        "Pragma": "no-cache",
+        "Profile-Update-Interval": "12",
+        "X-Hwid-Active": "true",
+        "Date": "Sun, 29 Nov 2026 23:47:31 GMT"
+      },
+      "body": "c29ja3M6Ly8xOTIuMC4yLjE6MSNIV0lEJTIwcmVxdWlyZWQK",
+      "expect": {
+        "refusal": {
+          "kind": "no-device",
+          "reason": "HWID required"
+        }
+      }
+    },
+    {
+      "name": "xui-x2-c-over-the-limit",
+      "panel": "3x-ui",
+      "version": "v3.12.0",
+      "capture": "xui-hwid-withconfig-announce-c-dev2-over",
+      "status": 200,
+      "headers": {
+        "Announce": "base64:RGV2aWNlIGxpbWl0IHJlYWNoZWQ=",
+        "Cache-Control": "no-cache, no-store, must-revalidate",
+        "Content-Length": "60",
+        "Content-Type": "text/plain; charset=utf-8",
+        "Expires": "0",
+        "Pragma": "no-cache",
+        "Profile-Update-Interval": "12",
+        "X-Hwid-Active": "true",
+        "Date": "Sun, 29 Nov 2026 23:47:31 GMT"
+      },
+      "body": "c29ja3M6Ly8xOTIuMC4yLjE6MSNEZXZpY2UlMjBsaW1pdCUyMHJlYWNoZWQK",
+      "expect": {
+        "refusal": {
+          "kind": "limit",
+          "reason": "Device limit reached"
+        }
+      }
+    },
+    {
+      "name": "xui-x2-d-blocked",
+      "panel": "3x-ui",
+      "version": "v3.12.0",
+      "capture": "xui-hwid-withconfig-announce-d-blocked-dev1",
+      "status": 200,
+      "headers": {
+        "Announce": "base64:RGV2aWNlIGJsb2NrZWQ=",
+        "Cache-Control": "no-cache, no-store, must-revalidate",
+        "Content-Length": "52",
+        "Content-Type": "text/plain; charset=utf-8",
+        "Expires": "0",
+        "Pragma": "no-cache",
+        "Profile-Update-Interval": "12",
+        "X-Hwid-Active": "true",
+        "Date": "Sun, 29 Nov 2026 23:47:31 GMT"
+      },
+      "body": "c29ja3M6Ly8xOTIuMC4yLjE6MSNEZXZpY2UlMjBibG9ja2VkCg==",
+      "expect": {
+        "refusal": {
+          "kind": "blocked",
+          "reason": "Device blocked"
+        }
+      }
+    },
+    {
+      "name": "xui-x2-b-device-1",
+      "panel": "3x-ui",
+      "version": "v3.12.0",
+      "capture": "xui-hwid-withconfig-announce-b-dev1",
+      "status": 200,
+      "headers": {
+        "Announce": "base64:TGFiIGdlbmVyYWwgYW5ub3VuY2U=",
+        "Cache-Control": "no-cache, no-store, must-revalidate",
+        "Content-Type": "text/plain; charset=utf-8",
+        "Expires": "0",
+        "Pragma": "no-cache",
+        "Profile-Update-Interval": "12",
+        "Subscription-Userinfo": "upload=0; download=0; total=0; expire=0",
+        "X-Hwid-Active": "true",
+        "X-Hwid-Limit": "true",
+        "Date": "Sun, 29 Nov 2026 23:47:31 GMT",
+        "Content-Length": "380"
+      },
+      "body": "dmxlc3M6Ly81YjdiNTcyNi00YjE4LTQzZmEtOWFmMS04NzVmYTY0N2FlMDVAbGFiLmV4YW1wbGU6MjQ0NDM/ZW5jcnlwdGlvbj1ub25lJmZsb3c9eHRscy1ycHJ4LXZpc2lvbiZmcD1jaHJvbWUmcGJrPWlSVU1aZjJFZ0N4VFUzb2htbHdEbU9sTXJiQkRzOVFIZHRpeXNuSTFTaGsmc2VjdXJpdHk9cmVhbGl0eSZzaWQ9YWIxMmNkMzQmc25pPWV4YW1wbGUuY29tJnNweD0lMkZkYmMwNmUxZTkzOWZmZjEmc3VwcG9ydC14MjU1MTltbGtlbTc2OD10cnVlJnR5cGU9dGNwI2xhYi12bGVzcy1sYWJjbGllbnQK",
+      "expect": {
+        "servers": [
+          {
+            "scheme": "vless",
+            "host": "lab.example",
+            "port": 24443,
+            "label": "lab-vless-labclient"
+          }
+        ]
+      },
+      "note": "a success in the mode that answers a refusal with a line"
+    },
+    {
+      "name": "xui-x2-no-announce-reads-the-fragment",
+      "panel": "3x-ui",
+      "version": "v3.12.0",
+      "capture": "xui-hwid-withconfig-announce-d-blocked-dev1 (edited)",
+      "status": 200,
+      "headers": {
+        "Cache-Control": "no-cache, no-store, must-revalidate",
+        "Content-Length": "52",
+        "Content-Type": "text/plain; charset=utf-8",
+        "Expires": "0",
+        "Pragma": "no-cache",
+        "Profile-Update-Interval": "12",
+        "X-Hwid-Active": "true",
+        "Date": "Sun, 29 Nov 2026 23:47:31 GMT"
+      },
+      "body": "c29ja3M6Ly8xOTIuMC4yLjE6MSNEZXZpY2UlMjBibG9ja2VkCg==",
+      "expect": {
+        "refusal": {
+          "kind": "blocked",
+          "reason": "Device blocked"
+        }
+      },
+      "note": "made from the capture: the announce header taken out, the line's fragment is the reason"
+    },
+    {
+      "name": "xui-x2-unknown-reason-is-the-limit",
+      "panel": "3x-ui",
+      "version": "v3.12.0",
+      "capture": "xui-hwid-withconfig-announce-c-dev2-over (edited)",
+      "status": 200,
+      "headers": {
+        "Announce": "base64:TGFiOiBubyBwbGFjZSBmb3IgeW91",
+        "Cache-Control": "no-cache, no-store, must-revalidate",
+        "Content-Length": "60",
+        "Content-Type": "text/plain; charset=utf-8",
+        "Expires": "0",
+        "Pragma": "no-cache",
+        "Profile-Update-Interval": "12",
+        "X-Hwid-Active": "true",
+        "Date": "Sun, 29 Nov 2026 23:47:31 GMT"
+      },
+      "body": "c29ja3M6Ly8xOTIuMC4yLjE6MSNEZXZpY2UlMjBsaW1pdCUyMHJlYWNoZWQK",
+      "expect": {
+        "refusal": {
+          "kind": "limit",
+          "reason": "Lab: no place for you"
+        }
+      },
+      "note": "made from the capture: a reason the app does not know reads as the limit, and is shown as it came"
+    },
+    {
+      "name": "xui-x2-reason-is-read-without-case",
+      "panel": "3x-ui",
+      "version": "v3.12.0",
+      "capture": "xui-hwid-withconfig-announce-c-dev2-over (edited)",
+      "status": 200,
+      "headers": {
+        "Announce": "base64:ICBkZXZpY2UgQkxPQ0tFRCA=",
+        "Cache-Control": "no-cache, no-store, must-revalidate",
+        "Content-Length": "60",
+        "Content-Type": "text/plain; charset=utf-8",
+        "Expires": "0",
+        "Pragma": "no-cache",
+        "Profile-Update-Interval": "12",
+        "X-Hwid-Active": "true",
+        "Date": "Sun, 29 Nov 2026 23:47:31 GMT"
+      },
+      "body": "c29ja3M6Ly8xOTIuMC4yLjE6MSNEZXZpY2UlMjBsaW1pdCUyMHJlYWNoZWQK",
+      "expect": {
+        "refusal": {
+          "kind": "blocked",
+          "reason": "device BLOCKED"
+        }
+      },
+      "note": "made from the capture: the kind is read from the trimmed reason without case"
+    },
+    {
+      "name": "xui-x2-line-outside-the-placeholder-range",
+      "panel": "3x-ui",
+      "version": "v3.12.0",
+      "capture": "xui-hwid-withconfig-announce-d-blocked-dev1 (edited)",
+      "status": 200,
+      "headers": {
+        "Announce": "base64:RGV2aWNlIGJsb2NrZWQ=",
+        "Cache-Control": "no-cache, no-store, must-revalidate",
+        "Content-Length": "56",
+        "Content-Type": "text/plain; charset=utf-8",
+        "Expires": "0",
+        "Pragma": "no-cache",
+        "Profile-Update-Interval": "12",
+        "X-Hwid-Active": "true",
+        "Date": "Sun, 29 Nov 2026 23:47:31 GMT"
+      },
+      "body": "c29ja3M6Ly8xOTguNTEuMTAwLjE6MSNEZXZpY2UlMjBibG9ja2VkCg==",
+      "expect": {
+        "servers": []
+      },
+      "note": "made from the capture: 198.51.100.1 is no placeholder of the panel, so nothing is refused (and the socks line is no server)"
+    },
+    {
+      "name": "xui-x2-two-placeholder-lines-are-no-refusal",
+      "panel": "3x-ui",
+      "version": "v3.12.0",
+      "capture": "xui-hwid-withconfig-announce-d-blocked-dev1 (edited)",
+      "status": 200,
+      "headers": {
+        "Announce": "base64:RGV2aWNlIGJsb2NrZWQ=",
+        "Cache-Control": "no-cache, no-store, must-revalidate",
+        "Content-Length": "100",
+        "Content-Type": "text/plain; charset=utf-8",
+        "Expires": "0",
+        "Pragma": "no-cache",
+        "Profile-Update-Interval": "12",
+        "X-Hwid-Active": "true",
+        "Date": "Sun, 29 Nov 2026 23:47:31 GMT"
+      },
+      "body": "c29ja3M6Ly8xOTIuMC4yLjE6MSNEZXZpY2UlMjBibG9ja2VkCnNvY2tzOi8vMTkyLjAuMi4xOjEjRGV2aWNlJTIwYmxvY2tlZAo=",
+      "expect": {
+        "servers": []
+      },
+      "note": "made from the capture: more than one line is never a refusal by this rule"
+    },
+    {
+      "name": "xui-x2-a-real-server-beside-the-line",
+      "panel": "3x-ui",
+      "version": "v3.12.0",
+      "capture": "xui-hwid-withconfig-announce-d-blocked-dev1 (edited)",
+      "status": 200,
+      "headers": {
+        "Announce": "base64:RGV2aWNlIGJsb2NrZWQ=",
+        "Cache-Control": "no-cache, no-store, must-revalidate",
+        "Content-Length": "432",
+        "Content-Type": "text/plain; charset=utf-8",
+        "Expires": "0",
+        "Pragma": "no-cache",
+        "Profile-Update-Interval": "12",
+        "X-Hwid-Active": "true",
+        "Date": "Sun, 29 Nov 2026 23:47:31 GMT"
+      },
+      "body": "c29ja3M6Ly8xOTIuMC4yLjE6MSNEZXZpY2UlMjBibG9ja2VkCnZsZXNzOi8vZDdjMDJjOTAtYWRiZC00OGVkLWIwNDUtMGQyMzBlZTljODk4QGxhYi5leGFtcGxlOjI0NDQzP2VuY3J5cHRpb249bm9uZSZmbG93PXh0bHMtcnByeC12aXNpb24mZnA9Y2hyb21lJnBiaz1pUlVNWmYyRWdDeFRVM29obWx3RG1PbE1yYkJEczlRSGR0aXlzbkkxU2hrJnNlY3VyaXR5PXJlYWxpdHkmc2lkPWFiMTJjZDM0JnNuaT1leGFtcGxlLmNvbSZzcHg9JTJGZGJjMDZlMWU5MzlmZmYxJnN1cHBvcnQteDI1NTE5bWxrZW03Njg9dHJ1ZSZ0eXBlPXRjcCNsYWItdmxlc3MtbGFiY2xpZW50Cg==",
+      "expect": {
+        "servers": [
+          {
+            "scheme": "vless",
+            "host": "lab.example",
+            "port": 24443,
+            "label": "lab-vless-labclient"
+          }
+        ]
+      },
+      "note": "made from the capture: a body with a real server in it is a list"
+    },
+    {
+      "name": "xui-x2-line-without-x-hwid-active",
+      "panel": "3x-ui",
+      "version": "v3.12.0",
+      "capture": "xui-hwid-withconfig-announce-d-blocked-dev1 (edited)",
+      "status": 200,
+      "headers": {
+        "Announce": "base64:RGV2aWNlIGJsb2NrZWQ=",
+        "Cache-Control": "no-cache, no-store, must-revalidate",
+        "Content-Length": "52",
+        "Content-Type": "text/plain; charset=utf-8",
+        "Expires": "0",
+        "Pragma": "no-cache",
+        "Profile-Update-Interval": "12",
+        "Date": "Sun, 29 Nov 2026 23:47:31 GMT"
+      },
+      "body": "c29ja3M6Ly8xOTIuMC4yLjE6MSNEZXZpY2UlMjBibG9ja2VkCg==",
+      "expect": {
+        "servers": []
+      },
+      "note": "made from the capture: without x-hwid-active the rule does not apply"
+    },
+    {
+      "name": "xui-404-with-only-the-companions-is-rejected",
+      "panel": "3x-ui",
+      "version": "v3.12.0",
+      "capture": "xui-hwid-default-announce-d-blocked-dev1 (edited)",
+      "status": 404,
+      "headers": {
+        "Cache-Control": "no-cache, no-store, must-revalidate",
+        "Expires": "0",
+        "Pragma": "no-cache",
+        "X-Hwid-Active": "true",
+        "Date": "Sun, 29 Nov 2026 23:47:38 GMT",
+        "Content-Length": "0"
+      },
+      "body": "",
+      "expect": {
+        "rejected": 404
+      },
+      "note": "made from the capture: X-Hwid-Active alone is no refusal on any status"
+    },
+    {
+      "name": "xui-404-with-limit-full-is-rejected",
+      "panel": "3x-ui",
+      "version": "v3.12.0",
+      "capture": "xui-hwid-default-announce-c-dev2-over (edited)",
+      "status": 404,
+      "headers": {
+        "Cache-Control": "no-cache, no-store, must-revalidate",
+        "Expires": "0",
+        "Pragma": "no-cache",
+        "X-Hwid-Active": "true",
+        "X-Hwid-Limit": "true",
+        "Date": "Sun, 29 Nov 2026 23:47:38 GMT",
+        "Content-Length": "0"
+      },
+      "body": "",
+      "expect": {
+        "rejected": 404
+      },
+      "note": "made from the capture: X-Hwid-Limit alone says the limit is full, not that this device is refused"
+    },
+    {
+      "name": "xui-503-with-a-flag-is-a-refusal",
+      "panel": "3x-ui",
+      "version": "v3.12.0",
+      "capture": "xui-hwid-default-announce-d-blocked-dev1 (edited)",
+      "status": 503,
+      "headers": {
+        "Cache-Control": "no-cache, no-store, must-revalidate",
+        "Expires": "0",
+        "Pragma": "no-cache",
+        "X-Hwid-Active": "true",
+        "X-Hwid-Blocked": "true",
+        "Date": "Sun, 29 Nov 2026 23:47:38 GMT",
+        "Content-Length": "0"
+      },
+      "body": "",
+      "expect": {
+        "refusal": {
+          "kind": "blocked",
+          "reason": ""
+        }
+      },
+      "note": "made from the capture: the flags are read whatever the status"
+    },
+    {
+      "name": "xui-x1-blocked-before-the-limit",
+      "panel": "3x-ui",
+      "version": "v3.12.0",
+      "capture": "xui-hwid-default-announce-c-dev2-over (edited)",
+      "status": 404,
+      "headers": {
+        "Cache-Control": "no-cache, no-store, must-revalidate",
+        "Expires": "0",
+        "Pragma": "no-cache",
+        "X-Hwid-Active": "true",
+        "X-Hwid-Limit": "true",
+        "X-Hwid-Max-Devices-Reached": "true",
+        "Date": "Sun, 29 Nov 2026 23:47:38 GMT",
+        "Content-Length": "0",
+        "X-Hwid-Blocked": "true"
+      },
+      "body": "",
+      "expect": {
+        "refusal": {
+          "kind": "blocked",
+          "reason": ""
+        }
+      },
+      "note": "made from the capture: when several flags come, blocked is read first"
+    }
+  ]
+}

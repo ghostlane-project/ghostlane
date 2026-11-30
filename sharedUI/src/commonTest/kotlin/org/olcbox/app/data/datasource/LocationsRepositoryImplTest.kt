@@ -38,6 +38,7 @@ import org.olcbox.app.data.share.ConfigShareService
 import io.ktor.http.HttpStatusCode
 import org.olcbox.app.net.PartnerLinkResolver
 import org.olcbox.app.net.PartnerLinkResult
+import org.olcbox.app.data.repository.DEVICE_BLOCKED_MESSAGE
 import org.olcbox.app.data.repository.DEVICE_LIMIT_REACHED_MESSAGE
 import org.olcbox.app.data.repository.DEVICE_NOT_SUPPORTED_MESSAGE
 import org.olcbox.app.data.repository.SubscriptionRefreshError
@@ -1486,6 +1487,180 @@ class LocationsRepositoryImplTest {
         // id went unread, which is not the list's limit.
         announce = null
         assertEquals(DEVICE_NOT_SUPPORTED_MESSAGE, repo.refreshSubscription(url).singleMessage())
+    }
+
+    // Other panels refuse in other forms. The flags are read whatever the status
+    // (a panel writes them on a 404 with no body), and a panel that answers with
+    // a line in place of the list writes one placeholder line, at an address no
+    // server has, with its reason in `announce`. Either way the answer is final:
+    // no second request, the servers go, the reason is shown.
+
+    /** A refusal as a panel writes it on a 404: the flags in their own case, an empty body, no announce. */
+    private fun MockRequestHandleScope.refusal404(vararg flags: String): HttpResponseData = respond(
+        content = "",
+        status = HttpStatusCode.NotFound,
+        headers = headersOf(
+            *(listOf("X-Hwid-Active" to listOf("true")) + flags.map { it to listOf("true") }).toTypedArray()
+        )
+    )
+
+    @OptIn(kotlin.io.encoding.ExperimentalEncodingApi::class)
+    private fun base64Body(text: String) = kotlin.io.encoding.Base64.Default.encode(text.encodeToByteArray())
+
+    private suspend fun refreshOnceAgainst(
+        answer: MockRequestHandleScope.() -> HttpResponseData
+    ): Triple<Int, SubscriptionRefreshReport, FakeLocationsDataSource> {
+        val url = "https://example.test/alpha"
+        val source = subscribedSource(url)
+        var requests = 0
+        val report = repoRespondingWith(source, MockEngine { requests++; answer() }).refreshSubscription(url)
+        return Triple(requests, report, source)
+    }
+
+    @Test
+    fun aRefusalOnA404MakesNoSecondRequestAndSaysWhy() = runTest {
+        val cases = listOf(
+            "X-Hwid-Not-Supported" to DeviceRefusal.NotSupported,
+            "X-Hwid-Max-Devices-Reached" to DeviceRefusal.LimitReached,
+            "X-Hwid-Blocked" to DeviceRefusal.Blocked
+        )
+        for ((flag, kind) in cases) {
+            val (requests, report, source) = refreshOnceAgainst { refusal404(flag) }
+            assertEquals(1, requests, "asked again after a 404 that carried $flag")
+            assertEquals(SubscriptionRefreshError.DeviceRefused("", kind), report.failures.single().error, flag)
+            assertEquals(emptyList(), source.stored!!.locations, "a refused list keeps no server: $flag")
+            assertEquals(kind, source.stored!!.refusedLists.single().refusal, flag)
+        }
+    }
+
+    @Test
+    fun aBlockedDeviceSaysItsOwnWordsWhereTheProviderGaveNone() = runTest {
+        val (_, report, _) = refreshOnceAgainst { refusal404("X-Hwid-Blocked") }
+        assertEquals(DEVICE_BLOCKED_MESSAGE, report.singleMessage())
+        assertEquals("Your provider has blocked this device. Ask your provider.", DEVICE_BLOCKED_MESSAGE)
+    }
+
+    @Test
+    fun blockedIsReadBeforeTheLimitAndTheLimitBeforeAnUnreadDevice() = runTest {
+        val (_, both, _) = refreshOnceAgainst { refusal404("X-Hwid-Not-Supported", "X-Hwid-Max-Devices-Reached", "X-Hwid-Blocked") }
+        assertEquals(DeviceRefusal.Blocked, (both.failures.single().error as SubscriptionRefreshError.DeviceRefused).refusal)
+        val (_, limit, _) = refreshOnceAgainst { refusal404("X-Hwid-Not-Supported", "X-Hwid-Max-Devices-Reached") }
+        assertEquals(DeviceRefusal.LimitReached, (limit.failures.single().error as SubscriptionRefreshError.DeviceRefused).refusal)
+    }
+
+    @Test
+    fun aNon2xxAnswerWithoutTheRefusalFlagsStaysRejected() = runTest {
+        // The two companions, and the limit being full, say nothing about this device.
+        val (_, report, source) = refreshOnceAgainst {
+            respond(
+                "",
+                HttpStatusCode.NotFound,
+                headersOf("X-Hwid-Active" to listOf("true"), "X-Hwid-Limit" to listOf("true"))
+            )
+        }
+        assertEquals(SubscriptionRefreshError.Rejected, report.failures.single().error)
+        assertEquals(404, report.failures.single().statusCode)
+        assertEquals(listOf("alpha"), source.stored!!.locations.map { it.storageId })
+        assertEquals(emptyList(), source.stored!!.refusedLists)
+    }
+
+    private fun MockRequestHandleScope.placeholderAnswer(
+        line: String = "socks://192.0.2.1:1#Device%20limit%20reached\n",
+        announce: String? = base64Header("Device limit reached"),
+        active: Boolean = true
+    ): HttpResponseData = respond(
+        content = base64Body(line),
+        headers = headersOf(
+            *listOfNotNull(
+                "Content-Type" to listOf("text/plain"),
+                if (active) "X-Hwid-Active" to listOf("true") else null,
+                announce?.let { "Announce" to listOf(it) }
+            ).toTypedArray()
+        )
+    )
+
+    @Test
+    fun aPlaceholderLineWithItsReasonIsARefusalAndMakesNoSecondRequest() = runTest {
+        val cases = listOf(
+            "Device limit reached" to DeviceRefusal.LimitReached,
+            "Device blocked" to DeviceRefusal.Blocked,
+            "HWID required" to DeviceRefusal.NotSupported,
+            "  device BLOCKED " to DeviceRefusal.Blocked,
+            "Lab: no place for you" to DeviceRefusal.LimitReached
+        )
+        for ((reason, kind) in cases) {
+            val (requests, report, source) = refreshOnceAgainst {
+                placeholderAnswer(line = "socks://192.0.2.1:1#x\n", announce = base64Header(reason))
+            }
+            assertEquals(1, requests, "asked again after the line for: $reason")
+            assertEquals(SubscriptionRefreshError.DeviceRefused(reason.trim(), kind), report.failures.single().error, reason)
+            assertEquals(emptyList(), source.stored!!.locations, "a refused list keeps no server: $reason")
+            assertEquals(reason.trim(), source.stored!!.refusedLists.single().subscription?.announce, reason)
+        }
+    }
+
+    @Test
+    fun aPlaceholderLineWithoutAnAnnounceIsReadByItsFragment() = runTest {
+        val (requests, report, _) = refreshOnceAgainst {
+            placeholderAnswer(line = "socks://192.0.2.1:1#Device%20blocked\n", announce = null)
+        }
+        assertEquals(1, requests)
+        assertEquals(SubscriptionRefreshError.DeviceRefused("Device blocked", DeviceRefusal.Blocked), report.failures.single().error)
+    }
+
+    @Test
+    fun aPlaceholderLineIsNoRefusalWithoutXHwidActiveOrWithAServerBesideIt() = runTest {
+        val url = "https://example.test/alpha"
+        // Without x-hwid-active the rule does not apply: the line is read as a list, which holds no server.
+        val plain = FakeLocationsDataSource()
+        assertFalse(repoRespondingWith(plain, MockEngine { placeholderAnswer(active = false) }).importText(url))
+        assertEquals(emptyList(), plain.stored?.refusedLists.orEmpty())
+        // A real server beside the line makes it a list.
+        val real = "vless://5b7b5726-4b18-43fa-9af1-875fa647ae05@lab.example:24443?encryption=none&flow=xtls-rprx-vision" +
+            "&fp=chrome&pbk=iRUMZf2EgCxTU3ohmlwDmOlMrbBDs9QHdtiysnI1Shk&security=reality&sid=ab12cd34" +
+            "&sni=example.com&type=tcp#lab-vless-labclient"
+        val mixed = FakeLocationsDataSource()
+        assertTrue(
+            repoRespondingWith(mixed, MockEngine {
+                placeholderAnswer(line = "socks://192.0.2.1:1#Device%20blocked\n$real\n")
+            }).importText(url)
+        )
+        assertEquals(listOf("lab-vless-labclient"), mixed.stored!!.locations.map { it.name })
+        assertEquals(emptyList(), mixed.stored!!.refusedLists)
+        // A real server alone, with x-hwid-active, is a list.
+        val only = FakeLocationsDataSource()
+        assertTrue(repoRespondingWith(only, MockEngine { placeholderAnswer(line = "$real\n") }).importText(url))
+        assertEquals(emptyList(), only.stored!!.refusedLists)
+    }
+
+    @Test
+    fun aRefusedListOfAnotherFormGivesItsServersBackWhenAGoodAnswerComes() = runTest {
+        val url = "https://example.test/alpha"
+        val source = subscribedSource(url)
+        var refusing = true
+        val repo = repoRespondingWith(source, MockEngine {
+            if (refusing) refusal404("X-Hwid-Blocked")
+            else respond("olcrtc://wbstream?vp8channel@room-alpha-new#${"c".repeat(64)}${'$'}Alpha")
+        })
+        repo.refreshSubscription(url)
+        assertEquals(emptyList(), source.stored!!.locations)
+        refusing = false
+        repo.refreshSubscription(url)
+        assertEquals(emptyList(), source.stored!!.refusedLists)
+        assertEquals(1, source.stored!!.locations.size)
+    }
+
+    @Test
+    fun aRefusalsBlockedKindIsKept() {
+        val bundle = LocationBundleV4(
+            refusedLists = listOf(RefusedList("https://example.test/sub", refusal = DeviceRefusal.Blocked))
+        )
+        val written = storedJson.encodeToString(LocationBundleV4.serializer(), bundle)
+        assertTrue("\"blocked\"" in written, written)
+        assertEquals(
+            DeviceRefusal.Blocked,
+            storedJson.decodeFromString(LocationBundleV4.serializer(), written).refusedLists.single().refusal
+        )
     }
 
     // The kind is kept with the list, so the board can say ours for it later;

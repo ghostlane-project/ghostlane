@@ -55,6 +55,8 @@ class SubscriptionRefreshReportTest {
     @Test fun aRefusalSaysTheProvidersWordsOrOursForItsKind() {
         assertEquals(DEVICE_LIMIT_REACHED_MESSAGE, refused(DeviceRefusal.LimitReached).message())
         assertEquals(DEVICE_NOT_SUPPORTED_MESSAGE, refused(DeviceRefusal.NotSupported).message())
+        assertEquals(DEVICE_BLOCKED_MESSAGE, refused(DeviceRefusal.Blocked).message())
+        assertEquals("Device blocked", refused(DeviceRefusal.Blocked, "Device blocked").message())
         assertEquals("No room", refused(DeviceRefusal.NotSupported, "No room").message())
         // A refusal named without its kind is the list's limit.
         assertEquals(DeviceRefusal.LimitReached, SubscriptionRefreshError.DeviceRefused("").refusal)

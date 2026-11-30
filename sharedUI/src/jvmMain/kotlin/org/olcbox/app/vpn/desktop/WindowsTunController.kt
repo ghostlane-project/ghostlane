@@ -1,6 +1,7 @@
 package org.olcbox.app.vpn.desktop
 
 import kotlinx.coroutines.Dispatchers
+import org.olcbox.app.desktop.DesktopStartArguments
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.nio.file.Path
@@ -205,7 +206,9 @@ internal class WindowsTunController(
         val processInfo = ProcessHandle.current().info()
         val currentCommand = processInfo.command().orElse(null)
             ?: error("Ghostlane cannot resolve its Windows launcher for administrator restart")
-        val currentArguments = processInfo.arguments().orElse(emptyArray()).toList()
+        // A link start hands nothing on: the restart is no link start, and text a page
+        // put after its link would be read as switches.
+        val currentArguments = DesktopStartArguments.forRestart(processInfo.arguments().orElse(emptyArray()).toList())
         val restartArguments = if (ELEVATED_START_ARGUMENT in currentArguments) {
             currentArguments
         } else {

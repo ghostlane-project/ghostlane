@@ -591,6 +591,7 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: sudo bash scripts/macos-helper-check/hev-tunnel.sh "$RUNNER_TEMP/helper-check" "$GITHUB_WORKSPACE/out/hev-macos/hev-socks5-tunnel" "$USER"
       - name: Every check in scripts/mac-checks
+        id: mac_checks
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           set -uo pipefail
@@ -606,6 +607,40 @@ jobs:
           done
           echo "$ran check(s) in scripts/mac-checks"
           exit "$failed"
+      # On the Intel runner the step above has ended "The operation was canceled."
+      # a fraction of a second after its last check passed and gave the network
+      # back (2 of 4 runs on 2026-11-29, never on arm64; nobody cancelled the
+      # run and no time limit was near). The checks cut the runner off from the
+      # service for some seconds, and what the runner makes of that is in its
+      # own log, not in the job's. This step reads it there: on every run the
+      # names of the logs, so that the place is known to be right, and after a
+      # cancelled step the lines about the cancellation.
+      - name: What the runner says of a cancelled check
+        if: ${{ always() && steps.mac_checks.outcome != 'skipped' }}
+        env:
+          OUTCOME: ${{ steps.mac_checks.outcome }}
+        run: |
+          # A witness: it reads, and never fails the job. No pipefail, and awk
+          # reads ps to its end: an awk that left at the first match closed the
+          # pipe on ps, and under pipefail and bash -e that one failed the step.
+          set +e
+          worker="$(ps -axo command | awk '!seen && $1 ~ /Runner\.Worker$/ {print $1; seen = 1}')"
+          if [ -z "$worker" ]; then
+            echo "no Runner.Worker among the processes: nothing to read"
+            exit 0
+          fi
+          diag="$(cd "$(dirname "$worker")/.." && pwd)/_diag"
+          echo "the checks ended: $OUTCOME"
+          echo "the runner keeps its logs in $diag:"
+          ls "$diag" 2> /dev/null | sed 's/^/  /' || true
+          [ "$OUTCOME" = cancelled ] || exit 0
+          for log in "$diag"/Runner_*.log "$diag"/Worker_*.log; do
+            [ -f "$log" ] || continue
+            echo "::group::$(basename "$log")"
+            grep -n -i -B 3 -A 14 'cancel\|exception' "$log" | tail -n 240 || true
+            echo "::endgroup::"
+          done
+          exit 0
 
   ios-extension:
     # The iPhone's packet tunnel extension, which nothing else compiles before

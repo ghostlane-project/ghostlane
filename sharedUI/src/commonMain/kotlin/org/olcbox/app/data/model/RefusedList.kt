@@ -58,7 +58,9 @@ data class RefusedList(
 
 /**
  * Why a list's host turned this device away, by the flags of its answer as
- * Happ reads them. Both come as an HTTP 200 with the reason in `announce`.
+ * Happ reads them, or by the one placeholder line some panels write in place of
+ * the list. The flags come as an HTTP 200 or on another status, with the reason
+ * in `announce`.
  */
 @Serializable(with = DeviceRefusalSerializer::class)
 enum class DeviceRefusal(val wireName: String) {
@@ -72,7 +74,13 @@ enum class DeviceRefusal(val wireName: String) {
      * `x-hwid-not-supported: true`: the provider lets in only an app that names
      * its device, and read no device in the request.
      */
-    NotSupported("not_supported")
+    NotSupported("not_supported"),
+
+    /**
+     * `x-hwid-blocked: true`: the owner of the list blocked this device. A panel
+     * writes it, like the other two, on a 404 as on a 200.
+     */
+    Blocked("blocked")
 }
 
 /**

@@ -300,6 +300,7 @@
     <string name="refresh_bulk_updated">Обновлено списков серверов: %1$d</string>
     <string name="refresh_device_limit_reached">В этом списке нет места для этого устройства. Обратитесь к провайдеру.</string>
     <string name="refresh_device_not_supported">Провайдер не смог прочитать идентификатор этого устройства. Обновите список; если не поможет, обратитесь к провайдеру.</string>
+    <string name="refresh_device_blocked">Провайдер заблокировал это устройство. Обратитесь к провайдеру.</string>
     <string name="refresh_empty">В списке серверов нет локаций</string>
     <string name="refresh_rejected">Список серверов отклонён%1$s — возможно, доступ отозван</string>
     <string name="refresh_server_error">Ошибка на сервере списка%1$s — попробуйте позже</string>

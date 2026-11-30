@@ -373,5 +373,5 @@ expect "the default route is the one there was" "$(route -n get default | awk '/
 kill -9 "$ECHO" 2>/dev/null
 if [ -s "$work/helper.err" ]; then echo "--- the helper said on its error stream"; tail -5 "$work/helper.err" | cut -c1-200; fi
 echo
-[ "$failed" -eq 0 ] && echo "the interface watch works on a Mac" || echo "the interface watch does not do not work on a Mac"
+[ "$failed" -eq 0 ] && echo "the interface watch works on a Mac" || echo "the interface watch does not work on a Mac"
 exit "$failed"
