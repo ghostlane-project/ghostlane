@@ -1,5 +1,6 @@
 package org.olcbox.app.ui.features.locations
 
+import org.olcbox.app.data.model.listSettingsHidden
 import org.olcbox.app.data.share.SubscriptionShareItem
 
 /**
@@ -30,7 +31,16 @@ fun subscriptionShareItems(items: List<LocationItem>): List<SubscriptionShareIte
                 updateIntervalHours = metadata?.updateIntervalHours,
                 lastRefreshAtEpochMs = metadata?.lastRefreshAtEpochMs,
                 locationCount = grouped.size,
-                originLink = grouped.firstNotNullOfOrNull { it.subscriptionOriginLink }
+                originLink = grouped.firstNotNullOfOrNull { it.subscriptionOriginLink },
+                hidden = grouped.any { it.metadata?.subscription?.hideSettings == true }
             )
         }
 }
+
+/**
+ * Whether this list's settings are hidden from the person (it is encrypted, or
+ * its host sent `hide-settings`): the one switch the screens ask before they
+ * draw a server's detail, a share, a QR code or a router export.
+ */
+fun LocationItem.settingsHidden(): Boolean =
+    listSettingsHidden(subscriptionUrl, subscriptionOriginLink, metadata?.subscription?.hideSettings == true)

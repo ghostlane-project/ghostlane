@@ -408,7 +408,35 @@ data class SubscriptionMetadata(
      * not answer, as a provider whose domain was blocked arranges in advance.
      */
     @SerialName("fallback_url")
-    val fallbackUrl: String? = null
+    val fallbackUrl: String? = null,
+    /**
+     * `sub-info-text` and its colour (`red`, `blue`, `green`), button text and
+     * `https://` button link: the seller's block under the list. Replaced whole
+     * by an answer that sends a text, cleared by `0`, kept by one that says
+     * nothing, never set from a plain-http answer.
+     */
+    @SerialName("info_text")
+    val infoText: String? = null,
+    @SerialName("info_color")
+    val infoColor: String? = null,
+    @SerialName("info_button_text")
+    val infoButtonText: String? = null,
+    @SerialName("info_button_link")
+    val infoButtonLink: String? = null,
+    /** `sub-expire` on, and the `https://` link of its Renew button. Null is off. */
+    @SerialName("expire_notice")
+    val expireNotice: Boolean? = null,
+    @SerialName("expire_button_link")
+    val expireButtonLink: String? = null,
+    /** `notification-subs-expire` on. Null is off. Read here; the notices are the next change's. */
+    @SerialName("expire_notification")
+    val expireNotification: Boolean? = null,
+    /**
+     * `hide-settings` on: the list is hidden from the screen as an encrypted
+     * one is (see `settingsHidden`). Null is off.
+     */
+    @SerialName("hide_settings")
+    val hideSettings: Boolean? = null
 ) {
     fun normalized(): SubscriptionMetadata {
         return copy(
@@ -425,7 +453,16 @@ data class SubscriptionMetadata(
             supportUrl = supportUrl.cleanMetadataValue(),
             webPageUrl = webPageUrl.cleanMetadataValue(),
             announce = announce.cleanMetadataValue()?.take(ANNOUNCE_MAX_CHARS),
-            fallbackUrl = fallbackUrl.cleanMetadataValue()
+            fallbackUrl = fallbackUrl.cleanMetadataValue(),
+            // The seller's words were cut when read, by characters: not cut again here by units.
+            infoText = infoText.cleanMetadataValue(),
+            infoColor = infoColor.cleanMetadataValue()?.takeIf { it == "red" || it == "blue" || it == "green" },
+            infoButtonText = infoButtonText.cleanMetadataValue(),
+            infoButtonLink = infoButtonLink.cleanMetadataValue(),
+            expireNotice = expireNotice?.takeIf { it },
+            expireButtonLink = expireButtonLink.cleanMetadataValue(),
+            expireNotification = expireNotification?.takeIf { it },
+            hideSettings = hideSettings?.takeIf { it }
         )
     }
 
@@ -443,7 +480,15 @@ data class SubscriptionMetadata(
                 supportUrl.isNullOrBlank() &&
                 webPageUrl.isNullOrBlank() &&
                 announce.isNullOrBlank() &&
-                fallbackUrl.isNullOrBlank()
+                fallbackUrl.isNullOrBlank() &&
+                infoText.isNullOrBlank() &&
+                infoColor.isNullOrBlank() &&
+                infoButtonText.isNullOrBlank() &&
+                infoButtonLink.isNullOrBlank() &&
+                expireNotice != true &&
+                expireButtonLink.isNullOrBlank() &&
+                expireNotification != true &&
+                hideSettings != true
     }
 
     companion object {

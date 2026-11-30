@@ -48,7 +48,7 @@ class SellerControlsAnswersTest {
         override suspend fun hwid(): String = "hwid-test"
     }
 
-    private fun headersOf(answer: JsonObject): Headers =
+    private fun answerHeaders(answer: JsonObject): Headers =
         headersOf(*answer.getValue("headers").jsonObject.entries.map { it.key to listOf(it.value.jsonPrimitive.content) }.toTypedArray())
 
     private fun JsonObject.https(): Boolean = getValue("https").jsonPrimitive.boolean
@@ -71,7 +71,7 @@ class SellerControlsAnswersTest {
             var answer: JsonObject = earlier ?: case
             val repo = LocationsRepositoryImpl(
                 dataSource = source,
-                httpClient = HttpClient(MockEngine { respond(body, headers = headersOf(answer)) }),
+                httpClient = HttpClient(MockEngine { respond(body, headers = answerHeaders(answer)) }),
                 deviceIdentityProvider = Identity()
             )
             val address = (if (answer.https()) "https" else "http") + "://example.test/list"
