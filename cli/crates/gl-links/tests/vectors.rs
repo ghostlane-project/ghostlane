@@ -611,6 +611,21 @@ fn panel_answers_are_the_vectors() {
             .map(|(k, v)| (k.as_str(), v.as_str().unwrap_or("")))
             .collect();
         let body = text(case, "body").as_bytes();
+        // A case made from a capture keeps the capture's headers. Its length has
+        // to be the length of the body it carries now: a client that believes
+        // the header reads another answer than the one written here.
+        if let Some((_, length)) = headers
+            .iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case("content-length"))
+        {
+            if length.parse::<usize>().ok() != Some(body.len()) {
+                failures.push(format!(
+                    "{name}: Content-Length says {length}, the body is {} bytes",
+                    body.len()
+                ));
+                continue;
+            }
+        }
         let expect = &case["expect"];
         let got = list::answer_refusal(status, &headers, body);
         if let Some(want) = expect["refusal"].as_object() {
