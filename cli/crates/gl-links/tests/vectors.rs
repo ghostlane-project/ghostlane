@@ -713,14 +713,33 @@ fn seller_controls_are_the_vectors() {
         let checks = [
             ("info.text", got_info.text, s(&want["info"], "text")),
             ("info.color", got_info.color, s(&want["info"], "color")),
-            ("info.button_text", got_info.button_text, s(&want["info"], "button_text")),
-            ("info.button_link", got_info.button_link, s(&want["info"], "button_link")),
-            ("expire.on", got_expire.on.to_string(), want["expire"]["on"].as_bool().unwrap_or(false).to_string()),
-            ("expire.button_link", got_expire.button_link, s(&want["expire"], "button_link")),
+            (
+                "info.button_text",
+                got_info.button_text,
+                s(&want["info"], "button_text"),
+            ),
+            (
+                "info.button_link",
+                got_info.button_link,
+                s(&want["info"], "button_link"),
+            ),
+            (
+                "expire.on",
+                got_expire.on.to_string(),
+                want["expire"]["on"].as_bool().unwrap_or(false).to_string(),
+            ),
+            (
+                "expire.button_link",
+                got_expire.button_link,
+                s(&want["expire"], "button_link"),
+            ),
             (
                 "expire_notifications",
                 kept.expire_notifications.unwrap_or(false).to_string(),
-                want["expire_notifications"].as_bool().unwrap_or(false).to_string(),
+                want["expire_notifications"]
+                    .as_bool()
+                    .unwrap_or(false)
+                    .to_string(),
             ),
             (
                 "hide_settings",
