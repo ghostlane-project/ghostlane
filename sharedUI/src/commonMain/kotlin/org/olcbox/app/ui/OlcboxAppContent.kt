@@ -18,6 +18,7 @@ import org.olcbox.app.ui.features.home.HomeScreen
 import org.olcbox.app.ui.features.home.HomeScreenViewModel
 import org.olcbox.app.ui.features.locations.LocationSettingsScreen
 import org.olcbox.app.ui.features.locations.LocationViewModel
+import org.olcbox.app.ui.features.locations.offersServerDetail
 import org.olcbox.app.ui.navigation.AppScreen
 
 @Composable
@@ -127,7 +128,12 @@ fun OlcboxAppContent(
                 // settings screen is plumbing — an operator's edge address, SNI and
                 // certificate pin — so it needs a gate that is open. Anything else,
                 // including a build with no admin hash baked at all, bounces home.
-                if (!AdminState.plumbingVisible) {
+                // So does a server of a hidden list (encrypted, or its host sent
+                // `hide-settings`): its room, its key and its share stay unseen.
+                val editedId = locationViewModel.editingId
+                val hiddenServer = editedId != null &&
+                    !locationViewModel.locations.find { it.storageId == editedId }.offersServerDetail(admin = true)
+                if (!AdminState.plumbingVisible || hiddenServer) {
                     onNavigate(AppScreen.Home)
                 } else {
                     LocationSettingsScreen(

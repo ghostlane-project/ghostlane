@@ -44,3 +44,12 @@ fun subscriptionShareItems(items: List<LocationItem>): List<SubscriptionShareIte
  */
 fun LocationItem.settingsHidden(): Boolean =
     listSettingsHidden(subscriptionUrl, subscriptionOriginLink, metadata?.subscription?.hideSettings == true)
+
+/**
+ * Whether a server's detail may be opened (the per-server editor, with its room,
+ * key and its share): only where the admin gate is open ([admin], what
+ * `AdminState.plumbingVisible` says) and the server's list is not hidden. A
+ * server that is not there offers none.
+ */
+fun LocationItem?.offersServerDetail(admin: Boolean): Boolean =
+    admin && this != null && !settingsHidden()

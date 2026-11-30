@@ -88,4 +88,7 @@ data class SubscriptionShareItem(
      * exactly what the link was hiding.
      */
     val shareText: String get() = originLink ?: url
+
+    /** [shareText], or null for a list that offers no share and no QR: nothing is handed on. */
+    fun sharePayload(): String? = if (offersShare) shareText else null
 }

@@ -28,6 +28,7 @@ import multiplatform_app.sharedui.generated.resources.pings_stale
 import multiplatform_app.sharedui.generated.resources.plan_resets_in
 import multiplatform_app.sharedui.generated.resources.plan_resets_today
 import multiplatform_app.sharedui.generated.resources.plan_traffic
+import multiplatform_app.sharedui.generated.resources.list_hidden_by_provider
 import multiplatform_app.sharedui.generated.resources.provider_site
 import multiplatform_app.sharedui.generated.resources.seller_expired
 import multiplatform_app.sharedui.generated.resources.seller_expires_in_days
@@ -111,6 +112,7 @@ import org.olcbox.app.ui.components.kit.transportTag
 import org.olcbox.app.ui.components.kit.wireShape
 import org.olcbox.app.ui.features.locations.LocationItem
 import org.olcbox.app.ui.features.locations.PingsState
+import org.olcbox.app.ui.features.locations.offersServerDetail
 import org.olcbox.app.ui.features.locations.components.LatencyButton
 import org.olcbox.app.ui.features.locations.components.SubscriptionRefreshButton
 import org.olcbox.app.ui.icons.PkIcons
@@ -641,7 +643,9 @@ fun RoomBoard(
                                 pinned = location.storageId in model.pinnedIds,
                                 onPinToggle = { onPinToggle(location.storageId) },
                                 onClick = { onLocationSelected(location.storageId) },
-                                onLongClick = if (showSettings) {
+                                // Not on a server of a hidden list (offersServerDetail):
+                                // the editor shows its room and key and shares them.
+                                onLongClick = if (location.offersServerDetail(showSettings)) {
                                     { onLocationSettingsClick(location.storageId) }
                                 } else {
                                     null
@@ -998,11 +1002,18 @@ private fun listTitle(
 ): String {
     // Falling back to a literal labelled every unnamed server list identically, so
     // two of them read as the same heading twice. Identify by host instead —
-    // except for an encrypted one, whose host is a thing its link was hiding.
-    val secret = subscriptionUrl?.let { pkSubscriptionIsSecret(it, originLink) } == true
+    // except for an encrypted one, whose host is a thing its link was hiding, and
+    // for one its seller hid (`hide-settings`): its host stays unsaid too, and
+    // it is not "encrypted", which would be untrue.
+    val encrypted = subscriptionUrl?.let { pkSubscriptionIsSecret(it, originLink) } == true
+    val hiddenBySeller = !encrypted && subscription?.hideSettings == true
     val name = subscription?.name?.takeIf { it.isNotBlank() }
-        ?: subscriptionUrl?.takeUnless { secret }?.let { pkSubscriptionHost(it) }
-        ?: if (secret) words.encryptedList else words.serverList
+        ?: subscriptionUrl?.takeUnless { encrypted || hiddenBySeller }?.let { pkSubscriptionHost(it) }
+        ?: when {
+            encrypted -> words.encryptedList
+            hiddenBySeller -> words.hiddenList
+            else -> words.serverList
+        }
 
     return listOfNotNull(subscription?.icon?.takeIf { it.isNotBlank() }, name).joinToString(" ")
 }
@@ -1087,6 +1098,7 @@ private const val DAY_MILLIS = 24 * HOUR_MILLIS
 internal data class ListWords(
     val serverList: String = "Server list",
     val encryptedList: String = "Encrypted list",
+    val hiddenList: String = "Details hidden by the provider",
     val used: String = "%1\$s used",
     val available: String = "%1\$s available",
     val expires: String = "exp %1\$s",
@@ -1105,6 +1117,7 @@ internal data class ListWords(
 internal fun listWords(): ListWords = ListWords(
     serverList = stringResource(Res.string.sub_server_list),
     encryptedList = stringResource(Res.string.list_encrypted),
+    hiddenList = stringResource(Res.string.list_hidden_by_provider),
     used = stringResource(Res.string.quota_used),
     available = stringResource(Res.string.quota_available),
     expires = stringResource(Res.string.list_expires),
