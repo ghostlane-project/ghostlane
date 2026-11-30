@@ -119,16 +119,27 @@ fun pkSubscriptionIsSecret(url: String, originLink: String?, hidden: Boolean = f
  *
  * [encrypted] is what an encrypted one says instead, in the user's language: a
  * screen passes its string resource, and this stays pure.
+ *
+ * [hidden] is the seller's `hide-settings`: the address of such a list is never
+ * printed and never revealed, not even to the admin gate. A list that is hidden
+ * and not encrypted says [hiddenText] (the word for it: it is not "encrypted");
+ * one that is both says [encrypted], and is not revealed either.
  */
 fun pkSubscriptionSourceLine(
     url: String,
     originLink: String? = null,
     revealed: Boolean = false,
-    encrypted: String = "Encrypted link"
-): String = when {
-    revealed -> pkMaskSubscriptionUrl(url)
-    pkSubscriptionIsSecret(url, originLink) -> encrypted
-    else -> pkSubscriptionHost(url) ?: pkMaskSubscriptionUrl(url)
+    encrypted: String = "Encrypted link",
+    hidden: Boolean = false,
+    hiddenText: String = "Details hidden by the provider"
+): String {
+    val encryptedLink = pkSubscriptionIsSecret(url, originLink)
+    return when {
+        hidden && !encryptedLink -> hiddenText
+        revealed && !hidden -> pkMaskSubscriptionUrl(url)
+        encryptedLink -> encrypted
+        else -> pkSubscriptionHost(url) ?: pkMaskSubscriptionUrl(url)
+    }
 }
 
 /**

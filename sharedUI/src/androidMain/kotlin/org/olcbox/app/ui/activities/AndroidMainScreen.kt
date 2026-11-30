@@ -63,6 +63,7 @@ import org.olcbox.app.update.shouldShowOffer
 import org.olcbox.app.ui.OlcboxAppContent
 import org.olcbox.app.ui.components.ApplicationUpdateOfferSheet
 import org.olcbox.app.ui.features.home.HomeScreenViewModel
+import org.olcbox.app.ui.features.home.browsableLink
 import org.olcbox.app.ui.features.locations.LocationViewModel
 import org.olcbox.app.ui.features.locations.subscriptionShareItems
 import org.olcbox.app.ui.navigation.AppScreen
@@ -417,6 +418,20 @@ fun AndroidMainScreen(
             logSaveLauncher.launch(viewModel.suggestedLogsFileName())
         },
         showAppSettingsButton = true,
+        // A list's own buttons (its provider's page and support, a seller's
+        // button): a web address to the system browser, and nothing else.
+        onOpenExternalUrl = { url ->
+            browsableLink(url)?.let { link ->
+                runCatching {
+                    context.startActivity(
+                        Intent(Intent.ACTION_VIEW, Uri.parse(link))
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                }.onFailure {
+                    Toast.makeText(context, noBrowserText, Toast.LENGTH_SHORT).show()
+                }
+            }
+        },
         onGetSubscriptionClick = {
             runCatching {
                 context.startActivity(

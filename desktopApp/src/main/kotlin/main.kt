@@ -113,6 +113,7 @@ import org.olcbox.app.ui.components.ApplicationSocksProxySettings
 import org.olcbox.app.ui.components.ApplicationSettingsSheet
 import org.olcbox.app.ui.components.ApplicationUpdateOfferSheet
 import org.olcbox.app.ui.features.home.HomeScreenViewModel
+import org.olcbox.app.ui.features.home.browsableLink
 import org.olcbox.app.ui.features.locations.LocationViewModel
 import org.olcbox.app.ui.features.locations.subscriptionShareItems
 import org.olcbox.app.ui.navigation.AppScreen
@@ -553,6 +554,23 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
                         }
                     },
                     showAppSettingsButton = true,
+                    // A list's own buttons (its provider's page and support, a seller's
+                    // button): a web address to the system browser, and nothing else.
+                    onOpenExternalUrl = { url ->
+                        browsableLink(url)?.let { link ->
+                            runCatching {
+                                if (Desktop.isDesktopSupported() &&
+                                    Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)
+                                ) {
+                                    Desktop.getDesktop().browse(URI(link))
+                                } else {
+                                    error("browser unavailable")
+                                }
+                            }.onFailure {
+                                scope.launch { desktopNotice = DesktopText.OpenInBrowser.load(link) }
+                            }
+                        }
+                    },
                     // The call to action to go and buy a subscription is gone from
                     // every platform, not only the one that was made to remove it.
                     // It went first on iOS because App Review 3.1.1 required it

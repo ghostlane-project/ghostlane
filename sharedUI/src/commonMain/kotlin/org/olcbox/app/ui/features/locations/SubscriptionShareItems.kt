@@ -44,3 +44,19 @@ fun subscriptionShareItems(items: List<LocationItem>): List<SubscriptionShareIte
  */
 fun LocationItem.settingsHidden(): Boolean =
     listSettingsHidden(subscriptionUrl, subscriptionOriginLink, metadata?.subscription?.hideSettings == true)
+
+/**
+ * Whether the host of this server's list asked for its details to stay off the
+ * screen (`hide-settings`). An encrypted list is not this: what the admin gate
+ * opens of it, it opens as before.
+ */
+fun LocationItem.hiddenBySeller(): Boolean = metadata?.subscription?.hideSettings == true
+
+/**
+ * Whether a server's detail may be opened (the per-server editor, with its room,
+ * key and its share): only where the admin gate is open ([admin], what
+ * `AdminState.plumbingVisible` says), and never for a server whose list's host
+ * sent `hide-settings`. A server that is not there offers none.
+ */
+fun LocationItem?.offersServerDetail(admin: Boolean): Boolean =
+    admin && this != null && !hiddenBySeller()

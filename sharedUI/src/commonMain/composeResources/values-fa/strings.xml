@@ -162,6 +162,7 @@
     <string name="latency_on_connected">تأخیر روی مکان متصل اندازه‌گیری می‌شود</string>
     <string name="list_encrypted">فهرست رمزگذاری‌شده</string>
     <string name="list_expires">انقضا %1$s</string>
+    <string name="list_hidden_by_provider">جزئیات را ارائه‌دهنده پنهان کرده است</string>
     <string name="list_updated">به‌روز %1$s</string>
     <string name="listen_address_required">نشانی شنود الزامی است</string>
     <string name="location_connection_type">نوع اتصال</string>
@@ -379,6 +380,9 @@
     <string name="search_apps">جست‌وجوی برنامه‌ها</string>
     <string name="seats_free">%1$d آزاد</string>
     <string name="seats_full">پر</string>
+    <string name="seller_expired">مدت اعتبار این فهرست سرورها به پایان رسیده است.</string>
+    <string name="seller_expires_today">مدت اعتبار این فهرست سرورها امروز به پایان می‌رسد.</string>
+    <string name="seller_renew">تمدید</string>
     <string name="server_list_added">فهرست سرورها اضافه شد</string>
     <string name="server_list_not_found">فهرست سرورها پیدا نشد</string>
     <string name="server_list_qr">کد QR فهرست سرورها</string>
@@ -544,5 +548,9 @@
     <plurals name="removed_locations">
         <item quantity="one">%1$d مکان حذف شد</item>
         <item quantity="other">%1$d مکان حذف شد</item>
+    </plurals>
+    <plurals name="seller_expires_in_days">
+        <item quantity="one">مدت اعتبار این فهرست سرورها تا %1$d روز دیگر به پایان می‌رسد.</item>
+        <item quantity="other">مدت اعتبار این فهرست سرورها تا %1$d روز دیگر به پایان می‌رسد.</item>
     </plurals>
 </resources>

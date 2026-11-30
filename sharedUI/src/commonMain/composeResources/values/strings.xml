@@ -162,6 +162,7 @@
     <string name="latency_on_connected">Latency is measured on the connected location</string>
     <string name="list_encrypted">Encrypted list</string>
     <string name="list_expires">exp %1$s</string>
+    <string name="list_hidden_by_provider">Details hidden by the provider</string>
     <string name="list_updated">upd %1$s</string>
     <string name="listen_address_required">Listen address is required</string>
     <string name="location_connection_type">Connection type</string>
@@ -379,6 +380,9 @@
     <string name="search_apps">Search apps</string>
     <string name="seats_free">%1$d free</string>
     <string name="seats_full">full</string>
+    <string name="seller_expired">This server list has expired.</string>
+    <string name="seller_expires_today">This server list expires today.</string>
+    <string name="seller_renew">Renew</string>
     <string name="server_list_added">Server list added</string>
     <string name="server_list_not_found">Server list not found</string>
     <string name="server_list_qr">Server list QR</string>
@@ -544,5 +548,9 @@
     <plurals name="removed_locations">
         <item quantity="one">Removed %1$d location</item>
         <item quantity="other">Removed %1$d locations</item>
+    </plurals>
+    <plurals name="seller_expires_in_days">
+        <item quantity="one">This server list expires in %1$d day.</item>
+        <item quantity="other">This server list expires in %1$d days.</item>
     </plurals>
 </resources>

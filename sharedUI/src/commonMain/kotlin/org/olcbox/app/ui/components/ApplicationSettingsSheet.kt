@@ -3,6 +3,7 @@ package org.olcbox.app.ui.components
 import androidx.compose.foundation.layout.FlowRow
 import multiplatform_app.sharedui.generated.resources.router_export
 import multiplatform_app.sharedui.generated.resources.encrypted_link
+import multiplatform_app.sharedui.generated.resources.list_hidden_by_provider
 import multiplatform_app.sharedui.generated.resources.Res
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
@@ -1211,7 +1212,8 @@ private fun SharedSubscriptionsSettingsContent(
                         item = item,
                         // The encrypted link when there is one; url stays the key
                         // Refresh and Remove use.
-                        onShareClick = { onShareClick(item.shareText) },
+                        // Null for a hidden list: no share, no QR (sharePayload).
+                        onShareClick = item.sharePayload()?.let { text -> { onShareClick(text) } },
                         onRouterClick = onRouterClick?.takeIf { offersRouterExport(item) }?.let { open -> { open(item.url) } },
                         onRefreshClick = { onRefreshClick(item.url) },
                         onDeleteClick = { onDeleteClick(item.url) }
@@ -1332,7 +1334,7 @@ private fun SharedUpdateOfferCard(
 @Composable
 private fun SharedSubscriptionRow(
     item: SubscriptionShareItem,
-    onShareClick: () -> Unit,
+    onShareClick: (() -> Unit)?,
     onRouterClick: (() -> Unit)?,
     onRefreshClick: () -> Unit,
     onDeleteClick: () -> Unit
@@ -1387,7 +1389,9 @@ private fun SharedSubscriptionRow(
                     // Fails closed: a build with no admin hash must not start
                     // printing credentials again.
                     revealed = AdminState.plumbingVisible,
-                    encrypted = stringResource(Res.string.encrypted_link)
+                    encrypted = stringResource(Res.string.encrypted_link),
+                    hidden = item.hidden,
+                    hiddenText = stringResource(Res.string.list_hidden_by_provider)
                 ),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 12.sp,
@@ -1403,8 +1407,10 @@ private fun SharedSubscriptionRow(
             )
             // Wraps: four buttons in a language with long words do not fit one line.
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = onShareClick) {
-                    Text(stringResource(Res.string.action_qr_share))
+                onShareClick?.let { onClick ->
+                    TextButton(onClick = onClick) {
+                        Text(stringResource(Res.string.action_qr_share))
+                    }
                 }
                 onRouterClick?.let { onClick ->
                     TextButton(onClick = onClick) {
