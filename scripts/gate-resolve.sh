@@ -58,14 +58,18 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # PROVIDERS is every provider a leg can be named for; DEFAULT_PROVIDERS is the
 # legs of a run that names none: a release, the daily run, a pin push and a
-# manual run with no providers. wbstream and telemost are in the first alone,
-# and each runs when a manual run names it. WB Stream closed to the public on
-# 2026-10-10 and answers every join 401, so its leg can only fail. Telemost
-# carries guests' streams at a trickle since about 2026-10-01 (olcrtc#58), and
-# from the engine of olcrtc#66 on its cells are no longer known failures: the
-# engine walks it only when named, as this list does.
+# manual run with no providers. wbstream, telemost and salutejazz are in the
+# first alone, and each runs when a manual run names it. WB Stream closed to the
+# public on 2026-10-10 and answers every join 401, so its leg can only fail.
+# Telemost carries guests' streams at a trickle since about 2026-10-01
+# (olcrtc#58), and from the engine of olcrtc#66 on its cells are no longer known
+# failures: the engine walks it only when named, as this list does. On
+# 2026-11-29 SaluteJazz stopped making rooms for guests without an account: the
+# service answers 403 {"code":"FORBIDDEN","message":"anonymous rooms are
+# disabled"}, and the leg makes its own anonymous rooms at run time, so it can
+# only fail, for a reason no release fixes.
 readonly PROVIDERS=(jitsi telemost wbstream salutejazz vkcalls mtslink)
-readonly DEFAULT_PROVIDERS=(jitsi salutejazz vkcalls mtslink)
+readonly DEFAULT_PROVIDERS=(jitsi vkcalls mtslink)
 
 # Where a leg runs. GitHub's runners reach the Russian meeting services over a
 # path that is several times slower than the one from Europe (docs/release-gate.md,
@@ -216,8 +220,8 @@ resolve() {
     providers=("${DEFAULT_PROVIDERS[@]}")
   fi
   [ "${#providers[@]}" -gt 0 ] || die "no provider chosen"
-  # A default leg left out is what limits a run; wbstream on top of them all
-  # leaves none out.
+  # A default leg left out is what limits a run; wbstream, telemost or
+  # salutejazz on top of them all leave none out.
   for p in "${DEFAULT_PROVIDERS[@]}"; do
     case " ${providers[*]} " in *" ${p} "*) ;; *) limited=true ;; esac
   done

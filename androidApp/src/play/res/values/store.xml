@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Google Play owns updates on its channel; see src/main/res/values/store.xml. -->
+<!-- Google Play owns updates on its channel, and a seller's block has no
+     button there; see src/main/res/values/store.xml. -->
 <resources>
     <bool name="store_self_update">false</bool>
+    <bool name="store_seller_buttons">false</bool>
 </resources>

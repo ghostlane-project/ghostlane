@@ -37,6 +37,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.ActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.flow.MutableStateFlow
 import androidx.compose.runtime.collectAsState
@@ -49,6 +50,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.launch
 import org.olcbox.app.admin.AdminState
+import org.olcbox.app.data.datasource.AndroidLocations
 import org.olcbox.app.data.share.ConfigShareService
 import org.olcbox.app.ui.components.kit.PkBrand
 import org.olcbox.app.update.AndroidUpdateSettingsStore
@@ -63,6 +65,7 @@ import org.olcbox.app.update.shouldShowOffer
 import org.olcbox.app.ui.OlcboxAppContent
 import org.olcbox.app.ui.components.ApplicationUpdateOfferSheet
 import org.olcbox.app.ui.features.home.HomeScreenViewModel
+import org.olcbox.app.ui.features.home.LocalSellerButtons
 import org.olcbox.app.ui.features.home.browsableLink
 import org.olcbox.app.ui.features.locations.LocationViewModel
 import org.olcbox.app.ui.features.locations.subscriptionShareItems
@@ -71,6 +74,7 @@ import org.olcbox.app.vpn.AndroidConnectionMode
 import org.olcbox.app.vpn.AndroidSplitTunnelList
 import org.olcbox.app.vpn.AndroidSplitTunnelMode
 import org.olcbox.app.vpn.AndroidVpnManager
+import org.olcbox.app.vpn.ExpiryNotifier
 
 @Composable
 fun AndroidMainScreen(
@@ -79,7 +83,31 @@ fun AndroidMainScreen(
     vpnManager: AndroidVpnManager,
     appUpdateService: AppUpdateService? = null,
     /** An import link the activity received; taken once, then cleared. */
-    pendingImportLink: MutableStateFlow<String?>? = null
+    pendingImportLink: MutableStateFlow<String?>? = null,
+    /**
+     * Whether a seller's block under its list carries its button. False in the
+     * build Google Play distributes ([LocalSellerButtons] says why).
+     */
+    sellerButtons: Boolean = true
+) {
+    CompositionLocalProvider(LocalSellerButtons provides sellerButtons) {
+        AndroidMainScreenContent(
+            viewModel = viewModel,
+            locationViewModel = locationViewModel,
+            vpnManager = vpnManager,
+            appUpdateService = appUpdateService,
+            pendingImportLink = pendingImportLink
+        )
+    }
+}
+
+@Composable
+private fun AndroidMainScreenContent(
+    viewModel: HomeScreenViewModel,
+    locationViewModel: LocationViewModel,
+    vpnManager: AndroidVpnManager,
+    appUpdateService: AppUpdateService?,
+    pendingImportLink: MutableStateFlow<String?>?
 ) {
 
     var currentScreenRoute by rememberSaveable { mutableStateOf("home") }
@@ -112,6 +140,15 @@ fun AndroidMainScreen(
     var phoneImportOpen by remember { mutableStateOf(false) }
     var routerExportUrl by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+
+    // A list's last days are told when the screen opens and after every saved change
+    // of the lists (a refresh brings the provider's newest date); the notifier decides
+    // what, if anything, is due, and never throws.
+    LaunchedEffect(Unit) {
+        val repository = AndroidLocations.repository(context.applicationContext)
+        repository.changes.collect { ExpiryNotifier.check(context, repository) }
+    }
+
     val connectionMode by vpnManager.connectionMode.collectAsState()
     val proxySettings by vpnManager.proxySettings.collectAsState()
     val splitTunnelSettings by vpnManager.splitTunnelSettings.collectAsState()

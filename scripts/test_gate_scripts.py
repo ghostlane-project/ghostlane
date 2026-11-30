@@ -67,7 +67,7 @@ ENGINE = "/repos/ghostlane-project/olcrtc"
 # gate-resolve.sh's two lists: every provider a leg can be named for, and the
 # legs of a run that names none.
 PROVIDERS = ["jitsi", "telemost", "wbstream", "salutejazz", "vkcalls", "mtslink"]
-DEFAULT_PROVIDERS = ["jitsi", "salutejazz", "vkcalls", "mtslink"]
+DEFAULT_PROVIDERS = ["jitsi", "vkcalls", "mtslink"]
 
 # Where a leg runs: GitHub's runner, or the project's own (scripts/gate-runner/).
 HOSTED = "ubuntu-latest"
@@ -294,10 +294,10 @@ class Resolve(unittest.TestCase):
         out = outputs(r.stdout)
         self.assertEqual("scheduled", out["mode"])
         self.assertEqual(PIN_SHA, out["engine_sha"])
-        self.assertEqual({"include": [{"provider": "jitsi", "runner": HOSTED}, {"provider": "salutejazz", "runner": HOSTED},
-                                      {"provider": "vkcalls", "runner": HOSTED}, {"provider": "mtslink", "runner": HOSTED}]},
+        self.assertEqual({"include": [{"provider": "jitsi", "runner": HOSTED}, {"provider": "vkcalls", "runner": HOSTED},
+                                      {"provider": "mtslink", "runner": HOSTED}]},
                          json.loads(out["legs"]))
-        self.assertEqual("jitsi,salutejazz,vkcalls,mtslink", out["providers"])
+        self.assertEqual("jitsi,vkcalls,mtslink", out["providers"])
         self.assertEqual("false", out["skip"])
         self.assertEqual("false", out["limited"])
         self.assertEqual("warn", out["severity"])
@@ -318,10 +318,12 @@ class Resolve(unittest.TestCase):
             self.assertEqual({p: HOSTED for p in DEFAULT_PROVIDERS}, self.runners(outputs(r.stdout)), ref)
 
     def test_the_legs_the_variable_names_run_on_the_projects_own_runner(self):
+        # salutejazz is named too, and is accepted, though it is no default leg:
+        # it gets a leg only when a manual run names it (below).
         r = self.resolve(pin_routes(), GATE_EVENT="schedule", GITHUB_REF="refs/heads/main",
                          GATE_OWN_RUNNER_PROVIDERS=" salutejazz,\n mtslink ")
         self.assertEqual(0, r.returncode, r.stderr)
-        self.assertEqual({"jitsi": HOSTED, "salutejazz": OWN, "vkcalls": HOSTED, "mtslink": OWN},
+        self.assertEqual({"jitsi": HOSTED, "vkcalls": HOSTED, "mtslink": OWN},
                          self.runners(outputs(r.stdout)))
 
     def test_a_release_that_signs_uses_the_own_runner_from_each_ref_it_lists(self):
@@ -331,7 +333,7 @@ class Resolve(unittest.TestCase):
                              GATE_CALL_APP_VERSION="1.0.7", GATE_CALL_DRY="false", GITHUB_REF=ref,
                              GATE_OWN_RUNNER_PROVIDERS="salutejazz,mtslink")
             self.assertEqual(0, r.returncode, r.stderr)
-            self.assertEqual({"jitsi": HOSTED, "salutejazz": OWN, "vkcalls": HOSTED, "mtslink": OWN},
+            self.assertEqual({"jitsi": HOSTED, "vkcalls": HOSTED, "mtslink": OWN},
                              self.runners(outputs(r.stdout)), ref)
 
     def test_from_a_ref_the_own_runner_does_not_list_every_leg_stays_on_githubs(self):
@@ -345,6 +347,12 @@ class Resolve(unittest.TestCase):
                              GATE_OWN_RUNNER_PROVIDERS="salutejazz,mtslink")
             self.assertEqual(0, r.returncode, r.stderr)
             self.assertEqual({p: HOSTED for p in DEFAULT_PROVIDERS}, self.runners(outputs(r.stdout)), ref)
+
+    def test_a_manual_run_that_names_salutejazz_puts_its_leg_on_the_own_runner_the_variable_names(self):
+        r = self.resolve(pin_routes(), GATE_EVENT="workflow_dispatch", GITHUB_REF="refs/heads/main",
+                         GATE_PROVIDERS="salutejazz", GATE_OWN_RUNNER_PROVIDERS="salutejazz,mtslink")
+        self.assertEqual(0, r.returncode, r.stderr)
+        self.assertEqual({"salutejazz": OWN}, self.runners(outputs(r.stdout)))
 
     def test_a_provider_the_variable_names_and_the_run_does_not_walk_adds_no_leg(self):
         r = self.resolve(pin_routes(), GATE_EVENT="workflow_dispatch", GITHUB_REF="refs/heads/main",
@@ -461,22 +469,22 @@ class Resolve(unittest.TestCase):
                          GATE_PROVIDERS=",".join(DEFAULT_PROVIDERS + ["wbstream"]))
         self.assertEqual(0, r.returncode, r.stderr)
         out = outputs(r.stdout)
-        self.assertEqual([p for p in PROVIDERS if p != "telemost"], self.legs(out))
+        self.assertEqual([p for p in PROVIDERS if p not in ("telemost", "salutejazz")], self.legs(out))
         self.assertEqual("false", out["limited"])
         # With telemost too it is every provider there is, in the list's order.
         r = self.resolve(pin_routes(), GATE_EVENT="workflow_dispatch",
-                         GATE_PROVIDERS=",".join(DEFAULT_PROVIDERS + ["wbstream", "telemost"]))
+                         GATE_PROVIDERS=",".join(DEFAULT_PROVIDERS + ["wbstream", "telemost", "salutejazz"]))
         self.assertEqual(0, r.returncode, r.stderr)
         out = outputs(r.stdout)
         self.assertEqual(PROVIDERS, self.legs(out))
         self.assertEqual(",".join(PROVIDERS), out["providers"])
         self.assertEqual("false", out["limited"])
-        # In a default leg's place it makes four legs again, and a limited run.
+        # In a default leg's place it makes three legs again, and a limited run.
         r = self.resolve(pin_routes(), GATE_EVENT="workflow_dispatch",
-                         GATE_PROVIDERS="jitsi,wbstream,salutejazz,vkcalls")
+                         GATE_PROVIDERS="jitsi,wbstream,vkcalls")
         self.assertEqual(0, r.returncode, r.stderr)
         out = outputs(r.stdout)
-        self.assertEqual(4, len(self.legs(out)))
+        self.assertEqual(3, len(self.legs(out)))
         self.assertEqual("true", out["limited"])
 
     def test_telemost_is_a_leg_only_when_a_manual_run_names_it(self):
@@ -492,6 +500,29 @@ class Resolve(unittest.TestCase):
         out = outputs(r.stdout)
         self.assertEqual({"include": [{"provider": "telemost", "runner": HOSTED}]}, json.loads(out["legs"]))
         self.assertEqual("true", out["limited"])
+
+    def test_salutejazz_is_a_leg_only_when_a_manual_run_names_it(self):
+        # On 2026-11-29 SaluteJazz stopped making rooms for guests without an
+        # account (403, "anonymous rooms are disabled"), so a run that names no
+        # provider leaves its leg out, and leaving it out is not a limited run.
+        for event in ("schedule", "push", "workflow_dispatch"):
+            r = self.resolve(pin_routes(), GATE_EVENT=event)
+            self.assertEqual(0, r.returncode, r.stderr)
+            out = outputs(r.stdout)
+            self.assertNotIn("salutejazz", self.legs(out), event)
+            self.assertEqual("false", out["limited"], event)
+        r = self.resolve(pin_routes(), GATE_EVENT="workflow_dispatch", GATE_CALL_MODE="release",
+                         GATE_CALL_ENGINE_SHA=PIN_SHA, GATE_CALL_APP_VERSION="1.0.999", GATE_PROVIDERS="salutejazz")
+        self.assertEqual(0, r.returncode, r.stderr)
+        self.assertNotIn("salutejazz", self.legs(outputs(r.stdout)))
+        # Named beside every default leg it is a fourth, in its place in the
+        # list, and nothing is left out: not a limited run.
+        r = self.resolve(pin_routes(), GATE_EVENT="workflow_dispatch",
+                         GATE_PROVIDERS=",".join(DEFAULT_PROVIDERS + ["salutejazz"]))
+        self.assertEqual(0, r.returncode, r.stderr)
+        out = outputs(r.stdout)
+        self.assertEqual(["jitsi", "salutejazz", "vkcalls", "mtslink"], self.legs(out))
+        self.assertEqual("false", out["limited"])
 
     def test_a_manual_run_refuses_an_unknown_provider_or_none(self):
         r = self.resolve(pin_routes(), GATE_EVENT="workflow_dispatch", GATE_PROVIDERS="zoom")

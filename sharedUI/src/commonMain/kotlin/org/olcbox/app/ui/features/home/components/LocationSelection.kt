@@ -76,6 +76,7 @@ import org.olcbox.app.data.model.LocationConfig
 import org.olcbox.app.data.model.PinnedLocation
 import org.olcbox.app.data.model.RefusedList
 import org.olcbox.app.data.model.SubscriptionMetadata
+import org.olcbox.app.ui.features.home.LocalSellerButtons
 import org.olcbox.app.ui.features.home.RenewalBlock
 import org.olcbox.app.ui.features.home.RenewalKind
 import org.olcbox.app.ui.features.home.SellerTone
@@ -586,9 +587,11 @@ fun RoomBoard(
                 // The seller's own block, or its expiry line in its place: not on
                 // the iPhone (renewalBlock asks providerTextShown), and, like the
                 // note above, not on a folded list. A refused list has one too.
+                // Without its button in the build Google Play distributes
+                // (LocalSellerButtons).
                 if (!isCollapsed) {
                     SellerBlockUnderList(
-                        block = renewalBlock(subscription, nowMillis(), providerTextShown()),
+                        block = renewalBlock(subscription, nowMillis(), providerTextShown(), LocalSellerButtons.current),
                         onOpenUrl = onOpenUrl
                     )
                 }

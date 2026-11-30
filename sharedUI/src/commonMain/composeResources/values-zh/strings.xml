@@ -218,6 +218,7 @@
     <string name="no_server_lists">没有服务器列表</string>
     <string name="no_server_lists_hint">导入的 HTTPS 服务器列表会显示在这里。</string>
     <string name="not_refreshed_yet">尚未刷新</string>
+    <string name="notification_channel_list_expiry">服务器列表到期</string>
     <string name="notification_connecting">正在连接…</string>
     <string name="notification_connection_failed">连接失败</string>
     <string name="notification_holding">正在重新连接。走 VPN 的应用在等待；点“停止”可断开 VPN。</string>

@@ -84,6 +84,7 @@ import org.olcbox.app.vpn.AndroidConnectionMode
 import org.olcbox.app.vpn.AndroidSocksProxySettings
 import org.olcbox.app.vpn.AndroidSplitTunnelMode
 import org.olcbox.app.vpn.BridgeTarget
+import org.olcbox.app.vpn.ExpiryNotifier
 import org.olcbox.app.vpn.HevTunnelConfig
 import org.olcbox.app.vpn.NativeTunnelRun
 import org.olcbox.app.vpn.SessionPort
@@ -146,6 +147,8 @@ class OlcboxVpnService : VpnService() {
     private var watchdogTunStats: Tun2SocksStats? = null
     private var watchdogStalledSamples = 0
     private var lastWakeLockRefreshAtMs = 0L
+    @Volatile
+    private var lastExpiryCheckAtMs = 0L
     @Volatile
     private var lastRtcConnectedAtMs = 0L
     @Volatile
@@ -1556,14 +1559,28 @@ class OlcboxVpnService : VpnService() {
     private fun reconnectingText(): String =
         if (connectionMode == AndroidConnectionMode.Tun && vpnInterface != null) HOLDING_TEXT else "Reconnecting..."
 
+    /**
+     * The notice of a list's last days, once when the tunnel comes up and then at
+     * most once an hour. It runs in the service's own scope and swallows its
+     * errors, so the watchdog never waits for it.
+     */
+    private fun launchExpiryCheck() {
+        val now = System.currentTimeMillis()
+        if (now - lastExpiryCheckAtMs < EXPIRY_CHECK_INTERVAL_MS) return
+        lastExpiryCheckAtMs = now
+        scope.launch { ExpiryNotifier.check(applicationContext, repository, now) }
+    }
+
     private fun startWatchdog() {
         watchdogJob?.cancel()
         watchdogTunStats = null
         watchdogStalledSamples = 0
         val mode = connectionMode
+        launchExpiryCheck()
         watchdogJob = scope.launch {
             while (isActive && OlcboxVpnState.status.value is VpnStatus.Connected) {
                 delay(WATCHDOG_INTERVAL_MS)
+                launchExpiryCheck()
                 when {
                     !isActiveTransportRunning() -> {
                         val what = activeTransportLabel()
@@ -2554,6 +2571,7 @@ class OlcboxVpnService : VpnService() {
         private const val NETWORK_LOSS_GRACE_MS = 2_500L
         private const val NETWORK_STABILITY_GRACE_MS = 1_500L
         private const val WATCHDOG_INTERVAL_MS = 15_000L
+        private const val EXPIRY_CHECK_INTERVAL_MS = 60 * 60 * 1000L
         private const val WATCHDOG_STALLED_TX_PACKET_DELTA = 8L
         private const val WATCHDOG_STALLED_SAMPLE_LIMIT = 3
         private const val RTC_RECOVERY_GRACE_MS = 2_500L

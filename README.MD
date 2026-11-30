@@ -132,7 +132,7 @@ routers (`cli/`) is Rust. It grew out of the open-source
 **[olcRTC](https://github.com/ghostlane-project/olcrtc)**, the transport engine it is
 built around; the two repositories are one project, released separately and pinned to
 each other. A release is gated on a suite that moves real traffic through real
-relays, on every supported provider, and the report of that run is attached to the release;
+relays, on Jitsi, VK Calls and MTS Link, and the report of that run is attached to the release;
 a release cut without the gate says so, and why, in its notes.
 
 - How it is run, and by whom: [GOVERNANCE.md](GOVERNANCE.md) and [MAINTAINERS.md](MAINTAINERS.md). For funders and packagers: [docs/open-source-collective.md](docs/open-source-collective.md)
