@@ -375,6 +375,15 @@ pub struct Headers {
     /// away ("limit", "no-device").
     #[serde(rename = "Refusal", skip_serializing_if = "String::is_empty")]
     pub refusal: String,
+    /// What the seller's headers say (`sub-info-*`, `sub-expire*`,
+    /// `notification-subs-expire`, `hide-settings`), kept over answers: an
+    /// answer that does not say a control leaves what was kept. Nothing is
+    /// written for a list with none, so a cache stays what Go wrote.
+    #[serde(
+        rename = "Seller",
+        skip_serializing_if = "gl_links::SellerControls::is_empty"
+    )]
+    pub seller: gl_links::SellerControls,
 }
 
 /// A fetched list as it is kept between fetches.

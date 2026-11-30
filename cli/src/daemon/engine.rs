@@ -31,6 +31,8 @@ pub struct WorldState {
     pub fetch_errs: BTreeMap<String, String>,
     pub refusal: Option<Refusal>,
     pub refusals: BTreeMap<String, Refusal>,
+    /// What the list host's answer says about the seller's controls.
+    pub seller: gl_links::SellerControls,
     pub fetches: usize,
     pub devices: Vec<Device>,
     pub engine_err: BTreeMap<String, String>,
@@ -64,6 +66,7 @@ pub fn world(body: Vec<u8>) -> World {
         fetch_errs: BTreeMap::new(),
         refusal: None,
         refusals: BTreeMap::new(),
+        seller: gl_links::SellerControls::default(),
         fetches: 0,
         devices: Vec::new(),
         engine_err: BTreeMap::new(),
@@ -217,6 +220,7 @@ pub fn fetch(world: &World) -> super::Fetch {
             .get(url)
             .cloned()
             .or_else(|| state.fetch_err.clone());
+        let seller = state.seller.clone();
         let refusal = state
             .refusals
             .get(url)
@@ -229,6 +233,7 @@ pub fn fetch(world: &World) -> super::Fetch {
         let mut headers = Headers {
             title: "Partner".to_string(),
             update_interval_hours: 1,
+            seller,
             ..Headers::default()
         };
         if let Some(refusal) = refusal {

@@ -33,6 +33,7 @@ use coreconfig::{
 use gl_routes::hev::{Hev, HevParams};
 use gocompat::time::Timestamp;
 use serde_json::{json, Value};
+use ureq::ResponseExt as _;
 
 use super::clock::{self, Clock};
 use super::links::{Device, FetchError};
@@ -446,6 +447,7 @@ fn headers_of(parsed: gl_links::Headers) -> Headers {
         web_page_url: parsed.web_page_url,
         announce: parsed.announce,
         refusal: parsed.refusal,
+        seller: gl_links::SellerControls::default(),
     }
 }
 
@@ -480,7 +482,10 @@ pub fn fetch(
                 .map(|v| (name.as_str().to_string(), v.to_string()))
         })
         .collect();
-    answer_of(status, &pairs, || {
+    // A seller's controls are believed from an answer that came over https all
+    // the way: the address asked and the one that answered, after any redirect.
+    let secure = scheme_is_https(url) && scheme_is_https(&response.get_uri().to_string());
+    answer_of(status, &pairs, secure, || {
         let body = response
             .body_mut()
             .with_config()
@@ -496,6 +501,11 @@ pub fn fetch(
     })
 }
 
+fn scheme_is_https(url: &str) -> bool {
+    url.get(..8)
+        .is_some_and(|p| p.eq_ignore_ascii_case("https://"))
+}
+
 /// What a host's answer comes to: its list, a refusal of this device, or a
 /// failure. The flags of a refusal are read whatever the status (a panel writes
 /// them on a 404), and then its body is never read; the one placeholder line a
@@ -504,6 +514,7 @@ pub fn fetch(
 fn answer_of(
     status: u16,
     pairs: &[(String, String)],
+    secure: bool,
     read_body: impl FnOnce() -> Result<Vec<u8>, FetchError>,
 ) -> Result<(Vec<u8>, Headers), FetchError> {
     let refs: Vec<(&str, &str)> = pairs
@@ -511,6 +522,7 @@ fn answer_of(
         .map(|(n, v)| (n.as_str(), v.as_str()))
         .collect();
     let mut headers = headers_of(gl_links::parse_headers(&refs));
+    headers.seller = gl_links::seller_controls(&refs, secure);
     if !headers.refusal.is_empty() {
         headers.announce = announce_text(&headers.announce);
         return Err(FetchError::Refused {
@@ -764,7 +776,7 @@ mod answer_tests {
                 .collect();
             let body = case["body"].as_str().unwrap_or("").as_bytes().to_vec();
             let expect = &case["expect"];
-            let got = answer_of(status, &pairs, || Ok(body.clone()));
+            let got = answer_of(status, &pairs, true, || Ok(body.clone()));
             if let Some(want) = expect["refusal"].as_object() {
                 let kind = want["kind"].as_str().unwrap_or("");
                 let reason = want["reason"].as_str().unwrap_or("");
@@ -797,6 +809,21 @@ mod answer_tests {
         assert!(failures.is_empty(), "{}", failures.join("\n"));
     }
 
+    /// The seller's headers are the list's only over https, and the answer that
+    /// carries them hands them on with the list.
+    #[test]
+    fn a_sellers_headers_ride_with_the_list_only_from_an_https_answer() {
+        let pairs = vec![
+            ("sub-info-text".to_string(), "Renew by 1 Dec".to_string()),
+            ("hide-settings".to_string(), "true".to_string()),
+        ];
+        let (_, headers) = answer_of(200, &pairs, true, || Ok(b"x".to_vec())).expect("a list");
+        assert_eq!(headers.seller.hide_settings, Some(true));
+        assert_eq!(headers.seller.info.expect("a block").text, "Renew by 1 Dec");
+        let (_, headers) = answer_of(200, &pairs, false, || Ok(b"x".to_vec())).expect("a list");
+        assert!(headers.seller.is_empty(), "{:?}", headers.seller);
+    }
+
     /// A refusal on a status that is no 2xx never reads the body.
     #[test]
     fn a_refusal_on_a_404_reads_no_body() {
@@ -804,7 +831,7 @@ mod answer_tests {
             ("X-Hwid-Active".to_string(), "true".to_string()),
             ("X-Hwid-Blocked".to_string(), "true".to_string()),
         ];
-        let got = answer_of(404, &pairs, || panic!("the body was read"));
+        let got = answer_of(404, &pairs, true, || panic!("the body was read"));
         assert!(
             matches!(&got, Err(FetchError::Refused { kind, .. }) if kind == "blocked"),
             "{got:?}"

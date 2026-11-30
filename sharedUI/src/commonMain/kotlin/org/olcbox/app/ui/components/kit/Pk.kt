@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import org.olcbox.app.data.model.listSettingsHidden
 import org.olcbox.app.AppInfo
 import org.olcbox.app.CurrentAppInfo
 import org.olcbox.app.ui.theme.LocalPkPalette
@@ -98,9 +99,11 @@ fun pkSubscriptionHost(url: String): String? {
  * [originLink] is the recorded answer. The `crypt=1` clause is the retrofit for
  * subscriptions imported before that field existed: only our own encrypted
  * subscriptions ask for an encrypted body, so the marker identifies them.
+ * [hidden] is the seller's `hide-settings`: such a list is shown as an
+ * encrypted one is. The rule itself is `listSettingsHidden`.
  */
-fun pkSubscriptionIsSecret(url: String, originLink: String?): Boolean =
-    !originLink.isNullOrBlank() || url.contains("crypt=1")
+fun pkSubscriptionIsSecret(url: String, originLink: String?, hidden: Boolean = false): Boolean =
+    listSettingsHidden(url, originLink, hidden)
 
 /**
  * What the Server lists row prints under a subscription's name.

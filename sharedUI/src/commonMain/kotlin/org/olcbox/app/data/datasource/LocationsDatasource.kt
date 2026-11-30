@@ -137,13 +137,15 @@ class LocationsRepositoryImpl(
         /** Where the list lives from now on (`new-url`, or `new-domain` applied to this URL). */
         val movedTo: String? = null,
         /** Set when the host refused this device: the answer is final, and carries no list. */
-        val deviceRefusal: DeviceRefusal? = null
+        val deviceRefusal: DeviceRefusal? = null,
+        /** What the seller's own headers say (Happ's `sub-info-*`, `sub-expire*`, `hide-settings`); empty from a plain-http answer. */
+        val sellerControls: SellerControls = SellerControls()
     ) {
         fun isEmpty(): Boolean = title.isNullOrBlank() &&
             usedBytes == null && totalBytes == null && expiresAtEpochMs == null &&
             supportUrl.isNullOrBlank() && webPageUrl.isNullOrBlank() &&
             announce == null && fallbackUrl == null && movedTo == null &&
-            deviceRefusal == null
+            deviceRefusal == null && sellerControls.isEmpty()
     }
 
     private data class ParsedImport(
@@ -565,7 +567,12 @@ class LocationsRepositoryImpl(
                         ?: previousEntries.firstNotNullOfOrNull { it.metadata?.subscription?.announce },
                     fallbackUrl = profile.fallbackUrl
                         ?: previousEntries.firstNotNullOfOrNull { it.metadata?.subscription?.fallbackUrl }
-                        ?: previousRefusal?.subscription?.fallbackUrl
+                        ?: previousRefusal?.subscription?.fallbackUrl,
+                    // The seller's controls an answer does not say stay as they were.
+                    sellerControls = profile.sellerControls.over(
+                        previousEntries.firstNotNullOfOrNull { it.metadata?.subscription }
+                            ?: previousRefusal?.subscription
+                    )
                 )
             }.takeUnless { it.isEmpty() }
             val updateInterval = source.updateIntervalHours
@@ -2022,7 +2029,9 @@ class LocationsRepositoryImpl(
             announce = announce,
             fallbackUrl = if (secure) headers["fallback-url"]?.trim()?.let(::httpsUrlOrNull) else null,
             movedTo = movedTo,
-            deviceRefusal = deviceRefusal
+            deviceRefusal = deviceRefusal,
+            // Believed from an https answer only, as `new-url` is.
+            sellerControls = sellerControls({ name -> headers[name]?.trim() }, secure)
         )
         return profile.takeUnless { it.isEmpty() }
     }
@@ -2102,7 +2111,28 @@ class LocationsRepositoryImpl(
                 else -> profile.announce
             },
             fallbackUrl = profile.fallbackUrl ?: base.fallbackUrl
-        ).normalized()
+        ).withSellerControls(profile.sellerControls).normalized()
+    }
+
+    /**
+     * What the seller's headers say over what the list kept. A control the
+     * answer did not say stays; `sub-info-text` brings the whole block (an
+     * older button never goes with a new text) and `sub-expire` its link with
+     * it; a flag that says off is stored as nothing.
+     */
+    private fun SubscriptionMetadata.withSellerControls(controls: SellerControls): SubscriptionMetadata {
+        val info = controls.info
+        val expire = controls.expire
+        return copy(
+            infoText = if (info != null) info.text.ifEmpty { null } else infoText,
+            infoColor = if (info != null) info.color else infoColor,
+            infoButtonText = if (info != null) info.buttonText else infoButtonText,
+            infoButtonLink = if (info != null) info.buttonLink else infoButtonLink,
+            expireNotice = if (expire != null) expire.on.takeIf { it } else expireNotice,
+            expireButtonLink = if (expire != null) expire.buttonLink else expireButtonLink,
+            expireNotification = controls.expireNotifications?.takeIf { it } ?: if (controls.expireNotifications != null) null else expireNotification,
+            hideSettings = controls.hideSettings?.takeIf { it } ?: if (controls.hideSettings != null) null else hideSettings
+        )
     }
 
     private fun LocationMetadata?.withSubscriptionInterval(hours: Int?): LocationMetadata? {

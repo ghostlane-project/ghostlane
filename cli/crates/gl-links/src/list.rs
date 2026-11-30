@@ -206,6 +206,168 @@ fn maybe_base64(v: &str) -> String {
     v.to_string()
 }
 
+/// The block a seller puts above the list (`sub-info-*`). Every text is empty
+/// when the seller sent none; no `text` is no block.
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct InfoBlock {
+    pub text: String,
+    pub color: String,
+    pub button_text: String,
+    pub button_link: String,
+}
+
+/// `sub-expire` and the link of its button.
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct Expire {
+    pub on: bool,
+    pub button_link: String,
+}
+
+/// What a seller's headers say, or what is kept of them. `None` is "this
+/// answer said nothing": it leaves what was kept.
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct SellerControls {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub info: Option<InfoBlock>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub expire: Option<Expire>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub expire_notifications: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hide_settings: Option<bool>,
+}
+
+impl SellerControls {
+    pub fn is_empty(&self) -> bool {
+        *self == SellerControls::default()
+    }
+
+    /// This answer's controls over what was kept: what it said replaces, what
+    /// it did not say stays.
+    pub fn over(self, kept: &SellerControls) -> SellerControls {
+        SellerControls {
+            info: self.info.or_else(|| kept.info.clone()),
+            expire: self.expire.or_else(|| kept.expire.clone()),
+            expire_notifications: self.expire_notifications.or(kept.expire_notifications),
+            hide_settings: self.hide_settings.or(kept.hide_settings),
+        }
+    }
+}
+
+/// What a seller's headers say, as Happ spells them; nothing from an answer
+/// that did not come over https (the list itself loads either way).
+///
+/// A header that is absent says nothing. `sub-info-*` is one block: when
+/// `sub-info-text` is there the block is this answer's whole (no colour or
+/// button of an earlier answer survives a new text), and `0`, an empty value
+/// or a text with nothing left in it takes the block down. `sub-expire` and the
+/// two other flags are on for `true` or `1`, off for any other value, and say
+/// nothing when empty; `sub-expire-button-link` is read only beside `sub-expire`.
+/// A text is one line, cut by characters; a colour is `red`, `blue` or `green`
+/// and nothing else; a link is kept only when it is https (`https_link`).
+pub fn seller_controls(h: &[(&str, &str)], secure: bool) -> SellerControls {
+    if !secure {
+        return SellerControls::default();
+    }
+    let get = |key: &str| {
+        h.iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case(key))
+            .map(|(_, v)| v.trim())
+    };
+    let truth = |key: &str| match get(key) {
+        None | Some("") => None,
+        Some(v) => Some(v == "1" || v.eq_ignore_ascii_case("true")),
+    };
+    let info = get("sub-info-text").and_then(|raw| {
+        if raw.is_empty() || raw == "0" {
+            return Some(InfoBlock::default());
+        }
+        let text = seller_text(raw, INFO_TEXT_MAX)?;
+        if text.is_empty() {
+            return Some(InfoBlock::default());
+        }
+        let color = get("sub-info-color")
+            .filter(|c| matches!(*c, "red" | "blue" | "green"))
+            .unwrap_or("")
+            .to_string();
+        let button_text = get("sub-info-button-text")
+            .and_then(|t| seller_text(t, INFO_BUTTON_MAX))
+            .unwrap_or_default();
+        let button_link = get("sub-info-button-link")
+            .map(https_link)
+            .unwrap_or_default();
+        Some(InfoBlock {
+            text,
+            color,
+            button_text,
+            button_link,
+        })
+    });
+    let expire = truth("sub-expire").map(|on| Expire {
+        on,
+        button_link: if on {
+            get("sub-expire-button-link")
+                .map(https_link)
+                .unwrap_or_default()
+        } else {
+            String::new()
+        },
+    });
+    SellerControls {
+        info,
+        expire,
+        expire_notifications: truth("notification-subs-expire"),
+        hide_settings: truth("hide-settings"),
+    }
+}
+
+/// What Happ shows of the block: its text at most 200 characters, its button's
+/// at most 25.
+pub const INFO_TEXT_MAX: usize = 200;
+pub const INFO_BUTTON_MAX: usize = 25;
+/// A link longer than this is no link.
+pub const LINK_MAX: usize = 2048;
+
+/// A seller's words, plain or behind `base64:`, on one line and cut to `limit`
+/// characters; `None` for a base64 that does not decode.
+fn seller_text(raw: &str, limit: usize) -> Option<String> {
+    let has_prefix = raw
+        .get(..7)
+        .is_some_and(|p| p.eq_ignore_ascii_case("base64:"));
+    let text = if has_prefix {
+        try_base64(raw[7..].trim())?
+    } else {
+        raw.to_string()
+    };
+    Some(one_line(&text, limit))
+}
+
+/// A link a seller's button may open: `https://` (any case), a host, no
+/// credentials, no space or control character, ASCII only, at most `LINK_MAX`
+/// characters. Kept as it was sent; empty when it is not such a link.
+fn https_link(raw: &str) -> String {
+    let raw = raw.trim();
+    if raw.len() > LINK_MAX || raw.bytes().any(|b| b <= 0x20 || b >= 0x7f) {
+        return String::new();
+    }
+    let Some(rest) = raw
+        .get(..8)
+        .filter(|p| p.eq_ignore_ascii_case("https://"))
+        .map(|_| &raw[8..])
+    else {
+        return String::new();
+    };
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    let host = authority.rsplit_once(':').map_or(authority, |(h, _)| h);
+    if authority.contains('@') || host.is_empty() {
+        return String::new();
+    }
+    raw.to_string()
+}
+
 /// A device refusal read from an answer: its kind (`limit`, `no-device` or
 /// `blocked`) and the provider's reason, empty when it gave none.
 #[derive(Debug, Clone, PartialEq, Eq)]
