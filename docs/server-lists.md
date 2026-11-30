@@ -31,7 +31,14 @@ clients read:
 - `subscription-userinfo` (traffic and expiry);
 - `support-url` and `profile-web-page-url`;
 - `profile-update-interval`;
-- `announce`, a short note shown under the list on Android and the desktop.
+- `announce`, a short note shown under the list on Android and the desktop;
+- `sub-info-text` with its colour and button, and `sub-expire`: a block under
+  the list with the provider's words, or with the days the list has left, on
+  Android and the desktop. Its button opens an `https://` address in the
+  browser;
+- `hide-settings`: the provider asks the app not to show the list's address
+  and its servers' details. Such a list offers no share, QR code or router
+  export.
 
 Everything a provider's page and panel need in one place, with a ready entry for
 a Remnawave page: [For providers](providers.md).
