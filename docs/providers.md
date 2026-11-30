@@ -53,6 +53,8 @@ With `sub-expire` on, the app takes the list's end from `expire` of `subscriptio
 
 On iPhone the block is not shown, neither your words nor the app's, and there is no button.
 
+The Android app from Google Play shows the block without a button: your words are there, and so are the app's words about the list's end, and nothing in the block opens a link. Google Play's rules for the apps it distributes do not allow such a button. The Android app from the releases page and the desktop apps show the button. The support button and the button to your site are shown on every platform.
+
 ## A list whose details you hide
 
 With `hide-settings: true` the app does not show the list's address: where it would stand, the settings say that the provider hid the details, and a list without a `profile-title` is named "Server list", not by its host. The list offers no share, no QR code and no router export. Of a server the app shows a customer its name, its protocol and transport and its latency, for any list, and the log names a server by a tag. `hide-settings: false` shows the address again; an answer without the header leaves the list as it was.

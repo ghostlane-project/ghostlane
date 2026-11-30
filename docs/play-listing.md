@@ -102,6 +102,13 @@ releases page, unchanged) and **`play`**:
 
 - `androidApp/src/play/AndroidManifest.xml` removes both permissions with
   `tools:node="remove"`.
+- The `store_seller_buttons` resource is `false`, so a seller's block under
+  its list (`docs/providers.md`, "The block under your list") keeps its words
+  and has no button: nothing in it opens the seller's link. Play's payments
+  policy does not let an app it distributes lead its user to a payment
+  outside the store, and a seller's button most often leads to the page
+  where its list is paid for. The list's site and support buttons stay, as
+  they do in the App Store build.
 - The `store_self_update` resource is `false`, so `AppActivity` builds no
   `AppUpdateService`; `AndroidMainScreen` then passes `showUpdates = false`
   and the Updates section is not drawn, the way the App Store build already

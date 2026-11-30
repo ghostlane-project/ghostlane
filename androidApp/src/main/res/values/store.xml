@@ -4,4 +4,10 @@
      store owns updates and the manifest there has no REQUEST_INSTALL_PACKAGES. -->
 <resources>
     <bool name="store_self_update">true</bool>
+    <!-- Whether a seller's block under its list carries its button, the one
+         that opens the seller's link in the browser. True for the `github`
+         flavor; src/play/res overrides it, because Google Play's payments
+         policy does not let an app it distributes lead its user to a payment
+         outside the store. The block's words are drawn in both. -->
+    <bool name="store_seller_buttons">true</bool>
 </resources>
