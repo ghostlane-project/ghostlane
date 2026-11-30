@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>A tunnel inside a video call.</b><br>
-  An open-source VPN client for Android, iOS, macOS, Windows and Linux.<br>
+  An open-source VPN client for Android, iOS, macOS, Windows, Linux and routers.<br>
   Free, with no account, no tracking and nothing to buy.
 </p>
 
@@ -28,7 +28,7 @@
 </p>
 
 <p align="center">
-  macOS, Windows, Linux, Android APKs and the Linux CLI: <a href="https://github.com/ghostlane-project/ghostlane/releases">GitHub Releases</a>
+  macOS, Windows, Linux, Android APKs, the Linux CLI and the router packages: <a href="https://github.com/ghostlane-project/ghostlane/releases">GitHub Releases</a>
 </p>
 
 <p align="center">
@@ -47,7 +47,7 @@
 </p>
 
 <p align="center">
-  <a href="docs/features.md">Features</a> · <a href="docs/protocols.md">Protocols</a> · <a href="docs/routing.md">Routing</a> · <a href="docs/server-lists.md">Server lists</a> · <a href="#download">Download</a> · <a href="SUPPORT.md">Help</a> · <a href="docs/building.md">Build</a>
+  <a href="docs/features.md">Features</a> · <a href="docs/protocols.md">Protocols</a> · <a href="docs/routing.md">Routing</a> · <a href="docs/server-lists.md">Server lists</a> · <a href="docs/routers.md">Routers</a> · <a href="docs/providers.md">For providers</a> · <a href="#download">Download</a> · <a href="SUPPORT.md">Help</a> · <a href="docs/building.md">Build</a>
 </p>
 
 ## Why it exists
@@ -72,6 +72,7 @@ sign up for, and nothing to buy here.
 - **Smart connect** (Android and the desktop): another transport when one is blocked, then olcRTC in the same country.
 - **Your provider's list** by link, QR code or file, with the plan's quota and expiry. See [server lists](docs/server-lists.md).
 - **Routing**: everything through the tunnel; Russia, Iran or China direct; or only blocked sites. See [routing](docs/routing.md).
+- **On a router**: the headless client runs on Keenetic with Entware, on OpenWrt and, as a container, on MikroTik RouterOS 7. It holds your list and offers one proxy port, and the router's own tools (XKeen, Podkop, RouterOS's redirect) send the devices you choose through it. See [routers](docs/routers.md).
 - **A tunnel that holds**: a kill switch on iPhone and the Linux desktop, always-on VPN on Android.
 - **Nothing collected**: no account, no analytics. See the [privacy policy](docs/privacy.md).
 
@@ -105,13 +106,17 @@ MTS Link and Jitsi. More in [docs/protocols.md](docs/protocols.md).
 | Windows | [Releases](https://github.com/ghostlane-project/ghostlane/releases): EXE, MSI and a portable zip |
 | Linux | [Releases](https://github.com/ghostlane-project/ghostlane/releases): AppImage |
 | Linux servers | `ghostlane-cli`, a headless daemon: [docs/cli.md](docs/cli.md) |
+| Routers | [Releases](https://github.com/ghostlane-project/ghostlane/releases): the same daemon as packages for Entware (Keenetic) and for OpenWrt, on mipsel and ARM64; MikroTik RouterOS 7 runs the container image. Which file for which router: [docs/routers.md](docs/routers.md) |
 
 TestFlight gets every release the day it is cut; the App Store follows after App Review,
 so it can be a version or two behind. `ghostlane-cli` runs in tun (optional kill switch)
 and proxy modes, and comes as deb, rpm, apk, Arch packages and tarballs for
 amd64/arm64/armv7 with a signed installer, from signed
 [apt and dnf repositories](https://ghostlane-project.github.io/ghostlane/) and as a Docker
-image (`ghcr.io/ghostlane-project/ghostlane-cli`).
+image (`ghcr.io/ghostlane-project/ghostlane-cli`). On a router it runs in proxy mode, with
+the engine and its olcRTC rooms. The router packages are checked under emulation and the
+MikroTik guide on a virtual router, none of them yet on a physical one: treat the first
+install as a test, and tell us what your router does.
 
 Everything except the App Store build is produced by the release workflow on public
 GitHub Actions runners and published with SHA256 sums and a build provenance attestation.
@@ -121,12 +126,14 @@ it carries no self-updater for that reason. To build it yourself: [docs/building
 ## The project
 
 Ghostlane is open source and actively maintained: Kotlin Multiplatform and Compose, one
-codebase for Android, iOS, macOS, Windows and Linux. It grew out of the open-source
+codebase for Android, iOS, macOS, Windows and Linux; the headless client for servers and
+routers (`cli/`) is Rust. It grew out of the open-source
 [olcbox](https://github.com/alananisimov/olcbox) client. It is developed together with
 **[olcRTC](https://github.com/ghostlane-project/olcrtc)**, the transport engine it is
 built around; the two repositories are one project, released separately and pinned to
-each other. Every release is gated on a suite that moves real traffic through real
-relays, on every supported provider, and the report of that run is attached to the release.
+each other. A release is gated on a suite that moves real traffic through real
+relays, on every supported provider, and the report of that run is attached to the release;
+a release cut without the gate says so, and why, in its notes.
 
 - How it is run, and by whom: [GOVERNANCE.md](GOVERNANCE.md) and [MAINTAINERS.md](MAINTAINERS.md). For funders and packagers: [docs/open-source-collective.md](docs/open-source-collective.md)
 - Contributing: [CONTRIBUTING.md](CONTRIBUTING.md) and the [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)
