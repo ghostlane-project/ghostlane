@@ -44,17 +44,24 @@ internal data class RenewalBlock(
  * [RENEWAL_NOTICE_DAYS] days, counted in whole days as `planLabel` counts them)
  * takes the place of the seller's own block. Stored links are checked again:
  * what was stored is not trusted twice.
+ *
+ * [sellerButtons] is the build's answer ([LocalSellerButtons]): where it is
+ * false the words stay and the block has no button, whatever the seller sent.
  */
 internal fun renewalBlock(
     subscription: SubscriptionMetadata?,
     nowEpochMs: Long,
-    providerTextShown: Boolean
+    providerTextShown: Boolean,
+    sellerButtons: Boolean = true
 ): RenewalBlock? {
     if (!providerTextShown || subscription == null) return null
 
     val expiresAt = subscription.expiresAtEpochMs
     if (subscription.expireNotice == true && expiresAt != null) {
-        val renew = subscription.expireButtonLink?.let { sellerLink(it) }?.let { RenewalButton(text = null, link = it) }
+        val renew = subscription.expireButtonLink
+            ?.takeIf { sellerButtons }
+            ?.let { sellerLink(it) }
+            ?.let { RenewalButton(text = null, link = it) }
         if (expiresAt < nowEpochMs) {
             return RenewalBlock(RenewalKind.Expired, SellerTone.Red, renew)
         }
@@ -72,6 +79,10 @@ internal fun renewalBlock(
     }
     val buttonText = subscription.infoButtonText?.takeIf { it.isNotBlank() }
     val buttonLink = subscription.infoButtonLink?.let { sellerLink(it) }
-    val button = if (buttonText != null && buttonLink != null) RenewalButton(buttonText, buttonLink) else null
+    val button = if (sellerButtons && buttonText != null && buttonLink != null) {
+        RenewalButton(buttonText, buttonLink)
+    } else {
+        null
+    }
     return RenewalBlock(RenewalKind.SellerText(text), tone, button)
 }

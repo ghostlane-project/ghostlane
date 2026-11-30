@@ -13,7 +13,7 @@ import kotlin.test.assertNull
 /**
  * What a seller's block under its list says: its expiry line, which takes the
  * place of its own text, and its button. Nothing at all where a provider's text
- * is not shown (the iPhone).
+ * is not shown (the iPhone), and no button in the build Google Play distributes.
  */
 class RenewalBlockTest {
     private val now = 1_775_000_000_000L
@@ -45,6 +45,17 @@ class RenewalBlockTest {
         assertNull(block(meta(expiresIn = -day, buttonLink = link), shown = false))
         assertNull(block(meta(expiresIn = null, notice = null, text = "Hello", buttonText = "Go", buttonLink = link), shown = false))
         assertEquals(RenewalKind.Expired, block(meta(expiresIn = -day))?.kind)
+    }
+
+    @Test fun whereSellerButtonsAreOffTheBlockKeepsItsWordsAndHasNoButton() {
+        fun quiet(m: SubscriptionMetadata) = renewalBlock(m, now, true, sellerButtons = false)
+        val sellers = meta(notice = null, text = "Hello", buttonText = "Pay", buttonLink = link)
+        assertEquals(RenewalBlock(RenewalKind.Expired, SellerTone.Red, null), quiet(meta(expiresIn = -day)))
+        assertEquals(RenewalBlock(RenewalKind.Expiring(1), SellerTone.Warning, null), quiet(meta(expiresIn = day)))
+        assertEquals(RenewalBlock(RenewalKind.SellerText("Hello"), SellerTone.Blue, null), quiet(sellers))
+        // The same lists where the buttons are on.
+        assertEquals(RenewalButton(text = null, link = link), block(meta(expiresIn = day))?.button)
+        assertEquals(RenewalButton("Pay", link), block(sellers)?.button)
     }
 
     @Test fun aListWithNothingSaidHasNoBlock() {

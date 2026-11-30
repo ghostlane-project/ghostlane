@@ -54,6 +54,10 @@ class AppActivity : ComponentActivity() {
             null
         }
 
+        // False in the `play` flavor: a seller's block under its list keeps its
+        // words and has no button there (src/main/res/values/store.xml).
+        val sellerButtons = resources.getBoolean(R.bool.store_seller_buttons)
+
         val viewModel = HomeScreenViewModel(
             vpnManager = vpnManager,
             locationsRepository = locationsRepository,
@@ -73,7 +77,8 @@ class AppActivity : ComponentActivity() {
                         locationViewModel = locationViewModel,
                         vpnManager = vpnManager,
                         appUpdateService = updateService,
-                        pendingImportLink = pendingImportLink
+                        pendingImportLink = pendingImportLink,
+                        sellerButtons = sellerButtons
                     )
                 }
             }
