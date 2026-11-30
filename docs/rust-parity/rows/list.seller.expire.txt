@@ -1,0 +1,6 @@
+android | not-proven | - | written and not yet compiled or run: SubscriptionProfileTest::expiryIsOnForTrueOrOneAndItsLinkIsHttpsOrNothing, SellerControlsAnswersTest::everySellerCaseIsWhatTheVectorSays (jvmTest)
+ios | not-proven | - | written and not yet compiled or run: SubscriptionProfileTest::expiryIsOnForTrueOrOneAndItsLinkIsHttpsOrNothing, SellerControlsAnswersTest::everySellerCaseIsWhatTheVectorSays (jvmTest)
+macos | not-proven | - | written and not yet compiled or run: SubscriptionProfileTest::expiryIsOnForTrueOrOneAndItsLinkIsHttpsOrNothing, SellerControlsAnswersTest::everySellerCaseIsWhatTheVectorSays (jvmTest)
+linux | not-proven | - | written and not yet compiled or run: SubscriptionProfileTest::expiryIsOnForTrueOrOneAndItsLinkIsHttpsOrNothing, SellerControlsAnswersTest::everySellerCaseIsWhatTheVectorSays (jvmTest)
+windows | not-proven | - | written and not yet compiled or run: SubscriptionProfileTest::expiryIsOnForTrueOrOneAndItsLinkIsHttpsOrNothing, SellerControlsAnswersTest::everySellerCaseIsWhatTheVectorSays (jvmTest)
+cli | proven | cli/crates/gl-links/tests/vectors.rs::seller_controls_are_the_vectors, cli/src/daemon/program.rs::a_sellers_headers_ride_with_the_list_only_from_an_https_answer | read and kept, https only (the address asked and the one that answered); the CLI shows and schedules nothing
