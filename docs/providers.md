@@ -45,11 +45,12 @@ Every fetch of the list carries:
 
 A panel that holds a list to a number of devices answers with `x-hwid-max-devices-reached` when the list is in use on as many devices as it may be, or with `x-hwid-not-supported` when it lets in only an app that names its device. The app then says so to the customer, with your reason if `announce` carries one, and shows no servers until a later answer gives them back. `x-hwid-active` and `x-hwid-limit` may come with them; the app needs neither.
 
-The app takes a refusal in three forms, as tried on Remnawave 3.4.11 and 3x-ui v3.12.0:
+The app takes a refusal in either of two forms, the ones Remnawave 3.4.11 and 3x-ui v3.12.0 were seen to write:
 
 - The flags above, or `x-hwid-blocked` when the owner has blocked the device, on any status. 3x-ui writes them on a 404 with an empty body. When several come, `x-hwid-blocked` is read first, then `x-hwid-max-devices-reached`, then `x-hwid-not-supported`.
 - A 2xx answer with `x-hwid-active: true` whose body is one line only, a link whose host is `0.0.0.0` or an address of 192.0.2.0/24. That line is the refusal, with its reason in `announce`, or in the line's fragment when there is no `announce`. The app reads the kind from the reason, ignoring case: `Device limit reached`, `Device blocked` and `HWID required` are the three 3x-ui writes, and any other reason reads as the limit. A body with a real server in it, or with more than one line, is a list.
-- In every form no second request is made, and the answer that follows a refusal and carries servers gives them back. `x-hwid-active` and `x-hwid-limit` also come with a served list, and refuse nothing.
+
+In either form no second request is made, and the answer that follows a refusal and carries servers gives them back. `x-hwid-active` and `x-hwid-limit` also come with a served list, and refuse nothing.
 
 These are the names Remnawave's device limit uses. Its default response rules answer a `User-Agent` they do not know with the base64 list of links, which is the body Ghostlane reads, so a stock panel needs no rule for it.
 
