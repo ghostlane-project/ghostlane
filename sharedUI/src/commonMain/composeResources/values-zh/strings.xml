@@ -162,6 +162,7 @@
     <string name="latency_on_connected">延迟在已连接的节点上测量</string>
     <string name="list_encrypted">加密列表</string>
     <string name="list_expires">到期 %1$s</string>
+    <string name="list_hidden_by_provider">详情已被提供方隐藏</string>
     <string name="list_updated">更新于 %1$s</string>
     <string name="listen_address_required">必须填写监听地址</string>
     <string name="location_connection_type">连接类型</string>
@@ -379,6 +380,9 @@
     <string name="search_apps">搜索应用</string>
     <string name="seats_free">空闲 %1$d</string>
     <string name="seats_full">已满</string>
+    <string name="seller_expired">此服务器列表已过期。</string>
+    <string name="seller_expires_today">此服务器列表今天到期。</string>
+    <string name="seller_renew">续期</string>
     <string name="server_list_added">服务器列表已添加</string>
     <string name="server_list_not_found">未找到服务器列表</string>
     <string name="server_list_qr">服务器列表二维码</string>
@@ -538,5 +542,8 @@
     </plurals>
     <plurals name="removed_locations">
         <item quantity="other">已移除 %1$d 个节点</item>
+    </plurals>
+    <plurals name="seller_expires_in_days">
+        <item quantity="other">此服务器列表将在 %1$d 天后到期。</item>
     </plurals>
 </resources>

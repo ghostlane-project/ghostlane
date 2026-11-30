@@ -4,6 +4,7 @@ import multiplatform_app.sharedui.generated.resources.mismatch_caption_caps
 import org.olcbox.app.ui.components.kit.boardWords
 import org.olcbox.app.ui.components.kit.fill
 import multiplatform_app.sharedui.generated.resources.Res
+import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import multiplatform_app.sharedui.generated.resources.add_custom
 import multiplatform_app.sharedui.generated.resources.add_server_list
@@ -28,6 +29,10 @@ import multiplatform_app.sharedui.generated.resources.plan_resets_in
 import multiplatform_app.sharedui.generated.resources.plan_resets_today
 import multiplatform_app.sharedui.generated.resources.plan_traffic
 import multiplatform_app.sharedui.generated.resources.provider_site
+import multiplatform_app.sharedui.generated.resources.seller_expired
+import multiplatform_app.sharedui.generated.resources.seller_expires_in_days
+import multiplatform_app.sharedui.generated.resources.seller_expires_today
+import multiplatform_app.sharedui.generated.resources.seller_renew
 import multiplatform_app.sharedui.generated.resources.provider_support
 import multiplatform_app.sharedui.generated.resources.quota_available
 import multiplatform_app.sharedui.generated.resources.quota_used
@@ -71,9 +76,13 @@ import org.olcbox.app.data.model.LocationConfig
 import org.olcbox.app.data.model.PinnedLocation
 import org.olcbox.app.data.model.RefusedList
 import org.olcbox.app.data.model.SubscriptionMetadata
+import org.olcbox.app.ui.features.home.RenewalBlock
+import org.olcbox.app.ui.features.home.RenewalKind
+import org.olcbox.app.ui.features.home.SellerTone
 import org.olcbox.app.ui.features.home.TransportMismatch
 import org.olcbox.app.ui.features.home.fallbackText
 import org.olcbox.app.ui.features.home.providerTextShown
+import org.olcbox.app.ui.features.home.renewalBlock
 import org.olcbox.app.data.model.SubscriptionSort
 import org.olcbox.app.net.OlcrtcSlots
 import org.olcbox.app.net.TransportGroup
@@ -87,6 +96,7 @@ import org.olcbox.app.ui.components.kit.PkGroupHeader
 import org.olcbox.app.ui.components.kit.PkIconButton
 import org.olcbox.app.ui.components.kit.PkPlanBar
 import org.olcbox.app.ui.components.kit.PkProviderNote
+import org.olcbox.app.ui.components.kit.PkSellerBlock
 import org.olcbox.app.ui.components.kit.PkRoomCard
 import org.olcbox.app.ui.components.kit.PkSectionEyebrow
 import org.olcbox.app.ui.components.kit.SeatDisplay
@@ -572,6 +582,16 @@ fun RoomBoard(
                     }
                 }
 
+                // The seller's own block, or its expiry line in its place: not on
+                // the iPhone (renewalBlock asks providerTextShown), and, like the
+                // note above, not on a folded list. A refused list has one too.
+                if (!isCollapsed) {
+                    SellerBlockUnderList(
+                        block = renewalBlock(subscription, nowMillis(), providerTextShown()),
+                        onOpenUrl = onOpenUrl
+                    )
+                }
+
                 if (rows.isNotEmpty()) {
                     Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
                         if (!isCollapsed && !groupUrl.isNullOrBlank()) {
@@ -797,6 +817,37 @@ internal fun planLabel(expiresAtEpochMs: Long?, nowEpochMs: Long, words: ListWor
         ?.takeIf { it >= 0 }
         ?: return words.traffic
     return if (days == 0L) words.trafficResetsToday else words.trafficResetsIn.fill(days)
+}
+
+/**
+ * [PkSellerBlock] for what [renewalBlock] decided; nothing for null. The tone is
+ * a tone of the palette, never a colour of the seller's. The button hands its
+ * link to [onOpenUrl], the one the list's header buttons use.
+ */
+@Composable
+private fun SellerBlockUnderList(block: RenewalBlock?, onOpenUrl: (String) -> Unit) {
+    if (block == null) return
+    val palette = LocalPkPalette.current
+    val text = when (val kind = block.kind) {
+        is RenewalKind.SellerText -> kind.text
+        RenewalKind.Expired -> stringResource(Res.string.seller_expired)
+        is RenewalKind.Expiring ->
+            if (kind.days == 0) stringResource(Res.string.seller_expires_today)
+            else pluralStringResource(Res.plurals.seller_expires_in_days, kind.days, kind.days)
+    }
+    val tone = when (block.tone) {
+        SellerTone.Blue -> palette.link
+        SellerTone.Green -> palette.success
+        SellerTone.Red -> palette.danger
+        SellerTone.Warning -> palette.warning
+    }
+    val button = block.button
+    PkSellerBlock(
+        text = text,
+        tone = tone,
+        buttonText = button?.let { it.text ?: stringResource(Res.string.seller_renew) },
+        onButtonClick = button?.let { shown -> { onOpenUrl(shown.link) } }
+    )
 }
 
 // ── the empty board ────────────────────────────────────────────────────────
