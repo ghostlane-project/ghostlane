@@ -131,16 +131,66 @@ data class RoutingSettings(
  * These settings with a provider's routing plan laid under them. The user's own
  * rules stay first and win: a plan's direct rule the user sends through the
  * tunnel is left out, and a plan's tunnel rule the user sends direct is left
- * out. The plan's mode replaces the user's only when it names one. A null plan,
- * or one the user switched off ([on] false), changes nothing.
+ * out. The plan's mode replaces the user's only when it names one this platform
+ * has ([offered]): a mode the platform cannot keep is not taken, and the user's
+ * own stays. A null plan, or one the user switched off ([on] false), changes
+ * nothing.
  */
-fun RoutingSettings.withProviderPlan(plan: ProviderRoutingPlan?, on: Boolean): RoutingSettings {
+fun RoutingSettings.withProviderPlan(
+    plan: ProviderRoutingPlan?,
+    on: Boolean,
+    offered: List<RoutingMode> = RoutingMode.entries
+): RoutingSettings {
     if (plan == null || !on) return this
     val ownDirect = directRules.toSet()
     val ownTunnel = tunnelRules.toSet()
     return copy(
-        mode = plan.mode ?: mode,
+        mode = plan.mode?.takeIf { it in offered } ?: mode,
         directRules = (directRules + plan.direct.filter { it !in ownTunnel }).distinct(),
         tunnelRules = (tunnelRules + plan.tunnel.filter { it !in ownDirect }).distinct()
     )
+}
+
+/**
+ * The routing plan kept with the list this server came from; null for a server
+ * added by hand and for a list whose provider sent none.
+ */
+fun LocationEntry?.providerRoutingPlan(): ProviderRoutingPlan? =
+    this?.metadata?.subscription?.routing?.takeUnless { it.isEmpty() }
+
+/**
+ * The routing a tunnel to [entry] starts with: the user's own, with the plan of
+ * the server's list laid under it unless the user switched that off for the
+ * list. The one place the two are put together: the screens show and save
+ * [LocationBundleV4.routing], the user's own, and never this.
+ */
+fun LocationBundleV4.tunnelRouting(
+    entry: LocationEntry?,
+    offered: List<RoutingMode> = RoutingMode.entries
+): RoutingSettings = routing.withProviderPlan(
+    plan = entry.providerRoutingPlan(),
+    on = settings.providerRoutingOn(entry?.subscriptionUrl),
+    offered = offered
+)
+
+/**
+ * What the plan of [entry]'s list did to the routing a tunnel started with
+ * ([started], from [tunnelRouting]), for the log. Null when the list has no
+ * plan: there is nothing to say of it.
+ */
+fun LocationBundleV4.providerRoutingLogLine(entry: LocationEntry?, started: RoutingSettings): String? {
+    val plan = entry.providerRoutingPlan() ?: return null
+    if (!settings.providerRoutingOn(entry?.subscriptionUrl)) return "The list's routing plan is switched off for this list"
+    val planMode = plan.mode
+    val mode = if (planMode == null) {
+        "no mode of its own"
+    } else if (planMode == started.mode) {
+        planMode.hubSummary()
+    } else {
+        "${planMode.hubSummary()} (not offered here, the mode stays)"
+    }
+    val direct = (started.directRules.size - routing.directRules.size).coerceAtLeast(0)
+    val tunnel = (started.tunnelRules.size - routing.tunnelRules.size).coerceAtLeast(0)
+    return "The list's routing plan: $mode; $direct direct and $tunnel tunnel rules added" +
+        if (plan.dropped > 0) "; ${plan.dropped} of its items are not carried" else ""
 }

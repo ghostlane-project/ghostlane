@@ -38,6 +38,8 @@ import org.olcbox.app.data.model.LocationConfig
 import org.olcbox.app.data.model.LocationEntry
 import org.olcbox.app.data.model.RoutingMode
 import org.olcbox.app.data.model.RoutingSettings
+import org.olcbox.app.data.model.providerRoutingLogLine
+import org.olcbox.app.data.model.tunnelRouting
 import org.olcbox.app.net.DirectDns
 import org.olcbox.app.net.DesktopChannelProbe
 import org.olcbox.app.net.TransportProbe
@@ -839,7 +841,11 @@ class DesktopVpnManager private constructor(
             val desktopMode = DesktopMode.current()
             val socksSettings = _socksProxySettings.value.normalized()
 
-            val routingSettings = locationsRepository.getRoutingSettings()
+            // The user's own routing with the plan of the server's list laid
+            // under it, in the modes this desktop has. What is built is this;
+            // what the screens show and save stays the user's own.
+            val saved = locationsRepository.getBundle()
+            val routingSettings = saved.tunnelRouting(active, desktopRoutingModes())
             val verboseLogs = routingSettings.verboseDebugLogs
             val isOlcrtc = location.kind == org.olcbox.app.net.LocationKind.Olcrtc
             // Where the rules apply, if anywhere (desktopRulesHome). Global with
@@ -847,6 +853,7 @@ class DesktopVpnManager private constructor(
             val rulesHome = desktopRulesHome(routingSettings.needsRules)
             if (rulesHome != DesktopRulesHome.Nowhere) {
                 addLog("Routing: ${routingSettings.mode.hubSummary()}")
+                saved.providerRoutingLogLine(active, routingSettings)?.let { addLog(it) }
             }
             // The rules live in the engine's core: for a room, in the front of
             // the session in the same process.
@@ -2590,7 +2597,9 @@ class DesktopVpnManager private constructor(
             // No location to change to. The full restart ends in the error it
             // always has.
             if (active == null || location == null || !location.isComplete()) return false
-            val routingSettings = locationsRepository.getRoutingSettings()
+            // As a full start reads it: the list's plan is part of what the
+            // session was built with, so a changed plan is a change of routing.
+            val routingSettings = locationsRepository.getBundle().tunnelRouting(active, desktopRoutingModes())
             val change = LineSupervision.changeOfLine(
                 session = session.built,
                 mode = DesktopMode.current(),
