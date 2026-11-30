@@ -164,7 +164,6 @@ class LocalizationTest {
             "sort_az_caps" to board.sortAlphabetical,
             "sub_server_list" to list.serverList,
             "list_encrypted" to list.encryptedList,
-            "list_hidden_by_provider" to list.hiddenList,
             "quota_used" to list.used,
             "quota_available" to list.available,
             "list_expires" to list.expires,

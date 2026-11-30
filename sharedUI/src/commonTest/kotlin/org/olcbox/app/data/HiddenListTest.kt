@@ -14,6 +14,7 @@ import org.olcbox.app.ui.features.home.components.ListWords
 import org.olcbox.app.ui.features.home.components.subscriptionTitle
 import org.olcbox.app.ui.components.offersRouterExport
 import org.olcbox.app.ui.features.locations.LocationItem
+import org.olcbox.app.ui.features.locations.hiddenBySeller
 import org.olcbox.app.ui.features.locations.offersServerDetail
 import org.olcbox.app.ui.features.locations.settingsHidden
 import org.olcbox.app.ui.features.locations.subscriptionShareItems
@@ -126,10 +127,11 @@ class HiddenListTest {
     }
 
     @Test fun anUnnamedHiddenListIsNotCalledEncryptedNorNamedByItsHost() {
-        val words = ListWords(hiddenList = "Скрыто")
+        val words = ListWords()
         fun title(sub: SubscriptionMetadata?, origin: String? = null, listUrl: String = url) =
             RefusedList(subscriptionUrl = listUrl, subscriptionOriginLink = origin, subscription = sub).subscriptionTitle(words)
-        assertEquals("Скрыто", title(SubscriptionMetadata(hideSettings = true)))
+        // A plain "Server list": its host stays unsaid, and it is not "encrypted".
+        assertEquals("Server list", title(SubscriptionMetadata(hideSettings = true)))
         assertEquals("Encrypted list", title(SubscriptionMetadata(hideSettings = true), origin = "olcrtc://crypt1/blob"))
         assertEquals("Encrypted list", title(null, origin = "olcrtc://crypt1/blob"))
         assertEquals("example.test", title(null))
@@ -137,7 +139,7 @@ class HiddenListTest {
         assertEquals("Lab", title(SubscriptionMetadata(name = "Lab", hideSettings = true)))
     }
 
-    @Test fun aServerOfAHiddenListOffersNoDetailEvenToAnAdmin() {
+    @Test fun aServerWhoseListsHostSentHideSettingsOffersNoDetailEvenToAnAdmin() {
         fun item(hide: Boolean?, origin: String? = null, listUrl: String? = url) = LocationItem(
             storageId = "a",
             fullName = "Alpha",
@@ -149,7 +151,12 @@ class HiddenListTest {
         assertTrue(item(hide = null).offersServerDetail(admin = true))
         assertFalse(item(hide = null).offersServerDetail(admin = false))
         assertFalse(item(hide = true).offersServerDetail(admin = true))
-        assertFalse(item(hide = null, origin = "olcrtc://crypt1/blob").offersServerDetail(admin = true))
+        assertTrue(item(hide = true).hiddenBySeller())
+        assertFalse(item(hide = null).hiddenBySeller())
+        // An encrypted list's server opens for the admin gate as it did; with
+        // `hide-settings` on top it does not.
+        assertTrue(item(hide = null, origin = "olcrtc://crypt1/blob").offersServerDetail(admin = true))
+        assertFalse(item(hide = true, origin = "olcrtc://crypt1/blob").offersServerDetail(admin = true))
         // A server added by hand belongs to no list.
         assertTrue(item(hide = null, listUrl = null).offersServerDetail(admin = true))
         // A server that is not there offers none (the editor's route asks this too).

@@ -56,7 +56,7 @@ class RenewalBlockTest {
     @Test fun anExpiredListSaysSoInRedWithTheRenewWord() {
         assertEquals(
             RenewalBlock(RenewalKind.Expired, SellerTone.Red, RenewalButton(text = null, link = link)),
-            block(meta(expiresIn = -1))
+            block(meta(expiresIn = -1L))
         )
     }
 
