@@ -388,6 +388,49 @@ pub fn a_refused_list_is_emptied_and_says_why() {
     assert!(rig.status().subscriptions[0].error.is_empty());
 }
 
+/// What a seller's headers say stays with the list across answers: one that
+/// is silent on a control leaves it, one that says it is off clears it.
+#[test]
+pub fn a_sellers_controls_stay_with_the_list_until_an_answer_says_otherwise() {
+    let kept = |rig: &Rig| {
+        store::load_cache(&rig.dir, LIST_URL)
+            .expect("a cache")
+            .expect("a cache")
+            .headers
+            .seller
+    };
+    let mut rig = Rig::partner();
+    rig.world.lock().expect("world").seller = gl_links::SellerControls {
+        info: Some(gl_links::InfoBlock {
+            text: "Renew by 1 Dec".to_string(),
+            ..Default::default()
+        }),
+        hide_settings: Some(true),
+        ..Default::default()
+    };
+    rig.d.run();
+    rig.add(LIST_URL);
+    assert_eq!(kept(&rig).hide_settings, Some(true));
+
+    // an answer that says nothing about the controls
+    rig.world.lock().expect("world").seller = gl_links::SellerControls::default();
+    assert!(rig.call("refresh").ok);
+    let now = kept(&rig);
+    assert_eq!(now.hide_settings, Some(true), "{now:?}");
+    assert_eq!(now.info.expect("the block stays").text, "Renew by 1 Dec");
+
+    // an answer that takes them down
+    rig.world.lock().expect("world").seller = gl_links::SellerControls {
+        info: Some(gl_links::InfoBlock::default()),
+        hide_settings: Some(false),
+        ..Default::default()
+    };
+    assert!(rig.call("refresh").ok);
+    let now = kept(&rig);
+    assert_eq!(now.hide_settings, Some(false), "{now:?}");
+    assert_eq!(now.info.expect("a taken-down block").text, "");
+}
+
 #[test]
 pub fn adding_a_refused_list_keeps_it_and_says_why() {
     let mut rig = Rig::partner();
