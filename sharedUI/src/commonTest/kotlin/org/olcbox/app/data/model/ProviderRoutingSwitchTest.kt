@@ -29,7 +29,7 @@ class ProviderRoutingSwitchTest {
     }
 
     @Test fun oldStoredSettingsWithoutTheKeyReadAsNothingSwitchedOff() {
-        val settings = Json { ignoreUnknownKeys = true }.decodeFromString(SubscriptionSettings.serializer(), """{"sort":"name"}""")
+        val settings = Json { ignoreUnknownKeys = true }.decodeFromString(SubscriptionSettings.serializer(), """{"auto_update":false}""")
         assertEquals(emptySet(), settings.providerRoutingOffUrls)
     }
 
