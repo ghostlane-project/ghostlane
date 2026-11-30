@@ -165,7 +165,7 @@ fun RoutingSettingsScreen(
             .padding(horizontal = 24.dp)
             .padding(bottom = 32.dp)
     ) {
-        PkScreenHeader(title = stringResource(Res.string.settings_routing), subtitle = (providerCard?.takeIf { it.on }?.mode ?: settings.mode).localizedHubSummary(), onBack = onBack)
+        PkScreenHeader(title = stringResource(Res.string.settings_routing), subtitle = providerCard.modeInForce(settings.mode).localizedHubSummary(), onBack = onBack)
         Spacer(Modifier.height(20.dp))
         Surface(
             modifier = Modifier.fillMaxWidth(),

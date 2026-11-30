@@ -95,6 +95,15 @@ class ProviderRoutingCardTest {
         assertFalse(card.modeNotOffered)
     }
 
+    @Test fun theModeInForceIsTheListsOnlyWhileItsCardIsOnAndNamesOne() {
+        val on = assertNotNull(LocationBundleV4().providerRoutingCard(server(plan), all, followed = true))
+        assertEquals(RoutingMode.BypassIran, on.modeInForce(RoutingMode.Global))
+        assertEquals(RoutingMode.Global, on.copy(on = false).modeInForce(RoutingMode.Global))
+        assertEquals(RoutingMode.BypassChina, on.copy(mode = null).modeInForce(RoutingMode.BypassChina))
+        val none: ProviderRoutingCard? = null
+        assertEquals(RoutingMode.BypassRussia, none.modeInForce(RoutingMode.BypassRussia))
+    }
+
     @Test fun theSwitchIsTheUsersOwnForThisList() {
         assertTrue(assertNotNull(LocationBundleV4().providerRoutingCard(server(plan), all, followed = true)).on)
         val off = LocationBundleV4(settings = SubscriptionSettings().withProviderRouting(listUrl, on = false))

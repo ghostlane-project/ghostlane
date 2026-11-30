@@ -34,6 +34,7 @@ import org.olcbox.app.data.model.LocationBundleV4
 import org.olcbox.app.data.model.LocationConfig
 import org.olcbox.app.data.model.LocationEntry
 import org.olcbox.app.net.LocationKind
+import org.olcbox.app.net.SessionFailover
 import org.olcbox.app.net.SocksLogin
 import org.olcbox.app.rustcore.RustCoreEngine
 import org.olcbox.app.vpn.AndroidVpnManager
@@ -326,7 +327,14 @@ class RustProbeE2ETest {
             RustE2eDevice.startVpn(startIntent(user, pass))
             waitFor("the room's start to fail", 90_000) { logCount("Rust core start failed") > failedBefore }
             say("RESULT the dead room's start failed: ${OlcboxVpnState.logs.value.lastOrNull { it.contains("Rust core start failed") }}")
-            waitFor("the session to move to another line of the same country", 240_000) { logCount(MOVED_MARK) > movedBefore }
+            // A look whose probe got no answer in its ten seconds ends unmoved, and the
+            // next look comes only after SessionFailover.REPEAT_MS. On the slow 16k
+            // image one such probe failed this test twice while the session did move
+            // on the repeat. So the wait covers one repeat; a session that moves at
+            // the first look, as nearly all do, returns as early as before.
+            waitFor("the session to move to another line of the same country", SessionFailover.REPEAT_MS + 120_000) {
+                logCount(MOVED_MARK) > movedBefore
+            }
             waitFor("the moved session to be connected", 30_000) { connected() }
             say("RESULT moved: ${OlcboxVpnState.logs.value.lastOrNull { it.contains(MOVED_MARK) }}")
 

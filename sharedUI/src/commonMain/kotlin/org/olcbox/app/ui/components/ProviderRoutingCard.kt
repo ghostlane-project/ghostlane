@@ -40,6 +40,13 @@ data class ProviderRoutingCard(
 )
 
 /**
+ * The mode in force while this list is in use: the list's, when its card is on
+ * and names one, else the user's [own]. It is the word the screens show for
+ * routing; what they edit and save stays [own].
+ */
+fun ProviderRoutingCard?.modeInForce(own: RoutingMode): RoutingMode = this?.takeIf { it.on }?.mode ?: own
+
+/**
  * The card for the list [subscription] belongs to, or null when there is
  * nothing to show: the platform does not follow a provider's routing
  * ([followed] false, the iPhone), the server has no list, or its list kept no
