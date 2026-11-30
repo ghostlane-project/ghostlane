@@ -1,3 +1,4 @@
 • Uploads through rooms on one meeting service no longer stall on a connection that loses packets.
 • A VLESS link over WebSocket that turns certificate checks off connects again; the log says the certificate is not verified.
 • Links over HTTP upgrade connect again to servers that refused the app's upgrade request.
+• When a provider's device limit turns this device away, or the provider has blocked it, the app says so, with the provider's reason.

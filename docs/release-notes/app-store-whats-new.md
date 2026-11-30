@@ -23,3 +23,4 @@ Rooms (olcRTC)
 
 Servers
 • Every kind of server now runs on the network engine introduced in the last version. Some kinds still used the old one; they now use far less memory too.
+• When a provider's device limit turns this device away, or the provider has blocked it, the app says so, with the provider's reason. Some providers' refusals used to show as an error.
