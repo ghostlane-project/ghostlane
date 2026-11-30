@@ -354,7 +354,7 @@
     <string name="routing_iran_title">Bypass Iran</string>
     <string name="routing_lists_note">Regional site and IP lists are bundled for offline use. Local destinations go directly; other traffic and DNS use the VPN. Changes reconnect the tunnel.</string>
     <string name="routing_provider_direct">Rules sent direct: %1$d</string>
-    <string name="routing_provider_dropped">%1$d of its rules are not followed here</string>
+    <string name="routing_provider_dropped">Rules not followed here: %1$d</string>
     <string name="routing_provider_mode">Mode: %1$s</string>
     <string name="routing_provider_mode_applies">This list's mode applies while this list is in use.</string>
     <string name="routing_provider_mode_not_offered">It names a mode this device does not have. Your own mode stays.</string>

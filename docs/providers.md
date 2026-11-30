@@ -77,7 +77,8 @@ The app reads the profile into a plan of its own and keeps it with the list. It 
 | Only Re:filter's sets (`geosite:refilter`, `geoip:refilter`) in the proxy lists, with `GlobalProxy` false | Takes the "only blocked sites" mode. |
 | Plain domains and address ranges, with or without `domain:` | Become the list's own rules, direct or through the tunnel, at most 100 of each. A rule that is in both lists goes through the tunnel. |
 | Private and local ranges, `geosite:private`, `geoip:private` | Nothing to add: the app already sends them direct. |
-| Block lists, DNS settings, `full:`, `keyword:` and `regexp:` items, ranges wider than a /8 (an IPv6 range wider than a /16), any other set name, and rules past the 100th | Not followed. The routing screen counts them. |
+| Block lists, `full:`, `keyword:` and `regexp:` items, a direct range wider than a /8 (in IPv6, wider than a /16), any other set name, and rules past the 100th | Not followed. The routing screen says how many were left out. |
+| DNS settings, the hosts table, `FakeDNS`, `DomainStrategy`, `RouteOrder`, the geo file addresses | Not read. |
 
 The user's own rules win: a rule of the plan that the customer sent the other way is left out, and the customer's own mode stays when the plan names none, or names one the device does not have. The customer sees the plan on the routing screen under "From your provider", with the list's name, and can switch the list's routing off. The plan never changes what the customer saved: it is added only when the tunnel starts.
 

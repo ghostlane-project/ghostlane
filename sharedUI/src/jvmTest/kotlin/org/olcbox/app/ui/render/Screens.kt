@@ -99,7 +99,7 @@ internal object Screens {
                 providerCard = ProviderRoutingCard(
                     listName = "Lab list",
                     mode = RoutingMode.BypassRussia,
-                    modeNotOffered = true,
+                    modeNotOffered = false,
                     direct = 12,
                     tunnel = 3,
                     dropped = 4,

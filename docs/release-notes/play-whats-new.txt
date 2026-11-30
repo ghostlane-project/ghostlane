@@ -1,4 +1,4 @@
-• Uploads through rooms on one meeting service no longer stall on a connection that loses packets.
-• A VLESS link over WebSocket that turns certificate checks off connects again; the log says the certificate is not verified.
-• Links over HTTP upgrade connect again to servers that refused the app's upgrade request.
-• When a provider's device limit turns this device away, or the provider has blocked it, the app says so, with the provider's reason.
+• A provider can show a short message under its server list and how many days the list has left; the app can post a reminder in the last three days.
+• A provider can send routing with its list: which sites go direct and which through the tunnel. You see it on the routing screen and can switch it off.
+• A provider can keep a list's address off the screen: no share, QR code or router export.
+• A list's site and support buttons now open the browser.
