@@ -31,9 +31,11 @@ With the body, these response headers:
 | `sub-info-button-text`, `sub-info-button-link` | A button in the block: its words, at most 25 characters, and the `https://` address it opens in the browser. |
 | `sub-expire` | `true` or `1`: in the list's last three days, and once it has ended, the block says so in the app's words. |
 | `sub-expire-button-link` | A Renew button beside those words, to an `https://` address. |
-| `hide-settings` | `true` or `1`: the app shows neither the list's address nor its servers' details. [More below](#a-list-whose-details-you-hide). |
+| `hide-settings` | `true` or `1`: the app does not show the list's address and offers no share, QR code or router export for it. [More below](#a-list-whose-details-you-hide). |
 | `fallback-url` | A spare address the app asks when the list's own does not answer. |
 | `new-url`, `new-domain` | Where the list lives from now on. |
+
+The support button and the button to your site open an `http://` or `https://` address in the customer's browser.
 
 `fallback-url`, `new-url` and `new-domain` are honoured only from an HTTPS answer and only to an HTTPS address. The `sub-info-*` and `sub-expire` headers and `hide-settings` are read only from an HTTPS answer too: over plain HTTP the list loads without them.
 
@@ -53,7 +55,7 @@ On iPhone the block is not shown, neither your words nor the app's, and there is
 
 ## A list whose details you hide
 
-With `hide-settings: true` the app does not show the list's address or what a server's line holds (its address, port and parameters), and offers no share, no QR code and no router export for the list or for its servers. The log names such a server by a tag, as it does every server. `hide-settings: false` shows them again; an answer without the header leaves the list as it was.
+With `hide-settings: true` the app does not show the list's address: where it would stand, the settings say that the provider hid the details, and a list without a `profile-title` is named "Server list", not by its host. The list offers no share, no QR code and no router export. Of a server the app shows a customer its name, its protocol and transport and its latency, for any list, and the log names a server by a tag. `hide-settings: false` shows the address again; an answer without the header leaves the list as it was.
 
 This hides from the screen. It is not a secret: the list is on your customer's own device, and whoever asks your address with the same link gets the same body.
 
