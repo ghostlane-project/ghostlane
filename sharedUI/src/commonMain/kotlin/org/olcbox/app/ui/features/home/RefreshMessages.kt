@@ -82,3 +82,10 @@ internal fun DeviceRefusal.fallbackText(): StringResource = when (this) {
  * the board and the messages ask.
  */
 internal fun providerTextShown(): Boolean = currentUpdatePlatform().os != "ios"
+
+/**
+ * Whether this platform follows the routing profile a provider sends with a
+ * list. Not the iPhone: it keeps the plan and does not apply it, so its screens
+ * say nothing of it. The one answer the routing screen asks.
+ */
+internal fun providerRoutingFollowed(): Boolean = currentUpdatePlatform().os != "ios"

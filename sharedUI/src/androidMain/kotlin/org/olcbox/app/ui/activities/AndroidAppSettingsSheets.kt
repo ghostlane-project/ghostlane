@@ -120,6 +120,7 @@ import multiplatform_app.sharedui.generated.resources.updates_not_checked
 import multiplatform_app.sharedui.generated.resources.updates_title
 import multiplatform_app.sharedui.generated.resources.username_required
 import org.jetbrains.compose.resources.pluralStringResource
+import org.olcbox.app.ui.components.ProviderRoutingCard
 import org.olcbox.app.ui.components.localizedHubSummary
 import org.jetbrains.compose.resources.stringResource
 import multiplatform_app.sharedui.generated.resources.encrypted_link
@@ -281,6 +282,9 @@ internal fun AppSettingsSheet(
     onSubscriptionSettingsChanged: (SubscriptionSettings) -> Unit = {},
     routingSettings: RoutingSettings = RoutingSettings(),
     onRoutingSettingsChanged: (RoutingSettings) -> Unit = {},
+    /** What the provider of the selected server's list asks of routing; null draws nothing. */
+    providerRoutingCard: ProviderRoutingCard? = null,
+    onProviderRoutingChanged: (Boolean) -> Unit = {},
     enabled: Boolean,
     isConnectionActive: Boolean,
     onDismiss: () -> Unit,
@@ -435,7 +439,9 @@ internal fun AppSettingsSheet(
                         settings = routingSettings,
                         enabled = enabled,
                         onBack = { route = AppSettingsRoute.ConnectionSettings },
-                        onChanged = onRoutingSettingsChanged
+                        onChanged = onRoutingSettingsChanged,
+                        providerCard = providerRoutingCard,
+                        onProviderRoutingChanged = onProviderRoutingChanged
                     )
 
                     AppSettingsRoute.SplitTunneling -> SplitTunnelingSettingsContent(

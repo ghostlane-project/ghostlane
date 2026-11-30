@@ -997,7 +997,7 @@ internal fun LocationItem.subscriptionTitle(words: ListWords = ListWords()): Str
 internal fun RefusedList.subscriptionTitle(words: ListWords = ListWords()): String =
     listTitle(subscription, subscriptionUrl, subscriptionOriginLink, words)
 
-private fun listTitle(
+internal fun listTitle(
     subscription: SubscriptionMetadata?,
     subscriptionUrl: String?,
     originLink: String?,

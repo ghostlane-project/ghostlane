@@ -1,6 +1,8 @@
 package org.olcbox.app.ui.activities
 
+import org.olcbox.app.data.model.RoutingMode
 import org.olcbox.app.ui.components.RouterExportSheet
+import org.olcbox.app.ui.components.selectedServerProviderRoutingCard
 import org.olcbox.app.ui.components.routerEntries
 import org.olcbox.app.ui.tv.isTelevision
 import org.olcbox.app.ui.tv.hasCamera
@@ -560,6 +562,22 @@ private fun AndroidMainScreenContent(
             onSubscriptionSettingsChanged = viewModel::updateSubscriptionSettings,
             routingSettings = routingSettings,
             onRoutingSettingsChanged = viewModel::updateRoutingSettings,
+            providerRoutingCard = selectedServerProviderRoutingCard(
+                selected = homeState.selectedLocation,
+                routing = routingSettings,
+                settings = subscriptionSettings,
+                offered = RoutingMode.entries
+            ),
+            onProviderRoutingChanged = { on ->
+                // The switch is the person's own, kept by the list's address. A
+                // running tunnel starts again once it is saved, as it does for a
+                // change of the user's own routing: the start reads what is stored.
+                homeState.selectedLocation?.subscriptionUrl?.let { url ->
+                    viewModel.updateSubscriptionSettings(subscriptionSettings.withProviderRouting(url, on)) {
+                        viewModel.restartVpnIfRunning()
+                    }
+                }
+            },
             enabled = !homeState.isVpnLoading,
             isConnectionActive = homeState.isVpnConnected,
             onDismiss = {

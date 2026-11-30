@@ -189,6 +189,7 @@ setting.collapsible                  | a,i,m,l,w | sharedUI/src/commonMain/kotli
 setting.smartConnect                 | a,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/ui/components/SubscriptionSettingsScreen.kt::sub_smart_connect | Smart connect on or off
 setting.lastKnownGoodTransport       | a,m,l,w | docs/protocols.md::starting with the one that worked last time | The transport that worked last time is tried first
 setting.foldedSubscriptionUrls       | a,i,m,l,w | docs/features.md::the folds are still there | Folded lists stay folded the next time the app opens
+setting.providerRoutingOffUrls       | a,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/ui/components/RoutingSettingsScreen.kt::routing_provider_switch | A list whose provider sent a routing profile: the customer's own switch, by the list's address; off, the profile is not part of any start. Not on the iPhone, which keeps the plan and does not apply it
 setting.pinnedLocations              | a,i,m,l,w | docs/features.md::A room pinned to the top of its list | A pinned room stays on the board when its list is folded, and survives a refresh
 setting.transportFilter              | a,i,m,l,w | docs/features.md::filtering by protocol | Filter the board by protocol
 setting.mode                         | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/ui/components/RoutingSettingsScreen.kt::settings_routing | The routing mode
