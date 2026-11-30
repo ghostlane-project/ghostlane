@@ -620,8 +620,11 @@ jobs:
         env:
           OUTCOME: ${{ steps.mac_checks.outcome }}
         run: |
-          set -uo pipefail
-          worker="$(ps -axo command | awk '$1 ~ /Runner\.Worker$/ {print $1; exit}')"
+          # A witness: it reads, and never fails the job. No pipefail, and awk
+          # reads ps to its end: an awk that left at the first match closed the
+          # pipe on ps, and under pipefail and bash -e that one failed the step.
+          set +e
+          worker="$(ps -axo command | awk '!seen && $1 ~ /Runner\.Worker$/ {print $1; seen = 1}')"
           if [ -z "$worker" ]; then
             echo "no Runner.Worker among the processes: nothing to read"
             exit 0
@@ -637,6 +640,7 @@ jobs:
             grep -n -i -B 3 -A 14 'cancel\|exception' "$log" | tail -n 240 || true
             echo "::endgroup::"
           done
+          exit 0
 
   ios-extension:
     # The iPhone's packet tunnel extension, which nothing else compiles before
