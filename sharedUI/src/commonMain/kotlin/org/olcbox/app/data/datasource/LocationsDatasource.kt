@@ -2131,7 +2131,12 @@ class LocationsRepositoryImpl(
             expireNotice = if (expire != null) expire.on.takeIf { it } else expireNotice,
             expireButtonLink = if (expire != null) expire.buttonLink else expireButtonLink,
             expireNotification = controls.expireNotifications?.takeIf { it } ?: if (controls.expireNotifications != null) null else expireNotification,
-            hideSettings = controls.hideSettings?.takeIf { it } ?: if (controls.hideSettings != null) null else hideSettings
+            hideSettings = controls.hideSettings?.takeIf { it } ?: if (controls.hideSettings != null) null else hideSettings,
+            routing = when (val said = controls.routing) {
+                SellerRouting.Silent -> routing
+                SellerRouting.TakenDown -> null
+                is SellerRouting.Plan -> said.plan
+            }
         )
     }
 

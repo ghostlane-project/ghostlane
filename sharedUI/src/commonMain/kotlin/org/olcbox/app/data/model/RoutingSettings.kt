@@ -126,3 +126,21 @@ data class RoutingSettings(
     fun withoutRule(text: String): RoutingSettings =
         copy(directRules = directRules - text, tunnelRules = tunnelRules - text)
 }
+
+/**
+ * These settings with a provider's routing plan laid under them. The user's own
+ * rules stay first and win: a plan's direct rule the user sends through the
+ * tunnel is left out, and a plan's tunnel rule the user sends direct is left
+ * out. The plan's mode replaces the user's only when it names one. A null plan,
+ * or one the user switched off ([on] false), changes nothing.
+ */
+fun RoutingSettings.withProviderPlan(plan: ProviderRoutingPlan?, on: Boolean): RoutingSettings {
+    if (plan == null || !on) return this
+    val ownDirect = directRules.toSet()
+    val ownTunnel = tunnelRules.toSet()
+    return copy(
+        mode = plan.mode ?: mode,
+        directRules = (directRules + plan.direct.filter { it !in ownTunnel }).distinct(),
+        tunnelRules = (tunnelRules + plan.tunnel.filter { it !in ownDirect }).distinct()
+    )
+}

@@ -436,7 +436,15 @@ data class SubscriptionMetadata(
      * one is (see `settingsHidden`). Null is off.
      */
     @SerialName("hide_settings")
-    val hideSettings: Boolean? = null
+    val hideSettings: Boolean? = null,
+    /**
+     * What the seller's routing profile (the `routing` header) asks of the app,
+     * read into the app's own terms. Null is none. Replaced whole by a new
+     * profile, cleared by `off` or `routing-enable: 0`, kept by an answer that
+     * says nothing, never set from a plain-http answer.
+     */
+    @SerialName("routing")
+    val routing: ProviderRoutingPlan? = null
 ) {
     fun normalized(): SubscriptionMetadata {
         return copy(
@@ -462,7 +470,8 @@ data class SubscriptionMetadata(
             expireNotice = expireNotice?.takeIf { it },
             expireButtonLink = expireButtonLink.cleanMetadataValue(),
             expireNotification = expireNotification?.takeIf { it },
-            hideSettings = hideSettings?.takeIf { it }
+            hideSettings = hideSettings?.takeIf { it },
+            routing = routing?.normalized()?.takeUnless { it.isEmpty() }
         )
     }
 
@@ -488,7 +497,8 @@ data class SubscriptionMetadata(
                 expireNotice != true &&
                 expireButtonLink.isNullOrBlank() &&
                 expireNotification != true &&
-                hideSettings != true
+                hideSettings != true &&
+                (routing == null || routing.isEmpty())
     }
 
     companion object {

@@ -152,12 +152,20 @@ data class SubscriptionSettings(
      * resolves it, see `buildBoardModel`.
      */
     @SerialName("transport_filter")
-    val transportFilter: String? = null
+    val transportFilter: String? = null,
+
+    /**
+     * The lists whose provider's routing profile the user switched off, by
+     * address. A provider's profile applies unless the list is here.
+     */
+    @SerialName("provider_routing_off_urls")
+    val providerRoutingOffUrls: Set<String> = emptySet()
 ) {
     fun normalized(): SubscriptionSettings = copy(
         updateIntervalHours = updateIntervalHours.coerceIn(MIN_INTERVAL_HOURS, MAX_INTERVAL_HOURS),
         lowestSubscriptionUrls = lowestSubscriptionUrls.addresses(),
         foldedSubscriptionUrls = foldedSubscriptionUrls.addresses(),
+        providerRoutingOffUrls = providerRoutingOffUrls.addresses(),
         transportFilter = transportFilter?.trim()?.takeIf(String::isNotEmpty),
         pinnedLocations = pinnedLocations
             .map { it.normalized() }
@@ -198,6 +206,20 @@ data class SubscriptionSettings(
 
     fun hasAnyLowest(): Boolean = autoSelectLowest || lowestSubscriptionUrls.isNotEmpty()
 
+    /** Whether the provider's routing profile of the list at [subscriptionUrl] applies: unless the user switched it off. */
+    fun providerRoutingOn(subscriptionUrl: String?): Boolean {
+        val url = subscriptionUrl?.trim().orEmpty()
+        return url.isEmpty() || url !in providerRoutingOffUrls
+    }
+
+    fun withProviderRouting(subscriptionUrl: String?, on: Boolean): SubscriptionSettings {
+        val url = subscriptionUrl?.trim().orEmpty()
+        if (url.isEmpty()) return this
+        return copy(
+            providerRoutingOffUrls = if (on) providerRoutingOffUrls - url else providerRoutingOffUrls + url
+        ).normalized()
+    }
+
     /** Whether the list at [subscriptionUrl] is folded away. A row with no list is never. */
     fun isFolded(subscriptionUrl: String?): Boolean {
         val url = subscriptionUrl?.trim().orEmpty()
@@ -226,6 +248,7 @@ data class SubscriptionSettings(
         return copy(
             lowestSubscriptionUrls = lowestSubscriptionUrls - url,
             foldedSubscriptionUrls = foldedSubscriptionUrls - url,
+            providerRoutingOffUrls = providerRoutingOffUrls - url,
             pinnedLocations = pinnedLocations.filterNot { it.subscriptionUrl.trim() == url }
         ).normalized()
     }
