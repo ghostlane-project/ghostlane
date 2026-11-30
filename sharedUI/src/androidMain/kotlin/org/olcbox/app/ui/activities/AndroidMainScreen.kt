@@ -50,6 +50,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.launch
 import org.olcbox.app.admin.AdminState
+import org.olcbox.app.data.datasource.AndroidLocations
 import org.olcbox.app.data.share.ConfigShareService
 import org.olcbox.app.ui.components.kit.PkBrand
 import org.olcbox.app.update.AndroidUpdateSettingsStore
@@ -73,6 +74,7 @@ import org.olcbox.app.vpn.AndroidConnectionMode
 import org.olcbox.app.vpn.AndroidSplitTunnelList
 import org.olcbox.app.vpn.AndroidSplitTunnelMode
 import org.olcbox.app.vpn.AndroidVpnManager
+import org.olcbox.app.vpn.ExpiryNotifier
 
 @Composable
 fun AndroidMainScreen(
@@ -138,6 +140,15 @@ private fun AndroidMainScreenContent(
     var phoneImportOpen by remember { mutableStateOf(false) }
     var routerExportUrl by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+
+    // A list's last days are told when the screen opens and after every saved change
+    // of the lists (a refresh brings the provider's newest date); the notifier decides
+    // what, if anything, is due, and never throws.
+    LaunchedEffect(Unit) {
+        val repository = AndroidLocations.repository(context.applicationContext)
+        repository.changes.collect { ExpiryNotifier.check(context, repository) }
+    }
+
     val connectionMode by vpnManager.connectionMode.collectAsState()
     val proxySettings by vpnManager.proxySettings.collectAsState()
     val splitTunnelSettings by vpnManager.splitTunnelSettings.collectAsState()

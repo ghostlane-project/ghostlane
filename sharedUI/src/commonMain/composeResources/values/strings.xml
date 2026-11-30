@@ -218,6 +218,7 @@
     <string name="no_server_lists">No server lists</string>
     <string name="no_server_lists_hint">Imported HTTPS server lists will appear here.</string>
     <string name="not_refreshed_yet">not refreshed yet</string>
+    <string name="notification_channel_list_expiry">Server list expiry</string>
     <string name="notification_connecting">Connecting...</string>
     <string name="notification_connection_failed">Connection failed</string>
     <string name="notification_holding">Reconnecting. Apps on the VPN wait; Stop goes without it.</string>

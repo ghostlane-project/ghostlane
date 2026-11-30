@@ -218,6 +218,7 @@
     <string name="no_server_lists">فهرست سروری وجود ندارد</string>
     <string name="no_server_lists_hint">فهرست‌های سرور HTTPS واردشده اینجا نمایش داده می‌شوند.</string>
     <string name="not_refreshed_yet">هنوز به‌روز نشده</string>
+    <string name="notification_channel_list_expiry">انقضای فهرست سرورها</string>
     <string name="notification_connecting">در حال اتصال…</string>
     <string name="notification_connection_failed">اتصال ناموفق بود</string>
     <string name="notification_holding">در حال اتصال دوباره. برنامه‌های درون VPN منتظرند؛ «توقف» VPN را قطع می‌کند.</string>
