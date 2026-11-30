@@ -67,6 +67,8 @@ import org.olcbox.app.data.identity.PersistentDeviceIdentityProvider
 import org.olcbox.app.data.model.LocationBundleV4
 import org.olcbox.app.data.model.LocationConfig
 import org.olcbox.app.data.model.RoutingMode
+import org.olcbox.app.data.model.providerRoutingLogLine
+import org.olcbox.app.data.model.tunnelRouting
 import org.olcbox.app.net.UpstreamDns
 import org.olcbox.app.data.repository.LocationsRepository
 import org.olcbox.app.net.DirectDns
@@ -288,6 +290,9 @@ class OlcboxVpnService : VpnService() {
     /** The routing choice read at the last start, so a reconnect in place keeps it. */
     private var routingMode = RoutingMode.Global
     private var routingSettings = RoutingSettings()
+
+    /** What the plan of the server's list did to [routingSettings], for the log; null when the list has none. */
+    private var providerRoutingLog: String? = null
     private var verboseDebugLogs = false
 
     private data class StartOptions(
@@ -648,7 +653,11 @@ class OlcboxVpnService : VpnService() {
                         return@withLock
                     }
                     OlcboxVpnState.activeLocation = location.normalized()
-                    val routingSettings = stored.routing
+                    // The user's own routing with the plan of the server's
+                    // list laid under it. What is built is this; what the
+                    // screens show and save stays the user's own.
+                    val routingSettings = stored.tunnelRouting(active)
+                    providerRoutingLog = stored.providerRoutingLogLine(active, routingSettings)
                     routingMode = routingSettings.mode
                     this@OlcboxVpnService.routingSettings = routingSettings
                     verboseDebugLogs = routingSettings.verboseDebugLogs
@@ -2187,7 +2196,9 @@ class OlcboxVpnService : VpnService() {
             directDns = DirectDns.Servers(upstreamDnsAddresses(upstream))
         )
         val own = routing.custom.direct.size + routing.custom.tunnel.size
-        addLog("Routing: ${routingMode.hubSummary()}" + if (own > 0) ", $own rules of the user's" else "")
+        val whose = if (providerRoutingLog == null) "of the user's" else "of the user's and the list's"
+        addLog("Routing: ${routingMode.hubSummary()}" + if (own > 0) ", $own rules $whose" else "")
+        providerRoutingLog?.let { addLog(it) }
         return routing
     }
 

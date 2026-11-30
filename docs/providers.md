@@ -33,14 +33,15 @@ With the body, these response headers:
 | `notification-subs-expire` | `true` or `1`: the Android app posts a notice in each of the list's last three days. [More below](#the-block-under-your-list). |
 | `sub-expire-button-link` | A Renew button beside those words, to an `https://` address. |
 | `hide-settings` | `true` or `1`: the app does not show the list's address and offers no share, QR code or router export for it. [More below](#a-list-whose-details-you-hide). |
+| `routing`, `routing-enable` | A routing profile for the list, in Happ's spelling: which sites go direct and which through the tunnel. [More below](#routing-you-can-send-with-a-list). |
 | `fallback-url` | A spare address the app asks when the list's own does not answer. |
 | `new-url`, `new-domain` | Where the list lives from now on. |
 
 The support button and the button to your site open an `http://` or `https://` address in the customer's browser.
 
-`fallback-url`, `new-url` and `new-domain` are honoured only from an HTTPS answer and only to an HTTPS address. The `sub-info-*` and `sub-expire` headers and `hide-settings` are read only from an HTTPS answer too: over plain HTTP the list loads without them.
+`fallback-url`, `new-url` and `new-domain` are honoured only from an HTTPS answer and only to an HTTPS address. The `sub-info-*` and `sub-expire` headers, `hide-settings` and the routing headers are read only from an HTTPS answer too: over plain HTTP the list loads without them.
 
-Not read: a `routing` header, and a body of full Xray configs in JSON. A panel that serves such a body to some apps by their `User-Agent` should serve Ghostlane the list of links.
+Not read: a body of full Xray configs in JSON. A panel that serves such a body to some apps by their `User-Agent` should serve Ghostlane the list of links.
 
 ## The block under your list
 
@@ -63,6 +64,25 @@ The Android app from Google Play shows the block without a button: your words ar
 With `hide-settings: true` the app does not show the list's address: where it would stand, the settings say that the provider hid the details, and a list without a `profile-title` is named "Server list", not by its host. The list offers no share, no QR code and no router export. Of a server the app shows a customer its name, its protocol and transport and its latency, for any list, and the log names a server by a tag. `hide-settings: false` shows the address again; an answer without the header leaves the list as it was.
 
 This hides from the screen. It is not a secret: the list is on your customer's own device, and whoever asks your address with the same link gets the same body.
+
+## Routing you can send with a list
+
+The `routing` header holds a link in Happ's spelling: `happ://routing/onadd/<base64>` or `happ://routing/add/<base64>`, where the base64 is the profile's JSON, and at most 8192 characters in all. `happ://routing/off` takes a profile back that an earlier answer set, and so does `routing-enable: 0` (or `false`). An answer without either header leaves the list's routing as it was. A link that cannot be read says nothing, and the list keeps what it had. The headers are read only over https.
+
+The app reads the profile into a plan of its own and keeps it with the list. It never downloads the profile's geo files: a set is known by its name.
+
+| In the profile | What the app does |
+| --- | --- |
+| A region's sets in the direct lists, with `GlobalProxy` true: `geosite:category-ru` or `geoip:ru`, `geosite:category-ir` or `geoip:ir`, `geosite:cn`, `geosite:geolocation-cn` or `geoip:cn` | Takes the app's own bypass mode for Russia, Iran or China. Sets of two regions at once name no mode. |
+| Only Re:filter's sets (`geosite:refilter`, `geoip:refilter`) in the proxy lists, with `GlobalProxy` false | Takes the "only blocked sites" mode. |
+| Plain domains and address ranges, with or without `domain:` | Become the list's own rules, direct or through the tunnel, at most 100 of each. A rule that is in both lists goes through the tunnel. |
+| Private and local ranges, `geosite:private`, `geoip:private` | Nothing to add: the app already sends them direct. |
+| Block lists, `full:`, `keyword:` and `regexp:` items, a direct range wider than a /8 (in IPv6, wider than a /16), any other set name, and rules past the 100th | Not followed. The routing screen says how many were left out. |
+| DNS settings, the hosts table, `FakeDNS`, `DomainStrategy`, `RouteOrder`, the geo file addresses | Not read. |
+
+The user's own rules win: a rule of the plan that the customer sent the other way is left out, and the customer's own mode stays when the plan names none, or names one the device does not have. The customer sees the plan on the routing screen under "From your provider", with the list's name, and can switch the list's routing off. The plan never changes what the customer saved: it is added only when the tunnel starts.
+
+Android and the desktop apps apply it. On iPhone the app keeps the plan and does not apply it.
 
 ## Devices
 

@@ -353,6 +353,15 @@
     <string name="routing_iran_summary">مقصدهای ایرانی و شبکهٔ محلی شما مستقیم وصل می‌شوند. بقیهٔ ترافیک از VPN می‌رود.</string>
     <string name="routing_iran_title">ایران مستقیم</string>
     <string name="routing_lists_note">فهرست‌های سایت و IP منطقه‌ای درون برنامه است و بدون اینترنت کار می‌کند. مقصدهای محلی مستقیم وصل می‌شوند؛ بقیهٔ ترافیک و DNS از VPN می‌روند. تغییر آن، تونل را دوباره وصل می‌کند.</string>
+    <string name="routing_provider_direct">قوانین مستقیم: %1$d</string>
+    <string name="routing_provider_dropped">%1$d قانون در اینجا دنبال نمی‌شود</string>
+    <string name="routing_provider_mode">حالت: %1$s</string>
+    <string name="routing_provider_mode_applies">تا وقتی این فهرست در حال استفاده است، حالت آن اعمال می‌شود.</string>
+    <string name="routing_provider_mode_not_offered">این فهرست حالتی را نام برده که در این دستگاه نیست. حالت خودتان می‌ماند.</string>
+    <string name="routing_provider_off">مسیریابی این فهرست خاموش است. فقط تنظیمات خودتان اعمال می‌شود.</string>
+    <string name="routing_provider_switch">استفاده از مسیریابی این فهرست</string>
+    <string name="routing_provider_title">از ارائه‌دهندهٔ شما</string>
+    <string name="routing_provider_tunnel">قوانین از تونل: %1$d</string>
     <string name="routing_region">حالت</string>
     <string name="routing_region_subtitle">کدام سایت‌ها مستقیم و کدام از تونل وصل شوند</string>
     <string name="routing_rules_add_direct">مستقیم</string>

@@ -1,0 +1,1173 @@
+{
+ "about": "A seller's routing profile, in Happ's spelling (the `routing` header holding a happ://routing/onadd/<base64>, happ://routing/add/<base64> or happ://routing/off link, and `routing-enable`), read into the app's own plan. Each case is one answer (https: whether it came over https; headers) read after an optional earlier answer (before), and expect is what is kept with the list afterwards: routing.mode (bypass_russia, bypass_iran, bypass_china, blocked_only; absent = the profile names no mode and the user's own stays), routing.direct and routing.tunnel (the list's own rules, in RoutingRule.text's spelling, in the profile's order), routing.dropped (how many items of the six lists the plan does not carry; absent = 0). No routing = nothing is kept. `profile` is the decoded JSON of the case's link, for the reader; the header is what is read. Nothing is read from an answer that did not come over https. The profile's geo files are never fetched: a set is known by its name.",
+ "body": "olcrtc://wbstream?vp8channel@first#cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc$First",
+ "cases": [
+  {
+   "name": "a-russia-profile-with-sets-of-its-own-file-picks-the-russia-mode",
+   "https": true,
+   "headers": {
+    "routing": "happ://routing/onadd/eyJOYW1lIjoiUlUgZGlyZWN0IiwiR2xvYmFsUHJveHkiOiJ0cnVlIiwiVXNlQ2h1bmtGaWxlcyI6InRydWUiLCJSZW1vdGVETlNUeXBlIjoiRG9IIiwiUmVtb3RlRE5TRG9tYWluIjoiaHR0cHM6Ly9kbnMuZXhhbXBsZS9kbnMtcXVlcnkiLCJSZW1vdGVETlNJUCI6IjIwMy4wLjExMy41MyIsIkRvbWVzdGljRE5TVHlwZSI6IkRvSCIsIkRvbWVzdGljRE5TRG9tYWluIjoiaHR0cHM6Ly9kbnMuZXhhbXBsZS5ydS9kbnMtcXVlcnkiLCJEb21lc3RpY0ROU0lQIjoiMTk4LjUxLjEwMC41MyIsIkdlb2lwdXJsIjoiaHR0cHM6Ly9maWxlcy5leGFtcGxlL2dlb2lwLmRhdCIsIkdlb3NpdGV1cmwiOiJodHRwczovL2ZpbGVzLmV4YW1wbGUvZ2Vvc2l0ZS5kYXQiLCJMYXN0VXBkYXRlZCI6IjE3OTYwNDUzNDAiLCJEbnNIb3N0cyI6eyJ0YXguZXhhbXBsZS5ydSI6IjE5OC41MS4xMDAuNyJ9LCJSb3V0ZU9yZGVyIjoiYmxvY2stcHJveHktZGlyZWN0IiwiRGlyZWN0U2l0ZXMiOlsiZ2Vvc2l0ZTpwcml2YXRlIiwiZ2Vvc2l0ZTpjYXRlZ29yeS1ydSIsImdlb3NpdGU6d2hpdGVsaXN0IiwiZ2Vvc2l0ZTptaWNyb3NvZnQiLCJnZW9zaXRlOmFwcGxlIl0sIkRpcmVjdElwIjpbImdlb2lwOnByaXZhdGUiLCJnZW9pcDpkaXJlY3QiXSwiUHJveHlTaXRlcyI6WyJnZW9zaXRlOmdvb2dsZS1wbGF5IiwiZ2Vvc2l0ZTp5b3V0dWJlIl0sIlByb3h5SXAiOltdLCJCbG9ja1NpdGVzIjpbImdlb3NpdGU6d2luLXNweSIsImdlb3NpdGU6dG9ycmVudCIsImdlb3NpdGU6Y2F0ZWdvcnktYWRzIl0sIkJsb2NrSXAiOltdLCJEb21haW5TdHJhdGVneSI6IklQSWZOb25NYXRjaCIsIkZha2VETlMiOiJmYWxzZSJ9"
+   },
+   "profile": {
+    "Name": "RU direct",
+    "GlobalProxy": "true",
+    "UseChunkFiles": "true",
+    "RemoteDNSType": "DoH",
+    "RemoteDNSDomain": "https://dns.example/dns-query",
+    "RemoteDNSIP": "203.0.113.53",
+    "DomesticDNSType": "DoH",
+    "DomesticDNSDomain": "https://dns.example.ru/dns-query",
+    "DomesticDNSIP": "198.51.100.53",
+    "Geoipurl": "https://files.example/geoip.dat",
+    "Geositeurl": "https://files.example/geosite.dat",
+    "LastUpdated": "1796045340",
+    "DnsHosts": {
+     "tax.example.ru": "198.51.100.7"
+    },
+    "RouteOrder": "block-proxy-direct",
+    "DirectSites": [
+     "geosite:private",
+     "geosite:category-ru",
+     "geosite:whitelist",
+     "geosite:microsoft",
+     "geosite:apple"
+    ],
+    "DirectIp": [
+     "geoip:private",
+     "geoip:direct"
+    ],
+    "ProxySites": [
+     "geosite:google-play",
+     "geosite:youtube"
+    ],
+    "ProxyIp": [],
+    "BlockSites": [
+     "geosite:win-spy",
+     "geosite:torrent",
+     "geosite:category-ads"
+    ],
+    "BlockIp": [],
+    "DomainStrategy": "IPIfNonMatch",
+    "FakeDNS": "false"
+   },
+   "expect": {
+    "routing": {
+     "mode": "bypass_russia",
+     "dropped": 9
+    }
+   }
+  },
+  {
+   "name": "geoip-ru-alone-names-russia",
+   "https": true,
+   "headers": {
+    "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6InRydWUiLCJEaXJlY3RJcCI6WyJnZW9pcDpydSJdfQ=="
+   },
+   "expect": {
+    "routing": {
+     "mode": "bypass_russia"
+    }
+   }
+  },
+  {
+   "name": "an-iran-profile-picks-the-iran-mode-and-a-bare-top-level-name-is-no-rule",
+   "https": true,
+   "headers": {
+    "routing": "happ://routing/onadd/eyJOYW1lIjoiSXJhbiBCeXBhc3MiLCJHbG9iYWxQcm94eSI6InRydWUiLCJSb3V0ZU9yZGVyIjoiYmxvY2stcHJveHktZGlyZWN0IiwiRGlyZWN0U2l0ZXMiOlsiZ2Vvc2l0ZTpwcml2YXRlIiwiZG9tYWluOmlyIiwiZ2Vvc2l0ZTpjYXRlZ29yeS1pciJdLCJEaXJlY3RJcCI6WyJnZW9pcDppciIsImdlb2lwOnByaXZhdGUiLCIxMjcuMC4wLjAvOCIsIjEwLjAuMC4wLzgiLCIxNzIuMTYuMC4wLzEyIiwiMTkyLjE2OC4wLjAvMTYiLCIxNjkuMjU0LjAuMC8xNiIsIjIyNC4wLjAuMC80IiwiMjU1LjI1NS4yNTUuMjU1Il0sIkJsb2NrU2l0ZXMiOltdLCJCbG9ja0lwIjpbXSwiUHJveHlTaXRlcyI6W10sIlByb3h5SXAiOltdLCJEb21haW5TdHJhdGVneSI6IklQSWZOb25NYXRjaCJ9"
+   },
+   "profile": {
+    "Name": "Iran Bypass",
+    "GlobalProxy": "true",
+    "RouteOrder": "block-proxy-direct",
+    "DirectSites": [
+     "geosite:private",
+     "domain:ir",
+     "geosite:category-ir"
+    ],
+    "DirectIp": [
+     "geoip:ir",
+     "geoip:private",
+     "127.0.0.0/8",
+     "10.0.0.0/8",
+     "172.16.0.0/12",
+     "192.168.0.0/16",
+     "169.254.0.0/16",
+     "224.0.0.0/4",
+     "255.255.255.255"
+    ],
+    "BlockSites": [],
+    "BlockIp": [],
+    "ProxySites": [],
+    "ProxyIp": [],
+    "DomainStrategy": "IPIfNonMatch"
+   },
+   "expect": {
+    "routing": {
+     "mode": "bypass_iran",
+     "dropped": 1
+    }
+   }
+  },
+  {
+   "name": "a-china-profile-picks-the-china-mode",
+   "https": true,
+   "headers": {
+    "routing": "happ://routing/onadd/eyJOYW1lIjoiQnlwYXNzLUNOIiwiR2xvYmFsUHJveHkiOiJ0cnVlIiwiRGlyZWN0U2l0ZXMiOlsiZ2Vvc2l0ZTpwcml2YXRlIiwiZ2Vvc2l0ZTpjbiIsImdlb3NpdGU6Z2VvbG9jYXRpb24tY24iXSwiRGlyZWN0SXAiOlsiZ2VvaXA6Y24iLCJnZW9pcDpwcml2YXRlIiwiMTAuMC4wLjAvOCIsIjE3Mi4xNi4wLjAvMTIiLCIxOTIuMTY4LjAuMC8xNiIsIjE2OS4yNTQuMC4wLzE2IiwiMjI0LjAuMC4wLzQiLCIyNTUuMjU1LjI1NS4yNTUiXSwiUHJveHlTaXRlcyI6W10sIlByb3h5SXAiOltdLCJCbG9ja1NpdGVzIjpbXSwiQmxvY2tJcCI6W119"
+   },
+   "profile": {
+    "Name": "Bypass-CN",
+    "GlobalProxy": "true",
+    "DirectSites": [
+     "geosite:private",
+     "geosite:cn",
+     "geosite:geolocation-cn"
+    ],
+    "DirectIp": [
+     "geoip:cn",
+     "geoip:private",
+     "10.0.0.0/8",
+     "172.16.0.0/12",
+     "192.168.0.0/16",
+     "169.254.0.0/16",
+     "224.0.0.0/4",
+     "255.255.255.255"
+    ],
+    "ProxySites": [],
+    "ProxyIp": [],
+    "BlockSites": [],
+    "BlockIp": []
+   },
+   "expect": {
+    "routing": {
+     "mode": "bypass_china"
+    }
+   }
+  },
+  {
+   "name": "the-blocked-lists-alone-through-the-tunnel-is-the-blocked-only-mode",
+   "https": true,
+   "headers": {
+    "routing": "happ://routing/onadd/eyJOYW1lIjoiQmxvY2tlZCBvbmx5IiwiR2xvYmFsUHJveHkiOiJmYWxzZSIsIlJvdXRlT3JkZXIiOiJibG9jay1kaXJlY3QtcHJveHkiLCJEaXJlY3RTaXRlcyI6W10sIkRpcmVjdElwIjpbIjEwLjAuMC4wLzgiLCIxNzIuMTYuMC4wLzEyIiwiMTkyLjE2OC4wLjAvMTYiLCIxNjkuMjU0LjAuMC8xNiIsIjIyNC4wLjAuMC80IiwiMjU1LjI1NS4yNTUuMjU1Il0sIlByb3h5U2l0ZXMiOlsiZ2Vvc2l0ZTpyZWZpbHRlciJdLCJQcm94eUlwIjpbImdlb2lwOnJlZmlsdGVyIl0sIkJsb2NrU2l0ZXMiOltdLCJCbG9ja0lwIjpbXX0="
+   },
+   "profile": {
+    "Name": "Blocked only",
+    "GlobalProxy": "false",
+    "RouteOrder": "block-direct-proxy",
+    "DirectSites": [],
+    "DirectIp": [
+     "10.0.0.0/8",
+     "172.16.0.0/12",
+     "192.168.0.0/16",
+     "169.254.0.0/16",
+     "224.0.0.0/4",
+     "255.255.255.255"
+    ],
+    "ProxySites": [
+     "geosite:refilter"
+    ],
+    "ProxyIp": [
+     "geoip:refilter"
+    ],
+    "BlockSites": [],
+    "BlockIp": []
+   },
+   "expect": {
+    "routing": {
+     "mode": "blocked_only"
+    }
+   }
+  },
+  {
+   "name": "global-proxy-absent-reads-as-true",
+   "https": true,
+   "headers": {
+    "routing": "happ://routing/onadd/eyJEaXJlY3RTaXRlcyI6WyJnZW9zaXRlOmNhdGVnb3J5LXJ1Il19"
+   },
+   "expect": {
+    "routing": {
+     "mode": "bypass_russia"
+    }
+   }
+  },
+  {
+   "name": "global-proxy-as-a-json-boolean",
+   "https": true,
+   "headers": {
+    "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6ZmFsc2UsIlByb3h5U2l0ZXMiOlsiZ2Vvc2l0ZTpyZWZpbHRlciJdfQ=="
+   },
+   "expect": {
+    "routing": {
+     "mode": "blocked_only"
+    }
+   }
+  },
+  {
+   "name": "global-proxy-in-capitals",
+   "https": true,
+   "headers": {
+    "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6IkZhbHNlIiwiUHJveHlJcCI6WyJnZW9pcDpyZWZpbHRlciJdfQ=="
+   },
+   "expect": {
+    "routing": {
+     "mode": "blocked_only"
+    }
+   }
+  },
+  {
+   "name": "set-names-are-read-without-regard-to-case",
+   "https": true,
+   "headers": {
+    "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6InRydWUiLCJEaXJlY3RTaXRlcyI6WyJHZW9TaXRlOkNhdGVnb3J5LVJVIl19"
+   },
+   "expect": {
+    "routing": {
+     "mode": "bypass_russia"
+    }
+   }
+  },
+  {
+   "name": "two-regions-name-no-mode",
+   "https": true,
+   "headers": {
+    "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6InRydWUiLCJEaXJlY3RTaXRlcyI6WyJnZW9zaXRlOmNhdGVnb3J5LXJ1IiwiZ2Vvc2l0ZTpjbiJdfQ=="
+   },
+   "profile": {
+    "GlobalProxy": "true",
+    "DirectSites": [
+     "geosite:category-ru",
+     "geosite:cn"
+    ]
+   },
+   "expect": {
+    "routing": {
+     "dropped": 2
+    }
+   }
+  },
+  {
+   "name": "sets-the-app-does-not-carry-name-no-mode",
+   "https": true,
+   "headers": {
+    "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6InRydWUiLCJEaXJlY3RTaXRlcyI6WyJnZW9zaXRlOnByaXZhdGUiLCJnZW9zaXRlOndoaXRlbGlzdCJdLCJEaXJlY3RJcCI6WyJnZW9pcDpwcml2YXRlIiwiZ2VvaXA6d2hpdGVsaXN0Il19"
+   },
+   "profile": {
+    "GlobalProxy": "true",
+    "DirectSites": [
+     "geosite:private",
+     "geosite:whitelist"
+    ],
+    "DirectIp": [
+     "geoip:private",
+     "geoip:whitelist"
+    ]
+   },
+   "expect": {
+    "routing": {
+     "dropped": 2
+    }
+   }
+  },
+  {
+   "name": "a-region-in-the-proxy-list-is-no-mode",
+   "https": true,
+   "headers": {
+    "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6InRydWUiLCJQcm94eVNpdGVzIjpbImdlb3NpdGU6Y2F0ZWdvcnktcnUiXX0="
+   },
+   "expect": {
+    "routing": {
+     "dropped": 1
+    }
+   }
+  },
+  {
+   "name": "an-inverse-profile-on-other-sets-is-not-followed-and-keeps-its-plain-rules",
+   "https": true,
+   "headers": {
+    "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6ImZhbHNlIiwiRGlyZWN0SXAiOlsiZ2VvaXA6cHJpdmF0ZS1mYWtlZG5zIl0sIlByb3h5U2l0ZXMiOlsiZG9tYWluOmNvbm5lY3Rpdml0eWNoZWNrLmdzdGF0aWMuY29tIiwiZ2Vvc2l0ZTpuZXdzIiwiZ2Vvc2l0ZTp5b3V0dWJlIl0sIlByb3h5SXAiOlsiZ2VvaXA6dGVsZWdyYW0iXX0="
+   },
+   "profile": {
+    "GlobalProxy": "false",
+    "DirectIp": [
+     "geoip:private-fakedns"
+    ],
+    "ProxySites": [
+     "domain:connectivitycheck.gstatic.com",
+     "geosite:news",
+     "geosite:youtube"
+    ],
+    "ProxyIp": [
+     "geoip:telegram"
+    ]
+   },
+   "expect": {
+    "routing": {
+     "tunnel": [
+      "connectivitycheck.gstatic.com"
+     ],
+     "dropped": 4
+    }
+   }
+  },
+  {
+   "name": "the-blocked-lists-beside-another-set-are-not-the-blocked-only-mode",
+   "https": true,
+   "headers": {
+    "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6ImZhbHNlIiwiUHJveHlTaXRlcyI6WyJnZW9zaXRlOnJlZmlsdGVyIiwiZ2Vvc2l0ZTp5b3V0dWJlIl19"
+   },
+   "expect": {
+    "routing": {
+     "dropped": 2
+    }
+   }
+  },
+  {
+   "name": "an-inverse-profile-with-a-region-in-its-direct-list",
+   "https": true,
+   "headers": {
+    "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6ImZhbHNlIiwiRGlyZWN0U2l0ZXMiOlsiZ2Vvc2l0ZTpjYXRlZ29yeS1ydSJdLCJQcm94eVNpdGVzIjpbImdlb3NpdGU6cmVmaWx0ZXIiXX0="
+   },
+   "expect": {
+    "routing": {
+     "mode": "blocked_only",
+     "dropped": 1
+    }
+   }
+  },
+  {
+   "name": "an-inverse-profile-with-no-set-is-no-mode",
+   "https": true,
+   "headers": {
+    "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6ImZhbHNlIiwiUHJveHlTaXRlcyI6WyJkb21haW46dmlkZW8uZXhhbXBsZSJdfQ=="
+   },
+   "expect": {
+    "routing": {
+     "tunnel": [
+      "video.example"
+     ]
+    }
+   }
+  },
+  {
+   "name": "plain-names-and-ranges-are-the-lists-own-rules",
+   "https": true,
+   "headers": {
+    "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6InRydWUiLCJEaXJlY3RTaXRlcyI6WyJkb21haW46RXhhbXBsZS5SVSIsImJhbmsuZXhhbXBsZSIsIiouc2hvcC5leGFtcGxlIl0sIkRpcmVjdElwIjpbIjIwMy4wLjExMy43IiwiMTk4LjUxLjEwMC4wLzI0IiwiMjAwMTpkYjg6Oi8zMiIsIjE5OC41MS4xMDAuNzcvMjQiXSwiUHJveHlTaXRlcyI6WyJkb21haW46dmlkZW8uZXhhbXBsZSJdLCJQcm94eUlwIjpbIjE5Mi4wLjIuMC8yNCJdfQ=="
+   },
+   "profile": {
+    "GlobalProxy": "true",
+    "DirectSites": [
+     "domain:Example.RU",
+     "bank.example",
+     "*.shop.example"
+    ],
+    "DirectIp": [
+     "203.0.113.7",
+     "198.51.100.0/24",
+     "2001:db8::/32",
+     "198.51.100.77/24"
+    ],
+    "ProxySites": [
+     "domain:video.example"
+    ],
+    "ProxyIp": [
+     "192.0.2.0/24"
+    ]
+   },
+   "expect": {
+    "routing": {
+     "direct": [
+      "example.ru",
+      "bank.example",
+      "shop.example",
+      "203.0.113.7/32",
+      "198.51.100.0/24",
+      "2001:db8::/32"
+     ],
+     "tunnel": [
+      "video.example",
+      "192.0.2.0/24"
+     ]
+    }
+   }
+  },
+  {
+   "name": "a-direct-range-wider-than-a-slash-eight-is-dropped",
+   "https": true,
+   "headers": {
+    "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6InRydWUiLCJEaXJlY3RJcCI6WyIwLjAuMC4wLzAiLCI6Oi8wIiwiMC4wLjAuMC8xIiwiMTI4LjAuMC4wLzEiLCI2NC4wLjAuMC83IiwiMjAwMDo6LzMiLCIxMS4wLjAuMC84IiwiMjAwMTo6LzE2Il19"
+   },
+   "profile": {
+    "GlobalProxy": "true",
+    "DirectIp": [
+     "0.0.0.0/0",
+     "::/0",
+     "0.0.0.0/1",
+     "128.0.0.0/1",
+     "64.0.0.0/7",
+     "2000::/3",
+     "11.0.0.0/8",
+     "2001::/16"
+    ]
+   },
+   "expect": {
+    "routing": {
+     "direct": [
+      "11.0.0.0/8",
+      "2001::/16"
+     ],
+     "dropped": 6
+    }
+   }
+  },
+  {
+   "name": "ranges-the-app-always-sends-direct-need-no-rule",
+   "https": true,
+   "headers": {
+    "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6InRydWUiLCJEaXJlY3RJcCI6WyIxMC4wLjAuMC84IiwiMTcyLjE2LjAuMC8xMiIsIjE5Mi4xNjguMC4wLzE2IiwiMTY5LjI1NC4wLjAvMTYiLCIyMjQuMC4wLjAvNCIsIjI1NS4yNTUuMjU1LjI1NSIsIjEyNy4wLjAuMC84IiwiMTAwLjY0LjAuMC8xMCIsIjE3Mi4yMC4wLjAvMTYiLCJmYzAwOjovNyIsImZkMDA6Oi84IiwiZmU4MDo6MSIsIjI0MC4wLjAuMC8zIl19"
+   },
+   "profile": {
+    "GlobalProxy": "true",
+    "DirectIp": [
+     "10.0.0.0/8",
+     "172.16.0.0/12",
+     "192.168.0.0/16",
+     "169.254.0.0/16",
+     "224.0.0.0/4",
+     "255.255.255.255",
+     "127.0.0.0/8",
+     "100.64.0.0/10",
+     "172.20.0.0/16",
+     "fc00::/7",
+     "fd00::/8",
+     "fe80::1",
+     "240.0.0.0/3"
+    ]
+   },
+   "expect": {
+    "routing": {
+     "dropped": 1
+    }
+   }
+  },
+  {
+   "name": "exact-keyword-pattern-and-unreadable-items-are-dropped",
+   "https": true,
+   "headers": {
+    "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6InRydWUiLCJEaXJlY3RTaXRlcyI6WyJmdWxsOmV4YWN0LmV4YW1wbGUiLCJrZXl3b3JkOmJhbmsiLCJyZWdleHA6LipcXC5leGFtcGxlJCIsImRvbWFpbjpydSIsImRvbWFpbjoyMDMuMC4xMTMuNyIsIm5vdCBhIG5hbWUiXX0="
+   },
+   "profile": {
+    "GlobalProxy": "true",
+    "DirectSites": [
+     "full:exact.example",
+     "keyword:bank",
+     "regexp:.*\\.example$",
+     "domain:ru",
+     "domain:203.0.113.7",
+     "not a name"
+    ]
+   },
+   "expect": {
+    "routing": {
+     "dropped": 6
+    }
+   }
+  },
+  {
+   "name": "a-rule-in-both-lists-rides-the-tunnel",
+   "https": true,
+   "headers": {
+    "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6InRydWUiLCJEaXJlY3RTaXRlcyI6WyJkb21haW46Ym90aC5leGFtcGxlIiwiZG9tYWluOm9ubHktZGlyZWN0LmV4YW1wbGUiXSwiUHJveHlTaXRlcyI6WyJkb21haW46Ym90aC5leGFtcGxlIl19"
+   },
+   "profile": {
+    "GlobalProxy": "true",
+    "DirectSites": [
+     "domain:both.example",
+     "domain:only-direct.example"
+    ],
+    "ProxySites": [
+     "domain:both.example"
+    ]
+   },
+   "expect": {
+    "routing": {
+     "direct": [
+      "only-direct.example"
+     ],
+     "tunnel": [
+      "both.example"
+     ]
+    }
+   }
+  },
+  {
+   "name": "the-same-rule-twice-is-one-rule-and-an-empty-item-is-nothing",
+   "https": true,
+   "headers": {
+    "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6InRydWUiLCJEaXJlY3RTaXRlcyI6WyJkb21haW46YS5leGFtcGxlIiwiYS5leGFtcGxlIiwiQS5FWEFNUExFIiwiICIsIiJdLCJQcm94eUlwIjpbIjE5Mi4wLjIuOSIsIjE5Mi4wLjIuOS8zMiJdfQ=="
+   },
+   "profile": {
+    "GlobalProxy": "true",
+    "DirectSites": [
+     "domain:a.example",
+     "a.example",
+     "A.EXAMPLE",
+     " ",
+     ""
+    ],
+    "ProxyIp": [
+     "192.0.2.9",
+     "192.0.2.9/32"
+    ]
+   },
+   "expect": {
+    "routing": {
+     "direct": [
+      "a.example"
+     ],
+     "tunnel": [
+      "192.0.2.9/32"
+     ]
+    }
+   }
+  },
+  {
+   "name": "block-lists-are-counted-and-not-carried",
+   "https": true,
+   "headers": {
+    "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6InRydWUiLCJEaXJlY3RTaXRlcyI6WyJnZW9zaXRlOmNhdGVnb3J5LXJ1Il0sIkJsb2NrU2l0ZXMiOlsiZ2Vvc2l0ZTpjYXRlZ29yeS1hZHMiLCJkb21haW46YWRzLmV4YW1wbGUiXSwiQmxvY2tJcCI6WyIyMDMuMC4xMTMuOSJdfQ=="
+   },
+   "profile": {
+    "GlobalProxy": "true",
+    "DirectSites": [
+     "geosite:category-ru"
+    ],
+    "BlockSites": [
+     "geosite:category-ads",
+     "domain:ads.example"
+    ],
+    "BlockIp": [
+     "203.0.113.9"
+    ]
+   },
+   "expect": {
+    "routing": {
+     "mode": "bypass_russia",
+     "dropped": 3
+    }
+   }
+  },
+  {
+   "name": "more-rules-than-a-hundred-keep-the-first-hundred",
+   "https": true,
+   "headers": {
+    "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6InRydWUiLCJEaXJlY3RTaXRlcyI6WyJkb21haW46ZDAwMC5leGFtcGxlIiwiZG9tYWluOmQwMDEuZXhhbXBsZSIsImRvbWFpbjpkMDAyLmV4YW1wbGUiLCJkb21haW46ZDAwMy5leGFtcGxlIiwiZG9tYWluOmQwMDQuZXhhbXBsZSIsImRvbWFpbjpkMDA1LmV4YW1wbGUiLCJkb21haW46ZDAwNi5leGFtcGxlIiwiZG9tYWluOmQwMDcuZXhhbXBsZSIsImRvbWFpbjpkMDA4LmV4YW1wbGUiLCJkb21haW46ZDAwOS5leGFtcGxlIiwiZG9tYWluOmQwMTAuZXhhbXBsZSIsImRvbWFpbjpkMDExLmV4YW1wbGUiLCJkb21haW46ZDAxMi5leGFtcGxlIiwiZG9tYWluOmQwMTMuZXhhbXBsZSIsImRvbWFpbjpkMDE0LmV4YW1wbGUiLCJkb21haW46ZDAxNS5leGFtcGxlIiwiZG9tYWluOmQwMTYuZXhhbXBsZSIsImRvbWFpbjpkMDE3LmV4YW1wbGUiLCJkb21haW46ZDAxOC5leGFtcGxlIiwiZG9tYWluOmQwMTkuZXhhbXBsZSIsImRvbWFpbjpkMDIwLmV4YW1wbGUiLCJkb21haW46ZDAyMS5leGFtcGxlIiwiZG9tYWluOmQwMjIuZXhhbXBsZSIsImRvbWFpbjpkMDIzLmV4YW1wbGUiLCJkb21haW46ZDAyNC5leGFtcGxlIiwiZG9tYWluOmQwMjUuZXhhbXBsZSIsImRvbWFpbjpkMDI2LmV4YW1wbGUiLCJkb21haW46ZDAyNy5leGFtcGxlIiwiZG9tYWluOmQwMjguZXhhbXBsZSIsImRvbWFpbjpkMDI5LmV4YW1wbGUiLCJkb21haW46ZDAzMC5leGFtcGxlIiwiZG9tYWluOmQwMzEuZXhhbXBsZSIsImRvbWFpbjpkMDMyLmV4YW1wbGUiLCJkb21haW46ZDAzMy5leGFtcGxlIiwiZG9tYWluOmQwMzQuZXhhbXBsZSIsImRvbWFpbjpkMDM1LmV4YW1wbGUiLCJkb21haW46ZDAzNi5leGFtcGxlIiwiZG9tYWluOmQwMzcuZXhhbXBsZSIsImRvbWFpbjpkMDM4LmV4YW1wbGUiLCJkb21haW46ZDAzOS5leGFtcGxlIiwiZG9tYWluOmQwNDAuZXhhbXBsZSIsImRvbWFpbjpkMDQxLmV4YW1wbGUiLCJkb21haW46ZDA0Mi5leGFtcGxlIiwiZG9tYWluOmQwNDMuZXhhbXBsZSIsImRvbWFpbjpkMDQ0LmV4YW1wbGUiLCJkb21haW46ZDA0NS5leGFtcGxlIiwiZG9tYWluOmQwNDYuZXhhbXBsZSIsImRvbWFpbjpkMDQ3LmV4YW1wbGUiLCJkb21haW46ZDA0OC5leGFtcGxlIiwiZG9tYWluOmQwNDkuZXhhbXBsZSIsImRvbWFpbjpkMDUwLmV4YW1wbGUiLCJkb21haW46ZDA1MS5leGFtcGxlIiwiZG9tYWluOmQwNTIuZXhhbXBsZSIsImRvbWFpbjpkMDUzLmV4YW1wbGUiLCJkb21haW46ZDA1NC5leGFtcGxlIiwiZG9tYWluOmQwNTUuZXhhbXBsZSIsImRvbWFpbjpkMDU2LmV4YW1wbGUiLCJkb21haW46ZDA1Ny5leGFtcGxlIiwiZG9tYWluOmQwNTguZXhhbXBsZSIsImRvbWFpbjpkMDU5LmV4YW1wbGUiLCJkb21haW46ZDA2MC5leGFtcGxlIiwiZG9tYWluOmQwNjEuZXhhbXBsZSIsImRvbWFpbjpkMDYyLmV4YW1wbGUiLCJkb21haW46ZDA2My5leGFtcGxlIiwiZG9tYWluOmQwNjQuZXhhbXBsZSIsImRvbWFpbjpkMDY1LmV4YW1wbGUiLCJkb21haW46ZDA2Ni5leGFtcGxlIiwiZG9tYWluOmQwNjcuZXhhbXBsZSIsImRvbWFpbjpkMDY4LmV4YW1wbGUiLCJkb21haW46ZDA2OS5leGFtcGxlIiwiZG9tYWluOmQwNzAuZXhhbXBsZSIsImRvbWFpbjpkMDcxLmV4YW1wbGUiLCJkb21haW46ZDA3Mi5leGFtcGxlIiwiZG9tYWluOmQwNzMuZXhhbXBsZSIsImRvbWFpbjpkMDc0LmV4YW1wbGUiLCJkb21haW46ZDA3NS5leGFtcGxlIiwiZG9tYWluOmQwNzYuZXhhbXBsZSIsImRvbWFpbjpkMDc3LmV4YW1wbGUiLCJkb21haW46ZDA3OC5leGFtcGxlIiwiZG9tYWluOmQwNzkuZXhhbXBsZSIsImRvbWFpbjpkMDgwLmV4YW1wbGUiLCJkb21haW46ZDA4MS5leGFtcGxlIiwiZG9tYWluOmQwODIuZXhhbXBsZSIsImRvbWFpbjpkMDgzLmV4YW1wbGUiLCJkb21haW46ZDA4NC5leGFtcGxlIiwiZG9tYWluOmQwODUuZXhhbXBsZSIsImRvbWFpbjpkMDg2LmV4YW1wbGUiLCJkb21haW46ZDA4Ny5leGFtcGxlIiwiZG9tYWluOmQwODguZXhhbXBsZSIsImRvbWFpbjpkMDg5LmV4YW1wbGUiLCJkb21haW46ZDA5MC5leGFtcGxlIiwiZG9tYWluOmQwOTEuZXhhbXBsZSIsImRvbWFpbjpkMDkyLmV4YW1wbGUiLCJkb21haW46ZDA5My5leGFtcGxlIiwiZG9tYWluOmQwOTQuZXhhbXBsZSIsImRvbWFpbjpkMDk1LmV4YW1wbGUiLCJkb21haW46ZDA5Ni5leGFtcGxlIiwiZG9tYWluOmQwOTcuZXhhbXBsZSIsImRvbWFpbjpkMDk4LmV4YW1wbGUiLCJkb21haW46ZDA5OS5leGFtcGxlIiwiZG9tYWluOmQxMDAuZXhhbXBsZSIsImRvbWFpbjpkMTAxLmV4YW1wbGUiLCJkb21haW46ZDEwMi5leGFtcGxlIiwiZG9tYWluOmQxMDMuZXhhbXBsZSIsImRvbWFpbjpkMTA0LmV4YW1wbGUiXSwiUHJveHlTaXRlcyI6WyJkb21haW46dDAwMC5leGFtcGxlIiwiZG9tYWluOnQwMDEuZXhhbXBsZSIsImRvbWFpbjp0MDAyLmV4YW1wbGUiLCJkb21haW46dDAwMy5leGFtcGxlIiwiZG9tYWluOnQwMDQuZXhhbXBsZSIsImRvbWFpbjp0MDA1LmV4YW1wbGUiLCJkb21haW46dDAwNi5leGFtcGxlIiwiZG9tYWluOnQwMDcuZXhhbXBsZSIsImRvbWFpbjp0MDA4LmV4YW1wbGUiLCJkb21haW46dDAwOS5leGFtcGxlIiwiZG9tYWluOnQwMTAuZXhhbXBsZSIsImRvbWFpbjp0MDExLmV4YW1wbGUiLCJkb21haW46dDAxMi5leGFtcGxlIiwiZG9tYWluOnQwMTMuZXhhbXBsZSIsImRvbWFpbjp0MDE0LmV4YW1wbGUiLCJkb21haW46dDAxNS5leGFtcGxlIiwiZG9tYWluOnQwMTYuZXhhbXBsZSIsImRvbWFpbjp0MDE3LmV4YW1wbGUiLCJkb21haW46dDAxOC5leGFtcGxlIiwiZG9tYWluOnQwMTkuZXhhbXBsZSIsImRvbWFpbjp0MDIwLmV4YW1wbGUiLCJkb21haW46dDAyMS5leGFtcGxlIiwiZG9tYWluOnQwMjIuZXhhbXBsZSIsImRvbWFpbjp0MDIzLmV4YW1wbGUiLCJkb21haW46dDAyNC5leGFtcGxlIiwiZG9tYWluOnQwMjUuZXhhbXBsZSIsImRvbWFpbjp0MDI2LmV4YW1wbGUiLCJkb21haW46dDAyNy5leGFtcGxlIiwiZG9tYWluOnQwMjguZXhhbXBsZSIsImRvbWFpbjp0MDI5LmV4YW1wbGUiLCJkb21haW46dDAzMC5leGFtcGxlIiwiZG9tYWluOnQwMzEuZXhhbXBsZSIsImRvbWFpbjp0MDMyLmV4YW1wbGUiLCJkb21haW46dDAzMy5leGFtcGxlIiwiZG9tYWluOnQwMzQuZXhhbXBsZSIsImRvbWFpbjp0MDM1LmV4YW1wbGUiLCJkb21haW46dDAzNi5leGFtcGxlIiwiZG9tYWluOnQwMzcuZXhhbXBsZSIsImRvbWFpbjp0MDM4LmV4YW1wbGUiLCJkb21haW46dDAzOS5leGFtcGxlIiwiZG9tYWluOnQwNDAuZXhhbXBsZSIsImRvbWFpbjp0MDQxLmV4YW1wbGUiLCJkb21haW46dDA0Mi5leGFtcGxlIiwiZG9tYWluOnQwNDMuZXhhbXBsZSIsImRvbWFpbjp0MDQ0LmV4YW1wbGUiLCJkb21haW46dDA0NS5leGFtcGxlIiwiZG9tYWluOnQwNDYuZXhhbXBsZSIsImRvbWFpbjp0MDQ3LmV4YW1wbGUiLCJkb21haW46dDA0OC5leGFtcGxlIiwiZG9tYWluOnQwNDkuZXhhbXBsZSIsImRvbWFpbjp0MDUwLmV4YW1wbGUiLCJkb21haW46dDA1MS5leGFtcGxlIiwiZG9tYWluOnQwNTIuZXhhbXBsZSIsImRvbWFpbjp0MDUzLmV4YW1wbGUiLCJkb21haW46dDA1NC5leGFtcGxlIiwiZG9tYWluOnQwNTUuZXhhbXBsZSIsImRvbWFpbjp0MDU2LmV4YW1wbGUiLCJkb21haW46dDA1Ny5leGFtcGxlIiwiZG9tYWluOnQwNTguZXhhbXBsZSIsImRvbWFpbjp0MDU5LmV4YW1wbGUiLCJkb21haW46dDA2MC5leGFtcGxlIiwiZG9tYWluOnQwNjEuZXhhbXBsZSIsImRvbWFpbjp0MDYyLmV4YW1wbGUiLCJkb21haW46dDA2My5leGFtcGxlIiwiZG9tYWluOnQwNjQuZXhhbXBsZSIsImRvbWFpbjp0MDY1LmV4YW1wbGUiLCJkb21haW46dDA2Ni5leGFtcGxlIiwiZG9tYWluOnQwNjcuZXhhbXBsZSIsImRvbWFpbjp0MDY4LmV4YW1wbGUiLCJkb21haW46dDA2OS5leGFtcGxlIiwiZG9tYWluOnQwNzAuZXhhbXBsZSIsImRvbWFpbjp0MDcxLmV4YW1wbGUiLCJkb21haW46dDA3Mi5leGFtcGxlIiwiZG9tYWluOnQwNzMuZXhhbXBsZSIsImRvbWFpbjp0MDc0LmV4YW1wbGUiLCJkb21haW46dDA3NS5leGFtcGxlIiwiZG9tYWluOnQwNzYuZXhhbXBsZSIsImRvbWFpbjp0MDc3LmV4YW1wbGUiLCJkb21haW46dDA3OC5leGFtcGxlIiwiZG9tYWluOnQwNzkuZXhhbXBsZSIsImRvbWFpbjp0MDgwLmV4YW1wbGUiLCJkb21haW46dDA4MS5leGFtcGxlIiwiZG9tYWluOnQwODIuZXhhbXBsZSIsImRvbWFpbjp0MDgzLmV4YW1wbGUiLCJkb21haW46dDA4NC5leGFtcGxlIiwiZG9tYWluOnQwODUuZXhhbXBsZSIsImRvbWFpbjp0MDg2LmV4YW1wbGUiLCJkb21haW46dDA4Ny5leGFtcGxlIiwiZG9tYWluOnQwODguZXhhbXBsZSIsImRvbWFpbjp0MDg5LmV4YW1wbGUiLCJkb21haW46dDA5MC5leGFtcGxlIiwiZG9tYWluOnQwOTEuZXhhbXBsZSIsImRvbWFpbjp0MDkyLmV4YW1wbGUiLCJkb21haW46dDA5My5leGFtcGxlIiwiZG9tYWluOnQwOTQuZXhhbXBsZSIsImRvbWFpbjp0MDk1LmV4YW1wbGUiLCJkb21haW46dDA5Ni5leGFtcGxlIiwiZG9tYWluOnQwOTcuZXhhbXBsZSIsImRvbWFpbjp0MDk4LmV4YW1wbGUiLCJkb21haW46dDA5OS5leGFtcGxlIiwiZG9tYWluOnQxMDAuZXhhbXBsZSIsImRvbWFpbjp0MTAxLmV4YW1wbGUiXX0="
+   },
+   "expect": {
+    "routing": {
+     "direct": [
+      "d000.example",
+      "d001.example",
+      "d002.example",
+      "d003.example",
+      "d004.example",
+      "d005.example",
+      "d006.example",
+      "d007.example",
+      "d008.example",
+      "d009.example",
+      "d010.example",
+      "d011.example",
+      "d012.example",
+      "d013.example",
+      "d014.example",
+      "d015.example",
+      "d016.example",
+      "d017.example",
+      "d018.example",
+      "d019.example",
+      "d020.example",
+      "d021.example",
+      "d022.example",
+      "d023.example",
+      "d024.example",
+      "d025.example",
+      "d026.example",
+      "d027.example",
+      "d028.example",
+      "d029.example",
+      "d030.example",
+      "d031.example",
+      "d032.example",
+      "d033.example",
+      "d034.example",
+      "d035.example",
+      "d036.example",
+      "d037.example",
+      "d038.example",
+      "d039.example",
+      "d040.example",
+      "d041.example",
+      "d042.example",
+      "d043.example",
+      "d044.example",
+      "d045.example",
+      "d046.example",
+      "d047.example",
+      "d048.example",
+      "d049.example",
+      "d050.example",
+      "d051.example",
+      "d052.example",
+      "d053.example",
+      "d054.example",
+      "d055.example",
+      "d056.example",
+      "d057.example",
+      "d058.example",
+      "d059.example",
+      "d060.example",
+      "d061.example",
+      "d062.example",
+      "d063.example",
+      "d064.example",
+      "d065.example",
+      "d066.example",
+      "d067.example",
+      "d068.example",
+      "d069.example",
+      "d070.example",
+      "d071.example",
+      "d072.example",
+      "d073.example",
+      "d074.example",
+      "d075.example",
+      "d076.example",
+      "d077.example",
+      "d078.example",
+      "d079.example",
+      "d080.example",
+      "d081.example",
+      "d082.example",
+      "d083.example",
+      "d084.example",
+      "d085.example",
+      "d086.example",
+      "d087.example",
+      "d088.example",
+      "d089.example",
+      "d090.example",
+      "d091.example",
+      "d092.example",
+      "d093.example",
+      "d094.example",
+      "d095.example",
+      "d096.example",
+      "d097.example",
+      "d098.example",
+      "d099.example"
+     ],
+     "tunnel": [
+      "t000.example",
+      "t001.example",
+      "t002.example",
+      "t003.example",
+      "t004.example",
+      "t005.example",
+      "t006.example",
+      "t007.example",
+      "t008.example",
+      "t009.example",
+      "t010.example",
+      "t011.example",
+      "t012.example",
+      "t013.example",
+      "t014.example",
+      "t015.example",
+      "t016.example",
+      "t017.example",
+      "t018.example",
+      "t019.example",
+      "t020.example",
+      "t021.example",
+      "t022.example",
+      "t023.example",
+      "t024.example",
+      "t025.example",
+      "t026.example",
+      "t027.example",
+      "t028.example",
+      "t029.example",
+      "t030.example",
+      "t031.example",
+      "t032.example",
+      "t033.example",
+      "t034.example",
+      "t035.example",
+      "t036.example",
+      "t037.example",
+      "t038.example",
+      "t039.example",
+      "t040.example",
+      "t041.example",
+      "t042.example",
+      "t043.example",
+      "t044.example",
+      "t045.example",
+      "t046.example",
+      "t047.example",
+      "t048.example",
+      "t049.example",
+      "t050.example",
+      "t051.example",
+      "t052.example",
+      "t053.example",
+      "t054.example",
+      "t055.example",
+      "t056.example",
+      "t057.example",
+      "t058.example",
+      "t059.example",
+      "t060.example",
+      "t061.example",
+      "t062.example",
+      "t063.example",
+      "t064.example",
+      "t065.example",
+      "t066.example",
+      "t067.example",
+      "t068.example",
+      "t069.example",
+      "t070.example",
+      "t071.example",
+      "t072.example",
+      "t073.example",
+      "t074.example",
+      "t075.example",
+      "t076.example",
+      "t077.example",
+      "t078.example",
+      "t079.example",
+      "t080.example",
+      "t081.example",
+      "t082.example",
+      "t083.example",
+      "t084.example",
+      "t085.example",
+      "t086.example",
+      "t087.example",
+      "t088.example",
+      "t089.example",
+      "t090.example",
+      "t091.example",
+      "t092.example",
+      "t093.example",
+      "t094.example",
+      "t095.example",
+      "t096.example",
+      "t097.example",
+      "t098.example",
+      "t099.example"
+     ],
+     "dropped": 7
+    }
+   }
+  },
+  {
+   "name": "fields-the-plan-does-not-read-may-hold-anything",
+   "https": true,
+   "headers": {
+    "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6InRydWUiLCJEaXJlY3RTaXRlcyI6WyJnZW9zaXRlOmNhdGVnb3J5LXJ1Il0sIkdlb2lwdXJsIjo1LCJHZW9zaXRldXJsIjpudWxsLCJEbnNIb3N0cyI6IngiLCJSZW1vdGVETlNUeXBlIjpbIkRvSCJdLCJGYWtlRE5TIjp0cnVlLCJEb21haW5TdHJhdGVneSI6NywiUm91dGVPcmRlciI6e30sIkxhc3RVcGRhdGVkIjoxNzk2MDQ1MzQwLCJOYW1lIjoxMn0="
+   },
+   "profile": {
+    "GlobalProxy": "true",
+    "DirectSites": [
+     "geosite:category-ru"
+    ],
+    "Geoipurl": 5,
+    "Geositeurl": null,
+    "DnsHosts": "x",
+    "RemoteDNSType": [
+     "DoH"
+    ],
+    "FakeDNS": true,
+    "DomainStrategy": 7,
+    "RouteOrder": {},
+    "LastUpdated": 1796045340,
+    "Name": 12
+   },
+   "expect": {
+    "routing": {
+     "mode": "bypass_russia"
+    }
+   }
+  },
+  {
+   "name": "add-reads-as-onadd",
+   "https": true,
+   "headers": {
+    "routing": "happ://routing/add/eyJHbG9iYWxQcm94eSI6InRydWUiLCJEaXJlY3RTaXRlcyI6WyJnZW9zaXRlOmNhdGVnb3J5LXJ1Il0sIkRpcmVjdElwIjpbImdlb2lwOnJ1IiwiZ2VvaXA6cHJpdmF0ZSJdfQ=="
+   },
+   "expect": {
+    "routing": {
+     "mode": "bypass_russia"
+    }
+   }
+  },
+  {
+   "name": "base64-without-padding",
+   "https": true,
+   "headers": {
+    "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6InRydWUiLCJEaXJlY3RTaXRlcyI6WyJnZW9zaXRlOmNhdGVnb3J5LXJ1Il0sIk5hbWUiOiJwIn0"
+   },
+   "expect": {
+    "routing": {
+     "mode": "bypass_russia"
+    }
+   }
+  },
+  {
+   "name": "base64-in-the-standard-alphabet-with-plus-and-slash",
+   "https": true,
+   "headers": {
+    "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6InRydWUiLCJEaXJlY3RTaXRlcyI6WyJnZW9zaXRlOmNhdGVnb3J5LXJ1Il0sIk5hbWUiOiI/Pj8+fn5+Pz4+Pz8ifQ=="
+   },
+   "expect": {
+    "routing": {
+     "mode": "bypass_russia"
+    }
+   }
+  },
+  {
+   "name": "base64-in-the-url-safe-alphabet",
+   "https": true,
+   "headers": {
+    "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6InRydWUiLCJEaXJlY3RTaXRlcyI6WyJnZW9zaXRlOmNhdGVnb3J5LXJ1Il0sIk5hbWUiOiI_Pj8-fn5-Pz4-Pz8ifQ"
+   },
+   "expect": {
+    "routing": {
+     "mode": "bypass_russia"
+    }
+   }
+  },
+  {
+   "name": "a-profile-written-over-several-lines",
+   "https": true,
+   "headers": {
+    "routing": "happ://routing/onadd/ewogICJHbG9iYWxQcm94eSI6ICJ0cnVlIiwKICAiRGlyZWN0U2l0ZXMiOiBbCiAgICAiZ2Vvc2l0ZTpjYXRlZ29yeS1ydSIKICBdLAogICJEaXJlY3RJcCI6IFsKICAgICJnZW9pcDpydSIsCiAgICAiZ2VvaXA6cHJpdmF0ZSIKICBdCn0="
+   },
+   "expect": {
+    "routing": {
+     "mode": "bypass_russia"
+    }
+   }
+  },
+  {
+   "name": "header-names-are-read-without-regard-to-case",
+   "https": true,
+   "headers": {
+    "Routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6InRydWUiLCJEaXJlY3RTaXRlcyI6WyJnZW9zaXRlOmNhdGVnb3J5LXJ1Il0sIkRpcmVjdElwIjpbImdlb2lwOnJ1IiwiZ2VvaXA6cHJpdmF0ZSJdfQ==",
+    "Routing-Enable": "true"
+   },
+   "expect": {
+    "routing": {
+     "mode": "bypass_russia"
+    }
+   }
+  },
+  {
+   "name": "an-empty-routing-header-says-nothing",
+   "https": true,
+   "headers": {
+    "routing": ""
+   },
+   "before": {
+    "https": true,
+    "headers": {
+     "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6InRydWUiLCJEaXJlY3RTaXRlcyI6WyJnZW9zaXRlOmNhdGVnb3J5LXJ1Il0sIkRpcmVjdElwIjpbImdlb2lwOnJ1IiwiZ2VvaXA6cHJpdmF0ZSJdfQ=="
+    }
+   },
+   "expect": {
+    "routing": {
+     "mode": "bypass_russia"
+    }
+   }
+  },
+  {
+   "name": "another-link-says-nothing",
+   "https": true,
+   "headers": {
+    "routing": "https://example.com/profile"
+   },
+   "before": {
+    "https": true,
+    "headers": {
+     "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6InRydWUiLCJEaXJlY3RTaXRlcyI6WyJnZW9zaXRlOmNhdGVnb3J5LXJ1Il0sIkRpcmVjdElwIjpbImdlb2lwOnJ1IiwiZ2VvaXA6cHJpdmF0ZSJdfQ=="
+    }
+   },
+   "expect": {
+    "routing": {
+     "mode": "bypass_russia"
+    }
+   }
+  },
+  {
+   "name": "another-happ-link-says-nothing",
+   "https": true,
+   "headers": {
+    "routing": "happ://add/https://example.com/list"
+   },
+   "before": {
+    "https": true,
+    "headers": {
+     "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6InRydWUiLCJEaXJlY3RTaXRlcyI6WyJnZW9zaXRlOmNhdGVnb3J5LXJ1Il0sIkRpcmVjdElwIjpbImdlb2lwOnJ1IiwiZ2VvaXA6cHJpdmF0ZSJdfQ=="
+    }
+   },
+   "expect": {
+    "routing": {
+     "mode": "bypass_russia"
+    }
+   }
+  },
+  {
+   "name": "base64-that-does-not-decode-says-nothing",
+   "https": true,
+   "headers": {
+    "routing": "happ://routing/onadd/!!!not-base64!!!"
+   },
+   "before": {
+    "https": true,
+    "headers": {
+     "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6InRydWUiLCJEaXJlY3RTaXRlcyI6WyJnZW9zaXRlOmNhdGVnb3J5LXJ1Il0sIkRpcmVjdElwIjpbImdlb2lwOnJ1IiwiZ2VvaXA6cHJpdmF0ZSJdfQ=="
+    }
+   },
+   "expect": {
+    "routing": {
+     "mode": "bypass_russia"
+    }
+   }
+  },
+  {
+   "name": "a-profile-that-is-no-json-says-nothing",
+   "https": true,
+   "headers": {
+    "routing": "happ://routing/onadd/aGVsbG8="
+   },
+   "before": {
+    "https": true,
+    "headers": {
+     "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6InRydWUiLCJEaXJlY3RTaXRlcyI6WyJnZW9zaXRlOmNhdGVnb3J5LXJ1Il0sIkRpcmVjdElwIjpbImdlb2lwOnJ1IiwiZ2VvaXA6cHJpdmF0ZSJdfQ=="
+    }
+   },
+   "expect": {
+    "routing": {
+     "mode": "bypass_russia"
+    }
+   }
+  },
+  {
+   "name": "a-profile-that-is-a-json-list-says-nothing",
+   "https": true,
+   "headers": {
+    "routing": "happ://routing/onadd/WyJnZW9zaXRlOmNhdGVnb3J5LXJ1Il0="
+   },
+   "before": {
+    "https": true,
+    "headers": {
+     "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6InRydWUiLCJEaXJlY3RTaXRlcyI6WyJnZW9zaXRlOmNhdGVnb3J5LXJ1Il0sIkRpcmVjdElwIjpbImdlb2lwOnJ1IiwiZ2VvaXA6cHJpdmF0ZSJdfQ=="
+    }
+   },
+   "expect": {
+    "routing": {
+     "mode": "bypass_russia"
+    }
+   }
+  },
+  {
+   "name": "a-list-that-is-no-array-refuses-the-whole-profile",
+   "https": true,
+   "headers": {
+    "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6InRydWUiLCJEaXJlY3RTaXRlcyI6Imdlb3NpdGU6Y2F0ZWdvcnktcnUiLCJEaXJlY3RJcCI6WyJnZW9pcDpydSJdfQ=="
+   },
+   "expect": {}
+  },
+  {
+   "name": "a-list-item-that-is-no-string-refuses-the-whole-profile",
+   "https": true,
+   "headers": {
+    "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6InRydWUiLCJEaXJlY3RJcCI6WzEwLCJnZW9pcDpydSJdfQ=="
+   },
+   "expect": {}
+  },
+  {
+   "name": "a-global-proxy-that-is-neither-true-nor-false-refuses-the-whole-profile",
+   "https": true,
+   "headers": {
+    "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6Im1heWJlIiwiRGlyZWN0SXAiOlsiZ2VvaXA6cnUiXX0="
+   },
+   "expect": {}
+  },
+  {
+   "name": "a-link-longer-than-8192-characters-says-nothing",
+   "https": true,
+   "headers": {
+    "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6InRydWUiLCJEaXJlY3RTaXRlcyI6WyJnZW9zaXRlOmNhdGVnb3J5LXJ1Il0sIk5hbWUiOiJubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubiJ9"
+   },
+   "expect": {}
+  },
+  {
+   "name": "no-routing-header-keeps-what-the-list-had",
+   "https": true,
+   "headers": {},
+   "before": {
+    "https": true,
+    "headers": {
+     "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6InRydWUiLCJEaXJlY3RTaXRlcyI6WyJnZW9zaXRlOmNhdGVnb3J5LXJ1Il0sIkRpcmVjdElwIjpbImdlb2lwOnJ1IiwiZ2VvaXA6cHJpdmF0ZSJdfQ=="
+    }
+   },
+   "expect": {
+    "routing": {
+     "mode": "bypass_russia"
+    }
+   }
+  },
+  {
+   "name": "a-new-profile-replaces-the-whole-plan",
+   "https": true,
+   "headers": {
+    "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6InRydWUiLCJQcm94eVNpdGVzIjpbImRvbWFpbjp2aWRlby5leGFtcGxlIl19"
+   },
+   "before": {
+    "https": true,
+    "headers": {
+     "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6InRydWUiLCJEaXJlY3RTaXRlcyI6WyJnZW9zaXRlOmNhdGVnb3J5LXJ1IiwiZG9tYWluOmJhbmsuZXhhbXBsZSJdfQ=="
+    }
+   },
+   "expect": {
+    "routing": {
+     "tunnel": [
+      "video.example"
+     ]
+    }
+   }
+  },
+  {
+   "name": "the-off-link-takes-the-plan-down",
+   "https": true,
+   "headers": {
+    "routing": "happ://routing/off"
+   },
+   "before": {
+    "https": true,
+    "headers": {
+     "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6InRydWUiLCJEaXJlY3RTaXRlcyI6WyJnZW9zaXRlOmNhdGVnb3J5LXJ1Il0sIkRpcmVjdElwIjpbImdlb2lwOnJ1IiwiZ2VvaXA6cHJpdmF0ZSJdfQ=="
+    }
+   },
+   "expect": {}
+  },
+  {
+   "name": "routing-enable-zero-takes-the-plan-down-whatever-the-profile",
+   "https": true,
+   "headers": {
+    "routing-enable": "0",
+    "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6InRydWUiLCJEaXJlY3RTaXRlcyI6WyJnZW9zaXRlOmNhdGVnb3J5LXJ1Il0sIkRpcmVjdElwIjpbImdlb2lwOnJ1IiwiZ2VvaXA6cHJpdmF0ZSJdfQ=="
+   },
+   "before": {
+    "https": true,
+    "headers": {
+     "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6InRydWUiLCJEaXJlY3RTaXRlcyI6WyJnZW9zaXRlOmNhdGVnb3J5LXJ1Il0sIkRpcmVjdElwIjpbImdlb2lwOnJ1IiwiZ2VvaXA6cHJpdmF0ZSJdfQ=="
+    }
+   },
+   "expect": {}
+  },
+  {
+   "name": "routing-enable-false-takes-the-plan-down",
+   "https": true,
+   "headers": {
+    "Routing-Enable": "false"
+   },
+   "before": {
+    "https": true,
+    "headers": {
+     "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6InRydWUiLCJEaXJlY3RTaXRlcyI6WyJnZW9zaXRlOmNhdGVnb3J5LXJ1Il0sIkRpcmVjdElwIjpbImdlb2lwOnJ1IiwiZ2VvaXA6cHJpdmF0ZSJdfQ=="
+    }
+   },
+   "expect": {}
+  },
+  {
+   "name": "routing-enable-true-alone-keeps-what-the-list-had",
+   "https": true,
+   "headers": {
+    "routing-enable": "true"
+   },
+   "before": {
+    "https": true,
+    "headers": {
+     "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6InRydWUiLCJEaXJlY3RTaXRlcyI6WyJnZW9zaXRlOmNhdGVnb3J5LXJ1Il0sIkRpcmVjdElwIjpbImdlb2lwOnJ1IiwiZ2VvaXA6cHJpdmF0ZSJdfQ=="
+    }
+   },
+   "expect": {
+    "routing": {
+     "mode": "bypass_russia"
+    }
+   }
+  },
+  {
+   "name": "a-profile-that-asks-nothing-takes-the-plan-down",
+   "https": true,
+   "headers": {
+    "routing": "happ://routing/onadd/eyJOYW1lIjoiRXZlcnl0aGluZyIsIkdsb2JhbFByb3h5IjoidHJ1ZSIsIkRpcmVjdFNpdGVzIjpbXSwiRGlyZWN0SXAiOltdLCJQcm94eVNpdGVzIjpbXSwiUHJveHlJcCI6W10sIkJsb2NrU2l0ZXMiOltdLCJCbG9ja0lwIjpbXX0="
+   },
+   "before": {
+    "https": true,
+    "headers": {
+     "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6InRydWUiLCJEaXJlY3RTaXRlcyI6WyJnZW9zaXRlOmNhdGVnb3J5LXJ1Il0sIkRpcmVjdElwIjpbImdlb2lwOnJ1IiwiZ2VvaXA6cHJpdmF0ZSJdfQ=="
+    }
+   },
+   "expect": {}
+  },
+  {
+   "name": "a-profile-over-plain-http-is-not-read",
+   "https": false,
+   "headers": {
+    "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6InRydWUiLCJEaXJlY3RTaXRlcyI6WyJnZW9zaXRlOmNhdGVnb3J5LXJ1Il0sIkRpcmVjdElwIjpbImdlb2lwOnJ1IiwiZ2VvaXA6cHJpdmF0ZSJdfQ=="
+   },
+   "expect": {}
+  },
+  {
+   "name": "the-off-link-over-plain-http-does-not-take-the-plan-down",
+   "https": false,
+   "headers": {
+    "routing": "happ://routing/off"
+   },
+   "before": {
+    "https": true,
+    "headers": {
+     "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6InRydWUiLCJEaXJlY3RTaXRlcyI6WyJnZW9zaXRlOmNhdGVnb3J5LXJ1Il0sIkRpcmVjdElwIjpbImdlb2lwOnJ1IiwiZ2VvaXA6cHJpdmF0ZSJdfQ=="
+    }
+   },
+   "expect": {
+    "routing": {
+     "mode": "bypass_russia"
+    }
+   }
+  },
+  {
+   "name": "routing-enable-zero-over-plain-http-does-not-take-the-plan-down",
+   "https": false,
+   "headers": {
+    "routing-enable": "0"
+   },
+   "before": {
+    "https": true,
+    "headers": {
+     "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6InRydWUiLCJEaXJlY3RTaXRlcyI6WyJnZW9zaXRlOmNhdGVnb3J5LXJ1Il0sIkRpcmVjdElwIjpbImdlb2lwOnJ1IiwiZ2VvaXA6cHJpdmF0ZSJdfQ=="
+    }
+   },
+   "expect": {
+    "routing": {
+     "mode": "bypass_russia"
+    }
+   }
+  }
+ ]
+}

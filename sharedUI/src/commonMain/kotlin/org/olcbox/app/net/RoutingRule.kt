@@ -21,6 +21,33 @@ sealed interface RoutingRule {
     data class Cidr(val prefix: String) : RoutingRule {
         override val text: String get() = prefix
         val isIpv6: Boolean get() = ':' in prefix
+
+        /** The length after the slash; 0 for a prefix with none, which [parse] never gives. */
+        val prefixLength: Int get() = prefix.substringAfter('/', "").toIntOrNull() ?: 0
+
+        /**
+         * Whether every address of this range is also in [other]: the same family,
+         * a prefix at least as long, and the same leading bits. Both are in
+         * [parse]'s spelling.
+         */
+        fun isWithin(other: Cidr): Boolean {
+            if (isIpv6 != other.isIpv6 || prefixLength < other.prefixLength) return false
+            val mine = groups() ?: return false
+            val theirs = other.groups() ?: return false
+            val width = if (isIpv6) 16 else 8
+            for (index in mine.indices) {
+                val kept = (other.prefixLength - index * width).coerceIn(0, width)
+                if (kept == 0) break
+                val shift = width - kept
+                if ((mine[index] shr shift) != (theirs[index] shr shift)) return false
+            }
+            return true
+        }
+
+        private fun groups(): List<Int>? {
+            val address = prefix.substringBefore('/')
+            return if (isIpv6) RoutingRule.ipv6(address) else RoutingRule.ipv4(address)
+        }
     }
 
     companion object {
@@ -73,7 +100,7 @@ sealed interface RoutingRule {
             return null
         }
 
-        private fun ipv4(address: String): List<Int>? {
+        internal fun ipv4(address: String): List<Int>? {
             val parts = address.split('.')
             if (parts.size != 4) return null
             return parts.map { part ->
@@ -82,7 +109,7 @@ sealed interface RoutingRule {
             }
         }
 
-        private fun ipv6(address: String): List<Int>? {
+        internal fun ipv6(address: String): List<Int>? {
             if (':' !in address || address.count { it == ':' } < 2) return null
             val halves = address.split("::")
             if (halves.size > 2) return null

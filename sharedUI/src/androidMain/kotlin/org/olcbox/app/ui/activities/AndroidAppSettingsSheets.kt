@@ -120,6 +120,8 @@ import multiplatform_app.sharedui.generated.resources.updates_not_checked
 import multiplatform_app.sharedui.generated.resources.updates_title
 import multiplatform_app.sharedui.generated.resources.username_required
 import org.jetbrains.compose.resources.pluralStringResource
+import org.olcbox.app.ui.components.ProviderRoutingCard
+import org.olcbox.app.ui.components.modeInForce
 import org.olcbox.app.ui.components.localizedHubSummary
 import org.jetbrains.compose.resources.stringResource
 import multiplatform_app.sharedui.generated.resources.encrypted_link
@@ -281,6 +283,9 @@ internal fun AppSettingsSheet(
     onSubscriptionSettingsChanged: (SubscriptionSettings) -> Unit = {},
     routingSettings: RoutingSettings = RoutingSettings(),
     onRoutingSettingsChanged: (RoutingSettings) -> Unit = {},
+    /** What the provider of the selected server's list asks of routing; null draws nothing. */
+    providerRoutingCard: ProviderRoutingCard? = null,
+    onProviderRoutingChanged: (Boolean) -> Unit = {},
     enabled: Boolean,
     isConnectionActive: Boolean,
     onDismiss: () -> Unit,
@@ -410,6 +415,7 @@ internal fun AppSettingsSheet(
                         onConnectionModeClick = { route = AppSettingsRoute.ConnectionMode },
                         onProxySettingsClick = { route = AppSettingsRoute.SocksProxy },
                         routingSettings = routingSettings,
+                        routingMode = providerRoutingCard.modeInForce(routingSettings.mode),
                         onRoutingClick = { route = AppSettingsRoute.Routing },
                         onSplitTunnelingClick = { route = AppSettingsRoute.SplitTunneling },
                         onChromeDtlsChanged = { onRoutingSettingsChanged(routingSettings.copy(olcrtcChromeDtls = it)) }
@@ -435,7 +441,9 @@ internal fun AppSettingsSheet(
                         settings = routingSettings,
                         enabled = enabled,
                         onBack = { route = AppSettingsRoute.ConnectionSettings },
-                        onChanged = onRoutingSettingsChanged
+                        onChanged = onRoutingSettingsChanged,
+                        providerCard = providerRoutingCard,
+                        onProviderRoutingChanged = onProviderRoutingChanged
                     )
 
                     AppSettingsRoute.SplitTunneling -> SplitTunnelingSettingsContent(
@@ -588,6 +596,8 @@ private fun ConnectionSettingsContent(
     onConnectionModeClick: () -> Unit,
     onProxySettingsClick: () -> Unit,
     routingSettings: RoutingSettings,
+    /** The mode in force: the list's while its provider's routing applies, else the user's own. Shown, never saved. */
+    routingMode: RoutingMode,
     onRoutingClick: () -> Unit,
     onSplitTunnelingClick: () -> Unit,
     onChromeDtlsChanged: (Boolean) -> Unit
@@ -670,7 +680,7 @@ private fun ConnectionSettingsContent(
             }
             SettingsNavigationRow(
                 title = stringResource(Res.string.settings_routing),
-                value = routingSettings.mode.localizedHubSummary(),
+                value = routingMode.localizedHubSummary(),
                 icon = PkIcons.SwapVert,
                 enabled = enabled,
                 onClick = onRoutingClick

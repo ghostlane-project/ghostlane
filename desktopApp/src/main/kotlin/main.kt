@@ -1,4 +1,5 @@
 import org.olcbox.app.ui.components.RouterExportSheet
+import org.olcbox.app.ui.components.selectedServerProviderRoutingCard
 import org.olcbox.app.ui.components.routerEntries
 import androidx.compose.animation.AnimatedVisibility
 import org.olcbox.app.ui.features.home.localizedSingleMessage
@@ -691,6 +692,23 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
                         routingNote = desktopRoutingNote()?.let { localizedDesktopText(it) },
                         onSubscriptionSettingsChanged =
                             dependencies.homeViewModel::updateSubscriptionSettings,
+                        providerRoutingCard = selectedServerProviderRoutingCard(
+                            selected = homeState.selectedLocation,
+                            routing = routingSettings,
+                            settings = subscriptionSettings,
+                            offered = desktopRoutingModes()
+                        ),
+                        onProviderRoutingChanged = { on ->
+                            // The switch is the person's own, kept by the list's address.
+                            // A running tunnel starts again once it is saved, as it does
+                            // for a change of the user's own routing: the start reads
+                            // what is stored.
+                            homeState.selectedLocation?.subscriptionUrl?.let { url ->
+                                dependencies.homeViewModel.updateSubscriptionSettings(
+                                    subscriptionSettings.withProviderRouting(url, on)
+                                ) { dependencies.homeViewModel.restartVpnIfRunning() }
+                            }
+                        },
                         onDismiss = { showDesktopSettings = false },
                         onSaveLogsClick = {
                             chooseSaveFile(

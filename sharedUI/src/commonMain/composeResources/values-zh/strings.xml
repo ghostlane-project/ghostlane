@@ -353,6 +353,15 @@
     <string name="routing_iran_summary">伊朗的目标地址和本地网络直接连接，其他流量走 VPN。</string>
     <string name="routing_iran_title">伊朗直连</string>
     <string name="routing_lists_note">地区网站和 IP 列表内置于应用中，离线可用。本地目标直接连接；其他流量和 DNS 走 VPN。更改后会重新连接隧道。</string>
+    <string name="routing_provider_direct">直连规则：%1$d</string>
+    <string name="routing_provider_dropped">有 %1$d 条规则在此不适用</string>
+    <string name="routing_provider_mode">模式：%1$s</string>
+    <string name="routing_provider_mode_applies">使用此列表时，适用此列表的模式。</string>
+    <string name="routing_provider_mode_not_offered">此列表指定的模式在本设备上不可用，仍使用你自己的模式。</string>
+    <string name="routing_provider_off">此列表的分流已关闭，只有你自己的设置生效。</string>
+    <string name="routing_provider_switch">使用此列表的分流</string>
+    <string name="routing_provider_title">来自你的服务商</string>
+    <string name="routing_provider_tunnel">走隧道规则：%1$d</string>
     <string name="routing_region">模式</string>
     <string name="routing_region_subtitle">哪些网站直连，哪些走隧道</string>
     <string name="routing_rules_add_direct">直连</string>

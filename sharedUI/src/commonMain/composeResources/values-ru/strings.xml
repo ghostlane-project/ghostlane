@@ -353,6 +353,15 @@
     <string name="routing_iran_summary">Иранские адреса и локальная сеть подключаются напрямую. Остальной трафик идёт через VPN.</string>
     <string name="routing_iran_title">Иран напрямую</string>
     <string name="routing_lists_note">Списки сайтов и IP для региона встроены в приложение и работают без сети. Местные адреса идут напрямую, остальной трафик и DNS — через VPN. Изменение переподключает туннель.</string>
+    <string name="routing_provider_direct">Правил «напрямую»: %1$d</string>
+    <string name="routing_provider_dropped">Правил, которые здесь не применяются: %1$d</string>
+    <string name="routing_provider_mode">Режим: %1$s</string>
+    <string name="routing_provider_mode_applies">Режим этого списка действует, пока используется этот список.</string>
+    <string name="routing_provider_mode_not_offered">Список называет режим, которого нет на этом устройстве. Ваш режим остаётся.</string>
+    <string name="routing_provider_off">Маршрутизация этого списка выключена. Действуют только ваши настройки.</string>
+    <string name="routing_provider_switch">Маршрутизация из этого списка</string>
+    <string name="routing_provider_title">От вашего провайдера</string>
+    <string name="routing_provider_tunnel">Правил «через туннель»: %1$d</string>
     <string name="routing_region">Режим</string>
     <string name="routing_region_subtitle">Какие сайты открываются напрямую, а какие через туннель</string>
     <string name="routing_rules_add_direct">Напрямую</string>

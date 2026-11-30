@@ -33,9 +33,12 @@ internal data class SellerControls(
     val info: SellerInfoBlock? = null,
     val expire: SellerExpire? = null,
     val expireNotifications: Boolean? = null,
-    val hideSettings: Boolean? = null
+    val hideSettings: Boolean? = null,
+    /** The routing profile: [SellerRouting.Silent] is "said nothing", [SellerRouting.TakenDown] a profile taken down. */
+    val routing: SellerRouting = SellerRouting.Silent
 ) {
-    fun isEmpty(): Boolean = info == null && expire == null && expireNotifications == null && hideSettings == null
+    fun isEmpty(): Boolean = info == null && expire == null && expireNotifications == null && hideSettings == null &&
+        routing == SellerRouting.Silent
 }
 
 /**
@@ -47,7 +50,8 @@ internal fun SellerControls.over(kept: SubscriptionMetadata?): SellerControls = 
     info = info ?: kept?.let { k -> k.infoText?.let { text -> SellerInfoBlock(text, k.infoColor, k.infoButtonText, k.infoButtonLink) } },
     expire = expire ?: kept?.let { k -> k.expireNotice?.let { on -> SellerExpire(on, k.expireButtonLink) } },
     expireNotifications = expireNotifications ?: kept?.expireNotification,
-    hideSettings = hideSettings ?: kept?.hideSettings
+    hideSettings = hideSettings ?: kept?.hideSettings,
+    routing = if (routing != SellerRouting.Silent) routing else kept?.routing?.let { SellerRouting.Plan(it) } ?: SellerRouting.Silent
 )
 
 internal const val SELLER_INFO_TEXT_MAX = 200
@@ -80,7 +84,8 @@ internal fun sellerControls(header: (String) -> String?, secure: Boolean): Selle
         info = sellerInfoBlock(header),
         expire = expire,
         expireNotifications = truth("notification-subs-expire"),
-        hideSettings = truth("hide-settings")
+        hideSettings = truth("hide-settings"),
+        routing = sellerRouting(header, secure)
     )
 }
 

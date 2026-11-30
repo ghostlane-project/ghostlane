@@ -36,6 +36,15 @@ import multiplatform_app.sharedui.generated.resources.region_global
 import multiplatform_app.sharedui.generated.resources.region_iran
 import multiplatform_app.sharedui.generated.resources.region_russia
 import multiplatform_app.sharedui.generated.resources.routing_lists_note
+import multiplatform_app.sharedui.generated.resources.routing_provider_direct
+import multiplatform_app.sharedui.generated.resources.routing_provider_dropped
+import multiplatform_app.sharedui.generated.resources.routing_provider_mode
+import multiplatform_app.sharedui.generated.resources.routing_provider_mode_applies
+import multiplatform_app.sharedui.generated.resources.routing_provider_mode_not_offered
+import multiplatform_app.sharedui.generated.resources.routing_provider_off
+import multiplatform_app.sharedui.generated.resources.routing_provider_switch
+import multiplatform_app.sharedui.generated.resources.routing_provider_title
+import multiplatform_app.sharedui.generated.resources.routing_provider_tunnel
 import multiplatform_app.sharedui.generated.resources.routing_region
 import multiplatform_app.sharedui.generated.resources.routing_region_subtitle
 import multiplatform_app.sharedui.generated.resources.settings_routing
@@ -59,6 +68,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -79,6 +89,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -89,6 +100,7 @@ import org.olcbox.app.data.model.RoutingSettings
 import org.olcbox.app.ui.components.kit.PkScreenHeader
 import org.olcbox.app.ui.components.kit.PkEvenRow
 import org.olcbox.app.ui.components.kit.PkNameLine
+import org.olcbox.app.ui.components.kit.PkSwitch
 import org.olcbox.app.ui.icons.PkIcons
 import org.olcbox.app.ui.theme.LocalPkPalette
 
@@ -102,7 +114,14 @@ fun RoutingSettingsScreen(
     /** What the choice means on this platform, where that differs; shown while it applies. */
     note: String? = null,
     onChanged: (RoutingSettings) -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    /**
+     * What the provider of the active server's list asks of routing, where this
+     * platform follows it; null draws nothing. The screen still shows and saves
+     * the user's own [settings]: the provider's plan is only added at a start.
+     */
+    providerCard: ProviderRoutingCard? = null,
+    onProviderRoutingChanged: (Boolean) -> Unit = {}
 ) {
     var selectingRegion by remember { mutableStateOf(false) }
     if (selectingRegion) {
@@ -146,7 +165,7 @@ fun RoutingSettingsScreen(
             .padding(horizontal = 24.dp)
             .padding(bottom = 32.dp)
     ) {
-        PkScreenHeader(title = stringResource(Res.string.settings_routing), subtitle = settings.mode.localizedHubSummary(), onBack = onBack)
+        PkScreenHeader(title = stringResource(Res.string.settings_routing), subtitle = providerCard.modeInForce(settings.mode).localizedHubSummary(), onBack = onBack)
         Spacer(Modifier.height(20.dp))
         Surface(
             modifier = Modifier.fillMaxWidth(),
@@ -164,6 +183,18 @@ fun RoutingSettingsScreen(
                     onClick = { selectingRegion = true }
                 )
             }
+        }
+        if (providerCard?.on == true && providerCard.mode != null) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = stringResource(Res.string.routing_provider_mode_applies),
+                style = MaterialTheme.typography.bodySmall,
+                color = LocalPkPalette.current.textDim
+            )
+        }
+        if (providerCard != null) {
+            Spacer(Modifier.height(16.dp))
+            ProviderRoutingCardView(card = providerCard, enabled = enabled, onChanged = onProviderRoutingChanged)
         }
         Spacer(Modifier.height(16.dp))
         CustomRulesCard(settings = settings, enabled = enabled, onChanged = onChanged)
@@ -186,6 +217,67 @@ fun RoutingSettingsScreen(
             color = LocalPkPalette.current.textDim
         )
     }
+}
+
+/**
+ * What the provider of the active server's list asks of routing: its name, the
+ * user's own switch for the list, and, while it is on, what the plan adds. The
+ * switch is the person's: off, the list's routing is not part of any start.
+ */
+@Composable
+private fun ProviderRoutingCardView(card: ProviderRoutingCard, enabled: Boolean, onChanged: (Boolean) -> Unit) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .toggleable(value = card.on, enabled = enabled, role = Role.Switch, onValueChange = onChanged),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        stringResource(Res.string.routing_provider_title),
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        card.listName,
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        color = LocalPkPalette.current.textDim
+                    )
+                    Text(
+                        stringResource(Res.string.routing_provider_switch),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                PkSwitch(checked = card.on, enabled = enabled)
+            }
+            if (!card.on) {
+                ProviderRoutingLine(stringResource(Res.string.routing_provider_off))
+            } else {
+                card.mode?.let { ProviderRoutingLine(stringResource(Res.string.routing_provider_mode, it.localizedTitle())) }
+                if (card.modeNotOffered) ProviderRoutingLine(stringResource(Res.string.routing_provider_mode_not_offered))
+                if (card.direct > 0) ProviderRoutingLine(stringResource(Res.string.routing_provider_direct, card.direct))
+                if (card.tunnel > 0) ProviderRoutingLine(stringResource(Res.string.routing_provider_tunnel, card.tunnel))
+                if (card.dropped > 0) ProviderRoutingLine(stringResource(Res.string.routing_provider_dropped, card.dropped))
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProviderRoutingLine(text: String) {
+    Text(text, style = MaterialTheme.typography.bodySmall, color = LocalPkPalette.current.textDim)
 }
 
 @Composable

@@ -1,6 +1,7 @@
 package org.olcbox.app.ui.render
 
 import androidx.compose.runtime.Composable
+import org.olcbox.app.data.model.RoutingMode
 import org.olcbox.app.data.model.RoutingSettings
 import org.olcbox.app.data.model.SubscriptionSettings
 import org.olcbox.app.data.share.SubscriptionShareItem
@@ -11,6 +12,7 @@ import org.olcbox.app.ui.components.ApplicationSettingsSheet
 import org.olcbox.app.ui.components.ApplicationSocksProxySettings
 import org.olcbox.app.ui.components.ApplicationUpdateOfferSheet
 import org.olcbox.app.ui.components.CameraRationaleSheet
+import org.olcbox.app.ui.components.ProviderRoutingCard
 import org.olcbox.app.ui.components.RouterEntry
 import org.olcbox.app.ui.components.RouterExportSheet
 import org.olcbox.app.ui.components.RoutingSettingsScreen
@@ -88,6 +90,24 @@ internal object Screens {
         "camera" to { CameraRationaleSheet(onContinue = {}) },
         "lists" to { SubscriptionSettingsScreen(settings = SubscriptionSettings(), onChanged = {}, onBack = {}) },
         "routing" to { RoutingSettingsScreen(settings = RoutingSettings(), enabled = true, onChanged = {}, onBack = {}) },
+        "routing-provider" to {
+            RoutingSettingsScreen(
+                settings = RoutingSettings(directRules = listOf("mine.example")),
+                enabled = true,
+                onChanged = {},
+                onBack = {},
+                providerCard = ProviderRoutingCard(
+                    listName = "Lab list",
+                    mode = RoutingMode.BypassRussia,
+                    modeNotOffered = false,
+                    direct = 12,
+                    tunnel = 3,
+                    dropped = 4,
+                    on = true
+                ),
+                onProviderRoutingChanged = {}
+            )
+        },
         "logs" to {
             LogsSheet(
                 logs = log,
