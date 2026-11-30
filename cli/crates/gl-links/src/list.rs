@@ -206,6 +206,63 @@ fn maybe_base64(v: &str) -> String {
     v.to_string()
 }
 
+/// The block a seller puts above the list (`sub-info-*`). Every text is empty
+/// when the seller sent none; no `text` is no block.
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct InfoBlock {
+    pub text: String,
+    pub color: String,
+    pub button_text: String,
+    pub button_link: String,
+}
+
+/// `sub-expire` and the link of its button.
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct Expire {
+    pub on: bool,
+    pub button_link: String,
+}
+
+/// What a seller's headers say, or what is kept of them. `None` is "this
+/// answer said nothing": it leaves what was kept.
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct SellerControls {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub info: Option<InfoBlock>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub expire: Option<Expire>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub expire_notifications: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hide_settings: Option<bool>,
+}
+
+impl SellerControls {
+    pub fn is_empty(&self) -> bool {
+        *self == SellerControls::default()
+    }
+
+    /// This answer's controls over what was kept: what it said replaces, what
+    /// it did not say stays.
+    pub fn over(self, kept: &SellerControls) -> SellerControls {
+        SellerControls {
+            info: self.info.or_else(|| kept.info.clone()),
+            expire: self.expire.or_else(|| kept.expire.clone()),
+            expire_notifications: self.expire_notifications.or(kept.expire_notifications),
+            hide_settings: self.hide_settings.or(kept.hide_settings),
+        }
+    }
+}
+
+/// What a seller's headers say; nothing from an answer that did not come over
+/// https.
+pub fn seller_controls(_h: &[(&str, &str)], _secure: bool) -> SellerControls {
+    SellerControls::default()
+}
+
 /// A device refusal read from an answer: its kind (`limit`, `no-device` or
 /// `blocked`) and the provider's reason, empty when it gave none.
 #[derive(Debug, Clone, PartialEq, Eq)]

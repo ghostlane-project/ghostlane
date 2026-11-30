@@ -168,11 +168,11 @@ class LinkVectorsTest {
     }
 
     /**
-     * What `vectors.sha256` beside the port has to read: the four vector
+     * What `vectors.sha256` beside the port has to read: the vector
      * files, by their path from the repository's root, in sha256sum's format,
      * sorted. Line ends are read as LF.
      */
-    private fun listing(): String = listOf("links.json", "crypt1.json", "lists.json", "panel-answers.json")
+    private fun listing(): String = listOf("links.json", "crypt1.json", "lists.json", "panel-answers.json", "seller-controls.json")
         .map { "src/commonTest/resources/vectors/$it" }
         .sorted()
         .joinToString("") { path ->

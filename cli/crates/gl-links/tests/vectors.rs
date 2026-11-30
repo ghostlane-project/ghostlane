@@ -18,6 +18,7 @@ const LINKS: &str = "sharedUI/src/commonTest/resources/vectors/links.json";
 const CRYPT1: &str = "sharedUI/src/commonTest/resources/vectors/crypt1.json";
 const LISTS: &str = "sharedUI/src/commonTest/resources/vectors/lists.json";
 const PANELS: &str = "sharedUI/src/commonTest/resources/vectors/panel-answers.json";
+const SELLER: &str = "sharedUI/src/commonTest/resources/vectors/seller-controls.json";
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..")
@@ -683,6 +684,72 @@ fn panel_answers_are_the_vectors() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
+fn header_pairs(v: &Value) -> Vec<(&str, &str)> {
+    v["headers"]
+        .as_object()
+        .expect("headers")
+        .iter()
+        .map(|(k, v)| (k.as_str(), v.as_str().unwrap_or("")))
+        .collect()
+}
+
+/// What a seller's headers leave with the list: one answer, or one after an
+/// earlier one, read as `seller-controls.json` says. The vector names what is
+/// kept, so a header that was absent has to leave the earlier answer's state.
+#[test]
+fn seller_controls_are_the_vectors() {
+    let v = vector(SELLER);
+    let mut failures = Vec::new();
+    for case in cases(&v) {
+        let name = text(case, "name");
+        let mut kept = list::SellerControls::default();
+        for answer in [case.get("before"), Some(case)].into_iter().flatten() {
+            kept = list::seller_controls(&header_pairs(answer), flag(answer, "https")).over(&kept);
+        }
+        let want = &case["expect"];
+        let s = |v: &Value, key: &str| v[key].as_str().unwrap_or("").to_string();
+        let got_info = kept.info.clone().unwrap_or_default();
+        let got_expire = kept.expire.clone().unwrap_or_default();
+        let checks = [
+            ("info.text", got_info.text, s(&want["info"], "text")),
+            ("info.color", got_info.color, s(&want["info"], "color")),
+            ("info.button_text", got_info.button_text, s(&want["info"], "button_text")),
+            ("info.button_link", got_info.button_link, s(&want["info"], "button_link")),
+            ("expire.on", got_expire.on.to_string(), want["expire"]["on"].as_bool().unwrap_or(false).to_string()),
+            ("expire.button_link", got_expire.button_link, s(&want["expire"], "button_link")),
+            (
+                "expire_notifications",
+                kept.expire_notifications.unwrap_or(false).to_string(),
+                want["expire_notifications"].as_bool().unwrap_or(false).to_string(),
+            ),
+            (
+                "hide_settings",
+                kept.hide_settings.unwrap_or(false).to_string(),
+                want["hide_settings"].as_bool().unwrap_or(false).to_string(),
+            ),
+        ];
+        for (field, got, wanted) in checks {
+            if got != wanted {
+                failures.push(format!("{name}: {field} is {got:?}, want {wanted:?}"));
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// A plain-http answer says nothing at all, not even as an empty set of controls.
+#[test]
+fn a_plain_http_answer_says_nothing() {
+    let all = [
+        ("sub-info-text", "Hi"),
+        ("sub-expire", "true"),
+        ("notification-subs-expire", "true"),
+        ("hide-settings", "true"),
+    ];
+    assert!(list::seller_controls(&all, false).is_empty());
+    assert!(!list::seller_controls(&all, true).is_empty());
+}
+
 /// The digests are in sha256sum's order, not the order of the files above.
 fn listing() -> String {
     let mut files: BTreeSet<String> = BTreeSet::new();
@@ -690,6 +757,7 @@ fn listing() -> String {
     files.insert(CRYPT1.to_string());
     files.insert(LISTS.to_string());
     files.insert(PANELS.to_string());
+    files.insert(SELLER.to_string());
     files
         .iter()
         .map(|f| {
