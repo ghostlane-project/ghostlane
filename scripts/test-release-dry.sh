@@ -614,7 +614,7 @@ def check_resolve(scripts):
         release = {"GATE_EVENT": "workflow_dispatch", "GATE_CALL_MODE": "release", "GATE_CALL_ENGINE_SHA": sha,
                    "GATE_CALL_APP_VERSION": "1.0.999", "GATE_CALL_SKIP": "false"}
         main, topic = "refs/heads/main", "refs/heads/rust/all"
-        live = "jitsi,salutejazz,vkcalls,mtslink"
+        live = "jitsi,vkcalls,mtslink"
         # what, routes, env -> dry, skip
         cases = (
             ("a push to main walks the legs", with_gate, {"GATE_EVENT": "push", "GITHUB_REF": main}, "false", "false"),

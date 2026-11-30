@@ -22,9 +22,19 @@ hand.
 | --- | --- | --- |
 | `resolve` | Resolves the engine revision to a full commit, checks that it carries `internal/gate` and `cmd/gate-report`, and decides the mode and the legs | none |
 | `unit` (x2) | `go test -race ./...` of the engine, default build and lean build | none |
-| `suite` (x4) | One leg per provider: `jitsi`, `salutejazz`, `vkcalls`, `mtslink`; `telemost` and `wbstream` only when a manual run names them (Telemost: [olcrtc#58](https://github.com/ghostlane-project/olcrtc/issues/58)) | that provider's own (`salutejazz` has none) |
+| `suite` (x3) | One leg per provider: `jitsi`, `vkcalls`, `mtslink`; `telemost`, `wbstream` and `salutejazz` only when a manual run names them (Telemost: [olcrtc#58](https://github.com/ghostlane-project/olcrtc/issues/58); SaluteJazz: see below) | that provider's own (`salutejazz`, when named, has none) |
 | `fakes` | The Rust client: the shipped `ghostlane-engine`, built from the core at the pin, runs the engine's suite as the client `rust` against the three fake carriers (SaluteJazz, VK Calls, MTS Link). No room, no secret. It runs in every run that is not skipped by request, a dry run included | none |
 | `verdict` | Merges the legs, folds in the Rust client, compares with the previous release, renders the markdown, leak-checks it, uploads `Ghostlane-gate-report`, decides | none |
+
+SaluteJazz is not among the legs of a run that names no provider (a release,
+the daily run, a pin push, a manual run with no providers). On 2026-11-29
+SaluteJazz stopped making rooms for guests without an account: the service
+answers `403 {"code":"FORBIDDEN","message":"anonymous rooms are disabled"}`, and
+its site says only authorised users create rooms. The leg makes its own
+anonymous rooms at run time, so since then it can only fail, for a reason no
+release fixes. A manual run can still name `salutejazz`; leaving it out does not
+make a run limited. The `fakes` job still runs the Rust client against
+SaluteJazz's fake carrier, which needs no real room.
 
 Each suite leg runs the same steps:
 
@@ -43,7 +53,7 @@ Each suite leg runs the same steps:
    uploaded.
 
 The two flavours of a leg run one after the other in the same room. That is why
-one room per provider is enough. The `salutejazz` leg has no pool: the suite
+one room per provider is enough. The `salutejazz` leg, when a manual run names it, has no pool: the suite
 makes a fresh room per pair through Sber's anonymous create call, the one the
 engine's `salutejazz` auth provider makes, so it needs no secret and leaves its
 rooms behind (Sber has no delete). The `vkcalls` leg joins a VK Calls link as a
@@ -69,11 +79,13 @@ report format belong to the engine. See `docs/gate.md` in
 | `release` | `release.yml`, job `gate`, before every build | Every build job and `publish-nightly` need it |
 | `scheduled` | Daily, 04:17 UTC | A canary. It blocks nothing. Named so to avoid `nightly`, which is `release.yml`'s rolling release tag |
 | `pin` | A push to any branch that changes `scripts/cores-pins.sh`, `scripts/olcrtc-pin.sh`, `scripts/gate-*` or `gate.yml` | Runs once per push. Tag pushes never trigger it. `pr-checks.yml` does not run the gate |
-| `manual` | Actions → Release gate → Run workflow | `engine_ref` gates a candidate commit, branch or tag instead of the pin. `providers` and `transports` narrow the run, which is then labelled limited and is never a release gate. `providers` is also the one way to walk `wbstream` |
+| `manual` | Actions → Release gate → Run workflow | `engine_ref` gates a candidate commit, branch or tag instead of the pin. `providers` and `transports` narrow the run, which is then labelled limited and is never a release gate. `providers` is also the one way to walk `wbstream`, `telemost` or `salutejazz` |
 
-`providers` left empty is the five default legs. A run that leaves one of them
-out is limited, whatever else it names; `wbstream` named beside all five is a
-sixth leg and limits nothing.
+`providers` left empty is the three default legs. A run that leaves one of them
+out is limited, whatever else it names; `wbstream`, `telemost` or `salutejazz`
+named beside all three is one more leg and limits nothing. A manual run that
+names only one of those three is limited, because it leaves the default legs
+out.
 
 `transports` is passed to every chosen provider. Pick transports each of them
 carries: Telemost has `vp8channel` and `videochannel`; WB Stream has
@@ -223,7 +235,7 @@ would have hit.
 The two `wbstream` secrets are required by their leg, and that leg runs only
 when a manual run names it: a release needs neither.
 
-The `salutejazz` leg has no secret. Its rooms are made at run time, so no mask
+The `salutejazz` leg, when a manual run names it, has no secret. Its rooms are made at run time, so no mask
 can know them in advance: the engine's own scrubber withholds each room, its
 code and its password in every log and report the suite writes, as it does the
 per-pair keys, before `gate-scrub.py` runs.
@@ -334,7 +346,7 @@ These are calibration values. Revisit them after the first runs.
 
 A leg runs on GitHub's runner unless the repository variable
 `GATE_OWN_RUNNER_PROVIDERS` names its provider (a comma-separated list, for
-example `salutejazz,mtslink`). A named leg runs on the project's own runner,
+example `salutejazz,mtslink`; a name that is no default leg is accepted and gives a leg only when a manual run names it). A named leg runs on the project's own runner,
 `gl-gate-1` (labels `self-hosted`, `gl-gate`), on a server of the project's in
 Germany. `scripts/gate-resolve.sh` decides for each leg and the suite job takes
 its `runs-on` from the leg.
