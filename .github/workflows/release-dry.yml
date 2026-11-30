@@ -19,6 +19,7 @@ on:
       - .github/workflows/gate.yml
       - .github/workflows/release-dry.yml
       - scripts/release-guard.sh
+      - scripts/release-stable-names.sh
       - scripts/test-release-dry.sh
       - scripts/gate-resolve.sh
       - scripts/gate-run.sh
@@ -32,6 +33,7 @@ on:
       - .github/workflows/gate.yml
       - .github/workflows/release-dry.yml
       - scripts/release-guard.sh
+      - scripts/release-stable-names.sh
       - scripts/test-release-dry.sh
       - scripts/gate-resolve.sh
       - scripts/gate-run.sh

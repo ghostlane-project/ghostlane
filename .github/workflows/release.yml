@@ -2517,6 +2517,19 @@ jobs:
           fi
           { echo "### Gate"; echo; cat "$md"; } > gate-section.md
 
+      # Download links that do not change: every installer a person fetches
+      # from a button is also an asset under a name without the version, so
+      # releases/latest/download/<name> works as it does for other apps. Before
+      # the checksums, the notes and the attestation, so each twin is in
+      # SHA256SUMS.txt with its original's digest, in the table and attested.
+      #
+      # NOTE: /releases/latest is GitHub's newest release that is NOT a
+      # prerelease, and this workflow publishes prereleases. This step cannot
+      # make that URL answer: it only makes sure the twin is among the assets
+      # of every versioned release, so it is there once one is promoted.
+      - name: Stable names for the installers
+        run: bash scripts/release-stable-names.sh dist "${OLCBOX_VERSION}"
+
       - name: Generate checksums and release notes
         run: |
           checksum_file="dist/SHA256SUMS.txt"

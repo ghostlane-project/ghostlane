@@ -840,6 +840,15 @@ def selftest(release, gate, scripts):
         ("gate-resolve.sh", "refs/heads/rust/*) dry=true ;;", "refs/heads/rust/*) ;;", check_resolve, "walks no leg"),
         ("release-guard.sh", '[ "${ref}" = refs/heads/main ]', '[ -n "${ref}" ]', check_decide, "off main is dry"),
     )
+    twin_plants = (
+        ("a twin named like the macOS asset the updater looks for",
+         dict(STABLE_NAMES, **{"Ghostlane-{v}-macos-arm64.dmg": "Ghostlane-macos-arm64.dmg"}), "would take"),
+        ("a twin for the Android bundle",
+         dict(STABLE_NAMES, **{"Ghostlane-{v}-android-play.aab": "Ghostlane-play.aab"}), "expected exactly one"),
+    )
+    for what, names, expect in twin_plants:
+        if not any(expect in line for line in check_stable_names(release, names)):
+            bad.append("self-test: planted %s and the check did not say '%s'" % (what, expect))
     for name, old, new, check, expect in cuts:
         with tempfile.TemporaryDirectory() as tmp:
             box = os.path.join(tmp, "scripts")
@@ -854,6 +863,138 @@ def selftest(release, gate, scripts):
                 f.write(text.replace(old, new))
             if not any(expect in line for line in check(box)):
                 bad.append("self-test: cut the rule out of %s and the check did not say '%s'" % (name, expect))
+    return bad
+
+
+# The names a panel's button points at: releases/latest/download/<name>. Public
+# URLs that never change again, so they are listed here and nowhere else. The
+# key is the versioned asset with the version as {v}; the value is its twin.
+# None of them holds the words the in-app updater matches on (see below).
+STABLE_NAMES = {
+    "Ghostlane-{v}-macos-arm64.dmg": "Ghostlane-mac-arm64.dmg",
+    "Ghostlane-{v}-macos-amd64.dmg": "Ghostlane-mac-x64.dmg",
+    "Ghostlane-{v}-windows-amd64.exe": "Ghostlane-win-x64.exe",
+    "Ghostlane-{v}-windows-amd64.msi": "Ghostlane-win-x64.msi",
+    "Ghostlane-{v}-linux-amd64.AppImage": "Ghostlane-linux-x64.AppImage",
+    "Ghostlane-{v}-android-release.apk": "Ghostlane-universal.apk",
+}
+# Everything else a release carries, which must get no twin.
+NO_TWIN = ("Ghostlane-{v}-android-play.aab", "Ghostlane-{v}-android-armeabi-v7a-release.apk",
+           "Ghostlane-{v}-windows-amd64-portable.zip", "Ghostlane-{v}-ios-unsigned.ipa",
+           "ghostlane-cli-{v}-linux-arm7.tar.gz", "ghostlane_{v}_aarch64.ipk", "SHA256SUMS.txt")
+STABLE_STEP = "Stable names for the installers"
+STABLE_SCRIPT = "scripts/release-stable-names.sh"
+UPDATER = "sharedUI/src/commonMain/kotlin/org/olcbox/app/update/AppUpdateService.kt"
+
+
+def updater_would_pick(name, platform_os, arch):
+    """A port of AppUpdateService.selectAsset's candidate test: all the tokens in the lowercased name."""
+    n = name.lower()
+    if platform_os == "android":
+        return "android" in n
+    tokens = {"windows": ("windows", "amd64"), "macos": ("macos", arch), "linux": ("linux", arch)}[platform_os]
+    return all(t in n for t in tokens)
+
+
+def check_stable_names(doc, names, version="1.0.509"):
+    bad = []
+    label = "release.yml publish-nightly"
+    steps = steps_of(doc["jobs"]["publish-nightly"])
+    order = [s.get("name") for s in steps]
+    if STABLE_STEP not in order:
+        return ["%s: has no step '%s' (the twins of the installers without the version)" % (label, STABLE_STEP)]
+    at = order.index(STABLE_STEP)
+    run_text = steps[at].get("run", "")
+    if STABLE_SCRIPT not in run_text:
+        bad.append("%s: step '%s' does not run %s" % (label, STABLE_STEP, STABLE_SCRIPT))
+    # Before whatever sums, attests, notes or uploads what is in dist/.
+    for later in ("Generate checksums and release notes", "Attest release assets",
+                  "Publish permanent versioned release", "Publish public GitHub Release assets"):
+        if later not in order:
+            bad.append("%s: the step '%s' this check orders against is gone" % (label, later))
+        elif order.index(later) < at:
+            bad.append("%s: '%s' runs before '%s', so the twins would be left out of it" % (label, later, STABLE_STEP))
+    # Comments are not in the parsed YAML: read the lines above the step.
+    with open(os.path.join(ROOT, RELEASE), encoding="utf-8") as f:
+        raw = f.read()
+    above = raw.split("- name: " + STABLE_STEP, 1)[0].rsplit("\n\n", 1)[-1]
+    if "/releases/latest" not in above or "prerelease" not in above:
+        bad.append("%s: step '%s' must say in a comment that /releases/latest ignores prereleases" % (label, STABLE_STEP))
+
+    script = os.path.join(SCRIPTS, "release-stable-names.sh")
+    if not os.path.exists(script):
+        return bad + ["%s is missing" % STABLE_SCRIPT]
+    twins = [t.format(v=version) for t in names.values()]
+    with tempfile.TemporaryDirectory() as tmp:
+        dist = os.path.join(tmp, "dist")
+        made = {}
+        # actions/download-artifact puts each artifact in a directory of its own.
+        for i, name in enumerate(list(names) + list(NO_TWIN)):
+            d = os.path.join(dist, "Ghostlane-art%d" % i)
+            os.makedirs(d)
+            real = name.format(v=version)
+            with open(os.path.join(d, real), "wb") as f:
+                f.write(("bytes of %s\n" % real).encode())
+            made[real] = os.path.join(d, real)
+        r = subprocess.run(["bash", script, dist, version], capture_output=True, text=True)
+        if r.returncode != 0:
+            return bad + ["%s failed on a full dist: %s" % (STABLE_SCRIPT, (r.stderr or r.stdout).strip()[-200:])]
+        found = {}
+        for dp, _, fs in os.walk(dist):
+            for fn in fs:
+                found.setdefault(fn, []).append(os.path.join(dp, fn))
+        for real, twin in zip(names, twins):
+            real = real.format(v=version)
+            if len(found.get(twin, [])) != 1:
+                bad.append("%s: expected exactly one %s in dist, found %d" % (STABLE_SCRIPT, twin, len(found.get(twin, []))))
+                continue
+            if real not in found:
+                bad.append("%s: removed the versioned %s (copies, not renames)" % (STABLE_SCRIPT, real))
+                continue
+            with open(found[twin][0], "rb") as a, open(made[real], "rb") as b:
+                if a.read() != b.read():
+                    bad.append("%s: %s is not the bytes of %s, so its sum would differ" % (STABLE_SCRIPT, twin, real))
+        expected = {n.format(v=version) for n in list(names) + list(NO_TWIN)} | set(twins)
+        extra = sorted(set(found) - expected)
+        if extra:
+            bad.append("%s: made files beyond the list: %s" % (STABLE_SCRIPT, ", ".join(extra)))
+        # The sums are taken by basename over find dist: no two files may share one.
+        dup = sorted(n for n, p in found.items() if len(p) > 1)
+        if dup:
+            bad.append("%s: a name twice in dist: %s" % (STABLE_SCRIPT, ", ".join(dup)))
+        # A missing original must stop the release, not leave a link that 404s.
+        gone = os.path.join(tmp, "dist2")
+        shutil.copytree(dist, gone)
+        victim = next(iter(names)).format(v=version)
+        for dp, _, fs in os.walk(gone):
+            for fn in fs:
+                if fn == victim or fn in twins:
+                    os.remove(os.path.join(dp, fn))
+        if subprocess.run(["bash", script, gone, version], capture_output=True, text=True).returncode == 0:
+            bad.append("%s: succeeded with %s missing" % (STABLE_SCRIPT, victim))
+
+    # The in-app updater picks an asset whose lowercased name holds all of its
+    # platform's tokens. A twin must hold none of those sets, for every platform
+    # an installer could be asked for, or a versionless file could be offered
+    # (and on the nightly channel read as a version of its own).
+    with open(os.path.join(ROOT, UPDATER), encoding="utf-8") as f:
+        text = f.read()
+    for must in ('"windows" -> listOf("windows", "amd64")', '"macos" -> listOf("macos", arch)',
+                 '"linux" -> listOf("linux", arch)', '"android" -> listOf("android")',
+                 "tokens.all { it in name }", '"android" in name && knownAndroidArchTokens.none { it in name }'):
+        if must not in text:
+            bad.append("%s: the updater's matching changed (%s gone); re-read this check against it" % (UPDATER, must))
+    platforms = (("windows", "amd64"), ("macos", "arm64"), ("macos", "amd64"), ("linux", "amd64"),
+                 ("linux", "arm64"), ("android", "arm64"), ("android", "amd64"), ("android", "armeabi-v7a"))
+    for twin in twins:
+        for p_os, arch in platforms:
+            if updater_would_pick(twin, p_os, arch):
+                bad.append("the updater of %s %s would take %s, a file with no version" % (p_os, arch, twin))
+    # The port is not vacuous: each versioned installer is taken by some platform.
+    for real in names:
+        real = real.format(v=version)
+        if not any(updater_would_pick(real, o, a) for o, a in platforms):
+            bad.append("the port of the updater's match takes no platform for %s: it has drifted" % real)
     return bad
 
 
@@ -884,6 +1025,8 @@ if gate is not None:
     bad += check_gate(gate)
 if dry_workflow is not None:
     bad += check_dry_workflow(dry_workflow)
+if release is not None:
+    bad += check_stable_names(release, STABLE_NAMES)
 bad += check_decide(SCRIPTS)
 bad += check_pin(SCRIPTS)
 bad += check_resolve(SCRIPTS)
