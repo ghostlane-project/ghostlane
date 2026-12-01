@@ -125,7 +125,10 @@ fun LogLines(
     val identity = remember { LogIdentity() }
     val ids = remember(logs) { identity.idsFor(logs) }
 
-    LaunchedEffect(logs.size) {
+    // By the newest line's id, not by the size: a full list keeps its size, and
+    // with ids that hold the list would stay on the lines it shows and stop
+    // following the newest.
+    LaunchedEffect(ids.lastOrNull()) {
         if (logs.isNotEmpty()) {
             listState.scrollToItem(logs.lastIndex)
         }

@@ -18,6 +18,8 @@ class LogIdentityTest {
         // The old key was "index:text": every row's key changed at once here.
         assertEquals(idsBefore.drop(1), idsAfter.take(499))
         assertEquals(500, idsAfter.toSet().size)
+        // The list scrolls to the newest line when the last id changes; the size no longer does.
+        assertEquals(idsBefore.last() + 1, idsAfter.last())
     }
 
     @Test
