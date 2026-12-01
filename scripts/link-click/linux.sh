@@ -1,0 +1,200 @@
+#!/usr/bin/env bash
+# What a click on ghostlane://add/<list URL> does on a real Linux, with the
+# package a release published: its AppImage, run as a person runs it.
+#
+# Held to:
+#   - the app, started once, writes its desktop entry into the user's
+#     applications folder, naming the AppImage it runs from, and xdg-mime
+#     answers with that entry for ghostlane:// and proofkit://;
+#   - a click while the app runs (xdg-open, which reads those two files as a
+#     desktop's own opener does) starts no second app: the running one asks
+#     for the list and keeps it;
+#   - a click with no app running starts the app, and it adds the list.
+#
+# The list is one line, served on 127.0.0.1 by list-server.py: the click's
+# requests never leave the machine. The screen is Xvfb's. There is no desktop
+# environment, so xdg-open works in its generic mode; GNOME's and KDE's own
+# openers are not tried here.
+#
+# It deletes the app's data and its registration, before and after, so it runs
+# only on a throwaway machine: GitHub's runner, or LINK_CLICK_THROWAWAY=1.
+#   scripts/link-click/linux.sh
+# with LINK_CLICK_PACKAGE (the AppImage) and LINK_CLICK_WORK (a directory of
+# its own). Needs Xvfb, xdg-utils, python3 and what an AppImage needs (FUSE 2).
+set -uo pipefail
+
+say() { echo "link-click: $*"; }
+note() {
+    say "$*"
+    if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then echo "- $*" >> "$GITHUB_STEP_SUMMARY"; fi
+}
+
+if [ "${GITHUB_ACTIONS:-}" != true ] && [ "${LINK_CLICK_THROWAWAY:-}" != 1 ]; then
+    say "this check deletes the app's data and its link registration: run it on a throwaway machine (LINK_CLICK_THROWAWAY=1)"
+    exit 2
+fi
+package="${LINK_CLICK_PACKAGE:?}"
+work="${LINK_CLICK_WORK:?}"
+mkdir -p "$work"
+work="$(cd "$work" && pwd -P)"
+here="$(cd "$(dirname "$0")" && pwd -P)"
+appimage="$(readlink -f "$package")"
+[ -f "$appimage" ] || { say "$package is not a file"; exit 2; }
+chmod +x "$appimage"
+
+# The app reads its home from the account, not from HOME; the desktop's tools
+# read HOME. On a machine where the two differ this check would look in the
+# wrong place.
+home="$(getent passwd "$(id -u)" | cut -d: -f6)"
+[ "$home" = "${HOME:-}" ] || { say "HOME is ${HOME:-unset} and the account's home is $home"; exit 2; }
+data="$home/.olcbox"
+bundle="$data/locations_v4.json"
+data_home="$home/.local/share"
+case "${XDG_DATA_HOME:-}" in /*) data_home="$XDG_DATA_HOME" ;; esac
+entry_name=org.olcbox.app.desktopApp.desktop
+entry="$data_home/applications/$entry_name"
+mimeapps="${XDG_CONFIG_HOME:-$home/.config}/mimeapps.list"
+port_file="$work/port.txt"
+requests="$work/requests.log"
+schemes="ghostlane proofkit"
+
+# The processes of the app: every one whose program is the AppImage or lives
+# in a mount of it. Told from the list of processes, never from a name alone.
+ours() {
+    local p exe
+    for p in /proc/[0-9]*; do
+        exe="$(readlink "$p/exe" 2> /dev/null)" || continue
+        case "$exe" in
+            "$appimage" | /tmp/.mount_*) echo "${p#/proc/}" ;;
+        esac
+    done
+}
+count_ours() { ours | wc -l | tr -d ' '; }
+wait_for() {
+    local what="$1" seconds="$2"
+    shift 2
+    local end=$((SECONDS + seconds))
+    while [ "$SECONDS" -lt "$end" ]; do
+        if "$@"; then return 0; fi
+        sleep 0.5
+    done
+    say "FAILED: waited $seconds s for $what"
+    return 1
+}
+none_of_ours() { [ "$(count_ours)" -eq 0 ]; }
+stop_ours() {
+    local p
+    for p in $(ours); do kill "$p" 2> /dev/null; done
+    if ! wait_for 'the app to end' 20 none_of_ours; then
+        for p in $(ours); do kill -9 "$p" 2> /dev/null; done
+        wait_for 'the app to end after a kill' 20 none_of_ours
+    fi
+}
+clean() {
+    stop_ours
+    rm -rf "$data"
+    rm -f "$entry"
+    if [ -f "$mimeapps" ]; then sed -i '\#^x-scheme-handler/\(ghostlane\|proofkit\)=#d' "$mimeapps"; fi
+}
+asked() { [ -f "$requests" ] && grep -qF "$1	" "$requests"; }
+kept() { [ -f "$bundle" ] && grep -qF "$1" "$bundle"; }
+registered() {
+    local s
+    [ -f "$entry" ] || return 1
+    grep -qFx "Exec=$appimage %u" "$entry" || return 1
+    for s in $schemes; do
+        [ "$(xdg-mime query default "x-scheme-handler/$s" 2> /dev/null)" = "$entry_name" ] || return 1
+    done
+}
+report() {
+    echo '--- what the machine holds'
+    if [ -f "$entry" ]; then echo "--- $entry"; cat "$entry"; else echo "$entry is not there"; fi
+    if [ -f "$mimeapps" ]; then echo "--- $mimeapps"; cat "$mimeapps"; else echo "$mimeapps is not there"; fi
+    local s p
+    for s in $schemes; do echo "xdg-mime, $s: $(xdg-mime query default "x-scheme-handler/$s" 2>&1)"; done
+    for p in $(ours); do echo "process $p: $(readlink "/proc/$p/exe") | $(tr '\0' ' ' < "/proc/$p/cmdline" | cut -c1-300)"; done
+    if [ -d "$data" ]; then ls -la "$data"; else echo "$data is not there"; fi
+    local f
+    for f in "$requests" "$work"/*.out; do
+        [ -f "$f" ] || continue
+        echo "--- $f"
+        tail -n 60 "$f"
+    done
+}
+
+server=''
+xvfb=''
+finish() {
+    clean > /dev/null 2>&1
+    [ -z "$server" ] || kill "$server" 2> /dev/null
+    [ -z "$xvfb" ] || kill "$xvfb" 2> /dev/null
+}
+trap finish EXIT
+fail() {
+    [ -z "${1:-}" ] || say "FAILED: $1"
+    if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then echo "- **failed**${1:+: $1}" >> "$GITHUB_STEP_SUMMARY"; fi
+    report
+    exit 1
+}
+
+for tool in Xvfb xdg-open xdg-mime python3; do
+    command -v "$tool" > /dev/null 2>&1 || { say "no $tool on this machine"; exit 2; }
+done
+clean
+
+rm -f "$port_file" "$requests"
+python3 -I "$here/list-server.py" "$port_file" "$requests" > "$work/server.out" 2>&1 &
+server=$!
+wait_for 'the list server to name its port' 30 test -s "$port_file" || fail
+base="http://127.0.0.1:$(cat "$port_file")"
+say "the list is at $base"
+
+display=:97
+Xvfb "$display" -screen 0 1280x800x24 -nolisten tcp > "$work/xvfb.out" 2>&1 &
+xvfb=$!
+export DISPLAY="$display"
+wait_for 'the screen' 30 test -S "/tmp/.X11-unix/X${display#:}" || fail
+
+# 1. The app registers itself.
+"$appimage" > "$work/app-1.out" 2>&1 &
+first=$!
+first_alive() { kill -0 "$first" 2> /dev/null; }
+registered_or_dead() { registered || ! first_alive; }
+wait_for 'the app to write its desktop entry and become the opener of both schemes' 180 registered_or_dead || fail
+registered || fail 'the app ended before it registered'
+wait_for 'the running app to hold its lock' 60 test -f "$data/instance.lock" || fail
+running="$(count_ours)"
+[ "$running" -ge 1 ] || fail 'no process of the app is found by its program'
+note "the app wrote its desktop entry for the AppImage it runs from, and xdg-mime names it for ghostlane:// and proofkit://"
+
+# 2. A click while it runs.
+link="ghostlane://add/$base/first"
+xdg-open "$link" > "$work/click-1.out" 2>&1 &
+asked_first() { asked /first; }
+kept_first() { kept "$base/first"; }
+as_before() { [ "$(count_ours)" -eq "$running" ]; }
+wait_for 'the app to ask for the list of the click' 90 asked_first || fail
+wait_for 'the list to be kept' 60 kept_first || fail
+wait_for "the click's own process to end" 60 as_before || fail
+first_alive || fail 'the app that was running is gone after the click'
+note 'a click while the app runs: the running app asked for the list and kept it; no second app stayed'
+
+# 3. A click with no app running, by the older scheme. xdg-open stays until
+#    the app it started ends, so it is left behind and ended with the app.
+stop_ours
+link="proofkit://add/$base/second"
+xdg-open "$link" > "$work/click-2.out" 2>&1 &
+asked_second() { asked /second; }
+kept_second() { kept "$base/second"; }
+wait_for 'an app started by the click to ask for the list' 180 asked_second || fail
+wait_for 'the list to be kept' 60 kept_second || fail
+[ "$(count_ours)" -eq "$running" ] || fail "$(count_ours) processes of the app run after a click with none running, where one app is $running"
+handed=no
+for p in $(ours); do
+    if tr '\0' '\n' < "/proc/$p/cmdline" | grep -qFx "$link"; then handed=yes; fi
+done
+[ "$handed" = yes ] || fail 'the app the click started was not handed the link'
+note 'a click with no app running: xdg-open started the app with the link, and it asked for the list and kept it'
+
+note "the app called itself: $(head -n 1 "$requests" | cut -f2-)"
+say passed
