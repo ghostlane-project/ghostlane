@@ -1,0 +1,57 @@
+package org.olcbox.app.vpn
+
+import java.io.File
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+/**
+ * A list's routing plan reaches a tunnel only through `tunnelRouting`, the one
+ * place the user's routing and the list's plan are put together
+ * (`ProviderRoutingPlanTest` holds what it returns). This holds the two starts
+ * to it: neither builds a session from the user's routing alone.
+ *
+ * A source test, because neither start runs in a test: the desktop manager owns
+ * the system's proxy, a tunnel and child processes, and the Android one is a
+ * service. It says where the plan is read, not that a device follows it.
+ */
+class ProviderRoutingAtStartTest {
+    private val desktop = File("src/jvmMain/kotlin/org/olcbox/app/vpn/DesktopVpnManager.kt").readText()
+    private val android = File("src/androidMain/kotlin/org/olcbox/app/vpn/service/OlcboxVpnService.kt").readText()
+
+    private fun count(text: String, part: String): Int = text.split(part).size - 1
+
+    @Test
+    fun theDesktopStartAndItsChangeOfLineReadTheListsPlan() {
+        assertTrue(
+            "saved.tunnelRouting(active, desktopRoutingModes())" in desktop,
+            "the desktop's full start no longer reads tunnelRouting with the modes the desktop offers"
+        )
+        assertTrue(
+            "locationsRepository.getBundle().tunnelRouting(active, desktopRoutingModes())" in desktop,
+            "a line changed behind the tun no longer reads tunnelRouting"
+        )
+    }
+
+    /** The user's routing alone is read for the rooms' DTLS choice and for nothing a session routes by. */
+    @Test
+    fun theDesktopBuildsNoSessionFromTheUsersRoutingAlone() {
+        assertEquals(
+            count(desktop, "getRoutingSettings()"),
+            count(desktop, "getRoutingSettings().olcrtcChromeDtls"),
+            "DesktopVpnManager.kt reads the user's routing settings for more than the rooms' DTLS choice"
+        )
+        for (alone in listOf("getBundle().routing", "saved.routing")) {
+            assertFalse(alone in desktop, "DesktopVpnManager.kt reads `$alone`, the routing without the list's plan")
+        }
+    }
+
+    @Test
+    fun theAndroidStartReadsTheListsPlan() {
+        assertTrue("stored.tunnelRouting(active)" in android, "the Android start no longer reads tunnelRouting")
+        for (alone in listOf("stored.routing", "getRoutingSettings()")) {
+            assertFalse(alone in android, "OlcboxVpnService.kt reads `$alone`, the routing without the list's plan")
+        }
+    }
+}
