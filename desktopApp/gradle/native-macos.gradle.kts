@@ -32,6 +32,11 @@ val desktopPackageVersion = extra["desktopPackageVersion"] as String
 // put one in the DMG. K1 reads the finished asset; this is the half that keeps
 // the Go file from being made at all.
 
+// Every signing with a timestamp goes through this: Apple's timestamp server
+// is away for a minute now and then, and the script tries again on that answer
+// alone (scripts/p6-tests/codesign-stamped.sh).
+val stampedSignScript: String = rootProject.layout.projectDirectory.file("scripts/codesign-stamped.sh").asFile.absolutePath
+
 if (hostDesktopOs == "macos") {
     // The JNA bridge the app uses to register the root tunnel daemon.
     //
@@ -67,11 +72,12 @@ if (hostDesktopOs == "macos") {
         // before.
         val signTarget = outputFile.map { it.asFile.absolutePath }
         val entitlementsPath = layout.projectDirectory.file("macos-entitlements.plist").asFile.absolutePath
+        val stampedSign = stampedSignScript
         doLast {
             val identity = System.getenv("MACOS_SIGN_IDENTITY")
             if (!identity.isNullOrBlank()) {
                 val exit = ProcessBuilder(
-                    "codesign", "--force", "--timestamp", "--options", "runtime",
+                    "bash", stampedSign, "--force", "--timestamp", "--options", "runtime",
                     "--entitlements", entitlementsPath,
                     "--sign", identity, signTarget.get()
                 ).inheritIO().start().waitFor()
@@ -134,6 +140,7 @@ if (hostDesktopOs == "macos") {
 
         dependsOn("createReleaseDistributable")
         inputs.dir(daemonSourceDir)
+        inputs.file(stampedSignScript)
         outputs.dir(daemonStageDir)
 
         commandLine(
@@ -147,6 +154,7 @@ if (hostDesktopOs == "macos") {
             stage="${'$'}3"
             hev_src="${'$'}4"
             entitlements="${'$'}5"
+            stamped="${'$'}6"
 
             # With no identity the package is signed ad hoc, which is how a dry
             # release run and a developer's build prove that the bundle is whole
@@ -194,12 +202,12 @@ if (hostDesktopOs == "macos") {
 
             # Inside out. The outer signature seals what is nested, so anything
             # signed after the app is signed invalidates the app.
-            codesign --force "${'$'}{stamp[@]}" --options runtime \
+            bash "${'$'}stamped" --force "${'$'}{stamp[@]}" --options runtime \
                 --sign "${'$'}identity" "${'$'}app_dir/Contents/Resources/hev-socks5-tunnel"
-            codesign --force "${'$'}{stamp[@]}" --options runtime \
+            bash "${'$'}stamped" --force "${'$'}{stamp[@]}" --options runtime \
                 --identifier "org.olcbox.app.desktopApp.tunneld" \
                 --sign "${'$'}identity" "${'$'}app_dir/Contents/MacOS/ProofKitTunnelDaemon"
-            codesign --force "${'$'}{stamp[@]}" --options runtime \
+            bash "${'$'}stamped" --force "${'$'}{stamp[@]}" --options runtime \
                 --entitlements "${'$'}entitlements" \
                 --sign "${'$'}identity" "${'$'}app_dir"
             codesign --verify --deep --strict --verbose=2 "${'$'}app_dir"
@@ -229,7 +237,8 @@ if (hostDesktopOs == "macos") {
             daemonSourceDir.asFile.absolutePath,
             daemonStageDir.get().asFile.absolutePath,
             hevProgram.get(),
-            layout.projectDirectory.file("macos-entitlements.plist").asFile.absolutePath
+            layout.projectDirectory.file("macos-entitlements.plist").asFile.absolutePath,
+            stampedSignScript
         )
     }
 
