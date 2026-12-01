@@ -1,0 +1,107 @@
+name: Link click on the published desktop apps
+# A click on ghostlane://add/<list URL>, on a real Windows and a real Linux,
+# with the packages a release published: the portable zip and the AppImage,
+# each held to the release's SHA256SUMS.txt first. The app is started once and
+# must register itself as the opener; a click while it runs must reach the
+# running app and start no second one; a click with no app running must start
+# it with the link. The list is served on 127.0.0.1 (scripts/link-click/).
+#
+# It builds nothing, so it says what the published package does, not what this
+# commit would: run it by hand with a tag after a release. A pull request or a
+# push that changes the check itself tries the newest release.
+# No secret, nothing signed or published.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The release to try, as vMAJOR.MINOR.PATCH (empty takes the newest)
+        type: string
+        default: ''
+  pull_request:
+    branches:
+      - rust/all
+    paths:
+      - .github/workflows/link-click.yml
+      - scripts/link-click/**
+  push:
+    branches:
+      - rust/all
+    paths:
+      - .github/workflows/link-click.yml
+      - scripts/link-click/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: link-click-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    name: Windows, the portable zip
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: The release's package
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: scripts/link-click/fetch.sh windows "$RUNNER_TEMP/link-click-package"
+      - name: The click
+        shell: pwsh
+        env:
+          LINK_CLICK_WORK: ${{ runner.temp }}\link-click
+        run: |
+          Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "### A click on Windows, Ghostlane $env:LINK_CLICK_TAG"
+          scripts/link-click/windows.ps1
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: link-click-windows
+          path: |
+            ${{ runner.temp }}/link-click/*.log
+            ${{ runner.temp }}/link-click/*.out
+            ${{ runner.temp }}/link-click/*.err
+          if-no-files-found: ignore
+          retention-days: 7
+
+  linux:
+    name: Linux, the AppImage
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: A screen, the desktop's link tools and FUSE for the AppImage
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends \
+            xvfb xdg-utils desktop-file-utils libfuse2t64 \
+            libgl1 libgl1-mesa-dri libxrender1 libxtst6 libxi6 > /dev/null
+      - name: The release's package
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: scripts/link-click/fetch.sh linux "$RUNNER_TEMP/link-click-package"
+      - name: The click
+        env:
+          LINK_CLICK_WORK: ${{ runner.temp }}/link-click
+        run: |
+          echo "### A click on Linux, Ghostlane $LINK_CLICK_TAG" >> "$GITHUB_STEP_SUMMARY"
+          scripts/link-click/linux.sh
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: link-click-linux
+          path: |
+            ${{ runner.temp }}/link-click/*.log
+            ${{ runner.temp }}/link-click/*.out
+          if-no-files-found: ignore
+          retention-days: 7

@@ -1088,16 +1088,21 @@ class LocationsRepositoryImpl(
         // custom locations, which have no URL to hide.
         val stampProfile = source.profile != null
         val stampOrigin = originLink != null && source.subscriptionUrl != null
-        if (!stampProfile && !stampOrigin) return parsed
+        // A host that says nothing about its list in the headers was asked just
+        // the same. Without the time of that fetch the list looked never
+        // refreshed, so the next due check asked its host again at once: two
+        // requests for every list added from a plain file.
+        val stampFetch = source.profile == null && source.subscriptionUrl != null
+        if (!stampProfile && !stampOrigin && !stampFetch) return parsed
         val stampedAt = nowEpochMs()
         return parsed.copy(
             bundle = parsed.bundle.copy(
                 locations = parsed.bundle.locations.map { entry ->
                     entry.copy(
-                        metadata = if (stampProfile) {
-                            entry.metadata.withSubscriptionProfile(source.profile, stampedAt)
-                        } else {
-                            entry.metadata
+                        metadata = when {
+                            stampProfile -> entry.metadata.withSubscriptionProfile(source.profile, stampedAt)
+                            stampFetch -> entry.metadata.withFetchedAt(stampedAt)
+                            else -> entry.metadata
                         },
                         subscriptionOriginLink = if (stampOrigin) {
                             originLink
@@ -1118,6 +1123,15 @@ class LocationsRepositoryImpl(
         val base = this ?: LocationMetadata()
         val subscription = (base.subscription.withProfile(profile) ?: SubscriptionMetadata())
             .copy(lastRefreshAtEpochMs = refreshedAtEpochMs)
+            .normalized()
+        return base.copy(subscription = subscription)
+    }
+
+    /** The time a list was fetched, for an answer that carried no profile to stamp it with. */
+    private fun LocationMetadata?.withFetchedAt(fetchedAtEpochMs: Long): LocationMetadata {
+        val base = this ?: LocationMetadata()
+        val subscription = (base.subscription ?: SubscriptionMetadata())
+            .copy(lastRefreshAtEpochMs = fetchedAtEpochMs)
             .normalized()
         return base.copy(subscription = subscription)
     }
