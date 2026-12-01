@@ -148,6 +148,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import kotlinx.coroutines.flow.StateFlow
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -239,7 +241,9 @@ fun ApplicationSettingsSheet(
     updateDownloadProgress: Float?,
     updateOffer: AppUpdateInfo?,
     subscriptions: List<SubscriptionShareItem>,
-    logs: List<String>,
+    // A flow, not a list: the page that shows the lines is the only reader, so
+    // a line arriving does not redraw the caller's whole screen.
+    logs: StateFlow<List<String>>,
     connectionSummary: String,
     connectionDetails: List<Pair<String, String>>,
     socksProxySettings: ApplicationSocksProxySettings? = null,
@@ -508,7 +512,7 @@ fun ApplicationSettingsSheet(
                 )
 
                 SharedSettingsRoute.Logs -> SharedLogsSettingsContent(
-                    logs = logs,
+                    logsFlow = logs,
                     onBack = { route = SharedSettingsRoute.Hub },
                     onSaveClick = onSaveLogsClick,
                     onShareClick = onShareLogsClick
@@ -1234,11 +1238,12 @@ private fun SharedSubscriptionsSettingsContent(
 
 @Composable
 private fun SharedLogsSettingsContent(
-    logs: List<String>,
+    logsFlow: StateFlow<List<String>>,
     onBack: () -> Unit,
     onSaveClick: () -> Unit,
     onShareClick: () -> Unit
 ) {
+    val logs by logsFlow.collectAsState()
     Column(
         modifier = Modifier
             .fillMaxWidth()

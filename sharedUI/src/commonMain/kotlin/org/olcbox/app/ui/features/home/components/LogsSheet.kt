@@ -27,6 +27,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -121,6 +122,8 @@ fun LogLines(
     contentPadding: PaddingValues = PaddingValues(0.dp)
 ) {
     val listState = rememberLazyListState()
+    val identity = remember { LogIdentity() }
+    val ids = remember(logs) { identity.idsFor(logs) }
 
     LaunchedEffect(logs.size) {
         if (logs.isNotEmpty()) {
@@ -135,7 +138,7 @@ fun LogLines(
     ) {
         itemsIndexed(
             items = logs,
-            key = { index, log -> "$index:$log" }
+            key = { index, _ -> ids[index] }
         ) { _, log ->
             Text(
                 text = log,
@@ -155,5 +158,41 @@ private fun getLogColor(log: String): Color {
         log.contains("✅") || log.contains("OK") -> pk.success
         log.contains("⚠️") -> pk.warning
         else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+}
+
+/**
+ * Gives each log line an id that stays with it while it is in the list. A key
+ * made of the index and the text changes for every row the moment the list is
+ * full, because each new line moves them all by one; the lazy list then drops
+ * every visible row and the compose runtime keeps a lambda per discarded key.
+ */
+internal class LogIdentity {
+    private var previous: List<String> = emptyList()
+    private var firstId = 0L
+
+    /** The ids of [logs], in order. The lists the managers publish only append and drop the oldest. */
+    fun idsFor(logs: List<String>): List<Long> {
+        firstId += dropped(logs)
+        previous = logs
+        return List(logs.size) { firstId + it }
+    }
+
+    // The smallest shift that explains the new list as the old one with its
+    // oldest lines gone and newer ones added; none fits when the list was replaced.
+    private fun dropped(logs: List<String>): Int {
+        for (shift in 0..previous.size) {
+            val kept = previous.size - shift
+            if (kept > logs.size) continue
+            var same = true
+            for (i in 0 until kept) {
+                if (previous[shift + i] != logs[i]) {
+                    same = false
+                    break
+                }
+            }
+            if (same) return shift
+        }
+        return previous.size
     }
 }
