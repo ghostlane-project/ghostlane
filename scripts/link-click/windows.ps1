@@ -151,6 +151,12 @@ try {
         if ($shell -ine $want) { throw "Windows' lookup of ${s}:// answers '$shell', not $want" }
     }
     WaitFor 'the running app to hold its lock' 60 { Test-Path (Join-Path $data 'instance.lock') }
+    # One app is more than one process here: the launcher starts itself again
+    # to run the JVM and waits for it. So an app is counted as what one start
+    # left running, not as one.
+    $running = (Ours).Count
+    if ($running -lt 1) { throw 'no process of the app is found by its program' }
+    Say "one running app is $running process(es) of the launcher"
     Note "the app registered ghostlane:// and proofkit:// for its own program, and Windows' lookup answers with it"
 
     # 2. A click while it runs.
@@ -158,9 +164,8 @@ try {
     Start-Process $link
     WaitFor 'the app to ask for the list of the click' 90 { Asked '/first' }
     WaitFor 'the list to be kept' 60 { Kept "$base/first" }
-    WaitFor "the click's own process to end" 60 { (Ours).Count -eq 1 }
-    $left = (Ours)[0]
-    if ($left.ProcessId -ne $first.Id) { throw "the app left running is process $($left.ProcessId), not the one that was running ($($first.Id))" }
+    WaitFor "the click's own process to end" 60 { (Ours).Count -eq $running }
+    if ($first.HasExited) { throw 'the app that was running is gone after the click' }
     Note 'a click while the app runs: the running app asked for the list and kept it; no second app stayed'
 
     # 3. A click with no app running, by the older scheme.
@@ -170,12 +175,19 @@ try {
     WaitFor 'an app started by the click to ask for the list' 180 { Asked '/second' }
     WaitFor 'the list to be kept' 60 { Kept "$base/second" }
     $now = Ours
-    if ($now.Count -ne 1) { throw "$($now.Count) apps run after a click with none running" }
-    if ($now[0].CommandLine -notlike "*$link*") { throw "the app the click started was not handed the link: $($now[0].CommandLine)" }
+    if ($now.Count -ne $running) { throw "$($now.Count) processes of the app run after a click with none running, where one app is $running" }
+    if (-not ($now | Where-Object { $_.CommandLine -and $_.CommandLine.Contains($link) })) {
+        throw "the app the click started was not handed the link: $(($now | ForEach-Object { $_.CommandLine }) -join ' | ')"
+    }
     Note 'a click with no app running: Windows started the app with the link, and it asked for the list and kept it'
 
-    $agent = (Get-Content $requests | Select-Object -First 1) -replace '^[^\t]*\t', ''
-    Note "the app called itself: $agent"
+    $lines = @(Get-Content $requests)
+    Note "the app called itself: $(($lines[0] -split "`t")[1])"
+    foreach ($path in '/first', '/second') {
+        $times = @($lines | Where-Object { $_.StartsWith("$path`t") } | ForEach-Object { [double](($_ -split "`t")[2]) })
+        $spread = if ($times.Count -gt 1) { ", $([math]::Round($times[-1] - $times[0], 1)) s from the first to the last" } else { '' }
+        Note "$path was asked for $($times.Count) time(s)$spread"
+    }
     $passed = $true
 } catch {
     Write-Host "link-click: FAILED: $($_.Exception.Message)"

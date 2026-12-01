@@ -69,7 +69,35 @@ ours() {
         esac
     done
 }
+# The app itself, without the helper that holds the AppImage's files mounted:
+# ending that helper first takes the files from under a running app.
+apps() {
+    local p exe
+    for p in /proc/[0-9]*; do
+        exe="$(readlink "$p/exe" 2> /dev/null)" || continue
+        case "$exe" in
+            /tmp/.mount_*) echo "${p#/proc/}" ;;
+        esac
+    done
+}
 count_ours() { ours | wc -l | tr -d ' '; }
+# Whether the lock an app holds for its life can be taken: the app's own way
+# of telling that another one runs, so a click is "with no app running" only
+# once this says so.
+lock_free() {
+    python3 -I - "$data/instance.lock" << 'PY'
+import fcntl
+import sys
+
+try:
+    with open(sys.argv[1], "r+b") as lock:
+        fcntl.lockf(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+except FileNotFoundError:
+    sys.exit(0)
+except OSError:
+    sys.exit(1)
+PY
+}
 wait_for() {
     local what="$1" seconds="$2"
     shift 2
@@ -84,11 +112,15 @@ wait_for() {
 none_of_ours() { [ "$(count_ours)" -eq 0 ]; }
 stop_ours() {
     local p
-    for p in $(ours); do kill "$p" 2> /dev/null; done
-    if ! wait_for 'the app to end' 20 none_of_ours; then
-        for p in $(ours); do kill -9 "$p" 2> /dev/null; done
-        wait_for 'the app to end after a kill' 20 none_of_ours
+    for p in $(apps); do kill "$p" 2> /dev/null; done
+    if ! wait_for 'the app to end' 30 none_of_ours; then
+        for p in $(apps); do kill -9 "$p" 2> /dev/null; done
+        if ! wait_for 'the app to end after a kill' 20 none_of_ours; then
+            for p in $(ours); do kill -9 "$p" 2> /dev/null; done
+            wait_for "the AppImage's helper to end" 20 none_of_ours
+        fi
     fi
+    wait_for "the app's lock to be free" 30 lock_free
 }
 clean() {
     stop_ours
@@ -113,7 +145,7 @@ report() {
     local s p
     for s in $schemes; do echo "xdg-mime, $s: $(xdg-mime query default "x-scheme-handler/$s" 2>&1)"; done
     for p in $(ours); do echo "process $p: $(readlink "/proc/$p/exe") | $(tr '\0' ' ' < "/proc/$p/cmdline" | cut -c1-300)"; done
-    if [ -d "$data" ]; then ls -la "$data"; else echo "$data is not there"; fi
+    if [ -d "$data" ]; then ls -la "$data" "$data/link-inbox" 2> /dev/null; else echo "$data is not there"; fi
     local f
     for f in "$requests" "$work"/*.out; do
         [ -f "$f" ] || continue
@@ -181,7 +213,7 @@ note 'a click while the app runs: the running app asked for the list and kept it
 
 # 3. A click with no app running, by the older scheme. xdg-open stays until
 #    the app it started ends, so it is left behind and ended with the app.
-stop_ours
+stop_ours || fail
 link="proofkit://add/$base/second"
 xdg-open "$link" > "$work/click-2.out" 2>&1 &
 asked_second() { asked /second; }
@@ -196,5 +228,8 @@ done
 [ "$handed" = yes ] || fail 'the app the click started was not handed the link'
 note 'a click with no app running: xdg-open started the app with the link, and it asked for the list and kept it'
 
-note "the app called itself: $(head -n 1 "$requests" | cut -f2-)"
+note "the app called itself: $(head -n 1 "$requests" | cut -f2)"
+for path in /first /second; do
+    note "$path was asked for $(grep -cF "$path	" "$requests") time(s)$(awk -F'\t' -v p="$path" '$1 == p { n++; if (n == 1) a = $3; b = $3 } END { if (n > 1) printf ", %.1f s from the first to the last", b - a }' "$requests")"
+done
 say passed

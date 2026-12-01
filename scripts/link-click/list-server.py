@@ -5,11 +5,13 @@
 
 Listens on 127.0.0.1 at a port the system picks, writes the port into
 <port file>, answers every GET with a list of one line, and appends
-"<path><TAB><User-Agent>" to <log file> for each request. The check reads the
-log to learn that the app asked, and what it called itself.
+"<path><TAB><User-Agent><TAB><seconds>" to <log file> for each request. The
+check reads the log to learn that the app asked, how often, and what it called
+itself.
 """
 import os
 import sys
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 # The body the app's own tests load as a list (vectors/seller-routing.json).
@@ -25,7 +27,7 @@ def main() -> int:
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):  # noqa: N802 (the base class names it)
             with open(log_file, "a", encoding="utf-8") as log:
-                log.write("%s\t%s\n" % (self.path, self.headers.get("User-Agent", "")))
+                log.write("%s\t%s\t%.3f\n" % (self.path, self.headers.get("User-Agent", ""), time.time()))
             self.send_response(200)
             self.send_header("Content-Type", "text/plain; charset=utf-8")
             self.send_header("Content-Length", str(len(BODY)))
