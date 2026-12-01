@@ -91,6 +91,32 @@ class LocationsRepositoryImplTest {
         assertEquals(2, requests)
     }
 
+    // A host that sends its list with no header about it (a plain file). The
+    // first fetch is a refresh like any other: the list carries its time, and
+    // the due check that follows an import does not ask the host again. Seen
+    // on a real click: such a list was asked for twice within a second.
+    @Test fun aListSentWithNoHeadersIsNotAskedForAgainRightAfterItIsAdded() = runTest {
+        var now = 1_000L
+        var requests = 0
+        val source = FakeLocationsDataSource()
+        val repo = LocationsRepositoryImpl(source, HttpClient(MockEngine {
+            requests++
+            respond("olcrtc://wbstream?vp8channel@first#${"c".repeat(64)}${'$'}First")
+        }), nowEpochMs = { now })
+        assertTrue(repo.importText("https://example.test/list"))
+        assertEquals(
+            1_000L,
+            repo.getBundle().locations.single().metadata?.subscription?.lastRefreshAtEpochMs,
+            "the list carries the time it was fetched"
+        )
+        assertEquals(0, repo.refreshDueSubscriptions().updatedCount)
+        assertEquals(1, requests, "the host was asked once")
+        // The user's interval is an hour: after it, the list is due again.
+        now += 3_600_000L
+        repo.refreshDueSubscriptions()
+        assertEquals(2, requests, "and again once the interval has passed")
+    }
+
 
 
     @Test

@@ -5,3 +5,7 @@ The app now reads the routing profile a provider sends with its list, in the hea
 ### Android: connect and disconnect from automation apps
 
 Automation apps such as Tasker can now connect, disconnect and toggle the tunnel with three intents (`org.proofkit.app.action.CONNECT`, `DISCONNECT`, `TOGGLE`, sent to the package). It is a setting, "Control from other apps", off by default; with it off the app ignores them. Connect once by hand first, so that Android has asked whether the app may set up a VPN: until then an intent can only try to open the app. `docs/automation.md` has the details.
+
+### A list from a plain file is asked for once
+
+A server list whose host sends no headers about it (a plain file, a paste service) was fetched twice within a second when it was added: the first fetch left no time on the list, so the next scheduled check took it for never refreshed. It is fetched once now, and shows when it was updated from the start. Lists from a panel, which send their headers, were not affected.
