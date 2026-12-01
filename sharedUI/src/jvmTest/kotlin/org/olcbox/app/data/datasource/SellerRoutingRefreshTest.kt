@@ -70,6 +70,7 @@ class SellerRoutingRefreshTest {
         )
         assertTrue(repo.importText(address), "the list loads")
         val first = source.stored!!
+        assertEquals(address, first.locations.first().subscriptionUrl, "the list is kept under the address it was added at")
         val plan = assertNotNull(first.locations.first().providerRoutingPlan(), "the plan is kept with the list")
         // On, as it is until the person says otherwise: a tunnel would start with the list's mode.
         assertEquals(RoutingMode.BypassRussia, first.tunnelRouting(first.locations.first()).mode)
