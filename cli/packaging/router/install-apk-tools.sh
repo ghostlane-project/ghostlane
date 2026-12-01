@@ -15,7 +15,7 @@ sum=ea77b2533566e70c9566c03748199b79348010c3199ba02d97e0634cf0fa9ef7
 [ -x "$dir/apk" ] && "$dir/apk" --version | grep -q "^apk-tools $version-$rev" && exit 0
 mkdir -p "$dir"
 tmp="$(mktemp -d)"
-curl -fsSL --retry 3 -o "$tmp/apk-tools-static.apk" \
+curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors -o "$tmp/apk-tools-static.apk" \
   "https://dl-cdn.alpinelinux.org/alpine/v3.23/main/x86_64/apk-tools-static-$version-$rev.apk"
 echo "$sum  $tmp/apk-tools-static.apk" | sha256sum -c -
 tar -C "$tmp" -xzf "$tmp/apk-tools-static.apk" sbin/apk.static 2> /dev/null

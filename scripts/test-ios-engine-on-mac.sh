@@ -186,7 +186,7 @@ xray_fetch() {
     out="$dir/$version"
     mkdir -p "$out"
     if [ ! -x "$out/xray" ]; then
-      curl -fsSL --retry 3 -o "$out/xray.zip" \
+      curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors -o "$out/xray.zip" \
         "https://github.com/XTLS/Xray-core/releases/download/v${version}/Xray-macos-arm64-v8a.zip"
       got="$(shasum -a 256 "$out/xray.zip" | cut -d' ' -f1)"
       [ "$got" = "$sum" ] || die "Xray v$version for macOS: the archive hashes to $got, xray-macos.txt pins $sum"

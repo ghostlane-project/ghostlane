@@ -81,7 +81,7 @@ case "$asset" in
 esac
 [ -n "$sum" ] || die "no sha256 of $asset $xray_version"
 mkdir -p "$work/xray"
-curl -fsSL --retry 3 -o "$work/xray/$asset.zip" \
+curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors -o "$work/xray/$asset.zip" \
   "https://github.com/XTLS/Xray-core/releases/download/v$xray_version/$asset.zip" || die "$asset $xray_version could not be fetched"
 xray="$("$py" -I - "$work/xray/$asset.zip" "$sum" "$work/xray" 2>&1 <<'PY'
 import hashlib, os, stat, sys, zipfile

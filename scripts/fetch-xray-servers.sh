@@ -17,7 +17,7 @@ while read -r version sum; do
   out="${dir}/${version}"
   mkdir -p "${out}"
   if [ ! -x "${out}/xray" ]; then
-    curl -fsSL --retry 3 -o "${out}/Xray-linux-64.zip" \
+    curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors -o "${out}/Xray-linux-64.zip" \
       "https://github.com/XTLS/Xray-core/releases/download/v${version}/Xray-linux-64.zip"
     got="$(sha256sum "${out}/Xray-linux-64.zip" | cut -d' ' -f1)"
     if [ "${got}" != "${sum}" ]; then

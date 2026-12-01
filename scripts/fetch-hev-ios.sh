@@ -46,7 +46,7 @@ work="$(mktemp -d)"
 trap 'rm -rf "${work}"' EXIT
 
 echo "== fetching ${ASSET} from ${TAG} =="
-curl -fsSL -o "${work}/${ASSET}" "${URL}" || {
+curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors -o "${work}/${ASSET}" "${URL}" || {
     echo "no ${ASSET} published at tag ${TAG}, and nothing cached in ${CACHE}."
     echo "Build it yourself (needs Xcode, a few minutes):"
     echo "  git clone --recursive https://github.com/heiher/hev-socks5-tunnel.git hev && (cd hev && git checkout --recurse-submodules ${HEV_COMMIT})"

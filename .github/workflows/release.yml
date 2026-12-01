@@ -1131,7 +1131,7 @@ jobs:
 
       - name: Setup appimagetool
         run: |
-          curl -L -o /tmp/appimagetool.AppImage \
+          curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors -o /tmp/appimagetool.AppImage \
             https://github.com/AppImage/AppImageKit/releases/download/continuous/appimagetool-x86_64.AppImage
           chmod +x /tmp/appimagetool.AppImage
 

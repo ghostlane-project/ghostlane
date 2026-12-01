@@ -36,7 +36,7 @@ trap 'rm -rf "$tmp"' EXIT
 if [ -n "${PINS_AGREE_LIB:-}" ]; then
   cp "$PINS_AGREE_LIB" "$tmp/lib.sh"
 else
-  curl -fsSL --retry 3 -o "$tmp/lib.sh" "https://raw.githubusercontent.com/${repo:-ghostlane-project/xray-rust}/${core}/olc/interop/lib.sh" ||
+  curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors -o "$tmp/lib.sh" "https://raw.githubusercontent.com/${repo:-ghostlane-project/xray-rust}/${core}/olc/interop/lib.sh" ||
     { echo "FAIL: cannot read olc/interop/lib.sh of the core at ${core:0:12}"; exit 1; }
 fi
 olc="$(sed -n 's/^OLC_PIN=//p' "$tmp/lib.sh")"
@@ -55,7 +55,7 @@ docs_only() {
   else
     local hdr=()
     [ -n "${GITHUB_TOKEN:-}" ] && hdr=(-H "Authorization: Bearer $GITHUB_TOKEN")
-    curl -fsSL --retry 3 "${hdr[@]}" -H "Accept: application/vnd.github+json" -o "$cmp" \
+    curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors "${hdr[@]}" -H "Accept: application/vnd.github+json" -o "$cmp" \
       "https://api.github.com/repos/${olc_repo}/compare/$1...${olc}" 2>/dev/null || return 1
   fi
   python3 -I - "$cmp" <<'PY'

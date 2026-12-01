@@ -124,7 +124,7 @@ xray_version=26.4.25
 sum="$(sed -n "s/^$xray_version \([0-9a-f]\{64\}\)\$/\1/p" "$root/scripts/xray-servers.txt")"
 [ -n "$sum" ] || die "scripts/xray-servers.txt pins no Xray $xray_version"
 mkdir -p "$work/xray"
-curl -fsSL --retry 3 -o "$work/xray/Xray-linux-64.zip" \
+curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors -o "$work/xray/Xray-linux-64.zip" \
   "https://github.com/XTLS/Xray-core/releases/download/v$xray_version/Xray-linux-64.zip" ||
   die "Xray $xray_version could not be fetched"
 xray="$(python3 -I - "$work/xray/Xray-linux-64.zip" "$sum" "$work/xray" 2>&1 <<'PY'
