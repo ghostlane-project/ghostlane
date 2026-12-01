@@ -9,3 +9,7 @@ Automation apps such as Tasker can now connect, disconnect and toggle the tunnel
 ### A list from a plain file is asked for once
 
 A server list whose host sends no headers about it (a plain file, a paste service) was fetched twice within a second when it was added: the first fetch left no time on the list, so the next scheduled check took it for never refreshed. It is fetched once now, and shows when it was updated from the start. Lists from a panel, which send their headers, were not affected.
+
+### For providers: a ready config for a Remnawave panel
+
+`docs/providers/remnawave-subpage-config.json` is a subscription page config for a Remnawave panel, 2.4.0 and later, with Ghostlane on iPhone, Android, Android TV, macOS, Windows and Linux in the page's five languages. `docs/providers.md` says how to bring it into the panel's editor, alone or beside the apps a page already shows. It replaces the entry in the older format (`app-config.json`), which the page stopped reading with Remnawave 2.4.0.
