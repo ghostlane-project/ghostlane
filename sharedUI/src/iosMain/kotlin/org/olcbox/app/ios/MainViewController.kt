@@ -206,7 +206,6 @@ private fun IosApp(
     }
 
     AppTheme {
-        val logs by dependencies.homeViewModel.logs.collectAsState()
         val homeState by dependencies.homeViewModel.state.collectAsState()
         val subscriptionSettings by dependencies.homeViewModel.subscriptionSettings.collectAsState()
         val routingSettings by dependencies.homeViewModel.routingSettings.collectAsState()
@@ -324,7 +323,7 @@ private fun IosApp(
                     updateDownloadProgress = null,
                     updateOffer = null,
                     subscriptions = subscriptionShareItems(dependencies.locationViewModel.locations.toList()),
-                    logs = logs,
+                    logs = dependencies.homeViewModel.logs,
                     connectionSummary = connectionSummary,
                     connectionDetails = listOfNotNull(
                         activeLocation?.transportKind()?.label()?.let { stringResource(Res.string.label_transport) to it },

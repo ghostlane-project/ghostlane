@@ -461,7 +461,6 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
         // content would go on as if it were being looked at.
         WhileShown(shown = isWindowVisible) {
         DesktopAppTheme(windowState) {
-            val logs by dependencies.homeViewModel.logs.collectAsState()
             val homeState by dependencies.homeViewModel.state.collectAsState()
             val subscriptionSettings by dependencies.homeViewModel.subscriptionSettings.collectAsState()
             val routingSettings by dependencies.homeViewModel.routingSettings.collectAsState()
@@ -606,7 +605,7 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
                         updateDownloadProgress = updateProgress,
                         updateOffer = updateOffer,
                         subscriptions = subscriptionShareItems(dependencies.locationViewModel.locations.toList()),
-                        logs = logs,
+                        logs = dependencies.homeViewModel.logs,
                         connectionSummary = effectiveConnectionMode?.summary?.let { localizedDesktopText(it) }.orEmpty(),
                         connectionModeTitle = effectiveConnectionMode?.title?.let { localizedDesktopText(it) }.orEmpty(),
                         connectionModeSummary = effectiveConnectionMode?.summary?.let { localizedDesktopText(it) }.orEmpty(),
