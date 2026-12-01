@@ -139,6 +139,7 @@ android.always-on                    | a | README.MD::always-on VPN | Always-on 
 android.split-tunnel                 | a | sharedUI/src/androidMain/kotlin/org/olcbox/app/vpn/AndroidSplitTunnelSettings.kt::AndroidSplitTunnelMode | Per-app tunnelling: all apps, only chosen apps, or all but chosen apps
 android.split-tunnel.preset-ru       | a | docs/features.md::preset for Russian apps | A preset for the Russian apps that refuse to work through a VPN
 android.quick-tile                   | a | androidApp/src/main/kotlin/org/olcbox/app/QuickSettingsTileService.kt::QuickSettingsTileService | A quick-settings tile
+android.automation-intents           | a | androidApp/src/main/kotlin/org/olcbox/app/AutomationReceiver.kt::AutomationReceiver | Start, stop and toggle intents for automation apps (Tasker and the like), behind a setting that is off by default
 android.tv                           | a | README.MD::Android TV | Android TV: a launcher entry and a focus mark you can see from the sofa
 android.notification                 | a | docs/features.md::the notification | A foreground notification that says when the VPN is reconnecting
 android.abis                         | a | docs/building.md::Android native ABIs | arm64-v8a, armeabi-v7a and x86_64

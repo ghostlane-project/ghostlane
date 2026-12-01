@@ -70,6 +70,8 @@ Everything the Ghostlane app does, feature by feature and platform by platform. 
   Android's always-on is on and whether "Block connections without VPN" is
   on with it, which is the kill switch for the case the app cannot cover, its
   own death, and names the apps that setting leaves without network.
+  Automation apps such as Tasker can connect and disconnect by intent, behind a
+  setting that is off by default (see [Automation](automation.md)).
 - Android TV: a launcher entry, a focus mark you can see from the sofa, and a
   server list sent from your phone. The TV shows a code, and the phone opens a
   one-page form on the same home network.

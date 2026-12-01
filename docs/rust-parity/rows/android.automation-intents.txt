@@ -1,0 +1,1 @@
+android | proven | sharedUI/src/commonTest/kotlin/org/olcbox/app/vpn/AutomationRuleTest.kt::AutomationRuleTest, sharedUI/src/jvmTest/kotlin/org/olcbox/app/vpn/AutomationReceiverSourceTest.kt::AutomationReceiverSourceTest | shared Kotlin, no engine on its path: the rule is pure and the receiver is held by a source test
