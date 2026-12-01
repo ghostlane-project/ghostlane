@@ -1,6 +1,7 @@
 package org.olcbox.app.desktop
 
 import org.junit.Assume
+import org.olcbox.app.vpn.desktop.MacNativeBridge
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -20,6 +21,11 @@ import kotlin.test.assertTrue
 class MacAppKitRealTest {
     private val on = System.getenv("MAC_DOCK_CHECK") == "1" &&
         System.getProperty("os.name").lowercase().contains("mac")
+
+    init {
+        // The check built the bridge and names it; the app itself reads only its own jar.
+        System.getenv("OLCBOX_NATIVE_BRIDGE")?.takeIf { it.isNotBlank() }?.let { MacNativeBridge.builtElsewhere = it }
+    }
 
     /** NSRunningApplication follows the application object a moment later. */
     private fun settles(want: DockPolicy): Pair<DockPolicy?, DockPolicy?> {
