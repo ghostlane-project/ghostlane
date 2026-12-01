@@ -26,7 +26,6 @@ on:
   push:
     branches:
       - rust/all
-      - rust/t/link-click  # TEMPORARY, while the check is being written; out before the pull request
     paths:
       - .github/workflows/link-click.yml
       - scripts/link-click/**

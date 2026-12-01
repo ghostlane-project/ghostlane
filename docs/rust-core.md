@@ -231,6 +231,7 @@ Every file under `.github/workflows/` is named here, with what it is for.
   dispatch.
 - `rust-jitsi.yml` (on `rust/all` and by dispatch): K4's Jitsi leg on the fork's fake.
 - `rust-windows-sys.yml` (on `rust/all` and by dispatch): K9's system pieces.
+- `link-click.yml` (by dispatch with a release's tag; also when the check itself changes): a click on `ghostlane://add/<list URL>` on a real Windows and a real Linux, with the portable zip and the AppImage a release published (`scripts/link-click/`). The app must register itself as the opener, a click while it runs must reach the running app, and a click with none running must start it with the link. It builds nothing, so run it after a release.
 - `rust-windows-tun.yml` (on `rust/all` and by dispatch): K9's tunnel: hev's Wintun adapter and the split routes, the engine's way out, the DNS guard and the sweep after a kill, as an administrator on windows-2025.
 - `rust-windows-lab.yml`: the Windows spike, by hand, evidence only (also on a push to `rust/all`,
   `main` and `ghostlane` that touches its own files).
