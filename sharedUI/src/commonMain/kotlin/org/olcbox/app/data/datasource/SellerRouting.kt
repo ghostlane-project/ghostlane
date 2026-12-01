@@ -60,6 +60,14 @@ private val REFILTER = setOf("geosite:refilter", "geoip:refilter")
 private val COVERED = setOf("geosite:private", "geoip:private")
 
 /**
+ * The core sends every private range direct once any rule or mode is in force,
+ * and through the line when none is: the everything-through-the-tunnel mode
+ * with no rule. So a profile that names the local network and leaves nothing
+ * else (3x-ui's "Global Bypass Local Network") keeps it as these three rules.
+ */
+private val LOCAL_NETWORK = listOf("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")
+
+/**
  * The routing profile in an answer's headers. [header] gives a header's value by
  * its name, trimmed, or null when the answer has none. Over plain http nothing
  * is read and nothing is taken down.
@@ -160,6 +168,7 @@ private fun routingPlan(profile: JsonObject, globalProxy: Boolean): ProviderRout
         mode = RoutingMode.BlockedOnly
     }
 
+    var localNetwork = directSets.any { it in COVERED }
     for (name in directSets) {
         if (name in COVERED || name in consumed) continue
         dropped++
@@ -186,7 +195,10 @@ private fun routingPlan(profile: JsonObject, globalProxy: Boolean): ProviderRout
             continue
         }
         if (rule is RoutingRule.Cidr) {
-            if (rule.alwaysDirect()) continue
+            if (rule.alwaysDirect()) {
+                localNetwork = true
+                continue
+            }
             if (rule.tooWide()) {
                 dropped++
                 continue
@@ -195,6 +207,7 @@ private fun routingPlan(profile: JsonObject, globalProxy: Boolean): ProviderRout
         if (rule.text in tunnel || rule.text in direct) continue
         direct.add(rule.text)
     }
+    if (mode == null && direct.isEmpty() && tunnel.isEmpty() && localNetwork) direct.addAll(LOCAL_NETWORK)
     val cap = ProviderRoutingPlan.MAX_RULES
     dropped += maxOf(0, direct.size - cap) + maxOf(0, tunnel.size - cap)
     if (mode == null && direct.isEmpty() && tunnel.isEmpty() && dropped == 0) return null

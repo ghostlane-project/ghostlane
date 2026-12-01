@@ -177,6 +177,66 @@
    }
   },
   {
+   "name": "the-private-sets-alone-keep-the-local-network-direct",
+   "https": true,
+   "headers": {
+    "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6InRydWUiLCJEaXJlY3RTaXRlcyI6WyJnZW9zaXRlOnByaXZhdGUiXSwiRGlyZWN0SXAiOlsiZ2VvaXA6cHJpdmF0ZSJdfQ=="
+   },
+   "expect": {
+    "routing": {
+     "direct": [
+      "10.0.0.0/8",
+      "172.16.0.0/12",
+      "192.168.0.0/16"
+     ]
+    }
+   }
+  },
+  {
+   "name": "one-private-range-alone-keeps-the-local-network-direct",
+   "https": true,
+   "headers": {
+    "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6InRydWUiLCJEaXJlY3RJcCI6WyIxOTIuMTY4LjEuMC8yNCJdfQ=="
+   },
+   "expect": {
+    "routing": {
+     "direct": [
+      "10.0.0.0/8",
+      "172.16.0.0/12",
+      "192.168.0.0/16"
+     ]
+    }
+   }
+  },
+  {
+   "name": "beside-a-rule-of-the-lists-the-local-network-needs-none",
+   "https": true,
+   "headers": {
+    "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6InRydWUiLCJEaXJlY3RTaXRlcyI6WyJnZW9zaXRlOnByaXZhdGUiLCJleGFtcGxlLmNvbSJdLCJEaXJlY3RJcCI6WyIxOTIuMTY4LjAuMC8xNiJdfQ=="
+   },
+   "expect": {
+    "routing": {
+     "direct": [
+      "example.com"
+     ]
+    }
+   }
+  },
+  {
+   "name": "beside-a-tunnel-rule-the-local-network-needs-none",
+   "https": true,
+   "headers": {
+    "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6InRydWUiLCJEaXJlY3RJcCI6WyJnZW9pcDpwcml2YXRlIl0sIlByb3h5U2l0ZXMiOlsiZXhhbXBsZS5vcmciXX0="
+   },
+   "expect": {
+    "routing": {
+     "tunnel": [
+      "example.org"
+     ]
+    }
+   }
+  },
+  {
    "name": "a-regions-own-top-level-names-need-no-rule-under-its-mode",
    "https": true,
    "headers": {
@@ -318,7 +378,7 @@
    }
   },
   {
-   "name": "sets-the-app-does-not-carry-name-no-mode",
+   "name": "sets-the-app-does-not-carry-name-no-mode-and-the-local-network-they-sit-beside-stays-direct",
    "https": true,
    "headers": {
     "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6InRydWUiLCJEaXJlY3RTaXRlcyI6WyJnZW9zaXRlOnByaXZhdGUiLCJnZW9zaXRlOndoaXRlbGlzdCJdLCJEaXJlY3RJcCI6WyJnZW9pcDpwcml2YXRlIiwiZ2VvaXA6d2hpdGVsaXN0Il19"
@@ -336,6 +396,11 @@
    },
    "expect": {
     "routing": {
+     "direct": [
+      "10.0.0.0/8",
+      "172.16.0.0/12",
+      "192.168.0.0/16"
+     ],
      "dropped": 2
     }
    }
@@ -493,7 +558,7 @@
    }
   },
   {
-   "name": "ranges-the-app-always-sends-direct-need-no-rule",
+   "name": "private-ranges-alone-keep-the-local-network-direct",
    "https": true,
    "headers": {
     "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6InRydWUiLCJEaXJlY3RJcCI6WyIxMC4wLjAuMC84IiwiMTcyLjE2LjAuMC8xMiIsIjE5Mi4xNjguMC4wLzE2IiwiMTY5LjI1NC4wLjAvMTYiLCIyMjQuMC4wLjAvNCIsIjI1NS4yNTUuMjU1LjI1NSIsIjEyNy4wLjAuMC84IiwiMTAwLjY0LjAuMC8xMCIsIjE3Mi4yMC4wLjAvMTYiLCJmYzAwOjovNyIsImZkMDA6Oi84IiwiZmU4MDo6MSIsIjI0MC4wLjAuMC8zIl19"
@@ -518,6 +583,11 @@
    },
    "expect": {
     "routing": {
+     "direct": [
+      "10.0.0.0/8",
+      "172.16.0.0/12",
+      "192.168.0.0/16"
+     ],
      "dropped": 1
     }
    }
@@ -1293,7 +1363,7 @@
    "expect": {}
   },
   {
-   "name": "3x-ui-3-12-lan-bypass-preset-asks-nothing-the-app-does-not-do-already",
+   "name": "3x-ui-3-12-lan-bypass-preset-keeps-the-local-network-direct",
    "https": true,
    "headers": {
     "Routing": "happ://routing/onadd/eyJOYW1lIjoiR2xvYmFsIEJ5cGFzcyBMb2NhbCBOZXR3b3JrIiwiR2xvYmFsUHJveHkiOiJ0cnVlIiwiRGlyZWN0U2l0ZXMiOlsiZ2Vvc2l0ZTpwcml2YXRlIl0sIkRpcmVjdElwIjpbImdlb2lwOnByaXZhdGUiXSwiQmxvY2tTaXRlcyI6W10sIkJsb2NrSXAiOltdLCJQcm94eVNpdGVzIjpbXSwiUHJveHlJcCI6W10sIkRvbWFpblN0cmF0ZWd5IjoiQXNJcyJ9"
@@ -1304,7 +1374,15 @@
      "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6InRydWUiLCJEaXJlY3RTaXRlcyI6WyJnZW9zaXRlOmNhdGVnb3J5LXJ1Il0sIkRpcmVjdElwIjpbImdlb2lwOnJ1IiwiZ2VvaXA6cHJpdmF0ZSJdfQ=="
     }
    },
-   "expect": {}
+   "expect": {
+    "routing": {
+     "direct": [
+      "10.0.0.0/8",
+      "172.16.0.0/12",
+      "192.168.0.0/16"
+     ]
+    }
+   }
   },
   {
    "name": "3x-ui-3-12-off-preset",
