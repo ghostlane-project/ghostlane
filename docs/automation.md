@@ -4,7 +4,7 @@ Automation apps such as Tasker, Automate and MacroDroid can connect and disconne
 
 ## The setting
 
-Settings, Connection, **Control from other apps**. It is off by default. With it off, no other app can touch the connection: the app does nothing at all when it receives one of the three intents, and says nothing back to the sender, not even whether a tunnel is up.
+Settings, Connection Settings, **Control from other apps**. It is off by default. With it off, no other app can touch the connection: the app does nothing at all when it receives one of the three intents, and says nothing back to the sender, not even whether a tunnel is up.
 
 Turn it on only if you want an automation app to work the tunnel. Read the note under the switch: any app on the phone can then send the same intents. A stop from outside is something you should allow knowingly. The app asks for no permission for this, because an automation app could not hold one of ours; the setting is the only gate.
 
