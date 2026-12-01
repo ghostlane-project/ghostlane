@@ -4,4 +4,4 @@ The app now reads the routing profile a provider sends with its list, in the hea
 
 ### Android: connect and disconnect from automation apps
 
-Automation apps such as Tasker can now connect, disconnect and toggle the tunnel with three intents (`org.proofkit.app.action.CONNECT`, `DISCONNECT`, `TOGGLE`, sent to the package). It is a setting, "Control from other apps", off by default; with it off the app ignores them. If the VPN has not been allowed yet, an intent opens the app instead. `docs/automation.md` has the details.
+Automation apps such as Tasker can now connect, disconnect and toggle the tunnel with three intents (`org.proofkit.app.action.CONNECT`, `DISCONNECT`, `TOGGLE`, sent to the package). It is a setting, "Control from other apps", off by default; with it off the app ignores them. Connect once by hand first, so that Android has asked whether the app may set up a VPN: until then an intent can only try to open the app. `docs/automation.md` has the details.
