@@ -67,7 +67,7 @@ This hides from the screen. It is not a secret: the list is on your customer's o
 
 ## Routing you can send with a list
 
-The `routing` header holds a link in Happ's spelling: `happ://routing/onadd/<base64>` or `happ://routing/add/<base64>`, where the base64 is the profile's JSON, and at most 8192 characters in all. `happ://routing/off` takes a profile back that an earlier answer set, and so does `routing-enable: 0` (or `false`). An answer without either header leaves the list's routing as it was. A link that cannot be read says nothing, and the list keeps what it had. The headers are read only over https.
+The `routing` header holds a link in Happ's spelling: `happ://routing/onadd/<base64>` or `happ://routing/add/<base64>`, where the base64 is the profile's JSON, and at most 32768 characters in all. `happ://routing/off` takes a profile back that an earlier answer set, and so does `routing-enable: 0` (or `false`). An answer without either header leaves the list's routing as it was. A link that cannot be read says nothing, and the list keeps what it had. The headers are read only over https.
 
 The app reads the profile into a plan of its own and keeps it with the list. It never downloads the profile's geo files: a set is known by its name.
 
@@ -83,6 +83,17 @@ The app reads the profile into a plan of its own and keeps it with the list. It 
 The user's own rules win: a rule of the plan that the customer sent the other way is left out, and the customer's own mode stays when the plan names none, or names one the device does not have. The customer sees the plan on the routing screen under "From your provider", with the list's name, and can switch the list's routing off. The plan never changes what the customer saved: it is added only when the tunnel starts.
 
 Android and the desktop apps apply it. On iPhone the app keeps the plan and does not apply it.
+
+### From a panel
+
+Tried on 2026-12-01 with 3x-ui v3.12.0 and Remnawave 3.4.11. Both send the profile to every app once it is set, and neither sends one until then.
+
+| Panel | Where | What to know |
+| --- | --- | --- |
+| 3x-ui | Settings, Subscription, the Happ tab: "Routing rules" (`subRoutingRules`), with a preset or a `happ://routing/...` link of your own. | The panel reads its settings when it starts: restart it after a change. The Iran and China presets take the app's own modes; the "global" and "LAN" presets ask nothing the app does not do already, so they leave the customer's own mode. Paste the link, not the profile's JSON: raw JSON in that field is sent as it is, and this app does not read it. |
+| Remnawave | Subscription settings, a custom response header named `routing` with the link as its value. | It goes to every app. A response rule can send it to chosen apps only, by their `User-Agent`. Give the link as it is: a value put through the `rwEncodeBase64:` template arrives as `base64:...` and is not read. |
+
+To take a profile back, clear the field or send `happ://routing/off`. In 3x-ui, switching "Enable routing" off does not take it back: the panel still sends the profile to every app, and says the switch is off only to Happ (`Routing-Enable: 0`), and only with "Happ Header Auto-Detection" on.
 
 ## Devices
 

@@ -26,8 +26,13 @@ internal sealed interface SellerRouting {
     data class Plan(val plan: ProviderRoutingPlan) : SellerRouting
 }
 
-/** Longest link read; a longer one says nothing. */
-internal const val SELLER_ROUTING_LINK_MAX = 8192
+/**
+ * Longest link read; a longer one says nothing. Neither 3x-ui nor Remnawave
+ * bounds the value a seller types (tried on 2026-12-01: both passed 16 KiB
+ * through), so the bound is the app's: wide enough for a profile of a few
+ * hundred names, and still a bound, since what is kept is capped anyway.
+ */
+internal const val SELLER_ROUTING_LINK_MAX = 32768
 
 private const val ROUTING_OFF = "happ://routing/off"
 private val ROUTING_PREFIXES = listOf("happ://routing/onadd/", "happ://routing/add/")
