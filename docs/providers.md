@@ -67,7 +67,7 @@ This hides from the screen. It is not a secret: the list is on your customer's o
 
 ## Routing you can send with a list
 
-The `routing` header holds a link in Happ's spelling: `happ://routing/onadd/<base64>` or `happ://routing/add/<base64>`, where the base64 is the profile's JSON, and at most 8192 characters in all. `happ://routing/off` takes a profile back that an earlier answer set, and so does `routing-enable: 0` (or `false`). An answer without either header leaves the list's routing as it was. A link that cannot be read says nothing, and the list keeps what it had. The headers are read only over https.
+The `routing` header holds a link in Happ's spelling: `happ://routing/onadd/<base64>` or `happ://routing/add/<base64>`, where the base64 is the profile's JSON, and at most 32768 characters in all. `happ://routing/off` takes a profile back that an earlier answer set, and so does `routing-enable: 0` (or `false`). An answer without either header leaves the list's routing as it was. A link that cannot be read says nothing, and the list keeps what it had. The headers are read only over https.
 
 The app reads the profile into a plan of its own and keeps it with the list. It never downloads the profile's geo files: a set is known by its name.
 
@@ -76,13 +76,25 @@ The app reads the profile into a plan of its own and keeps it with the list. It 
 | A region's sets in the direct lists, with `GlobalProxy` true: `geosite:category-ru` or `geoip:ru`, `geosite:category-ir` or `geoip:ir`, `geosite:cn`, `geosite:geolocation-cn` or `geoip:cn` | Takes the app's own bypass mode for Russia, Iran or China. Sets of two regions at once name no mode. |
 | Only Re:filter's sets (`geosite:refilter`, `geoip:refilter`) in the proxy lists, with `GlobalProxy` false | Takes the "only blocked sites" mode. |
 | Plain domains and address ranges, with or without `domain:` | Become the list's own rules, direct or through the tunnel, at most 100 of each. A rule that is in both lists goes through the tunnel. |
-| Private and local ranges, `geosite:private`, `geoip:private` | Nothing to add: the app already sends them direct. |
+| Private and local ranges, `geosite:private`, `geoip:private` | No rule of their own under a mode or beside another rule: the app then sends every private range direct by itself. When they are all the profile leaves, the plan keeps the local network direct (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`), so it holds for a customer who sends everything through the tunnel too. |
+| A region's whole top-level name in the direct lists, when that region's mode is taken: `domain:ru`, `domain:ir`, `domain:cn` | Nothing to add: the mode's own lists take every name under it. Anywhere else a whole top-level name is not followed. |
 | Block lists, `full:`, `keyword:` and `regexp:` items, a direct range wider than a /8 (in IPv6, wider than a /16), any other set name, and rules past the 100th | Not followed. The routing screen says how many were left out. |
 | DNS settings, the hosts table, `FakeDNS`, `DomainStrategy`, `RouteOrder`, the geo file addresses | Not read. |
 
 The user's own rules win: a rule of the plan that the customer sent the other way is left out, and the customer's own mode stays when the plan names none, or names one the device does not have. The customer sees the plan on the routing screen under "From your provider", with the list's name, and can switch the list's routing off. The plan never changes what the customer saved: it is added only when the tunnel starts.
 
 Android and the desktop apps apply it. On iPhone the app keeps the plan and does not apply it.
+
+### From a panel
+
+Tried on 2026-12-01 with 3x-ui v3.12.0 and Remnawave 3.4.11. Both send the profile to every app once it is set, and neither sends one until then.
+
+| Panel | Where | What to know |
+| --- | --- | --- |
+| 3x-ui | Settings, the Happ section: the field "Routing rules" (`subRoutingRules`), filled by a preset or with a `happ://routing/...` link of your own. | Restart the panel after a change: the settings are read when it starts. The presets "Iran Bypass" and "China Direct" take the app's own modes. "Global Bypass Local Network" keeps the local network direct and leaves the customer's own mode. "Full Proxy" asks for nothing, so nothing is kept. Paste the link, not the profile's JSON: raw JSON in that field is sent as it is, and this app does not read it. |
+| Remnawave | Subscription settings, a custom response header named `routing` with the link as its value. | It goes to every app. A response rule can send it to chosen apps only, by their `User-Agent`. Give the link as it is: a value put through the `rwEncodeBase64:` template arrives as `base64:...` and is not read. |
+
+To take a profile back, clear the field or send `happ://routing/off`. In 3x-ui, switching "Enable routing" off does not take it back: the panel still sends the profile to every app, and says the switch is off only to Happ (`Routing-Enable: 0`), and only with "Happ Header Auto-Detection" on.
 
 ## Devices
 

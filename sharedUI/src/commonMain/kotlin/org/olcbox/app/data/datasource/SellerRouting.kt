@@ -26,8 +26,13 @@ internal sealed interface SellerRouting {
     data class Plan(val plan: ProviderRoutingPlan) : SellerRouting
 }
 
-/** Longest link read; a longer one says nothing. */
-internal const val SELLER_ROUTING_LINK_MAX = 8192
+/**
+ * Longest link read; a longer one says nothing. Neither 3x-ui nor Remnawave
+ * bounds the value a seller types (tried on 2026-12-01: both passed 16 KiB
+ * through), so the bound is the app's: wide enough for a profile of a few
+ * hundred names, and still a bound, since what is kept is capped anyway.
+ */
+internal const val SELLER_ROUTING_LINK_MAX = 32768
 
 private const val ROUTING_OFF = "happ://routing/off"
 private val ROUTING_PREFIXES = listOf("happ://routing/onadd/", "happ://routing/add/")
@@ -39,8 +44,28 @@ private val REGIONS: List<Pair<RoutingMode, Set<String>>> = listOf(
     RoutingMode.BypassIran to setOf("geosite:category-ir", "geoip:ir"),
     RoutingMode.BypassChina to setOf("geosite:cn", "geosite:geolocation-cn", "geoip:cn")
 )
+
+/**
+ * Whole top-level names each region's own lists already send direct. A profile
+ * that names one beside the region's sets (3x-ui's "Iran Bypass" has `domain:ir`)
+ * asks for nothing the mode does not do, so it is no rule and nothing left out.
+ * `scripts/p6-tests/region-top-level-names.sh` asks the bundled lists themselves.
+ */
+private val REGION_TOP_LEVEL: Map<RoutingMode, Set<String>> = mapOf(
+    RoutingMode.BypassRussia to setOf("ru", "su", "xn--p1ai"),
+    RoutingMode.BypassIran to setOf("ir", "xn--mgba3a4f16a"),
+    RoutingMode.BypassChina to setOf("cn", "xn--fiqs8s", "xn--fiqz9s")
+)
 private val REFILTER = setOf("geosite:refilter", "geoip:refilter")
 private val COVERED = setOf("geosite:private", "geoip:private")
+
+/**
+ * The core sends every private range direct once any rule or mode is in force,
+ * and through the line when none is: the everything-through-the-tunnel mode
+ * with no rule. So a profile that names the local network and leaves nothing
+ * else (3x-ui's "Global Bypass Local Network") keeps it as these three rules.
+ */
+private val LOCAL_NETWORK = listOf("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")
 
 /**
  * The routing profile in an answer's headers. [header] gives a header's value by
@@ -143,6 +168,7 @@ private fun routingPlan(profile: JsonObject, globalProxy: Boolean): ProviderRout
         mode = RoutingMode.BlockedOnly
     }
 
+    var localNetwork = directSets.any { it in COVERED }
     for (name in directSets) {
         if (name in COVERED || name in consumed) continue
         dropped++
@@ -159,15 +185,20 @@ private fun routingPlan(profile: JsonObject, globalProxy: Boolean): ProviderRout
         if (rule == null) dropped++ else if (rule.text !in tunnel) tunnel.add(rule.text)
     }
     val direct = ArrayList<String>()
+    val ownTopLevel: Set<String> = mode?.let { REGION_TOP_LEVEL[it] } ?: emptySet()
     for (item in directItems) {
         if (setName(item) != null) continue
+        if (item.lowercase().removePrefix("domain:") in ownTopLevel) continue
         val rule = plainRule(item)
         if (rule == null) {
             dropped++
             continue
         }
         if (rule is RoutingRule.Cidr) {
-            if (rule.alwaysDirect()) continue
+            if (rule.alwaysDirect()) {
+                localNetwork = true
+                continue
+            }
             if (rule.tooWide()) {
                 dropped++
                 continue
@@ -176,6 +207,7 @@ private fun routingPlan(profile: JsonObject, globalProxy: Boolean): ProviderRout
         if (rule.text in tunnel || rule.text in direct) continue
         direct.add(rule.text)
     }
+    if (mode == null && direct.isEmpty() && tunnel.isEmpty() && localNetwork) direct.addAll(LOCAL_NETWORK)
     val cap = ProviderRoutingPlan.MAX_RULES
     dropped += maxOf(0, direct.size - cap) + maxOf(0, tunnel.size - cap)
     if (mode == null && direct.isEmpty() && tunnel.isEmpty() && dropped == 0) return null

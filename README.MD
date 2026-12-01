@@ -47,7 +47,7 @@
 </p>
 
 <p align="center">
-  <a href="docs/features.md">Features</a> · <a href="docs/protocols.md">Protocols</a> · <a href="docs/routing.md">Routing</a> · <a href="docs/server-lists.md">Server lists</a> · <a href="docs/routers.md">Routers</a> · <a href="docs/providers.md">For providers</a> · <a href="#download">Download</a> · <a href="SUPPORT.md">Help</a> · <a href="docs/building.md">Build</a>
+  <a href="docs/features.md">Features</a> · <a href="docs/protocols.md">Protocols</a> · <a href="docs/routing.md">Routing</a> · <a href="docs/server-lists.md">Server lists</a> · <a href="docs/routers.md">Routers</a> · <a href="docs/automation.md">Automation</a> · <a href="docs/providers.md">For providers</a> · <a href="#download">Download</a> · <a href="SUPPORT.md">Help</a> · <a href="docs/building.md">Build</a>
 </p>
 
 ## Why it exists

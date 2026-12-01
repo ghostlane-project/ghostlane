@@ -56,6 +56,8 @@
     <string name="always_on_vpn_value_blocking">روشن، Android ترافیک بدون VPN را مسدود می‌کند</string>
     <string name="always_on_vpn_value_off">خاموش · تنظیمات Android</string>
     <string name="always_on_vpn_value_on">روشن، بدون VPN ترافیک مسدود نمی‌شود · تنظیمات Android</string>
+    <string name="automation_control">کنترل از برنامه‌های دیگر</string>
+    <string name="automation_control_note">برنامه‌های خودکارسازی مانند Tasker می‌توانند تونل را با intent وصل و قطع کنند. هر برنامهٔ دیگری روی این گوشی هم می‌تواند همین کار را بکند. تا وقتی روشنش نکنید خاموش است.</string>
     <string name="app_logs_title">گزارش برنامه</string>
     <string name="app_settings">تنظیمات برنامه</string>
     <string name="apps_no_match">برنامه‌ای مطابقت ندارد</string>

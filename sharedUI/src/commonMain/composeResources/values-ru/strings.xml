@@ -56,6 +56,8 @@
     <string name="always_on_vpn_value_blocking">Включена, Android блокирует трафик без VPN</string>
     <string name="always_on_vpn_value_off">Выключена · настройки Android</string>
     <string name="always_on_vpn_value_on">Включена, без VPN трафик не блокируется · настройки Android</string>
+    <string name="automation_control">Управление из других приложений</string>
+    <string name="automation_control_note">Приложения автоматизации, например Tasker, смогут подключать и отключать туннель. То же сможет любое приложение на этом телефоне. Выключено, пока вы не включите.</string>
     <string name="app_logs_title">Журнал приложения</string>
     <string name="app_settings">Настройки приложения</string>
     <string name="apps_no_match">Нет подходящих приложений</string>
