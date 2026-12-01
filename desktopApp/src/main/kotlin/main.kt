@@ -57,6 +57,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
@@ -100,6 +101,7 @@ import org.olcbox.app.data.datasource.LocationsRepositoryImpl
 import org.olcbox.app.data.exporter.JvmLogExporter
 import org.olcbox.app.data.importer.JvmConfigImporter
 import org.olcbox.app.data.share.ConfigShareService
+import org.olcbox.app.desktop.DesktopDock
 import org.olcbox.app.desktop.DesktopLinkRegistration
 import org.olcbox.app.desktop.DesktopStartArguments
 import org.olcbox.app.desktop.DesktopWindowChrome
@@ -257,6 +259,34 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
         DesktopConnectionModePreference.effective(connectionModeOptions, selectedConnectionMode)
     val scope = rememberCoroutineScope()
     val trayState = rememberTrayState()
+    // The Mac's Dock follows the window when the person asked for it. False
+    // everywhere else, and then nothing below does anything.
+    val dockOffered = remember { DesktopDock.offered }
+    var hideDockWhenClosed by remember { mutableStateOf(DesktopDock.hideWhenClosed()) }
+    // One consumer, so two changes in quick succession are applied in order and
+    // the later one is the last: a stale "leave the Dock" landing after "open
+    // the window" would leave an open window with no icon.
+    LaunchedEffect(dockOffered) {
+        if (!dockOffered) return@LaunchedEffect
+        snapshotFlow { hideDockWhenClosed to isWindowVisible }.collect {
+            var attempt = 0
+            while (attempt < 5) {
+                // Read again on each try: the state may have moved while AppKit was busy.
+                val settled = withContext(Dispatchers.IO) {
+                    DesktopDock.update(
+                        hideWhenClosed = hideDockWhenClosed,
+                        windowOpen = isWindowVisible,
+                        // The close button quits when there is no tray, and the Dock is
+                        // never left then.
+                        trayPresent = java.awt.SystemTray.isSupported(),
+                    )
+                }
+                if (settled) break
+                attempt++
+                delay(1000)
+            }
+        }
+    }
     val trayHomeState by dependencies.homeViewModel.state.collectAsState()
 
     suspend fun saveUpdateSettings(settings: AppUpdateSettings) {
@@ -461,7 +491,6 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
         // content would go on as if it were being looked at.
         WhileShown(shown = isWindowVisible) {
         DesktopAppTheme(windowState) {
-            val logs by dependencies.homeViewModel.logs.collectAsState()
             val homeState by dependencies.homeViewModel.state.collectAsState()
             val subscriptionSettings by dependencies.homeViewModel.subscriptionSettings.collectAsState()
             val routingSettings by dependencies.homeViewModel.routingSettings.collectAsState()
@@ -606,7 +635,7 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
                         updateDownloadProgress = updateProgress,
                         updateOffer = updateOffer,
                         subscriptions = subscriptionShareItems(dependencies.locationViewModel.locations.toList()),
-                        logs = logs,
+                        logs = dependencies.homeViewModel.logs,
                         connectionSummary = effectiveConnectionMode?.summary?.let { localizedDesktopText(it) }.orEmpty(),
                         connectionModeTitle = effectiveConnectionMode?.title?.let { localizedDesktopText(it) }.orEmpty(),
                         connectionModeSummary = effectiveConnectionMode?.summary?.let { localizedDesktopText(it) }.orEmpty(),
@@ -682,6 +711,11 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
                             val settings = socksProxySettings.copy(killSwitch = enabled).normalized()
                             dependencies.vpnManager.setKillSwitch(enabled)
                             scope.launch { dependencies.socksProxySettingsStore.save(settings) }
+                        },
+                        hideDockWhenClosed = if (dockOffered) hideDockWhenClosed else null,
+                        onHideDockWhenClosedChanged = { on ->
+                            DesktopDock.setHideWhenClosed(on)
+                            hideDockWhenClosed = on
                         },
                         isConnectionActive = homeState.isVpnConnected,
                         subscriptionSettings = subscriptionSettings,

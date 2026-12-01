@@ -21,6 +21,11 @@ updates:
       - dependency-name: "org.jetbrains.kotlin*"
       - dependency-name: "androidx.compose*"
       - dependency-name: "com.android.tools.build:gradle"
+      # DataStore 1.3.0 asks for Android 7 (minSdk 24), and the app still runs
+      # on Android 6 (minSdk 23): the manifest merger refuses the build. It
+      # moves when the app's own floor does.
+      - dependency-name: "androidx.datastore:*"
+        versions: [">= 1.3.0"]
     groups:
       gradle-dependencies:
         patterns:

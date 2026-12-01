@@ -155,6 +155,7 @@ windows.wintun-dns-guard             | w | sharedUI/src/jvmMain/kotlin/org/olcbo
 desktop.tray.menu                    | m,l,w | sharedUI/src/jvmMain/kotlin/org/olcbox/app/desktop/DesktopText.kt::Quit | A tray menu: Open, Start or Stop, Settings, Quit
 desktop.tray.icon-state              | m,l,w | sharedUI/src/jvmMain/kotlin/org/olcbox/app/desktop/DesktopTrayIcon.kt::DesktopTrayIcon | The tray icon says whether the VPN is up
 desktop.close-to-tray                | m,l,w | desktopApp/src/main/kotlin/main.kt::SystemTray.isSupported | Closing the window hides it to the tray
+desktop.dock.hide-when-closed        | m | sharedUI/src/jvmMain/kotlin/org/olcbox/app/desktop/DockPresence.kt::DockPresence | A setting, off by default: while the window is closed the Mac app leaves the Dock and the app switcher, and the menu bar icon brings it back
 lan.share                            | m,l,w | docs/lan-sharing.md::one** private address | Share the tunnel as an authenticated SOCKS5 listener on one private address of this machine
 lan.pinned-network                   | m,l,w | docs/lan-sharing.md::The network is pinned | The network sharing was enabled on is pinned by its gateway; another network turns it off
 lan.port-proof                       | m,l,w | docs/lan-sharing.md::The port is proved to be ours | The port is proved to be ours by a second loopback listener

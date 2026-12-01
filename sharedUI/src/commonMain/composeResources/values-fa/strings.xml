@@ -406,6 +406,8 @@
     <string name="settings_app_updates_value">Nightly · هر %1$s ساعت</string>
     <string name="settings_connection">اتصال</string>
     <string name="settings_diagnostics">عیب‌یابی</string>
+    <string name="settings_hide_dock">خروج از Dock هنگام بسته‌شدن پنجره</string>
+    <string name="settings_hide_dock_note">تا وقتی پنجره بسته است، Ghostlane فقط در نوار منو می‌ماند و از Dock و جابه‌جاگر برنامه‌ها حذف می‌شود. با نماد نوار منو دوباره بازش کنید.</string>
     <string name="settings_replay_first_run">مرور دوبارهٔ معرفی</string>
     <string name="settings_replay_first_run_caps">مرور دوبارهٔ معرفی</string>
     <string name="settings_routing">مسیریابی</string>

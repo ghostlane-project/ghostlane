@@ -1,6 +1,7 @@
 package org.olcbox.app.ui.render
 
 import androidx.compose.runtime.Composable
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.olcbox.app.data.model.RoutingMode
 import org.olcbox.app.data.model.RoutingSettings
 import org.olcbox.app.data.model.SubscriptionSettings
@@ -125,7 +126,7 @@ internal object Screens {
                 updateDownloadProgress = null,
                 updateOffer = null,
                 subscriptions = lists,
-                logs = log,
+                logs = MutableStateFlow(log),
                 connectionSummary = "Connected · DE · olcRTC · WB",
                 connectionDetails = listOf("Room" to "de-wb", "Carrier" to "WB Stream", "Transport" to "VP8"),
                 socksProxySettings = ApplicationSocksProxySettings(username = "ghost", password = "0123456789abcdef"),

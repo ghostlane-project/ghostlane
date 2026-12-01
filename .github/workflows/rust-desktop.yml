@@ -59,6 +59,11 @@ on:
       - sharedUI/src/jvmTest/kotlin/org/olcbox/app/net/core/RoomFrontDumpTest.kt
       - sharedUI/src/commonMain/composeResources/files/xray/**
       - sharedUI/src/commonMain/kotlin/org/olcbox/app/data/model/RoutingSettings.kt
+      - sharedUI/src/jvmMain/kotlin/org/olcbox/app/desktop/MacAppKit.kt
+      - sharedUI/src/jvmMain/kotlin/org/olcbox/app/vpn/desktop/MacNativeBridge.kt
+      - desktopApp/nativebridge/OlcboxTunnelDaemon.swift
+      - sharedUI/src/jvmMain/kotlin/org/olcbox/app/desktop/DockPresence.kt
+      - sharedUI/src/jvmTest/kotlin/org/olcbox/app/desktop/MacAppKitRealTest.kt
       - sharedUI/src/jvmMain/kotlin/org/olcbox/app/vpn/desktop/LinuxTunController.kt
       - sharedUI/src/jvmTest/kotlin/org/olcbox/app/vpn/desktop/LinuxTunRealTest.kt
       - androidApp/src/main/jni/hev-socks5-tunnel/**

@@ -902,7 +902,7 @@ jobs:
           # travels in, so it is signed with the team's identity here. (hev is
           # signed by the build's embed step, inside the app's Resources.)
           core=desktopApp/src/main/resources/native/ghostlane-engine
-          codesign --force --timestamp --options runtime \
+          bash scripts/codesign-stamped.sh --force --timestamp --options runtime \
             --entitlements desktopApp/macos-entitlements.plist \
             --sign "$MACOS_SIGN_IDENTITY" "$core"
           codesign --verify --verbose=2 "$core"
