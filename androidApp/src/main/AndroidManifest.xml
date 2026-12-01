@@ -140,6 +140,23 @@
                 android:value="true" />
         </service>
 
+        <!--
+            Start, stop and toggle for automation apps (Tasker, Automate, MacroDroid).
+            Exported with no permission on purpose: an automation app cannot hold
+            one of ours. The gate is the setting "Control from other apps", off by
+            default; the receiver does nothing while it is off. The three actions
+            are the constants of AutomationRule; a test holds the two together.
+        -->
+        <receiver
+            android:name=".AutomationReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="org.proofkit.app.action.CONNECT" />
+                <action android:name="org.proofkit.app.action.DISCONNECT" />
+                <action android:name="org.proofkit.app.action.TOGGLE" />
+            </intent-filter>
+        </receiver>
+
     </application>
 
 </manifest>
