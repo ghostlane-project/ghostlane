@@ -72,6 +72,8 @@ import multiplatform_app.sharedui.generated.resources.settings_app_updates
 import multiplatform_app.sharedui.generated.resources.settings_app_updates_value
 import multiplatform_app.sharedui.generated.resources.settings_connection
 import multiplatform_app.sharedui.generated.resources.settings_diagnostics
+import multiplatform_app.sharedui.generated.resources.settings_hide_dock
+import multiplatform_app.sharedui.generated.resources.settings_hide_dock_note
 import multiplatform_app.sharedui.generated.resources.settings_replay_first_run
 import multiplatform_app.sharedui.generated.resources.settings_replay_first_run_caps
 import multiplatform_app.sharedui.generated.resources.settings_routing
@@ -284,6 +286,13 @@ fun ApplicationSettingsSheet(
      */
     killSwitch: Boolean? = null,
     onKillSwitchChanged: (Boolean) -> Unit = {},
+    /**
+     * Whether the Mac app leaves the Dock while its window is closed. Null
+     * everywhere else, and the row is then absent: on the other desktops there is
+     * nothing for it to do.
+     */
+    hideDockWhenClosed: Boolean? = null,
+    onHideDockWhenClosedChanged: (Boolean) -> Unit = {},
     /** How subscriptions behave. See [SubscriptionSettings]. */
     subscriptionSettings: SubscriptionSettings = SubscriptionSettings(),
     onSubscriptionSettingsChanged: (SubscriptionSettings) -> Unit = {},
@@ -412,7 +421,9 @@ fun ApplicationSettingsSheet(
                     onRoutingClick = { route = SharedSettingsRoute.Routing },
                     onSubscriptionsClick = { route = SharedSettingsRoute.Subscriptions },
                     onUpdatesClick = { route = SharedSettingsRoute.Updates },
-                    onLogsClick = { route = SharedSettingsRoute.Logs }
+                    onLogsClick = { route = SharedSettingsRoute.Logs },
+                    hideDockWhenClosed = hideDockWhenClosed,
+                    onHideDockWhenClosedChanged = onHideDockWhenClosedChanged
                 )
 
                 SharedSettingsRoute.Connection -> SharedConnectionSettingsContent(
@@ -537,7 +548,9 @@ private fun SharedSettingsHubContent(
     onRoutingClick: () -> Unit,
     onSubscriptionsClick: () -> Unit,
     onUpdatesClick: () -> Unit,
-    onLogsClick: () -> Unit
+    onLogsClick: () -> Unit,
+    hideDockWhenClosed: Boolean?,
+    onHideDockWhenClosedChanged: (Boolean) -> Unit
 ) {
     // Grouped under eyebrows rather than run together as one list of five. Three
     // of these rows are about the tunnel, two about where servers come from, and
@@ -605,6 +618,15 @@ private fun SharedSettingsHubContent(
             icon = PkIcons.History,
             onClick = onLogsClick
         )
+
+        if (hideDockWhenClosed != null) {
+            ConnectionSwitchRow(
+                title = stringResource(Res.string.settings_hide_dock),
+                note = stringResource(Res.string.settings_hide_dock_note),
+                checked = hideDockWhenClosed,
+                onCheckedChange = onHideDockWhenClosedChanged
+            )
+        }
 
         Spacer(Modifier.height(12.dp))
 

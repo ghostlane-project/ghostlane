@@ -406,6 +406,8 @@
     <string name="settings_app_updates_value">Nightly · каждые %1$s ч</string>
     <string name="settings_connection">Подключение</string>
     <string name="settings_diagnostics">Диагностика</string>
+    <string name="settings_hide_dock">Убирать из Dock при закрытии</string>
+    <string name="settings_hide_dock_note">Пока окно закрыто, Ghostlane остаётся в строке меню и пропадает из Dock и переключателя приложений. Откройте его снова значком в строке меню.</string>
     <string name="settings_replay_first_run">Повторить знакомство</string>
     <string name="settings_replay_first_run_caps">ПОВТОРИТЬ ЗНАКОМСТВО</string>
     <string name="settings_routing">Маршрутизация</string>
