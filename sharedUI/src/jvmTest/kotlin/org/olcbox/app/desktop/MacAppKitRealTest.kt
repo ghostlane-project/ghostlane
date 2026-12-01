@@ -1,6 +1,7 @@
 package org.olcbox.app.desktop
 
 import org.junit.Assume
+import org.olcbox.app.vpn.desktop.MacNativeBridge
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -9,7 +10,8 @@ import kotlin.test.assertTrue
 
 /**
  * The activation policy on a real macOS, run by scripts/desktop-checks/mac-dock.sh
- * (MAC_DOCK_CHECK=1), which fails a run in which a test was skipped. Anywhere
+ * (MAC_DOCK_CHECK=1 and OLCBOX_NATIVE_BRIDGE, the dylib it built from the
+ * app's Swift bridge), which fails a run in which a test was skipped. Anywhere
  * else each is skipped.
  *
  * What is read back is the system's: the application object's own answer and
@@ -19,6 +21,11 @@ import kotlin.test.assertTrue
 class MacAppKitRealTest {
     private val on = System.getenv("MAC_DOCK_CHECK") == "1" &&
         System.getProperty("os.name").lowercase().contains("mac")
+
+    init {
+        // The check built the bridge and names it; the app itself reads only its own jar.
+        System.getenv("OLCBOX_NATIVE_BRIDGE")?.takeIf { it.isNotBlank() }?.let { MacNativeBridge.builtElsewhere = it }
+    }
 
     /** NSRunningApplication follows the application object a moment later. */
     private fun settles(want: DockPolicy): Pair<DockPolicy?, DockPolicy?> {
@@ -34,12 +41,12 @@ class MacAppKitRealTest {
     @Test
     fun theAppLeavesTheDockAndComesBack() {
         Assume.assumeTrue(on)
-        assertTrue(MacAppKit.available, "libobjc and libdispatch are in every macOS process")
+        assertTrue(MacAppKit.available, "the bridge is not loaded, or is one made before the dock functions (OLCBOX_NATIVE_BRIDGE names the one the check built)")
 
-        assertTrue(MacAppKit.setPolicy(DockPolicy.Accessory), "AppKit refused the accessory policy")
+        assertTrue(MacAppKit.setPolicy(DockPolicy.Accessory), "the system did not read the accessory policy")
         assertEquals(DockPolicy.Accessory to DockPolicy.Accessory, settles(DockPolicy.Accessory))
 
-        assertTrue(MacAppKit.setPolicy(DockPolicy.Regular), "AppKit refused the regular policy")
+        assertTrue(MacAppKit.setPolicy(DockPolicy.Regular), "the system did not read the regular policy")
         MacAppKit.activate()
         assertEquals(DockPolicy.Regular to DockPolicy.Regular, settles(DockPolicy.Regular))
     }

@@ -80,3 +80,48 @@ public func olcbox_tunneld_message(_ buffer: UnsafeMutablePointer<CChar>, _ capa
     }
     return Int32(bytes.count)
 }
+
+// The Dock, from inside the JVM.
+//
+// What the Dock and Cmd-Tab show of a running app is its activation policy, and
+// -[NSApplication setActivationPolicy:] has to run on the main thread. The hop
+// to it is made here, in Swift, and nothing here calls back into the JVM: the
+// request returns at once and Kotlin reads the outcome the polled way.
+private let dockLock = NSLock()
+private var dockAppPolicy: Int32 = -1
+
+// policy: 0 regular (in the Dock), 1 accessory (not). bringForward: nonzero
+// activates the app once the policy is taken, which a window ordered in while
+// the app was an accessory needs to come to the front. 0 when the request is
+// queued, -1 for an argument that is none of those.
+@_cdecl("olcbox_dock_request")
+public func olcbox_dock_request(_ policy: Int32, _ bringForward: Int32) -> Int32 {
+    guard policy == 0 || policy == 1,
+          let wanted = NSApplication.ActivationPolicy(rawValue: Int(policy)) else { return -1 }
+    DispatchQueue.main.async {
+        let app = NSApplication.shared
+        let taken = app.setActivationPolicy(wanted)
+        if taken && bringForward != 0 {
+            app.activate(ignoringOtherApps: true)
+        }
+        dockLock.lock()
+        dockAppPolicy = Int32(app.activationPolicy().rawValue)
+        dockLock.unlock()
+    }
+    return 0
+}
+
+// The system's record of this process (NSRunningApplication), from any thread.
+@_cdecl("olcbox_dock_policy")
+public func olcbox_dock_policy() -> Int32 {
+    Int32(NSRunningApplication.current.activationPolicy.rawValue)
+}
+
+// What the application object said after the last request that ran on the main
+// thread, -1 before any has. A second reading, not the one the app decides by.
+@_cdecl("olcbox_dock_app_policy")
+public func olcbox_dock_app_policy() -> Int32 {
+    dockLock.lock()
+    defer { dockLock.unlock() }
+    return dockAppPolicy
+}
