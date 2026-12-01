@@ -1,4 +1,0 @@
-• A provider can show a short message under its server list and the days it has left, with a reminder in the last three days.
-• A provider can send routing with its list: what goes direct and what through the tunnel. It is shown on the routing screen and can be switched off.
-• A provider can keep a list's address off the screen: no share, QR code or router export.
-• Automation apps such as Tasker can connect and disconnect by intent. Off until you turn it on in Connection settings.
