@@ -1,24 +1,26 @@
 #!/usr/bin/env python3
-"""The entry a provider pastes into its Remnawave page's list of apps.
+"""The config a provider brings into its Remnawave panel.
 
-Remnawave's subscription page reads `frontend/public/assets/app-config.json`:
-per platform, a list of apps, each with its texts in five languages and the
-link scheme the page puts in front of the customer's list URL. A provider
-edits that file on its own server, so the entry in
-`docs/providers/remnawave-app-config.json` is what it copies from here.
+Since Remnawave 2.4.0 the subscription page takes its apps from a config kept
+in the panel: per platform a list of apps, each with its blocks, their texts
+in the page's languages and their buttons. A provider imports a file into the
+panel's editor, so `docs/providers/remnawave-subpage-config.json` is what it
+takes from here: Remnawave's default config with one app, Ghostlane.
 
-These tests hold the entry to three things it cannot be allowed to drift
-from: the keys the page reads, the links this repository's README carries,
-and the import form the app's own reader takes. They read files only.
+These tests hold the file to four things it cannot be allowed to drift from:
+the rules the panel's own schema checks a config by, the links this
+repository's README carries, the import form the app's own reader takes, and
+the app's own words. They read files only.
 """
 
 import json
 import pathlib
 import re
 import unittest
+import xml.dom.minidom
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-ENTRY = ROOT / "docs" / "providers" / "remnawave-app-config.json"
+CONFIG = ROOT / "docs" / "providers" / "remnawave-subpage-config.json"
 README = ROOT / "README.MD"
 SERVER_LISTS = ROOT / "docs" / "server-lists.md"
 LINK_VECTORS = ROOT / "sharedUI" / "src" / "commonTest" / "resources" / "vectors" / "links.json"
@@ -26,23 +28,38 @@ DESKTOP_DIR = ROOT / "sharedUI" / "src" / "jvmMain" / "kotlin" / "org" / "olcbox
 DESKTOP_MAIN = ROOT / "desktopApp" / "src" / "main" / "kotlin" / "main.kt"
 LINUX_GRADLE = ROOT / "desktopApp" / "gradle" / "native-linux.gradle.kts"
 
-# The page's own languages: `en` and its `additionalLocales`.
+# The default config's languages. The panel refuses a config in which any text
+# lacks one of the languages the config itself lists.
 LOCALES = ["en", "fa", "fr", "ru", "zh"]
 
 # Where a click on the page's button opens the app: the phones and macOS by
 # the system, Windows and Linux by what the app registers itself at start
 # (a test below reads the code for it). A platform joins this list only when
-# the app opens the link there.
+# the app opens the link there. The panel also knows `appleTV`, where there is
+# no Ghostlane.
 PLATFORMS = ["android", "androidTV", "ios", "linux", "macos", "windows"]
 
-# The keys Remnawave's page reads from an app, and the two it may carry.
-REQUIRED = {"id", "name", "isFeatured", "urlScheme", "installationStep", "addSubscriptionStep", "connectAndUseStep"}
-OPTIONAL = {"additionalBeforeAddSubscriptionStep", "additionalAfterAddSubscriptionStep"}
+# What `SubscriptionPageRawConfigSchema` of @remnawave/subscription-page-types
+# 0.7.0 takes: the parts of a config, the keys of an app, a block and a button,
+# the kinds of button and the named colours of a block's icon.
+PARTS = {"version", "locales", "brandingSettings", "baseSettings", "uiConfig", "baseTranslations", "svgLibrary", "platforms"}
+APP_KEYS = {"name", "svgIconKey", "featured", "blocks"}
+BLOCK_KEYS = {"svgIconKey", "svgIconColor", "title", "description", "buttons"}
+BUTTON_KEYS = {"link", "type", "text", "svgIconKey"}
+BUTTON_TYPES = {"external", "subscriptionLink", "copyButton"}
+COLOURS = {"blue", "cyan", "dark", "grape", "gray", "green", "indigo", "lime", "orange", "pink", "red", "teal", "violet", "yellow"}
+PAGE_WORDS = {
+    "installationGuideHeader", "connectionKeysHeader", "linkCopied", "linkCopiedToClipboard", "getLink", "scanQrCode",
+    "scanQrCodeDescription", "copyLink", "name", "status", "active", "inactive", "expires", "bandwidth", "scanToImport",
+    "expiresIn", "expired", "unknown", "indefinitely",
+}
 
 RELEASES = "https://github.com/ghostlane-project/ghostlane/releases"
+ADD_LINK = "ghostlane://add/{{SUBSCRIPTION_LINK}}"
 
 # The app never says "subscription" (it says "server list"), and a page about
-# the app names no price and no marketplace.
+# the app names no price and no marketplace. This holds the app's own blocks;
+# the page's own words outside them are Remnawave's and are not ours to word.
 FORBIDDEN = re.compile(
     r"subscri|подписк|abonnement|订阅|اشتراک|proofkit|\bpay|\bprice|\bbuy\b|оплат|купи|\bцен",
     re.IGNORECASE,
@@ -50,21 +67,29 @@ FORBIDDEN = re.compile(
 
 
 def load():
-    return json.loads(ENTRY.read_text(encoding="utf-8"))
+    return json.loads(CONFIG.read_text(encoding="utf-8"))
 
 
-def entries(doc):
-    for platform, apps in doc["platforms"].items():
-        for app in apps:
+def apps(doc):
+    for platform, entry in doc["platforms"].items():
+        for app in entry["apps"]:
             yield platform, app
 
 
+def is_text(node):
+    """A localized text: a dict of two-letter language codes to strings."""
+    return (
+        isinstance(node, dict)
+        and bool(node)
+        and all(re.fullmatch(r"[a-z]{2}", key) for key in node)
+        and all(isinstance(value, str) for value in node.values())
+    )
+
+
 def texts(node, path=""):
-    """Every localized text of the entry: a dict whose keys are the locales."""
-    if isinstance(node, dict):
-        if node and set(node) <= set(LOCALES) | {"de", "es"} and all(isinstance(v, str) for v in node.values()):
-            yield path, node
-            return
+    if is_text(node):
+        yield path, node
+    elif isinstance(node, dict):
         for key, value in node.items():
             yield from texts(value, "%s.%s" % (path, key))
     elif isinstance(node, list):
@@ -72,50 +97,98 @@ def texts(node, path=""):
             yield from texts(value, "%s[%d]" % (path, i))
 
 
-def buttons(node):
+def icon_keys(node, path=""):
     if isinstance(node, dict):
-        if "buttonLink" in node:
-            yield node
-        for value in node.values():
-            yield from buttons(value)
+        for key, value in node.items():
+            if key == "svgIconKey" and isinstance(value, str):
+                yield "%s.%s" % (path, key), value
+            else:
+                yield from icon_keys(value, "%s.%s" % (path, key))
     elif isinstance(node, list):
-        for value in node:
-            yield from buttons(value)
+        for i, value in enumerate(node):
+            yield from icon_keys(value, "%s[%d]" % (path, i))
 
 
-class TheEntry(unittest.TestCase):
-    def test_the_file_is_the_pages_platforms_with_one_ghostlane_app_each(self):
+def buttons(app):
+    for block in app["blocks"]:
+        yield from block["buttons"]
+
+
+class TheConfig(unittest.TestCase):
+    def test_the_file_is_a_whole_config_with_one_ghostlane_app_on_each_platform(self):
         doc = load()
-        self.assertEqual(["platforms"], list(doc), "the file is what goes under the page's `platforms`")
+        self.assertEqual(PARTS, set(doc), "the file is a whole config: the editor imports nothing less")
+        self.assertEqual("1", doc["version"])
+        self.assertEqual(LOCALES, sorted(doc["locales"]))
         self.assertEqual(PLATFORMS, sorted(doc["platforms"]))
-        for platform, apps in doc["platforms"].items():
-            self.assertEqual(1, len(apps), platform)
-            self.assertEqual(("ghostlane", "Ghostlane"), (apps[0]["id"], apps[0]["name"]), platform)
+        for platform, entry in doc["platforms"].items():
+            self.assertEqual({"displayName", "svgIconKey", "apps"}, set(entry), platform)
+            self.assertEqual(1, len(entry["apps"]), platform)
+            app = entry["apps"][0]
+            self.assertEqual(("Ghostlane", "Ghostlane"), (app["name"], app["svgIconKey"]), platform)
 
-    def test_an_app_has_the_keys_the_page_reads_and_no_other(self):
-        for platform, app in entries(load()):
-            keys = set(app)
-            self.assertEqual(set(), REQUIRED - keys, "%s lacks a key the page reads" % platform)
-            self.assertEqual(set(), keys - REQUIRED - OPTIONAL, "%s has a key the page does not read" % platform)
-            self.assertIsInstance(app["isFeatured"], bool, platform)
-            self.assertTrue(app["installationStep"]["buttons"], "%s offers no way to install" % platform)
-            for step in ("installationStep", "addSubscriptionStep", "connectAndUseStep"):
-                self.assertIn("description", app[step], "%s.%s" % (platform, step))
+    def test_an_app_has_the_keys_the_panel_takes_and_no_other(self):
+        for platform, app in apps(load()):
+            self.assertEqual(APP_KEYS, set(app), platform)
+            self.assertIsInstance(app["featured"], bool, platform)
+            self.assertEqual(3, len(app["blocks"]), "%s: install, add, connect" % platform)
+            for i, block in enumerate(app["blocks"]):
+                where = "%s.blocks[%d]" % (platform, i)
+                self.assertEqual(BLOCK_KEYS, set(block), where)
+                colour = block["svgIconColor"]
+                self.assertTrue(colour in COLOURS or re.fullmatch(r"#[0-9a-fA-F]{3,8}", colour), "%s: %s" % (where, colour))
+                for button in block["buttons"]:
+                    self.assertEqual(BUTTON_KEYS, set(button), where)
+                    self.assertIn(button["type"], BUTTON_TYPES, where)
+            self.assertTrue(app["blocks"][0]["buttons"], "%s offers no way to install" % platform)
 
-    def test_every_text_is_in_the_pages_five_languages(self):
+    def test_every_text_is_in_each_of_the_configs_languages(self):
+        doc = load()
+        # Remnawave's default carries one more (`at`), which the panel lets through.
+        self.assertEqual(set(), PAGE_WORDS - set(doc["baseTranslations"]), "the panel asks for each of the page's own words")
         seen = 0
-        for platform, app in entries(load()):
-            for path, text in texts(app):
+        for part in ("platforms", "baseTranslations"):
+            for path, text in texts(doc[part], part):
                 seen += 1
-                self.assertEqual(LOCALES, sorted(text), "%s%s" % (platform, path))
+                self.assertEqual(LOCALES, sorted(text), path)
                 for locale, words in text.items():
-                    self.assertTrue(words.strip(), "%s%s.%s is empty" % (platform, path, locale))
-        self.assertGreater(seen, 4 * 4, "the walk found the texts")
+                    self.assertTrue(words.strip(), "%s.%s is empty" % (path, locale))
+        self.assertGreater(seen, len(PAGE_WORDS) + 6 * 8, "the walk found the texts")
+
+    def test_every_icon_named_is_in_the_configs_library(self):
+        doc = load()
+        library = doc["svgLibrary"]
+        for key in library:
+            self.assertRegex(key, r"^[A-Za-z]+$", "the panel takes latin letters only in an icon's name")
+        named = list(icon_keys(doc["platforms"], "platforms"))
+        self.assertGreater(len(named), 6 * 5, "the walk found the icons")
+        for path, key in named:
+            self.assertIn(key, library, path)
+        self.assertEqual(set(library), {key for _, key in named}, "the library carries an icon nothing names")
+
+    def test_the_apps_icon_is_a_drawing_and_nothing_else(self):
+        icon = load()["svgLibrary"]["Ghostlane"]
+        root = xml.dom.minidom.parseString(icon).documentElement
+        self.assertEqual("svg", root.tagName)
+        # The mark: the lane's two edges and the three dots between them.
+        self.assertEqual(2, len(root.getElementsByTagName("path")))
+        self.assertEqual(3, len(root.getElementsByTagName("circle")))
+        for word in ("<script", "href", "url(", "<image", "<foreignObject", "<style", " on"):
+            self.assertNotIn(word, icon, "the icon is drawn into the provider's page as it is")
+
+    def test_the_rest_of_the_settings_are_ones_the_panel_takes(self):
+        doc = load()
+        self.assertRegex(doc["brandingSettings"]["supportUrl"], r"^https://[^/\s]+", "the panel refuses a config without a support address")
+        self.assertEqual({"title", "logoUrl", "supportUrl"}, set(doc["brandingSettings"]))
+        self.assertEqual({"subscriptionInfoBlockType", "installationGuidesBlockType"}, set(doc["uiConfig"]))
 
     def test_the_link_is_the_form_the_apps_reader_takes(self):
-        for platform, app in entries(load()):
-            self.assertEqual("ghostlane://add/", app["urlScheme"], platform)
-        # The page writes the scheme and then the list's URL as it is.
+        for platform, app in apps(load()):
+            links = [button["link"] for button in buttons(app) if button["type"] == "subscriptionLink"]
+            self.assertEqual([ADD_LINK], links, platform)
+            self.assertEqual(links, [button["link"] for button in app["blocks"][1]["buttons"]], "%s: the add block holds it" % platform)
+        # The page puts the customer's own address where the template stands,
+        # as it is: the scheme and then the list's URL.
         self.assertIn("ghostlane://add/<server-list URL>", SERVER_LISTS.read_text(encoding="utf-8"))
         lines = [case.get("line", "") for case in walk_cases(json.loads(LINK_VECTORS.read_text(encoding="utf-8")))]
         self.assertTrue(
@@ -123,18 +196,20 @@ class TheEntry(unittest.TestCase):
             "no vector of the readers (Kotlin and Rust share links.json) covers the form the page writes",
         )
 
-    def test_every_button_opens_a_link_the_readme_carries(self):
+    def test_every_install_button_opens_a_link_the_readme_carries(self):
         readme = README.read_text(encoding="utf-8")
-        for platform, app in entries(load()):
+        for platform, app in apps(load()):
             for button in buttons(app):
-                link = button["buttonLink"]
+                if button["type"] != "external":
+                    continue
+                link = button["link"]
                 self.assertTrue(
                     link in readme or link == RELEASES + "/latest",
                     "%s: %s is not a download the README names" % (platform, link),
                 )
 
     def test_the_words_are_the_apps_own(self):
-        for platform, app in entries(load()):
+        for platform, app in apps(load()):
             for path, text in texts(app):
                 for locale, words in text.items():
                     self.assertIsNone(
@@ -209,10 +284,14 @@ class ThePage(unittest.TestCase):
         page = PAGE.read_text(encoding="utf-8")
         self.assertIsNone(PAGE_FORBIDDEN.search(page), PAGE_FORBIDDEN.search(page))
 
-    def test_the_page_points_at_the_entry_and_is_reached_from_the_server_lists_page(self):
+    def test_the_page_points_at_the_config_and_is_reached_from_the_server_lists_page(self):
         page = PAGE.read_text(encoding="utf-8")
-        self.assertIn("providers/remnawave-app-config.json", page)
+        self.assertIn("providers/remnawave-subpage-config.json", page)
         self.assertIn("ghostlane://add/", page)
+        self.assertIn("`ghostlane://add/{{SUBSCRIPTION_LINK}}`", page)
+        section = page.split("## A Remnawave page")[1]
+        for platform in PLATFORMS:
+            self.assertIn("`%s`" % platform, section, "the page does not say the config has %s" % platform)
         self.assertIn("(providers.md)", SERVER_LISTS.read_text(encoding="utf-8"))
 
     def test_the_page_says_where_the_link_opens_the_app_and_when(self):
@@ -223,7 +302,7 @@ class ThePage(unittest.TestCase):
         # Linux works once the AppImage has been started; the page and the
         # entry's own step for Linux say so.
         self.assertIn("after the app has been started once", page)
-        linux = load()["platforms"]["linux"][0]["addSubscriptionStep"]["description"]["en"]
+        linux = load()["platforms"]["linux"]["apps"][0]["blocks"][1]["description"]["en"]
         self.assertIn("started once", linux)
 
 
