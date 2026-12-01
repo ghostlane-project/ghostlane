@@ -70,7 +70,7 @@
    }
   },
   {
-   "name": "an-iran-profile-picks-the-iran-mode-and-a-bare-top-level-name-is-no-rule",
+   "name": "an-iran-profile-picks-the-iran-mode-and-its-own-top-level-name-needs-no-rule",
    "https": true,
    "headers": {
     "routing": "happ://routing/onadd/eyJOYW1lIjoiSXJhbiBCeXBhc3MiLCJHbG9iYWxQcm94eSI6InRydWUiLCJSb3V0ZU9yZGVyIjoiYmxvY2stcHJveHktZGlyZWN0IiwiRGlyZWN0U2l0ZXMiOlsiZ2Vvc2l0ZTpwcml2YXRlIiwiZG9tYWluOmlyIiwiZ2Vvc2l0ZTpjYXRlZ29yeS1pciJdLCJEaXJlY3RJcCI6WyJnZW9pcDppciIsImdlb2lwOnByaXZhdGUiLCIxMjcuMC4wLjAvOCIsIjEwLjAuMC4wLzgiLCIxNzIuMTYuMC4wLzEyIiwiMTkyLjE2OC4wLjAvMTYiLCIxNjkuMjU0LjAuMC8xNiIsIjIyNC4wLjAuMC80IiwiMjU1LjI1NS4yNTUuMjU1Il0sIkJsb2NrU2l0ZXMiOltdLCJCbG9ja0lwIjpbXSwiUHJveHlTaXRlcyI6W10sIlByb3h5SXAiOltdLCJEb21haW5TdHJhdGVneSI6IklQSWZOb25NYXRjaCJ9"
@@ -103,8 +103,7 @@
    },
    "expect": {
     "routing": {
-     "mode": "bypass_iran",
-     "dropped": 1
+     "mode": "bypass_iran"
     }
    }
   },
@@ -174,6 +173,80 @@
    "expect": {
     "routing": {
      "mode": "blocked_only"
+    }
+   }
+  },
+  {
+   "name": "a-regions-own-top-level-names-need-no-rule-under-its-mode",
+   "https": true,
+   "headers": {
+    "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6InRydWUiLCJEaXJlY3RTaXRlcyI6WyJnZW9zaXRlOmNhdGVnb3J5LXJ1IiwiZG9tYWluOnJ1IiwiU1UiLCJkb21haW46eG4tLXAxYWkiXX0="
+   },
+   "expect": {
+    "routing": {
+     "mode": "bypass_russia"
+    }
+   }
+  },
+  {
+   "name": "chinas-top-level-names-need-no-rule-under-the-china-mode",
+   "https": true,
+   "headers": {
+    "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6InRydWUiLCJEaXJlY3RTaXRlcyI6WyJnZW9zaXRlOmNuIiwiZG9tYWluOmNuIiwiZG9tYWluOnhuLS1maXFzOHMiLCJ4bi0tZmlxejlzIl19"
+   },
+   "expect": {
+    "routing": {
+     "mode": "bypass_china"
+    }
+   }
+  },
+  {
+   "name": "irans-two-top-level-names-need-no-rule-under-the-iran-mode",
+   "https": true,
+   "headers": {
+    "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6InRydWUiLCJEaXJlY3RTaXRlcyI6WyJkb21haW46SVIiLCJkb21haW46eG4tLW1nYmEzYTRmMTZhIl0sIkRpcmVjdElwIjpbImdlb2lwOmlyIl19"
+   },
+   "expect": {
+    "routing": {
+     "mode": "bypass_iran"
+    }
+   }
+  },
+  {
+   "name": "a-top-level-name-alone-picks-no-mode-and-is-not-followed",
+   "https": true,
+   "headers": {
+    "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6InRydWUiLCJEaXJlY3RTaXRlcyI6WyJkb21haW46aXIiXX0="
+   },
+   "expect": {
+    "routing": {
+     "dropped": 1
+    }
+   }
+  },
+  {
+   "name": "another-regions-top-level-name-is-not-followed",
+   "https": true,
+   "headers": {
+    "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6InRydWUiLCJEaXJlY3RTaXRlcyI6WyJnZW9zaXRlOmNhdGVnb3J5LWlyIiwiZG9tYWluOnJ1Il19"
+   },
+   "expect": {
+    "routing": {
+     "mode": "bypass_iran",
+     "dropped": 1
+    }
+   }
+  },
+  {
+   "name": "a-top-level-name-sent-through-the-tunnel-is-not-followed",
+   "https": true,
+   "headers": {
+    "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6InRydWUiLCJEaXJlY3RTaXRlcyI6WyJnZW9zaXRlOmNhdGVnb3J5LWlyIl0sIlByb3h5U2l0ZXMiOlsiZG9tYWluOmlyIl19"
+   },
+   "expect": {
+    "routing": {
+     "mode": "bypass_iran",
+     "dropped": 1
     }
    }
   },
@@ -1189,8 +1262,7 @@
    },
    "expect": {
     "routing": {
-     "mode": "bypass_iran",
-     "dropped": 1
+     "mode": "bypass_iran"
     }
    }
   },
@@ -1360,8 +1432,7 @@
    },
    "expect": {
     "routing": {
-     "mode": "bypass_iran",
-     "dropped": 1
+     "mode": "bypass_iran"
     }
    }
   },
@@ -1393,8 +1464,7 @@
    },
    "expect": {
     "routing": {
-     "mode": "bypass_iran",
-     "dropped": 1
+     "mode": "bypass_iran"
     }
    }
   },

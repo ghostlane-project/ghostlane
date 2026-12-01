@@ -44,6 +44,18 @@ private val REGIONS: List<Pair<RoutingMode, Set<String>>> = listOf(
     RoutingMode.BypassIran to setOf("geosite:category-ir", "geoip:ir"),
     RoutingMode.BypassChina to setOf("geosite:cn", "geosite:geolocation-cn", "geoip:cn")
 )
+
+/**
+ * Whole top-level names each region's own lists already send direct. A profile
+ * that names one beside the region's sets (3x-ui's "Iran Bypass" has `domain:ir`)
+ * asks for nothing the mode does not do, so it is no rule and nothing left out.
+ * `scripts/p6-tests/region-top-level-names.sh` asks the bundled lists themselves.
+ */
+private val REGION_TOP_LEVEL: Map<RoutingMode, Set<String>> = mapOf(
+    RoutingMode.BypassRussia to setOf("ru", "su", "xn--p1ai"),
+    RoutingMode.BypassIran to setOf("ir", "xn--mgba3a4f16a"),
+    RoutingMode.BypassChina to setOf("cn", "xn--fiqs8s", "xn--fiqz9s")
+)
 private val REFILTER = setOf("geosite:refilter", "geoip:refilter")
 private val COVERED = setOf("geosite:private", "geoip:private")
 
@@ -164,8 +176,10 @@ private fun routingPlan(profile: JsonObject, globalProxy: Boolean): ProviderRout
         if (rule == null) dropped++ else if (rule.text !in tunnel) tunnel.add(rule.text)
     }
     val direct = ArrayList<String>()
+    val ownTopLevel: Set<String> = mode?.let { REGION_TOP_LEVEL[it] } ?: emptySet()
     for (item in directItems) {
         if (setName(item) != null) continue
+        if (item.lowercase().removePrefix("domain:") in ownTopLevel) continue
         val rule = plainRule(item)
         if (rule == null) {
             dropped++

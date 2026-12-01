@@ -77,6 +77,7 @@ The app reads the profile into a plan of its own and keeps it with the list. It 
 | Only Re:filter's sets (`geosite:refilter`, `geoip:refilter`) in the proxy lists, with `GlobalProxy` false | Takes the "only blocked sites" mode. |
 | Plain domains and address ranges, with or without `domain:` | Become the list's own rules, direct or through the tunnel, at most 100 of each. A rule that is in both lists goes through the tunnel. |
 | Private and local ranges, `geosite:private`, `geoip:private` | Nothing to add: the app already sends them direct. |
+| A region's whole top-level name in the direct lists, when that region's mode is taken: `domain:ru`, `domain:ir`, `domain:cn` | Nothing to add: the mode's own lists take every name under it. Anywhere else a whole top-level name is not followed. |
 | Block lists, `full:`, `keyword:` and `regexp:` items, a direct range wider than a /8 (in IPv6, wider than a /16), any other set name, and rules past the 100th | Not followed. The routing screen says how many were left out. |
 | DNS settings, the hosts table, `FakeDNS`, `DomainStrategy`, `RouteOrder`, the geo file addresses | Not read. |
 
