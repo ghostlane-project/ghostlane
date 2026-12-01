@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # desktop-check-os: macos
-# desktop-check-paths: sharedUI/src/jvmMain/kotlin/org/olcbox/app/desktop/MacAppKit.kt sharedUI/src/jvmMain/kotlin/org/olcbox/app/desktop/DockPresence.kt sharedUI/src/jvmTest/kotlin/org/olcbox/app/desktop/MacAppKitRealTest.kt
+# desktop-check-paths: sharedUI/src/jvmMain/kotlin/org/olcbox/app/desktop/MacAppKit.kt sharedUI/src/jvmMain/kotlin/org/olcbox/app/desktop/DockPresence.kt sharedUI/src/jvmTest/kotlin/org/olcbox/app/desktop/MacAppKitRealTest.kt sharedUI/src/jvmMain/kotlin/org/olcbox/app/vpn/desktop/MacNativeBridge.kt desktopApp/nativebridge/OlcboxTunnelDaemon.swift
 #
 # The Mac app's way out of the Dock, proved on a real macOS: MacAppKitRealTest
 # (which this script runs and holds to: every test run, none skipped, none
@@ -8,6 +8,12 @@
 # reads it back from the application object and from NSRunningApplication (the
 # system's record of the process), sets the regular policy and reads both
 # again. A call that did nothing leaves the readings where they were.
+#
+# The bridge is built here with the Gradle task's own swiftc line
+# (desktopApp/gradle/native-macos.gradle.kts, buildMacosTunnelDaemonBridge),
+# because the sharedUI tests do not depend on the desktop app's build, and
+# handed to the test as OLCBOX_NATIVE_BRIDGE. The script then reads the
+# library's exports, so an old one cannot pass for this one.
 #
 # It needs no engine and no network. Run by rust-desktop.yml on the macOS leg:
 #   bash scripts/desktop-checks/mac-dock.sh
@@ -33,6 +39,16 @@ for candidate in python3 python; do
 done
 [ -n "$py" ] || die "no Python 3"
 
+bridge="$work/libolcboxtunneld.dylib"
+swiftc -O -target "$(uname -m)-apple-macos13.0" -emit-library \
+  -framework ServiceManagement -framework AppKit -framework Foundation \
+  -o "$bridge" "$root/desktopApp/nativebridge/OlcboxTunnelDaemon.swift" || die "swiftc did not build the bridge"
+nm -gU "$bridge" > "$work/exports.txt" || die "nm could not read the bridge"
+for symbol in olcbox_dock_request olcbox_dock_policy olcbox_dock_app_policy; do
+  grep -q " _$symbol\$" "$work/exports.txt" || die "the bridge does not export $symbol"
+done
+say "bridge built: $bridge"
+
 # --rerun: what the test reads is no input Gradle knows of, and a result from
 # the build cache ran nothing.
 results="$root/sharedUI/build/test-results/jvmTest"
@@ -41,7 +57,7 @@ rm -f "$results/TEST-$class.xml"
 set +e
 (
   cd "$root"
-  MAC_DOCK_CHECK=1 ./gradlew :sharedUI:jvmTest --rerun --tests "$class" --stacktrace
+  MAC_DOCK_CHECK=1 OLCBOX_NATIVE_BRIDGE="$bridge" ./gradlew :sharedUI:jvmTest --rerun --tests "$class" --stacktrace
 )
 gradle=$?
 set -e

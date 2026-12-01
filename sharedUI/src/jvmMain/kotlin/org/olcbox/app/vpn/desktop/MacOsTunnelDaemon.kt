@@ -4,8 +4,6 @@ import com.sun.jna.Library
 import com.sun.jna.Native
 import org.olcbox.app.desktop.DesktopOs
 import org.olcbox.app.desktop.DesktopPaths
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 
 /**
  * Installs the root tunnel daemon, and reports where that request got to.
@@ -50,7 +48,6 @@ object MacOsTunnelDaemon {
         fun olcbox_tunneld_message(buffer: ByteArray, capacity: Int): Int
     }
 
-    private const val LIBRARY_RESOURCE = "native/libolcboxtunneld.dylib"
     private const val MESSAGE_CAPACITY = 1024
 
     /**
@@ -65,13 +62,7 @@ object MacOsTunnelDaemon {
      */
     private val bridge: Bridge? by lazy {
         runCatching {
-            val stream = MacOsTunnelDaemon::class.java.classLoader
-                ?.getResourceAsStream(LIBRARY_RESOURCE)
-                ?: return@runCatching null
-            val temp = Files.createTempFile("olcboxtunneld-", ".dylib")
-            temp.toFile().deleteOnExit()
-            stream.use { Files.copy(it, temp, StandardCopyOption.REPLACE_EXISTING) }
-            Native.load(temp.toAbsolutePath().toString(), Bridge::class.java)
+            MacNativeBridge.path?.let { Native.load(it, Bridge::class.java) }
         }.getOrNull()
     }
 
