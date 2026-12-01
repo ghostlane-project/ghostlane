@@ -125,6 +125,15 @@ Everything the Ghostlane app does, feature by feature and platform by platform. 
   interface. The `ghostlane` command has a kill switch of its own, which its
   daemon also keeps between servers and puts back after a crash
   ([cli.md](cli.md)); the desktop app has no such daemon.
+- macOS: a setting that takes the app out of the Dock while its window is
+  closed, off by default (Settings, "Leave the Dock when closed"; the row is
+  shown on a Mac only). Closing the window already leaves the app running in
+  the menu bar; with the setting on it also leaves the Dock and the app
+  switcher, and opening the window again from the menu bar icon, a second
+  launch or a `ghostlane://` link brings it back and to the front. It never
+  leaves the Dock when the menu bar icon could not be made, since nothing
+  would be left to open it from. The Dock is the app's activation policy,
+  changed at run time on AppKit's main thread.
 - On the desktop a server that stays down no longer keeps the session on it.
   With smart connect on, a server that is being retried behind the tunnel (a
   core or an olcRTC engine that died and did not come back, or a server chosen

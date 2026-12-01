@@ -406,6 +406,8 @@
     <string name="settings_app_updates_value">Nightly · 每 %1$s 小时</string>
     <string name="settings_connection">连接</string>
     <string name="settings_diagnostics">诊断</string>
+    <string name="settings_hide_dock">关闭窗口后从 Dock 移除</string>
+    <string name="settings_hide_dock_note">窗口关闭时，Ghostlane 只留在菜单栏，不再显示在 Dock 和应用切换器中。点击菜单栏图标即可重新打开。</string>
     <string name="settings_replay_first_run">重看入门介绍</string>
     <string name="settings_replay_first_run_caps">重看入门介绍</string>
     <string name="settings_routing">分流</string>

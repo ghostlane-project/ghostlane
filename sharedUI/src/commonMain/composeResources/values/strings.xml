@@ -406,6 +406,8 @@
     <string name="settings_app_updates_value">Nightly · every %1$sh</string>
     <string name="settings_connection">Connection</string>
     <string name="settings_diagnostics">Diagnostics</string>
+    <string name="settings_hide_dock">Leave the Dock when closed</string>
+    <string name="settings_hide_dock_note">While the window is closed, Ghostlane stays in the menu bar and is gone from the Dock and the app switcher. Open it again from the menu bar icon.</string>
     <string name="settings_replay_first_run">Replay first run</string>
     <string name="settings_replay_first_run_caps">REPLAY FIRST RUN</string>
     <string name="settings_routing">Routing</string>
