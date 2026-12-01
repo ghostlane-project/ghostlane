@@ -56,6 +56,8 @@
     <string name="always_on_vpn_value_blocking">已开启，Android 会拦截未经 VPN 的流量</string>
     <string name="always_on_vpn_value_off">未开启 · Android 设置</string>
     <string name="always_on_vpn_value_on">已开启，未连接 VPN 时不拦截流量 · Android 设置</string>
+    <string name="automation_control">由其他应用控制</string>
+    <string name="automation_control_note">Tasker 等自动化应用可以通过 intent 连接和断开隧道。这部手机上的任何应用也都可以这样做。除非你打开，否则保持关闭。</string>
     <string name="app_logs_title">应用日志</string>
     <string name="app_settings">应用设置</string>
     <string name="apps_no_match">没有匹配的应用</string>

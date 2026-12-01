@@ -11,6 +11,8 @@ import multiplatform_app.sharedui.generated.resources.action_remove
 import multiplatform_app.sharedui.generated.resources.action_save
 import multiplatform_app.sharedui.generated.resources.action_share
 import multiplatform_app.sharedui.generated.resources.always_on_vpn
+import multiplatform_app.sharedui.generated.resources.automation_control
+import multiplatform_app.sharedui.generated.resources.automation_control_note
 import multiplatform_app.sharedui.generated.resources.always_on_vpn_value
 import multiplatform_app.sharedui.generated.resources.always_on_vpn_value_blocking
 import multiplatform_app.sharedui.generated.resources.always_on_vpn_value_off
@@ -253,6 +255,7 @@ import org.olcbox.app.ui.components.hubSummary
 import org.olcbox.app.vpn.AndroidSplitTunnelMode
 import org.olcbox.app.vpn.AndroidSplitTunnelSettings
 import org.olcbox.app.vpn.LockdownNote
+import org.olcbox.app.vpn.AutomationSettings
 import org.olcbox.app.vpn.SystemKillSwitch
 import org.olcbox.app.vpn.killSwitch
 import org.olcbox.app.vpn.lockdownNote
@@ -696,6 +699,21 @@ private fun ConnectionSettingsContent(
                 checked = routingSettings.olcrtcChromeDtls,
                 enabled = enabled,
                 onCheckedChange = onChromeDtlsChanged
+            )
+            // Start, stop and toggle by intent for automation apps. Android only,
+            // off until turned on; the receiver reads the same small store.
+            val automationSettings = remember { AutomationSettings(context) }
+            var controlFromOtherApps by remember { mutableStateOf(automationSettings.isEnabled()) }
+            SettingsSwitchRow(
+                title = stringResource(Res.string.automation_control),
+                value = stringResource(Res.string.automation_control_note),
+                icon = PkIcons.Apps,
+                checked = controlFromOtherApps,
+                enabled = true,
+                onCheckedChange = { checked ->
+                    controlFromOtherApps = checked
+                    automationSettings.setEnabled(checked)
+                }
             )
         }
     }

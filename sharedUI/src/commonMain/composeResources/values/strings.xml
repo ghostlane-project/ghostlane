@@ -56,6 +56,8 @@
     <string name="always_on_vpn_value_blocking">On, Android blocks traffic without the VPN</string>
     <string name="always_on_vpn_value_off">Off · Android settings</string>
     <string name="always_on_vpn_value_on">On, traffic is not blocked without the VPN · Android settings</string>
+    <string name="automation_control">Control from other apps</string>
+    <string name="automation_control_note">Automation apps such as Tasker can then connect and disconnect by intent. Any app on this phone can do the same. Off unless you turn it on.</string>
     <string name="app_logs_title">Application Logs</string>
     <string name="app_settings">Application settings</string>
     <string name="apps_no_match">No matching apps</string>
