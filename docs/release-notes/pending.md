@@ -8,6 +8,6 @@ Once the log list was full, every new line made the app throw away and redraw ev
 
 ### Build
 
-Gradle 9.9.1, the Android Gradle Plugin 9.5.1, Ktor 3.6.1 and DataStore 1.3.0.
+Gradle 9.9.1, the Android Gradle Plugin 9.5.1 and Ktor 3.6.1. DataStore stays at 1.2.1: its 1.3.0 asks for Android 7, and the app still runs on Android 6.
 
 The macOS packages are signed with a second try when Apple's timestamp server does not answer; one such moment failed a build of 1.0.511.
