@@ -167,7 +167,11 @@ mod dion_tests {
 
     #[test]
     fn a_dion_room_is_kept_as_written_slug_or_link() {
-        for room in ["abc-def-ghi", "https://dion.vc/event/abc-def-ghi", "dion://abc-def-ghi"] {
+        for room in [
+            "abc-def-ghi",
+            "https://dion.vc/event/abc-def-ghi",
+            "dion://abc-def-ghi",
+        ] {
             let line = format!("olcrtc://dion?vp8channel@{room}#{KEY}$DE · olcRTC · DION");
             let parsed = parse_olcrtc(&line).expect("a DION line");
             assert_eq!(parsed.provider, "dion");

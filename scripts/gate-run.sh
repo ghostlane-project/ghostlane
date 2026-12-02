@@ -294,7 +294,7 @@ cmd_run_rust() {
   local engine="${OLC_WORK}/engine" shim="${dir}/olc-engine-client" rc=0
   olc_prepare "${engine}"
   olc_engine_client "${bin}" "${shim}"
-  rm -rf "${dir}/live-${GATE_PROVIDER}" "${dir}/${REPORT_NAME}"
+  rm -rf "${dir:?}/live-${GATE_PROVIDER}" "${dir:?}/${REPORT_NAME}"
   local -a flags=(-olcrtc.gate -olcrtc.gate-rust-live -olcrtc.gate-rust-only -olcrtc.gate-target=local
     "-olcrtc.gate-providers=${GATE_PROVIDER}" "-olcrtc.gate-rust-live-scenarios=${RUST_LIVE_SCENARIOS}"
     "-olcrtc.gate-rust-bin=${shim}" "-olcrtc.gate-dir=${dir}")
