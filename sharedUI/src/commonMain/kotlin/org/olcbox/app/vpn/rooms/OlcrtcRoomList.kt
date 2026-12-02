@@ -87,6 +87,7 @@ object OlcrtcRoomList {
         "salutejazz", "jazz", "sberjazz", "sber_jazz" -> "salutejazz"
         "vkcalls", "vk", "vkcall", "vk_calls", "vk-calls" -> "vkcalls"
         "mtslink", "mts", "mts-link", "mts_link" -> "mtslink"
+        "dion" -> "dion"
         else -> v
     }
 

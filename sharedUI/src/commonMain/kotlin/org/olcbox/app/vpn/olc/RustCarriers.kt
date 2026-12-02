@@ -20,6 +20,7 @@ object RustCarriers {
         LocationConfig.PROVIDER_SALUTEJAZZ,
         LocationConfig.PROVIDER_VKCALLS,
         LocationConfig.PROVIDER_MTSLINK,
+        LocationConfig.PROVIDER_DION,
         LocationConfig.PROVIDER_JITSI
     )
 
@@ -35,10 +36,14 @@ object RustCarriers {
     /**
      * Why a room on [provider] over [transport] cannot be carried, or null.
      * Both are read the way the app reads a link: aliases and case count.
-     * An unknown carrier name is the default carrier, which is live.
+     * A name in neither set is a carrier a newer app may know: refused, never
+     * read as another carrier.
      */
     fun refusal(provider: String, transport: String): String? {
         val carrier = LocationConfig.normalizeProvider(provider)
+        if (carrier !in carriedProviders && carrier !in retiredProviders) {
+            return "This version of the app does not carry \"$carrier\" rooms. Update the app."
+        }
         if (carrier in retiredProviders) {
             val name = LocationConfig.providerDisplayName(carrier)
             return "$name rooms are no longer carried. Use a room on SaluteJazz, VK Calls or MTS Link."

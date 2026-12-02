@@ -101,7 +101,7 @@ enum RoomList {
     /// running location's over (`OlcrtcEngine.Parameters.carrierName`). The
     /// aliases are LocationConfig.normalizeProvider's, and a carrier added
     /// there belongs here too. A name it does not know stays itself,
-    /// lowercased, where Kotlin falls back to WB Stream: that suits a picker,
+    /// lowercased, where Kotlin once fell back to another carrier: that suited a picker,
     /// but here it would hand a WB engine the rooms of a carrier nobody taught
     /// this file. Such a line joins no group the app runs today.
     static func normalizedCarrier(_ name: String) -> String {
@@ -113,6 +113,7 @@ enum RoomList {
         case "salutejazz", "jazz", "sberjazz", "sber_jazz": return "salutejazz"
         case "vkcalls", "vk", "vkcall", "vk_calls", "vk-calls": return "vkcalls"
         case "mtslink", "mts", "mts-link", "mts_link": return "mtslink"
+        case "dion": return "dion"
         default: return value
         }
     }

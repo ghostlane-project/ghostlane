@@ -631,6 +631,7 @@ private fun roomIdPlaceholder(provider: String): String {
         LocationConfig.PROVIDER_SALUTEJAZZ -> "code:password"
         LocationConfig.PROVIDER_VKCALLS -> "https://vk.ru/call/join/…"
         LocationConfig.PROVIDER_MTSLINK -> "https://my.mts-link.ru/j/…"
+        LocationConfig.PROVIDER_DION -> "https://dion.vc/event/…"
         else -> stringResource(Res.string.location_room_id_placeholder)
     }
 }
@@ -659,11 +660,16 @@ private fun isJitsiProvider(provider: String): Boolean {
     return LocationConfig.normalizeProvider(provider) == LocationConfig.PROVIDER_JITSI
 }
 
-/** Jitsi, VK Calls and MTS Link name a room by its whole link, the others by an id. */
+/**
+ * Jitsi, VK Calls, MTS Link and DION name a room by its whole link, the others by an id.
+ * DION also takes the bare slug a list carries: the field checks no link shape (see
+ * the room validator), so a slug is accepted as typed.
+ */
 private fun roomIsLink(provider: String): Boolean {
     return isJitsiProvider(provider) ||
         LocationConfig.normalizeProvider(provider) == LocationConfig.PROVIDER_VKCALLS ||
-        LocationConfig.normalizeProvider(provider) == LocationConfig.PROVIDER_MTSLINK
+        LocationConfig.normalizeProvider(provider) == LocationConfig.PROVIDER_MTSLINK ||
+        LocationConfig.normalizeProvider(provider) == LocationConfig.PROVIDER_DION
 }
 
 private enum class ConnectionType {
