@@ -449,6 +449,34 @@
     {
       "expect": {
         "key": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+        "label": "DE · olcRTC · DION",
+        "provider": "dion",
+        "room": "https://dion.vc/event/abc-def-ghi",
+        "transport": "vp8channel",
+        "vp8Batch": 0,
+        "vp8FPS": 0
+      },
+      "group": "olcrtc",
+      "line": "olcrtc://dion?vp8channel@https://dion.vc/event/abc-def-ghi#0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef$DE · olcRTC · DION",
+      "name": "partner-dion"
+    },
+    {
+      "expect": {
+        "key": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+        "label": "DE · olcRTC · DION",
+        "provider": "dion",
+        "room": "abc-def-ghi",
+        "transport": "vp8channel",
+        "vp8Batch": 0,
+        "vp8FPS": 0
+      },
+      "group": "olcrtc",
+      "line": "olcrtc://dion?vp8channel@abc-def-ghi#0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef$DE · olcRTC · DION",
+      "name": "partner-dion-slug"
+    },
+    {
+      "expect": {
+        "key": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
         "label": "DE · olcRTC",
         "provider": "telemost",
         "room": "https://telemost.yandex.ru/j/99",
@@ -674,6 +702,14 @@
           [
             "mts_link",
             "mtslink"
+          ],
+          [
+            "dion",
+            "dion"
+          ],
+          [
+            "DION",
+            "dion"
           ],
           [
             "zoom",

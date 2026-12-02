@@ -17,6 +17,7 @@ import org.olcbox.app.net.OutboundSpec
 import org.olcbox.app.net.TransportProbe
 import org.olcbox.app.vpn.desktop.OlcRtcProvider
 import org.olcbox.app.vpn.desktop.engine.ProbeEngine
+import org.olcbox.app.vpn.olc.OlcSession
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.ConcurrentHashMap
@@ -74,6 +75,8 @@ internal class HostProbe(
         val dtlsProfile: String = OlcrtcDtls.OFF,
         val vp8Fps: Int? = null,
         val vp8Batch: Int? = null,
+        /** Why the app does not carry this room ([OlcSession.refusal]), or null: such a room is never dialled. */
+        val refusal: String? = null,
     ) {
         /**
          * The room half of the session. The handshake profile is written only
@@ -112,6 +115,7 @@ internal class HostProbe(
                     dtlsProfile = dtlsProfile,
                     vp8Fps = normalized.vp8Fps.takeIf { vp8 },
                     vp8Batch = normalized.vp8Batch.takeIf { vp8 },
+                    refusal = OlcSession.unknownRefusal(normalized),
                 )
             }
         }
@@ -123,7 +127,7 @@ internal class HostProbe(
      * Joins [room] alone and waits for its SOCKS port within [timeoutMs]
      * (`olc-check`). Blocking: called off the main thread.
      */
-    fun check(room: Room, timeoutMs: Long): Result = oneShot(
+    fun check(room: Room, timeoutMs: Long): Result = room.refusal?.let { Result(null, it) } ?: oneShot(
         question = HostQuestion.OlcCheck,
         command = "olc-check",
         session = HostSession.text(core = null, room = room.half().toString()),
@@ -135,7 +139,7 @@ internal class HostProbe(
      * Joins [room], then asks for [url] through it, the best of three
      * (`olc-ping`), within [timeoutMs]. Blocking.
      */
-    fun ping(room: Room, timeoutMs: Long, url: String): Result = oneShot(
+    fun ping(room: Room, timeoutMs: Long, url: String): Result = room.refusal?.let { Result(null, it) } ?: oneShot(
         question = HostQuestion.OlcPing,
         command = "olc-ping",
         session = HostSession.text(core = null, room = room.half().toString()),

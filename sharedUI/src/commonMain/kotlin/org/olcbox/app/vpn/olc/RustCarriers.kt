@@ -20,6 +20,7 @@ object RustCarriers {
         LocationConfig.PROVIDER_SALUTEJAZZ,
         LocationConfig.PROVIDER_VKCALLS,
         LocationConfig.PROVIDER_MTSLINK,
+        LocationConfig.PROVIDER_DION,
         LocationConfig.PROVIDER_JITSI
     )
 
@@ -35,9 +36,11 @@ object RustCarriers {
     /**
      * Why a room on [provider] over [transport] cannot be carried, or null.
      * Both are read the way the app reads a link: aliases and case count.
-     * An unknown carrier name is the default carrier, which is live.
+     * A name in neither set is a carrier a newer app may know: refused, never
+     * read as another carrier.
      */
     fun refusal(provider: String, transport: String): String? {
+        unknownRefusal(provider)?.let { return it }
         val carrier = LocationConfig.normalizeProvider(provider)
         if (carrier in retiredProviders) {
             val name = LocationConfig.providerDisplayName(carrier)
@@ -48,6 +51,24 @@ object RustCarriers {
         }
         return null
     }
+
+    /**
+     * The sentence for a carrier in neither [carriedProviders] nor
+     * [retiredProviders] (a name a newer app may know), or null. The one copy
+     * of the sentence and of the rule; [refusal] asks it first.
+     */
+    fun unknownRefusal(provider: String): String? {
+        val carrier = LocationConfig.normalizeProvider(provider)
+        return if (carrier !in carriedProviders && carrier !in retiredProviders) {
+            "This version of the app does not carry \"$carrier\" rooms. Update the app."
+        } else {
+            null
+        }
+    }
+
+    /** [unknownRefusal] for a location: only an olcRTC room has a carrier. */
+    fun unknownRefusal(config: LocationConfig): String? =
+        if (config.kind != LocationKind.Olcrtc) null else unknownRefusal(config.bypassProvider)
 
     /**
      * The same question for a location. Only an olcRTC room has a carrier: a

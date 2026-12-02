@@ -30,12 +30,14 @@ each room is before you join one. We maintain the engine at
 [ghostlane-project/olcrtc](https://github.com/ghostlane-project/olcrtc); it has
 our own UDP wire, multi-key support and metering.
 
-olcRTC rides six meeting services: Yandex Telemost, WB Stream, Sber SaluteJazz,
-VK Calls, MTS Link and Jitsi. A server list says which one each room is on, and
+olcRTC rides seven meeting services: Yandex Telemost, WB Stream, Sber SaluteJazz,
+VK Calls, MTS Link, DION and Jitsi. A server list says which one each room is on, and
 a provider that offers one exit over several of them shows up as a server per
 service. SaluteJazz admits a guest to a call's data channels only, so its rooms
 always run over `datachannel`; a VK Calls room is its call's join link and an
-MTS Link room its meeting's, and both run over `vp8channel`. An experimental
+MTS Link room its meeting's, and both run over `vp8channel`; a DION room is its
+event, written as the event's link or as the bare slug a list carries, and runs
+over `vp8channel` too. An experimental
 switch in the connection settings opens olcRTC's encrypted connection the way
 Chrome does, for networks that refuse the WebRTC library's own.
 

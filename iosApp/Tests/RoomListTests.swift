@@ -74,6 +74,13 @@ enum RoomListTests {
               "mts is MTS Link, and its room is the whole join link")
         check(RoomList.parse("olcrtc://mtslink?vp8channel@https://my.mts-link.ru/j/1/2#\(key)", keyHex: key, carrier: "wbstream") == nil,
               "an MTS Link line is not WB Stream's")
+        check(RoomList.normalizedCarrier("DION") == "dion", "DION is its own carrier")
+        check(RoomList.parse("olcrtc://DION?vp8channel@abc-def-ghi#\(key)", keyHex: key, carrier: "dion")?.primary == "abc-def-ghi",
+              "a DION line carries the bare slug as its room")
+        check(RoomList.parse("olcrtc://dion?vp8channel@https://dion.vc/event/abc-def-ghi#\(key)", keyHex: key, carrier: "dion")?.primary == "https://dion.vc/event/abc-def-ghi",
+              "a DION line may carry the whole link, unchanged")
+        check(RoomList.parse("olcrtc://dion?vp8channel@abc-def-ghi#\(key)", keyHex: key, carrier: "salutejazz") == nil,
+              "a DION line is not SaluteJazz's")
 
         // A carrier this file does not know joins no known carrier's group,
         // where Kotlin's picker would have called it WB Stream.

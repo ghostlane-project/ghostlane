@@ -206,6 +206,7 @@
  "object": "Apache-2.0 OR MIT",
  "oid-registry": "MIT OR Apache-2.0",
  "olc-client": "Apache-2.0",
+ "olc-dion": "Apache-2.0",
  "olc-ffi": "Apache-2.0",
  "olc-interop": "MPL-2.0",
  "olc-jitsi": "Apache-2.0",

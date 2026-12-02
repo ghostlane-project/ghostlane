@@ -56,6 +56,7 @@ pub fn normalize_provider(s: &str) -> Option<&'static str> {
         "salutejazz" | "jazz" | "sberjazz" | "sber_jazz" => Some("salutejazz"),
         "vkcalls" | "vk" | "vkcall" | "vk_calls" | "vk-calls" => Some("vkcalls"),
         "mtslink" | "mts" | "mts-link" | "mts_link" => Some("mtslink"),
+        "dion" => Some("dion"),
         _ => None,
     }
 }
@@ -149,4 +150,34 @@ pub fn parse_olcrtc(line: &str) -> Result<OlcrtcLine, Refusal> {
         vp8_fps,
         vp8_batch,
     })
+}
+
+#[cfg(test)]
+mod dion_tests {
+    use super::*;
+
+    const KEY: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+    #[test]
+    fn dion_is_a_carrier_and_an_unknown_name_is_not() {
+        assert_eq!(normalize_provider("dion"), Some("dion"));
+        assert_eq!(normalize_provider(" DION "), Some("dion"));
+        assert_eq!(normalize_provider("zoom"), None);
+    }
+
+    #[test]
+    fn a_dion_room_is_kept_as_written_slug_or_link() {
+        for room in [
+            "abc-def-ghi",
+            "https://dion.vc/event/abc-def-ghi",
+            "dion://abc-def-ghi",
+        ] {
+            let line = format!("olcrtc://dion?vp8channel@{room}#{KEY}$DE · olcRTC · DION");
+            let parsed = parse_olcrtc(&line).expect("a DION line");
+            assert_eq!(parsed.provider, "dion");
+            assert_eq!(parsed.transport, "vp8channel");
+            assert_eq!(parsed.room, room);
+            assert_eq!(parsed.label, "DE · olcRTC · DION");
+        }
+    }
 }

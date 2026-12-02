@@ -158,9 +158,17 @@ data class LocationConfig(
          */
         const val PROVIDER_MTSLINK = "mtslink"
         /**
-         * The carrier a room with no (or an unknown) carrier lands on. A live
-         * one: Telemost and WB Stream are refused by the Rust core
-         * (vpn/olc/RustCarriers).
+         * The seventh carrier (DION, joined as a guest), in the engine's
+         * `feat/dion-engine` line. Forwarded verbatim like the others; the
+         * room is the event: its link, `https://dion.vc/event/<slug>`, or the
+         * bare slug a list carries (`dion://<slug>` also reads). The lane is
+         * `vp8channel`, and the engine dresses the frames itself.
+         */
+        const val PROVIDER_DION = "dion"
+        /**
+         * The carrier a room with no carrier name (a blank one) lands on. A
+         * live one: Telemost and WB Stream are refused by the Rust core
+         * (vpn/olc/RustCarriers), and so is a name the app does not know.
          */
         const val DEFAULT_BYPASS_PROVIDER = PROVIDER_SALUTEJAZZ
 
@@ -180,7 +188,8 @@ data class LocationConfig(
             PROVIDER_JITSI,
             PROVIDER_SALUTEJAZZ,
             PROVIDER_VKCALLS,
-            PROVIDER_MTSLINK
+            PROVIDER_MTSLINK,
+            PROVIDER_DION
         )
 
         val supportedTransports = listOf(
@@ -201,19 +210,26 @@ data class LocationConfig(
                 // MTS Link relays a guest's camera and nothing else: no data
                 // between guests, so vp8channel is the one lane.
                 PROVIDER_MTSLINK -> listOf(TRANSPORT_VP8CHANNEL)
+                // DION relays a guest's screen-share video: vp8channel alone.
+                PROVIDER_DION -> listOf(TRANSPORT_VP8CHANNEL)
                 else -> supportedTransports
             }
         }
 
         fun normalizeProvider(value: String): String {
-            return when (value.trim().lowercase()) {
+            val name = value.trim().lowercase()
+            return when (name) {
                 PROVIDER_TELEMOST, "yandex", "yandex_telemost" -> PROVIDER_TELEMOST
                 PROVIDER_WB_STREAM, "wbstream", "wb-stream", "wildberries" -> PROVIDER_WB_STREAM
                 PROVIDER_JITSI, "jitsi-meet", "jitsi_meet", "meet" -> PROVIDER_JITSI
                 PROVIDER_SALUTEJAZZ, "jazz", "sberjazz", "sber_jazz" -> PROVIDER_SALUTEJAZZ
                 PROVIDER_VKCALLS, "vk", "vkcall", "vk_calls", "vk-calls" -> PROVIDER_VKCALLS
                 PROVIDER_MTSLINK, "mts", "mts-link", "mts_link" -> PROVIDER_MTSLINK
-                else -> DEFAULT_BYPASS_PROVIDER
+                PROVIDER_DION -> PROVIDER_DION
+                // A name the app does not know stays itself: never another
+                // carrier's room (RustCarriers.refusal says "update the app").
+                "" -> DEFAULT_BYPASS_PROVIDER
+                else -> name
             }
         }
 
@@ -250,7 +266,8 @@ data class LocationConfig(
                 PROVIDER_SALUTEJAZZ -> "SaluteJazz"
                 PROVIDER_VKCALLS -> "VK Calls"
                 PROVIDER_MTSLINK -> "MTS Link"
-                else -> providerDisplayName(DEFAULT_BYPASS_PROVIDER)
+                PROVIDER_DION -> "DION"
+                else -> provider.trim()
             }
         }
 

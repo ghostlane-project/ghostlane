@@ -164,6 +164,30 @@ class HostRoomTest {
         assertEquals("ghostlane-engine reads protocol 2; this app writes protocol 1", failed.message)
     }
 
+    private fun requestOn(provider: String): RoomRequest =
+        request().copy(location = location.copy(bypassProvider = provider, transport = LocationConfig.TRANSPORT_VP8CHANNEL).normalized())
+
+    @Test
+    fun aRoomOnACarrierTheAppDoesNotKnowIsRefusedBeforeAnyEngineIsAsked() {
+        // No stand-in program and no version call: the refusal comes before the engine is touched.
+        val engine = HostRoom(binary = { error("the engine was asked") })
+        val failed = assertFailsWith<IllegalStateException> { engine.launch(Path.of("unused"), requestOn("zoom")) }
+        assertTrue(
+            failed.message!!.endsWith("This version of the app does not carry \"zoom\" rooms. Update the app."),
+            failed.message,
+        )
+    }
+
+    @Test
+    fun aDionRoomIsNotRefusedOnTheDesktop() {
+        if (!posix()) return
+        val program = standIn(protocol = 1)
+        for (name in listOf("dion", " DION ")) {
+            val launch = HostRoom(binary = { program }).launch(program, requestOn(name))
+            assertEquals("dion", launch.provider)
+        }
+    }
+
     @Test
     fun theEnginesLinesAreReadAsReadyAsFailedAndAsTheLogSaysThem() {
         if (!posix()) return
