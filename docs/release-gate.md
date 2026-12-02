@@ -22,7 +22,7 @@ hand.
 | --- | --- | --- |
 | `resolve` | Resolves the engine revision to a full commit, checks that it carries `internal/gate` and `cmd/gate-report`, and decides the mode and the legs | none |
 | `unit` (x2) | `go test -race ./...` of the engine, default build and lean build | none |
-| `suite` (x3) | One leg per provider: `jitsi`, `vkcalls`, `mtslink`; `telemost`, `wbstream` and `salutejazz` only when a manual run names them (Telemost: [olcrtc#58](https://github.com/ghostlane-project/olcrtc/issues/58); SaluteJazz: see below) | that provider's own (`salutejazz`, when named, has none) |
+| `suite` (x2) | One leg per provider: `jitsi`, `mtslink`; `telemost`, `wbstream`, `salutejazz` and `vkcalls` only when a manual run names them (Telemost: [olcrtc#58](https://github.com/ghostlane-project/olcrtc/issues/58); SaluteJazz and VK Calls: see below) | that provider's own (`salutejazz`, when named, has none) |
 | `fakes` | The Rust client: the shipped `ghostlane-engine`, built from the core at the pin, runs the engine's suite as the client `rust` against the four fake carriers (SaluteJazz, VK Calls, MTS Link, DION). No room, no secret. It runs in every run that is not skipped by request, a dry run included | none |
 | `rust_live` (x1) | The Rust client in the live rooms (`gate-rust-live.yml`): the shipped `ghostlane-engine` runs the engine's suite as the client `rust`, scenarios S0 to S3 and the Go legs' thresholds, in the first room of the pool. The release gate runs `dion` alone (`gate.yml` passes `providers: dion`); the legs for `jitsi`, `salutejazz`, `vkcalls` and `mtslink` are held and a hand run of `gate-rust-live.yml` can name them. Same three guards as `suite`, and the same per-carrier concurrency group | `GATE_DION_ROOMS`, handed by `gate.yml`'s call |
 | `verdict` | Merges the legs, folds in the Rust client, compares with the previous release, renders the markdown, leak-checks it, uploads `Ghostlane-gate-report`, decides | none |
@@ -36,6 +36,15 @@ anonymous rooms at run time, so since then it can only fail, for a reason no
 release fixes. A manual run can still name `salutejazz`; leaving it out does not
 make a run limited. The `fakes` job still runs the Rust client against
 SaluteJazz's fake carrier, which needs no real room.
+
+VK Calls is not among those legs either. On 2026-12-02 VK stopped admitting
+guests to calls: it ended the guests' sessions call by call, and it answers a
+guest's preview of a call (`messages.getCallPreview`) with error 960, "Call
+requires auth: anonymous calls are disabled", for every link tried, from every
+address tried. The leg joins a call as a guest, server and clients alike, so
+since then it can only fail, for a reason no release fixes. A manual run can
+still name `vkcalls`; leaving it out does not make a run limited. The `fakes`
+job still runs the Rust client against VK Calls' fake carrier.
 
 Each suite leg runs the same steps:
 
@@ -57,7 +66,7 @@ The two flavours of a leg run one after the other in the same room. That is why
 one room per provider is enough. The `salutejazz` leg, when a manual run names it, has no pool: the suite
 makes a fresh room per pair through Sber's anonymous create call, the one the
 engine's `salutejazz` auth provider makes, so it needs no secret and leaves its
-rooms behind (Sber has no delete). The `vkcalls` leg joins a VK Calls link as a
+rooms behind (Sber has no delete). The `vkcalls` leg, when a manual run names it, joins a VK Calls link as a
 guest, server and clients alike, so its one secret is the room. The `mtslink`
 leg does the same with the join link of an MTS Link permanent meeting.
 
@@ -80,13 +89,13 @@ report format belong to the engine. See `docs/gate.md` in
 | `release` | `release.yml`, job `gate`, before every build | Every build job and `publish-nightly` need it |
 | `scheduled` | Daily, 04:17 UTC | A canary. It blocks nothing. Named so to avoid `nightly`, which is `release.yml`'s rolling release tag |
 | `pin` | A push to any branch that changes `scripts/cores-pins.sh`, `scripts/olcrtc-pin.sh`, `scripts/gate-*` or `gate.yml` | Runs once per push. Tag pushes never trigger it. `pr-checks.yml` does not run the gate |
-| `manual` | Actions → Release gate → Run workflow | `engine_ref` gates a candidate commit, branch or tag instead of the pin. `providers` and `transports` narrow the run, which is then labelled limited and is never a release gate. `providers` is also the one way to walk `wbstream`, `telemost` or `salutejazz` |
+| `manual` | Actions → Release gate → Run workflow | `engine_ref` gates a candidate commit, branch or tag instead of the pin. `providers` and `transports` narrow the run, which is then labelled limited and is never a release gate. `providers` is also the one way to walk `wbstream`, `telemost`, `salutejazz` or `vkcalls` |
 
-`providers` left empty is the three default legs. A run that leaves one of them
-out is limited, whatever else it names; `wbstream`, `telemost` or `salutejazz`
-named beside all three is one more leg and limits nothing. A manual run that
-names only one of those three is limited, because it leaves the default legs
-out.
+`providers` left empty is the two default legs. A run that leaves one of them
+out is limited, whatever else it names; `wbstream`, `telemost`, `salutejazz` or
+`vkcalls` named beside both is one more leg and limits nothing. A manual run
+that names only one of those four is limited, because it leaves the default
+legs out.
 
 `transports` is passed to every chosen provider. Pick transports each of them
 carries: Telemost has `vp8channel` and `videochannel`; WB Stream has
