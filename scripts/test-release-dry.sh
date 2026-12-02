@@ -62,7 +62,7 @@ HARMLESS = ("OLCBOX_CRYPT_KEY_V1", "OLCBOX_ADMIN_PASS_SHA256")
 # The gate's rooms. release.yml may hand them to gate.yml and to nothing else,
 # and gate.yml must be unable to use them in a dry run.
 ROOMS = ("GATE_TELEMOST_ROOMS", "GATE_WBSTREAM_ROOMS", "GATE_WBSTREAM_TOKEN", "GATE_JITSI_HOSTS",
-         "GATE_VKCALLS_ROOMS", "GATE_MTSLINK_ROOMS")
+         "GATE_VKCALLS_ROOMS", "GATE_MTSLINK_ROOMS", "GATE_DION_ROOMS")
 GATE_USES = "./.github/workflows/gate.yml"
 # The one reason a dry run's skipped report carries (scripts/gate-resolve.sh).
 DRY_REASON = "dry run: nothing is signed, uploaded to a store or published, and no live room is joined"

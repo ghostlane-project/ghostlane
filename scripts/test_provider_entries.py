@@ -9,7 +9,8 @@ takes from here: Remnawave's default config with one app, Ghostlane.
 
 These tests hold the file to four things it cannot be allowed to drift from:
 the rules the panel's own schema checks a config by, the links this
-repository's README carries, the import form the app's own reader takes, and
+repository's README carries and the files its releases carry under a name with
+no version, the import form the app's own reader takes, and
 the app's own words. They read files only.
 """
 
@@ -55,6 +56,16 @@ PAGE_WORDS = {
 }
 
 RELEASES = "https://github.com/ghostlane-project/ghostlane/releases"
+STABLE_NAMES = ROOT / "scripts" / "release-stable-names.sh"
+# Where a button downloads the installer itself: the platforms with no store
+# build, and the APK beside Google Play. `ios` has both its buttons in stores.
+DOWNLOADS = {
+    "android": ["Ghostlane-universal.apk"],
+    "androidTV": ["Ghostlane-universal.apk"],
+    "macos": ["Ghostlane-mac-arm64.dmg", "Ghostlane-mac-x64.dmg"],
+    "windows": ["Ghostlane-win-x64.exe"],
+    "linux": ["Ghostlane-linux-x64.AppImage"],
+}
 ADD_LINK = "ghostlane://add/{{SUBSCRIPTION_LINK}}"
 
 # The app never says "subscription" (it says "server list"), and a page about
@@ -196,17 +207,28 @@ class TheConfig(unittest.TestCase):
             "no vector of the readers (Kotlin and Rust share links.json) covers the form the page writes",
         )
 
-    def test_every_install_button_opens_a_link_the_readme_carries(self):
+    def test_every_install_button_opens_a_store_the_readme_carries_or_downloads_a_file_the_release_makes(self):
         readme = README.read_text(encoding="utf-8")
+        # The names without a version that every release carries: the second
+        # word of each pair in the script that copies them.
+        made = set(re.findall(r'^  "Ghostlane-\$\{version\}-\S+ (Ghostlane-\S+)"$', STABLE_NAMES.read_text(encoding="utf-8"), re.MULTILINE))
+        self.assertEqual(6, len(made), "the script's pairs were found: %s" % sorted(made))
+        download = RELEASES + "/latest/download/"
         for platform, app in apps(load()):
+            downloaded = []
             for button in buttons(app):
                 if button["type"] != "external":
                     continue
                 link = button["link"]
-                self.assertTrue(
-                    link in readme or link == RELEASES + "/latest",
-                    "%s: %s is not a download the README names" % (platform, link),
-                )
+                if link.startswith(download):
+                    name = link[len(download):]
+                    self.assertIn(name, made, "%s: no release carries a file named %s, the button would open nothing" % (platform, name))
+                    downloaded.append(name)
+                else:
+                    self.assertTrue(link in readme, "%s: %s is not a store the README names" % (platform, link))
+            # A page of sixty files is no place to send a provider's customer:
+            # the button gives the one file that fits.
+            self.assertEqual(DOWNLOADS.get(platform, []), downloaded, platform)
 
     def test_the_words_are_the_apps_own(self):
         for platform, app in apps(load()):

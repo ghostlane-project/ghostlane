@@ -1,0 +1,265 @@
+name: Gate, Rust client live
+
+# The Rust client of the release gate in the rooms of the live carriers (decision
+# D12, check K4, live part): the shipped `ghostlane-engine`, built from the core at
+# the pin, runs the engine's suite as the client `rust`, scenarios S0-S3, with the
+# same thresholds as the Go legs, in the same rooms: the first entry of each
+# carrier's pool (SaluteJazz makes its own). One leg per carrier the Rust client
+# has (DION in the release gate; Jitsi, SaluteJazz, VK Calls, MTS Link by hand). scripts/gate-run.sh run-rust is the
+# one way in; the reports it leaves are folded into the gate's report as the client
+# `rust` (scripts/gate-merge-reports.py rust-live).
+#
+# The release gate runs DION's leg alone (gate.yml passes `providers: dion`): the
+# other carriers' live Rust legs are held, and a hand run (workflow_dispatch) can
+# still name them. DION's room is the first entry of GATE_DION_ROOMS.
+#
+# gate.yml calls it (job `rust_live`) with the three guards of its own legs, so a
+# dry run, a skip by request and a run nobody called on a branch under rust/ join no
+# room. By hand (workflow_dispatch) it joins live rooms at once: it is how a change
+# to the leg is proven, and it shares each carrier's concurrency group with the
+# gate's own legs, so it waits for a release's leg and never joins its room.
+on:
+  workflow_call:
+    inputs:
+      providers:
+        description: Carriers, comma-separated; the ones the Rust client has are run (dion; a hand run may name jitsi, salutejazz, vkcalls, mtslink too)
+        type: string
+        default: dion
+      pin:
+        description: A commit of the core to build instead of the pin (empty = the pin)
+        type: string
+        default: ''
+      transports:
+        description: Transports passed to every carrier (empty = each carrier's own set)
+        type: string
+        default: ''
+      own_runner_providers:
+        description: Carriers whose leg runs on the project's own runner (gate.yml passes resolve's rust_own); every other leg runs on GitHub's. A hand run has no such input, so its legs stay on GitHub's, the only runners that take a job from this file
+        type: string
+        default: ''
+    secrets:
+      GATE_DION_ROOMS:
+        required: false
+  workflow_dispatch:
+    inputs:
+      providers:
+        description: Carriers, comma-separated (dion, jitsi, salutejazz, vkcalls, mtslink)
+        type: string
+        default: dion
+      pin:
+        description: A commit of the core to build instead of the pin (empty = the pin)
+        type: string
+        default: ''
+      transports:
+        description: Transports passed to every carrier (empty = each carrier's own set)
+        type: string
+        default: ''
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    name: Legs
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      legs: ${{ steps.p.outputs.legs }}
+      any: ${{ steps.p.outputs.any }}
+    steps:
+      - id: p
+        env:
+          PROVIDERS: ${{ inputs.providers }}
+          OWN_PROVIDERS: ${{ inputs.own_runner_providers }}
+        run: |
+          set -euo pipefail
+          legs='[]'
+          sep=''
+          out='['
+          # The names come from this list alone, never from an input, so each is
+          # safe to write into JSON; the runner is one of two fixed strings.
+          for p in dion jitsi salutejazz vkcalls mtslink; do
+            case ",${PROVIDERS// /}," in
+              *",${p},"*)
+                runner='"ubuntu-latest"'
+                case ",${OWN_PROVIDERS// /}," in
+                  *",${p},"*) runner='["self-hosted","gl-gate"]' ;;
+                esac
+                out="${out}${sep}{\"provider\":\"${p}\",\"runner\":${runner}}"; sep=','
+                ;;
+            esac
+          done
+          legs="${out}]"
+          echo "legs=${legs}" >> "$GITHUB_OUTPUT"
+          if [ "${legs}" = '[]' ]; then echo "any=false" >> "$GITHUB_OUTPUT"; else echo "any=true" >> "$GITHUB_OUTPUT"; fi
+
+  engine:
+    name: The engine as it ships
+    needs: plan
+    if: needs.plan.outputs.any == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Checkout ghostlane
+        uses: actions/checkout@v7
+        with:
+          path: olcbox
+          sparse-checkout: scripts
+
+      - name: Check the core out at the pin
+        env:
+          PIN: ${{ inputs.pin }}
+        run: |
+          set -euo pipefail
+          olcbox/scripts/rust-core-checkout.sh "$RUNNER_TEMP/core" "$PIN" | tail -n 1
+
+      - name: Install the core's toolchain and build dependencies
+        run: |
+          set -euo pipefail
+          toolchain="$(sed -n 's/^channel *= *"\(.*\)" *$/\1/p' "$RUNNER_TEMP/core/rust-toolchain.toml")"
+          rustup toolchain install "$toolchain" --profile minimal
+          rustup default "$toolchain"
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq cmake clang libclang-dev >/dev/null
+
+      # The same cache as gate-fakes.yml: the same build.
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            ${{ runner.temp }}/core/target
+          key: gate-fakes-${{ hashFiles('olcbox/scripts/ghostlane-core-pin.sh') }}-${{ inputs.pin }}
+          restore-keys: gate-fakes-
+
+      - name: Build the engine as it ships
+        working-directory: ${{ runner.temp }}/core
+        run: cargo build --locked --release -p ghostlane-engine --features boring
+
+      - name: Keep the binary
+        run: |
+          set -euo pipefail
+          mkdir -p engine-bin
+          cp "$RUNNER_TEMP/core/target/release/ghostlane-engine" engine-bin/ghostlane-engine
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: gate-rust-live-engine
+          path: engine-bin/ghostlane-engine
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+
+  leg:
+    name: Rust client live (${{ matrix.provider }})
+    needs: [plan, engine]
+    # The own runner stands on a range DION's network does not cut (the suite job
+    # of gate.yml runs there too); it takes a job from gate.yml's run, and this
+    # file called by gate.yml runs under that workflow's reference.
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 70
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.legs) }}
+    # One run of this repository per carrier at a time, the gate's own group:
+    # a pool room is the first entry of its pool, for both clients.
+    concurrency:
+      group: ghostlane-gate-${{ matrix.provider }}
+      cancel-in-progress: false
+    env:
+      GATE_PROVIDER: ${{ matrix.provider }}
+      GATE_TRANSPORTS: ${{ inputs.transports }}
+      GATE_ARTIFACTS: ${{ github.workspace }}/gate-rust-live
+      GATE_LEG_DIR: ${{ github.workspace }}/gate-rust-live/${{ matrix.provider }}
+    steps:
+      - name: Checkout ghostlane
+        uses: actions/checkout@v7
+        with:
+          path: olcbox
+          sparse-checkout: scripts
+
+      # The first step that holds the leg's secrets: it registers them with the masker.
+      - name: Mask the leg's secrets
+        env:
+          GATE_JITSI_HOSTS: ${{ matrix.provider == 'jitsi' && secrets.GATE_JITSI_HOSTS || '' }}
+          GATE_VKCALLS_ROOMS: ${{ matrix.provider == 'vkcalls' && secrets.GATE_VKCALLS_ROOMS || '' }}
+          GATE_MTSLINK_ROOMS: ${{ matrix.provider == 'mtslink' && secrets.GATE_MTSLINK_ROOMS || '' }}
+          GATE_DION_ROOMS: ${{ matrix.provider == 'dion' && secrets.GATE_DION_ROOMS || '' }}
+        run: olcbox/scripts/gate-mask.sh
+
+      - name: Check the leg's secrets
+        env:
+          GATE_JITSI_HOSTS: ${{ matrix.provider == 'jitsi' && secrets.GATE_JITSI_HOSTS || '' }}
+          GATE_VKCALLS_ROOMS: ${{ matrix.provider == 'vkcalls' && secrets.GATE_VKCALLS_ROOMS || '' }}
+          GATE_MTSLINK_ROOMS: ${{ matrix.provider == 'mtslink' && secrets.GATE_MTSLINK_ROOMS || '' }}
+          GATE_DION_ROOMS: ${{ matrix.provider == 'dion' && secrets.GATE_DION_ROOMS || '' }}
+        run: olcbox/scripts/gate-resolve.sh check "$GATE_PROVIDER"
+
+      - name: Check the core out at the pin
+        env:
+          PIN: ${{ inputs.pin }}
+        run: |
+          set -euo pipefail
+          olcbox/scripts/rust-core-checkout.sh "$RUNNER_TEMP/core" "$PIN" | tail -n 1
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: gate-rust-live-engine
+          path: ${{ runner.temp }}/engine-bin
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.26.5'
+          cache: false
+
+      - name: The suite in the live room, with the Rust client
+        timeout-minutes: 55
+        env:
+          GATE_JITSI_HOSTS: ${{ matrix.provider == 'jitsi' && secrets.GATE_JITSI_HOSTS || '' }}
+          GATE_VKCALLS_ROOMS: ${{ matrix.provider == 'vkcalls' && secrets.GATE_VKCALLS_ROOMS || '' }}
+          GATE_MTSLINK_ROOMS: ${{ matrix.provider == 'mtslink' && secrets.GATE_MTSLINK_ROOMS || '' }}
+          GATE_DION_ROOMS: ${{ matrix.provider == 'dion' && secrets.GATE_DION_ROOMS || '' }}
+        run: |
+          set -euo pipefail
+          chmod +x "$RUNNER_TEMP/engine-bin/ghostlane-engine"
+          olcbox/scripts/gate-run.sh run-rust "$RUNNER_TEMP/core" "$RUNNER_TEMP/engine-bin/ghostlane-engine" "$GATE_LEG_DIR"
+
+      - name: Scrub the leg's artifacts
+        id: scrub
+        if: always()
+        env:
+          GATE_JITSI_HOSTS: ${{ matrix.provider == 'jitsi' && secrets.GATE_JITSI_HOSTS || '' }}
+          GATE_VKCALLS_ROOMS: ${{ matrix.provider == 'vkcalls' && secrets.GATE_VKCALLS_ROOMS || '' }}
+          GATE_MTSLINK_ROOMS: ${{ matrix.provider == 'mtslink' && secrets.GATE_MTSLINK_ROOMS || '' }}
+          GATE_DION_ROOMS: ${{ matrix.provider == 'dion' && secrets.GATE_DION_ROOMS || '' }}
+        run: python3 olcbox/scripts/gate-scrub.py "$GATE_ARTIFACTS"
+
+      - name: Leg summary
+        if: ${{ always() && steps.scrub.outcome == 'success' }}
+        run: |
+          {
+            echo "#### Rust client live: ${GATE_PROVIDER}"
+            echo
+            if [ -s "$GATE_LEG_DIR/gate-report.json" ] && jq -e . "$GATE_LEG_DIR/gate-report.json" >/dev/null 2>&1; then
+              jq -r '"- report: \(.passed // 0) passed, \(.failed // 0) failed of \(.planned // 0), \(.executed // 0) ran"' "$GATE_LEG_DIR/gate-report.json"
+              jq -r '.cells[] | "  - `\(.id)`: \(.status)\(if .status != "pass" then " " + ((.failures // []) | join("; ")) else "" end)"' "$GATE_LEG_DIR/gate-report.json"
+            else
+              echo "- no report (a timeout, a crash or a missing secret: see this job's log)"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # Only what the scrub vouched for; the artifact's root is gate-rust-live, so
+      # it holds <provider>/gate-report.json, where the verdict's fold looks.
+      - name: Upload the leg's reports and logs
+        if: ${{ always() && steps.scrub.outcome == 'success' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: gate-rust-live-${{ matrix.provider }}
+          path: |
+            gate-rust-live/**/*.json
+            gate-rust-live/**/*.txt
+            gate-rust-live/**/*.log
+          if-no-files-found: warn
+          retention-days: 14
+          overwrite: true

@@ -58,7 +58,7 @@ jobs:
           key_pw="$(printf '%s' "${ANDROID_RELEASE_KEY_PASSWORD}" | tr -d '\r\n')"
           keytool -list -keystore release-keystore.jks -storepass "${store_pw}" -alias "${alias}" >/dev/null
 
-          curl -fsSL -o pepk.jar https://www.gstatic.com/play-apps-publisher-rapid/signing-tool/prod/pepk.jar
+          curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors -o pepk.jar https://www.gstatic.com/play-apps-publisher-rapid/signing-tool/prod/pepk.jar
           unzip -tq pepk.jar >/dev/null
           echo "pepk.jar sha256: $(sha256sum pepk.jar | cut -d' ' -f1)"
 

@@ -340,6 +340,7 @@ fn normalize_provider(value: &str) -> Option<String> {
         "salutejazz" | "jazz" | "sberjazz" | "sber_jazz" => "salutejazz",
         "vkcalls" | "vk" | "vkcall" | "vk_calls" | "vk-calls" => "vkcalls",
         "mtslink" | "mts" | "mts-link" | "mts_link" => "mtslink",
+        "dion" => "dion",
         _ => return None,
     };
     Some(name.to_string())
@@ -604,5 +605,23 @@ mod blocked_tests {
             "Your provider has blocked this device. Ask your provider."
         );
         assert_eq!(refusal_text(REFUSAL_BLOCKED, "Lab: no"), "Lab: no");
+    }
+}
+
+#[cfg(test)]
+mod dion_tests {
+    use super::*;
+
+    #[test]
+    fn a_dion_line_keeps_its_room_slug_or_link() {
+        let key = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+        for room in ["abc-def-ghi", "https://dion.vc/event/abc-def-ghi"] {
+            let raw = format!("olcrtc://dion?vp8channel@{room}#{key}$DE · olcRTC · DION");
+            let line = parse_olcrtc(&raw).expect("a DION line");
+            assert_eq!(line.provider, "dion");
+            assert_eq!(line.transport, "vp8channel");
+            assert_eq!(line.room, room);
+        }
+        assert!(normalize_provider("zoom").is_none());
     }
 }

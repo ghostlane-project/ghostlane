@@ -14,7 +14,7 @@ dir="${1:?usage: fetch-sing-box-server.sh <dir>}"
 mkdir -p "${dir}"
 dir="$(cd "${dir}" && pwd)"
 if [ ! -x "${dir}/sing-box" ]; then
-  curl -fsSL --retry 3 -o "${dir}/sing-box.tgz" \
+  curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors -o "${dir}/sing-box.tgz" \
     "https://github.com/SagerNet/sing-box/releases/download/v${SING_BOX_VERSION}/sing-box-${SING_BOX_VERSION}-linux-amd64.tar.gz"
   got="$(sha256sum "${dir}/sing-box.tgz" | cut -d' ' -f1)"
   if [ "${got}" != "${SING_BOX_SHA256}" ]; then

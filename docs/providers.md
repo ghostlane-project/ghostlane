@@ -128,4 +128,4 @@ Since Remnawave 2.4.0 (December 2025) the subscription page takes its apps from 
 
 Save, and restart the subscription page's container as the panel then asks.
 
-The app's "add" button is of the type `subscriptionLink` and its link is `ghostlane://add/{{SUBSCRIPTION_LINK}}`: the link scheme above, and the page puts the address the customer has open where the template stands, as it is. The install buttons open the stores and this repository's releases.
+The app's "add" button is of the type `subscriptionLink` and its link is `ghostlane://add/{{SUBSCRIPTION_LINK}}`: the link scheme above, and the page puts the address the customer has open where the template stands, as it is. The install buttons open the stores. Where there is no store build, and for the Android APK, a button downloads the installer itself from this repository's latest stable release, under a name that does not change from release to release: `Ghostlane-universal.apk`, `Ghostlane-mac-arm64.dmg`, `Ghostlane-mac-x64.dmg`, `Ghostlane-win-x64.exe` and `Ghostlane-linux-x64.AppImage`.

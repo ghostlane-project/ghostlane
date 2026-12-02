@@ -43,6 +43,7 @@ carriers=(
   "salutejazz|fakeroom.sh|-olcrtc.gate-flavours=rust"
   "vkcalls|vkcalls.sh|"
   "mtslink|mtslink.sh|"
+  "dion|dion.sh|"
 )
 
 failed=0

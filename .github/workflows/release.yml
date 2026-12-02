@@ -369,7 +369,7 @@ jobs:
       # while the gate runs the local target only; fail is meant for when the
       # link target (a fleet node) is compared release to release.
       compare_severity: warn
-    # Named one by one, never `inherit`: the gate sees its own six secrets and
+    # Named one by one, never `inherit`: the gate sees its own seven secrets and
     # none of the signing keys.
     secrets:
       GATE_TELEMOST_ROOMS: ${{ secrets.GATE_TELEMOST_ROOMS }}
@@ -378,6 +378,7 @@ jobs:
       GATE_JITSI_HOSTS: ${{ secrets.GATE_JITSI_HOSTS }}
       GATE_VKCALLS_ROOMS: ${{ secrets.GATE_VKCALLS_ROOMS }}
       GATE_MTSLINK_ROOMS: ${{ secrets.GATE_MTSLINK_ROOMS }}
+      GATE_DION_ROOMS: ${{ secrets.GATE_DION_ROOMS }}
 
   # The Windows app: ghostlane-engine at the pin, hev (for MSVC) and Wintun in
   # the jar, no Go core. Every PE we build (WINDOWS_PES_WE_BUILD) is signed
@@ -1131,7 +1132,7 @@ jobs:
 
       - name: Setup appimagetool
         run: |
-          curl -L -o /tmp/appimagetool.AppImage \
+          curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors -o /tmp/appimagetool.AppImage \
             https://github.com/AppImage/AppImageKit/releases/download/continuous/appimagetool-x86_64.AppImage
           chmod +x /tmp/appimagetool.AppImage
 

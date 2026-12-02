@@ -57,7 +57,7 @@ fi
 echo "HEV x86_64-pc-windows-msvc: $(wc -c < "$OUT/hev.exe" | tr -d ' ') bytes, tag $HEV_TAG ($HEV_COMMIT), no msys-2.0.dll" | tee -a "$OUT/report.txt"
 
 zip="$work/wintun.zip"
-curl --fail --location --silent --show-error --retry 3 --proto '=https' --tlsv1.2 \
+curl --fail --location --silent --show-error --retry 5 --retry-delay 5 --retry-all-errors --proto '=https' --tlsv1.2 \
   --output "$zip" "https://www.wintun.net/builds/wintun-$WINTUN_VERSION.zip"
 echo "$WINTUN_SHA256  $zip" | sha256sum --check - > /dev/null || { echo "wintun-$WINTUN_VERSION.zip does not match its pinned sha256" >&2; exit 1; }
 python3 -I - "$zip" "$OUT/wintun.dll" <<'PY'
