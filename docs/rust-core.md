@@ -194,7 +194,7 @@ The heavy suites run on a push to `rust/all`, that is after the lead's batch mer
 dispatch, each on its own `paths`: `core-build.yml`, `rust-core.yml`, `rust-core-android.yml`,
 `rust-ios.yml`, `rust-desktop.yml`, `rust-jitsi.yml`, `rust-windows-sys.yml`,
 `rust-windows-tun.yml`, `rust-windows-lab.yml`, `rust-cli-engine.yml`, `rust-cli-netns.yml`,
-`gate-fakes.yml` and `ios-no-go.yml`. None has a `pull_request` trigger or a push
+`gate-fakes.yml` and `ios-no-go.yml`. (`gate-rust-live.yml` has no push trigger at all: it joins live rooms, so it runs only as `gate.yml`'s `rust_live` job or by hand.) None has a `pull_request` trigger or a push
 trigger for `rust/t/**`. `gate.yml` and `release.yml` keep their triggers. `no-go.yml` (the K1
 checker's own tests, cheap) runs on pull requests into `main` and `rust/all` that touch the checker,
 and by dispatch on a release's or a dry run's assets.
@@ -255,6 +255,10 @@ Every file under `.github/workflows/` is named here, with what it is for.
   against the SaluteJazz, VK Calls and MTS Link fakes, then the reports go through the gate's
   own fold and decision. No room, no secret; it runs on a push to `rust/all` on its own paths,
   which include the pin, by dispatch, and as the `fakes` job of `gate.yml`.
+- `gate-rust-live.yml`: K4's live legs, the `rust_live` job of `gate.yml`: `ghostlane-engine` built from
+  the core at the pin (or `pin=<sha>`) runs the engine's suite as the client `rust`, S0 to S3, in the
+  rooms of the Jitsi, SaluteJazz, VK Calls and MTS Link legs, with the Go legs' thresholds; the cells
+  fold into the gate report (`gate-merge-reports.py rust-live`). By hand it joins the live rooms at once.
 - `hev-tunnel.yml`: the tun2socks for iOS, built by hand once per pin (macOS minutes cost ten
   times Linux's).
 - `cli-repo.yml`, `play-listing.yml`, `play-signing-key.yml`: by hand, for publication to the

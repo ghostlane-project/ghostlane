@@ -139,6 +139,11 @@ if "-olcrtc.gate-dry" in args:
     print("--- PASS: TestGate (0.00s)")
     sys.exit(0)
 gate_dir = next((a.split("=", 1)[1] for a in args if a.startswith("-olcrtc.gate-dir=")), None)
+if gate_dir and os.environ.get("STUB_GO_LIVE_REPORT"):
+    provider = next(a.split("=", 1)[1] for a in args if a.startswith("-olcrtc.gate-providers="))
+    os.makedirs(os.path.join(gate_dir, "live-" + provider), exist_ok=True)
+    with open(os.path.join(gate_dir, "live-" + provider, "gate-report.json"), "w") as f:
+        f.write(os.environ["STUB_GO_LIVE_REPORT"])
 if gate_dir and os.environ.get("STUB_GO_REPORT"):
     with open(os.path.join(gate_dir, "gate-report.json"), "w") as f:
         f.write(os.environ["STUB_GO_REPORT"])
@@ -1455,7 +1460,14 @@ class Wiring(unittest.TestCase):
         return rest[:end.start()] if end else rest
 
     def test_gate_hands_a_secret_only_to_its_own_providers_leg(self):
-        uses = [line.strip() for line in self.read("gate.yml").splitlines() if "secrets." in line]
+        gate = self.read("gate.yml")
+        # The Rust client's live call hands three of them on, by their own names,
+        # and nothing else of gate.yml reads one without the leg's provider.
+        live = gate.split("\n  rust_live:\n", 1)[1].split("\n  verdict:\n", 1)[0]
+        handed = re.findall(r"^      (GATE_[A-Z_]+): \$\{\{ secrets\.(GATE_[A-Z_]+) \}\}$", live, re.M)
+        self.assertEqual([("GATE_JITSI_HOSTS",) * 2, ("GATE_VKCALLS_ROOMS",) * 2, ("GATE_MTSLINK_ROOMS",) * 2], handed)
+        self.assertEqual(3, live.count("secrets."))
+        uses = [line.strip() for line in gate.replace(live, "").splitlines() if "secrets." in line]
         self.assertTrue(uses)
         for line in uses:
             m = re.fullmatch(r"(GATE_[A-Z_]+): \$\{\{ matrix\.provider == '([a-z]+)' && secrets\.(GATE_[A-Z_]+) \|\| '' \}\}", line)
@@ -1472,7 +1484,8 @@ class Wiring(unittest.TestCase):
         for name in self.HOLDERS:
             held = re.findall(r"^          (GATE_[A-Z_]+): .*secrets\.", self.step("gate.yml", name), re.M)
             self.assertEqual(names, sorted(held), name)
-        self.assertEqual(len(self.HOLDERS) * len(names), gate.count("secrets."))
+        live = gate.split("\n  rust_live:\n", 1)[1].split("\n  verdict:\n", 1)[0]
+        self.assertEqual(len(self.HOLDERS) * len(names), gate.replace(live, "").count("secrets."))
         declared = gate.split("\n    secrets:\n", 1)[1].split("\n  workflow_dispatch:\n", 1)[0]
         self.assertEqual(names, sorted(re.findall(r"^      (GATE_[A-Z_]+):\n        required: false$", declared, re.M)))
         handed = re.findall(r"^      (GATE_[A-Z_]+): \$\{\{ secrets\.(GATE_[A-Z_]+) \}\}$", self.read("release.yml"), re.M)
@@ -1697,6 +1710,175 @@ class RustClient(unittest.TestCase):
         self.assertIn("**Rust client** (`ghostlane-engine` against the fakes, no live room)", text)
         self.assertIn("| `vkcalls` | present | 2 | 2 | 0 |", text)
 
+    # The live legs: the same client, in the rooms of the Go legs.
+
+    def live_report(self, provider, status="pass", scenarios=("S0", "S1", "S2", "S3"), transport="datachannel"):
+        return report([cell(provider, "rust", transport, sc, status) for sc in scenarios])
+
+    def put_live(self, provider, rep):
+        d = self.live / provider
+        d.mkdir(parents=True, exist_ok=True)
+        (d / "gate-report.json").write_text(rep if isinstance(rep, str) else json.dumps(rep))
+
+    @property
+    def live(self):
+        return self.root / "live"
+
+    def fold_live(self, base, providers="jitsi,salutejazz,vkcalls,mtslink", *extra):
+        path = self.root / "gate-report.json"
+        path.write_text(json.dumps(base))
+        with redirect_stdout(StringIO()):
+            code = merge.main(["rust-live", "--report", str(path), "--live-dir", str(self.live),
+                               "--providers", providers, *extra])
+        self.assertEqual(0, code)
+        return json.loads(path.read_text())
+
+    def live_all_green(self):
+        for p in ("jitsi", "salutejazz", "vkcalls", "mtslink"):
+            self.put_live(p, self.live_report(p))
+
+    def test_the_live_cells_fold_in_beside_the_go_cells_and_the_fakes(self):
+        self.all_green()
+        self.live_all_green()
+        rep = self.fold_live(self.fold(self.go_report()))
+        live = [c for c in rep["cells"] if c["client"] == "rust" and c["platform"] == "engine-linux"]
+        self.assertEqual(16, len(live))
+        self.assertEqual(6, len([c for c in rep["cells"] if c["client"] == "rust" and c["platform"] != "engine-linux"]))
+        legs = [leg for leg in rep["legs"] if leg["client"] == "rust" and leg.get("live")]
+        self.assertEqual(["jitsi", "mtslink", "salutejazz", "vkcalls"], sorted(leg["provider"] for leg in legs))
+        self.assertEqual({"local"}, {leg["target"] for leg in legs})
+        self.assertEqual(2 + 6 + 16, rep["planned"])
+        self.assertEqual(rep["planned"], rep["executed"])
+        r = self.decide(rep, "--fakes-result", "success", "--rust-live-result", "success")
+        self.assertEqual(0, r.returncode, r.stdout)
+
+    def test_folding_the_live_cells_twice_changes_nothing_and_the_fakes_fold_keeps_them(self):
+        self.all_green()
+        self.live_all_green()
+        once = self.fold_live(self.fold(self.go_report()))
+        self.assertEqual(once, self.fold_live(once))
+        self.assertEqual(once, self.fold_live(self.fold(once)))
+
+    def test_a_carrier_with_no_live_report_fails_as_a_marker_cell_and_fails_the_verdict(self):
+        self.all_green()
+        self.put_live("jitsi", self.live_report("jitsi"))
+        rep = self.fold_live(self.fold(self.go_report()), "jitsi,vkcalls")
+        marker = {c["id"]: c for c in rep["cells"]}["engine-linux/vkcalls/*/rust/*"]
+        self.assertTrue(marker["failures"][0].startswith("did not run: the vkcalls/rust live run: it wrote no report"), marker)
+        r = self.decide(rep, "--fakes-result", "success", "--rust-live-result", "success")
+        self.assertEqual(1, r.returncode)
+
+    def test_a_live_report_of_another_provider_target_or_client_is_rejected(self):
+        self.all_green()
+        self.put_live("jitsi", self.live_report("mtslink"))
+        self.put_live("vkcalls", report([cell("vkcalls", "rust", "vp8channel", "S0")], target="fakeroom"))
+        self.put_live("mtslink", report([cell("mtslink", "cli", "vp8channel", "S0")]))
+        rep = self.fold_live(self.fold(self.go_report()), "jitsi,vkcalls,mtslink")
+        legs = {leg["provider"]: leg for leg in rep["legs"] if leg.get("live")}
+        self.assertIn("the provider 'mtslink', not 'jitsi'", legs["jitsi"]["reason"])
+        self.assertEqual("target 'fakeroom', not local", legs["vkcalls"]["reason"])
+        self.assertIn("the client 'cli'", legs["mtslink"]["reason"])
+
+    def test_a_failed_live_cell_fails_the_verdict_unless_it_is_known(self):
+        self.all_green()
+        self.live_all_green()
+        self.put_live("mtslink", self.live_report("mtslink", status="fail"))
+        rep = self.fold_live(self.fold(self.go_report()))
+        r = self.decide(rep, "--fakes-result", "success", "--rust-live-result", "success")
+        self.assertEqual(1, r.returncode)
+        self.assertIn("4 of 24 cells failed", r.stdout)
+
+    def test_a_live_job_that_failed_or_was_cancelled_fails_the_verdict(self):
+        self.all_green()
+        self.live_all_green()
+        rep = self.fold_live(self.fold(self.go_report()))
+        for result in ("failure", "cancelled"):
+            r = self.decide(rep, "--fakes-result", "success", "--rust-live-result", result)
+            self.assertEqual(1, r.returncode)
+            self.assertIn(f"the rust client's live legs: {result}", r.stdout)
+        self.assertEqual(0, self.decide(rep, "--fakes-result", "success", "--rust-live-result", "skipped").returncode)
+
+    def test_a_provider_the_rust_client_has_not_is_left_out_of_the_live_fold(self):
+        self.live_all_green()
+        rep = self.fold_live(self.go_report(), "jitsi,telemost,wbstream")
+        self.assertEqual(["jitsi"], [leg["provider"] for leg in rep["legs"] if leg.get("live")])
+
+    def test_the_live_table_is_appended_when_asked(self):
+        self.live_all_green()
+        md_path = self.root / "gate.md"
+        md_path.write_text("")
+        self.fold_live(self.go_report(), "jitsi,mtslink", "--md", str(md_path))
+        text = md_path.read_text()
+        self.assertIn("**Rust client, live**", text)
+        self.assertIn("| `mtslink` | present | 4 | 4 | 0 |", text)
+
+    def test_the_live_run_drives_the_overlay_with_the_rust_client_alone_and_the_legs_secrets(self):
+        box = Sandbox()
+        try:
+            core = box.root / "core"
+            interop = core / "olc" / "interop"
+            interop.mkdir(parents=True)
+            (interop / "lib.sh").write_text(
+                'OLC_PIN=%s\nOLC_WORK=%s/work\nOLC_GO_TAGS=olcrtc_interop\n'
+                'olc_prepare() { mkdir -p "$1"; }\nolc_guard() { :; }\n'
+                'olc_engine_client() { printf "#!/bin/sh\\n" > "$2"; chmod +x "$2"; }\n' % ("f" * 40, box.root))
+            engine = box.root / "ghostlane-engine"
+            engine.write_text("#!/bin/sh\n")
+            engine.chmod(0o755)
+            out = box.root / "gate-rust-live" / "mtslink"
+            live = json.dumps(self.live_report("mtslink", transport="vp8channel"))
+            r = box.run("gate-run.sh", "run-rust", str(core), str(engine), str(out),
+                        env=box.env(GATE_PROVIDER="mtslink", GATE_MTSLINK_ROOMS=f"{MTS_ROOM},{MTS_SPARE}",
+                                    STUB_GO_LIVE_REPORT=live))
+            self.assertEqual(0, r.returncode, r.stderr)
+            (call,) = box.go_calls()
+            argv = call["argv"]
+            self.assertIn("-olcrtc.gate-rust-live", argv)
+            self.assertIn("-olcrtc.gate-rust-only", argv)
+            self.assertIn("-olcrtc.gate-providers=mtslink", argv)
+            self.assertIn("-olcrtc.gate-rust-live-scenarios=S0,S1,S2,S3", argv)
+            self.assertIn("-olcrtc.gate-target=local", argv)
+            self.assertIn("^TestGateRustLive$", argv)
+            self.assertFalse([a for a in argv if a.startswith("-olcrtc.gate-transports")])
+            # The first entry of the pool, in the engine's name, never in argv.
+            self.assertEqual(MTS_ROOM, call["env"]["OLCRTC_GATE_MTSLINK_ROOMS"])
+            self.assertFalse([a for a in argv if MTS_ROOM in a])
+            self.assertEqual(json.loads(live), json.loads((out / "gate-report.json").read_text()))
+            self.assertFalse((out / "olc-engine-client").exists(), "the shim is not uploaded")
+            for provider, held, want in (("jitsi", {"GATE_JITSI_HOSTS": "jitsi.example.invalid"}, "datachannel"),
+                                         ("salutejazz", {}, "datachannel")):
+                box.go_log.unlink()
+                r = box.run("gate-run.sh", "run-rust", str(core), str(engine), str(out),
+                            env=box.env(GATE_PROVIDER=provider, STUB_GO_LIVE_REPORT=live, **held))
+                self.assertEqual(0, r.returncode, r.stderr)
+                self.assertIn(f"-olcrtc.gate-transports={want}", box.go_calls()[0]["argv"], provider)
+            box.go_log.unlink()
+            r = box.run("gate-run.sh", "run-rust", str(core), str(engine), str(out),
+                        env=box.env(GATE_PROVIDER="jitsi", GATE_JITSI_HOSTS="jitsi.example.invalid",
+                                    GATE_TRANSPORTS="vp8channel", STUB_GO_LIVE_REPORT=live))
+            self.assertEqual(0, r.returncode, r.stderr)
+            self.assertIn("-olcrtc.gate-transports=vp8channel", box.go_calls()[0]["argv"])
+            bad = box.run("gate-run.sh", "run-rust", str(core), str(engine), str(out),
+                          env=box.env(GATE_PROVIDER="telemost", GATE_TELEMOST_ROOMS=MTS_ROOM))
+            self.assertEqual(1, bad.returncode)
+            self.assertIn("the Rust client has no other carrier", bad.stderr)
+        finally:
+            box.close()
+
+    def test_the_live_workflow_holds_only_its_carriers_secrets_and_runs_the_one_entry(self):
+        live = (REPO / ".github" / "workflows" / "gate-rust-live.yml").read_text()
+        self.assertIn("gate-run.sh run-rust", live)
+        self.assertNotRegex(live, Wiring.ENGINE_NAMES)
+        for name in ("GATE_TELEMOST_ROOMS", "GATE_WBSTREAM_ROOMS", "GATE_WBSTREAM_TOKEN"):
+            self.assertNotIn(name, live)
+        for line in (l.strip() for l in live.splitlines() if "secrets." in l):
+            m = re.fullmatch(r"(GATE_[A-Z_]+): \$\{\{ matrix\.provider == '([a-z]+)' && secrets\.(GATE_[A-Z_]+) \|\| '' \}\}", line)
+            self.assertIsNotNone(m, line)
+            self.assertEqual(m.group(1), m.group(3), line)
+            self.assertEqual(Wiring.OWNER[m.group(1)], m.group(2), line)
+        self.assertIn("group: ghostlane-gate-${{ matrix.provider }}", live)
+        self.assertIn("gate-scrub.py", live)
+
     def test_the_harness_runs_each_carrier_and_leaves_one_report_apiece(self):
         core = self.root / "core"
         interop = core / "olc" / "interop"
@@ -1723,12 +1905,12 @@ class RustClient(unittest.TestCase):
 
     def test_the_workflow_runs_the_fakes_in_every_run_that_is_not_skipped_by_request(self):
         gate = (REPO / ".github" / "workflows" / "gate.yml").read_text()
-        block = gate.split("\n  fakes:\n", 1)[1].split("\n  verdict:\n", 1)[0]
+        block = gate.split("\n  fakes:\n", 1)[1].split("\n  # The Rust client in the same live rooms", 1)[0]
         self.assertIn("needs.resolve.outputs.skip != 'true' || needs.resolve.outputs.dry == 'true'", block)
         self.assertIn("uses: ./.github/workflows/gate-fakes.yml", block)
         self.assertNotIn("secrets", block)
         verdict = gate.split("\n  verdict:\n", 1)[1]
-        self.assertRegex(verdict.split("\n", 3)[1], r"needs: \[resolve, unit, suite, fakes\]")
+        self.assertRegex(verdict.split("\n", 3)[1], r"needs: \[resolve, unit, suite, fakes, rust_live\]")
         self.assertIn("gate-merge-reports.py rust", verdict)
         self.assertIn('--dry "$DRY"', verdict)
         self.assertIn("--fakes-result", verdict)

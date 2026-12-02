@@ -5,6 +5,7 @@
     gate-merge-reports.py header  ...  the app's lines above the engine's table (markdown)
     gate-merge-reports.py skipped ...  the report and markdown of a release that skipped the gate
     gate-merge-reports.py rust    ...  add the Rust client's cells (ghostlane-engine on the fakes) to a report
+    gate-merge-reports.py rust-live ... add the Rust client's cells from the live rooms to a report
     gate-merge-reports.py decide  ...  exit 1 with every reason the gate is red, 0 when green
 
 gate.yml runs one leg per provider, and each leg runs two go test processes,
@@ -62,6 +63,12 @@ RUST = "rust"
 RUST_BUILD = "ghostlane-engine"
 RUST_CARRIERS = {"salutejazz": "fakeroom", "vkcalls": "vkfake", "mtslink": "mtsfake"}
 RUST_REPORT = "gate-report.json"
+# The Rust client in the live rooms (gate-run.sh run-rust): the carriers it has,
+# and the engine's target name its reports carry. The cells are the Go legs' own
+# (platform engine-linux), with the client rust, so a fake's cell never shares
+# an id with one.
+RUST_LIVE_PROVIDERS = ("jitsi", "salutejazz", "vkcalls", "mtslink")
+RUST_LIVE_TARGET = "local"
 MAX_REASON = 500
 
 
@@ -290,7 +297,14 @@ def rust_reject_reason(report, carrier):
 
 
 def rust_cells_of(report):
-    return [c for c in report.get("cells", []) if isinstance(c, dict) and c.get("client") == RUST]
+    """The Rust client's cells on the fakes: the live ones are folded by rust-live."""
+    return [c for c in report.get("cells", []) if isinstance(c, dict) and c.get("client") == RUST
+            and not is_live_cell(c)]
+
+
+def is_live_cell(cell):
+    fields = split_id(cell.get("id", "")) if isinstance(cell.get("id"), str) else None
+    return fields is not None and fields["platform"] not in {f"{t}-linux" for t in RUST_CARRIERS.values()}
 
 
 def rust(args):
@@ -305,7 +319,7 @@ def rust(args):
     # What an earlier fold left goes first, so a second run changes nothing.
     old = rust_cells_of(merged)
     cells = {c["id"]: c for c in merged.get("cells", []) if c not in old}
-    legs = [leg for leg in merged.get("legs", []) if leg.get("client") != RUST]
+    legs = [leg for leg in merged.get("legs", []) if leg.get("client") != RUST or leg.get("live")]
     # The cells the fakes ran are counted apart, so that a second fold subtracts them.
     executed = int(merged.get("executed") or 0) - int(merged.get("rust_executed") or 0)
     rust_executed = 0
@@ -374,7 +388,7 @@ def rust(args):
         rows = ["", f"**Rust client** (`{RUST_BUILD}` against the fakes, no live room)", "",
                 "| Fake | Report | Cells | Passed | Failed |", "| --- | --- | --- | --- | --- |"]
         for leg in legs:
-            if leg["client"] != RUST:
+            if leg["client"] != RUST or leg.get("live"):
                 continue
             state = leg["report"] + (f" ({leg['reason']})" if leg["reason"] else "")
             rows.append(f"| `{md(leg['provider'])}` | {md(state)} | {leg['planned']} | {leg['passed']} | "
@@ -459,6 +473,119 @@ def skipped(args):
     return 0
 
 
+def rust_live_reject_reason(report, provider):
+    """Why a live Rust run's report cannot be trusted, or None."""
+    if not isinstance(report, dict):
+        return "not a JSON object"
+    if report.get("schema") != 1:
+        return f"schema {report.get('schema')!r}, not 1"
+    if report.get("target") != RUST_LIVE_TARGET:
+        return f"target {report.get('target')!r}, not {RUST_LIVE_TARGET}"
+    cells = report.get("cells")
+    if not isinstance(cells, list) or not cells:
+        return "no cells"
+    seen = set()
+    for cell in cells:
+        cell_id = cell.get("id") if isinstance(cell, dict) else None
+        fields = split_id(cell_id) if isinstance(cell_id, str) else None
+        if fields is None:
+            return "a cell without a well-formed id"
+        if cell_id in seen:
+            return "a cell is listed twice"
+        seen.add(cell_id)
+        if fields["client"] != RUST:
+            return f"a cell of the client {fields['client']!r}, not {RUST!r}"
+        if fields["provider"] != provider:
+            return f"a cell of the provider {fields['provider']!r}, not {provider!r}"
+        if cell.get("status") not in ("pass", "fail"):
+            return "a cell ended neither pass nor fail"
+        if not isinstance(cell.get("known", ""), str):
+            return "a cell's known issue is not text"
+    if not isinstance(report.get("executed"), int):
+        return "no executed count"
+    return None
+
+
+def rust_live(args):
+    """Fold the Rust client's live cells into a report, in place, beside the fakes' and the Go legs'."""
+    path = Path(args.report)
+    merged = json.loads(path.read_text())
+    providers = [p for p in args.providers.split(",") if p in RUST_LIVE_PROVIDERS]
+    # What an earlier fold left goes first, so a second run changes nothing.
+    old = [c for c in merged.get("cells", []) if isinstance(c, dict) and c.get("client") == RUST and is_live_cell(c)]
+    cells = {c["id"]: c for c in merged.get("cells", []) if c not in old}
+    legs = [leg for leg in merged.get("legs", []) if not (leg.get("client") == RUST and leg.get("live"))]
+    executed = int(merged.get("executed") or 0) - int(merged.get("rust_live_executed") or 0)
+    live_executed = 0
+    for provider in providers:
+        base = Path(args.live_dir) / provider / RUST_REPORT
+        report, state, reason = None, "missing", ""
+        if base.is_file():
+            try:
+                report = json.loads(base.read_text())
+            except ValueError:
+                report, state, reason = None, "rejected", "it is not JSON"
+            else:
+                why = rust_live_reject_reason(report, provider)
+                if why:
+                    report, state, reason = None, "rejected", why
+                else:
+                    state = "present"
+        if report is not None:
+            own = [dict(c) for c in report["cells"]]
+            live_executed += report["executed"]
+        else:
+            what = f"its report was rejected ({reason})" if state == "rejected" else "it wrote no report"
+            own = [failed_cell(f"{PLATFORM}/{provider}/*/{RUST}/*",
+                               f"did not run: the {provider}/{RUST} live run: {what} (a timeout, a crash or a missing secret; see the leg's log)")]
+        for c in own:
+            if c["id"] in cells:
+                c = failed_cell(c["id"], f"cell reported twice across the live runs ({provider}/{RUST})")
+            cells[c["id"]] = c
+        legs.append({
+            "provider": provider,
+            "client": RUST,
+            "build": RUST_BUILD,
+            "target": RUST_LIVE_TARGET,
+            "live": True,
+            "plan": None,
+            "report": state,
+            "reason": reason,
+            "planned": len(own),
+            "passed": sum(1 for c in own if c.get("status") == "pass"),
+            "failed": sum(1 for c in own if c.get("status") != "pass"),
+            "failed_known": failed_known(own),
+        })
+    ordered = [cells[k] for k in sorted(cells)]
+    passed = sum(1 for c in ordered if c.get("status") == "pass")
+    merged.update({
+        "planned": len(ordered),
+        "executed": executed + live_executed,
+        "rust_live_executed": live_executed,
+        "passed": passed,
+        "failed": len(ordered) - passed,
+        "failed_known": failed_known(ordered),
+        "legs": legs,
+        "cells": ordered,
+    })
+    path.write_text(json.dumps(merged, indent=2) + "\n")
+    mine = [c for c in ordered if c.get("client") == RUST and is_live_cell(c)]
+    print(f"the {RUST} client live: {len(mine)} cells on {len(providers)} carrier(s), "
+          f"{sum(1 for c in mine if c.get('status') != 'pass')} failed")
+    if args.md:
+        rows = ["", f"**Rust client, live** (`{RUST_BUILD}` in the rooms of the Go legs)", "",
+                "| Carrier | Report | Cells | Passed | Failed |", "| --- | --- | --- | --- | --- |"]
+        for leg in legs:
+            if leg.get("client") != RUST or not leg.get("live"):
+                continue
+            state = leg["report"] + (f" ({leg['reason']})" if leg["reason"] else "")
+            rows.append(f"| `{md(leg['provider'])}` | {md(state)} | {leg['planned']} | {leg['passed']} | "
+                        f"{failed_text(leg['failed'], leg['failed_known'])} |")
+        with open(args.md, "a") as out:
+            out.write("\n".join(rows) + "\n")
+    return 0
+
+
 def decide(args):
     reasons = []
     for step in args.step:
@@ -497,6 +624,12 @@ def decide(args):
                 reasons.append(f"{planned - executed} of {planned} planned cells did not run")
         if args.regression == "true" and args.severity == "fail":
             reasons.append("a regression against the previous release, at severity fail")
+    # The Rust client's live legs: a run that gates (not a skip by request) has
+    # them whenever it was asked for them; a leg that failed or was cancelled
+    # fails the gate. A run with none to walk (a provider the Rust client has
+    # not) leaves the job skipped, and the cells of the others say the rest.
+    if args.rust_live_result and args.skip != "true" and args.rust_live_result in ("failure", "cancelled"):
+        reasons.append(f"the {RUST} client's live legs: {args.rust_live_result}")
     if need:
         if args.fakes_result != "success":
             reasons.append(f"the {need} client on the fakes: {args.fakes_result or 'did not run'}")
@@ -567,6 +700,13 @@ def main(argv=None):
     r.add_argument("--md", default="", help="a markdown file to append the Rust client's table to")
     r.set_defaults(func=rust)
 
+    rl = sub.add_parser("rust-live")
+    rl.add_argument("--report", required=True, help="the report to fold the live Rust cells into, in place")
+    rl.add_argument("--live-dir", required=True, help="<dir>/<provider>/gate-report.json, one per carrier")
+    rl.add_argument("--providers", default=",".join(RUST_LIVE_PROVIDERS), help="the legs that were meant to run; a provider the Rust client has not is left out")
+    rl.add_argument("--md", default="", help="a markdown file to append the table to")
+    rl.set_defaults(func=rust_live)
+
     d = sub.add_parser("decide")
     d.add_argument("--report", required=True)
     d.add_argument("--skip", default="false")
@@ -574,6 +714,7 @@ def main(argv=None):
     d.add_argument("--suite-result", default="")
     d.add_argument("--dry", default="false", help="the run is a dry one: the skipped report still needs the Rust client")
     d.add_argument("--fakes-result", default="", help="the fakes job's result")
+    d.add_argument("--rust-live-result", default="", help="the live Rust legs' job result; empty asks for none")
     d.add_argument("--rust-client", default=RUST, help="the client every gate report must carry; empty asks for none")
     d.add_argument("--regression", default="false")
     d.add_argument("--severity", default="warn")
