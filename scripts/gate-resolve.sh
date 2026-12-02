@@ -70,6 +70,10 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # only fail, for a reason no release fixes.
 readonly PROVIDERS=(jitsi telemost wbstream salutejazz vkcalls mtslink)
 readonly DEFAULT_PROVIDERS=(jitsi vkcalls mtslink)
+# Carriers with a live leg of the Rust client alone (gate-rust-live.yml) and no Go
+# suite leg: a run cannot name one as a provider, but its secret is checked here and
+# GATE_OWN_RUNNER_PROVIDERS may name it.
+readonly RUST_ONLY_PROVIDERS=(dion)
 
 # Where a leg runs. GitHub's runners reach the Russian meeting services over a
 # path that is several times slower than the one from Europe (docs/release-gate.md,
@@ -239,9 +243,9 @@ resolve() {
   if [ -n "$(trim "${GATE_OWN_RUNNER_PROVIDERS:-}")" ]; then
     mapfile -t picked < <(entries "${GATE_OWN_RUNNER_PROVIDERS}")
     for p in "${picked[@]}"; do
-      case " ${PROVIDERS[*]} " in
+      case " ${PROVIDERS[*]} ${RUST_ONLY_PROVIDERS[*]} " in
         *" ${p} "*) ;;
-        *) die "the variable GATE_OWN_RUNNER_PROVIDERS names '${p}', which is no provider (jitsi, telemost, wbstream, salutejazz, vkcalls, mtslink)" ;;
+        *) die "the variable GATE_OWN_RUNNER_PROVIDERS names '${p}', which is no provider (jitsi, telemost, wbstream, salutejazz, vkcalls, mtslink, dion)" ;;
       esac
     done
     for ref in "${OWN_RUNNER_REFS[@]}"; do
@@ -312,6 +316,7 @@ describe() {
     GATE_JITSI_HOSTS) echo "Jitsi host names, comma-separated" ;;
     GATE_VKCALLS_ROOMS) echo "VK Calls join links (https://vk.ru/call/join/<id>), comma-separated; the gate joins the first, which must already be a SERVER-topology call" ;;
     GATE_MTSLINK_ROOMS) echo "MTS Link join links (https://my.mts-link.ru/j/<owner>/<event>), comma-separated; the gate joins the first, which must be a permanent meeting's" ;;
+    GATE_DION_ROOMS) echo "DION event links (https://dion.vc/event/<slug>; dion://<slug> or the bare slug also read), comma-separated; the Rust client's live leg joins the first" ;;
   esac
 }
 
@@ -367,6 +372,25 @@ check_list() {
           bad=1
         elif [ "${#owner}" -lt "${MIN}" ]; then
           err "${name}, entry ${i}: the owner id is shorter than ${MIN} characters, too short to mask in a log"
+          bad=1
+        fi
+        ;;
+      dion)
+        # A DION room as the lists carry it: the bare slug, or its event link
+        # (dion:// also reads). gate-mask.sh and gate-scrub.py take the slug from
+        # the last path segment, so nothing may stand behind it. The text of the
+        # entry is never printed, and neither is the slug.
+        base="${e%%[?#]*}"
+        base="${base%/}"
+        seg="${base##*/}"
+        if [[ "${e}" =~ [[:space:]] ]]; then
+          err "${name}, entry ${i}: contains whitespace"
+          bad=1
+        elif ! [[ "${base,,}" =~ ^(https://dion\.vc/event/|dion://)?[a-z0-9-]+$ ]]; then
+          err "${name}, entry ${i}: not a DION event link (https://dion.vc/event/<slug>, dion://<slug> or the bare slug, nothing behind the slug)"
+          bad=1
+        elif [ "${#seg}" -lt "${MIN}" ]; then
+          err "${name}, entry ${i}: the slug is shorter than ${MIN} characters, too short to mask in a log"
           bad=1
         fi
         ;;
@@ -432,7 +456,12 @@ check() {
       # As vkcalls: a guest joins a permanent meeting by its link, no token.
       check_list mtslink GATE_MTSLINK_ROOMS required event || bad=1
       ;;
-    *) die "usage: gate-resolve.sh check <jitsi|telemost|wbstream|salutejazz|vkcalls|mtslink>" ;;
+    dion)
+      # The Rust client's live leg: a guest joins by the event, no token; the
+      # room is the secret.
+      check_list dion GATE_DION_ROOMS required dion || bad=1
+      ;;
+    *) die "usage: gate-resolve.sh check <jitsi|telemost|wbstream|salutejazz|vkcalls|mtslink|dion>" ;;
   esac
   [ "${bad}" -eq 0 ] || exit 1
   echo "the ${provider} leg's secrets are in place" >&2

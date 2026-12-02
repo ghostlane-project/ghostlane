@@ -91,6 +91,9 @@ on:
         required: false
       GATE_MTSLINK_ROOMS:
         required: false
+      # The Rust client's live DION leg only (rust_live): no suite leg holds it.
+      GATE_DION_ROOMS:
+        required: false
   workflow_dispatch:
     inputs:
       engine_ref:
@@ -413,12 +416,9 @@ jobs:
     if: ${{ needs.resolve.outputs.skip != 'true' && !inputs.dry && !(!inputs.mode && startsWith(github.ref, 'refs/heads/rust/')) }}
     uses: ./.github/workflows/gate-rust-live.yml
     with:
-      providers: ${{ needs.resolve.outputs.providers }}
-      transports: ${{ needs.resolve.outputs.transports }}
+      providers: dion
     secrets:
-      GATE_JITSI_HOSTS: ${{ secrets.GATE_JITSI_HOSTS }}
-      GATE_VKCALLS_ROOMS: ${{ secrets.GATE_VKCALLS_ROOMS }}
-      GATE_MTSLINK_ROOMS: ${{ secrets.GATE_MTSLINK_ROOMS }}
+      GATE_DION_ROOMS: ${{ secrets.GATE_DION_ROOMS }}
 
   verdict:
     name: Verdict
@@ -555,7 +555,7 @@ jobs:
           set -euo pipefail
           mkdir -p rustlive
           python3 olcbox/scripts/gate-merge-reports.py rust-live --report gate/gate-report.json \
-            --live-dir rustlive --providers "$PROVIDERS"
+            --live-dir rustlive --providers dion
 
       - name: The previous release's report
         id: prev

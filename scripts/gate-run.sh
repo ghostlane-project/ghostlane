@@ -22,7 +22,7 @@
 #   build per flavour (A8)        cli: no tags; mobile: -tags olcrtc_lean
 #   environment (A2, A5, A7)      OLCRTC_GATE_TELEMOST_ROOMS, OLCRTC_GATE_WBSTREAM_ROOMS,
 #                                 OLCRTC_GATE_WBSTREAM_TOKEN, OLCRTC_GATE_JITSI_HOSTS,
-#                                 OLCRTC_GATE_VKCALLS_ROOMS, OLCRTC_GATE_MTSLINK_ROOMS
+#                                 OLCRTC_GATE_VKCALLS_ROOMS, OLCRTC_GATE_MTSLINK_ROOMS, OLCRTC_GATE_DION_ROOMS (the live Rust leg only)
 #                                 (never argv), OLCRTC_GATE_ENGINE_COMMIT,
 #                                 OLCRTC_GATE_ENGINE_REF, OLCRTC_GATE_APP_VERSION
 #   the report                    <gate-dir>/gate-report.json, schema 1
@@ -64,7 +64,7 @@
 # or mtslink), GATE_TRANSPORTS (optional), GATE_ENGINE_SHA, GATE_ENGINE_VERSION
 # and GATE_APP_VERSION, and the leg's secrets under the repository's names:
 # GATE_TELEMOST_ROOMS, GATE_WBSTREAM_ROOMS, GATE_WBSTREAM_TOKEN, GATE_JITSI_HOSTS,
-# GATE_VKCALLS_ROOMS, GATE_MTSLINK_ROOMS. Nothing here prints a secret.
+# GATE_VKCALLS_ROOMS, GATE_MTSLINK_ROOMS, GATE_DION_ROOMS (run-rust only). Nothing here prints a secret.
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -186,9 +186,9 @@ cmd_plan() {
   suite_flags "${client}" "${dir}"
   # The dry run needs no room: it gets none, whatever the step's env holds.
   unset GATE_TELEMOST_ROOMS GATE_WBSTREAM_ROOMS GATE_WBSTREAM_TOKEN GATE_JITSI_HOSTS GATE_VKCALLS_ROOMS \
-    GATE_MTSLINK_ROOMS
+    GATE_MTSLINK_ROOMS GATE_DION_ROOMS
   unset OLCRTC_GATE_TELEMOST_ROOMS OLCRTC_GATE_WBSTREAM_ROOMS OLCRTC_GATE_WBSTREAM_TOKEN OLCRTC_GATE_JITSI_HOSTS \
-    OLCRTC_GATE_VKCALLS_ROOMS OLCRTC_GATE_MTSLINK_ROOMS
+    OLCRTC_GATE_VKCALLS_ROOMS OLCRTC_GATE_MTSLINK_ROOMS OLCRTC_GATE_DION_ROOMS
   # -v: in package-list mode go test prints a passing test's stdout only with it.
   (cd "${engine_dir}" && go test -count=1 "${build_flags[@]}" -run "${SUITE_RUN}" -v "${SUITE_PKG}" \
     "${suite[@]}" -olcrtc.gate-dry) 2>&1 | tee "${dir}/plan.log" ||
@@ -207,7 +207,7 @@ leg_secrets() {
   export OLCRTC_GATE_ENGINE_REF="${GATE_ENGINE_VERSION:-}"
   export OLCRTC_GATE_APP_VERSION="${GATE_APP_VERSION:-}"
   unset OLCRTC_GATE_TELEMOST_ROOMS OLCRTC_GATE_WBSTREAM_ROOMS OLCRTC_GATE_WBSTREAM_TOKEN OLCRTC_GATE_JITSI_HOSTS \
-    OLCRTC_GATE_VKCALLS_ROOMS OLCRTC_GATE_MTSLINK_ROOMS
+    OLCRTC_GATE_VKCALLS_ROOMS OLCRTC_GATE_MTSLINK_ROOMS OLCRTC_GATE_DION_ROOMS
   case "${GATE_PROVIDER}" in
     telemost)
       OLCRTC_GATE_TELEMOST_ROOMS="$(first_entry "${GATE_TELEMOST_ROOMS:-}")"
@@ -237,9 +237,15 @@ leg_secrets() {
       [ -n "${OLCRTC_GATE_MTSLINK_ROOMS}" ] || die "the mtslink leg needs GATE_MTSLINK_ROOMS"
       export OLCRTC_GATE_MTSLINK_ROOMS
       ;;
+    dion)
+      # The Rust client's live leg only: the Go suite has no DION leg.
+      OLCRTC_GATE_DION_ROOMS="$(first_entry "${GATE_DION_ROOMS:-}")"
+      [ -n "${OLCRTC_GATE_DION_ROOMS}" ] || die "the dion leg needs GATE_DION_ROOMS"
+      export OLCRTC_GATE_DION_ROOMS
+      ;;
   esac
   unset GATE_TELEMOST_ROOMS GATE_WBSTREAM_ROOMS GATE_WBSTREAM_TOKEN GATE_JITSI_HOSTS GATE_VKCALLS_ROOMS \
-    GATE_MTSLINK_ROOMS
+    GATE_MTSLINK_ROOMS GATE_DION_ROOMS
 }
 
 cmd_run() {
@@ -273,8 +279,8 @@ cmd_run_rust() {
   local core="${1:-}" bin="${2:-}" dir="${3:-}"
   [ -n "${dir}" ] || die "usage: gate-run.sh run-rust <core dir> <ghostlane-engine binary> <dir>"
   case "${GATE_PROVIDER:-}" in
-    jitsi | salutejazz | vkcalls | mtslink) ;;
-    *) die "GATE_PROVIDER must be jitsi, salutejazz, vkcalls or mtslink: the Rust client has no other carrier" ;;
+    jitsi | salutejazz | vkcalls | mtslink | dion) ;;
+    *) die "GATE_PROVIDER must be jitsi, salutejazz, vkcalls, mtslink or dion: the Rust client has no other carrier" ;;
   esac
   [ -x "${bin}" ] || die "no engine binary at ${bin}"
   local interop="${core}/olc/interop"
@@ -294,11 +300,14 @@ cmd_run_rust() {
     "-olcrtc.gate-rust-bin=${shim}" "-olcrtc.gate-dir=${dir}")
   # The Rust client carries SaluteJazz and Jitsi over datachannel alone (it has no
   # seichannel and no Jitsi vp8channel), so those two legs name it; VK Calls and MTS
-  # Link have the one transport the Go legs run, vp8channel. A manual run's transports win.
+  # Link have the one transport the Go legs run, vp8channel; DION has vp8channel alone
+  # and names it. A manual run's transports win.
   if [ -n "${GATE_TRANSPORTS:-}" ]; then
     flags+=("-olcrtc.gate-transports=${GATE_TRANSPORTS}")
   elif [ "${GATE_PROVIDER}" = salutejazz ] || [ "${GATE_PROVIDER}" = jitsi ]; then
     flags+=(-olcrtc.gate-transports=datachannel)
+  elif [ "${GATE_PROVIDER}" = dion ]; then
+    flags+=(-olcrtc.gate-transports=vp8channel)
   fi
   set +e
   (cd "${engine}" && GOFLAGS=-mod=readonly go test -count=1 -timeout "${RUST_LIVE_TIMEOUT}" -tags "${OLC_GO_TAGS}" \

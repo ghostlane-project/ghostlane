@@ -61,13 +61,13 @@ PLATFORM = "engine-linux"
 # the fake each carrier's suite runs against (the engine's gate target name).
 RUST = "rust"
 RUST_BUILD = "ghostlane-engine"
-RUST_CARRIERS = {"salutejazz": "fakeroom", "vkcalls": "vkfake", "mtslink": "mtsfake"}
+RUST_CARRIERS = {"salutejazz": "fakeroom", "vkcalls": "vkfake", "mtslink": "mtsfake", "dion": "dionfake"}
 RUST_REPORT = "gate-report.json"
 # The Rust client in the live rooms (gate-run.sh run-rust): the carriers it has,
 # and the engine's target name its reports carry. The cells are the Go legs' own
 # (platform engine-linux), with the client rust, so a fake's cell never shares
 # an id with one.
-RUST_LIVE_PROVIDERS = ("jitsi", "salutejazz", "vkcalls", "mtslink")
+RUST_LIVE_PROVIDERS = ("jitsi", "salutejazz", "vkcalls", "mtslink", "dion")
 RUST_LIVE_TARGET = "local"
 MAX_REASON = 500
 

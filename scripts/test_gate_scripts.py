@@ -52,6 +52,9 @@ MTS_ROOM = "https://mts.example.invalid/j/100200300/400500600700"
 MTS_OWNER = "100200300"
 MTS_EVENT = "400500600700"
 MTS_SPARE = "https://mts.example.invalid/j/100200301/400500600701"
+DION_ROOM = "https://dion.vc/event/abc-def-ghi"
+DION_SLUG = "abc-def-ghi"
+DION_SPARE = "https://dion.vc/event/zzz-yyy-xxx"
 SESSION_KEY = "ab" * 32
 JITSI_ROOM = "gate-0123456789ab"
 FAKE_JWT = "eyJhbGciOiJub25lIn0.eyJmYWtlIjoidGVzdCJ9.ZmFrZS1zaWduYXR1cmU"
@@ -365,6 +368,17 @@ class Resolve(unittest.TestCase):
         self.assertEqual(0, r.returncode, r.stderr)
         self.assertEqual({"jitsi": HOSTED}, self.runners(outputs(r.stdout)))
 
+    def test_the_variable_may_name_dion_though_no_go_suite_leg_is_dions(self):
+        # dion has a live Rust leg and no Go suite leg: the variable accepts it
+        # and adds no leg; a manual run cannot name it as a Go leg.
+        r = self.resolve(pin_routes(), GATE_EVENT="schedule", GITHUB_REF="refs/heads/main",
+                         GATE_OWN_RUNNER_PROVIDERS="dion, mtslink")
+        self.assertEqual(0, r.returncode, r.stderr)
+        self.assertEqual({"jitsi": HOSTED, "vkcalls": HOSTED, "mtslink": OWN}, self.runners(outputs(r.stdout)))
+        r = self.resolve(pin_routes(), GATE_EVENT="workflow_dispatch", GATE_PROVIDERS="dion")
+        self.assertEqual(1, r.returncode)
+        self.assertIn("unknown provider 'dion'", r.stderr)
+
     def test_a_name_in_the_variable_that_is_no_provider_fails_the_run(self):
         r = self.resolve(pin_routes(), GATE_EVENT="schedule", GITHUB_REF="refs/heads/main",
                          GATE_OWN_RUNNER_PROVIDERS="salutejaz")
@@ -677,6 +691,32 @@ class Check(unittest.TestCase):
         self.assertEqual(0, r.returncode, r.stderr)
         self.assert_no_value(r)
 
+    def test_the_dion_leg_needs_its_rooms(self):
+        r = self.check("dion", GATE_MTSLINK_ROOMS=MTS_ROOM)
+        self.assertEqual(1, r.returncode)
+        self.assertIn("needs the repository secret GATE_DION_ROOMS", r.stderr)
+        self.assertIn("never skipped", r.stderr)
+        self.assert_no_value(r)
+        # An event link, with a query or a slash behind it, the dion:// form and the bare slug all pass.
+        for entry in (DION_ROOM, f" {DION_ROOM}/?from=fake#top ", f"HTTPS://DION.VC/event/{DION_SLUG}",
+                      f"dion://{DION_SLUG}", DION_SLUG):
+            r = self.check("dion", GATE_DION_ROOMS=f"{entry}\n{DION_SPARE}")
+            self.assertEqual(0, r.returncode, (entry, r.stderr))
+            self.assertNotIn(DION_SLUG, r.stdout + r.stderr)
+
+    def test_resolve_refuses_a_bad_dion_line_without_printing_it(self):
+        for entry, why in (("https://dion.example.invalid/event/mmm-nnn-ooo", "not a DION event link"),
+                           ("https://dion.vc/event/mmm-nnn-ooo/extra", "not a DION event link"),
+                           ("https://dion.vc/lobby/mmm-nnn-ooo", "not a DION event link"),
+                           ("mmm_nnn_ooo", "not a DION event link"),
+                           ("https://dion.vc/event/mmm-n", "the slug is shorter than 6 characters"),
+                           ("https://dion.vc/event/mmm-nnn ooo", "contains whitespace")):
+            r = self.check("dion", GATE_DION_ROOMS=f"{DION_SPARE},{entry}")
+            self.assertEqual(1, r.returncode, entry)
+            self.assertIn(f"GATE_DION_ROOMS, entry 2: {why}", r.stderr)
+            for part in ("mmm-nnn-ooo", "mmm-n", "dion.example.invalid", "zzz-yyy-xxx"):
+                self.assertNotIn(part, r.stdout + r.stderr)
+
     def test_a_leg_with_what_it_needs_passes(self):
         r = self.check("wbstream", GATE_WBSTREAM_ROOMS=f"{WB_ROOM}\n{WB_SPARE}", GATE_WBSTREAM_TOKEN=WB_TOKEN)
         self.assertEqual(0, r.returncode, r.stderr)
@@ -728,6 +768,30 @@ class Mask(unittest.TestCase):
                       "100200301", VK_ID):
             self.assertIn(value, masked)
         self.assertNotIn("joined", masked)
+        self.assertEqual("", r.stderr)
+
+
+class MaskDion(unittest.TestCase):
+    def setUp(self):
+        self.box = Sandbox()
+
+    def tearDown(self):
+        self.box.close()
+
+    def test_mask_masks_every_dion_form(self):
+        r = self.box.run("gate-mask.sh", env=self.box.env(
+            GATE_DION_ROOMS=f" {DION_ROOM}?from=fake ,\n{DION_SPARE}/,bare-slug-one",
+            GATE_VKCALLS_ROOMS="https://vk.example.invalid/call/joined/FakeVkRoom0001"))
+        self.assertEqual(0, r.returncode, r.stderr)
+        lines = r.stdout.splitlines()
+        self.assertTrue(all(line.startswith("::add-mask::") for line in lines), lines)
+        masked = {line[len("::add-mask::"):] for line in lines}
+        for value in (f"{DION_ROOM}?from=fake", DION_ROOM, DION_SLUG, f"dion://{DION_SLUG}",
+                      f"{DION_SPARE}/", "zzz-yyy-xxx", "dion://zzz-yyy-xxx",
+                      "bare-slug-one", "dion://bare-slug-one", "https://dion.vc/event/bare-slug-one"):
+            self.assertIn(value, masked)
+        # The slug has no dash to encode: its percent-encoded form is itself.
+        self.assertNotIn("event", masked)
         self.assertEqual("", r.stderr)
 
 
@@ -1037,6 +1101,25 @@ class Scrub(unittest.TestCase):
         self.assertEqual({"cells": [{"failures": ["join <room>: refused", "owner <room>"]}]},
                          json.loads(report.read_text()))
         self.assertEqual(0, self.run_scrub("--check-only", env=env).returncode)
+
+    def test_scrub_removes_dion_links(self):
+        env = {"GATE_DION_ROOMS": f"{DION_ROOM},{DION_SPARE},bare-slug-one"}
+        log = self.dir / "mobile" / "dion-vp8channel" / "mobile-S0.log"
+        log.parent.mkdir(parents=True)
+        log.write_text(f"joining {DION_ROOM}\nslug {DION_SLUG} and {DION_SLUG.upper()}\nscheme dion://{DION_SLUG}\n"
+                       f"spare dion://zzz-yyy-xxx and https://DION.vc/event/ZZZ-YYY-XXX\nbare bare-slug-one\n")
+        report = self.dir / "mobile" / "gate-report.json"
+        report.write_text(json.dumps({"cells": [{"failures": [f"join {DION_ROOM}: refused", f"dion://{DION_SLUG}"]}]}))
+        r = self.run_scrub(env=env)
+        self.assertEqual(0, r.returncode, r.stderr)
+        text = (log.read_text() + report.read_text()).lower()
+        for value in (DION_SLUG, "zzz-yyy-xxx", "bare-slug-one", "dion.vc/event/"):
+            self.assertNotIn(value, text)
+        self.assertEqual(0, self.run_scrub("--check-only", env=env).returncode)
+        # An entry that is only a bare slug scrubs the link built from it too.
+        table = scrub.secret_table({"GATE_DION_ROOMS": "bare-slug-one"})
+        for spelled in (b"dion://bare-slug-one", b"https://dion.vc/event/bare-slug-one"):
+            self.assertEqual(b"<room>", table[spelled])
 
     def test_only_an_mtslink_entry_has_an_owner(self):
         # The segment before another pool's id is a word of its path
@@ -1465,8 +1548,10 @@ class Wiring(unittest.TestCase):
         # and nothing else of gate.yml reads one without the leg's provider.
         live = gate.split("\n  rust_live:\n", 1)[1].split("\n  verdict:\n", 1)[0]
         handed = re.findall(r"^      (GATE_[A-Z_]+): \$\{\{ secrets\.(GATE_[A-Z_]+) \}\}$", live, re.M)
-        self.assertEqual([("GATE_JITSI_HOSTS",) * 2, ("GATE_VKCALLS_ROOMS",) * 2, ("GATE_MTSLINK_ROOMS",) * 2], handed)
-        self.assertEqual(3, live.count("secrets."))
+        # Only DION's live leg is on in the release gate; the others stay held.
+        self.assertEqual([("GATE_DION_ROOMS",) * 2], handed)
+        self.assertEqual(1, live.count("secrets."))
+        self.assertIn("providers: dion\n", live)
         uses = [line.strip() for line in gate.replace(live, "").splitlines() if "secrets." in line]
         self.assertTrue(uses)
         for line in uses:
@@ -1486,10 +1571,12 @@ class Wiring(unittest.TestCase):
             self.assertEqual(names, sorted(held), name)
         live = gate.split("\n  rust_live:\n", 1)[1].split("\n  verdict:\n", 1)[0]
         self.assertEqual(len(self.HOLDERS) * len(names), gate.replace(live, "").count("secrets."))
+        # DION's secret is the live Rust leg's alone: declared and handed on, held by no suite leg.
+        passed_on = sorted(names + ["GATE_DION_ROOMS"])
         declared = gate.split("\n    secrets:\n", 1)[1].split("\n  workflow_dispatch:\n", 1)[0]
-        self.assertEqual(names, sorted(re.findall(r"^      (GATE_[A-Z_]+):\n        required: false$", declared, re.M)))
+        self.assertEqual(passed_on, sorted(re.findall(r"^      (GATE_[A-Z_]+):\n        required: false$", declared, re.M)))
         handed = re.findall(r"^      (GATE_[A-Z_]+): \$\{\{ secrets\.(GATE_[A-Z_]+) \}\}$", self.read("release.yml"), re.M)
-        self.assertEqual([(name, name) for name in names], sorted(handed))
+        self.assertEqual([(name, name) for name in passed_on], sorted(handed))
 
     def test_the_verdict_finds_every_leg_in_one_layout_however_many_uploaded(self):
         # download-artifact extracts a pattern that matches one artifact
@@ -1567,7 +1654,7 @@ class Wiring(unittest.TestCase):
 class RustClient(unittest.TestCase):
     """The gate's Rust leg (D12, K4): ghostlane-engine on the fake carriers."""
 
-    FAKES = {"salutejazz": "fakeroom", "vkcalls": "vkfake", "mtslink": "mtsfake"}
+    FAKES = {"salutejazz": "fakeroom", "vkcalls": "vkfake", "mtslink": "mtsfake", "dion": "dionfake"}
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -1639,11 +1726,11 @@ class RustClient(unittest.TestCase):
     def test_the_fakes_fold_into_a_report_as_the_rust_client_one_leg_a_carrier(self):
         self.all_green()
         rep = self.fold(self.go_report())
-        self.assertEqual((8, 8, 8, 0), (rep["planned"], rep["executed"], rep["passed"], rep["failed"]))
+        self.assertEqual((10, 10, 10, 0), (rep["planned"], rep["executed"], rep["passed"], rep["failed"]))
         legs = [leg for leg in rep["legs"] if leg["client"] == "rust"]
         self.assertEqual(sorted(self.FAKES), sorted(leg["provider"] for leg in legs))
         self.assertEqual({"ghostlane-engine"}, {leg["build"] for leg in legs})
-        self.assertEqual(6, len([c for c in rep["cells"] if c["client"] == "rust"]))
+        self.assertEqual(8, len([c for c in rep["cells"] if c["client"] == "rust"]))
         self.assertEqual(sorted(c["id"] for c in rep["cells"]), [c["id"] for c in rep["cells"]])
         r = self.decide(rep, "--fakes-result", "success")
         self.assertEqual(0, r.returncode, r.stdout)
@@ -1657,6 +1744,7 @@ class RustClient(unittest.TestCase):
     def test_a_carrier_with_no_report_fails_as_a_marker_cell(self):
         self.put("salutejazz", self.fake_report("salutejazz"))
         self.put("vkcalls", self.fake_report("vkcalls"))
+        self.put("dion", self.fake_report("dion"))
         rep = self.fold(self.go_report())
         marker = {c["id"]: c for c in rep["cells"]}["mtsfake-linux/mtslink/*/rust/*"]
         self.assertEqual("fail", marker["status"])
@@ -1664,17 +1752,19 @@ class RustClient(unittest.TestCase):
         self.assertEqual(1, rep["failed"])
         r = self.decide(rep, "--fakes-result", "success")
         self.assertEqual(1, r.returncode)
-        self.assertIn("1 of 7 cells failed", r.stdout)
+        self.assertIn("1 of 9 cells failed", r.stdout)
 
     def test_a_report_for_another_target_or_client_or_a_broken_one_is_rejected(self):
         self.put("salutejazz", self.fake_report("salutejazz", target="interop"))
         self.put("vkcalls", self.fake_report("vkcalls", client="cli"))
         self.put("mtslink", "{not json")
+        self.put("dion", self.fake_report("dion", target="mtsfake"))
         rep = self.fold(self.go_report())
         legs = {leg["provider"]: leg for leg in rep["legs"] if leg["client"] == "rust"}
         self.assertEqual("target 'interop', not fakeroom", legs["salutejazz"]["reason"])
         self.assertIn("the client 'cli'", legs["vkcalls"]["reason"])
         self.assertEqual("it is not JSON", legs["mtslink"]["reason"])
+        self.assertEqual("target 'mtsfake', not dionfake", legs["dion"]["reason"])
         self.assertEqual({"rejected"}, {leg["report"] for leg in legs.values()})
         self.assertEqual(0, len([c for c in rep["cells"] if c["client"] == "rust" and c["status"] == "pass"]))
 
@@ -1743,11 +1833,11 @@ class RustClient(unittest.TestCase):
         rep = self.fold_live(self.fold(self.go_report()))
         live = [c for c in rep["cells"] if c["client"] == "rust" and c["platform"] == "engine-linux"]
         self.assertEqual(16, len(live))
-        self.assertEqual(6, len([c for c in rep["cells"] if c["client"] == "rust" and c["platform"] != "engine-linux"]))
+        self.assertEqual(8, len([c for c in rep["cells"] if c["client"] == "rust" and c["platform"] != "engine-linux"]))
         legs = [leg for leg in rep["legs"] if leg["client"] == "rust" and leg.get("live")]
         self.assertEqual(["jitsi", "mtslink", "salutejazz", "vkcalls"], sorted(leg["provider"] for leg in legs))
         self.assertEqual({"local"}, {leg["target"] for leg in legs})
-        self.assertEqual(2 + 6 + 16, rep["planned"])
+        self.assertEqual(2 + 8 + 16, rep["planned"])
         self.assertEqual(rep["planned"], rep["executed"])
         r = self.decide(rep, "--fakes-result", "success", "--rust-live-result", "success")
         self.assertEqual(0, r.returncode, r.stdout)
@@ -1786,7 +1876,7 @@ class RustClient(unittest.TestCase):
         rep = self.fold_live(self.fold(self.go_report()))
         r = self.decide(rep, "--fakes-result", "success", "--rust-live-result", "success")
         self.assertEqual(1, r.returncode)
-        self.assertIn("4 of 24 cells failed", r.stdout)
+        self.assertIn("4 of 26 cells failed", r.stdout)
 
     def test_a_live_job_that_failed_or_was_cancelled_fails_the_verdict(self):
         self.all_green()
@@ -1865,6 +1955,43 @@ class RustClient(unittest.TestCase):
         finally:
             box.close()
 
+    def test_run_rust_accepts_dion_on_vp8channel(self):
+        box = Sandbox()
+        try:
+            core = box.root / "core"
+            interop = core / "olc" / "interop"
+            interop.mkdir(parents=True)
+            (interop / "lib.sh").write_text(
+                'OLC_PIN=%s\nOLC_WORK=%s/work\nOLC_GO_TAGS=olcrtc_interop\n'
+                'olc_prepare() { mkdir -p "$1"; }\nolc_guard() { :; }\n'
+                'olc_engine_client() { printf "#!/bin/sh\\n" > "$2"; chmod +x "$2"; }\n' % ("f" * 40, box.root))
+            engine = box.root / "ghostlane-engine"
+            engine.write_text("#!/bin/sh\n")
+            engine.chmod(0o755)
+            out = box.root / "gate-rust-live" / "dion"
+            live = json.dumps(self.live_report("dion", transport="vp8channel"))
+            r = box.run("gate-run.sh", "run-rust", str(core), str(engine), str(out),
+                        env=box.env(GATE_PROVIDER="dion", GATE_DION_ROOMS=f" {DION_ROOM} , {DION_SPARE}",
+                                    STUB_GO_LIVE_REPORT=live))
+            self.assertEqual(0, r.returncode, r.stderr)
+            (call,) = box.go_calls()
+            argv = call["argv"]
+            self.assertIn("-olcrtc.gate-providers=dion", argv)
+            self.assertIn("-olcrtc.gate-transports=vp8channel", argv)
+            self.assertIn("-olcrtc.gate-rust-live-scenarios=S0,S1,S2,S3", argv)
+            # The first entry of the pool, in the engine's name, never in argv.
+            self.assertEqual(DION_ROOM, call["env"]["OLCRTC_GATE_DION_ROOMS"])
+            self.assertNotIn("GATE_DION_ROOMS", call["env"])
+            self.assertFalse([a for a in argv if DION_SLUG in a or "dion.vc" in a])
+            self.assertEqual(json.loads(live), json.loads((out / "gate-report.json").read_text()))
+            # No room, no leg.
+            r = box.run("gate-run.sh", "run-rust", str(core), str(engine), str(out),
+                        env=box.env(GATE_PROVIDER="dion"))
+            self.assertEqual(1, r.returncode)
+            self.assertIn("the dion leg needs GATE_DION_ROOMS", r.stderr)
+        finally:
+            box.close()
+
     def test_the_live_workflow_holds_only_its_carriers_secrets_and_runs_the_one_entry(self):
         live = (REPO / ".github" / "workflows" / "gate-rust-live.yml").read_text()
         self.assertIn("gate-run.sh run-rust", live)
@@ -1875,7 +2002,10 @@ class RustClient(unittest.TestCase):
             m = re.fullmatch(r"(GATE_[A-Z_]+): \$\{\{ matrix\.provider == '([a-z]+)' && secrets\.(GATE_[A-Z_]+) \|\| '' \}\}", line)
             self.assertIsNotNone(m, line)
             self.assertEqual(m.group(1), m.group(3), line)
-            self.assertEqual(Wiring.OWNER[m.group(1)], m.group(2), line)
+            self.assertEqual({**Wiring.OWNER, "GATE_DION_ROOMS": "dion"}[m.group(1)], m.group(2), line)
+        self.assertIn("matrix.provider == 'dion' && secrets.GATE_DION_ROOMS", live)
+        self.assertEqual(2, live.count("        default: dion\n"), "the call's and the hand run's default")
+        self.assertIn("Carriers, comma-separated (dion", live)
         self.assertIn("group: ghostlane-gate-${{ matrix.provider }}", live)
         self.assertIn("gate-scrub.py", live)
 
@@ -1885,7 +2015,8 @@ class RustClient(unittest.TestCase):
         interop.mkdir(parents=True)
         (interop / "lib.sh").write_text(
             'OLC_WORK=%s/work\nolc_engine_client() { printf "#!/bin/sh\\n" > "$2"; chmod +x "$2"; }\n' % self.root)
-        for script, fake in (("fakeroom.sh", "fakeroom"), ("vkcalls.sh", "vkfake"), ("mtslink.sh", "mtsfake")):
+        for script, fake in (("fakeroom.sh", "fakeroom"), ("vkcalls.sh", "vkfake"), ("mtslink.sh", "mtsfake"),
+                             ("dion.sh", "dionfake")):
             (interop / script).write_text(
                 '#!/usr/bin/env bash\nset -e\nmkdir -p "%s/work/gate-artifacts"\n'
                 'echo "$@" > "%s/work/gate-artifacts/args-%s"\n'
@@ -1902,6 +2033,45 @@ class RustClient(unittest.TestCase):
         for carrier, fake in self.FAKES.items():
             self.assertEqual({"target": fake}, json.loads((out / carrier / "gate-report.json").read_text()), carrier)
         self.assertFalse((out / "olc-engine-client").exists(), "the shim is not uploaded")
+
+    def test_fakes_leg_lists_dion(self):
+        fakes = (HERE / "gate-fakes.sh").read_text()
+        self.assertIn('"dion|dion.sh|"', fakes)
+        core = self.root / "core"
+        interop = core / "olc" / "interop"
+        interop.mkdir(parents=True)
+        (interop / "lib.sh").write_text(
+            'OLC_WORK=%s/work\nolc_engine_client() { printf "#!/bin/sh\\n" > "$2"; chmod +x "$2"; }\n' % self.root)
+        for script, fake in (("fakeroom.sh", "fakeroom"), ("vkcalls.sh", "vkfake"), ("mtslink.sh", "mtsfake"),
+                             ("dion.sh", "dionfake")):
+            (interop / script).write_text(
+                '#!/usr/bin/env bash\nset -e\nmkdir -p "%s/work/gate-artifacts"\n'
+                'echo "$@" > "%s/work/gate-artifacts/args-%s"\n'
+                'echo \'{"target":"%s"}\' > "%s/work/gate-artifacts/gate-report.json"\n'
+                % (self.root, self.root, script, fake, self.root))
+        engine = self.root / "ghostlane-engine"
+        engine.write_text("#!/bin/sh\n")
+        engine.chmod(0o755)
+        out = self.root / "fakes-out"
+        r = subprocess.run(["bash", str(HERE / "gate-fakes.sh"), str(core), str(engine), str(out)],
+                           capture_output=True, text=True, timeout=60)
+        self.assertEqual(0, r.returncode, r.stderr)
+        self.assertEqual({"target": "dionfake"}, json.loads((out / "dion" / "gate-report.json").read_text()))
+        self.assertEqual("gate", (self.root / "work" / "gate-artifacts" / "args-dion.sh").read_text().split()[-1])
+
+    def test_merge_reports_names_dionfake(self):
+        self.assertEqual("dionfake", merge.RUST_CARRIERS["dion"])
+        self.assertIn("dion", merge.RUST_LIVE_PROVIDERS)
+        self.all_green()
+        rep = self.fold(self.go_report())
+        dion = [c for c in rep["cells"] if c["platform"] == "dionfake-linux"]
+        self.assertEqual(2, len(dion))
+        self.assertIn("dion", [leg["provider"] for leg in rep["legs"] if leg["client"] == "rust"])
+        # A fake report for another target is not DION's.
+        self.put("dion", self.fake_report("dion", target="mtsfake"))
+        rep = self.fold(self.go_report())
+        legs = {leg["provider"]: leg for leg in rep["legs"] if leg["client"] == "rust" and not leg.get("live")}
+        self.assertIn("target 'mtsfake', not dionfake", legs["dion"]["reason"])
 
     def test_the_workflow_runs_the_fakes_in_every_run_that_is_not_skipped_by_request(self):
         gate = (REPO / ".github" / "workflows" / "gate.yml").read_text()
@@ -1924,6 +2094,28 @@ class RustClient(unittest.TestCase):
         self.assertNotRegex(fakes, Wiring.ENGINE_NAMES)
         self.assertIn("workflow_call:", fakes)
         self.assertIn("workflow_dispatch:", fakes)
+
+
+class StoreTexts(unittest.TestCase):
+    """scripts/p6-tests/store-drafts.sh: no store text names a meeting service."""
+
+    def test_store_drafts_refuse_dion(self):
+        draft = "docs/drafts/store-texts-rust.md"
+        text = (REPO / draft).read_text()
+        self.assertIn("Ghostlane now runs", text)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "docs" / "drafts").mkdir(parents=True)
+            for word in ("DION", "dion.vc"):
+                (root / draft).write_text(text.replace("Ghostlane now runs", f"Ghostlane via {word} now runs", 1))
+                r = subprocess.run(["bash", str(HERE / "p6-tests" / "store-drafts.sh"), str(root)],
+                                   capture_output=True, text=True, timeout=60)
+                self.assertEqual(1, r.returncode, (word, r.stdout, r.stderr))
+                self.assertIn("FAIL names a meeting service: " + word.lower(), r.stdout)
+            (root / draft).write_text(text)
+            r = subprocess.run(["bash", str(HERE / "p6-tests" / "store-drafts.sh"), str(root)],
+                               capture_output=True, text=True, timeout=60)
+            self.assertEqual(0, r.returncode, (r.stdout, r.stderr))
 
 
 class Scope(unittest.TestCase):

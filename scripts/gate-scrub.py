@@ -10,7 +10,9 @@ it makes. What the gate uploads is the report, the plan and the logs of a leg;
 this runs over them first (spec section 10, engine plan A9):
 
 1. Secrets, longest first: every entry of GATE_TELEMOST_ROOMS,
-   GATE_WBSTREAM_ROOMS, GATE_VKCALLS_ROOMS and GATE_MTSLINK_ROOMS, its
+   GATE_WBSTREAM_ROOMS, GATE_VKCALLS_ROOMS, GATE_MTSLINK_ROOMS and
+   GATE_DION_ROOMS (also as dion://<slug>, dion.vc/event/<slug> and the event
+   link built from the slug, whatever form the entry was written in), its
    query-less form and its last path segment (a room link's id) become <room>,
    and so does the segment before the last of an MTS Link entry (the account
    the room belongs to); GATE_JITSI_HOSTS entries become <jitsi-host>;
@@ -51,11 +53,14 @@ LISTS = (
     ("GATE_WBSTREAM_ROOMS", b"<room>"),
     ("GATE_VKCALLS_ROOMS", b"<room>"),
     ("GATE_MTSLINK_ROOMS", b"<room>"),
+    ("GATE_DION_ROOMS", b"<room>"),
     ("GATE_JITSI_HOSTS", b"<jitsi-host>"),
 )
 # An MTS Link entry is .../j/<owner>/<event>: the segment before the last, the
 # account the room belongs to, becomes <room> as well.
 OWNED = ("GATE_MTSLINK_ROOMS",)
+# A DION slug is the room, and a log builds three spellings from it.
+DION_LISTS = ("GATE_DION_ROOMS",)
 TOKEN = ("GATE_WBSTREAM_TOKEN", b"<token>")
 KEY_RE = re.compile(rb"(?<![0-9A-Fa-f])[0-9A-Fa-f]{64,}(?![0-9A-Fa-f])")
 ROOM_RE = re.compile(rb"gate-[0-9A-Fa-f]{12}(?![0-9A-Fa-f])")
@@ -86,6 +91,13 @@ def forms(entry, owned=False):
     return out
 
 
+def dion_forms(entry):
+    """The spellings of a DION room a log can hold, from the entry's slug."""
+    base = re.split(r"[?#]", entry, maxsplit=1)[0]
+    slug = base.rstrip("/").rsplit("/", 1)[-1]
+    return {f"dion://{slug}", f"https://dion.vc/event/{slug}", f"dion.vc/event/{slug}"}
+
+
 def encodings(value):
     """How a value can be spelled in a log or a JSON report."""
     out = {value, quote(value, safe=""), quote_plus(value, safe="")}
@@ -102,7 +114,8 @@ def secret_table(env):
     table = {}
     for name, placeholder in LISTS:
         for entry in entries(env.get(name, "")):
-            for form in forms(entry, owned=name in OWNED):
+            extra = dion_forms(entry) if name in DION_LISTS else set()
+            for form in forms(entry, owned=name in OWNED) | extra:
                 for spelled in encodings(form):
                     table.setdefault(spelled.encode().lower(), placeholder)
     token = (env.get(TOKEN[0]) or "").strip()

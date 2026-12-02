@@ -252,13 +252,14 @@ Every file under `.github/workflows/` is named here, with what it is for.
   `rust` client fails the verdict (`docs/release-gate.md`, "The Rust client").
 - `gate-fakes.yml`: K4 on its own and as the `fakes` job of `gate.yml`: the core at the pin
   (or `pin=<sha>`) builds `ghostlane-engine`, which runs the engine's suite as the client `rust`
-  against the SaluteJazz, VK Calls and MTS Link fakes, then the reports go through the gate's
+  against the SaluteJazz, VK Calls, MTS Link and DION fakes, then the reports go through the gate's
   own fold and decision. No room, no secret; it runs on a push to `rust/all` on its own paths,
   which include the pin, by dispatch, and as the `fakes` job of `gate.yml`.
 - `gate-rust-live.yml`: K4's live legs, the `rust_live` job of `gate.yml`: `ghostlane-engine` built from
   the core at the pin (or `pin=<sha>`) runs the engine's suite as the client `rust`, S0 to S3, in the
-  rooms of the Jitsi, SaluteJazz, VK Calls and MTS Link legs, with the Go legs' thresholds; the cells
-  fold into the gate report (`gate-merge-reports.py rust-live`). By hand it joins the live rooms at once.
+  rooms of the legs it is asked for, with the Go legs' thresholds; the cells fold into the gate report
+  (`gate-merge-reports.py rust-live`). The release gate asks for DION alone (`providers: dion`, secret
+  `GATE_DION_ROOMS`); the Jitsi, SaluteJazz, VK Calls and MTS Link legs are held. By hand it joins the live rooms at once.
 - `hev-tunnel.yml`: the tun2socks for iOS, built by hand once per pin (macOS minutes cost ten
   times Linux's).
 - `cli-repo.yml`, `play-listing.yml`, `play-signing-key.yml`: by hand, for publication to the

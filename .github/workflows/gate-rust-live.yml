@@ -5,9 +5,13 @@ name: Gate, Rust client live
 # the pin, runs the engine's suite as the client `rust`, scenarios S0-S3, with the
 # same thresholds as the Go legs, in the same rooms: the first entry of each
 # carrier's pool (SaluteJazz makes its own). One leg per carrier the Rust client
-# has (Jitsi, SaluteJazz, VK Calls, MTS Link). scripts/gate-run.sh run-rust is the
+# has (DION in the release gate; Jitsi, SaluteJazz, VK Calls, MTS Link by hand). scripts/gate-run.sh run-rust is the
 # one way in; the reports it leaves are folded into the gate's report as the client
 # `rust` (scripts/gate-merge-reports.py rust-live).
+#
+# The release gate runs DION's leg alone (gate.yml passes `providers: dion`): the
+# other carriers' live Rust legs are held, and a hand run (workflow_dispatch) can
+# still name them. DION's room is the first entry of GATE_DION_ROOMS.
 #
 # gate.yml calls it (job `rust_live`) with the three guards of its own legs, so a
 # dry run, a skip by request and a run nobody called on a branch under rust/ join no
@@ -18,9 +22,9 @@ on:
   workflow_call:
     inputs:
       providers:
-        description: Carriers, comma-separated; the ones the Rust client has are run (jitsi, salutejazz, vkcalls, mtslink)
+        description: Carriers, comma-separated; the ones the Rust client has are run (dion; a hand run may name jitsi, salutejazz, vkcalls, mtslink too)
         type: string
-        default: jitsi,salutejazz,vkcalls,mtslink
+        default: dion
       pin:
         description: A commit of the core to build instead of the pin (empty = the pin)
         type: string
@@ -30,18 +34,14 @@ on:
         type: string
         default: ''
     secrets:
-      GATE_JITSI_HOSTS:
-        required: false
-      GATE_VKCALLS_ROOMS:
-        required: false
-      GATE_MTSLINK_ROOMS:
+      GATE_DION_ROOMS:
         required: false
   workflow_dispatch:
     inputs:
       providers:
-        description: Carriers, comma-separated (jitsi, salutejazz, vkcalls, mtslink)
+        description: Carriers, comma-separated (dion, jitsi, salutejazz, vkcalls, mtslink)
         type: string
-        default: jitsi,salutejazz,vkcalls,mtslink
+        default: dion
       pin:
         description: A commit of the core to build instead of the pin (empty = the pin)
         type: string
@@ -70,7 +70,7 @@ jobs:
           legs='[]'
           sep=''
           out='['
-          for p in jitsi salutejazz vkcalls mtslink; do
+          for p in dion jitsi salutejazz vkcalls mtslink; do
             case ",${PROVIDERS// /}," in
               *",${p},"*) out="${out}${sep}{\"provider\":\"${p}\"}"; sep=',' ;;
             esac
@@ -169,6 +169,7 @@ jobs:
           GATE_JITSI_HOSTS: ${{ matrix.provider == 'jitsi' && secrets.GATE_JITSI_HOSTS || '' }}
           GATE_VKCALLS_ROOMS: ${{ matrix.provider == 'vkcalls' && secrets.GATE_VKCALLS_ROOMS || '' }}
           GATE_MTSLINK_ROOMS: ${{ matrix.provider == 'mtslink' && secrets.GATE_MTSLINK_ROOMS || '' }}
+          GATE_DION_ROOMS: ${{ matrix.provider == 'dion' && secrets.GATE_DION_ROOMS || '' }}
         run: olcbox/scripts/gate-mask.sh
 
       - name: Check the leg's secrets
@@ -176,6 +177,7 @@ jobs:
           GATE_JITSI_HOSTS: ${{ matrix.provider == 'jitsi' && secrets.GATE_JITSI_HOSTS || '' }}
           GATE_VKCALLS_ROOMS: ${{ matrix.provider == 'vkcalls' && secrets.GATE_VKCALLS_ROOMS || '' }}
           GATE_MTSLINK_ROOMS: ${{ matrix.provider == 'mtslink' && secrets.GATE_MTSLINK_ROOMS || '' }}
+          GATE_DION_ROOMS: ${{ matrix.provider == 'dion' && secrets.GATE_DION_ROOMS || '' }}
         run: olcbox/scripts/gate-resolve.sh check "$GATE_PROVIDER"
 
       - name: Check the core out at the pin
@@ -201,6 +203,7 @@ jobs:
           GATE_JITSI_HOSTS: ${{ matrix.provider == 'jitsi' && secrets.GATE_JITSI_HOSTS || '' }}
           GATE_VKCALLS_ROOMS: ${{ matrix.provider == 'vkcalls' && secrets.GATE_VKCALLS_ROOMS || '' }}
           GATE_MTSLINK_ROOMS: ${{ matrix.provider == 'mtslink' && secrets.GATE_MTSLINK_ROOMS || '' }}
+          GATE_DION_ROOMS: ${{ matrix.provider == 'dion' && secrets.GATE_DION_ROOMS || '' }}
         run: |
           set -euo pipefail
           chmod +x "$RUNNER_TEMP/engine-bin/ghostlane-engine"
@@ -213,6 +216,7 @@ jobs:
           GATE_JITSI_HOSTS: ${{ matrix.provider == 'jitsi' && secrets.GATE_JITSI_HOSTS || '' }}
           GATE_VKCALLS_ROOMS: ${{ matrix.provider == 'vkcalls' && secrets.GATE_VKCALLS_ROOMS || '' }}
           GATE_MTSLINK_ROOMS: ${{ matrix.provider == 'mtslink' && secrets.GATE_MTSLINK_ROOMS || '' }}
+          GATE_DION_ROOMS: ${{ matrix.provider == 'dion' && secrets.GATE_DION_ROOMS || '' }}
         run: python3 olcbox/scripts/gate-scrub.py "$GATE_ARTIFACTS"
 
       - name: Leg summary
