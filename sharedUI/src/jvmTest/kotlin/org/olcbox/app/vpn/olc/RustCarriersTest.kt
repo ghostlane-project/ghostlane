@@ -114,7 +114,7 @@ class RustCarriersTest {
         assertTrue(LocationConfig.DEFAULT_BYPASS_PROVIDER in LocationConfig.supportedBypassProviders)
         assertNull(RustCarriers.refusal(LocationConfig.DEFAULT_BYPASS_PROVIDER, LocationConfig.DEFAULT_TRANSPORT))
         assertNull(OlcSession.refusal(LocationConfig(name = "n", id = "room", key = "k")))
-        assertEquals(LocationConfig.DEFAULT_BYPASS_PROVIDER, LocationConfig.normalizeProvider("no such carrier"))
+        assertEquals("no such carrier", LocationConfig.normalizeProvider("no such carrier"))
     }
 
     @Test
@@ -147,5 +147,37 @@ class RustCarriersTest {
         assertNull(OlcSession.refusal(entry.normalized().location))
         val room = LocationEntry(storageId = "s2", name = "room", authProvider = "wbstream", kind = LocationKind.Olcrtc)
         assertNotNull(OlcSession.refusal(room.location))
+    }
+
+    @Test
+    fun dionIsCarriedAndRunsVp8Alone() {
+        assertNull(RustCarriers.refusal("dion", "vp8channel"))
+        assertEquals(LocationConfig.PROVIDER_DION, LocationConfig.normalizeProvider(" DION "))
+        assertEquals(
+            listOf(LocationConfig.TRANSPORT_VP8CHANNEL),
+            LocationConfig.supportedTransportsForProvider("dion")
+        )
+        assertEquals("DION", LocationConfig.providerDisplayName("dion"))
+        assertEquals(
+            LocationConfig.TRANSPORT_VP8CHANNEL,
+            LocationConfig.normalizeTransport(LocationConfig.TRANSPORT_DATACHANNEL, "dion")
+        )
+        assertEquals(1, LocationConfig.supportedBypassProviders.count { it == LocationConfig.PROVIDER_DION })
+    }
+
+    /**
+     * A name this table does not know used to be read as SaluteJazz over
+     * datachannel. It keeps its own name now, and is refused before any tunnel.
+     */
+    @Test
+    fun anUnknownCarrierIsRefusedNotRenamed() {
+        assertEquals("zoom", LocationConfig.normalizeProvider("zoom"))
+        assertEquals("Zoom", LocationConfig.providerDisplayName("Zoom"))
+        assertEquals(
+            "This version of the app does not carry \"zoom\" rooms. Update the app.",
+            RustCarriers.refusal("zoom", "vp8channel")
+        )
+        assertEquals(LocationConfig.DEFAULT_BYPASS_PROVIDER, LocationConfig.normalizeProvider(""))
+        assertEquals(LocationConfig.DEFAULT_BYPASS_PROVIDER, LocationConfig.normalizeProvider("   "))
     }
 }
