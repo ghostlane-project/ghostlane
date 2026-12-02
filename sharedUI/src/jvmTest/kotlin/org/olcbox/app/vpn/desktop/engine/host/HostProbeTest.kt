@@ -229,6 +229,17 @@ esac
     }
 
     @Test
+    fun aRetiredCarrierOrLaneIsStillHandedToTheEngineByTheProbe() {
+        if (!posix()) return
+        val program = standIn(commands = mapOf("olc-check" to listOf(ok("olc_check", 7))))
+        for ((name, lane) in listOf("wb-stream" to "datachannel", "salutejazz" to "seichannel")) {
+            val room = HostProbe.Room.of(location(name, lane), "dev", OlcrtcDtls.OFF)
+            assertNull(room.refusal, name)
+            assertEquals(HostProbe.Result(7, null), probe(program).check(room, 1_000), name)
+        }
+    }
+
+    @Test
     fun aDionProbeIsNotRefused() {
         if (!posix()) return
         val program = standIn(commands = mapOf("olc-check" to listOf(ok("olc_check", 7))))

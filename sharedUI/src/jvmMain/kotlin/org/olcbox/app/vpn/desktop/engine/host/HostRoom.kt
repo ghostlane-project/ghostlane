@@ -51,7 +51,7 @@ internal class HostRoom(
     override fun launch(binary: Path, request: RoomRequest): RoomLaunch {
         // A carrier this app does not carry is refused before the engine is asked, in the sentence
         // Android and the iPhone give (RustEngineSession.start, IosCore.start).
-        OlcSession.refusal(request.location.normalized())?.let { error(IosCore.refused(request.location, it)) }
+        OlcSession.unknownRefusal(request.location.normalized())?.let { error(IosCore.refused(request.location, it)) }
         checkProgram(binary)
         val bind = request.bindInterface ?: if (request.bindToWayOut) defaultInterface() else null
         if (request.bindToWayOut && bind == null) {

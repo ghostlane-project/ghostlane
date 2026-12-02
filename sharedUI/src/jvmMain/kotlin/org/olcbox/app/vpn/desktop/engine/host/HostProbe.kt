@@ -115,7 +115,7 @@ internal class HostProbe(
                     dtlsProfile = dtlsProfile,
                     vp8Fps = normalized.vp8Fps.takeIf { vp8 },
                     vp8Batch = normalized.vp8Batch.takeIf { vp8 },
-                    refusal = OlcSession.refusal(normalized),
+                    refusal = OlcSession.unknownRefusal(normalized),
                 )
             }
         }

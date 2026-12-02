@@ -180,4 +180,28 @@ class RustCarriersTest {
         assertEquals(LocationConfig.DEFAULT_BYPASS_PROVIDER, LocationConfig.normalizeProvider(""))
         assertEquals(LocationConfig.DEFAULT_BYPASS_PROVIDER, LocationConfig.normalizeProvider("   "))
     }
+
+    @Test
+    fun onlyAnUnknownCarrierHasAnUnknownRefusal() {
+        val sentence = "This version of the app does not carry \"zoom\" rooms. Update the app."
+        assertEquals(sentence, RustCarriers.unknownRefusal(" Zoom "))
+        assertEquals(sentence, RustCarriers.refusal("zoom", "vp8channel"))
+        for (name in RustCarriers.carriedProviders + RustCarriers.retiredProviders) {
+            assertNull(RustCarriers.unknownRefusal(name), name)
+        }
+        assertNull(RustCarriers.unknownRefusal(LocationConfig(bypassProvider = "zoom", kind = LocationKind.Vless)))
+        assertEquals(
+            sentence,
+            RustCarriers.unknownRefusal(LocationConfig(bypassProvider = "zoom", kind = LocationKind.Olcrtc))
+        )
+        // refusal keeps its three sentences.
+        assertEquals(
+            "WB Stream rooms are no longer carried. Use a room on SaluteJazz, VK Calls or MTS Link.",
+            RustCarriers.refusal(LocationConfig.PROVIDER_WB_STREAM, "datachannel")
+        )
+        assertEquals(
+            "The SEI lane is no longer carried. Use a room on another lane.",
+            RustCarriers.refusal(LocationConfig.PROVIDER_SALUTEJAZZ, LocationConfig.TRANSPORT_SEICHANNEL)
+        )
+    }
 }

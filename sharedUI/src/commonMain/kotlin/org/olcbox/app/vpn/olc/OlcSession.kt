@@ -10,4 +10,7 @@ import org.olcbox.app.data.model.LocationConfig
 object OlcSession {
     /** Why [location] cannot be connected, or null when it can. */
     fun refusal(location: LocationConfig): String? = RustCarriers.refusal(location)
+
+    /** Only a carrier the app does not know: what the desktop refuses up front. */
+    fun unknownRefusal(location: LocationConfig): String? = RustCarriers.unknownRefusal(location)
 }
