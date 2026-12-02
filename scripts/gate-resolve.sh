@@ -65,8 +65,8 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # PROVIDERS is every provider a leg can be named for; DEFAULT_PROVIDERS is the
 # legs of a run that names none: a release, the daily run, a pin push and a
-# manual run with no providers. wbstream, telemost and salutejazz are in the
-# first alone, and each runs when a manual run names it. WB Stream closed to the
+# manual run with no providers. wbstream, telemost, salutejazz and vkcalls are
+# in the first alone, and each runs when a manual run names it. WB Stream closed to the
 # public on 2026-10-10 and answers every join 401, so its leg can only fail.
 # Telemost carries guests' streams at a trickle since about 2026-10-01
 # (olcrtc#58), and from the engine of olcrtc#66 on its cells are no longer known
@@ -74,9 +74,12 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # 2026-11-29 SaluteJazz stopped making rooms for guests without an account: the
 # service answers 403 {"code":"FORBIDDEN","message":"anonymous rooms are
 # disabled"}, and the leg makes its own anonymous rooms at run time, so it can
-# only fail, for a reason no release fixes.
+# only fail, for a reason no release fixes. On 2026-12-02 VK stopped admitting
+# guests to calls: it ended the guests' sessions call by call and answers a
+# guest's preview of a call with error 960, "Call requires auth: anonymous calls
+# are disabled"; the leg joins a call as a guest, so it can only fail too.
 readonly PROVIDERS=(jitsi telemost wbstream salutejazz vkcalls mtslink)
-readonly DEFAULT_PROVIDERS=(jitsi vkcalls mtslink)
+readonly DEFAULT_PROVIDERS=(jitsi mtslink)
 # Carriers with a live leg of the Rust client alone (gate-rust-live.yml) and no Go
 # suite leg: a run cannot name one as a provider, but its secret is checked here and
 # GATE_OWN_RUNNER_PROVIDERS may name it.
@@ -231,8 +234,8 @@ resolve() {
     providers=("${DEFAULT_PROVIDERS[@]}")
   fi
   [ "${#providers[@]}" -gt 0 ] || die "no provider chosen"
-  # A default leg left out is what limits a run; wbstream, telemost or
-  # salutejazz on top of them all leave none out.
+  # A default leg left out is what limits a run; wbstream, telemost,
+  # salutejazz or vkcalls on top of them all leave none out.
   for p in "${DEFAULT_PROVIDERS[@]}"; do
     case " ${providers[*]} " in *" ${p} "*) ;; *) limited=true ;; esac
   done

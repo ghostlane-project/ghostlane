@@ -101,7 +101,7 @@ on:
         type: string
         default: ''
       providers:
-        description: Providers, comma-separated (jitsi, telemost, wbstream, salutejazz, vkcalls, mtslink); empty = jitsi, vkcalls and mtslink (telemost, wbstream and salutejazz run only when named); one of those three left out = a limited run
+        description: Providers, comma-separated (jitsi, telemost, wbstream, salutejazz, vkcalls, mtslink); empty = jitsi and mtslink (telemost, wbstream, salutejazz and vkcalls run only when named); one of those two left out = a limited run
         type: string
         default: ''
       transports:
