@@ -5,7 +5,15 @@
 # build-ghostlane-core-ios.sh. Moving the core is a change of this one line
 # (the UniFFI Swift is generated from the library at each build).
 #
-# Now: ghostlane-project/xray-rust 6d3dff14 (p6/integ, merge of the DION topic): cc44f50f +
+# Now: ghostlane-project/xray-rust b51b37cb (p6/integ): 6d3dff14 +
+# the DION fake's run that expects a failing cell (the call without a heartbeat)
+# writes no report, so the gate's directory holds the report of S0-S5 alone (at
+# 6d3dff14 the release gate's fakes leg counted "19 cells, 1 failed" with every
+# test green), and comments and rustfmt only in the crates: the doc links of
+# olc-dion and of the HTTPUpgrade fix that upstream's documentation build
+# refused. iOS closure: changed (olc-dion and xray-transport, comments and test
+# code), the library is the same size (241842704; Core build 46841243391).
+# Before it: ghostlane-project/xray-rust 6d3dff14 (p6/integ, merge of the DION topic): cc44f50f +
 # the DION carrier for the Rust client (crate olc-dion, wired into olc-client and
 # olc-ffi). iOS closure: changed (olc-dion joins it, 421 members), the library is
 # 6016728 bytes larger (241842704), over the step's limit, raised for this one move
@@ -90,5 +98,5 @@
 # end logged at info + ghostlane-core's `boring` feature (1.0.476: VK Calls'
 # SFU refused str0m's own DTLS hello with handshake_failure) + the VK, MTS and DTLS diagnostics at info (1.0.477: VK's hello unanswered; 1.0.478: no data channel opened, audio only; 1.0.479: none still) + sctp-proto vendored, reading the INIT ACK's Unrecognized Parameter VK's SFU sends (the channels open) + a VK signalling socket silent for 30 s is ended and the call rejoined; the debugging diagnostics back at debug (store build).
 GHOSTLANE_CORE_REPO="${GHOSTLANE_CORE_REPO:-ghostlane-project/xray-rust}"
-GHOSTLANE_CORE_COMMIT=6d3dff14cf6d7c7211978fb7011d15d16edddc14
+GHOSTLANE_CORE_COMMIT=b51b37cbe3cb19332cae0e3a7e1c57b81fa19546
 GHOSTLANE_CORE_TOOLCHAIN="${GHOSTLANE_CORE_TOOLCHAIN:-1.96.0}"
