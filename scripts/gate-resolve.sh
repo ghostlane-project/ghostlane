@@ -48,6 +48,13 @@
 #   legs                        {"include":[{"provider":"jitsi","runner":"ubuntu-latest"},...]},
 #                               one per provider the run walks; runner is what
 #                               the leg's runs-on takes
+#   rust_own                    the RUST_ONLY_PROVIDERS (today dion) whose live leg of
+#                               the Rust client runs on the project's own runner in
+#                               this run, comma-separated, empty when none: the
+#                               rule of the legs above (the variable names the
+#                               carrier and the ref is one the runner lists), so
+#                               it is empty whenever the legs all run on GitHub's.
+#                               gate.yml hands it to gate-rust-live.yml
 #
 # Outputs carry no secret: this job holds none. The legs check their own.
 set -euo pipefail
@@ -280,6 +287,16 @@ resolve() {
       | {provider: $p, runner: (if ($on_own | contains(" " + $p + " ")) then $own else $hosted end)}]}' \
     --args "${providers[@]}")"
 
+  # The Rust-only carriers have no leg above; their live leg of the Rust client
+  # (gate-rust-live.yml) is routed by the same list, so `own` already holds the
+  # ref check.
+  local -a rust_own=()
+  for p in "${RUST_ONLY_PROVIDERS[@]}"; do
+    case " ${own[*]:-} " in
+      *" ${p} "*) rust_own+=("${p}") ;;
+    esac
+  done
+
   local where=""
   if [ "${#own[@]}" -gt 0 ]; then
     where=" (on the project's own runner: ${own[*]})"
@@ -304,7 +321,8 @@ resolve() {
     "limited=${limited}" \
     "providers=$(printf '%s\n' "${providers[@]}" | paste -sd, -)" \
     "transports=${transports}" \
-    "legs=${legs}"
+    "legs=${legs}" \
+    "rust_own=$(printf '%s\n' "${rust_own[@]:-}" | paste -sd, -)"
 }
 
 # describe <secret>: what belongs in it, for the error that says it is missing.

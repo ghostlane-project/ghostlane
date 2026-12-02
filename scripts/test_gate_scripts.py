@@ -379,6 +379,47 @@ class Resolve(unittest.TestCase):
         self.assertEqual(1, r.returncode)
         self.assertIn("unknown provider 'dion'", r.stderr)
 
+    # The Rust client's live leg is no suite leg: its routing is the output
+    # rust_own, by the rule of the Go legs (the variable names the carrier AND the
+    # ref is one the own runner lists).
+    def rust_own(self, variable, ref):
+        r = self.resolve(pin_routes(), GATE_EVENT="schedule", GITHUB_REF=ref, GATE_OWN_RUNNER_PROVIDERS=variable)
+        self.assertEqual(0, r.returncode, r.stderr)
+        return r, outputs(r.stdout)
+
+    def test_rust_own_names_dion_when_the_variable_does_on_a_ref_the_runner_lists(self):
+        for ref in OWN_RUNNER_REFS:
+            r, out = self.rust_own("mtslink,dion", ref)
+            self.assertEqual("dion", out["rust_own"], ref)
+            self.assertEqual({"jitsi": HOSTED, "vkcalls": HOSTED, "mtslink": OWN}, self.runners(out), ref)
+
+    def test_rust_own_is_empty_from_any_other_ref(self):
+        for ref in ("refs/heads/fix/a-topic", "refs/heads/rust/t/a-batch", "refs/tags/v1.0.7", "refs/heads/main2", ""):
+            r, out = self.rust_own("mtslink,dion", ref)
+            self.assertEqual("", out["rust_own"], ref)
+
+    def test_rust_own_is_empty_when_the_variable_does_not_name_dion(self):
+        for variable in ("salutejazz,mtslink", ""):
+            for ref in OWN_RUNNER_REFS:
+                r, out = self.rust_own(variable, ref)
+                self.assertEqual("", out["rust_own"], (variable, ref))
+
+    def test_the_rust_live_leg_runs_where_rust_own_says(self):
+        wf = HERE.parent / ".github" / "workflows"
+        live = (wf / "gate-rust-live.yml").read_text()
+        leg = live.split("\n  leg:\n", 1)[1]
+        self.assertIn("\n    runs-on: ${{ matrix.runner }}\n", leg)
+        self.assertNotIn("runs-on: ubuntu-latest", leg)
+        call = live.split("  workflow_call:\n", 1)[1].split("  workflow_dispatch:\n", 1)[0]
+        dispatch = live.split("  workflow_dispatch:\n", 1)[1].split("\npermissions:", 1)[0]
+        self.assertIn("      own_runner_providers:\n", call)
+        self.assertNotIn("own_runner_providers", dispatch)
+        gate = (wf / "gate.yml").read_text()
+        resolve = gate.split("\n  resolve:\n", 1)[1].split("\n  unit:\n", 1)[0]
+        self.assertIn("rust_own: ${{ steps.r.outputs.rust_own }}", resolve)
+        rust_live = gate.split("\n  rust_live:\n", 1)[1].split("\n  verdict:\n", 1)[0]
+        self.assertIn("own_runner_providers: ${{ needs.resolve.outputs.rust_own }}", rust_live)
+
     def test_a_name_in_the_variable_that_is_no_provider_fails_the_run(self):
         r = self.resolve(pin_routes(), GATE_EVENT="schedule", GITHUB_REF="refs/heads/main",
                          GATE_OWN_RUNNER_PROVIDERS="salutejaz")

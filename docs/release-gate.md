@@ -408,6 +408,21 @@ release on `main` or `rust/all`. A run from any other ref keeps every leg on
 GitHub's runner whatever the variable says. A test holds the script's refs and
 the runner's list together.
 
+**The Rust client's live leg follows the same variable.** `gate.yml` hands
+`resolve`'s output `rust_own` (the Rust-only carriers the variable names, by the
+same ref rule as the legs above; today that can only be `dion`) to
+`gate-rust-live.yml` as `own_runner_providers`, and that file's `plan` job
+writes each leg's `runner` the way `resolve` does. DION is the carrier it
+matters for. DION's network cuts a TCP flow to many foreign hosting ranges after
+a few kilobytes, so from a GitHub runner that stands on such a range every
+signalling socket goes deaf seconds after it connects and the leg fails at the
+join, for a reason no release fixes; the own runner's path is whole. The reusable
+workflow runs under `gate.yml`'s reference, which the runner's list already
+holds, so `allowed-workflows` has no entry for it. A hand run of
+`gate-rust-live.yml` is not in that list and has no such input: its legs stay on
+GitHub's runners and may fail for the reason above. Add `dion` to the variable
+to route the leg; remove it to put the leg back.
+
 **One job at a time.** The runner takes one job, exits, and starts again
 empty, so two legs on it run one after the other. A leg that waits for the
 runner spends none of its 80 minutes.

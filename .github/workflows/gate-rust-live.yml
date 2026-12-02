@@ -33,6 +33,10 @@ on:
         description: Transports passed to every carrier (empty = each carrier's own set)
         type: string
         default: ''
+      own_runner_providers:
+        description: Carriers whose leg runs on the project's own runner (gate.yml passes resolve's rust_own); every other leg runs on GitHub's. A hand run has no such input, so its legs stay on GitHub's, the only runners that take a job from this file
+        type: string
+        default: ''
     secrets:
       GATE_DION_ROOMS:
         required: false
@@ -65,14 +69,23 @@ jobs:
       - id: p
         env:
           PROVIDERS: ${{ inputs.providers }}
+          OWN_PROVIDERS: ${{ inputs.own_runner_providers }}
         run: |
           set -euo pipefail
           legs='[]'
           sep=''
           out='['
+          # The names come from this list alone, never from an input, so each is
+          # safe to write into JSON; the runner is one of two fixed strings.
           for p in dion jitsi salutejazz vkcalls mtslink; do
             case ",${PROVIDERS// /}," in
-              *",${p},"*) out="${out}${sep}{\"provider\":\"${p}\"}"; sep=',' ;;
+              *",${p},"*)
+                runner='"ubuntu-latest"'
+                case ",${OWN_PROVIDERS// /}," in
+                  *",${p},"*) runner='["self-hosted","gl-gate"]' ;;
+                esac
+                out="${out}${sep}{\"provider\":\"${p}\",\"runner\":${runner}}"; sep=','
+                ;;
             esac
           done
           legs="${out}]"
@@ -140,7 +153,10 @@ jobs:
   leg:
     name: Rust client live (${{ matrix.provider }})
     needs: [plan, engine]
-    runs-on: ubuntu-latest
+    # The own runner stands on a range DION's network does not cut (the suite job
+    # of gate.yml runs there too); it takes a job from gate.yml's run, and this
+    # file called by gate.yml runs under that workflow's reference.
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 70
     strategy:
       fail-fast: false

@@ -155,6 +155,7 @@ jobs:
       providers: ${{ steps.r.outputs.providers }}
       transports: ${{ steps.r.outputs.transports }}
       legs: ${{ steps.r.outputs.legs }}
+      rust_own: ${{ steps.r.outputs.rust_own }}
     steps:
       - name: Checkout ghostlane
         uses: actions/checkout@v7
@@ -417,6 +418,9 @@ jobs:
     uses: ./.github/workflows/gate-rust-live.yml
     with:
       providers: dion
+      # The carriers whose leg runs on the own runner (DION's network cuts flows
+      # from many foreign hosting ranges: docs/release-gate.md "Where the legs run").
+      own_runner_providers: ${{ needs.resolve.outputs.rust_own }}
     secrets:
       GATE_DION_ROOMS: ${{ secrets.GATE_DION_ROOMS }}
 
