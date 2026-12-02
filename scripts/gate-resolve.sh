@@ -386,7 +386,7 @@ check_list() {
         if [[ "${e}" =~ [[:space:]] ]]; then
           err "${name}, entry ${i}: contains whitespace"
           bad=1
-        elif ! [[ "${base,,}" =~ ^(https://dion\.vc/event/|dion://)?[a-z0-9-]+$ ]]; then
+        elif ! [[ "${base,,}" =~ ^(https://dion\.vc/event/|dion://)?[a-z0-9_-]+$ ]]; then
           err "${name}, entry ${i}: not a DION event link (https://dion.vc/event/<slug>, dion://<slug> or the bare slug, nothing behind the slug)"
           bad=1
         elif [ "${#seg}" -lt "${MIN}" ]; then

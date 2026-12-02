@@ -704,17 +704,26 @@ class Check(unittest.TestCase):
             self.assertEqual(0, r.returncode, (entry, r.stderr))
             self.assertNotIn(DION_SLUG, r.stdout + r.stderr)
 
+    def test_resolve_accepts_a_dion_slug_with_an_underscore(self):
+        for entry in ("https://dion.vc/event/abc_def-ghi", "abc_def-ghi", "dion://abc_def-ghi"):
+            r = self.check("dion", GATE_DION_ROOMS=f"{entry}\n{DION_SPARE}")
+            self.assertEqual(0, r.returncode, (entry, r.stderr))
+        r = self.check("dion", GATE_DION_ROOMS=f"{DION_SPARE},https://dion.vc/event/abc.def")
+        self.assertEqual(1, r.returncode)
+        self.assertIn("GATE_DION_ROOMS, entry 2: not a DION event link", r.stderr)
+        self.assertNotIn("abc.def", r.stdout + r.stderr)
+
     def test_resolve_refuses_a_bad_dion_line_without_printing_it(self):
         for entry, why in (("https://dion.example.invalid/event/mmm-nnn-ooo", "not a DION event link"),
                            ("https://dion.vc/event/mmm-nnn-ooo/extra", "not a DION event link"),
                            ("https://dion.vc/lobby/mmm-nnn-ooo", "not a DION event link"),
-                           ("mmm_nnn_ooo", "not a DION event link"),
+                           ("mmm.nnn.ooo", "not a DION event link"),
                            ("https://dion.vc/event/mmm-n", "the slug is shorter than 6 characters"),
                            ("https://dion.vc/event/mmm-nnn ooo", "contains whitespace")):
             r = self.check("dion", GATE_DION_ROOMS=f"{DION_SPARE},{entry}")
             self.assertEqual(1, r.returncode, entry)
             self.assertIn(f"GATE_DION_ROOMS, entry 2: {why}", r.stderr)
-            for part in ("mmm-nnn-ooo", "mmm-n", "dion.example.invalid", "zzz-yyy-xxx"):
+            for part in ("mmm-nnn-ooo", "mmm.nnn.ooo", "mmm-n", "dion.example.invalid", "zzz-yyy-xxx"):
                 self.assertNotIn(part, r.stdout + r.stderr)
 
     def test_a_leg_with_what_it_needs_passes(self):
