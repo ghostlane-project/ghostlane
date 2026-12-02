@@ -218,6 +218,26 @@ esac
         assertEquals(OlcrtcDtls.CHROME, profiled.getValue("dtls_profile").jsonPrimitive.content)
     }
 
+    @Test
+    fun aProbeOfACarrierTheAppDoesNotKnowReportsTheRefusalAndDialsNothing() {
+        val room = HostProbe.Room.of(location("zoom", "vp8channel"), "dev", OlcrtcDtls.OFF)
+        val probe = HostProbe(binary = { error("the engine was asked") }, sessionParent = sessions)
+        val sentence = "This version of the app does not carry \"zoom\" rooms. Update the app."
+        assertEquals(HostProbe.Result(null, sentence), probe.check(room, 1_000))
+        assertEquals(HostProbe.Result(null, sentence), probe.ping(room, 1_000, "https://example.invalid/204"))
+        assertEquals(emptyList(), calls())
+    }
+
+    @Test
+    fun aDionProbeIsNotRefused() {
+        if (!posix()) return
+        val program = standIn(commands = mapOf("olc-check" to listOf(ok("olc_check", 7))))
+        for (name in listOf("dion", " DION ")) {
+            val room = HostProbe.Room.of(location(name, "vp8channel"), "dev", OlcrtcDtls.OFF)
+            assertEquals(HostProbe.Result(7, null), probe(program).check(room, 1_000))
+        }
+    }
+
     // ---- a line ----
 
     @Test

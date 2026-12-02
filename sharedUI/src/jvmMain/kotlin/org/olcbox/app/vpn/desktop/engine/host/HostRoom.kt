@@ -6,6 +6,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
+import org.olcbox.app.net.IosCore
 import org.olcbox.app.net.Routing
 import org.olcbox.app.net.SocksLogin
 import org.olcbox.app.net.core.CoreInbound
@@ -15,6 +16,7 @@ import org.olcbox.app.vpn.desktop.OlcRtcProvider
 import org.olcbox.app.vpn.desktop.engine.RoomEngine
 import org.olcbox.app.vpn.desktop.engine.RoomLaunch
 import org.olcbox.app.vpn.desktop.engine.RoomRequest
+import org.olcbox.app.vpn.olc.OlcSession
 import java.nio.file.Path
 
 /**
@@ -47,6 +49,9 @@ internal class HostRoom(
     override val frontInRoom: Boolean = true
 
     override fun launch(binary: Path, request: RoomRequest): RoomLaunch {
+        // A carrier this app does not carry is refused before the engine is asked, in the sentence
+        // Android and the iPhone give (RustEngineSession.start, IosCore.start).
+        OlcSession.refusal(request.location.normalized())?.let { error(IosCore.refused(request.location, it)) }
         checkProgram(binary)
         val bind = request.bindInterface ?: if (request.bindToWayOut) defaultInterface() else null
         if (request.bindToWayOut && bind == null) {
