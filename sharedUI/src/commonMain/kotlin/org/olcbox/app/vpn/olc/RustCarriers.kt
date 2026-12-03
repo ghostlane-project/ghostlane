@@ -21,6 +21,7 @@ object RustCarriers {
         LocationConfig.PROVIDER_VKCALLS,
         LocationConfig.PROVIDER_MTSLINK,
         LocationConfig.PROVIDER_DION,
+        LocationConfig.PROVIDER_KTALK,
         LocationConfig.PROVIDER_JITSI
     )
 

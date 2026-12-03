@@ -57,6 +57,7 @@ pub fn normalize_provider(s: &str) -> Option<&'static str> {
         "vkcalls" | "vk" | "vkcall" | "vk_calls" | "vk-calls" => Some("vkcalls"),
         "mtslink" | "mts" | "mts-link" | "mts_link" => Some("mtslink"),
         "dion" => Some("dion"),
+        "ktalk" => Some("ktalk"),
         _ => None,
     }
 }

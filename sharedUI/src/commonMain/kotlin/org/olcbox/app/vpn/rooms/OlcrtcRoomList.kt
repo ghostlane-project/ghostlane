@@ -88,6 +88,7 @@ object OlcrtcRoomList {
         "vkcalls", "vk", "vkcall", "vk_calls", "vk-calls" -> "vkcalls"
         "mtslink", "mts", "mts-link", "mts_link" -> "mtslink"
         "dion" -> "dion"
+        "ktalk" -> "ktalk"
         else -> v
     }
 
