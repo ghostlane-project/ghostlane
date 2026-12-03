@@ -1,3 +1,0 @@
-• Rooms work over one more meeting service.
-• A room on a service this version does not know is refused with a line that says to update the app. It is no longer read as a room on another service.
-• The log page redraws less while new lines arrive.

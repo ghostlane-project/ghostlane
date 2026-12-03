@@ -1324,6 +1324,44 @@ class LocationsRepositoryImplTest {
     }
 
     @Test
+    fun aSpareAddressIsKeptUntilTheProviderSendsZero() = runTest {
+        val url = "https://example.test/alpha"
+        val spare = "https://spare.example.test/alpha"
+        val source = subscribedSource(url)
+        var header: String? = spare
+        var primaryUp = true
+        val asked = mutableListOf<String>()
+        val repo = repoRespondingWith(source, MockEngine { request ->
+            asked += request.url.toString()
+            val value = header
+            when {
+                request.url.host != "example.test" -> respond(listBody)
+                !primaryUp -> throw IllegalStateException("blocked")
+                value == null -> respond(listBody)
+                else -> respond(listBody, headers = headersOf("fallback-url", value))
+            }
+        })
+
+        repo.refreshSubscription(url)
+        assertEquals(spare, source.subscription()?.fallbackUrl)
+
+        header = null
+        repo.refreshSubscription(url)
+        assertEquals(spare, source.subscription()?.fallbackUrl, "an answer without the header keeps the spare")
+
+        header = "0"
+        repo.refreshSubscription(url)
+        assertNull(source.subscription()?.fallbackUrl)
+
+        // Taken back, the spare is not asked when the list's own address fails.
+        primaryUp = false
+        asked.clear()
+        val report = repo.refreshSubscription(url)
+        assertTrue(report.hasFailures)
+        assertTrue(asked.isNotEmpty() && asked.all { it == url }, asked.toString())
+    }
+
+    @Test
     fun aListThatMovedIsFiledAtItsNewAddress() = runTest {
         val url = "https://example.test/alpha?token=1"
         val source = subscribedSource(url)

@@ -34,7 +34,7 @@ With the body, these response headers:
 | `sub-expire-button-link` | A Renew button beside those words, to an `https://` address. |
 | `hide-settings` | `true` or `1`: the app does not show the list's address and offers no share, QR code or router export for it. [More below](#a-list-whose-details-you-hide). |
 | `routing`, `routing-enable` | A routing profile for the list, in Happ's spelling: which sites go direct and which through the tunnel. [More below](#routing-you-can-send-with-a-list). |
-| `fallback-url` | A spare address the app asks when the list's own does not answer. |
+| `fallback-url` | A spare address the app asks when the list's own does not answer. The app keeps the last one it was given; `0` takes it back. |
 | `new-url`, `new-domain` | Where the list lives from now on. |
 
 The support button and the button to your site open an `http://` or `https://` address in the customer's browser.
