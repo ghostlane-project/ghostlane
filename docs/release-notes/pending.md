@@ -16,6 +16,10 @@ Gradle 9.9.1, the Android Gradle Plugin 9.5.1 and Ktor 3.6.1. DataStore stays at
 
 The macOS packages are signed with a second try when Apple's timestamp server does not answer; one such moment failed a build of 1.0.511.
 
+### Rooms on Kontur Talk
+
+Rooms on Kontur Talk (olcRTC over its meetings' Jitsi bridge, the lane `datachannel`). A room is written as the room's link, with or without the `https://`.
+
 ### Rooms on DION
 
 Rooms on DION (olcRTC over its video calls, the lane `vp8channel`). A room is written as the event's link or as the bare slug a list carries. A carrier name this version does not know is no longer read as another carrier: it is refused with a line that says to update the app.

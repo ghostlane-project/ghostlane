@@ -5,6 +5,7 @@
     gate-merge-reports.py header  ...  the app's lines above the engine's table (markdown)
     gate-merge-reports.py skipped ...  the report and markdown of a release that skipped the gate
     gate-merge-reports.py rust    ...  add the Rust client's cells (ghostlane-engine on the fakes) to a report
+    gate-merge-reports.py join-relay ... join Kontur Talk's relay cell (S8R, a second build) into its live report
     gate-merge-reports.py rust-live ... add the Rust client's cells from the live rooms to a report
     gate-merge-reports.py decide  ...  exit 1 with every reason the gate is red, 0 when green
 
@@ -61,13 +62,13 @@ PLATFORM = "engine-linux"
 # the fake each carrier's suite runs against (the engine's gate target name).
 RUST = "rust"
 RUST_BUILD = "ghostlane-engine"
-RUST_CARRIERS = {"salutejazz": "fakeroom", "vkcalls": "vkfake", "mtslink": "mtsfake", "dion": "dionfake"}
+RUST_CARRIERS = {"salutejazz": "fakeroom", "vkcalls": "vkfake", "mtslink": "mtsfake", "dion": "dionfake", "ktalk": "ktalkfake"}
 RUST_REPORT = "gate-report.json"
 # The Rust client in the live rooms (gate-run.sh run-rust): the carriers it has,
 # and the engine's target name its reports carry. The cells are the Go legs' own
 # (platform engine-linux), with the client rust, so a fake's cell never shares
 # an id with one.
-RUST_LIVE_PROVIDERS = ("jitsi", "salutejazz", "vkcalls", "mtslink", "dion")
+RUST_LIVE_PROVIDERS = ("jitsi", "salutejazz", "vkcalls", "mtslink", "dion", "ktalk")
 RUST_LIVE_TARGET = "local"
 MAX_REASON = 500
 
@@ -506,6 +507,90 @@ def rust_live_reject_reason(report, provider):
     return None
 
 
+RELAY_SCENARIO = "S8R"
+
+
+def relay_reject_reason(report, provider):
+    """Why a relay run's report cannot join its leg's, or None. It holds the S8R cell and nothing else."""
+    if not isinstance(report, dict):
+        return "not a JSON object"
+    if report.get("schema") != 1:
+        return f"schema {report.get('schema')!r}, not 1"
+    if report.get("target") != RUST_LIVE_TARGET:
+        return f"target {report.get('target')!r}, not {RUST_LIVE_TARGET}"
+    cells = report.get("cells")
+    if not isinstance(cells, list) or not cells:
+        return "no cells"
+    for cell in cells:
+        fields = split_id(cell.get("id")) if isinstance(cell, dict) and isinstance(cell.get("id"), str) else None
+        if fields is None:
+            return "a cell without a well-formed id"
+        if (fields["client"], fields["provider"], fields["scenario"]) != (RUST, provider, RELAY_SCENARIO):
+            return f"a cell that is not {provider}/{RUST}/{RELAY_SCENARIO}"
+        if cell.get("status") not in ("pass", "fail"):
+            return "a cell ended neither pass nor fail"
+    if not isinstance(report.get("executed"), int):
+        return "no executed count"
+    return None
+
+
+def join_relay(args):
+    """Add the relay run's cell (S8R) to the live report of the main run, in a file of its own.
+
+    The relay cell runs on a second build of the engine, so it has a report of its own; the gate's
+    fold reads one per carrier. A relay report that is absent or cannot be trusted becomes a failed
+    S8R cell: the leg never passes by leaving the cell out.
+    """
+    main_path = Path(args.main)
+    try:
+        merged = json.loads(main_path.read_text())
+    except (OSError, ValueError):
+        print(f"join-relay: {main_path} is no JSON report; left as it is (the fold rejects it)", file=sys.stderr)
+        return 0
+    if not isinstance(merged, dict) or not isinstance(merged.get("cells"), list):
+        print(f"join-relay: {main_path} has no cell list; left as it is (the fold rejects it)", file=sys.stderr)
+        return 0
+    cells = [c for c in merged["cells"] if isinstance(c, dict)]
+    first = split_id(cells[0].get("id", "")) if cells and isinstance(cells[0].get("id"), str) else None
+    fields = first or {"platform": PLATFORM, "provider": args.provider, "transport": "datachannel"}
+    provider = fields["provider"]
+    relay, reason = None, ""
+    relay_path = Path(args.relay)
+    if not relay_path.is_file():
+        reason = "it wrote no report"
+    else:
+        try:
+            relay = json.loads(relay_path.read_text())
+        except ValueError:
+            relay, reason = None, "its report is not JSON"
+        else:
+            why = relay_reject_reason(relay, provider)
+            if why:
+                relay, reason = None, f"its report was rejected ({why})"
+    if relay is not None:
+        extra = [dict(c) for c in relay["cells"]]
+        executed = int(merged.get("executed") or 0) + relay["executed"]
+    else:
+        cell_id = f"{fields['platform']}/{provider}/{fields['transport']}/{RUST}/{RELAY_SCENARIO}"
+        extra = [failed_cell(cell_id, f"did not run: the relay cell of the {provider}/{RUST} live run: {reason} "
+                                      "(a timeout, a crash or a missing secret; see the leg's log)")]
+        executed = int(merged.get("executed") or 0)
+    ordered = cells + extra
+    passed = sum(1 for c in ordered if c.get("status") == "pass")
+    merged.update({
+        "planned": len(ordered),
+        "executed": executed,
+        "passed": passed,
+        "failed": len(ordered) - passed,
+        "failed_known": failed_known(ordered),
+        "cells": ordered,
+    })
+    Path(args.out).write_text(json.dumps(merged, indent=2, sort_keys=False) + "\n")
+    print(f"joined the relay cell into {main_path.name}: {len(extra)} cell(s), "
+          f"{'ran' if relay is not None else 'did not run'}")
+    return 0
+
+
 def rust_live(args):
     """Fold the Rust client's live cells into a report, in place, beside the fakes' and the Go legs'."""
     path = Path(args.report)
@@ -706,6 +791,13 @@ def main(argv=None):
     rl.add_argument("--providers", default=",".join(RUST_LIVE_PROVIDERS), help="the legs that were meant to run; a provider the Rust client has not is left out")
     rl.add_argument("--md", default="", help="a markdown file to append the table to")
     rl.set_defaults(func=rust_live)
+
+    j = sub.add_parser("join-relay")
+    j.add_argument("--main", required=True, help="the live report of the S0-S3 run")
+    j.add_argument("--relay", required=True, help="the live report of the S8R run on the relay build")
+    j.add_argument("--out", required=True, help="where the joined report is written (may be --main)")
+    j.add_argument("--provider", default="ktalk", help="the carrier, when the main report has no cell to name it")
+    j.set_defaults(func=join_relay)
 
     d = sub.add_parser("decide")
     d.add_argument("--report", required=True)

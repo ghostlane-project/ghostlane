@@ -5,13 +5,18 @@ name: Gate, Rust client live
 # the pin, runs the engine's suite as the client `rust`, scenarios S0-S3, with the
 # same thresholds as the Go legs, in the same rooms: the first entry of each
 # carrier's pool (SaluteJazz makes its own). One leg per carrier the Rust client
-# has (DION in the release gate; Jitsi, SaluteJazz, VK Calls, MTS Link by hand). scripts/gate-run.sh run-rust is the
+# has (DION and Kontur Talk in the release gate; Jitsi, SaluteJazz, VK Calls, MTS Link by hand). scripts/gate-run.sh run-rust is the
 # one way in; the reports it leaves are folded into the gate's report as the client
 # `rust` (scripts/gate-merge-reports.py rust-live).
 #
-# The release gate runs DION's leg alone (gate.yml passes `providers: dion`): the
-# other carriers' live Rust legs are held, and a hand run (workflow_dispatch) can
-# still name them. DION's room is the first entry of GATE_DION_ROOMS.
+# The release gate runs DION's and Kontur Talk's legs (gate.yml passes
+# `providers: dion,ktalk`): the other carriers' live Rust legs are held, and a hand
+# run (workflow_dispatch) can still name them. A room is the first entry of the
+# carrier's secret (GATE_DION_ROOMS, GATE_KTALK_ROOMS).
+#
+# The gate judges what ships: every cell but one runs on the engine as it ships. The
+# exception is Kontur Talk's relay cell (S8R), which needs the engine's test relay and
+# so a second build, made for that leg alone and kept under its own name.
 #
 # gate.yml calls it (job `rust_live`) with the three guards of its own legs, so a
 # dry run, a skip by request and a run nobody called on a branch under rust/ join no
@@ -22,9 +27,9 @@ on:
   workflow_call:
     inputs:
       providers:
-        description: Carriers, comma-separated; the ones the Rust client has are run (dion; a hand run may name jitsi, salutejazz, vkcalls, mtslink too)
+        description: Carriers, comma-separated; the ones the Rust client has are run (dion, ktalk; a hand run may name jitsi, salutejazz, vkcalls, mtslink too)
         type: string
-        default: dion
+        default: dion,ktalk
       pin:
         description: A commit of the core to build instead of the pin (empty = the pin)
         type: string
@@ -40,12 +45,14 @@ on:
     secrets:
       GATE_DION_ROOMS:
         required: false
+      GATE_KTALK_ROOMS:
+        required: false
   workflow_dispatch:
     inputs:
       providers:
-        description: Carriers, comma-separated (dion, jitsi, salutejazz, vkcalls, mtslink)
+        description: Carriers, comma-separated (dion, ktalk, jitsi, salutejazz, vkcalls, mtslink)
         type: string
-        default: dion
+        default: dion,ktalk
       pin:
         description: A commit of the core to build instead of the pin (empty = the pin)
         type: string
@@ -77,7 +84,7 @@ jobs:
           out='['
           # The names come from this list alone, never from an input, so each is
           # safe to write into JSON; the runner is one of two fixed strings.
-          for p in dion jitsi salutejazz vkcalls mtslink; do
+          for p in dion ktalk jitsi salutejazz vkcalls mtslink; do
             case ",${PROVIDERS// /}," in
               *",${p},"*)
                 runner='"ubuntu-latest"'
@@ -142,10 +149,21 @@ jobs:
           mkdir -p engine-bin
           cp "$RUNNER_TEMP/core/target/release/ghostlane-engine" engine-bin/ghostlane-engine
 
+      # Kontur Talk's relay cell alone: the same engine with the test relay, an
+      # incremental build on the one above, kept as a second file. Only the ktalk
+      # leg runs it (gate-run.sh), and only when the run names that leg.
+      - name: Build the engine with the test relay (the ktalk leg's relay cell only)
+        if: contains(inputs.providers, 'ktalk')
+        working-directory: ${{ runner.temp }}/core
+        run: |
+          set -euo pipefail
+          cargo build --locked --release -p ghostlane-engine --features boring,ice-test-relay
+          cp target/release/ghostlane-engine "$GITHUB_WORKSPACE/engine-bin/ghostlane-engine-relay"
+
       - uses: actions/upload-artifact@v7
         with:
           name: gate-rust-live-engine
-          path: engine-bin/ghostlane-engine
+          path: engine-bin/
           if-no-files-found: error
           retention-days: 1
           overwrite: true
@@ -186,6 +204,7 @@ jobs:
           GATE_VKCALLS_ROOMS: ${{ matrix.provider == 'vkcalls' && secrets.GATE_VKCALLS_ROOMS || '' }}
           GATE_MTSLINK_ROOMS: ${{ matrix.provider == 'mtslink' && secrets.GATE_MTSLINK_ROOMS || '' }}
           GATE_DION_ROOMS: ${{ matrix.provider == 'dion' && secrets.GATE_DION_ROOMS || '' }}
+          GATE_KTALK_ROOMS: ${{ matrix.provider == 'ktalk' && secrets.GATE_KTALK_ROOMS || '' }}
         run: olcbox/scripts/gate-mask.sh
 
       - name: Check the leg's secrets
@@ -194,6 +213,7 @@ jobs:
           GATE_VKCALLS_ROOMS: ${{ matrix.provider == 'vkcalls' && secrets.GATE_VKCALLS_ROOMS || '' }}
           GATE_MTSLINK_ROOMS: ${{ matrix.provider == 'mtslink' && secrets.GATE_MTSLINK_ROOMS || '' }}
           GATE_DION_ROOMS: ${{ matrix.provider == 'dion' && secrets.GATE_DION_ROOMS || '' }}
+          GATE_KTALK_ROOMS: ${{ matrix.provider == 'ktalk' && secrets.GATE_KTALK_ROOMS || '' }}
         run: olcbox/scripts/gate-resolve.sh check "$GATE_PROVIDER"
 
       - name: Check the core out at the pin
@@ -220,10 +240,14 @@ jobs:
           GATE_VKCALLS_ROOMS: ${{ matrix.provider == 'vkcalls' && secrets.GATE_VKCALLS_ROOMS || '' }}
           GATE_MTSLINK_ROOMS: ${{ matrix.provider == 'mtslink' && secrets.GATE_MTSLINK_ROOMS || '' }}
           GATE_DION_ROOMS: ${{ matrix.provider == 'dion' && secrets.GATE_DION_ROOMS || '' }}
+          GATE_KTALK_ROOMS: ${{ matrix.provider == 'ktalk' && secrets.GATE_KTALK_ROOMS || '' }}
         run: |
           set -euo pipefail
           chmod +x "$RUNNER_TEMP/engine-bin/ghostlane-engine"
-          olcbox/scripts/gate-run.sh run-rust "$RUNNER_TEMP/core" "$RUNNER_TEMP/engine-bin/ghostlane-engine" "$GATE_LEG_DIR"
+          # The relay build exists only when the run names ktalk; only that leg reads the fourth argument.
+          [ ! -f "$RUNNER_TEMP/engine-bin/ghostlane-engine-relay" ] || chmod +x "$RUNNER_TEMP/engine-bin/ghostlane-engine-relay"
+          olcbox/scripts/gate-run.sh run-rust "$RUNNER_TEMP/core" "$RUNNER_TEMP/engine-bin/ghostlane-engine" "$GATE_LEG_DIR" \
+            "$RUNNER_TEMP/engine-bin/ghostlane-engine-relay"
 
       - name: Scrub the leg's artifacts
         id: scrub
@@ -233,6 +257,7 @@ jobs:
           GATE_VKCALLS_ROOMS: ${{ matrix.provider == 'vkcalls' && secrets.GATE_VKCALLS_ROOMS || '' }}
           GATE_MTSLINK_ROOMS: ${{ matrix.provider == 'mtslink' && secrets.GATE_MTSLINK_ROOMS || '' }}
           GATE_DION_ROOMS: ${{ matrix.provider == 'dion' && secrets.GATE_DION_ROOMS || '' }}
+          GATE_KTALK_ROOMS: ${{ matrix.provider == 'ktalk' && secrets.GATE_KTALK_ROOMS || '' }}
         run: python3 olcbox/scripts/gate-scrub.py "$GATE_ARTIFACTS"
 
       - name: Leg summary

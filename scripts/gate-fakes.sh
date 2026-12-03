@@ -44,6 +44,7 @@ carriers=(
   "vkcalls|vkcalls.sh|"
   "mtslink|mtslink.sh|"
   "dion|dion.sh|"
+  "ktalk|ktalk.sh|"
 )
 
 failed=0

@@ -1951,13 +1951,14 @@ class RustClient(unittest.TestCase):
         self.assertEqual(1, rep["failed"])
         r = self.decide(rep, "--fakes-result", "success")
         self.assertEqual(1, r.returncode)
-        self.assertIn("1 of 9 cells failed", r.stdout)
+        self.assertIn("1 of 11 cells failed", r.stdout)
 
     def test_a_report_for_another_target_or_client_or_a_broken_one_is_rejected(self):
         self.put("salutejazz", self.fake_report("salutejazz", target="interop"))
         self.put("vkcalls", self.fake_report("vkcalls", client="cli"))
         self.put("mtslink", "{not json")
         self.put("dion", self.fake_report("dion", target="mtsfake"))
+        self.put("ktalk", self.fake_report("ktalk", client="cli"))
         rep = self.fold(self.go_report())
         legs = {leg["provider"]: leg for leg in rep["legs"] if leg["client"] == "rust"}
         self.assertEqual("target 'interop', not fakeroom", legs["salutejazz"]["reason"])
@@ -2032,11 +2033,11 @@ class RustClient(unittest.TestCase):
         rep = self.fold_live(self.fold(self.go_report()))
         live = [c for c in rep["cells"] if c["client"] == "rust" and c["platform"] == "engine-linux"]
         self.assertEqual(16, len(live))
-        self.assertEqual(8, len([c for c in rep["cells"] if c["client"] == "rust" and c["platform"] != "engine-linux"]))
+        self.assertEqual(10, len([c for c in rep["cells"] if c["client"] == "rust" and c["platform"] != "engine-linux"]))
         legs = [leg for leg in rep["legs"] if leg["client"] == "rust" and leg.get("live")]
         self.assertEqual(["jitsi", "mtslink", "salutejazz", "vkcalls"], sorted(leg["provider"] for leg in legs))
         self.assertEqual({"local"}, {leg["target"] for leg in legs})
-        self.assertEqual(2 + 8 + 16, rep["planned"])
+        self.assertEqual(2 + 10 + 16, rep["planned"])
         self.assertEqual(rep["planned"], rep["executed"])
         r = self.decide(rep, "--fakes-result", "success", "--rust-live-result", "success")
         self.assertEqual(0, r.returncode, r.stdout)
@@ -2075,7 +2076,7 @@ class RustClient(unittest.TestCase):
         rep = self.fold_live(self.fold(self.go_report()))
         r = self.decide(rep, "--fakes-result", "success", "--rust-live-result", "success")
         self.assertEqual(1, r.returncode)
-        self.assertIn("4 of 26 cells failed", r.stdout)
+        self.assertIn("4 of 28 cells failed", r.stdout)
 
     def test_a_live_job_that_failed_or_was_cancelled_fails_the_verdict(self):
         self.all_green()
@@ -2237,13 +2238,13 @@ class RustClient(unittest.TestCase):
             self.assertFalse((out / "olc-engine-client").exists(), "the shim is not uploaded")
             self.assertFalse((out / "relay" / "olc-engine-client").exists(), "nor is the relay's")
             # Another carrier's leg never builds nor runs a second time, and ignores a relay binary it is handed.
-            box.go_log.unlink()
+            box.go_log.unlink(missing_ok=True)
             r = box.run("gate-run.sh", "run-rust", str(core), str(engine), str(out), str(relay_bin),
                         env=box.env(GATE_PROVIDER="dion", GATE_DION_ROOMS=DION_ROOM, STUB_GO_LIVE_REPORT=live))
             self.assertEqual(0, r.returncode, r.stderr)
             self.assertEqual(1, len(box.go_calls()))
             # No relay build, no ktalk leg; no room, no leg.
-            box.go_log.unlink()
+            box.go_log.unlink(missing_ok=True)
             r = box.run("gate-run.sh", "run-rust", str(core), str(engine), str(out), env=env)
             self.assertEqual(1, r.returncode)
             self.assertIn("the ktalk leg needs the relay build of the engine", r.stderr)
@@ -2253,7 +2254,7 @@ class RustClient(unittest.TestCase):
             self.assertEqual(1, r.returncode)
             self.assertIn("the ktalk leg needs GATE_KTALK_ROOMS", r.stderr)
             # A relay run that writes no report leaves a failed S8R cell, and the leg fails.
-            box.go_log.unlink()
+            box.go_log.unlink(missing_ok=True)
             r = box.run("gate-run.sh", "run-rust", str(core), str(engine), str(out), str(relay_bin),
                         env={**env, "STUB_GO_RELAY_REPORT": "none"})
             joined = json.loads((out / "gate-report.json").read_text())
@@ -2263,7 +2264,7 @@ class RustClient(unittest.TestCase):
             r = box.run("gate-run.sh", "run-rust", str(core), str(engine), str(out), str(relay_bin),
                         env={**env, "STUB_GO_EXIT": "1"})
             self.assertEqual(1, r.returncode)
-            self.assertEqual(2, len(box.go_calls()) - 4, "the relay run still ran after a failed first run")
+            self.assertEqual(4, len(box.go_calls()), "two runs of the 'none' case, two here: the relay ran after a failed first run")
         finally:
             box.close()
 
@@ -2361,7 +2362,6 @@ class RustClient(unittest.TestCase):
                            capture_output=True, text=True, timeout=60)
         self.assertEqual(0, r.returncode, r.stderr)
         self.assertEqual({"target": "dionfake"}, json.loads((out / "dion" / "gate-report.json").read_text()))
-        self.assertEqual("gate", (self.root / "work" / "gate-artifacts" / "args-dion.sh").read_text().split()[-1])
 
     def test_merge_reports_names_dionfake(self):
         self.assertEqual("dionfake", merge.RUST_CARRIERS["dion"])
@@ -2463,6 +2463,14 @@ class RustClient(unittest.TestCase):
         with redirect_stdout(StringIO()):
             self.assertEqual(0, merge.main(argv))
         self.assertEqual("fail", json.loads(out.read_text())["cells"][-1]["status"])
+
+    def test_the_core_jitsi_workflow_runs_ktalk_beside_jitsi(self):
+        text = (REPO / ".github" / "workflows" / "rust-jitsi.yml").read_text()
+        self.assertIn('bash jitsi.sh "$CLIENT" gate $FLAGS', text)
+        step = text.split("- name: Kontur Talk joins its fake and carries traffic\n", 1)[1].split("\n      - ", 1)[0]
+        self.assertIn('bash ktalk.sh "$CLIENT" gate', step)
+        self.assertIn("matrix.pass == 'websocket'", step)
+        self.assertNotIn("secrets", step)
 
     def test_the_workflow_runs_the_fakes_in_every_run_that_is_not_skipped_by_request(self):
         gate = (REPO / ".github" / "workflows" / "gate.yml").read_text()

@@ -22,7 +22,7 @@
 #   build per flavour (A8)        cli: no tags; mobile: -tags olcrtc_lean
 #   environment (A2, A5, A7)      OLCRTC_GATE_TELEMOST_ROOMS, OLCRTC_GATE_WBSTREAM_ROOMS,
 #                                 OLCRTC_GATE_WBSTREAM_TOKEN, OLCRTC_GATE_JITSI_HOSTS,
-#                                 OLCRTC_GATE_VKCALLS_ROOMS, OLCRTC_GATE_MTSLINK_ROOMS, OLCRTC_GATE_DION_ROOMS (the live Rust leg only)
+#                                 OLCRTC_GATE_VKCALLS_ROOMS, OLCRTC_GATE_MTSLINK_ROOMS, OLCRTC_GATE_DION_ROOMS, OLCRTC_GATE_KTALK_ROOMS (the live Rust leg only)
 #                                 (never argv), OLCRTC_GATE_ENGINE_COMMIT,
 #                                 OLCRTC_GATE_ENGINE_REF, OLCRTC_GATE_APP_VERSION
 #   the report                    <gate-dir>/gate-report.json, schema 1
@@ -49,12 +49,15 @@
 #   gate-run.sh unit <default|lean>            the engine's unit tests, one build
 #   gate-run.sh plan <cli|mobile> <dir>        dry run -> <dir>/plan.txt
 #   gate-run.sh run <cli|mobile> <dir>         the cells -> <dir>/gate-report.json
-#   gate-run.sh run-rust <core dir> <engine bin> <dir>
+#   gate-run.sh run-rust <core dir> <engine bin> <dir> [<relay engine bin>]
 #                                              the Rust client in the same rooms:
 #                                              the shipped ghostlane-engine as the
 #                                              client of the engine's suite, cells
 #                                              S0-S3 under the client rust ->
-#                                              <dir>/gate-report.json
+#                                              <dir>/gate-report.json. The ktalk
+#                                              leg also runs the relay cell S8R on
+#                                              the second binary (the build with the
+#                                              test relay), joined into the same report
 #   gate-run.sh summary <leg dir>              one markdown line per flavour
 #   gate-run.sh render <report.json>           the engine's table
 #   gate-run.sh compare <warn|fail> <prev> <cur>
@@ -64,7 +67,7 @@
 # or mtslink), GATE_TRANSPORTS (optional), GATE_ENGINE_SHA, GATE_ENGINE_VERSION
 # and GATE_APP_VERSION, and the leg's secrets under the repository's names:
 # GATE_TELEMOST_ROOMS, GATE_WBSTREAM_ROOMS, GATE_WBSTREAM_TOKEN, GATE_JITSI_HOSTS,
-# GATE_VKCALLS_ROOMS, GATE_MTSLINK_ROOMS, GATE_DION_ROOMS (run-rust only). Nothing here prints a secret.
+# GATE_VKCALLS_ROOMS, GATE_MTSLINK_ROOMS, GATE_DION_ROOMS, GATE_KTALK_ROOMS (run-rust only). Nothing here prints a secret.
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -186,9 +189,9 @@ cmd_plan() {
   suite_flags "${client}" "${dir}"
   # The dry run needs no room: it gets none, whatever the step's env holds.
   unset GATE_TELEMOST_ROOMS GATE_WBSTREAM_ROOMS GATE_WBSTREAM_TOKEN GATE_JITSI_HOSTS GATE_VKCALLS_ROOMS \
-    GATE_MTSLINK_ROOMS GATE_DION_ROOMS
+    GATE_MTSLINK_ROOMS GATE_DION_ROOMS GATE_KTALK_ROOMS
   unset OLCRTC_GATE_TELEMOST_ROOMS OLCRTC_GATE_WBSTREAM_ROOMS OLCRTC_GATE_WBSTREAM_TOKEN OLCRTC_GATE_JITSI_HOSTS \
-    OLCRTC_GATE_VKCALLS_ROOMS OLCRTC_GATE_MTSLINK_ROOMS OLCRTC_GATE_DION_ROOMS
+    OLCRTC_GATE_VKCALLS_ROOMS OLCRTC_GATE_MTSLINK_ROOMS OLCRTC_GATE_DION_ROOMS OLCRTC_GATE_KTALK_ROOMS
   # -v: in package-list mode go test prints a passing test's stdout only with it.
   (cd "${engine_dir}" && go test -count=1 "${build_flags[@]}" -run "${SUITE_RUN}" -v "${SUITE_PKG}" \
     "${suite[@]}" -olcrtc.gate-dry) 2>&1 | tee "${dir}/plan.log" ||
@@ -207,7 +210,7 @@ leg_secrets() {
   export OLCRTC_GATE_ENGINE_REF="${GATE_ENGINE_VERSION:-}"
   export OLCRTC_GATE_APP_VERSION="${GATE_APP_VERSION:-}"
   unset OLCRTC_GATE_TELEMOST_ROOMS OLCRTC_GATE_WBSTREAM_ROOMS OLCRTC_GATE_WBSTREAM_TOKEN OLCRTC_GATE_JITSI_HOSTS \
-    OLCRTC_GATE_VKCALLS_ROOMS OLCRTC_GATE_MTSLINK_ROOMS OLCRTC_GATE_DION_ROOMS
+    OLCRTC_GATE_VKCALLS_ROOMS OLCRTC_GATE_MTSLINK_ROOMS OLCRTC_GATE_DION_ROOMS OLCRTC_GATE_KTALK_ROOMS
   case "${GATE_PROVIDER}" in
     telemost)
       OLCRTC_GATE_TELEMOST_ROOMS="$(first_entry "${GATE_TELEMOST_ROOMS:-}")"
@@ -243,9 +246,15 @@ leg_secrets() {
       [ -n "${OLCRTC_GATE_DION_ROOMS}" ] || die "the dion leg needs GATE_DION_ROOMS"
       export OLCRTC_GATE_DION_ROOMS
       ;;
+    ktalk)
+      # The Rust client's live leg only: the Go suite has no Kontur Talk leg.
+      OLCRTC_GATE_KTALK_ROOMS="$(first_entry "${GATE_KTALK_ROOMS:-}")"
+      [ -n "${OLCRTC_GATE_KTALK_ROOMS}" ] || die "the ktalk leg needs GATE_KTALK_ROOMS"
+      export OLCRTC_GATE_KTALK_ROOMS
+      ;;
   esac
   unset GATE_TELEMOST_ROOMS GATE_WBSTREAM_ROOMS GATE_WBSTREAM_TOKEN GATE_JITSI_HOSTS GATE_VKCALLS_ROOMS \
-    GATE_MTSLINK_ROOMS GATE_DION_ROOMS
+    GATE_MTSLINK_ROOMS GATE_DION_ROOMS GATE_KTALK_ROOMS
 }
 
 cmd_run() {
@@ -263,48 +272,46 @@ cmd_run() {
     -run "${SUITE_RUN}" -v "${SUITE_PKG}" "${suite[@]}") 2>&1 | tee "${dir}/go-test.log"
 }
 
-# run-rust <core dir> <ghostlane-engine binary> <dir>: the shipped engine as the
-# client of the engine's suite, in the rooms the Go legs of this provider join
-# (the first entry of the same pool, so the per-provider concurrency group of
-# gate.yml keeps the two out of each other's room). The suite is the core's own
-# overlay on the engine at the exits' pin (olc/interop of <core dir>): its live
-# step, TestGateRustLive, with the Rust client alone and the cells S0-S3 (the
-# Go legs' scenarios and thresholds: the same code reads them). The overlay
-# writes <dir>/live-<provider>/gate-report.json; it is copied to
-# <dir>/gate-report.json, where gate-merge-reports.py rust-live reads it.
+# run-rust <core dir> <ghostlane-engine binary> <dir> [<relay binary>]: the shipped
+# engine as the client of the engine's suite, in the rooms the Go legs of this
+# provider join (the first entry of the same pool, so the per-provider concurrency
+# group of gate.yml keeps the two out of each other's room). The suite is the core's
+# own overlay on the engine at the exits' pin (olc/interop of <core dir>): its live
+# step, TestGateRustLive, with the Rust client alone and the cells S0-S3 (the Go
+# legs' scenarios and thresholds: the same code reads them). The overlay writes
+# <dir>/live-<provider>/gate-report.json; it is copied to <dir>/gate-report.json,
+# where gate-merge-reports.py rust-live reads it.
+#
+# The gate judges what ships: the binary of S0-S3, of every carrier, is the build
+# the app ships, with no test feature. Kontur Talk's relay cell, S8R, needs the
+# engine's test relay, which only a second build has (the live workflow builds it for
+# that leg alone); it runs on <relay binary> and nothing else does. Its report is
+# written under <dir>/relay and joined into <dir>/gate-report.json (a relay run that
+# wrote none is a failed S8R cell there, never a pass by omission).
 readonly RUST_LIVE_TEST='^TestGateRustLive$'
 readonly RUST_LIVE_SCENARIOS=S0,S1,S2,S3
+readonly RUST_LIVE_RELAY_SCENARIOS=S8R
 readonly RUST_LIVE_TIMEOUT=40m
-cmd_run_rust() {
-  local core="${1:-}" bin="${2:-}" dir="${3:-}"
-  [ -n "${dir}" ] || die "usage: gate-run.sh run-rust <core dir> <ghostlane-engine binary> <dir>"
-  case "${GATE_PROVIDER:-}" in
-    jitsi | salutejazz | vkcalls | mtslink | dion) ;;
-    *) die "GATE_PROVIDER must be jitsi, salutejazz, vkcalls, mtslink or dion: the Rust client has no other carrier" ;;
-  esac
-  [ -x "${bin}" ] || die "no engine binary at ${bin}"
-  local interop="${core}/olc/interop"
-  [ -f "${interop}/lib.sh" ] || die "the core at ${core} has no olc/interop (is it a checkout at the pin?)"
-  absolute_dir "${dir}"
-  # shellcheck source=/dev/null
-  . "${interop}/lib.sh"
-  GATE_ENGINE_SHA="${OLC_PIN}"
-  leg_secrets
 
-  local engine="${OLC_WORK}/engine" shim="${dir}/olc-engine-client" rc=0
-  olc_prepare "${engine}"
+# rust_live_once <engine dir> <binary> <dir> <scenarios>: one run of the overlay's live
+# step with the Rust client on <binary>; copies the report it wrote to <dir>/gate-report.json
+# and returns go test's status.
+rust_live_once() {
+  local engine="$1" bin="$2" dir="$3" scenarios="$4" shim rc=0
+  absolute_dir "${dir}"
+  shim="${dir}/olc-engine-client"
   olc_engine_client "${bin}" "${shim}"
   rm -rf "${dir:?}/live-${GATE_PROVIDER}" "${dir:?}/${REPORT_NAME}"
   local -a flags=(-olcrtc.gate -olcrtc.gate-rust-live -olcrtc.gate-rust-only -olcrtc.gate-target=local
-    "-olcrtc.gate-providers=${GATE_PROVIDER}" "-olcrtc.gate-rust-live-scenarios=${RUST_LIVE_SCENARIOS}"
+    "-olcrtc.gate-providers=${GATE_PROVIDER}" "-olcrtc.gate-rust-live-scenarios=${scenarios}"
     "-olcrtc.gate-rust-bin=${shim}" "-olcrtc.gate-dir=${dir}")
-  # The Rust client carries SaluteJazz and Jitsi over datachannel alone (it has no
-  # seichannel and no Jitsi vp8channel), so those two legs name it; VK Calls and MTS
-  # Link have the one transport the Go legs run, vp8channel; DION has vp8channel alone
+  # The Rust client carries SaluteJazz, Jitsi and Kontur Talk over datachannel alone
+  # (it has no seichannel and no Jitsi vp8channel), so those legs name it; VK Calls and
+  # MTS Link have the one transport the Go legs run, vp8channel; DION has vp8channel alone
   # and names it. A manual run's transports win.
   if [ -n "${GATE_TRANSPORTS:-}" ]; then
     flags+=("-olcrtc.gate-transports=${GATE_TRANSPORTS}")
-  elif [ "${GATE_PROVIDER}" = salutejazz ] || [ "${GATE_PROVIDER}" = jitsi ]; then
+  elif [ "${GATE_PROVIDER}" = salutejazz ] || [ "${GATE_PROVIDER}" = jitsi ] || [ "${GATE_PROVIDER}" = ktalk ]; then
     flags+=(-olcrtc.gate-transports=datachannel)
   elif [ "${GATE_PROVIDER}" = dion ]; then
     flags+=(-olcrtc.gate-transports=vp8channel)
@@ -320,6 +327,41 @@ cmd_run_rust() {
     cp "${dir}/live-${GATE_PROVIDER}/${REPORT_NAME}" "${dir}/${REPORT_NAME}"
   else
     echo "${GATE_PROVIDER}: the live step wrote no ${REPORT_NAME}" >&2
+  fi
+  return "${rc}"
+}
+
+cmd_run_rust() {
+  local core="${1:-}" bin="${2:-}" dir="${3:-}" relay_bin="${4:-}"
+  [ -n "${dir}" ] || die "usage: gate-run.sh run-rust <core dir> <ghostlane-engine binary> <dir> [<relay binary>]"
+  case "${GATE_PROVIDER:-}" in
+    jitsi | salutejazz | vkcalls | mtslink | dion | ktalk) ;;
+    *) die "GATE_PROVIDER must be jitsi, salutejazz, vkcalls, mtslink, dion or ktalk: the Rust client has no other carrier" ;;
+  esac
+  [ -x "${bin}" ] || die "no engine binary at ${bin}"
+  if [ "${GATE_PROVIDER}" = ktalk ]; then
+    [ -x "${relay_bin}" ] || die "the ktalk leg needs the relay build of the engine (a fourth argument): no executable at '${relay_bin}'"
+  fi
+  local interop="${core}/olc/interop"
+  [ -f "${interop}/lib.sh" ] || die "the core at ${core} has no olc/interop (is it a checkout at the pin?)"
+  absolute_dir "${dir}"
+  # shellcheck source=/dev/null
+  . "${interop}/lib.sh"
+  GATE_ENGINE_SHA="${OLC_PIN}"
+  leg_secrets
+
+  local engine="${OLC_WORK}/engine" rc=0 relay_rc=0
+  olc_prepare "${engine}"
+  rust_live_once "${engine}" "${bin}" "${dir}" "${RUST_LIVE_SCENARIOS}" || rc=$?
+  if [ "${GATE_PROVIDER}" = ktalk ]; then
+    # After a failed first run too: the report holds every cell there is.
+    rust_live_once "${engine}" "${relay_bin}" "${dir}/relay" "${RUST_LIVE_RELAY_SCENARIOS}" || relay_rc=$?
+    if [ -f "${dir}/${REPORT_NAME}" ]; then
+      python3 "${here}/gate-merge-reports.py" join-relay --main "${dir}/${REPORT_NAME}" \
+        --relay "${dir}/relay/${REPORT_NAME}" --out "${dir}/${REPORT_NAME}" ||
+        die "the relay cell's report could not be joined into the ${GATE_PROVIDER} report"
+    fi
+    [ "${rc}" -ne 0 ] || rc="${relay_rc}"
   fi
   return "${rc}"
 }

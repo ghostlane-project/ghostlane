@@ -91,8 +91,10 @@ on:
         required: false
       GATE_MTSLINK_ROOMS:
         required: false
-      # The Rust client's live DION leg only (rust_live): no suite leg holds it.
+      # The Rust client's live DION and Kontur Talk legs only (rust_live): no suite leg holds them.
       GATE_DION_ROOMS:
+        required: false
+      GATE_KTALK_ROOMS:
         required: false
   workflow_dispatch:
     inputs:
@@ -417,12 +419,13 @@ jobs:
     if: ${{ needs.resolve.outputs.skip != 'true' && !inputs.dry && !(!inputs.mode && startsWith(github.ref, 'refs/heads/rust/')) }}
     uses: ./.github/workflows/gate-rust-live.yml
     with:
-      providers: dion
-      # The carriers whose leg runs on the own runner (DION's network cuts flows
+      providers: dion,ktalk
+      # The carriers whose leg runs on the own runner (the variable names them; DION's network cuts flows
       # from many foreign hosting ranges: docs/release-gate.md "Where the legs run").
       own_runner_providers: ${{ needs.resolve.outputs.rust_own }}
     secrets:
       GATE_DION_ROOMS: ${{ secrets.GATE_DION_ROOMS }}
+      GATE_KTALK_ROOMS: ${{ secrets.GATE_KTALK_ROOMS }}
 
   verdict:
     name: Verdict
@@ -559,7 +562,7 @@ jobs:
           set -euo pipefail
           mkdir -p rustlive
           python3 olcbox/scripts/gate-merge-reports.py rust-live --report gate/gate-report.json \
-            --live-dir rustlive --providers dion
+            --live-dir rustlive --providers dion,ktalk
 
       - name: The previous release's report
         id: prev

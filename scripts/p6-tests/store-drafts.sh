@@ -21,7 +21,7 @@ except OSError:
     print("FAIL draft is absent: " + path); sys.exit(1)
 retired = ["telemost", "wb stream", "wbstream", "wb-stream", "seichannel"]
 meeting = ["jitsi", "salutejazz", "salute jazz", "vk call", "vkcall", "vk.com",
-           "mts link", "mtslink", "dion", "dion.vc", "zoom", "google meet", "microsoft teams", "webex", "discord"]
+           "mts link", "mtslink", "dion", "dion.vc", "kontur", "ktalk", "zoom", "google meet", "microsoft teams", "webex", "discord"]
 golib = ["sing-box", "singbox", "libbox", "gomobile", "xray-core", "golang", "go library", "go core"]
 bad = 0
 low = text.lower()
@@ -53,7 +53,7 @@ check "$root" || fail=1
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/none" "$tmp/p/docs/drafts"
 check "$tmp/none" >/dev/null 2>&1 && { echo "FAIL self-test: an absent draft passed"; fail=1; }
-for word in "Telemost" "Jitsi" "sing-box" "libbox" "SaluteJazz" "WB Stream" "gomobile" "DION" "dion.vc"; do
+for word in "Telemost" "Jitsi" "sing-box" "libbox" "SaluteJazz" "WB Stream" "gomobile" "DION" "dion.vc" "Kontur" "ktalk"; do
   sed "s/Ghostlane now runs/Ghostlane via $word now runs/" "$root/$draft" > "$tmp/p/$draft"
   check "$tmp/p" >/dev/null 2>&1 && { echo "FAIL self-test: '$word' passed"; fail=1; }
 done

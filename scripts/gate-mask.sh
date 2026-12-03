@@ -5,7 +5,7 @@
 # GitHub masks a secret's whole value, and a pool is a whole comma list, so
 # none of its entries on its own is masked until this says so. For every entry
 # of GATE_TELEMOST_ROOMS, GATE_WBSTREAM_ROOMS, GATE_VKCALLS_ROOMS,
-# GATE_MTSLINK_ROOMS, GATE_DION_ROOMS and GATE_JITSI_HOSTS (commas or newlines separate,
+# GATE_MTSLINK_ROOMS, GATE_DION_ROOMS, GATE_KTALK_ROOMS and GATE_JITSI_HOSTS (commas or newlines separate,
 # whitespace trimmed) it masks the entry, the entry without its query or
 # fragment, and its last path segment - a room URL's id, which is what a log
 # line that builds its own URL prints - and it masks GATE_WBSTREAM_TOKEN
@@ -13,6 +13,10 @@
 # before the last, the account the room belongs to, is masked as well. A DION
 # entry (the event link, dion://<slug> or the bare slug) has its slug masked
 # in every form a log builds from it: bare, dion://<slug> and the event link.
+# A Kontur Talk entry (https://<space>.ktalk.ru/<room>) is masked as the link,
+# as <host>/<room>, as the host, as the space's label (the host's first label,
+# three characters at least), as the room and as the room in lower case: the
+# host and the label name the owner's space as much as the room does.
 #
 # Nothing shorter than six characters is registered: a mask that short shreds
 # every log line it matches. gate-resolve.sh check refuses such a value before
@@ -27,10 +31,12 @@
 set -euo pipefail
 
 readonly MIN=6
+readonly MIN_LABEL=3
 
+# mask <value> [minimum length]
 mask() {
   local v="$1"
-  [ "${#v}" -ge "${MIN}" ] || return 0
+  [ "${#v}" -ge "${2:-${MIN}}" ] || return 0
   v="${v//%/%25}"
   v="${v//$'\r'/%0D}"
   v="${v//$'\n'/%0A}"
@@ -89,6 +95,32 @@ mask_dion() {
   done
 }
 mask_dion "${GATE_DION_ROOMS:-}"
+
+# mask_ktalk <list>: every spelling of each room's link. gate-resolve.sh check
+# holds an entry to https://<lower-case host>/<room>, so the cuts below are exact.
+mask_ktalk() {
+  local list="${1//$'\r'/,}"
+  list="${list//$'\n'/,}"
+  local -a parts
+  local e rest host label room
+  IFS=',' read -r -a parts <<<"${list}"
+  for e in "${parts[@]}"; do
+    e="${e#"${e%%[![:space:]]*}"}"
+    e="${e%"${e##*[![:space:]]}"}"
+    [ -n "${e}" ] || continue
+    mask "${e}"
+    rest="${e#https://}"
+    host="${rest%%/*}"
+    room="${rest#*/}"
+    label="${host%%.*}"
+    mask "${host}/${room}"
+    mask "${host}"
+    mask "${label}" "${MIN_LABEL}"
+    mask "${room}"
+    [ "${room,,}" = "${room}" ] || mask "${room,,}"
+  done
+}
+mask_ktalk "${GATE_KTALK_ROOMS:-}"
 token="${GATE_WBSTREAM_TOKEN:-}"
 token="${token#"${token%%[![:space:]]*}"}"
 token="${token%"${token##*[![:space:]]}"}"

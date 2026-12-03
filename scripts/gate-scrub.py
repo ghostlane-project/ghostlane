@@ -12,7 +12,9 @@ this runs over them first (spec section 10, engine plan A9):
 1. Secrets, longest first: every entry of GATE_TELEMOST_ROOMS,
    GATE_WBSTREAM_ROOMS, GATE_VKCALLS_ROOMS, GATE_MTSLINK_ROOMS and
    GATE_DION_ROOMS (also as dion://<slug>, dion.vc/event/<slug> and the event
-   link built from the slug, whatever form the entry was written in), its
+   link built from the slug, whatever form the entry was written in) and
+   GATE_KTALK_ROOMS (also as <host>/<room>; the host and the space's label, its
+   first label, become <ktalk-host>), its
    query-less form and its last path segment (a room link's id) become <room>,
    and so does the segment before the last of an MTS Link entry (the account
    the room belongs to); GATE_JITSI_HOSTS entries become <jitsi-host>;
@@ -20,6 +22,10 @@ this runs over them first (spec section 10, engine plan A9):
    (Go escapes <, > and & as \\u003c, \\u003e, \\u0026) and percent-encoded, and
    matched without regard to case. The values come from the environment, the
    names the leg's steps carry them under; this prints none of them.
+1a. Before those, three Kontur Talk shapes whatever the entries are: a conference
+   id (<room>_ and 64 or more hex digits) becomes <conference>, the value of
+   sessionToken= becomes <token>, and so does the credential in an
+   "Authorization: Session <credential>" header. Matched without regard to case.
 2. Runs of 64 or more hex digits become <key>: the suite's session keys. A
    40-hex commit is left alone.
 3. gate-<12 hex> becomes gate-<room>: the suite's Jitsi rooms and channel ids.
@@ -54,6 +60,7 @@ LISTS = (
     ("GATE_VKCALLS_ROOMS", b"<room>"),
     ("GATE_MTSLINK_ROOMS", b"<room>"),
     ("GATE_DION_ROOMS", b"<room>"),
+    ("GATE_KTALK_ROOMS", b"<room>"),
     ("GATE_JITSI_HOSTS", b"<jitsi-host>"),
 )
 # An MTS Link entry is .../j/<owner>/<event>: the segment before the last, the
@@ -61,10 +68,25 @@ LISTS = (
 OWNED = ("GATE_MTSLINK_ROOMS",)
 # A DION slug is the room, and a log builds three spellings from it.
 DION_LISTS = ("GATE_DION_ROOMS",)
+# A Kontur Talk entry is https://<space>.ktalk.ru/<room>: the host and the space's
+# label are the owner's as much as the room is. The label is shorter than MIN
+# often enough; gate-resolve.sh check holds it to this.
+KTALK_LISTS = ("GATE_KTALK_ROOMS",)
+MIN_LABEL = 3
 TOKEN = ("GATE_WBSTREAM_TOKEN", b"<token>")
 KEY_RE = re.compile(rb"(?<![0-9A-Fa-f])[0-9A-Fa-f]{64,}(?![0-9A-Fa-f])")
 ROOM_RE = re.compile(rb"gate-[0-9A-Fa-f]{12}(?![0-9A-Fa-f])")
 JWT_RE = re.compile(rb"eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}")
+# The three shapes of a Kontur Talk run that name no entry of ours: the conference
+# (the room, an underscore, a hex run), the session token of a signalling URL (a
+# query value: anything up to the next separator, so a token with +/= or its
+# percent-encoding goes whole) and the credential of an Authorization header.
+# A replacement never matches its pattern again, which the check relies on.
+TALK_PATTERNS = (
+    (re.compile(rb"(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{3,64}_[0-9A-Fa-f]{64,}(?![0-9A-Fa-f])"), b"<conference>"),
+    (re.compile(rb"(sessionToken=)[^\s&\"'<>\\]+", re.IGNORECASE), rb"\1<token>"),
+    (re.compile(rb"(Authorization:[ \t]*Session[ \t]+)[^\s\"'<>\\]+", re.IGNORECASE), rb"\1<token>"),
+)
 
 
 def entries(value):
@@ -98,7 +120,24 @@ def dion_forms(entry):
     return {f"dion://{slug}", f"https://dion.vc/event/{slug}", f"dion.vc/event/{slug}"}
 
 
-def encodings(value):
+def ktalk_forms(entry):
+    """[(spelling, placeholder, shortest length)] of a Kontur Talk room, from its link.
+
+    The link, <host>/<room>, the room (as written and in lower case) are the
+    room; the host and the space's label are the space's.
+    """
+    base = re.split(r"[?#]", entry, maxsplit=1)[0].rstrip("/")
+    rest = re.sub(r"^[A-Za-z][A-Za-z0-9+.-]*://", "", base)
+    host, _, room = rest.partition("/")
+    out = [(entry, b"<room>", MIN), (base, b"<room>", MIN)]
+    if room:
+        out += [(rest, b"<room>", MIN), (room, b"<room>", MIN), (room.lower(), b"<room>", MIN)]
+    if host:
+        out += [(host, b"<ktalk-host>", MIN), (host.split(".", 1)[0], b"<ktalk-host>", MIN_LABEL)]
+    return out
+
+
+def encodings(value, minimum=MIN):
     """How a value can be spelled in a log or a JSON report."""
     out = {value, quote(value, safe=""), quote_plus(value, safe="")}
     for ascii_only in (True, False):
@@ -106,7 +145,7 @@ def encodings(value):
         out.add(escaped)
         out.add(escaped.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026"))
         out.add(escaped.replace("/", "\\/"))
-    return {v for v in out if len(v) >= MIN}
+    return {v for v in out if len(v) >= minimum}
 
 
 def secret_table(env):
@@ -118,6 +157,10 @@ def secret_table(env):
             for form in forms(entry, owned=name in OWNED) | extra:
                 for spelled in encodings(form):
                     table.setdefault(spelled.encode().lower(), placeholder)
+            if name in KTALK_LISTS:
+                for form, own, minimum in ktalk_forms(entry):
+                    for spelled in encodings(form, minimum):
+                        table.setdefault(spelled.encode().lower(), own)
     token = (env.get(TOKEN[0]) or "").strip()
     if token:
         for spelled in encodings(token):
@@ -133,6 +176,8 @@ def matcher_for(table):
 
 
 def scrub(data, matcher, table):
+    for pattern, replacement in TALK_PATTERNS:
+        data = pattern.sub(replacement, data)
     if matcher is not None:
         data = matcher.sub(lambda m: table[m.group(0).lower()], data)
     data = KEY_RE.sub(b"<key>", data)
@@ -143,7 +188,9 @@ def scrub(data, matcher, table):
 def residue(data, matcher):
     """(secrets, keys, room names, tokens) still in data."""
     secrets = len(matcher.findall(data)) if matcher is not None else 0
-    return secrets, len(KEY_RE.findall(data)), len(ROOM_RE.findall(data)), len(JWT_RE.findall(data))
+    # A Talk shape that is left counts with the tokens: the report's wording stays one.
+    tokens = len(JWT_RE.findall(data)) + sum(len(p.findall(data)) for p, _ in TALK_PATTERNS)
+    return secrets, len(KEY_RE.findall(data)), len(ROOM_RE.findall(data)), tokens
 
 
 def name_carries_secret(rel, matcher):
