@@ -55,6 +55,13 @@ MTS_SPARE = "https://mts.example.invalid/j/100200301/400500600701"
 DION_ROOM = "https://dion.vc/event/abc-def-ghi"
 DION_SLUG = "abc-def-ghi"
 DION_SPARE = "https://dion.vc/event/zzz-yyy-xxx"
+KTALK_ROOM = "https://acme.ktalk.ru/abcdefghijkl"
+KTALK_SPARE = "https://acme.ktalk.ru/mnopqrstuvwx"
+KTALK_HOST = "acme.ktalk.ru"
+KTALK_LABEL = "acme"
+KTALK_ID = "abcdefghijkl"
+KTALK_CONFERENCE = KTALK_ID + "_" + "0123456789abcdef" * 4
+KTALK_TOKEN = "tok-0123456789abcdef"
 SESSION_KEY = "ab" * 32
 JITSI_ROOM = "gate-0123456789ab"
 FAKE_JWT = "eyJhbGciOiJub25lIn0.eyJmYWtlIjoidGVzdCJ9.ZmFrZS1zaWduYXR1cmU"
@@ -145,8 +152,12 @@ gate_dir = next((a.split("=", 1)[1] for a in args if a.startswith("-olcrtc.gate-
 if gate_dir and os.environ.get("STUB_GO_LIVE_REPORT"):
     provider = next(a.split("=", 1)[1] for a in args if a.startswith("-olcrtc.gate-providers="))
     os.makedirs(os.path.join(gate_dir, "live-" + provider), exist_ok=True)
+    # The relay cell's run has a report of its own, when the test gives one.
+    relay = "-olcrtc.gate-rust-live-scenarios=S8R" in args and os.environ.get("STUB_GO_RELAY_REPORT")
     with open(os.path.join(gate_dir, "live-" + provider, "gate-report.json"), "w") as f:
-        f.write(os.environ["STUB_GO_LIVE_REPORT"])
+        f.write(relay or os.environ["STUB_GO_LIVE_REPORT"])
+    if relay == "none":
+        os.remove(os.path.join(gate_dir, "live-" + provider, "gate-report.json"))
 if gate_dir and os.environ.get("STUB_GO_REPORT"):
     with open(os.path.join(gate_dir, "gate-report.json"), "w") as f:
         f.write(os.environ["STUB_GO_REPORT"])
@@ -391,6 +402,17 @@ class Resolve(unittest.TestCase):
             r, out = self.rust_own("mtslink,dion", ref)
             self.assertEqual("dion", out["rust_own"], ref)
             self.assertEqual({"jitsi": HOSTED, "mtslink": OWN}, self.runners(out), ref)
+
+    def test_rust_own_names_ktalk_with_dion_when_the_variable_does(self):
+        for ref in OWN_RUNNER_REFS:
+            r, out = self.rust_own("mtslink,ktalk,dion", ref)
+            self.assertEqual("dion,ktalk", out["rust_own"], ref)
+            r, out = self.rust_own("ktalk", ref)
+            self.assertEqual("ktalk", out["rust_own"], ref)
+            self.assertEqual({"jitsi": HOSTED, "mtslink": HOSTED}, self.runners(out), ref)
+        r = self.resolve(pin_routes(), GATE_EVENT="workflow_dispatch", GATE_PROVIDERS="ktalk")
+        self.assertEqual(1, r.returncode)
+        self.assertIn("unknown provider 'ktalk'", r.stderr)
 
     def test_rust_own_is_empty_from_any_other_ref(self):
         for ref in ("refs/heads/fix/a-topic", "refs/heads/rust/t/a-batch", "refs/tags/v1.0.7", "refs/heads/main2", ""):
@@ -798,6 +820,37 @@ class Check(unittest.TestCase):
             for part in ("mmm-nnn-ooo", "mmm.nnn.ooo", "mmm-n", "dion.example.invalid", "zzz-yyy-xxx"):
                 self.assertNotIn(part, r.stdout + r.stderr)
 
+    def test_the_ktalk_leg_needs_its_rooms(self):
+        r = self.check("ktalk", GATE_DION_ROOMS=DION_ROOM)
+        self.assertEqual(1, r.returncode)
+        self.assertIn("needs the repository secret GATE_KTALK_ROOMS", r.stderr)
+        self.assertIn("never skipped", r.stderr)
+        r = self.check("ktalk", GATE_KTALK_ROOMS=f"{KTALK_ROOM}\n{KTALK_SPARE}")
+        self.assertEqual(0, r.returncode, r.stderr)
+        for value in (KTALK_ROOM, KTALK_ID, KTALK_HOST, KTALK_LABEL):
+            self.assertNotIn(value, r.stdout + r.stderr)
+        for entry in ("https://acme.ktalk.ru/Abc_def-GHIJ", "https://a-b.ktalk.ru/abc_def-ghi"):
+            r = self.check("ktalk", GATE_KTALK_ROOMS=f"{KTALK_SPARE},{entry}")
+            self.assertEqual(0, r.returncode, (entry, r.stderr))
+
+    def test_resolve_refuses_a_bad_ktalk_line_without_printing_it(self):
+        for entry, why in (("http://acme.ktalk.ru/mmmnnnooopp", "not a Kontur Talk room link"),
+                           ("https://Acme.ktalk.ru/mmmnnnooopp", "not a Kontur Talk room link"),
+                           ("https://acme.ktalk.example.invalid/mmmnnnooopp", "not a Kontur Talk room link"),
+                           ("https://acme.ktalk.ru/mm", "not a Kontur Talk room link"),
+                           ("https://acme.ktalk.ru/mmmnnnooopp/extra", "not a Kontur Talk room link"),
+                           ("https://acme.ktalk.ru/mmmnnnooopp?x=1", "not a Kontur Talk room link"),
+                           ("acme.ktalk.ru/mmmnnnooopp", "not a Kontur Talk room link"),
+                           ("https://acme.ktalk.ru/mmmnn", "the room is shorter than 6 characters"),
+                           ("https://zz.ktalk.ru/mmmnnnooopp", "the space's label is shorter than 3 characters"),
+                           ("https://acme.ktalk.ru/mmm nnn", "contains whitespace")):
+            r = self.check("ktalk", GATE_KTALK_ROOMS=f"{KTALK_SPARE},{entry}")
+            self.assertEqual(1, r.returncode, entry)
+            self.assertIn(f"GATE_KTALK_ROOMS, entry 2: {why}", r.stderr)
+            for part in ("mmmnnnooopp", "mmmnn", "ktalk.example.invalid", "zz.ktalk", KTALK_SPARE,
+                         "mnopqrstuvwx", "acme"):
+                self.assertNotIn(part, r.stdout + r.stderr)
+
     def test_a_leg_with_what_it_needs_passes(self):
         r = self.check("wbstream", GATE_WBSTREAM_ROOMS=f"{WB_ROOM}\n{WB_SPARE}", GATE_WBSTREAM_TOKEN=WB_TOKEN)
         self.assertEqual(0, r.returncode, r.stderr)
@@ -873,6 +926,32 @@ class MaskDion(unittest.TestCase):
             self.assertIn(value, masked)
         # The slug has no dash to encode: its percent-encoded form is itself.
         self.assertNotIn("event", masked)
+        self.assertEqual("", r.stderr)
+
+
+class MaskKtalk(unittest.TestCase):
+    def setUp(self):
+        self.box = Sandbox()
+
+    def tearDown(self):
+        self.box.close()
+
+    def test_mask_masks_every_ktalk_form(self):
+        r = self.box.run("gate-mask.sh", env=self.box.env(
+            GATE_KTALK_ROOMS=f" {KTALK_ROOM} ,\n{KTALK_SPARE},https://other.ktalk.ru/MnOpQrStUvWx",
+            GATE_DION_ROOMS=DION_ROOM))
+        self.assertEqual(0, r.returncode, r.stderr)
+        lines = r.stdout.splitlines()
+        self.assertTrue(all(line.startswith("::add-mask::") for line in lines), lines)
+        masked = {line[len("::add-mask::"):] for line in lines}
+        for value in (KTALK_ROOM, f"{KTALK_HOST}/{KTALK_ID}", KTALK_HOST, KTALK_LABEL, KTALK_ID,
+                      KTALK_SPARE, f"{KTALK_HOST}/mnopqrstuvwx", "mnopqrstuvwx",
+                      "https://other.ktalk.ru/MnOpQrStUvWx", "other.ktalk.ru/MnOpQrStUvWx", "other.ktalk.ru",
+                      "other", "MnOpQrStUvWx", "mnopqrstuvwx"):
+            self.assertIn(value, masked)
+        # A path word of the link is no secret and masks nothing.
+        self.assertNotIn("https:", masked)
+        self.assertNotIn("ktalk.ru", masked)
         self.assertEqual("", r.stderr)
 
 
@@ -1201,6 +1280,43 @@ class Scrub(unittest.TestCase):
         table = scrub.secret_table({"GATE_DION_ROOMS": "bare-slug-one"})
         for spelled in (b"dion://bare-slug-one", b"https://dion.vc/event/bare-slug-one"):
             self.assertEqual(b"<room>", table[spelled])
+
+    def test_scrub_removes_ktalk_secrets(self):
+        env = {"GATE_KTALK_ROOMS": f"{KTALK_ROOM},{KTALK_SPARE}"}
+        log = self.dir / "ktalk" / "go-test.log"
+        log.parent.mkdir(parents=True)
+        log.write_text(
+            f"joining {KTALK_ROOM}\nhost {KTALK_HOST} and ACME.ktalk.ru and {KTALK_HOST}/{KTALK_ID}\n"
+            f"space {KTALK_LABEL} Acme\nroom {KTALK_ID} and {KTALK_ID.upper()} and mnopqrstuvwx\n"
+            f"conference {KTALK_CONFERENCE}@conference.{KTALK_HOST}/srv00001\n"
+            f"conference {KTALK_CONFERENCE.upper()}\n"
+            f"wss://{KTALK_HOST}/ws?sessionToken={KTALK_TOKEN}&x=1\n"
+            f"wss://{KTALK_HOST}/ws?sessionToken={KTALK_TOKEN}%2B%2F%3D\n"
+            f"Authorization: Session {KTALK_TOKEN}\n")
+        report = self.dir / "ktalk" / "gate-report.json"
+        report.write_text(json.dumps({"cells": [{"failures": [f"join {KTALK_ROOM}: refused",
+                                                               f"sessionToken={KTALK_TOKEN}+/=",
+                                                               f"Authorization: Session {KTALK_TOKEN}"]}]}))
+        r = self.run_scrub(env=env)
+        self.assertEqual(0, r.returncode, r.stderr)
+        text = (log.read_text() + report.read_text()).lower()
+        for value in (KTALK_ID, "mnopqrstuvwx", KTALK_HOST, KTALK_LABEL, "0123456789abcdef", "tok-", "ktalk.ru"):
+            self.assertNotIn(value, text)
+        # Only the secrets went: the shape of the line stays readable.
+        self.assertIn("srv00001", text)
+        self.assertIn("sessiontoken=<token>", text)
+        self.assertIn("authorization: session <token>", text)
+        self.assertEqual(0, self.run_scrub("--check-only", env=env).returncode)
+        # The patterns hold without any entry: a token and a conference id are never an artifact's.
+        bare = self.dir / "bare.log"
+        bare.write_text(f"sessionToken={KTALK_TOKEN} Authorization: Session {KTALK_TOKEN} {KTALK_CONFERENCE}\n")
+        self.assertEqual(1, self.run_scrub("--check-only", env={}).returncode)
+        self.assertEqual(0, self.run_scrub(env={}).returncode)
+        self.assertEqual("sessionToken=<token> Authorization: Session <token> <conference>\n", bare.read_text())
+        # The literal forms, from the table: the link, the host and the label each have a spelling.
+        table = scrub.secret_table(env)
+        for spelled in (KTALK_ROOM, f"{KTALK_HOST}/{KTALK_ID}", KTALK_ID, KTALK_HOST, KTALK_LABEL):
+            self.assertIn(spelled.encode(), table, spelled)
 
     def test_only_an_mtslink_entry_has_an_owner(self):
         # The segment before another pool's id is a word of its path
@@ -1629,10 +1745,10 @@ class Wiring(unittest.TestCase):
         # and nothing else of gate.yml reads one without the leg's provider.
         live = gate.split("\n  rust_live:\n", 1)[1].split("\n  verdict:\n", 1)[0]
         handed = re.findall(r"^      (GATE_[A-Z_]+): \$\{\{ secrets\.(GATE_[A-Z_]+) \}\}$", live, re.M)
-        # Only DION's live leg is on in the release gate; the others stay held.
-        self.assertEqual([("GATE_DION_ROOMS",) * 2], handed)
-        self.assertEqual(1, live.count("secrets."))
-        self.assertIn("providers: dion\n", live)
+        # Only DION's and Kontur Talk's live legs are on in the release gate; the others stay held.
+        self.assertEqual([("GATE_DION_ROOMS",) * 2, ("GATE_KTALK_ROOMS",) * 2], handed)
+        self.assertEqual(2, live.count("secrets."))
+        self.assertIn("providers: dion,ktalk\n", live)
         uses = [line.strip() for line in gate.replace(live, "").splitlines() if "secrets." in line]
         self.assertTrue(uses)
         for line in uses:
@@ -1652,8 +1768,8 @@ class Wiring(unittest.TestCase):
             self.assertEqual(names, sorted(held), name)
         live = gate.split("\n  rust_live:\n", 1)[1].split("\n  verdict:\n", 1)[0]
         self.assertEqual(len(self.HOLDERS) * len(names), gate.replace(live, "").count("secrets."))
-        # DION's secret is the live Rust leg's alone: declared and handed on, held by no suite leg.
-        passed_on = sorted(names + ["GATE_DION_ROOMS"])
+        # DION's and Kontur Talk's secrets are the live Rust leg's alone: declared and handed on, held by no suite leg.
+        passed_on = sorted(names + ["GATE_DION_ROOMS", "GATE_KTALK_ROOMS"])
         declared = gate.split("\n    secrets:\n", 1)[1].split("\n  workflow_dispatch:\n", 1)[0]
         self.assertEqual(passed_on, sorted(re.findall(r"^      (GATE_[A-Z_]+):\n        required: false$", declared, re.M)))
         handed = re.findall(r"^      (GATE_[A-Z_]+): \$\{\{ secrets\.(GATE_[A-Z_]+) \}\}$", self.read("release.yml"), re.M)
@@ -1735,7 +1851,8 @@ class Wiring(unittest.TestCase):
 class RustClient(unittest.TestCase):
     """The gate's Rust leg (D12, K4): ghostlane-engine on the fake carriers."""
 
-    FAKES = {"salutejazz": "fakeroom", "vkcalls": "vkfake", "mtslink": "mtsfake", "dion": "dionfake"}
+    FAKES = {"salutejazz": "fakeroom", "vkcalls": "vkfake", "mtslink": "mtsfake", "dion": "dionfake",
+             "ktalk": "ktalkfake"}
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -1807,11 +1924,11 @@ class RustClient(unittest.TestCase):
     def test_the_fakes_fold_into_a_report_as_the_rust_client_one_leg_a_carrier(self):
         self.all_green()
         rep = self.fold(self.go_report())
-        self.assertEqual((10, 10, 10, 0), (rep["planned"], rep["executed"], rep["passed"], rep["failed"]))
+        self.assertEqual((12, 12, 12, 0), (rep["planned"], rep["executed"], rep["passed"], rep["failed"]))
         legs = [leg for leg in rep["legs"] if leg["client"] == "rust"]
         self.assertEqual(sorted(self.FAKES), sorted(leg["provider"] for leg in legs))
         self.assertEqual({"ghostlane-engine"}, {leg["build"] for leg in legs})
-        self.assertEqual(8, len([c for c in rep["cells"] if c["client"] == "rust"]))
+        self.assertEqual(10, len([c for c in rep["cells"] if c["client"] == "rust"]))
         self.assertEqual(sorted(c["id"] for c in rep["cells"]), [c["id"] for c in rep["cells"]])
         r = self.decide(rep, "--fakes-result", "success")
         self.assertEqual(0, r.returncode, r.stdout)
@@ -1826,6 +1943,7 @@ class RustClient(unittest.TestCase):
         self.put("salutejazz", self.fake_report("salutejazz"))
         self.put("vkcalls", self.fake_report("vkcalls"))
         self.put("dion", self.fake_report("dion"))
+        self.put("ktalk", self.fake_report("ktalk"))
         rep = self.fold(self.go_report())
         marker = {c["id"]: c for c in rep["cells"]}["mtsfake-linux/mtslink/*/rust/*"]
         self.assertEqual("fail", marker["status"])
@@ -2073,6 +2191,109 @@ class RustClient(unittest.TestCase):
         finally:
             box.close()
 
+    def test_run_rust_accepts_ktalk_on_datachannel_with_the_relay_cell(self):
+        box = Sandbox()
+        try:
+            core = box.root / "core"
+            interop = core / "olc" / "interop"
+            interop.mkdir(parents=True)
+            shims = box.root / "shims.log"
+            (interop / "lib.sh").write_text(
+                'OLC_PIN=%s\nOLC_WORK=%s/work\nOLC_GO_TAGS=olcrtc_interop\n'
+                'olc_prepare() { mkdir -p "$1"; }\nolc_guard() { :; }\n'
+                'olc_engine_client() { echo "$1 $2" >> %s; printf "#!/bin/sh\\n" > "$2"; chmod +x "$2"; }\n'
+                % ("f" * 40, box.root, shims))
+            engine = box.root / "ghostlane-engine"
+            relay_bin = box.root / "ghostlane-engine-relay"
+            for b in (engine, relay_bin):
+                b.write_text("#!/bin/sh\n")
+                b.chmod(0o755)
+            out = box.root / "gate-rust-live" / "ktalk"
+            live = json.dumps(self.live_report("ktalk", scenarios=("S0", "S1", "S2", "S3")))
+            relay = json.dumps(self.live_report("ktalk", scenarios=("S8R",)))
+            env = box.env(GATE_PROVIDER="ktalk", GATE_KTALK_ROOMS=f" {KTALK_ROOM} , {KTALK_SPARE}",
+                          STUB_GO_LIVE_REPORT=live, STUB_GO_RELAY_REPORT=relay)
+            r = box.run("gate-run.sh", "run-rust", str(core), str(engine), str(out), str(relay_bin), env=env)
+            self.assertEqual(0, r.returncode, r.stderr)
+            first, second = box.go_calls()
+            for call in (first, second):
+                argv = call["argv"]
+                self.assertIn("-olcrtc.gate-providers=ktalk", argv)
+                self.assertIn("-olcrtc.gate-transports=datachannel", argv)
+                self.assertIn("-olcrtc.gate-rust-only", argv)
+                # The first entry of the pool, in the engine's name, never in argv.
+                self.assertEqual(KTALK_ROOM, call["env"]["OLCRTC_GATE_KTALK_ROOMS"])
+                self.assertNotIn("GATE_KTALK_ROOMS", call["env"])
+                self.assertFalse([a for a in argv if KTALK_ID in a or "ktalk.ru" in a])
+            # The cells S0 to S3 on the build that ships, S8R alone on the relay build.
+            self.assertIn("-olcrtc.gate-rust-live-scenarios=S0,S1,S2,S3", first["argv"])
+            self.assertIn("-olcrtc.gate-rust-live-scenarios=S8R", second["argv"])
+            builds = [line.split()[0] for line in shims.read_text().splitlines()]
+            self.assertEqual([str(engine), str(relay_bin)], builds)
+            shim_args = [[a for a in c["argv"] if a.startswith("-olcrtc.gate-rust-bin=")][0] for c in (first, second)]
+            self.assertNotEqual(shim_args[0], shim_args[1])
+            joined = json.loads((out / "gate-report.json").read_text())
+            self.assertEqual(["S0", "S1", "S2", "S3", "S8R"], [c["scenario"] for c in joined["cells"]])
+            self.assertFalse((out / "olc-engine-client").exists(), "the shim is not uploaded")
+            self.assertFalse((out / "relay" / "olc-engine-client").exists(), "nor is the relay's")
+            # Another carrier's leg never builds nor runs a second time, and ignores a relay binary it is handed.
+            box.go_log.unlink()
+            r = box.run("gate-run.sh", "run-rust", str(core), str(engine), str(out), str(relay_bin),
+                        env=box.env(GATE_PROVIDER="dion", GATE_DION_ROOMS=DION_ROOM, STUB_GO_LIVE_REPORT=live))
+            self.assertEqual(0, r.returncode, r.stderr)
+            self.assertEqual(1, len(box.go_calls()))
+            # No relay build, no ktalk leg; no room, no leg.
+            box.go_log.unlink()
+            r = box.run("gate-run.sh", "run-rust", str(core), str(engine), str(out), env=env)
+            self.assertEqual(1, r.returncode)
+            self.assertIn("the ktalk leg needs the relay build of the engine", r.stderr)
+            self.assertEqual([], box.go_calls())
+            r = box.run("gate-run.sh", "run-rust", str(core), str(engine), str(out), str(relay_bin),
+                        env=box.env(GATE_PROVIDER="ktalk"))
+            self.assertEqual(1, r.returncode)
+            self.assertIn("the ktalk leg needs GATE_KTALK_ROOMS", r.stderr)
+            # A relay run that writes no report leaves a failed S8R cell, and the leg fails.
+            box.go_log.unlink()
+            r = box.run("gate-run.sh", "run-rust", str(core), str(engine), str(out), str(relay_bin),
+                        env={**env, "STUB_GO_RELAY_REPORT": "none"})
+            joined = json.loads((out / "gate-report.json").read_text())
+            self.assertEqual("fail", joined["cells"][-1]["status"])
+            self.assertEqual("S8R", joined["cells"][-1]["scenario"])
+            # The first run's failure is the leg's, whatever the relay run says.
+            r = box.run("gate-run.sh", "run-rust", str(core), str(engine), str(out), str(relay_bin),
+                        env={**env, "STUB_GO_EXIT": "1"})
+            self.assertEqual(1, r.returncode)
+            self.assertEqual(2, len(box.go_calls()) - 4, "the relay run still ran after a failed first run")
+        finally:
+            box.close()
+
+    def test_only_the_live_gate_builds_the_relay_hook(self):
+        # The gate judges what ships: the relay hook is a test feature, and only the one build step that
+        # serves the S8R cell names it. No release, no core build, no other workflow has it.
+        workflows = sorted((REPO / ".github" / "workflows").glob("*.yml"))
+        naming = [w.name for w in workflows if "ice-test-relay" in w.read_text()]
+        self.assertEqual(["gate-rust-live.yml"], naming)
+        for name in ("release.yml", "core-build.yml"):
+            self.assertNotIn("ice-test-relay", (REPO / ".github" / "workflows" / name).read_text(), name)
+        live = (REPO / ".github" / "workflows" / "gate-rust-live.yml").read_text()
+        self.assertEqual(1, live.count("ice-test-relay"))
+        steps = re.split(r"\n      - (?=name: |uses: |id: )", live)
+        builds = [st for st in steps if "ice-test-relay" in st]
+        self.assertEqual(1, len(builds))
+        self.assertIn("cargo build", builds[0])
+        self.assertIn("--features boring,ice-test-relay", builds[0])
+        # It is the ktalk leg's build alone, and the build that ships has no test feature.
+        self.assertIn("ktalk", builds[0])
+        shipped = [st for st in steps if "cargo build" in st and "ice-test-relay" not in st]
+        self.assertEqual(1, len(shipped))
+        self.assertIn("--features boring\n", shipped[0] + "\n")
+        # Its binary has a path of its own, and gate-run.sh runs only S8R on it.
+        self.assertIn("ghostlane-engine-relay", builds[0] + live)
+        self.assertNotEqual(shipped[0], builds[0])
+        run = (HERE / "gate-run.sh").read_text()
+        self.assertIn("readonly RUST_LIVE_RELAY_SCENARIOS=S8R", run)
+        self.assertIn("readonly RUST_LIVE_SCENARIOS=S0,S1,S2,S3", run)
+
     def test_the_live_workflow_holds_only_its_carriers_secrets_and_runs_the_one_entry(self):
         live = (REPO / ".github" / "workflows" / "gate-rust-live.yml").read_text()
         self.assertIn("gate-run.sh run-rust", live)
@@ -2083,10 +2304,12 @@ class RustClient(unittest.TestCase):
             m = re.fullmatch(r"(GATE_[A-Z_]+): \$\{\{ matrix\.provider == '([a-z]+)' && secrets\.(GATE_[A-Z_]+) \|\| '' \}\}", line)
             self.assertIsNotNone(m, line)
             self.assertEqual(m.group(1), m.group(3), line)
-            self.assertEqual({**Wiring.OWNER, "GATE_DION_ROOMS": "dion"}[m.group(1)], m.group(2), line)
+            self.assertEqual({**Wiring.OWNER, "GATE_DION_ROOMS": "dion", "GATE_KTALK_ROOMS": "ktalk"}[m.group(1)],
+                             m.group(2), line)
         self.assertIn("matrix.provider == 'dion' && secrets.GATE_DION_ROOMS", live)
-        self.assertEqual(2, live.count("        default: dion\n"), "the call's and the hand run's default")
-        self.assertIn("Carriers, comma-separated (dion", live)
+        self.assertIn("matrix.provider == 'ktalk' && secrets.GATE_KTALK_ROOMS", live)
+        self.assertEqual(2, live.count("        default: dion,ktalk\n"), "the call's and the hand run's default")
+        self.assertIn("Carriers, comma-separated (dion, ktalk", live)
         self.assertIn("group: ghostlane-gate-${{ matrix.provider }}", live)
         self.assertIn("gate-scrub.py", live)
 
@@ -2097,7 +2320,7 @@ class RustClient(unittest.TestCase):
         (interop / "lib.sh").write_text(
             'OLC_WORK=%s/work\nolc_engine_client() { printf "#!/bin/sh\\n" > "$2"; chmod +x "$2"; }\n' % self.root)
         for script, fake in (("fakeroom.sh", "fakeroom"), ("vkcalls.sh", "vkfake"), ("mtslink.sh", "mtsfake"),
-                             ("dion.sh", "dionfake")):
+                             ("dion.sh", "dionfake"), ("ktalk.sh", "ktalkfake")):
             (interop / script).write_text(
                 '#!/usr/bin/env bash\nset -e\nmkdir -p "%s/work/gate-artifacts"\n'
                 'echo "$@" > "%s/work/gate-artifacts/args-%s"\n'
@@ -2124,7 +2347,7 @@ class RustClient(unittest.TestCase):
         (interop / "lib.sh").write_text(
             'OLC_WORK=%s/work\nolc_engine_client() { printf "#!/bin/sh\\n" > "$2"; chmod +x "$2"; }\n' % self.root)
         for script, fake in (("fakeroom.sh", "fakeroom"), ("vkcalls.sh", "vkfake"), ("mtslink.sh", "mtsfake"),
-                             ("dion.sh", "dionfake")):
+                             ("dion.sh", "dionfake"), ("ktalk.sh", "ktalkfake")):
             (interop / script).write_text(
                 '#!/usr/bin/env bash\nset -e\nmkdir -p "%s/work/gate-artifacts"\n'
                 'echo "$@" > "%s/work/gate-artifacts/args-%s"\n'
@@ -2154,6 +2377,93 @@ class RustClient(unittest.TestCase):
         legs = {leg["provider"]: leg for leg in rep["legs"] if leg["client"] == "rust" and not leg.get("live")}
         self.assertIn("target 'mtsfake', not dionfake", legs["dion"]["reason"])
 
+    def test_fakes_leg_lists_ktalk(self):
+        fakes = (HERE / "gate-fakes.sh").read_text()
+        self.assertIn('"ktalk|ktalk.sh|"', fakes)
+        core = self.root / "core"
+        interop = core / "olc" / "interop"
+        interop.mkdir(parents=True)
+        (interop / "lib.sh").write_text(
+            'OLC_WORK=%s/work\nolc_engine_client() { printf "#!/bin/sh\\n" > "$2"; chmod +x "$2"; }\n' % self.root)
+        for script, fake in (("fakeroom.sh", "fakeroom"), ("vkcalls.sh", "vkfake"), ("mtslink.sh", "mtsfake"),
+                             ("dion.sh", "dionfake"), ("ktalk.sh", "ktalkfake")):
+            (interop / script).write_text(
+                '#!/usr/bin/env bash\nset -e\nmkdir -p "%s/work/gate-artifacts"\n'
+                'echo "$@" > "%s/work/gate-artifacts/args-%s"\n'
+                'echo \'{"target":"%s"}\' > "%s/work/gate-artifacts/gate-report.json"\n'
+                % (self.root, self.root, script, fake, self.root))
+        engine = self.root / "ghostlane-engine"
+        engine.write_text("#!/bin/sh\n")
+        engine.chmod(0o755)
+        out = self.root / "fakes-out"
+        r = subprocess.run(["bash", str(HERE / "gate-fakes.sh"), str(core), str(engine), str(out)],
+                           capture_output=True, text=True, timeout=60)
+        self.assertEqual(0, r.returncode, r.stderr)
+        self.assertEqual({"target": "ktalkfake"}, json.loads((out / "ktalk" / "gate-report.json").read_text()))
+        self.assertEqual("gate", (self.root / "work" / "gate-artifacts" / "args-ktalk.sh").read_text().split()[-1])
+
+    def test_merge_reports_names_ktalkfake_and_s8r(self):
+        self.assertEqual("ktalkfake", merge.RUST_CARRIERS["ktalk"])
+        self.assertIn("ktalk", merge.RUST_LIVE_PROVIDERS)
+        self.all_green()
+        rep = self.fold(self.go_report())
+        ktalk = [c for c in rep["cells"] if c["platform"] == "ktalkfake-linux"]
+        self.assertEqual(2, len(ktalk))
+        self.assertIn("ktalk", [leg["provider"] for leg in rep["legs"] if leg["client"] == "rust"])
+        self.put("ktalk", self.fake_report("ktalk", target="dionfake"))
+        rep = self.fold(self.go_report())
+        legs = {leg["provider"]: leg for leg in rep["legs"] if leg["client"] == "rust" and not leg.get("live")}
+        self.assertIn("target 'dionfake', not ktalkfake", legs["ktalk"]["reason"])
+        # The live leg's relay cell is a cell like the others: S8R folds in beside S0 to S3,
+        # and a failed one fails the verdict.
+        for status, code in (("pass", 0), ("fail", 1)):
+            live = report([cell("ktalk", "rust", "datachannel", sc) for sc in ("S0", "S1", "S2", "S3")]
+                          + [cell("ktalk", "rust", "datachannel", "S8R", status)])
+            self.put_live("ktalk", live)
+            folded = self.fold_live(self.go_report(), "ktalk")
+            ids = sorted(c["id"] for c in folded["cells"] if c["provider"] == "ktalk")
+            self.assertEqual("engine-linux/ktalk/datachannel/rust/S8R", ids[-1])
+            self.assertEqual(5, len(ids))
+            self.assertEqual(code, self.decide(folded, "--fakes-result", "success").returncode, status)
+
+    def test_join_relay_adds_the_relay_cell_to_the_main_report_and_marks_a_missing_one(self):
+        main_rep = report([cell("ktalk", "rust", "datachannel", sc) for sc in ("S0", "S1", "S2", "S3")])
+        relay = report([cell("ktalk", "rust", "datachannel", "S8R")])
+        paths = {}
+        for name, rep in (("main", main_rep), ("relay", relay)):
+            paths[name] = self.root / f"{name}.json"
+            paths[name].write_text(json.dumps(rep))
+        out = self.root / "joined.json"
+        argv = ["join-relay", "--main", str(paths["main"]), "--relay", str(paths["relay"]), "--out", str(out)]
+        with redirect_stdout(StringIO()):
+            self.assertEqual(0, merge.main(argv))
+        joined = json.loads(out.read_text())
+        self.assertEqual(["S0", "S1", "S2", "S3", "S8R"], [c["scenario"] for c in joined["cells"]])
+        self.assertEqual((5, 5, 5, 0), (joined["planned"], joined["executed"], joined["passed"], joined["failed"]))
+        self.assertEqual(PIN_SHA, joined["engine_commit"])
+        # A relay run that wrote nothing, or something broken, is a failed S8R cell: never a pass by omission.
+        for relay_file in (self.root / "absent.json", paths["main"]):
+            if relay_file is paths["main"]:
+                bad = self.root / "bad.json"
+                bad.write_text("not json")
+                relay_file = bad
+            argv = ["join-relay", "--main", str(paths["main"]), "--relay", str(relay_file), "--out", str(out)]
+            with redirect_stdout(StringIO()):
+                self.assertEqual(0, merge.main(argv))
+            joined = json.loads(out.read_text())
+            last = joined["cells"][-1]
+            self.assertEqual("engine-linux/ktalk/datachannel/rust/S8R", last["id"])
+            self.assertEqual("fail", last["status"])
+            self.assertTrue(last["failures"][0].startswith("did not run: the relay cell"), last)
+            self.assertEqual((5, 1), (joined["planned"], joined["failed"]))
+        # A relay report that holds any other cell than S8R is refused as a whole.
+        wrong = self.root / "wrong.json"
+        wrong.write_text(json.dumps(report([cell("ktalk", "rust", "datachannel", "S1")])))
+        argv = ["join-relay", "--main", str(paths["main"]), "--relay", str(wrong), "--out", str(out)]
+        with redirect_stdout(StringIO()):
+            self.assertEqual(0, merge.main(argv))
+        self.assertEqual("fail", json.loads(out.read_text())["cells"][-1]["status"])
+
     def test_the_workflow_runs_the_fakes_in_every_run_that_is_not_skipped_by_request(self):
         gate = (REPO / ".github" / "workflows" / "gate.yml").read_text()
         block = gate.split("\n  fakes:\n", 1)[1].split("\n  # The Rust client in the same live rooms", 1)[0]
@@ -2179,6 +2489,20 @@ class RustClient(unittest.TestCase):
 
 class StoreTexts(unittest.TestCase):
     """scripts/p6-tests/store-drafts.sh: no store text names a meeting service."""
+
+    def test_store_drafts_refuse_ktalk(self):
+        draft = "docs/drafts/store-texts-rust.md"
+        text = (REPO / draft).read_text()
+        self.assertIn("Ghostlane now runs", text)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "docs" / "drafts").mkdir(parents=True)
+            for word in ("Kontur", "KTALK"):
+                (root / draft).write_text(text.replace("Ghostlane now runs", f"Ghostlane via {word} now runs", 1))
+                r = subprocess.run(["bash", str(HERE / "p6-tests" / "store-drafts.sh"), str(root)],
+                                   capture_output=True, text=True, timeout=60)
+                self.assertEqual(1, r.returncode, (word, r.stdout, r.stderr))
+                self.assertIn("FAIL names a meeting service: " + word.lower(), r.stdout)
 
     def test_store_drafts_refuse_dion(self):
         draft = "docs/drafts/store-texts-rust.md"
