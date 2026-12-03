@@ -477,6 +477,20 @@
     {
       "expect": {
         "key": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+        "label": "DE · olcRTC · Talk",
+        "provider": "ktalk",
+        "room": "acme.ktalk.ru/abcdefghijkl",
+        "transport": "datachannel",
+        "vp8Batch": 0,
+        "vp8FPS": 0
+      },
+      "group": "olcrtc",
+      "line": "olcrtc://ktalk?datachannel@acme.ktalk.ru/abcdefghijkl#0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef$DE · olcRTC · Talk",
+      "name": "partner-ktalk"
+    },
+    {
+      "expect": {
+        "key": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
         "label": "DE · olcRTC",
         "provider": "telemost",
         "room": "https://telemost.yandex.ru/j/99",
@@ -710,6 +724,14 @@
           [
             "DION",
             "dion"
+          ],
+          [
+            "ktalk",
+            "ktalk"
+          ],
+          [
+            "KTALK",
+            "ktalk"
           ],
           [
             "zoom",

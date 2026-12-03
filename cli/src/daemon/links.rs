@@ -625,3 +625,22 @@ mod dion_tests {
         assert!(normalize_provider("zoom").is_none());
     }
 }
+
+#[cfg(test)]
+mod ktalk_tests {
+    use super::*;
+
+    #[test]
+    fn a_ktalk_line_keeps_its_room_with_or_without_the_scheme() {
+        let key = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+        for room in ["acme.ktalk.ru/abcdefghijkl", "https://acme.ktalk.ru/abcdefghijkl"] {
+            let raw = format!("olcrtc://ktalk?datachannel@{room}#{key}$DE · olcRTC · Talk");
+            let line = parse_olcrtc(&raw).expect("a Kontur Talk line");
+            assert_eq!(line.provider, "ktalk");
+            assert_eq!(line.transport, "datachannel");
+            assert_eq!(line.room, room);
+        }
+        assert_eq!(normalize_provider("ktalk").as_deref(), Some("ktalk"));
+        assert!(normalize_provider("kontur").is_none());
+    }
+}
