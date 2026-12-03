@@ -634,7 +634,10 @@ mod ktalk_tests {
     #[test]
     fn a_ktalk_line_keeps_its_room_with_or_without_the_scheme() {
         let key = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
-        for room in ["acme.ktalk.ru/abcdefghijkl", "https://acme.ktalk.ru/abcdefghijkl"] {
+        for room in [
+            "acme.ktalk.ru/abcdefghijkl",
+            "https://acme.ktalk.ru/abcdefghijkl",
+        ] {
             let raw = format!("olcrtc://ktalk?datachannel@{room}#{key}$DE · olcRTC · Talk");
             let line = parse_olcrtc(&raw).expect("a Kontur Talk line");
             assert_eq!(line.provider, "ktalk");
