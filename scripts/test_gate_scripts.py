@@ -2233,6 +2233,11 @@ class RustClient(unittest.TestCase):
             self.assertEqual([str(engine), str(relay_bin)], builds)
             shim_args = [[a for a in c["argv"] if a.startswith("-olcrtc.gate-rust-bin=")][0] for c in (first, second)]
             self.assertNotEqual(shim_args[0], shim_args[1])
+            # The core's S8R takes its client from -olcrtc.gate-rust-relay-bin alone (zz_rust_relay_test.go):
+            # the relay run names the relay shim there; the first run names no relay client.
+            relay_args = [[a for a in c["argv"] if a.startswith("-olcrtc.gate-rust-relay-bin=")] for c in (first, second)]
+            self.assertEqual([], relay_args[0])
+            self.assertEqual([shim_args[1].split("=", 1)[1]], [a.split("=", 1)[1] for a in relay_args[1]])
             joined = json.loads((out / "gate-report.json").read_text())
             self.assertEqual(["S0", "S1", "S2", "S3", "S8R"], [c["scenario"] for c in joined["cells"]])
             self.assertFalse((out / "olc-engine-client").exists(), "the shim is not uploaded")

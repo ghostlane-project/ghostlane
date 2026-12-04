@@ -293,11 +293,14 @@ readonly RUST_LIVE_SCENARIOS=S0,S1,S2,S3
 readonly RUST_LIVE_RELAY_SCENARIOS=S8R
 readonly RUST_LIVE_TIMEOUT=40m
 
-# rust_live_once <engine dir> <binary> <dir> <scenarios>: one run of the overlay's live
+# rust_live_once <engine dir> <binary> <dir> <scenarios> [relay]: one run of the overlay's live
 # step with the Rust client on <binary>; copies the report it wrote to <dir>/gate-report.json
-# and returns go test's status.
+# and returns go test's status. With "relay" the shim is also the relay cell's client: the
+# core's S8R takes its client from -olcrtc.gate-rust-relay-bin alone, never from
+# -olcrtc.gate-rust-bin (zz_rust_relay_test.go), and fails as "needs the Rust client of a
+# build with the ice-test-relay feature" without it.
 rust_live_once() {
-  local engine="$1" bin="$2" dir="$3" scenarios="$4" shim rc=0
+  local engine="$1" bin="$2" dir="$3" scenarios="$4" relay="${5:-}" shim rc=0
   absolute_dir "${dir}"
   shim="${dir}/olc-engine-client"
   olc_engine_client "${bin}" "${shim}"
@@ -305,6 +308,9 @@ rust_live_once() {
   local -a flags=(-olcrtc.gate -olcrtc.gate-rust-live -olcrtc.gate-rust-only -olcrtc.gate-target=local
     "-olcrtc.gate-providers=${GATE_PROVIDER}" "-olcrtc.gate-rust-live-scenarios=${scenarios}"
     "-olcrtc.gate-rust-bin=${shim}" "-olcrtc.gate-dir=${dir}")
+  if [ "${relay}" = relay ]; then
+    flags+=("-olcrtc.gate-rust-relay-bin=${shim}")
+  fi
   # The Rust client carries SaluteJazz, Jitsi and Kontur Talk over datachannel alone
   # (it has no seichannel and no Jitsi vp8channel), so those legs name it; VK Calls and
   # MTS Link have the one transport the Go legs run, vp8channel; DION has vp8channel alone
@@ -355,7 +361,7 @@ cmd_run_rust() {
   rust_live_once "${engine}" "${bin}" "${dir}" "${RUST_LIVE_SCENARIOS}" || rc=$?
   if [ "${GATE_PROVIDER}" = ktalk ]; then
     # After a failed first run too: the report holds every cell there is.
-    rust_live_once "${engine}" "${relay_bin}" "${dir}/relay" "${RUST_LIVE_RELAY_SCENARIOS}" || relay_rc=$?
+    rust_live_once "${engine}" "${relay_bin}" "${dir}/relay" "${RUST_LIVE_RELAY_SCENARIOS}" relay || relay_rc=$?
     if [ -f "${dir}/${REPORT_NAME}" ]; then
       python3 "${here}/gate-merge-reports.py" join-relay --main "${dir}/${REPORT_NAME}" \
         --relay "${dir}/relay/${REPORT_NAME}" --out "${dir}/${REPORT_NAME}" ||
