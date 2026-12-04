@@ -508,10 +508,15 @@ def rust_live_reject_reason(report, provider):
 
 
 RELAY_SCENARIO = "S8R"
+# The core's relay run reports the cell under the engine's id, S8: its overlay registers the scenario
+# as S8 so that the engine's own S8 rules judge it (olc/interop/go-overlay/internal/gate/
+# zz_rust_relay_test.go), and S8R is only the name the live step's list asks for it by. The join
+# takes that one cell and names it S8R, so the gate report tells it from the Go client's S8.
+RELAY_CORE_SCENARIO = "S8"
 
 
 def relay_reject_reason(report, provider):
-    """Why a relay run's report cannot join its leg's, or None. It holds the S8R cell and nothing else."""
+    """Why a relay run's report cannot join its leg's, or None. It holds the S8 cell and nothing else."""
     if not isinstance(report, dict):
         return "not a JSON object"
     if report.get("schema") != 1:
@@ -525,8 +530,8 @@ def relay_reject_reason(report, provider):
         fields = split_id(cell.get("id")) if isinstance(cell, dict) and isinstance(cell.get("id"), str) else None
         if fields is None:
             return "a cell without a well-formed id"
-        if (fields["client"], fields["provider"], fields["scenario"]) != (RUST, provider, RELAY_SCENARIO):
-            return f"a cell that is not {provider}/{RUST}/{RELAY_SCENARIO}"
+        if (fields["client"], fields["provider"], fields["scenario"]) != (RUST, provider, RELAY_CORE_SCENARIO):
+            return f"a cell that is not {provider}/{RUST}/{RELAY_CORE_SCENARIO}"
         if cell.get("status") not in ("pass", "fail"):
             return "a cell ended neither pass nor fail"
     if not isinstance(report.get("executed"), int):
@@ -535,7 +540,7 @@ def relay_reject_reason(report, provider):
 
 
 def join_relay(args):
-    """Add the relay run's cell (S8R) to the live report of the main run, in a file of its own.
+    """Add the relay run's cell (S8 there, S8R here) to the live report of the main run, in a file of its own.
 
     The relay cell runs on a second build of the engine, so it has a report of its own; the gate's
     fold reads one per carrier. A relay report that is absent or cannot be trusted becomes a failed
@@ -568,7 +573,11 @@ def join_relay(args):
             if why:
                 relay, reason = None, f"its report was rejected ({why})"
     if relay is not None:
-        extra = [dict(c) for c in relay["cells"]]
+        extra = []
+        for c in relay["cells"]:
+            f = split_id(c["id"])
+            extra.append({**c, "id": f"{f['platform']}/{f['provider']}/{f['transport']}/{RUST}/{RELAY_SCENARIO}",
+                          "scenario": RELAY_SCENARIO})
         executed = int(merged.get("executed") or 0) + relay["executed"]
     else:
         cell_id = f"{fields['platform']}/{provider}/{fields['transport']}/{RUST}/{RELAY_SCENARIO}"
