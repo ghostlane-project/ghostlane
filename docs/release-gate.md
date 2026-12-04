@@ -23,8 +23,8 @@ hand.
 | `resolve` | Resolves the engine revision to a full commit, checks that it carries `internal/gate` and `cmd/gate-report`, and decides the mode and the legs | none |
 | `unit` (x2) | `go test -race ./...` of the engine, default build and lean build | none |
 | `suite` (x2) | One leg per provider: `jitsi`, `mtslink`; `telemost`, `wbstream`, `salutejazz` and `vkcalls` only when a manual run names them (Telemost: [olcrtc#58](https://github.com/ghostlane-project/olcrtc/issues/58); SaluteJazz and VK Calls: see below) | that provider's own (`salutejazz`, when named, has none) |
-| `fakes` | The Rust client: the shipped `ghostlane-engine`, built from the core at the pin, runs the engine's suite as the client `rust` against the four fake carriers (SaluteJazz, VK Calls, MTS Link, DION). No room, no secret. It runs in every run that is not skipped by request, a dry run included | none |
-| `rust_live` (x1) | The Rust client in the live rooms (`gate-rust-live.yml`): the shipped `ghostlane-engine` runs the engine's suite as the client `rust`, scenarios S0 to S3 and the Go legs' thresholds, in the first room of the pool. The release gate runs `dion` alone (`gate.yml` passes `providers: dion`); the legs for `jitsi`, `salutejazz`, `vkcalls` and `mtslink` are held and a hand run of `gate-rust-live.yml` can name them. Same three guards as `suite`, and the same per-carrier concurrency group | `GATE_DION_ROOMS`, handed by `gate.yml`'s call |
+| `fakes` | The Rust client: the shipped `ghostlane-engine`, built from the core at the pin, runs the engine's suite as the client `rust` against the five fake carriers (SaluteJazz, VK Calls, MTS Link, DION, Kontur Talk). No room, no secret. It runs in every run that is not skipped by request, a dry run included | none |
+| `rust_live` (x1) | The Rust client in the live rooms (`gate-rust-live.yml`): the shipped `ghostlane-engine` runs the engine's suite as the client `rust`, scenarios S0 to S3 and the Go legs' thresholds, in the first room of the pool. The release gate runs `dion` and `ktalk` (`gate.yml` passes `providers: dion,ktalk`); `ktalk` has one cell more, S8R, the relay cell, which runs on a second build of the engine with the test relay (below). The legs for `jitsi`, `salutejazz`, `vkcalls` and `mtslink` are held and a hand run of `gate-rust-live.yml` can name them. Same three guards as `suite`, and the same per-carrier concurrency group | `GATE_DION_ROOMS` and `GATE_KTALK_ROOMS`, handed by `gate.yml`'s call |
 | `verdict` | Merges the legs, folds in the Rust client, compares with the previous release, renders the markdown, leak-checks it, uploads `Ghostlane-gate-report`, decides | none |
 
 SaluteJazz is not among the legs of a run that names no provider (a release,
@@ -155,13 +155,21 @@ flavour is already part of every verdict.
   run-rust`, which takes the core's own `olc/interop` overlay on the engine at the
   harness's pin and runs its live step (`TestGateRustLive`) with the Rust client
   alone (the shim of the fakes in front of the engine), S0 to S3, in the first
-  entry of the carrier's pool (`GATE_DION_ROOMS` for the release gate's one leg;
+  entry of the carrier's pool (`GATE_DION_ROOMS` and `GATE_KTALK_ROOMS` for the release gate's two legs;
   `GATE_JITSI_HOSTS`, `GATE_VKCALLS_ROOMS`, `GATE_MTSLINK_ROOMS` for a hand run of
   the held legs; SaluteJazz makes its room). A `GATE_DION_ROOMS` entry is DION's
   event link (`https://dion.vc/event/<slug>`), or `dion://<slug>`, or the bare slug;
   the gate joins the first. Its mask and scrub cover the link, the slug,
   `dion://<slug>` and the link built from the slug (`gate-resolve.sh check dion`
-  refuses any other shape without printing it). The thresholds are the
+  refuses any other shape without printing it). A `GATE_KTALK_ROOMS` entry is a
+  Kontur Talk room's link, `https://<space>.ktalk.ru/<room>`, with `https://`, the
+  host in lower case and nothing behind the room; the gate joins the first. Its
+  mask and scrub cover the link, `<host>/<room>`, the host, the space's label (the
+  host's first label), the room and the room in lower case, and the scrub also
+  takes a conference id, a `sessionToken=` value and an `Authorization: Session`
+  credential whatever the entries are (`gate-resolve.sh check ktalk` refuses any
+  other shape without printing it, and a room shorter than 6 characters or a
+  label shorter than 3, which are too short to mask). The thresholds are the
   suite's own: the same code reads them for both clients. The leg shares the
   concurrency group `ghostlane-gate-<carrier>` with the Go leg, so the two clients
   never join one room at once, and a dispatch of it by hand waits for a release's
@@ -170,12 +178,23 @@ flavour is already part of every verdict.
 - The Rust client carries SaluteJazz and Jitsi over datachannel alone (it has no
   seichannel and no Jitsi vp8channel), so those two legs name that transport; VK Calls
   and MTS Link have the one transport the Go legs run; DION has `vp8channel` alone,
-  named by its leg. The Go legs' Jitsi
+  and Kontur Talk has `datachannel` alone, each named by its leg. The Go legs' Jitsi
   seichannel and vp8channel cells have no Rust counterpart.
 - The live step is the core's overlay (`olc/interop`, `TestGateRustLive`), so the
   core's pin must hold the commit that lets it run Jitsi, MTS Link and VK Calls
   (xray-rust `cdf76e2f`, branch `p6/t/GX-live-carriers`, until a pin move carries it).
   A leg whose core refuses the carrier fails as `did not run`.
+- **The relay cell.** The gate judges what ships, so S0 to S3 of every carrier run on
+  the engine built as the app ships it, with no test feature. Kontur Talk's relay
+  cell, S8R, needs the engine's test relay, so `gate-rust-live.yml` makes a second build with it, as an incremental
+  build on the first, only when the run names `ktalk`, and keeps it as a second
+  file (`ghostlane-engine-relay`). `gate-run.sh run-rust` takes it as a fourth
+  argument and runs S8R alone on it, in the same room, after the first run (also
+  after a failed one); the relay run's report is joined into the leg's by
+  `gate-merge-reports.py join-relay`, and a relay run that left none, or one that
+  holds any other cell, becomes a failed S8R cell: the leg never passes by leaving
+  it out. A test holds the feature to that one build step: of the workflows, only
+  `gate-rust-live.yml` names it, and `release.yml` and `core-build.yml` never do.
 - `gate-merge-reports.py rust-live` folds those reports in beside the fakes' and the
   Go cells: ids `engine-linux/<carrier>/<transport>/rust/<scenario>` (the Go legs'
   own, with the client `rust`), one leg per carrier with `live: true`; a carrier
@@ -274,6 +293,7 @@ would have hit.
 | `GATE_JITSI_HOSTS` | jitsi | no | Bare Jitsi host names, for example `meet.example.org`: no scheme, no port, no path. When set, they replace the engine's `docs/jitsi.instances.yaml` |
 | `GATE_VKCALLS_ROOMS` | vkcalls | yes | VK Calls join links, `https://vk.ru/call/join/<id>`. The gate joins the **first**. VK hands a call's first lone guest a peer-to-peer (DIRECT) call, where the engine cannot run; a call that has had three guests at once is served through VK's SFU for good, so warm a new link that way before it goes in here, and only ever leave it as its organizer, never end it for everyone (that kills the link for guests) |
 | `GATE_DION_ROOMS` | dion (the Rust client's live leg only; no Go suite leg) | yes | DION event links, `https://dion.vc/event/<slug>`, `dion://<slug>` or the bare slug, nothing behind the slug. The gate joins the **first**; the release gate's one live Rust leg runs on it, so no second run may join it at once |
+| `GATE_KTALK_ROOMS` | ktalk (the Rust client's live leg only; no Go suite leg) | yes | Kontur Talk room links, `https://<space>.ktalk.ru/<room>`: `https`, the host in lower case, nothing behind the room. The gate joins the **first**; the leg's two runs (S0 to S3, then S8R) use it one after the other, so no second run may join it at once. The space and the room are the secret, and so is the host |
 | `GATE_MTSLINK_ROOMS` | mtslink | yes | MTS Link join links, `https://my.mts-link.ru/j/<owner>/<event>`, and nothing behind the event. The gate joins the **first**. The meeting must be a permanent one («постоянная встреча»), which a guest enters with no organizer inside |
 
 The two `wbstream` secrets are required by their leg, and that leg runs only
@@ -419,7 +439,7 @@ the runner's list together.
 
 **The Rust client's live leg follows the same variable.** `gate.yml` hands
 `resolve`'s output `rust_own` (the Rust-only carriers the variable names, by the
-same ref rule as the legs above; today that can only be `dion`) to
+same ref rule as the legs above; today that can only be `dion` or `ktalk`) to
 `gate-rust-live.yml` as `own_runner_providers`, and that file's `plan` job
 writes each leg's `runner` the way `resolve` does. DION is the carrier it
 matters for. DION's network cuts a TCP flow to many foreign hosting ranges after
@@ -429,7 +449,7 @@ join, for a reason no release fixes; the own runner's path is whole. The reusabl
 workflow runs under `gate.yml`'s reference, which the runner's list already
 holds, so `allowed-workflows` has no entry for it. A hand run of
 `gate-rust-live.yml` is not in that list and has no such input: its legs stay on
-GitHub's runners and may fail for the reason above. Add `dion` to the variable
+GitHub's runners and may fail for the reason above. Add `dion` (and `ktalk`, for Kontur Talk's leg) to the variable
 to route the leg; remove it to put the leg back.
 
 **One job at a time.** The runner takes one job, exits, and starts again

@@ -361,6 +361,28 @@ class LocationsRepositoryImplTest {
         }
     }
 
+    // The eighth carrier (Kontur Talk). A room is the room's link, the scheme
+    // optional; the lane is datachannel. The room is kept as written.
+    @Test
+    fun importsKtalkOlcRtcUri() = runTest {
+        val key = "f".repeat(64)
+        for (room in listOf("acme.ktalk.ru/abcdefghijkl", "https://acme.ktalk.ru/abcdefghijkl")) {
+            val source = FakeLocationsDataSource()
+            val input = "olcrtc://ktalk?datachannel@$room#$key${'$'}DE · olcRTC · Talk"
+
+            LocationsRepositoryImpl(source).importText(input)
+
+            val imported = source.stored
+            assertNotNull(imported, room)
+            val location = imported.locations.single().location
+            assertEquals(LocationConfig.PROVIDER_KTALK, location.bypassProvider, room)
+            assertEquals(LocationConfig.TRANSPORT_DATACHANNEL, location.transport, room)
+            assertEquals(room, location.id)
+            assertEquals(key, location.key, room)
+            assertEquals("DE · olcRTC · Talk", location.name, room)
+        }
+    }
+
     // The engine carries a Jitsi room over DataChannel only, so the app runs
     // one over DataChannel whatever the link says - and used to say nothing
     // about it. A server set up for vp8channel then waited for a peer that
@@ -1321,6 +1343,44 @@ class LocationsRepositoryImplTest {
         // and the spare stays known for the next time.
         assertEquals(url, source.listUrl())
         assertEquals(spare, source.subscription()?.fallbackUrl)
+    }
+
+    @Test
+    fun aSpareAddressIsKeptUntilTheProviderSendsZero() = runTest {
+        val url = "https://example.test/alpha"
+        val spare = "https://spare.example.test/alpha"
+        val source = subscribedSource(url)
+        var header: String? = spare
+        var primaryUp = true
+        val asked = mutableListOf<String>()
+        val repo = repoRespondingWith(source, MockEngine { request ->
+            asked += request.url.toString()
+            val value = header
+            when {
+                request.url.host != "example.test" -> respond(listBody)
+                !primaryUp -> throw IllegalStateException("blocked")
+                value == null -> respond(listBody)
+                else -> respond(listBody, headers = headersOf("fallback-url", value))
+            }
+        })
+
+        repo.refreshSubscription(url)
+        assertEquals(spare, source.subscription()?.fallbackUrl)
+
+        header = null
+        repo.refreshSubscription(url)
+        assertEquals(spare, source.subscription()?.fallbackUrl, "an answer without the header keeps the spare")
+
+        header = "0"
+        repo.refreshSubscription(url)
+        assertNull(source.subscription()?.fallbackUrl)
+
+        // Taken back, the spare is not asked when the list's own address fails.
+        primaryUp = false
+        asked.clear()
+        val report = repo.refreshSubscription(url)
+        assertTrue(report.hasFailures)
+        assertTrue(asked.isNotEmpty() && asked.all { it == url }, asked.toString())
     }
 
     @Test

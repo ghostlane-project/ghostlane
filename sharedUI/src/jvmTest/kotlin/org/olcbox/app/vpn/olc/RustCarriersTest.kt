@@ -165,6 +165,28 @@ class RustCarriersTest {
         assertEquals(1, LocationConfig.supportedBypassProviders.count { it == LocationConfig.PROVIDER_DION })
     }
 
+    @Test
+    fun ktalkIsCarriedAndRunsDatachannelAlone() {
+        assertNull(RustCarriers.refusal("ktalk", "datachannel"))
+        assertEquals(LocationConfig.PROVIDER_KTALK, LocationConfig.normalizeProvider(" KTALK "))
+        assertEquals(
+            listOf(LocationConfig.TRANSPORT_DATACHANNEL),
+            LocationConfig.supportedTransportsForProvider("ktalk")
+        )
+        assertEquals("Kontur Talk", LocationConfig.providerDisplayName("ktalk"))
+        assertEquals(
+            LocationConfig.TRANSPORT_DATACHANNEL,
+            LocationConfig.normalizeTransport(LocationConfig.TRANSPORT_VP8CHANNEL, "ktalk")
+        )
+        assertEquals(1, LocationConfig.supportedBypassProviders.count { it == LocationConfig.PROVIDER_KTALK })
+        // No alias: a name near it is a carrier this app does not know.
+        assertEquals("kontur", LocationConfig.normalizeProvider("kontur"))
+        assertEquals(
+            "This version of the app does not carry \"kontur\" rooms. Update the app.",
+            RustCarriers.refusal("kontur", "datachannel")
+        )
+    }
+
     /**
      * A name this table does not know used to be read as SaluteJazz over
      * datachannel. It keeps its own name now, and is refused before any tunnel.
@@ -196,12 +218,31 @@ class RustCarriersTest {
         )
         // refusal keeps its three sentences.
         assertEquals(
-            "WB Stream rooms are no longer carried. Use a room on SaluteJazz, VK Calls or MTS Link.",
+            "WB Stream rooms are no longer carried. Use a room on another service.",
             RustCarriers.refusal(LocationConfig.PROVIDER_WB_STREAM, "datachannel")
         )
         assertEquals(
             "The SEI lane is no longer carried. Use a room on another lane.",
             RustCarriers.refusal(LocationConfig.PROVIDER_SALUTEJAZZ, LocationConfig.TRANSPORT_SEICHANNEL)
         )
+    }
+
+    /**
+     * A refusal names the service it refuses and no other. The sentence stays
+     * in every installed copy for months, and a service named as the way out
+     * can close meanwhile: the first wording sent people to SaluteJazz and
+     * VK Calls, and both stopped taking guests within ten days of it.
+     */
+    @Test
+    fun aRetiredCarriersRefusalNamesNoOtherService() {
+        val all = RustCarriers.carriedProviders + RustCarriers.retiredProviders
+        for (retired in RustCarriers.retiredProviders) {
+            val sentence = assertNotNull(RustCarriers.refusal(retired, LocationConfig.TRANSPORT_DATACHANNEL), retired)
+            assertTrue(sentence.startsWith(LocationConfig.providerDisplayName(retired)), sentence)
+            for (other in all - retired) {
+                val name = LocationConfig.providerDisplayName(other)
+                assertFalse(sentence.contains(name, ignoreCase = true), "$retired's refusal names $name: $sentence")
+            }
+        }
     }
 }

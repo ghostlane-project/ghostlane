@@ -21,6 +21,7 @@ object RustCarriers {
         LocationConfig.PROVIDER_VKCALLS,
         LocationConfig.PROVIDER_MTSLINK,
         LocationConfig.PROVIDER_DION,
+        LocationConfig.PROVIDER_KTALK,
         LocationConfig.PROVIDER_JITSI
     )
 
@@ -38,13 +39,17 @@ object RustCarriers {
      * Both are read the way the app reads a link: aliases and case count.
      * A name in neither set is a carrier a newer app may know: refused, never
      * read as another carrier.
+     *
+     * The sentence names the refused service and no other: it is read from
+     * copies installed months ago, and a service named as the way out can
+     * close in between (a test holds this).
      */
     fun refusal(provider: String, transport: String): String? {
         unknownRefusal(provider)?.let { return it }
         val carrier = LocationConfig.normalizeProvider(provider)
         if (carrier in retiredProviders) {
             val name = LocationConfig.providerDisplayName(carrier)
-            return "$name rooms are no longer carried. Use a room on SaluteJazz, VK Calls or MTS Link."
+            return "$name rooms are no longer carried. Use a room on another service."
         }
         if (LocationConfig.transportOrNull(transport) in retiredTransports) {
             return "The SEI lane is no longer carried. Use a room on another lane."

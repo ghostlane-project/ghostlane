@@ -133,6 +133,7 @@ class LocationsRepositoryImpl(
         val webPageUrl: String? = null,
         /** `announce`: null when absent (the last one stays), "" when the provider sent `0`. */
         val announce: String? = null,
+        /** `fallback-url`: null when absent (the last one stays), "" when the provider sent `0`. */
         val fallbackUrl: String? = null,
         /** Where the list lives from now on (`new-url`, or `new-domain` applied to this URL). */
         val movedTo: String? = null,
@@ -1969,7 +1970,8 @@ class LocationsRepositoryImpl(
      *
      * Then the headers a provider uses to keep its users when its domain is
      * blocked, spelled as Happ reads them (happ.su dev-docs, app-management):
-     * `fallback-url`, asked when the list's own address does not answer;
+     * `fallback-url`, asked when the list's own address does not answer, `0`
+     * to take it back;
      * `new-url` or `new-domain`, where the list lives from now on; and
      * `announce`, a note of at most 200 characters, `0` to take it down.
      * An address is taken only from an answer that came over https and only
@@ -2041,7 +2043,11 @@ class LocationsRepositoryImpl(
             supportUrl = headers["support-url"]?.trim()?.takeIf { it.isNotBlank() },
             webPageUrl = headers["profile-web-page-url"]?.trim()?.takeIf { it.isNotBlank() },
             announce = announce,
-            fallbackUrl = if (secure) headers["fallback-url"]?.trim()?.let(::httpsUrlOrNull) else null,
+            fallbackUrl = if (secure) {
+                headers["fallback-url"]?.trim()?.let { raw -> if (raw == "0") "" else httpsUrlOrNull(raw) }
+            } else {
+                null
+            },
             movedTo = movedTo,
             deviceRefusal = deviceRefusal,
             // Believed from an https answer only, as `new-url` is.
@@ -2124,7 +2130,11 @@ class LocationsRepositoryImpl(
                 "" -> null
                 else -> profile.announce
             },
-            fallbackUrl = profile.fallbackUrl ?: base.fallbackUrl
+            fallbackUrl = when (profile.fallbackUrl) {
+                null -> base.fallbackUrl
+                "" -> null
+                else -> profile.fallbackUrl
+            }
         ).withSellerControls(profile.sellerControls).normalized()
     }
 
