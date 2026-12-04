@@ -165,6 +165,28 @@ class RustCarriersTest {
         assertEquals(1, LocationConfig.supportedBypassProviders.count { it == LocationConfig.PROVIDER_DION })
     }
 
+    @Test
+    fun ktalkIsCarriedAndRunsDatachannelAlone() {
+        assertNull(RustCarriers.refusal("ktalk", "datachannel"))
+        assertEquals(LocationConfig.PROVIDER_KTALK, LocationConfig.normalizeProvider(" KTALK "))
+        assertEquals(
+            listOf(LocationConfig.TRANSPORT_DATACHANNEL),
+            LocationConfig.supportedTransportsForProvider("ktalk")
+        )
+        assertEquals("Kontur Talk", LocationConfig.providerDisplayName("ktalk"))
+        assertEquals(
+            LocationConfig.TRANSPORT_DATACHANNEL,
+            LocationConfig.normalizeTransport(LocationConfig.TRANSPORT_VP8CHANNEL, "ktalk")
+        )
+        assertEquals(1, LocationConfig.supportedBypassProviders.count { it == LocationConfig.PROVIDER_KTALK })
+        // No alias: a name near it is a carrier this app does not know.
+        assertEquals("kontur", LocationConfig.normalizeProvider("kontur"))
+        assertEquals(
+            "This version of the app does not carry \"kontur\" rooms. Update the app.",
+            RustCarriers.refusal("kontur", "datachannel")
+        )
+    }
+
     /**
      * A name this table does not know used to be read as SaluteJazz over
      * datachannel. It keeps its own name now, and is refused before any tunnel.

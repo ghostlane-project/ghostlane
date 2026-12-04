@@ -379,6 +379,7 @@ jobs:
       GATE_VKCALLS_ROOMS: ${{ secrets.GATE_VKCALLS_ROOMS }}
       GATE_MTSLINK_ROOMS: ${{ secrets.GATE_MTSLINK_ROOMS }}
       GATE_DION_ROOMS: ${{ secrets.GATE_DION_ROOMS }}
+      GATE_KTALK_ROOMS: ${{ secrets.GATE_KTALK_ROOMS }}
 
   # The Windows app: ghostlane-engine at the pin, hev (for MSVC) and Wintun in
   # the jar, no Go core. Every PE we build (WINDOWS_PES_WE_BUILD) is signed

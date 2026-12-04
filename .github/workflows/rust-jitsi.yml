@@ -15,6 +15,7 @@ name: Rust core Jitsi
 #          test-only tls-test-pin feature, which no shipped build has)
 #   gate with -olcrtc.gate-jitsi-bosh: the WebSocket refused, the join over
 #          BOSH
+# and, beside them, olc/interop/ktalk.sh gate: Kontur Talk on its own fake, once.
 #
 # Only fakes: no public Jitsi host and no live room is joined, there is no
 # secret, and nothing is signed or published. The Go here is the harness
@@ -163,3 +164,16 @@ jobs:
           chmod +x "$CLIENT"
           # shellcheck disable=SC2086
           bash jitsi.sh "$CLIENT" gate $FLAGS
+
+      # Kontur Talk on the Talk fake of the same tree (olc/interop/ktalk.sh): the
+      # client over datachannel, once, with the plain client. No secret and no
+      # live room: the room is the fake's.
+      - name: Kontur Talk joins its fake and carries traffic
+        if: matrix.pass == 'websocket'
+        working-directory: ${{ steps.fork.outputs.dir }}/olc/interop
+        env:
+          CLIENT: ${{ runner.temp }}/bin/olc-client
+        run: |
+          set -euo pipefail
+          chmod +x "$CLIENT"
+          bash ktalk.sh "$CLIENT" gate

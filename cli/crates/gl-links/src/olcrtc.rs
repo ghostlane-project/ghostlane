@@ -57,6 +57,7 @@ pub fn normalize_provider(s: &str) -> Option<&'static str> {
         "vkcalls" | "vk" | "vkcall" | "vk_calls" | "vk-calls" => Some("vkcalls"),
         "mtslink" | "mts" | "mts-link" | "mts_link" => Some("mtslink"),
         "dion" => Some("dion"),
+        "ktalk" => Some("ktalk"),
         _ => None,
     }
 }
@@ -178,6 +179,35 @@ mod dion_tests {
             assert_eq!(parsed.transport, "vp8channel");
             assert_eq!(parsed.room, room);
             assert_eq!(parsed.label, "DE · olcRTC · DION");
+        }
+    }
+}
+
+#[cfg(test)]
+mod ktalk_tests {
+    use super::*;
+
+    const KEY: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+    #[test]
+    fn ktalk_is_a_carrier_and_a_near_name_is_not() {
+        assert_eq!(normalize_provider("ktalk"), Some("ktalk"));
+        assert_eq!(normalize_provider(" KTALK "), Some("ktalk"));
+        assert_eq!(normalize_provider("kontur"), None);
+    }
+
+    #[test]
+    fn a_ktalk_room_is_kept_as_written_with_or_without_the_scheme() {
+        for room in [
+            "acme.ktalk.ru/abcdefghijkl",
+            "https://acme.ktalk.ru/abcdefghijkl",
+        ] {
+            let line = format!("olcrtc://ktalk?datachannel@{room}#{KEY}$DE · olcRTC · Talk");
+            let parsed = parse_olcrtc(&line).expect("a Kontur Talk line");
+            assert_eq!(parsed.provider, "ktalk");
+            assert_eq!(parsed.transport, "datachannel");
+            assert_eq!(parsed.room, room);
+            assert_eq!(parsed.label, "DE · olcRTC · Talk");
         }
     }
 }

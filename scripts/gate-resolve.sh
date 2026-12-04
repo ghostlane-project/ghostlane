@@ -48,7 +48,7 @@
 #   legs                        {"include":[{"provider":"jitsi","runner":"ubuntu-latest"},...]},
 #                               one per provider the run walks; runner is what
 #                               the leg's runs-on takes
-#   rust_own                    the RUST_ONLY_PROVIDERS (today dion) whose live leg of
+#   rust_own                    the RUST_ONLY_PROVIDERS (today dion, ktalk) whose live leg of
 #                               the Rust client runs on the project's own runner in
 #                               this run, comma-separated, empty when none: the
 #                               rule of the legs above (the variable names the
@@ -83,7 +83,7 @@ readonly DEFAULT_PROVIDERS=(jitsi mtslink)
 # Carriers with a live leg of the Rust client alone (gate-rust-live.yml) and no Go
 # suite leg: a run cannot name one as a provider, but its secret is checked here and
 # GATE_OWN_RUNNER_PROVIDERS may name it.
-readonly RUST_ONLY_PROVIDERS=(dion)
+readonly RUST_ONLY_PROVIDERS=(dion ktalk)
 
 # Where a leg runs. GitHub's runners reach the Russian meeting services over a
 # path that is several times slower than the one from Europe (docs/release-gate.md,
@@ -101,6 +101,9 @@ readonly DRY_REASON="dry run: nothing is signed, uploaded to a store or publishe
 # Masks shorter than this shred every log line they match (gate-mask.sh).
 readonly MIN=6
 readonly MIN_TOKEN=16
+# A Kontur Talk space's label is a secret of its own and is masked on its own
+# (gate-mask.sh, gate-scrub.py): three characters is the least that is worth it.
+readonly MIN_LABEL=3
 
 die() {
   echo "::error title=Release gate::$*" >&2
@@ -255,7 +258,7 @@ resolve() {
     for p in "${picked[@]}"; do
       case " ${PROVIDERS[*]} ${RUST_ONLY_PROVIDERS[*]} " in
         *" ${p} "*) ;;
-        *) die "the variable GATE_OWN_RUNNER_PROVIDERS names '${p}', which is no provider (jitsi, telemost, wbstream, salutejazz, vkcalls, mtslink, dion)" ;;
+        *) die "the variable GATE_OWN_RUNNER_PROVIDERS names '${p}', which is no provider (jitsi, telemost, wbstream, salutejazz, vkcalls, mtslink, dion, ktalk)" ;;
       esac
     done
     for ref in "${OWN_RUNNER_REFS[@]}"; do
@@ -337,6 +340,7 @@ describe() {
     GATE_JITSI_HOSTS) echo "Jitsi host names, comma-separated" ;;
     GATE_VKCALLS_ROOMS) echo "VK Calls join links (https://vk.ru/call/join/<id>), comma-separated; the gate joins the first, which must already be a SERVER-topology call" ;;
     GATE_MTSLINK_ROOMS) echo "MTS Link join links (https://my.mts-link.ru/j/<owner>/<event>), comma-separated; the gate joins the first, which must be a permanent meeting's" ;;
+    GATE_KTALK_ROOMS) echo "Kontur Talk room links (https://<space>.ktalk.ru/<room>, lower case, https only), comma-separated; the Rust client's live leg joins the first" ;;
     GATE_DION_ROOMS) echo "DION event links (https://dion.vc/event/<slug>; dion://<slug> or the bare slug also read), comma-separated; the Rust client's live leg joins the first" ;;
   esac
 }
@@ -415,6 +419,26 @@ check_list() {
           bad=1
         fi
         ;;
+      ktalk)
+        # A Kontur Talk room as the pool carries it: https://<space>.ktalk.ru/<room>,
+        # lower case where the host is concerned, nothing before or behind it.
+        # gate-mask.sh and gate-scrub.py take the host, the space's label and the
+        # room from exactly this shape. The text of the entry is never printed, and
+        # neither is a part of it.
+        if [[ "${e}" =~ [[:space:]] ]]; then
+          err "${name}, entry ${i}: contains whitespace"
+          bad=1
+        elif ! [[ "${e}" =~ ^https://([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)\.ktalk\.ru/([A-Za-z0-9_-]{3,64})$ ]]; then
+          err "${name}, entry ${i}: not a Kontur Talk room link (https://<space>.ktalk.ru/<room>, the host in lower case, nothing behind the room)"
+          bad=1
+        elif [ "${#BASH_REMATCH[3]}" -lt "${MIN}" ]; then
+          err "${name}, entry ${i}: the room is shorter than ${MIN} characters, too short to mask in a log"
+          bad=1
+        elif [ "${#BASH_REMATCH[1]}" -lt "${MIN_LABEL}" ]; then
+          err "${name}, entry ${i}: the space's label is shorter than ${MIN_LABEL} characters, too short to mask in a log"
+          bad=1
+        fi
+        ;;
       host)
         # A bare host and nothing else: gate-mask.sh and gate-scrub.py take the
         # entry as it is, and a Go error prints the host without a port
@@ -482,7 +506,12 @@ check() {
       # room is the secret.
       check_list dion GATE_DION_ROOMS required dion || bad=1
       ;;
-    *) die "usage: gate-resolve.sh check <jitsi|telemost|wbstream|salutejazz|vkcalls|mtslink|dion>" ;;
+    ktalk)
+      # The Rust client's live leg: a guest joins by the room's link, no token; the
+      # room, its space and its host are the secret.
+      check_list ktalk GATE_KTALK_ROOMS required ktalk || bad=1
+      ;;
+    *) die "usage: gate-resolve.sh check <jitsi|telemost|wbstream|salutejazz|vkcalls|mtslink|dion|ktalk>" ;;
   esac
   [ "${bad}" -eq 0 ] || exit 1
   echo "the ${provider} leg's secrets are in place" >&2

@@ -81,6 +81,11 @@ enum RoomListTests {
               "a DION line may carry the whole link, unchanged")
         check(RoomList.parse("olcrtc://dion?vp8channel@abc-def-ghi#\(key)", keyHex: key, carrier: "salutejazz") == nil,
               "a DION line is not SaluteJazz's")
+        check(RoomList.normalizedCarrier("KTALK") == "ktalk", "Kontur Talk is its own carrier")
+        check(RoomList.parse("olcrtc://ktalk?datachannel@acme.ktalk.ru/abcdefghijkl#\(key)", keyHex: key, carrier: "ktalk")?.primary == "acme.ktalk.ru/abcdefghijkl",
+              "a Kontur Talk line carries the room's link as its room")
+        check(RoomList.parse("olcrtc://ktalk?datachannel@acme.ktalk.ru/abcdefghijkl#\(key)", keyHex: key, carrier: "jitsi") == nil,
+              "a Kontur Talk line is not Jitsi's")
 
         // A carrier this file does not know joins no known carrier's group,
         // where Kotlin's picker would have called it WB Stream.
