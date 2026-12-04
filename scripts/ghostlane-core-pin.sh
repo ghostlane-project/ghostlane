@@ -5,7 +5,16 @@
 # build-ghostlane-core-ios.sh. Moving the core is a change of this one line
 # (the UniFFI Swift is generated from the library at each build).
 #
-# Now: ghostlane-project/xray-rust b51b37cb (p6/integ): 6d3dff14 +
+# Now: ghostlane-project/xray-rust 2443c3ad (p6/integ): b51b37cb + the Kontur Talk
+# carrier for the Rust client (crate olc-ktalk, wired into olc-client and
+# olc-ffi); the relay window moved into olc-relaywin and sized per leg for every
+# Jitsi session; Talk frames numbered; OLC_PIN at the engine's tag v0.17.0
+# (00189eff); the interop seam's provider_base, a loopback-only test seam; DION
+# and MTS Link sessions closed before they say they ended. iOS closure: changed
+# (olc-ktalk and olc-relaywin join it, 423 members), the library is 967480 bytes
+# larger (242810184; Core build 47290139725), over the step's limit, raised for
+# this one move (IOS_SIZE_MAX_GROWTH=983040): a whole carrier crate.
+# Before it: ghostlane-project/xray-rust b51b37cb (p6/integ): 6d3dff14 +
 # the DION fake's run that expects a failing cell (the call without a heartbeat)
 # writes no report, so the gate's directory holds the report of S0-S5 alone (at
 # 6d3dff14 the release gate's fakes leg counted "19 cells, 1 failed" with every
@@ -98,5 +107,5 @@
 # end logged at info + ghostlane-core's `boring` feature (1.0.476: VK Calls'
 # SFU refused str0m's own DTLS hello with handshake_failure) + the VK, MTS and DTLS diagnostics at info (1.0.477: VK's hello unanswered; 1.0.478: no data channel opened, audio only; 1.0.479: none still) + sctp-proto vendored, reading the INIT ACK's Unrecognized Parameter VK's SFU sends (the channels open) + a VK signalling socket silent for 30 s is ended and the call rejoined; the debugging diagnostics back at debug (store build).
 GHOSTLANE_CORE_REPO="${GHOSTLANE_CORE_REPO:-ghostlane-project/xray-rust}"
-GHOSTLANE_CORE_COMMIT=b51b37cbe3cb19332cae0e3a7e1c57b81fa19546
+GHOSTLANE_CORE_COMMIT=2443c3ad6aeb1201ea96d4681438c6ac7a39cc2d
 GHOSTLANE_CORE_TOOLCHAIN="${GHOSTLANE_CORE_TOOLCHAIN:-1.96.0}"
