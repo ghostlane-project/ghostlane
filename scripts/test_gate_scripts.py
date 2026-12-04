@@ -2211,7 +2211,8 @@ class RustClient(unittest.TestCase):
                 b.chmod(0o755)
             out = box.root / "gate-rust-live" / "ktalk"
             live = json.dumps(self.live_report("ktalk", scenarios=("S0", "S1", "S2", "S3")))
-            relay = json.dumps(self.live_report("ktalk", scenarios=("S8R",)))
+            # The core's relay run reports its cell as S8 (zz_rust_relay_test.go: the engine's S8 rules judge it).
+            relay = json.dumps(self.live_report("ktalk", scenarios=("S8",)))
             env = box.env(GATE_PROVIDER="ktalk", GATE_KTALK_ROOMS=f" {KTALK_ROOM} , {KTALK_SPARE}",
                           STUB_GO_LIVE_REPORT=live, STUB_GO_RELAY_REPORT=relay)
             r = box.run("gate-run.sh", "run-rust", str(core), str(engine), str(out), str(relay_bin), env=env)
@@ -2240,6 +2241,8 @@ class RustClient(unittest.TestCase):
             self.assertEqual([shim_args[1].split("=", 1)[1]], [a.split("=", 1)[1] for a in relay_args[1]])
             joined = json.loads((out / "gate-report.json").read_text())
             self.assertEqual(["S0", "S1", "S2", "S3", "S8R"], [c["scenario"] for c in joined["cells"]])
+            # The relay run's passing S8 is the leg's passing S8R, not a placeholder that "did not run".
+            self.assertEqual(["pass"] * 5, [c["status"] for c in joined["cells"]], joined["cells"][-1].get("failures"))
             self.assertFalse((out / "olc-engine-client").exists(), "the shim is not uploaded")
             self.assertFalse((out / "relay" / "olc-engine-client").exists(), "nor is the relay's")
             # Another carrier's leg never builds nor runs a second time, and ignores a relay binary it is handed.
@@ -2433,7 +2436,10 @@ class RustClient(unittest.TestCase):
 
     def test_join_relay_adds_the_relay_cell_to_the_main_report_and_marks_a_missing_one(self):
         main_rep = report([cell("ktalk", "rust", "datachannel", sc) for sc in ("S0", "S1", "S2", "S3")])
-        relay = report([cell("ktalk", "rust", "datachannel", "S8R")])
+        # The core's relay run reports its cell as S8 (zz_rust_relay_test.go: the engine's S8 rules judge
+        # it); the join names it S8R, keeping what was measured.
+        relay = report([cell("ktalk", "rust", "datachannel", "S8")])
+        relay["cells"][0]["metrics"] = {"relay_pair": 1}
         paths = {}
         for name, rep in (("main", main_rep), ("relay", relay)):
             paths[name] = self.root / f"{name}.json"
@@ -2444,6 +2450,8 @@ class RustClient(unittest.TestCase):
             self.assertEqual(0, merge.main(argv))
         joined = json.loads(out.read_text())
         self.assertEqual(["S0", "S1", "S2", "S3", "S8R"], [c["scenario"] for c in joined["cells"]])
+        self.assertEqual("engine-linux/ktalk/datachannel/rust/S8R", joined["cells"][-1]["id"])
+        self.assertEqual({"relay_pair": 1}, joined["cells"][-1]["metrics"])
         self.assertEqual((5, 5, 5, 0), (joined["planned"], joined["executed"], joined["passed"], joined["failed"]))
         self.assertEqual(PIN_SHA, joined["engine_commit"])
         # A relay run that wrote nothing, or something broken, is a failed S8R cell: never a pass by omission.
@@ -2461,13 +2469,14 @@ class RustClient(unittest.TestCase):
             self.assertEqual("fail", last["status"])
             self.assertTrue(last["failures"][0].startswith("did not run: the relay cell"), last)
             self.assertEqual((5, 1), (joined["planned"], joined["failed"]))
-        # A relay report that holds any other cell than S8R is refused as a whole.
-        wrong = self.root / "wrong.json"
-        wrong.write_text(json.dumps(report([cell("ktalk", "rust", "datachannel", "S1")])))
-        argv = ["join-relay", "--main", str(paths["main"]), "--relay", str(wrong), "--out", str(out)]
-        with redirect_stdout(StringIO()):
-            self.assertEqual(0, merge.main(argv))
-        self.assertEqual("fail", json.loads(out.read_text())["cells"][-1]["status"])
+        # A relay report that holds any other cell than the relay cell is refused as a whole.
+        for other in ("S1", "S8R"):
+            wrong = self.root / "wrong.json"
+            wrong.write_text(json.dumps(report([cell("ktalk", "rust", "datachannel", other)])))
+            argv = ["join-relay", "--main", str(paths["main"]), "--relay", str(wrong), "--out", str(out)]
+            with redirect_stdout(StringIO()):
+                self.assertEqual(0, merge.main(argv))
+            self.assertEqual("fail", json.loads(out.read_text())["cells"][-1]["status"], other)
 
     def test_the_core_jitsi_workflow_runs_ktalk_beside_jitsi(self):
         text = (REPO / ".github" / "workflows" / "rust-jitsi.yml").read_text()
