@@ -1,0 +1,17 @@
+Package: ghostlane-cli
+Version: 1.0.518-1
+Architecture: arm64
+Maintainer: Ghostlane contributors <ghostlane-project@users.noreply.github.com>
+Installed-Size: 40667
+Homepage: https://github.com/ghostlane-project/ghostlane
+Priority: optional
+Section: net
+Filename: pool/main/g/ghostlane-cli/ghostlane-cli_1.0.518-1_arm64.deb
+Size: 20848100
+SHA256: b830d4e4af101998010731f9cd1f7a991d8fb84d8bfb549157a4a1f1d080ad07
+SHA1: 0987963799aaac97f037fe8850e2548a39cbee20
+MD5sum: 45eb9411b6257b47c40e0e52956ee494
+Description: Ghostlane tunnel for Linux servers and boxes.
+ Joins olcRTC rooms (a tunnel inside a video call) with carrier failover and
+ routes the machine through a tun, or serves a local SOCKS5/HTTP proxy.
+
