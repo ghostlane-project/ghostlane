@@ -500,6 +500,10 @@ fun HomeScreen(
     }
 
     fun startSelectedConnection() {
+        if (state.isVpnConnected && !state.isVpnLoading) {
+            onToggleClick()
+            return
+        }
         val selectedSubscription = selectedItem?.subscriptionUrl?.trim()
         if (!lowestActive || selectedSubscription.isNullOrEmpty()) {
             onToggleClick()
