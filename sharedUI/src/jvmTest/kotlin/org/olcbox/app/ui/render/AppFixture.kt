@@ -98,13 +98,13 @@ internal class AppFixture {
     }
 
     @Composable
-    private fun App(models: Models) {
+    private fun App(models: Models, onToggleClick: () -> Unit) {
         OlcboxAppContent(
             homeViewModel = models.home,
             locationViewModel = models.locations,
             currentScreen = AppScreen.Home,
             onNavigate = {},
-            onToggleClick = { toggled++ },
+            onToggleClick = onToggleClick,
             onImportFileRequested = {},
             onImportFromClipboardRequested = { _, _ -> },
             onSaveLogsRequested = { _, _ -> },
@@ -123,11 +123,14 @@ internal class AppFixture {
         models: Models,
         /** Whether anybody can see the screen, where a test says so; the test scene's own answer where it does not. */
         seenBy: LifecycleOwner? = null,
+        onToggleClick: () -> Unit = { toggled++ },
         read: DesktopComposeUiTest.(buildAgain: () -> Unit) -> T
     ): T {
         val built = mutableIntStateOf(0)
         val screen: @Composable () -> Unit = {
-            if (seenBy == null) App(models) else CompositionLocalProvider(LocalLifecycleOwner provides seenBy) { App(models) }
+            if (seenBy == null) App(models, onToggleClick) else CompositionLocalProvider(LocalLifecycleOwner provides seenBy) {
+                App(models, onToggleClick)
+            }
         }
         return measuredOn(phone, { key(built.intValue) { screen() } }) {
             read {
