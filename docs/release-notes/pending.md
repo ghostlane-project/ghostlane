@@ -1,11 +1,15 @@
-### Providers: a spare address can be taken back
+### Windows: a network adapter named in the system's language
 
-A list's answer can name a spare address in `fallback-url`, asked when the list's own address does not answer. The app kept the last spare it was given until another replaced it. Now `fallback-url: 0` takes it back, as `0` already does for `announce` and `sub-info-text` ([providers](../providers.md)).
+On a Windows whose adapters carry names in its own language (a Russian Windows calls Wi-Fi "Беспроводная сеть"), no line of any kind started: the log ended with "interface ... does not exist" and unreadable letters in place of the name. The app read the adapter's name in the wrong encoding. It now reads it as it is written ([#315](https://github.com/ghostlane-project/ghostlane/issues/315)).
 
-### Rooms: the refusal of a retired service names no other service
+### Windows: the tunnel waits for the DNS Client service
 
-A room on a service the app no longer carries is refused before anything starts, with a line that says so. That line also named three services to use instead, and a service named there can stop taking guests while the line stays in installed copies. It now reads "Use a room on another service." and names none.
+In the tunnel mode a connection could fail right after the adapter came up, with "No MSFT_DNSClientServerAddress objects found ... 'Ghostlane-Tun'", mostly on machines with many virtual adapters. The app now waits, up to 30 seconds, until Windows' DNS Client service knows the adapter before it gives it the tunnel's resolver ([#310](https://github.com/ghostlane-project/ghostlane/issues/310)).
 
-### Rooms on Kontur Talk
+### Desktop: Settings name the SOCKS port that is really open
 
-Rooms on Kontur Talk (olcRTC over its meetings' Jitsi bridge, the lane `datachannel`). A room is written as the room's link, with or without the `https://`.
+In the Proxy mode, Settings → Connection named `127.0.0.1:10808` as the SOCKS address and the PAC target, while a line other than a room listens on another port (10810 unless it is taken). While the proxy is on, both rows now name the port that is open, so it can be typed into a program that does not follow the system's proxy ([#311](https://github.com/ghostlane-project/ghostlane/issues/311)).
+
+### Lowest latency: Leave disconnects
+
+With Lowest latency selected, Leave measured the servers again and connected again. It now disconnects and keeps Lowest latency selected; a tap on the Lowest latency card still measures and reconnects. Thanks to @grixan482 ([#313](https://github.com/ghostlane-project/ghostlane/issues/313), [#309](https://github.com/ghostlane-project/ghostlane/pull/309)).

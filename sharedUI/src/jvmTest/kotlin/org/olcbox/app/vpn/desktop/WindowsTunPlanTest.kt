@@ -46,6 +46,10 @@ class WindowsTunPlanTest {
         assertTrue("-RemotePort 53,853" in script)
         assertTrue("Add-DnsClientNrptRule -Namespace '.' -NameServers '1.1.1.1' -DisplayName 'Ghostlane-DNS'" in script)
         assertFalse("§" in script)
+        // The DNS Client service is waited for before it is given the tunnel's resolver.
+        val waits = script.indexOf("if (Get-DnsClient -InterfaceAlias 'Ghostlane-Tun' -ErrorAction SilentlyContinue) { break }")
+        val sets = script.indexOf("Set-DnsClientServerAddress -InterfaceAlias 'Ghostlane-Tun'")
+        assertTrue(waits in 0 until sets, "the wait comes before the resolver is set")
         val remove = WindowsDnsGuard.removeScript()
         assertTrue("Remove-NetFirewallRule" in remove && "Remove-DnsClientNrptRule" in remove)
     }

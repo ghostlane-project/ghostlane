@@ -223,7 +223,12 @@ data class ApplicationSocksProxySettings(
     val lanAddresses: List<String> = emptyList(),
     val lanEndpoint: String? = null,
     val lanHealth: String? = null,
-    val lanSecurityNotice: String? = null
+    val lanSecurityNotice: String? = null,
+    /**
+     * The port local programs reach the line on right now, where that is not
+     * [port]: the row names it while it is set. Never saved.
+     */
+    val livePort: Int? = null
 ) {
     companion object {
         const val DEFAULT_PORT = 10808
@@ -718,7 +723,7 @@ private fun SharedConnectionSettingsContent(
             ) {
                 SharedNavigationRow(
                     title = if (socksProxySettings.lanSharingSupported) stringResource(Res.string.socks_lan_sharing) else stringResource(Res.string.socks_proxy),
-                    value = "${socksProxySettings.host}:${socksProxySettings.port}",
+                    value = "${socksProxySettings.host}:${socksProxySettings.livePort ?: socksProxySettings.port}",
                     icon = PkIcons.Public,
                     onClick = onSocksProxyClick
                 )

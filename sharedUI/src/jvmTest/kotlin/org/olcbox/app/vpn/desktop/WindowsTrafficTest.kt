@@ -26,6 +26,12 @@ class WindowsTrafficTest {
         }
     }
 
+    @Test fun everyScriptIsToldToPrintInUtf8BeforeItRuns() {
+        val command = windowsPowerShellCommand("(Get-NetRoute).InterfaceAlias")
+        assertTrue(command.startsWith("try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch {}\n"), command)
+        assertTrue(command.endsWith("\n(Get-NetRoute).InterfaceAlias"), command)
+    }
+
     @Test fun theScriptNamesTheAdapterAsOneQuotedString() {
         val script = WindowsAdapterTraffic.script("Olcbox's 'tun'")
         assertTrue("-Name 'Olcbox''s ''tun'''" in script, script)

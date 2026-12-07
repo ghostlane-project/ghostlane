@@ -166,6 +166,15 @@ class DesktopVpnManager private constructor(
      */
     @Volatile private var lanInEngine = false
 
+    /**
+     * The local SOCKS port the system proxy's PAC sends programs to while the
+     * proxy mode is on; null with no proxy set. A room listens on the port in
+     * the settings, any other line on the core's own, so the settings screen
+     * names this one and not the saved one (ghostlane-project/ghostlane#311).
+     */
+    private val _proxySocksPort = MutableStateFlow<Int?>(null)
+    val proxySocksPort: StateFlow<Int?> = _proxySocksPort.asStateFlow()
+
     private val _lanProxyEndpoint = MutableStateFlow<String?>(null)
     val lanProxyEndpoint: StateFlow<String?> = _lanProxyEndpoint.asStateFlow()
     private val _lanProxyHealth = MutableStateFlow<String?>(null)
@@ -1398,6 +1407,7 @@ class DesktopVpnManager private constructor(
             socksUsername = socksSettings.username,
             socksPassword = socksSettings.password
         )
+        _proxySocksPort.value = socksSettings.port
         proxyController.enable(
             org.olcbox.app.vpn.desktop.DesktopProxyTarget(
                 pacUrl = pacServer.url,
@@ -2041,6 +2051,7 @@ class DesktopVpnManager private constructor(
         }
 
         pacServer.stop()
+        _proxySocksPort.value = null
 
         stopDesktopCores()
         stopProcess(process)
