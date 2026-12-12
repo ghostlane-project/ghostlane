@@ -1,3 +1,2 @@
-• Rooms work over one more meeting service.
-• A server list stops asking its spare address once the provider takes it back.
-• A room on a service the app no longer carries is refused with a line that names no other service.
+• With Lowest latency selected, Leave now disconnects instead of connecting again.
+• A room starts on a mobile network whose own DNS servers do not answer.
