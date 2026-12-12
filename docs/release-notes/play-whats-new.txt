@@ -1,2 +1,0 @@
-• With Lowest latency selected, Leave now disconnects instead of connecting again.
-• A room starts on a mobile network whose own DNS servers do not answer.
