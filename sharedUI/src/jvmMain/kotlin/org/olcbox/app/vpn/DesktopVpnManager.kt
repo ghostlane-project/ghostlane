@@ -2115,14 +2115,15 @@ class DesktopVpnManager private constructor(
         bindToWayOut: Boolean = false
     ): Process {
         val config = location.normalized()
+        val roomLogin = socksSettings.roomLogin(fronted = front != null)
         val roomLaunch = engine.room.launch(
             binary,
             RoomRequest(
                 location = config,
                 socksHost = socksSettings.host,
                 socksPort = socksSettings.port,
-                socksUser = socksSettings.username,
-                socksPass = socksSettings.password,
+                socksUser = roomLogin.username,
+                socksPass = roomLogin.password,
                 dnsServer = dnsServer,
                 dtlsProfile = dtlsProfile,
                 deviceId = locationsRepository.getDeviceIdentity(),

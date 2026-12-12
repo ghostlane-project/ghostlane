@@ -1,6 +1,7 @@
 package org.olcbox.app.vpn
 
 import kotlinx.serialization.Serializable
+import org.olcbox.app.net.SocksLogin
 import org.olcbox.app.vpn.desktop.PacServer
 import java.security.SecureRandom
 
@@ -45,6 +46,22 @@ data class DesktopSocksProxySettings(
         lanUsername = "ghostlane-${randomToken(8)}",
         lanPassword = randomToken(24)
     )
+
+    /**
+     * The login a room's SOCKS port asks for. Behind a front ([fronted]: the
+     * rules sit in a core before the room, in the same process) the engine
+     * demands one, and only the front ever uses it, so where the settings
+     * hold none one is made for the session: with the fields left blank, as
+     * they are by default, a room under any rules was refused before it
+     * started (ghostlane-project/ghostlane#312). A room reached directly keeps
+     * the settings as they are: there the login is what local programs type.
+     */
+    fun roomLogin(fronted: Boolean): SocksLogin =
+        if (fronted && (username.isBlank() || password.isBlank())) {
+            SocksLogin("ghostlane-${randomToken(8)}", randomToken(24))
+        } else {
+            SocksLogin(username, password)
+        }
 
     companion object {
         const val MIN_PORT = 1024
