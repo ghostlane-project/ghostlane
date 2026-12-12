@@ -5,7 +5,12 @@
 # build-ghostlane-core-ios.sh. Moving the core is a change of this one line
 # (the UniFFI Swift is generated from the library at each build).
 #
-# Now: ghostlane-project/xray-rust 2443c3ad (p6/integ): b51b37cb + the Kontur Talk
+# Now: ghostlane-project/xray-rust 3c1e17bc (p6/integ): 2443c3ad + the resolver
+# no longer spends an attempt on a silent server while the ring holds one not
+# yet asked (issue 316: with the network's two servers silent a room could not
+# start from cold on a cellular network). iOS closure: changed (olc-net only),
+# the library is 72 bytes larger (242810256; Core build 48910497231).
+# Before it: ghostlane-project/xray-rust 2443c3ad (p6/integ): b51b37cb + the Kontur Talk
 # carrier for the Rust client (crate olc-ktalk, wired into olc-client and
 # olc-ffi); the relay window moved into olc-relaywin and sized per leg for every
 # Jitsi session; Talk frames numbered; OLC_PIN at the engine's tag v0.17.0
@@ -107,5 +112,5 @@
 # end logged at info + ghostlane-core's `boring` feature (1.0.476: VK Calls'
 # SFU refused str0m's own DTLS hello with handshake_failure) + the VK, MTS and DTLS diagnostics at info (1.0.477: VK's hello unanswered; 1.0.478: no data channel opened, audio only; 1.0.479: none still) + sctp-proto vendored, reading the INIT ACK's Unrecognized Parameter VK's SFU sends (the channels open) + a VK signalling socket silent for 30 s is ended and the call rejoined; the debugging diagnostics back at debug (store build).
 GHOSTLANE_CORE_REPO="${GHOSTLANE_CORE_REPO:-ghostlane-project/xray-rust}"
-GHOSTLANE_CORE_COMMIT=2443c3ad6aeb1201ea96d4681438c6ac7a39cc2d
+GHOSTLANE_CORE_COMMIT=3c1e17bc4ce02035db23ed578fc81af73b8adbfb
 GHOSTLANE_CORE_TOOLCHAIN="${GHOSTLANE_CORE_TOOLCHAIN:-1.96.0}"

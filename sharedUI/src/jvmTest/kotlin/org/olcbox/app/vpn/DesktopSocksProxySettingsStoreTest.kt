@@ -1,6 +1,7 @@
 package org.olcbox.app.vpn
 
 import kotlinx.coroutines.runBlocking
+import org.olcbox.app.net.SocksLogin
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -69,5 +70,19 @@ class DesktopSocksProxySettingsStoreTest {
     fun normalizingKeepsTheKillSwitch() {
         assertTrue(DesktopSocksProxySettings(killSwitch = true).normalized().killSwitch)
         assertFalse(DesktopSocksProxySettings().normalized().killSwitch)
+    }
+
+    @Test
+    fun aFrontedRoomGetsALoginForTheSessionWhenTheSettingsHoldNone() {
+        val blank = DesktopSocksProxySettings()
+        val made = blank.roomLogin(fronted = true)
+        assertTrue(made.username.isNotBlank() && made.password.isNotBlank(), "$made")
+        assertTrue(made != blank.roomLogin(fronted = true), "a new one each session")
+        assertEquals(SocksLogin("", ""), blank.roomLogin(fronted = false), "a room reached directly keeps the settings")
+        val half = blank.copy(username = "me")
+        assertTrue(half.roomLogin(fronted = true).password.isNotBlank())
+        val own = blank.copy(username = "me", password = "secret")
+        assertEquals(SocksLogin("me", "secret"), own.roomLogin(fronted = true))
+        assertEquals(SocksLogin("me", "secret"), own.roomLogin(fronted = false))
     }
 }

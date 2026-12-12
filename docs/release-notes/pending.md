@@ -13,3 +13,11 @@ In the Proxy mode, Settings → Connection named `127.0.0.1:10808` as the SOCKS 
 ### Lowest latency: Leave disconnects
 
 With Lowest latency selected, Leave measured the servers again and connected again. It now disconnects and keeps Lowest latency selected; a tap on the Lowest latency card still measures and reconnects. Thanks to @grixan482 ([#313](https://github.com/ghostlane-project/ghostlane/issues/313), [#309](https://github.com/ghostlane-project/ghostlane/pull/309)).
+
+### Rooms: a cold start on a mobile network whose DNS servers stay silent
+
+On some mobile networks the two DNS servers the network names do not answer the app's own sockets. A room then failed to start from cold with "configured servers: i/o timeout", while the same room worked over Wi-Fi: both tries went to the two silent servers and the public one behind them was never asked. A silent server no longer uses up a try while there is one not yet asked. The reading and the patch are @Davidsedaliana's ([#316](https://github.com/ghostlane-project/ghostlane/issues/316)).
+
+### Desktop: a room under routing rules
+
+On a computer, a room failed at once under any routing with rules (a provider's "Russia direct" plan among them): "the room's SOCKS port demands a login". The room's half took its login from the SOCKS settings, which are blank unless filled in. Where they hold none, a login is now made for the session; it never leaves the computer ([#312](https://github.com/ghostlane-project/ghostlane/issues/312)).
