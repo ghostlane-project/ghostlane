@@ -76,6 +76,17 @@ internal class WindowsDnsGuard(
                         "Add-DnsClientNrptRule -Namespace '.' -NameServers ${resolver.powershellString()} " +
                             "-DisplayName '$NRPT_NAME' -Comment 'Ghostlane tunnel: every name is answered in the tunnel' | Out-Null"
                     )
+                    // An adapter that is up with its address is not yet one
+                    // the DNS Client service knows: on a machine with many
+                    // virtual adapters that came a moment later, and the line
+                    // below found no such interface and took the tunnel down
+                    // (ghostlane-project/ghostlane#310). Up to 30 s for it;
+                    // past that the line below says what is missing.
+                    appendLine(
+                        "for (§i = 0; §i -lt 60; §i++) { " +
+                            "if (Get-DnsClient -InterfaceAlias ${tunAdapter.powershellString()} -ErrorAction SilentlyContinue) { break }; " +
+                            "Start-Sleep -Milliseconds 500 }"
+                    )
                     appendLine(
                         "Set-DnsClientServerAddress -InterfaceAlias ${tunAdapter.powershellString()} " +
                             "-ServerAddresses ${resolver.powershellString()}"

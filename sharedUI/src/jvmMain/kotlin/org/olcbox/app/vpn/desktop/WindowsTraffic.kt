@@ -58,13 +58,28 @@ internal fun String.powershellString(): String = "'" + replace("'", "''") + "'"
 internal suspend fun windowsPowerShell(script: String, timeoutSeconds: Long = 15): String =
     withContext(Dispatchers.IO) { windowsPowerShellBlocking(script, timeoutSeconds) }
 
+/**
+ * [script] as PowerShell is given it: told first to print in UTF-8. Left to
+ * itself Windows PowerShell prints in the console's code page (866 on a
+ * Russian Windows), and an adapter named in the system's language, "Беспроводная
+ * сеть", came back as other letters: the engine was then told to leave by an
+ * interface that does not exist, and no line started
+ * (ghostlane-project/ghostlane#315). A process with no console cannot be
+ * told, so the line never fails the script.
+ */
+internal fun windowsPowerShellCommand(script: String): String =
+    "try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch {}\n$script"
+
 internal fun windowsPowerShellBlocking(script: String, timeoutSeconds: Long = 15): String {
     val process = ProcessBuilder(
-        "powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script
+        "powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command",
+        windowsPowerShellCommand(script)
     ).redirectErrorStream(true).start()
     process.outputStream.close()
     val output = StringBuilder()
-    val reader = Thread { output.append(process.inputStream.bufferedReader().readText()) }.also { it.start() }
+    val reader = Thread {
+        output.append(process.inputStream.bufferedReader(Charsets.UTF_8).readText())
+    }.also { it.start() }
     if (!process.waitFor(timeoutSeconds, TimeUnit.SECONDS)) {
         process.destroyForcibly()
         error("PowerShell timed out after $timeoutSeconds s")
