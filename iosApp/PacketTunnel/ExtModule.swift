@@ -68,7 +68,7 @@ final class ExtModule: @unchecked Sendable {
     private typealias FreeFn = @convention(c) (UnsafeMutableRawPointer?) -> Void
     private typealias StringFreeFn = @convention(c) (UnsafeMutablePointer<CChar>?) -> Void
 
-    /// Every name this side looks up (scripts/test-ios-ext-module.sh holds the
+    /// Every name this side looks up (scripts/p6-tests/ext-module.sh holds the
     /// list to glext.h). `glext_set_protect` is not among them: the iPhone
     /// never sets it.
     static let symbols = [
@@ -132,7 +132,7 @@ final class ExtModule: @unchecked Sendable {
     /// The sentence for a line on a provider the app does not carry, when no
     /// module takes it either: the app's own, word for word
     /// (`RustCarriers.unknownRefusal` in the shared Kotlin;
-    /// scripts/test-ios-ext-module.sh holds the two together), with the
+    /// scripts/p6-tests/ext-module.sh holds the two together), with the
     /// provider named as the app names it.
     static func notCarried(_ provider: String) -> String {
         "This version of the app does not carry \"\(provider.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())\" rooms. Update the app."

@@ -7,7 +7,7 @@
  * anywhere: a test reaches a server of its own on loopback through it.
  *
  * Built by scripts/test-ios-ext-module.sh (a shared library the Swift loader
- * opens) and scripts/p6-tests/ext-double.sh (linked with ext-double-check.c).
+ * opens) and scripts/p6-tests/ext-module.sh (linked with ext-double-check.c).
  * Never part of an app build.
  *
  * Simplifications a test can live with: the log goes to the handle that set

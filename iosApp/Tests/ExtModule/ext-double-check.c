@@ -1,5 +1,5 @@
 /* The test double's own check, linked with ext-double.c by
- * scripts/p6-tests/ext-double.sh: what the slot promises (glext.h), held on
+ * scripts/p6-tests/ext-module.sh: what the slot promises (glext.h), held on
  * the double, so the Swift loader's test stands on a double that keeps it.
  *
  * ai-generated: the whole file.

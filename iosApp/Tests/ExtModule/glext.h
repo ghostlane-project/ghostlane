@@ -1,7 +1,7 @@
 /* The external module slot, version 1: the C functions an external module
  * exports and the app looks up at run time (iosApp/PacketTunnel/ExtModule.swift).
  * This copy is the open side's: the test double (ext-double.c) is built
- * against it, and scripts/test-ios-ext-module.sh holds the Swift loader to
+ * against it, and scripts/p6-tests/ext-module.sh holds the Swift loader to
  * the names below.
  *
  * ai-generated: the whole file.
