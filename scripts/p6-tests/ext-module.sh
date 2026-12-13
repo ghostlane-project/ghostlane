@@ -25,7 +25,7 @@ bad() { echo "FAIL $*"; fail=1; }
 
 dir="$root/iosApp/Tests/ExtModule"
 cc="${CC:-cc}"
-if $cc -Wall -Wextra -Werror -O1 -pthread -o "$tmp/check" "$dir/ext-double.c" "$dir/ext-double-check.c"; then
+if $cc -Wall -Wextra -Werror -O2 -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=2 -pthread -o "$tmp/check" "$dir/ext-double.c" "$dir/ext-double-check.c"; then
   if out="$(timeout 120 "$tmp/check" 2>&1)"; then
     echo "ok   the double keeps the slot ($(grep -c '^ok' <<< "$out") checks)"
   else

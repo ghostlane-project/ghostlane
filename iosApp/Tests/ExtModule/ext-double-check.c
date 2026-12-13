@@ -74,6 +74,17 @@ static int wait_for(struct seen *s, int *field) {
     return v;
 }
 
+/* Every byte, or -1: a short write is a failure. */
+static int writen(int fd, const void *b, size_t n) {
+    size_t put = 0;
+    while (put < n) {
+        ssize_t w = write(fd, (const char *)b + put, n - put);
+        if (w <= 0) return -1;
+        put += (size_t)w;
+    }
+    return 0;
+}
+
 static int listener(int *port) {
     int fd = socket(AF_INET, SOCK_STREAM, 0);
     struct sockaddr_in a;
@@ -81,8 +92,12 @@ static int listener(int *port) {
     memset(&a, 0, sizeof a);
     a.sin_family = AF_INET;
     a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-    if (fd < 0 || bind(fd, (struct sockaddr *)&a, sizeof a) < 0 || listen(fd, 8) < 0) return -1;
-    getsockname(fd, (struct sockaddr *)&a, &n);
+    if (fd < 0) return -1;
+    if (bind(fd, (struct sockaddr *)&a, sizeof a) < 0 || listen(fd, 8) < 0 ||
+        getsockname(fd, (struct sockaddr *)&a, &n) < 0) {
+        close(fd);
+        return -1;
+    }
     *port = ntohs(a.sin_port);
     return fd;
 }
@@ -90,16 +105,20 @@ static int listener(int *port) {
 static int free_port(void) {
     int port = 0;
     int fd = listener(&port);
-    close(fd);
+    if (fd >= 0) close(fd);
     return port;
 }
 
+/* Echoes one connection until it closes or a write falls short. */
 static void *echo(void *arg) {
     int lfd = *(int *)arg;
     int fd = accept(lfd, NULL, NULL);
     char buf[64];
     ssize_t r;
-    while ((r = read(fd, buf, sizeof buf)) > 0) write(fd, buf, (size_t)r);
+    if (fd < 0) return NULL;
+    while ((r = read(fd, buf, sizeof buf)) > 0) {
+        if (writen(fd, buf, (size_t)r) < 0) break;
+    }
     close(fd);
     return NULL;
 }
@@ -135,20 +154,20 @@ static int socks_connect(int socks_port, const char *user, const char *pass, con
     size_t ul = strlen(user), pl = strlen(pass), n = 0;
     if (fd < 0) return -1;
     b[0] = 5, b[1] = 1, b[2] = 2;
-    write(fd, b, 3);
+    if (writen(fd, b, 3) < 0) goto fail;
     if (readn(fd, b, 2) < 0 || b[1] != 2) goto fail;
     b[n++] = 1, b[n++] = (unsigned char)ul;
     memcpy(b + n, user, ul), n += ul;
     b[n++] = (unsigned char)pl;
     memcpy(b + n, pass, pl), n += pl;
-    write(fd, b, n);
+    if (writen(fd, b, n) < 0) goto fail;
     if (readn(fd, b, 2) < 0) goto fail;
     if (b[1] != 0) {
         close(fd);
         return -2;
     }
     unsigned char req[10] = {5, 1, 0, 1, ip[0], ip[1], ip[2], ip[3], (unsigned char)(port >> 8), (unsigned char)port};
-    write(fd, req, sizeof req);
+    if (writen(fd, req, sizeof req) < 0) goto fail;
     if (readn(fd, b, 10) < 0) goto fail;
     if (b[1] != 0) {
         close(fd);
@@ -209,7 +228,8 @@ int main(void) {
     /* A line: ready, the login demanded, loopback carried, the rest refused. */
     int echo_port = 0, echo_fd = listener(&echo_port);
     pthread_t et;
-    pthread_create(&et, NULL, echo, &echo_fd);
+    int echo_up = echo_fd >= 0 && pthread_create(&et, NULL, echo, &echo_fd) == 0;
+    CHECK(echo_up, "an echo server on loopback");
     int socks = free_port();
     h = glext_new();
     struct seen s2 = {PTHREAD_MUTEX_INITIALIZER, PTHREAD_COND_INITIALIZER, 0, 0, 0, 0, "", NULL, 0};
@@ -230,11 +250,11 @@ int main(void) {
     CHECK(socks_connect(socks, "u1", "p\"1", away, 80, &fd) == 2, "a destination off loopback is refused");
     CHECK(socks_connect(socks, "u1", "p\"1", lo, echo_port, &fd) == 0, "the login opens a CONNECT to loopback");
     unsigned char back[5] = {0};
-    write(fd, "hello", 5);
+    CHECK(writen(fd, "hello", 5) == 0, "the bytes go in whole");
     CHECK(readn(fd, back, 5) == 0 && memcmp(back, "hello", 5) == 0, "and carries bytes both ways");
-    close(fd);
-    pthread_join(et, NULL);
-    close(echo_fd);
+    if (fd >= 0) close(fd);
+    if (echo_up) pthread_join(et, NULL);
+    if (echo_fd >= 0) close(echo_fd);
 
     CHECK(glext_stop(h, 1000) == 0, "a stop");
     CHECK(glext_wait_ready(h, 10, NULL) == 2, "waiting after a stop is a bad call");

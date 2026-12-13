@@ -24,7 +24,7 @@ case "$(uname -s)" in
   Darwin) lib="$test_dir/libext-double.dylib" ;;
   *) lib="$test_dir/libext-double.so" ;;
 esac
-$cc -Wall -Wextra -Werror -O1 -shared -fPIC -pthread \
+$cc -Wall -Wextra -Werror -O2 -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=2 -shared -fPIC -pthread \
   -o "$lib" "$root/iosApp/Tests/ExtModule/ext-double.c"
 
 $swiftc \

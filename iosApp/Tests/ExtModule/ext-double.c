@@ -280,8 +280,7 @@ static void *conn_thread(void *arg) {
     pass[hdr[0]] = 0;
     int ok = strcmp(user, c->user) == 0 && strcmp(pass, c->pass) == 0;
     unsigned char status[2] = {1, ok ? 0 : 1};
-    write_full(fd, status, 2);
-    if (!ok) goto done;
+    if (write_full(fd, status, 2) < 0 || !ok) goto done;
 
     /* The request: CONNECT to a loopback destination, nothing else. */
     if (read_full(fd, hdr, 4) < 0 || hdr[0] != 5) goto done;
