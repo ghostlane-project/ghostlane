@@ -2080,6 +2080,23 @@ jobs:
           [ "$found" = "$RUNNER_TEMP/no-go-bin/go" ] || { echo "::error::a real go is first on the PATH: $found" >&2; exit 1; }
           if go version 2>/dev/null; then echo "::error::go ran" >&2; exit 1; fi
 
+      # The external module (GhostlaneExt, a closed component the tunnel
+      # extension loads at run time: iosApp/PacketTunnel/ExtModule.swift).
+      # Fetched over SSH with the deploy key only when that secret and the pin
+      # in scripts/ext-module-pin.sh are both set, refused unless its SHA-256 is
+      # the pinned one, and left in build/ext-module, where the app target's
+      # last build phase embeds it for a device build. Without either, one line
+      # says so and the build is the one without it. The log names only the
+      # file and its hash. Only a signed run reads the secret: a dry run, and
+      # the unsigned IPA that is kept as an artifact, never carry the module.
+      - name: The external module
+        id: ext_module
+        working-directory: olcbox
+        env:
+          EXT_MODULE_DEPLOY_KEY: ${{ needs.plan.outputs.signed == 'true' && secrets.EXT_MODULE_DEPLOY_KEY || '' }}
+          EXT_MODULE_REPO: ${{ vars.EXT_MODULE_REPO }}
+        run: bash scripts/ext-module.sh fetch build/ext-module
+
       - name: Setup JDK
         uses: actions/setup-java@v6
         with:
@@ -2172,6 +2189,7 @@ jobs:
         env:
           MACOS_NOTARY_ISSUER_ID: ${{ secrets.MACOS_NOTARY_ISSUER_ID }}
           MACOS_NOTARY_KEY_ID: ${{ secrets.MACOS_NOTARY_KEY_ID }}
+          EXT_MODULE_PRESENT: ${{ steps.ext_module.outputs.present }}
         run: |
           set -euo pipefail
           archive="build/ios-archive/ProofKit.xcarchive"
@@ -2213,6 +2231,10 @@ jobs:
           # Built with the iOS 27 SDK, before anything is uploaded (ITMS-90725):
           # DTSDKName, DTPlatformVersion and DTXcode of the app and its extension.
           bash scripts/check-ios-sdk.sh "$app_path"
+
+          # The external module is in the app exactly when it was fetched, and
+          # never linked into the app's or the extension's own binary.
+          bash scripts/ext-module.sh check "$app_path" "${EXT_MODULE_PRESENT:-false}"
 
           # K1 on the archived app, before anything is uploaded: the app and the
           # extension inside it, at any nesting. Made into a zip because the
@@ -2266,12 +2288,19 @@ jobs:
             -authenticationKeyIssuerID "$MACOS_NOTARY_ISSUER_ID"
           echo "Uploaded ProofKit ${OLCBOX_VERSION} (${OLCBOX_VERSION_CODE}) to App Store Connect."
 
+      # The artifact holds the app's and the extension's dSYMs and none of the
+      # external module's (App Store Connect still gets the archive's own).
+      - name: The dSYMs, without the external module's
+        if: steps.signing.outputs.signed == 'true'
+        working-directory: olcbox
+        run: bash scripts/ext-module.sh dsyms build/ios-archive/ProofKit.xcarchive/dSYMs "$RUNNER_TEMP/ios-dsyms"
+
       - name: Keep the dSYMs
         if: steps.signing.outputs.signed == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: Ghostlane-ios-dSYMs
-          path: olcbox/build/ios-archive/ProofKit.xcarchive/dSYMs
+          path: ${{ runner.temp }}/ios-dsyms
 
       - name: Build unsigned iOS app
         if: steps.signing.outputs.signed != 'true'
@@ -2341,6 +2370,10 @@ jobs:
           # extension): App Store Connect refuses anything older from April 2027
           # (ITMS-90725). scripts/check-ios-sdk.sh, held by scripts/p6-tests/xcode-27.sh.
           bash scripts/check-ios-sdk.sh "$app_path"
+
+          # An unsigned app never carries the external module, fetched or not
+          # (its IPA is kept as an artifact), and no binary of its own links it.
+          bash scripts/ext-module.sh check "$app_path" false
 
           rm -rf build/ios-ipa/package dist
           mkdir -p build/ios-ipa/package/Payload dist
