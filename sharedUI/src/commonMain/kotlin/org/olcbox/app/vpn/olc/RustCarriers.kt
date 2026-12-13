@@ -49,7 +49,7 @@ object RustCarriers {
      * close in between (a test holds this).
      */
     fun refusal(provider: String, transport: String): String? {
-        // The module's line is passed on unread: its lane is not judged here.
+        // The module's line is passed on unread: its transport is not judged here.
         if (external(provider)) return null
         unknownRefusal(provider)?.let { return it }
         val carrier = LocationConfig.normalizeProvider(provider)

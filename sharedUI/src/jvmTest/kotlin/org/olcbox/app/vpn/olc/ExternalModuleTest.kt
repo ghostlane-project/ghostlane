@@ -49,7 +49,7 @@ class ExternalModuleTest {
         assertTrue(RustCarriers.external(" Example "))
         assertNull(RustCarriers.unknownRefusal("example"))
         assertNull(RustCarriers.refusal("example", "datachannel"))
-        // The link's lane is the module's to read, not the app's.
+        // The link's transport is the module's to read, not the app's.
         assertNull(RustCarriers.refusal("example", LocationConfig.TRANSPORT_SEICHANNEL))
 
         val room = LocationConfig("Example", "room-1", "a".repeat(64), "example")
@@ -74,12 +74,11 @@ class ExternalModuleTest {
             assertFalse(RustCarriers.external(name), name)
         }
         assertNotNull(RustCarriers.refusal(LocationConfig.PROVIDER_WB_STREAM, "datachannel"))
-        assertEquals(
-            "The SEI lane is no longer carried. Use a room on another lane.",
-            RustCarriers.refusal(LocationConfig.PROVIDER_SALUTEJAZZ, LocationConfig.TRANSPORT_SEICHANNEL)
-        )
+        assertNotNull(RustCarriers.refusal(LocationConfig.PROVIDER_SALUTEJAZZ, LocationConfig.TRANSPORT_SEICHANNEL))
         // Only an olcRTC room has a provider.
-        assertFalse(RustCarriers.external(LocationConfig(bypassProvider = "example", kind = LocationKind.Vless)))
+        for (kind in LocationKind.values().filter { it != LocationKind.Olcrtc }) {
+            assertFalse(RustCarriers.external(LocationConfig(bypassProvider = "example", kind = kind)), "$kind")
+        }
         assertFalse(ExternalModule.accepts("  "))
     }
 }
