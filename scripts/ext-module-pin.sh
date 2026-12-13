@@ -14,6 +14,6 @@
 # ai-generated: the whole file.
 
 # The ref (a commit, preferably) of the module's repository.
-EXT_MODULE_REF=
+EXT_MODULE_REF=module-ios-s0-5-stage0
 # The SHA-256 of ios/GhostlaneExt.xcframework.zip at that ref, 64 hex characters.
-EXT_MODULE_SHA256=
+EXT_MODULE_SHA256=016dda960f669e1538ca2402bc3960816435b4cf6bb9222bc363b1dcc8cdfe9e
