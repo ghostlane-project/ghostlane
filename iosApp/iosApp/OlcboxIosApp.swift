@@ -1773,8 +1773,9 @@ private struct SendableCallback: @unchecked Sendable {
 
 /// The external module as the app asks it: whether it carries a provider.
 ///
-/// The module ships inside the tunnel extension (`GhostlaneExt.framework` in
-/// its Frameworks), which runs its lines (`ExtModule`, `ExtEngine` there).
+/// The module ships in the app's Frameworks (`GhostlaneExt.framework`), and
+/// the tunnel extension loads it from there and runs its lines (`ExtModule`,
+/// `ExtEngine` there).
 /// The app only needs the one answer, for the shared Kotlin's refusal of a
 /// provider the app does not carry (`ExternalModule`), so it looks up two
 /// functions of the slot and nothing else: `glext_abi_version` and
@@ -1803,13 +1804,10 @@ final class SwiftExternalModuleProbe: NSObject, ExternalModuleProbe, @unchecked 
         self.path = path
     }
 
-    /// The probe of the module embedded in this build's extension, or nil when
-    /// the build carries none.
+    /// The probe of the module this build embeds, or nil when it carries none.
     static func embedded() -> SwiftExternalModuleProbe? {
-        guard let plugIns = Bundle.main.builtInPlugInsURL else { return nil }
-        let binary = plugIns
-            .appendingPathComponent("PacketTunnel.appex")
-            .appendingPathComponent("Frameworks")
+        guard let frameworks = Bundle.main.privateFrameworksURL else { return nil }
+        let binary = frameworks
             .appendingPathComponent("\(frameworkName).framework")
             .appendingPathComponent(frameworkName)
         guard FileManager.default.fileExists(atPath: binary.path) else { return nil }

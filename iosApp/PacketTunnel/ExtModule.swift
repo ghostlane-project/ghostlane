@@ -5,9 +5,10 @@ import Darwin
 import Glibc
 #endif
 
-/// The external module: a closed library a build may carry beside the
-/// extension (`GhostlaneExt.framework` in the extension's Frameworks), which
-/// runs olcRTC lines on providers the app itself does not carry.
+/// The external module: a closed library a build may carry
+/// (`GhostlaneExt.framework` in the app's Frameworks, where the release puts
+/// it: an extension may hold no Frameworks folder of its own), which runs
+/// olcRTC lines on providers the app itself does not carry.
 ///
 /// The open side knows the module only through its C slot, version 1
 /// (`glext_*`; the open copy of the declarations is
@@ -33,14 +34,23 @@ final class ExtModule: @unchecked Sendable {
     /// The version of the slot this side speaks.
     static let abiVersion: UInt32 = 1
 
-    /// The module embedded in this extension, loaded once; nil when the build
-    /// carries none, or carries one this side cannot speak to.
+    /// The module the build embeds, loaded once; nil when the build carries
+    /// none, or carries one this side cannot speak to. Looked for in the
+    /// containing app's Frameworks (the extension is `PlugIns/PacketTunnel.appex`
+    /// inside the app), then in the extension's own.
     static let embedded: ExtModule? = {
-        guard let frameworks = Bundle.main.privateFrameworksURL else { return nil }
-        let binary = frameworks
-            .appendingPathComponent("\(frameworkName).framework")
-            .appendingPathComponent(frameworkName)
-        return load(path: binary.path)
+        let app = Bundle.main.bundleURL
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("Frameworks")
+        let places = [app, Bundle.main.privateFrameworksURL].compactMap { $0 }
+        for frameworks in places {
+            let binary = frameworks
+                .appendingPathComponent("\(frameworkName).framework")
+                .appendingPathComponent(frameworkName)
+            if let module = load(path: binary.path) { return module }
+        }
+        return nil
     }()
 
     // The slot's functions, as glext.h declares them. size_t is Int on every

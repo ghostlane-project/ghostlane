@@ -17,8 +17,8 @@ fun interface ExternalModuleProbe {
  * provider, and, for a line it accepts, a start with the link's fields passed
  * on unread.
  *
- * Only the iPhone build has the slot for now: its host installs a [probe] when
- * the tunnel extension carries a module (`SwiftExternalModuleProbe`), and the
+ * Only the iPhone build has the slot for now: its host installs a probe when
+ * the app carries a module (`SwiftExternalModuleProbe`), and the tunnel
  * extension runs the line (`ExtEngine`). With no probe installed, which is
  * every other platform and every build without a module, [accepts] answers
  * no, and a provider the app does not carry is refused as it always was
