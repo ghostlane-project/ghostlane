@@ -46,6 +46,11 @@ enum OlcrtcEngine {
         /// The DTLS ClientHello profile (`chrome-linux-138-compat-v1`); absent
         /// is `off`, the WebRTC library's own. Optional like `directRules`.
         let dtlsProfile: String?
+        /// The app's answer that this line's provider is one it does not
+        /// carry and its external module does: the line is the module's
+        /// (`ExtEngine`), not this engine's. Absent on every other line, and
+        /// in a file written by an app without the field.
+        let externalModule: Bool?
     }
 
     private static let log = Logger(subsystem: "org.proofkit.app", category: "olcrtc")
@@ -159,6 +164,13 @@ enum OlcrtcEngine {
 
     /// Whether a generation is starting, running or stopping.
     static var isRunning: Bool { runtime.isRunning() }
+
+    /// Empties olcrtc.log for an attempt this engine does not run: the
+    /// external module's lines are kept there too (`ExtEngine`), where the
+    /// app reads an attempt back.
+    static func resetLog() {
+        logWriter.reset()
+    }
 
     /// A line in olcrtc.log beside the engine's own, for what happens to it
     /// from this side: room lists, restarts.

@@ -674,11 +674,12 @@ jobs:
       - name: The room keeper's tests
         run: scripts/test-ios-room-list.sh
       # The arrangement (core.json, olcrtc.json, the refusal of Go's files),
-      # the memory relief policy, the direct resolver and the interface pin.
+      # the memory relief policy, the direct resolver, the interface pin and
+      # the external module's loader against the test double module.
       - name: The extension's other Foundation-only tests
         run: |
           set -euo pipefail
-          for t in tun-arrangement memory-relief direct-resolver interface-selection; do
+          for t in tun-arrangement memory-relief direct-resolver interface-selection ext-module; do
             echo "== $t"; bash "scripts/test-ios-$t.sh"
           done
       - name: Restore ghostlane-core

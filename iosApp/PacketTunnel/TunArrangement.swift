@@ -49,6 +49,9 @@ enum TunArrangement: Equatable {
         case core = "rust"
         /// The Rust olcRTC client (olc-ffi's `OlcrtcRuntime`) from olcrtc.json.
         case olcrtc
+        /// The external module (`ExtEngine`), from an olcrtc.json the app
+        /// marked as its line: a provider the app does not carry.
+        case ext
     }
 
     /// Where the core's SOCKS inbound listens when core.json names no port:
@@ -67,10 +70,13 @@ enum TunArrangement: Equatable {
     ///
     /// olcrtc.json is asked first, as it always was; then core.json. The app
     /// writes one and removes the other, so a stale file cannot start a
-    /// second engine behind a tunnel that does not use it.
-    static func decide(coreConfig: String?, olcrtcSocks: LoopbackSocks?) -> TunArrangement {
+    /// second engine behind a tunnel that does not use it. An olcrtc.json
+    /// the app marked for the external module (`externalModule`) is that
+    /// module's line; whether this build has a module that takes it is asked
+    /// at the start (`ExtEngine`), which refuses it otherwise.
+    static func decide(coreConfig: String?, olcrtcSocks: LoopbackSocks?, externalModule: Bool = false) -> TunArrangement {
         if let olcrtcSocks {
-            return .engineBehindHev(.olcrtc, olcrtcSocks)
+            return .engineBehindHev(externalModule ? .ext : .olcrtc, olcrtcSocks)
         }
         if let coreConfig, !coreConfig.isEmpty {
             let login = xraySocksLogin(in: coreConfig)
@@ -93,11 +99,12 @@ enum TunArrangement: Equatable {
 
     /// hev's `socks5.udp`. The core's password inbound refuses a UDP
     /// ASSOCIATE for 0.0.0.0:0 by design, so its UDP rides hev's TCP lane
-    /// (the fork's hev-udp); olcRTC takes UDP ASSOCIATE, as it did on Go.
+    /// (the fork's hev-udp); olcRTC takes UDP ASSOCIATE, as it did on Go. The
+    /// external module's port is plain SOCKS5, as olcRTC's is: UDP ASSOCIATE.
     var hevUdp: String {
         switch self {
         case .engineBehindHev(.core, _): return "tcp"
-        case .engineBehindHev(.olcrtc, _), .refused: return "udp"
+        case .engineBehindHev(.olcrtc, _), .engineBehindHev(.ext, _), .refused: return "udp"
         }
     }
 
