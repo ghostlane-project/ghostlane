@@ -16,8 +16,9 @@ In any mode you can add rules of your own: a domain, which covers its
 subdomains, or an address or prefix that always goes direct or always through
 the tunnel. They win over the mode's lists.
 
-On Android, iOS and desktop, an HTTPS server list can supply a Happ routing
-profile. Settings → Routing shows the selected list's profile and lets you
+On Android, iOS and desktop, an HTTPS server list can supply a
+[routing profile](providers.md#routing-you-can-send-with-a-list).
+Settings → Routing shows the selected list's profile and lets you
 switch it off for that list. When enabled, the profile adds rules and can
 select a supported mode for the connection. Your own rules take priority
 for the same domain or prefix. Changing the switch restarts an active tunnel.
