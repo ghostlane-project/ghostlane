@@ -37,10 +37,11 @@ import org.olcbox.app.data.datasource.LocationsRepositoryImpl
 import org.olcbox.app.data.exporter.IosLogExporter
 import org.olcbox.app.data.importer.IosConfigImporter
 import org.olcbox.app.data.model.LocationConfig
-import org.olcbox.app.data.model.RoutingMode
+import org.olcbox.app.net.IosRouting
 import org.olcbox.app.data.share.ConfigShareService
 import org.olcbox.app.ui.OlcboxAppContent
 import org.olcbox.app.ui.components.ApplicationSettingsSheet
+import org.olcbox.app.ui.components.selectedServerProviderRoutingCard
 import org.olcbox.app.ui.features.home.HomeScreenViewModel
 import org.olcbox.app.ui.features.locations.LocationViewModel
 import org.olcbox.app.ui.features.locations.subscriptionShareItems
@@ -317,6 +318,8 @@ private fun IosApp(
             )
 
             if (isAppSettingsOpen) {
+                val ownRouting = IosRouting.supported(routingSettings)
+                val selected = homeState.selectedLocation
                 ApplicationSettingsSheet(
                     updateSettings = updateSettings,
                     updateStatusText = null,
@@ -341,14 +344,19 @@ private fun IosApp(
                     isConnectionActive = homeState.isVpnConnected,
                     subscriptionSettings = subscriptionSettings,
                     onSubscriptionSettingsChanged = dependencies.homeViewModel::updateSubscriptionSettings,
-                    routingSettings = routingSettings.copy(
-                        mode = routingSettings.mode.takeIf {
-                            it == RoutingMode.Global || it == RoutingMode.BypassRussia
-                        } ?: RoutingMode.Global
-                    ),
-                    routingModes = listOf(RoutingMode.Global, RoutingMode.BypassRussia),
-                    compactRouting = false,
+                    routingSettings = ownRouting,
+                    routingModes = IosRouting.modes,
                     onRoutingSettingsChanged = dependencies.homeViewModel::updateRoutingSettings,
+                    providerRoutingCard = selectedServerProviderRoutingCard(
+                        selected, ownRouting, subscriptionSettings, IosRouting.modes
+                    ),
+                    onProviderRoutingChanged = { on ->
+                        selected?.subscriptionUrl?.let { url ->
+                            dependencies.homeViewModel.updateSubscriptionSettings(
+                                subscriptionSettings.withProviderRouting(url, on)
+                            ) { dependencies.homeViewModel.restartVpnIfRunning() }
+                        }
+                    },
                     connectionModeTitle = stringResource(Res.string.system_vpn),
                     connectionModeSummary = stringResource(Res.string.system_vpn_summary),
                     showUpdates = false,

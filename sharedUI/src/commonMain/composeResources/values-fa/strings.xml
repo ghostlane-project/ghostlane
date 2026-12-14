@@ -372,7 +372,7 @@
     <string name="routing_rules_direct">همیشه مستقیم</string>
     <string name="routing_rules_empty">هیچ</string>
     <string name="routing_rules_invalid">این دامنه یا نشانی IP نیست</string>
-    <string name="routing_rules_note">دامنه زیردامنه‌هایش را هم در بر می‌گیرد؛ نشانی می‌تواند یک IP یا یک محدوده باشد. قوانین شما بر فهرست‌های حالت مقدم‌اند. در Android و Linux، در اتاق‌های olcRTC قانون «از تونل» فقط می‌تواند سایتی را از فهرست مستقیم منطقه بیرون بیاورد.</string>
+    <string name="routing_rules_note">دامنه زیردامنه‌هایش را هم در بر می‌گیرد؛ نشانی می‌تواند یک IP یا یک محدوده باشد. قوانین شما بر فهرست‌های حالت مقدم‌اند. در Android، iOS و Linux، در اتاق‌های olcRTC قانون «از تونل» فقط می‌تواند سایتی را از فهرست مستقیم منطقه بیرون بیاورد.</string>
     <string name="routing_rules_title">قوانین شما</string>
     <string name="routing_rules_tunnel">همیشه از تونل</string>
     <string name="routing_russia_hub">روسیه و شبکهٔ محلی مستقیم</string>

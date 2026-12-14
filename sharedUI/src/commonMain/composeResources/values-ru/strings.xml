@@ -372,7 +372,7 @@
     <string name="routing_rules_direct">Всегда напрямую</string>
     <string name="routing_rules_empty">Нет</string>
     <string name="routing_rules_invalid">Это не домен и не IP-адрес</string>
-    <string name="routing_rules_note">Домен включает свои поддомены; адрес — один IP или подсеть. Свои правила важнее списков режима. На Android и Linux в комнатах olcRTC правило «через туннель» может только исключить сайт из списка региона.</string>
+    <string name="routing_rules_note">Домен включает свои поддомены; адрес — один IP или подсеть. Свои правила важнее списков режима. На Android, iOS и Linux в комнатах olcRTC правило «через туннель» может только исключить сайт из списка региона.</string>
     <string name="routing_rules_title">Свои правила</string>
     <string name="routing_rules_tunnel">Всегда через туннель</string>
     <string name="routing_russia_hub">Россия и локальная сеть напрямую</string>
