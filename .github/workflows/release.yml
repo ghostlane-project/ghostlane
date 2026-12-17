@@ -1601,6 +1601,22 @@ jobs:
         with:
           path: olcbox
 
+      # The external module (libglext.so, a closed component the app looks up at
+      # run time: androidApp/.../ExtModuleEngine.kt). Fetched over SSH with the
+      # deploy key only when that secret and the Android pin in
+      # scripts/ext-module-pin.sh are both set, refused unless its SHA-256 is the
+      # pinned one, and staged in build/ext-module-android/jniLibs, which the
+      # builds below take (-PextModuleDir). Without either, one line says so and
+      # the build is the one without it. The log names only the file and its
+      # hash. Only a signed run reads the secret: a dry run never carries the module.
+      - name: The external module
+        id: ext_module
+        working-directory: olcbox
+        env:
+          EXT_MODULE_DEPLOY_KEY: ${{ needs.plan.outputs.signed == 'true' && secrets.EXT_MODULE_DEPLOY_KEY || '' }}
+          EXT_MODULE_REPO: ${{ vars.EXT_MODULE_REPO }}
+        run: bash scripts/ext-module.sh fetch --platform android build/ext-module-android
+
       - name: Setup JDK
         uses: actions/setup-java@v6
         with:
@@ -1735,7 +1751,7 @@ jobs:
           export ANDROID_NDK_HOME="${ANDROID_HOME}/ndk/${ANDROID_NDK_VERSION}"
           export ANDROID_NDK_ROOT="${ANDROID_NDK_HOME}"
           ./gradlew -Polcbox.version="${OLCBOX_VERSION}" -Polcbox.versionCode="${OLCBOX_VERSION_CODE}" \
-            -PghostlaneCoreDir="${GITHUB_WORKSPACE}/olcbox/out/core" \
+            -PghostlaneCoreDir="${GITHUB_WORKSPACE}/olcbox/out/core" -PextModuleDir="${GITHUB_WORKSPACE}/olcbox/build/ext-module-android" \
             :sharedUI:jvmTest :androidApp:assembleGithubRelease :androidApp:bundlePlayRelease --stacktrace
 
       - name: Prepare universal Android release asset
@@ -1834,7 +1850,7 @@ jobs:
           export ANDROID_NDK_HOME="${ANDROID_HOME}/ndk/${ANDROID_NDK_VERSION}"
           export ANDROID_NDK_ROOT="${ANDROID_NDK_HOME}"
           ./gradlew -Polcbox.version="${OLCBOX_VERSION}" -Polcbox.versionCode="${OLCBOX_VERSION_CODE}" \
-            -Polcbox.android.abiFilters=armeabi-v7a -PghostlaneCoreDir="${GITHUB_WORKSPACE}/olcbox/out/core" \
+            -Polcbox.android.abiFilters=armeabi-v7a -PghostlaneCoreDir="${GITHUB_WORKSPACE}/olcbox/out/core" -PextModuleDir="${GITHUB_WORKSPACE}/olcbox/build/ext-module-android" \
             :androidApp:clean :androidApp:assembleGithubRelease --stacktrace
 
       - name: Prepare armeabi-v7a Android release asset
@@ -1864,6 +1880,20 @@ jobs:
               echo "Go core ${go} is in the APK" >&2; exit 1
             fi
           done
+
+      # The module is in the packages exactly when the fetch left it, one library
+      # for each ABI the package is built for, and no other library in them
+      # exports one of the slot's functions.
+      - name: The external module in the finished packages
+        working-directory: olcbox
+        env:
+          EXT_MODULE_PRESENT: ${{ steps.ext_module.outputs.present }}
+        run: |
+          set -euo pipefail
+          present="${EXT_MODULE_PRESENT:-false}"
+          bash scripts/ext-module.sh check-android "dist/Ghostlane-${OLCBOX_VERSION}-android-release.apk" "$present"
+          bash scripts/ext-module.sh check-android "dist/Ghostlane-${OLCBOX_VERSION}-android-play.aab" "$present"
+          bash scripts/ext-module.sh check-android "dist/Ghostlane-${OLCBOX_VERSION}-android-armeabi-v7a-release.apk" "$present" armeabi-v7a
 
       # A 16 KiB-page device dies before executing a 4 KiB-aligned library.
       # Read the LOAD alignment out of the packaged bytes with Python's zip
@@ -1955,13 +1985,16 @@ jobs:
       # release variant; the artifact paths are passed in as properties.
       - name: CorePackagingTest against the finished Android assets
         working-directory: olcbox
+        env:
+          EXT_MODULE_PRESENT: ${{ steps.ext_module.outputs.present }}
         run: |
           set -euo pipefail
           ./gradlew -Polcbox.version="${OLCBOX_VERSION}" \
-            -PghostlaneCoreDir="${GITHUB_WORKSPACE}/olcbox/out/core" \
+            -PghostlaneCoreDir="${GITHUB_WORKSPACE}/olcbox/out/core" -PextModuleDir="${GITHUB_WORKSPACE}/olcbox/build/ext-module-android" \
             "-Pghostlane.apk=${GITHUB_WORKSPACE}/olcbox/dist/Ghostlane-${OLCBOX_VERSION}-android-release.apk" \
             "-Pghostlane.aab=${GITHUB_WORKSPACE}/olcbox/dist/Ghostlane-${OLCBOX_VERSION}-android-play.aab" \
             "-Pghostlane.symbols=${GITHUB_WORKSPACE}/olcbox/out/core/symbols" \
+            "-Pghostlane.extmodule=${EXT_MODULE_PRESENT:-false}" \
             :androidApp:testGithubDebugUnitTest --stacktrace
 
       - name: Upload artifact

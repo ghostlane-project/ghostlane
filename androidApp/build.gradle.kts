@@ -262,7 +262,7 @@ dependencies {
 // A release can also point it at the APK and the AAB it is about to ship.
 tasks.withType<Test>().configureEach {
     systemProperty("ghostlane.abis", androidAbiFilters.joinToString(","))
-    listOf("apk", "aab", "symbols").forEach { key ->
+    listOf("apk", "aab", "symbols", "extmodule").forEach { key ->
         providers.gradleProperty("ghostlane.$key").orNull?.let { systemProperty("ghostlane.$key", it) }
     }
 }

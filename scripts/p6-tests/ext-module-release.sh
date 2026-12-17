@@ -1,11 +1,17 @@
 #!/usr/bin/env bash
-# The external module in the iPhone release (scripts/ext-module.sh, release.yml):
+# The external module in the iPhone and Android releases (scripts/ext-module.sh, release.yml):
 #   - fetch, on made-up pins only (--pin) and a made-up module repository
 #     (file://; git may use no other protocol here, so nothing reaches the
 #     network): no secret, or an empty pin, is `external module: not present`
 #     and a pass; with both, the zip at the pinned ref is unpacked when its
 #     SHA-256 is the pin's, and refused, with nothing left behind, when it is
 #     not; the log names the file and the hash and never the repository;
+#   - the same for Android (fetch --platform android): the zip at android/ holds
+#     exactly the three libraries, is checked against the Android pin's hash and
+#     staged for jniLibs; an extra member, a missing ABI or another hash is
+#     refused, with nothing left behind; check-android reads a package: the
+#     module exactly when fetched, once for each ABI, no other library
+#     exporting a symbol of the slot;
 #   - dsyms: the module's dSYM is left out, the others kept;
 #   - the repository's own pin, by its format only (set or not): both names
 #     once, both empty or both well formed;
@@ -71,6 +77,121 @@ else
   ok "a pin and a secret with no EXT_MODULE_REPO fail"
 fi
 
+# ---- Android: the same repository shape, with android/glext-android.zip. ----
+cc="${CC:-cc}"
+mkdir -p "$tmp/lib"
+printf 'unsigned glext_abi_version(void) { return 1; }\nint glext_accepts(const char *p) { (void)p; return 0; }\n' > "$tmp/lib/m.c"
+printf 'int other_function(void) { return 7; }\n' > "$tmp/lib/o.c"
+printf 'int other_function(void) { return 7; }\nunsigned glext_abi_version(void) { return 1; }\n' > "$tmp/lib/x.c"
+if $cc -shared -fPIC -o "$tmp/lib/libglext.so" "$tmp/lib/m.c" && $cc -shared -fPIC -o "$tmp/lib/libother.so" "$tmp/lib/o.c" \
+   && $cc -shared -fPIC -o "$tmp/lib/libleak.so" "$tmp/lib/x.c"; then
+  mkdir -p "$tmp/amod/android" "$tmp/az"
+  for abi in arm64-v8a armeabi-v7a x86_64; do mkdir -p "$tmp/az/$abi"; cp "$tmp/lib/libglext.so" "$tmp/az/$abi/libglext.so"; done
+  (cd "$tmp/az" && python3 -I -c 'import shutil; shutil.make_archive("../a", "zip", ".", ".")')
+  cp "$tmp/a.zip" "$tmp/amod/android/glext-android.zip"
+  git init -q "$tmp/amod"
+  git -C "$tmp/amod" add -A
+  git -C "$tmp/amod" -c user.email=t@example.invalid -c user.name=t commit -qm module
+  aref="$(git -C "$tmp/amod" rev-parse HEAD)"
+  ahash="$(python3 -I -c 'import hashlib, sys; print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest())' "$tmp/a.zip")"
+  printf 'EXT_MODULE_ANDROID_REF=%s\nEXT_MODULE_ANDROID_SHA256=%s\n' "$aref" "$ahash" > "$tmp/apin"
+  printf 'EXT_MODULE_ANDROID_REF=%s\nEXT_MODULE_ANDROID_SHA256=%s\n' "$aref" "$(printf '0%.0s' $(seq 64))" > "$tmp/awrong"
+  printf 'EXT_MODULE_REF=%s\nEXT_MODULE_SHA256=%s\n' "$ref" "$hash" > "$tmp/ios-only"
+  arepo="file://$tmp/amod"
+
+  out="$(EXT_MODULE_DEPLOY_KEY=k EXT_MODULE_REPO="$arepo" GITHUB_OUTPUT="$tmp/ao1" bash "$tool" fetch --platform android --pin "$tmp/ios-only" "$tmp/ad1" 2>&1)" || bad "android, an iPhone-only pin: the fetch failed"
+  [ "$out" = "external module: not present" ] && grep -qx 'present=false' "$tmp/ao1" && [ ! -e "$tmp/ad1/jniLibs" ] && ok "android: an empty Android pin is not present, whatever the iPhone's says" || bad "android, an empty pin said: $out"
+  out="$(env -u EXT_MODULE_DEPLOY_KEY GITHUB_OUTPUT="$tmp/ao2" bash "$tool" fetch --platform android --pin "$tmp/apin" "$tmp/ad2" 2>&1)" || bad "android, no secret: the fetch failed"
+  [ "$out" = "external module: not present" ] && grep -qx 'present=false' "$tmp/ao2" && ok "android: no secret, not present" || bad "android, no secret said: $out"
+  out="$(EXT_MODULE_DEPLOY_KEY=k EXT_MODULE_REPO="$arepo" GITHUB_OUTPUT="$tmp/ao3" bash "$tool" fetch --platform android --pin "$tmp/apin" "$tmp/ad3" 2>&1)" || bad "android: the pinned zip was refused: $out"
+  all=1
+  for abi in arm64-v8a armeabi-v7a x86_64; do [ -s "$tmp/ad3/jniLibs/$abi/libglext.so" ] || all=0; done
+  if [ "$all" = 1 ] && grep -qx 'present=true' "$tmp/ao3" && [ "$(find "$tmp/ad3" -type f | wc -l | tr -d ' ')" = 3 ]; then
+    ok "android: the pinned zip is staged as jniLibs/<abi>/libglext.so, three files"
+  else
+    bad "android: the pinned zip was not staged"
+  fi
+  [ "$out" = "external module: glext-android.zip sha256 $ahash" ] && ok "android: the log names the file and its hash only" || bad "android, the log said: $out"
+  if out="$(EXT_MODULE_DEPLOY_KEY=k EXT_MODULE_REPO="$arepo" bash "$tool" fetch --platform android --pin "$tmp/awrong" "$tmp/ad4" 2>&1)"; then
+    bad "android: a zip of another hash was taken"
+  else
+    [ ! -e "$tmp/ad4/jniLibs" ] && ok "android: a zip of another hash fails the build, nothing staged" || bad "android: another hash left files behind"
+  fi
+  grep -q "$tmp/amod" <<< "$out" && bad "android: the log names the repository: $out"
+  if env -u EXT_MODULE_REPO EXT_MODULE_DEPLOY_KEY=k bash "$tool" fetch --platform android --pin "$tmp/apin" "$tmp/ad5" > /dev/null 2>&1; then
+    bad "android: a pin and a secret with no EXT_MODULE_REPO passed"
+  else
+    ok "android: a pin and a secret with no EXT_MODULE_REPO fail"
+  fi
+
+  # A zip with a member beyond the three, one with a path out of the folder, one short of an ABI.
+  i=0
+  for variant in extra escape short; do
+    i=$((i + 1))
+    rm -rf "$tmp/v$i" && mkdir -p "$tmp/v$i/z" "$tmp/v$i/repo/android"
+    python3 -I - "$variant" "$tmp/lib/libglext.so" "$tmp/v$i/repo/android/glext-android.zip" <<'PY'
+import sys, zipfile
+variant, lib, out = sys.argv[1:4]
+abis = ["arm64-v8a", "armeabi-v7a", "x86_64"]
+if variant == "short":
+    abis = abis[:2]
+with zipfile.ZipFile(out, "w") as z:
+    for abi in abis:
+        z.write(lib, f"{abi}/libglext.so")
+    if variant == "extra":
+        z.write(lib, "x86_64/libother.so")
+    if variant == "escape":
+        z.write(lib, "../libglext.so")
+PY
+    git init -q "$tmp/v$i/repo"
+    git -C "$tmp/v$i/repo" add -A
+    git -C "$tmp/v$i/repo" -c user.email=t@example.invalid -c user.name=t commit -qm module
+    vref="$(git -C "$tmp/v$i/repo" rev-parse HEAD)"
+    vhash="$(python3 -I -c 'import hashlib, sys; print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest())' "$tmp/v$i/repo/android/glext-android.zip")"
+    printf 'EXT_MODULE_ANDROID_REF=%s\nEXT_MODULE_ANDROID_SHA256=%s\n' "$vref" "$vhash" > "$tmp/v$i/pin"
+    if EXT_MODULE_DEPLOY_KEY=k EXT_MODULE_REPO="file://$tmp/v$i/repo" bash "$tool" fetch --platform android --pin "$tmp/v$i/pin" "$tmp/v$i/d" > /dev/null 2>&1; then
+      bad "android: a zip with the wrong members ($variant) was taken"
+    else
+      [ ! -e "$tmp/v$i/d/jniLibs" ] && [ ! -e "$tmp/v$i/libglext.so" ] && ok "android: a zip with the wrong members ($variant) is refused, nothing staged" || bad "android: ($variant) left files behind"
+    fi
+  done
+
+  # check-android on made-up packages.
+  mkpkg() { # NAME PREFIX WITH_MODULE ABIS... (OTHER names the other library)
+    local name="$1" prefix="$2" with="$3" other="${OTHER:-libother.so}"; shift 3
+    python3 -I - "$tmp/$name" "$prefix" "$with" "$tmp/lib/libglext.so" "$tmp/lib/$other" "$@" <<'PY'
+import sys, zipfile
+out, prefix, with_module, module, other, *abis = sys.argv[1:]
+with zipfile.ZipFile(out, "w") as z:
+    z.writestr("classes.dex", b"dex")
+    for abi in abis:
+        z.write(other, f"{prefix}lib/{abi}/libother.so")
+        if with_module == "yes":
+            z.write(module, f"{prefix}lib/{abi}/libglext.so")
+PY
+  }
+  three="arm64-v8a armeabi-v7a x86_64"
+  mkpkg with.apk "" yes $three
+  mkpkg with.aab "base/" yes $three
+  mkpkg without.apk "" no $three
+  mkpkg v7a.apk "" yes armeabi-v7a
+  mkpkg short.apk "" yes arm64-v8a armeabi-v7a
+  OTHER=libleak.so mkpkg leak.apk "" yes $three
+  OTHER=libleak.so mkpkg leak-none.apk "" no $three
+  bash "$tool" check-android "$tmp/with.apk" true > /dev/null 2>&1 && bash "$tool" check-android "$tmp/with.aab" true > /dev/null 2>&1 \
+    && ok "check-android: an APK and an AAB with the module in each ABI pass when it was fetched" || bad "check-android refused a package with the module"
+  bash "$tool" check-android "$tmp/v7a.apk" true armeabi-v7a > /dev/null 2>&1 && ok "check-android: the armeabi-v7a APK carries that ABI alone" || bad "check-android refused the armeabi-v7a package"
+  bash "$tool" check-android "$tmp/without.apk" false > /dev/null 2>&1 && ok "check-android: a package without the module passes when none was fetched" || bad "check-android refused a package without the module"
+  bash "$tool" check-android "$tmp/with.apk" false > /dev/null 2>&1 && bad "check-android: a module that was not fetched passed" || ok "check-android: a module that was not fetched fails"
+  bash "$tool" check-android "$tmp/without.apk" true > /dev/null 2>&1 && bad "check-android: a fetched module that is missing passed" || ok "check-android: a fetched module that is missing fails"
+  bash "$tool" check-android "$tmp/short.apk" true > /dev/null 2>&1 && bad "check-android: a missing ABI passed" || ok "check-android: a missing ABI fails"
+  bash "$tool" check-android "$tmp/v7a.apk" true > /dev/null 2>&1 && bad "check-android: one ABI of three passed" || ok "check-android: a package short of the default ABIs fails"
+  bash "$tool" check-android "$tmp/leak.apk" true > /dev/null 2>&1 && bad "check-android: another library exporting the slot passed" || ok "check-android: another library that exports the slot's functions fails"
+  bash "$tool" check-android "$tmp/leak-none.apk" false > /dev/null 2>&1 && bad "check-android: a leak with no module passed" || ok "check-android: a library exporting the slot fails a build without the module too"
+else
+  bad "android: the test libraries do not build"
+fi
+
 mkdir -p "$tmp/ds/iosApp.app.dSYM" "$tmp/ds/PacketTunnel.appex.dSYM" "$tmp/ds/GhostlaneExt.framework.dSYM"
 if bash "$tool" dsyms "$tmp/ds" "$tmp/ds-out" > /dev/null && [ -d "$tmp/ds-out/iosApp.app.dSYM" ] \
    && [ -d "$tmp/ds-out/PacketTunnel.appex.dSYM" ] && [ ! -e "$tmp/ds-out/GhostlaneExt.framework.dSYM" ]; then
@@ -100,7 +221,37 @@ elif sha[0].strip():
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._/-]*", ref[0].strip()):
         bad.append("the pin's ref is not a ref the fetch takes")
 
+apin = [re.findall(rf"^{n}=(.*)$", pin, re.M) for n in ("EXT_MODULE_ANDROID_REF", "EXT_MODULE_ANDROID_SHA256")]
+if any(len(x) != 1 for x in apin):
+    bad.append("scripts/ext-module-pin.sh names EXT_MODULE_ANDROID_REF and EXT_MODULE_ANDROID_SHA256 once each")
+elif bool(apin[0][0].strip()) != bool(apin[1][0].strip()):
+    bad.append("the Android pin's ref and hash are set together or not at all")
+elif apin[1][0].strip():
+    if not re.fullmatch(r"[0-9a-fA-F]{64}", apin[1][0].strip()):
+        bad.append("the Android pin's hash is not a SHA-256")
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._/-]*", apin[0][0].strip()):
+        bad.append("the Android pin's ref is not a ref the fetch takes")
+
 wf = read(".github/workflows/release.yml")
+ma = re.search(r"^  build-android:\n(.*?)(?=^  [A-Za-z0-9_-]+:\n)", wf, re.M | re.S)
+ajob = ma.group(1) if ma else ""
+asteps = re.split(r"^      - ", ajob, flags=re.M)
+afetch = next((i for i, st in enumerate(asteps) if "ext-module.sh fetch --platform android" in st), None)
+abuild = next((i for i, st in enumerate(asteps) if "assembleGithubRelease" in st), None)
+if afetch is None:
+    bad.append("build-android does not fetch the external module")
+else:
+    st = asteps[afetch]
+    if "needs.plan.outputs.signed == 'true' && secrets.EXT_MODULE_DEPLOY_KEY" not in st or "vars.EXT_MODULE_REPO" not in st or "id: ext_module" not in st:
+        bad.append("the Android fetch step does not take the secret and the variable by name, as step ext_module")
+    if abuild is not None and afetch > abuild:
+        bad.append("the Android module is fetched after the first build")
+gradles = [st for st in asteps if "./gradlew" in st and "assemble" in st]
+if not gradles or any('-PextModuleDir="${GITHUB_WORKSPACE}/olcbox/build/ext-module-android"' not in st for st in gradles):
+    bad.append("an Android build does not take the staged module (-PextModuleDir)")
+if ajob.count("ext-module.sh check-android") != 3 or "steps.ext_module.outputs.present" not in ajob:
+    bad.append("the Android packages are not checked against the fetch (APK, AAB, armeabi-v7a APK)")
+
 m = re.search(r"^  build-ios:\n(.*?)(?=^  [A-Za-z0-9_-]+:\n)", wf, re.S | re.M)
 job = m.group(1) if m else ""
 steps = re.split(r"^      - ", job, flags=re.M)
@@ -138,7 +289,7 @@ if "GhostlaneExt" not in read("THIRD_PARTY_NOTICES.md"):
 for b in bad:
     print("FAIL " + b)
 if not bad:
-    print("ok   the pin, the release's iOS job, the app target's phase and the notices agree")
+    print("ok   the pins, the release's iOS and Android jobs, the app target's phase and the notices agree")
 sys.exit(1 if bad else 0)
 PY
 
