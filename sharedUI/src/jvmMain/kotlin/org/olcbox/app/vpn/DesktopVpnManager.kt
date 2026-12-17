@@ -94,6 +94,7 @@ import org.olcbox.app.vpn.desktop.engine.RoomRequest
 import org.olcbox.app.vpn.desktop.engine.SessionHooks
 import org.olcbox.app.vpn.desktop.engine.desktopRulesHome
 import org.olcbox.app.vpn.desktop.engine.host.HostExternal
+import org.olcbox.app.vpn.olc.OlcSession
 import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.Socket
@@ -852,7 +853,10 @@ class DesktopVpnManager private constructor(
             val ready = CompletableDeferred<Unit>()
             val startupFailure = CompletableDeferred<String>()
             val desktopMode = DesktopMode.current()
-            val socksSettings = _socksProxySettings.value.normalized()
+            // A line of the external module needs a login on its port; the settings carry the one made here to every consumer.
+            val socksSettings = _socksProxySettings.value.normalized().let {
+                if (OlcSession.external(location)) it.withModuleLogin() else it
+            }
 
             // The user's own routing with the plan of the server's list laid
             // under it, in the modes this desktop has. What is built is this;

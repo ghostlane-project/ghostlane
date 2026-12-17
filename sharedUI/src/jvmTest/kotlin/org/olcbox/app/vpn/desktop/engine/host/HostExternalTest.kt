@@ -97,6 +97,20 @@ class HostExternalTest {
         val half = json.getValue("room").jsonObject
         assertEquals("example", half.getValue("provider").jsonPrimitive.content)
         assertEquals(1, half.getValue("rooms").jsonArray.size)
+        // the program serves no port without a login
+        val socks = half.getValue("socks").jsonObject
+        assertEquals("probe", socks.getValue("user").jsonPrimitive.content)
+        assertEquals("probe", socks.getValue("password").jsonPrimitive.content)
+    }
+
+    @Test
+    fun aLineOfTheModuleGetsALoginWhereTheSettingsHoldNoneAndKeepsOneTheUserTyped() {
+        val blank = org.olcbox.app.vpn.DesktopSocksProxySettings()
+        val made = blank.withModuleLogin()
+        assertTrue(made.username.isNotBlank() && made.password.isNotBlank())
+        assertEquals(blank.port, made.port)
+        val typed = org.olcbox.app.vpn.DesktopSocksProxySettings(username = "me", password = "secret")
+        assertEquals(typed, typed.withModuleLogin())
     }
 
     @Test

@@ -1,5 +1,8 @@
 package org.olcbox.app.vpn.desktop.engine.host
 
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
 import org.olcbox.app.desktop.DesktopOs
 import org.olcbox.app.desktop.DesktopPaths
 import org.olcbox.app.vpn.olc.ExternalLine
@@ -78,7 +81,16 @@ internal object HostExternal {
             keyHex = "0".repeat(64),
             deviceId = "",
         ).half()
-        return HostSession.text(core = null, room = room.toString())
+        // The module serves no port without a login, so the session names a port and one.
+        val withPort = buildJsonObject {
+            room.forEach { (name, value) -> put(name, value) }
+            putJsonObject("socks") {
+                put("port", 1080)
+                put("user", "probe")
+                put("password", "probe")
+            }
+        }
+        return HostSession.text(core = null, room = withPort.toString())
     }
 
     /** Whether [events] hold an answer of `check-config` that says yes. */

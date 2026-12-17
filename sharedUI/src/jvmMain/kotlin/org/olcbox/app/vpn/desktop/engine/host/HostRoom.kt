@@ -102,6 +102,8 @@ internal class HostRoom(
         if (request.bindToWayOut && bind == null) {
             log("$MODULE_NAME: no default interface was found, so the line's sockets are not bound to one")
         }
+        // The program serves no SOCKS port without a login: the manager gives the line one.
+        check(request.socksUser.isNotBlank() && request.socksPass.isNotBlank()) { "$MODULE_NAME needs a login on its SOCKS port" }
         val session = HostRoomSession.text(request.copy(front = null), bind, null)
         val state = stateDir().also { Files.createDirectories(it) }
         return object : RoomLaunch {

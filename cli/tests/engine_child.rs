@@ -979,6 +979,10 @@ fn the_module_takes_the_provider_its_check_config_says_yes_to_and_no_other() {
     let probe = engine::module_probe_session("example");
     assert!(probe.get("core").is_none(), "a room half alone");
     assert_eq!(probe["room"]["provider"], "example");
+    assert_eq!(
+        probe["room"]["socks"]["user"], "probe",
+        "a login: the module serves no port without one"
+    );
 }
 
 #[test]
@@ -1020,6 +1024,8 @@ fn a_line_of_the_module_runs_its_program_over_the_room_session_with_a_state_dire
     assert_eq!(seen["room"]["rooms"][0], "room-1");
     assert_eq!(seen["room"]["socks"]["port"], 30_001);
     assert_eq!(seen["bind"]["interface"], "eth0");
+    assert_eq!(seen["room"]["socks"]["user"], "u");
+    assert_eq!(seen["room"]["socks"]["password"], "p");
     room.stop().expect("a stop");
     assert_eq!(room.state(), "stopped");
     assert!(session_files(&stand.options.dir).is_empty());

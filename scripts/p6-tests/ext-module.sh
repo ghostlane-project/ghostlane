@@ -133,6 +133,12 @@ room = read(f"{host}/HostRoom.kt")
 if "OlcSession.unknownRefusal" not in room:
     bad.append("the desktop room does not refuse a missing module with OlcSession.unknownRefusal")
 
+mgr = read("sharedUI/src/jvmMain/kotlin/org/olcbox/app/vpn/DesktopVpnManager.kt")
+if "it.withModuleLogin()" not in mgr:
+    bad.append("the desktop manager does not give a line of the module a login on its port")
+if "needs a login" not in room:
+    bad.append("the desktop room does not refuse a module line with no login")
+
 # the CLI runs the same program with the same words
 cli = read("cli/src/engine.rs")
 for word in ('"ghostlane-ext"', '"check-config"', '"--state-dir"', "ext-module"):

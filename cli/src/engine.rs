@@ -388,7 +388,7 @@ pub fn module_probe_session(provider: &str) -> Value {
             "provider": provider,
             "rooms": ["probe"],
             "key": "0".repeat(64),
-            "socks": {"port": 1080, "user": "", "password": ""},
+            "socks": {"port": 1080, "user": "probe", "password": "probe"},
         },
     })
 }
