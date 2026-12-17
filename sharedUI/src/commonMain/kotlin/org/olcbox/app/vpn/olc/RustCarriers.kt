@@ -15,7 +15,7 @@ import org.olcbox.app.net.LocationKind
  * knows is in exactly one of the two, which a test holds.
  *
  * A carrier in neither is the build's external module's when one is installed
- * and accepts it ([ExternalModule], the iPhone only for now): such a line is
+ * and accepts it ([ExternalModule], on the iPhone and on Android): such a line is
  * not refused here, and goes to the module whole ([external]).
  */
 object RustCarriers {

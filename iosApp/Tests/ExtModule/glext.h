@@ -49,16 +49,22 @@ int32_t glext_set_log(void *h, void (*cb)(int32_t level, const char *line, size_
 /* kind: 1 ready, 2 refused (detail: the sentence), 3 ended (detail: the sentence). */
 int32_t glext_set_events(void *h, void (*cb)(int32_t kind, const char *detail, void *user), void *user);
 
-/* Android only: offered every socket the module opens. The iPhone never sets it. */
+/* Android only: offered every socket the module opens, before it is used.
+ * The callback returns 0 to let the socket be used and anything else to
+ * refuse it; the module then does not use that socket. The iPhone never sets
+ * it. */
 int32_t glext_set_protect(void *h, int32_t (*cb)(int32_t fd, void *user), void *user);
 
 /* config_json:
  *   {"line":{"provider":str,"transport":str,"room":str,"key":str},
- *    "socks_port":u16,"socks_user":str,"socks_pass":str,"state_dir":str}
+ *    "socks_port":u16,"socks_user":str,"socks_pass":str,"state_dir":str,
+ *    "dns":[str, ...]}
  * The line's four fields are the link's, passed on unread. The module listens
  * for SOCKS5 on 127.0.0.1:socks_port and demands the login (RFC 1929); the
  * user and the password are 1 to 255 bytes each. state_dir is an existing
- * writable directory the module may keep files in. */
+ * writable directory the module may keep files in. "dns" is optional: the
+ * name servers (IPv4 and IPv6 literals) the module asks while a protect
+ * callback is set; left out when none are known. */
 int32_t glext_start(void *h, const char *config_json, char **error);
 
 /* 0 once the line is ready; 1 with a sentence when it ended first or the time
