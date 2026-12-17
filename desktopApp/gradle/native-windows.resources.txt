@@ -3,3 +3,4 @@
 amd64 bundled native/ghostlane-engine.exe
 amd64 generated native/hev.exe
 amd64 generated native/wintun.dll
+amd64 optional native/ghostlane-ext.exe
