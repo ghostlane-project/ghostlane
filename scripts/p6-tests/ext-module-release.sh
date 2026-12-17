@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The external module in the iPhone and Android releases (scripts/ext-module.sh, release.yml):
+# The external module in the iPhone, Android and desktop releases (scripts/ext-module.sh, release.yml):
 #   - fetch, on made-up pins only (--pin) and a made-up module repository
 #     (file://; git may use no other protocol here, so nothing reaches the
 #     network): no secret, or an empty pin, is `external module: not present`
@@ -12,6 +12,9 @@
 #     refused, with nothing left behind; check-android reads a package: the
 #     module exactly when fetched, once for each ABI, no other library
 #     exporting a symbol of the slot;
+#   - the same for the desktop apps, the CLI and the routers (fetch --platform desktop
+#     --target): the zip at desktop/ holds exactly the one program, a hash per target,
+#     all targets of a job or none; check-files and check-jars read packages and jars;
 #   - dsyms: the module's dSYM is left out, the others kept;
 #   - the repository's own pin, by its format only (set or not): both names
 #     once, both empty or both well formed;
@@ -191,6 +194,155 @@ PY
 else
   bad "android: the test libraries do not build"
 fi
+
+# ---- Desktop, CLI and router: desktop/ghostlane-ext-<target>.zip, one member. ----
+mkzip() { # mkzip OUT NAME:MAGICHEX... : a zip of the members named
+  python3 -I - "$@" <<'PY'
+import sys, zipfile
+out, *members = sys.argv[1:]
+with zipfile.ZipFile(out, "w") as z:
+    for m in members:
+        name, magic = m.split(":", 1)
+        z.writestr(name, bytes.fromhex(magic) + b"program")
+PY
+}
+sha_of() { python3 -I -c 'import hashlib, sys; print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest())' "$1"; }
+elf=7f454c46
+mz=4d5a
+macho=cffaedfe
+mkdir -p "$tmp/dmod/desktop"
+mkzip "$tmp/dmod/desktop/ghostlane-ext-x86_64-unknown-linux-musl.zip" "ghostlane-ext:$elf"
+mkzip "$tmp/dmod/desktop/ghostlane-ext-aarch64-unknown-linux-musl.zip" "ghostlane-ext:$elf"
+mkzip "$tmp/dmod/desktop/ghostlane-ext-x86_64-pc-windows-msvc.zip" "ghostlane-ext.exe:$mz"
+mkzip "$tmp/dmod/desktop/ghostlane-ext-aarch64-apple-darwin.zip" "ghostlane-ext:$macho"
+git init -q "$tmp/dmod"
+git -C "$tmp/dmod" add -A
+git -C "$tmp/dmod" -c user.email=t@example.invalid -c user.name=t commit -qm module
+dref="$(git -C "$tmp/dmod" rev-parse HEAD)"
+drepo="file://$tmp/dmod"
+hx="$(sha_of "$tmp/dmod/desktop/ghostlane-ext-x86_64-unknown-linux-musl.zip")"
+ha="$(sha_of "$tmp/dmod/desktop/ghostlane-ext-aarch64-unknown-linux-musl.zip")"
+hw="$(sha_of "$tmp/dmod/desktop/ghostlane-ext-x86_64-pc-windows-msvc.zip")"
+hm="$(sha_of "$tmp/dmod/desktop/ghostlane-ext-aarch64-apple-darwin.zip")"
+zero="$(printf '0%.0s' $(seq 64))"
+printf 'EXT_MODULE_DESKTOP_REF=%s\nEXT_MODULE_DESKTOP_SHA256_X86_64_UNKNOWN_LINUX_MUSL=%s\nEXT_MODULE_DESKTOP_SHA256_AARCH64_UNKNOWN_LINUX_MUSL=%s\nEXT_MODULE_DESKTOP_SHA256_X86_64_PC_WINDOWS_MSVC=%s\nEXT_MODULE_DESKTOP_SHA256_AARCH64_APPLE_DARWIN=%s\nEXT_MODULE_DESKTOP_SHA256_X86_64_APPLE_DARWIN=\n' "$dref" "$hx" "$ha" "$hw" "$hm" > "$tmp/dpin"
+printf 'EXT_MODULE_DESKTOP_REF=%s\nEXT_MODULE_DESKTOP_SHA256_X86_64_UNKNOWN_LINUX_MUSL=%s\n' "$dref" "$zero" > "$tmp/dwrong"
+printf 'EXT_MODULE_DESKTOP_REF=\nEXT_MODULE_DESKTOP_SHA256_X86_64_UNKNOWN_LINUX_MUSL=\n' > "$tmp/dempty"
+dfetch() { EXT_MODULE_DEPLOY_KEY=k EXT_MODULE_REPO="$drepo" bash "$tool" fetch --platform desktop "$@"; }
+
+out="$(env -u EXT_MODULE_DEPLOY_KEY GITHUB_OUTPUT="$tmp/do1" bash "$tool" fetch --platform desktop --target x86_64-unknown-linux-musl --pin "$tmp/dpin" "$tmp/dd1" 2>&1)" || bad "desktop, no secret: the fetch failed"
+grep -qx 'present=false' "$tmp/do1" && [ ! -e "$tmp/dd1/x86_64-unknown-linux-musl" ] && ok "desktop: no secret, not present" || bad "desktop, no secret said: $out"
+GITHUB_OUTPUT="$tmp/do2" dfetch --target x86_64-unknown-linux-musl --pin "$tmp/dempty" "$tmp/dd2" > /dev/null 2>&1 && grep -qx 'present=false' "$tmp/do2" && ok "desktop: an empty pin is not present" || bad "desktop, an empty pin"
+GITHUB_OUTPUT="$tmp/do2b" dfetch --target x86_64-apple-darwin --pin "$tmp/dpin" "$tmp/dd2b" > /dev/null 2>&1 && grep -qx 'present=false' "$tmp/do2b" && ok "desktop: a target with no hash carries none, whatever the others say" || bad "desktop, a target with no hash"
+out="$(GITHUB_OUTPUT="$tmp/do3" dfetch --target x86_64-unknown-linux-musl --target aarch64-unknown-linux-musl --pin "$tmp/dpin" "$tmp/dd3" 2>&1)" || bad "desktop: the pinned zips were refused: $out"
+if [ -x "$tmp/dd3/x86_64-unknown-linux-musl/ghostlane-ext" ] && [ -x "$tmp/dd3/aarch64-unknown-linux-musl/ghostlane-ext" ] && grep -qx 'present=true' "$tmp/do3" && [ "$(find "$tmp/dd3" -type f | wc -l | tr -d ' ')" = 2 ]; then
+  ok "desktop: each target's program is staged as <target>/ghostlane-ext, and nothing else"
+else
+  bad "desktop: the programs were not staged"
+fi
+[ "$(grep -c '^external module: ghostlane-ext-.*sha256 ' <<< "$out")" = 2 ] && ! grep -q "$tmp/dmod" <<< "$out" && ok "desktop: the log names each file and its hash, never the repository" || bad "desktop, the log said: $out"
+GITHUB_OUTPUT="$tmp/do4" dfetch --target x86_64-pc-windows-msvc --pin "$tmp/dpin" "$tmp/dd4" > /dev/null 2>&1 && [ -f "$tmp/dd4/x86_64-pc-windows-msvc/ghostlane-ext.exe" ] && ok "desktop: a Windows target stages ghostlane-ext.exe" || bad "desktop, the Windows program"
+GITHUB_OUTPUT="$tmp/do4b" dfetch --target aarch64-apple-darwin --pin "$tmp/dpin" "$tmp/dd4b" > /dev/null 2>&1 && [ -f "$tmp/dd4b/aarch64-apple-darwin/ghostlane-ext" ] && ok "desktop: a macOS target stages a Mach-O program" || bad "desktop, the macOS program"
+if out="$(dfetch --target x86_64-unknown-linux-musl --pin "$tmp/dwrong" "$tmp/dd5" 2>&1)"; then
+  bad "desktop: a zip of another hash was taken"
+else
+  [ ! -e "$tmp/dd5/x86_64-unknown-linux-musl" ] && ok "desktop: a zip of another hash fails the build, nothing staged" || bad "desktop: another hash left a program behind"
+fi
+grep -q "$tmp/dmod" <<< "$out" && bad "desktop: the log names the repository: $out"
+if dfetch --target x86_64-unknown-linux-musl --target x86_64-apple-darwin --pin "$tmp/dpin" "$tmp/dd6" > /dev/null 2>&1; then
+  bad "desktop: the module for some targets and not others passed"
+else
+  [ ! -e "$tmp/dd6/x86_64-unknown-linux-musl" ] && ok "desktop: the module for some targets and not others fails, nothing staged" || bad "desktop: a half-pinned set left a program behind"
+fi
+if env -u EXT_MODULE_REPO EXT_MODULE_DEPLOY_KEY=k bash "$tool" fetch --platform desktop --target x86_64-unknown-linux-musl --pin "$tmp/dpin" "$tmp/dd7" > /dev/null 2>&1; then
+  bad "desktop: a pin and a secret with no EXT_MODULE_REPO passed"
+else
+  ok "desktop: a pin and a secret with no EXT_MODULE_REPO fail"
+fi
+if dfetch --target ../x-y-z --pin "$tmp/dpin" "$tmp/dd8" > /dev/null 2>&1; then bad "desktop: a target that is not a triple passed"; else ok "desktop: a target that is not a Rust triple is refused"; fi
+
+# A zip with the wrong members: an extra file, the wrong name, a program of another format.
+i=0
+for variant in extra name format; do
+  i=$((i + 1))
+  rm -rf "$tmp/dv$i" && mkdir -p "$tmp/dv$i/repo/desktop"
+  case "$variant" in
+    extra) mkzip "$tmp/dv$i/repo/desktop/ghostlane-ext-x86_64-unknown-linux-musl.zip" "ghostlane-ext:$elf" "other:$elf" ;;
+    name) mkzip "$tmp/dv$i/repo/desktop/ghostlane-ext-x86_64-unknown-linux-musl.zip" "../ghostlane-ext:$elf" ;;
+    format) mkzip "$tmp/dv$i/repo/desktop/ghostlane-ext-x86_64-unknown-linux-musl.zip" "ghostlane-ext:$mz" ;;
+  esac
+  git init -q "$tmp/dv$i/repo"
+  git -C "$tmp/dv$i/repo" add -A
+  git -C "$tmp/dv$i/repo" -c user.email=t@example.invalid -c user.name=t commit -qm module
+  printf 'EXT_MODULE_DESKTOP_REF=%s\nEXT_MODULE_DESKTOP_SHA256_X86_64_UNKNOWN_LINUX_MUSL=%s\n' "$(git -C "$tmp/dv$i/repo" rev-parse HEAD)" "$(sha_of "$tmp/dv$i/repo/desktop/ghostlane-ext-x86_64-unknown-linux-musl.zip")" > "$tmp/dv$i/pin"
+  if EXT_MODULE_DEPLOY_KEY=k EXT_MODULE_REPO="file://$tmp/dv$i/repo" bash "$tool" fetch --platform desktop --target x86_64-unknown-linux-musl --pin "$tmp/dv$i/pin" "$tmp/dv$i/d" > /dev/null 2>&1; then
+    bad "desktop: a zip with the wrong members ($variant) was taken"
+  else
+    [ ! -e "$tmp/dv$i/d/x86_64-unknown-linux-musl" ] && [ ! -e "$tmp/dv$i/ghostlane-ext" ] && ok "desktop: a zip with the wrong members ($variant) is refused, nothing staged" || bad "desktop: ($variant) left files behind"
+  fi
+done
+
+# check-files and check-jars on made-up packages.
+mkdir -p "$tmp/pk/with/usr/bin" "$tmp/pk/without/usr/bin"
+for d in with without; do printf '#!/bin/sh\n' > "$tmp/pk/$d/usr/bin/ghostlane"; printf '#!/bin/sh\n' > "$tmp/pk/$d/usr/bin/ghostlane-engine"; done
+printf '#!/bin/sh\n' > "$tmp/pk/with/usr/bin/ghostlane-ext"
+tar -C "$tmp/pk/with" -czf "$tmp/pk/with.tar.gz" .
+tar -C "$tmp/pk/without" -czf "$tmp/pk/without.tar.gz" .
+python3 -I - "$tmp/pk" <<'PY'
+import gzip, io, sys, tarfile, zipfile
+d = sys.argv[1]
+def tar_bytes(names):
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w") as t:
+        for n in names:
+            info = tarfile.TarInfo(n)
+            info.size = 3
+            t.addfile(info, io.BytesIO(b"abc"))
+    return buf.getvalue()
+def ipk(path, names):
+    outer = io.BytesIO()
+    with tarfile.open(fileobj=outer, mode="w") as t:
+        for n, b in (("./debian-binary", b"2.0\n"), ("./data.tar.gz", gzip.compress(tar_bytes(names)))):
+            info = tarfile.TarInfo(n); info.size = len(b); t.addfile(info, io.BytesIO(b))
+    open(path, "wb").write(gzip.compress(outer.getvalue()))
+def deb(path, names):
+    body = gzip.compress(tar_bytes(names))
+    out = b"!<arch>\n"
+    for n, b in (("debian-binary", b"2.0\n"), ("data.tar.gz", body)):
+        out += n.ljust(16).encode() + b"0".ljust(12) + b"0".ljust(6) + b"0".ljust(6) + b"100644".ljust(8) + str(len(b)).ljust(10).encode() + b"`\n" + b + (b"\n" if len(b) & 1 else b"")
+    open(path, "wb").write(out)
+def apk(path, names):
+    # three gzip members, the first two with their end-of-archive blocks cut off
+    out = b""
+    for part in (["./.PKGINFO"], ["./.post-install"], names):
+        raw = tar_bytes(part)
+        if part is not names:
+            raw = raw[:-1024]
+        out += gzip.compress(raw)
+    open(path, "wb").write(out)
+for kind, fn in (("ipk", ipk), ("deb", deb), ("apk", apk)):
+    fn(f"{d}/with.{kind}", ["./usr/bin/ghostlane", "./usr/bin/ghostlane-engine", "./usr/bin/ghostlane-ext"])
+    fn(f"{d}/without.{kind}", ["./usr/bin/ghostlane", "./usr/bin/ghostlane-engine"])
+with zipfile.ZipFile(f"{d}/with.jar", "w") as z:
+    z.writestr("native/ghostlane-ext", b"x"); z.writestr("native/ghostlane-engine", b"x")
+with zipfile.ZipFile(f"{d}/without.jar", "w") as z:
+    z.writestr("native/ghostlane-engine", b"x")
+with zipfile.ZipFile(f"{d}/twice.jar", "w") as z:
+    z.writestr("native/ghostlane-ext", b"x")
+PY
+withs=("$tmp/pk/with.tar.gz" "$tmp/pk/with.ipk" "$tmp/pk/with.deb" "$tmp/pk/with.apk")
+withouts=("$tmp/pk/without.tar.gz" "$tmp/pk/without.ipk" "$tmp/pk/without.deb" "$tmp/pk/without.apk")
+bash "$tool" check-files true ghostlane-ext "${withs[@]}" > /dev/null 2>&1 && ok "check-files: a tarball, an ipk, a deb and an apk that carry the program pass when it was fetched" || bad "check-files refused packages with the program"
+bash "$tool" check-files false ghostlane-ext "${withouts[@]}" > /dev/null 2>&1 && ok "check-files: packages without the program pass when none was fetched" || bad "check-files refused packages without the program"
+bash "$tool" check-files false ghostlane-ext "${withs[@]}" > /dev/null 2>&1 && bad "check-files: a program that was not fetched passed" || ok "check-files: a program that was not fetched fails"
+bash "$tool" check-files true ghostlane-ext "${withouts[0]}" > /dev/null 2>&1 && bad "check-files: a fetched program that is missing passed" || ok "check-files: a fetched program that is missing fails"
+bash "$tool" check-files true ghostlane-ext "${withs[0]}" "${withouts[2]}" > /dev/null 2>&1 && bad "check-files: one package short of the program passed" || ok "check-files: one package short of the program fails the set"
+mkdir -p "$tmp/jd/a" "$tmp/jd/b" "$tmp/jd/c"
+cp "$tmp/pk/with.jar" "$tmp/jd/a/app.jar"; cp "$tmp/pk/without.jar" "$tmp/jd/b/app.jar"; cp "$tmp/pk/with.jar" "$tmp/jd/c/one.jar"; cp "$tmp/pk/twice.jar" "$tmp/jd/c/two.jar"
+bash "$tool" check-jars true ghostlane-ext "$tmp/jd/a" > /dev/null 2>&1 && bash "$tool" check-jars false ghostlane-ext "$tmp/jd/b" > /dev/null 2>&1 && ok "check-jars: the jar carries the program exactly when it was fetched" || bad "check-jars refused a right jar"
+bash "$tool" check-jars false ghostlane-ext "$tmp/jd/a" > /dev/null 2>&1 && bad "check-jars: a program that was not fetched passed" || ok "check-jars: a program that was not fetched fails"
+bash "$tool" check-jars true ghostlane-ext "$tmp/jd/b" > /dev/null 2>&1 && bad "check-jars: a fetched program that is missing passed" || ok "check-jars: a fetched program that is missing fails"
+bash "$tool" check-jars true ghostlane-ext "$tmp/jd/c" > /dev/null 2>&1 && bad "check-jars: two copies passed" || ok "check-jars: two copies fail"
 
 mkdir -p "$tmp/ds/iosApp.app.dSYM" "$tmp/ds/PacketTunnel.appex.dSYM" "$tmp/ds/GhostlaneExt.framework.dSYM"
 if bash "$tool" dsyms "$tmp/ds" "$tmp/ds-out" > /dev/null && [ -d "$tmp/ds-out/iosApp.app.dSYM" ] \

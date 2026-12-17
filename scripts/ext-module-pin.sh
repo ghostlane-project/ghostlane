@@ -27,3 +27,21 @@ EXT_MODULE_SHA256=f688316e4a129bba4cd9f2dc5e8fb632604a720e073381a54aa3ac166696c0
 EXT_MODULE_ANDROID_REF=module-12
 # The SHA-256 of android/glext-android.zip at that ref; empty with the ref.
 EXT_MODULE_ANDROID_SHA256=0658091be9d7013392ea14e2b62337aee2da7801b67a9104fd8e9c7da78850b0
+
+# The desktop apps, the Linux CLI and the router packages carry the module as a
+# program, `ghostlane-ext` (`ghostlane-ext.exe` on Windows), beside the room
+# program. desktop/ghostlane-ext-<target>.zip of the same repository, at the ref
+# below, holds that one file for one Rust target
+# (scripts/ext-module.sh fetch --platform desktop --target <target>). A target
+# whose hash is empty carries no module, whatever the others say; the ref and
+# the hashes move together, in one commit. All empty: no desktop, CLI or router
+# build carries a module. The hash of target T is
+# EXT_MODULE_DESKTOP_SHA256_<T upper-cased, - as _>.
+EXT_MODULE_DESKTOP_REF=
+EXT_MODULE_DESKTOP_SHA256_X86_64_PC_WINDOWS_MSVC=
+EXT_MODULE_DESKTOP_SHA256_AARCH64_APPLE_DARWIN=
+EXT_MODULE_DESKTOP_SHA256_X86_64_APPLE_DARWIN=
+EXT_MODULE_DESKTOP_SHA256_X86_64_UNKNOWN_LINUX_MUSL=
+EXT_MODULE_DESKTOP_SHA256_AARCH64_UNKNOWN_LINUX_MUSL=
+EXT_MODULE_DESKTOP_SHA256_ARMV7_UNKNOWN_LINUX_MUSLEABIHF=
+EXT_MODULE_DESKTOP_SHA256_MIPSEL_UNKNOWN_LINUX_MUSL=

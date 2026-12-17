@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The external module in the iPhone and Android releases: fetched, embedded, checked.
+# The external module in the iPhone, Android and desktop releases: fetched, embedded, checked.
 #
 # The module (GhostlaneExt.framework) is a closed component the tunnel extension
 # loads at run time when it is there (iosApp/PacketTunnel/ExtModule.swift); a
@@ -31,6 +31,29 @@
 #       The built APK or AAB carries libglext.so for each ABI named (all three
 #       when none is) exactly when PRESENT is true, each exporting the slot's
 #       version function, and no other library in it exports a `glext_` symbol.
+#
+#   scripts/ext-module.sh fetch --platform desktop --target TARGET [--target TARGET...] [--pin FILE] DEST
+#       The program of the desktop apps, the Linux CLI and the router packages:
+#       the same secret, repository and rules, with the desktop pair of the pin
+#       (EXT_MODULE_DESKTOP_REF and, per target, EXT_MODULE_DESKTOP_SHA256_<TARGET>).
+#       For each TARGET (a Rust triple) fetches desktop/ghostlane-ext-TARGET.zip at
+#       that ref, fails unless its SHA-256 is the target's and the zip holds exactly
+#       one member, ghostlane-ext (ghostlane-ext.exe for a Windows target), a program
+#       of the target's format, and stages it as DEST/TARGET/ghostlane-ext[.exe].
+#       Without the secret, or with no hash for the target: `external module: not
+#       present`, DEST/TARGET removed, success. present=true when every target was
+#       staged, present=false when none was; some and not others fails, so a job
+#       never ships half of its packages with the module.
+#
+#   scripts/ext-module.sh check-files PRESENT NAME PACKAGE...
+#       Each package (tar.gz, zip, deb, ipk, Alpine apk, rpm, Arch zst) holds a
+#       file named NAME exactly once when PRESENT is true and not at all when it
+#       is false.
+#
+#   scripts/ext-module.sh check-jars PRESENT NAME DIR
+#       The jars under DIR (an unpacked AppImage, a copy of a DMG's app, an
+#       unpacked zip) hold native/NAME in exactly one jar when PRESENT is true
+#       and in none when it is false.
 #
 #   scripts/ext-module.sh embed
 #       The app target's last build phase. For a device build, copies the device
@@ -92,14 +115,20 @@ device_slice() {
 
 fetch() {
   local pin="$here/ext-module-pin.sh" dest platform=ios
-  while [ "${1:-}" = "--pin" ] || [ "${1:-}" = "--platform" ]; do
-    if [ "$1" = "--pin" ]; then pin="${2:?usage: ext-module.sh fetch [--platform ios|android] [--pin FILE] DEST}"; else platform="${2:?usage: ext-module.sh fetch [--platform ios|android] [--pin FILE] DEST}"; fi
+  local -a targets=()
+  while [ "${1:-}" = "--pin" ] || [ "${1:-}" = "--platform" ] || [ "${1:-}" = "--target" ]; do
+    case "$1" in
+      --pin) pin="${2:?usage: ext-module.sh fetch [--platform ios|android|desktop] [--target TARGET] [--pin FILE] DEST}" ;;
+      --platform) platform="${2:?usage: ext-module.sh fetch [--platform ios|android|desktop] [--target TARGET] [--pin FILE] DEST}" ;;
+      --target) targets+=("${2:?usage: ext-module.sh fetch --platform desktop --target TARGET [--pin FILE] DEST}") ;;
+    esac
     shift 2
   done
   case "$platform" in
     ios) ;;
     android) fetch_android "$pin" "${1:?usage: ext-module.sh fetch --platform android [--pin FILE] DEST}"; return ;;
-    *) die "the platform is ios or android" ;;
+    desktop) fetch_desktop "$pin" "${targets[@]}" "${1:?usage: ext-module.sh fetch --platform desktop --target TARGET [--pin FILE] DEST}"; return ;;
+    *) die "the platform is ios, android or desktop" ;;
   esac
   dest="${1:?usage: ext-module.sh fetch [--pin FILE] DEST}"
   local EXT_MODULE_REF="" EXT_MODULE_SHA256=""
@@ -223,6 +252,198 @@ for abi in abis:
         f.write(data)
 PY
   output "present=true"
+}
+
+# The desktop, CLI and router program: desktop/ghostlane-ext-<target>.zip at the
+# desktop ref, one member, staged as DEST/<target>/ghostlane-ext[.exe].
+fetch_desktop() {
+  local pin="$1"; shift
+  local dest="${!#}"
+  local -a targets=("${@:1:$#-1}")
+  [ "${#targets[@]}" -gt 0 ] || die "fetch --platform desktop needs at least one --target"
+  local EXT_MODULE_DESKTOP_REF=""
+  # shellcheck source=scripts/ext-module-pin.sh
+  . "$pin"
+  mkdir -p "$dest"
+  local target var want staged=0 name
+  for target in "${targets[@]}"; do
+    [[ "$target" =~ ^[a-z0-9_]+(-[a-z0-9_]+){2,3}$ ]] || die "$target is not a Rust target"
+    rm -rf "${dest:?}/$target"
+  done
+  local have_secret=0
+  [ -n "${EXT_MODULE_DEPLOY_KEY:-}" ] && have_secret=1
+  local -a todo=()
+  for target in "${targets[@]}"; do
+    var="EXT_MODULE_DESKTOP_SHA256_$(printf '%s' "$target" | tr 'a-z-' 'A-Z_')"
+    want="${!var:-}"
+    if [ "$have_secret" = 1 ] && [ -n "$EXT_MODULE_DESKTOP_REF" ] && [ -n "$want" ]; then
+      todo+=("$target")
+    else
+      echo "external module: not present for $target"
+    fi
+  done
+  if [ "${#todo[@]}" -eq 0 ]; then
+    echo "external module: not present"
+    output "present=false"
+    return 0
+  fi
+  [[ "$EXT_MODULE_DESKTOP_REF" =~ ^[A-Za-z0-9][A-Za-z0-9._/-]*$ ]] || die "EXT_MODULE_DESKTOP_REF in the pin is not a ref"
+  local repo="${EXT_MODULE_REPO:-}" url
+  [ -n "$repo" ] || die "the repository variable EXT_MODULE_REPO is not set"
+  case "$repo" in
+    *:*) url="$repo" ;;
+    *) [[ "$repo" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || die "EXT_MODULE_REPO is neither owner/name nor a git URL"
+       url="git@github.com:$repo.git" ;;
+  esac
+
+  work="$(mktemp -d)"
+  trap 'rm -rf "$work"' EXIT
+  (umask 077 && printf '%s\n' "$EXT_MODULE_DEPLOY_KEY" > "$work/key")
+  export GIT_SSH_COMMAND="ssh -i '$work/key' -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile='$work/known_hosts'"
+  git init -q "$work/repo" > /dev/null 2>&1
+  if ! git -C "$work/repo" fetch -q --depth 1 --no-tags "$url" "$EXT_MODULE_DESKTOP_REF" > /dev/null 2>&1; then
+    die "the module's repository could not be fetched at the pinned ref"
+  fi
+  for target in "${todo[@]}"; do
+    var="EXT_MODULE_DESKTOP_SHA256_$(printf '%s' "$target" | tr 'a-z-' 'A-Z_')"
+    want="${!var}"
+    [[ "$want" =~ ^[0-9a-fA-F]{64}$ ]] || die "$var in the pin is not a SHA-256"
+    local zip="ghostlane-ext-$target.zip"
+    if ! git -C "$work/repo" cat-file blob "FETCH_HEAD:desktop/$zip" > "$work/$zip" 2> /dev/null; then
+      die "$zip is not in the module's repository at the pinned ref"
+    fi
+    local got
+    got="$(sha256_of "$work/$zip")"
+    want="$(printf '%s' "$want" | tr 'A-F' 'a-f')"
+    echo "external module: $zip sha256 $got"
+    [ "$got" = "$want" ] || die "$zip sha256 $got is not the pinned $want"
+    # Exactly one member, by its own fixed name, a program of the target's format:
+    # nothing the zip says about a path is used.
+    case "$target" in *windows*) name="ghostlane-ext.exe" ;; *) name="ghostlane-ext" ;; esac
+    mkdir -p "$dest/$target"
+    python3 -I - "$work/$zip" "$dest/$target/$name" "$name" "$target" <<'PY' || { rm -rf "${dest:?}/$target"; die "$zip does not hold exactly $name, a program of $target"; }
+import sys, zipfile
+src, out, name, target = sys.argv[1:5]
+zf = zipfile.ZipFile(src)
+infos = zf.infolist()
+if len(infos) != 1 or infos[0].filename != name or infos[0].is_dir():
+    sys.exit(1)
+data = zf.read(name)
+if "windows" in target:
+    ok = data[:2] == b"MZ"
+elif "apple" in target:
+    ok = data[:4] in (b"\xcf\xfa\xed\xfe", b"\xce\xfa\xed\xfe", b"\xfe\xed\xfa\xcf", b"\xfe\xed\xfa\xce", b"\xca\xfe\xba\xbe")
+else:
+    ok = data[:4] == b"\x7fELF"
+if not ok:
+    sys.exit(1)
+with open(out, "wb") as f:
+    f.write(data)
+PY
+    chmod 0755 "$dest/$target/$name"
+    staged=$((staged + 1))
+  done
+  if [ "$staged" -ne "${#targets[@]}" ]; then
+    for target in "${targets[@]}"; do rm -rf "${dest:?}/$target"; done
+    die "the pin lists the module for $staged of ${#targets[@]} targets: a job carries it for all or for none"
+  fi
+  output "present=true"
+}
+
+# The member paths of a package, one a line.
+list_package() {
+  case "$1" in
+    *.pkg.tar.zst) zstd -dc "$1" | tar -t ;;
+    *.rpm) rpm -qlp "$1" ;;
+    *.tar.gz | *.tgz | *.zip | *.jar | *.deb | *.ipk | *.apk)
+      python3 -I - "$1" <<'PY'
+import gzip, io, sys, tarfile, zipfile
+path = sys.argv[1]
+
+def tar_names(data):
+    with tarfile.open(fileobj=io.BytesIO(data), mode="r:", ignore_zeros=True) as t:
+        return [m.name for m in t.getmembers()]
+
+def gunzip_all(data):
+    # Every gzip member in turn (an Alpine package is three of them).
+    out = b""
+    while data:
+        d = __import__("zlib").decompressobj(31)
+        out += d.decompress(data)
+        data = d.unused_data
+    return out
+
+raw = open(path, "rb").read()
+if path.endswith((".zip", ".jar")):
+    names = zipfile.ZipFile(path).namelist()
+elif path.endswith(".deb"):
+    names = []
+    i = 8
+    while i + 60 <= len(raw):
+        name = raw[i:i + 16].decode().strip()
+        size = int(raw[i + 48:i + 58].decode().strip())
+        body = raw[i + 60:i + 60 + size]
+        if name.startswith("data.tar"):
+            if name.endswith(".gz"):
+                body = gunzip_all(body)
+            elif name.endswith(".xz"):
+                import lzma
+                body = lzma.decompress(body)
+            elif name.endswith(".tar"):
+                pass
+            else:
+                sys.exit("a deb whose data is " + name)
+            names = tar_names(body)
+        i += 60 + size + (size & 1)
+elif path.endswith(".ipk"):
+    names = []
+    with tarfile.open(fileobj=io.BytesIO(gunzip_all(raw)), mode="r:", ignore_zeros=True) as t:
+        for m in t.getmembers():
+            if m.name.endswith("data.tar.gz"):
+                names = tar_names(gunzip_all(t.extractfile(m).read()))
+else:
+    names = tar_names(gunzip_all(raw))
+print("\n".join(names))
+PY
+      ;;
+    *) die "no way to list $1" ;;
+  esac
+}
+
+check_files() {
+  local present="${1:?usage: ext-module.sh check-files PRESENT NAME PACKAGE...}" name="${2:?usage: ext-module.sh check-files PRESENT NAME PACKAGE...}"
+  shift 2
+  [ "$#" -gt 0 ] || die "check-files names no package"
+  local pkg n bad=0
+  for pkg in "$@"; do
+    [ -f "$pkg" ] || die "no package at $pkg"
+    n="$(list_package "$pkg" | awk -v want="$name" '{ sub(/\/$/, ""); k = split($0, p, "/"); if (p[k] == want) c++ } END { print c + 0 }')"
+    if [ "$present" = "true" ]; then
+      [ "$n" = 1 ] || { echo "::error::external module: $(basename "$pkg") holds $n copies of $name, not one" >&2; bad=1; }
+    else
+      [ "$n" = 0 ] || { echo "::error::external module: a build without the module: $(basename "$pkg") holds $name" >&2; bad=1; }
+    fi
+  done
+  [ "$bad" = 0 ] || exit 1
+  if [ "$present" = "true" ]; then echo "external module: $name carried in $# package(s)"; else echo "external module: $name not carried in $# package(s)"; fi
+}
+
+check_jars() {
+  local present="${1:?usage: ext-module.sh check-jars PRESENT NAME DIR}" name="${2:?usage: ext-module.sh check-jars PRESENT NAME DIR}" dir="${3:?usage: ext-module.sh check-jars PRESENT NAME DIR}"
+  [ -d "$dir" ] || die "no directory at $dir"
+  local jar n=0
+  while IFS= read -r -d '' jar; do
+    if python3 -I -c 'import sys, zipfile; sys.exit(0 if sys.argv[2] in zipfile.ZipFile(sys.argv[1]).namelist() else 1)' "$jar" "native/$name" 2> /dev/null; then
+      n=$((n + 1))
+    fi
+  done < <(find "$dir" -type f -name '*.jar' -print0)
+  if [ "$present" = "true" ]; then
+    [ "$n" = 1 ] || die "the jars hold native/$name in $n places, not one"
+    echo "external module: native/$name carried in the app's jar"
+  else
+    [ "$n" = 0 ] || die "a build without the module carries native/$name in $n jar(s)"
+    echo "external module: native/$name not carried"
+  fi
 }
 
 check_android() {
@@ -394,6 +615,8 @@ case "$cmd" in
   embed) embed ;;
   check) check "$@" ;;
   check-android) check_android "$@" ;;
+  check-files) check_files "$@" ;;
+  check-jars) check_jars "$@" ;;
   dsyms) dsyms "$@" ;;
-  *) echo "usage: ext-module.sh fetch [--platform ios|android] [--pin FILE] DEST | embed | check APP PRESENT | check-android PACKAGE PRESENT [ABI...] | dsyms FROM TO" >&2; exit 2 ;;
+  *) echo "usage: ext-module.sh fetch [--platform ios|android|desktop] [--target TARGET] [--pin FILE] DEST | check-files PRESENT NAME PACKAGE... | check-jars PRESENT NAME DIR | embed | check APP PRESENT | check-android PACKAGE PRESENT [ABI...] | dsyms FROM TO" >&2; exit 2 ;;
 esac
