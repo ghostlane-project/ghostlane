@@ -2755,7 +2755,7 @@ jobs:
           labels: |
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
             org.opencontainers.image.version=${{ env.OLCBOX_VERSION }}
-            org.opencontainers.image.licenses=GPL-3.0-or-later
+            org.opencontainers.image.licenses=MIT AND MPL-2.0
 
   # The apt and dnf repositories on GitHub Pages (gh-pages: /apt, /rpm, the
   # public key and the two sources snippets at the root), updated in place

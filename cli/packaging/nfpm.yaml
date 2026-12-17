@@ -14,7 +14,7 @@ description: |
   routes the machine through a tun, or serves a local SOCKS5/HTTP proxy.
 vendor: Ghostlane
 homepage: https://github.com/ghostlane-project/ghostlane
-license: GPL-3.0-or-later
+license: MIT AND MPL-2.0
 contents:
   - src: dist/linux-${ARCH}/ghostlane
     dst: /usr/bin/ghostlane
