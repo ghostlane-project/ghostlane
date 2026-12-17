@@ -24,6 +24,6 @@ EXT_MODULE_REF=module-ios-s0-11-stage0
 EXT_MODULE_SHA256=f688316e4a129bba4cd9f2dc5e8fb632604a720e073381a54aa3ac166696c0fb
 
 # The ref of the module's repository for Android; empty: no module in Android builds.
-EXT_MODULE_ANDROID_REF=
+EXT_MODULE_ANDROID_REF=module-12
 # The SHA-256 of android/glext-android.zip at that ref; empty with the ref.
-EXT_MODULE_ANDROID_SHA256=
+EXT_MODULE_ANDROID_SHA256=0658091be9d7013392ea14e2b62337aee2da7801b67a9104fd8e9c7da78850b0
