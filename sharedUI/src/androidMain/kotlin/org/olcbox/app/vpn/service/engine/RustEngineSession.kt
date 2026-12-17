@@ -72,6 +72,8 @@ internal class RustEngineSession(
     private var rustResetJob: Job? = null
     /** The running core line's config names the network's resolver (a Bypass line). */
     @Volatile private var rustCoreBypass = false
+    /** The running line is the external module's: a network change restarts it with the new network's name servers. */
+    @Volatile private var externalLineRunning = false
 
     /** The Rust core installs its own callbacks when it starts; nothing to do here. */
     override fun installCallbacks() = Unit
@@ -382,6 +384,7 @@ internal class RustEngineSession(
         }
         activeCorePort = port
         activeCoreLogin = SocksLogin.of(user, pass)
+        externalLineRunning = true
         if (!waitForSocksPortOpen(port, coreReadyTimeoutMs)) error("the external line's SOCKS port is not ready on $port")
         addLog("External module ready on $socksListenHost:$port")
     }
@@ -400,7 +403,7 @@ internal class RustEngineSession(
     private fun resetRustCoreForNetwork(): Boolean {
         val backend = RustCore.backend ?: return false
         val port = activeCorePort ?: return false
-        if (rustCoreBypass) return false
+        if (rustCoreBypass || externalLineRunning) return false
         val resetGeneration = generation
         rustResetJob?.cancel()
         rustResetJob = scope.launch {
@@ -553,6 +556,7 @@ internal class RustEngineSession(
         rustResetJob?.cancel()
         rustResetJob = null
         rustCoreBypass = false
+        externalLineRunning = false
         runCatching { ExternalModuleHost.backend?.stop() }
             .onFailure { addLog("External module stop failed: ${it.message ?: it}") }
         val backend = RustCore.backend ?: return
