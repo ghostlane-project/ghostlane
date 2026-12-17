@@ -31,6 +31,16 @@ val olcboxVersionCode = providers.gradleProperty("olcbox.versionCode")
 val ghostlaneCoreDir: File? = providers.gradleProperty("ghostlaneCoreDir").orNull
     ?.let { file(it) }
     ?.takeIf { it.resolve("jniLibs").isDirectory && it.resolve("kotlin").isDirectory }
+// The external module (scripts/ext-module.sh fetch android): -PextModuleDir=<dir> packs
+// <dir>/jniLibs/<abi>/libglext.so, a closed library the app looks up at run time
+// (ExtModuleEngine). Without it the package carries none and the app is as it was.
+// It is loaded through JNA, so it is only ever given together with the core.
+val extModuleDir: File? = providers.gradleProperty("extModuleDir").orNull
+    ?.let { file(it) }
+    ?.takeIf { it.resolve("jniLibs").isDirectory }
+require(extModuleDir == null || ghostlaneCoreDir != null) {
+    "-PextModuleDir needs -PghostlaneCoreDir: the module is loaded through the core's JNA"
+}
 val defaultAndroidAbiFilters = listOf("armeabi-v7a", "arm64-v8a", "x86_64")
 val androidAbiFilters = providers.gradleProperty("olcbox.android.abiFilters")
     .map { value ->
@@ -175,6 +185,7 @@ android {
     sourceSets {
         getByName("main") {
             jniLibs.srcDirs("src/main/jniLibs", "jniLibs")
+            if (extModuleDir != null) jniLibs.srcDir(extModuleDir.resolve("jniLibs"))
             if (ghostlaneCoreDir != null) {
                 jniLibs.srcDir(ghostlaneCoreDir.resolve("jniLibs"))
                 // AGP 9's built-in Kotlin compiles .kt only from the kotlin directories.
