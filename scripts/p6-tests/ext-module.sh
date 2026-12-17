@@ -13,6 +13,10 @@
 #     the timeouts and the optional `dns` of the start config are the contract's;
 #   - the extension's refusal of a line no module takes is the shared Kotlin's
 #     sentence for a provider the app does not carry, word for word.
+#   - the desktop apps and the CLI run the module's program, `ghostlane-ext`, with
+#     the same words (run/check-config, --session, --state-dir), refuse an absent
+#     one with the same sentence, and the release workflow fetches it only in a
+#     signed run (shape of the pin, the checks of packages and jars).
 # The Swift half, the loader against the double, is scripts/test-ios-ext-module.sh
 # (the iPhone tunnel extension job of pr-checks.yml).
 #
@@ -110,6 +114,67 @@ for b in bad:
     print("FAIL " + b)
 if not bad:
     print("ok   the loader looks up glext.h's functions, the double accepts example alone, the app and the extension agree, the sentence is the app's, the Android loader keeps the same slot")
+sys.exit(1 if bad else 0)
+PY
+
+python3 -I - "$root" <<'PY' || fail=1
+import re, sys
+root = sys.argv[1]
+bad = []
+def read(rel):
+    return open(f"{root}/{rel}", encoding="utf-8").read()
+
+host = "sharedUI/src/jvmMain/kotlin/org/olcbox/app/vpn/desktop/engine/host"
+ext = read(f"{host}/HostExternal.kt")
+for word in ('"ghostlane-ext"', '"check-config"', '"--state-dir"', '"--session"', 'ExternalLine.STATE_DIRECTORY'):
+    if word not in ext:
+        bad.append(f"HostExternal.kt does not say {word}")
+room = read(f"{host}/HostRoom.kt")
+if "OlcSession.unknownRefusal" not in room:
+    bad.append("the desktop room does not refuse a missing module with OlcSession.unknownRefusal")
+
+# the CLI runs the same program with the same words
+cli = read("cli/src/engine.rs")
+for word in ('"ghostlane-ext"', '"check-config"', '"--state-dir"', "ext-module"):
+    if word not in cli:
+        bad.append(f"cli/src/engine.rs does not say {word}")
+if "ExternalLine.STATE_DIRECTORY" in ext:
+    kt = re.search(r'STATE_DIRECTORY = "([^"]+)"', read("sharedUI/src/commonMain/kotlin/org/olcbox/app/vpn/olc/ExternalLine.kt"))
+    rs = re.search(r'MODULE_STATE_DIR: &str = "([^"]+)"', cli)
+    if not kt or not rs or kt.group(1) != rs.group(1):
+        bad.append("the state directory's name is not the same in the app and the CLI")
+
+# the release workflow fetches only in a signed run, per target, and checks the packages
+wf = read(".github/workflows/release.yml")
+if wf.count("scripts/ext-module.sh fetch --platform desktop") < 4:
+    bad.append("release.yml: the windows, macos, linux, cli and router jobs do not all fetch the desktop program")
+gate = "EXT_MODULE_DEPLOY_KEY: ${{ needs.plan.outputs.signed == 'true' && secrets.EXT_MODULE_DEPLOY_KEY || '' }}"
+fetches = len(re.findall(r"--platform desktop", wf))
+if wf.count(gate) < fetches:
+    bad.append("release.yml: a desktop fetch is not gated on a signed run")
+if wf.count("ext-module.sh check-files") < 2 or wf.count("ext-module.sh check-jars") < 2:
+    bad.append("release.yml: the packages and jars are not checked for the program")
+
+# the pin: a reference and one hash per target, all empty or all set
+pin = read("scripts/ext-module-pin.sh")
+ref = re.findall(r'^EXT_MODULE_DESKTOP_REF="?([^"\n]*)"?$', pin, re.M)
+hashes = re.findall(r'^EXT_MODULE_DESKTOP_SHA256_([A-Z0-9_]+)="?([0-9a-f]*)"?$', pin, re.M)
+want = {"X86_64_PC_WINDOWS_MSVC", "AARCH64_APPLE_DARWIN", "X86_64_APPLE_DARWIN", "X86_64_UNKNOWN_LINUX_MUSL", "AARCH64_UNKNOWN_LINUX_MUSL", "ARMV7_UNKNOWN_LINUX_MUSLEABIHF", "MIPSEL_UNKNOWN_LINUX_MUSL"}
+if len(ref) != 1 or {h[0] for h in hashes} != want:
+    bad.append("the pin has no desktop reference and one hash per target")
+elif any(h[1] and not re.fullmatch(r"[0-9a-f]{64}", h[1]) for h in hashes):
+    bad.append("a desktop hash in the pin is not 64 hex digits")
+
+# an absent module changes nothing: the resource lists record it as optional only
+for os_ in ("linux", "macos", "windows"):
+    lines = [l for l in read(f"desktopApp/gradle/native-{os_}.resources.txt").splitlines() if "ghostlane-ext" in l]
+    if not lines or any(" optional " not in l for l in lines):
+        bad.append(f"native-{os_}.resources.txt does not record ghostlane-ext as optional")
+
+for b in bad:
+    print("FAIL " + b)
+if not bad:
+    print("ok   the desktop and CLI slot: one program, the same words, a signed-run fetch per target, optional in the lists, the pin's shape")
 sys.exit(1 if bad else 0)
 PY
 
