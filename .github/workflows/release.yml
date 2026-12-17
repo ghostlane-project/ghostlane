@@ -424,6 +424,22 @@ jobs:
           echo "GHOSTLANE_CORE_COMMIT=$GHOSTLANE_CORE_COMMIT" >> "$GITHUB_ENV"
           cat "$RUNNER_TEMP/core.env" >> "$GITHUB_STEP_SUMMARY"
 
+      # The external module's program (ghostlane-ext.exe, closed; the open side is
+      # sharedUI/.../desktop/engine/host/HostExternal.kt): fetched over SSH with the
+      # deploy key only when that secret and the desktop pin in
+      # scripts/ext-module-pin.sh are both set (a signed run alone reads the
+      # secret), refused unless its SHA-256 is the pinned one for the target, and
+      # staged under the runner's temp. Without either, one line says so and the
+      # build is the one without it.
+      - name: The external module
+        id: ext_module
+        shell: bash
+        working-directory: olcbox
+        env:
+          EXT_MODULE_DEPLOY_KEY: ${{ needs.plan.outputs.signed == 'true' && secrets.EXT_MODULE_DEPLOY_KEY || '' }}
+          EXT_MODULE_REPO: ${{ vars.EXT_MODULE_REPO }}
+        run: bash scripts/ext-module.sh fetch --platform desktop --target x86_64-pc-windows-msvc "$RUNNER_TEMP/ext-module"
+
       # The Core build's key for Windows, as rust-desktop.yml reads it.
       - name: The Core build's program for Windows
         id: core-cache
@@ -532,17 +548,32 @@ jobs:
         run: |
           $engine = "out/windows/bin/x86_64-pc-windows-msvc/ghostlane-engine.exe"
           $hev = Join-Path $env:RUNNER_TEMP "hev-windows/hev.exe"
-          ./scripts/windows-sign.ps1 $engine $hev
+          $files = @($engine, $hev)
+          # The external module's program, when this run fetched one, is signed as the engine is.
+          $ext = Join-Path $env:RUNNER_TEMP "ext-module/x86_64-pc-windows-msvc/ghostlane-ext.exe"
+          if (Test-Path $ext) { $files += $ext }
+          ./scripts/windows-sign.ps1 @files
 
       - name: Bundle the engine at the pin, and no Go core
         shell: bash
         working-directory: olcbox
+        env:
+          EXT_MODULE_PRESENT: ${{ steps.ext_module.outputs.present }}
         run: |
           set -euo pipefail
           dest="desktopApp/src/main/resources/native"
           mkdir -p "$dest"
           engine="out/windows/bin/x86_64-pc-windows-msvc/ghostlane-engine.exe"
           cp "$engine" "$dest/ghostlane-engine.exe"
+
+          # The external module's program, beside the engine, exactly when this
+          # run fetched it; it joins the list of PEs we build, so the signing and
+          # the checks below hold it to the same rules as the engine.
+          rm -f "$dest/ghostlane-ext.exe"
+          if [ "${EXT_MODULE_PRESENT:-false}" = true ]; then
+            cp "$RUNNER_TEMP/ext-module/x86_64-pc-windows-msvc/ghostlane-ext.exe" "$dest/ghostlane-ext.exe"
+            echo "WINDOWS_PES_WE_BUILD=$WINDOWS_PES_WE_BUILD ghostlane-ext.exe" >> "$GITHUB_ENV"
+          fi
 
           # An old build's Go cores have no place in this package. A name
           # here would go into the jar and be found by K1 below.
@@ -608,6 +639,8 @@ jobs:
       - name: Every PE we build is on the signing list
         shell: bash
         working-directory: olcbox
+        env:
+          EXT_MODULE_PRESENT: ${{ steps.ext_module.outputs.present }}
         run: |
           set -euo pipefail
           rm -rf "$RUNNER_TEMP/zip-check" && mkdir -p "$RUNNER_TEMP/zip-check"
@@ -641,6 +674,15 @@ jobs:
           open(out + "/wintun.dll", "wb").write(found["wintun.dll"])
           print("every PE we build is on the list:", " ".join(sorted(listed)))
           PY
+          # The external module's program is in the finished zip exactly when it was fetched.
+          # (The list above holds the PEs of this run: the program is on it only when fetched.)
+          if [ "${EXT_MODULE_PRESENT:-false}" = true ]; then
+            [ -f "$RUNNER_TEMP/zip-check/ghostlane-ext.exe" ] || { echo "the program was fetched and the zip does not carry it" >&2; exit 1; }
+            echo "external module: ghostlane-ext.exe carried in the portable zip"
+          else
+            [ ! -e "$RUNNER_TEMP/zip-check/ghostlane-ext.exe" ] || { echo "a build without the module carries ghostlane-ext.exe" >&2; exit 1; }
+            echo "external module: not carried"
+          fi
           "$RUNNER_TEMP/zip-check/ghostlane-engine.exe" version > "$RUNNER_TEMP/image-engine-version.jsonl"
           python3 -I - "$RUNNER_TEMP/image-engine-version.jsonl" "$GHOSTLANE_CORE_COMMIT" <<'PY'
           import json, sys
@@ -782,6 +824,26 @@ jobs:
           path: olcbox/out/hev-macos
           key: core-build-hev-macos-${{ steps.pin.outputs.hev }}-${{ hashFiles('olcbox/scripts/build-hev-macos.sh') }}-xc${{ hashFiles('olcbox/scripts/xcode-pin.sh') }}
 
+      # The external module's program (ghostlane-ext, closed; the open side is
+      # sharedUI/.../desktop/engine/host/HostExternal.kt): fetched over SSH with the
+      # deploy key only when that secret and the desktop pin in
+      # scripts/ext-module-pin.sh are both set (a signed run alone reads the
+      # secret), refused unless its SHA-256 is the pinned one for the target, and
+      # staged under the runner's temp. Without either, one line says so and the
+      # build is the one without it.
+      - name: The external module
+        id: ext_module
+        working-directory: olcbox
+        env:
+          EXT_MODULE_DEPLOY_KEY: ${{ needs.plan.outputs.signed == 'true' && secrets.EXT_MODULE_DEPLOY_KEY || '' }}
+          EXT_MODULE_REPO: ${{ vars.EXT_MODULE_REPO }}
+          MATRIX_ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          if [ "$MATRIX_ARCH" = "arm64" ]; then target=aarch64-apple-darwin; else target=x86_64-apple-darwin; fi
+          bash scripts/ext-module.sh fetch --platform desktop --target "$target" "$RUNNER_TEMP/ext-module"
+          echo "EXT_MODULE_PROGRAM=$RUNNER_TEMP/ext-module/$target/ghostlane-ext" >> "$GITHUB_ENV"
+
       - name: Setup JDK
         uses: actions/setup-java@v6
         with:
@@ -853,12 +915,19 @@ jobs:
         working-directory: olcbox
         env:
           MATRIX_ARCH: ${{ matrix.arch }}
+          EXT_MODULE_PRESENT: ${{ steps.ext_module.outputs.present }}
         run: |
           set -euo pipefail
           if [ "$MATRIX_ARCH" = "arm64" ]; then target=aarch64-apple-darwin; else target=x86_64-apple-darwin; fi
           dest="desktopApp/src/main/resources/native"
           mkdir -p "$dest"
           install -m 0755 "out/apple/bin/$target/ghostlane-engine" "$dest/ghostlane-engine"
+
+          # The external module's program, beside the engine, exactly when this run fetched it.
+          rm -f "$dest/ghostlane-ext"
+          if [ "${EXT_MODULE_PRESENT:-false}" = true ]; then
+            install -m 0755 "$EXT_MODULE_PROGRAM" "$dest/ghostlane-ext"
+          fi
 
           # An old build's Go cores have no place in this package. A name
           # here would go into the jar and be found by K1 below.
@@ -892,9 +961,13 @@ jobs:
         working-directory: olcbox
         env:
           MACOS_SIGN_IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
+          EXT_MODULE_PRESENT: ${{ steps.ext_module.outputs.present }}
         run: |
           set -euo pipefail
           if [ -z "${MACOS_SIGN_IDENTITY:-}" ]; then
+            # The tunnel helper runs only a program signed by this team: a module that cannot be
+            # signed is not shipped.
+            [ "${EXT_MODULE_PRESENT:-false}" != true ] || { echo "the external module is fetched and there is no signing identity" >&2; exit 1; }
             echo "No signing identity; leaving the engine as the Core build signed it."
             exit 0
           fi
@@ -908,6 +981,16 @@ jobs:
             --entitlements desktopApp/macos-entitlements.plist \
             --sign "$MACOS_SIGN_IDENTITY" "$core"
           codesign --verify --verbose=2 "$core"
+
+          # The external module's program is signed as the engine is: the hardened runtime and
+          # the team's identity, so the tunnel helper and the DMG's notarisation take it.
+          if [ "${EXT_MODULE_PRESENT:-false}" = true ]; then
+            ext=desktopApp/src/main/resources/native/ghostlane-ext
+            bash scripts/codesign-stamped.sh --force --timestamp --options runtime \
+              --entitlements desktopApp/macos-entitlements.plist \
+              --sign "$MACOS_SIGN_IDENTITY" "$ext"
+            codesign --verify --verbose=2 "$ext"
+          fi
 
       # No identity in a dry run: Gradle then builds the DMG unsigned, as it
       # does for a checkout without the secret.
@@ -949,6 +1032,7 @@ jobs:
         working-directory: olcbox
         env:
           ARCH: ${{ matrix.arch }}
+          EXT_MODULE_PRESENT: ${{ steps.ext_module.outputs.present }}
         run: |
           set -euo pipefail
           dmg="dist/Ghostlane-${OLCBOX_VERSION}-macos-${ARCH}.dmg"
@@ -980,6 +1064,8 @@ jobs:
             echo "A Go core is packaged in the app's jars" >&2; exit 1
           fi
           echo "ok      native/ghostlane-engine, and no Go core"
+          # The external module's program is in the app's jar exactly when it was fetched.
+          bash scripts/ext-module.sh check-jars "${EXT_MODULE_PRESENT:-false}" ghostlane-ext "$app"
 
           jar=""
           while IFS= read -r -d '' candidate; do
@@ -1002,6 +1088,20 @@ jobs:
               sys.exit("the engine in the DMG is not the app's: %r" % v)
           print("inside the DMG: ghostlane-engine %s at %s" % (v["engine"], v["pin"][:12]))
           PY
+
+          if [ "${EXT_MODULE_PRESENT:-false}" = true ] && [ "${{ needs.plan.outputs.signed }}" = true ]; then
+            # What the helper copies and runs is the jar's copy: it holds this team's signature.
+            extjar=""
+            while IFS= read -r -d '' candidate; do
+              if unzip -Z1 "$candidate" 2>/dev/null | grep -qx 'native/ghostlane-ext'; then extjar="$candidate"; break; fi
+            done < <(find "$app" -type f -name '*.jar' -print0)
+            extcopy=$(mktemp)
+            unzip -p "$extjar" native/ghostlane-ext > "$extcopy"
+            chmod +x "$extcopy"
+            codesign --verify --strict "$extcopy"
+            rm -f "$extcopy"
+            echo "ok      the external module's program is signed"
+          fi
 
           codesign --verify --deep --strict --verbose=2 "$app"
           codesign --verify --strict "$app/Contents/Resources/hev-socks5-tunnel"
@@ -1120,6 +1220,21 @@ jobs:
           path: olcbox/out/core
           key: core-build-x86_64-unknown-linux-musl-${{ steps.pin.outputs.commit }}-rust-${{ steps.pin.outputs.toolchain }}-${{ hashFiles('olcbox/scripts/build-ghostlane-core-host.sh', 'olcbox/scripts/build-hev-linux.sh') }}
 
+      # The external module's program (ghostlane-ext, closed; the open side is
+      # sharedUI/.../desktop/engine/host/HostExternal.kt): fetched over SSH with the
+      # deploy key only when that secret and the desktop pin in
+      # scripts/ext-module-pin.sh are both set (a signed run alone reads the
+      # secret), refused unless its SHA-256 is the pinned one for the target, and
+      # staged under the runner's temp. Without either, one line says so and the
+      # build is the one without it.
+      - name: The external module
+        id: ext_module
+        working-directory: olcbox
+        env:
+          EXT_MODULE_DEPLOY_KEY: ${{ needs.plan.outputs.signed == 'true' && secrets.EXT_MODULE_DEPLOY_KEY || '' }}
+          EXT_MODULE_REPO: ${{ vars.EXT_MODULE_REPO }}
+        run: bash scripts/ext-module.sh fetch --platform desktop --target x86_64-unknown-linux-musl "$RUNNER_TEMP/ext-module"
+
       - name: Install Linux build and packaging deps
         run: |
           sudo apt-get update
@@ -1159,12 +1274,20 @@ jobs:
 
       - name: Bundle the engine at the pin, and no Go core
         working-directory: olcbox
+        env:
+          EXT_MODULE_PRESENT: ${{ steps.ext_module.outputs.present }}
         run: |
           set -euo pipefail
           dest="desktopApp/src/main/resources/native"
           mkdir -p "$dest"
           engine="out/core/bin/x86_64-unknown-linux-musl/ghostlane-engine"
           install -m 0755 "$engine" "$dest/ghostlane-engine"
+
+          # The external module's program, beside the engine, exactly when this run fetched it.
+          rm -f "$dest/ghostlane-ext"
+          if [ "${EXT_MODULE_PRESENT:-false}" = true ]; then
+            install -m 0755 "$RUNNER_TEMP/ext-module/x86_64-unknown-linux-musl/ghostlane-ext" "$dest/ghostlane-ext"
+          fi
 
           # An old build's Go cores have no place in this package. A name
           # here would go into the jar and be found by K1 below.
@@ -1212,6 +1335,8 @@ jobs:
       # what came out of the jar: the pin it prints is the one inside the asset.
       - name: The engine inside the AppImage prints the pin
         working-directory: olcbox
+        env:
+          EXT_MODULE_PRESENT: ${{ steps.ext_module.outputs.present }}
         run: |
           set -euo pipefail
           img="dist/Ghostlane-${OLCBOX_VERSION}-linux-amd64.AppImage"
@@ -1230,6 +1355,8 @@ jobs:
             echo "A Go core is packaged in the AppImage" >&2; exit 1
           fi
           echo "ok      native/ghostlane-engine, and no Go core"
+          # The external module's program is in the AppImage's jar exactly when it was fetched.
+          bash scripts/ext-module.sh check-jars "${EXT_MODULE_PRESENT:-false}" ghostlane-ext squashfs-root
 
           jar=""
           while IFS= read -r -d '' candidate; do
@@ -1310,6 +1437,20 @@ jobs:
           echo "arm7=core-build-armv7-unknown-linux-musleabihf-${GHOSTLANE_CORE_COMMIT}-rust-${GHOSTLANE_CORE_TOOLCHAIN}-${{ hashFiles('scripts/build-ghostlane-core-host.sh', 'scripts/build-hev-linux.sh') }}" >> "$GITHUB_OUTPUT"
           echo "hev=core-build-hev-linux-$(git rev-parse HEAD:androidApp/src/main/jni/hev-socks5-tunnel)-${{ hashFiles('scripts/build-hev-linux.sh') }}" >> "$GITHUB_OUTPUT"
           cat "$RUNNER_TEMP/core.env" >> "$GITHUB_STEP_SUMMARY"
+      # The external module's program (ghostlane-ext, closed), fetched over SSH with
+      # the deploy key only when that secret and the desktop pin in
+      # scripts/ext-module-pin.sh are both set for all three targets (a signed run
+      # alone reads the secret). Staged under the runner's temp, where build-arch.sh
+      # takes it into every package beside the engine; none is the build as it was.
+      - name: The external module
+        id: ext_module
+        env:
+          EXT_MODULE_DEPLOY_KEY: ${{ needs.plan.outputs.signed == 'true' && secrets.EXT_MODULE_DEPLOY_KEY || '' }}
+          EXT_MODULE_REPO: ${{ vars.EXT_MODULE_REPO }}
+        run: |
+          bash scripts/ext-module.sh fetch --platform desktop \
+            --target x86_64-unknown-linux-musl --target aarch64-unknown-linux-musl --target armv7-unknown-linux-musleabihf \
+            "$RUNNER_TEMP/ext-module"
       # The Core build's programs, one cache a target (each holds its own
       # bin/<target>); what none holds is built next.
       - name: The Core build's engine for amd64
@@ -1342,12 +1483,26 @@ jobs:
       - name: Build, package, sum
         env:
           GHOSTLANE_MUSL_TOOLCHAIN_DIR: ${{ runner.temp }}/musl
+          EXT_MODULE_DIR: ${{ runner.temp }}/ext-module
         run: |
           set -euo pipefail
           sh cli/packaging/install-nfpm.sh "$RUNNER_TEMP/nfpm"
           [ -n "${OLCBOX_CRYPT_KEY_V1}" ] || echo "::warning::OLCBOX_CRYPT_KEY_V1 is not set; this CLI build cannot read crypt1 lists"
           cd cli
           make dist VERSION="${OLCBOX_VERSION}" CRYPT_KEY_V1="${OLCBOX_CRYPT_KEY_V1}" NFPM="$RUNNER_TEMP/nfpm/nfpm"
+      # The external module's program is in every package exactly when it was
+      # fetched: the tarballs, deb, rpm, apk and Arch packages of all three
+      # architectures. The rpm and zstd tools list the two formats python does not.
+      - name: The external module is in the packages exactly when it was fetched
+        env:
+          EXT_MODULE_PRESENT: ${{ steps.ext_module.outputs.present }}
+        run: |
+          set -euo pipefail
+          sudo apt-get install -y -q --no-install-recommends rpm zstd
+          shopt -s nullglob
+          pkgs=(cli/dist/ghostlane-cli-"${OLCBOX_VERSION}"-linux-*.{deb,rpm,apk,pkg.tar.zst,tar.gz})
+          [ "${#pkgs[@]}" -eq 15 ] || { echo "expected 15 packages (5 formats, 3 architectures), found ${#pkgs[@]}" >&2; exit 1; }
+          bash scripts/ext-module.sh check-files "${EXT_MODULE_PRESENT:-false}" ghostlane-ext "${pkgs[@]}"
       # K1 on every package, and on the image of each platform as the release
       # pushes it (the same files, the same Dockerfile). The docker driver cannot
       # export a foreign platform's image as a tar: buildx's container driver and
@@ -1355,10 +1510,16 @@ jobs:
       - uses: docker/setup-qemu-action@v4
       - uses: docker/setup-buildx-action@v4
       - name: No Go in the packages and the image
+        env:
+          EXT_MODULE_PRESENT: ${{ steps.ext_module.outputs.present }}
         run: |
           set -euo pipefail
           cd cli
           sh packaging/docker/stage.sh dist "${OLCBOX_VERSION}"
+          # The image holds the module's program beside the engine, in all three platforms or in none.
+          staged="$(find dist/docker -name ghostlane-ext | wc -l | tr -d ' ')"
+          if [ "${EXT_MODULE_PRESENT:-false}" = true ]; then want=3; else want=0; fi
+          [ "$staged" = "$want" ] || { echo "the image stage holds $staged copies of the external module's program, not $want" >&2; exit 1; }
           for platform in linux/amd64 linux/arm64 linux/arm/v7; do
             docker buildx build --platform "$platform" -f packaging/docker/Dockerfile \
               -o "type=docker,dest=$RUNNER_TEMP/image-$(echo "$platform" | tr / -).tar" .
@@ -1472,6 +1633,17 @@ jobs:
             echo "::warning::the core at the pin has no scripts/ghostlane/router-build.sh: no router package in this release (move the pin to a core with the router atomics)"
             echo "No router package: the core at the pin has no router recipe." >> "$GITHUB_STEP_SUMMARY"
           fi
+      # The external module's program for this target (closed), fetched over SSH with
+      # the deploy key only when that secret and the desktop pin in
+      # scripts/ext-module-pin.sh are both set for it (a signed run alone reads the
+      # secret); build-router.sh puts it beside the engine in every package.
+      - name: The external module
+        id: ext_module
+        if: steps.core.outputs.supported == 'yes'
+        env:
+          EXT_MODULE_DEPLOY_KEY: ${{ needs.plan.outputs.signed == 'true' && secrets.EXT_MODULE_DEPLOY_KEY || '' }}
+          EXT_MODULE_REPO: ${{ vars.EXT_MODULE_REPO }}
+        run: bash scripts/ext-module.sh fetch --platform desktop --target "${{ matrix.target }}" "$RUNNER_TEMP/ext-module"
       - name: Host tools
         if: steps.core.outputs.supported == 'yes'
         run: |
@@ -1494,7 +1666,19 @@ jobs:
         run: |
           set -euo pipefail
           [ -n "${OLCBOX_CRYPT_KEY_V1}" ] || echo "::warning::OLCBOX_CRYPT_KEY_V1 is not set; this CLI build cannot read crypt1 lists"
-          VERSION="${OLCBOX_VERSION}" CRYPT_KEY_V1="${OLCBOX_CRYPT_KEY_V1}" bash cli/packaging/router/build-router.sh "${{ matrix.arch }}"
+          EXT_MODULE_DIR="$RUNNER_TEMP/ext-module" VERSION="${OLCBOX_VERSION}" CRYPT_KEY_V1="${OLCBOX_CRYPT_KEY_V1}" bash cli/packaging/router/build-router.sh "${{ matrix.arch }}"
+      # The external module's program is in the router tarball and both kinds of
+      # ipk exactly when it was fetched (the OpenWrt apk is read by the install
+      # check below, which holds it to the same).
+      - name: The external module is in the router packages exactly when it was fetched
+        if: steps.core.outputs.supported == 'yes'
+        env:
+          EXT_MODULE_PRESENT: ${{ steps.ext_module.outputs.present }}
+        run: |
+          set -euo pipefail
+          name="ghostlane-cli-${OLCBOX_VERSION}-router-${{ matrix.arch }}"
+          owrt="$(ls cli/dist/ghostlane_"${OLCBOX_VERSION}"_*.ipk | head -n 1)"
+          bash scripts/ext-module.sh check-files "${EXT_MODULE_PRESENT:-false}" ghostlane-ext "cli/dist/$name.tar.gz" "cli/dist/$name.ipk" "$owrt"
       # K1 on every router asset. A UPX file is the engine compressed, which K1
       # cannot read through: it reads the unpacked copy, which must be the
       # same program as the plain engine in the tarball.
@@ -1537,7 +1721,7 @@ jobs:
         run: |
           set -euo pipefail
           for fmt in ipk apk; do
-            bash cli/packaging/router/openwrt-check.sh "$fmt" "${{ matrix.arch }}" cli/dist "${OLCBOX_VERSION}" "${{ matrix.qemu }}" | tee -a "$RUNNER_TEMP/openwrt-check.log"
+            EXT_MODULE_PRESENT="${{ steps.ext_module.outputs.present }}" bash cli/packaging/router/openwrt-check.sh "$fmt" "${{ matrix.arch }}" cli/dist "${OLCBOX_VERSION}" "${{ matrix.qemu }}" | tee -a "$RUNNER_TEMP/openwrt-check.log"
           done
           { echo "### OpenWrt packages, ${{ matrix.arch }}"; echo '```'; grep -E '^(==|size|ok|openwrt-check)' "$RUNNER_TEMP/openwrt-check.log"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Sums

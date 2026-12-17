@@ -31,6 +31,10 @@
 #                                                  script (make-ipk.sh
 #                                                  openwrt, make-apk.sh)
 #
+#   ghostlane-ext        the external module's program, only in a build that
+#                        fetched one (EXT_MODULE_DIR, scripts/ext-module.sh);
+#                        beside the engine in the tarball and in every package
+#
 # No ghostlane-hev: a router routes with its own tools (XKeen, Podkop), and
 # the tun stays off. VERSION and CRYPT_KEY_V1 as for the other packages;
 # GHOSTLANE_UPX names the upx program (default: upx on PATH, install-upx.sh
@@ -75,6 +79,11 @@ mkdir -p "$stage"
 install -m 0755 "$cli/target/$target/release/ghostlane" "$stage/ghostlane"
 "$ROUTER_STRIP" --strip-all "$stage/ghostlane"
 install -m 0755 "$engine" "$stage/ghostlane-engine"
+# The external module's program for this target (EXT_MODULE_DIR/<target>/ghostlane-ext, which
+# scripts/ext-module.sh fetch stages in a signed run that pins it), beside the engine. Not UPX-packed.
+if [ -n "${EXT_MODULE_DIR:-}" ] && [ -f "$EXT_MODULE_DIR/$target/ghostlane-ext" ]; then
+  install -m 0755 "$EXT_MODULE_DIR/$target/ghostlane-ext" "$stage/ghostlane-ext"
+fi
 install -m 0755 "$here/S99ghostlane" "$stage/S99ghostlane"
 install -m 0644 "$here/ghostlane.conf" "$stage/ghostlane.conf"
 install -m 0644 "$root/docs/routers.md" "$stage/routers.md"

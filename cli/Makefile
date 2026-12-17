@@ -4,7 +4,9 @@
 # tun's hev beside it, in deb, rpm, apk and Arch packages, tarballs, sums, a
 # signature and the image. packaging/build-arch.sh builds and stages one
 # architecture; the engine (ghostlane-engine) and hev (hev-socks5-tunnel) come
-# from the Core build (see its header).
+# from the Core build (see its header). A build that fetched the external
+# module's program (EXT_MODULE_DIR, see build-arch.sh) carries it in every
+# package beside the engine; one that did not is as it was.
 VERSION ?= dev
 # CRYPT_KEY_V1: the app's OLCBOX_CRYPT_KEY_V1 (base64 master key of crypt1 lists); empty = crypt1 unavailable
 CRYPT_KEY_V1 ?=
@@ -31,6 +33,10 @@ build-all:
 package: build-all
 	@for a in $(ARCHES); do \
 	  sed "s/\$${ARCH}/$$a/g; s/\$${VERSION}/$(VERSION)/g" packaging/nfpm.yaml > dist/nfpm-$$a.yaml; \
+	  if [ -f dist/linux-$$a/ghostlane-ext ]; then \
+	    sed "s/\$${ARCH}/$$a/g" packaging/nfpm-ext.yaml > dist/nfpm-ext-$$a.yaml; \
+	    sed -i -e '/^  # @EXT_MODULE@$$/{r dist/nfpm-ext-'$$a'.yaml' -e 'd}' dist/nfpm-$$a.yaml; \
+	  else sed -i '/^  # @EXT_MODULE@$$/d' dist/nfpm-$$a.yaml; fi; \
 	  for f in $(FORMATS); do \
 	    ext=$$f; [ "$$f" = archlinux ] && ext=pkg.tar.zst; \
 	    echo "== $$f $$a"; \
@@ -42,6 +48,7 @@ tarballs: build-all
 	@for a in $(ARCHES); do \
 	  stage=dist/stage-$$a; rm -rf $$stage; mkdir -p $$stage; \
 	  command cp -f dist/linux-$$a/ghostlane dist/linux-$$a/ghostlane-engine dist/linux-$$a/ghostlane-hev packaging/ghostlane.service packaging/README.md LICENSE COPYRIGHT $$stage/; \
+	  if [ -f dist/linux-$$a/ghostlane-ext ]; then command cp -f dist/linux-$$a/ghostlane-ext $$stage/; fi; \
 	  command cp -f packaging/openrc/ghostlane $$stage/ghostlane.openrc; \
 	  tar -C $$stage -czf dist/ghostlane-cli-$(VERSION)-linux-$$a.tar.gz .; rm -rf $$stage; \
 	done

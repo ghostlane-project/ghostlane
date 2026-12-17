@@ -77,7 +77,12 @@ release build carries the key; a build without it says so and refuses those.
 an engine process of their own, behind a login of that start. In front of it,
 or alone for VLESS Reality (tcp) and Hysteria2, runs the core that serves the
 proxy or the tun's SOCKS port, and its way out is the line or that engine's
-SOCKS port. Lines this version does not connect (VLESS over grpc/ws/httpupgrade,
+SOCKS port. A release may also carry the external module's program,
+`ghostlane-ext`, beside the engine (or at `GHOSTLANE_EXT`): a line on a provider
+the program does not carry, which that program takes (its `check-config` says
+so), is listed and connected like a room, run by `ghostlane-ext run --session
+<file> --state-dir <state>/ext-module` over the same session. Without it such a
+line is listed with a note, as before. Lines this version does not connect (VLESS over grpc/ws/httpupgrade,
 trojan, shadowsocks, vmess) are listed with a note.
 
 ## Modes

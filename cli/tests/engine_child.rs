@@ -894,3 +894,146 @@ impl Drop for Daemon {
         let _ = self.0.wait();
     }
 }
+
+// ---------------------------------------------------------------------------
+// The external module's program
+
+const FAKE_EXT: &str = r#"#!/bin/sh
+# A stand-in for ghostlane-ext: it takes the provider `example` and no other.
+case "$1" in
+check-config)
+  if grep -q '"provider":"example"' "$3"; then
+    echo '{"event":"check_config","ok":true,"diagnostics":[]}'
+  else
+    echo '{"event":"check_config","ok":false,"diagnostics":[]}'
+  fi
+  exit 0 ;;
+run)
+  echo "$*" > "$5/argv"
+  cp "$3" "$5/session-seen"
+  echo '{"event":"ready","inbounds":[{"tag":"room","address":"127.0.0.1:41090"}]}'
+  cat > /dev/null
+  echo '{"event":"ended","reason":"stdin_closed","code":null,"message":null}'
+  exit 0 ;;
+esac
+exit 2
+"#;
+
+fn fake_module(scratch: &Scratch) -> PathBuf {
+    let program = scratch.join("ghostlane-ext");
+    std::fs::write(&program, FAKE_EXT).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    program
+}
+
+fn example_params() -> OlcrtcParams {
+    OlcrtcParams {
+        line: OlcrtcLine {
+            provider: "example".into(),
+            transport: "datachannel".into(),
+            room: "room-1".into(),
+            key: "ab".repeat(32),
+            label: "t".into(),
+        },
+        socks_port: 30_001,
+        device_id_path: PathBuf::from("/nowhere"),
+        device_id: "dev".into(),
+    }
+}
+
+#[test]
+fn the_module_is_found_by_its_name_or_beside_this_program_and_a_build_without_it_has_none() {
+    let stand = stand();
+    let module = fake_module(&stand.scratch);
+    let exe = stand.scratch.join("ghostlane");
+    assert_eq!(
+        engine::locate_module(Some(module.as_os_str()), &exe),
+        Some(module.clone())
+    );
+    assert_eq!(engine::locate_module(None, &exe), Some(module));
+    assert!(engine::locate_module(Some(stand.scratch.join("no").as_os_str()), &exe).is_none());
+    let bare = Scratch::create();
+    assert!(engine::locate_module(None, &bare.join("ghostlane")).is_none());
+}
+
+#[test]
+fn the_module_takes_the_provider_its_check_config_says_yes_to_and_no_other() {
+    let stand = stand();
+    let module = fake_module(&stand.scratch);
+    let dir = stand.scratch.join("probe");
+    assert!(engine::module_accepts(&module, &dir, "example"));
+    assert!(!engine::module_accepts(&module, &dir, "other"));
+    assert!(!engine::module_accepts(
+        &stand.scratch.join("no"),
+        &dir,
+        "example"
+    ));
+    assert!(
+        session_files(&dir).is_empty(),
+        "the probe's session file is removed"
+    );
+    let probe = engine::module_probe_session("example");
+    assert!(probe.get("core").is_none(), "a room half alone");
+    assert_eq!(probe["room"]["provider"], "example");
+}
+
+#[test]
+fn a_line_of_the_module_runs_its_program_over_the_room_session_with_a_state_directory() {
+    let mut stand = stand();
+    let module = fake_module(&stand.scratch);
+    stand.options.module = Some(module);
+    let state = stand.scratch.join("state").join(engine::MODULE_STATE_DIR);
+    let room = engine::start_external(
+        &stand.options,
+        &example_params(),
+        ("u".into(), "p".into()),
+        Some("eth0"),
+        &state,
+    )
+    .expect("a start");
+    assert_eq!(room.socks_addr(), "127.0.0.1:41090");
+    assert_eq!(room.credentials(), ("u".to_string(), "p".to_string()));
+    assert_eq!(room.state(), "running");
+    let argv = std::fs::read_to_string(state.join("argv")).expect("the program's words");
+    let files = session_files(&stand.options.dir);
+    assert_eq!(files.len(), 1, "one session file while it runs");
+    assert_eq!(
+        argv.trim(),
+        format!(
+            "run --session {} --state-dir {}",
+            files[0].display(),
+            state.display()
+        )
+    );
+    let seen: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(state.join("session-seen")).unwrap())
+            .unwrap();
+    assert!(seen.get("core").is_none(), "the module is given the room half alone");
+    assert_eq!(seen["room"]["provider"], "example");
+    assert_eq!(seen["room"]["rooms"][0], "room-1");
+    assert_eq!(seen["room"]["socks"]["port"], 30_001);
+    assert_eq!(seen["bind"]["interface"], "eth0");
+    room.stop().expect("a stop");
+    assert_eq!(room.state(), "stopped");
+    assert!(session_files(&stand.options.dir).is_empty());
+}
+
+#[test]
+fn a_build_without_the_module_refuses_a_line_of_it_in_one_sentence() {
+    let stand = stand();
+    let error = engine::start_external(
+        &stand.options,
+        &example_params(),
+        ("u".into(), "p".into()),
+        None,
+        &stand.scratch.join("state"),
+    )
+    .err()
+    .expect("a refusal");
+    assert_eq!(error, "the external module is not in this build");
+    assert!(session_files(&stand.options.dir).is_empty());
+}

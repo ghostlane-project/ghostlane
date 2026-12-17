@@ -36,7 +36,7 @@ use serde_json::{json, Value};
 use ureq::ResponseExt as _;
 
 use super::clock::{self, Clock};
-use super::links::{Device, FetchError};
+use super::links::{self, Device, FetchError};
 use super::routes::RulesRoutes;
 use super::{scrub, Daemon, Deps, Engine, Front, FrontParams, OlcrtcParams, XrayParams};
 use crate::engine::{self as engine_child, Options};
@@ -299,6 +299,7 @@ pub fn locate_hev() -> Result<PathBuf, String> {
 fn options(state_dir: &Path, log: &Log) -> Result<Options, String> {
     let program = engine_child::locate_here()?;
     let mut options = Options::new(program, state_dir.join("sessions"));
+    options.module = engine_child::locate_module_here();
     options.ready_timeout = Duration::from_secs(60);
     options.log = Arc::clone(log);
     Ok(options)
@@ -565,9 +566,29 @@ fn kernel_release() -> String {
 // ---------------------------------------------------------------------------
 // The daemon's deps
 
+/// Puts the external module's probe in the slot when this build carries its
+/// program (`ghostlane-ext` beside this program): a provider is the module's
+/// when the program's `check-config` takes a room on it, asked once per name. A
+/// build without the program leaves the slot empty, and a line of a provider
+/// this program does not carry is refused as it always was.
+fn install_module(state_dir: &Path) {
+    let Some(program) = engine_child::locate_module_here() else {
+        return;
+    };
+    let dir = state_dir.join("sessions");
+    let answers: Mutex<std::collections::BTreeMap<String, bool>> = Mutex::default();
+    links::install_module_probe(Some(Box::new(move |provider: &str| {
+        let mut answers = answers.lock().unwrap_or_else(PoisonError::into_inner);
+        *answers
+            .entry(provider.to_string())
+            .or_insert_with(|| engine_child::module_accepts(&program, &dir, provider))
+    })));
+}
+
 /// Everything the daemon is given, with the program's own parts.
 pub fn deps(settings: &Settings, log: Log) -> Deps {
     let state_dir = settings.state_dir.clone();
+    install_module(&state_dir);
     let rules = RulesRoutes::new(Arc::clone(&log));
     let manager = rules.manager();
     // SAFETY: getuid cannot fail.
@@ -586,7 +607,14 @@ pub fn deps(settings: &Settings, log: Log) -> Deps {
             move |params: &OlcrtcParams| -> Result<Box<dyn Engine>, String> {
                 let options = options(&state_dir, &log)?;
                 let login = engine_child::random_login()?;
-                let room = engine_child::start_room(&options, params, login, None)?;
+                // a line of a provider this program does not carry is the external
+                // module's: its program runs the same session
+                let room = if links::is_carried(&params.line.provider) {
+                    engine_child::start_room(&options, params, login, None)?
+                } else {
+                    let state = state_dir.join(engine_child::MODULE_STATE_DIR);
+                    engine_child::start_external(&options, params, login, None, &state)?
+                };
                 Ok(Box::new(room) as Box<dyn Engine>)
             },
         )

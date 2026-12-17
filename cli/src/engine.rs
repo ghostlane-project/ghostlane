@@ -14,6 +14,14 @@
 //! - dropping it does the same, so no engine outlives its parent, and the
 //!   session file is removed in every case.
 //!
+//! A line of the external module runs the same way, by the module's own
+//! program, `ghostlane-ext`, which sits beside `ghostlane-engine` and speaks
+//! its contract: `ghostlane-ext run --session <file> --state-dir <dir>` over
+//! the very session a room is given, `ghostlane-ext check-config --session
+//! <file>` to ask whether it takes a provider, the same event lines on stdout.
+//! `start_external` and `module_accepts` are the two calls; the program is
+//! found by `locate_module`, and a build without it has none.
+//!
 //! `probe_line` is `ghostlane-engine probe`: one request for a URL through a
 //! session's line, in a process of its own that serves no port (the
 //! liveness probe, `--probe-url`). `socks_probe` is the same question asked
@@ -121,6 +129,10 @@ pub enum Event {
         message: String,
     },
     Ended(Ended),
+    /// The answer of `check-config`: whether the program takes the session.
+    CheckConfig {
+        ok: bool,
+    },
     Other(String),
 }
 
@@ -191,6 +203,9 @@ pub fn parse_event(line: &str) -> Result<Event, String> {
             code: maybe_text(&v, "code"),
             message: maybe_text(&v, "message"),
         }),
+        "check_config" => Event::CheckConfig {
+            ok: v.get("ok").and_then(Value::as_bool).unwrap_or(false),
+        },
         other => Event::Other(other.to_owned()),
     })
 }
@@ -205,6 +220,8 @@ pub struct Options {
     pub program: PathBuf,
     /// Where session files are written: a directory of this program's own.
     pub dir: PathBuf,
+    /// The external module's program, `ghostlane-ext`, when this build has one.
+    pub module: Option<PathBuf>,
     /// How long a start may take before `ready`.
     pub ready_timeout: Duration,
     /// How long `stop` waits for the process before it kills it.
@@ -218,6 +235,7 @@ impl Options {
         Options {
             program,
             dir,
+            module: None,
             ready_timeout: Duration::from_secs(30),
             stop_grace: Duration::from_secs(3),
             log: Arc::new(|_| {}),
@@ -247,6 +265,26 @@ pub fn locate_here() -> Result<PathBuf, String> {
     let exe = std::env::current_exe().map_err(|e| format!("this program's own path: {e}"))?;
     locate(std::env::var_os("GHOSTLANE_ENGINE").as_deref(), &exe)
 }
+
+/// The external module's program: `GHOSTLANE_EXT` when it is set, else
+/// `ghostlane-ext` beside this program's own file. None when there is no such
+/// file: a build without the module.
+pub fn locate_module(named: Option<&std::ffi::OsStr>, exe: &Path) -> Option<PathBuf> {
+    let path = match named.filter(|n| !n.is_empty()) {
+        Some(named) => PathBuf::from(named),
+        None => exe.parent()?.join("ghostlane-ext"),
+    };
+    path.is_file().then_some(path)
+}
+
+/// [`locate_module`] for the running program.
+pub fn locate_module_here() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    locate_module(std::env::var_os("GHOSTLANE_EXT").as_deref(), &exe)
+}
+
+/// The module's own directory, inside the state directory.
+pub const MODULE_STATE_DIR: &str = "ext-module";
 
 /// A session file: mode 0600, removed when this is dropped.
 pub struct SessionFile {
@@ -339,6 +377,44 @@ pub fn room_session(
         session["bind"] = json!({"interface": interface});
     }
     session
+}
+
+/// The session `check-config` is asked about: a room half for `provider` with
+/// made-up fields, and nothing the module could dial.
+pub fn module_probe_session(provider: &str) -> Value {
+    json!({
+        "version": PROTOCOL,
+        "room": {
+            "provider": provider,
+            "rooms": ["probe"],
+            "key": "0".repeat(64),
+            "socks": {"port": 1080, "user": "", "password": ""},
+        },
+    })
+}
+
+/// Whether `program` (`ghostlane-ext`) takes a room on `provider`:
+/// `check-config` over a session for it, answered yes. Any failure to ask is a
+/// no. The session file is written in `dir` and removed.
+pub fn module_accepts(program: &Path, dir: &Path, provider: &str) -> bool {
+    let Ok(file) = SessionFile::create(dir, &module_probe_session(provider)) else {
+        return false;
+    };
+    let args = vec![
+        "check-config".to_string(),
+        "--session".to_string(),
+        file.path().to_string_lossy().into_owned(),
+    ];
+    match ask(program, &args, Duration::from_secs(10)) {
+        Ok(events) => events
+            .iter()
+            .find_map(|e| match e {
+                Event::CheckConfig { ok } => Some(*ok),
+                _ => None,
+            })
+            .unwrap_or(false),
+        Err(_) => false,
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -488,15 +564,27 @@ impl SpawnRetrying for Command {
 }
 
 fn spawn(options: &Options, command: &str, session: &SessionFile) -> Result<Child, String> {
-    Command::new(&options.program)
+    spawn_program(&options.program, command, session, &[])
+}
+
+/// `program command --session <file> [extra...]`, with a pipe on each of the
+/// three streams.
+fn spawn_program(
+    program: &Path,
+    command: &str,
+    session: &SessionFile,
+    extra: &[std::ffi::OsString],
+) -> Result<Child, String> {
+    Command::new(program)
         .arg(command)
         .arg("--session")
         .arg(session.path())
+        .args(extra)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn_retrying()
-        .map_err(|e| format!("cannot start {}: {e}", options.program.display()))
+        .map_err(|e| format!("cannot start {}: {e}", program.display()))
 }
 
 /// Starts `ghostlane-engine run` on `session` and waits for `ready`. The
@@ -508,8 +596,20 @@ pub fn start(
     tag: &str,
     login: (String, String),
 ) -> Result<EngineChild, String> {
+    start_with(options, &options.program, &[], session, tag, login)
+}
+
+/// [`start`] by `program`, given `extra` words after the session's.
+fn start_with(
+    options: &Options,
+    program: &Path,
+    extra: &[std::ffi::OsString],
+    session: &Value,
+    tag: &str,
+    login: (String, String),
+) -> Result<EngineChild, String> {
     let file = SessionFile::create(&options.dir, session)?;
-    let mut child = spawn(options, "run", &file)?;
+    let mut child = spawn_program(program, "run", &file, extra)?;
     let stdin = child.stdin.take();
     let stdout = child.stdout.take().ok_or("no stdout")?;
     let stderr = keep_stderr(child.stderr.take().ok_or("no stderr")?);
@@ -589,6 +689,28 @@ pub fn start_room(
 ) -> Result<EngineChild, String> {
     let session = room_session(params, &login, bind_interface);
     start(options, &session, ROOM_TAG, login)
+}
+
+/// A room of the external module: the session a room is given, run by the
+/// module's program with a state directory of its own (`state_dir`, made here).
+pub fn start_external(
+    options: &Options,
+    params: &OlcrtcParams,
+    login: (String, String),
+    bind_interface: Option<&str>,
+    state_dir: &Path,
+) -> Result<EngineChild, String> {
+    let program = options
+        .module
+        .as_deref()
+        .ok_or("the external module is not in this build")?;
+    std::fs::create_dir_all(state_dir).map_err(|e| format!("{}: {e}", state_dir.display()))?;
+    let session = room_session(params, &login, bind_interface);
+    let extra = [
+        std::ffi::OsString::from("--state-dir"),
+        state_dir.as_os_str().to_owned(),
+    ];
+    start_with(options, program, &extra, &session, ROOM_TAG, login)
 }
 
 impl EngineChild {

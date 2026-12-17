@@ -131,6 +131,10 @@ case "$FAMILY" in
     for f in ghostlane ghostlane-engine ghostlane-hev; do
       as_root install -m 0755 "$stage/$f" "$ROOT/usr/local/bin/$f"
     done
+    # the external module's program, when the release carries one, beside them
+    if [ -f "$stage/ghostlane-ext" ]; then
+      as_root install -m 0755 "$stage/ghostlane-ext" "$ROOT/usr/local/bin/ghostlane-ext"
+    fi
     sed 's#/usr/bin/ghostlane#/usr/local/bin/ghostlane#' "$stage/ghostlane.service" > "$tmp/unit"
     as_root install -m 0644 "$tmp/unit" "$ROOT/etc/systemd/system/ghostlane.service"
     for f in README.md LICENSE COPYRIGHT; do
