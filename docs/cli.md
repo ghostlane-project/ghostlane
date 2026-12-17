@@ -4,8 +4,8 @@ A headless Ghostlane for servers, VPS boxes, routers and anything else that runs
 Linux without a screen: a static program with the Rust core's engine and the
 tun's hev beside it, a systemd service, and the same
 subscription links the app takes — olcRTC rooms, VLESS Reality, Hysteria2 and
-XHTTP lines. Source: `cli/` in this repository; its own
-licence is GPL-3.0-or-later (see `THIRD_PARTY_NOTICES.md` for the programs
+XHTTP lines. Source: `cli/` in this repository; its
+licence is MIT, as the app's (see `THIRD_PARTY_NOTICES.md` for the programs
 that ship beside it).
 
 ## Install

@@ -83,7 +83,7 @@ Package: ghostlane
 Version: $version-r1
 Source: https://github.com/ghostlane-project/ghostlane
 SourceName: ghostlane
-License: GPL-3.0-or-later AND MPL-2.0
+License: MIT AND MPL-2.0
 Section: net
 URL: https://github.com/ghostlane-project/ghostlane
 Maintainer: Ghostlane <https://github.com/ghostlane-project/ghostlane/issues>
@@ -120,7 +120,7 @@ Version: $version-1
 Depends:
 Source: https://github.com/ghostlane-project/ghostlane
 SourceName: ghostlane
-License: GPL-3.0-or-later AND MPL-2.0
+License: MIT AND MPL-2.0
 Section: net
 URL: https://github.com/ghostlane-project/ghostlane
 Maintainer: Ghostlane <https://github.com/ghostlane-project/ghostlane/issues>

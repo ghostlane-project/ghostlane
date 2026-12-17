@@ -50,7 +50,7 @@ for name in $(openwrt_arches "$arch"); do
   root_run env SOURCE_DATE_EPOCH="$mtime" "$apk" mkpkg \
     -I name:ghostlane -I "version:$version-r1" -I "arch:$name" \
     -I "description:Ghostlane for routers: olcRTC rooms, VLESS Reality, Hysteria2 and XHTTP lines of a subscription, with failover, as a local SOCKS5/HTTP proxy" \
-    -I "license:GPL-3.0-or-later AND MPL-2.0" -I "url:https://github.com/ghostlane-project/ghostlane" \
+    -I "license:MIT AND MPL-2.0" -I "url:https://github.com/ghostlane-project/ghostlane" \
     -s "post-install:$work/post-install" -s "post-upgrade:$work/post-upgrade" -s "pre-deinstall:$work/pre-deinstall" \
     -F "$work/data" -o "$file"
   root_run chown "$(id -u):$(id -g)" "$file"

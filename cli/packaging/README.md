@@ -37,5 +37,5 @@ row, moves it to the next; the last working line is tried first next time.
 Not in this version: VLESS over grpc/ws, trojan, shadowsocks, vmess; IPv6
 through the tunnel. Full guide: docs/cli.md in the repository.
 
-Licence: GPL-3.0-or-later (the binary links sing-box). Source and issues:
+Licence: MIT. Source and issues:
 https://github.com/ghostlane-project/ghostlane

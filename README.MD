@@ -139,7 +139,7 @@ a release cut without the gate says so, and why, in its notes.
 - Contributing: [CONTRIBUTING.md](CONTRIBUTING.md) and the [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)
 - Getting help: bug reports, questions and feature requests go to the [issue tracker](https://github.com/ghostlane-project/ghostlane/issues). [SUPPORT.md](SUPPORT.md) says what makes a report useful and what must never be pasted into a public issue
 - Security problems: the private channel in [SECURITY.md](SECURITY.md), never an issue
-- Licence: MIT; the Linux CLI in `cli/` is GPL-3.0-or-later. The copyrights and licences of what ships inside are in [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
+- Licence: MIT, the Linux CLI in `cli/` included (it was GPL-3.0-or-later up to 1.0.521). The copyrights and licences of what ships inside are in [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
 
 ## Funding
 
