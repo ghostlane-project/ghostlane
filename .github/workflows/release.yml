@@ -1033,6 +1033,7 @@ jobs:
         env:
           ARCH: ${{ matrix.arch }}
           EXT_MODULE_PRESENT: ${{ steps.ext_module.outputs.present }}
+          SIGNED_RUN: ${{ needs.plan.outputs.signed == 'true' }}
         run: |
           set -euo pipefail
           dmg="dist/Ghostlane-${OLCBOX_VERSION}-macos-${ARCH}.dmg"
@@ -1089,7 +1090,7 @@ jobs:
           print("inside the DMG: ghostlane-engine %s at %s" % (v["engine"], v["pin"][:12]))
           PY
 
-          if [ "${EXT_MODULE_PRESENT:-false}" = true ] && [ "${{ needs.plan.outputs.signed }}" = true ]; then
+          if [ "${EXT_MODULE_PRESENT:-false}" = true ] && [ "$SIGNED_RUN" = true ]; then
             # What the helper copies and runs is the jar's copy: it holds this team's signature.
             extjar=""
             while IFS= read -r -d '' candidate; do
