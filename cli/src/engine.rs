@@ -563,10 +563,6 @@ impl SpawnRetrying for Command {
     }
 }
 
-fn spawn(options: &Options, command: &str, session: &SessionFile) -> Result<Child, String> {
-    spawn_program(&options.program, command, session, &[])
-}
-
 /// `program command --session <file> [extra...]`, with a pipe on each of the
 /// three streams.
 fn spawn_program(

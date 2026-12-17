@@ -1012,7 +1012,10 @@ fn a_line_of_the_module_runs_its_program_over_the_room_session_with_a_state_dire
     let seen: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(state.join("session-seen")).unwrap())
             .unwrap();
-    assert!(seen.get("core").is_none(), "the module is given the room half alone");
+    assert!(
+        seen.get("core").is_none(),
+        "the module is given the room half alone"
+    );
     assert_eq!(seen["room"]["provider"], "example");
     assert_eq!(seen["room"]["rooms"][0], "room-1");
     assert_eq!(seen["room"]["socks"]["port"], 30_001);

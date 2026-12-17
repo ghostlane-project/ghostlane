@@ -366,9 +366,8 @@ pub fn is_carried(provider: &str) -> bool {
 }
 
 fn normalize_provider(value: &str) -> Option<String> {
-    carried_provider(value).or_else(|| {
-        module_accepts(value).then(|| value.trim().to_ascii_lowercase())
-    })
+    carried_provider(value)
+        .or_else(|| module_accepts(value).then(|| value.trim().to_ascii_lowercase()))
 }
 
 fn carried_provider(value: &str) -> Option<String> {
