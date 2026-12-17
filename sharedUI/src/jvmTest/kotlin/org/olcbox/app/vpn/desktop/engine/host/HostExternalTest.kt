@@ -104,6 +104,26 @@ class HostExternalTest {
     }
 
     @Test
+    fun aLineOfTheModuleIsRefusedInSystemProxyModeInTheSentenceAndroidGives() {
+        assertEquals("this line runs in VPN mode only: use VPN mode", ExternalModule.PROXY_REFUSAL)
+        assertEquals(ExternalModule.PROXY_REFUSAL, HostExternal.proxyRefusal(isModuleLine = true, systemProxy = true))
+        assertEquals(null, HostExternal.proxyRefusal(isModuleLine = true, systemProxy = false))
+        assertEquals(null, HostExternal.proxyRefusal(isModuleLine = false, systemProxy = true))
+    }
+
+    @Test
+    fun theRulesAreSetAsideForALineOfTheModuleAndSaidSoOnce() {
+        assertFalse(HostExternal.rulesApply(isModuleLine = true))
+        assertTrue(HostExternal.rulesApply(isModuleLine = false))
+        assertEquals("Routing rules do not apply to this line", ExternalModule.RULES_NOT_APPLIED)
+        val source = java.io.File("src/jvmMain/kotlin/org/olcbox/app/vpn/DesktopVpnManager.kt").readText()
+        assertTrue(source.contains("HostExternal.proxyRefusal(OlcSession.external(location), desktopMode == DesktopMode.SystemProxy)"))
+        assertEquals(2, Regex("HostExternal\\.rulesApply\\(OlcSession\\.external\\(location\\)\\)").findAll(source).count())
+        // the made login stays out of the stored settings
+        assertFalse(source.contains("_socksProxySettings.value = "+"socksSettings"))
+    }
+
+    @Test
     fun aLineOfTheModuleGetsALoginWhereTheSettingsHoldNoneAndKeepsOneTheUserTyped() {
         val blank = org.olcbox.app.vpn.DesktopSocksProxySettings()
         val made = blank.withModuleLogin()

@@ -67,6 +67,17 @@ internal object HostExternal {
     fun runArgs(binary: Path, session: Path, stateDir: Path): List<String> =
         listOf(binary.toString(), "run", "--session", session.toString(), "--state-dir", stateDir.toString())
 
+    /**
+     * The refusal of a line of the module in a mode that is only a system
+     * proxy: its port asks for a login, which neither the system proxy nor the
+     * PAC can give. Null where the line may start.
+     */
+    fun proxyRefusal(isModuleLine: Boolean, systemProxy: Boolean): String? =
+        if (isModuleLine && systemProxy) ExternalModule.PROXY_REFUSAL else null
+
+    /** Whether the user's routing rules apply to a line: not to one of the module, whose program carries no core. */
+    fun rulesApply(isModuleLine: Boolean): Boolean = !isModuleLine
+
     /** What `check-config` is asked, after the program. */
     fun checkArgs(session: Path): List<String> = listOf("check-config", "--session", session.toString())
 

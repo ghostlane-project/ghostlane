@@ -94,6 +94,7 @@ import org.olcbox.app.vpn.desktop.engine.RoomRequest
 import org.olcbox.app.vpn.desktop.engine.SessionHooks
 import org.olcbox.app.vpn.desktop.engine.desktopRulesHome
 import org.olcbox.app.vpn.desktop.engine.host.HostExternal
+import org.olcbox.app.vpn.olc.ExternalModule
 import org.olcbox.app.vpn.olc.OlcSession
 import java.io.IOException
 import java.net.InetSocketAddress
@@ -853,7 +854,11 @@ class DesktopVpnManager private constructor(
             val ready = CompletableDeferred<Unit>()
             val startupFailure = CompletableDeferred<String>()
             val desktopMode = DesktopMode.current()
-            // A line of the external module needs a login on its port; the settings carry the one made here to every consumer.
+            // The system proxy and the PAC cannot carry a SOCKS login, and the port of a line of the
+            // external module always asks for one: refused before anything starts.
+            HostExternal.proxyRefusal(OlcSession.external(location), desktopMode == DesktopMode.SystemProxy)?.let { error(it) }
+            // The login a line of the module's port asks for is made here, for this start, and carried to
+            // the tunnel's consumers by these settings; it is never stored, and no proxy mode is left to read it.
             val socksSettings = _socksProxySettings.value.normalized().let {
                 if (OlcSession.external(location)) it.withModuleLogin() else it
             }
@@ -874,7 +879,10 @@ class DesktopVpnManager private constructor(
             }
             // The rules live in the engine's core: for a room, in the front of
             // the session in the same process.
-            val coreRouting: Routing = if (rulesHome == DesktopRulesHome.Core) {
+            // The module's program carries no core, so a line of it has no front: its rules are set aside.
+            val rulesApply = HostExternal.rulesApply(OlcSession.external(location))
+            if (!rulesApply && rulesHome == DesktopRulesHome.Core) addLog(ExternalModule.RULES_NOT_APPLIED)
+            val coreRouting: Routing = if (rulesHome == DesktopRulesHome.Core && rulesApply) {
                 val routing = routingSettings.toRules(
                     DesktopPaths.appDataDir().resolve("rulesets").toString(),
                     coreDirectDns()
@@ -2844,7 +2852,9 @@ class DesktopVpnManager private constructor(
         val socks = session.built.socks
         val isOlcrtc = location.kind == LocationKind.Olcrtc
         val rulesHome = desktopRulesHome(routingSettings.needsRules)
-        val coreRouting: Routing = if (rulesHome == DesktopRulesHome.Core) {
+        val rulesApply = HostExternal.rulesApply(OlcSession.external(location))
+        if (!rulesApply && rulesHome == DesktopRulesHome.Core) addLog(ExternalModule.RULES_NOT_APPLIED)
+        val coreRouting: Routing = if (rulesHome == DesktopRulesHome.Core && rulesApply) {
             routingSettings.toRules(DesktopPaths.appDataDir().resolve("rulesets").toString(), coreDirectDns())
         } else {
             Routing.Global

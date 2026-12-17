@@ -35,6 +35,7 @@ import org.olcbox.app.vpn.AndroidSocksProxySettings
 import org.olcbox.app.vpn.OlcRtcUdpRelay
 import org.olcbox.app.vpn.VpnStatus
 import org.olcbox.app.vpn.olc.ExternalLine
+import org.olcbox.app.vpn.olc.ExternalModule
 import org.olcbox.app.vpn.olc.OlcSession
 import org.olcbox.app.vpn.service.ExternalModuleHost
 import org.olcbox.app.vpn.rooms.OlcrtcRoomKeeper
@@ -592,7 +593,7 @@ internal class RustEngineSession(
         private const val RUST_GEODATA_DIR = "xray-geodata"
 
         /** Why a line of the external module does not run in proxy mode. */
-        const val EXTERNAL_PROXY_REFUSAL = "this line runs in VPN mode only: use VPN mode"
+        const val EXTERNAL_PROXY_REFUSAL = ExternalModule.PROXY_REFUSAL
 
         /** Why proxy mode does not run the blocked-only mode on the Rust core yet. */
         const val PROXY_BLOCKED_ONLY_REFUSAL =

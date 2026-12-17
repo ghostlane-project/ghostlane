@@ -139,6 +139,14 @@ if "it.withModuleLogin()" not in mgr:
 if "needs a login" not in room:
     bad.append("the desktop room does not refuse a module line with no login")
 
+if "HostExternal.proxyRefusal(" not in mgr or "HostExternal.rulesApply(" not in mgr:
+    bad.append("the desktop manager does not refuse the module's line in system proxy mode or set its rules aside")
+android_src = read("sharedUI/src/androidMain/kotlin/org/olcbox/app/vpn/service/engine/RustEngineSession.kt")
+if "EXTERNAL_PROXY_REFUSAL = ExternalModule.PROXY_REFUSAL" not in android_src:
+    bad.append("Android's proxy refusal is not the shared constant")
+if 'PROXY_REFUSAL = "this line runs in VPN mode only: use VPN mode"' not in read("sharedUI/src/commonMain/kotlin/org/olcbox/app/vpn/olc/ExternalModule.kt"):
+    bad.append("the shared proxy refusal is not the sentence")
+
 # the CLI runs the same program with the same words
 cli = read("cli/src/engine.rs")
 for word in ('"ghostlane-ext"', '"check-config"', '"--state-dir"', "ext-module"):
