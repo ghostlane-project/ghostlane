@@ -6,6 +6,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
+import org.olcbox.app.data.model.LocationConfig
 import org.olcbox.app.net.IosCore
 import org.olcbox.app.net.Routing
 import org.olcbox.app.net.SocksLogin
@@ -17,6 +18,7 @@ import org.olcbox.app.vpn.desktop.engine.RoomEngine
 import org.olcbox.app.vpn.desktop.engine.RoomLaunch
 import org.olcbox.app.vpn.desktop.engine.RoomRequest
 import org.olcbox.app.vpn.olc.OlcSession
+import java.nio.file.Files
 import java.nio.file.Path
 
 /**
@@ -39,16 +41,33 @@ internal class HostRoom(
     private val binary: () -> Path = HostAssets::resolve,
     private val log: (String) -> Unit = {},
     private val defaultInterface: () -> String? = { null },
+    private val module: () -> Path? = HostExternal::resolve,
+    private val stateDir: () -> Path = { HostExternal.stateDir() },
 ) : RoomEngine {
     @Volatile private var checked: Path? = null
 
     override fun binaries(): List<Path> = listOf(binary())
 
+    /** A line of the external module runs its own program; every other room, the room program. */
+    override fun binariesFor(location: LocationConfig): List<Path> =
+        if (OlcSession.external(location.normalized())) {
+            listOf(module() ?: error(OlcSession.unknownRefusal(location.normalized()) ?: MODULE_ABSENT))
+        } else {
+            binaries()
+        }
+
+    override fun moduleBinaries(): List<Path> = listOfNotNull(runCatching { module() }.getOrNull())
+
     override val rootBesideLinuxTun: Boolean = false
 
     override val frontInRoom: Boolean = true
 
+    /** The module's process runs the session's room half alone: its front is a core of the app's own, before the room's port. */
+    override fun frontInRoomFor(location: LocationConfig): Boolean =
+        frontInRoom && !OlcSession.external(location.normalized())
+
     override fun launch(binary: Path, request: RoomRequest): RoomLaunch {
+        if (OlcSession.external(request.location.normalized())) return launchExternal(binary, request)
         // A carrier this app does not carry is refused before the engine is asked, in the sentence
         // Android and the iPhone give (RustEngineSession.start, IosCore.start).
         OlcSession.unknownRefusal(request.location.normalized())?.let { error(IosCore.refused(request.location, it)) }
@@ -73,6 +92,29 @@ internal class HostRoom(
         }
     }
 
+    /**
+     * A line of the external module: the room program's session (the room half
+     * and the way out, no front) run by the module's program with its own
+     * state directory. What it prints is read as the room program's output is.
+     */
+    private fun launchExternal(binary: Path, request: RoomRequest): RoomLaunch {
+        val bind = request.bindInterface ?: if (request.bindToWayOut) defaultInterface() else null
+        if (request.bindToWayOut && bind == null) {
+            log("$MODULE_NAME: no default interface was found, so the line's sockets are not bound to one")
+        }
+        val session = HostRoomSession.text(request.copy(front = null), bind, null)
+        val state = stateDir().also { Files.createDirectories(it) }
+        return object : RoomLaunch {
+            override val provider: String = OlcRtcProvider.desktopProviderArg(request.location.bypassProvider)
+            override fun config(): String = session
+            override fun args(configPath: Path): List<String> = HostExternal.runArgs(binary, configPath, state)
+
+            override fun saysReady(line: String): Boolean = HostEvents.parse(line) is HostEvent.Ready
+            override fun saysFailed(line: String): Boolean = HostRoomSession.failed(HostEvents.parse(line))
+            override fun said(line: String): String = HostRoomSession.said(line, MODULE_NAME)
+        }
+    }
+
     /** Once per program: a program of another protocol is refused, and what it says of itself goes into the log. */
     private fun checkProgram(program: Path) {
         if (checked == program) return
@@ -84,6 +126,8 @@ internal class HostRoom(
 
     private companion object {
         const val NAME = "ghostlane-engine"
+        const val MODULE_NAME = "the external module"
+        const val MODULE_ABSENT = "the external module is not in this build"
     }
 }
 
@@ -144,10 +188,10 @@ internal object HostRoomSession {
         event is HostEvent.Failed || (event is HostEvent.Ended && event.reason == HostEndReason.Failed)
 
     /** [line] as the log says it: the engine's words for an event it printed, else the line as it was. */
-    fun said(line: String): String {
+    fun said(line: String, who: String = "ghostlane-engine"): String {
         val event = HostEvents.parse(line)
         if (event is HostEvent.Unreadable) return line
-        return HostEvents.logLine(event)?.let { "ghostlane-engine: $it" } ?: line
+        return HostEvents.logLine(event)?.let { "$who: $it" } ?: line
     }
 
     /** The session text read back, for a test. */

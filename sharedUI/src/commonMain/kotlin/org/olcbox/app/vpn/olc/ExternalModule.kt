@@ -17,12 +17,15 @@ fun interface ExternalModuleProbe {
  * provider, and, for a line it accepts, a start with the link's fields passed
  * on unread.
  *
- * The iPhone and the Android builds have the slot. On the iPhone the host
+ * The iPhone, the Android and the desktop builds have the slot. On the iPhone the host
  * installs a probe when the app carries a module (`SwiftExternalModuleProbe`),
  * and the tunnel extension runs the line (`ExtEngine`). On Android the
  * process installs one when the package carries the module's library, and the
- * service runs the line (`ExternalEngineSession`). With no probe installed,
- * which is the desktop and every build without a module, [accepts] answers no,
+ * service runs the line (`ExternalEngineSession`). On the desktop the build may
+ * carry the module's program beside the room program; the manager installs a
+ * probe at its start when it does (`HostExternal`), and runs the line as it runs
+ * a room. With no probe installed, which is every build without a module,
+ * [accepts] answers no,
  * and a provider the app does not carry is refused as it always was
  * ([RustCarriers.unknownRefusal]).
  *
