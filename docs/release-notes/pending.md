@@ -1,5 +1,0 @@
-### Search the room list, and a filter for each kind of line
-
-The room list has a search. On a phone, a round magnifier stands first in the row of filters; it opens a field above the filters, and Cancel (or Back) closes it and clears the text. On a tablet and on the desktop the field is always in the head of the list, between the heading and the sort button, and on the desktop Ctrl+F (Cmd+F on a Mac) or `/` takes you to it and Esc clears it. Type a country (by its code or its name, in the app's language or in English), a name, a protocol or a line: every word you type must begin a word of the row, so "de" finds Germany and not Sweden, and "de teams" narrows it. The filters count only the rows the search leaves, and a filter with nothing under it is hidden. When nothing matches, the list says so and offers "Show all rooms". What you type is not kept for the next launch.
-
-Lines that the app's own engine does not carry but an add-on module of the build does now have a filter of their own, named after the line, right after olcRTC, instead of standing under olcRTC. A build without such a module is unchanged.
