@@ -1,1 +1,2 @@
-• A room that moves while you are connected is followed on encrypted server lists too, without connecting again.
+• Search the room list by country, name or line.
+• Every kind of line has a filter of its own.
