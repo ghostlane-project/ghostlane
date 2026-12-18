@@ -429,6 +429,21 @@ reviewer cannot open:
 > VPN prompt. It is its own screen and combined with no other consent, which the
 > policy requires explicitly. `02-vpnpopup.png` is it.
 
+### Release notes on promotion to production (1.0.533)
+
+The internal track's notes for 1.0.533 come from `docs/release-notes/play-whats-new.txt`
+and name the meeting service. Replace them in the promotion dialog with:
+
+```
+• A new kind of olcRTC room: lists can now carry rooms on one more public meeting service, and they connect.
+• When a room loses its first name lookups, the app log now says so.
+• Smaller fixes.
+```
+
+> The listing names no meeting service (see the App Store's Keywords), and the
+> notes a store shows follow it. `play-whats-new.txt` is written neutral from
+> 1.0.534 on.
+
 ### App access
 
 **Some functionality is restricted** — the app cannot be tested without a server

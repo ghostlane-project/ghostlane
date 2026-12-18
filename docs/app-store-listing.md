@@ -149,11 +149,16 @@ github.com/ghostlane-project/ghostlane
 
 ---
 
-## Keywords (100 max, comma-separated, no spaces after commas) — [95]
+## Keywords (100 max, comma-separated, no spaces after commas) — [96]
 
 ```
-olcrtc,webrtc,videocall,jitsi,telemost,censorship,dpi,firewall,obfuscation,tunnel,relay,traffic
+olcrtc,webrtc,videocall,meeting,censorship,dpi,firewall,obfuscation,tunnel,relay,traffic,stealth
 ```
+
+> **`telemost` and `jitsi` left this field on 2026-12-18.** Both are other companies'
+> product names (Guideline 2.3.7 keeps trademarks out of keywords), and the app has not
+> carried Telemost rooms since 1.0.503: a keyword for a service the app refuses is
+> inaccurate metadata. No meeting service is named anywhere in the listing.
 
 > Do not repeat the app name or subtitle — Apple already indexes those, and the
 > characters are scarce.
@@ -171,11 +176,17 @@ olcrtc,webrtc,videocall,jitsi,telemost,censorship,dpi,firewall,obfuscation,tunne
 
 ---
 
-## What's New (first release)
+## What's New (1.0.533)
 
 ```
-First release.
+• A new kind of olcRTC room: lists can now carry rooms on one more public meeting service, and they connect.
+• A server list's own routing profile is now applied, together with your own rules. Settings → Routing turns it off for each list.
+• When a room loses its first name lookups, the app log now says so.
+• Smaller fixes.
 ```
+
+> No service is named here: the listing names none (see Keywords). The release
+> notes on GitHub may name carriers; the store's text does not.
 
 ---
 
@@ -321,49 +332,52 @@ self-classification report for ECCN 5D992.c**, emailed each January.
 
 ## App Review notes — the part that actually decides this
 
-Paste into "Notes" in App Store Connect:
+Paste into "Notes" in App Store Connect (rewritten 2026-12-18 for 1.0.533):
 
 ```
-This is a free client for standard VPN protocols. The room link and the server
-list below are a free test configuration issued for review; nothing was bought
-to create them. The app has no account, no sign-in, no purchase path and no
-In-App Purchase. This version renames the app from "ProofKit VPN" to
-"Ghostlane": same bundle, same functionality, same developer. The name now
-reflects what it is, an independent open-source client
-(github.com/ghostlane-project/ghostlane).
+Ghostlane is a free, open-source client (github.com/ghostlane-project/ghostlane).
+It has no account, no sign-in, no purchase path and no In-App Purchase. The
+server list below is a free test configuration issued for this review; nothing
+was bought to create it.
 
-Ghostlane's distinguishing feature is olcRTC: a transport that carries the
-device's traffic inside a WebRTC media session, an ordinary video call to a
-public meeting service, so that on networks which drop every VPN protocol by
-signature, what remains on the wire is a call the network already permits. We
-maintain the transport engine and publish it at github.com/ghostlane-project/olcrtc.
-This app is its only implementation on iOS.
+Its distinguishing feature is olcRTC: a transport that carries the device's
+traffic inside a WebRTC media session, an ordinary video call to a public
+meeting service, so that on networks which drop every VPN protocol by
+signature, what remains on the wire is a call the network already permits.
+The engine is open source too (github.com/ghostlane-project/xray-rust).
 
-TO SEE THAT PART (two minutes)
+TO TEST (two minutes)
 
-1. Tap + in the top right, choose "Paste link or URI", and paste this olcRTC
-   room link:
+1. Tap + in the top right, choose "Paste link or URI", and paste this link:
 
-<PASTE A LIVE olcrtc://crypt1/… ROOM LINK HERE>
+<PASTE THE REVIEW LIST LINK HERE>
 
-   One entry appears, an olcRTC room. Its occupancy bar is live: it shows how
-   many slots the relay room has left and moves as slots are taken. Select it
-   and tap START. The app first shows its own disclosure ("How the VPN
-   connection works"), then iOS asks to add the VPN configuration.
+   A list appears: olcRTC rooms, each with a live bar showing how many places
+   the room has left, and standard servers (Reality, Hysteria2).
 
-2. The standard protocols (Reality, Hysteria2, XHTTP), which the app supports
-   so that a user does not need a second app when the ordinary transports stop
-   working: paste this server list the same way, then pick any entry.
+2. Select an olcRTC room and tap TAKE A SEAT IN <country>. The app first shows
+   its own disclosure ("How the VPN connection works"), then iOS asks to add
+   the VPN configuration. Open any web page.
 
-<PASTE A LIVE SERVER-LIST URL HERE>
+3. If a room does not connect from your network, choose any other row of the
+   same list: the standard servers connect the same way.
 
 Traffic is routed through Apple's NEPacketTunnelProvider. When it refreshes a
-server list, the app sends the list's provider a random identifier the app makes
-the first time it needs one, with the device model and the system's name and
-version, so the provider can count the devices on one server list; nothing else
-is collected. The camera is used only to scan a server-list QR code, and only
-when the user taps that button.
+server list, the app sends the list's provider a random identifier the app
+makes the first time it needs one, with the device model and the system's name
+and version, so the provider can count the devices on one server list; nothing
+else is collected. The camera is used only to scan a server-list QR code, and
+only when the user taps that button.
 ```
+
+> **The link is a whole list, not one room** (since 2026-12-05): an extra link
+> made for App Review on the ProofKit dashboard (Account links), its Ghostlane
+> link (`olcrtc://crypt1/…`). A static room link went stale when its carrier
+> closed and cost 1.0.514 a 2.1(a). The extra link carries every room and server
+> its holder's routes have, so one dead room no longer fails the review. It is
+> made without Drop, tried on an iPhone with the VPN off before it is pasted,
+> and deleted after approval. Submit 1.0.533 or later: 1.0.531 refuses the rooms
+> marked Teams with "unsupported provider".
 
 > **This is the single most likely cause of a rejection.** A reviewer who
 > cannot connect cannot review, and "we could not test the app's core
