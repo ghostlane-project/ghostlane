@@ -567,4 +567,9 @@
         <item quantity="one">مدت اعتبار این فهرست سرورها تا %1$d روز دیگر به پایان می‌رسد.</item>
         <item quantity="other">مدت اعتبار این فهرست سرورها تا %1$d روز دیگر به پایان می‌رسد.</item>
     </plurals>
+    <string name="search_rooms">جستجوی اتاق‌ها</string>
+    <string name="search_placeholder">کشور، نام یا خط</string>
+    <string name="search_nothing">چیزی با «%1$s» مطابقت ندارد.</string>
+    <string name="search_show_all">نمایش همه اتاق‌ها</string>
+    <string name="filter_other">سایر</string>
 </resources>

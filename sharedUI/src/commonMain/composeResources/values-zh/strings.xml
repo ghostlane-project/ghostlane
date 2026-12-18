@@ -560,4 +560,9 @@
     <plurals name="seller_expires_in_days">
         <item quantity="other">此服务器列表将在 %1$d 天后到期。</item>
     </plurals>
+    <string name="search_rooms">搜索房间</string>
+    <string name="search_placeholder">国家、名称或线路</string>
+    <string name="search_nothing">没有与“%1$s”匹配的内容。</string>
+    <string name="search_show_all">显示所有房间</string>
+    <string name="filter_other">其他</string>
 </resources>

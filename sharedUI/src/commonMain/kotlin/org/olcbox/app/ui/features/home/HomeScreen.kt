@@ -50,6 +50,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.delay
@@ -139,6 +140,8 @@ fun HomeScreen(
     // The settings' to keep, not this screen's: on a phone the screen is built
     // again on every return to the app, and what it remembered went with it.
     val transportFilter = subscriptionSettings.transportFilter
+    // What is typed in the search field: this visit's, never written to the settings.
+    var searchQuery by rememberSaveable { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val pingsState = locationViewModel.pingsState
@@ -451,7 +454,8 @@ fun HomeScreen(
         lowestSubscriptionUrls = lowestSubscriptionUrls,
         pinned = subscriptionSettings.pinnedLocations,
         refused = locationViewModel.refusedLists,
-        pingsState = pingsState
+        pingsState = pingsState,
+        query = searchQuery
     )
     val lowestActive = selectedItem?.subscriptionUrl?.trim()?.let { it in lowestSubscriptionUrls } == true
     val actualSelectedName = selectedItem?.let { locationDisplayParts(it).second }
@@ -598,6 +602,7 @@ fun HomeScreen(
             occupancyHistory = locationViewModel.olcrtcHistory,
             revokedKeys = locationViewModel.olcrtcRevoked,
             transportFilter = transportFilter,
+            query = searchQuery,
             isRefreshingSubscriptions = isRefreshingSubscriptions,
             refreshingSubscriptionUrl = refreshingSubscriptionUrl,
             lowestSubscriptionUrls = lowestSubscriptionUrls,
@@ -621,6 +626,11 @@ fun HomeScreen(
                 )
             },
             onFilterSelected = { key -> viewModel.changeSubscriptionSettings { it.copy(transportFilter = key) } },
+            onQueryChange = { searchQuery = it },
+            onShowAll = {
+                searchQuery = ""
+                viewModel.changeSubscriptionSettings { it.copy(transportFilter = null) }
+            },
             onActionClick = {
                 when (actionTarget(requiresSetup, pickServer, vpnDisclosureAccepted, state.isVpnConnected)) {
                     ActionTarget.Board -> scope.launch { scrollState.animateScrollTo(0) }
