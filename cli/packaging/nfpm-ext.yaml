@@ -1,0 +1,5 @@
+  # the external module's program, beside the engine: the program looks for it there
+  - src: dist/linux-${ARCH}/ghostlane-ext
+    dst: /usr/bin/ghostlane-ext
+    file_info:
+      mode: 0755

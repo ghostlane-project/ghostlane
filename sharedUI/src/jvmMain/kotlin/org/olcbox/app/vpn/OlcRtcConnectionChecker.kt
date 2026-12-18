@@ -5,6 +5,7 @@ import kotlinx.coroutines.withContext
 import org.olcbox.app.data.model.LocationConfig
 import org.olcbox.app.net.OlcrtcDtls
 import org.olcbox.app.vpn.desktop.engine.host.HostProbe
+import org.olcbox.app.vpn.olc.OlcSession
 
 /**
  * The room check and the room ping of the desktop: ghostlane-engine's one-shots
@@ -27,6 +28,9 @@ internal object OlcRtcConnectionChecker {
         return withContext(Dispatchers.IO) {
             val config = locationConfig.normalized()
             if (!config.isComplete()) return@withContext null
+            // Not a line of the external module either: the room engine does not carry it,
+            // and a start of the line is its own check.
+            if (OlcSession.external(config)) return@withContext null
 
             val engine = rooms ?: HostProbe().also { rooms = it }
             viaEngine(CONNECTION_CHECK_ATTEMPTS) {
@@ -44,6 +48,9 @@ internal object OlcRtcConnectionChecker {
         return withContext(Dispatchers.IO) {
             val config = locationConfig.normalized()
             if (!config.isComplete()) return@withContext null
+            // Not a line of the external module either: the room engine does not carry it,
+            // and a start of the line is its own check.
+            if (OlcSession.external(config)) return@withContext null
 
             val engine = rooms ?: HostProbe().also { rooms = it }
             viaEngine(HTTP_PING_ATTEMPTS) {

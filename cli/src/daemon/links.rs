@@ -4,6 +4,7 @@
 //! keeps C3 free of a dependency on a branch that has not landed here yet.
 
 use std::collections::BTreeMap;
+use std::sync::{PoisonError, RwLock};
 
 use base64::Engine as _;
 use sha2::{Digest as _, Sha256};
@@ -332,7 +333,44 @@ fn parse_olcrtc(raw: &str) -> Option<OlcrtcLine> {
     })
 }
 
+/// Whether a build's external module takes a provider the program does not
+/// carry (the module's `check-config` says so). None is installed in a build
+/// without the module, and then `accepts` answers no.
+pub type ModuleProbe = Box<dyn Fn(&str) -> bool + Send + Sync>;
+
+static MODULE: RwLock<Option<ModuleProbe>> = RwLock::new(None);
+
+/// Installs the build's probe, or takes it away with `None`.
+pub fn install_module_probe(probe: Option<ModuleProbe>) {
+    *MODULE.write().unwrap_or_else(PoisonError::into_inner) = probe;
+}
+
+/// Whether the installed module takes `provider` (a name as a line writes it).
+pub fn module_accepts(provider: &str) -> bool {
+    let name = provider.trim().to_ascii_lowercase();
+    !name.is_empty()
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+        && MODULE
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .as_ref()
+            .is_some_and(|probe| probe(&name))
+}
+
+/// Whether the program itself carries `provider`: any provider but one that only
+/// the external module takes.
+pub fn is_carried(provider: &str) -> bool {
+    carried_provider(provider).is_some()
+}
+
 fn normalize_provider(value: &str) -> Option<String> {
+    carried_provider(value)
+        .or_else(|| module_accepts(value).then(|| value.trim().to_ascii_lowercase()))
+}
+
+fn carried_provider(value: &str) -> Option<String> {
     let name = match value.trim().to_ascii_lowercase().as_str() {
         "telemost" | "yandex" | "yandex_telemost" => "telemost",
         "wbstream" | "wb-stream" | "wb_stream" | "wildberries" => "wbstream",
@@ -670,5 +708,40 @@ mod vkteams_tests {
         assert_eq!(normalize_provider("vkteams").as_deref(), Some("vkteams"));
         assert_eq!(normalize_provider(" MyTeam ").as_deref(), Some("vkteams"));
         assert!(normalize_provider("vkt").is_none());
+    }
+}
+
+#[cfg(test)]
+mod module_tests {
+    use super::*;
+
+    const KEY: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+    /// One test holds the slot from start to end: it is the process's.
+    #[test]
+    fn a_line_of_a_provider_the_module_takes_is_a_room_and_without_one_it_is_refused_as_before() {
+        let raw = format!("olcrtc://example?datachannel@room-1#{KEY}$DE · Example");
+        install_module_probe(None);
+        let lines = vec![raw.clone()];
+        let refused = entries("u", &lines);
+        assert_eq!(refused[0].kind, Kind::Unsupported);
+        assert_eq!(refused[0].problem, "olcrtc:// is not supported");
+        assert!(!is_carried("example"));
+        assert!(is_carried("dion"));
+
+        install_module_probe(Some(Box::new(|name| name == "example")));
+        let taken = entries("u", &lines);
+        assert_eq!(taken[0].kind, Kind::Olcrtc);
+        let line = taken[0].olcrtc.as_ref().expect("a room");
+        assert_eq!(line.provider, "example");
+        assert_eq!(line.transport, "datachannel");
+        assert_eq!(line.room, "room-1");
+        assert!(!is_carried("example"), "still not the program's own");
+        // The probe is asked about a plain name only, and only the names it takes.
+        let other = format!("olcrtc://other?datachannel@r#{KEY}");
+        assert_eq!(entries("u", &[other])[0].kind, Kind::Unsupported);
+        assert!(!module_accepts("../example"));
+        assert!(!module_accepts(""));
+        install_module_probe(None);
     }
 }

@@ -121,6 +121,13 @@ for name in $names; do
   for f in /usr/bin/ghostlane /usr/bin/ghostlane-engine /etc/init.d/ghostlane; do
     if in_root "[ -x $r$f ]"; then ok "$name: $f is there and executable"; else bad "$name: no executable $f"; fi
   done
+  # The external module's program (EXT_MODULE_PRESENT=true): beside the engine when it was
+  # fetched, and nowhere in a package built without it.
+  if [ "${EXT_MODULE_PRESENT:-false}" = true ]; then
+    if in_root "[ -x $r/usr/bin/ghostlane-ext ]"; then ok "$name: /usr/bin/ghostlane-ext is there and executable"; else bad "$name: no executable /usr/bin/ghostlane-ext"; fi
+  else
+    if in_root "[ -e $r/usr/bin/ghostlane-ext ]"; then bad "$name: a package built without the module holds /usr/bin/ghostlane-ext"; else ok "$name: no external module program, as built"; fi
+  fi
   in_root "[ -f $r/etc/ghostlane/ghostlane.conf ]" && ok "$name: /etc/ghostlane/ghostlane.conf is there" || bad "$name: no config file"
   in_root "sh -n $r/etc/init.d/ghostlane" && ok "$name: the init script passes sh -n" || bad "$name: the init script does not parse"
   in_root "head -n 1 $r/etc/init.d/ghostlane | grep -q '^#!/bin/sh /etc/rc.common' && grep -q '^USE_PROCD=1' $r/etc/init.d/ghostlane" && ok "$name: the init script is a procd one" || bad "$name: the init script is not a procd script"
@@ -135,7 +142,7 @@ for name in $names; do
   echo "size $name: $(root_run du -k "$rootfs$r/usr/bin/ghostlane" "$rootfs$r/usr/bin/ghostlane-engine" | tr '\n' ' ')installed (KiB), package $(wc -c < "$pkg") bytes"
   if ! in_root "$remove_cmd"; then bad "$name: $remove_cmd failed"; continue; fi
   left=""
-  for f in /usr/bin/ghostlane /usr/bin/ghostlane-engine /etc/init.d/ghostlane /etc/rc.d/S99ghostlane; do
+  for f in /usr/bin/ghostlane /usr/bin/ghostlane-engine /usr/bin/ghostlane-ext /etc/init.d/ghostlane /etc/rc.d/S99ghostlane; do
     if in_root "[ -e $r$f ]"; then left="$left $r$f"; fi
   done
   if [ -z "$left" ]; then ok "$name: removed, no program, init script or rc.d link left"; else bad "$name: left behind:$left"; fi

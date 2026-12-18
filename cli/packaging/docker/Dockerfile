@@ -13,7 +13,10 @@ FROM gcr.io/distroless/static-debian12:latest
 ARG TARGETPLATFORM
 COPY dist/docker/${TARGETPLATFORM}/ghostlane /usr/bin/ghostlane
 COPY dist/docker/${TARGETPLATFORM}/ghostlane-engine /usr/bin/ghostlane-engine
-COPY dist/docker/${TARGETPLATFORM}/ghostlane-hev /usr/bin/ghostlane-hev
+# hev, and the external module's program when the stage holds one (the bracket
+# matches that file and nothing else; a source that matches nothing is no error
+# while another source of the same COPY matches)
+COPY dist/docker/${TARGETPLATFORM}/ghostlane-hev dist/docker/${TARGETPLATFORM}/ghostlane-ex[t] /usr/bin/
 # the state (config, caches, device id) lives on the volume, whatever the
 # command line says
 ENV GHOSTLANE_STATE_DIR=/data

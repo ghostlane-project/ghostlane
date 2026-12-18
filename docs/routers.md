@@ -50,7 +50,9 @@ ghostlane connect DE               # a country, a label or a number from the lis
 ghostlane status                   # the connected line, and the proxy address
 ```
 
-The package installs `/opt/bin/ghostlane` and `/opt/bin/ghostlane-engine`, the
+The package installs `/opt/bin/ghostlane` and `/opt/bin/ghostlane-engine` (and
+`/opt/bin/ghostlane-ext` in a release that carries the external module's
+program; see [the CLI](cli.md)), the
 service `/opt/etc/init.d/S99ghostlane` (Entware starts it with the router) and
 its settings, `/opt/etc/ghostlane/ghostlane.conf`. The selection is kept: after
 a reboot Ghostlane connects the same line again. The log is

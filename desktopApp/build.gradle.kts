@@ -54,7 +54,9 @@ abstract class VerifyNativeResourcesTask : DefaultTask() {
 // lists in gradle/native-<os>.resources.txt. A line is "<arch> <kind> <path>":
 // "generated" is made by a task of this build under
 // build/generated/desktopNativeResources, "bundled" is supplied under
-// src/main/resources by whoever runs the build (see verifyBundledDesktopCores).
+// src/main/resources by whoever runs the build (see verifyBundledDesktopCores),
+// "optional" is supplied there only by a release that carries the external module
+// and is never required.
 // The lists of all three systems are computed from what this build declares,
 // on any host, so a change to one system's resources shows on the Linux runner.
 abstract class CheckNativeResourceListsTask : DefaultTask() {
@@ -175,13 +177,20 @@ fun generatedNativeResourcePaths(os: String, arch: String): List<String> =
 
 fun bundledCorePaths(os: String): List<String> = bundledCorePathsByOs[os].orEmpty()
 
+// The external module's program, which a signed release may carry beside the room
+// program (scripts/ext-module.sh, release.yml). It is recorded and never required:
+// a build without it is the build as it always was.
+fun optionalBundledPaths(os: String): List<String> =
+    listOf(if (os == "windows") "native/ghostlane-ext.exe" else "native/ghostlane-ext")
+
 fun requiredHostNativeResourcePaths(): List<String> =
     generatedNativeResourcePaths(hostDesktopOs, hostDesktopArch)
 
 fun stagedNativeResourceLines(os: String): List<String> =
     desktopNativeArchs.getValue(os).flatMap { arch ->
         generatedNativeResourcePaths(os, arch).map { "$arch generated $it" } +
-                bundledCorePaths(os).map { "$arch bundled $it" }
+                bundledCorePaths(os).map { "$arch bundled $it" } +
+                optionalBundledPaths(os).map { "$arch optional $it" }
     }
 
 val verifyDesktopNativeResources = tasks.register<VerifyNativeResourcesTask>("verifyDesktopNativeResources") {

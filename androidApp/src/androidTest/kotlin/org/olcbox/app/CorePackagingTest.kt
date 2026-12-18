@@ -1,5 +1,6 @@
 package org.olcbox.app
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -59,6 +60,56 @@ class CorePackagingTest {
             val go = names.filter { name -> GO_LIBS.any { name.endsWith("/$it") || name == it } }
             assertTrue("Go cores packaged in the AAB: $go", go.isEmpty())
         }
+    }
+
+    /**
+     * The external module (libglext.so, a closed component the release fetches): in the package
+     * for every ABI exactly when the run fetched it (-Pghostlane.extmodule=true|false), and no
+     * other library in the package exports one of the slot's functions
+     * (scripts/ext-module.sh check-android reads the same). Not asked when the property is absent.
+     */
+    @Test
+    fun packagesCarryTheExternalModuleExactlyWhenFetched() {
+        val fetched = System.getProperty("ghostlane.extmodule")?.takeIf { it.isNotBlank() } ?: return
+        val expected = fetched == "true"
+        listOf("ghostlane.apk" to "lib/", "ghostlane.aab" to "base/lib/").forEach { (key, root) ->
+            val path = System.getProperty(key)?.takeIf { it.isNotBlank() } ?: return@forEach
+            ZipFile(File(path)).use { zip ->
+                val names = zip.entries().toList().map { it.name }
+                abis.forEach { abi ->
+                    assertEquals(
+                        "$key: libglext.so for $abi",
+                        expected,
+                        names.contains("$root$abi/libglext.so")
+                    )
+                }
+                val others = names.filter { it.endsWith(".so") && !it.endsWith("/libglext.so") }
+                others.forEach { name ->
+                    val bytes = zip.getInputStream(zip.getEntry(name)).use { it.readBytes() }
+                    assertTrue(
+                        "$name exports the module's functions",
+                        indexOf(bytes, "glext_abi_version".toByteArray()) < 0
+                    )
+                }
+            }
+        }
+    }
+
+    /** The open repository never holds the module's library: a build gets it only from the release's fetch. */
+    @Test
+    fun theSourceTreeHoldsNoModuleLibrary() {
+        val roots = listOf("src/main/jniLibs", "jniLibs", "src/debug", "src/play", "src/github")
+        val found = roots.map { File(it) }.filter { it.isDirectory }
+            .flatMap { it.walkTopDown().filter { f -> f.name == "libglext.so" }.toList() }
+        assertTrue("a module library is in the source tree: $found", found.isEmpty())
+    }
+
+    private fun indexOf(haystack: ByteArray, needle: ByteArray): Int {
+        outer@ for (i in 0..haystack.size - needle.size) {
+            for (j in needle.indices) if (haystack[i + j] != needle[j]) continue@outer
+            return i
+        }
+        return -1
     }
 
     /** The unstripped libraries are kept beside the assets, one per ABI, for symbolication. */

@@ -13,12 +13,13 @@
 # aarch64-3.10. The package is the ipkg format opkg reads: a gzipped tar of
 # debian-binary, data.tar.gz and control.tar.gz (OpenWrt's is the same shape).
 # The Entware package installs
-#   /opt/bin/ghostlane, /opt/bin/ghostlane-engine
+#   /opt/bin/ghostlane, /opt/bin/ghostlane-engine (and /opt/bin/ghostlane-ext,
+#   when the tarball carries the external module's program)
 #   /opt/etc/init.d/S99ghostlane          (Entware starts it at boot)
 #   /opt/etc/ghostlane/ghostlane.conf     (a conffile: an upgrade keeps edits)
 #   /opt/share/doc/ghostlane/             (the guide and the licences)
 # The OpenWrt package installs
-#   /usr/bin/ghostlane, /usr/bin/ghostlane-engine
+#   /usr/bin/ghostlane, /usr/bin/ghostlane-engine (and /usr/bin/ghostlane-ext)
 #   /etc/init.d/ghostlane                 (procd; the postinst enables it)
 #   /etc/ghostlane/ghostlane.conf         (a conffile)
 #   /usr/share/doc/ghostlane/
@@ -109,6 +110,8 @@ done
 d="$work/data/opt"
 install -d "$d/bin" "$d/etc/init.d" "$d/etc/ghostlane" "$d/share/doc/ghostlane"
 install -m 0755 "$work/src/ghostlane" "$work/src/ghostlane-engine" "$d/bin/"
+# the external module's program, when the tarball carries one
+if [ -f "$work/src/ghostlane-ext" ]; then install -m 0755 "$work/src/ghostlane-ext" "$d/bin/"; fi
 install -m 0755 "$work/src/S99ghostlane" "$d/etc/init.d/S99ghostlane"
 install -m 0600 "$work/src/ghostlane.conf" "$d/etc/ghostlane/ghostlane.conf"
 install -m 0644 "$work/src/routers.md" "$work/src/LICENSE" "$work/src/COPYRIGHT" "$d/share/doc/ghostlane/"

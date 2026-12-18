@@ -48,6 +48,16 @@ data class DesktopSocksProxySettings(
     )
 
     /**
+     * The settings with a login for a line of the external module, whose
+     * program serves no SOCKS port without one: where the settings hold none,
+     * one is made for the session, and everything that then points at the port
+     * (the tunnel, the system proxy, the PAC) reads it from the settings this
+     * returns. A login the user typed is kept.
+     */
+    fun withModuleLogin(): DesktopSocksProxySettings =
+        if (isConfigured) this else copy(username = "ghostlane-${randomToken(8)}", password = randomToken(24))
+
+    /**
      * The login a room's SOCKS port asks for. Behind a front ([fronted]: the
      * rules sit in a core before the room, in the same process) the engine
      * demands one, and only the front ever uses it, so where the settings

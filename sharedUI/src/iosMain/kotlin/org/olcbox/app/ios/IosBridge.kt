@@ -32,7 +32,15 @@ data class IosOlcRtcStartRequest(
      */
     val subscriptionUrl: String? = null,
     /** The engine's DTLS ClientHello profile ([org.olcbox.app.net.OlcrtcDtls]). */
-    val dtlsProfile: String = "off"
+    val dtlsProfile: String = "off",
+    /**
+     * The room is a line of the build's external module
+     * ([org.olcbox.app.vpn.olc.ExternalModule]): a provider the app does not
+     * carry and the module does. The extension starts the module for it
+     * instead of the olcRTC client, with [carrierName], [transportName],
+     * [roomId] and [keyHex] passed on unread.
+     */
+    val externalModule: Boolean = false
 )
 
 data class IosOlcRtcCheckRequest(

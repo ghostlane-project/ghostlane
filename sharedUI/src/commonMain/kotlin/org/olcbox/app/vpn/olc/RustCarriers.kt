@@ -13,6 +13,10 @@ import org.olcbox.app.net.LocationKind
  * show. Jitsi is carried (WebSocket and BOSH, over datachannel): it is named in
  * [carriedProviders] and is never in [retiredProviders]. A carrier the app
  * knows is in exactly one of the two, which a test holds.
+ *
+ * A carrier in neither is the build's external module's when one is installed
+ * and accepts it ([ExternalModule], on the iPhone, on Android and on the desktop): such a line is
+ * not refused here, and goes to the module whole ([external]).
  */
 object RustCarriers {
     /** Carriers (canonical names) the Rust core carries. */
@@ -46,6 +50,8 @@ object RustCarriers {
      * close in between (a test holds this).
      */
     fun refusal(provider: String, transport: String): String? {
+        // The module's line is passed on unread: its transport is not judged here.
+        if (external(provider)) return null
         unknownRefusal(provider)?.let { return it }
         val carrier = LocationConfig.normalizeProvider(provider)
         if (carrier in retiredProviders) {
@@ -65,12 +71,26 @@ object RustCarriers {
      */
     fun unknownRefusal(provider: String): String? {
         val carrier = LocationConfig.normalizeProvider(provider)
-        return if (carrier !in carriedProviders && carrier !in retiredProviders) {
+        return if (carrier !in carriedProviders && carrier !in retiredProviders && !ExternalModule.accepts(carrier)) {
             "This version of the app does not carry \"$carrier\" rooms. Update the app."
         } else {
             null
         }
     }
+
+    /**
+     * Whether a room on [provider] is the external module's: a carrier the app
+     * neither carries nor retired, which the installed module accepts. False
+     * in every build without a module.
+     */
+    fun external(provider: String): Boolean {
+        val carrier = LocationConfig.normalizeProvider(provider)
+        return carrier !in carriedProviders && carrier !in retiredProviders && ExternalModule.accepts(carrier)
+    }
+
+    /** [external] for a location: only an olcRTC room has a carrier. */
+    fun external(config: LocationConfig): Boolean =
+        config.kind == LocationKind.Olcrtc && external(config.bypassProvider)
 
     /** [unknownRefusal] for a location: only an olcRTC room has a carrier. */
     fun unknownRefusal(config: LocationConfig): String? =

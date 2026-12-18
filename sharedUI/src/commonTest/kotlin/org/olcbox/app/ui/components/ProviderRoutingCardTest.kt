@@ -9,6 +9,7 @@ import org.olcbox.app.data.model.RoutingSettings
 import org.olcbox.app.data.model.SubscriptionMetadata
 import org.olcbox.app.data.model.SubscriptionSettings
 import org.olcbox.app.data.model.tunnelRouting
+import org.olcbox.app.net.IosRouting
 import org.olcbox.app.ui.features.locations.LocationItem
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -42,26 +43,32 @@ class ProviderRoutingCardTest {
         dropped = 2
     )
 
-    @Test fun theIphoneAnswerGivesNoCard() {
-        assertNull(LocationBundleV4().providerRoutingCard(server(plan), all, followed = false))
+    @Test fun theIphoneCardShowsTheModeTheTunnelWillUse() {
+        val bundle = LocationBundleV4(routing = RoutingSettings(mode = RoutingMode.BypassRussia))
+        for (mode in RoutingMode.entries) {
+            val entry = server(plan.copy(mode = mode))
+            val card = assertNotNull(bundle.providerRoutingCard(entry, IosRouting.modes))
+            assertEquals(mode == RoutingMode.BlockedOnly, card.modeNotOffered)
+            assertEquals(IosRouting(bundle, entry).settings.mode, card.modeInForce(bundle.routing.mode))
+        }
     }
 
     @Test fun aServerWithNoListGivesNoCard() {
         val bundle = LocationBundleV4()
-        assertNull(bundle.providerRoutingCard(null, all, followed = true))
-        assertNull(bundle.providerRoutingCard(server(plan, url = null), all, followed = true))
-        assertNull(bundle.providerRoutingCard(server(plan, url = "  "), all, followed = true))
+        assertNull(bundle.providerRoutingCard(null, all))
+        assertNull(bundle.providerRoutingCard(server(plan, url = null), all))
+        assertNull(bundle.providerRoutingCard(server(plan, url = "  "), all))
     }
 
     @Test fun aListThatKeptNoPlanGivesNoCard() {
         val bundle = LocationBundleV4()
-        assertNull(bundle.providerRoutingCard(server(null), all, followed = true))
-        assertNull(bundle.providerRoutingCard(server(ProviderRoutingPlan()), all, followed = true))
+        assertNull(bundle.providerRoutingCard(server(null), all))
+        assertNull(bundle.providerRoutingCard(server(ProviderRoutingPlan()), all))
     }
 
     @Test fun theCountsAreWhatAStartAddsToTheUsersOwnRules() {
         val bundle = LocationBundleV4(routing = RoutingSettings(directRules = listOf("mine.example")))
-        val card = assertNotNull(bundle.providerRoutingCard(server(plan), all, followed = true))
+        val card = assertNotNull(bundle.providerRoutingCard(server(plan), all))
         val started = bundle.tunnelRouting(server(plan))
         assertEquals(started.directRules.size - bundle.routing.directRules.size, card.direct)
         assertEquals(started.tunnelRules.size - bundle.routing.tunnelRules.size, card.tunnel)
@@ -72,7 +79,7 @@ class ProviderRoutingCardTest {
 
     @Test fun aRuleTheUserSendsTheOtherWayIsNotCounted() {
         val bundle = LocationBundleV4(routing = RoutingSettings(tunnelRules = listOf("a.example"), directRules = listOf("c.example")))
-        val card = assertNotNull(bundle.providerRoutingCard(server(plan), all, followed = true))
+        val card = assertNotNull(bundle.providerRoutingCard(server(plan), all))
         assertEquals(1, card.direct)
         assertEquals(0, card.tunnel)
         val started = bundle.tunnelRouting(server(plan))
@@ -81,22 +88,22 @@ class ProviderRoutingCardTest {
 
     @Test fun theModeIsShownOnlyWhereThePlatformOffersIt() {
         val bundle = LocationBundleV4()
-        val offered = bundle.providerRoutingCard(server(plan), all, followed = true)
+        val offered = bundle.providerRoutingCard(server(plan), all)
         assertEquals(RoutingMode.BypassIran, offered?.mode)
         assertFalse(offered?.modeNotOffered == true)
-        val notOffered = bundle.providerRoutingCard(server(plan), all - RoutingMode.BypassIran, followed = true)
+        val notOffered = bundle.providerRoutingCard(server(plan), all - RoutingMode.BypassIran)
         assertNull(notOffered?.mode)
         assertTrue(notOffered?.modeNotOffered == true)
     }
 
     @Test fun aPlanThatNamesNoModeNeitherShowsOneNorSaysItIsNotOffered() {
-        val card = assertNotNull(LocationBundleV4().providerRoutingCard(server(ProviderRoutingPlan(direct = listOf("a.example"))), all, followed = true))
+        val card = assertNotNull(LocationBundleV4().providerRoutingCard(server(ProviderRoutingPlan(direct = listOf("a.example"))), all))
         assertNull(card.mode)
         assertFalse(card.modeNotOffered)
     }
 
     @Test fun theModeInForceIsTheListsOnlyWhileItsCardIsOnAndNamesOne() {
-        val on = assertNotNull(LocationBundleV4().providerRoutingCard(server(plan), all, followed = true))
+        val on = assertNotNull(LocationBundleV4().providerRoutingCard(server(plan), all))
         assertEquals(RoutingMode.BypassIran, on.modeInForce(RoutingMode.Global))
         assertEquals(RoutingMode.Global, on.copy(on = false).modeInForce(RoutingMode.Global))
         assertEquals(RoutingMode.BypassChina, on.copy(mode = null).modeInForce(RoutingMode.BypassChina))
@@ -105,27 +112,27 @@ class ProviderRoutingCardTest {
     }
 
     @Test fun theSwitchIsTheUsersOwnForThisList() {
-        assertTrue(assertNotNull(LocationBundleV4().providerRoutingCard(server(plan), all, followed = true)).on)
+        assertTrue(assertNotNull(LocationBundleV4().providerRoutingCard(server(plan), all)).on)
         val off = LocationBundleV4(settings = SubscriptionSettings().withProviderRouting(listUrl, on = false))
-        assertFalse(assertNotNull(off.providerRoutingCard(server(plan), all, followed = true)).on)
+        assertFalse(assertNotNull(off.providerRoutingCard(server(plan), all)).on)
         val other = LocationBundleV4(settings = SubscriptionSettings().withProviderRouting("https://other.example/x", on = false))
-        assertTrue(assertNotNull(other.providerRoutingCard(server(plan), all, followed = true)).on)
+        assertTrue(assertNotNull(other.providerRoutingCard(server(plan), all)).on)
     }
 
     @Test fun theCardNamesTheListAsTheAppShowsItElsewhere() {
-        val card = assertNotNull(LocationBundleV4().providerRoutingCard(server(plan, name = "Lab"), all, followed = true))
+        val card = assertNotNull(LocationBundleV4().providerRoutingCard(server(plan, name = "Lab"), all))
         assertEquals("Lab", card.listName)
-        val unnamed = assertNotNull(LocationBundleV4().providerRoutingCard(server(plan, name = null), all, followed = true))
+        val unnamed = assertNotNull(LocationBundleV4().providerRoutingCard(server(plan, name = null), all))
         assertEquals("provider.example", unnamed.listName)
     }
 
     @Test fun aListWithHiddenSettingsNeverShowsItsAddress() {
         val bundle = LocationBundleV4()
-        val hidden = assertNotNull(bundle.providerRoutingCard(server(plan, name = null, hide = true), all, followed = true))
+        val hidden = assertNotNull(bundle.providerRoutingCard(server(plan, name = null, hide = true), all))
         assertEquals("Server list", hidden.listName)
-        val encrypted = assertNotNull(bundle.providerRoutingCard(server(plan, name = null, originLink = "happ://crypt5/x"), all, followed = true))
+        val encrypted = assertNotNull(bundle.providerRoutingCard(server(plan, name = null, originLink = "happ://crypt5/x"), all))
         assertEquals("Encrypted list", encrypted.listName)
-        val crypt = assertNotNull(bundle.providerRoutingCard(server(plan, name = null, url = "https://provider.example/x?crypt=1"), all, followed = true))
+        val crypt = assertNotNull(bundle.providerRoutingCard(server(plan, name = null, url = "https://provider.example/x?crypt=1"), all))
         assertEquals("Encrypted list", crypt.listName)
         listOf(hidden, encrypted, crypt).forEach { assertFalse("provider.example" in it.listName) }
     }
@@ -140,10 +147,10 @@ class ProviderRoutingCardTest {
             metadata = entry.metadata
         )
         assertEquals(
-            bundle.providerRoutingCard(entry, all, followed = true),
-            item.providerRoutingCard(bundle.routing, bundle.settings, all, followed = true)
+            bundle.providerRoutingCard(entry, all),
+            item.providerRoutingCard(bundle.routing, bundle.settings, all)
         )
         val none: LocationItem? = null
-        assertNull(none.providerRoutingCard(bundle.routing, bundle.settings, all, followed = true))
+        assertNull(none.providerRoutingCard(bundle.routing, bundle.settings, all))
     }
 }

@@ -28,6 +28,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.olcbox.app.crypt.PlatformCrypto
 import org.olcbox.app.data.model.LocationConfig
+import org.olcbox.app.data.model.providerRoutingLogLine
 import org.olcbox.app.data.repository.LocationsRepository
 import org.olcbox.app.ios.IosBridgeCallback
 import org.olcbox.app.ios.IosBridgeResult
@@ -41,16 +42,12 @@ import org.olcbox.app.net.SocksLogin
 import org.olcbox.app.net.TunnelVerifier
 import org.olcbox.app.net.UdpBlockedFailover
 import org.olcbox.app.net.transportKind
-import org.olcbox.app.data.model.RoutingMode
-import org.olcbox.app.net.DirectDns
 import org.olcbox.app.net.IosCore
+import org.olcbox.app.net.IosRouting
 import org.olcbox.app.net.IosStart
 import org.olcbox.app.net.OlcrtcDirectRules
 import org.olcbox.app.net.OlcrtcDtls
-import org.olcbox.app.net.Routing
-import org.olcbox.app.net.RuleSets
 import org.olcbox.app.net.XrayConfig
-import org.olcbox.app.net.XrayGeodata
 import org.olcbox.app.ios.IosOlcRtcBridge
 import org.olcbox.app.ios.IosOlcRtcCheckRequest
 import org.olcbox.app.ios.IosOlcRtcStartRequest
@@ -359,7 +356,8 @@ class IosVpnManager(
         isRestart: Boolean,
         onlyIfDown: Boolean = false
     ) {
-        val entry = locationsRepository.getActiveLocation()
+        val bundle = locationsRepository.getBundle()
+        val entry = bundle.locations.firstOrNull { it.storageId == bundle.activeLocationId }
         val location = entry?.location?.normalized()
         if (entry == null || location == null) {
             setStatus(VpnStatus.Error("No active location"))
@@ -367,7 +365,9 @@ class IosVpnManager(
             if (isRestart || packetTunnelBridge.restartsByItself()) stopWhatCannotBeReplaced()
             return
         }
-        startPacketTunnel(location, entry.subscriptionUrl, requestedGeneration, isRestart, onlyIfDown)
+        val routing = IosRouting(bundle, entry)
+        bundle.providerRoutingLogLine(entry, routing.settings)?.let { addLog(it) }
+        startPacketTunnel(location, entry.subscriptionUrl, routing, requestedGeneration, isRestart, onlyIfDown)
     }
 
     /**
@@ -388,6 +388,7 @@ class IosVpnManager(
     private suspend fun startPacketTunnel(
         location: LocationConfig,
         subscriptionUrl: String?,
+        routing: IosRouting,
         requestedGeneration: Long,
         isRestart: Boolean,
         onlyIfDown: Boolean
@@ -395,8 +396,8 @@ class IosVpnManager(
         setStatus(if (isRestart) VpnStatus.Reconnecting else VpnStatus.Connecting)
 
         val request = try {
-            packetTunnelRequest(location, subscriptionUrl)?.copy(
-                killSwitch = locationsRepository.getRoutingSettings().killSwitch,
+            packetTunnelRequest(location, subscriptionUrl, routing)?.copy(
+                killSwitch = routing.settings.killSwitch,
                 onlyIfDown = onlyIfDown
             )
         } catch (e: CancellationException) {
@@ -483,7 +484,8 @@ class IosVpnManager(
      */
     private suspend fun packetTunnelRequest(
         location: LocationConfig,
-        subscriptionUrl: String?
+        subscriptionUrl: String?,
+        routing: IosRouting
     ): IosPacketTunnelStartRequest? {
         // olcRTC has no link to parse (a room and a key address it), so a
         // room missing either is no location at all.
@@ -499,8 +501,8 @@ class IosVpnManager(
             addLog(start.sentence)
             return null
         }
-        val routingSettings = locationsRepository.getRoutingSettings()
-        val routing = routing(routingSettings.mode)
+        val routingSettings = routing.settings
+        if (routingSettings.needsRules) addLog("Routing: ${routingSettings.mode.hubSummary()}")
         val verboseLogs = routingSettings.verboseDebugLogs
         return when (start) {
             is IosStart.Room -> {
@@ -509,14 +511,7 @@ class IosVpnManager(
                 // is loopback between hev and the engine, so it is fixed, like
                 // the core's.
                 val settings = _socksProxySettings.value.copy(port = XrayConfig.XRAY_SOCKS_PORT)
-                // hev-socks5-tunnel fronts olcRTC and routes nothing, so the
-                // routing choice reaches the engine as its own direct rules:
-                // the same three lists the core gets.
-                val directRules = if (routing is Routing.BypassRussia) {
-                    OlcrtcDirectRules.text()
-                } else {
-                    OlcrtcDirectRules.NONE
-                }
+                val directRules = OlcrtcDirectRules.forRouting(routing.rules)
                 IosPacketTunnelStartRequest(
                     coreConfig = null,
                     olcrtc = location.startRequest(
@@ -552,8 +547,8 @@ class IosVpnManager(
                         XrayConfig.buildIosCore(
                             start.spec,
                             login = requireNotNull(socksLogin) { "No login for the tunnel's own SOCKS port" },
-                            routing = routing,
-                            geodata = if (routing is Routing.BypassRussia) XrayGeodata.lists() else null,
+                            routing = routing.rules,
+                            geodata = routing.geodata(),
                             verboseLogs = verboseLogs,
                         ),
                     ),
@@ -563,28 +558,6 @@ class IosVpnManager(
             is IosStart.Refused -> null
         }
     }
-
-    /**
-     * The persisted routing choice, resolved for the extension: a placeholder
-     * where the direct resolver goes, because only the extension can read the
-     * network's own before the tunnel replaces it. core.json carries the
-     * Bypass Russia lists inline ([XrayGeodata]) and olcRTC its direct rules,
-     * so no rule-set file is handed over and the directory named is read by
-     * nothing.
-     */
-    private fun routing(mode: RoutingMode): Routing =
-        when (mode) {
-            RoutingMode.Global,
-            RoutingMode.BypassIran,
-            RoutingMode.BypassChina,
-            // Not offered on the phone yet (roadmap item 11); a setting that
-            // arrives here anyway keeps everything in the tunnel.
-            RoutingMode.BlockedOnly -> Routing.Global
-            RoutingMode.BypassRussia -> {
-                addLog("Routing: ${mode.hubSummary()}")
-                Routing.BypassRussia(RuleSets.IOS_RELATIVE_DIR, DirectDns.Placeholder)
-            }
-        }
 
     /**
      * Turns the extension's callback back into a suspending call.
@@ -615,6 +588,9 @@ class IosVpnManager(
         // A room on a carrier the Rust client refuses is not dialled to be
         // measured either: the answer is the refusal, which a start shows.
         if (OlcSession.refusal(config) != null) return@withContext null
+        // Nor a line of the external module: the module runs only in the
+        // tunnel extension, and the app's own client does not carry it.
+        if (OlcSession.external(config)) return@withContext null
         val request = IosOlcRtcCheckRequest(
             carrierName = config.bypassProvider,
             transportName = config.transport,
@@ -1106,7 +1082,8 @@ class IosVpnManager(
             directRules = directRules,
             failoverRooms = config.failoverRoomIds,
             subscriptionUrl = subscriptionUrl?.trim()?.takeIf { it.isNotEmpty() },
-            dtlsProfile = dtlsProfile
+            dtlsProfile = dtlsProfile,
+            externalModule = OlcSession.external(config)
         )
     }
 

@@ -2,6 +2,7 @@ package org.olcbox.app.vpn.desktop.engine
 
 import java.io.File
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -73,5 +74,24 @@ class DesktopEngineSeamTest {
         // An interface watch has a session to belong to: told when one is up and when it goes.
         assertTrue("engine.sessionUp(" in manager, "the manager does not tell the engine a session is up")
         assertTrue("engine.sessionDown()" in manager, "the manager does not tell the engine a session is stopped")
+    }
+
+    /**
+     * The external module's program is let out of a tunnel and past a kill switch as the room
+     * program is, a line of the module has its own program and front rule, and no check or
+     * ping joins a line of the module with the room program.
+     */
+    @Test
+    fun theModulesProgramIsHandledWhereTheRoomProgramIs() {
+        val seam = engineFile("DesktopEngine.kt").readText()
+        for (member in listOf("fun binariesFor(", "fun moduleBinaries(", "fun frontInRoomFor(")) {
+            assertTrue(member in seam, "RoomEngine has no $member")
+        }
+        assertTrue("engine.room.moduleBinaries()" in manager, "the tunnel's process rule does not name the module's program")
+        assertTrue("engine.room.binariesFor(location)" in manager, "a line's program is not asked for its location")
+        assertFalse("engine.room.frontInRoom\n" in manager || "engine.room.frontInRoom " in manager, "a front is decided without the location")
+        assertTrue("HostExternal.install()" in manager, "the probe is not installed at the manager's start")
+        val checker = File("$main/OlcRtcConnectionChecker.kt").readText()
+        assertEquals(2, Regex("OlcSession.external\\(config\\)").findAll(checker).count(), "the check and the ping both pass over the module's lines")
     }
 }

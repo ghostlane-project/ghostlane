@@ -11,7 +11,6 @@ import org.olcbox.app.data.model.withProviderPlan
 import org.olcbox.app.ui.features.home.components.ListWords
 import org.olcbox.app.ui.features.home.components.listTitle
 import org.olcbox.app.ui.features.home.components.listWords
-import org.olcbox.app.ui.features.home.providerRoutingFollowed
 import org.olcbox.app.ui.features.locations.LocationItem
 
 /**
@@ -48,9 +47,7 @@ fun ProviderRoutingCard?.modeInForce(own: RoutingMode): RoutingMode = this?.take
 
 /**
  * The card for the list [subscription] belongs to, or null when there is
- * nothing to show: the platform does not follow a provider's routing
- * ([followed] false, the iPhone), the server has no list, or its list kept no
- * plan.
+ * nothing to show because the server has no list or its list kept no plan.
  */
 internal fun providerRoutingCardFor(
     subscription: SubscriptionMetadata?,
@@ -59,10 +56,8 @@ internal fun providerRoutingCardFor(
     routing: RoutingSettings,
     settings: SubscriptionSettings,
     offered: List<RoutingMode>,
-    followed: Boolean,
     words: ListWords = ListWords()
 ): ProviderRoutingCard? {
-    if (!followed) return null
     if (subscriptionUrl.isNullOrBlank()) return null
     val plan = subscription?.routing?.takeUnless { it.isEmpty() } ?: return null
     val added = routing.withProviderPlan(plan, on = true, offered = offered)
@@ -83,7 +78,6 @@ internal fun providerRoutingCardFor(
 internal fun LocationBundleV4.providerRoutingCard(
     entry: LocationEntry?,
     offered: List<RoutingMode>,
-    followed: Boolean,
     words: ListWords = ListWords()
 ): ProviderRoutingCard? = providerRoutingCardFor(
     subscription = entry?.metadata?.subscription,
@@ -92,7 +86,6 @@ internal fun LocationBundleV4.providerRoutingCard(
     routing = routing,
     settings = settings,
     offered = offered,
-    followed = followed,
     words = words
 )
 
@@ -101,7 +94,6 @@ internal fun LocationItem?.providerRoutingCard(
     routing: RoutingSettings,
     settings: SubscriptionSettings,
     offered: List<RoutingMode>,
-    followed: Boolean,
     words: ListWords = ListWords()
 ): ProviderRoutingCard? = providerRoutingCardFor(
     subscription = this?.metadata?.subscription,
@@ -110,15 +102,11 @@ internal fun LocationItem?.providerRoutingCard(
     routing = routing,
     settings = settings,
     offered = offered,
-    followed = followed,
     words = words
 )
 
 /**
- * The card for the server the home screen has selected, with the list's name in
- * the user's language and this platform's answer on whether it follows a
- * provider's routing. What the Android and desktop sheets pass to the routing
- * screen; the iPhone does not ask.
+ * The selected server's card with a localized list name and the modes this platform offers.
  */
 @Composable
 fun selectedServerProviderRoutingCard(
@@ -130,6 +118,5 @@ fun selectedServerProviderRoutingCard(
     routing = routing,
     settings = settings,
     offered = offered,
-    followed = providerRoutingFollowed(),
     words = listWords()
 )

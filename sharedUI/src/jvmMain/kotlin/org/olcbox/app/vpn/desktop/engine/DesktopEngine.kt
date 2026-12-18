@@ -281,6 +281,20 @@ internal interface RoomEngine {
     fun launch(binary: Path, request: RoomRequest): RoomLaunch
 
     /**
+     * The programs for the room of [location], the preferred one first: [binaries]
+     * for a carrier the app carries, the external module's program for a line
+     * of the module ([moduleBinaries]).
+     */
+    fun binariesFor(location: LocationConfig): List<Path> = binaries()
+
+    /**
+     * The external module's program when this build carries one, else none. It
+     * leaves a tunnel and passes a kill switch as the room's own program does,
+     * so every rule that names [binaries] names it too.
+     */
+    fun moduleBinaries(): List<Path> = emptyList()
+
+    /**
      * Whether a room's program has to be root in the Linux tunnel, where only
      * root's traffic keeps the main table. False for one that binds its
      * sockets to the physical interface instead.
@@ -292,6 +306,9 @@ internal interface RoomEngine {
      * so that nothing else is started for it ([LineEngine.startFront]).
      */
     val frontInRoom: Boolean get() = false
+
+    /** [frontInRoom] for the room of [location]: a line of the external module has no front in its process. */
+    fun frontInRoomFor(location: LocationConfig): Boolean = frontInRoom
 }
 
 internal interface ProbeEngine {

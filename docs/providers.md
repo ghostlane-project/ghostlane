@@ -83,7 +83,7 @@ The app reads the profile into a plan of its own and keeps it with the list. It 
 
 The user's own rules win: a rule of the plan that the customer sent the other way is left out, and the customer's own mode stays when the plan names none, or names one the device does not have. The customer sees the plan on the routing screen under "From your provider", with the list's name, and can switch the list's routing off. The plan never changes what the customer saved: it is added only when the tunnel starts.
 
-Android and the desktop apps apply it. On iPhone the app keeps the plan and does not apply it.
+Android, iOS and desktop apply the plan within their [routing limits](routing.md#where-it-applies). On iOS, a profile requesting the blocked-only mode keeps the user's supported mode and still adds its individual rules.
 
 ### From a panel
 

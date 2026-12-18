@@ -28,6 +28,12 @@ struct OlcboxIosApp: App {
         // extension is not what runs out of memory; the device is, and this
         // app is the largest thing on it that we control. See AppMemoryWatch.
         AppMemoryWatch.start()
+        // A build that carries an external module: the shared Kotlin asks it
+        // about a provider the app does not carry. A build without one
+        // installs nothing, and the app refuses such a line as it always did.
+        if let probe = SwiftExternalModuleProbe.embedded() {
+            ExternalModule.shared.install(probe: probe)
+        }
     }
 
     var body: some Scene {
@@ -959,6 +965,9 @@ final class SwiftPacketTunnelBridge: NSObject, @unchecked Sendable, IosPacketTun
         if let url = request.subscriptionUrl, !url.isEmpty { fields["subscriptionUrl"] = url }
         // The DTLS ClientHello profile, left out at the default like the two above.
         if request.dtlsProfile != "off" { fields["dtlsProfile"] = request.dtlsProfile }
+        // A line for the external module (`ExtEngine` in the extension); left
+        // out on every other line.
+        if request.externalModule { fields["externalModule"] = true }
         guard let data = try? JSONSerialization.data(withJSONObject: fields) else { return nil }
         return String(data: data, encoding: .utf8)
     }
@@ -1760,4 +1769,70 @@ enum IcmpProbe {
 /// is better than an `@unchecked` at every use.
 private struct SendableCallback: @unchecked Sendable {
     let callback: IosBridgeCallback
+}
+
+/// The external module as the app asks it: whether it carries a provider.
+///
+/// The module ships in the app's Frameworks (`GhostlaneExt.framework`), and
+/// the tunnel extension loads it from there and runs its lines (`ExtModule`,
+/// `ExtEngine` there).
+/// The app only needs the one answer, for the shared Kotlin's refusal of a
+/// provider the app does not carry (`ExternalModule`), so it looks up two
+/// functions of the slot and nothing else: `glext_abi_version` and
+/// `glext_accepts`. No handle is made in this process, so none of the module's
+/// threads run here.
+///
+/// The file is looked for at launch; the library is opened at the first
+/// question, and a library that does not open, or speaks another version of
+/// the slot, answers no to everything, which is the build without a module.
+///
+/// ai-generated: the whole class.
+final class SwiftExternalModuleProbe: NSObject, ExternalModuleProbe, @unchecked Sendable {
+    private typealias AbiVersionFn = @convention(c) () -> UInt32
+    private typealias AcceptsFn = @convention(c) (UnsafePointer<CChar>?) -> Int32
+
+    /// The version of the slot the extension speaks (`ExtModule.abiVersion`).
+    private static let abiVersion: UInt32 = 1
+    private static let frameworkName = "GhostlaneExt"
+
+    private let path: String
+    private let lock = NSLock()
+    private var opened = false
+    private var acceptsFn: AcceptsFn?
+
+    private init(path: String) {
+        self.path = path
+    }
+
+    /// The probe of the module this build embeds, or nil when it carries none.
+    static func embedded() -> SwiftExternalModuleProbe? {
+        guard let frameworks = Bundle.main.privateFrameworksURL else { return nil }
+        let binary = frameworks
+            .appendingPathComponent("\(frameworkName).framework")
+            .appendingPathComponent(frameworkName)
+        guard FileManager.default.fileExists(atPath: binary.path) else { return nil }
+        return SwiftExternalModuleProbe(path: binary.path)
+    }
+
+    func accepts(provider: String) -> Bool {
+        guard let accepts = loaded() else { return false }
+        return provider.withCString { accepts($0) } == 1
+    }
+
+    private func loaded() -> AcceptsFn? {
+        lock.lock()
+        defer { lock.unlock() }
+        if opened { return acceptsFn }
+        opened = true
+        guard let library = dlopen(path, RTLD_NOW | RTLD_LOCAL) else { return nil }
+        guard let abi = dlsym(library, "glext_abi_version"),
+              unsafeBitCast(abi, to: AbiVersionFn.self)() == Self.abiVersion,
+              let accepts = dlsym(library, "glext_accepts")
+        else {
+            dlclose(library)
+            return nil
+        }
+        acceptsFn = unsafeBitCast(accepts, to: AcceptsFn.self)
+        return acceptsFn
+    }
 }
