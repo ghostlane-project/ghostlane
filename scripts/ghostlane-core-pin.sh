@@ -5,7 +5,16 @@
 # build-ghostlane-core-ios.sh. Moving the core is a change of this one line
 # (the UniFFI Swift is generated from the library at each build).
 #
-# Now: ghostlane-project/xray-rust 3c1e17bc (p6/integ): 2443c3ad + the resolver
+# Now: ghostlane-project/xray-rust a8fddb43 (p6/integ-1217, the fork's ghostlane):
+# 3c1e17bc + the VK Teams carrier for the Rust client (crate olc-myteam, wired
+# into olc-client, olc-ffi and ghostlane-engine; `myteam` and `vkteams` are one
+# carrier, vp8channel; xray-rust#1 by alexqem), the geodata directory resolved
+# before the beneath check (Windows roots, ghostlane#324), and the first lost DNS
+# lookups of a stream in the ordinary log (ghostlane#314). iOS closure: changed
+# (olc-myteam joins it, 424 members), the library is 6409304 bytes larger
+# (249219560; Core build 50191317506), over the step's limit, raised for this
+# one move (IOS_SIZE_MAX_GROWTH=6553600): a whole carrier crate.
+# Before it: ghostlane-project/xray-rust 3c1e17bc (p6/integ): 2443c3ad + the resolver
 # no longer spends an attempt on a silent server while the ring holds one not
 # yet asked (issue 316: with the network's two servers silent a room could not
 # start from cold on a cellular network). iOS closure: changed (olc-net only),
@@ -112,5 +121,5 @@
 # end logged at info + ghostlane-core's `boring` feature (1.0.476: VK Calls'
 # SFU refused str0m's own DTLS hello with handshake_failure) + the VK, MTS and DTLS diagnostics at info (1.0.477: VK's hello unanswered; 1.0.478: no data channel opened, audio only; 1.0.479: none still) + sctp-proto vendored, reading the INIT ACK's Unrecognized Parameter VK's SFU sends (the channels open) + a VK signalling socket silent for 30 s is ended and the call rejoined; the debugging diagnostics back at debug (store build).
 GHOSTLANE_CORE_REPO="${GHOSTLANE_CORE_REPO:-ghostlane-project/xray-rust}"
-GHOSTLANE_CORE_COMMIT=3c1e17bc4ce02035db23ed578fc81af73b8adbfb
+GHOSTLANE_CORE_COMMIT=a8fddb43768a0e839f38a763021c8d547867e184
 GHOSTLANE_CORE_TOOLCHAIN="${GHOSTLANE_CORE_TOOLCHAIN:-1.96.0}"
