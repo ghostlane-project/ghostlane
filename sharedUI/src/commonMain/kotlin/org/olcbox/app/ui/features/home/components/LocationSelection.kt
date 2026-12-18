@@ -1216,7 +1216,7 @@ private const val DAY_MILLIS = 24 * HOUR_MILLIS
  * keeps those helpers pure and testable; a screen passes [listWords], read from
  * string resources. A pattern's `%1$s` / `%1$d` is its one value.
  */
-internal data class ListWords(
+data class ListWords(
     val serverList: String = "Server list",
     val encryptedList: String = "Encrypted list",
     val used: String = "%1\$s used",
