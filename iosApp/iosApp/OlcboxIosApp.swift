@@ -963,6 +963,10 @@ final class SwiftPacketTunnelBridge: NSObject, @unchecked Sendable, IosPacketTun
         // as optional.
         if !request.failoverRooms.isEmpty { fields["failoverRooms"] = request.failoverRooms }
         if let url = request.subscriptionUrl, !url.isEmpty { fields["subscriptionUrl"] = url }
+        // The build's list key, only for a list that answers encrypted
+        // (CryptCodec.listKeyFor): RoomKeeper opens the list's answer with it,
+        // as the app's own fetch does. Never logged, here or there.
+        if let key = request.listKey, !key.isEmpty { fields["listKey"] = key }
         // The DTLS ClientHello profile, left out at the default like the two above.
         if request.dtlsProfile != "off" { fields["dtlsProfile"] = request.dtlsProfile }
         // A line for the external module (`ExtEngine` in the extension); left

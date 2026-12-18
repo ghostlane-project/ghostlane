@@ -1172,7 +1172,7 @@ class LocationsRepositoryImpl(
         // a codec is baked). Never heuristic-guess — a plaintext subscription must
         // never be mis-decrypted. On decrypt failure, fall back to the raw content.
         val rawContent = downloaded.content.normalizedImportText()
-        val content = if (text.contains("crypt=1") && cryptCodec != null) {
+        val content = if (CryptCodec.asksEncryptedBody(text) && cryptCodec != null) {
             cryptCodec.decryptBody(rawContent) ?: rawContent
         } else {
             rawContent

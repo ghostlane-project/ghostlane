@@ -114,6 +114,32 @@ class OlcrtcRoomListTest {
         assertEquals("not a subscription at all", OlcrtcRoomList.decodeBody("not a subscription at all"))
     }
 
+    @Test fun anEncryptedListIsReadWithItsCodecOnly() {
+        val v = Crypt1RoomVector
+        val codec = v.codec()
+        assertEquals(OlcrtcRoomList.Body.Text(v.PLAIN), OlcrtcRoomList.read(v.BLOB, codec))
+        assertEquals(p("r"), OlcrtcRoomList.parse(v.BLOB, "k", "a", codec))
+        assertEquals(p("r"), OlcrtcRoomList.parse(v.BLOB, "K", "b", codec), "the other carrier's line, the key in any case")
+        assertNull(OlcrtcRoomList.parse(v.BLOB, "k", "telemost", codec), "a carrier the list does not carry")
+        assertEquals(p("r"), OlcrtcRoomList.parse(v.BLOB.chunked(40).joinToString("\n"), "k", "a", codec), "wrapped over lines")
+        // Without its codec an encrypted list is no list: never its base64 read as lines.
+        assertEquals(OlcrtcRoomList.Body.Unreadable, OlcrtcRoomList.read(v.BLOB))
+        assertNull(OlcrtcRoomList.parse(v.BLOB, "k", "a"))
+        // Under another key the tag does not verify, and nothing is decrypted.
+        assertEquals(OlcrtcRoomList.Body.Unreadable, OlcrtcRoomList.read(v.BLOB, v.codec(v.OTHER_MASTER)))
+    }
+
+    @OptIn(ExperimentalEncodingApi::class)
+    @Test fun aPlainOrBase64ListReadsAsBeforeWithACodecInHand() {
+        val codec = Crypt1RoomVector.codec()
+        assertEquals(OlcrtcRoomList.Body.Text(body), OlcrtcRoomList.read(body, codec))
+        val encoded = Base64.Default.encode(body.encodeToByteArray())
+        assertEquals(OlcrtcRoomList.Body.Text(body), OlcrtcRoomList.read(encoded, codec))
+        assertEquals(OlcrtcRoomList.parse(body, key, "telemost"), OlcrtcRoomList.parse(encoded, key, "telemost", codec))
+        assertEquals(OlcrtcRoomList.Body.Unreadable, OlcrtcRoomList.read("not a subscription at all", codec))
+        assertEquals("not a subscription at all", OlcrtcRoomList.decodeBody("not a subscription at all"))
+    }
+
     @Test fun splitAndSameCarrier() {
         assertEquals(listOf("a", "b", "c", "d"), OlcrtcRoomList.splitRooms(" a,b  c\t,d "))
         // Swift splits on any whitespace and any newline: a no-break space and U+2028 too.

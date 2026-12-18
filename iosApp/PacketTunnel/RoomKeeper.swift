@@ -252,7 +252,19 @@ final class RoomKeeper: NSObject, SessionListener, @unchecked Sendable {
             scheduleRetry()
             return
         }
-        guard let parsed = RoomList.parse(body, keyHex: parameters.keyHex, carrier: parameters.carrierName) else {
+        // A list that answers encrypted (`crypt=1`, the way the app hands its
+        // lists out) is opened with the key the app handed over for it, as the
+        // app's own fetch opens it. An answer that does not open is no list:
+        // the rooms are kept, and not a word of the answer is logged.
+        let crypt = parameters.listKey.flatMap(ListCrypt.init(master:))
+        guard case .text(let text) = RoomList.read(body, open: crypt.map { $0.open }) else {
+            OlcrtcEngine.note(crypt == nil
+                ? "room list refresh: the answer is not a list (an encrypted one needs the list key, which this start has not) - rooms kept"
+                : "room list refresh: the answer did not open as an encrypted list (another key, or damaged) - rooms kept")
+            NetworkDiagnostics.record("olcrtc rooms refresh: \(crypt == nil ? "not a list" : "encrypted list did not open")")
+            return
+        }
+        guard let parsed = RoomList.parse(text, keyHex: parameters.keyHex, carrier: parameters.carrierName) else {
             OlcrtcEngine.note("room list refresh: the subscription has no line with this location's carrier and key")
             NetworkDiagnostics.record("olcrtc rooms refresh: carrier+key not in subscription")
             return

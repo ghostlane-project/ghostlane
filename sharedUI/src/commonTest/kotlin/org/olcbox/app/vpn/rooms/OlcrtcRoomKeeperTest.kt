@@ -6,6 +6,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import org.olcbox.app.crypt.CryptCodec
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -56,13 +57,17 @@ class OlcrtcRoomKeeperTest {
         vararg outcomes: RoomFetchOutcome,
         firstSession: Boolean = false,
         url: String? = "https://lists.example/sub/abc",
+        carrier: String = "vkcalls",
+        keyHex: String = key,
+        crypt: CryptCodec? = null,
     ): Pair<OlcrtcRoomKeeper, FakeIo> {
         val io = FakeIo(ArrayDeque(outcomes.toList())).also { it.clock = { testScheduler.currentTime } }
         val k = OlcrtcRoomKeeper(
             parent = backgroundScope,
-            carrier = "vkcalls",
-            keyHex = key,
+            carrier = carrier,
+            keyHex = keyHex,
             subscriptionUrl = url,
+            crypt = crypt,
             initial = initial,
             refreshOnFirstSession = firstSession,
             io = io,
@@ -156,6 +161,60 @@ class OlcrtcRoomKeeperTest {
         k.onSessionOpened("V1"); runCurrent()
         assertEquals(initial, k.rooms)
         assertTrue(io.logs.any { it.contains("no line with this location's carrier and key") })
+    }
+
+    /** The bug of 1.0.531: the list answers encrypted (`?crypt=1`) and the refresh read none of it. */
+    @Test fun anEncryptedListIsOpenedAndItsRoomsHandedOver() = runTest {
+        val v = Crypt1RoomVector
+        val (k, io) = keeper(
+            RoomFetchOutcome.Body(v.BLOB),
+            firstSession = true,
+            url = "https://lists.example/sub/abc/unified?crypt=1",
+            carrier = "a",
+            keyHex = "k",
+            crypt = v.codec(),
+        )
+        k.onSessionOpened("V1"); runCurrent()
+        assertEquals(listOf(OlcrtcRoomList.Parsed("r", emptyList())), io.applied)
+        assertEquals(io.applied, io.remembered)
+        assertEquals(OlcrtcRoomList.Parsed("r", emptyList()), k.rooms)
+        assertTrue(
+            io.logs.none { it.contains(v.BLOB.take(16)) || it.contains("olcrtc://") || it.contains(v.MASTER.take(16)) },
+            io.logs.joinToString("\n")
+        )
+    }
+
+    @Test fun anEncryptedListWithoutItsCodecKeepsTheRooms() = runTest {
+        val v = Crypt1RoomVector
+        val (k, io) = keeper(RoomFetchOutcome.Body(v.BLOB), firstSession = true, carrier = "a", keyHex = "k")
+        k.onSessionOpened("V1"); runCurrent()
+        assertTrue(io.applied.isEmpty() && io.remembered.isEmpty())
+        assertEquals(initial, k.rooms)
+        assertTrue(io.logs.any { it.contains("the answer is not a list") && it.endsWith("rooms kept") }, io.logs.toString())
+        advanceTimeBy(60_000); runCurrent()
+        assertEquals(1, io.fetchedAt.size, "no list is not a failed fetch: no retry")
+    }
+
+    @Test fun anEncryptedListThatDoesNotOpenKeepsTheRooms() = runTest {
+        val v = Crypt1RoomVector
+        val (k, io) = keeper(
+            RoomFetchOutcome.Body(v.BLOB),
+            firstSession = true,
+            carrier = "a",
+            keyHex = "k",
+            crypt = v.codec(v.OTHER_MASTER),
+        )
+        k.onSessionOpened("V1"); runCurrent()
+        assertTrue(io.applied.isEmpty() && io.remembered.isEmpty())
+        assertEquals(initial, k.rooms)
+        assertTrue(io.logs.any { it.contains("did not open as an encrypted list") }, io.logs.toString())
+        assertTrue(io.logs.none { it.contains(v.BLOB.take(16)) }, io.logs.toString())
+    }
+
+    @Test fun aPlainListIsReadAsBeforeWhenTheKeeperHasACodec() = runTest {
+        val (k, io) = keeper(ok("V7", "V8"), firstSession = true, crypt = Crypt1RoomVector.codec())
+        k.onSessionOpened("V1"); runCurrent()
+        assertEquals(listOf(OlcrtcRoomList.Parsed("V7", listOf("V8"))), io.applied)
     }
 
     @Test fun theAppsListIsTakenForThisCarrierAndKeyOnly() = runTest {

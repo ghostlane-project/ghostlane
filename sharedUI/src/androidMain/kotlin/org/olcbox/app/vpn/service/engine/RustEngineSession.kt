@@ -12,6 +12,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.olcbox.app.crypt.CryptCodec
 import org.olcbox.app.data.datasource.createProxyHttpClient
 import org.olcbox.app.data.datasource.withProxyAuthentication
 import org.olcbox.app.data.model.LocationConfig
@@ -458,6 +459,9 @@ internal class RustEngineSession(
                 carrier = config.bypassProvider,
                 keyHex = config.key,
                 subscriptionUrl = url,
+                // The list's answer is encrypted when its address asks for that, and is
+                // opened here as the app's own list fetch opens it.
+                crypt = CryptCodec.forList(url),
                 initial = initial,
                 // Not the first session: it opens inside the engine's start, and a fetch then would
                 // hold the process's proxy-login lock (withProxyAuthentication) across the tunnel's

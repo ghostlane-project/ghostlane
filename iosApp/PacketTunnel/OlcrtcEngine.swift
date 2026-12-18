@@ -43,6 +43,15 @@ enum OlcrtcEngine {
         /// Where the room list came from, when it came from a subscription:
         /// RoomKeeper re-reads it through the tunnel after every handover.
         let subscriptionUrl: String?
+        /// The build's crypt1 master key (base64), present only when the list
+        /// at `subscriptionUrl` answers with an encrypted body (`crypt=1`):
+        /// RoomKeeper opens that answer with it (`ListCrypt`). The key is
+        /// baked into the app's Kotlin, which this process does not link, so
+        /// the app writes it here beside `keyHex`. Never logged. Optional like
+        /// `directRules`.
+        ///
+        /// ai-generated: this field.
+        let listKey: String?
         /// The DTLS ClientHello profile (`chrome-linux-138-compat-v1`); absent
         /// is `off`, the WebRTC library's own. Optional like `directRules`.
         let dtlsProfile: String?

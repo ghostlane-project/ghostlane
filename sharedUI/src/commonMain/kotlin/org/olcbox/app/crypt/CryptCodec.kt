@@ -55,6 +55,31 @@ class CryptCodec(masterKey: ByteArray) {
          */
         fun isCryptLink(text: String): Boolean = text.trim().startsWith(LINK_PREFIX)
 
+        /**
+         * Whether the list at [url] answers with an encrypted body: its address asks
+         * for one (`crypt=1`). The list fetch decrypts by this mark alone, never by a
+         * guess at the body, and so do the room refreshes that re-read the list while
+         * connected ([forList], [listKeyFor]).
+         */
+        fun asksEncryptedBody(url: String?): Boolean = url?.contains("crypt=1") == true
+
+        /**
+         * The master key, base64 as baked, for a reader of the list at [url] that
+         * cannot ask [default] itself: the iPhone's tunnel extension, which links no
+         * Kotlin and re-reads the list while the app sleeps. Null unless [url] asks
+         * for an encrypted body and [baked] is a key. It goes into the App Group's
+         * olcrtc.json beside the line's own key, and into no log.
+         */
+        fun listKeyFor(url: String?, baked: String = GeneratedAppInfo.CRYPT_KEY_V1): String? =
+            baked.trim().takeIf { asksEncryptedBody(url) && decodeMaster(it) != null }
+
+        /**
+         * The codec for the answer of the list at [url]: one only when the list
+         * answers encrypted ([asksEncryptedBody]) and this build has the key.
+         */
+        fun forList(url: String?, baked: String = GeneratedAppInfo.CRYPT_KEY_V1): CryptCodec? =
+            listKeyFor(url, baked)?.let(::decodeMaster)?.let(::CryptCodec)
+
         /** Accept standard or url-safe base64, padded or not; must decode to 32 bytes. */
         fun decodeMaster(b64: String): ByteArray? {
             if (b64.isBlank()) return null

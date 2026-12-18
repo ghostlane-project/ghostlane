@@ -1,5 +1,6 @@
 package org.olcbox.app.vpn.rooms
 
+import org.olcbox.app.crypt.CryptCodec
 import org.olcbox.app.crypt.PlatformCrypto
 import org.olcbox.app.data.datasource.SubscriptionBodyCodec
 
@@ -31,15 +32,46 @@ object OlcrtcRoomList {
 
     private const val URI_PREFIX = "olcrtc://"
 
-    /** The group of [keyHex] and [carrier] in [body] (plain text or base64), or null when it has no line of theirs. */
-    fun parse(body: String, keyHex: String, carrier: String): Parsed? {
+    /** What one answer to a list fetch holds, as the room refresh reads it ([read]). */
+    sealed interface Body {
+        /** The lines. */
+        data class Text(val text: String) : Body
+
+        /**
+         * No list: not lines, not their base64, and not an encrypted list that opened
+         * (no codec was given, the key is another, the answer is damaged). Nothing of it
+         * is read further or logged.
+         */
+        data object Unreadable : Body
+    }
+
+    /**
+     * The answer as text, read as the app's list fetch reads it: lines as they are; else,
+     * when [crypt] is given (the list answers encrypted, [CryptCodec.forList]), the crypt1
+     * list it opens, its tag checked before anything is decrypted; else its base64 when
+     * that decodes to lines. A body with lines in it never reaches [crypt], and one the
+     * codec refuses is still read as base64, so a plain or base64 list reads as it always
+     * did. iosApp/PacketTunnel/RoomList.swift's `read` is this, case for case.
+     */
+    fun read(body: String, crypt: CryptCodec? = null): Body {
+        if ("://" in body) return Body.Text(body)
+        crypt?.decryptBody(body.filterNot { it.isWhitespace() })?.let { return Body.Text(it) }
+        return SubscriptionBodyCodec.decodeBase64(body)?.let { Body.Text(it) } ?: Body.Unreadable
+    }
+
+    /**
+     * The group of [keyHex] and [carrier] in [body] (plain text, base64, or with [crypt]
+     * an encrypted list: [read]), or null when it has no line of theirs.
+     */
+    fun parse(body: String, keyHex: String, carrier: String, crypt: CryptCodec? = null): Parsed? {
         val wantedKey = keyHex.trim().lowercase()
         val wantedCarrier = normalizedCarrier(carrier)
         if (wantedKey.isEmpty() || wantedCarrier.isEmpty()) return null
+        val text = (read(body, crypt) as? Body.Text)?.text ?: return null
         var primary: String? = null
         val extras = mutableListOf<String>()
         var lastLineIsOurs = false
-        for (raw in decodeBody(body).split(*LINE_BREAKS)) {
+        for (raw in text.split(*LINE_BREAKS)) {
             val line = raw.trim()
             if (line.isEmpty()) continue
             if (line.startsWith(URI_PREFIX)) {
@@ -116,8 +148,7 @@ object OlcrtcRoomList {
     }
 
     /** The body as text: itself when it carries links, else its base64 when that decodes to links. */
-    fun decodeBody(body: String): String =
-        if ("://" in body) body else SubscriptionBodyCodec.decodeBase64(body) ?: body
+    fun decodeBody(body: String): String = (read(body) as? Body.Text)?.text ?: body
 
     /** A room as a log line may name it: the first 4 bytes of its SHA-256, in hex (iOS's RoomDigest). */
     fun digest(room: String): String = hex(PlatformCrypto.sha256(room.encodeToByteArray()).copyOf(4))
