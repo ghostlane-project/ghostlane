@@ -342,6 +342,7 @@ fn normalize_provider(value: &str) -> Option<String> {
         "mtslink" | "mts" | "mts-link" | "mts_link" => "mtslink",
         "dion" => "dion",
         "ktalk" => "ktalk",
+        "vkteams" | "myteam" => "vkteams",
         _ => return None,
     };
     Some(name.to_string())
