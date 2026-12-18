@@ -1,2 +1,0 @@
-• Search the room list by country, name or line.
-• Every kind of line has a filter of its own.
