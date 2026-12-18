@@ -581,4 +581,9 @@
         <item quantity="many">Срок списка серверов истекает через %1$d дней.</item>
         <item quantity="other">Срок списка серверов истекает через %1$d дня.</item>
     </plurals>
+    <string name="search_rooms">Поиск по комнатам</string>
+    <string name="search_placeholder">Страна, название или линия</string>
+    <string name="search_nothing">Ничего не подходит под «%1$s».</string>
+    <string name="search_show_all">Показать все комнаты</string>
+    <string name="filter_other">Другое</string>
 </resources>

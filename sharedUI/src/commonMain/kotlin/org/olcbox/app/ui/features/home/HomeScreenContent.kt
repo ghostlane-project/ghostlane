@@ -30,6 +30,38 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.backhandler.BackHandler
+import multiplatform_app.sharedui.generated.resources.action_cancel
+import multiplatform_app.sharedui.generated.resources.action_clear
+import multiplatform_app.sharedui.generated.resources.search_placeholder
+import multiplatform_app.sharedui.generated.resources.search_rooms
+import org.olcbox.app.ui.components.kit.PkSearchField
+import org.olcbox.app.update.currentUpdatePlatform
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -116,7 +148,9 @@ data class HomeBoard(
     val collapsible: Boolean,
     val showSettings: Boolean,
     val showCustomLocation: Boolean,
-    val showGetSubscription: Boolean
+    val showGetSubscription: Boolean,
+    /** What the search field holds. Not kept across launches. */
+    val query: String = ""
 )
 
 /** One place for every callback, so the signature below stays readable. */
@@ -147,10 +181,33 @@ data class HomeCallbacks(
     val onGetSubscriptionClick: () -> Unit,
     val canPing: (LocationConfig) -> Boolean,
     /** The press of [HomeChrome.secondaryAction]. */
-    val onSecondaryActionClick: () -> Unit = {}
+    val onSecondaryActionClick: () -> Unit = {},
+    /** The search field's text changed; an empty one is no search. */
+    val onQueryChange: (String) -> Unit = {},
+    /** Clears the search and the chip, for a board they leave empty. */
+    val onShowAll: () -> Unit = {}
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * The search field's own state, which outlives the head that shows it: the head
+ * is built in two places (pinned over the list, or scrolling with it) and a
+ * rotation can move it from one layout to the other.
+ */
+@Stable
+internal class HomeSearch {
+    /** On a phone: whether the field is shown above the chips. */
+    var open by mutableStateOf(false)
+    /** Whether the field has the keyboard, so that `/` is a letter while one types. */
+    var focused by mutableStateOf(false)
+    /** Set when the field has just closed: the magnifier takes the focus the field held. */
+    var returnFocus by mutableStateOf(false)
+    val field = FocusRequester()
+    val magnifier = FocusRequester()
+}
+
+private val DESKTOP_SYSTEMS = setOf("windows", "linux", "macos")
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
 fun HomeScreenContent(
     chrome: HomeChrome,
@@ -160,7 +217,27 @@ fun HomeScreenContent(
     snackbarHostState: SnackbarHostState,
     modifier: Modifier = Modifier
 ) {
-    BoxWithConstraints(modifier = modifier.fillMaxSize().then(pkScreenBackground())) {
+    val search = remember { HomeSearch() }
+    val desktopSystem = remember { currentUpdatePlatform().os }
+    val onDesktop = desktopSystem in DESKTOP_SYSTEMS
+    val searchAvailable = !board.model.isEmpty
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxSize()
+            .then(pkScreenBackground())
+            .onPreviewKeyEvent { event ->
+                // Ctrl+F (Cmd+F on a Mac) and `/` go to the search, on the desktop.
+                if (!onDesktop || !searchAvailable || event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                val find = event.key == Key.F &&
+                    if (desktopSystem == "macos") event.isMetaPressed else event.isCtrlPressed
+                val slash = event.key == Key.Slash && !search.focused &&
+                    !event.isCtrlPressed && !event.isMetaPressed && !event.isAltPressed
+                if (!find && !slash) return@onPreviewKeyEvent false
+                search.open = true
+                runCatching { search.field.requestFocus() }
+                true
+            }
+    ) {
         // App Review ran on an iPad Air. A phone layout stretched across it reads
         // as a template on its own, whatever is drawn inside — the seat pips grow
         // to a foot wide and the names float alone on the left.
@@ -174,6 +251,11 @@ fun HomeScreenContent(
         // a small phone, or any phone with the text set large — they scroll away
         // with the list they head, and what is pinned is the brand and its buttons.
         val headPinned = twoPane || headStaysPinned(maxHeight, LocalDensity.current.fontScale)
+        // Back, as a person leaves a search on a phone: the field closes and its
+        // text goes with it.
+        BackHandler(enabled = !twoPane && (search.open || board.query.isNotEmpty())) {
+            search.closeSearch(callbacks)
+        }
 
         Scaffold(
             modifier = Modifier.fillMaxSize(),
@@ -184,7 +266,7 @@ fun HomeScreenContent(
                     HomeHeader(chrome, callbacks)
                     if (headPinned) {
                         HomeStatus(chrome, callbacks)
-                        HomeBoardHead(chrome, board, callbacks, twoPane = twoPane)
+                        HomeBoardHead(chrome, board, callbacks, search, twoPane = twoPane, onDesktop = onDesktop, desktopSystem = desktopSystem)
                     } else {
                         // What went wrong stays in sight wherever the list has
                         // been scrolled to; a failure nobody sees is one nobody
@@ -244,7 +326,7 @@ fun HomeScreenContent(
                         {
                             Spacer(Modifier.height(12.dp))
                             HomeStatus(chrome, callbacks, withNotice = false)
-                            HomeBoardHead(chrome, board, callbacks, twoPane = false)
+                            HomeBoardHead(chrome, board, callbacks, search, twoPane = false, onDesktop = onDesktop, desktopSystem = desktopSystem)
                         }
                     }
                 )
@@ -419,8 +501,27 @@ private fun HomeBoardHead(
     chrome: HomeChrome,
     board: HomeBoard,
     callbacks: HomeCallbacks,
-    twoPane: Boolean
+    search: HomeSearch,
+    twoPane: Boolean,
+    onDesktop: Boolean,
+    desktopSystem: String
 ) {
+    val focusManager = LocalFocusManager.current
+    // After the field closes the keyboard focus goes to the magnifier that
+    // takes its place, so that a keyboard or a screen reader is not left nowhere.
+    LaunchedEffect(search.returnFocus) {
+        if (search.returnFocus) {
+            search.returnFocus = false
+            runCatching { search.magnifier.requestFocus() }
+        }
+    }
+    val searchLabel = stringResource(Res.string.search_rooms)
+    val searchPlaceholder = stringResource(Res.string.search_placeholder)
+    val clearLabel = stringResource(Res.string.action_clear)
+    val showField = !twoPane && (search.open || board.query.isNotEmpty())
+    val canSearch = !board.model.isEmpty
+    // The desktop's hint names the key the platform uses.
+    val hint = if (onDesktop) (if (desktopSystem == "macos") "\u2318F" else "Ctrl F") else null
     // The head sits over the board, so on two panes it is only as wide as the
     // board is — a heading centred over a room detail it does not describe is
     // the stretched-phone problem in miniature.
@@ -429,24 +530,88 @@ private fun HomeBoardHead(
         sortLabel = chrome.sortLabel,
         onSortClick = callbacks.onSortClick,
         showSort = !board.model.isEmpty,
+        search = if (twoPane && canSearch) {
+            {
+                PkSearchField(
+                    query = board.query,
+                    onQueryChange = callbacks.onQueryChange,
+                    label = searchLabel,
+                    placeholder = searchPlaceholder,
+                    clearLabel = clearLabel,
+                    focusRequester = search.field,
+                    onEscape = {
+                        callbacks.onQueryChange("")
+                        focusManager.clearFocus()
+                    },
+                    hint = hint,
+                    onFocusedChange = { search.focused = it }
+                )
+            }
+        } else {
+            null
+        },
         modifier = if (twoPane) {
             Modifier.fillMaxWidth(BOARD_PANE_WEIGHT / (BOARD_PANE_WEIGHT + DETAIL_PANE_WEIGHT))
         } else {
             Modifier
         },
-        chips = if (board.model.showChips) {
+        chips = if (board.model.showChips || (!twoPane && canSearch)) {
             {
-                BoardFilterChips(
-                    model = board.model,
-                    activeFilterKey = board.transportFilter,
-                    onFilterSelected = callbacks.onFilterSelected
-                )
+                Column {
+                    if (showField) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(modifier = Modifier.weight(1f)) {
+                                PkSearchField(
+                                    query = board.query,
+                                    onQueryChange = callbacks.onQueryChange,
+                                    label = searchLabel,
+                                    placeholder = searchPlaceholder,
+                                    clearLabel = clearLabel,
+                                    focusRequester = search.field,
+                                    onEscape = { search.closeSearch(callbacks) },
+                                    autoFocus = true,
+                                    onFocusedChange = { search.focused = it }
+                                )
+                            }
+                            Text(
+                                text = stringResource(Res.string.action_cancel),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable(role = Role.Button) { search.closeSearch(callbacks) }
+                                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                            )
+                        }
+                        if (board.model.showChips) Spacer(Modifier.height(9.dp))
+                    }
+                    if (board.model.showChips || (!twoPane && !showField)) {
+                        BoardFilterChips(
+                            model = board.model,
+                            activeFilterKey = board.transportFilter,
+                            onFilterSelected = callbacks.onFilterSelected,
+                            onSearchClick = if (!twoPane && !showField) ({ search.open = true }) else null,
+                            searchFocus = search.magnifier
+                        )
+                    }
+                }
             }
         } else {
             null
         }
     )
     PkHairline()
+}
+
+/** Closes the phone's search: the text goes, the field goes, the magnifier returns. */
+internal fun HomeSearch.closeSearch(callbacks: HomeCallbacks) {
+    callbacks.onQueryChange("")
+    open = false
+    focused = false
+    returnFocus = true
 }
 
 @Composable
@@ -480,6 +645,7 @@ private fun HomeRoomBoard(board: HomeBoard, callbacks: HomeCallbacks) {
         onOpenUrl = callbacks.onOpenUrl,
         onAddSubscriptionClick = callbacks.onAddClick,
         onAddLocationClick = callbacks.onAddLocationClick,
-        onGetSubscriptionClick = callbacks.onGetSubscriptionClick
+        onGetSubscriptionClick = callbacks.onGetSubscriptionClick,
+        onShowAll = callbacks.onShowAll
     )
 }

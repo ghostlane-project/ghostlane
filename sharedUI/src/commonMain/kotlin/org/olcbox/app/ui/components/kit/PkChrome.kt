@@ -650,70 +650,98 @@ fun PkBoardHead(
     modifier: Modifier = Modifier,
     /** False over an empty board: nothing to order is nothing to offer. */
     showSort: Boolean = true,
+    /**
+     * The search field, for the layout that always shows it: it stands between
+     * the heading and the sort button and takes what room is left, up to
+     * [SEARCH_FIELD_MAX_WIDTH].
+     */
+    search: (@Composable () -> Unit)? = null,
     chips: (@Composable () -> Unit)? = null
 ) {
-    val palette = LocalPkPalette.current
-    Column(modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-        PkNameLine(
-            modifier = Modifier.fillMaxWidth(),
-            // The control that orders the list goes under the list's name before
-            // the name is cut, or wrapped, to make room for it.
-            name = {
-                Text(
-                    text = heading,
-                    style = MaterialTheme.typography.titleLarge.copy(
-                        fontSize = pkDisplaySp(21),
-                        lineHeight = pkDisplaySp(28),
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = (-0.3).sp
-                    ),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-            },
-            end = if (showSort) {
-                {
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(MaterialTheme.colorScheme.surfaceContainer)
-                            .border(
-                                1.dp,
-                                MaterialTheme.colorScheme.outlineVariant,
-                                RoundedCornerShape(10.dp)
-                            )
-                            .clickable(onClickLabel = stringResource(Res.string.change_sorting), role = Role.Button) {
-                                onSortClick()
-                            }
-                            .padding(horizontal = 11.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = PkIcons.SwapVert,
-                            contentDescription = null,
-                            tint = palette.textDim,
-                            modifier = Modifier.size(13.dp)
-                        )
-                        Spacer(Modifier.width(7.dp))
-                        Text(
-                            text = sortLabel,
-                            style = pkMono(10, 1.1),
-                            color = palette.textDim,
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                    }
-                }
-            } else {
-                null
-            }
+    val sort: (@Composable () -> Unit)? = if (showSort) {
+        { PkSortButton(sortLabel, onSortClick) }
+    } else {
+        null
+    }
+    val title: @Composable () -> Unit = {
+        Text(
+            text = heading,
+            style = MaterialTheme.typography.titleLarge.copy(
+                fontSize = pkDisplaySp(21),
+                lineHeight = pkDisplaySp(28),
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.3).sp
+            ),
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
         )
+    }
+    Column(modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+        if (search != null) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(modifier = Modifier.weight(1f, fill = false)) { title() }
+                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                    Box(modifier = Modifier.widthIn(max = SEARCH_FIELD_MAX_WIDTH)) { search() }
+                }
+                sort?.invoke()
+            }
+        } else {
+            PkNameLine(
+                modifier = Modifier.fillMaxWidth(),
+                // The control that orders the list goes under the list's name before
+                // the name is cut, or wrapped, to make room for it.
+                name = title,
+                end = sort
+            )
+        }
         if (chips != null) {
             Spacer(Modifier.height(9.dp))
             chips()
         }
         Spacer(Modifier.height(12.dp))
+    }
+}
+
+/** The widest the always-shown search field grows. */
+val SEARCH_FIELD_MAX_WIDTH = 320.dp
+
+@Composable
+private fun PkSortButton(sortLabel: String, onSortClick: () -> Unit) {
+    val palette = LocalPkPalette.current
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .border(
+                1.dp,
+                MaterialTheme.colorScheme.outlineVariant,
+                RoundedCornerShape(10.dp)
+            )
+            .clickable(onClickLabel = stringResource(Res.string.change_sorting), role = Role.Button) {
+                onSortClick()
+            }
+            .padding(horizontal = 11.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = PkIcons.SwapVert,
+            contentDescription = null,
+            tint = palette.textDim,
+            modifier = Modifier.size(13.dp)
+        )
+        Spacer(Modifier.width(7.dp))
+        Text(
+            text = sortLabel,
+            style = pkMono(10, 1.1),
+            color = palette.textDim,
+            maxLines = 1,
+            softWrap = false
+        )
     }
 }
 

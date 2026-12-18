@@ -567,4 +567,9 @@
         <item quantity="one">This server list expires in %1$d day.</item>
         <item quantity="other">This server list expires in %1$d days.</item>
     </plurals>
+    <string name="search_rooms">Search rooms</string>
+    <string name="search_placeholder">Country, name or line</string>
+    <string name="search_nothing">Nothing here matches “%1$s”.</string>
+    <string name="search_show_all">Show all rooms</string>
+    <string name="filter_other">Other</string>
 </resources>

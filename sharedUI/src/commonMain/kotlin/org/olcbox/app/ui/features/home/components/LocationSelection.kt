@@ -89,6 +89,16 @@ import org.olcbox.app.net.OlcrtcSlots
 import org.olcbox.app.net.TransportGroup
 import org.olcbox.app.net.TransportKind
 import org.olcbox.app.net.transportKind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import multiplatform_app.sharedui.generated.resources.search_rooms
+import org.olcbox.app.ui.components.kit.PkSearchButton
+import androidx.compose.ui.text.style.TextAlign
+import multiplatform_app.sharedui.generated.resources.search_nothing
+import multiplatform_app.sharedui.generated.resources.search_show_all
+import org.olcbox.app.vpn.olc.RustCarriers
+import androidx.compose.ui.text.intl.Locale
+import multiplatform_app.sharedui.generated.resources.filter_other
 import org.olcbox.app.ui.components.kit.PkDashedAction
 import org.olcbox.app.ui.components.kit.LocalPkBoardColumns
 import org.olcbox.app.ui.components.kit.PK_GROUP_BUTTON_OVERHANG
@@ -172,10 +182,22 @@ data class BoardModel(
      * list, in the order they were pinned, and stay on the board when the list
      * is folded away.
      */
-    val pinnedIds: Set<String> = emptySet()
+    val pinnedIds: Set<String> = emptySet(),
+    /**
+     * How many kinds of line the whole list has, searched or not. The chips
+     * stand for kinds, and a search that leaves one kind must not take them away.
+     */
+    val kindCount: Int = filterOptions.size,
+    /** What is typed in the search field, as typed; blank when nobody searches. */
+    val query: String = "",
+    /** Whether the search (and the chip, if any) leaves nothing to show. */
+    val noMatches: Boolean = false
 ) {
-    /** Chips earn their row only from two options up; one chip is noise. */
-    val showChips: Boolean get() = filterOptions.size > 1
+    /** Chips earn their row only from two kinds up; one chip is noise. */
+    val showChips: Boolean get() = kindCount > 1
+
+    /** Whether a search is in force: its rows are shown whatever is folded. */
+    val searching: Boolean get() = query.isNotBlank()
 }
 
 /**
@@ -193,12 +215,21 @@ fun rememberBoardModel(
     lowestSubscriptionUrls: Set<String> = emptySet(),
     pinned: List<PinnedLocation> = emptyList(),
     refused: List<RefusedList> = emptyList(),
-    pingsState: PingsState
-): BoardModel = remember(locations, activeFilterKey, sort, lowestSubscriptionUrls, pinned, refused, pingsState) {
+    pingsState: PingsState,
+    query: String = ""
+): BoardModel {
+    val languageTag = Locale.current.language
+    val words = listWords()
+    val otherLabel = stringResource(Res.string.filter_other)
+    return remember(locations, activeFilterKey, sort, lowestSubscriptionUrls, pinned, refused, pingsState, query, languageTag, words, otherLabel) {
     // Keyed on the ping state itself, not on a `(String) -> Int?` built at the call
     // site: that lambda is a fresh object every composition, so remembering on it
     // would never hit and this would be memoisation in name only.
-    buildBoardModel(locations, activeFilterKey, sort, lowestSubscriptionUrls, pinned, refused) { id -> pingsState.pingFor(id) }
+    buildBoardModel(
+        locations, activeFilterKey, sort, lowestSubscriptionUrls, pinned, refused,
+        query = query, languageTag = languageTag, listWords = words, otherLabel = otherLabel
+    ) { id -> pingsState.pingFor(id) }
+    }
 }
 
 /**
@@ -216,6 +247,13 @@ fun buildBoardModel(
     pinned: List<PinnedLocation> = emptyList(),
     /** The lists whose host refused this device: each a group of no rows, after the rest. */
     refused: List<RefusedList> = emptyList(),
+    /** What the search field holds; every term must begin a word of a row (see [matchesQuery]). */
+    query: String = "",
+    /** The app's language, for the country names a row answers to. */
+    languageTag: String = "en",
+    listWords: ListWords = ListWords(),
+    /** The chip's name for a line of the external module that has no name of its own. */
+    otherLabel: String = "Other",
     pingFor: (String) -> Int?
 ): BoardModel {
     // olcRTC's own carriers (VP8 / SEI / DataChannel) sit one level below the
@@ -224,21 +262,34 @@ fun buildBoardModel(
     // than one, so the usual single olcRTC entry stays one chip.
     val splitOlcrtcCarriers = locations
         .mapNotNull { it.config }
-        .filter { it.transportKind() == TransportKind.Olcrtc }
+        .filter { it.transportKind() == TransportKind.Olcrtc && !RustCarriers.external(it) }
         .map { it.transport }
         .distinct()
         .size > 1
 
-    val optionPerLocation = locations.mapNotNull { it.transportFilterOption(splitOlcrtcCarriers) }
+    fun LocationItem.option() = transportFilterOption(splitOlcrtcCarriers, otherLabel)
+
+    // The chips stand for the kinds of line the whole list has; what a search
+    // leaves is counted under them.
+    val allOptions = locations.mapNotNull { it.option() }.distinctBy { it.key }
+    val searching = query.isNotBlank()
+    val searched = if (searching) {
+        locations.filter { matchesQuery(query, it.searchableWords(languageTag, listWords)) }
+    } else {
+        locations
+    }
+    val optionPerLocation = searched.mapNotNull { it.option() }
     val counts = optionPerLocation.groupingBy { it.key }.eachCount()
-    val options = optionPerLocation.distinctBy { it.key }.sortedBy { it.order }
-    val active = activeFilterKey?.let { key -> options.firstOrNull { it.key == key } }
+    // A chip with nothing under it is hidden, unless it is the one in force: it
+    // stays so that the person can see what hides their rows, and turn it off.
+    val active = activeFilterKey?.let { key -> allOptions.firstOrNull { it.key == key } }
+    val options = (optionPerLocation.distinctBy { it.key } + listOfNotNull(active))
+        .distinctBy { it.key }
+        .sortedBy { it.order }
 
     val visible = active
-        ?.let { option ->
-            locations.filter { it.transportFilterOption(splitOlcrtcCarriers)?.key == option.key }
-        }
-        ?: locations
+        ?.let { option -> searched.filter { it.option()?.key == option.key } }
+        ?: searched
 
     // Sorted within a group, never across: the grouping is what tells a user which
     // provider a row came from, and ordering the whole list by ping would shuffle
@@ -285,7 +336,7 @@ fun buildBoardModel(
     // A list its host refused stands on the board with no rows, whatever the
     // filter: it has none of any transport, and what it says is about the list.
     // After the lists that have rows, which are what a board is for.
-    val refusedGroups = refused.map { list ->
+    val refusedGroups = if (searching) emptyList() else refused.map { list ->
         BoardGroup(
             key = listOfNotNull(list.subscription?.name?.takeIf { it.isNotBlank() }, list.subscriptionUrl).joinToString("|"),
             locations = emptyList(),
@@ -296,12 +347,15 @@ fun buildBoardModel(
     return BoardModel(
         filterOptions = options,
         filterCounts = counts,
-        totalCount = locations.size,
+        totalCount = searched.size,
         subscriptionGroups = groups + refusedGroups,
         customLocations = visible.filter { it.subscriptionUrl.isNullOrBlank() }.sorted().pinnedFirst(),
         hasRooms = locations.any { it.config?.transportKind() == TransportKind.Olcrtc },
         isEmpty = locations.isEmpty() && refused.isEmpty(),
-        pinnedIds = pinPlace.keys
+        pinnedIds = pinPlace.keys,
+        kindCount = allOptions.size,
+        query = query,
+        noMatches = locations.isNotEmpty() && visible.isEmpty() && (searching || active != null)
     )
 }
 
@@ -354,22 +408,36 @@ fun BoardFilterChips(
     model: BoardModel,
     activeFilterKey: String?,
     onFilterSelected: (String?) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /**
+     * Where a phone's search begins: a round button first in the row, which adds
+     * no height. Null where the field is always shown (two panes).
+     */
+    onSearchClick: (() -> Unit)? = null,
+    searchFocus: FocusRequester? = null
 ) {
     val active = model.filterOptions.firstOrNull { it.key == activeFilterKey }
     Row(
         modifier = modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(7.dp)
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
+        if (onSearchClick != null) {
+            PkSearchButton(
+                label = stringResource(Res.string.search_rooms),
+                onClick = onSearchClick,
+                modifier = if (searchFocus != null) Modifier.focusRequester(searchFocus) else Modifier
+            )
+        }
         // The row scrolls, so the last chip would otherwise sit flush against the
         // screen edge and read as cut off rather than as scrollable.
-        PkFilterChip(
+        if (model.showChips) PkFilterChip(
             label = stringResource(Res.string.filter_all),
             selected = active == null,
             count = model.totalCount,
             onClick = { onFilterSelected(null) }
         )
-        model.filterOptions.forEach { option ->
+        if (model.showChips) model.filterOptions.forEach { option ->
             PkFilterChip(
                 label = option.label,
                 selected = active?.key == option.key,
@@ -426,7 +494,9 @@ fun RoomBoard(
     onAddSubscriptionClick: () -> Unit,
     onAddLocationClick: () -> Unit,
     onGetSubscriptionClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** Clears the search and the chip: the way out of a board that shows nothing. */
+    onShowAll: () -> Unit = {}
 ) {
     if (model.isEmpty) {
         RelaySetupCard(
@@ -465,7 +535,9 @@ fun RoomBoard(
             // no rows to hide, and folded it would hide the one thing it says,
             // why. Folded before the refusal, it stands open; the fold is kept
             // for when the list is served again.
-            val foldable = collapsible && refused == null
+            // A search shows its rows whatever is folded: a match behind a fold
+            // would be a search that cannot find.
+            val foldable = collapsible && refused == null && !model.searching
             val isCollapsed = foldable && !groupUrl.isNullOrBlank() && groupUrl in foldedSubscriptionUrls
             val lowestEnabled = !groupUrl.isNullOrBlank() && groupUrl in lowestSubscriptionUrls
             // Lowest is stored per subscription, but only the list containing
@@ -661,6 +733,10 @@ fun RoomBoard(
             }
         }
 
+        if (model.noMatches) {
+            NothingMatches(query = model.query, onShowAll = onShowAll)
+        }
+
         if (model.customLocations.isNotEmpty()) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
@@ -726,6 +802,29 @@ fun RoomBoard(
             onClick = onAddSubscriptionClick
         )
     }
+    }
+}
+
+/** What stands where the rows would be when the search and the chip leave none. */
+@Composable
+private fun NothingMatches(query: String, onShowAll: () -> Unit) {
+    val palette = LocalPkPalette.current
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Text(
+            text = stringResource(Res.string.search_nothing, query.trim()),
+            style = MaterialTheme.typography.bodyMedium,
+            color = palette.textDim,
+            textAlign = TextAlign.Center
+        )
+        PkDashedAction(
+            label = stringResource(Res.string.search_show_all),
+            icon = PkIcons.Search,
+            onClick = onShowAll
+        )
     }
 }
 
@@ -949,11 +1048,23 @@ internal fun PingsState.isOffline(locationId: String): Boolean = when (this) {
 
 // ── naming and metadata ────────────────────────────────────────────────────
 
-private fun LocationItem.transportFilterOption(
-    splitOlcrtcCarriers: Boolean
+internal fun LocationItem.transportFilterOption(
+    splitOlcrtcCarriers: Boolean,
+    otherLabel: String = "Other"
 ): TransportFilterOption? {
     val config = config ?: return null
     val kind = config.transportKind()
+    // A line of the external module is neither an olcRTC room the app carries
+    // nor one to count among its carriers: it has a chip of its own, named by
+    // what the server calls the line, right after olcRTC's.
+    if (kind == TransportKind.Olcrtc && RustCarriers.external(config)) {
+        val label = externalLineLabel(locationDisplayParts(this).second)
+        return TransportFilterOption(
+            key = "External:$label",
+            label = label.ifEmpty { otherLabel },
+            order = kind.ordinal + 1
+        )
+    }
     if (kind == TransportKind.Olcrtc && splitOlcrtcCarriers) {
         return TransportFilterOption(
             key = "${kind.name}:${config.transport}",
@@ -962,6 +1073,17 @@ private fun LocationItem.transportFilterOption(
         )
     }
     return TransportFilterOption(key = kind.name, label = kind.label(), order = kind.ordinal)
+}
+
+/**
+ * What a line is called after its country: `IT · Spare` is `Spare`. A name that
+ * does not open with a country is the whole name; an empty name, or a country
+ * alone, is empty, and the chip says "Other".
+ */
+internal fun externalLineLabel(name: String): String {
+    val trimmed = name.trim()
+    if (TransportGroup.countryOf(trimmed) == null) return trimmed
+    return trimmed.substring(2).trimStart { it.isWhitespace() || it in "·-|/,:" }.trim()
 }
 
 /**
@@ -1094,7 +1216,7 @@ private const val DAY_MILLIS = 24 * HOUR_MILLIS
  * keeps those helpers pure and testable; a screen passes [listWords], read from
  * string resources. A pattern's `%1$s` / `%1$d` is its one value.
  */
-internal data class ListWords(
+data class ListWords(
     val serverList: String = "Server list",
     val encryptedList: String = "Encrypted list",
     val used: String = "%1\$s used",
