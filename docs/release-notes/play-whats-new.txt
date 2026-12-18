@@ -1,4 +1,0 @@
-• VK Teams calls can carry a room: olcRTC lines with the vkteams provider import and connect.
-• Rooms: when a connection loses its first DNS lookups, the log says so.
-• A line of a provider the app does not carry can run through the app's module when the module takes it.
-• Smaller fixes.
