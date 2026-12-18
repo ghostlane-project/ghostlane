@@ -89,6 +89,7 @@ object OlcrtcRoomList {
         "mtslink", "mts", "mts-link", "mts_link" -> "mtslink"
         "dion" -> "dion"
         "ktalk" -> "ktalk"
+        "vkteams", "myteam" -> "vkteams"
         else -> v
     }
 

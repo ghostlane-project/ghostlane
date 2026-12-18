@@ -187,6 +187,28 @@ class RustCarriersTest {
         )
     }
 
+    @Test
+    fun vkteamsIsCarriedAndRunsVp8channelAlone() {
+        assertNull(RustCarriers.refusal("vkteams", "vp8channel"))
+        assertEquals(LocationConfig.PROVIDER_VKTEAMS, LocationConfig.normalizeProvider(" MyTeam "))
+        assertEquals(
+            listOf(LocationConfig.TRANSPORT_VP8CHANNEL),
+            LocationConfig.supportedTransportsForProvider("vkteams")
+        )
+        assertEquals("VK Teams", LocationConfig.providerDisplayName("vkteams"))
+        assertEquals(
+            LocationConfig.TRANSPORT_VP8CHANNEL,
+            LocationConfig.normalizeTransport(LocationConfig.TRANSPORT_DATACHANNEL, "vkteams")
+        )
+        assertEquals(1, LocationConfig.supportedBypassProviders.count { it == LocationConfig.PROVIDER_VKTEAMS })
+        // No other alias: a name near it is a carrier this app does not know.
+        assertEquals("vkt", LocationConfig.normalizeProvider("vkt"))
+        assertEquals(
+            "This version of the app does not carry \"vkt\" rooms. Update the app.",
+            RustCarriers.refusal("vkt", "vp8channel")
+        )
+    }
+
     /**
      * A name this table does not know used to be read as SaluteJazz over
      * datachannel. It keeps its own name now, and is refused before any tunnel.
