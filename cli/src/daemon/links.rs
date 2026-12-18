@@ -657,7 +657,10 @@ mod vkteams_tests {
     #[test]
     fn a_vkteams_line_keeps_its_room() {
         let key = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
-        for room in ["https://calls.myteam.mail.ru/join/abcdefghijkl", "abcdefghijkl"] {
+        for room in [
+            "https://calls.myteam.mail.ru/join/abcdefghijkl",
+            "abcdefghijkl",
+        ] {
             let raw = format!("olcrtc://vkteams?vp8channel@{room}#{key}$DE · olcRTC · Teams");
             let line = parse_olcrtc(&raw).expect("a VK Teams line");
             assert_eq!(line.provider, "vkteams");
