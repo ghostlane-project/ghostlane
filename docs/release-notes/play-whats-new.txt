@@ -1,0 +1,1 @@
+• VK Teams lines connect on Android: 1.0.531 refused them with "unsupported provider".

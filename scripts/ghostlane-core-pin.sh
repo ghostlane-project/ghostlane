@@ -5,7 +5,13 @@
 # build-ghostlane-core-ios.sh. Moving the core is a change of this one line
 # (the UniFFI Swift is generated from the library at each build).
 #
-# Now: ghostlane-project/xray-rust a8fddb43 (p6/integ-1217, the fork's ghostlane):
+# Now: ghostlane-project/xray-rust e3414085 (p6/integ-1217): a8fddb43 + the
+# mobile runtime (olc-ffi) takes `vkteams`, the name a platform line gives VK
+# Teams; 1.0.531's phones refused such a line with "unsupported provider:
+# \"vkteams\"" (olc-client and ghostlane-engine had the alias, olc-ffi's list did
+# not). iOS closure: changed (olc-ffi only), the library is 352 bytes larger
+# (249219912; Core build 50294658055).
+# Before it: ghostlane-project/xray-rust a8fddb43 (p6/integ-1217, the fork's ghostlane):
 # 3c1e17bc + the VK Teams carrier for the Rust client (crate olc-myteam, wired
 # into olc-client, olc-ffi and ghostlane-engine; `myteam` and `vkteams` are one
 # carrier, vp8channel; xray-rust#1 by alexqem), the geodata directory resolved
@@ -121,5 +127,5 @@
 # end logged at info + ghostlane-core's `boring` feature (1.0.476: VK Calls'
 # SFU refused str0m's own DTLS hello with handshake_failure) + the VK, MTS and DTLS diagnostics at info (1.0.477: VK's hello unanswered; 1.0.478: no data channel opened, audio only; 1.0.479: none still) + sctp-proto vendored, reading the INIT ACK's Unrecognized Parameter VK's SFU sends (the channels open) + a VK signalling socket silent for 30 s is ended and the call rejoined; the debugging diagnostics back at debug (store build).
 GHOSTLANE_CORE_REPO="${GHOSTLANE_CORE_REPO:-ghostlane-project/xray-rust}"
-GHOSTLANE_CORE_COMMIT=a8fddb43768a0e839f38a763021c8d547867e184
+GHOSTLANE_CORE_COMMIT=e341408585ef1f995f0419ad5884bc2ec516dc14
 GHOSTLANE_CORE_TOOLCHAIN="${GHOSTLANE_CORE_TOOLCHAIN:-1.96.0}"
