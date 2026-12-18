@@ -5,22 +5,16 @@ Kept under TestFlight's 4000-character limit. English, to match the app.
 
 ---
 
-Two changes for the iPhone since 1.0.469, both in the server lists.
-
-WHAT CHANGED
-
-• An update of the server lists no longer holds the app up while it downloads. At launch the list is on screen at once, and Connect, a choice of server and a removed list do not wait, also when a list's address is slow to answer or does not answer.
-
-• The app waits for its saved lists and settings when they cannot be read yet, as on a phone just restarted and not yet unlocked, instead of starting as if newly installed. Its store and its screens are now made with the first screen.
+1.0.533 is 1.0.531 with one fix: rooms marked "Teams" in a list were refused with "unsupported provider". They now connect.
 
 WHAT TO TEST
 
-1. Launch. Close the app fully and open it again, five times over, on Wi-Fi and on mobile data, with the VPN off: each time your server lists must be on screen at once, with the server you chose still chosen, and no intro.
+1. Teams rooms. Update your list (the arrow beside it), choose a room marked Teams, tap TAKE A SEAT and use the phone as usual for ten minutes: pages, a video, a messenger call. Switch between Wi-Fi and mobile data once.
 
-2. Connect right after launch. Open the app and press Connect at once: it must start connecting without a pause of many seconds.
+2. Left alone. Stay connected with the screen off for half an hour, then open a page: it must load without connecting again by hand.
 
-3. During an update. Press the arrow that updates a list and, while it turns, choose another server: your choice must stay, and a running tunnel must move to it once, not twice. Then update again and remove another list while it turns: the removed list must stay removed.
+3. Everything else. Connect to a room of another kind and to a Reality or Hysteria2 server: all as in 1.0.531.
 
-4. After a restart of the phone. Restart the phone, unlock it, wait a minute and open the app: your lists, your chosen server and your settings must be there, and no intro. If the intro or an empty list shows, note what you did and when.
+4. A list's own routing (new in 1.0.531). With a list that brings a routing profile, the sites it sends direct open outside the tunnel; Settings → Routing turns the profile off for that list.
 
-5. Everything else. Add a list by link and by QR code, connect to a server of each kind you have (olcRTC, Reality, Hysteria2) and open a few pages: all as in 1.0.469.
+If something fails, open Application Logs, copy them, and send them with the time it happened.
