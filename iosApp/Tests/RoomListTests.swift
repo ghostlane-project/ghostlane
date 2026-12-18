@@ -81,6 +81,11 @@ enum RoomListTests {
               "a DION line may carry the whole link, unchanged")
         check(RoomList.parse("olcrtc://dion?vp8channel@abc-def-ghi#\(key)", keyHex: key, carrier: "salutejazz") == nil,
               "a DION line is not SaluteJazz's")
+        check(RoomList.normalizedCarrier("MyTeam") == "vkteams", "myteam is VK Teams")
+        check(RoomList.parse("olcrtc://vkteams?vp8channel@https://calls.myteam.mail.ru/join/abcdefghijkl#\(key)", keyHex: key, carrier: "vkteams")?.primary == "https://calls.myteam.mail.ru/join/abcdefghijkl",
+              "a VK Teams line carries the call's link as its room")
+        check(RoomList.parse("olcrtc://vkteams?vp8channel@https://calls.myteam.mail.ru/join/abcdefghijkl#\(key)", keyHex: key, carrier: "vkcalls") == nil,
+              "a VK Teams line is not VK Calls'")
         check(RoomList.normalizedCarrier("KTALK") == "ktalk", "Kontur Talk is its own carrier")
         check(RoomList.parse("olcrtc://ktalk?datachannel@acme.ktalk.ru/abcdefghijkl#\(key)", keyHex: key, carrier: "ktalk")?.primary == "acme.ktalk.ru/abcdefghijkl",
               "a Kontur Talk line carries the room's link as its room")

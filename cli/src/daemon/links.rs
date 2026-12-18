@@ -648,3 +648,23 @@ mod ktalk_tests {
         assert!(normalize_provider("kontur").is_none());
     }
 }
+
+#[cfg(test)]
+mod vkteams_tests {
+    use super::*;
+
+    #[test]
+    fn a_vkteams_line_keeps_its_room() {
+        let key = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+        for room in ["https://calls.myteam.mail.ru/join/abcdefghijkl", "abcdefghijkl"] {
+            let raw = format!("olcrtc://vkteams?vp8channel@{room}#{key}$DE · olcRTC · Teams");
+            let line = parse_olcrtc(&raw).expect("a VK Teams line");
+            assert_eq!(line.provider, "vkteams");
+            assert_eq!(line.transport, "vp8channel");
+            assert_eq!(line.room, room);
+        }
+        assert_eq!(normalize_provider("vkteams").as_deref(), Some("vkteams"));
+        assert_eq!(normalize_provider(" MyTeam ").as_deref(), Some("vkteams"));
+        assert!(normalize_provider("vkt").is_none());
+    }
+}

@@ -211,3 +211,32 @@ mod ktalk_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod vkteams_tests {
+    use super::*;
+
+    const KEY: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+    #[test]
+    fn vkteams_is_a_carrier_and_myteam_is_its_other_name() {
+        assert_eq!(normalize_provider("vkteams"), Some("vkteams"));
+        assert_eq!(normalize_provider(" MyTeam "), Some("vkteams"));
+        assert_eq!(normalize_provider("vkt"), None);
+    }
+
+    #[test]
+    fn a_vkteams_room_is_kept_as_written() {
+        for room in [
+            "https://calls.myteam.mail.ru/join/abcdefghijkl",
+            "abcdefghijkl",
+        ] {
+            let line = format!("olcrtc://vkteams?vp8channel@{room}#{KEY}$DE · olcRTC · Teams");
+            let parsed = parse_olcrtc(&line).expect("a VK Teams line");
+            assert_eq!(parsed.provider, "vkteams");
+            assert_eq!(parsed.transport, "vp8channel");
+            assert_eq!(parsed.room, room);
+            assert_eq!(parsed.label, "DE · olcRTC · Teams");
+        }
+    }
+}

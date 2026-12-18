@@ -477,6 +477,20 @@
     {
       "expect": {
         "key": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+        "label": "DE · olcRTC · Teams",
+        "provider": "vkteams",
+        "room": "https://calls.myteam.mail.ru/join/abcdefghijkl",
+        "transport": "vp8channel",
+        "vp8Batch": 0,
+        "vp8FPS": 0
+      },
+      "group": "olcrtc",
+      "line": "olcrtc://vkteams?vp8channel@https://calls.myteam.mail.ru/join/abcdefghijkl#0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef$DE · olcRTC · Teams",
+      "name": "partner-vkteams"
+    },
+    {
+      "expect": {
+        "key": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
         "label": "DE · olcRTC · Talk",
         "provider": "ktalk",
         "room": "acme.ktalk.ru/abcdefghijkl",
@@ -732,6 +746,14 @@
           [
             "KTALK",
             "ktalk"
+          ],
+          [
+            "vkteams",
+            "vkteams"
+          ],
+          [
+            "MyTeam",
+            "vkteams"
           ],
           [
             "zoom",

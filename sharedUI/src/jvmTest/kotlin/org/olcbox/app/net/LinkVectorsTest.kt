@@ -66,7 +66,7 @@ class LinkVectorsTest {
             "refuse-no-userinfo", "refuse-no-port", "refuse-no-host", "refuse-bad-port", "refuse-not-vless",
             "hy2-full", "hy2-insecure-no-obfs", "hy2-refuse-no-password", "hy2-refuse-not-hy2",
             "partner-telemost", "partner-wbstream", "partner-salutejazz", "partner-vkcalls",
-            "partner-mtslink", "partner-dion", "partner-dion-slug", "partner-ktalk", "proofkit-label", "no-label", "client-segment",
+            "partner-mtslink", "partner-dion", "partner-dion-slug", "partner-ktalk", "partner-vkteams", "proofkit-label", "no-label", "client-segment",
             "vp8-options", "vp8-prefixed-options", "refuse-not-olcrtc", "refuse-crypt1",
             "refuse-no-transport", "refuse-no-room", "refuse-no-key", "refuse-short-key",
             "refuse-unknown-carrier", "refuse-unknown-transport",
@@ -74,7 +74,7 @@ class LinkVectorsTest {
             "providers", "transports", "labels",
         )
         assertEquals(emptySet<String>(), expected - names, "a Go link case is missing from links.json")
-        assertEquals(53, names.size, "the number of exported link cases")
+        assertEquals(54, names.size, "the number of exported link cases")
     }
 
     @Test fun theAppsParserOpensEveryParsedShareLink() {
@@ -108,6 +108,7 @@ class LinkVectorsTest {
                 assertEquals("mtslink", LocationConfig.normalizeProvider("MTSLink"))
                 assertEquals("dion", LocationConfig.normalizeProvider("DION"))
                 assertEquals("ktalk", LocationConfig.normalizeProvider("KTALK"))
+                assertEquals("vkteams", LocationConfig.normalizeProvider("MyTeam"))
             }
         }
         val countries = links.list("cases").single { it.str("group") == "country" }
