@@ -4,6 +4,7 @@ import org.olcbox.app.crypt.CryptCodec
 import org.olcbox.app.data.device.asciiHeader
 import org.olcbox.app.data.model.LocationConfig
 import org.olcbox.app.net.ImportLink.payloadOf
+import org.olcbox.app.vpn.rooms.Crypt1RoomVector
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
@@ -130,6 +131,15 @@ class LinkVectorsTest {
             assertNotNull(caseMaster, case.str("name"))
             assertNull(CryptCodec(caseMaster).decryptBody(case.str("blob")), case.str("name"))
         }
+    }
+
+    @Test fun theRoomRefreshsEncryptedListIsTheVectorsTwoLinesCase() {
+        val cases = crypt1.list("cases").associateBy { it.str("name") }
+        val twoLines = cases.getValue("two-lines")
+        assertEquals(twoLines.str("master"), Crypt1RoomVector.MASTER)
+        assertEquals(twoLines.str("blob"), Crypt1RoomVector.BLOB)
+        assertEquals(twoLines.str("plain"), Crypt1RoomVector.PLAIN)
+        assertEquals(cases.getValue("wrong-key").str("master"), Crypt1RoomVector.OTHER_MASTER)
     }
 
     @Test fun everyFixtureEntryIsParsedByTheAppsLinkParser() {

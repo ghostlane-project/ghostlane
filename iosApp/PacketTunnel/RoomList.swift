@@ -33,19 +33,44 @@ enum RoomList {
         }
     }
 
+    /// What one answer to a list fetch holds. OlcrtcRoomList.Body in Kotlin.
+    enum Body: Equatable {
+        /// The lines.
+        case text(String)
+        /// No list: not lines, not their base64, and not an encrypted list
+        /// that opened (no key was handed over, the key is another, the answer
+        /// is damaged). Nothing of it is read further or logged.
+        case unreadable
+    }
+
     private static let uriPrefix = "olcrtc://"
+
+    /// The answer as text, read as the app's list fetch reads it: lines as
+    /// they are; else, when `open` is given (the list answers encrypted and
+    /// the app handed its key over: ListCrypt), the list it opens, its tag
+    /// checked before anything is decrypted; else its base64 when that
+    /// decodes to lines. A body with lines in it never reaches `open`, and one
+    /// `open` refuses is still read as base64, so a plain or base64 list reads
+    /// as it always did. OlcrtcRoomList.read in Kotlin, case for case.
+    static func read(_ body: String, open: ((String) -> String?)? = nil) -> Body {
+        if body.contains("://") { return .text(body) }
+        if let open, let opened = open(body.filter { !$0.isWhitespace }) { return .text(opened) }
+        if let decoded = base64Lines(body) { return .text(decoded) }
+        return .unreadable
+    }
 
     /// The rooms of the location whose carrier is `carrier` and whose key is
     /// `keyHex`, or nil when no line in the body carries both. Several such
     /// lines are one group too - a provider that lists each room as its own
     /// line - and their rooms join the extras after the header's. A line with
     /// the same key and another carrier is another location, and so is its
-    /// `##rooms` header.
-    static func parse(_ body: String, keyHex: String, carrier: String) -> Parsed? {
-        let text = decodeBody(body)
+    /// `##rooms` header. The body is read by `read`: with `open`, an
+    /// encrypted list is read too.
+    static func parse(_ body: String, keyHex: String, carrier: String, open: ((String) -> String?)? = nil) -> Parsed? {
         let wantedKey = keyHex.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let wantedCarrier = normalizedCarrier(carrier)
         guard !wantedKey.isEmpty, !wantedCarrier.isEmpty else { return nil }
+        guard case .text(let text) = read(body, open: open) else { return nil }
         var primary: String?
         var extras: [String] = []
         var lastLineIsOurs = false
@@ -139,17 +164,22 @@ enum RoomList {
     /// SubscriptionBodyCodec on the Kotlin side: decoded only when the result
     /// plainly carries scheme links, so plain text is never mangled.
     static func decodeBody(_ body: String) -> String {
-        if body.contains("://") { return body }
+        if case .text(let text) = read(body) { return text }
+        return body
+    }
+
+    /// The lines a base64 body holds, or nil when it is not base64 of lines.
+    private static func base64Lines(_ body: String) -> String? {
         let compact = body.filter { !$0.isWhitespace }
         guard compact.count >= 16,
               compact.allSatisfy({ $0.isLetter || $0.isNumber || "+/-_=".contains($0) })
-        else { return body }
+        else { return nil }
         let standard = compact.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
         let padded = standard + String(repeating: "=", count: (4 - standard.count % 4) % 4)
         guard let data = Data(base64Encoded: padded),
               let decoded = String(data: data, encoding: .utf8),
               decoded.contains("://")
-        else { return body }
+        else { return nil }
         return decoded
     }
 }

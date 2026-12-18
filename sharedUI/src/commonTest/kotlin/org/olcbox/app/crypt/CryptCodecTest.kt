@@ -54,6 +54,21 @@ class CryptCodecTest {
     }
 
     @Test
+    fun aListKeyAndCodecOnlyForAListThatAnswersEncrypted() {
+        val encrypted = "https://proofkit.org/sub/TESTTOKEN/unified?crypt=1"
+        assertTrue(CryptCodec.asksEncryptedBody(encrypted))
+        assertEquals(fixtureKeyB64, CryptCodec.listKeyFor(encrypted, fixtureKeyB64))
+        assertEquals(expectedUrl, CryptCodec.forList(encrypted, fixtureKeyB64)?.decryptBody(fixtureBlob))
+        val plain = "https://proofkit.org/sub/TESTTOKEN/unified"
+        assertNull(CryptCodec.listKeyFor(plain, fixtureKeyB64), "a plain list gets no key")
+        assertNull(CryptCodec.forList(plain, fixtureKeyB64))
+        assertNull(CryptCodec.listKeyFor(null, fixtureKeyB64), "no address")
+        assertNull(CryptCodec.listKeyFor(encrypted, ""), "a build without the key")
+        assertNull(CryptCodec.listKeyFor(encrypted, "too-short"), "not a key")
+        assertNull(CryptCodec.forList(encrypted, ""))
+    }
+
+    @Test
     fun constantTimeEqualsWorks() {
         assertTrue(constantTimeEquals("abc", "abc"))
         assertTrue(!constantTimeEquals("abc", "abd"))

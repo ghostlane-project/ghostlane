@@ -26,6 +26,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import org.olcbox.app.crypt.CryptCodec
 import org.olcbox.app.crypt.PlatformCrypto
 import org.olcbox.app.data.model.LocationConfig
 import org.olcbox.app.data.model.providerRoutingLogLine
@@ -1082,6 +1083,7 @@ class IosVpnManager(
             directRules = directRules,
             failoverRooms = config.failoverRoomIds,
             subscriptionUrl = subscriptionUrl?.trim()?.takeIf { it.isNotEmpty() },
+            listKey = CryptCodec.listKeyFor(subscriptionUrl),
             dtlsProfile = dtlsProfile,
             externalModule = OlcSession.external(config)
         )

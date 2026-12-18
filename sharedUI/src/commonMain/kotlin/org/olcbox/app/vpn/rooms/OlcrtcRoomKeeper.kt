@@ -9,6 +9,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import org.olcbox.app.crypt.CryptCodec
 
 /**
  * Keeps the room list of a running olcRTC client current, as the iPhone's tunnel does
@@ -23,15 +24,25 @@ import kotlinx.coroutines.launch
  * The engine's watchdog and restart backoff are not here: the service restarts the
  * transport itself, and a restart makes a new keeper (the rooms carry over in the memory).
  *
+ * A list that answers encrypted (`crypt=1`) is opened with [crypt] before it is read, as
+ * the app's own list fetch opens it; an answer that does not open is no list, and the
+ * rooms are kept.
+ *
  * One event loop: every state change happens on it, in order; the engine's thread only
  * queues ([onSessionOpened] never blocks). Rooms are logged as digests, never as ids,
- * and nothing logs the subscription's address, the key or the device id.
+ * and nothing logs the subscription's address, the key, the list's own key, the
+ * answer or the device id.
  */
 class OlcrtcRoomKeeper(
     parent: CoroutineScope,
     private val carrier: String,
     private val keyHex: String,
     private val subscriptionUrl: String?,
+    /**
+     * The codec for [subscriptionUrl]'s answer when the list answers encrypted
+     * ([CryptCodec.forList]); null for a plain list, or a build without the key.
+     */
+    private val crypt: CryptCodec? = null,
     initial: OlcrtcRoomList.Parsed,
     /** Whether the first session of this start refreshes (iOS: only after its own restart). */
     private val refreshOnFirstSession: Boolean,
@@ -196,12 +207,22 @@ class OlcrtcRoomKeeper(
                     events.trySend(Event.Refresh("retry", force = true))
                 }
             }
-            is RoomFetchOutcome.Body -> {
-                val parsed = OlcrtcRoomList.parse(outcome.text, keyHex, carrier)
-                if (parsed == null) {
-                    io.log("olcRTC room list refresh: the subscription has no line with this location's carrier and key")
-                } else {
-                    apply(parsed, "subscription")
+            is RoomFetchOutcome.Body -> when (val read = OlcrtcRoomList.read(outcome.text, crypt)) {
+                // Said without a word of the answer: an encrypted list is the list itself.
+                is OlcrtcRoomList.Body.Unreadable -> io.log(
+                    if (crypt != null) {
+                        "olcRTC room list refresh: the answer did not open as an encrypted list (another key, or damaged) - rooms kept"
+                    } else {
+                        "olcRTC room list refresh: the answer is not a list (an encrypted one needs the list key, which this start has not) - rooms kept"
+                    }
+                )
+                is OlcrtcRoomList.Body.Text -> {
+                    val parsed = OlcrtcRoomList.parse(read.text, keyHex, carrier)
+                    if (parsed == null) {
+                        io.log("olcRTC room list refresh: the subscription has no line with this location's carrier and key")
+                    } else {
+                        apply(parsed, "subscription")
+                    }
                 }
             }
         }

@@ -113,6 +113,8 @@ enum RoomListTests {
         check(RoomList.parse(unpadded, keyHex: key, carrier: "telemost")?.primary == "11115586048655", "unpadded base64 body")
         check(RoomList.decodeBody("not a subscription at all") == "not a subscription at all", "prose passes through")
 
+        encrypted(body: body, encoded: encoded)
+
         check(RoomList.splitRooms(" a,b  c\t,d ") == ["a", "b", "c", "d"], "split on comma and whitespace")
 
         // The carrier check the app's pushed list goes through.
@@ -122,6 +124,42 @@ enum RoomListTests {
 
         memory()
         print("ok")
+    }
+
+    /// Where the list key's opener stands in the reading of an answer, with a
+    /// stand-in for it: ListCrypt itself is CommonCrypto's, and is tested
+    /// against the shared crypt1 vectors where CommonCrypto is
+    /// (ListCryptTests.swift, from the same script).
+    static func encrypted(body: String, encoded: String) {
+        let sealed = "SEALEDsealedSEALEDsealed"
+        var asked: [String] = []
+        let opener: (String) -> String? = { blob in
+            asked.append(blob)
+            return blob == sealed ? body : nil
+        }
+        let refuses: (String) -> String? = { _ in nil }
+
+        // An answer it opens is read as the list it holds.
+        check(RoomList.read(sealed, open: opener) == .text(body), "an encrypted list is opened")
+        check(RoomList.read("SEALEDsealed\nSEALEDsealed", open: opener) == .text(body), "wrapped over lines, opened as one blob")
+        check(RoomList.parse(sealed, keyHex: key, carrier: "telemost", open: opener)?.extras == ["81055221156696", "52664279650262"],
+              "the rooms of an encrypted list")
+
+        // Without the key, or under another one, it is no list: never its
+        // base64 read as lines, nor the answer itself.
+        check(RoomList.read(sealed) == .unreadable, "no key: no list")
+        check(RoomList.read(sealed, open: refuses) == .unreadable, "another key: no list")
+        check(RoomList.parse(sealed, keyHex: key, carrier: "telemost") == nil, "no key: no rooms")
+
+        // A plain list never reaches the opener; a base64 one it refuses is
+        // still read as base64: neither is mangled by a key in hand.
+        asked = []
+        check(RoomList.read(body, open: opener) == .text(body), "a plain list with a key in hand")
+        check(asked.isEmpty, "a body with lines is never handed to the opener")
+        check(RoomList.read(encoded, open: refuses) == .text(body), "a base64 list with a key in hand")
+        check(RoomList.parse(encoded, keyHex: key, carrier: "telemost", open: refuses) == RoomList.parse(body, keyHex: key, carrier: "telemost"),
+              "the same rooms either way")
+        check(RoomList.read("not a subscription at all", open: refuses) == .unreadable, "prose is no list")
     }
 
     /// RoomMemory's record: which start may begin with it.

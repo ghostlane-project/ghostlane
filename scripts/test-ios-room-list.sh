@@ -2,6 +2,10 @@
 # Compiles RoomList.swift and RoomMemoryRecord.swift with their test and runs
 # it, then DeviceHeaders.swift with its own: what the room keeper reads of a
 # list, and how its refresh names the device and reads a host's refusal. Then
+# ListCrypt.swift, which opens a list that answers encrypted, against the
+# crypt1 vectors, where the toolchain has CommonCrypto (a Mac: both CI jobs
+# that run this script are on one; a swift.org toolchain elsewhere says it
+# skipped it, and RoomListTests covers where the opener stands). Then
 # scripts/test-ios-tun-arrangement.sh, from here because both CI jobs that
 # run this script are the ones that have to run it too: the extension's
 # (TunArrangement.swift) and the shared Kotlin's (the configs it reads).
@@ -33,6 +37,22 @@ $swiftc \
   "$root/iosApp/Tests/DeviceHeadersTests.swift" \
   -o "$test_dir/device-headers-tests"
 "$test_dir/device-headers-tests" "$root"
+
+# The list key: CommonCrypto's AES-CBC and HMAC, so only where it is, and
+# always on a Mac, where a failure to build it is a failure. The root is read
+# by the test: the vectors are the Kotlin's and the CLI's.
+printf 'import CommonCrypto\n' > "$test_dir/probe.swift"
+if [ "$(uname -s)" = Darwin ] || $swiftc -typecheck "$test_dir/probe.swift" >/dev/null 2>&1; then
+  $swiftc \
+    -parse-as-library \
+    "$root/iosApp/PacketTunnel/ListCrypt.swift" \
+    "$root/iosApp/PacketTunnel/RoomList.swift" \
+    "$root/iosApp/Tests/ListCryptTests.swift" \
+    -o "$test_dir/list-crypt-tests"
+  "$test_dir/list-crypt-tests" "$root"
+else
+  echo "list crypt: skipped, this toolchain has no CommonCrypto (a Mac's has)"
+fi
 
 # What owns the tun, decided from the configs the app writes.
 "$root/scripts/test-ios-tun-arrangement.sh"

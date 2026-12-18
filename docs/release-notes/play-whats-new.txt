@@ -1,0 +1,1 @@
+• A room that moves while you are connected is followed on encrypted server lists too, without connecting again.

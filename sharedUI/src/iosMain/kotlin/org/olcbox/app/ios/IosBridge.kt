@@ -31,6 +31,14 @@ data class IosOlcRtcStartRequest(
      * Group beside the key, and nowhere else.
      */
     val subscriptionUrl: String? = null,
+    /**
+     * The build's crypt1 master key (base64), when [subscriptionUrl] answers with an
+     * encrypted body ([org.olcbox.app.crypt.CryptCodec.listKeyFor]); null otherwise. The
+     * extension's re-read of the list opens that body with it, as the app's own list
+     * fetch does: the extension links no Kotlin, so it has no other way to the key.
+     * Into the App Group beside [keyHex], and nowhere else.
+     */
+    val listKey: String? = null,
     /** The engine's DTLS ClientHello profile ([org.olcbox.app.net.OlcrtcDtls]). */
     val dtlsProfile: String = "off",
     /**
