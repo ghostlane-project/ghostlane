@@ -372,7 +372,7 @@
     <string name="routing_rules_direct">Always direct</string>
     <string name="routing_rules_empty">None</string>
     <string name="routing_rules_invalid">Not a domain or an IP address</string>
-    <string name="routing_rules_note">A domain covers its subdomains; an address can be one IP or a prefix. Your rules win over the mode's lists. On Android and Linux, in olcRTC rooms a tunnel rule can only take a site out of a region's direct list.</string>
+    <string name="routing_rules_note">A domain covers its subdomains; an address can be one IP or a prefix. Your rules win over the mode's lists. On Android, iOS and Linux, in olcRTC rooms a tunnel rule can only take a site out of a region's direct list.</string>
     <string name="routing_rules_title">Your rules</string>
     <string name="routing_rules_tunnel">Always through the tunnel</string>
     <string name="routing_russia_hub">Russia and local network direct</string>

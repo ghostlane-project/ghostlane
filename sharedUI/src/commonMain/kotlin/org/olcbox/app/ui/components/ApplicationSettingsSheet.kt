@@ -313,10 +313,7 @@ fun ApplicationSettingsSheet(
     routingUnavailableReason: String? = null,
     /** What the choice means on this platform, where that differs; shown while it applies. */
     routingNote: String? = null,
-    /**
-     * What the provider of the selected server's list asks of routing, where
-     * this platform follows it. Null draws nothing: the iPhone passes none.
-     */
+    /** The selected list's routing profile, if its provider supplied one. */
     providerRoutingCard: ProviderRoutingCard? = null,
     onProviderRoutingChanged: (Boolean) -> Unit = {},
     /**

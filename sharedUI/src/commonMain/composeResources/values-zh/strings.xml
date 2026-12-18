@@ -372,7 +372,7 @@
     <string name="routing_rules_direct">始终直连</string>
     <string name="routing_rules_empty">无</string>
     <string name="routing_rules_invalid">这不是域名或 IP 地址</string>
-    <string name="routing_rules_note">域名包含其子域名；地址可以是单个 IP 或一个网段。你的规则优先于模式自带的列表。在 Android 和 Linux 上的 olcRTC 房间中，走隧道规则只能把某个网站移出地区直连列表。</string>
+    <string name="routing_rules_note">域名包含其子域名；地址可以是单个 IP 或一个网段。你的规则优先于模式自带的列表。在 Android、iOS 和 Linux 上的 olcRTC 房间中，走隧道规则只能把某个网站移出地区直连列表。</string>
     <string name="routing_rules_title">你的规则</string>
     <string name="routing_rules_tunnel">始终走隧道</string>
     <string name="routing_russia_hub">俄罗斯和本地网络直连</string>

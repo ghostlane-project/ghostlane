@@ -43,7 +43,7 @@ clients read:
   Such a list offers no share, QR code or router export.
 - `routing` (a `happ://routing/onadd/<base64>` profile, or `happ://routing/off`)
   and `routing-enable`: which sites go direct and which through the tunnel, read
-  into the app's own routing modes and rules on Android and the desktop. The
+  into the app's own routing modes and rules on Android, iOS and desktop. The
   customer can switch a list's routing off. Read only from an https answer.
 
 Everything a provider's page and panel need in one place, with a ready entry for
