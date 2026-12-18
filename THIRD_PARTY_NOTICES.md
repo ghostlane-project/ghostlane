@@ -25,6 +25,38 @@ olcRTC engine. No package ships any of them now.
 
 **MSYS2** (the MSYS2 project's toolchain and its Cygwin-based runtime, `msys-2.0.dll`, LGPL-3.0-or-later with the Cygwin linking exception) is a build tool for the Windows hev-socks5-tunnel, `hev.exe`, and is not part of the Ghostlane source. A `hev.exe` built under the MSYS environment imports `msys-2.0.dll`, and then that DLL ships beside it with its licence; the MinGW build imports only Windows system DLLs and ships no MSYS2 file. `docs/spikes/windows-hev.md` records which of the two a build was. hev-socks5-tunnel (MIT) and Wintun (above) are the two other files of the Windows tunnel bundle.
 
+## A closed component in some builds
+
+An iPhone build may also carry the external module, `GhostlaneExt.framework`:
+a closed component that is not part of this repository, is not built from it,
+and is not covered by its licence. This repository holds only the open side of
+its interface (the module slot, `iosApp/Tests/ExtModule/glext.h`, and the code
+that looks it up at run time, `iosApp/PacketTunnel/ExtModule.swift`) and a test
+double of it. Which release carries it, and the SHA-256 of the file, is
+`scripts/ext-module-pin.sh`; with that pin empty, no build carries it, and a
+build without it is made from this repository alone.
+
+An Android build may carry the same module as `libglext.so`, one per ABI, beside
+the app's own libraries. It is a separate file, not built from this repository
+and not covered by its licence; the open side of its interface is the same
+`glext.h` and the code that looks it up at run time
+(`androidApp/src/rustcore/kotlin/org/olcbox/app/rustcore/ExtModuleEngine.kt`).
+The pin for it is the second pair in `scripts/ext-module-pin.sh`, empty when no
+build carries it.
+
+The desktop apps (Windows, macOS, Linux AppImage), the Linux CLI and the router
+packages may carry the same module as a program, `ghostlane-ext`
+(`ghostlane-ext.exe` on Windows), beside the app's own `ghostlane-engine`. It is
+a separate file, not built from this repository and not covered by its licence.
+The open side of its interface is the room program's own contract, which it
+speaks: `ghostlane-ext run --session <file> --state-dir <dir>` over the session
+file the app writes for a room, `ghostlane-ext check-config --session <file>`,
+the same event lines on stdout, and a stop by closing its stdin. The code that
+runs it is `sharedUI/src/jvmMain/kotlin/org/olcbox/app/vpn/desktop/engine/host/HostExternal.kt`
+and `cli/src/engine.rs`. The pin is the desktop pair in
+`scripts/ext-module-pin.sh` (a reference and one SHA-256 per target), empty when
+no build carries it.
+
 ## What ships inside the Linux CLI
 
 | Component | Licence | How it is used |

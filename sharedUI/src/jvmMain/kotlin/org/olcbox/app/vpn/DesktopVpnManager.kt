@@ -93,6 +93,9 @@ import org.olcbox.app.vpn.desktop.engine.RoomLaunch
 import org.olcbox.app.vpn.desktop.engine.RoomRequest
 import org.olcbox.app.vpn.desktop.engine.SessionHooks
 import org.olcbox.app.vpn.desktop.engine.desktopRulesHome
+import org.olcbox.app.vpn.desktop.engine.host.HostExternal
+import org.olcbox.app.vpn.olc.ExternalModule
+import org.olcbox.app.vpn.olc.OlcSession
 import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.Socket
@@ -750,6 +753,9 @@ class DesktopVpnManager private constructor(
                 if (removed.isNotEmpty()) addLog("Removed the cores of an earlier version: ${removed.joinToString()}")
             }
             .onFailure { addLog("Sweep of the cores of an earlier version failed: ${it.message}") }
+        // A build that carries the external module's program puts its probe in the slot, as the
+        // other platforms do at their start; a build without it leaves the slot empty.
+        HostExternal.install()
         if (DesktopPaths.os == DesktopOs.Windows) {
             scope.launch {
                 // A run that was killed left the system's proxy pointing at a PAC
@@ -848,7 +854,14 @@ class DesktopVpnManager private constructor(
             val ready = CompletableDeferred<Unit>()
             val startupFailure = CompletableDeferred<String>()
             val desktopMode = DesktopMode.current()
-            val socksSettings = _socksProxySettings.value.normalized()
+            // The system proxy and the PAC cannot carry a SOCKS login, and the port of a line of the
+            // external module always asks for one: refused before anything starts.
+            HostExternal.proxyRefusal(OlcSession.external(location), desktopMode == DesktopMode.SystemProxy)?.let { error(it) }
+            // The login a line of the module's port asks for is made here, for this start, and carried to
+            // the tunnel's consumers by these settings; it is never stored, and no proxy mode is left to read it.
+            val socksSettings = _socksProxySettings.value.normalized().let {
+                if (OlcSession.external(location)) it.withModuleLogin() else it
+            }
 
             // The user's own routing with the plan of the server's list laid
             // under it, in the modes this desktop has. What is built is this;
@@ -866,7 +879,10 @@ class DesktopVpnManager private constructor(
             }
             // The rules live in the engine's core: for a room, in the front of
             // the session in the same process.
-            val coreRouting: Routing = if (rulesHome == DesktopRulesHome.Core) {
+            // The module's program carries no core, so a line of it has no front: its rules are set aside.
+            val rulesApply = HostExternal.rulesApply(OlcSession.external(location))
+            if (!rulesApply && rulesHome == DesktopRulesHome.Core) addLog(ExternalModule.RULES_NOT_APPLIED)
+            val coreRouting: Routing = if (rulesHome == DesktopRulesHome.Core && rulesApply) {
                 val routing = routingSettings.toRules(
                     DesktopPaths.appDataDir().resolve("rulesets").toString(),
                     coreDirectDns()
@@ -879,7 +895,7 @@ class DesktopVpnManager private constructor(
             var frontPort: Int? = null
             // An engine whose room runs the front itself is told the front's
             // port with the room, so the port is taken before the room starts.
-            val frontInRoom = isOlcrtc && coreRouting is Routing.Rules && engine.room.frontInRoom
+            val frontInRoom = isOlcrtc && coreRouting is Routing.Rules && engine.room.frontInRoomFor(location)
             if (frontInRoom) {
                 stopDesktopCores()
                 frontPort = allocateCorePort().let { if (it == socksSettings.port) allocateVerifyPort(it) else it }
@@ -1341,7 +1357,9 @@ class DesktopVpnManager private constructor(
             .mapNotNull { it.info().command().orElse(null) }
         val bundled = buildList<Path> {
             addAll(engine.line.binaries())
-            val engines = runCatching { engine.room.binaries() }.getOrDefault(emptyList())
+            // The external module's program, when the build carries one, is let out as the engine is.
+            val engines = runCatching { engine.room.binaries() }.getOrDefault(emptyList()) +
+                runCatching { engine.room.moduleBinaries() }.getOrDefault(emptyList())
             addAll(engines)
             // And where the Mac's helper keeps the copy it runs under the kill switch.
             if (DesktopPaths.os == DesktopOs.MacOS) {
@@ -1906,7 +1924,7 @@ class DesktopVpnManager private constructor(
         front: RoomFront? = null,
         bindToWayOut: Boolean = false
     ): Process {
-        val binaries = engine.room.binaries()
+        val binaries = engine.room.binariesFor(location)
         var lastException: Exception? = null
 
         addLog("olcRTC resolvers: $dnsServer")
@@ -2834,7 +2852,9 @@ class DesktopVpnManager private constructor(
         val socks = session.built.socks
         val isOlcrtc = location.kind == LocationKind.Olcrtc
         val rulesHome = desktopRulesHome(routingSettings.needsRules)
-        val coreRouting: Routing = if (rulesHome == DesktopRulesHome.Core) {
+        val rulesApply = HostExternal.rulesApply(OlcSession.external(location))
+        if (!rulesApply && rulesHome == DesktopRulesHome.Core) addLog(ExternalModule.RULES_NOT_APPLIED)
+        val coreRouting: Routing = if (rulesHome == DesktopRulesHome.Core && rulesApply) {
             routingSettings.toRules(DesktopPaths.appDataDir().resolve("rulesets").toString(), coreDirectDns())
         } else {
             Routing.Global
@@ -2848,7 +2868,7 @@ class DesktopVpnManager private constructor(
             else -> socks
         }
         val coresAlive: (() -> Boolean)? = when {
-            fronted && engine.room.frontInRoom -> null
+            fronted && engine.room.frontInRoomFor(location) -> null
             fronted -> engine.line.frontAlive
             isOlcrtc -> null
             else -> {
@@ -3043,7 +3063,7 @@ class DesktopVpnManager private constructor(
             if (line.isOlcrtc && process?.isAlive != true) {
                 // The front stands in the room's process on the endpoint's port,
                 // where a core of the line before this one may still be.
-                if (line.frontPort != null && engine.room.frontInRoom) stopDesktopCores()
+                if (line.frontPort != null && engine.room.frontInRoomFor(line.location)) stopDesktopCores()
                 requireNoListener(line.socksSettings.port)
                 startLineEngine(line, requestGeneration)
                 if (requestGeneration != generation) return false
@@ -3725,7 +3745,7 @@ class DesktopVpnManager private constructor(
             dtlsProfile = line.dtlsProfile,
             dnsServer = line.resolvers?.let(DesktopDnsResolver::engineServers) ?: DesktopDnsResolver.current(),
             front = (line.coreRouting as? Routing.Rules)?.let { rules ->
-                line.frontPort?.takeIf { engine.room.frontInRoom }?.let { RoomFront.of(it, line.login, rules, line.verboseLogs) }
+                line.frontPort?.takeIf { engine.room.frontInRoomFor(line.location) }?.let { RoomFront.of(it, line.login, rules, line.verboseLogs) }
             },
             bindToWayOut = line.desktopMode == DesktopMode.LinuxTun || line.desktopMode == DesktopMode.MacTun
         )

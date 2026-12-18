@@ -61,8 +61,8 @@ jobs:
           else
             python3 -I scripts/notices.py check
           fi
-      - name: The hand-written names (hev, Wintun, MSYS2, the Rust core)
+      - name: The hand-written names (hev, Wintun, MSYS2, the Rust core, the external module)
         run: |
-          for word in hev-socks5-tunnel Wintun MSYS2 xray-rust; do
+          for word in hev-socks5-tunnel Wintun MSYS2 xray-rust GhostlaneExt; do
             grep -q "$word" THIRD_PARTY_NOTICES.md || { echo "THIRD_PARTY_NOTICES.md does not name $word" >&2; exit 1; }
           done

@@ -42,6 +42,8 @@ openwrt_unpack() {
   d="$work/data"
   install -d "$d/usr/bin" "$d/etc/init.d" "$d/etc/ghostlane" "$d/usr/share/doc/ghostlane"
   install -m 0755 "$work/src/ghostlane" "$work/src/ghostlane-engine" "$d/usr/bin/"
+  # the external module's program, when the tarball carries one
+  if [ -f "$work/src/ghostlane-ext" ]; then install -m 0755 "$work/src/ghostlane-ext" "$d/usr/bin/"; fi
   install -m 0755 "$here/ghostlane.procd" "$d/etc/init.d/ghostlane"
   install -m 0600 "$here/ghostlane.openwrt.conf" "$d/etc/ghostlane/ghostlane.conf"
   install -m 0644 "$work/src/routers.md" "$work/src/LICENSE" "$work/src/COPYRIGHT" "$d/usr/share/doc/ghostlane/"

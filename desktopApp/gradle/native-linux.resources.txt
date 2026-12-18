@@ -2,5 +2,7 @@
 # Compared with the build by :desktopApp:checkDesktopNativeResourceLists.
 amd64 bundled native/ghostlane-engine
 amd64 generated native/hev-socks5-tunnel-linux-amd64
+amd64 optional native/ghostlane-ext
 arm64 bundled native/ghostlane-engine
 arm64 generated native/hev-socks5-tunnel-linux-arm64
+arm64 optional native/ghostlane-ext

@@ -16,6 +16,10 @@
 #     bytes, the instruction quantum, the pointer size);
 #   - is an object, executable or archive that holds runtime.goexit,
 #     runtime.gopanic, go.itab or _cgo_.
+# An iPhone build may carry the external module (GhostlaneExt.framework, a
+# closed component fetched by the release job, iosApp/PacketTunnel/ExtModule.swift).
+# Its name is no Go core's, and it is not exempt: its files are read for every
+# signal above like any other, and the report counts them apart.
 # A binary stripped with -ldflags "-s -w -buildid=" has no build id and no
 # symbol table, but keeps the buildinfo magic, the pclntab header and the
 # function names the pclntab carries (runtime.goexit, runtime.gopanic): those
@@ -63,7 +67,8 @@ SYMBOLS = [b"runtime.goexit", b"runtime.gopanic", b"go.itab.", b"go:itab.", b"_c
 BUILDINFO_MAGIC = b"\xff Go buildinf:"
 BUILDID_TEXT = b'Go build ID: "'
 BUILDID_NOTE = re.compile(rb"\x04\x00\x00\x00.{4}\x04\x00\x00\x00Go\x00\x00", re.S)
-PCLN_MAGICS = (0xf0, 0xf1, 0xfa, 0xfb)  # last byte of the magic words ff ff ff fX / fb ff ff ff
+PCLN_MAGICS = (0xf0, 0xf1, 0xfa, 0xfb)
+EXT_MODULE_DIR = "GhostlaneExt.framework"  # last byte of the magic words ff ff ff fX / fb ff ff ff
 MAX_TOTAL = 40 * 1024 ** 3
 
 
@@ -91,6 +96,7 @@ class Scan:
         self.leaves = 0
         self.opened = []    # containers opened
         self.dmg_unopened = False
+        self.ext = 0        # files read inside the external module
 
     def hit(self, chain, sigs):
         self.hits.append((chain, sigs))
@@ -401,6 +407,8 @@ class Walker:
     def file(self, path, chain, depth):
         s = self.s
         base = os.path.basename(chain.split("!/")[-1]) or chain
+        if "/" + EXT_MODULE_DIR + "/" in "/" + chain.split("!/")[-1]:
+            s.ext += 1
         sigs = []
         if name_is_go(base):
             sigs.append("name:%s" % base)
@@ -607,11 +615,15 @@ def main(argv):
             lines.append("  NOT OPENED  %s\n      %s" % (ch, why))
         print("\n".join(lines))
         sys.stdout.flush()
-        md.append((name, status, key, len(sc.opened), sc.leaves, gos, unop))
+        if sc.ext:
+            print("  external module: %d file(s) of %s read like every other file" % (sc.ext, EXT_MODULE_DIR))
+        md.append((name, status, key, len(sc.opened), sc.leaves, gos, unop, sc.ext))
     if summary:
         with open(summary, "a") as o:
-            for name, status, key, nopen, nleaf, gos, unop in md:
+            for name, status, key, nopen, nleaf, gos, unop, ext in md:
                 o.write("### %s\n\n%s\n\nOpened %d container(s), read %d file(s).\n\n" % (name, status, nopen, nleaf))
+                if ext:
+                    o.write("The external module (%s): %d file(s), read like every other file.\n\n" % (EXT_MODULE_DIR, ext))
                 if gos:
                     o.write("| where | what was found |\n|---|---|\n")
                     for ch, sg in gos[:25]:

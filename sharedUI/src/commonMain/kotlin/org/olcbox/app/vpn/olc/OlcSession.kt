@@ -13,4 +13,7 @@ object OlcSession {
 
     /** Only a carrier the app does not know: what the desktop refuses up front. */
     fun unknownRefusal(location: LocationConfig): String? = RustCarriers.unknownRefusal(location)
+
+    /** Whether [location] is a line of the build's external module ([ExternalModule]). */
+    fun external(location: LocationConfig): Boolean = RustCarriers.external(location)
 }

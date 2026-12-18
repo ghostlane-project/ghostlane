@@ -155,6 +155,7 @@
 				9A0000010000000000000020 /* Frameworks */,
 				9A0000010000000000000070 /* Resources */,
 				B31340D9301599E5009B5598 /* Embed Foundation Extensions */,
+				9A0000010000000000000051 /* Embed the external module */,
 			);
 			buildRules = (
 			);
@@ -260,6 +261,21 @@
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
 			shellScript = "set -e\nexport PATH=\"/opt/homebrew/bin:/usr/local/bin:$PATH\"\nif [ -z \"$ARCHS\" ] || [ \"$ARCHS\" = \"undefined_arch\" ]; then\n  export ARCHS=arm64\nfi\nGRADLE_VERSION_ARGS=\"\"\n# CI exports OLCBOX_VERSION. An archive made from Xcode does not, and without a\n# fallback the app's own about screen reads 1.0.0 out of gradle.properties while\n# its Info.plist carries the real version - the same disagreement that put 1.0.0\n# in the App Store, inverted. MARKETING_VERSION is exported into every build\n# phase, so the project file is the single place both numbers come from.\nolcbox_version=\"${OLCBOX_VERSION:-$MARKETING_VERSION}\"\nif [ -n \"$olcbox_version\" ]; then\n  GRADLE_VERSION_ARGS=\"-Polcbox.version=$olcbox_version\"\nfi\ncd \"$SRCROOT/..\"\n./gradlew $GRADLE_VERSION_ARGS :sharedUI:embedAndSignAppleFrameworkForXcode --no-configuration-cache\n";
+		};
+		9A0000010000000000000051 /* Embed the external module */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputPaths = (
+			);
+			name = "Embed the external module";
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "set -e\n# The external module, when the release fetched one (build/ext-module): copied\n# into the app's Frameworks for a device build and signed like the app; the\n# tunnel extension loads it from there at run time. Without one this does\n# nothing. See scripts/ext-module.sh.\nbash \"$SRCROOT/../scripts/ext-module.sh\" embed\n";
 		};
 		B31340F1301599E5009B5598 /* Build ghostlane-core */ = {
 			isa = PBXShellScriptBuildPhase;

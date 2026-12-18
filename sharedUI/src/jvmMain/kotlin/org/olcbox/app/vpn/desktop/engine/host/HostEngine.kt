@@ -76,12 +76,13 @@ internal class HostEngine(
     lanSettings: () -> DesktopSocksProxySettings = { LanCores.currentSettings() },
     lanNetworkProblem: () -> String? = { DesktopLanProxy.networkProblem(LanCores.currentSettings()) },
     lanPortHeld: (CoreInbound.Lan) -> Boolean = ::lanPortHeldByAnother,
+    module: () -> Path? = HostExternal::resolve,
 ) : DesktopEngine {
     override val line: LineEngine = HostLine(
         host.log, binary, serverAddress, defaultInterface, sessionParent, lanSettings, lanNetworkProblem,
         lanPortHeld,
     )
-    override val room: RoomEngine = HostRoom(binary, host.log, defaultInterface)
+    override val room: RoomEngine = HostRoom(binary, host.log, defaultInterface, module)
     override val probes: ProbeEngine =
         HostProbe(binary, sessionParent, serverAddress, host.log).probes()
 }

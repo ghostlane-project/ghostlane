@@ -183,6 +183,29 @@ if command -v shellcheck > /dev/null; then
   ok "shellcheck: nothing to say"
 fi
 
+# --- the external module's program, when the tarball carries it ----------------
+# beside the engine in the Entware and the OpenWrt ipk; the plain tarball above makes
+# packages without it (checked by the cases before this one).
+stage_ext="$work/stage-ext"
+cp -r "$stage" "$stage_ext"
+printf '#!/bin/sh\necho module\n' > "$stage_ext/ghostlane-ext"
+chmod 0755 "$stage_ext/ghostlane-ext"
+tar -C "$stage_ext" -czf "$work/ext-router-mipsel.tar.gz" .
+mkdir -p "$work/tb-ext"
+cp "$work/ext-router-mipsel.tar.gz" "$work/tb-ext/ghostlane-cli-1.0.900-router-mipsel.tar.gz"
+SOURCE_DATE_EPOCH=1764288000 bash "$pk/make-ipk.sh" mipsel "$work/tb-ext/ghostlane-cli-1.0.900-router-mipsel.tar.gz" "$work/out-ext" > /dev/null
+SOURCE_DATE_EPOCH=1764288000 bash "$pk/make-ipk.sh" mipsel "$work/tb-ext/ghostlane-cli-1.0.900-router-mipsel.tar.gz" "$work/out-ext" openwrt > /dev/null
+for flavour in entware openwrt; do
+  if [ "$flavour" = entware ]; then ipks=("$work"/out-ext/ghostlane-cli-1.0.900-router-mipsel.ipk); want=opt/bin/ghostlane-ext
+  else ipks=("$work"/out-ext/ghostlane_1.0.900_*.ipk); want=usr/bin/ghostlane-ext; fi
+  if bash "$root/scripts/ext-module.sh" check-files true ghostlane-ext "${ipks[0]}" > /dev/null 2>&1; then
+    ok "the $flavour .ipk of a tarball with the external module's program carries $want"
+  else bad "the $flavour .ipk lost the external module's program"; fi
+done
+if bash "$root/scripts/ext-module.sh" check-files false ghostlane-ext "$work/out/ghostlane-cli-1.0.900-router-mipsel.ipk" > /dev/null 2>&1; then
+  ok "the .ipk of a tarball without it holds no such file"
+else bad "the plain .ipk holds the external module's program"; fi
+
 if [ "$fail" != 0 ]; then
   echo "router-package: FAILED"
   exit 1

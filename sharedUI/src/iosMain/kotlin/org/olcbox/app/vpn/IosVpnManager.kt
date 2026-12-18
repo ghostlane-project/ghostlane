@@ -615,6 +615,9 @@ class IosVpnManager(
         // A room on a carrier the Rust client refuses is not dialled to be
         // measured either: the answer is the refusal, which a start shows.
         if (OlcSession.refusal(config) != null) return@withContext null
+        // Nor a line of the external module: the module runs only in the
+        // tunnel extension, and the app's own client does not carry it.
+        if (OlcSession.external(config)) return@withContext null
         val request = IosOlcRtcCheckRequest(
             carrierName = config.bypassProvider,
             transportName = config.transport,
@@ -1106,7 +1109,8 @@ class IosVpnManager(
             directRules = directRules,
             failoverRooms = config.failoverRoomIds,
             subscriptionUrl = subscriptionUrl?.trim()?.takeIf { it.isNotEmpty() },
-            dtlsProfile = dtlsProfile
+            dtlsProfile = dtlsProfile,
+            externalModule = OlcSession.external(config)
         )
     }
 

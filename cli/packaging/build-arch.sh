@@ -6,6 +6,8 @@
 #   ghostlane          this crate, built here
 #   ghostlane-engine   the Core build's program at the pin
 #   ghostlane-hev      hev-socks5-tunnel, the tun's tun2socks
+#   ghostlane-ext      the external module's program, only when EXT_MODULE_DIR
+#                      holds one for this target
 #
 # The engine and hev are not built here: the Core build makes them
 # (core-build.yml's Linux and hev-linux jobs, scripts/build-ghostlane-core-host.sh
@@ -57,6 +59,12 @@ mkdir -p "$out"
 install -m 0755 "$cli/target/$target/release/ghostlane" "$out/ghostlane"
 install -m 0755 "$engine" "$out/ghostlane-engine"
 install -m 0755 "$hev" "$out/ghostlane-hev"
+# The external module's program (EXT_MODULE_DIR/<target>/ghostlane-ext), staged by
+# scripts/ext-module.sh fetch in a signed run that pins it; beside the engine.
+rm -f "$out/ghostlane-ext"
+if [ -n "${EXT_MODULE_DIR:-}" ] && [ -f "$EXT_MODULE_DIR/$target/ghostlane-ext" ]; then
+  install -m 0755 "$EXT_MODULE_DIR/$target/ghostlane-ext" "$out/ghostlane-ext"
+fi
 
 # the pin the engine says is the pin this build was asked for, where it can be run here
 if [ -n "${GHOSTLANE_CORE_COMMIT:-}" ] && [ "$arch" = amd64 ] && [ "$(uname -m)" = x86_64 ]; then

@@ -37,16 +37,22 @@ internal object HostAssets {
      * copied out. Throws IllegalStateException with a sentence when there is
      * none: the build carries no engine.
      */
-    fun resolve(): Path {
-        System.getenv(ENV)?.takeIf { it.isNotBlank() }?.let { named ->
+    fun resolve(): Path = staged(ENV, fileName(), resourceName(), "ghostlane-engine")
+
+    /**
+     * [env]'s file when it is set, else the bundled [resource] copied out as
+     * [file] in the app's `bin`, only when its bytes differ. Throws
+     * IllegalStateException with a sentence naming [what] when there is none.
+     */
+    fun staged(env: String, file: String, resource: String, what: String): Path {
+        System.getenv(env)?.takeIf { it.isNotBlank() }?.let { named ->
             val path = Path(named)
-            check(Files.isRegularFile(path)) { "$ENV names no file: $named" }
+            check(Files.isRegularFile(path)) { "$env names no file: $named" }
             return path
         }
-        val resource = resourceName()
         val bytes = javaClass.classLoader.getResourceAsStream(resource)
-            ?: error("this build carries no ghostlane-engine ($resource)")
-        val target = DesktopPaths.appDataDir().resolve("bin").resolve(fileName())
+            ?: error("this build carries no $what ($resource)")
+        val target = DesktopPaths.appDataDir().resolve("bin").resolve(file)
         Files.createDirectories(target.parent)
         val staged = Files.createTempFile(target.parent, "engine-", ".tmp")
         try {

@@ -12,7 +12,9 @@ import os
 ///     Shadowsocks, VMess, VLESS over TLS and the rest), answers the tun's
 ///     DNS through its own `dns` outbound and applies the Bypass Russia
 ///     rules;
-///   * olcrtc.json: the Rust olcRTC client (`OlcrtcEngine`).
+///   * olcrtc.json: the Rust olcRTC client (`OlcrtcEngine`), or, for a
+///     line the app marked as the external module's (a provider the app
+///     does not carry), that module when the build has one (`ExtEngine`).
 ///
 /// A line whose server is named by a hostname has its name resolved here,
 /// outside the tunnel and before its settings go on, and the address
@@ -132,13 +134,23 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         let resolvers = ResolverSnapshot.servers()
         NetworkDiagnostics.record("resolvers from the network: \(resolvers.count)")
 
+        // A line for the external module listens with a login made up here,
+        // for this start: the module demands it and hev sends it.
+        let externalModule = olcrtc?.externalModule == true
+        let extLogin = externalModule ? ExtModule.freshLogin() : nil
+
         // What stands behind the tun, decided once: hev's UDP mode and the
         // start path both come from this, so the two cannot disagree.
         let arrangement = TunArrangement.decide(
             coreConfig: written,
             olcrtcSocks: olcrtc.map {
-                LoopbackSocks(port: $0.socksPort, username: $0.socksUser, password: $0.socksPass)
-            }
+                LoopbackSocks(
+                    port: $0.socksPort,
+                    username: extLogin?.user ?? $0.socksUser,
+                    password: extLogin?.pass ?? $0.socksPass
+                )
+            },
+            externalModule: externalModule
         )
         NetworkDiagnostics.record("arrangement: \(arrangement.engineLabel)")
         if case .refused(let reason) = arrangement {
@@ -232,6 +244,13 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
                 mark("olcrtc")
                 try OlcrtcEngine.start(olcrtc, resolvers: resolvers)
                 try startHev(socks: socks, arrangement: arrangement)
+            case .engineBehindHev(.ext, let socks):
+                guard let olcrtc else { throw Self.failure("no olcRTC parameters for a start of the external module") }
+                mark("ext")
+                try ExtEngine.start(olcrtc, socks: socks, container: container) { [weak self] sentence in
+                    self?.lineEnded(sentence)
+                }
+                try startHev(socks: socks, arrangement: arrangement)
             case .refused(let reason):
                 throw Self.failure(reason)
             }
@@ -244,8 +263,18 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
             HevTunnel.stop()
             CoreEngine.stop()
             OlcrtcEngine.stop()
+            ExtEngine.stop()
             completionHandler(error)
         }
+    }
+
+    /// The external module's line ended after it was ready (`ExtEngine`):
+    /// the tunnel ends with the module's sentence. The system calls
+    /// `stopTunnel` next, which stops hev and frees the module's handle; never
+    /// from the module's own thread, which this is not.
+    private func lineEnded(_ sentence: String) {
+        mark("failed: \(sentence)")
+        cancelTunnelWithError(Self.failure(sentence))
     }
 
     /// hev takes the tun and forwards everything to `socks`, where the engine
@@ -304,6 +333,7 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         HevTunnel.stop()
         CoreEngine.stop()
         OlcrtcEngine.stop()
+        ExtEngine.stop()
         MemoryPressure.stop()
         // Last, so a stop that is itself slow or fatal is still on the trace.
         MemoryWatch.stop()

@@ -34,7 +34,10 @@ import org.olcbox.app.vpn.AndroidConnectionMode
 import org.olcbox.app.vpn.AndroidSocksProxySettings
 import org.olcbox.app.vpn.OlcRtcUdpRelay
 import org.olcbox.app.vpn.VpnStatus
+import org.olcbox.app.vpn.olc.ExternalLine
+import org.olcbox.app.vpn.olc.ExternalModule
 import org.olcbox.app.vpn.olc.OlcSession
+import org.olcbox.app.vpn.service.ExternalModuleHost
 import org.olcbox.app.vpn.rooms.OlcrtcRoomKeeper
 import org.olcbox.app.vpn.rooms.OlcrtcRoomList
 import org.olcbox.app.vpn.rooms.RoomFetchOutcome
@@ -70,6 +73,8 @@ internal class RustEngineSession(
     private var rustResetJob: Job? = null
     /** The running core line's config names the network's resolver (a Bypass line). */
     @Volatile private var rustCoreBypass = false
+    /** The running line is the external module's: a network change restarts it with the new network's name servers. */
+    @Volatile private var externalLineRunning = false
 
     /** The Rust core installs its own callbacks when it starts; nothing to do here. */
     override fun installCallbacks() = Unit
@@ -119,17 +124,21 @@ internal class RustEngineSession(
         routingFor(upstream)
         val backend = RustCore.backend
         val isOlc = location.kind == LocationKind.Olcrtc
+        // A room on a provider the app does not carry, which the build's external module takes
+        // (OlcSession.external): run by the module, behind a port and a login of this start's own.
+        val isExternal = OlcSession.external(location.normalized())
         val tun = connectionMode == AndroidConnectionMode.Tun
-        val port = if (isOlc) socksListenPort else if (tun) sessionCorePort.acquire() else socksListenPort
+        val port = if (isOlc && !isExternal) socksListenPort else if (tun) sessionCorePort.acquire() else socksListenPort
         return try {
             // A room on a carrier or a lane the Rust client no longer carries is refused before any
             // engine is asked or stopped, in the sentence the iPhone's start gives (IosCore.start).
             if (isOlc) OlcSession.refusal(location.normalized())?.let { error(IosCore.refused(location, it)) }
             checkNotNull(backend) { "the Rust core is not packaged in this build" }
             backend.load()
-            RustProxyMode.refusal(tun = tun, isOlc = isOlc, listenHost = socksListenHost)?.let { error(it) }
+            if (isExternal) check(tun) { EXTERNAL_PROXY_REFUSAL }
+            RustProxyMode.refusal(tun = tun, isOlc = isOlc && !isExternal, listenHost = socksListenHost)?.let { error(it) }
             stopRustEngines()
-            if (isOlc) startRustOlc(backend, location, upstream, requestedGeneration, port) else startRustLine(backend, location, upstream, port, tun)
+            if (isExternal) startExternal(location, upstream, port) else if (isOlc) startRustOlc(backend, location, upstream, requestedGeneration, port) else startRustLine(backend, location, upstream, port, tun)
             coroutineContext.ensureActive()
             true
         } catch (e: CancellationException) {
@@ -144,7 +153,7 @@ internal class RustEngineSession(
             addLog("Rust core start failed: $msg")
             stopRustEngines()
             unbindProcessFromNetwork()
-            if (!isOlc && tun) sessionCorePort.release()
+            if ((!isOlc || isExternal) && tun) sessionCorePort.release()
             if (setErrorOnFailure && requestedGeneration == generation) {
                 setStatus(VpnStatus.Error(msg))
                 updateNotification("Connection failed")
@@ -328,6 +337,60 @@ internal class RustEngineSession(
     }
 
     /**
+     * A line of the build's external module (ExternalModule), as iOS's ExtEngine runs it: the module
+     * listens on a loopback port behind a login made up for this start, hev is pointed at it as at a
+     * room, and every socket the module opens goes through VpnService.protect first. The link's
+     * fields are passed on unread; the network's resolvers go with them. An end after ready ends the
+     * session as a room's end does (a recovery is asked for).
+     */
+    private suspend fun startExternal(location: LocationConfig, upstream: Network, port: Int) {
+        val module = checkNotNull(ExternalModuleHost.backend) { OlcSession.refusal(location.normalized()) ?: "the external module is not in this build" }
+        // The module binds no network of its own and its sockets are protected one by one.
+        unbindProcessFromNetwork()
+        resetRtcHealthState()
+        val config = location.normalized()
+        val random = java.security.SecureRandom()
+        val (user, pass) = ExternalLine.freshLogin { random.nextInt(256) }
+        val stateDir = File(context.filesDir, ExternalLine.STATE_DIRECTORY)
+        check(stateDir.isDirectory || stateDir.mkdirs()) { ExternalLine.COULD_NOT_START }
+        waitForSocksPortReleased(port, socksReleaseQuickTimeoutMs)
+        val json = ExternalLine.configJson(
+            provider = config.bypassProvider,
+            transport = config.transport,
+            room = config.id,
+            key = config.key,
+            socksPort = port,
+            socksUser = user,
+            socksPass = pass,
+            stateDir = stateDir.absolutePath,
+            dns = upstreamDnsAddresses(upstream)
+        )
+        val generationAtStart = generation
+        addLog("Starting the external module's line")
+        withContext(Dispatchers.IO) {
+            module.start(
+                configJson = json,
+                protect = { fd -> host.protect(fd) },
+                log = { level, line ->
+                    addLog("ext ${ExternalLine.levelName(level)}: $line")
+                    Log.v("ext", LogScrubber.default.scrub(line))
+                },
+                onEnded = { sentence ->
+                    addLog("ext: the line ended: $sentence")
+                    if (generationAtStart == generation) {
+                        requestTransportRecovery(reason = "The line ended", fullRestart = false)
+                    }
+                }
+            )
+        }
+        activeCorePort = port
+        activeCoreLogin = SocksLogin.of(user, pass)
+        externalLineRunning = true
+        if (!waitForSocksPortOpen(port, coreReadyTimeoutMs)) error("the external line's SOCKS port is not ready on $port")
+        addLog("External module ready on $socksListenHost:$port")
+    }
+
+    /**
      * A Rust core line meets a new network as iOS's tunnel does (PacketTunnelProvider: NWPathMonitor
      * → CoreEngine.resetNetwork): the core closes what it holds on the old path; the tun, core.json
      * and the SOCKS port stay. It waits the grace a restart waits, so a flapping network settles
@@ -341,7 +404,7 @@ internal class RustEngineSession(
     private fun resetRustCoreForNetwork(): Boolean {
         val backend = RustCore.backend ?: return false
         val port = activeCorePort ?: return false
-        if (rustCoreBypass) return false
+        if (rustCoreBypass || externalLineRunning) return false
         val resetGeneration = generation
         rustResetJob?.cancel()
         rustResetJob = scope.launch {
@@ -494,6 +557,9 @@ internal class RustEngineSession(
         rustResetJob?.cancel()
         rustResetJob = null
         rustCoreBypass = false
+        externalLineRunning = false
+        runCatching { ExternalModuleHost.backend?.stop() }
+            .onFailure { addLog("External module stop failed: ${it.message ?: it}") }
         val backend = RustCore.backend ?: return
         runCatching { backend.stopOlc(RustOlcParams.STOP_TIMEOUT_MS) }
             .onFailure { addLog("Rust olcRTC stop failed: ${it.message ?: it}") }
@@ -525,6 +591,9 @@ internal class RustEngineSession(
 
         /** The core's geodata directory (refilterDir), in filesDir. */
         private const val RUST_GEODATA_DIR = "xray-geodata"
+
+        /** Why a line of the external module does not run in proxy mode. */
+        const val EXTERNAL_PROXY_REFUSAL = ExternalModule.PROXY_REFUSAL
 
         /** Why proxy mode does not run the blocked-only mode on the Rust core yet. */
         const val PROXY_BLOCKED_ONLY_REFUSAL =

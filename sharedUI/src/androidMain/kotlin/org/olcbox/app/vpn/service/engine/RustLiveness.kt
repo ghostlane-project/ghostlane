@@ -5,6 +5,7 @@ import java.net.ConnectException
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.net.SocketTimeoutException
+import org.olcbox.app.vpn.service.ExternalModuleHost
 import org.olcbox.app.vpn.service.OlcboxVpnState
 import org.olcbox.app.vpn.service.RustCore
 import org.olcbox.app.vpn.service.RustCoreBackend
@@ -41,7 +42,7 @@ internal object RustLiveness {
     private const val SOCKS5: Int = 5
 
     /** The prefixes the Rust session puts on the engine's own lines (RustEngineSession). */
-    private val ENGINE_LINE_PREFIXES = listOf("core: ", "rtc: ")
+    private val ENGINE_LINE_PREFIXES = listOf("core: ", "rtc: ", "ext ")
 
     /** The engine's own lines the diagnostics repeat, the newest last. */
     private const val DIAGNOSTICS_LINES = 12
@@ -63,7 +64,7 @@ internal object RustLiveness {
 
     fun isRunning(backend: RustCoreBackend?): Boolean {
         val engine = backend ?: return false
-        if (!engine.isCoreRunning() && !engine.isOlcRunning()) return false
+        if (!engine.isCoreRunning() && !engine.isOlcRunning() && ExternalModuleHost.backend?.isRunning() != true) return false
         val channel = OlcboxVpnState.channelProxy ?: return true
         return when (val greeting = ask(channel.host, channel.port)) {
             Greeting.Answered -> {
@@ -96,7 +97,11 @@ internal object RustLiveness {
     fun diagnostics(): String {
         val engine = RustCore.backend ?: return "Rust core: not in this build"
         val core = if (engine.isCoreRunning()) "the core is running" else "no core is running"
-        val olc = if (engine.isOlcRunning()) "the olcRTC client is running" else "no olcRTC client is running"
+        val olc = when {
+            engine.isOlcRunning() -> "the olcRTC client is running"
+            ExternalModuleHost.backend?.isRunning() == true -> "the external module's line is running"
+            else -> "no olcRTC client is running"
+        }
         val port = OlcboxVpnState.channelProxy?.let { channel ->
             when (val greeting = ask(channel.host, channel.port)) {
                 Greeting.Answered -> "its SOCKS port answers"

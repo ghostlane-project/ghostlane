@@ -57,6 +57,16 @@ enum TunArrangementTests {
               "olcrtc.json: the Rust olcRTC client behind hev")
         check(TunArrangement.decide(coreConfig: nil, olcrtcSocks: nil) == .refused(TunArrangement.noLine),
               "neither file: refused")
+        // An olcrtc.json the app marked for the external module: the module
+        // behind hev, on the port and login of that start, as plain SOCKS5.
+        check(TunArrangement.decide(coreConfig: nil, olcrtcSocks: olcrtc, externalModule: true) == .engineBehindHev(.ext, olcrtc),
+              "olcrtc.json marked for the external module: the module behind hev")
+        check(TunArrangement.decide(coreConfig: core, olcrtcSocks: olcrtc, externalModule: true) == .engineBehindHev(.ext, olcrtc),
+              "asked first, as olcrtc.json is")
+        check(TunArrangement.decide(coreConfig: core, olcrtcSocks: nil, externalModule: true) == .engineBehindHev(.core, coreSocks),
+              "the mark means nothing without olcrtc.json")
+        check(TunArrangement.engineBehindHev(.ext, olcrtc).hevUdp == "udp", "the external module: UDP ASSOCIATE")
+        check(TunArrangement.engineBehindHev(.ext, olcrtc).engineLabel == "ext+hev", "label: ext+hev")
         check(TunArrangement.decide(coreConfig: "", olcrtcSocks: nil) == .refused(TunArrangement.noLine),
               "an empty core.json is no core.json")
         check(TunArrangement.noLine.contains("core.json") && TunArrangement.noLine.contains("olcrtc.json"),
