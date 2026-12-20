@@ -1,18 +1,28 @@
 package org.olcbox.app.ui.render
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.olcbox.app.data.model.RoutingMode
 import org.olcbox.app.data.model.RoutingSettings
 import org.olcbox.app.data.model.SubscriptionSettings
 import org.olcbox.app.data.share.SubscriptionShareItem
 import org.olcbox.app.net.LinkParser
+import org.olcbox.app.net.RuleSide
+import org.olcbox.app.net.RulesAdded
 import org.olcbox.app.ui.components.AdminPasswordDialog
 import org.olcbox.app.ui.components.ApplicationConnectionModeOption
 import org.olcbox.app.ui.components.ApplicationSettingsSheet
 import org.olcbox.app.ui.components.ApplicationSocksProxySettings
 import org.olcbox.app.ui.components.ApplicationUpdateOfferSheet
 import org.olcbox.app.ui.components.CameraRationaleSheet
+import org.olcbox.app.ui.components.CustomRulesCard
 import org.olcbox.app.ui.components.ProviderRoutingCard
 import org.olcbox.app.ui.components.RouterEntry
 import org.olcbox.app.ui.components.RouterExportSheet
@@ -65,6 +75,17 @@ internal object Screens {
         )
     )
 
+    /** Both lists filled, the tunnel's past the length that gets a filter. */
+    private val filledRules = RoutingSettings(
+        directRules = listOf("example.com", "203.0.113.0/24", "bank.example.net", "2001:db8::/32", "a-very-long-name-for-a-site-that-wraps.example.co.uk"),
+        tunnelRules = List(11) { "site-$it.example.org" }
+    )
+
+    @Composable
+    private fun RulesCardAlone(card: @Composable () -> Unit) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 16.dp)) { card() }
+    }
+
     private val log = List(40) { line ->
         "12:0${line % 10}:1$line olcrtc: room de-wb joined, link up in 0.4 s, relay answers, stream $line opened to 203.0.113.$line:443"
     }
@@ -90,7 +111,29 @@ internal object Screens {
         },
         "camera" to { CameraRationaleSheet(onContinue = {}) },
         "lists" to { SubscriptionSettingsScreen(settings = SubscriptionSettings(), onChanged = {}, onBack = {}) },
-        "routing" to { RoutingSettingsScreen(settings = RoutingSettings(), enabled = true, onChanged = {}, onBack = {}) },
+        // The sentence about rooms is drawn on every one: whether it is there is the system's, not the picture's.
+        "routing" to { RoutingSettingsScreen(settings = RoutingSettings(), enabled = true, onChanged = {}, onBack = {}, roomsNote = true) },
+        "routing-rules-filled" to {
+            RoutingSettingsScreen(settings = filledRules, enabled = true, onChanged = {}, onBack = {}, roomsNote = true)
+        },
+        "routing-rules-unclear" to {
+            RulesCardAlone {
+                CustomRulesCard(
+                    settings = RoutingSettings(directRules = listOf("example.com", "203.0.113.0/24"), tunnelRules = listOf("news.example.org")),
+                    enabled = true,
+                    roomsNote = false,
+                    onChanged = {},
+                    initialInput = "sunny-day\n300.1.1.1",
+                    initialSide = RuleSide.Tunnel,
+                    initialReport = RulesAdded(RoutingSettings(), added = 3, moved = 1, already = 0, unclear = listOf("sunny-day", "300.1.1.1"))
+                )
+            }
+        },
+        "routing-rules-off" to {
+            RulesCardAlone {
+                CustomRulesCard(settings = filledRules, enabled = false, roomsNote = true, onChanged = {})
+            }
+        },
         "routing-provider" to {
             RoutingSettingsScreen(
                 settings = RoutingSettings(directRules = listOf("mine.example")),

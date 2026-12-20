@@ -11,6 +11,12 @@
 # test run, none skipped, none failed) asks the engine's SOCKS port for:
 #   - a name on Re:filter's list: it goes through the line (the server's page);
 #   - an address on Re:filter's list: it goes through the line;
+#   - the person's own lists ("Your rules") win over Re:filter's: a name the person
+#     sends direct goes out though the list holds it (a resolver of the check, in the
+#     world namespace, scripts/desktop-check-lib/answer-dns.py, is asked for it and
+#     its answer is the world's address, where a page listens), and so does a name under
+#     it; a name the person sends through the tunnel rides the line though the list does
+#     not hold it; a name on no list goes out;
 #   - a name and an address that are on no list: they go straight out, by the
 #     way out. The way out is a veth, out0, in a namespace whose only route
 #     leaves by it: the "direct" page is served in the world namespace, which
@@ -323,6 +329,8 @@ check = {
     "unlisted_port": TARGET_PORT,
     "direct_address": lan,
     "direct_port": int(os.environ["DIRECT_PORT"]),
+    "resolver": lan,
+    "dns_log": os.path.join(work, "dns.log"),
     "outcomes": os.path.join(work, "outcomes.txt"),
 }
 with open(os.path.join(work, "check.json.part"), "w") as f:
@@ -393,6 +401,16 @@ class Direct(http.server.BaseHTTPRequestHandler):
 http.server.ThreadingHTTPServer(("10.231.0.1", int(sys.argv[1])), Direct).serve_forever()
 PY
 in_world "$py" -I "$work/direct.py" "$direct_port" > "$work/direct.out" 2> "$work/direct.log" &
+# The resolver the person's direct names are asked of (the second test): it is in the world namespace,
+# every name is 10.231.0.1 where the page above listens, and it logs what it is asked.
+rm -f "$work/stop" "$work/dns.ready"
+: > "$work/dns.log"
+in_world "$py" -I "$root/scripts/desktop-check-lib/answer-dns.py" 10.231.0.1 10.231.0.1 "$work/dns.log" "$work/stop" "$work/dns.ready" > "$work/dns.out" 2>&1 &
+for _ in $(seq 60); do
+  [ -f "$work/dns.ready" ] && break
+  sleep 0.5
+done
+[ -f "$work/dns.ready" ] || die "the resolver of the check did not open its port: $(tail -c 400 "$work/dns.out")"
 : > "$work/outcomes.txt"
 DIRECT_ADDRESS=10.231.0.1 DIRECT_PORT="$direct_port" \
   in_client env DIRECT_ADDRESS=10.231.0.1 DIRECT_PORT="$direct_port" "$py" -I "$work/servers.py" "$work" "$xray" "$root/sharedUI/src/commonMain/composeResources/files/xray/refilter.dat" > "$work/servers.out" 2>&1 &

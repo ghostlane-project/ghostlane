@@ -35,6 +35,7 @@ on:
     paths:
       - .github/workflows/rust-desktop.yml
       - scripts/desktop-checks/**
+      - scripts/desktop-check-lib/**
       - scripts/ghostlane-core-pin.sh
       - scripts/ghostlane-core-resolve.sh
       - scripts/build-ghostlane-core-host.sh
