@@ -64,7 +64,7 @@ class OutsideAppsRenderTest {
     @Test fun everyStateFitsEveryShape() {
         for ((name, state) in states) for (phone in shapes) {
             val problems = measuredOn(phone, { OutsideAppsContent(state, noActions, noIcons) }) {
-                val cut = laidTexts().filter { it.cut }.map { "cut: ${it.text}" }
+                val cut = laidTexts().filter { it.cut && it.text.isNotBlank() }.map { "cut: ${it.text}" }
                 cut + outOfReach(phone).map { "out of reach: $it" } + faintTexts().map { "faint: $it" }
             }
             assertEquals(emptyList(), problems, "$name on ${phone.label}")

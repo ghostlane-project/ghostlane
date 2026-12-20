@@ -90,7 +90,10 @@ class OutsideAppsConfigTest {
     @Test fun aListAloneDoesNotMakeEverythingElseDirectOrChangeItsRoute() {
         val plain = parse(CoreConfig.build(reality, login, Routing.Global)).rules()
         val withList = parse(CoreConfig.build(reality, login, rules(outside = listed))).rules()
-        assertEquals(plain, withList.filterNot { "process" in it }, "all other rules are what Global writes")
+        // The list brings the direct DNS the rule's programs resolve with, one rule for it; nothing else is added.
+        val dnsDirect = withList.filter { it["inboundTag"]?.toString() == "[\"dns-direct\"]" }
+        assertEquals(1, dnsDirect.size)
+        assertEquals(plain, withList.filterNot { "process" in it || it in dnsDirect }, "all other rules are what Global writes")
     }
 
     @Test fun theEngineLineAndTheRoomFrontWriteItToo() {
