@@ -64,6 +64,9 @@ class WindowsTunRealTest {
         const val LOGIN_USER = "gl"
         const val LOGIN_PASS = "pw"
         const val LINE_MARK = "X-Ghostlane-Line"
+
+        /** nslookup's answer for github.com: the name, then an Address line (the Name: label differs by Windows build). */
+        val ANSWER = Regex("""github\.com\s+Address(es)?:\s+[0-9a-fA-F.:]+""")
     }
 
     /** ghostlane-engine as the app runs it: a SOCKS5 inbound on loopback and a direct way out, bound to [wayOut]. */
@@ -384,11 +387,11 @@ class WindowsTunRealTest {
 
             // The stand-in line carries no datagrams, so an answer can only have come by the machine's own way.
             val answered = output(listed, "-timeout=10", "-retry=1", "github.com", "8.8.8.8")
-            assertTrue(Regex("""Name:\s+github\.com""").containsMatchIn(answered),
+            assertTrue(ANSWER.containsMatchIn(answered),
                 "the listed program's query was answered: '$answered'\n${engineErr()}")
 
             val refused = output(other, "-timeout=3", "-retry=1", "github.com", "8.8.8.8")
-            assertFalse(Regex("""Name:\s+github\.com""").containsMatchIn(refused), "the program not listed got no answer by the line: '$refused'")
+            assertFalse(ANSWER.containsMatchIn(refused), "the program not listed got no answer by the line: '$refused'")
         }
     }
 }
