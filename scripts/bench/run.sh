@@ -20,7 +20,7 @@ REPEATS="${REPEATS:-5}"; IDLE_SECONDS="${IDLE_SECONDS:-20}"; GIB="${GIB:-1}"; ST
 PHASE_TIMEOUT="${PHASE_TIMEOUT:-150}"; START_TIMEOUT="${START_TIMEOUT:-90}"; LINES="${LINES:-reality,hysteria2,xhttp}"
 CLIENT_CPUS="${CLIENT_CPUS:-0}"; SERVER_CPUS="${SERVER_CPUS:-1,2}"; GEN_CPUS="${GEN_CPUS:-3}"
 sudo=()
-[ "$(id -u)" -eq 0 ] || sudo=(sudo -n)
+[ "$(id -u)" -eq 0 ] || sudo=(sudo -n -E)
 
 echo "::group::fetch"
 bash "$here/fetch.sh" "$work" "$OLD_TAG" "$NEW_TAG"
