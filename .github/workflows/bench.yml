@@ -26,8 +26,8 @@ on:
         description: A branch, tag or commit of this repository to build and measure as a third client (empty takes scripts/bench/pr-run.env)
         type: string
         default: ''
-      candidate_core_commit:
-        description: A commit of the core for the candidate's engine (empty takes the pin of the ref)
+      pin:
+        description: Build the candidate's engine from this commit of the core (40 hex) instead of the pin of its ref
         type: string
         default: ''
       clients:
@@ -60,6 +60,7 @@ on:
     paths:
       - .github/workflows/bench.yml
       - scripts/bench/**
+      - scripts/ghostlane-core-pin.sh
 
 permissions:
   contents: read
@@ -80,7 +81,7 @@ jobs:
       - name: Parameters
         env:
           INPUT_CANDIDATE_REF: ${{ inputs.candidate_ref }}
-          INPUT_CANDIDATE_CORE_COMMIT: ${{ inputs.candidate_core_commit }}
+          INPUT_CANDIDATE_CORE_COMMIT: ${{ inputs.pin }}
           INPUT_CLIENTS: ${{ inputs.clients }}
           INPUT_LINES: ${{ inputs.lines }}
           INPUT_PHASES: ${{ inputs.phases }}
