@@ -1,0 +1,80 @@
+name: Benchmark, the Go core against the Rust core
+# The CLI of the last release that shipped the Go core and the CLI of a release
+# that ships the Rust core (the published ghostlane-cli-<version>-linux-amd64
+# tarballs, each held to its release's SHA256SUMS), run back to back on ONE
+# runner in ONE job, the order alternating between repeats, against the same
+# neutral servers (an official Xray-core and an official Hysteria 2 build, on
+# 127.0.0.1). Each client runs in a cgroup of its own on its own CPU.
+# It measures: sizes, start time, memory, CPU seconds per GiB, and throughput
+# with the client's CPU as the limit. See scripts/bench/run.sh for the knobs.
+#
+# It builds nothing and publishes nothing; no secret. A pull request that
+# changes the workflow or scripts/bench runs it with fewer repeats; by hand
+# (Actions, Run workflow) the inputs below apply.
+on:
+  workflow_dispatch:
+    inputs:
+      old_tag:
+        description: The release with the Go core
+        type: string
+        default: v1.0.472
+      new_tag:
+        description: The release with the Rust core (empty takes the newest)
+        type: string
+        default: ''
+      repeats:
+        description: Repeats of every measurement
+        type: string
+        default: '5'
+  pull_request:
+    branches:
+      - rust/all
+    paths:
+      - .github/workflows/bench.yml
+      - scripts/bench/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bench-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  bench:
+    name: Go core against Rust core
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Measure
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OLD_TAG: ${{ inputs.old_tag || 'v1.0.472' }}
+          NEW_TAG: ${{ inputs.new_tag }}
+          REPEATS: ${{ inputs.repeats || '1' }}
+          IDLE_SECONDS: '5'
+          GIB: '0.1'
+        run: bash scripts/bench/run.sh "$RUNNER_TEMP/bench-out"
+      - name: Summary
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/bench-out/bench-results.md" ]; then
+            cat "$RUNNER_TEMP/bench-out/bench-results.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Keep the results
+        if: always()
+        run: |
+          mkdir -p bench-artifact
+          cp "$RUNNER_TEMP"/bench-out/bench-results.* bench-artifact/ 2> /dev/null || true
+          cp "$RUNNER_TEMP"/bench-out/sizes.json bench-artifact/ 2> /dev/null || true
+          cp -r "$RUNNER_TEMP"/bench-out/logs bench-artifact/logs 2> /dev/null || true
+          cp "$RUNNER_TEMP"/bench-out/raw-runs.json bench-artifact/ 2> /dev/null || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: bench-results
+          path: bench-artifact
+          if-no-files-found: warn
