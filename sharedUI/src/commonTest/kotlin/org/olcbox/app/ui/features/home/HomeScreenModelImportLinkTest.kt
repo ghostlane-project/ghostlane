@@ -291,6 +291,27 @@ class HomeScreenModelImportLinkTest {
         assertEquals("lists.example.test", vm.pendingImport.value?.preview?.host)
     }
 
+    @Test fun aSecondLinkWhileOneIsOpenDoesNotChangeWhatTheOpenOneAdds() = runTest {
+        val requests = intArrayOf(0)
+        val vm = viewModelOver(listRequestCounter(requests))
+        val second = CompletableDeferred<String>()
+        vm.askBeforeImport("https://lists.example.test/sub")
+        vm.askBeforeImport(
+            "https://other.example.test/sub",
+            onComplete = { second.complete("added") },
+            onError = { second.complete("refused") }
+        )
+        assertEquals("refused", awaitForReal(second), "the later link is told, not queued behind the question")
+        val pending = vm.pendingImport.value
+        assertEquals("https://lists.example.test/sub", pending?.text)
+        assertEquals("lists.example.test", pending?.preview?.host)
+        assertEquals(0, requests[0])
+        // Once the first is answered, a new link is asked about as usual.
+        vm.cancelPendingImport()
+        vm.askBeforeImport("https://other.example.test/sub")
+        assertEquals("other.example.test", vm.pendingImport.value?.preview?.host)
+    }
+
     @Test fun aPastedLinkIsNotAskedAbout() = runTest {
         val outcome = CompletableDeferred<String>()
         val vm = viewModel()

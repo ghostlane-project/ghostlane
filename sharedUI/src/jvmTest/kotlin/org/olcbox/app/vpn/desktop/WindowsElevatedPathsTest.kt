@@ -12,6 +12,7 @@ import kotlin.test.assertTrue
 
 /** The elevated Windows app: its journal is not trusted, its quotes are PowerShell's, its helpers are staged where only administrators write. */
 class WindowsElevatedPathsTest {
+    private val folder = "C:\\Program Files\\Ghostlane Runtime"
     private val good = WindowsTunRecord(
         adapter = "Ghostlane-Tun",
         hev = "C:\\Program Files\\Ghostlane Runtime\\hev.exe",
@@ -25,9 +26,15 @@ class WindowsElevatedPathsTest {
     )
 
     @Test
+    fun aProgramPathIsRefusedWhereWindowsNamesNoFolder() {
+        assertNotNull(good.refusal(null))
+        assertNull(WindowsTunRecord("Ethernet 2").refusal(null))
+    }
+
+    @Test
     fun theJournalTheAppWritesIsAccepted() {
-        assertNull(good.refusal())
-        assertNull(WindowsTunRecord("Ethernet 2").refusal())
+        assertNull(good.refusal(folder))
+        assertNull(WindowsTunRecord("Ethernet 2").refusal(folder))
     }
 
     @Test
@@ -40,6 +47,10 @@ class WindowsElevatedPathsTest {
             "an empty adapter" to good.copy(adapter = ""),
             "a path with a newline" to good.copy(hev = "C:\\x\\hev.exe\ncalc"),
             "a relative path" to good.copy(hev = "hev.exe"),
+            "a program outside the administrators' folder" to good.copy(hev = "C:\\Users\\someone\\AppData\\hev.exe"),
+            "another program in the folder" to good.copy(hev = "$folder\\other.exe"),
+            "a folder below it" to good.copy(hev = "$folder\\sub\\hev.exe"),
+            "a folder that only starts like it" to good.copy(hev = "$folder-x\\hev.exe"),
             "a pid below one" to good.copy(hevPid = 0),
             "a prefix that is a command" to good.copy(routes = listOf(WindowsRouteRecord("1.2.3.4/32'; calc; '", 1))),
             "a prefix with a typographic quote" to good.copy(routes = listOf(WindowsRouteRecord("1.2.3.4/32\u2019; calc", 1))),
@@ -51,17 +62,20 @@ class WindowsElevatedPathsTest {
             "a negative index" to good.copy(routes = listOf(WindowsRouteRecord("1.2.3.4/32", -4))),
             "a next hop that is a command" to good.copy(routes = listOf(WindowsRouteRecord("1.2.3.4/32", 1, "1.1.1.1; calc"))),
         )
-        for ((name, record) in bad) assertNotNull(record.refusal(), name)
+        for ((name, record) in bad) assertNotNull(record.refusal(folder), name)
     }
 
     @Test
     fun aJournalFileWithAnyOfThemIsNotReadAtAll() {
         val dir = Files.createTempDirectory("windows-journal-test")
-        val journal = WindowsTunJournal(dir.resolve("windows-tun.json"))
+        val journal = WindowsTunJournal(dir.resolve("windows-tun.json")) { folder }
         journal.write(good)
         assertEquals(good, journal.read())
         // a file the person's account rewrote: the quote of PowerShell that ASCII does not have
         journal.write(good.copy(routes = listOf(WindowsRouteRecord("1.2.3.4/32\u2018; calc; \u2018", 1))))
+        assertNull(journal.read())
+        // a program path outside the administrators' folder: nothing is read, so nothing is ended or removed
+        journal.write(good.copy(hev = "C:\\Users\\someone\\tool.exe"))
         assertNull(journal.read())
         Files.writeString(journal.file, Json.encodeToString(good.copy(adapter = "a\u201Bb")))
         assertNull(journal.read())

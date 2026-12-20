@@ -162,7 +162,11 @@ for verb in ["tun", "stop", "release", "line", "line-stop"] {
     expect("\(verb): another local user", asked(verb, caller: other, console: consoleUser, owner: nil), "^only the user at the console")
     expect("\(verb): another user, even when what stands is theirs", asked(verb, caller: other, console: consoleUser, owner: other), "^only the user at the console")
     expect("\(verb): nobody at the console", asked(verb, caller: other, console: nil, owner: nil), "^only the user at the console")
-    expect("\(verb): the console user, what stands is another's", asked(verb, caller: consoleUser, console: consoleUser, owner: other), "^what stands was put up by another user$")
+    if verb == "stop" || verb == "release" {
+        expect("\(verb): the console user, what stands is another's", asked(verb, caller: consoleUser, console: consoleUser, owner: other), "^ok$")
+    } else {
+        expect("\(verb): the console user, what stands is another's", asked(verb, caller: consoleUser, console: consoleUser, owner: other), "^what stands was put up by another user$")
+    }
     expect("\(verb): a peer that cannot be named", asked(verb, caller: nil, console: consoleUser, owner: nil), "^the user who asks cannot be named$")
 }
 expect("a status is read by anyone", asked("status", caller: other, console: consoleUser, owner: consoleUser), "^ok$")

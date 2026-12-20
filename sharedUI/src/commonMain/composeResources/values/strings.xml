@@ -306,6 +306,7 @@
     <string name="refresh_device_not_supported">The provider could not read this device's id. Refresh the list; if it stays so, ask your provider.</string>
     <string name="refresh_device_blocked">Your provider has blocked this device. Ask your provider.</string>
     <string name="refresh_empty">Server list returned no locations</string>
+    <string name="refresh_too_large">Server list is too large</string>
     <string name="refresh_rejected">Server list rejected%1$s — it may have been revoked</string>
     <string name="refresh_server_error">Server list host error%1$s — try again later</string>
     <string name="refresh_server_list">Update server list</string>
@@ -579,4 +580,7 @@
     <string name="import_confirm_hidden_body">Another app or a link asks to add a server list whose address is hidden. Nothing is fetched until you add it.</string>
     <string name="import_confirm_unknown_body">Another app or a link asks to add a server list. Nothing is fetched until you add it.</string>
     <string name="import_confirm_add">Add</string>
+    <string name="import_confirm_many_body">Another app or a link asks to add %1$d servers from:\n%2$s\nNothing is fetched until you add it.</string>
+    <string name="import_confirm_more">and %1$d more</string>
+    <string name="import_busy">Another link is waiting for your answer. Answer it first, then open this one again.</string>
 </resources>

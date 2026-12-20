@@ -80,6 +80,12 @@ object UpdateTrust {
         return parts
     }
 
+    /** The x.y.z version a release file's name carries (`Ghostlane-1.0.536-linux-amd64.AppImage`), or null. */
+    fun versionInName(name: String): List<Int>? {
+        val token = Regex("""(?:^|[-_])v?(\d+\.\d+\.\d+)(?:[-_.]|$)""").find(name)?.groupValues?.get(1)
+        return token?.let { parseVersion(it) }
+    }
+
     /** True only when both parse and [offered] is strictly above [running]. */
     fun isNewer(offered: String, running: String): Boolean {
         val left = parseVersion(offered) ?: return false

@@ -161,6 +161,20 @@ class DesktopUpdateTrustTest {
     }
 
     @Test
+    fun signedFilesOfAnOlderReleaseUnderAHigherTagAreRefused() = runTest {
+        val oldName = "Ghostlane-1.0.530-linux-amd64.AppImage"
+        val oldBase = "https://github.com/ghostlane-project/ghostlane/releases/download/v1.0.530/"
+        val oldFiles = release(oldName).mapKeys { it.key.replace(base, oldBase) }
+        val dir = tmp()
+        val offered = info(name = oldName, url = oldBase + oldName, version = "9.9.9")
+        assertFailsWith<UpdateRefused> { installer(dir, oldFiles).download(offered) {} }
+        assertEquals(0, Files.list(dir).use { it.count() }.toInt())
+        assertFailsWith<UpdateRefused> {
+            installer(tmp(), release("Ghostlane-linux-amd64.AppImage")).download(info(name = "Ghostlane-linux-amd64.AppImage")) {}
+        }
+    }
+
+    @Test
     fun aFileNameIsReducedToASafeBaseName() {
         val ext = listOf(".msi", ".exe", ".zip")
         assertEquals("evil.msi", UpdateTrust.safeFileName("..\\..\\Windows\\evil.msi", ext))
@@ -178,14 +192,14 @@ class DesktopUpdateTrustTest {
     fun aNameThatLeavesTheFolderWritesNothingOutsideIt() = runTest {
         val dir = tmp()
         val outer = Files.createDirectories(dir.resolve("updates"))
-        val name = "..\\..\\x.AppImage"
-        val bad = info(name = "../../x.AppImage", url = base + "x.AppImage")
-        // The base name is x.AppImage, which the signed list must name: it does not.
+        val name = "..\\..\\Ghostlane-1.0.536-x.AppImage"
+        val bad = info(name = "../../Ghostlane-1.0.536-x.AppImage", url = base + "Ghostlane-1.0.536-x.AppImage")
+        // The base name is Ghostlane-1.0.536-x.AppImage, which the signed list must name: it does not.
         assertFailsWith<UpdateRefused> { installer(outer, release("Ghostlane-1.0.536-linux-amd64.AppImage")).download(bad) {} }
         assertEquals(0, Files.list(dir).use { it.filter { p -> p.fileName.toString().endsWith("AppImage") }.count() }.toInt())
         // Where it is named in the signed list it lands inside the folder, under the base name alone.
-        val files = release("x.AppImage")
-        val file = installer(outer, files).download(info(name = name, url = base + "x.AppImage")) {}
+        val files = release("Ghostlane-1.0.536-x.AppImage")
+        val file = installer(outer, files).download(info(name = name, url = base + "Ghostlane-1.0.536-x.AppImage")) {}
         assertEquals(outer.toRealPath(), file.toRealPath().parent)
     }
 
@@ -225,8 +239,8 @@ class DesktopUpdateTrustTest {
     @Test
     fun anAssetTheSignedListDoesNotNameIsRefused() = runTest {
         val files = release("Ghostlane-1.0.536-linux-amd64.AppImage") +
-            (base + "other.AppImage" to body)
-        assertFailsWith<UpdateRefused> { installer(tmp(), files).download(info(name = "other.AppImage")) {} }
+            (base + "Ghostlane-1.0.536-other.AppImage" to body)
+        assertFailsWith<UpdateRefused> { installer(tmp(), files).download(info(name = "Ghostlane-1.0.536-other.AppImage")) {} }
     }
 
     @Test

@@ -1274,10 +1274,9 @@ class LocationsRepositoryImpl(
                     }.execute { answer ->
                         // The body is counted as it is read, so a list past the
                         // cap is never held whole in memory.
-                        FetchedList(
-                            response = answer,
-                            body = if (answer.status.value in 200..299) answer.textWithin(MAX_LIST_BODY_BYTES) else null
-                        )
+                        val ok = answer.status.value in 200..299
+                        val text = if (ok) answer.textWithin(MAX_LIST_BODY_BYTES) else null
+                        FetchedList(response = answer, body = text, tooLarge = ok && text == null)
                     }
                 }.onFailure { if (it is CancellationException) throw it }.getOrNull() ?: run {
                     onFailure?.invoke(SubscriptionRefreshError.Unreachable, null)
@@ -1317,6 +1316,10 @@ class LocationsRepositoryImpl(
                     )
                 }
 
+                if (fetched.tooLarge) {
+                    onFailure?.invoke(SubscriptionRefreshError.TooLarge, null)
+                    return@withProxyAuthentication null
+                }
                 val content = fetched.body?.takeIf { it.isNotBlank() }
                     ?: run {
                         onFailure?.invoke(SubscriptionRefreshError.Empty, null)
@@ -1352,7 +1355,7 @@ class LocationsRepositoryImpl(
         }
     }
 
-    private class FetchedList(val response: HttpResponse, val body: String?)
+    private class FetchedList(val response: HttpResponse, val body: String?, val tooLarge: Boolean = false)
 
     /** The body as text, or null when it holds more than [limit] bytes (counted while it is read). */
     private suspend fun HttpResponse.textWithin(limit: Int): String? {

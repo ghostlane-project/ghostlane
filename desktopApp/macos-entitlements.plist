@@ -10,9 +10,11 @@
   refuse anything not signed by the same team, which includes them until they are
   signed in the same pass.
 
-  DYLD_* environment variables are not honoured: with them a program that is not
-  ours could be loaded into this one, and the tunnel helper decides who may ask
-  by this app's signature.
+  DYLD_* environment variables are not honoured by this app. That does not stop
+  every way of loading code into a process of the person who runs it (the JVM
+  has its own options for that). What the tunnel helper relies on is who is
+  asking: besides the app's signature it admits only root and the user at the
+  console, so another user on the machine cannot command it.
 -->
 <plist version="1.0">
 <dict>

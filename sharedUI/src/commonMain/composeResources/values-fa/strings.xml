@@ -306,6 +306,7 @@
     <string name="refresh_device_not_supported">ارائه‌دهنده نتوانست شناسهٔ این دستگاه را بخواند. فهرست را به‌روز کنید؛ اگر همچنان چنین بود، از ارائه‌دهنده‌تان بپرسید.</string>
     <string name="refresh_device_blocked">ارائه‌دهنده این دستگاه را مسدود کرده است. از ارائه‌دهنده‌تان بپرسید.</string>
     <string name="refresh_empty">فهرست سرورها هیچ مکانی برنگرداند</string>
+    <string name="refresh_too_large">فهرست سرورها بیش از حد بزرگ است</string>
     <string name="refresh_rejected">فهرست سرورها رد شد%1$s — شاید لغو شده باشد</string>
     <string name="refresh_server_error">خطای میزبان فهرست سرورها%1$s — بعداً دوباره تلاش کنید</string>
     <string name="refresh_server_list">به‌روزرسانی فهرست سرورها</string>
@@ -579,4 +580,7 @@
     <string name="import_confirm_hidden_body">برنامه یا پیوند دیگری می‌خواهد فهرست سرورهایی با نشانی پنهان را اضافه کند. تا زمانی که تأیید نکنید چیزی دریافت نمی‌شود.</string>
     <string name="import_confirm_unknown_body">برنامه یا پیوند دیگری می‌خواهد فهرست سرورها را اضافه کند. تا زمانی که تأیید نکنید چیزی دریافت نمی‌شود.</string>
     <string name="import_confirm_add">افزودن</string>
+    <string name="import_confirm_many_body">برنامه یا پیوند دیگری می‌خواهد %1$d سرور را از این نشانی‌ها اضافه کند:\n%2$s\nتا زمانی که تأیید نکنید چیزی دریافت نمی‌شود.</string>
+    <string name="import_confirm_more">و %1$d مورد دیگر</string>
+    <string name="import_busy">پیوند دیگری منتظر پاسخ شماست. ابتدا به آن پاسخ دهید، سپس این پیوند را دوباره باز کنید.</string>
 </resources>

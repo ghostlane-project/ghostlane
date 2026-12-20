@@ -7,6 +7,7 @@ import multiplatform_app.sharedui.generated.resources.blocked_no_location
 import multiplatform_app.sharedui.generated.resources.clipboard_empty
 import multiplatform_app.sharedui.generated.resources.connect_select_failed
 import multiplatform_app.sharedui.generated.resources.connect_start_failed
+import multiplatform_app.sharedui.generated.resources.import_busy
 import multiplatform_app.sharedui.generated.resources.import_empty
 import multiplatform_app.sharedui.generated.resources.import_failed
 import multiplatform_app.sharedui.generated.resources.import_not_a_link
@@ -833,6 +834,11 @@ class HomeScreenViewModel(
     ) {
         if (rawText.isBlank()) {
             viewModelScope.launch { onError(getString(Res.string.import_empty)) }
+            return
+        }
+        if (_pendingImport.value != null) {
+            // What the open question adds stays what the person was shown.
+            viewModelScope.launch { onError(getString(Res.string.import_busy)) }
             return
         }
         pendingImportCallbacks = onComplete to onError

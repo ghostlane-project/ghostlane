@@ -51,15 +51,28 @@ internal fun isRoutePrefix(text: String): Boolean {
     return (isIpv4Address(address) && length <= 32) || (isIpv6Address(address) && length <= 128)
 }
 
+/** The folder only administrators write, where the run's program is always placed; null where Windows names none. */
+internal fun defaultProgramDirectory(): String? = runCatching { WindowsSecureDir.directory().toString() }.getOrNull()
+
+/** True when [path] is the program `hev.exe` directly inside [directory] (letter case does not matter on Windows). */
+internal fun isInProgramDirectory(path: String, directory: String?): Boolean {
+    if (directory == null) return false
+    val at = path.lastIndexOf('\\')
+    if (at < 0) return false
+    return path.substring(0, at).equals(directory.trimEnd('\\'), ignoreCase = true) &&
+        path.substring(at + 1).equals("hev.exe", ignoreCase = true)
+}
+
 /**
  * Why a journal is not read, or null. Every value the journal holds ends up in
  * a script an administrator runs or in a process that is ended by its name, so
  * each has the one shape the app writes it in; a file that holds another is not
  * this app's.
  */
-internal fun WindowsTunRecord.refusal(): String? {
+internal fun WindowsTunRecord.refusal(programDirectory: String? = defaultProgramDirectory()): String? {
     if (!ADAPTER_ALIAS.matches(adapter)) return "the adapter's name"
     if (hev != null && !WINDOWS_PATH.matches(hev)) return "the program's path"
+    if (hev != null && !isInProgramDirectory(hev, programDirectory)) return "the program's folder"
     if (hevPid != null && hevPid <= 0) return "the program's process number"
     for (route in routes) {
         if (!isRoutePrefix(route.prefix)) return "a route's prefix"
@@ -70,7 +83,10 @@ internal fun WindowsTunRecord.refusal(): String? {
 }
 
 /** The record of what the run in progress owes, a file the next start reads. */
-internal class WindowsTunJournal(val file: Path) {
+internal class WindowsTunJournal(
+    val file: Path,
+    private val programDirectory: () -> String? = ::defaultProgramDirectory,
+) {
     private val json = Json { ignoreUnknownKeys = true }
 
     /**
@@ -82,7 +98,7 @@ internal class WindowsTunJournal(val file: Path) {
     @Synchronized
     fun read(): WindowsTunRecord? = runCatching {
         if (!Files.isRegularFile(file)) null
-        else json.decodeFromString<WindowsTunRecord>(Files.readString(file)).takeIf { it.refusal() == null }
+        else json.decodeFromString<WindowsTunRecord>(Files.readString(file)).takeIf { it.refusal(programDirectory()) == null }
     }.getOrNull()
 
     @Synchronized

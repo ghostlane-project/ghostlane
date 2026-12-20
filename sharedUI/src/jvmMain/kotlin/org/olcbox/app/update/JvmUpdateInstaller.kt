@@ -16,7 +16,7 @@ import java.security.MessageDigest
 /**
  * Downloads an update and opens it, once every rule holds: the address is one of
  * this project's releases, the version is above the running one, the file name is
- * a plain one, the file is within the size cap and its SHA-256 is the one the
+ * a plain one that carries that same version, the file is within the size cap and its SHA-256 is the one the
  * release's checksums state under a signature the app can verify. A rule that
  * cannot be checked is a refusal.
  */
@@ -56,6 +56,11 @@ class JvmUpdateInstaller(
         }
         val name = UpdateTrust.safeFileName(asset.name, platform.preferredExtensions)
             ?: throw UpdateRefused("The update's file name is not one this app opens")
+        val named = UpdateTrust.versionInName(name)
+        val offered = UpdateTrust.parseVersion(info.version)
+        if (named == null || offered == null || named != offered) {
+            throw UpdateRefused("The update's file name does not carry the version it was offered as")
+        }
         val sums = info.sums
         val signature = info.sumsSignature
         if (sums == null || signature == null) throw UpdateRefused("The release has no signed checksums")

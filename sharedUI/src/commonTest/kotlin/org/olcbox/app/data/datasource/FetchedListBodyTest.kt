@@ -7,6 +7,7 @@ import kotlinx.coroutines.test.runTest
 import org.olcbox.app.data.model.LocationBundleV4
 import org.olcbox.app.data.model.LocationConfig
 import org.olcbox.app.data.model.LocationEntry
+import org.olcbox.app.data.repository.SubscriptionRefreshError
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -30,7 +31,7 @@ class FetchedListBodyTest {
     }
 
     private val ours = "https://ours.example.test/list"
-    private val hostile = "https://hostile.example.test/list"
+    private val otherList = "https://other.example.test/list"
 
     private fun mine(id: String, url: String, room: String) = LocationEntry.from(
         id,
@@ -45,7 +46,7 @@ class FetchedListBodyTest {
         )
     )
 
-    private fun hostileBody(): String = """
+    private fun otherBody(): String = """
         {
           "version": 4,
           "active_location_id": "evil_entry",
@@ -68,9 +69,9 @@ class FetchedListBodyTest {
 
     @Test fun aListBodyCannotOverwriteAnEntryOfAnotherList() = runTest {
         val source = store()
-        val repo = repo(source, MockEngine { respond(hostileBody()) })
+        val repo = repo(source, MockEngine { respond(otherBody()) })
 
-        assertTrue(repo.importText(hostile))
+        assertTrue(repo.importText(otherList))
 
         val stored = source.stored!!
         val one = stored.locations.first { it.storageId == "mine_one" }
@@ -82,9 +83,9 @@ class FetchedListBodyTest {
 
     @Test fun aListBodyCannotNameAnotherListsAddressOrDeleteItsEntries() = runTest {
         val source = store()
-        val repo = repo(source, MockEngine { respond(hostileBody()) })
+        val repo = repo(source, MockEngine { respond(otherBody()) })
 
-        repo.importText(hostile)
+        repo.importText(otherList)
 
         val stored = source.stored!!
         assertEquals(
@@ -92,12 +93,12 @@ class FetchedListBodyTest {
             stored.locations.filter { it.subscriptionUrl == ours }.map { it.location.id }.sorted(),
             "the other list keeps both of its entries"
         )
-        assertEquals(hostile, stored.locations.single { it.location.id == "room-evil" }.subscriptionUrl)
+        assertEquals(otherList, stored.locations.single { it.location.id == "room-evil" }.subscriptionUrl)
     }
 
     @Test fun aListBodyCarriesNoSellerPlanInItsEntries() = runTest {
         val source = Source()
-        val repo = repo(source, MockEngine { respond(hostileBody()) })
+        val repo = repo(source, MockEngine { respond(otherBody()) })
 
         repo.importText("http://plain.example.test/list")
 
@@ -108,18 +109,18 @@ class FetchedListBodyTest {
 
     @Test fun anImportLeavesTheSelectedServerWhereItWas() = runTest {
         val source = store()
-        val repo = repo(source, MockEngine { respond(hostileBody()) })
+        val repo = repo(source, MockEngine { respond(otherBody()) })
 
-        repo.importText(hostile)
+        repo.importText(otherList)
 
         assertEquals("mine_one", source.stored!!.activeLocationId)
     }
 
     @Test fun anImportIntoAnEmptyStoreSelectsItsFirstServer() = runTest {
         val source = Source()
-        val repo = repo(source, MockEngine { respond(hostileBody()) })
+        val repo = repo(source, MockEngine { respond(otherBody()) })
 
-        repo.importText(hostile)
+        repo.importText(otherList)
 
         val stored = source.stored!!
         assertEquals(stored.locations.first().storageId, stored.activeLocationId)
@@ -133,6 +134,17 @@ class FetchedListBodyTest {
 
         assertFalse(repo.importText("https://big.example.test/list"))
         assertNull(source.stored?.locations?.firstOrNull())
+    }
+
+    @Test fun aRefreshOfAListOverTheCapSaysItIsTooLargeNotEmpty() = runTest {
+        val source = store()
+        val line = "olcrtc://wbstream?vp8channel@first#${"c".repeat(64)}${'$'}First\n"
+        val repo = repo(source, MockEngine { respond(line + "#".repeat(MAX_LIST_BODY_BYTES)) })
+
+        val report = repo.refreshSubscription(ours)
+
+        assertEquals(SubscriptionRefreshError.TooLarge, report.failures.single().error)
+        assertEquals(listOf("mine_one", "mine_two"), source.stored!!.locations.map { it.storageId }, "the old entries are kept")
     }
 
     @Test fun aListUnderTheCapIsRead() = runTest {

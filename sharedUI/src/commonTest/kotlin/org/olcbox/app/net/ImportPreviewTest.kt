@@ -11,7 +11,7 @@ class ImportPreviewTest {
         assertEquals("lists.example.test:8443", preview.host)
     }
 
-    @Test fun aLookAlikeNameIsShownAsWritten() {
+    @Test fun aNameCloseToAnotherIsShownAsWritten() {
         assertEquals("xn--exmple-cua.test", ImportPreview.of("https://xn--exmple-cua.test/a").host)
         assertEquals("examp1e.test", ImportPreview.of("http://examp1e.test").host)
     }
@@ -27,5 +27,17 @@ class ImportPreviewTest {
         assertEquals(ImportPreview.Kind.Hidden, preview.kind)
         assertNull(preview.host)
         assertEquals(ImportPreview.Kind.Hidden, ImportPreview.of("happ://crypt5/AAAA").kind)
+    }
+
+    @Test fun aListOfSeveralServersNamesHowManyAndEveryHost() {
+        val text = listOf(
+            "vless://11111111-1111-1111-1111-111111111111@a.example.test:443?security=reality#A",
+            "vless://11111111-1111-1111-1111-111111111111@b.example.test:443?security=reality#B",
+            "vless://11111111-1111-1111-1111-111111111111@a.example.test:8443?security=reality#C",
+        ).joinToString("\n")
+        val preview = ImportPreview.of(text)
+        assertEquals(3, preview.count)
+        assertEquals(listOf("a.example.test:443", "b.example.test:443", "a.example.test:8443"), preview.hosts)
+        assertEquals(1, ImportPreview.of("vless://11111111-1111-1111-1111-111111111111@a.example.test:443#A").count)
     }
 }

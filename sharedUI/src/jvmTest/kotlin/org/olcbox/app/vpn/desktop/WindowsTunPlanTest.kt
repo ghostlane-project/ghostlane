@@ -55,7 +55,7 @@ class WindowsTunPlanTest {
     }
 
     @Test fun theSweepNamesWhatItTakesAndTheJournalSurvivesARoundTrip() {
-        val journal = WindowsTunJournal(Files.createTempDirectory("w2").resolve("j.json"))
+        val journal = WindowsTunJournal(Files.createTempDirectory("w2").resolve("j.json")) { "C:\\x" }
         assertNull(journal.read())
         val record = WindowsTunRecord("Ghostlane-Tun", "C:\\x\\hev.exe", 99, listOf(WindowsRouteRecord("203.0.113.77/32", 12, "10.1.0.1")), true)
         journal.write(record)

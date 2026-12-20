@@ -3,9 +3,11 @@
 # (40 hex) with its version in a trailing comment, never a tag or a branch; a
 # local `./` action is the one exception. Dependabot keeps updating the
 # `github-actions` ecosystem, which moves the commit and the comment together.
-# Also: the gate runner's job-started hook starts with `#!/bin/bash -p` and a
-# fixed PATH before anything else, so nothing the job sets in its environment
-# is read before the hook's own checks.
+# Also: the gate runner's job-started hook is started by the runner as
+# `bash <file>`, which ignores the `-p` on its first line, so its first
+# statement runs the file again under an empty environment (`env -i`, a fixed
+# PATH, `bash -p`); nothing the job sets in its environment reaches the hook's
+# own checks.
 #
 # Then it proves itself: a planted tag, branch and short hash must each be found.
 #
@@ -44,8 +46,15 @@ def hook_problems(base):
     if lines[0] != "#!/bin/bash -p":
         bad.append("job-started.sh: the first line must be #!/bin/bash -p, it is %r" % lines[0])
     code = [l for l in lines[1:] if l.strip() and not l.lstrip().startswith("#")]
-    if not code or code[0] != "export PATH=/usr/sbin:/usr/bin:/sbin:/bin":
-        bad.append("job-started.sh: the first statement must be export PATH=/usr/sbin:/usr/bin:/sbin:/bin")
+    text = "\n".join(lines)
+    if not code or code[0] != 'if [ -z "${GLGATE_HOOK_CLEAN:-}" ]; then':
+        bad.append("job-started.sh: the first statement must be the re-run under an empty environment")
+    if "exec /usr/bin/env -i GLGATE_HOOK_CLEAN=1 PATH=/usr/sbin:/usr/bin:/sbin:/bin" not in text:
+        bad.append("job-started.sh: the re-run must clear the environment (env -i) and set PATH")
+    if '/bin/bash --noprofile --norc -p "$0"' not in text:
+        bad.append("job-started.sh: the re-run must start bash with -p")
+    if "export PATH=/usr/sbin:/usr/bin:/sbin:/bin" not in text:
+        bad.append("job-started.sh: the file must still set its own PATH")
     return bad
 
 bad = problems(root) + hook_problems(root)

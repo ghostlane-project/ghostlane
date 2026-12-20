@@ -306,6 +306,7 @@
     <string name="refresh_device_not_supported">服务商无法读取此设备的标识。请刷新列表；如果仍然如此，请咨询您的服务商。</string>
     <string name="refresh_device_blocked">服务商已屏蔽这台设备。请咨询您的服务商。</string>
     <string name="refresh_empty">服务器列表中没有节点</string>
+    <string name="refresh_too_large">服务器列表过大</string>
     <string name="refresh_rejected">服务器列表被拒绝%1$s——可能已被撤销</string>
     <string name="refresh_server_error">服务器列表主机出错%1$s——请稍后重试</string>
     <string name="refresh_server_list">更新服务器列表</string>
@@ -572,4 +573,7 @@
     <string name="import_confirm_hidden_body">其他应用或链接请求添加一个地址已隐藏的服务器列表。在你确认之前不会下载任何内容。</string>
     <string name="import_confirm_unknown_body">其他应用或链接请求添加服务器列表。在你确认之前不会下载任何内容。</string>
     <string name="import_confirm_add">添加</string>
+    <string name="import_confirm_many_body">其他应用或链接请求添加 %1$d 个服务器，来自以下地址：\n%2$s\n在你确认之前不会下载任何内容。</string>
+    <string name="import_confirm_more">以及另外 %1$d 个</string>
+    <string name="import_busy">另一个链接正在等待你的答复。请先处理它，然后再打开此链接。</string>
 </resources>
