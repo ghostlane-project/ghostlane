@@ -241,6 +241,7 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
     val outsideAppsOffered = remember { OutsideAppsPreference.offered() }
     var showOutsideApps by remember { mutableStateOf(false) }
     var outsideAppsCount by remember { mutableStateOf(if (outsideAppsOffered) OutsideAppsPreference.load().count { it.enabled } else 0) }
+    var outsideAppsTotal by remember { mutableStateOf(if (outsideAppsOffered) OutsideAppsPreference.load().size else 0) }
     var isWindowVisible by remember { mutableStateOf(true) }
     var updateMessage by remember { mutableStateOf<String?>(null) }
     var updateSettings by remember { mutableStateOf(AppUpdateSettings()) }
@@ -658,7 +659,7 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
                             )
                         },
                         selectedConnectionModeId = effectiveConnectionMode?.mode?.id,
-                        outsideAppsSummary = if (outsideAppsOffered) outsideAppsCountText(outsideAppsCount) else null,
+                        outsideAppsSummary = if (outsideAppsOffered) outsideAppsCountText(outsideAppsCount, outsideAppsTotal) else null,
                         onOutsideAppsClick = { showOutsideApps = true },
                         onConnectionModeSelected = { id ->
                             val mode = DesktopConnectionMode.fromId(id)
@@ -887,6 +888,7 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
                         onClose = { changed ->
                             showOutsideApps = false
                             outsideAppsCount = OutsideAppsPreference.load().count { it.enabled }
+                            outsideAppsTotal = OutsideAppsPreference.load().size
                             // Once, on leaving, and only where the list does something: a switch
                             // pressed three times is one restart, not three.
                             if (changed && effectiveConnectionMode?.mode != DesktopConnectionMode.Proxy) {

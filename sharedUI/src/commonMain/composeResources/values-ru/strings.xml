@@ -644,6 +644,7 @@
     <string name="outside_apps_loading">Загрузка программ</string>
     <string name="outside_apps_not_program">Это не программа. Выберите файл .exe или папку.</string>
     <string name="outside_apps_already">Это уже есть в списке.</string>
+    <string name="outside_apps_count_of">%1$d из %2$d включено</string>
     <plurals name="outside_apps_count">
         <item quantity="one">%1$d программа</item>
         <item quantity="few">%1$d программы</item>

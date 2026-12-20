@@ -630,6 +630,7 @@
     <string name="outside_apps_loading">در حال بارگذاری برنامه‌ها</string>
     <string name="outside_apps_not_program">این یک برنامه نیست. یک فایل exe. یا یک پوشه انتخاب کنید.</string>
     <string name="outside_apps_already">این مورد از قبل در فهرست است.</string>
+    <string name="outside_apps_count_of">%1$d از %2$d روشن</string>
     <plurals name="outside_apps_count">
         <item quantity="one">%1$d برنامه</item>
         <item quantity="other">%1$d برنامه</item>

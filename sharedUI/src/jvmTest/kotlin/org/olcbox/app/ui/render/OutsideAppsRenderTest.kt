@@ -79,6 +79,18 @@ class OutsideAppsRenderTest {
         assertTrue(texts.any { it == "qBittorrent" }, texts.toString())
     }
 
+    @Test fun theSubtitleAgreesWithTheChosenListBelowIt() {
+        fun texts(state: OutsideAppsState) =
+            measuredOn(shapes.first(), { OutsideAppsContent(state, noActions, noIcons) }) { laidTexts().map { it.text } }
+        // Two of three on: the title line says so, and the list's own title says 3.
+        val mixed = texts(states.getValue("chosen"))
+        assertTrue(mixed.any { it == "2 of 3 on" }, mixed.toString())
+        assertTrue(mixed.none { it == "2 programs" }, mixed.toString())
+        // All on: just the count.
+        val allOn = texts(OutsideAppsState(chosen = chosen.map { it.copy(enabled = true) }))
+        assertTrue(allOn.any { it == "3 programs" }, allOn.toString())
+    }
+
     @Test fun picturesWhenAsked() {
         val dir = renderDir() ?: return
         for ((name, state) in states) for (phone in shapes) {

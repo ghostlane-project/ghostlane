@@ -75,6 +75,7 @@ import multiplatform_app.sharedui.generated.resources.outside_apps_choose_file
 import multiplatform_app.sharedui.generated.resources.outside_apps_choose_folder
 import multiplatform_app.sharedui.generated.resources.outside_apps_chosen
 import multiplatform_app.sharedui.generated.resources.outside_apps_count
+import multiplatform_app.sharedui.generated.resources.outside_apps_count_of
 import multiplatform_app.sharedui.generated.resources.outside_apps_empty
 import multiplatform_app.sharedui.generated.resources.outside_apps_folder_note
 import multiplatform_app.sharedui.generated.resources.outside_apps_installed
@@ -197,7 +198,7 @@ fun OutsideAppsContent(
         Column(modifier = Modifier.fillMaxSize().pkTopBarsPadding().navigationBarsPadding()) {
             PkScreenHeader(
                 title = stringResource(Res.string.outside_apps_title),
-                subtitle = outsideAppsCountText(state.chosen.count { it.enabled }),
+                subtitle = outsideAppsCountText(state.chosen.count { it.enabled }, state.chosen.size),
                 onBack = actions.onBack
             )
             // Pinned under the title: the search field has the focus when the screen opens, and
@@ -345,6 +346,14 @@ private fun LazyListScope.programSection(
 @Composable
 fun outsideAppsCountText(count: Int): String =
     if (count == 0) stringResource(Res.string.outside_apps_none) else pluralStringResource(Res.plurals.outside_apps_count, count, count)
+
+/**
+ * What the title line and the Settings row say of a list of [total] entries of which [on] are switched on:
+ * the count when all are on (or none are chosen), else "2 of 3 on", so it agrees with the "Chosen 3" below it.
+ */
+@Composable
+fun outsideAppsCountText(on: Int, total: Int): String =
+    if (total == 0 || on == total) outsideAppsCountText(on) else stringResource(Res.string.outside_apps_count_of, on, total)
 
 @Composable
 private fun SectionHead(text: String, count: Int?, top: Dp) {
