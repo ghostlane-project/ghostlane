@@ -143,8 +143,17 @@ internal object CoreInbound {
         refusal(plan)?.let { throw IllegalArgumentException("the Rust core cannot listen so: $it") }
         val written = CoreConfig.build(spec, WRITTEN_OVER, routing, geodata, verboseLogs, socksPort = plan.own.port, refilterDat = refilterDat)
         val config = Json.parseToJsonElement(written).jsonObject
-        return JsonObject(config + ("inbounds" to buildJsonArray { addInbounds(plan) })).toString()
+        val carriesSource = userCarriesSource(routing)
+        return JsonObject(config + ("inbounds" to buildJsonArray { addInbounds(plan, carriesSource) })).toString()
     }
+
+    /**
+     * Whether the core's own inbound reads the program's source out of the login ([addInbounds]):
+     * when [routing] keeps programs outside the line, which the engine finds by the source the
+     * tunnel names in each login. Nothing is written for a routing that names none.
+     */
+    fun userCarriesSource(routing: Routing): Boolean =
+        (CoreRouting.effective(routing) as? Routing.RuleBased)?.outsideApps?.isNotEmpty() == true
 
     /** The login [build] hands [CoreConfig.build] for the inbound it writes over: never in a config [build] returns. */
     private val WRITTEN_OVER = SocksLogin("written-over-user", "written-over-password")
@@ -199,22 +208,32 @@ internal object CoreInbound {
  *
  * Throws IllegalArgumentException for a plan [CoreInbound.refusal] has a word for.
  */
-internal fun JsonArrayBuilder.addInbounds(plan: CoreInbound.Plan) {
+internal fun JsonArrayBuilder.addInbounds(plan: CoreInbound.Plan, userCarriesSource: Boolean = false) {
     CoreInbound.refusal(plan)?.let { throw IllegalArgumentException(it) }
     when (val own = plan.own) {
-        is CoreInbound.Tunnel -> addSocks(CoreInbound.TAG, CoreInbound.LOOPBACK, own.port, own.login, lan = false)
-        is CoreInbound.Proxy ->
-            addSocks(CoreInbound.TAG, requireNotNull(CoreInbound.loopbackAddress(own.listen)), own.port, own.login, lan = false)
+        is CoreInbound.Tunnel ->
+            addSocks(CoreInbound.TAG, CoreInbound.LOOPBACK, own.port, own.login, lan = false, userCarriesSource = userCarriesSource)
+        is CoreInbound.Proxy -> addSocks(
+            CoreInbound.TAG, requireNotNull(CoreInbound.loopbackAddress(own.listen)), own.port, own.login, lan = false,
+            userCarriesSource = userCarriesSource
+        )
     }
     plan.lan?.let { addSocks(CoreInbound.LAN_TAG, it.address, it.port, it.login, lan = true) }
 }
 
 /** The tun's inbound alone: SOCKS5 on 127.0.0.1:[port] with the login hev is given. */
-internal fun JsonArrayBuilder.addSocksInbound(port: Int, login: SocksLogin) {
-    addInbounds(CoreInbound.Plan(CoreInbound.Tunnel(port, login)))
+internal fun JsonArrayBuilder.addSocksInbound(port: Int, login: SocksLogin, userCarriesSource: Boolean = false) {
+    addInbounds(CoreInbound.Plan(CoreInbound.Tunnel(port, login)), userCarriesSource)
 }
 
-private fun JsonArrayBuilder.addSocks(tag: String, listen: String, port: Int, login: SocksLogin?, lan: Boolean) {
+private fun JsonArrayBuilder.addSocks(
+    tag: String,
+    listen: String,
+    port: Int,
+    login: SocksLogin?,
+    lan: Boolean,
+    userCarriesSource: Boolean = false
+) {
     addJsonObject {
         put("tag", tag); put("protocol", "socks")
         put("listen", listen); put("port", port)
@@ -231,6 +250,9 @@ private fun JsonArrayBuilder.addSocks(tag: String, listen: String, port: Int, lo
                 put("auth", "noauth")
             }
             put("udp", true)
+            // The tunnel names each flow's program-side source in its login, and the engine reads it
+            // out before the account check. Only with a login to carry it, and only when asked.
+            if (userCarriesSource && login != null) put("userCarriesSource", true)
             // The parser's name for a listener off loopback, which it refuses
             // without this whether or not it demands a login. This one does.
             if (lan) put("allowUnauthenticatedLan", true)

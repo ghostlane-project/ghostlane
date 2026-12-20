@@ -576,4 +576,35 @@
     <string name="import_confirm_many_body">其他应用或链接请求添加 %1$d 个服务器，来自以下地址：\n%2$s\n在你确认之前不会下载任何内容。</string>
     <string name="import_confirm_more">以及另外 %1$d 个</string>
     <string name="import_busy">另一个链接正在等待你的答复。请先处理它，然后再打开此链接。</string>
+    <string name="outside_apps_title">绕过 VPN 的程序</string>
+    <string name="outside_apps_intro">这些程序不经过 VPN，直接使用本机自己的网络连接，因此网站和其他对端会看到本机的真实地址。其他程序仍然通过 VPN。</string>
+    <string name="outside_apps_none">未选择</string>
+    <string name="outside_apps_chosen">已选择</string>
+    <string name="outside_apps_add">添加程序</string>
+    <string name="outside_apps_empty">尚未选择程序。在下方选择后，它将绕过 VPN。</string>
+    <string name="outside_apps_search">按名称或路径搜索</string>
+    <string name="outside_apps_search_label">搜索程序</string>
+    <string name="outside_apps_search_clear">清除搜索</string>
+    <string name="outside_apps_choose_file">选择文件...</string>
+    <string name="outside_apps_choose_folder">选择文件夹...</string>
+    <string name="outside_apps_running">正在运行</string>
+    <string name="outside_apps_installed">已安装</string>
+    <string name="outside_apps_folder_note">此文件夹中的所有程序</string>
+    <string name="outside_apps_missing">在此电脑上找不到</string>
+    <string name="outside_apps_list_failed">无法读取此列表。你仍可以选择文件或文件夹。</string>
+    <string name="outside_apps_list_empty">这里暂无内容。</string>
+    <string name="outside_apps_no_match">没有匹配的程序。</string>
+    <string name="outside_apps_proxy_note">此列表在全系统隧道模式下生效。在代理模式下，不使用系统代理的程序本来就是直连的。</string>
+    <string name="outside_apps_module_note">所选服务器无法让程序绕过它。使用期间，所有程序都通过 VPN。</string>
+    <string name="outside_apps_apply_note">离开此页面后更改才会生效。</string>
+    <string name="outside_apps_limit">列表已满：最多 %1$d 个程序。</string>
+    <string name="outside_apps_keep_outside">让 %1$s 绕过 VPN</string>
+    <string name="outside_apps_pick_file_title">选择程序</string>
+    <string name="outside_apps_pick_folder_title">选择文件夹</string>
+    <string name="outside_apps_loading">正在加载程序</string>
+    <string name="outside_apps_not_program">这不是程序。请选择 .exe 文件或文件夹。</string>
+    <string name="outside_apps_already">列表中已有此项。</string>
+    <plurals name="outside_apps_count">
+        <item quantity="other">%1$d 个程序</item>
+    </plurals>
 </resources>

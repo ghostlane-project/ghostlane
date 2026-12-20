@@ -80,6 +80,7 @@ import multiplatform_app.sharedui.generated.resources.settings_routing
 import multiplatform_app.sharedui.generated.resources.settings_server_list_updates
 import multiplatform_app.sharedui.generated.resources.settings_server_lists
 import multiplatform_app.sharedui.generated.resources.settings_server_lists_sharing
+import multiplatform_app.sharedui.generated.resources.outside_apps_title
 import multiplatform_app.sharedui.generated.resources.settings_title
 import multiplatform_app.sharedui.generated.resources.show_password
 import multiplatform_app.sharedui.generated.resources.socks_lan_sharing
@@ -274,6 +275,12 @@ fun ApplicationSettingsSheet(
     selectedConnectionModeId: String? = null,
     onConnectionModeSelected: (String) -> Unit = {},
     /**
+     * What the "Apps outside the VPN" row says (how many programs), where this platform has the
+     * feature: Windows. Null everywhere else, and the row is then absent.
+     */
+    outsideAppsSummary: String? = null,
+    onOutsideAppsClick: () -> Unit = {},
+    /**
      * How the platform's own tunnel component is doing, when it has one — today
      * the macOS root daemon, which the user installs and approves rather than
      * receiving with the app. Null everywhere else, and the row is then absent
@@ -442,6 +449,8 @@ fun ApplicationSettingsSheet(
                         ?: routingSettings.killSwitch.takeIf { currentUpdatePlatform().os == "ios" },
                     chromeDtls = routingSettings.olcrtcChromeDtls,
                     onConnectionModeClick = { route = SharedSettingsRoute.ConnectionMode },
+                    outsideAppsSummary = outsideAppsSummary,
+                    onOutsideAppsClick = onOutsideAppsClick,
                     onSocksProxyClick = { route = SharedSettingsRoute.SocksProxy },
                     onTunnelDaemonClick = onTunnelDaemonClick,
                     onKillSwitchChanged = { enabled ->
@@ -669,6 +678,8 @@ private fun SharedConnectionSettingsContent(
     tunnelDaemonSummary: String?,
     killSwitch: Boolean?,
     chromeDtls: Boolean,
+    outsideAppsSummary: String?,
+    onOutsideAppsClick: () -> Unit,
     onConnectionModeClick: () -> Unit,
     onSocksProxyClick: () -> Unit,
     onTunnelDaemonClick: () -> Unit,
@@ -698,6 +709,17 @@ private fun SharedConnectionSettingsContent(
                 icon = PkIcons.Public,
                 onClick = onConnectionModeClick
             )
+
+            // Beside the mode it depends on: the list works in the Windows tunnel. Where the
+            // platform has no such list the caller hands in nothing and the row is absent.
+            if (outsideAppsSummary != null) {
+                SharedNavigationRow(
+                    title = stringResource(Res.string.outside_apps_title),
+                    value = outsideAppsSummary,
+                    icon = PkIcons.Apps,
+                    onClick = onOutsideAppsClick
+                )
+            }
 
             // Not behind the admin gate. macOS asks *the user* to approve this in
             // System Settings, so hiding the only way to start that behind seven

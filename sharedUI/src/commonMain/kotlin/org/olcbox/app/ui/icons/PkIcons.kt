@@ -46,6 +46,14 @@ object PkIcons {
         )
     }
 
+    /** Material outlined, file. */
+    val Folder: ImageVector by lazy {
+        materialIcon(
+            "Folder",
+            "M9.17,6l2,2H20v10L4,18V6H9.17 M10,4H4C2.9,4 2.01,4.9 2.01,6L2,18c0,1.1 0.9,2 2,2h16c1.1,0 2,-0.9 2,-2V8c0,-1.1 -0.9,-2 -2,-2h-8L10,4L10,4z",
+        )
+    }
+
     /** Material outlined, content. */
     val Bolt: ImageVector by lazy {
         materialIcon(

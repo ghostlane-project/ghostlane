@@ -583,4 +583,36 @@
     <string name="import_confirm_many_body">برنامه یا پیوند دیگری می‌خواهد %1$d سرور را از این نشانی‌ها اضافه کند:\n%2$s\nتا زمانی که تأیید نکنید چیزی دریافت نمی‌شود.</string>
     <string name="import_confirm_more">و %1$d مورد دیگر</string>
     <string name="import_busy">پیوند دیگری منتظر پاسخ شماست. ابتدا به آن پاسخ دهید، سپس این پیوند را دوباره باز کنید.</string>
+    <string name="outside_apps_title">برنامه‌های خارج از VPN</string>
+    <string name="outside_apps_intro">این برنامه‌ها از VPN استفاده نمی‌کنند و مستقیم از اتصال خود این رایانه به اینترنت می‌روند؛ پس سایت‌ها و طرف‌های دیگر نشانی واقعی آن را می‌بینند. بقیهٔ برنامه‌ها همچنان از VPN عبور می‌کنند.</string>
+    <string name="outside_apps_none">چیزی انتخاب نشده</string>
+    <string name="outside_apps_chosen">انتخاب‌شده</string>
+    <string name="outside_apps_add">افزودن برنامه</string>
+    <string name="outside_apps_empty">هنوز برنامه‌ای انتخاب نشده است. یکی را در پایین انتخاب کنید تا بدون VPN کار کند.</string>
+    <string name="outside_apps_search">جستجو بر اساس نام یا مسیر</string>
+    <string name="outside_apps_search_label">جستجوی برنامه‌ها</string>
+    <string name="outside_apps_search_clear">پاک کردن جستجو</string>
+    <string name="outside_apps_choose_file">انتخاب فایل...</string>
+    <string name="outside_apps_choose_folder">انتخاب پوشه...</string>
+    <string name="outside_apps_running">در حال اجرا</string>
+    <string name="outside_apps_installed">نصب‌شده</string>
+    <string name="outside_apps_folder_note">همهٔ برنامه‌های این پوشه</string>
+    <string name="outside_apps_missing">در این رایانه پیدا نشد</string>
+    <string name="outside_apps_list_failed">خواندن این فهرست ممکن نشد. همچنان می‌توانید فایل یا پوشه انتخاب کنید.</string>
+    <string name="outside_apps_list_empty">اینجا هنوز چیزی نیست.</string>
+    <string name="outside_apps_no_match">برنامه‌ای مطابق جستجو نیست.</string>
+    <string name="outside_apps_proxy_note">این فهرست در حالت تونل سراسری کار می‌کند. در حالت پروکسی، برنامه‌ای که از پروکسی سیستم استفاده نمی‌کند از قبل مستقیم وصل می‌شود.</string>
+    <string name="outside_apps_module_note">سرور انتخاب‌شده نمی‌تواند برنامه‌ها را بیرون از خود نگه دارد. تا زمانی که در حال استفاده است، همهٔ برنامه‌ها از VPN عبور می‌کنند.</string>
+    <string name="outside_apps_apply_note">تغییرات پس از خروج از این صفحه اعمال می‌شود.</string>
+    <string name="outside_apps_limit">فهرست پر است: حداکثر %1$d برنامه.</string>
+    <string name="outside_apps_keep_outside">نگه داشتن %1$s خارج از VPN</string>
+    <string name="outside_apps_pick_file_title">انتخاب برنامه</string>
+    <string name="outside_apps_pick_folder_title">انتخاب پوشه</string>
+    <string name="outside_apps_loading">در حال بارگذاری برنامه‌ها</string>
+    <string name="outside_apps_not_program">این یک برنامه نیست. یک فایل exe. یا یک پوشه انتخاب کنید.</string>
+    <string name="outside_apps_already">این مورد از قبل در فهرست است.</string>
+    <plurals name="outside_apps_count">
+        <item quantity="one">%1$d برنامه</item>
+        <item quantity="other">%1$d برنامه</item>
+    </plurals>
 </resources>

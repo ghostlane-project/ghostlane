@@ -118,7 +118,7 @@ internal object CoreRoomFront {
                 put("access", "none")
             }
             putDns(directResolver)
-            putJsonArray("inbounds") { addInbounds(plan) }
+            putJsonArray("inbounds") { addInbounds(plan, rulePlan?.outsideApps?.isNotEmpty() == true) }
             putJsonArray("outbounds") {
                 addJsonObject {
                     put("tag", ROOM)

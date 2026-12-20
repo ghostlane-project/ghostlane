@@ -884,12 +884,24 @@ class DesktopVpnManager private constructor(
             // The module's program carries no core, so a line of it has no front: its rules are set aside.
             val rulesApply = HostExternal.rulesApply(OlcSession.external(location))
             if (!rulesApply && rulesHome == DesktopRulesHome.Core) addLog(ExternalModule.RULES_NOT_APPLIED)
-            val coreRouting: Routing = if (rulesHome == DesktopRulesHome.Core && rulesApply) {
+            // The programs the person keeps outside the line: the Windows tunnel's, and only for a
+            // line that has a core of its own to carry the rule.
+            val outsideApps = outsideAppsFor(location, desktopMode)
+            if (outsideApps.isNotEmpty()) addLog("Apps outside the VPN: ${outsideApps.size} in the list")
+            if (outsideApps.isEmpty() && OlcSession.external(location) &&
+                OutsideAppsPreference.pathsForSession(desktopMode == DesktopMode.WindowsTun).isNotEmpty()
+            ) {
+                addLog(OUTSIDE_APPS_NOT_APPLIED)
+            }
+            // The tunnel names each program's source in the login it signs in with, so the core's
+            // listener demands one for this session: made here, never stored.
+            val outsideLogin = outsideAppsLogin(outsideApps)
+            val coreRouting: Routing = if ((rulesHome == DesktopRulesHome.Core && rulesApply) || outsideApps.isNotEmpty()) {
                 val routing = routingSettings.toRules(
                     DesktopPaths.appDataDir().resolve("rulesets").toString(),
                     coreDirectDns()
                 )
-                routing
+                routing.copy(outsideApps = outsideApps)
             } else {
                 Routing.Global
             }
@@ -981,7 +993,7 @@ class DesktopVpnManager private constructor(
                         dtlsProfile = dtlsProfile,
                         dnsServer = tunResolvers?.let(DesktopDnsResolver::engineServers) ?: DesktopDnsResolver.current(),
                         front = frontPort?.takeIf { frontInRoom }?.let {
-                            RoomFront.of(it, null, coreRouting as Routing.Rules, verboseLogs)
+                            RoomFront.of(it, outsideLogin, coreRouting as Routing.Rules, verboseLogs)
                         },
                         bindToWayOut = desktopMode == DesktopMode.LinuxTun || desktopMode == DesktopMode.MacTun
                     )
@@ -1002,7 +1014,7 @@ class DesktopVpnManager private constructor(
                         activeCorePort = port
                         addLog("front before olcRTC ready on 127.0.0.1:$port")
                     } else if (coreRouting is Routing.Rules) {
-                        frontPort = startOlcRtcFront(socksSettings, coreRouting, verboseLogs)
+                        frontPort = startOlcRtcFront(socksSettings, coreRouting, verboseLogs, login = outsideLogin)
                         coresAlive = engine.line.frontAlive
                     }
                 } else {
@@ -1010,6 +1022,7 @@ class DesktopVpnManager private constructor(
                         location, effectiveSocksPort, coreRouting, verboseLogs,
                         besideTun = desktopMode == DesktopMode.LinuxTun,
                         bindsToWayOut = desktopMode == DesktopMode.LinuxTun || desktopMode == DesktopMode.MacTun,
+                        login = outsideLogin,
                         resolvers = tunResolvers
                     )
                 }
@@ -1045,18 +1058,21 @@ class DesktopVpnManager private constructor(
                     ).login
                 )
                 DesktopMode.WindowsTun -> startWindowsTun(
-                    effectiveSocksPort,
+                    // The front's port when a front stands before the room, as on Linux: hev
+                    // signs in where the rules are. None stands unless rules are asked for.
+                    frontPort ?: effectiveSocksPort,
                     requestGeneration,
                     location,
                     isOlcrtc,
                     // What hev has to send, as on Linux: the session's endpoint.
-                    login = LineSupervision.endpointOf(
+                    login = outsideLogin ?: LineSupervision.endpointOf(
                         isOlcrtc = isOlcrtc,
                         linePort = effectiveSocksPort,
                         frontPort = frontPort,
                         username = socksSettings.username,
                         password = socksSettings.password
-                    ).login
+                    ).login,
+                    sourceInUsername = outsideApps.isNotEmpty()
                 )
                 DesktopMode.MacTun -> {
                     letsEveryLineOut = startMacTun(
@@ -1146,17 +1162,21 @@ class DesktopVpnManager private constructor(
             // light has to be about the chain the traffic actually takes. Only
             // the olcRTC core's own listener has a login.
             val directToOlcrtc = isOlcrtc && frontPort == null
+            // With programs kept outside the line, the listener the tunnel signs in to demands the
+            // session's own login, and so does the check.
+            val checkUser = outsideLogin?.username ?: if (directToOlcrtc) socksSettings.username else ""
+            val checkPassword = outsideLogin?.password ?: if (directToOlcrtc) socksSettings.password else ""
             channelProxy = SubscriptionFetchProxy(
                 socksSettings.host,
                 frontPort ?: effectiveSocksPort,
-                if (directToOlcrtc) socksSettings.username else "",
-                if (directToOlcrtc) socksSettings.password else ""
+                checkUser,
+                checkPassword
             )
             val exit = org.olcbox.app.net.TunnelVerifier.verify(
                 socksHost = socksSettings.host,
                 socksPort = frontPort ?: effectiveSocksPort,
-                username = if (directToOlcrtc) socksSettings.username else "",
-                password = if (directToOlcrtc) socksSettings.password else ""
+                username = checkUser,
+                password = checkPassword
             )
             if (requestGeneration != generation) {
                 throw CancellationException("Desktop start superseded")
@@ -1203,7 +1223,8 @@ class DesktopVpnManager private constructor(
                         mode = desktopMode,
                         routing = routingSettings,
                         socks = socksSettings,
-                        letsEveryLineOut = letsEveryLineOut
+                        letsEveryLineOut = letsEveryLineOut,
+                        outsideApps = outsideApps
                     ),
                     endpoint = LineSupervision.endpointOf(
                         isOlcrtc = isOlcrtc,
@@ -1211,7 +1232,7 @@ class DesktopVpnManager private constructor(
                         frontPort = frontPort,
                         username = socksSettings.username,
                         password = socksSettings.password
-                    ),
+                    ).let { if (outsideLogin != null) it.copy(login = outsideLogin) else it },
                     // A Mac's tun that answers names answers a line's own as
                     // well, with real addresses, and under the kill switch is
                     // the only resolver a line can reach: its own would be
@@ -1238,6 +1259,8 @@ class DesktopVpnManager private constructor(
                 verifiedThrough = channelProxy ?: error("the session has no listener to verify it through"),
                 windowsTunInterface = if (desktopMode == DesktopMode.WindowsTun) windowsTunInterface else null,
                 coresAlive = coresAlive,
+                // The login a core or a front is started again with, where the session made one.
+                login = outsideLogin,
                 // So that a core or an engine that dies is started again asking whom it asked.
                 resolvers = firstLineResolvers
             )
@@ -1307,7 +1330,8 @@ class DesktopVpnManager private constructor(
         requestGeneration: Long,
         location: LocationConfig,
         isOlcrtc: Boolean,
-        login: SocksLogin?
+        login: SocksLogin?,
+        sourceInUsername: Boolean = false
     ) {
         val hev = DesktopNativeAssets.resolveHevWindowsBinary()
         val carrier = windowsCarrierRoute(location)
@@ -1326,7 +1350,8 @@ class DesktopVpnManager private constructor(
             spared = spared,
             username = login?.username.orEmpty(),
             password = login?.password.orEmpty(),
-            dnsGuard = windowsTunIsStrict
+            dnsGuard = windowsTunIsStrict,
+            sourceInUsername = sourceInUsername
         )
         val started = windowsTunController.startTunnel(hev, plan)
         tunProcess = started
@@ -1374,6 +1399,31 @@ class DesktopVpnManager private constructor(
         }
         return LineConfigs.processPaths(running, bundled)
     }
+
+    /**
+     * What a start of [location] in [mode] hands the engine of "Apps outside the VPN": the
+     * enabled entries in the Windows tunnel, for a line that has a core to carry the rule;
+     * nothing for the other modes and for a line of the external module, whose program has none.
+     */
+    private fun outsideAppsFor(location: LocationConfig, mode: DesktopMode): List<String> {
+        val moduleLine = OlcSession.external(location)
+        return if (HostExternal.rulesApply(moduleLine)) {
+            OutsideAppsPreference.pathsForSession(mode == DesktopMode.WindowsTun)
+        } else {
+            emptyList()
+        }
+    }
+
+    /** The login a session's core demands while programs are kept outside the line; null with none. */
+    private fun outsideAppsLogin(outsideApps: List<String>): SocksLogin? =
+        if (outsideApps.isEmpty()) {
+            null
+        } else {
+            SocksLogin(
+                "ghostlane-${DesktopSocksProxySettings.randomToken(8)}",
+                DesktopSocksProxySettings.randomToken(24)
+            )
+        }
 
     private suspend fun awaitWindowsTunTraffic(
         requestGeneration: Long,
@@ -2649,7 +2699,8 @@ class DesktopVpnManager private constructor(
                 mode = DesktopMode.current(),
                 routing = routingSettings,
                 socks = _socksProxySettings.value.normalized(),
-                tunRunning = tunRunning(current.desktopMode)
+                tunRunning = tunRunning(current.desktopMode),
+                outsideApps = outsideAppsFor(location, current.desktopMode)
             )
             // Whoever moved the generation while that was read is waiting for
             // this mutex, and decides for itself.
@@ -2868,8 +2919,11 @@ class DesktopVpnManager private constructor(
         val rulesHome = desktopRulesHome(routingSettings.needsRules)
         val rulesApply = HostExternal.rulesApply(OlcSession.external(location))
         if (!rulesApply && rulesHome == DesktopRulesHome.Core) addLog(ExternalModule.RULES_NOT_APPLIED)
-        val coreRouting: Routing = if (rulesHome == DesktopRulesHome.Core && rulesApply) {
+        // What the session was built with: its tunnel signs in as it was told to when it started.
+        val outsideApps = if (rulesApply) session.built.outsideApps else emptyList()
+        val coreRouting: Routing = if ((rulesHome == DesktopRulesHome.Core && rulesApply) || outsideApps.isNotEmpty()) {
             routingSettings.toRules(DesktopPaths.appDataDir().resolve("rulesets").toString(), coreDirectDns())
+                .copy(outsideApps = outsideApps)
         } else {
             Routing.Global
         }

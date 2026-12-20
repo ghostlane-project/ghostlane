@@ -29,6 +29,8 @@ import multiplatform_app.sharedui.generated.resources.lan_enabled
 import multiplatform_app.sharedui.generated.resources.lan_select_interface_first
 import multiplatform_app.sharedui.generated.resources.location_qr
 import multiplatform_app.sharedui.generated.resources.open_in_browser
+import multiplatform_app.sharedui.generated.resources.outside_apps_pick_file_title
+import multiplatform_app.sharedui.generated.resources.outside_apps_pick_folder_title
 import multiplatform_app.sharedui.generated.resources.password_regenerated
 import multiplatform_app.sharedui.generated.resources.scan_or_copy
 import multiplatform_app.sharedui.generated.resources.server_list_added
@@ -98,7 +100,9 @@ enum class DesktopText(internal val resource: StringResource) {
     Close(Res.string.action_close),
     Copy(Res.string.action_copy),
     ImportConfigDialog(Res.string.dialog_import_config),
-    SaveLogsDialog(Res.string.dialog_save_logs)
+    SaveLogsDialog(Res.string.dialog_save_logs),
+    OutsideAppsPickFile(Res.string.outside_apps_pick_file_title),
+    OutsideAppsPickFolder(Res.string.outside_apps_pick_folder_title)
 }
 
 /** [this] in the user's language, with [args] in its `%1$s`… places. */

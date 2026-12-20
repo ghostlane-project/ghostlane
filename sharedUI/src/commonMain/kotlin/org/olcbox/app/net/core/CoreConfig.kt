@@ -87,7 +87,7 @@ object CoreConfig {
                 put("access", "none")
             }
             putDns(directResolver)
-            putJsonArray("inbounds") { addSocksInbound(socksPort, login) }
+            putJsonArray("inbounds") { addSocksInbound(socksPort, login, plan?.outsideApps?.isNotEmpty() == true) }
             putJsonArray("outbounds") {
                 addJsonObject {
                     put("tag", LINE)
