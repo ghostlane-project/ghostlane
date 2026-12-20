@@ -9,7 +9,7 @@ name: Benchmark, the Go core against the Rust core
 # with the client's CPU as the limit. See scripts/bench/run.sh for the knobs.
 #
 # It builds nothing and publishes nothing; no secret. A pull request that
-# changes the workflow or scripts/bench runs it with fewer repeats; by hand
+# changes the workflow or scripts/bench runs it with the default repeats; by hand
 # (Actions, Run workflow) the inputs below apply.
 on:
   workflow_dispatch:
@@ -54,13 +54,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           OLD_TAG: ${{ inputs.old_tag || 'v1.0.472' }}
           NEW_TAG: ${{ inputs.new_tag }}
-          REPEATS: ${{ inputs.repeats || '1' }}
-          IDLE_SECONDS: '5'
-          GIB: '0.1'
-          LINES: reality
-          START_TIMEOUT: '12'
-          BENCH_XRAY_LOG: debug
-          BENCH_SINK_LOG: '1'
+          REPEATS: ${{ inputs.repeats || '5' }}
+          IDLE_SECONDS: '20'
+          GIB: '2'
         run: bash scripts/bench/run.sh "$RUNNER_TEMP/bench-out"
       - name: Summary
         if: always()

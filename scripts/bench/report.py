@@ -90,7 +90,9 @@ def main():
             first = next((r["error"] for r in runs if r["client"] == c and r["line"] == line and r["error"]), "")
             md.append("| %s | %s | %d | %d | %s |" % (LINE_NAMES.get(line, line), c, good, bad, first.replace("|", "/")[:160]))
     md.append("")
-    rows = [("Start: seconds from `connect` to the first request through the proxy", lambda r: r["start_s"], 2),
+    rows = [("Daemon ready: seconds from launching `run` to its control socket", lambda r: r["daemon_ready_s"], 2),
+            ("Start: seconds from `connect` to the first request through the proxy", lambda r: r["start_s"], 2),
+            ("CPU seconds from `connect` to the first request", lambda r: r["start_cpu_s"], 2),
             ("Memory idle, 20 s after connect: tree RSS MiB", lambda r: mib(r["idle_rss_kib"]), 1),
             ("Memory under load: sum of per-process peak RSS (VmHWM) MiB", lambda r: mib(r["peak_rss_hwm_kib"]), 1),
             ("Memory under load: largest sampled tree RSS MiB", lambda r: mib(r["peak_rss_sampled_kib"]), 1),
