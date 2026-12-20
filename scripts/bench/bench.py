@@ -799,7 +799,6 @@ def main_run(args):
     json.dump({"meta": meta, "runs": results}, open(args.out, "w"), indent=1)
     if args.evidence:
         args.evidence_engine = args.candidate_engine
-        servers["hysteria"].kill()  # the buffer pass starts its own, under strace
         try:
             evidence(args, links, servers, p_sink, args.hy_cmd)
         except Exception as e:
@@ -819,6 +818,7 @@ def main_run(args):
 EV_FAMILIES = ("read", "recvfrom", "recvmsg", "write", "sendto", "sendmsg", "writev", "readv")
 EV_SIZE_BYTES = 256 << 20
 EV_PACED_SECONDS = 10
+EV_PERF_BYTES = 6 << 30  # enough seconds of work for about a thousand samples a second
 
 
 def ev_boot(args, client, line, link, p_sink, tag, engine=None, wrap=None):
@@ -1038,7 +1038,7 @@ def ev_idle(args, client, line, link, p_sink, evdir, engine=None):
             open(f, "w").write("".join(head) + "... (%d lines in all)\n" % n)
         except OSError:
             pass
-        return {"threads": rows, "signatures": sigs}
+        return {"threads": rows, "signatures": [[k[0], k[1], k[2], n] for k, n in sigs.items()]}
     finally:
         ev_drop(c)
 
@@ -1064,7 +1064,7 @@ def ev_perf(args, perf, line, kind, c, p_sink, evdir, tag):
     rec = subprocess.Popen(["taskset", "-c", args.gen_cpus, perf, "record", "-e", "cpu-clock", "-F", "999", "-o", data, "-p",
                             ",".join(str(p) for p in cg.pids())], stdout=subprocess.DEVNULL, stderr=open(data + ".err", "wb"))
     time.sleep(2)
-    moved, wall, errs, _ = transfer(1080, p_sink, kind, EV_SIZE_BYTES, 1, EV_PACED_SECONDS if paced else 120)
+    moved, wall, errs, _ = transfer(1080, p_sink, kind, EV_PERF_BYTES, 1, EV_PACED_SECONDS if paced else 90)
     ev_stop(rec)
     out = {"bytes": moved, "seconds": round(wall, 2)}
     for name, sortkey in (("symbols", "dso,symbol"), ("dso", "dso")):
@@ -1080,9 +1080,10 @@ def ev_perf(args, perf, line, kind, c, p_sink, evdir, tag):
     return out
 
 
-def ev_hy2_buffers(args, links, p_sink, evdir, hy_cmd):
+def ev_hy2_buffers(args, links, p_sink, evdir, hy_cmd, servers):
     """The UDP socket buffer sizes set by the Hysteria server and each client, from strace of setsockopt."""
     res = {}
+    servers["hysteria"].kill()  # the server of the timed passes; this pass starts its own, under strace
     srv_cg = Cg("ev-hysteria")
     srv_log = os.path.join(evdir, "strace-setsockopt-hysteria-server.txt")
     spawn(["strace", "-f", "-qq", "-e", "trace=setsockopt", "-o", srv_log] + hy_cmd, srv_cg, args.server_cpus_b, os.path.join(args.logs, "ev-hysteria.log"))
@@ -1199,8 +1200,7 @@ def evidence(args, links, servers, p_sink, hy_cmd):
                 if t["wakeups_per_s"] >= 0.2:
                     md.append("| %s / %s | %d | %.1f |" % (t["process"], t["thread"], t["tid"], t["wakeups_per_s"]))
             md += ["", "| Thread | Syscall | Timeout or argument | Calls in 5 s |", "|---|---|---|---|"]
-            rows = sorted(r["signatures"].items(), key=lambda kv: -kv[1])[:30]
-            for (thr, name, sig), n in rows:
+            for thr, name, sig, n in sorted(r["signatures"], key=lambda x: -x[3])[:30]:
                 md.append("| %s | %s | %s | %d |" % (thr, name, sig or "-", n))
             md.append("")
     # 3. CPU profile
@@ -1234,7 +1234,7 @@ def evidence(args, links, servers, p_sink, hy_cmd):
     if "hysteria2" in lines_used:
         md += ["## Hysteria2 UDP socket buffers (setsockopt seen by strace)", ""]
         try:
-            res, srv_log = ev_hy2_buffers(args, links, p_sink, evdir, hy_cmd)
+            res, srv_log = ev_hy2_buffers(args, links, p_sink, evdir, hy_cmd, servers)
             md += ["server: %s" % ("; ".join(sorted(set(buf_lines(srv_log)))) or "no SO_RCVBUF or SO_SNDBUF call seen")]
             for client, path in res.items():
                 md.append("")
@@ -1243,7 +1243,10 @@ def evidence(args, links, servers, p_sink, hy_cmd):
         except Exception as e:
             md += ["failed: %s" % e, ""]
     open(os.path.join(evdir, "..", "bench-evidence.md"), "w").write("\n".join(md))
-    json.dump(ev, open(os.path.join(evdir, "evidence.json"), "w"), indent=1, default=str)
+    try:
+        json.dump(ev, open(os.path.join(evdir, "evidence.json"), "w"), indent=1, default=str)
+    except (TypeError, ValueError) as e:
+        log("evidence.json not written: %s" % e)
 
 
 
