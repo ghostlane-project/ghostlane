@@ -106,6 +106,8 @@ def check(root):
         # repository and its ref stand on two lines) may hold no 40-hex value.
         names_core = bool(CORE_WORDS.search(t))
         for i, line in enumerate(t.splitlines(), 1):
+            # An action pinned by its commit (`uses: owner/name@<40 hex>`) is not a core pin.
+            line = re.sub(r"uses:\s*\S+@[0-9a-f]{40}", "", line)
             for h in HEX.findall(line):
                 if h == pin or names_core:
                     bad.append("%s:%d: a second copy of a core commit (%s...); read %s" % (rel, i, h[:8], PIN))
