@@ -81,7 +81,10 @@ class OutsideAppsRenderTest {
 
     @Test fun theSubtitleAgreesWithTheChosenListBelowIt() {
         fun texts(state: OutsideAppsState) =
-            measuredOn(shapes.first(), { OutsideAppsContent(state, noActions, noIcons) }) { laidTexts().map { it.text } }
+            // The header sets its subtitle in capitals with tied spaces.
+            measuredOn(shapes.first(), { OutsideAppsContent(state, noActions, noIcons) }) {
+                laidTexts().map { it.text.replace(Regex("[\\s\u00A0\u202F\u2007]+"), " ").lowercase() }
+            }
         // Two of three on: the title line says so, and the list's own title says 3.
         val mixed = texts(states.getValue("chosen"))
         assertTrue(mixed.any { it == "2 of 3 on" }, mixed.toString())
