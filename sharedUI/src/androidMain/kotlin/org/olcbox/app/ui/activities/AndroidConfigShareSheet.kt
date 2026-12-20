@@ -7,7 +7,7 @@ import multiplatform_app.sharedui.generated.resources.action_share
 import multiplatform_app.sharedui.generated.resources.copied
 import multiplatform_app.sharedui.generated.resources.qr_code
 import org.olcbox.app.ui.icons.PkIcons
-import android.content.ClipData
+import org.olcbox.app.data.importer.sensitiveClip
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
@@ -139,7 +139,7 @@ internal fun AndroidConfigShareSheet(
 
 private fun Context.copySharePayload(payload: String) {
     val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-    clipboard.setPrimaryClip(ClipData.newPlainText("Ghostlane config", payload))
+    clipboard.setPrimaryClip(sensitiveClip("Ghostlane config", payload))
 }
 
 private fun Context.sharePayload(payload: String, title: String) {

@@ -587,7 +587,7 @@ class LocationsRepositoryImplTest {
         assertEquals("room-new", imported.locations[0].location.id)
         assertEquals("room-berlin", imported.locations[1].location.id)
         assertEquals("https://example.com/sub.md", imported.locations[2].subscriptionUrl)
-        assertEquals("sub_wb", imported.activeLocationId)
+        assertEquals("custom_paris", imported.activeLocationId, "an import leaves the selection where it was")
     }
 
     @Test
@@ -732,7 +732,7 @@ class LocationsRepositoryImplTest {
         assertEquals(listOf("imported_room-01", "imported_new"), imported.locations.map { it.storageId })
         assertEquals("room-old", imported.locations[0].location.id)
         assertEquals("room-01", imported.locations[1].location.id)
-        assertEquals("imported_new", imported.activeLocationId)
+        assertEquals("imported_room-01", imported.activeLocationId, "an import leaves the selection where it was")
     }
 
     @Test

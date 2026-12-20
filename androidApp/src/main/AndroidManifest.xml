@@ -36,6 +36,8 @@
         android:name=".App"
         android:icon="@mipmap/ic_launcher"
         android:label="Ghostlane"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules"
         android:networkSecurityConfig="@xml/network_security_config"
         android:banner="@drawable/tv_banner"
         android:supportsRtl="true"
@@ -99,12 +101,6 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
-
-        <activity
-            android:name="org.olcbox.app.vpn.service.CaptchaActivity"
-            android:theme="@android:style/Theme.DeviceDefault.Light.Dialog"
-            android:excludeFromRecents="true"
-            android:exported="false" />
 
         <service
             android:name="org.olcbox.app.vpn.service.OlcboxVpnService"
