@@ -9,7 +9,13 @@
 #   - a click while the app runs (xdg-open, which reads those two files as a
 #     desktop's own opener does) starts no second app: the running one asks
 #     for the list and keeps it;
-#   - a click with no app running starts the app, and it adds the list.
+#   - a click with no app running starts the app, and it adds the list;
+#   - from release 1.0.537 on, the app puts a link to the person before it
+#     fetches anything: for 15 s after a click the list is not asked for, then
+#     the question is answered in the real window (by keys, Xvfb has no mouse
+#     to speak of), and only then is the list asked for and kept. A release
+#     before it has no question: it asks within those 15 s and is let through.
+#     Screenshots before and after each answer go to $LINK_CLICK_WORK/shots.
 #
 # The list is one line, served on 127.0.0.1 by list-server.py: the click's
 # requests never leave the machine. The screen is Xvfb's. There is no desktop
@@ -37,6 +43,8 @@ package="${LINK_CLICK_PACKAGE:?}"
 work="${LINK_CLICK_WORK:?}"
 mkdir -p "$work"
 work="$(cd "$work" && pwd -P)"
+shots="$work/shots"
+mkdir -p "$shots"
 here="$(cd "$(dirname "$0")" && pwd -P)"
 appimage="$(readlink -f "$package")"
 [ -f "$appimage" ] || { say "$package is not a file"; exit 2; }
@@ -154,6 +162,50 @@ report() {
     done
 }
 
+
+# From 1.0.537 a link from outside is put to the person first.
+tag="${LINK_CLICK_TAG:-}"
+must_ask=no
+if [ -n "$tag" ] && [ "$(printf '%s\n' "${tag#v}" 1.0.537 | sort -V | head -n 1)" = 1.0.537 ]; then must_ask=yes; fi
+say "release ${tag:-unknown}: the question is $([ "$must_ask" = yes ] && echo required || echo not required)"
+shot() { import -window root "$shots/$1.png" > /dev/null 2>&1 || say "no screenshot $1"; }
+window_up() { [ -n "$(xdotool search --onlyvisible --name '' 2> /dev/null | head -n 1)" ]; }
+keys() { xdotool mousemove 640 400; xdotool key --clearmodifiers "$@"; }
+
+# After a click: the list is not asked for before the answer; then the
+# question is answered as a person does, with the keyboard; then the list is
+# asked for. $1 names the click for the screenshots, $2 is the list's path.
+# Sets question=yes or no.
+question=no
+answer() {
+    local label="$1" path="$2" end
+    # The 15 s count from the app's window, so a slow start is not a quiet app.
+    wait_for "the app's window" 180 window_up || fail
+    end=$((SECONDS + 15))
+    while [ "$SECONDS" -lt "$end" ]; do
+        if asked "$path"; then
+            if [ "$must_ask" = yes ]; then fail "$path was asked for within 15 s of the click, before anyone answered: $tag must ask first"; fi
+            note "$tag asks for the list at once: it has no question (a release before 1.0.537)"
+            question=no
+            return 0
+        fi
+        sleep 0.5
+    done
+    shot "$label-1-question"
+    note "$label: nothing was fetched for 15 s after the click"
+    local seq
+    for seq in "Tab Return" "Tab Tab Return" "Return" "space"; do
+        asked "$path" && break
+        say "$label: keys $seq"
+        local k
+        for k in $seq; do keys "$k"; sleep 1; shot "$label-key-$(echo "$seq" | tr ' ' '-')-$k"; done
+        local t=$((SECONDS + 8))
+        while [ "$SECONDS" -lt "$t" ] && ! asked "$path"; do sleep 0.5; done
+    done
+    shot "$label-2-answered"
+    question=yes
+}
+
 server=''
 xvfb=''
 finish() {
@@ -169,7 +221,7 @@ fail() {
     exit 1
 }
 
-for tool in Xvfb xdg-open xdg-mime python3; do
+for tool in Xvfb xdg-open xdg-mime python3 xdotool import; do
     command -v "$tool" > /dev/null 2>&1 || { say "no $tool on this machine"; exit 2; }
 done
 clean
@@ -205,10 +257,12 @@ xdg-open "$link" > "$work/click-1.out" 2>&1 &
 asked_first() { asked /first; }
 kept_first() { kept "$base/first"; }
 as_before() { [ "$(count_ours)" -eq "$running" ]; }
+answer click-1 /first
 wait_for 'the app to ask for the list of the click' 90 asked_first || fail
 wait_for 'the list to be kept' 60 kept_first || fail
 wait_for "the click's own process to end" 60 as_before || fail
 first_alive || fail 'the app that was running is gone after the click'
+shot click-1-3-kept
 note 'a click while the app runs: the running app asked for the list and kept it; no second app stayed'
 
 # 3. A click with no app running, by the older scheme. xdg-open stays until
@@ -218,6 +272,7 @@ link="proofkit://add/$base/second"
 xdg-open "$link" > "$work/click-2.out" 2>&1 &
 asked_second() { asked /second; }
 kept_second() { kept "$base/second"; }
+answer click-2 /second
 wait_for 'an app started by the click to ask for the list' 180 asked_second || fail
 wait_for 'the list to be kept' 60 kept_second || fail
 [ "$(count_ours)" -eq "$running" ] || fail "$(count_ours) processes of the app run after a click with none running, where one app is $running"
@@ -226,6 +281,7 @@ for p in $(ours); do
     if tr '\0' '\n' < "/proc/$p/cmdline" | grep -qFx "$link"; then handed=yes; fi
 done
 [ "$handed" = yes ] || fail 'the app the click started was not handed the link'
+shot click-2-3-kept
 note 'a click with no app running: xdg-open started the app with the link, and it asked for the list and kept it'
 
 note "the app called itself: $(head -n 1 "$requests" | cut -f2)"
