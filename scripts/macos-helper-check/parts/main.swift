@@ -113,14 +113,14 @@ expect("all of each family but its first /8, in the fewest prefixes",
        whole.map(\.text).joined(separator: " "),
        "^1\\.0\\.0\\.0/8 2\\.0\\.0\\.0/7 4\\.0\\.0\\.0/6 8\\.0\\.0\\.0/5 16\\.0\\.0\\.0/4 32\\.0\\.0\\.0/3 64\\.0\\.0\\.0/2 128\\.0\\.0\\.0/1 "
            + "100::/8 200::/7 400::/6 800::/5 1000::/4 2000::/3 4000::/2 8000::/1$")
-let server = Prefix("64.176.32.7")!
+let server = Prefix("203.0.113.7")!
 let server6 = Prefix("2001:db8::7")!
 let around = Routes.plan(holes: [server, server6])
 expect("around a server of each family, as many as sing-box once laid",
-       "\(around.filter { !$0.isV6 }.count) \(around.filter { $0.isV6 }.count)", "^37 132$")
+       "\(around.filter { !$0.isV6 }.count) \(around.filter { $0.isV6 }.count)", "^38 132$")
 expect("split exactly around it, lowest first",
        around.prefix(10).map(\.text).joined(separator: " "),
-       "^1\\.0\\.0\\.0/8 2\\.0\\.0\\.0/7 4\\.0\\.0\\.0/6 8\\.0\\.0\\.0/5 16\\.0\\.0\\.0/4 32\\.0\\.0\\.0/3 64\\.0\\.0\\.0/9 64\\.128\\.0\\.0/11 64\\.160\\.0\\.0/12 64\\.176\\.0\\.0/19$")
+       "^1\\.0\\.0\\.0/8 2\\.0\\.0\\.0/7 4\\.0\\.0\\.0/6 8\\.0\\.0\\.0/5 16\\.0\\.0\\.0/4 32\\.0\\.0\\.0/3 64\\.0\\.0\\.0/2 128\\.0\\.0\\.0/2 192\\.0\\.0\\.0/5 200\\.0\\.0\\.0/7$")
 let kept = [server, server6, Prefix("0.0.0.0/8")!, Prefix("::/8")!]
 expect("none of them holds what is kept out", "\(around.contains { route in kept.contains { route.overlaps($0) } })", "^false$")
 let held = around.filter { !$0.isV6 }.reduce(UInt64(0)) { $0 + (UInt64(1) << UInt64(32 - $1.length)) }

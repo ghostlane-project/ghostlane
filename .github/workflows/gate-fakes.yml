@@ -49,7 +49,7 @@ jobs:
       FAKES_DIR: ${{ github.workspace }}/gate-fakes
     steps:
       - name: Checkout ghostlane
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           path: olcbox
           sparse-checkout: scripts
@@ -70,7 +70,7 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq cmake clang libclang-dev >/dev/null
 
-      - uses: actions/cache@v6
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
             ~/.cargo/registry/index
@@ -84,7 +84,7 @@ jobs:
         working-directory: ${{ runner.temp }}/core
         run: cargo build --locked --release -p ghostlane-engine --features boring
 
-      - uses: actions/setup-go@v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version: '1.26.5'
           cache: false
@@ -112,7 +112,7 @@ jobs:
       # verdict's leak check reads what it merges all the same.
       - name: Upload the fakes' reports
         if: ${{ always() }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: gate-fakes
           path: gate-fakes/*/gate-report.json
@@ -122,7 +122,7 @@ jobs:
 
       - name: Upload the fakes' logs
         if: ${{ failure() }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: gate-fakes-logs
           path: gate-fakes/*/run.log

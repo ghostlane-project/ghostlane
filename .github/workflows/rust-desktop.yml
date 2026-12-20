@@ -87,7 +87,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
 
@@ -125,7 +125,7 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
 
@@ -144,7 +144,7 @@ jobs:
       # as a whole.
       - name: The Core build's program for Linux
         if: matrix.os == 'linux'
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ${{ matrix.out }}
           key: core-build-${{ matrix.target }}-${{ steps.pin.outputs.commit }}-rust-${{ steps.pin.outputs.toolchain }}-${{ hashFiles('scripts/build-ghostlane-core-host.sh', 'scripts/build-hev-linux.sh') }}
@@ -152,7 +152,7 @@ jobs:
 
       - name: The Core build's program for macOS
         if: matrix.os == 'macos'
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ${{ matrix.out }}
           key: core-build-apple-${{ steps.pin.outputs.commit }}-rust-${{ steps.pin.outputs.toolchain }}-${{ hashFiles('scripts/build-ghostlane-core-host.sh') }}-xc${{ hashFiles('scripts/xcode-pin.sh') }}
@@ -160,7 +160,7 @@ jobs:
 
       - name: The Core build's program for Windows
         if: matrix.os == 'windows'
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ${{ matrix.out }}
           key: core-build-windows-${{ steps.pin.outputs.commit }}-rust-${{ steps.pin.outputs.toolchain }}-${{ hashFiles('scripts/build-ghostlane-core-host.sh') }}
@@ -232,7 +232,7 @@ jobs:
 
       - name: Keep the program of this commit
         if: steps.build.outcome == 'success'
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ${{ matrix.out }}
           key: ${{ matrix.os == 'linux' && format('rust-desktop-engine-{0}-{1}-rust-{2}-{3}', matrix.target, steps.pin.outputs.commit, steps.pin.outputs.toolchain, hashFiles('scripts/build-ghostlane-core-host.sh', 'scripts/build-hev-linux.sh')) || format('rust-desktop-engine-{0}-{1}-rust-{2}-{3}', matrix.target, steps.pin.outputs.commit, steps.pin.outputs.toolchain, hashFiles('scripts/build-ghostlane-core-host.sh')) }}
@@ -240,7 +240,7 @@ jobs:
       # After the engine is built: msvc-dev-cmd puts the MSVC tools on the PATH
       # of bash, where Git's own `link` (usr/bin) comes first and cargo's
       # linker call reaches it. hev's build needs this environment, cargo does not.
-      - uses: ilammy/msvc-dev-cmd@v1.13.0
+      - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
         if: matrix.os == 'windows'
         with:
           arch: x64
@@ -261,13 +261,13 @@ jobs:
 
       # The Windows leg runs Gradle too (proxy.sh, windows-sys.ps1 and
       # windows-tun.ps1 each run jvmTest classes), so it has Java and the SDK.
-      - uses: actions/setup-java@v6
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: temurin
           java-version: '21'
 
       - name: Setup Android SDK
-        uses: android-actions/setup-android@v4
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
         with:
           # The legacy tools package is no longer in Google's repository and
           # sdkmanager fails the whole step over it. The Gradle build
@@ -284,7 +284,7 @@ jobs:
         shell: pwsh
         run: sdkmanager.bat "platforms;android-36" "build-tools;36.0.0" | Out-Null
 
-      - uses: gradle/actions/setup-gradle@v6
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
 
       - name: Every desktop check for this OS
         env:
@@ -351,7 +351,7 @@ jobs:
           exit "$failed"
 
       # The servers' logs and the tests' results, not the run's keys.
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: failure()
         with:
           name: desktop-checks-${{ matrix.os }}

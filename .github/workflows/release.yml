@@ -123,7 +123,7 @@ jobs:
       macos_matrix: ${{ steps.p.outputs.macos_matrix }}
     steps:
       - name: Checkout the guard
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           sparse-checkout: scripts
 
@@ -287,7 +287,7 @@ jobs:
 
     steps:
       - name: Checkout the pins
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           sparse-checkout: scripts
 
@@ -400,14 +400,11 @@ jobs:
       OLCBOX_VERSION_CODE: ${{ needs.release_version.outputs.version_code }}
       # The PEs this job builds and signs; a PE of ours in the jar that is not here fails the job.
       WINDOWS_PES_WE_BUILD: ghostlane-engine.exe hev.exe
-      # Empty in a dry run, which does not reach the signing step either.
-      WINDOWS_CODESIGN_CERTIFICATE_BASE64: ${{ needs.plan.outputs.signed == 'true' && secrets.WINDOWS_CODESIGN_CERTIFICATE_BASE64 || '' }}
-      WINDOWS_CODESIGN_CERTIFICATE_PASSWORD: ${{ needs.plan.outputs.signed == 'true' && secrets.WINDOWS_CODESIGN_CERTIFICATE_PASSWORD || '' }}
       WINDOWS_CODESIGN_TIMESTAMP_URL: ${{ vars.WINDOWS_CODESIGN_TIMESTAMP_URL || 'http://timestamp.digicert.com' }}
 
     steps:
       - name: Checkout olcbox
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           path: olcbox
 
@@ -437,13 +434,13 @@ jobs:
         working-directory: olcbox
         env:
           EXT_MODULE_DEPLOY_KEY: ${{ needs.plan.outputs.signed == 'true' && secrets.EXT_MODULE_DEPLOY_KEY || '' }}
-          EXT_MODULE_REPO: ${{ vars.EXT_MODULE_REPO }}
+          EXT_MODULE_REPO: ${{ needs.plan.outputs.signed == 'true' && secrets.EXT_MODULE_REPO || '' }}
         run: bash scripts/ext-module.sh fetch --platform desktop --target x86_64-pc-windows-msvc "$RUNNER_TEMP/ext-module"
 
       # The Core build's key for Windows, as rust-desktop.yml reads it.
       - name: The Core build's program for Windows
         id: core-cache
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: olcbox/out/windows
           key: core-build-windows-${{ steps.pin.outputs.commit }}-rust-${{ steps.pin.outputs.toolchain }}-${{ hashFiles('olcbox/scripts/build-ghostlane-core-host.sh') }}
@@ -461,12 +458,12 @@ jobs:
             done
           fi
           if ! command -v llvm-pdbutil > /dev/null 2>&1 && ! [ -x "/c/Program Files/LLVM/bin/llvm-pdbutil.exe" ]; then
-            choco install llvm --no-progress -y || true
+            choco install llvm --version=22.1.8 --no-progress -y || true
             cygpath -w "/c/Program Files/LLVM/bin" >> "$GITHUB_PATH"
           fi
 
       - name: Setup JDK
-        uses: actions/setup-java@v6
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: temurin
           java-version: '21'
@@ -496,7 +493,7 @@ jobs:
       # of bash, where Git's own `link` (usr/bin) comes first and cargo's
       # linker call reaches it. hev's build needs this environment, cargo does not.
       - name: The MSVC environment
-        uses: ilammy/msvc-dev-cmd@v1.13.0
+        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
         with:
           arch: x64
 
@@ -518,6 +515,9 @@ jobs:
       - name: Find signtool and the certificate
         if: needs.plan.outputs.signed == 'true'
         shell: pwsh
+        env:
+          WINDOWS_CODESIGN_CERTIFICATE_BASE64: ${{ needs.plan.outputs.signed == 'true' && secrets.WINDOWS_CODESIGN_CERTIFICATE_BASE64 || '' }}
+          WINDOWS_CODESIGN_CERTIFICATE_PASSWORD: ${{ needs.plan.outputs.signed == 'true' && secrets.WINDOWS_CODESIGN_CERTIFICATE_PASSWORD || '' }}
         run: |
           if ([string]::IsNullOrWhiteSpace($env:WINDOWS_CODESIGN_CERTIFICATE_BASE64) -or
               [string]::IsNullOrWhiteSpace($env:WINDOWS_CODESIGN_CERTIFICATE_PASSWORD)) {
@@ -545,6 +545,8 @@ jobs:
         if: needs.plan.outputs.signed == 'true' && env.SIGN_READY == '1'
         shell: pwsh
         working-directory: olcbox
+        env:
+          WINDOWS_CODESIGN_CERTIFICATE_PASSWORD: ${{ needs.plan.outputs.signed == 'true' && secrets.WINDOWS_CODESIGN_CERTIFICATE_PASSWORD || '' }}
         run: |
           $engine = "out/windows/bin/x86_64-pc-windows-msvc/ghostlane-engine.exe"
           $hev = Join-Path $env:RUNNER_TEMP "hev-windows/hev.exe"
@@ -699,6 +701,8 @@ jobs:
         if: needs.plan.outputs.signed == 'true' && env.SIGN_READY == '1'
         shell: pwsh
         working-directory: olcbox
+        env:
+          WINDOWS_CODESIGN_CERTIFICATE_PASSWORD: ${{ needs.plan.outputs.signed == 'true' && secrets.WINDOWS_CODESIGN_CERTIFICATE_PASSWORD || '' }}
         run: |
           $exeAsset = Get-ChildItem "dist/Ghostlane-*-windows-amd64.exe" | Select-Object -First 1
           $msiAsset = Get-ChildItem "dist/Ghostlane-*-windows-amd64.msi" | Select-Object -First 1
@@ -761,7 +765,7 @@ jobs:
             "dist/Ghostlane-${OLCBOX_VERSION}-windows-amd64-portable.zip"
 
       - name: Upload artifact
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: Ghostlane-windows-amd64
           path: |
@@ -784,7 +788,7 @@ jobs:
 
     steps:
       - name: Checkout olcbox
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           path: olcbox
 
@@ -813,13 +817,13 @@ jobs:
           root: olcbox
 
       - name: The Core build's engine for the Macs
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: olcbox/out/apple
           key: core-build-apple-${{ steps.pin.outputs.commit }}-rust-${{ steps.pin.outputs.toolchain }}-${{ hashFiles('olcbox/scripts/build-ghostlane-core-host.sh') }}-xc${{ hashFiles('olcbox/scripts/xcode-pin.sh') }}
 
       - name: The Core build's hev for the Macs
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: olcbox/out/hev-macos
           key: core-build-hev-macos-${{ steps.pin.outputs.hev }}-${{ hashFiles('olcbox/scripts/build-hev-macos.sh') }}-xc${{ hashFiles('olcbox/scripts/xcode-pin.sh') }}
@@ -836,7 +840,7 @@ jobs:
         working-directory: olcbox
         env:
           EXT_MODULE_DEPLOY_KEY: ${{ needs.plan.outputs.signed == 'true' && secrets.EXT_MODULE_DEPLOY_KEY || '' }}
-          EXT_MODULE_REPO: ${{ vars.EXT_MODULE_REPO }}
+          EXT_MODULE_REPO: ${{ needs.plan.outputs.signed == 'true' && secrets.EXT_MODULE_REPO || '' }}
           MATRIX_ARCH: ${{ matrix.arch }}
         run: |
           set -euo pipefail
@@ -845,7 +849,7 @@ jobs:
           echo "EXT_MODULE_PROGRAM=$RUNNER_TEMP/ext-module/$target/ghostlane-ext" >> "$GITHUB_ENV"
 
       - name: Setup JDK
-        uses: actions/setup-java@v6
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: temurin
           java-version: '21'
@@ -1180,7 +1184,7 @@ jobs:
           echo "id=$sub_id" >> "$GITHUB_OUTPUT"
 
       - name: Upload artifact
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: Ghostlane-macos-${{ matrix.arch }}-dmg
           path: |
@@ -1199,7 +1203,7 @@ jobs:
 
     steps:
       - name: Checkout olcbox
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           path: olcbox
 
@@ -1216,7 +1220,7 @@ jobs:
           cat "$RUNNER_TEMP/core.env" >> "$GITHUB_STEP_SUMMARY"
 
       - name: The Core build's program for Linux
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: olcbox/out/core
           key: core-build-x86_64-unknown-linux-musl-${{ steps.pin.outputs.commit }}-rust-${{ steps.pin.outputs.toolchain }}-${{ hashFiles('olcbox/scripts/build-ghostlane-core-host.sh', 'olcbox/scripts/build-hev-linux.sh') }}
@@ -1233,7 +1237,7 @@ jobs:
         working-directory: olcbox
         env:
           EXT_MODULE_DEPLOY_KEY: ${{ needs.plan.outputs.signed == 'true' && secrets.EXT_MODULE_DEPLOY_KEY || '' }}
-          EXT_MODULE_REPO: ${{ vars.EXT_MODULE_REPO }}
+          EXT_MODULE_REPO: ${{ needs.plan.outputs.signed == 'true' && secrets.EXT_MODULE_REPO || '' }}
         run: bash scripts/ext-module.sh fetch --platform desktop --target x86_64-unknown-linux-musl "$RUNNER_TEMP/ext-module"
 
       - name: Install Linux build and packaging deps
@@ -1242,15 +1246,18 @@ jobs:
           sudo apt-get install -y file cmake clang lld llvm libclang-dev p7zip-full squashfs-tools zstd cpio
 
       - name: Setup JDK
-        uses: actions/setup-java@v6
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: temurin
           java-version: '21'
 
       - name: Setup appimagetool
         run: |
+          # The build the `continuous` release has carried since 2023-03-08, kept
+          # as it is and now checked: a replaced asset fails the job.
           curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors -o /tmp/appimagetool.AppImage \
             https://github.com/AppImage/AppImageKit/releases/download/continuous/appimagetool-x86_64.AppImage
+          echo "b90f4a8b18967545fda78a445b27680a1642f1ef9488ced28b65398f2be7add2  /tmp/appimagetool.AppImage" | sha256sum -c -
           chmod +x /tmp/appimagetool.AppImage
 
       # One program, at the app's one pin. The build script writes every
@@ -1392,7 +1399,7 @@ jobs:
             "dist/Ghostlane-${OLCBOX_VERSION}-linux-amd64.AppImage"
 
       - name: Upload artifact
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: Ghostlane-linux-amd64-appimage
           path: olcbox/dist/Ghostlane-*-linux-amd64.AppImage
@@ -1417,7 +1424,7 @@ jobs:
       CORE_OUT: ${{ github.workspace }}/out/linux
       HEV_OUT: ${{ github.workspace }}/out/hev-linux
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       # The key reaches the two steps that need it and no other; a dry run
       # reaches neither, and its packages and sums carry no signature.
       - name: Signing key is set
@@ -1447,7 +1454,7 @@ jobs:
         id: ext_module
         env:
           EXT_MODULE_DEPLOY_KEY: ${{ needs.plan.outputs.signed == 'true' && secrets.EXT_MODULE_DEPLOY_KEY || '' }}
-          EXT_MODULE_REPO: ${{ vars.EXT_MODULE_REPO }}
+          EXT_MODULE_REPO: ${{ needs.plan.outputs.signed == 'true' && secrets.EXT_MODULE_REPO || '' }}
         run: |
           bash scripts/ext-module.sh fetch --platform desktop \
             --target x86_64-unknown-linux-musl --target aarch64-unknown-linux-musl --target armv7-unknown-linux-musleabihf \
@@ -1455,22 +1462,22 @@ jobs:
       # The Core build's programs, one cache a target (each holds its own
       # bin/<target>); what none holds is built next.
       - name: The Core build's engine for amd64
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: out/linux
           key: ${{ steps.pin.outputs.x86 }}
       - name: The Core build's engine for arm64
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: out/linux
           key: ${{ steps.pin.outputs.arm64 }}
       - name: The Core build's engine for armv7
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: out/linux
           key: ${{ steps.pin.outputs.arm7 }}
       - name: The Core build's hev
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: out/hev-linux
           key: ${{ steps.pin.outputs.hev }}
@@ -1508,8 +1515,8 @@ jobs:
       # pushes it (the same files, the same Dockerfile). The docker driver cannot
       # export a foreign platform's image as a tar: buildx's container driver and
       # qemu can.
-      - uses: docker/setup-qemu-action@v4
-      - uses: docker/setup-buildx-action@v4
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
       - name: No Go in the packages and the image
         env:
           EXT_MODULE_PRESENT: ${{ steps.ext_module.outputs.present }}
@@ -1559,7 +1566,7 @@ jobs:
           rm -rf dist/linux-* dist/nfpm-*.yaml dist/docker
           ls -la dist
       - name: Upload artifact
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: Ghostlane-cli-linux
           path: |
@@ -1615,7 +1622,7 @@ jobs:
       # the cross compilers go to $RUNNER_TEMP/router-toolchains (router-build.sh's default)
       CORE_OUT: ${{ github.workspace }}/out/router
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Signing key is set
         if: needs.plan.outputs.signed == 'true'
         env:
@@ -1643,7 +1650,7 @@ jobs:
         if: steps.core.outputs.supported == 'yes'
         env:
           EXT_MODULE_DEPLOY_KEY: ${{ needs.plan.outputs.signed == 'true' && secrets.EXT_MODULE_DEPLOY_KEY || '' }}
-          EXT_MODULE_REPO: ${{ vars.EXT_MODULE_REPO }}
+          EXT_MODULE_REPO: ${{ needs.plan.outputs.signed == 'true' && secrets.EXT_MODULE_REPO || '' }}
         run: bash scripts/ext-module.sh fetch --platform desktop --target "${{ matrix.target }}" "$RUNNER_TEMP/ext-module"
       - name: Host tools
         if: steps.core.outputs.supported == 'yes'
@@ -1748,7 +1755,7 @@ jobs:
           openssl pkeyutl -verify -pubin -inkey packaging/cli-release.pub.pem -rawin -in "dist/$name-SHA256SUMS" -sigfile "dist/$name-SHA256SUMS.sig"
       - name: Upload artifact
         if: steps.core.outputs.supported == 'yes'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: Ghostlane-cli-router-${{ matrix.arch }}
           path: |
@@ -1771,18 +1778,12 @@ jobs:
       # The five below are empty in a dry run. The signing step then takes its
       # branch for a checkout without the secrets (a throw-away keystore, so
       # the APK installs and the bundle is whole), and nothing goes to Play.
-      ANDROID_RELEASE_KEYSTORE_BASE64: ${{ needs.plan.outputs.signed == 'true' && secrets.ANDROID_RELEASE_KEYSTORE_BASE64 || '' }}
-      ANDROID_RELEASE_STORE_PASSWORD: ${{ needs.plan.outputs.signed == 'true' && secrets.ANDROID_RELEASE_STORE_PASSWORD || '' }}
-      ANDROID_RELEASE_KEY_ALIAS: ${{ needs.plan.outputs.signed == 'true' && secrets.ANDROID_RELEASE_KEY_ALIAS || '' }}
-      ANDROID_RELEASE_KEY_PASSWORD: ${{ needs.plan.outputs.signed == 'true' && secrets.ANDROID_RELEASE_KEY_PASSWORD || '' }}
-      # A Google Cloud service account invited into the Play Console with
-      # "Release to testing tracks" (and "Release to production" for that
-      # track). Absent, the play bundle is built and kept as an artifact only.
-      PLAY_SERVICE_ACCOUNT_JSON: ${{ needs.plan.outputs.signed == 'true' && secrets.PLAY_SERVICE_ACCOUNT_JSON || '' }}
+      # The signing secrets and the Play account are given to the one step that
+      # reads each of them, never to the whole job.
 
     steps:
       - name: Checkout olcbox
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           path: olcbox
 
@@ -1799,17 +1800,17 @@ jobs:
         working-directory: olcbox
         env:
           EXT_MODULE_DEPLOY_KEY: ${{ needs.plan.outputs.signed == 'true' && secrets.EXT_MODULE_DEPLOY_KEY || '' }}
-          EXT_MODULE_REPO: ${{ vars.EXT_MODULE_REPO }}
+          EXT_MODULE_REPO: ${{ needs.plan.outputs.signed == 'true' && secrets.EXT_MODULE_REPO || '' }}
         run: bash scripts/ext-module.sh fetch --platform android build/ext-module-android
 
       - name: Setup JDK
-        uses: actions/setup-java@v6
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: temurin
           java-version: '21'
 
       - name: Setup Android SDK
-        uses: android-actions/setup-android@v4
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
         with:
           # The action's default is 'tools platform-tools'; the legacy tools
           # package is no longer in Google's repository (2026-09-15) and sdkmanager
@@ -1830,7 +1831,7 @@ jobs:
 
       - name: Restore the cargo cache
         id: core-cache
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
             ~/.cargo/registry
@@ -1857,7 +1858,7 @@ jobs:
 
       - name: Save the cargo cache
         if: always() && steps.core-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
             ~/.cargo/registry
@@ -1866,10 +1867,18 @@ jobs:
           key: rust-core-android-${{ hashFiles('olcbox/scripts/ghostlane-core-pin.sh') }}
 
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v6
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
 
       - name: Configure Android release signing
         working-directory: olcbox
+        env:
+          # Empty in a dry run. The step then takes its branch for a checkout
+          # without the secrets (a throw-away keystore, so the APK installs and
+          # the bundle is whole).
+          ANDROID_RELEASE_KEYSTORE_BASE64: ${{ needs.plan.outputs.signed == 'true' && secrets.ANDROID_RELEASE_KEYSTORE_BASE64 || '' }}
+          ANDROID_RELEASE_STORE_PASSWORD: ${{ needs.plan.outputs.signed == 'true' && secrets.ANDROID_RELEASE_STORE_PASSWORD || '' }}
+          ANDROID_RELEASE_KEY_ALIAS: ${{ needs.plan.outputs.signed == 'true' && secrets.ANDROID_RELEASE_KEY_ALIAS || '' }}
+          ANDROID_RELEASE_KEY_PASSWORD: ${{ needs.plan.outputs.signed == 'true' && secrets.ANDROID_RELEASE_KEY_PASSWORD || '' }}
         run: |
           if [ -n "${ANDROID_RELEASE_KEYSTORE_BASE64}" ] &&
              [ -n "${ANDROID_RELEASE_STORE_PASSWORD}" ] &&
@@ -2183,7 +2192,7 @@ jobs:
             :androidApp:testGithubDebugUnitTest --stacktrace
 
       - name: Upload artifact
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: Ghostlane-android-apks
           path: |
@@ -2191,6 +2200,15 @@ jobs:
             olcbox/dist/Ghostlane-*-android-armeabi-v7a-release.apk
             olcbox/dist/Ghostlane-*-android-play.aab
             olcbox/dist/symbols/**
+
+      # Whether a Play account is set, said without handing it to the steps
+      # that follow: only the flag goes on.
+      - name: Is a Play account set
+        if: needs.plan.outputs.signed == 'true'
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ needs.plan.outputs.signed == 'true' && secrets.PLAY_SERVICE_ACCOUNT_JSON || '' }}
+        run: |
+          if [ -n "${PLAY_SERVICE_ACCOUNT_JSON}" ]; then echo "PLAY_UPLOAD_ENABLED=true" >> "$GITHUB_ENV"; fi
 
       # After the artifact, so a refusal from Play — the first bundle of an app
       # has to go through the console by hand, and a version code Play already
@@ -2211,10 +2229,11 @@ jobs:
       - name: Upload the play bundle to Google Play
         id: play_upload
         continue-on-error: true
-        if: needs.plan.outputs.signed == 'true' && env.PLAY_SERVICE_ACCOUNT_JSON != '' && needs.plan.outputs.play_track != 'none'
+        if: needs.plan.outputs.signed == 'true' && env.PLAY_UPLOAD_ENABLED == 'true' && needs.plan.outputs.play_track != 'none'
         working-directory: olcbox
         env:
           PLAY_TRACK: ${{ needs.plan.outputs.play_track }}
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ needs.plan.outputs.signed == 'true' && secrets.PLAY_SERVICE_ACCOUNT_JSON || '' }}
         run: |
           set -euo pipefail
           sa="$RUNNER_TEMP/play-service-account.json"
@@ -2236,7 +2255,7 @@ jobs:
       # Says what happened to the Play upload in the run summary, so that
       # "continue-on-error" cannot turn a refusal into silence. Never fails.
       - name: Report the Google Play upload
-        if: always() && needs.plan.outputs.signed == 'true' && env.PLAY_SERVICE_ACCOUNT_JSON != '' && needs.plan.outputs.play_track != 'none'
+        if: always() && needs.plan.outputs.signed == 'true' && env.PLAY_UPLOAD_ENABLED == 'true' && needs.plan.outputs.play_track != 'none'
         env:
           PLAY_TRACK: ${{ needs.plan.outputs.play_track }}
           PLAY_OUTCOME: ${{ steps.play_upload.outcome }}
@@ -2271,7 +2290,7 @@ jobs:
 
     steps:
       - name: Checkout olcbox
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           path: olcbox
 
@@ -2312,11 +2331,11 @@ jobs:
         working-directory: olcbox
         env:
           EXT_MODULE_DEPLOY_KEY: ${{ needs.plan.outputs.signed == 'true' && secrets.EXT_MODULE_DEPLOY_KEY || '' }}
-          EXT_MODULE_REPO: ${{ vars.EXT_MODULE_REPO }}
+          EXT_MODULE_REPO: ${{ needs.plan.outputs.signed == 'true' && secrets.EXT_MODULE_REPO || '' }}
         run: bash scripts/ext-module.sh fetch build/ext-module
 
       - name: Setup JDK
-        uses: actions/setup-java@v6
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: temurin
           java-version: '21'
@@ -2327,7 +2346,7 @@ jobs:
           root: olcbox
 
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v6
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
 
       # Not reached in a dry run: its `signed` output is then never written,
       # and the job takes the unsigned path below, as it does for a checkout
@@ -2515,7 +2534,7 @@ jobs:
 
       - name: Keep the dSYMs
         if: steps.signing.outputs.signed == 'true'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: Ghostlane-ios-dSYMs
           path: ${{ runner.temp }}/ios-dsyms
@@ -2605,7 +2624,7 @@ jobs:
 
       - name: Upload artifact
         if: steps.signing.outputs.signed != 'true'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: Ghostlane-ios-unsigned-ipa
           path: olcbox/dist/Ghostlane-${{ env.OLCBOX_VERSION }}-ios-unsigned.ipa
@@ -2625,8 +2644,8 @@ jobs:
       fail-fast: false
       matrix: ${{ fromJson(needs.plan.outputs.macos_matrix) }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: Ghostlane-macos-${{ matrix.arch }}-dmg
           path: dist
@@ -2655,7 +2674,7 @@ jobs:
     env:
       OLCBOX_VERSION: ${{ needs.release_version.outputs.version }}
     steps:
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: Ghostlane-macos-${{ matrix.arch }}-dmg
           path: dist
@@ -2676,7 +2695,7 @@ jobs:
           xcrun stapler staple "$dmg"
           xcrun stapler validate "$dmg"
           spctl -a -t open --context context:primary-signature -vv "$dmg" || true
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: Ghostlane-macos-${{ matrix.arch }}-dmg
           path: dist/Ghostlane-*-macos-${{ matrix.arch }}.dmg
@@ -2730,7 +2749,7 @@ jobs:
 
     steps:
       - name: Checkout olcbox
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
           fetch-tags: true
@@ -2739,7 +2758,7 @@ jobs:
         run: rm -rf dist
 
       - name: Download release assets
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           # Only what ships. Without a pattern every artifact of the run comes
           # down, and the gate's per-leg plans and logs would become public
@@ -2830,7 +2849,7 @@ jobs:
           scripts/release-core-pin.sh check release-notes.md "${OLCBOX_CORE_PIN}"
 
       - name: Attest release assets
-        uses: actions/attest-build-provenance@v4
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
         with:
           subject-path: dist/**
 
@@ -2980,21 +2999,21 @@ jobs:
       OLCBOX_VERSION: ${{ needs.release_version.outputs.version }}
       IMAGE: ghcr.io/${{ github.repository_owner }}/ghostlane-cli
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: Ghostlane-cli-linux
           path: cli/dist
       - name: Stage the released binaries
         run: sh cli/packaging/docker/stage.sh cli/dist "${OLCBOX_VERSION}"
-      - uses: docker/setup-qemu-action@v4
-      - uses: docker/setup-buildx-action@v4
-      - uses: docker/login-action@v4
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: docker/build-push-action@v6
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
           context: cli
           file: cli/packaging/docker/Dockerfile
@@ -3024,16 +3043,17 @@ jobs:
       cancel-in-progress: false
     env:
       OLCBOX_VERSION: ${{ needs.release_version.outputs.version }}
-      CLI_REPO_GPG_KEY: ${{ secrets.CLI_REPO_GPG_KEY }}
     steps:
       - name: Repository key is set
+        env:
+          CLI_REPO_GPG_KEY: ${{ secrets.CLI_REPO_GPG_KEY }}
         run: |
           [ -n "${CLI_REPO_GPG_KEY}" ] || { echo "::error::CLI_REPO_GPG_KEY is not set; the apt/dnf repositories are signed or not published"; exit 1; }
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           path: src
       - name: Checkout gh-pages (or start it)
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: gh-pages
           path: pages
@@ -3046,11 +3066,13 @@ jobs:
           rm -rf pages && mkdir pages && cd pages
           git init -q -b gh-pages
           git remote add origin "https://x-access-token:${{ secrets.RELEASE_TOKEN || github.token }}@github.com/${{ github.repository }}.git"
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: Ghostlane-cli-linux
           path: dist
       - name: Build the repositories
+        env:
+          CLI_REPO_GPG_KEY: ${{ secrets.CLI_REPO_GPG_KEY }}
         run: |
           set -euo pipefail
           # natively when the runner's archive answers, in containers when not

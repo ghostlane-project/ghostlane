@@ -65,7 +65,7 @@ object PkBrand {
  * The host is never masked. It is not a secret, it is the only part a user can
  * recognise, and it is long enough that masking by length alone would mangle it.
  *
- * `https://proofkit.org/sub/c0e79f…17e95/olcrtc?…` — enough to tell two
+ * `https://proofkit.org/sub/a1b2c3…17e95/olcrtc?…` — enough to tell two
  * subscriptions apart, not enough to reuse one.
  */
 fun pkMaskSubscriptionUrl(url: String): String {

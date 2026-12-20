@@ -19,7 +19,7 @@
 #   - the repository's own pin, by its format only (set or not): both names
 #     once, both empty or both well formed;
 #   - release.yml's build-ios job fetches before its first build, with the secret
-#     (read by a signed run only) and the variable by name, checks the archived
+#     (read by a signed run only) and the repository secret by name, checks the archived
 #     app against the fetch and the unsigned app against none, and uploads the
 #     filtered dSYMs; the app target embeds the module in its last build phase; the
 #     notices name it.
@@ -394,8 +394,8 @@ if afetch is None:
     bad.append("build-android does not fetch the external module")
 else:
     st = asteps[afetch]
-    if "needs.plan.outputs.signed == 'true' && secrets.EXT_MODULE_DEPLOY_KEY" not in st or "vars.EXT_MODULE_REPO" not in st or "id: ext_module" not in st:
-        bad.append("the Android fetch step does not take the secret and the variable by name, as step ext_module")
+    if "needs.plan.outputs.signed == 'true' && secrets.EXT_MODULE_DEPLOY_KEY" not in st or "secrets.EXT_MODULE_REPO" not in st or "id: ext_module" not in st:
+        bad.append("the Android fetch step does not take both secrets by name, as step ext_module")
     if abuild is not None and afetch > abuild:
         bad.append("the Android module is fetched after the first build")
 gradles = [st for st in asteps if "./gradlew" in st and "assemble" in st]
@@ -415,8 +415,8 @@ if fetch is None:
     bad.append("build-ios does not fetch the external module")
 else:
     st = steps[fetch]
-    if "needs.plan.outputs.signed == 'true' && secrets.EXT_MODULE_DEPLOY_KEY" not in st or "vars.EXT_MODULE_REPO" not in st or "id: ext_module" not in st:
-        bad.append("the fetch step does not take the secret and the variable by name, as step ext_module")
+    if "needs.plan.outputs.signed == 'true' && secrets.EXT_MODULE_DEPLOY_KEY" not in st or "secrets.EXT_MODULE_REPO" not in st or "id: ext_module" not in st:
+        bad.append("the fetch step does not take both secrets by name, as step ext_module")
     if build is not None and fetch > build:
         bad.append("the module is fetched after the first build")
 if job.count("ext-module.sh check") != 2 or job.count("steps.ext_module.outputs.present") != 1 \

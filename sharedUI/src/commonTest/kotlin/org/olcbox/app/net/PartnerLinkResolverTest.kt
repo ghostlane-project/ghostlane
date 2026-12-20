@@ -23,7 +23,7 @@ class PartnerLinkResolverTest {
         assertTrue(isPartnerLink("  happ://crypt4/abc  "))
         // A plain subscription URL and our own crypt1 link must fall through to
         // the paths that already handle them.
-        assertEquals(false, isPartnerLink("https://sub.reviewassistant.org/sub/j7k9eX"))
+        assertEquals(false, isPartnerLink("https://sub.example/sub/j7k9eX"))
         assertEquals(false, isPartnerLink("olcrtc://crypt1/AAAA"))
         assertEquals(false, isPartnerLink(""))
     }

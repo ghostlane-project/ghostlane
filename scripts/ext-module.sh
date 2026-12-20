@@ -144,7 +144,7 @@ fetch() {
   [[ "$EXT_MODULE_SHA256" =~ ^[0-9a-fA-F]{64}$ ]] || die "EXT_MODULE_SHA256 in the pin is not a SHA-256"
   [[ "$EXT_MODULE_REF" =~ ^[A-Za-z0-9][A-Za-z0-9._/-]*$ ]] || die "EXT_MODULE_REF in the pin is not a ref"
   local repo="${EXT_MODULE_REPO:-}" url
-  [ -n "$repo" ] || die "the repository variable EXT_MODULE_REPO is not set"
+  [ -n "$repo" ] || die "the repository secret EXT_MODULE_REPO is not set"
   case "$repo" in
     *:*) url="$repo" ;;
     *) [[ "$repo" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || die "EXT_MODULE_REPO is neither owner/name nor a git URL"
@@ -205,7 +205,7 @@ fetch_android() {
   [[ "$EXT_MODULE_ANDROID_SHA256" =~ ^[0-9a-fA-F]{64}$ ]] || die "EXT_MODULE_ANDROID_SHA256 in the pin is not a SHA-256"
   [[ "$EXT_MODULE_ANDROID_REF" =~ ^[A-Za-z0-9][A-Za-z0-9._/-]*$ ]] || die "EXT_MODULE_ANDROID_REF in the pin is not a ref"
   local repo="${EXT_MODULE_REPO:-}" url
-  [ -n "$repo" ] || die "the repository variable EXT_MODULE_REPO is not set"
+  [ -n "$repo" ] || die "the repository secret EXT_MODULE_REPO is not set"
   case "$repo" in
     *:*) url="$repo" ;;
     *) [[ "$repo" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || die "EXT_MODULE_REPO is neither owner/name nor a git URL"
@@ -289,7 +289,7 @@ fetch_desktop() {
   fi
   [[ "$EXT_MODULE_DESKTOP_REF" =~ ^[A-Za-z0-9][A-Za-z0-9._/-]*$ ]] || die "EXT_MODULE_DESKTOP_REF in the pin is not a ref"
   local repo="${EXT_MODULE_REPO:-}" url
-  [ -n "$repo" ] || die "the repository variable EXT_MODULE_REPO is not set"
+  [ -n "$repo" ] || die "the repository secret EXT_MODULE_REPO is not set"
   case "$repo" in
     *:*) url="$repo" ;;
     *) [[ "$repo" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || die "EXT_MODULE_REPO is neither owner/name nor a git URL"

@@ -267,7 +267,7 @@ class StoreArtRenderTest {
     }
 
     private companion object {
-        /** The listing's own subtitle, word for word: `docs/app-store-listing.md`. */
+        /** The listing's own subtitle, word for word. */
         const val SUBTITLE = "A tunnel inside a video call"
     }
 }

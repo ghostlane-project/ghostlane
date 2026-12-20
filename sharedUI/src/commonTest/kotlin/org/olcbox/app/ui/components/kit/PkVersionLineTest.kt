@@ -40,9 +40,9 @@ class PkVersionLineTest {
     @Test
     fun masksTheSubscriptionToken() {
         assertEquals(
-            "https://proofkit.org/sub/c0e79f…17e95",
+            "https://proofkit.org/sub/a1b2c3…17e95",
             pkMaskSubscriptionUrl(
-                "https://proofkit.org/sub/c0e79fc61f942fe0e7b2032fd273967f4d3b807d1ba11dfd8f9a8d17ad817e95"
+                "https://proofkit.org/sub/a1b2c3d4e5f60718293a4b5c6d7e8f90123b807d1ba11dfd8f9a8d17ad817e95"
             )
         )
     }
@@ -56,9 +56,9 @@ class PkVersionLineTest {
     @Test
     fun maskingHidesQueryParameters() {
         assertEquals(
-            "https://proofkit.org/sub/c0e79f…17e95?…",
+            "https://proofkit.org/sub/a1b2c3…17e95?…",
             pkMaskSubscriptionUrl(
-                "https://proofkit.org/sub/c0e79fc61f942fe0e7b2032fd273967f4d3b807d1ba11dfd8f9a8d17ad817e95?crypt=1"
+                "https://proofkit.org/sub/a1b2c3d4e5f60718293a4b5c6d7e8f90123b807d1ba11dfd8f9a8d17ad817e95?crypt=1"
             )
         )
     }
@@ -69,9 +69,9 @@ class PkVersionLineTest {
         // the old mask returned the string untouched and the row ellipsised it —
         // which looks like masking and is not.
         assertEquals(
-            "https://proofkit.org/sub/c0e79f…17e95/olcrtc?…",
+            "https://proofkit.org/sub/a1b2c3…17e95/olcrtc?…",
             pkMaskSubscriptionUrl(
-                "https://proofkit.org/sub/c0e79fc61f942fe0e7b2032fd273967f4d3b807d1ba11dfd8f9a8d17ad817e95" +
+                "https://proofkit.org/sub/a1b2c3d4e5f60718293a4b5c6d7e8f90123b807d1ba11dfd8f9a8d17ad817e95" +
                     "/olcrtc?crypt=1"
             )
         )
@@ -82,8 +82,8 @@ class PkVersionLineTest {
         // A host is longer than 12 characters often enough that masking by length
         // alone would mangle it into something nobody can identify.
         assertEquals(
-            "https://sub.reviewassistant.org/sub/j7k9e/54vnsk…w2y1j?…",
-            pkMaskSubscriptionUrl("https://sub.reviewassistant.org/sub/j7k9e/54vnskyn4srw2y1j?x=1")
+            "https://sub.example/sub/j7k9e/54vnsk…w2y1j?…",
+            pkMaskSubscriptionUrl("https://sub.example/sub/j7k9e/54vnskyn4srw2y1j?x=1")
         )
     }
 }

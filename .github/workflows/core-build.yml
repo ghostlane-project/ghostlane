@@ -80,7 +80,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
 
@@ -112,7 +112,7 @@ jobs:
       engine: ${{ steps.core.outputs.engine }}
       hev: ${{ steps.core.outputs.hev }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
 
@@ -156,13 +156,13 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
 
       - name: Restore the build of this commit
         id: cache
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: out/android
           key: core-build-android-${{ needs.plan.outputs.commit }}-rust-${{ needs.plan.outputs.toolchain }}-ndk-${{ env.ANDROID_NDK_VERSION }}-${{ hashFiles('scripts/build-ghostlane-core-android.sh', 'scripts/build-ghostlane-core-host.sh') }}
@@ -175,7 +175,7 @@ jobs:
 
       - name: Setup Android SDK
         if: steps.cache.outputs.cache-hit != 'true'
-        uses: android-actions/setup-android@v4
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
         with:
           packages: platform-tools
 
@@ -214,12 +214,12 @@ jobs:
 
       - name: Keep the build of this commit
         if: steps.cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: out/android
           key: ${{ steps.cache.outputs.cache-primary-key }}
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: core-android
           path: |
@@ -238,7 +238,7 @@ jobs:
     runs-on: xcode-27
     timeout-minutes: 180
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
 
@@ -247,7 +247,7 @@ jobs:
 
       - name: Restore hev for macOS
         id: hev-cache
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: out/hev-macos
           key: core-build-hev-macos-${{ needs.plan.outputs.hev }}-${{ hashFiles('scripts/build-hev-macos.sh') }}-xc${{ hashFiles('scripts/xcode-pin.sh') }}
@@ -258,14 +258,14 @@ jobs:
 
       - name: Keep hev for macOS
         if: steps.hev-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: out/hev-macos
           key: ${{ steps.hev-cache.outputs.cache-primary-key }}
 
       - name: Restore the build of this commit
         id: cache
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: out/apple
           key: core-build-apple-${{ needs.plan.outputs.commit }}-rust-${{ needs.plan.outputs.toolchain }}-${{ hashFiles('scripts/build-ghostlane-core-host.sh') }}-xc${{ hashFiles('scripts/xcode-pin.sh') }}
@@ -298,12 +298,12 @@ jobs:
 
       - name: Keep the build of this commit
         if: steps.cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: out/apple
           key: ${{ steps.cache.outputs.cache-primary-key }}
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: core-apple
           path: |
@@ -314,7 +314,7 @@ jobs:
             out/apple/report.txt
           retention-days: 14
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: hev-macos
           path: out/hev-macos
@@ -333,13 +333,13 @@ jobs:
           - aarch64-unknown-linux-musl
           - armv7-unknown-linux-musleabihf
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
 
       - name: Restore the build of this commit
         id: cache
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: out/linux
           key: core-build-${{ matrix.target }}-${{ needs.plan.outputs.commit }}-rust-${{ needs.plan.outputs.toolchain }}-${{ hashFiles('scripts/build-ghostlane-core-host.sh', 'scripts/build-hev-linux.sh') }}
@@ -386,12 +386,12 @@ jobs:
 
       - name: Keep the build of this commit
         if: steps.cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: out/linux
           key: ${{ steps.cache.outputs.cache-primary-key }}
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: core-${{ matrix.target }}
           path: |
@@ -408,13 +408,13 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
 
       - name: Restore hev for Linux
         id: cache
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: out/hev-linux
           key: core-build-hev-linux-${{ needs.plan.outputs.hev }}-${{ hashFiles('scripts/build-hev-linux.sh') }}
@@ -446,12 +446,12 @@ jobs:
 
       - name: Keep hev for Linux
         if: steps.cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: out/hev-linux
           key: ${{ steps.cache.outputs.cache-primary-key }}
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: hev-linux
           path: out/hev-linux
@@ -466,13 +466,13 @@ jobs:
     # is shown red, and says why in its summary; the run does not wait for it.
     continue-on-error: true
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
 
       - name: Restore the build of this commit
         id: cache
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: out/windows
           key: core-build-windows-${{ needs.plan.outputs.commit }}-rust-${{ needs.plan.outputs.toolchain }}-${{ hashFiles('scripts/build-ghostlane-core-host.sh') }}
@@ -533,12 +533,12 @@ jobs:
 
       - name: Keep the build of this commit
         if: steps.cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: out/windows
           key: ${{ steps.cache.outputs.cache-primary-key }}
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: core-x86_64-pc-windows-msvc
           path: |

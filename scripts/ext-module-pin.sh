@@ -4,7 +4,7 @@
 # The module is a closed component (GhostlaneExt.framework in the tunnel
 # extension; the open side is iosApp/PacketTunnel/ExtModule.swift). The release
 # job fetches GhostlaneExt.xcframework.zip at EXT_MODULE_REF from the repository
-# named by the repo variable EXT_MODULE_REPO, with the deploy key in the secret
+# named by the repo secret EXT_MODULE_REPO, with the deploy key in the secret
 # EXT_MODULE_DEPLOY_KEY, and embeds it only when its SHA-256 is EXT_MODULE_SHA256;
 # any other file fails the build (scripts/ext-module.sh fetch).
 #
