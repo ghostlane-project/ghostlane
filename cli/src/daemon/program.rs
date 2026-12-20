@@ -21,8 +21,8 @@
 
 use std::net::{TcpListener, ToSocketAddrs as _};
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
@@ -36,7 +36,7 @@ use gocompat::time::Timestamp;
 use serde_json::{json, Value};
 use ureq::ResponseExt as _;
 
-use super::clock::{self, Clock};
+use super::clock::Clock;
 use super::links::{self, Device, FetchError};
 use super::routes::RulesRoutes;
 use super::{scrub, Daemon, Deps, Engine, Front, FrontParams, OlcrtcParams, XrayParams};
