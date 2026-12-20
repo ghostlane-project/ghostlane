@@ -70,6 +70,7 @@ func stats() string {
 		"go_stack_sys":   m.StackSys,
 		"go_num_gc":      m.NumGC,
 		"go_goroutines":  runtime.NumGoroutine(),
+		"go_maxprocs":    runtime.GOMAXPROCS(0),
 		"go_limit_bytes": debug.SetMemoryLimit(-1),
 		"memory_limit":   mobile.MemoryLimit(),
 	})

@@ -290,6 +290,8 @@ def phase(name, pid, sampler, port):
     seconds = time.time() - began
     after = rusage(pid)
     peak_sampled, res_max = sampler.read()
+    peak_sampled = max(peak_sampled, (before or {}).get("footprint", 0), (after or {}).get("footprint", 0))
+    res_max = max(res_max, (before or {}).get("resident", 0), (after or {}).get("resident", 0))
     time.sleep(SETTLE_S)
     settled = rusage(pid)
     out = {

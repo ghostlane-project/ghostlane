@@ -151,10 +151,11 @@ def render_engines(runs, repeats, lines, out):
             if core == "rust":
                 b = (f.get("core") or {}).get("bytes", {})
                 text = (f"phys_footprint read inside the process {f.get('phys_footprint', 0) / MIB:.1f} MiB, its peak {f.get('phys_footprint_peak', 0) / MIB:.1f} MiB, "
-                        f"resident peak {f.get('resident_peak', 0) / MIB:.1f} MiB; payload bytes held at most {b.get('peak', 0)} of B {b.get('cap', 0)}")
+                        f"resident peak {f.get('resident_peak', 0) / MIB:.1f} MiB; payload bytes held at most {b.get('peak', 0)} of B {b.get('cap', 0)}; "
+                        f"runtime: {(f.get('core') or {}).get('rt', {}).get('workers', '?')} workers")
             else:
                 text = (f"Go runtime: heap in use {f.get('go_heap_inuse', 0) / MIB:.1f} MiB, sys {f.get('go_sys', 0) / MIB:.1f} MiB, released {f.get('go_released', 0) / MIB:.1f} MiB, "
-                        f"stacks {f.get('go_stack_sys', 0) / MIB:.1f} MiB, {f.get('go_num_gc', 0)} collections, {f.get('go_goroutines', 0)} goroutines, soft limit {f.get('go_limit_bytes', 0) / MIB:.0f} MiB")
+                        f"stacks {f.get('go_stack_sys', 0) / MIB:.1f} MiB, {f.get('go_num_gc', 0)} collections, {f.get('go_goroutines', 0)} goroutines, GOMAXPROCS {f.get('go_maxprocs', '?')}, soft limit {f.get('go_limit_bytes', 0) / MIB:.0f} MiB")
             out.append(f"| {line} | {core} | {text} |")
     out.append("")
     if failed:
