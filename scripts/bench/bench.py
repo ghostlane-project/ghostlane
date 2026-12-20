@@ -464,7 +464,8 @@ def write_servers(args, work):
                                                     "privateKey": priv, "shortIds": ["cd34"]},
                                 "xhttpSettings": {"host": "reality.bench.test", "path": "/download", "mode": "auto"}}},
         ],
-        "outbounds": [{"protocol": "freedom", "tag": "direct"}],
+        # the payload address is TEST-NET-2, which this Xray refuses by default (settings.ipsBlocked), so the list is set to an unrelated range
+        "outbounds": [{"protocol": "freedom", "tag": "direct", "settings": {"ipsBlocked": ["192.0.2.0/24"]}}],
     }
     xray_path = os.path.join(work, "xray-server.json")
     json.dump(xray_cfg, open(xray_path, "w"))
