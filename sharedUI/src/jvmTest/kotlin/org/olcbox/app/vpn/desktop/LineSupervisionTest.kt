@@ -70,10 +70,10 @@ class LineSupervisionTest {
     @Test
     fun aChangedOutsideListIsARoutingChange() {
         val listed = listOf("C:\\Apps\\a.exe")
-        val session = SessionBuild(mode = DesktopMode.Tun, routing = routing, socks = socks, letsEveryLineOut = true, outsideApps = listed)
-        assertEquals(LineChange.BehindTun, LineSupervision.changeOfLine(session, DesktopMode.Tun, routing, socks, tunRunning = true, outsideApps = listed))
-        assertEquals(LineChange.RoutingChanged, LineSupervision.changeOfLine(session, DesktopMode.Tun, routing, socks, tunRunning = true, outsideApps = emptyList()))
-        assertEquals(LineChange.RoutingChanged, LineSupervision.changeOfLine(built(DesktopMode.Tun), DesktopMode.Tun, routing, socks, tunRunning = true, outsideApps = listed))
+        val session = SessionBuild(mode = DesktopMode.WindowsTun, routing = routing, socks = socks, letsEveryLineOut = true, outsideApps = listed)
+        assertEquals(LineChange.BehindTun, LineSupervision.changeOfLine(session, DesktopMode.WindowsTun, routing, socks, tunRunning = true, outsideApps = listed))
+        assertEquals(LineChange.RoutingChanged, LineSupervision.changeOfLine(session, DesktopMode.WindowsTun, routing, socks, tunRunning = true, outsideApps = emptyList()))
+        assertEquals(LineChange.RoutingChanged, LineSupervision.changeOfLine(built(DesktopMode.WindowsTun), DesktopMode.WindowsTun, routing, socks, tunRunning = true, outsideApps = listed))
     }
 
     @Test
