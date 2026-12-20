@@ -146,7 +146,16 @@ jobs:
           cache: false
 
       - name: The commit of the core
-        run: bash scripts/ghostlane-core-resolve.sh "$PIN" >> "$GITHUB_ENV"
+        # A dispatch's `pin` input, else (a pull request) the line of
+        # scripts/bench-ios/core-commit.txt, else the pin of the app. The pin file is never changed.
+        run: |
+          set -euo pipefail
+          commit="$PIN"
+          if [ -z "$commit" ] && [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            commit="$(sed -n 's/^commit=//p' scripts/bench-ios/core-commit.txt)"
+          fi
+          echo "CORE_PIN=$commit" >> "$GITHUB_ENV"
+          bash scripts/ghostlane-core-resolve.sh "$commit" >> "$GITHUB_ENV"
 
       - name: Restore the darwin library
         id: core-cache
@@ -159,7 +168,7 @@ jobs:
       - name: The darwin library (kept when it came from a cache)
         id: core
         env:
-          GHOSTLANE_CORE_PIN_OVERRIDE: ${{ env.PIN }}
+          GHOSTLANE_CORE_PIN_OVERRIDE: ${{ env.CORE_PIN }}
           GHOSTLANE_CORE_SRC: ${{ runner.temp }}/core-src
         run: |
           set +e -uo pipefail

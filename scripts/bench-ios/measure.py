@@ -117,6 +117,8 @@ def rusage(pid):
         "resident": info.ri_resident_size,
         "user_s": ticks_to_s(info.ri_user_time),
         "system_s": ticks_to_s(info.ri_system_time),
+        "wk_idle": info.ri_pkg_idle_wkups,
+        "wk_interrupt": info.ri_interrupt_wkups,
     }
 
 
@@ -311,6 +313,9 @@ def phase(name, pid, sampler, port):
         cpu = (after["user_s"] - before["user_s"]) + (after["system_s"] - before["system_s"])
         out["cpu_user_s"] = round(after["user_s"] - before["user_s"], 3)
         out["cpu_system_s"] = round(after["system_s"] - before["system_s"], 3)
+        out["cpu_ms"] = round(cpu * 1000, 1)
+        out["wakeups_pkg_idle"] = after["wk_idle"] - before["wk_idle"]
+        out["wakeups_interrupt"] = after["wk_interrupt"] - before["wk_interrupt"]
         if moved:
             out["mbit_s"] = round(moved * 8 / seconds / 1e6, 1)
             out["cpu_s_per_gib"] = round(cpu / (moved / (1 << 30)), 3)

@@ -1,2 +1,2 @@
 mode=full
-parts=all
+parts=engines

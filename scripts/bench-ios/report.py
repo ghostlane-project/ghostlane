@@ -110,6 +110,9 @@ def rows_for_line(runs, line, repeats):
     both("Process spawn to ready (ms)", lambda c: [r["spawn_to_ready_ms"] for r in runs if r["core"] == c and r["line"] == line and "spawn_to_ready_ms" in r and r["ok"]], 1.0, 0)
     both("Footprint after 20 s at rest (MiB)", lambda c: pick(runs, c, line, "seq", "idle", "footprint_end"), MIB)
     both("Resident size at rest, highest sampled (MiB)", lambda c: pick(runs, c, line, "seq", "idle", "resident_max_sampled"), MIB)
+    both("Idle CPU over the 20 s of rest (user + system, ms)", lambda c: pick(runs, c, line, "seq", "idle", "cpu_ms"), 1.0, 0)
+    both("Idle wakeups over the rest, package idle exits", lambda c: pick(runs, c, line, "seq", "idle", "wakeups_pkg_idle"), 1.0, 0)
+    both("Idle wakeups over the rest, interrupts", lambda c: pick(runs, c, line, "seq", "idle", "wakeups_interrupt"), 1.0, 0)
     for name, label in (("down", "one stream, 512 MiB down"), ("up", "one stream, 512 MiB up"),
                         ("pdown", "8 streams x 64 MiB down"), ("pup", "8 streams x 64 MiB up")):
         both(f"Peak footprint, {label}, fresh process (MiB; kernel peak, start included)",
@@ -125,7 +128,17 @@ def rows_for_line(runs, line, repeats):
     return rows
 
 
+def load_baseline():
+    path = os.path.join(os.path.dirname(__file__), "baseline-rust-50687052907.json")
+    if not os.path.exists(path):
+        return None
+    with open(path, encoding="utf-8") as f:
+        return json.load(f)
+
+
 def render_engines(runs, repeats, lines, out):
+    base = load_baseline()
+    base_runs = base["engine_runs"] if base else []
     if not runs:
         out.append("No engine run was recorded.\n")
         return
@@ -133,11 +146,28 @@ def render_engines(runs, repeats, lines, out):
     for line in lines:
         title = {"reality": "VLESS + Reality, TCP, Vision", "hysteria2": "Hysteria 2", "xhttp": "VLESS + Reality, XHTTP"}.get(line, line)
         out.append(f"#### Line `{line}`: {title}\n")
-        out.append("| Reading | Rust core (median, min to max) | Go cores of v1.0.472 (median, min to max) |")
-        out.append("|---|---|---|")
+        out.append("| Reading | Go cores of v1.0.472 | Rust before (run 50687052907, core ae393c23) | Rust now |")
+        out.append("|---|---|---|---|")
+        before = {row[0]: row[1] for row in rows_for_line(base_runs, line, 3)} if base_runs else {}
         for label, r, g, scale, digits in rows_for_line(runs, line, repeats):
-            out.append(f"| {label} | {fmt(r, digits, scale, repeats)} | {fmt(g, digits, scale, repeats)} |")
+            out.append(f"| {label} | {fmt(g, digits, scale, repeats)} | {fmt(before.get(label), digits, scale, 3)} | {fmt(r, digits, scale, repeats)} |")
         out.append("")
+    # The cells where the Rust core is worse than the Go cores by more than the repeats' range.
+    out.append("#### Where the Rust core is still worse than the Go cores, beyond the repeats' range\n")
+    worse = []
+    for line in lines:
+        for label, r, g, scale, digits in rows_for_line(runs, line, repeats):
+            if not r or not g or "Process spawn" in label or "wakeups" in label:
+                continue
+            higher_is_better = "Throughput" in label
+            if higher_is_better:
+                bad = r["max"] < g["min"]
+            else:
+                bad = r["min"] > g["max"]
+            if bad:
+                worse.append(f"- `{line}`: {label}: Rust {fmt(r, digits, scale)}, Go {fmt(g, digits, scale)}")
+    out.extend(worse or ["- none: every Rust cell is better than, or overlaps, the Go cores' range."])
+    out.append("")
     # The Go runtime's and the Rust core's own accounts.
     out.append("#### What each host says about itself at the end of the sequence\n")
     out.append("| Line | Core | Its own account |")
