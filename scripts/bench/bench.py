@@ -126,20 +126,53 @@ class Cg:
 
     def rss_hwm_kib(self):
         """(sum of VmRSS, sum of VmHWM, process count) over the cgroup's processes."""
-        rss = hwm = n = 0
+        m = self.mem_stats()
+        return m["rss"], m["hwm"], m["n"]
+
+    def mem_stats(self):
+        """Sums over the cgroup's processes, in KiB: VmRSS, VmHWM, RssAnon, RssFile, RssShmem (status)
+        and Pss, Pss_Anon, Pss_File (smaps_rollup); n is the process count."""
+        t = {k: 0 for k in ("rss", "hwm", "anon", "file", "shmem", "pss", "pss_anon", "pss_file", "n")}
+        keys = (("VmRSS", "rss"), ("VmHWM", "hwm"), ("RssAnon", "anon"), ("RssFile", "file"), ("RssShmem", "shmem"))
         for pid in self.pids():
             try:
                 txt = open("/proc/%d/status" % pid).read()
             except OSError:
                 continue
-            m = re.search(r"^VmRSS:\s+(\d+)", txt, re.M)
-            h = re.search(r"^VmHWM:\s+(\d+)", txt, re.M)
-            if m:
-                rss += int(m.group(1))
-                n += 1
-            if h:
-                hwm += int(h.group(1))
-        return rss, hwm, n
+            if not re.search(r"^VmRSS:", txt, re.M):
+                continue
+            t["n"] += 1
+            for name, key in keys:
+                m = re.search(r"^%s:\s+(\d+)" % name, txt, re.M)
+                if m:
+                    t[key] += int(m.group(1))
+            try:
+                sm = open("/proc/%d/smaps_rollup" % pid).read()
+            except OSError:
+                continue
+            for name, key in (("Pss", "pss"), ("Pss_Anon", "pss_anon"), ("Pss_File", "pss_file")):
+                m = re.search(r"^%s:\s+(\d+)" % name, sm, re.M)
+                if m:
+                    t[key] += int(m.group(1))
+        return t
+
+    def voluntary_switches(self):
+        """Sum of voluntary_ctxt_switches over every thread of every process in the cgroup."""
+        total = 0
+        for pid in self.pids():
+            try:
+                tasks = os.listdir("/proc/%d/task" % pid)
+            except OSError:
+                continue
+            for tid in tasks:
+                try:
+                    for line in open("/proc/%d/task/%s/status" % (pid, tid)):
+                        if line.startswith("voluntary_ctxt_switches:"):
+                            total += int(line.split()[1])
+                            break
+                except OSError:
+                    continue
+        return total
 
     def io_bytes(self):
         """rchar + wchar over the cgroup's processes: the bytes a server read and wrote."""
@@ -186,22 +219,24 @@ def spawn(cmd, cg, cpus, logpath, env=None):
 
 
 class Sampler(threading.Thread):
-    """The largest tree RSS seen while it ran."""
+    """The largest tree RSS, RssAnon and PSS seen while it ran."""
 
     def __init__(self, cg, every=0.2):
         super().__init__(daemon=True)
-        self.cg, self.every, self.max_rss, self.stop_flag = cg, every, 0, threading.Event()
+        self.cg, self.every, self.stop_flag = cg, every, threading.Event()
+        self.max = {"rss": 0, "anon": 0, "pss": 0}
 
     def run(self):
         while not self.stop_flag.is_set():
-            rss = self.cg.rss_hwm_kib()[0]
-            self.max_rss = max(self.max_rss, rss)
+            m = self.cg.mem_stats()
+            for k in self.max:
+                self.max[k] = max(self.max[k], m[k])
             self.stop_flag.wait(self.every)
 
     def stop(self):
         self.stop_flag.set()
         self.join()
-        return self.max_rss
+        return self.max
 
 
 # ------------------------------------------------------------ payload server
@@ -551,7 +586,7 @@ def one_run(args, client, line, link, servers, p_sink, repeat):
                 break
             if daemon.poll() is not None:
                 break
-            time.sleep(0.03)
+            time.sleep(0.005)
         res["start_s"] = round(time.time() - t0, 3) if ok else None
         res["start_cpu_s"] = round((cg.cpu_usec() - cpu0) / 1e6, 3)
         try:
@@ -566,12 +601,17 @@ def one_run(args, client, line, link, servers, p_sink, repeat):
         if not ok:
             raise RuntimeError("no request went through the proxy in %d s" % args.start_timeout)
 
-        # idle memory
-        idle_cpu0 = cg.cpu_usec()
+        # idle memory, CPU and wakeups
+        idle_cpu0, sw0, t_idle = cg.cpu_usec(), cg.voluntary_switches(), time.time()
         time.sleep(args.idle)
-        rss, hwm, n = cg.rss_hwm_kib()
-        res["idle_rss_kib"], res["idle_procs"] = rss, n
-        res["idle_cpu_s"] = round((cg.cpu_usec() - idle_cpu0) / 1e6, 3)
+        m = cg.mem_stats()
+        idle_wall = time.time() - t_idle
+        res["idle_rss_kib"], res["idle_procs"] = m["rss"], m["n"]
+        res["idle_anon_kib"], res["idle_pss_kib"] = m["anon"], m["pss"]
+        res["idle_file_kib"], res["idle_shmem_kib"] = m["file"], m["shmem"]
+        res["idle_cpu_s"] = round((cg.cpu_usec() - idle_cpu0) / 1e6, 4)
+        res["idle_cpu_ms_per_min"] = round((cg.cpu_usec() - idle_cpu0) / 1e3 * 60 / idle_wall, 2)
+        res["idle_wakeups_per_min"] = round((cg.voluntary_switches() - sw0) * 60 / idle_wall, 1)
         res["idle_cgroup_kib"] = cg.mem_current_kib()
 
         # loads
@@ -585,9 +625,11 @@ def one_run(args, client, line, link, servers, p_sink, repeat):
                                          ("up8", "U", args.streams, args.gib * GIB // args.streams)):
             per = int(per)
             c0, s0, k0, g0, io0 = cg.cpu_usec(), srv_cg.cpu_usec(), sink_cg.cpu_usec(), time.process_time(), srv_cg.io_bytes()
-            moved, wall, errors, timed_out = transfer(proxy_port, p_sink, kind, per, streams, args.phase_timeout)
+            paced = line == "xhttp" and kind == "U"  # the transport paces uploads: a short box, bytes counted as sent
+            moved, wall, errors, timed_out = transfer(proxy_port, p_sink, kind, per, streams,
+                                                      args.paced_timeout if paced else args.phase_timeout)
             c1, s1, k1, g1, io1 = cg.cpu_usec(), srv_cg.cpu_usec(), sink_cg.cpu_usec(), time.process_time(), srv_cg.io_bytes()
-            ph = {"bytes": moved, "seconds": round(wall, 3), "streams": streams, "timed_out": timed_out, "errors": errors[:3],
+            ph = {"paced": paced, "bytes": moved, "seconds": round(wall, 3), "streams": streams, "timed_out": timed_out, "errors": errors[:3],
                   "mbit_s": round(moved * 8 / 1e6 / wall, 1) if wall > 0 else None,
                   "client_cpu_s": round((c1 - c0) / 1e6, 3),
                   "client_cpu_per_gib": round((c1 - c0) / 1e6 / (moved / GIB), 3) if moved else None,
@@ -601,9 +643,9 @@ def one_run(args, client, line, link, servers, p_sink, repeat):
             log("%s %s: %.0f Mbit/s, client cpu %.1f s (%s%% of its core), server %s%%, payload %s%%, generator %s%%%s"
                 % (label, name, ph["mbit_s"] or 0, ph["client_cpu_s"], ph["client_cpu_pct_of_pinned"], ph["server_cpu_pct"],
                    ph["payload_cpu_pct"], ph["generator_cpu_pct"], " ERR %s" % errors[:1] if errors else ""))
-        res["peak_rss_sampled_kib"] = sampler.stop()
-        rss2, hwm2, n2 = cg.rss_hwm_kib()
-        res["peak_rss_hwm_kib"] = hwm2
+        peaks = sampler.stop()
+        res["peak_rss_sampled_kib"], res["peak_anon_sampled_kib"], res["peak_pss_sampled_kib"] = peaks["rss"], peaks["anon"], peaks["pss"]
+        res["peak_rss_hwm_kib"] = cg.mem_stats()["hwm"]
         res["peak_cgroup_kib"] = cg.mem_peak_kib()
     except Exception as e:  # a failed run is recorded, the next one goes on
         res["error"] = str(e)
@@ -644,16 +686,41 @@ def versions(binary):
         return "(version failed: %s)" % e
 
 
+def choose_layout():
+    """(client, servers, generator, reason) from the CPU topology: the client alone on one hyperthread, its sibling
+    to the lightest party (generator and payload server), both hyperthreads of another core to the servers."""
+    groups = set()
+    for i in range(os.cpu_count() or 1):
+        try:
+            sib = open("/sys/devices/system/cpu/cpu%d/topology/thread_siblings_list" % i).read().strip()
+        except OSError:
+            continue
+        groups.add(tuple(cpu_list(sib)))
+    pairs = sorted(g for g in groups if len(g) == 2)
+    if (os.cpu_count() or 1) >= 4 and len(pairs) >= 2:
+        a, b = pairs[0], pairs[1]
+        return (str(a[0]), "%d,%d" % b, str(a[1]),
+                "physical core %s holds the client on cpu%d and, on its sibling cpu%d, the load generator and payload server; "
+                "physical core %s holds both hyperthreads of the servers" % (list(a), a[0], a[1], list(b)))
+    return "0", "1,2", "3", "the topology has no two cores of two hyperthreads, so the plain layout is used (client 0, servers 1,2, generator 3)"
+
+
 def main_run(args):
     global ARGS
     ARGS = args
+    reason = "set by hand"
+    if "auto" in (args.client_cpus, args.server_cpus_a, args.server_cpus_b, args.gen_cpus):
+        args.client_cpus, srv, args.gen_cpus, reason = choose_layout()
+        args.server_cpus_a = args.server_cpus_b = srv
+    log("layout: client %s, servers %s, generator %s (%s)" % (args.client_cpus, args.server_cpus_a, args.gen_cpus, reason))
     os.makedirs(args.logs, exist_ok=True)
     os.makedirs(args.work, exist_ok=True)
     os.sched_setaffinity(0, cpu_list(args.gen_cpus))
     enable_controllers()
     links, servers, p_sink = write_servers(args, args.work)
     log("servers up: sink on %s:%d" % (TARGET_IP, p_sink))
-    meta = {"versions": {c: versions(os.path.join(args.dirs[c], "ghostlane")) for c in ("old", "new")}}
+    meta = {"layout": {"client": args.client_cpus, "servers": args.server_cpus_a, "gen": args.gen_cpus, "reason": reason},
+            "versions": {c: versions(os.path.join(args.dirs[c], "ghostlane")) for c in ("old", "new")}}
     for c, v in meta["versions"].items():
         log("%s: %s" % (c, v.replace("\n", " | ")))
     results = []
@@ -693,12 +760,13 @@ def main():
     r.add_argument("--gib", type=float, default=1.0)
     r.add_argument("--streams", type=int, default=8)
     r.add_argument("--phase-timeout", type=float, default=150)
+    r.add_argument("--paced-timeout", type=float, default=20, help="time box of an upload the transport paces (xhttp)")
     r.add_argument("--start-timeout", type=float, default=90)
     r.add_argument("--lines", default="reality,hysteria2,xhttp")
-    r.add_argument("--client-cpus", default="0")
-    r.add_argument("--server-cpus-a", default="1,2", help="the Xray server")
-    r.add_argument("--server-cpus-b", default="1,2", help="the Hysteria server")
-    r.add_argument("--gen-cpus", default="3", help="load generator and payload server")
+    r.add_argument("--client-cpus", default="auto")
+    r.add_argument("--server-cpus-a", default="auto", help="the Xray server")
+    r.add_argument("--server-cpus-b", default="auto", help="the Hysteria server")
+    r.add_argument("--gen-cpus", default="auto", help="load generator and payload server")
     a = p.parse_args()
     if a.cmd == "inventory":
         print(json.dumps(inventory(a.dirs), indent=1))

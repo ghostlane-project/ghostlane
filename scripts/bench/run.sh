@@ -5,8 +5,8 @@
 # it adds an address to lo, raises two sysctls and makes cgroups). Reads
 #   OLD_TAG (default v1.0.472), NEW_TAG (empty = the newest release),
 #   REPEATS (5), IDLE_SECONDS (20), GIB (1), STREAMS (8), PHASE_TIMEOUT (150),
-#   LINES (reality,hysteria2,xhttp), CLIENT_CPUS (0), SERVER_CPUS (1,2),
-#   GEN_CPUS (3), GH_TOKEN (optional, for the releases API).
+#   LINES (reality,hysteria2,xhttp), CLIENT_CPUS (auto), SERVER_CPUS (auto),
+#   GEN_CPUS (auto: chosen from the CPU topology, see bench.py), GH_TOKEN (optional, for the releases API).
 # Writes <out-dir>/bench-results.json and bench-results.md, and the logs in
 # <out-dir>/logs.
 set -euo pipefail
@@ -18,7 +18,7 @@ work="$out/work"
 OLD_TAG="${OLD_TAG:-v1.0.472}"; NEW_TAG="${NEW_TAG:-}"
 REPEATS="${REPEATS:-5}"; IDLE_SECONDS="${IDLE_SECONDS:-20}"; GIB="${GIB:-1}"; STREAMS="${STREAMS:-8}"
 PHASE_TIMEOUT="${PHASE_TIMEOUT:-150}"; START_TIMEOUT="${START_TIMEOUT:-90}"; LINES="${LINES:-reality,hysteria2,xhttp}"
-CLIENT_CPUS="${CLIENT_CPUS:-0}"; SERVER_CPUS="${SERVER_CPUS:-1,2}"; GEN_CPUS="${GEN_CPUS:-3}"
+CLIENT_CPUS="${CLIENT_CPUS:-auto}"; SERVER_CPUS="${SERVER_CPUS:-auto}"; GEN_CPUS="${GEN_CPUS:-auto}"
 sudo=()
 [ "$(id -u)" -eq 0 ] || sudo=(sudo -n -E)
 
@@ -73,7 +73,7 @@ env = {"runner_image": "%s %s (image %s %s)" % (osr.get("NAME", "").strip('"'), 
        "memory": "%d MiB" % (int(mem) // 1024), "thread_siblings": " ".join(sib),
        "cgroup": "v2, memory.peak " + ("available" if any(r.get("peak_cgroup_kib") for r in raw["runs"]) else "not available")}
 par = {"old_tag": old_tag, "new_tag": new_tag, "xray_version": xray_v, "hysteria_tag": hy_tag, "repeats": repeats, "idle": idle,
-       "gib": gib, "streams": streams, "phase_timeout": pto, "client_cpus": ccpu, "server_cpus": scpu, "gen_cpus": gcpu,
+       "gib": gib, "streams": streams, "phase_timeout": pto, "client_cpus": raw["meta"]["layout"]["client"], "server_cpus": raw["meta"]["layout"]["servers"], "gen_cpus": raw["meta"]["layout"]["gen"],
        "lines": lines.split(",")}
 json.dump({"params": par, "environment": env, "meta": raw["meta"], "runs": raw["runs"], "inventory": inv,
            "sizes": json.load(open(out + "/sizes.json")), "commands": cmd}, open(out + "/bench-results.json", "w"), indent=1)

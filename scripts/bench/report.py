@@ -24,8 +24,8 @@ def med(vals):
     return statistics.median(vals) if vals else None
 
 
-def ratio(a, b):
-    if a is None or b is None or a == 0:
+def ratio(a, b, floor=0):
+    if a is None or b is None or a == 0 or a < floor:
         return "n/a"
     return "%.2f" % (b / a)
 
@@ -45,11 +45,16 @@ def phase(name, key):
     return lambda r: r["phases"][name][key]
 
 
+PACED = " (paced by the transport, the client is idle)"
+
+
 def table(runs, line, rows):
     out = ["| Metric | Go core (old) median (min-max) | Rust core (new) median (min-max) | new / old |", "|---|---|---|---|"]
-    for title, get, digits in rows:
+    for title, get, digits, opts in rows:
         o, n = pick(runs, "old", line, get), pick(runs, "new", line, get)
-        out.append("| %s | %s | %s | %s |" % (title, fmt(o, digits), fmt(n, digits), ratio(med(o), med(n))))
+        paced = line == "xhttp" and opts.get("up")
+        r = "n/a" if (paced and opts.get("cpu")) else ratio(med(o), med(n), opts.get("floor", 0))
+        out.append("| %s | %s | %s | %s |" % (title + (PACED if paced else ""), fmt(o, digits), fmt(n, digits), r))
     return "\n".join(out)
 
 
@@ -62,12 +67,16 @@ def main():
     md += ["## Setup", ""]
     for k in ("runner_image", "cpu_model", "vcpus", "kernel", "memory", "thread_siblings", "cgroup"):
         md.append("- %s: %s" % (k.replace("_", " "), env.get(k)))
-    md += ["- Xray-core server: %s (official release)" % par["xray_version"],
+    md += ["- CPU layout: client cpu %s, servers cpu %s, load generator and payload server cpu %s. Reason: %s"
+           % (par["client_cpus"], par["server_cpus"], par["gen_cpus"], data["meta"]["layout"]["reason"]),
+           "- Go cores of the old client, as its own logs show them: the embedded Xray-core serves the XHTTP line (its log says `core: Xray ... started`); "
+           "sing-box serves the Reality and Hysteria2 lines (it logs no Xray start for them).",
+           "- Memory columns: RSS counts the file-backed pages of the binary; RssAnon is the memory a process owns; PSS divides shared pages among the processes sharing them. "
+           "cgroup `memory.peak` is left out of the tables because it counts page cache charged to the group (it is in `bench-results.json` as `peak_cgroup_kib`).",
+           "- Xray-core server: %s (official release)" % par["xray_version"],
            "- Hysteria 2 server: %s (official release)" % par["hysteria_tag"],
-           "- repeats: %s, idle wait: %s s, transfer: %s GiB per phase, parallel streams: %s, phase time limit: %s s"
+           "- repeats: %s, idle wait: %s s, transfer: %s GiB per phase, parallel streams: %s, phase time limit: %s s (XHTTP uploads: 20 s, bytes counted as sent)"
            % (par["repeats"], par["idle"], par["gib"], par["streams"], par["phase_timeout"]),
-           "- CPUs: client %s (alone), servers %s, load generator and payload server %s"
-           % (par["client_cpus"], par["server_cpus"], par["gen_cpus"]),
            "- target of the traffic: a local payload server on 198.51.100.7 (loopback alias), so no internet is used for the transfer",
            "- old `version`: `%s`" % data["meta"]["versions"]["old"].replace("\n", " | "),
            "- new `version`: `%s`" % data["meta"]["versions"]["new"].replace("\n", " | "), ""]
@@ -90,22 +99,31 @@ def main():
             first = next((r["error"] for r in runs if r["client"] == c and r["line"] == line and r["error"]), "")
             md.append("| %s | %s | %d | %d | %s |" % (LINE_NAMES.get(line, line), c, good, bad, first.replace("|", "/")[:160]))
     md.append("")
-    rows = [("Daemon ready: seconds from launching `run` to its control socket", lambda r: r["daemon_ready_s"], 2),
-            ("Start: seconds from `connect` to the first request through the proxy", lambda r: r["start_s"], 2),
-            ("CPU seconds from `connect` to the first request", lambda r: r["start_cpu_s"], 2),
-            ("Memory idle, 20 s after connect: tree RSS MiB", lambda r: mib(r["idle_rss_kib"]), 1),
-            ("Memory under load: sum of per-process peak RSS (VmHWM) MiB", lambda r: mib(r["peak_rss_hwm_kib"]), 1),
-            ("Memory under load: largest sampled tree RSS MiB", lambda r: mib(r["peak_rss_sampled_kib"]), 1),
-            ("Memory under load: cgroup memory.peak MiB (includes file cache)", lambda r: mib(r["peak_cgroup_kib"]), 1),
-            ("CPU at idle: seconds used during the idle wait", lambda r: r["idle_cpu_s"], 2),
-            ("CPU seconds per GiB downloaded (1 stream)", phase("down1", "client_cpu_per_gib"), 2),
-            ("CPU seconds per GiB uploaded (1 stream)", phase("up1", "client_cpu_per_gib"), 2),
-            ("CPU seconds per GiB downloaded (8 streams)", phase("down8", "client_cpu_per_gib"), 2),
-            ("CPU seconds per GiB uploaded (8 streams)", phase("up8", "client_cpu_per_gib"), 2),
-            ("Throughput download, 1 stream, Mbit/s", phase("down1", "mbit_s"), 0),
-            ("Throughput upload, 1 stream, Mbit/s", phase("up1", "mbit_s"), 0),
-            ("Throughput download, 8 streams, Mbit/s", phase("down8", "mbit_s"), 0),
-            ("Throughput upload, 8 streams, Mbit/s", phase("up8", "mbit_s"), 0)]
+    N = {}
+    def cpu_row(title, ph, up):
+        return (title, phase(ph, "client_cpu_per_gib"), 2, {"up": up, "cpu": True})
+    def thr_row(title, ph, up):
+        return (title, phase(ph, "mbit_s"), 0, {"up": up})
+    rows = [("Daemon ready: milliseconds from launching `run` to its control socket", lambda r: r["daemon_ready_s"] * 1000, 0, {}),
+            ("Start: milliseconds from `connect` to the first request through the proxy (polled every 5 ms)", lambda r: r["start_s"] * 1000, 0, {}),
+            ("CPU milliseconds from `connect` to the first request", lambda r: r["start_cpu_s"] * 1000, 0, {}),
+            ("Memory idle: tree RSS MiB", lambda r: mib(r["idle_rss_kib"]), 1, {}),
+            ("Memory idle: anonymous memory (RssAnon) MiB", lambda r: mib(r["idle_anon_kib"]), 1, {}),
+            ("Memory idle: PSS MiB", lambda r: mib(r["idle_pss_kib"]), 1, {}),
+            ("Memory under load: largest sampled tree RSS MiB", lambda r: mib(r["peak_rss_sampled_kib"]), 1, {}),
+            ("Memory under load: largest sampled anonymous memory (RssAnon) MiB", lambda r: mib(r["peak_anon_sampled_kib"]), 1, {}),
+            ("Memory under load: largest sampled PSS MiB", lambda r: mib(r["peak_pss_sampled_kib"]), 1, {}),
+            ("Memory under load: sum of per-process peak RSS (VmHWM) MiB", lambda r: mib(r["peak_rss_hwm_kib"]), 1, {}),
+            ("Idle: CPU milliseconds per minute", lambda r: r["idle_cpu_ms_per_min"], 1, {"floor": 1}),
+            ("Idle: wakeups per minute (voluntary context switches, all threads)", lambda r: r["idle_wakeups_per_min"], 0, {"floor": 1}),
+            cpu_row("CPU seconds per GiB downloaded (1 stream)", "down1", False),
+            cpu_row("CPU seconds per GiB uploaded (1 stream)", "up1", True),
+            cpu_row("CPU seconds per GiB downloaded (8 streams)", "down8", False),
+            cpu_row("CPU seconds per GiB uploaded (8 streams)", "up8", True),
+            thr_row("Throughput download, 1 stream, Mbit/s", "down1", False),
+            thr_row("Throughput upload, 1 stream, Mbit/s", "up1", True),
+            thr_row("Throughput download, 8 streams, Mbit/s", "down8", False),
+            thr_row("Throughput upload, 8 streams, Mbit/s", "up8", True)]
     md += ["## Results per line", ""]
     for line in par["lines"]:
         md += ["### " + LINE_NAMES.get(line, line), "", table(runs, line, rows), ""]
@@ -119,14 +137,14 @@ def main():
             for ph in ("down1", "up1", "down8", "up8"):
                 g = lambda k: med(pick(runs, c, line, phase(ph, k)))
                 f = lambda v: "n/a" if v is None else "%.0f" % v
-                md.append("| %s | %s | %s | %s | %s | %s | %s | %s |" % (line, c, ph, f(g("client_cpu_pct_of_pinned")), f(g("server_cpu_pct")),
+                md.append("| %s | %s | %s | %s | %s | %s | %s | %s |" % (line, c, ph + (" (paced)" if line == "xhttp" and ph.startswith("up") else ""), f(g("client_cpu_pct_of_pinned")), f(g("server_cpu_pct")),
                                                                        f(g("payload_cpu_pct")), f(g("generator_cpu_pct")), f(g("mbit_s"))))
     md.append("")
     flags = []
     for r in runs:
         for name, ph in (r.get("phases") or {}).items():
             tag = "%s %s r%d %s" % (r["client"], r["line"], r["repeat"], name)
-            if ph["timed_out"]:
+            if ph["timed_out"] and not ph.get("paced"):
                 flags.append("%s: stopped at the time limit after %d bytes" % (tag, ph["bytes"]))
             if ph["errors"]:
                 flags.append("%s: errors %s" % (tag, ph["errors"]))
