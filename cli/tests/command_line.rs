@@ -1034,13 +1034,24 @@ fn lists_written_by(scratch: &Scratch, args: &[&str], env: &[(&str, &str)]) -> V
     let (state, socket) = (scratch.arg("state"), scratch.arg("blocker/ghostlane.sock"));
     let mut command = program();
     command
-        .args(["run", "--state-dir", state.as_str(), "--socket", socket.as_str()])
+        .args([
+            "run",
+            "--state-dir",
+            state.as_str(),
+            "--socket",
+            socket.as_str(),
+        ])
         .args(args);
     for (name, value) in env {
         command.env(name, value);
     }
     let output = command.output().expect("the program runs");
-    assert_eq!(output.status.code(), Some(1), "{}", String::from_utf8_lossy(&output.stderr));
+    assert_eq!(
+        output.status.code(),
+        Some(1),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
     store::load(&config_path)
         .expect("the config that was written")
         .subscriptions
@@ -1054,7 +1065,11 @@ fn the_list_can_come_from_the_environment_or_a_file_and_not_only_the_command_lin
     let scratch = Scratch::create();
     fs::write(scratch.join("blocker"), "").expect("a file");
     fs::write(scratch.join("list.txt"), format!("{LIST}\n")).expect("the list's file");
-    fs::write(scratch.join("other.txt"), "https://sub.example/sub/other/\n").expect("a file");
+    fs::write(
+        scratch.join("other.txt"),
+        "https://sub.example/sub/other/\n",
+    )
+    .expect("a file");
     let (file, other) = (scratch.arg("list.txt"), scratch.arg("other.txt"));
 
     assert_eq!(
@@ -1068,7 +1083,11 @@ fn the_list_can_come_from_the_environment_or_a_file_and_not_only_the_command_lin
         "a file named by a flag"
     );
     assert_eq!(
-        lists_written_by(&scratch, &[], &[("GHOSTLANE_SUBSCRIPTION_FILE", file.as_str())]),
+        lists_written_by(
+            &scratch,
+            &[],
+            &[("GHOSTLANE_SUBSCRIPTION_FILE", file.as_str())]
+        ),
         vec![LIST.to_string()],
         "a file named by the environment"
     );
@@ -1076,7 +1095,10 @@ fn the_list_can_come_from_the_environment_or_a_file_and_not_only_the_command_lin
         lists_written_by(
             &scratch,
             &["--subscription", LIST],
-            &[("GHOSTLANE_SUBSCRIPTION", "https://sub.example/sub/env/"), ("GHOSTLANE_SUBSCRIPTION_FILE", other.as_str())]
+            &[
+                ("GHOSTLANE_SUBSCRIPTION", "https://sub.example/sub/env/"),
+                ("GHOSTLANE_SUBSCRIPTION_FILE", other.as_str())
+            ]
         ),
         vec![LIST.to_string()],
         "the flag, as before, is first"
@@ -1085,7 +1107,13 @@ fn the_list_can_come_from_the_environment_or_a_file_and_not_only_the_command_lin
     // a file that cannot be read, or holds nothing, is said, and nothing is written
     let missing = scratch.arg("no-such-file");
     let output = program()
-        .args(["run", "--state-dir", scratch.arg("state").as_str(), "--subscription-file", missing.as_str()])
+        .args([
+            "run",
+            "--state-dir",
+            scratch.arg("state").as_str(),
+            "--subscription-file",
+            missing.as_str(),
+        ])
         .output()
         .expect("the program runs");
     assert_eq!(output.status.code(), Some(2));

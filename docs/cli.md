@@ -206,6 +206,11 @@ lives on `/data`. A local proxy for the host:
     curl -x socks5h://u:p@127.0.0.1:1080 https://api.ipify.org
     docker exec ghostlane ghostlane status
 
+The list's address is a credential, and a command line is shown to every user
+of the machine. Give it in the environment (`GHOSTLANE_SUBSCRIPTION`) or in a
+file only you can read (`--subscription-file <path>`, or `GHOSTLANE_SUBSCRIPTION_FILE`
+naming one); `--subscription` still works and is read first.
+
 The proxy is set through the environment: `GHOSTLANE_PROXY_LISTEN` (`0.0.0.0`
 to publish the port), `GHOSTLANE_PROXY_PORT`, `GHOSTLANE_PROXY_USER`,
 `GHOSTLANE_PROXY_PASS`. A listen that is not loopback without credentials is
