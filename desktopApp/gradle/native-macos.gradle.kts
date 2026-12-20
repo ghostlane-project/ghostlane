@@ -202,7 +202,9 @@ if (hostDesktopOs == "macos") {
 
             # Inside out. The outer signature seals what is nested, so anything
             # signed after the app is signed invalidates the app.
+            # The helper runs hev only under this identifier (PeerAuthority.hevIdentifier).
             bash "${'$'}stamped" --force "${'$'}{stamp[@]}" --options runtime \
+                --identifier "org.olcbox.app.hev" \
                 --sign "${'$'}identity" "${'$'}app_dir/Contents/Resources/hev-socks5-tunnel"
             bash "${'$'}stamped" --force "${'$'}{stamp[@]}" --options runtime \
                 --identifier "org.olcbox.app.desktopApp.tunneld" \

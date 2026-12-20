@@ -981,19 +981,29 @@ jobs:
           # travels in, so it is signed with the team's identity here. (hev is
           # signed by the build's embed step, inside the app's Resources.)
           core=desktopApp/src/main/resources/native/ghostlane-engine
+          # The helper runs a line's program only under an identifier it names
+          # (PeerAuthority.lineIdentifiers), so each is signed under its own.
           bash scripts/codesign-stamped.sh --force --timestamp --options runtime \
+            --identifier org.olcbox.app.engine \
             --entitlements desktopApp/macos-entitlements.plist \
             --sign "$MACOS_SIGN_IDENTITY" "$core"
           codesign --verify --verbose=2 "$core"
+          signed_as="$(codesign -dv "$core" 2>&1)"
+          grep -qx 'Identifier=org.olcbox.app.engine' <<< "$signed_as" \
+            || { echo "::error::the engine is not signed as org.olcbox.app.engine"; exit 1; }
 
           # The external module's program is signed as the engine is: the hardened runtime and
           # the team's identity, so the tunnel helper and the DMG's notarisation take it.
           if [ "${EXT_MODULE_PRESENT:-false}" = true ]; then
             ext=desktopApp/src/main/resources/native/ghostlane-ext
             bash scripts/codesign-stamped.sh --force --timestamp --options runtime \
+              --identifier org.olcbox.app.ext \
               --entitlements desktopApp/macos-entitlements.plist \
               --sign "$MACOS_SIGN_IDENTITY" "$ext"
             codesign --verify --verbose=2 "$ext"
+            signed_as="$(codesign -dv "$ext" 2>&1)"
+            grep -qx 'Identifier=org.olcbox.app.ext' <<< "$signed_as" \
+              || { echo "::error::the external module is not signed as org.olcbox.app.ext"; exit 1; }
           fi
 
       # No identity in a dry run: Gradle then builds the DMG unsigned, as it
@@ -1110,6 +1120,9 @@ jobs:
 
           codesign --verify --deep --strict --verbose=2 "$app"
           codesign --verify --strict "$app/Contents/Resources/hev-socks5-tunnel"
+          signed_as="$(codesign -dv "$app/Contents/Resources/hev-socks5-tunnel" 2>&1)"
+          grep -qx 'Identifier=org.olcbox.app.hev' <<< "$signed_as" \
+            || { echo "hev is not signed as org.olcbox.app.hev: the helper would refuse it" >&2; exit 1; }
           codesign --verify --strict "$app/Contents/MacOS/ProofKitTunnelDaemon"
           echo "ok      codesign --verify --deep --strict holds for the app, hev and the helper"
 
@@ -2847,6 +2860,21 @@ jobs:
             awk '{printf "| `%s` | `%s` |\n", $2, $1}' "$checksum_file"
           } > release-notes.md
           scripts/release-core-pin.sh check release-notes.md "${OLCBOX_CORE_PIN}"
+
+      # The desktop app's updater installs a file only when its SHA-256 is in
+      # this list and the list's signature verifies against the key the app
+      # carries (the key that signs the command-line packages' sums).
+      - name: Sign the checksums
+        env:
+          CLI_RELEASE_SIGNING_KEY: ${{ secrets.CLI_RELEASE_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          [ -n "${CLI_RELEASE_SIGNING_KEY}" ] || { echo "::error::CLI_RELEASE_SIGNING_KEY is not set; the checksums are signed or nothing is published"; exit 1; }
+          umask 077
+          printf '%s\n' "${CLI_RELEASE_SIGNING_KEY}" > "$RUNNER_TEMP/sums-signing.pem"
+          openssl pkeyutl -sign -inkey "$RUNNER_TEMP/sums-signing.pem" -rawin -in dist/SHA256SUMS.txt -out dist/SHA256SUMS.txt.sig
+          rm -f "$RUNNER_TEMP/sums-signing.pem"
+          openssl pkeyutl -verify -pubin -inkey cli/packaging/cli-release.pub.pem -rawin -in dist/SHA256SUMS.txt -sigfile dist/SHA256SUMS.txt.sig
 
       - name: Attest release assets
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4

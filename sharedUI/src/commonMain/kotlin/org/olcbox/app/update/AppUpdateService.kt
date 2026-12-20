@@ -52,7 +52,10 @@ data class AppUpdateInfo(
     val htmlUrl: String,
     val publishedAt: String?,
     val asset: AppUpdateAsset,
-    val isUpdateAvailable: Boolean
+    val isUpdateAvailable: Boolean,
+    /** The release's checksum list and its signature, which the desktop installer needs. */
+    val sums: AppUpdateAsset? = null,
+    val sumsSignature: AppUpdateAsset? = null
 )
 
 /**
@@ -87,6 +90,8 @@ class AppUpdateService(
             htmlUrl = release.htmlUrl,
             publishedAt = release.publishedAt,
             asset = asset,
+            sums = release.assets.releaseFile("SHA256SUMS.txt"),
+            sumsSignature = release.assets.releaseFile("SHA256SUMS.txt.sig"),
             isUpdateAvailable = isUpdateAvailable(
                 channel = channel,
                 releaseTag = updateVersion(channel, release.tagName, asset),
@@ -200,11 +205,26 @@ class AppUpdateService(
             releaseTag: String,
             currentVersion: String
         ): Boolean {
-            val release = releaseTag.removePrefix("v")
-            if (channel == ReleaseChannel.Nightly && release == "nightly") return true
-
-            return compareVersions(release, currentVersion) > 0
+            // Only a version that parses on both sides, and is higher: a mutable
+            // tag with no version in it is never "newer".
+            val offered = parseVersion(releaseTag) ?: return false
+            val running = parseVersion(currentVersion) ?: return false
+            for (index in 0 until maxOf(offered.size, running.size)) {
+                val diff = offered.getOrElse(index) { 0 } - running.getOrElse(index) { 0 }
+                if (diff != 0) return diff > 0
+            }
+            return false
         }
+
+        private fun parseVersion(text: String): List<Int>? {
+            val match = Regex("""^v?(\d+(?:\.\d+){0,3})(?:[-+].*)?$""").find(text.trim()) ?: return null
+            return match.groupValues[1].split('.').map { it.toIntOrNull() ?: return null }
+        }
+
+        private fun List<GithubReleaseAsset>.releaseFile(name: String): AppUpdateAsset? =
+            firstOrNull { it.name == name }?.let {
+                AppUpdateAsset(name = it.name, downloadUrl = it.browserDownloadUrl, sizeBytes = it.size, updatedAt = it.updatedAt)
+            }
 
         fun compareVersions(left: String, right: String): Int {
             val leftParts = left.split('.', '-', '_').map { it.toIntOrNull() ?: 0 }

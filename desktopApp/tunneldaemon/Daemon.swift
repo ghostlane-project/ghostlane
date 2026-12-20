@@ -51,6 +51,12 @@ final class Daemon {
     private let routes = Routes()
     private let hold: TrafficHold
     private let launchedAs = BinaryIdentity.onDisk()
+    /// The user at the console, asked at each request (CallerPolicy).
+    private let consoleUser: () -> uid_t?
+    /// Who put up the tunnel or the block that stands, and who started the line
+    /// that runs. Forgotten once what they put up is gone.
+    private var owner: uid_t?
+    private var lineOwner: uid_t?
 
     /// One at a time: a request, the child's death, and the daemon being told to end.
     private let lock = NSLock()
@@ -58,7 +64,13 @@ final class Daemon {
     /// Set by a request that found a newer daemon on disk: the caller sends the reply and exits.
     private(set) var quitAfterReply = false
 
-    init(child: TunnelChild = TunnelChild(), line: LineChild = LineChild(), hold: TrafficHold = TrafficHold()) {
+    init(
+        child: TunnelChild = TunnelChild(),
+        line: LineChild = LineChild(),
+        hold: TrafficHold = TrafficHold(),
+        consoleUser: @escaping () -> uid_t? = CallerPolicy.consoleUser
+    ) {
+        self.consoleUser = consoleUser
         self.child = child
         self.line = line
         self.hold = hold
@@ -82,6 +94,14 @@ final class Daemon {
             return failure("unparseable request")
         }
 
+        // Who asks, by the kernel's word, before anything is read of what is asked.
+        if !(child.isRunning || hold.stands) { owner = nil }
+        if line.pid == nil { lineOwner = nil }
+        let standing = verb == "line-stop" ? lineOwner : owner
+        if let why = CallerPolicy.refusal(verb: verb, caller: user, console: consoleUser(), owner: standing) {
+            return failure("refused: \(why)")
+        }
+
         if (verb == "tun" || verb == "stop" || verb == "line") && replacedOnDisk() {
             // Only on the verbs that change a child's state: a status query from
             // the new app must not cost a tunnel the old daemon is still carrying.
@@ -102,7 +122,7 @@ final class Daemon {
 
         switch verb {
         case "tun":
-            return startHev(object)
+            return startHev(object, as: user)
         case "stop":
             stopTunnel()
             if !keepsHold(object) { hold.release() }
@@ -153,6 +173,7 @@ final class Daemon {
             guard line.pid != nil else {
                 return failure("the line's program did not start: \(line.lastWords)")
             }
+            lineOwner = user
             return reply(["ok": true, "state": child.isRunning ? "running" : "idle", "program": lies, "logTail": ""])
         } catch {
             let text = (error as? DaemonError)?.text ?? error.localizedDescription
@@ -162,7 +183,7 @@ final class Daemon {
 
     /// hev's tunnel (protocol 5). The request is read whole before anything
     /// is touched: one that is refused costs the tunnel that runs nothing.
-    private func startHev(_ object: [String: Any]) -> Data {
+    private func startHev(_ object: [String: Any], as caller: uid_t?) -> Data {
         let request: HevRequest
         let wanted: HoldRequest?
         do {
@@ -210,6 +231,7 @@ final class Daemon {
                 stopTunnel()
                 return failure("the system did not take the tunnel as its resolver", logTail: tail)
             }
+            owner = caller
             return reply([
                 "ok": true,
                 "state": "running",

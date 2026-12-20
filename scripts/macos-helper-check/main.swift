@@ -23,7 +23,9 @@ let asker: uid_t? = CommandLine.arguments.count > 2 ? uid_t(CommandLine.argument
 let hev: URL? = CommandLine.arguments.count > 3 ? URL(fileURLWithPath: CommandLine.arguments[3]) : nil
 let daemon = Daemon(
     child: TunnelChild(hevSource: hev, isTrusted: { _ in true }),
-    line: LineChild(isTrusted: { _ in true })
+    line: LineChild(isTrusted: { _ in true }),
+    // The one who asks is taken as the user at the console, as at their word.
+    consoleUser: { asker }
 )
 
 signal(SIGTERM, SIG_IGN)

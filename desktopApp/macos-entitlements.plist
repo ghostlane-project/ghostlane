@@ -9,6 +9,10 @@
   runs the sing-box / Xray binaries we ship beside it; library validation would
   refuse anything not signed by the same team, which includes them until they are
   signed in the same pass.
+
+  DYLD_* environment variables are not honoured: with them a program that is not
+  ours could be loaded into this one, and the tunnel helper decides who may ask
+  by this app's signature.
 -->
 <plist version="1.0">
 <dict>
@@ -17,10 +21,6 @@
     <key>com.apple.security.cs.allow-unsigned-executable-memory</key>
     <true/>
     <key>com.apple.security.cs.disable-library-validation</key>
-    <true/>
-    <!-- The app talks to the network and runs helper processes; both are its
-         whole purpose, so they are declared rather than discovered at runtime. -->
-    <key>com.apple.security.cs.allow-dyld-environment-variables</key>
     <true/>
 </dict>
 </plist>

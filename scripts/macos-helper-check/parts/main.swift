@@ -6,6 +6,7 @@
 //
 //   helper-parts sharedUI/src/jvmTest/resources/macos-helper/tun-request.json
 import Foundation
+import Security
 
 var failed = 0
 
@@ -146,6 +147,51 @@ expect("a second sweep finds nothing", "[\(Sweep.run(in: sweepRoot).joined(separ
 expect("a directory that is not there is a clean one",
        "[\(Sweep.run(in: sweepRoot.appendingPathComponent("none")).joined(separator: " "))]", "^\\[\\]$")
 try? fm.removeItem(at: sweepRoot)
+
+print("\n== who may ask: the user at the console or root, and what one user put up only that user or root")
+// caller, console, owner, verb -> why it is refused, or "ok"
+func asked(_ verb: String, caller: uid_t?, console: uid_t?, owner: uid_t?) -> String {
+    CallerPolicy.refusal(verb: verb, caller: caller, console: console, owner: owner) ?? "ok"
+}
+let consoleUser: uid_t = 501, other: uid_t = 502
+for verb in ["tun", "stop", "release", "line", "line-stop"] {
+    expect("\(verb): the console user, nothing standing", asked(verb, caller: consoleUser, console: consoleUser, owner: nil), "^ok$")
+    expect("\(verb): the console user, what stands is theirs", asked(verb, caller: consoleUser, console: consoleUser, owner: consoleUser), "^ok$")
+    expect("\(verb): root, whoever is at the console", asked(verb, caller: 0, console: consoleUser, owner: other), "^ok$")
+    expect("\(verb): root, nobody at the console", asked(verb, caller: 0, console: nil, owner: nil), "^ok$")
+    expect("\(verb): another local user", asked(verb, caller: other, console: consoleUser, owner: nil), "^only the user at the console")
+    expect("\(verb): another user, even when what stands is theirs", asked(verb, caller: other, console: consoleUser, owner: other), "^only the user at the console")
+    expect("\(verb): nobody at the console", asked(verb, caller: other, console: nil, owner: nil), "^only the user at the console")
+    expect("\(verb): the console user, what stands is another's", asked(verb, caller: consoleUser, console: consoleUser, owner: other), "^what stands was put up by another user$")
+    expect("\(verb): a peer that cannot be named", asked(verb, caller: nil, console: consoleUser, owner: nil), "^the user who asks cannot be named$")
+}
+expect("a status is read by anyone", asked("status", caller: other, console: consoleUser, owner: consoleUser), "^ok$")
+expect("a status is read by a peer that cannot be named", asked("status", caller: nil, console: nil, owner: nil), "^ok$")
+
+print("\n== the daemon answers a refusal in its own error shape, and holds a user to what they put up")
+let policyDaemon = Daemon(consoleUser: { consoleUser })
+func said(_ request: String, from user: uid_t?) -> String {
+    String(data: policyDaemon.handle(request, from: user), encoding: .utf8) ?? ""
+}
+expect("another user's stop", said("{\"verb\":\"stop\"}", from: other), "\"error\":\"refused: only the user at the console may change the tunnel\"")
+expect("it is a failure", said("{\"verb\":\"stop\"}", from: other), "\"ok\":false")
+expect("another user's release of the block", said("{\"verb\":\"release\"}", from: other), "\"error\":\"refused: only the user at the console")
+expect("another user's tun", said("{\"verb\":\"tun\"}", from: other), "\"error\":\"refused: only the user at the console")
+expect("a status is answered", said("{\"verb\":\"status\"}", from: other), "\"ok\":true")
+
+print("\n== the requirements name our own identifiers, not the team alone")
+expect("hev", PeerAuthority.hevRequirement,
+       "^anchor apple generic and certificate leaf\\[subject\\.OU\\] = \"3QJG3J7L66\" and \\(identifier \"org\\.olcbox\\.app\\.hev\"\\)$")
+expect("a line's program", PeerAuthority.lineRequirement,
+       "and \\(identifier \"org\\.olcbox\\.app\\.engine\" or identifier \"org\\.olcbox\\.app\\.ext\"\\)$")
+expect("neither is the team alone", "\(PeerAuthority.hevRequirement == PeerAuthority.teamClauses) \(PeerAuthority.lineRequirement == PeerAuthority.teamClauses)", "^false false$")
+func compiles(_ text: String) -> Bool {
+    var requirement: SecRequirement?
+    return SecRequirementCreateWithString(text as CFString, [], &requirement) == errSecSuccess
+}
+expect("all of them compile as code requirements",
+       "\(compiles(PeerAuthority.hevRequirement)) \(compiles(PeerAuthority.lineRequirement)) \(compiles(PeerAuthority.clientRequirement))",
+       "^true true true$")
 
 print()
 print(failed == 0 ? "the helper's parts do what the document says" : "the helper's parts do not do what the document says")
