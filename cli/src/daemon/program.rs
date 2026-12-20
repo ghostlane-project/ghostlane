@@ -22,6 +22,7 @@
 use std::net::{TcpListener, ToSocketAddrs as _};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
@@ -714,6 +715,58 @@ enum Message {
     Stop,
 }
 
+/// The longest the loop waits for a message or a deadline. A wrong clock can
+/// never park it for longer, and a state with no deadline looks again at this
+/// pace.
+const LONGEST_WAIT: Duration = Duration::from_secs(1);
+
+/// What the loop does before its next pass: `None` takes only a message that
+/// is already queued (a step is due now), `Some` waits for one up to the
+/// next deadline.
+fn wait_for(next: Option<i64>, now: i64) -> Option<Duration> {
+    match next {
+        None => Some(LONGEST_WAIT),
+        Some(at) if at <= now => None,
+        Some(at) => Some(Duration::from_millis((at - now) as u64).min(LONGEST_WAIT)),
+    }
+}
+
+/// The daemon's loop: a request is answered before the next step; a step is
+/// taken when its deadline has come, at once when it is already due, and the
+/// thread sleeps until the next message or deadline otherwise. A state with
+/// no deadline (idle, or failed with nothing that matches) has nothing to
+/// poll: a list is fetched and a line is started only by a request, and a
+/// running line always carries its own deadline. `passes` counts the loop's
+/// turns, for the tests.
+fn serve(daemon: &mut Daemon, rx: &Receiver<Message>, passes: &AtomicU64) {
+    loop {
+        passes.fetch_add(1, Ordering::Relaxed);
+        let got = match wait_for(daemon.next_deadline(), daemon.now_ms()) {
+            None => rx.try_recv().map_err(|e| match e {
+                mpsc::TryRecvError::Empty => mpsc::RecvTimeoutError::Timeout,
+                mpsc::TryRecvError::Disconnected => mpsc::RecvTimeoutError::Disconnected,
+            }),
+            Some(wait) => rx.recv_timeout(wait),
+        };
+        match got {
+            Ok(Message::Call(request, reply)) => {
+                let _ = reply.send(daemon.handle(request));
+            }
+            Ok(Message::Stop) | Err(mpsc::RecvTimeoutError::Disconnected) => {
+                daemon.stop();
+                return;
+            }
+            Err(mpsc::RecvTimeoutError::Timeout) => {}
+        }
+        if daemon
+            .next_deadline()
+            .is_some_and(|at| at <= daemon.now_ms())
+        {
+            daemon.tick();
+        }
+    }
+}
+
 /// The daemon's thread and the way to ask it.
 pub struct Running {
     tx: Sender<Message>,
@@ -728,24 +781,7 @@ impl Running {
         let thread = thread::spawn(move || {
             let mut daemon = Daemon::new(make());
             daemon.run();
-            loop {
-                match rx.recv_timeout(Duration::from_millis(15)) {
-                    Ok(Message::Call(request, reply)) => {
-                        let _ = reply.send(daemon.handle(request));
-                    }
-                    Ok(Message::Stop) | Err(mpsc::RecvTimeoutError::Disconnected) => {
-                        daemon.stop();
-                        return;
-                    }
-                    Err(mpsc::RecvTimeoutError::Timeout) => {}
-                }
-                let due = daemon
-                    .next_deadline()
-                    .is_none_or(|at| clock::millis(Timestamp::now()) >= at);
-                if due {
-                    daemon.tick();
-                }
-            }
+            serve(&mut daemon, &rx, &AtomicU64::new(0));
         });
         Running {
             tx,
@@ -864,5 +900,176 @@ mod answer_tests {
             matches!(&got, Err(FetchError::Refused { kind, .. }) if kind == "blocked"),
             "{got:?}"
         );
+    }
+}
+
+#[cfg(test)]
+mod loop_tests {
+    use super::*;
+    use crate::daemon::cases::LIST_URL;
+    use crate::daemon::clock::FakeClock;
+    use crate::daemon::engine;
+    use std::time::Instant;
+
+    fn rig_dir() -> PathBuf {
+        std::env::temp_dir().join(format!(
+            "ghostlane-loop-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ))
+    }
+
+    /// A daemon on the real loop with fake deps: its clock is paused, so only
+    /// a step that is due at once ever runs.
+    fn start() -> (Running, engine::World, Arc<Mutex<Vec<String>>>, PathBuf) {
+        let dir = rig_dir();
+        let world = engine::world(engine::fixture("partner-olcbox.txt"));
+        let logs = Arc::new(Mutex::new(Vec::<String>::new()));
+        let (w, l, d) = (Arc::clone(&world), Arc::clone(&logs), dir.clone());
+        let running = Running::start(move || {
+            let clock = FakeClock::new();
+            engine::deps(
+                &w,
+                d,
+                &clock,
+                Box::new(move |line| l.lock().expect("log").push(line.to_string())),
+            )
+        });
+        (running, world, logs, dir)
+    }
+
+    fn mode_of(verb: &str) -> String {
+        if verb == "connect" {
+            "proxy".to_string()
+        } else {
+            String::new()
+        }
+    }
+
+    fn ask(running: &Running, verb: &str, selector: &str, source: &str) -> Response {
+        running.call(Request {
+            verb: verb.to_string(),
+            selector: selector.to_string(),
+            source: source.to_string(),
+            mode: mode_of(verb),
+            ..Request::default()
+        })
+    }
+
+    fn is_up(logs: &Arc<Mutex<Vec<String>>>) -> bool {
+        logs.lock()
+            .expect("log")
+            .iter()
+            .any(|l| l.starts_with("up:"))
+    }
+
+    fn wait_up(logs: &Arc<Mutex<Vec<String>>>, limit: Duration) -> bool {
+        let start = Instant::now();
+        while start.elapsed() < limit {
+            if is_up(logs) {
+                return true;
+            }
+            thread::sleep(Duration::from_millis(1));
+        }
+        is_up(logs)
+    }
+
+    /// Every stage of a connect is due at once, so the line is up in the time
+    /// the stages take, not a wait of 15 ms for each. The best of five runs
+    /// is judged, so a slow runner does not fail it.
+    #[test]
+    fn a_connect_whose_stages_all_succeed_is_up_without_waiting_between_them() {
+        let mut best = Duration::MAX;
+        for _ in 0..5 {
+            let (running, _world, logs, dir) = start();
+            assert!(ask(&running, "add", "", LIST_URL).ok);
+            let at = Instant::now();
+            assert!(ask(&running, "connect", "DE", "").ok);
+            assert!(wait_up(&logs, Duration::from_secs(5)), "never up");
+            best = best.min(at.elapsed());
+            running.stop();
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+        assert!(best < Duration::from_millis(40), "best of five: {best:?}");
+    }
+
+    /// An idle daemon and a connected one whose next probe is far away wake
+    /// only a handful of times in 300 ms, not every 15 ms.
+    #[test]
+    fn an_idle_or_connected_daemon_does_not_wake_every_few_milliseconds() {
+        let passes = Arc::new(AtomicU64::new(0));
+        let (tx, rx) = mpsc::channel::<Message>();
+        let counted = Arc::clone(&passes);
+        let dir = rig_dir();
+        let d = dir.clone();
+        let world = engine::world(engine::fixture("partner-olcbox.txt"));
+        let logs = Arc::new(Mutex::new(Vec::<String>::new()));
+        let l = Arc::clone(&logs);
+        let thread = thread::spawn(move || {
+            let clock = FakeClock::new();
+            let mut deps = engine::deps(
+                &world,
+                d,
+                &clock,
+                Box::new(move |line| l.lock().expect("log").push(line.to_string())),
+            );
+            deps.probe_interval_ms = 600_000;
+            let mut daemon = Daemon::new(deps);
+            daemon.run();
+            serve(&mut daemon, &rx, &counted);
+        });
+        thread::sleep(Duration::from_millis(300));
+        let idle = passes.load(Ordering::Relaxed);
+        assert!(idle <= 3, "idle passes in 300 ms: {idle}");
+        let call = |verb: &str, selector: &str, source: &str| {
+            let (reply, answer) = mpsc::channel();
+            let request = Request {
+                verb: verb.to_string(),
+                selector: selector.to_string(),
+                source: source.to_string(),
+                mode: mode_of(verb),
+                ..Request::default()
+            };
+            tx.send(Message::Call(request, reply)).expect("send");
+            answer.recv_timeout(Duration::from_secs(5)).expect("answer")
+        };
+        assert!(call("add", "", LIST_URL).ok);
+        assert!(call("connect", "DE", "").ok);
+        assert!(wait_up(&logs, Duration::from_secs(5)), "never up");
+        let before = passes.load(Ordering::Relaxed);
+        thread::sleep(Duration::from_millis(300));
+        let connected = passes.load(Ordering::Relaxed) - before;
+        assert!(connected <= 3, "connected passes in 300 ms: {connected}");
+        tx.send(Message::Stop).expect("stop");
+        thread.join().expect("the loop ends");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A request that arrives in the middle of a run of steps that are due at
+    /// once is answered at its turn, and a stop ends the line.
+    #[test]
+    fn a_request_and_a_stop_are_served_while_steps_are_due_at_once() {
+        let (running, world, logs, dir) = start();
+        assert!(ask(&running, "add", "", LIST_URL).ok);
+        assert!(ask(&running, "connect", "DE", "").ok);
+        for _ in 0..20 {
+            let at = Instant::now();
+            let answer = ask(&running, "status", "", "");
+            assert!(answer.ok && answer.status.is_some());
+            assert!(
+                at.elapsed() < Duration::from_millis(500),
+                "{:?}",
+                at.elapsed()
+            );
+        }
+        assert!(wait_up(&logs, Duration::from_secs(5)), "never up");
+        running.stop();
+        let events = engine::events(&world);
+        assert!(events.contains("engine-stop"), "{events}");
+        assert!(!ask(&running, "status", "", "").ok);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
