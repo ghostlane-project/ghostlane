@@ -158,4 +158,33 @@ class OutsideAppsTest {
         assertFalse(OutsideAppsPreference.save(listOf(OutsideApp("C:\\a.exe"))))
         assertEquals(emptyList(), OutsideAppsPreference.pathsForSession(windowsTunnel = true))
     }
+
+    @Test fun anEntryIsStoredByThePathTheSystemReports() {
+        // A junction, a subst drive or a short name: the resolver says what the process's image path will be.
+        val real = { given: String -> if (given == "S:\\Tools\\a.exe") "C:\\Program Files\\Tools\\a.exe" else null }
+        val done = OutsideApps.add(emptyList(), "s:/Tools/a.exe", false, real = real)
+        assertEquals("C:\\Program Files\\Tools\\a.exe", assertIs<OutsideApps.Added.Done>(done).list.single().path)
+        // A path it cannot resolve, or resolves to nothing an entry can be, is kept as given.
+        val kept = OutsideApps.add(emptyList(), "D:\\x\\b.exe", false, real = { null })
+        assertEquals("D:\\x\\b.exe", assertIs<OutsideApps.Added.Done>(kept).list.single().path)
+        val odd = OutsideApps.add(emptyList(), "D:\\x\\b.exe", false, real = { "\\\\?\\D:\\x\\b.exe" })
+        assertEquals("D:\\x\\b.exe", assertIs<OutsideApps.Added.Done>(odd).list.single().path)
+        // Two spellings of one program are one entry once resolved.
+        val first = assertIs<OutsideApps.Added.Done>(OutsideApps.add(emptyList(), "S:\\Tools\\a.exe", false, real = real)).list
+        assertIs<OutsideApps.Added.Already>(OutsideApps.add(first, "C:\\Program Files\\Tools\\a.exe", false, real = real))
+    }
+
+    @Test fun aListThatCannotBeWrittenIsReportedAndTheFilesListIsRead() {
+        val onDisk = listOf(OutsideApp("C:\\a\\old.exe"))
+        val changed = onDisk + OutsideApp("C:\\a\\new.exe")
+        val failed = OutsideApps.commit(changed, save = { false }, load = { onDisk })
+        assertEquals(OutsideApps.Commit.NotSaved(onDisk), failed)
+        val saved = OutsideApps.commit(changed, save = { true }, load = { error("not read when it was saved") })
+        assertEquals(OutsideApps.Commit.Saved(changed), saved)
+    }
+
+    @Test fun aFullListSaysSo() {
+        val full = (1..OutsideAppPath.MAX_ENTRIES).map { OutsideApp("C:\\a\\p$it.exe") }
+        assertIs<OutsideApps.Added.Full>(OutsideApps.add(full, "C:\\a\\one-more.exe", false))
+    }
 }

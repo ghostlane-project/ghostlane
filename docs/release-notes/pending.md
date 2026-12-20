@@ -5,3 +5,7 @@ In the system-wide tunnel mode on Windows, a new screen, Apps outside the VPN, l
 ### A clearer Your rules card on the Routing screen
 
 Paste a whole list of sites or addresses in one field, separated by lines, commas or spaces; a link becomes its site. A plain choice of Direct or Through tunnel says where they go, and one Add button adds them. Each entry can be moved to the other list or removed, a long list can be filtered, and a line under the field tells you what was added, moved or already there. What could not be understood stays in the field.
+
+### Room lines follow your routing on Windows
+
+On Windows in the system-wide tunnel mode, a room line now follows the routing mode you chose and Your rules. Before, the tunnel went past them for room lines.

@@ -3,4 +3,5 @@
 # carriage return, and a patch would no longer match the tree it patches.
 scripts/*.sh text eol=lf
 scripts/patches/*.patch -text
+scripts/hev-patches/*.patch -text
 scripts/xray-servers.txt text eol=lf

@@ -630,6 +630,7 @@
     <string name="outside_apps_loading">Loading programs</string>
     <string name="outside_apps_not_program">That is not a program. Choose an .exe file or a folder.</string>
     <string name="outside_apps_already">This one is already in the list.</string>
+    <string name="outside_apps_not_saved">The change could not be saved. The list is as it was.</string>
     <string name="outside_apps_count_of">%1$d of %2$d on</string>
     <plurals name="outside_apps_count">
         <item quantity="one">%1$d program</item>

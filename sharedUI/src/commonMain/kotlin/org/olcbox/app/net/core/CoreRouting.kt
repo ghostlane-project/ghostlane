@@ -51,11 +51,12 @@ internal class RulePlan(rules: Routing.RuleBased, val lists: XrayGeodata.Lists?)
     /**
      * Nothing but programs outside the line: every other flow is routed as Global routes it, so
      * the rules that only a user's or a region's lists ask for (the local network straight out)
-     * are not added.
+     * are not added. Under the tunnel policy the person's "Through tunnel" entries change no
+     * route (the line is where everything goes), so only the direct lists decide it, and those
+     * entries are not written either.
      */
     val onlyOutsideApps: Boolean =
-        policy == Routing.Policy.Tunnel && outsideApps.isNotEmpty() && directNames.isEmpty() && directIps.isEmpty() &&
-            tunnelNames.isEmpty() && tunnelIps.isEmpty()
+        policy == Routing.Policy.Tunnel && outsideApps.isNotEmpty() && directNames.isEmpty() && directIps.isEmpty()
 }
 
 /**
@@ -98,8 +99,10 @@ internal fun JsonObjectBuilder.putRouting(plan: RulePlan?) {
                 // them in one).
                 route("domain", plan.directNames, "direct")
                 route("ip", plan.directIps, "direct")
-                route("domain", plan.tunnelNames, CoreConfig.LINE)
-                route("ip", plan.tunnelIps, CoreConfig.LINE)
+                if (!plan.onlyOutsideApps) {
+                    route("domain", plan.tunnelNames, CoreConfig.LINE)
+                    route("ip", plan.tunnelIps, CoreConfig.LINE)
+                }
                 plan.lists?.let {
                     route("domain", it.domains, "direct")
                     route("ip", it.cidrs, "direct")

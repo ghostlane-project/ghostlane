@@ -623,6 +623,7 @@
     <string name="outside_apps_loading">正在加载程序</string>
     <string name="outside_apps_not_program">这不是程序。请选择 .exe 文件或文件夹。</string>
     <string name="outside_apps_already">列表中已有此项。</string>
+    <string name="outside_apps_not_saved">无法保存更改。列表保持原样。</string>
     <string name="outside_apps_count_of">%2$d 个中 %1$d 个已开启</string>
     <plurals name="outside_apps_count">
         <item quantity="other">%1$d 个程序</item>

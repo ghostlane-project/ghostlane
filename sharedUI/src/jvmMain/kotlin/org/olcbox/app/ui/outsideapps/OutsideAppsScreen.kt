@@ -82,6 +82,7 @@ import multiplatform_app.sharedui.generated.resources.outside_apps_installed
 import multiplatform_app.sharedui.generated.resources.outside_apps_intro
 import multiplatform_app.sharedui.generated.resources.outside_apps_keep_outside
 import multiplatform_app.sharedui.generated.resources.outside_apps_limit
+import multiplatform_app.sharedui.generated.resources.outside_apps_not_saved
 import multiplatform_app.sharedui.generated.resources.outside_apps_list_empty
 import multiplatform_app.sharedui.generated.resources.outside_apps_list_failed
 import multiplatform_app.sharedui.generated.resources.outside_apps_loading
@@ -141,7 +142,7 @@ data class OutsideAppsState(
 )
 
 /** Why a choice was not added. */
-enum class OutsideNotice { NotAProgram, Already }
+enum class OutsideNotice { NotAProgram, Already, Full, NotSaved }
 
 /** What the screen can do. */
 class OutsideAppsActions(
@@ -231,9 +232,12 @@ fun OutsideAppsContent(
                     }
                     state.notice?.let { notice ->
                         Text(
-                            stringResource(
-                                if (notice == OutsideNotice.NotAProgram) Res.string.outside_apps_not_program else Res.string.outside_apps_already
-                            ),
+                            when (notice) {
+                                OutsideNotice.NotAProgram -> stringResource(Res.string.outside_apps_not_program)
+                                OutsideNotice.Already -> stringResource(Res.string.outside_apps_already)
+                                OutsideNotice.Full -> stringResource(Res.string.outside_apps_limit, OutsideAppPath.MAX_ENTRIES)
+                                OutsideNotice.NotSaved -> stringResource(Res.string.outside_apps_not_saved)
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = palette.warning
                         )
@@ -682,18 +686,27 @@ fun OutsideAppsRoute(
     }
 
     fun update(list: List<OutsideApp>) {
-        chosen = list
-        changed = true
-        OutsideAppsPreference.save(list)
+        when (val result = OutsideApps.commit(list, OutsideAppsPreference::save, OutsideAppsPreference::load)) {
+            is OutsideApps.Commit.Saved -> {
+                chosen = result.list
+                changed = true
+                notice = null
+            }
+            // The session reads the file: what the screen shows is what the file holds, and nothing restarts.
+            is OutsideApps.Commit.NotSaved -> {
+                chosen = result.onDisk
+                notice = OutsideNotice.NotSaved
+            }
+        }
     }
 
     fun addChosen(path: String, folder: Boolean, label: String) {
         notice = null
-        when (val added = OutsideApps.add(chosen, path, folder, label)) {
+        when (val added = OutsideApps.add(chosen, path, folder, label, OutsideAppsPreference::realPath)) {
             is OutsideApps.Added.Done -> update(added.list)
             OutsideApps.Added.Already -> notice = OutsideNotice.Already
             OutsideApps.Added.BadPath -> notice = OutsideNotice.NotAProgram
-            OutsideApps.Added.Full -> Unit
+            OutsideApps.Added.Full -> notice = OutsideNotice.Full
         }
     }
 

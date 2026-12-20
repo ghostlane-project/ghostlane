@@ -127,12 +127,37 @@ object OutsideApps {
         data object Full : Added
     }
 
-    fun add(list: List<OutsideApp>, path: String, folder: Boolean, label: String = ""): Added {
-        val normal = OutsideAppPath.normalize(path, folder) ?: return Added.BadPath
+    /**
+     * [real] gives the path the system reports for [path] (a junction, a `subst` or mapped drive
+     * and an 8.3 name resolved), or null; the entry stores that spelling when it is one an entry
+     * can have, since a program is matched by the path the system names for its process.
+     */
+    fun add(
+        list: List<OutsideApp>,
+        path: String,
+        folder: Boolean,
+        label: String = "",
+        real: (String) -> String? = { null }
+    ): Added {
+        val given = OutsideAppPath.normalize(path, folder) ?: return Added.BadPath
+        val normal = real(given)?.let { OutsideAppPath.normalize(it, folder) } ?: given
         if (list.any { it.key == OutsideAppPath.key(normal) }) return Added.Already
         if (list.size >= OutsideAppPath.MAX_ENTRIES) return Added.Full
         return Added.Done(list + OutsideApp(path = normal, folder = folder, enabled = true, label = label.trim().take(120)))
     }
+
+    /** What keeping a changed list came to. */
+    sealed interface Commit {
+        /** The file holds [list]. */
+        data class Saved(val list: List<OutsideApp>) : Commit
+
+        /** The file could not be written; [onDisk] is the list it still holds. */
+        data class NotSaved(val onDisk: List<OutsideApp>) : Commit
+    }
+
+    /** Writes [list] with [save]; when that fails, reads the list the file still holds with [load]. */
+    fun commit(list: List<OutsideApp>, save: (List<OutsideApp>) -> Boolean, load: () -> List<OutsideApp>): Commit =
+        if (save(list)) Commit.Saved(list) else Commit.NotSaved(load())
 
     fun remove(list: List<OutsideApp>, path: String): List<OutsideApp> {
         val key = OutsideAppPath.key(path)
@@ -216,6 +241,10 @@ object OutsideAppsPreference {
     fun load(): List<OutsideApp> = if (offered()) store.load() else emptyList()
 
     fun save(list: List<OutsideApp>): Boolean = offered() && store.save(list)
+
+    /** The path the system reports for [path] on Windows, or null where it cannot be resolved (or on another system). */
+    fun realPath(path: String): String? =
+        if (!offered()) null else runCatching { Path.of(path).toRealPath().toString() }.getOrNull()
 
     /**
      * What the engine is given for a session that starts now: the enabled entries when the
