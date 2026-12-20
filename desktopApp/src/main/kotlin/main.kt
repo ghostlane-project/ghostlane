@@ -335,7 +335,7 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
         scope.launch {
             updateProgress = 0f
             updateMessage = DesktopText.Downloading.load(info.asset.name)
-            val result = dependencies.updateInstaller.downloadAndOpen(info.asset) { progress ->
+            val result = dependencies.updateInstaller.downloadAndOpen(info) { progress ->
                 updateProgress = progress
             }
             updateMessage = result.getOrElse { error ->

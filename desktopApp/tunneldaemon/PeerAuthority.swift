@@ -20,10 +20,24 @@ enum PeerAuthority {
         "anchor apple generic and certificate leaf[subject.OU] = \"3QJG3J7L66\" " +
         "and identifier \"org.olcbox.app.desktopApp\""
 
-    /// The core is signed by us but carries its own identifier from its own
-    /// release page, so only the anchor and the team are pinned for it.
-    static let coreRequirement =
+    /// The identifiers of the programs the daemon runs: hev, and the two
+    /// programs of a line (the engine, the external module). Each is signed with
+    /// its identifier given by name (the embed step, release.yml), so that a
+    /// binary signed by this team under another identifier is not one of them.
+    static let hevIdentifier = "org.olcbox.app.hev"
+    static let lineIdentifiers = ["org.olcbox.app.engine", "org.olcbox.app.ext"]
+
+    static let teamClauses =
         "anchor apple generic and certificate leaf[subject.OU] = \"3QJG3J7L66\""
+
+    /// The team, and one of [identifiers] by name: not any program the team signed.
+    static func requirement(identifiers: [String]) -> String {
+        let named = identifiers.map { "identifier \"\($0)\"" }.joined(separator: " or ")
+        return teamClauses + " and (" + named + ")"
+    }
+
+    static let hevRequirement = requirement(identifiers: [hevIdentifier])
+    static let lineRequirement = requirement(identifiers: lineIdentifiers)
 
     static func isTrusted(fd: Int32) -> Bool {
         var token = audit_token_t()
@@ -48,11 +62,15 @@ enum PeerAuthority {
     }
 
     /// The same idea applied to a file on disk, used before the daemon execs it.
-    static func isTrustedBinary(at url: URL) -> Bool {
+    static func isTrustedHev(at url: URL) -> Bool { isTrustedBinary(at: url, requirement: hevRequirement) }
+
+    static func isTrustedLineProgram(at url: URL) -> Bool { isTrustedBinary(at: url, requirement: lineRequirement) }
+
+    static func isTrustedBinary(at url: URL, requirement text: String) -> Bool {
         var staticCode: SecStaticCode?
         guard SecStaticCodeCreateWithPath(url as CFURL, [], &staticCode) == errSecSuccess,
               let code = staticCode else { return false }
-        return checkValidity(requirement: coreRequirement) { rule in
+        return checkValidity(requirement: text) { rule in
             SecStaticCodeCheckValidity(code, [], rule)
         }
     }

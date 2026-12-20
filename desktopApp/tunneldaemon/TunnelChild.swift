@@ -317,7 +317,7 @@ final class TunnelChild {
     private var tail: [String] = []
     private let lock = NSLock()
 
-    init(hevSource: URL? = nil, isTrusted: @escaping (URL) -> Bool = PeerAuthority.isTrustedBinary) {
+    init(hevSource: URL? = nil, isTrusted: @escaping (URL) -> Bool = PeerAuthority.isTrustedHev) {
         self.hevSource = hevSource
         self.isTrusted = isTrusted
     }
