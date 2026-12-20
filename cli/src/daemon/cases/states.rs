@@ -89,7 +89,7 @@ pub fn native_line_proxy_mode() {
     assert_eq!(status.line.expect("a line").kind, "vless");
     let events = rig.events();
     assert!(
-        !events.contains("engine:") && !events.contains("xray:"),
+        !events.contains("engine:"),
         "{events}"
     );
     assert!(events.contains("front:proxy:vless"), "{events}");
@@ -128,20 +128,49 @@ pub fn native_line_tun_preflight() {
 
 #[test]
 pub fn xhttp_line_uses_xray() {
+    // The case keeps its Go name; an XHTTP line now runs in one core, the
+    // front's own, like any other VLESS line.
     let mut rig = Rig::unified();
     rig.d.run();
     rig.add(LIST_URL);
     rig.connect("3", "proxy");
+    let status = rig.wait_state("up");
+    assert_eq!(status.line.expect("a line").kind, "vless");
+    let events = rig.events();
+    assert!(
+        events.contains("front:proxy:vless") && !events.contains("socks"),
+        "{events}"
+    );
+    assert!(
+        !events.contains("xray") && !events.contains("engine:"),
+        "{events}"
+    );
+    assert_eq!(events.matches("front:").count(), 1, "{events}");
+    rig.call("disconnect");
+    rig.wait_state("idle");
+    assert!(rig.events().ends_with("front-close"), "{}", rig.events());
+}
+
+#[test]
+pub fn xhttp_line_in_tun_mode_is_one_core_after_its_preflight() {
+    let mut rig = Rig::unified();
+    rig.d.run();
+    rig.add(LIST_URL);
+    rig.connect("3", "tun");
     rig.wait_state("up");
     let events = rig.events();
     assert!(
-        events.contains("xray:203.0.113.9 front:proxy:socks"),
+        events.contains("front:proxy:vless front-close routes:sync front:tun:vless"),
+        "{events}"
+    );
+    assert!(
+        !events.contains("xray") && !events.contains("engine:") && !events.contains("socks"),
         "{events}"
     );
     rig.call("disconnect");
     rig.wait_state("idle");
     assert!(
-        rig.events().ends_with("front-close xray-stop"),
+        rig.events().ends_with("front-close routes:clear"),
         "{}",
         rig.events()
     );

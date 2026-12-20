@@ -135,12 +135,13 @@ pub fn engine_state_ends_line() {
 #[test]
 pub fn mixed_country_failover() {
     let mut rig = Rig::unified();
+    // the first front (VLESS over TCP) and the third (the XHTTP line) answer
+    // no probe
     rig.world
         .lock()
         .expect("world")
         .dead_probe
-        .insert("front:1".to_string());
-    rig.world.lock().expect("world").xray_err = Some("xhttp server gone".to_string());
+        .extend(["front:1".to_string(), "front:3".to_string()]);
     rig.d.run();
     rig.add(LIST_URL);
     rig.connect("DE", "proxy");
@@ -167,7 +168,8 @@ pub fn mixed_country_failover() {
     }
     assert_eq!(status.line.as_ref().expect("a line").kind, "olcrtc");
     assert!(
-        rig.events().contains("xray:203.0.113.9 engine:telemost@"),
+        rig.events()
+            .contains("front:proxy:vless front-close engine:telemost@"),
         "{}",
         rig.events()
     );
