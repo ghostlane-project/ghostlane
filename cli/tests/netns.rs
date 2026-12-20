@@ -25,7 +25,7 @@ use std::time::{Duration, Instant};
 use ghostlane_cli::daemon::clock::Clock;
 use ghostlane_cli::daemon::links::{Device, FetchError};
 use ghostlane_cli::daemon::routes::RulesRoutes;
-use ghostlane_cli::daemon::{Daemon, Deps, Engine, Front, FrontParams, OlcrtcParams, XrayParams};
+use ghostlane_cli::daemon::{Daemon, Deps, Engine, Front, FrontParams, OlcrtcParams};
 use ghostlane_cli::ipc::{Request, Response, VersionInfo};
 use ghostlane_cli::store::{self, Selection, Subscription};
 use gl_routes::hev::{Hev, HevParams, TUN_NAME};
@@ -502,7 +502,6 @@ fn deps(sim: &Sim) -> Deps {
         },
         decrypt: None,
         start_engine,
-        start_xray: Box::new(|_: &XrayParams| Err("no xray here".to_string())),
         start_front,
         routes: Box::new(rules),
         probe: Box::new(probe),

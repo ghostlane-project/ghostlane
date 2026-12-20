@@ -835,7 +835,6 @@ mod answer_tests {
         assert_eq!(ports, vec![31_000, 31_080]);
     }
 
-
     /// What the program makes of every panel answer the vectors hold: one
     /// decision per answer, a refusal final and its body never offered as a list.
     #[test]
@@ -1071,8 +1070,14 @@ mod loop_tests {
         assert_eq!(wait_for(None, 1_000), Wait::Block);
         assert_eq!(wait_for(Some(1_000), 1_000), Wait::Poll);
         assert_eq!(wait_for(Some(900), 1_000), Wait::Poll);
-        assert_eq!(wait_for(Some(31_000), 1_000), Wait::Until(Duration::from_secs(30)));
-        assert_eq!(wait_for(Some(1_000 + 3_600_000), 1_000), Wait::Until(LONGEST_WAIT));
+        assert_eq!(
+            wait_for(Some(31_000), 1_000),
+            Wait::Until(Duration::from_secs(30))
+        );
+        assert_eq!(
+            wait_for(Some(1_000 + 3_600_000), 1_000),
+            Wait::Until(LONGEST_WAIT)
+        );
     }
 
     /// A daemon with no deadline wakes for nothing, and still answers a call
@@ -1103,11 +1108,19 @@ mod loop_tests {
         tx.send(Message::Call(request, reply)).expect("send");
         let response = answer.recv_timeout(Duration::from_secs(5)).expect("answer");
         assert!(response.ok);
-        assert!(at.elapsed() < Duration::from_millis(200), "{:?}", at.elapsed());
+        assert!(
+            at.elapsed() < Duration::from_millis(200),
+            "{:?}",
+            at.elapsed()
+        );
         let at = Instant::now();
         tx.send(Message::Stop).expect("stop");
         thread.join().expect("the loop ends");
-        assert!(at.elapsed() < Duration::from_millis(200), "{:?}", at.elapsed());
+        assert!(
+            at.elapsed() < Duration::from_millis(200),
+            "{:?}",
+            at.elapsed()
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 

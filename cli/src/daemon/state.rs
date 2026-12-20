@@ -1072,13 +1072,8 @@ impl Daemon {
                     };
                     bringing.engine_obj = Some((self.deps.start_engine)(&params)?);
                     bringing.stage = BringUpStage::ConfirmEngine;
-                } else if bringing.entry.vless.is_some() {
-                    if bringing.mode == "tun" {
-                        bringing.stage = BringUpStage::Preflight;
-                    } else {
-                        bringing.stage = BringUpStage::ProbeInbound;
-                    }
-                } else if bringing.entry.hy2.is_some() {
+                } else if bringing.entry.vless.is_some() || bringing.entry.hy2.is_some() {
+                    // a line the front carries itself, XHTTP included
                     if bringing.mode == "tun" {
                         bringing.stage = BringUpStage::Preflight;
                     } else {

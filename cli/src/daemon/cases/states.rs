@@ -88,10 +88,7 @@ pub fn native_line_proxy_mode() {
     let status = rig.wait_state("up");
     assert_eq!(status.line.expect("a line").kind, "vless");
     let events = rig.events();
-    assert!(
-        !events.contains("engine:"),
-        "{events}"
-    );
+    assert!(!events.contains("engine:"), "{events}");
     assert!(events.contains("front:proxy:vless"), "{events}");
     rig.call("disconnect");
     rig.wait_state("idle");
