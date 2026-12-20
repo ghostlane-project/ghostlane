@@ -1,0 +1,5 @@
+Links and lists that arrive from outside the app are now shown to you first, and you are asked before anything is added. Adding one no longer changes the server you had selected. A list that is too large to read now says so.
+
+Android's cloud backup no longer carries the app's data.
+
+The libraries under the app's core were moved to their current releases.
