@@ -250,6 +250,13 @@ jobs:
           path: sharedUI/build/generated/rust-core/ios
           key: ghostlane-core-ios-${{ hashFiles('scripts/ghostlane-core-pin.sh', 'scripts/build-ghostlane-core-ios.sh') }}-xc${{ hashFiles('scripts/xcode-pin.sh') }}
 
+      # A Release build refuses to start without the key that opens crypt1 lists
+      # (a secret of the release). None is given here: a random one of the same
+      # length stands in. It is a constant of 32 bytes in the app, so it changes
+      # no size.
+      - name: A throwaway crypt key
+        run: echo "OLCBOX_CRYPT_KEY_V1=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+
       - name: Build the unsigned app, Release, for a device
         env:
           OLCBOX_VERSION: 1.0.538
@@ -356,6 +363,27 @@ jobs:
       - name: Initialize gomobile
         working-directory: olcrtc
         run: gomobile init
+
+      # A Release build refuses to start without the key that opens crypt1 lists
+      # (a secret of the release). None is given here: a random one of the same
+      # length stands in. It is a constant of 32 bytes in the app, so it changes
+      # no size.
+      - name: A throwaway crypt key
+        run: echo "OLCBOX_CRYPT_KEY_V1=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+
+      # The tag's settings.gradle.kts fetches the Kotlin and Compose development
+      # builds it pins (kotlin 2.4.10-375, compose 1.12.0-beta03) from two
+      # JetBrains Space addresses that no longer answer. The same builds are
+      # served by their successors; only the address is changed.
+      - name: Where the tag's development builds are served now
+        working-directory: olcbox
+        run: |
+          set -euo pipefail
+          sed -i '' \
+            -e 's|https://maven.pkg.jetbrains.space/public/p/compose/dev|https://redirector.kotlinlang.org/maven/compose-dev|' \
+            -e 's|https://maven.pkg.jetbrains.space/kotlin/p/kotlin/dev|https://redirector.kotlinlang.org/maven/dev|' \
+            settings.gradle.kts
+          git diff --stat
 
       - name: Build the unsigned app, Release, for a device
         working-directory: olcbox
