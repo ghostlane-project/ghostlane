@@ -32,12 +32,14 @@ on:
           - quick
         default: full
       parts:
-        description: all, engines (Part A) or sizes (Part B)
+        description: all, engines (Part A), sizes (Part B) or one of its two apps
         type: choice
         options:
           - all
           - engines
           - sizes
+          - sizes-new
+          - sizes-old
         default: all
   pull_request:
     branches:
@@ -85,7 +87,7 @@ jobs:
             parts="$(sed -n 's/^parts=//p' scripts/bench-ios/pr-mode.txt)"
           fi
           case "$mode" in quick | full) ;; *) echo "::error::mode $mode"; exit 1 ;; esac
-          case "$parts" in all | engines | sizes) ;; *) echo "::error::parts $parts"; exit 1 ;; esac
+          case "$parts" in all | engines | sizes | sizes-new | sizes-old) ;; *) echo "::error::parts $parts"; exit 1 ;; esac
           echo "mode=$mode" >> "$GITHUB_OUTPUT"
           echo "parts=$parts" >> "$GITHUB_OUTPUT"
           echo "mode $mode, parts $parts"
@@ -103,7 +105,7 @@ jobs:
   engines:
     name: Part A, the engines on a Mac
     needs: plan
-    if: needs.plan.outputs.parts != 'sizes'
+    if: contains(fromJSON('["all","engines"]'), needs.plan.outputs.parts)
     runs-on: xcode-27
     timeout-minutes: 180
     env:
@@ -221,7 +223,7 @@ jobs:
   sizes-new:
     name: Part B, the app of this tree
     needs: plan
-    if: needs.plan.outputs.parts != 'engines'
+    if: contains(fromJSON('["all","sizes","sizes-new"]'), needs.plan.outputs.parts)
     runs-on: xcode-27
     timeout-minutes: 150
     steps:
@@ -295,7 +297,7 @@ jobs:
   sizes-old:
     name: Part B, the app of v1.0.472
     needs: plan
-    if: needs.plan.outputs.parts != 'engines'
+    if: contains(fromJSON('["all","sizes","sizes-old"]'), needs.plan.outputs.parts)
     runs-on: xcode-27
     timeout-minutes: 150
     env:
@@ -383,6 +385,9 @@ jobs:
             -e 's|https://maven.pkg.jetbrains.space/public/p/compose/dev|https://redirector.kotlinlang.org/maven/compose-dev|' \
             -e 's|https://maven.pkg.jetbrains.space/kotlin/p/kotlin/dev|https://redirector.kotlinlang.org/maven/dev|' \
             settings.gradle.kts
+          # Kotlin/Native's compiler for that development build (2.4.10-375) is
+          # served nowhere any more; the release of the same version is.
+          printf '\nkotlin.native.version=2.4.10\n' >> gradle.properties
           git diff --stat
 
       - name: Build the unsigned app, Release, for a device

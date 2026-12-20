@@ -1,2 +1,2 @@
 mode=quick
-parts=sizes
+parts=sizes-old
