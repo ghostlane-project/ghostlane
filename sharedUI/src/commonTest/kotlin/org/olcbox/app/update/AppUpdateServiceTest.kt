@@ -15,7 +15,8 @@ class AppUpdateServiceTest {
     fun stableVersionComparisonUsesSemverParts() {
         assertTrue(AppUpdateService.isUpdateAvailable(ReleaseChannel.Stable, "v1.2.0", "1.1.9"))
         assertFalse(AppUpdateService.isUpdateAvailable(ReleaseChannel.Stable, "v1.0.0", "1.0.0"))
-        assertTrue(AppUpdateService.isUpdateAvailable(ReleaseChannel.Nightly, "nightly", "9.9.9"))
+        assertFalse(AppUpdateService.isUpdateAvailable(ReleaseChannel.Nightly, "nightly", "9.9.9"))
+        assertFalse(AppUpdateService.isUpdateAvailable(ReleaseChannel.Stable, "v1.0.0", "1.0.1"))
         assertTrue(AppUpdateService.isUpdateAvailable(ReleaseChannel.Nightly, "1.0.2", "1.0.1"))
         assertFalse(AppUpdateService.isUpdateAvailable(ReleaseChannel.Nightly, "1.0.2", "1.0.2"))
     }
