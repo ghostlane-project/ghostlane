@@ -48,19 +48,27 @@ def phase(name, key):
 PACED = " (paced by the transport, the client is idle)"
 
 
-def table(runs, line, rows):
-    out = ["| Metric | Go core (old) median (min-max) | Rust core (new) median (min-max) | new / old |", "|---|---|---|---|"]
+CLIENT_TITLES = {"old": "Go core (old)", "new": "Rust core (new)", "candidate": "Candidate (branch build)"}
+RATIOS = (("new", "old"), ("candidate", "old"), ("candidate", "new"))
+
+
+def table(runs, line, rows, clients):
+    ratios = [(a, b) for a, b in RATIOS if a in clients and b in clients]
+    head = "| Metric | " + " | ".join("%s median (min-max)" % CLIENT_TITLES[c] for c in clients) + " | " + " | ".join("%s / %s" % r for r in ratios) + " |"
+    out = [head, "|" + "---|" * (1 + len(clients) + len(ratios))]
     for title, get, digits, opts in rows:
-        o, n = pick(runs, "old", line, get), pick(runs, "new", line, get)
+        vals = {c: pick(runs, c, line, get) for c in clients}
         paced = line == "xhttp" and opts.get("up")
-        r = "n/a" if (paced and opts.get("cpu")) else ratio(med(o), med(n), opts.get("floor", 0))
-        out.append("| %s | %s | %s | %s |" % (title + (PACED if paced else ""), fmt(o, digits), fmt(n, digits), r))
+        cells = [fmt(vals[c], digits) for c in clients]
+        rs = ["n/a" if (paced and opts.get("cpu")) else ratio(med(vals[b]), med(vals[a]), opts.get("floor", 0)) for a, b in ratios]
+        out.append("| %s | %s | %s |" % (title + (PACED if paced else ""), " | ".join(cells), " | ".join(rs)))
     return "\n".join(out)
 
 
 def main():
     data = json.load(open(sys.argv[1]))
     runs, env, par = data["runs"], data["environment"], data["params"]
+    clients = data["meta"].get("clients", ["old", "new"])
     md = ["# Ghostlane CLI benchmark: the Go core against the Rust core", ""]
     md += ["Old: `%s` (Go core). New: `%s` (Rust core). Both are the published `ghostlane-cli-<version>-linux-amd64.tar.gz`, "
            "run in proxy mode against the same neutral servers on one runner, alternating order between repeats." % (par["old_tag"], par["new_tag"]), ""]
@@ -78,12 +86,14 @@ def main():
            "- repeats: %s, idle wait: %s s, transfer: %s GiB per phase, parallel streams: %s, phase time limit: %s s (XHTTP uploads: 20 s, bytes counted as sent)"
            % (par["repeats"], par["idle"], par["gib"], par["streams"], par["phase_timeout"]),
            "- target of the traffic: a local payload server on 198.51.100.7 (loopback alias), so no internet is used for the transfer",
-           "- old `version`: `%s`" % data["meta"]["versions"]["old"].replace("\n", " | "),
-           "- new `version`: `%s`" % data["meta"]["versions"]["new"].replace("\n", " | "), ""]
+           ] + ["- %s `version`: `%s`" % (c, data["meta"]["versions"][c].replace("\n", " | ")) for c in clients]
+    if par.get("candidate_ref"):
+        md.append("- candidate: ref `%s` (commit `%s`), core commit `%s`; built as the release builds the Linux CLI, unsigned" % (par["candidate_ref"], par.get("candidate_commit", "?"), par.get("candidate_core", "?")))
+    md.append("")
     md += ["## Which core is which", ""]
-    for label in ("old", "new"):
+    for label in [c for c in clients if c in data["inventory"]]:
         inv = data["inventory"][label]
-        md.append("%s (`%s`):" % (label, par["%s_tag" % label]))
+        md.append("%s (`%s`):" % (label, par.get("%s_tag" % label, par.get("candidate_ref", ""))))
         md += ["", "| Executable | Bytes | Evidence |", "|---|---|---|"]
         for f in inv:
             ev = "Go markers: %s" % ", ".join(f["go_markers"]) if f["go_markers"] else ("Rust markers: %s" % ", ".join(f["rust_markers"]) if f["rust_markers"] else "no Go or Rust marker")
@@ -94,7 +104,7 @@ def main():
         ok.setdefault((r["client"], r["line"]), [0, 0])[0 if not r["error"] else 1] += 1
     md += ["## Runs", "", "| Line | Client | Runs ok | Runs failed | First failure |", "|---|---|---|---|---|"]
     for line in par["lines"]:
-        for c in ("old", "new"):
+        for c in clients:
             good, bad = ok.get((c, line), [0, 0])
             first = next((r["error"] for r in runs if r["client"] == c and r["line"] == line and r["error"]), "")
             md.append("| %s | %s | %d | %d | %s |" % (LINE_NAMES.get(line, line), c, good, bad, first.replace("|", "/")[:160]))
@@ -126,19 +136,39 @@ def main():
             thr_row("Throughput upload, 8 streams, Mbit/s", "up8", True)]
     md += ["## Results per line", ""]
     for line in par["lines"]:
-        md += ["### " + LINE_NAMES.get(line, line), "", table(runs, line, rows), ""]
+        md += ["### " + LINE_NAMES.get(line, line), "", table(runs, line, rows, clients), ""]
     md += ["## Was the client's CPU the limit?", "",
            "Median CPU of each process group during the throughput phases, as a percent of one core "
            "(the client has %s pinned core(s); the server has %s; the payload server and the load generator share their core). "
            "A client near 100%% of its cores was the limit; a server or generator near 100%% of its cores was in the way." % (par["client_cpus"].count(",") + 1, par["server_cpus"].count(",") + 1), "",
            "| Line | Client | Phase | Client CPU % of its pinned core(s) | Server CPU % | Payload server CPU % | Generator CPU % | Mbit/s |", "|---|---|---|---|---|---|---|---|"]
     for line in par["lines"]:
-        for c in ("old", "new"):
-            for ph in ("down1", "up1", "down8", "up8"):
+        for c in clients:
+            for ph in [p for p in ("down1", "up1", "down8", "up8") if p in par.get("phases", ["down1", "up1", "down8", "up8"])]:
                 g = lambda k: med(pick(runs, c, line, phase(ph, k)))
                 f = lambda v: "n/a" if v is None else "%.0f" % v
                 md.append("| %s | %s | %s | %s | %s | %s | %s | %s |" % (line, c, ph + (" (paced)" if line == "xhttp" and ph.startswith("up") else ""), f(g("client_cpu_pct_of_pinned")), f(g("server_cpu_pct")),
                                                                        f(g("payload_cpu_pct")), f(g("generator_cpu_pct")), f(g("mbit_s"))))
+    md.append("")
+    md += ["## Threads of the client's tree (first repeat of each client and line)", "",
+           "CPU seconds per thread name during each phase (user + system), the busiest threads first. One thread near the length of the phase is a ceiling.", "",
+           "| Line | Client | Phase | Threads: process / thread name user s + system s |", "|---|---|---|---|"]
+    for line in par["lines"]:
+        for c in clients:
+            first = next((r for r in runs if r["client"] == c and r["line"] == line and not r["error"] and r.get("phases")), None)
+            if not first:
+                continue
+            for ph, v in first["phases"].items():
+                th = "; ".join("%s / %s %.2f + %.2f" % (t["process"], t["thread"], t["user_s"], t["system_s"]) for t in v.get("threads", [])[:4]) or "n/a"
+                md.append("| %s | %s | %s (%.1f s) | %s |" % (line, c, ph, v["seconds"], th))
+    md += ["", "## Idle wakeups by thread (first repeat of each client and line)", "",
+           "Voluntary context switches per second during the idle wait, busiest threads first.", "",
+           "| Line | Client | Threads: process / thread name wakeups per second |", "|---|---|---|"]
+    for line in par["lines"]:
+        for c in clients:
+            first = next((r for r in runs if r["client"] == c and r["line"] == line and not r["error"]), None)
+            if first:
+                md.append("| %s | %s | %s |" % (line, c, "; ".join("%s / %s %.1f" % (t["process"], t["thread"], t["wakeups_per_s"]) for t in first.get("idle_threads", [])[:8]) or "none"))
     md.append("")
     flags = []
     for r in runs:
@@ -158,7 +188,7 @@ def main():
         md.append("| %s | %d | %d | %+.1f%% |" % (row["asset"], row["old_bytes"], row["new_bytes"], row["change_pct"]))
     md += ["", "Only in %s: %s" % (sz["old_tag"], ", ".join(sz["only_in_old"]) or "none"), "",
            "Only in %s: %s" % (sz["new_tag"], ", ".join(sz["only_in_new"]) or "none"), ""]
-    ot, nt = sum(f["bytes"] for f in data["inventory"]["old"]), sum(f["bytes"] for f in data["inventory"]["new"])
+    ot, nt = sum(f["bytes"] for f in data["inventory"]["old"]), sum(f["bytes"] for f in data["inventory"]["new"])  # old and new are always present
     md += ["## Unpacked client executables (linux-amd64 tarball)", "",
            "Sum of the executables: old %d bytes, new %d bytes (%+.1f%%)." % (ot, nt, (nt - ot) * 100.0 / ot if ot else 0), ""]
     md += ["## Commands", "", "```", data["commands"].strip(), "```", ""]

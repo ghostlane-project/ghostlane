@@ -19,6 +19,8 @@ OLD_TAG="${OLD_TAG:-v1.0.472}"; NEW_TAG="${NEW_TAG:-}"
 REPEATS="${REPEATS:-5}"; IDLE_SECONDS="${IDLE_SECONDS:-20}"; GIB="${GIB:-1}"; STREAMS="${STREAMS:-8}"
 PHASE_TIMEOUT="${PHASE_TIMEOUT:-150}"; START_TIMEOUT="${START_TIMEOUT:-90}"; LINES="${LINES:-reality,hysteria2,xhttp}"
 CLIENT_CPUS="${CLIENT_CPUS:-auto}"; SERVER_CPUS="${SERVER_CPUS:-auto}"; GEN_CPUS="${GEN_CPUS:-auto}"
+CLIENTS="${CLIENTS:-old,new,candidate}"; PHASES="${PHASES:-down1,up1,down8,up8}"; EVIDENCE="${EVIDENCE:-0}"
+CANDIDATE_DIR="${CANDIDATE_DIR:-}"; CANDIDATE_ENGINE_SYMBOLS="${CANDIDATE_ENGINE_SYMBOLS:-}"
 sudo=()
 [ "$(id -u)" -eq 0 ] || sudo=(sudo -n -E)
 
@@ -29,7 +31,13 @@ echo "::endgroup::"
 . "$work/tags.env"
 
 echo "::group::which core is which"
-python3 -I "$here/bench.py" inventory "$work/old" "$work/new" > "$out/inventory-raw.json"
+inv_dirs=("$work/old" "$work/new")
+if [ -n "$CANDIDATE_DIR" ]; then
+  mkdir -p "$work/candidate"
+  cp -a "$CANDIDATE_DIR"/. "$work/candidate"/
+  inv_dirs+=("$work/candidate")
+fi
+python3 -I "$here/bench.py" inventory "${inv_dirs[@]}" > "$out/inventory-raw.json"
 echo "::endgroup::"
 python3 -I "$here/sizes.py" "$OLD_TAG" "$NEW_TAG" "$out/sizes.json"
 
@@ -44,20 +52,26 @@ echo "::endgroup::"
 cmd=("${sudo[@]}" python3 -I "$here/bench.py" run --work "$work/run" --logs "$out/logs" --out "$out/raw-runs.json"
   --old "$work/old" --new "$work/new" --xray "$XRAY_BIN" --hysteria "$HYSTERIA_BIN"
   --repeats "$REPEATS" --idle "$IDLE_SECONDS" --gib "$GIB" --streams "$STREAMS" --phase-timeout "$PHASE_TIMEOUT" --start-timeout "$START_TIMEOUT"
+  --clients "$CLIENTS" --phases "$PHASES" --evidence "$EVIDENCE" --evidence-dir "$out/evidence"
   --lines "$LINES" --client-cpus "$CLIENT_CPUS" --server-cpus-a "$SERVER_CPUS" --server-cpus-b "$SERVER_CPUS" --gen-cpus "$GEN_CPUS")
+if [ -n "$CANDIDATE_DIR" ]; then
+  cmd+=(--candidate "$work/candidate")
+  [ -z "$CANDIDATE_ENGINE_SYMBOLS" ] || cmd+=(--candidate-engine "$CANDIDATE_ENGINE_SYMBOLS")
+fi
+mkdir -p "$out/evidence"
 status=0
 "${cmd[@]}" || status=$?
 [ -f "$out/raw-runs.json" ] || { echo "::error::the driver wrote no results"; exit 1; }
 
 python3 -I - "$out" "$OLD_TAG" "$NEW_TAG" "$XRAY_VERSION" "$HYSTERIA_TAG" "$REPEATS" "$IDLE_SECONDS" "$GIB" "$STREAMS" "$PHASE_TIMEOUT" \
-  "$CLIENT_CPUS" "$SERVER_CPUS" "$GEN_CPUS" "$LINES" "${cmd[*]}" <<'PY'
+  "$CLIENT_CPUS" "$SERVER_CPUS" "$GEN_CPUS" "$LINES" "${cmd[*]}" "$PHASES" "${CANDIDATE_REF:-}" "${CANDIDATE_COMMIT:-}" "${CANDIDATE_CORE:-}" <<'PY'
 import json, os, platform, re, sys
-(out, old_tag, new_tag, xray_v, hy_tag, repeats, idle, gib, streams, pto, ccpu, scpu, gcpu, lines, cmd) = sys.argv[1:16]
+(out, old_tag, new_tag, xray_v, hy_tag, repeats, idle, gib, streams, pto, ccpu, scpu, gcpu, lines, cmd, phases, cand_ref, cand_commit, cand_core) = sys.argv[1:20]
 raw = json.load(open(out + "/raw-runs.json"))
 inv_raw = json.load(open(out + "/inventory-raw.json"))
 inv = {}
 for d, rows in inv_raw.items():
-    inv["old" if d.rstrip("/").endswith("/old") else "new"] = rows
+    inv[d.rstrip("/").rsplit("/", 1)[1]] = rows
 cpu = [l.split(":", 1)[1].strip() for l in open("/proc/cpuinfo") if l.startswith("model name")]
 mem = [l for l in open("/proc/meminfo") if l.startswith("MemTotal")][0].split()[1]
 osr = dict(l.strip().split("=", 1) for l in open("/etc/os-release") if "=" in l)
@@ -74,7 +88,7 @@ env = {"runner_image": "%s %s (image %s %s)" % (osr.get("NAME", "").strip('"'), 
        "cgroup": "v2, memory.peak " + ("available" if any(r.get("peak_cgroup_kib") for r in raw["runs"]) else "not available")}
 par = {"old_tag": old_tag, "new_tag": new_tag, "xray_version": xray_v, "hysteria_tag": hy_tag, "repeats": repeats, "idle": idle,
        "gib": gib, "streams": streams, "phase_timeout": pto, "client_cpus": raw["meta"]["layout"]["client"], "server_cpus": raw["meta"]["layout"]["servers"], "gen_cpus": raw["meta"]["layout"]["gen"],
-       "lines": lines.split(",")}
+       "lines": lines.split(","), "phases": phases.split(","), "candidate_ref": cand_ref, "candidate_commit": cand_commit, "candidate_core": cand_core}
 json.dump({"params": par, "environment": env, "meta": raw["meta"], "runs": raw["runs"], "inventory": inv,
            "sizes": json.load(open(out + "/sizes.json")), "commands": cmd}, open(out + "/bench-results.json", "w"), indent=1)
 PY

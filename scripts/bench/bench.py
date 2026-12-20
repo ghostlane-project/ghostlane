@@ -80,6 +80,58 @@ def inventory(dirs):
 
 # ------------------------------------------------------------------ cgroups
 
+CLK_TCK = os.sysconf("SC_CLK_TCK")
+
+
+def proc_name(pid):
+    try:
+        return os.path.basename(os.readlink("/proc/%d/exe" % pid))
+    except OSError:
+        return "?"
+
+
+def thread_table(cg):
+    """{(pid, tid): (process, thread name, utime ticks, stime ticks, voluntary switches, involuntary switches)}."""
+    t = {}
+    for pid in cg.pids():
+        pname = proc_name(pid)
+        try:
+            tids = os.listdir("/proc/%d/task" % pid)
+        except OSError:
+            continue
+        for tid in tids:
+            try:
+                stat = open("/proc/%d/task/%s/stat" % (pid, tid)).read()
+                status = open("/proc/%d/task/%s/status" % (pid, tid)).read()
+            except OSError:
+                continue
+            comm = stat[stat.index("(") + 1:stat.rindex(")")]
+            f = stat[stat.rindex(")") + 2:].split()
+            vol = re.search(r"^voluntary_ctxt_switches:\s+(\d+)", status, re.M)
+            inv = re.search(r"^nonvoluntary_ctxt_switches:\s+(\d+)", status, re.M)
+            t[(pid, int(tid))] = (pname, comm, int(f[11]), int(f[12]), int(vol.group(1)) if vol else 0, int(inv.group(1)) if inv else 0)
+    return t
+
+
+def thread_diff(t0, t1):
+    """Per (process, thread name): [user s, system s, voluntary, involuntary] grown between two tables."""
+    out = {}
+    for key, v in t1.items():
+        b = t0.get(key, (v[0], v[1], 0, 0, 0, 0))
+        row = out.setdefault((v[0], v[1]), [0.0, 0.0, 0, 0])
+        row[0] += (v[2] - b[2]) / CLK_TCK
+        row[1] += (v[3] - b[3]) / CLK_TCK
+        row[2] += v[4] - b[4]
+        row[3] += v[5] - b[5]
+    return out
+
+
+def thread_rows(diff, top=6):
+    rows = sorted(diff.items(), key=lambda kv: -(kv[1][0] + kv[1][1]))[:top]
+    return [{"process": k[0], "thread": k[1], "user_s": round(v[0], 2), "system_s": round(v[1], 2)} for k, v in rows if v[0] + v[1] > 0]
+
+
+
 
 def enable_controllers():
     try:
@@ -602,7 +654,7 @@ def one_run(args, client, line, link, servers, p_sink, repeat):
             raise RuntimeError("no request went through the proxy in %d s" % args.start_timeout)
 
         # idle memory, CPU and wakeups
-        idle_cpu0, sw0, t_idle = cg.cpu_usec(), cg.voluntary_switches(), time.time()
+        idle_cpu0, sw0, t_idle, tt_idle = cg.cpu_usec(), cg.voluntary_switches(), time.time(), thread_table(cg)
         time.sleep(args.idle)
         m = cg.mem_stats()
         idle_wall = time.time() - t_idle
@@ -613,6 +665,8 @@ def one_run(args, client, line, link, servers, p_sink, repeat):
         res["idle_cpu_ms_per_min"] = round((cg.cpu_usec() - idle_cpu0) / 1e3 * 60 / idle_wall, 2)
         res["idle_wakeups_per_min"] = round((cg.voluntary_switches() - sw0) * 60 / idle_wall, 1)
         res["idle_cgroup_kib"] = cg.mem_current_kib()
+        res["idle_threads"] = [{"process": k[0], "thread": k[1], "wakeups_per_s": round(v[2] / idle_wall, 2)}
+                               for k, v in sorted(thread_diff(tt_idle, thread_table(cg)).items(), key=lambda kv: -kv[1][2])[:12] if v[2] > 0]
 
         # loads
         sampler = Sampler(cg)
@@ -623,7 +677,10 @@ def one_run(args, client, line, link, servers, p_sink, repeat):
         for name, kind, streams, per in (("down1", "D", 1, args.gib * GIB), ("up1", "U", 1, args.gib * GIB),
                                          ("down8", "D", args.streams, args.gib * GIB // args.streams),
                                          ("up8", "U", args.streams, args.gib * GIB // args.streams)):
+            if name not in args.phases:
+                continue
             per = int(per)
+            tt0 = thread_table(cg)
             c0, s0, k0, g0, io0 = cg.cpu_usec(), srv_cg.cpu_usec(), sink_cg.cpu_usec(), time.process_time(), srv_cg.io_bytes()
             paced = line == "xhttp" and kind == "U"  # the transport paces uploads: a short box, bytes counted as sent
             moved, wall, errors, timed_out = transfer(proxy_port, p_sink, kind, per, streams,
@@ -639,6 +696,7 @@ def one_run(args, client, line, link, servers, p_sink, repeat):
                   "payload_cpu_pct": round((k1 - k0) / 1e6 / wall * 100, 1) if wall > 0 else None,
                   "generator_cpu_pct": round((g1 - g0) / wall * 100, 1) if wall > 0 else None,
                   "server_io_bytes": io1 - io0}
+            ph["threads"] = thread_rows(thread_diff(tt0, thread_table(cg)))
             res["phases"][name] = ph
             log("%s %s: %.0f Mbit/s, client cpu %.1f s (%s%% of its core), server %s%%, payload %s%%, generator %s%%%s"
                 % (label, name, ph["mbit_s"] or 0, ph["client_cpu_s"], ph["client_cpu_pct_of_pinned"], ph["server_cpu_pct"],
@@ -719,14 +777,19 @@ def main_run(args):
     enable_controllers()
     links, servers, p_sink = write_servers(args, args.work)
     log("servers up: sink on %s:%d" % (TARGET_IP, p_sink))
+    args.clients = [c for c in args.clients.split(",") if c in args.dirs]
     meta = {"layout": {"client": args.client_cpus, "servers": args.server_cpus_a, "gen": args.gen_cpus, "reason": reason},
-            "versions": {c: versions(os.path.join(args.dirs[c], "ghostlane")) for c in ("old", "new")}}
+            "clients": args.clients,
+            "versions": {c: versions(os.path.join(args.dirs[c], "ghostlane")) for c in args.clients}}
     for c, v in meta["versions"].items():
         log("%s: %s" % (c, v.replace("\n", " | ")))
     results = []
     lines = args.lines.split(",")
     for r in range(args.repeats):
-        order = ["old", "new"] if r % 2 == 0 else ["new", "old"]
+        k = r % len(args.clients)  # the order rotates between repeats (two clients: old, new / new, old)
+        order = args.clients[k:] + args.clients[:k]
+        if len(args.clients) == 2 and r % 2:
+            order = args.clients[::-1]
         for line in lines:
             for client in order:
                 log("repeat %d: %s on %s" % (r, client, line))
@@ -753,6 +816,12 @@ def main():
     r.add_argument("--out", required=True)
     r.add_argument("--old", required=True)
     r.add_argument("--new", required=True)
+    r.add_argument("--candidate", default="", help="the directory of a client built from a branch")
+    r.add_argument("--candidate-engine", default="", help="the same engine with its symbols, for the profile")
+    r.add_argument("--clients", default="old,new,candidate")
+    r.add_argument("--phases", default="down1,up1,down8,up8")
+    r.add_argument("--evidence", type=int, default=0)
+    r.add_argument("--evidence-dir", default="")
     r.add_argument("--xray", required=True)
     r.add_argument("--hysteria", required=True)
     r.add_argument("--repeats", type=int, default=5)
@@ -775,6 +844,9 @@ def main():
         serve(a.port)
         return 0
     a.dirs = {"old": a.old, "new": a.new}
+    if a.candidate:
+        a.dirs["candidate"] = a.candidate
+    a.phases = a.phases.split(",")
     return main_run(a)
 
 

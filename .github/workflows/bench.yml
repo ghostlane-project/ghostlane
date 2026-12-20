@@ -22,10 +22,38 @@ on:
         description: The release with the Rust core (empty takes the newest)
         type: string
         default: ''
-      repeats:
-        description: Repeats of every measurement
+      candidate_ref:
+        description: A branch, tag or commit of this repository to build and measure as a third client (empty takes scripts/bench/pr-run.env)
         type: string
-        default: '5'
+        default: ''
+      candidate_core_commit:
+        description: A commit of the core for the candidate's engine (empty takes the pin of the ref)
+        type: string
+        default: ''
+      clients:
+        description: A subset of old,new,candidate (empty takes the file)
+        type: string
+        default: ''
+      lines:
+        description: A subset of reality,hysteria2,xhttp (empty takes the file)
+        type: string
+        default: ''
+      phases:
+        description: A subset of down1,up1,down8,up8 (empty takes the file)
+        type: string
+        default: ''
+      repeats:
+        description: Repeats of every measurement (empty takes the file)
+        type: string
+        default: ''
+      idle_seconds:
+        description: Seconds of the idle wait (empty takes the file)
+        type: string
+        default: ''
+      evidence:
+        description: 1 adds the passes that show where the time goes (empty takes the file)
+        type: string
+        default: ''
   pull_request:
     branches:
       - rust/all
@@ -49,15 +77,79 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+      - name: Parameters
+        env:
+          INPUT_CANDIDATE_REF: ${{ inputs.candidate_ref }}
+          INPUT_CANDIDATE_CORE_COMMIT: ${{ inputs.candidate_core_commit }}
+          INPUT_CLIENTS: ${{ inputs.clients }}
+          INPUT_LINES: ${{ inputs.lines }}
+          INPUT_PHASES: ${{ inputs.phases }}
+          INPUT_REPEATS: ${{ inputs.repeats }}
+          INPUT_IDLE_SECONDS: ${{ inputs.idle_seconds }}
+          INPUT_EVIDENCE: ${{ inputs.evidence }}
+        run: bash scripts/bench/params.sh
+      - name: The candidate's source
+        if: env.CAND_REF != ''
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ env.CAND_REF }}
+          path: cand-src
+          persist-credentials: false
+      - name: The candidate's keys
+        if: env.CAND_REF != ''
+        env:
+          SCRIPTS_HASH: ${{ hashFiles('cand-src/scripts/build-ghostlane-core-host.sh', 'cand-src/scripts/build-hev-linux.sh') }}
+          HEV_SCRIPT_HASH: ${{ hashFiles('cand-src/scripts/build-hev-linux.sh') }}
+        run: bash scripts/bench/candidate.sh keys
+      - name: The candidate, built before
+        if: env.CAND_REF != ''
+        id: cand_cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: cand-pkg
+          key: ${{ env.KEY_PKG }}
+      - name: The Core build's engine, if the release's cache holds it
+        if: env.CAND_REF != '' && steps.cand_cache.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: cand-src/out/linux
+          key: ${{ env.KEY_X86 }}
+      - name: The Core build's hev, if the release's cache holds it
+        if: env.CAND_REF != '' && steps.cand_cache.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: cand-src/out/hev-linux
+          key: ${{ env.KEY_HEV }}
+      - name: Build the candidate
+        if: env.CAND_REF != '' && steps.cand_cache.outputs.cache-hit != 'true'
+        run: |
+          bash scripts/bench/candidate.sh build
+          bash scripts/bench/candidate.sh assemble
+      - name: Keep the candidate
+        if: env.CAND_REF != '' && steps.cand_cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: cand-pkg
+          key: ${{ env.KEY_PKG }}
+      - name: Tools for the evidence passes
+        if: env.EVIDENCE == '1'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends strace linux-tools-common "linux-tools-$(uname -r)" \
+            || sudo apt-get install -y -q --no-install-recommends strace linux-tools-common linux-tools-generic
       - name: Measure
         env:
           GH_TOKEN: ${{ github.token }}
           OLD_TAG: ${{ inputs.old_tag || 'v1.0.472' }}
           NEW_TAG: ${{ inputs.new_tag }}
-          REPEATS: ${{ inputs.repeats || '5' }}
-          IDLE_SECONDS: '20'
           GIB: '2'
-        run: bash scripts/bench/run.sh "$RUNNER_TEMP/bench-out"
+        run: |
+          if [ -n "$CAND_REF" ]; then
+            export CANDIDATE_DIR="$GITHUB_WORKSPACE/cand-pkg/pkg"
+            export CANDIDATE_ENGINE_SYMBOLS="$GITHUB_WORKSPACE/cand-pkg/symbols/ghostlane-engine"
+            export CANDIDATE_REF="$CAND_REF" CANDIDATE_COMMIT="$CANDIDATE_COMMIT" CANDIDATE_CORE="$CANDIDATE_CORE"
+          fi
+          bash scripts/bench/run.sh "$RUNNER_TEMP/bench-out"
       - name: Summary
         if: always()
         run: |
@@ -69,8 +161,10 @@ jobs:
         run: |
           mkdir -p bench-artifact
           cp "$RUNNER_TEMP"/bench-out/bench-results.* bench-artifact/ 2> /dev/null || true
+          cp "$RUNNER_TEMP"/bench-out/bench-evidence.md bench-artifact/ 2> /dev/null || true
           cp "$RUNNER_TEMP"/bench-out/sizes.json bench-artifact/ 2> /dev/null || true
           cp -r "$RUNNER_TEMP"/bench-out/logs bench-artifact/logs 2> /dev/null || true
+          cp -r "$RUNNER_TEMP"/bench-out/evidence bench-artifact/evidence 2> /dev/null || true
           cp "$RUNNER_TEMP"/bench-out/raw-runs.json bench-artifact/ 2> /dev/null || true
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
