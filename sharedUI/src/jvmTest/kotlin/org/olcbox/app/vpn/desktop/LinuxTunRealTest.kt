@@ -626,12 +626,12 @@ class LinuxTunRealTest {
         File("/proc/$pid/status").readLines().first { it.startsWith("Uid:") }.trim().split(Regex("\\s+"))[1].toInt()
     }.getOrNull()
 
-    /** hev, under the sudo that started it. */
+    /** hev, under the sudo that started it: root runs its own copy, from the directory it keeps for it. */
     private fun hevPids(process: Process): List<Long> =
         process.toHandle().descendants()
             .filter { handle ->
                 val commandLine = runCatching { String(Files.readAllBytes(Path.of("/proc/${handle.pid()}/cmdline"))) }
-                commandLine.getOrDefault("").startsWith(check.hev)
+                commandLine.getOrDefault("").startsWith("${LinuxRoot.RUN_DIR}/hev")
             }
             .map { it.pid() }
             .toList()

@@ -482,9 +482,30 @@ kotlin {
 // and `xray run -test` (pr-checks). Declared as outputs so that a
 // build-cache hit restores them: otherwise the cached test is skipped, writes
 // nothing, and the check that follows finds an empty directory.
+// The desktop checks (scripts/desktop-checks) build hev-socks5-tunnel from the
+// app's tree and name it in HEV_SOCKS5_TUNNEL_BINARY. The Linux tunnel runs, as
+// root, only a program with the hash of the one this build bundles, read from
+// the class path as `native/hev-socks5-tunnel-linux-<arch>`; the tests carry no
+// such resource, so the built program is put there for the run (only when the
+// variable is set, and for the tests only).
+val checkHevBinary = providers.environmentVariable("HEV_SOCKS5_TUNNEL_BINARY").orNull?.takeIf { it.isNotBlank() }
+val checkHevResources = layout.buildDirectory.dir("check-hev-resources")
+val stageCheckHev = checkHevBinary?.let { binary ->
+    val arch = if (System.getProperty("os.arch") in listOf("aarch64", "arm64")) "arm64" else "amd64"
+    tasks.register<Copy>("stageCheckHev") {
+        from(binary)
+        into(checkHevResources.map { it.dir("native") })
+        rename { "hev-socks5-tunnel-linux-$arch" }
+    }
+}
+
 tasks.withType<org.gradle.api.tasks.testing.Test>().matching { it.name == "jvmTest" }.configureEach {
     outputs.dir(layout.buildDirectory.dir("singbox-configs"))
     outputs.dir(layout.buildDirectory.dir("xray-configs"))
+    if (stageCheckHev != null) {
+        dependsOn(stageCheckHev)
+        classpath += files(checkHevResources)
+    }
     // OlcboxVpnServiceNativeRunTest reads the Android service's source, which
     // nothing these tests are compiled from or run with is built from. Named as
     // an input, a change to that file alone runs them again; otherwise they are
