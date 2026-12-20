@@ -42,6 +42,7 @@ internal object DesktopNativeAssets {
         resourceName: String,
         candidates: List<Path>
     ): Path {
+        if (WindowsSecureDir.applies()) return WindowsSecureDir.stage(resourceName, fileName)
         val target = DesktopPaths.appDataDir().resolve("bin").resolve(fileName)
         Files.createDirectories(target.parent)
 
@@ -103,6 +104,7 @@ internal object DesktopNativeAssets {
     }
 
     private fun copyRuntimeAsset(fileName: String): Path {
+        if (WindowsSecureDir.applies()) return WindowsSecureDir.stage("native/$fileName", fileName)
         val target = DesktopPaths.appDataDir().resolve("bin").resolve(fileName)
         Files.createDirectories(target.parent)
         val resourceName = "native/$fileName"

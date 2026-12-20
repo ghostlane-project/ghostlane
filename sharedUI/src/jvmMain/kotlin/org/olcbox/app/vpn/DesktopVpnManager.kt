@@ -68,6 +68,7 @@ import org.olcbox.app.vpn.desktop.LinuxKillSwitch
 import org.olcbox.app.vpn.desktop.MacKillSwitch
 import org.olcbox.app.vpn.desktop.TunnelSettle
 import org.olcbox.app.vpn.desktop.LinuxPrivilege
+import org.olcbox.app.vpn.desktop.LinuxRoot
 import org.olcbox.app.vpn.desktop.LinuxTunController
 import org.olcbox.app.vpn.desktop.LinuxTunTraffic
 import org.olcbox.app.vpn.desktop.MacOsTunController
@@ -93,6 +94,7 @@ import org.olcbox.app.vpn.desktop.engine.RoomLaunch
 import org.olcbox.app.vpn.desktop.engine.RoomRequest
 import org.olcbox.app.vpn.desktop.engine.SessionHooks
 import org.olcbox.app.vpn.desktop.engine.desktopRulesHome
+import org.olcbox.app.vpn.desktop.engine.host.HostAssets
 import org.olcbox.app.vpn.desktop.engine.host.HostExternal
 import org.olcbox.app.vpn.olc.ExternalModule
 import org.olcbox.app.vpn.olc.OlcSession
@@ -1267,8 +1269,12 @@ class DesktopVpnManager private constructor(
 
     private suspend fun startLinuxTun(socksPort: Int, requestGeneration: Long, login: SocksLogin?) {
         val hevBinary = DesktopNativeAssets.resolveHevSocks5TunnelBinary()
+        // Root runs only a copy that has the hash of the program this build carries.
+        val hevSha256 = LinuxRoot.bundledSha256("native/${DesktopNativeAssets.hevSocks5TunnelFileName()}")
+            ?: error("this build carries no hev-socks5-tunnel, and root runs nothing else")
         tunProcess = linuxTunController.start(
             hevBinary,
+            hevSha256,
             socksPort,
             killSwitch = _socksProxySettings.value.killSwitch,
             username = login?.username.orEmpty(),
@@ -2169,7 +2175,15 @@ class DesktopVpnManager private constructor(
         }
 
         val processBuilder = ProcessBuilder(
-            if (privileged) LinuxPrivilege.command(command) else command
+            if (privileged) {
+                // Root runs a copy of the engine from its own directory, and only one with the hash of the
+                // program this build bundles; the config it reads stays the app's data.
+                val sha256 = LinuxRoot.bundledSha256(HostAssets.resourceName())
+                    ?: error("this build carries no ghostlane-engine, and root runs nothing else")
+                LinuxPrivilege.command(LinuxRoot.engine(command.first(), sha256, command.drop(1)))
+            } else {
+                command
+            }
         ).redirectErrorStream(true)
 
         processBuilder.environment()["NO_PROXY"] = "127.0.0.1,localhost"
