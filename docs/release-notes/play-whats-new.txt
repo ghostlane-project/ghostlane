@@ -1,1 +1,0 @@
-Your rules on the Routing screen is clearer: paste a whole list of sites or addresses at once, choose Direct or Through tunnel, move or remove entries, and read what was added in a line under the field.
