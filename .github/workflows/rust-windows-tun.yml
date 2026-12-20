@@ -15,6 +15,7 @@ on:
       - .github/workflows/rust-windows-tun.yml
       - scripts/desktop-checks/windows-tun.ps1
       - scripts/build-hev-windows.sh
+      - scripts/hev-patches/**
       - scripts/ghostlane-core-pin.sh
       - sharedUI/src/jvmMain/kotlin/org/olcbox/app/vpn/desktop/Windows*.kt
       - sharedUI/src/jvmTest/kotlin/org/olcbox/app/vpn/desktop/Windows*.kt

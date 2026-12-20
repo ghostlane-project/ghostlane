@@ -49,6 +49,7 @@ if (hostDesktopOs == "windows") {
         group = "build"
         description = "Makes native/hev.exe and native/wintun.dll (scripts/build-hev-windows.sh, or GHOSTLANE_HEV_DIR)."
         inputs.file(hevScript)
+        inputs.dir(rootProject.layout.projectDirectory.dir("scripts/hev-patches"))
         inputs.property("prebuilt", prebuilt)
         outputs.files(hevExe, wintunDll)
         val scriptPath = hevScript.absolutePath.replace('\\', '/')

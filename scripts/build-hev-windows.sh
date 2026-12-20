@@ -13,6 +13,14 @@
 # imports only system DLLs; this script fails if msys-2.0.dll is named in it,
 # and the bundle has no Cygwin runtime.
 #
+# The tree is patched before it is built (scripts/hev-patches, in name order):
+# 0001 adds the socks5 key `source-in-username`, with which each session logs
+# in as `<username>~<t|u>~<port>~<ip>`, the program's own side of the flow, so
+# that the engine can tell which program a flow came from. Without the key hev
+# behaves as upstream. Only this script applies the patches: the iOS, Linux,
+# macOS and Android builds stay upstream's. A patch that does not apply cleanly
+# fails the build, and so does a tree that is neither pristine nor already patched.
+#
 # Needs, on PATH: git, make (GNU Make 4.4), clang, an MSVC environment
 # (ilammy/msvc-dev-cmd, or a Developer prompt), curl, python3, sha256sum.
 # HEV_SRC names a checkout of the tag to use instead of cloning one.
@@ -45,6 +53,21 @@ fi
 head="$(git -C "$src" rev-parse HEAD)"
 [ "$head" = "$HEV_COMMIT" ] || { echo "hev tag $HEV_TAG is $head, expected $HEV_COMMIT" >&2; exit 1; }
 
+patches="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/hev-patches"
+applied=0
+for patch in "$patches"/*.patch; do
+  [ -f "$patch" ] || { echo "no patches in $patches" >&2; exit 1; }
+  if git -C "$src" apply --check "$patch" 2> /dev/null; then
+    git -C "$src" apply "$patch"
+    applied=$((applied + 1))
+  elif git -C "$src" apply --reverse --check "$patch" 2> /dev/null; then
+    echo "$(basename "$patch") is already applied to $src"
+  else
+    echo "$(basename "$patch") does not apply cleanly to hev $HEV_TAG ($HEV_COMMIT)" >&2
+    exit 1
+  fi
+done
+
 echo "== hev-socks5-tunnel $HEV_TAG for x86_64 Windows (clang $(clang --version | sed -n 1p))"
 make -C "$src" -j"$(nproc 2> /dev/null || echo 2)"
 exe="$src/bin/hev-socks5-tunnel.exe"
@@ -54,7 +77,10 @@ if grep -qaiF 'msys-2.0.dll' "$OUT/hev.exe"; then
   echo "hev.exe names msys-2.0.dll: it is a Cygwin build, and the Windows bundle takes none" >&2
   exit 1
 fi
-echo "HEV x86_64-pc-windows-msvc: $(wc -c < "$OUT/hev.exe" | tr -d ' ') bytes, tag $HEV_TAG ($HEV_COMMIT), no msys-2.0.dll" | tee -a "$OUT/report.txt"
+# The patched key must be in the program: a hev.exe built from an unpatched tree
+# would read the key as unknown and never name a program's side.
+grep -qaF 'source-in-username' "$OUT/hev.exe" || { echo "hev.exe does not know source-in-username: the patch is not in the build" >&2; exit 1; }
+echo "HEV x86_64-pc-windows-msvc: $(wc -c < "$OUT/hev.exe" | tr -d ' ') bytes, tag $HEV_TAG ($HEV_COMMIT), $applied patch(es) applied, no msys-2.0.dll" | tee -a "$OUT/report.txt"
 
 zip="$work/wintun.zip"
 curl --fail --location --silent --show-error --retry 5 --retry-delay 5 --retry-all-errors --proto '=https' --tlsv1.2 \
