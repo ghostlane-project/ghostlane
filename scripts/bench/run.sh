@@ -17,7 +17,7 @@ out="$(cd "$out" && pwd)"
 work="$out/work"
 OLD_TAG="${OLD_TAG:-v1.0.472}"; NEW_TAG="${NEW_TAG:-}"
 REPEATS="${REPEATS:-5}"; IDLE_SECONDS="${IDLE_SECONDS:-20}"; GIB="${GIB:-1}"; STREAMS="${STREAMS:-8}"
-PHASE_TIMEOUT="${PHASE_TIMEOUT:-150}"; LINES="${LINES:-reality,hysteria2,xhttp}"
+PHASE_TIMEOUT="${PHASE_TIMEOUT:-150}"; START_TIMEOUT="${START_TIMEOUT:-90}"; LINES="${LINES:-reality,hysteria2,xhttp}"
 CLIENT_CPUS="${CLIENT_CPUS:-0}"; SERVER_CPUS="${SERVER_CPUS:-1,2}"; GEN_CPUS="${GEN_CPUS:-3}"
 sudo=()
 [ "$(id -u)" -eq 0 ] || sudo=(sudo -n)
@@ -43,7 +43,7 @@ echo "::endgroup::"
 
 cmd=("${sudo[@]}" python3 -I "$here/bench.py" run --work "$work/run" --logs "$out/logs" --out "$out/raw-runs.json"
   --old "$work/old" --new "$work/new" --xray "$XRAY_BIN" --hysteria "$HYSTERIA_BIN"
-  --repeats "$REPEATS" --idle "$IDLE_SECONDS" --gib "$GIB" --streams "$STREAMS" --phase-timeout "$PHASE_TIMEOUT"
+  --repeats "$REPEATS" --idle "$IDLE_SECONDS" --gib "$GIB" --streams "$STREAMS" --phase-timeout "$PHASE_TIMEOUT" --start-timeout "$START_TIMEOUT"
   --lines "$LINES" --client-cpus "$CLIENT_CPUS" --server-cpus-a "$SERVER_CPUS" --server-cpus-b "$SERVER_CPUS" --gen-cpus "$GEN_CPUS")
 status=0
 "${cmd[@]}" || status=$?

@@ -228,6 +228,8 @@ def serve(port):
         try:
             c.settimeout(120)
             head = recv_until(c, b"\n")
+            if os.environ.get("BENCH_SINK_LOG"):
+                print("sink: %s first bytes %r" % (c.getpeername(), head[:60]), file=sys.stderr, flush=True)
             if head.startswith(b"GET "):
                 # read the whole request first: closing with unread bytes sends a reset, and a reset can eat the answer
                 head = head if b"\r\n\r\n" in head else head + recv_until(c, b"\r\n\r\n")
@@ -448,7 +450,7 @@ def write_servers(args, work):
     priv, pub = reality_keys(args.xray)
     uuid_r, uuid_x = "11111111-1111-1111-1111-111111111111", "22222222-2222-2222-2222-222222222222"
     xray_cfg = {
-        "log": {"loglevel": "warning"},
+        "log": {"loglevel": os.environ.get("BENCH_XRAY_LOG", "warning")},
         "inbounds": [
             {"tag": "reality", "listen": "127.0.0.1", "port": p_reality, "protocol": "vless",
              "settings": {"clients": [{"id": uuid_r, "flow": "xtls-rprx-vision"}], "decryption": "none"},

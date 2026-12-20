@@ -57,6 +57,10 @@ jobs:
           REPEATS: ${{ inputs.repeats || '1' }}
           IDLE_SECONDS: '5'
           GIB: '0.1'
+          LINES: reality
+          START_TIMEOUT: '12'
+          BENCH_XRAY_LOG: debug
+          BENCH_SINK_LOG: '1'
         run: bash scripts/bench/run.sh "$RUNNER_TEMP/bench-out"
       - name: Summary
         if: always()
