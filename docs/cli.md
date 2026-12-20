@@ -199,9 +199,10 @@ lives on `/data`. A local proxy for the host:
     docker run -d --name ghostlane --restart unless-stopped \
       -p 127.0.0.1:1080:1080 \
       -e GHOSTLANE_PROXY_LISTEN=0.0.0.0 -e GHOSTLANE_PROXY_USER=u -e GHOSTLANE_PROXY_PASS=p \
+      -e GHOSTLANE_SUBSCRIPTION='https://…' \
       -v ghostlane:/data \
       ghcr.io/ghostlane-project/ghostlane-cli \
-      run --subscription 'https://…' --connect DE --mode proxy
+      run --connect DE --mode proxy
     curl -x socks5h://u:p@127.0.0.1:1080 https://api.ipify.org
     docker exec ghostlane ghostlane status
 

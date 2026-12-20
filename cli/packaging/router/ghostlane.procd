@@ -38,7 +38,6 @@ start_service() {
 
 	set -- run
 	if [ -n "$GHOSTLANE_SUBSCRIPTION" ]; then
-		set -- "$@" --subscription "$GHOSTLANE_SUBSCRIPTION"
 		[ -z "$GHOSTLANE_CONNECT" ] || set -- "$@" --connect "$GHOSTLANE_CONNECT" --mode proxy
 	fi
 
@@ -49,6 +48,8 @@ start_service() {
 	[ -z "$GHOSTLANE_PROXY_PORT" ] || procd_append_param env "GHOSTLANE_PROXY_PORT=$GHOSTLANE_PROXY_PORT"
 	[ -z "$GHOSTLANE_PROXY_USER" ] || procd_append_param env "GHOSTLANE_PROXY_USER=$GHOSTLANE_PROXY_USER"
 	[ -z "$GHOSTLANE_PROXY_PASS" ] || procd_append_param env "GHOSTLANE_PROXY_PASS=$GHOSTLANE_PROXY_PASS"
+	# in the environment, not on the command line: the address is a credential
+	[ -z "$GHOSTLANE_SUBSCRIPTION" ] || procd_append_param env "GHOSTLANE_SUBSCRIPTION=$GHOSTLANE_SUBSCRIPTION"
 	procd_set_param respawn
 	procd_set_param stdout 1
 	procd_set_param stderr 1

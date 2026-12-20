@@ -69,7 +69,9 @@ internal class WindowsTunController(
             WindowsRouteRecord("$address/32", physical.index, physical.gateway)
         }
         journal.write(WindowsTunRecord(adapter = plan.adapter, hev = hev.toAbsolutePath().toString(), routes = spared))
-        val directory = journal.file.toAbsolutePath().parent
+        // Beside hev, which is in the directory only administrators can write: its config and its log
+        // are as much the elevated process's as the program is.
+        val directory = hev.toAbsolutePath().parent
         val config = directory.resolve("hev.yml")
         val log = directory.resolve("hev.log")
         withContext(Dispatchers.IO) { java.nio.file.Files.writeString(config, hevConfig(plan)) }
@@ -540,7 +542,7 @@ internal class WindowsTunController(
         private const val IPV4_ADDRESSES = 1L shl 32
         const val ROUTES_MAY_SPARE = 256L
 
-        private fun String.powershellLiteral(): String = "'${replace("'", "''")}'"
+        private fun String.powershellLiteral(): String = powershellString()
 
         private fun String.windowsCommandLineArgument(): String {
             if (isEmpty()) return "\"\""

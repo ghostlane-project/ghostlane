@@ -42,7 +42,8 @@ start() {
   fi
   set -- run
   if [ -n "$GHOSTLANE_SUBSCRIPTION" ]; then
-    set -- "$@" --subscription "$GHOSTLANE_SUBSCRIPTION"
+    # in the environment, not on the command line: the address is a credential
+    export GHOSTLANE_SUBSCRIPTION
     [ -z "$GHOSTLANE_CONNECT" ] || set -- "$@" --connect "$GHOSTLANE_CONNECT" --mode proxy
   fi
   "$BIN" "$@" >> "$GHOSTLANE_LOG" 2>&1 &

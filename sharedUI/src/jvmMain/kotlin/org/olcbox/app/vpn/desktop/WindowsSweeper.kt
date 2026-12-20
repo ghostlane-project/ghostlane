@@ -25,13 +25,64 @@ internal data class WindowsTunRecord(
     val guard: Boolean = false,
 )
 
+private val ADAPTER_ALIAS = Regex("[A-Za-z0-9][A-Za-z0-9 _.-]{0,63}")
+private val IPV4 = Regex("(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])(\\.(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])){3}")
+private val IPV6 = Regex("[0-9A-Fa-f:]{2,39}")
+private val GUID = Regex("[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}")
+private val WINDOWS_PATH = Regex("[A-Za-z]:\\\\[^\\u0000-\\u001F\"<>|*?]{1,500}")
+
+internal fun isIpv4Address(text: String): Boolean = IPV4.matches(text)
+
+/** An IPv6 address in the plain colon form: groups of up to four hex digits, at most one "::". */
+internal fun isIpv6Address(text: String): Boolean {
+    if (!IPV6.matches(text) || ":::" in text || text.split("::").size > 2) return false
+    val groups = text.split(':')
+    return groups.all { it.length <= 4 } && (":" !in text || groups.size in 3..8)
+}
+
+internal fun isGuid(text: String): Boolean = GUID.matches(text)
+
+/** A route's destination: an IPv4 or IPv6 address and the length of its prefix. */
+internal fun isRoutePrefix(text: String): Boolean {
+    val at = text.indexOf('/')
+    if (at < 0) return false
+    val length = text.substring(at + 1).takeIf { it.length in 1..3 && it.all(Char::isDigit) }?.toInt() ?: return false
+    val address = text.substring(0, at)
+    return (isIpv4Address(address) && length <= 32) || (isIpv6Address(address) && length <= 128)
+}
+
+/**
+ * Why a journal is not read, or null. Every value the journal holds ends up in
+ * a script an administrator runs or in a process that is ended by its name, so
+ * each has the one shape the app writes it in; a file that holds another is not
+ * this app's.
+ */
+internal fun WindowsTunRecord.refusal(): String? {
+    if (!ADAPTER_ALIAS.matches(adapter)) return "the adapter's name"
+    if (hev != null && !WINDOWS_PATH.matches(hev)) return "the program's path"
+    if (hevPid != null && hevPid <= 0) return "the program's process number"
+    for (route in routes) {
+        if (!isRoutePrefix(route.prefix)) return "a route's prefix"
+        if (route.interfaceIndex <= 0) return "a route's interface index"
+        if (route.nextHop != null && !isIpv4Address(route.nextHop) && !isIpv6Address(route.nextHop)) return "a route's next hop"
+    }
+    return null
+}
+
 /** The record of what the run in progress owes, a file the next start reads. */
 internal class WindowsTunJournal(val file: Path) {
     private val json = Json { ignoreUnknownKeys = true }
 
+    /**
+     * The record, or null when there is none or the file is not one this app
+     * wrote: its values go into scripts an administrator runs, so a file with
+     * any value of a shape the app never writes is refused whole
+     * ([WindowsTunRecord.refusal]).
+     */
     @Synchronized
     fun read(): WindowsTunRecord? = runCatching {
-        if (!Files.isRegularFile(file)) null else json.decodeFromString<WindowsTunRecord>(Files.readString(file))
+        if (!Files.isRegularFile(file)) null
+        else json.decodeFromString<WindowsTunRecord>(Files.readString(file)).takeIf { it.refusal() == null }
     }.getOrNull()
 
     @Synchronized

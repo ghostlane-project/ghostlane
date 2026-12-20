@@ -47,8 +47,39 @@ internal class WindowsAdapterTraffic(
     }
 }
 
-/** A PowerShell single-quoted string: the only character it treats as special is the quote itself. */
-internal fun String.powershellString(): String = "'" + replace("'", "''") + "'"
+/**
+ * PowerShell reads the typographic quotes U+2018 to U+201B as a single quote
+ * and U+201C to U+201E as a double one, so a value holding one cannot sit
+ * between plain quotes; a backtick is the escape character everywhere but in
+ * a single-quoted string, where nothing is left of it to trust.
+ */
+private val POWERSHELL_SPECIAL = setOf('\u2018', '\u2019', '\u201A', '\u201B', '\u201C', '\u201D', '\u201E', '`')
+
+/**
+ * A PowerShell string with exactly this text. Plain text is single-quoted with
+ * its quote doubled. A text that holds one of [POWERSHELL_SPECIAL] is put
+ * together instead from quoted pieces and `[char]` codes, so that no such
+ * character is in the script at all.
+ */
+internal fun String.powershellString(): String {
+    if (none { it in POWERSHELL_SPECIAL }) return "'" + replace("'", "''") + "'"
+    val parts = mutableListOf("''")
+    val plain = StringBuilder()
+    fun flush() {
+        if (plain.isNotEmpty()) parts += "'" + plain.toString().replace("'", "''") + "'"
+        plain.clear()
+    }
+    for (c in this) {
+        if (c in POWERSHELL_SPECIAL) {
+            flush()
+            parts += "[char]0x%X".format(c.code)
+        } else {
+            plain.append(c)
+        }
+    }
+    flush()
+    return parts.joinToString(" + ", prefix = "(", postfix = ")")
+}
 
 /**
  * Runs a script in Windows PowerShell and returns what it printed. A non-zero

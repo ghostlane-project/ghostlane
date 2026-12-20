@@ -341,8 +341,9 @@ The image pulls without an account.
 /container/envs/add list=gl key=GHOSTLANE_PROXY_LISTEN value=0.0.0.0
 /container/envs/add list=gl key=GHOSTLANE_PROXY_USER value=lan
 /container/envs/add list=gl key=GHOSTLANE_PROXY_PASS value=<a password of your own>
+/container/envs/add list=gl key=GHOSTLANE_SUBSCRIPTION value=<subscription URL>
 /container/mounts/add list=gl src=/pcie1/gl-data dst=/data
-/container/add remote-image=ghostlane-project/ghostlane-cli:1.0.503 interface=veth1 root-dir=pcie1/gl name=ghostlane logging=yes start-on-boot=yes envlist=gl mountlists=gl cmd="run --subscription <subscription URL> --connect DE --mode proxy"
+/container/add remote-image=ghostlane-project/ghostlane-cli:1.0.503 interface=veth1 root-dir=pcie1/gl name=ghostlane logging=yes start-on-boot=yes envlist=gl mountlists=gl cmd="run --connect DE --mode proxy"
 /container/print              # wait for S (stopped): the image is pulled
 /container/start ghostlane
 ```
@@ -373,7 +374,7 @@ of the `remote-image=` of the step above (the envs, the mount and the network
 are the same):
 
 ```routeros
-/container/add file=pcie1/ghostlane-cli.tar interface=veth1 root-dir=pcie1/gl name=ghostlane logging=yes start-on-boot=yes envlist=gl mountlists=gl cmd="run --subscription <subscription URL> --connect DE --mode proxy"
+/container/add file=pcie1/ghostlane-cli.tar interface=veth1 root-dir=pcie1/gl name=ghostlane logging=yes start-on-boot=yes envlist=gl mountlists=gl cmd="run --connect DE --mode proxy"
 /container/print
 /container/start ghostlane
 ```

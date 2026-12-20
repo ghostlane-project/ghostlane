@@ -5,8 +5,9 @@
 #
 #   proxy: docker run -d --name ghostlane -p 127.0.0.1:1080:1080 \
 #            -e GHOSTLANE_PROXY_LISTEN=0.0.0.0 -e GHOSTLANE_PROXY_USER=u -e GHOSTLANE_PROXY_PASS=p \
+#            -e GHOSTLANE_SUBSCRIPTION='https://…' \
 #            -v ghostlane:/data ghcr.io/ghostlane-project/ghostlane-cli \
-#            run --subscription 'https://…' --connect DE --mode proxy
+#            run --connect DE --mode proxy
 #   tun:   add --cap-add NET_ADMIN --device /dev/net/tun and --mode tun
 #   then:  docker exec ghostlane ghostlane status
 FROM gcr.io/distroless/static-debian12:latest

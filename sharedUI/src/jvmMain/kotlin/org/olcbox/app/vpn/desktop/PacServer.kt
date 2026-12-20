@@ -32,11 +32,16 @@ class PacServer(
             Thread(runnable, "OlcboxPacServer").apply { isDaemon = true }
         }
         server = HttpServer.create(InetSocketAddress(host, port), 0).also { httpServer ->
+            // Answered only to a request that names this server by its own address: a page that reaches
+            // the port through a name it controls (a rebound one) sends that name, and gets nothing.
+            val bound = httpServer.address.port
             httpServer.createContext("/proxy.pac") { exchange ->
-                exchange.respond(currentPacContent())
+                if (hostAllowed(exchange.requestHeaders.getFirst("Host"), bound)) exchange.respond(currentPacContent())
+                else exchange.refuse()
             }
             httpServer.createContext("/") { exchange ->
-                exchange.respond(currentPacContent())
+                if (hostAllowed(exchange.requestHeaders.getFirst("Host"), bound)) exchange.respond(currentPacContent())
+                else exchange.refuse()
             }
             httpServer.executor = executor
             httpServer.start()
@@ -75,6 +80,12 @@ class PacServer(
         responseBody.use { it.write(bytes) }
     }
 
+    /** 403 and no body. */
+    private fun HttpExchange.refuse() {
+        sendResponseHeaders(403, -1)
+        close()
+    }
+
     private data class SocksTarget(
         val host: String,
         val port: Int,
@@ -87,6 +98,12 @@ class PacServer(
         const val PAC_PORT = 10809
         const val LOCAL_SOCKS_HOST = "127.0.0.1"
         const val LOCAL_SOCKS_PORT = 10808
+
+        /** Whether [header], a request's Host, is `127.0.0.1:<port>` or `localhost:<port>` for this server's [port]. */
+        internal fun hostAllowed(header: String?, port: Int): Boolean {
+            val host = header?.trim()?.lowercase() ?: return false
+            return host == "127.0.0.1:$port" || host == "localhost:$port"
+        }
 
         fun generatePac(
             socksHost: String = LOCAL_SOCKS_HOST,

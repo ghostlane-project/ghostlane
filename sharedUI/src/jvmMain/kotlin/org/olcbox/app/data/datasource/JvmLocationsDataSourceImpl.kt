@@ -85,6 +85,19 @@ class JvmLocationsDataSourceImpl(
 
     override suspend fun saveDeviceIdentity(value: String): Unit = withContext(Dispatchers.IO) {
         Files.createDirectories(appDir)
-        deviceIdentityFile.writeText(value.trim())
+        // What list hosts count devices by is the owner's alone: written to a file that is made
+        // with the owner's access only (createTempFile does), then moved over the old one, which
+        // may have been made with the umask's default before.
+        val temp = Files.createTempFile(appDir, "device_identity.", ".tmp")
+        try {
+            temp.writeText(value.trim())
+            try {
+                Files.move(temp, deviceIdentityFile, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+            } catch (_: IOException) {
+                deviceIdentityFile.writeText(value.trim())
+            }
+        } finally {
+            Files.deleteIfExists(temp)
+        }
     }
 }
