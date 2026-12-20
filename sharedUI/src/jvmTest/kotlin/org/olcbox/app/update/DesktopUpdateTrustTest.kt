@@ -1,6 +1,9 @@
 package org.olcbox.app.update
 
 import com.sun.net.httpserver.HttpServer
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
 import kotlinx.coroutines.test.runTest
 import java.net.InetSocketAddress
 import java.nio.file.Files
@@ -258,8 +261,8 @@ class DesktopUpdateTrustTest {
           {"name":"Ghostlane-1.0.536-linux-amd64.AppImage","browser_download_url":"${base}Ghostlane-1.0.536-linux-amd64.AppImage","size":5},
           {"name":"SHA256SUMS.txt","browser_download_url":"${base}SHA256SUMS.txt","size":5},
           {"name":"SHA256SUMS.txt.sig","browser_download_url":"${base}SHA256SUMS.txt.sig","size":5}]}"""
-        val engine = io.ktor.client.engine.mock.MockEngine { io.ktor.client.engine.mock.respond(json) }
-        val service = AppUpdateService(io.ktor.client.HttpClient(engine), currentVersion = "1.0.535", platform = platform)
+        val engine = MockEngine { respond(json) }
+        val service = AppUpdateService(HttpClient(engine), currentVersion = "1.0.535", platform = platform)
         val found = service.check(ReleaseChannel.Stable).getOrThrow()
         assertEquals(base + "SHA256SUMS.txt", found.sums?.downloadUrl)
         assertEquals(base + "SHA256SUMS.txt.sig", found.sumsSignature?.downloadUrl)
