@@ -583,4 +583,36 @@
     <string name="import_confirm_many_body">Another app or a link asks to add %1$d servers from:\n%2$s\nNothing is fetched until you add it.</string>
     <string name="import_confirm_more">and %1$d more</string>
     <string name="import_busy">Another link is waiting for your answer. Answer it first, then open this one again.</string>
+    <string name="outside_apps_title">Apps outside the VPN</string>
+    <string name="outside_apps_intro">These programs skip the VPN and go out through this computer directly, so sites and other peers see its real address. Everything else still uses the VPN.</string>
+    <string name="outside_apps_none">None chosen</string>
+    <string name="outside_apps_chosen">Chosen</string>
+    <string name="outside_apps_add">Add a program</string>
+    <string name="outside_apps_empty">No programs chosen yet. Pick one below and it will skip the VPN.</string>
+    <string name="outside_apps_search">Search by name or path</string>
+    <string name="outside_apps_search_label">Search programs</string>
+    <string name="outside_apps_search_clear">Clear search</string>
+    <string name="outside_apps_choose_file">Choose a file...</string>
+    <string name="outside_apps_choose_folder">Choose a folder...</string>
+    <string name="outside_apps_running">Running now</string>
+    <string name="outside_apps_installed">Installed</string>
+    <string name="outside_apps_folder_note">Every program in this folder</string>
+    <string name="outside_apps_missing">Not found on this computer</string>
+    <string name="outside_apps_list_failed">Could not read this list. You can still choose a file or a folder.</string>
+    <string name="outside_apps_list_empty">Nothing to show here.</string>
+    <string name="outside_apps_no_match">No program matches your search.</string>
+    <string name="outside_apps_proxy_note">This list works in the system-wide tunnel mode. In proxy mode a program that does not use the system proxy already connects directly.</string>
+    <string name="outside_apps_module_note">The selected server cannot leave programs outside. While it is in use, every program goes through the VPN.</string>
+    <string name="outside_apps_apply_note">Changes apply when you leave this screen.</string>
+    <string name="outside_apps_limit">The list is full: up to %1$d programs.</string>
+    <string name="outside_apps_keep_outside">Keep %1$s outside the VPN</string>
+    <string name="outside_apps_pick_file_title">Choose a program</string>
+    <string name="outside_apps_pick_folder_title">Choose a folder</string>
+    <string name="outside_apps_loading">Loading programs</string>
+    <string name="outside_apps_not_program">That is not a program. Choose an .exe file or a folder.</string>
+    <string name="outside_apps_already">This one is already in the list.</string>
+    <plurals name="outside_apps_count">
+        <item quantity="one">%1$d program</item>
+        <item quantity="other">%1$d programs</item>
+    </plurals>
 </resources>

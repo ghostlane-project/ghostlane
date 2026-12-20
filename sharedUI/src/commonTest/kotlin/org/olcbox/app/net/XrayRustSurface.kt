@@ -96,7 +96,10 @@ object XrayRustSurface {
         "skipFallback", "queryStrategy", "finalQuery", "clientIp",
     )
     val INBOUND = setOf("tag", "protocol", "listen", "port", "settings", "sniffing")
-    val SOCKS_SETTINGS = setOf("auth", "accounts", "users", "udp", "ip", "userLevel", "allowUnauthenticatedLan")
+    // "userCarriesSource" and the routing rule's "process" are the two keys of "Apps outside the
+    // VPN" (Windows): the core that reads them is the engine of the same change, and the app
+    // writes neither unless the person listed a program.
+    val SOCKS_SETTINGS = setOf("auth", "accounts", "users", "udp", "ip", "userLevel", "allowUnauthenticatedLan", "userCarriesSource")
     val SOCKS_ACCOUNT = setOf("user", "pass")
     val SNIFFING = setOf("enabled", "destOverride", "metadataOnly", "routeOnly", "domainsExcluded", "ipsExcluded", "excludedDomains")
     val OUTBOUND = setOf("tag", "protocol", "settings", "streamSettings", "mux", "proxySettings", "sendThrough", "targetStrategy")
@@ -118,6 +121,7 @@ object XrayRustSurface {
     val ROUTING_RULE = setOf(
         "type", "inboundTag", "network", "port", "domain", "domains", "ip", "sourceIP", "source", "sourcePort",
         "localIP", "localPort", "user", "protocol", "attrs", "localOS", "outboundTag", "balancerTag", "ruleTag",
+        "process",
     )
 
     // What more than one kind of line writes (CoreSupport's VLESS settings, CoreStream's

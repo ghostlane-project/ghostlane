@@ -24,6 +24,16 @@ class WindowsTunPlanTest {
         assertTrue("  username: 'u''x'" in login && "  password: 'p'" in login)
     }
 
+    // hev names each flow's program in its login only when it is asked to, and only with a login.
+    @Test fun hevNamesTheProgramInItsLoginOnlyWhenAsked() {
+        val withLogin = plan.copy(username = "u", password = "p")
+        assertFalse("source-in-username" in WindowsTunController.hevConfig(withLogin))
+        assertFalse("source-in-username" in WindowsTunController.hevConfig(plan.copy(sourceInUsername = true)), "no login, nothing to carry it in")
+        val text = WindowsTunController.hevConfig(withLogin.copy(sourceInUsername = true))
+        assertTrue("  password: 'p'\n  source-in-username: true\n" in text, text)
+        assertEquals(WindowsTunController.hevConfig(withLogin), WindowsTunController.hevConfig(withLogin.copy(sourceInUsername = false)))
+    }
+
     @Test fun theDefaultRouteIsSplitAndEachSparedAddressKeepsThePhysicalWay() {
         val spared = listOf(WindowsRouteRecord("203.0.113.77/32", physical.index))
         val script = WindowsTunController.routesUpScript(plan, physical, spared)

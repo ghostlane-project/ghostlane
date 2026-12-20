@@ -36,6 +36,14 @@ sealed interface Routing {
         val directDns: DirectDns
         val policy: Policy
         val custom: CustomRules
+
+        /**
+         * Programs whose traffic leaves outside the line, as absolute paths (a path ending in a
+         * separator is every program under that folder). Only the Windows tunnel writes any:
+         * the engine finds the program of a flow there. Empty everywhere else, and then
+         * nothing of it is written.
+         */
+        val outsideApps: List<String>
     }
 
     /** The original iOS routing shape, kept stable for its Xray and olcRTC paths. */
@@ -45,6 +53,7 @@ sealed interface Routing {
     ) : RuleBased {
         override val policy: Policy = Policy.Bypass("ru")
         override val custom: CustomRules = CustomRules.NONE
+        override val outsideApps: List<String> = emptyList()
     }
 
     /**
@@ -60,7 +69,8 @@ sealed interface Routing {
         override val ruleSetDir: String,
         override val directDns: DirectDns,
         override val policy: Policy,
-        override val custom: CustomRules = CustomRules.NONE
+        override val custom: CustomRules = CustomRules.NONE,
+        override val outsideApps: List<String> = emptyList()
     ) : RuleBased {
         /** A bypass region and nothing of the user's: what every caller built before custom rules. */
         constructor(ruleSetDir: String, directDns: DirectDns, region: String) :

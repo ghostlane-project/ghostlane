@@ -19,9 +19,13 @@ object CoreRouting {
      * [routing] as the core's config builds it. Global's policy with none of the user's direct
      * rules sends everything through the line, whatever its tunnel rules say: it is built as
      * Global, names no resolver of the network, and comes out as Global's config byte for byte.
+     * Programs kept outside the line ([Routing.RuleBased.outsideApps]) are a direct rule of their
+     * own, so a routing that names any stays as it is.
      */
     fun effective(routing: Routing): Routing =
-        if (routing is Routing.RuleBased && routing.policy == Routing.Policy.Tunnel && routing.custom.direct.isEmpty()) {
+        if (routing is Routing.RuleBased && routing.policy == Routing.Policy.Tunnel &&
+            routing.custom.direct.isEmpty() && routing.outsideApps.isEmpty()
+        ) {
             Routing.Global
         } else {
             routing
@@ -40,6 +44,18 @@ internal class RulePlan(rules: Routing.RuleBased, val lists: XrayGeodata.Lists?)
     val directIps = rules.custom.direct.cidrs
     val tunnelNames = rules.custom.tunnel.domains.map { "domain:$it" }
     val tunnelIps = rules.custom.tunnel.cidrs
+
+    /** The programs that leave outside the line: the one rule that matches a flow by its program. */
+    val outsideApps = rules.outsideApps
+
+    /**
+     * Nothing but programs outside the line: every other flow is routed as Global routes it, so
+     * the rules that only a user's or a region's lists ask for (the local network straight out)
+     * are not added.
+     */
+    val onlyOutsideApps: Boolean =
+        policy == Routing.Policy.Tunnel && outsideApps.isNotEmpty() && directNames.isEmpty() && directIps.isEmpty() &&
+            tunnelNames.isEmpty() && tunnelIps.isEmpty()
 }
 
 /**
@@ -66,7 +82,17 @@ internal fun JsonObjectBuilder.putRouting(plan: RulePlan?) {
                     putJsonArray("inboundTag") { add(CoreDns.DNS_DIRECT) }
                     put("outboundTag", "direct")
                 }
-                route("ip", XrayConfig.PRIVATE_RANGES, "direct")
+                // The programs the person keeps outside the line, ahead of every rule that could
+                // send one of their flows by it. A rule on its own: the core matches a program
+                // alone, and ANDs a rule's fields.
+                if (plan.outsideApps.isNotEmpty()) {
+                    addJsonObject {
+                        put("type", "field")
+                        putJsonArray("process") { plan.outsideApps.forEach { add(it) } }
+                        put("outboundTag", "direct")
+                    }
+                }
+                if (!plan.onlyOutsideApps) route("ip", XrayConfig.PRIVATE_RANGES, "direct")
                 // The user's rules win over the region's lists, as on the Go path. Xray ANDs a
                 // rule's fields, so names and addresses are rules of their own (sing-box ORs
                 // them in one).
