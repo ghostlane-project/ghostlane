@@ -231,14 +231,97 @@ class HomeScreenModelImportLinkTest {
 
     @Test fun anImportLinkGoesThroughTheSameImportAsAPaste() = runTest {
         val outcome = CompletableDeferred<String>()
-        viewModel().onImportLink(
+        val vm = viewModel()
+        vm.onImportLink(
             uri = ImportLink.schemeLink(realityLink),
             onComplete = { outcome.complete("ok") },
             onError = { outcome.complete("error: $it") }
         )
+        // A link from outside asks first; the yes is what imports.
+        assertTrue(repository.getAllLocations().isEmpty())
+        vm.confirmPendingImport()
         assertEquals("ok", awaitForReal(outcome))
         val names = repository.getAllLocations().map { it.name }
         assertEquals(listOf("DE"), names)
+    }
+
+    private fun listRequestCounter(count: IntArray) = LocationsRepositoryImpl(
+        source,
+        HttpClient(MockEngine { count[0]++; respond(realityLink) })
+    )
+
+    private fun viewModelOver(repo: LocationsRepositoryImpl) = HomeScreenViewModel(
+        vpnManager = IdleVpnManager(),
+        locationsRepository = repo,
+        configImporter = NoConfigImporter,
+        logExporter = NoLogExporter
+    ).also { models += it }
+
+    @Test fun anOutsideLinkFetchesAndStoresNothingUntilConfirmed() = runTest {
+        val requests = intArrayOf(0)
+        val vm = viewModelOver(listRequestCounter(requests))
+        vm.onImportLink(uri = ImportLink.schemeLink("https://lists.example.test/sub"))
+        val pending = vm.pendingImport.value
+        assertEquals("https://lists.example.test/sub", pending?.text)
+        assertEquals("lists.example.test", pending?.preview?.host)
+        assertEquals(org.olcbox.app.net.ImportPreview.Kind.List, pending?.preview?.kind)
+        assertEquals(0, requests[0])
+        assertNull(source.stored)
+    }
+
+    @Test fun cancellingAnOutsideLinkLeavesNoTraceAndMakesNoRequest() = runTest {
+        val requests = intArrayOf(0)
+        val vm = viewModelOver(listRequestCounter(requests))
+        vm.onImportLink(uri = ImportLink.schemeLink("https://lists.example.test/sub"))
+        vm.cancelPendingImport()
+        assertNull(vm.pendingImport.value)
+        // A yes pressed after the No finds nothing to add.
+        vm.confirmPendingImport()
+        assertEquals(0, requests[0])
+        assertNull(source.stored)
+        assertTrue(repository.getAllLocations().isEmpty())
+    }
+
+    @Test fun aScannedCodeAsksBeforeItImports() = runTest {
+        val requests = intArrayOf(0)
+        val vm = viewModelOver(listRequestCounter(requests))
+        vm.askBeforeImport("https://lists.example.test/sub")
+        assertEquals(0, requests[0])
+        assertNull(source.stored)
+        assertEquals("lists.example.test", vm.pendingImport.value?.preview?.host)
+    }
+
+    @Test fun aSecondLinkWhileOneIsOpenDoesNotChangeWhatTheOpenOneAdds() = runTest {
+        val requests = intArrayOf(0)
+        val vm = viewModelOver(listRequestCounter(requests))
+        val second = CompletableDeferred<String>()
+        vm.askBeforeImport("https://lists.example.test/sub")
+        vm.askBeforeImport(
+            "https://other.example.test/sub",
+            onComplete = { second.complete("added") },
+            onError = { second.complete("refused") }
+        )
+        assertEquals("refused", awaitForReal(second), "the later link is told, not queued behind the question")
+        val pending = vm.pendingImport.value
+        assertEquals("https://lists.example.test/sub", pending?.text)
+        assertEquals("lists.example.test", pending?.preview?.host)
+        assertEquals(0, requests[0])
+        // Once the first is answered, a new link is asked about as usual.
+        vm.cancelPendingImport()
+        vm.askBeforeImport("https://other.example.test/sub")
+        assertEquals("other.example.test", vm.pendingImport.value?.preview?.host)
+    }
+
+    @Test fun aPastedLinkIsNotAskedAbout() = runTest {
+        val outcome = CompletableDeferred<String>()
+        val vm = viewModel()
+        vm.onImportFullConfig(
+            rawText = realityLink,
+            onComplete = { outcome.complete("ok") },
+            onError = { outcome.complete("error: $it") }
+        )
+        assertEquals("ok", awaitForReal(outcome))
+        assertNull(vm.pendingImport.value)
     }
 
     @Test fun somethingThatIsNotAnImportLinkIsRefusedBeforeAnyImport() = runTest {

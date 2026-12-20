@@ -9,6 +9,12 @@
   runs the sing-box / Xray binaries we ship beside it; library validation would
   refuse anything not signed by the same team, which includes them until they are
   signed in the same pass.
+
+  DYLD_* environment variables are not honoured by this app. That does not stop
+  every way of loading code into a process of the person who runs it (the JVM
+  has its own options for that). What the tunnel helper relies on is who is
+  asking: besides the app's signature it admits only root and the user at the
+  console, so another user on the machine cannot command it.
 -->
 <plist version="1.0">
 <dict>
@@ -17,10 +23,6 @@
     <key>com.apple.security.cs.allow-unsigned-executable-memory</key>
     <true/>
     <key>com.apple.security.cs.disable-library-validation</key>
-    <true/>
-    <!-- The app talks to the network and runs helper processes; both are its
-         whole purpose, so they are declared rather than discovered at runtime. -->
-    <key>com.apple.security.cs.allow-dyld-environment-variables</key>
     <true/>
 </dict>
 </plist>

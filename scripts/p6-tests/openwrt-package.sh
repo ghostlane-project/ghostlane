@@ -58,12 +58,13 @@ else
   for want in '^#!/bin/sh /etc/rc.common' '^USE_PROCD=1' '^START=99' '^STOP=' 'procd_open_instance' \
     'procd_set_param command' 'procd_set_param respawn' 'procd_set_param stdout 1' 'procd_set_param stderr 1' \
     'procd_set_param file' 'procd_close_instance' '^reload_service' 'GHOSTLANE_PROFILE=router' \
-    '/usr/bin/ghostlane' '/etc/ghostlane/ghostlane.conf' '--subscription' '--connect' '--mode proxy' 'chmod 700'; do
+    '/usr/bin/ghostlane' '/etc/ghostlane/ghostlane.conf' '--connect' '--mode proxy' 'chmod 700'; do
     grep -Eq -- "$want" "$init" || bad "the procd script has no line for: $want"
   done
   sh -n "$init" || bad "the procd script does not parse"
   # what S99ghostlane exports must reach the daemon too
-  for v in GHOSTLANE_STATE_DIR GHOSTLANE_PROXY_LISTEN GHOSTLANE_PROXY_PORT GHOSTLANE_PROXY_USER GHOSTLANE_PROXY_PASS; do
+  for v in GHOSTLANE_STATE_DIR GHOSTLANE_PROXY_LISTEN GHOSTLANE_PROXY_PORT GHOSTLANE_PROXY_USER GHOSTLANE_PROXY_PASS \
+    GHOSTLANE_SUBSCRIPTION; do
     grep -q "$v" "$init" || bad "the procd script does not pass $v"
   done
   ok "the procd script: rc.common, USE_PROCD, START=99, command, respawn, log, file, reload, the S99 arguments and environment"

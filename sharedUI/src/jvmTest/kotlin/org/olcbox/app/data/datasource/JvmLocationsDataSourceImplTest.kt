@@ -46,6 +46,30 @@ class JvmLocationsDataSourceImplTest {
         assertEquals("install-test", source.loadDeviceIdentity())
     }
 
+    // What list hosts count devices by is the owner's alone, also where an older file was made with the umask's default.
+    @Test
+    fun theDeviceIdentityFileIsTheOwnersAlone() = runTest {
+        val posix = java.nio.file.FileSystems.getDefault().supportedFileAttributeViews().contains("posix")
+        org.junit.Assume.assumeTrue(posix)
+        val dir = Files.createTempDirectory("olcbox-device-id-mode")
+        val file = dir.resolve("device_identity")
+        Files.writeString(file, "old")
+        Files.setPosixFilePermissions(file, java.nio.file.attribute.PosixFilePermissions.fromString("rw-r--r--"))
+        val source = JvmLocationsDataSourceImpl(dir)
+
+        source.saveDeviceIdentity("install-test")
+        assertEquals("rw-------", java.nio.file.attribute.PosixFilePermissions.toString(Files.getPosixFilePermissions(file)))
+        assertEquals("install-test", source.loadDeviceIdentity())
+
+        val fresh = Files.createTempDirectory("olcbox-device-id-mode-new")
+        JvmLocationsDataSourceImpl(fresh).saveDeviceIdentity("another")
+        assertEquals(
+            "rw-------",
+            java.nio.file.attribute.PosixFilePermissions.toString(Files.getPosixFilePermissions(fresh.resolve("device_identity")))
+        )
+        assertEquals(listOf("device_identity"), Files.list(fresh).use { it.map { p -> p.fileName.toString() }.toList() })
+    }
+
     // No file is no id, and the provider makes one. A file that is there and
     // cannot be read (here a folder in its place) is an error, never "no id":
     // a new id would be another device on every list that counts them.

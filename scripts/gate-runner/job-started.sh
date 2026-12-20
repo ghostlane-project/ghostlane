@@ -1,9 +1,22 @@
-#!/bin/bash
+#!/bin/bash -p
 # Runs before the first step of every job this runner is handed. The runner
 # exists for the release gate's live legs and takes nothing else: a job of
 # another event, another workflow or another branch is ended here. Ending it
 # means killing the job's worker, because a failed hook alone still lets a
 # step marked `if: always()` run.
+# The runner does not execute this file: it starts `bash --noprofile --norc -e
+# -o pipefail <this file>`, so the `-p` above is not applied and `set -p` cannot
+# be turned on once bash has started. What can be done from inside is to start
+# over: the file runs itself once more under an empty environment, with only the
+# few variables the checks below read, an explicit PATH and `bash -p`.
+if [ -z "${GLGATE_HOOK_CLEAN:-}" ]; then
+  exec /usr/bin/env -i GLGATE_HOOK_CLEAN=1 PATH=/usr/sbin:/usr/bin:/sbin:/bin \
+    GITHUB_REPOSITORY="${GITHUB_REPOSITORY:-}" GITHUB_EVENT_NAME="${GITHUB_EVENT_NAME:-}" \
+    GITHUB_WORKFLOW_REF="${GITHUB_WORKFLOW_REF:-}" GITHUB_ACTOR="${GITHUB_ACTOR:-}" \
+    GITHUB_RUN_ID="${GITHUB_RUN_ID:-}" \
+    /bin/bash --noprofile --norc -p "$0"
+fi
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 set -u
 allow=/var/lib/glgate/etc/allowed-workflows
 

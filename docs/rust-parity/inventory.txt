@@ -231,6 +231,7 @@ cli.flag.tun                         | c | docs/cli.md::--tun | --tun: route the
 cli.flag.proxy                       | c | docs/cli.md::--proxy | --proxy: a local SOCKS5 and HTTP proxy only
 cli.flag.kill-switch                 | c | docs/cli.md::--kill-switch | --kill-switch: with --tun, refuse traffic outside the tunnel while no line is up
 cli.flag.subscription                | c | docs/cli.md::--subscription | --subscription: restrict to one list (and, for run, add one at start)
+cli.flag.subscription-file            | c | docs/cli.md::--subscription-file | --subscription-file: the list's address read from a file, so it is not on the command line
 cli.flag.state-dir                   | c | docs/cli.md::--state-dir | --state-dir: where the daemon keeps its files
 cli.flag.connect                     | c | docs/cli.md::--connect | --connect: connect a selector at start (containers)
 cli.flag.mode                        | c | docs/cli.md::--mode | --mode (tun or proxy), with --connect
@@ -239,6 +240,8 @@ cli.env.ghostlane_proxy_listen       | c | docs/cli.md::GHOSTLANE_PROXY_LISTEN |
 cli.env.ghostlane_proxy_port         | c | docs/cli.md::GHOSTLANE_PROXY_PORT | GHOSTLANE_PROXY_PORT
 cli.env.ghostlane_proxy_user         | c | docs/cli.md::GHOSTLANE_PROXY_USER | GHOSTLANE_PROXY_USER
 cli.env.ghostlane_proxy_pass         | c | docs/cli.md::GHOSTLANE_PROXY_PASS | GHOSTLANE_PROXY_PASS
+cli.env.ghostlane_subscription        | c | docs/cli.md::GHOSTLANE_SUBSCRIPTION | GHOSTLANE_SUBSCRIPTION: the list to add at start, in the environment and not on the command line
+cli.env.ghostlane_subscription_file   | c | docs/cli.md::GHOSTLANE_SUBSCRIPTION_FILE | GHOSTLANE_SUBSCRIPTION_FILE: a file that holds the list's address
 cli.env.ghostlane_state_dir          | c | docs/cli.md::GHOSTLANE_STATE_DIR | GHOSTLANE_STATE_DIR
 cli.env.ghostlane_socket             | c | docs/cli.md::GHOSTLANE_SOCKET | GHOSTLANE_SOCKET: the control socket, for the daemon and the commands
 cli.env.ghostlane_profile            | c | docs/cli.md::GHOSTLANE_PROFILE=router | GHOSTLANE_PROFILE=router: state in /etc/ghostlane, socket /var/run/ghostlane.sock (the router packages are built with it)

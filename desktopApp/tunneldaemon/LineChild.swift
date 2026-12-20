@@ -42,7 +42,7 @@ final class LineChild {
     private var said: [String] = []
     private let lock = NSLock()
 
-    init(isTrusted: @escaping (URL) -> Bool = PeerAuthority.isTrustedBinary) {
+    init(isTrusted: @escaping (URL) -> Bool = PeerAuthority.isTrustedLineProgram) {
         self.isTrusted = isTrusted
     }
 

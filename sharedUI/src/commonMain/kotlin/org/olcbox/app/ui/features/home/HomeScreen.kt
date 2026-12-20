@@ -5,6 +5,15 @@ import multiplatform_app.sharedui.generated.resources.Res
 import org.jetbrains.compose.resources.stringResource
 import multiplatform_app.sharedui.generated.resources.action_cancel
 import multiplatform_app.sharedui.generated.resources.action_remove
+import multiplatform_app.sharedui.generated.resources.import_confirm_add
+import multiplatform_app.sharedui.generated.resources.import_confirm_many_body
+import multiplatform_app.sharedui.generated.resources.import_confirm_more
+import multiplatform_app.sharedui.generated.resources.import_confirm_hidden_body
+import multiplatform_app.sharedui.generated.resources.import_confirm_list_body
+import multiplatform_app.sharedui.generated.resources.import_confirm_list_title
+import multiplatform_app.sharedui.generated.resources.import_confirm_server_body
+import multiplatform_app.sharedui.generated.resources.import_confirm_server_title
+import multiplatform_app.sharedui.generated.resources.import_confirm_unknown_body
 import multiplatform_app.sharedui.generated.resources.imported_from_clipboard
 import multiplatform_app.sharedui.generated.resources.latency_nothing_measurable
 import multiplatform_app.sharedui.generated.resources.latency_on_connected
@@ -57,6 +66,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.olcbox.app.admin.AdminState
 import org.olcbox.app.data.repository.SubscriptionRefreshReport
+import org.olcbox.app.net.ImportPreview
 import org.olcbox.app.net.TransportKind
 import org.olcbox.app.net.transportKind
 import org.olcbox.app.ui.components.AdminPasswordDialog
@@ -212,6 +222,54 @@ fun HomeScreen(
                 delay(1_000)
             }
         }
+    }
+
+    // A link, an intent or a scanned code that asks the app to add something
+    // asks the person first, naming the host in full; nothing is fetched before
+    // the yes, and No leaves nothing behind.
+    val pendingImport by viewModel.pendingImport.collectAsState()
+    pendingImport?.let { pending ->
+        val host = pending.preview.host.orEmpty()
+        AlertDialog(
+            onDismissRequest = { viewModel.cancelPendingImport() },
+            title = {
+                Text(
+                    stringResource(
+                        if (pending.preview.kind == ImportPreview.Kind.Server) Res.string.import_confirm_server_title
+                        else Res.string.import_confirm_list_title
+                    )
+                )
+            },
+            text = {
+                Text(
+                    when {
+                        pending.preview.kind == ImportPreview.Kind.Hidden ->
+                            stringResource(Res.string.import_confirm_hidden_body)
+                        host.isEmpty() -> stringResource(Res.string.import_confirm_unknown_body)
+                        pending.preview.count > 1 -> {
+                            val shown = pending.preview.hosts.take(IMPORT_HOSTS_SHOWN)
+                            val more = pending.preview.hosts.size - shown.size
+                            val names = shown.joinToString("\n") +
+                                if (more > 0) "\n" + stringResource(Res.string.import_confirm_more, more) else ""
+                            stringResource(Res.string.import_confirm_many_body, pending.preview.count, names)
+                        }
+                        pending.preview.kind == ImportPreview.Kind.Server ->
+                            stringResource(Res.string.import_confirm_server_body, host)
+                        else -> stringResource(Res.string.import_confirm_list_body, host)
+                    }
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { viewModel.confirmPendingImport() }) {
+                    Text(stringResource(Res.string.import_confirm_add))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { viewModel.cancelPendingImport() }) {
+                    Text(stringResource(Res.string.action_cancel))
+                }
+            }
+        )
     }
 
     // Null while the stored answer is still arriving, so a returning user does
@@ -857,6 +915,7 @@ fun HomeScreen(
  * other App Store client implements, and the header is the first place a
  * reviewer's eye lands.
  */
+private const val IMPORT_HOSTS_SHOWN = 3
 private const val HEADER_TAG = "OLCRTC CORE"
 private const val LOWEST_CONNECT_BUDGET_MS = 6_000L
 

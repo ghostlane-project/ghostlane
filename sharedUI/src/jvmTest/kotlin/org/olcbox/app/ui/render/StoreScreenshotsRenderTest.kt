@@ -74,9 +74,8 @@ import kotlin.test.Test
  *     OLCBOX_RENDER_DIR=/tmp/shots OLCBOX_RENDER_FONTS=/path/to/emoji-font-dir \
  *         ./gradlew :sharedUI:jvmTest --rerun --no-configuration-cache --tests '*StoreScreenshotsRenderTest*'
  *
- * What may be on these pictures, and why each rule is there, is in
- * `docs/app-store-listing.md` under *Screenshots*: the order, the demo list, no
- * purchase and no price, no meeting service's name, the words of the captions.
+ * What may be on these pictures: the order, the demo list, no purchase and no
+ * price, no meeting service's name, the words of the captions.
  */
 class StoreScreenshotsRenderTest {
     /** A slot of App Store Connect: the picture's pixels, and the phone whose screen it shows, in points. */
@@ -105,7 +104,7 @@ class StoreScreenshotsRenderTest {
      * The order is the listing's: the first two carry what no other app has, a
      * session in a room and the rooms with their seats. No frame is the empty
      * board, and none shows a purchase, a price, a provider's name or a
-     * meeting service's: see `docs/app-store-listing.md`.
+     * meeting service's.
      */
     private val frames = listOf(
         Frame("01-in-a-room", "A tunnel inside\na video call", "Your session, its time and its traffic") {

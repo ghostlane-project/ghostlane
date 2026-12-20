@@ -400,8 +400,7 @@ class LinuxTunRealTest {
 
     private suspend fun startTunnel(port: Int, login: SocksLogin, killSwitch: Boolean = false): Process {
         // hev keeps 63 bytes of a script's path and runs what is left of it.
-        for (name in listOf("linux-tun-up.sh", "linux-tun-down.sh")) {
-            val script = DesktopPaths.appDataDir().resolve(name).toString()
+        for (script in listOf(LinuxRoot.UP_SCRIPT, LinuxRoot.DOWN_SCRIPT)) {
             assertTrue(script.toByteArray().size < 64, "hev would cut the path of $script to 63 bytes")
         }
         val controller = LinuxTunController(addLog = { line -> say(line) })
@@ -411,6 +410,8 @@ class LinuxTunRealTest {
         // ASSOCIATE, which names no port.
         val process = controller.start(
             Path.of(check.hev),
+            java.security.MessageDigest.getInstance("SHA-256").digest(File(check.hev).readBytes())
+                .joinToString("") { "%02x".format(it) },
             port,
             killSwitch = killSwitch,
             username = login.username,
@@ -625,12 +626,12 @@ class LinuxTunRealTest {
         File("/proc/$pid/status").readLines().first { it.startsWith("Uid:") }.trim().split(Regex("\\s+"))[1].toInt()
     }.getOrNull()
 
-    /** hev, under the sudo that started it. */
+    /** hev, under the sudo that started it: root runs its own copy, from the directory it keeps for it. */
     private fun hevPids(process: Process): List<Long> =
         process.toHandle().descendants()
             .filter { handle ->
                 val commandLine = runCatching { String(Files.readAllBytes(Path.of("/proc/${handle.pid()}/cmdline"))) }
-                commandLine.getOrDefault("").startsWith(check.hev)
+                commandLine.getOrDefault("").startsWith("${LinuxRoot.RUN_DIR}/hev")
             }
             .map { it.pid() }
             .toList()

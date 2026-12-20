@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Google Play store assets from the app's own tokens and bundled fonts -> docs/play/.
-# Needs Pillow. Re-run after a copy or screenshot change; see docs/play-listing.md.
+# Needs Pillow. Re-run after a copy or screenshot change; see docs/play/listing.md.
 import os
 
 from PIL import Image, ImageDraw, ImageFont, ImageFilter

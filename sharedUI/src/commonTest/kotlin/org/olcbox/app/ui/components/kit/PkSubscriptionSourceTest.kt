@@ -6,8 +6,8 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class PkSubscriptionSourceTest {
-    private val ourUrl = "https://proofkit.org/sub/c0e79fc61f942fe0e7b2032fd273967f4d3b807d/olcrtc?crypt=1"
-    private val partnerUrl = "https://sub.reviewassistant.org/sub/j7k9e/54vnskyn4srw2y1j?x=1"
+    private val ourUrl = "https://proofkit.org/sub/a1b2c3d4e5f60718293a4b5c6d7e8f90123b807d/olcrtc?crypt=1"
+    private val partnerUrl = "https://sub.example/sub/j7k9e/54vnskyn4srw2y1j?x=1"
 
     @Test
     fun anEncryptedSubscriptionNamesNeitherHostNorPath() {
@@ -25,13 +25,13 @@ class PkSubscriptionSourceTest {
 
     @Test
     fun aPlainSubscriptionShowsOnlyItsHost() {
-        assertEquals("sub.reviewassistant.org", pkSubscriptionSourceLine(partnerUrl.substringBefore('?')))
+        assertEquals("sub.example", pkSubscriptionSourceLine(partnerUrl.substringBefore('?')))
     }
 
     @Test
     fun theAdminGateRevealsTheMaskedUrl() {
         assertEquals(
-            "https://proofkit.org/sub/c0e79f…b807d/olcrtc?…",
+            "https://proofkit.org/sub/a1b2c3…b807d/olcrtc?…",
             pkSubscriptionSourceLine(ourUrl, originLink = null, revealed = true)
         )
     }

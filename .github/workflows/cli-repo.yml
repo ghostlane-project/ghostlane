@@ -50,14 +50,14 @@ jobs:
           # the whole value, not one line of it
           [[ "${OLCBOX_VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::version must read like 1.0.471 (no v, no suffix)"; exit 1; }
           [ -n "${CLI_REPO_GPG_KEY}" ] || { echo "::error::CLI_REPO_GPG_KEY is not set; the apt/dnf repositories are signed or not published"; exit 1; }
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           path: src
       # No "start the branch" here, unlike the release: a checkout that failed
       # must not end in a branch rebuilt from nothing (the dnf repository would
       # lose the previous version).
       - name: Checkout gh-pages
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: gh-pages
           path: pages

@@ -181,12 +181,17 @@ Prints the version, the pinned engine version, and the sha256 of the public
 key every release is signed with (install.sh verifies against it).
 "#;
 
-const HELP_RUN: &str = r#"ghostlane run [--state-dir <dir>] [--socket <path>] [--subscription <url> --connect <selector> --mode tun|proxy [--kill-switch]]
+const HELP_RUN: &str = r#"ghostlane run [--state-dir <dir>] [--socket <path>] [--subscription <url> | --subscription-file <path>] [--connect <selector> --mode tun|proxy [--kill-switch]]
 
 The daemon, in the foreground. systemd (or OpenRC) runs it as user ghostlane
 with CAP_NET_ADMIN; in a container run it yourself:
 
   ghostlane run --state-dir /data --subscription 'https://…' --connect DE --mode proxy
+
+The list's address is a credential: a command line shows it to every user of the
+machine, so give it in GHOSTLANE_SUBSCRIPTION, or in a file (--subscription-file,
+or GHOSTLANE_SUBSCRIPTION_FILE) that only you can read. --subscription is first
+when several are given.
 
 The proxy is set through the environment in a container: GHOSTLANE_PROXY_LISTEN
 (0.0.0.0 to publish the port), GHOSTLANE_PROXY_PORT, GHOSTLANE_PROXY_USER and
@@ -929,6 +934,39 @@ pub fn apply_proxy_env(
     Ok(true)
 }
 
+/// The list the daemon starts with. The address is a credential, so besides
+/// `--subscription` (first, as it always was) it can come from a file
+/// (`--subscription-file`), from `GHOSTLANE_SUBSCRIPTION` or from the file
+/// `GHOSTLANE_SUBSCRIPTION_FILE` names: none of those is in the process list.
+/// Empty when none is given.
+pub fn start_subscription(
+    flag: &str,
+    flag_file: &str,
+    getenv: &dyn Fn(&str) -> String,
+    read: &dyn Fn(&str) -> Result<String, String>,
+) -> Result<String, String> {
+    if !flag.is_empty() {
+        return Ok(flag.to_string());
+    }
+    let from_file = |path: &str| match read(path) {
+        Ok(text) if !text.trim().is_empty() => Ok(text.trim().to_string()),
+        Ok(_) => Err(format!("the list file {} is empty", quote(path))),
+        Err(why) => Err(format!("the list file {}: {why}", quote(path))),
+    };
+    if !flag_file.is_empty() {
+        return from_file(flag_file);
+    }
+    let named = getenv("GHOSTLANE_SUBSCRIPTION");
+    if !named.is_empty() {
+        return Ok(named);
+    }
+    let file = getenv("GHOSTLANE_SUBSCRIPTION_FILE");
+    if !file.is_empty() {
+        return from_file(&file);
+    }
+    Ok(String::new())
+}
+
 fn run_daemon(args: &[String], stderr: &mut dyn Write) -> u8 {
     let getenv = |name: &str| std::env::var(name).unwrap_or_default();
     let state_default = default_state_dir(&getenv);
@@ -941,6 +979,11 @@ fn run_daemon(args: &[String], stderr: &mut dyn Write) -> u8 {
             "state directory (config.yaml lives here; GHOSTLANE_STATE_DIR)",
         )
         .text("subscription", "", "add this list at start (containers)")
+        .text(
+            "subscription-file",
+            "",
+            "read the list's address from this file (it stays out of the process list)",
+        )
         .text("connect", "", "connect this selector at start (containers)")
         .text("mode", "proxy", "tun | proxy, with --connect")
         .boolean(
@@ -982,7 +1025,19 @@ fn run_daemon(args: &[String], stderr: &mut dyn Write) -> u8 {
             return 2;
         }
     };
-    let (subscription, selector) = (flags.value("subscription"), flags.value("connect"));
+    let subscription = match start_subscription(
+        flags.value("subscription"),
+        flags.value("subscription-file"),
+        &getenv,
+        &|path| std::fs::read_to_string(path).map_err(|err| err.to_string()),
+    ) {
+        Ok(subscription) => subscription,
+        Err(why) => {
+            sayln!(stderr, "{why}");
+            return 2;
+        }
+    };
+    let selector = flags.value("connect");
     if !subscription.is_empty() {
         if !config
             .subscriptions

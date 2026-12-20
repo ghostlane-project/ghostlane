@@ -52,7 +52,7 @@ jobs:
         shell: bash
         working-directory: cli
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: The toolchain cli/rust-toolchain.toml names
         run: |
           set -euo pipefail
@@ -127,7 +127,7 @@ jobs:
           - target: armv7-unknown-linux-musleabihf
             runner: qemu-arm-static
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       - name: The toolchain cli/rust-toolchain.toml names, and the cross compiler

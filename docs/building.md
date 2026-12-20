@@ -32,7 +32,7 @@ and `ghostlane-core` runs behind it. The measurements that led there are in
 | Android | Android Studio, SDK 37, NDK 28.2.13676358 |
 | Desktop native assets | a C toolchain for `hev-socks5-tunnel` (and, for the Mac, the tunnel daemon's bridge); `ghostlane-engine` is built by the Core build and put in the package, or built with `scripts/build-ghostlane-core-host.sh` |
 | iOS | macOS and Xcode; the first build fetches `Cores.xcframework` and `HevSocks5Tunnel.xcframework` from this repository's release tags, and builds `ghostlane-core` with `scripts/build-ghostlane-core-ios.sh`, which needs `rustup` and `git` |
-| Linux TUN | `iproute2`, `/dev/net/tun`, root/Polkit/sudo privileges; Linux 5.7 or later for any server other than an olcRTC room (the core is bound to the physical interface, which older kernels allow only to root). The kill switch needs the kernel's `dummy` device; without it the tunnel comes up without the switch, and the log says so |
+| Linux TUN | `iproute2`, `/dev/net/tun`, root privileges through the system prompt (`pkexec`, Polkit); Linux 5.7 or later for any server other than an olcRTC room (the core is bound to the physical interface, which older kernels allow only to root). The kill switch needs the kernel's `dummy` device; without it the tunnel comes up without the switch, and the log says so |
 | Windows TUN | UAC elevation when TUN starts and bundled Wintun runtime |
 
 ## Commands
@@ -118,9 +118,9 @@ keyAlias=...
 keyPassword=...
 ```
 
-Linux privilege override:
+Linux privilege override. The supported way to get root is the system prompt (`pkexec`). Every root step runs through the shell (`/bin/sh -c <program>` with the program text as arguments), so a `sudo` rule that let the app run without a password would have to allow the shell with any arguments, which is root for every process of that user: that is not recommended, and `sudo` is meant for development only.
 
 ```bash
-OLCBOX_LINUX_PRIVILEGE=sudo ./gradlew :desktopApp:run
 OLCBOX_LINUX_PRIVILEGE=pkexec ./gradlew :desktopApp:run
+OLCBOX_LINUX_PRIVILEGE=sudo ./gradlew :desktopApp:run   # development only
 ```

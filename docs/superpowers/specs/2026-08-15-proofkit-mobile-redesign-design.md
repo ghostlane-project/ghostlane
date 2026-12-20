@@ -10,7 +10,7 @@ repo; every value it fixes is restated below so this document stands alone).
 
 App Review rejected 1.0.270 under Guideline 4.3(a) — "shares a similar binary,
 metadata, and/or concept as apps submitted by other developers". The metadata half
-of that was answered in `docs/app-store-listing.md`. This is the other half: the
+of that was answered in the store listing. This is the other half: the
 screen itself.
 
 The home screen currently is the shape every sing-box front end ships — a centred

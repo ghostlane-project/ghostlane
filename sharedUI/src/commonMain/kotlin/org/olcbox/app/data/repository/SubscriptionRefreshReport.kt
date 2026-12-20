@@ -19,6 +19,9 @@ sealed interface SubscriptionRefreshError {
     /** The body came through but held no locations we could import. */
     data object Empty : SubscriptionRefreshError
 
+    /** The body is larger than the app reads, so none of it was used. */
+    data object TooLarge : SubscriptionRefreshError
+
     /**
      * The host answered this device, and the answer was no: the list is in use
      * on as many devices as it may be, this one was removed from it, or its
@@ -68,6 +71,8 @@ data class SubscriptionRefreshFailure(
             "Could not reach the server list host — check your connection"
         SubscriptionRefreshError.Empty ->
             "Server list returned no locations"
+        SubscriptionRefreshError.TooLarge ->
+            "Server list is too large"
         is SubscriptionRefreshError.DeviceRefused -> error.message.ifBlank {
             when (error.refusal) {
                 DeviceRefusal.LimitReached -> DEVICE_LIMIT_REACHED_MESSAGE

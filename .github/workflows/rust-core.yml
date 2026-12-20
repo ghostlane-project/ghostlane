@@ -83,7 +83,7 @@ jobs:
     outputs:
       upstream: ${{ steps.what.outputs.upstream }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
           fetch-depth: 0
@@ -125,7 +125,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
 
@@ -164,7 +164,7 @@ jobs:
       matrix:
         job: [rust, go-oracles, supply-chain, secrets]
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
 
@@ -182,7 +182,7 @@ jobs:
       # what the app ships.
       - name: Go, as the job's setup-go step names it
         if: steps.fork.outputs.go != ''
-        uses: actions/setup-go@v7
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version: ${{ steps.fork.outputs.go }}
           cache: false
@@ -201,7 +201,7 @@ jobs:
     # The file's job gives itself 45 minutes; this adds the checkout.
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
 
@@ -227,7 +227,7 @@ jobs:
     env:
       RUN_DIR: sharedUI/build/rust-core-interop
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
 
@@ -241,7 +241,7 @@ jobs:
       # two steps, so a CLI built once is kept even when a cell fails.
       - name: Restore the CLI
         id: cache
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.cache/rust-core-cli
           key: rust-core-cli-${{ runner.os }}-${{ runner.arch }}-${{ env.GHOSTLANE_CORE_COMMIT }}-v1
@@ -261,7 +261,7 @@ jobs:
 
       - name: Save the CLI
         if: steps.cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.cache/rust-core-cli
           key: ${{ steps.cache.outputs.cache-primary-key }}
@@ -299,13 +299,13 @@ jobs:
           first="${XRAY_SERVERS%% *}"
           python3 scripts/rust-core-interop.py prepare --work "$RUN_DIR" --xray "${first#*=}"
 
-      - uses: actions/setup-java@v6
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: temurin
           java-version: '21'
 
       - name: Setup Android SDK
-        uses: android-actions/setup-android@v4
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
         with:
           # The action's default is 'tools platform-tools'; the legacy tools
           # package is no longer in Google's repository and sdkmanager fails
@@ -316,7 +316,7 @@ jobs:
       - name: Install Android SDK packages
         run: sdkmanager "platforms;android-36" "build-tools;36.0.0" > /dev/null
 
-      - uses: gradle/actions/setup-gradle@v6
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
 
       # --rerun: the links are no input Gradle knows of, and a test taken
       # from the build cache would write no dump.

@@ -306,6 +306,7 @@
     <string name="refresh_device_not_supported">Провайдер не смог прочитать идентификатор этого устройства. Обновите список; если не поможет, обратитесь к провайдеру.</string>
     <string name="refresh_device_blocked">Провайдер заблокировал это устройство. Обратитесь к провайдеру.</string>
     <string name="refresh_empty">В списке серверов нет локаций</string>
+    <string name="refresh_too_large">Список серверов слишком большой</string>
     <string name="refresh_rejected">Список серверов отклонён%1$s — возможно, доступ отозван</string>
     <string name="refresh_server_error">Ошибка на сервере списка%1$s — попробуйте позже</string>
     <string name="refresh_server_list">Обновить список серверов</string>
@@ -586,4 +587,14 @@
     <string name="search_nothing">Ничего не подходит под «%1$s».</string>
     <string name="search_show_all">Показать все комнаты</string>
     <string name="filter_other">Другое</string>
+    <string name="import_confirm_list_title">Добавить список серверов?</string>
+    <string name="import_confirm_server_title">Добавить сервер?</string>
+    <string name="import_confirm_list_body">Другое приложение или ссылка просит добавить список серверов с адреса:\n%1$s\nДо вашего согласия ничего не загружается.</string>
+    <string name="import_confirm_server_body">Другое приложение или ссылка просит добавить сервер с адреса:\n%1$s</string>
+    <string name="import_confirm_hidden_body">Другое приложение или ссылка просит добавить список серверов со скрытым адресом. До вашего согласия ничего не загружается.</string>
+    <string name="import_confirm_unknown_body">Другое приложение или ссылка просит добавить список серверов. До вашего согласия ничего не загружается.</string>
+    <string name="import_confirm_add">Добавить</string>
+    <string name="import_confirm_many_body">Другое приложение или ссылка просит добавить серверов: %1$d, с адресов:\n%2$s\nДо вашего согласия ничего не загружается.</string>
+    <string name="import_confirm_more">и ещё %1$d</string>
+    <string name="import_busy">Другая ссылка ждёт вашего ответа. Сначала ответьте на неё, затем откройте эту ещё раз.</string>
 </resources>

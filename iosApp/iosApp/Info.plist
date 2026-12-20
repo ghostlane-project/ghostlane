@@ -66,13 +66,13 @@
 
 		That notification is a condition, not a formality. Until the one-time email
 		has gone to crypt@bis.doc.gov and enc@nsa.gov naming the repository, this
-		key is a false declaration on a customs question. The template and the
-		addresses are in docs/app-store-listing.md; send it before the first
+		key is a false declaration on a customs question. Send it before the first
 		upload, keep the sent copy.
 
-		If the app ever ships crypto that is not in the public repository — a
-		private fork of a core, a vendored binary nobody can read — this stops
-		being true and the answer goes back to true with an ERN behind it.
+		An optional module may be loaded from the bundle. Whatever is shipped in a
+		build is part of this declaration: if a build carries crypto whose source is
+		not public, this stops being true and the answer goes back to true with an
+		ERN behind it.
 	-->
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>

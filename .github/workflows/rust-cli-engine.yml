@@ -62,7 +62,7 @@ jobs:
       commit: ${{ steps.pin.outputs.commit }}
       key: ${{ steps.pin.outputs.key }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
 
@@ -79,7 +79,7 @@ jobs:
 
       - name: The Core build's program, or this workflow's own copy
         id: restore
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ${{ env.OUT }}
           key: ${{ steps.pin.outputs.core_key }}
@@ -117,7 +117,7 @@ jobs:
       # came from anywhere else (built here, or the Core build's copy), not only when it was built.
       - name: Keep the program of this commit
         if: steps.build.outcome == 'success' || (steps.have.outputs.found == 'true' && steps.restore.outputs.cache-matched-key != steps.pin.outputs.key)
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ${{ env.OUT }}
           key: ${{ steps.pin.outputs.key }}
@@ -134,12 +134,12 @@ jobs:
     env:
       CARGO_TERM_COLOR: never
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
 
       - name: The program
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ${{ env.OUT }}
           key: ${{ needs.engine.outputs.key }}
@@ -183,12 +183,12 @@ jobs:
       RUN_DIR: sharedUI/build/rust-core-interop
       CARGO_TERM_COLOR: never
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
 
       - name: The program
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ${{ env.OUT }}
           key: ${{ needs.engine.outputs.key }}
@@ -215,20 +215,20 @@ jobs:
           first="${XRAY_SERVERS%% *}"
           python3 scripts/rust-core-interop.py prepare --work "$RUN_DIR" --xray "${first#*=}"
 
-      - uses: actions/setup-java@v6
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: temurin
           java-version: '21'
 
       - name: Setup Android SDK
-        uses: android-actions/setup-android@v4
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
         with:
           packages: platform-tools
 
       - name: Install Android SDK packages
         run: sdkmanager "platforms;android-36" "build-tools;36.0.0" > /dev/null
 
-      - uses: gradle/actions/setup-gradle@v6
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
 
       - name: The builder's dump of each link
         run: ./gradlew :sharedUI:jvmTest --rerun --tests 'org.olcbox.app.net.InteropDumpTest' --stacktrace

@@ -20,7 +20,7 @@ runs:
         bash "${{ inputs.root }}/scripts/check-xcode-release.sh" --version "$XCODE_VERSION"
         echo "version=$XCODE_VERSION" >> "$GITHUB_OUTPUT"
     - name: Select Xcode ${{ steps.pin.outputs.version }}
-      uses: maxim-lobanov/setup-xcode@v1
+      uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
       with:
         xcode-version: ${{ steps.pin.outputs.version }}
     - name: It is the one pinned

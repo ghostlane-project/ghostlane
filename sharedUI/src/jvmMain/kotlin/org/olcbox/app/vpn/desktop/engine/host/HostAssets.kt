@@ -2,6 +2,7 @@ package org.olcbox.app.vpn.desktop.engine.host
 
 import org.olcbox.app.desktop.DesktopOs
 import org.olcbox.app.desktop.DesktopPaths
+import org.olcbox.app.vpn.desktop.WindowsSecureDir
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
@@ -45,6 +46,8 @@ internal object HostAssets {
      * IllegalStateException with a sentence naming [what] when there is none.
      */
     fun staged(env: String, file: String, resource: String, what: String): Path {
+        // An elevated Windows app runs only what this build carries, from a directory only administrators can write.
+        if (WindowsSecureDir.applies()) return WindowsSecureDir.stage(resource, file)
         System.getenv(env)?.takeIf { it.isNotBlank() }?.let { named ->
             val path = Path(named)
             check(Files.isRegularFile(path)) { "$env names no file: $named" }

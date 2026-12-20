@@ -46,7 +46,7 @@ app       docs/release-gate.md                             what the gate is, how
 
 - [ ] **Step 1: Add the generation to both deploy steps**
 
-Inside the `ssh root@46.224.160.40 '…'` block of `Deploy to APP-1` (and the same block for APP-2, `46.225.137.200`), before `nginx -s reload`:
+Inside the `ssh root@198.51.100.40 '…'` block of `Deploy to APP-1` (and the same block for APP-2, `198.51.100.41`), before `nginx -s reload`:
 
 ```bash
             mkdir -p /opt/proofkit/frontend/gate
@@ -58,7 +58,7 @@ The `scp -r proofkit-dvpn/frontend/.` line above it is additive, so the generate
 
 - [ ] **Step 2: Push and verify through Cloudflare**
 
-Run after the deploy: `curl -sS -o /dev/null -w '%{http_code} %{size_download}\n' https://proofkit.org/gate/10mb.bin` → `200 10485760`; `curl -sS -o /dev/null -w '%{http_code} %{size_download}\n' https://proofkit.org/gate/kb` → `200 1024`. Both APPs: `curl --resolve proofkit.org:443:46.224.160.40 …` and `…:46.225.137.200 …` → the same.
+Run after the deploy: `curl -sS -o /dev/null -w '%{http_code} %{size_download}\n' https://proofkit.org/gate/10mb.bin` → `200 10485760`; `curl -sS -o /dev/null -w '%{http_code} %{size_download}\n' https://proofkit.org/gate/kb` → `200 1024`. Both APPs: `curl --resolve proofkit.org:443:198.51.100.40 …` and `…:198.51.100.41 …` → the same.
 
 - [ ] **Step 3: Commit**
 

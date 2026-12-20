@@ -269,7 +269,7 @@ private fun IosApp(
                 onScanQrRequested = {
                     platformBridge.scanQrCode(object : IosTextCallback {
                         override fun onSuccess(text: String) {
-                            dependencies.homeViewModel.onImportFullConfig(
+                            dependencies.homeViewModel.askBeforeImport(
                                 rawText = text,
                                 onComplete = {
                                     reloadLocationsAfterImport {

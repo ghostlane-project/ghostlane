@@ -1,7 +1,7 @@
 name: Play store listing
 
 # Pushes the Google Play store listing — name, descriptions, icon, feature
-# graphic — from docs/play-listing.md and docs/play/, with the same service
+# graphic — from docs/play/listing.md and docs/play/, with the same service
 # account the release uses for the bundle. Manual only: a listing change is a
 # decision, not a side effect of a push. The privacy policy URL, the App content
 # declarations and the screenshots stay in the console (see scripts/play-listing.py).
@@ -29,7 +29,7 @@ jobs:
     env:
       PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Refuse to run without the service account
         if: env.PLAY_SERVICE_ACCOUNT_JSON == ''

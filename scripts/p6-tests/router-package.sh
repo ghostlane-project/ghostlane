@@ -122,8 +122,9 @@ init() { GHOSTLANE_PREFIX="$prefix" GHOSTLANE_PIDFILE="$prefix/run.pid" sh "$pk/
 if init start > "$work/start.out" 2>&1; then ok "start: $(head -n 1 "$work/start.out")"; else bad "start failed: $(cat "$work/start.out")"; fi
 for _ in 1 2 3 4 5; do [ -f "$prefix/started" ] && break; sleep 1; done
 if [ -f "$prefix/started" ]; then
-  if grep -qx "args=run --subscription https://sub.example/sub/a --connect DE --mode proxy" "$prefix/started"; then
-    ok "the daemon runs with the config's subscription and selection, in proxy mode"
+  if grep -qx "args=run --connect DE --mode proxy" "$prefix/started" &&
+    grep -qx "GHOSTLANE_SUBSCRIPTION=https://sub.example/sub/a" "$prefix/started"; then
+    ok "the daemon runs with the config's selection, in proxy mode, and its subscription in the environment, not on the command line"
   else bad "the daemon's arguments: $(head -n 1 "$prefix/started")"; fi
   for want in GHOSTLANE_PROFILE=router "GHOSTLANE_STATE_DIR=$prefix/state" GHOSTLANE_PROXY_LISTEN=192.168.1.1 \
     GHOSTLANE_PROXY_PORT=1081 GHOSTLANE_PROXY_USER=u GHOSTLANE_PROXY_PASS=p; do

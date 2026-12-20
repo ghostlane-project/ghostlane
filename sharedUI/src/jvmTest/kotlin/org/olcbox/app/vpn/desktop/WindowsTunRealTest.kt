@@ -31,7 +31,7 @@ class WindowsTunRealTest {
     private val on = System.getenv("WINDOWS_TUN_CHECK") == "1" &&
         System.getProperty("os.name").startsWith("Windows")
     private val work: Path = Files.createTempDirectory("windows-tun-")
-    private val journal = WindowsTunJournal(work.resolve("windows-tun.json"))
+    private val journal = WindowsTunJournal(work.resolve("windows-tun.json")) { hevFolder() }
     private val said = mutableListOf<String>()
     private val controller = WindowsTunController(addLog = { synchronized(said) { said += it; println("tun: $it") } }, journal = journal)
     private val engines = mutableListOf<Process>()
@@ -43,6 +43,9 @@ class WindowsTunRealTest {
         runCatching { runBlocking { controller.sweep() } }
         runCatching { work.toFile().deleteRecursively() }
     }
+
+    /** The folder hev runs from in this check, which the journal accepts in place of the runtime folder. */
+    private fun hevFolder(): String? = System.getenv("HEV_OUT")?.let { Path.of(it).toAbsolutePath().toString() }
 
     private fun hev(): Path {
         val out = System.getenv("HEV_OUT") ?: error("HEV_OUT is not set")

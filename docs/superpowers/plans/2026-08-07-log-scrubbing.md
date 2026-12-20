@@ -59,8 +59,8 @@ class LogScrubberTest {
     private val s = LogScrubber(salt = 12345L)
 
     @Test fun aPublicAddressBecomesATag() {
-        val out = s.scrub("engine: dial tcp 95.179.246.109:443: i/o timeout")
-        assertFalse(out.contains("95.179.246.109"), out)
+        val out = s.scrub("engine: dial tcp 198.51.100.1:443: i/o timeout")
+        assertFalse(out.contains("198.51.100.1"), out)
         assertTrue(Regex("node#[0-9a-f]{4}").containsMatchIn(out), out)
         assertTrue(out.contains(":443: i/o timeout"), "the port and the error must survive: $out")
     }
@@ -72,7 +72,7 @@ class LogScrubberTest {
     }
 
     @Test fun theSameHostReadsTheSameAndDifferentHostsDiffer() {
-        val out = s.scrub("tried 95.179.246.109 then 45.32.190.172 then 95.179.246.109")
+        val out = s.scrub("tried 198.51.100.1 then 198.51.100.2 then 198.51.100.1")
         val tags = Regex("node#[0-9a-f]{4}").findAll(out).map { it.value }.toList()
         assertEquals(3, tags.size, out)
         assertEquals(tags[0], tags[2], "one host must read the same throughout: $out")
@@ -118,7 +118,7 @@ class LogScrubberTest {
 
     @Test fun aDifferentSaltGivesADifferentTag() {
         // Otherwise a tag is a confirmation oracle: guess the address, compute the tag.
-        val line = "dial 95.179.246.109"
+        val line = "dial 198.51.100.1"
         assertTrue(
             s.scrub(line) != LogScrubber(salt = 999L).scrub(line),
             "tags must not be comparable across installs"

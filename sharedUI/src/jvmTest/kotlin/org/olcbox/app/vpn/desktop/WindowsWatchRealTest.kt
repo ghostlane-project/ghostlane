@@ -28,7 +28,7 @@ class WindowsWatchRealTest {
     private val on = System.getenv("WINDOWS_WATCH_CHECK") == "1" &&
         System.getProperty("os.name").startsWith("Windows")
     private val work: Path = Files.createTempDirectory("windows-watch-")
-    private val journal = WindowsTunJournal(work.resolve("windows-tun.json"))
+    private val journal = WindowsTunJournal(work.resolve("windows-tun.json")) { hevFolder() }
     private val controller = WindowsTunController(addLog = { println("watch: $it") }, journal = journal)
     private var hev: Process? = null
     private var engine: Process? = null
@@ -43,6 +43,9 @@ class WindowsWatchRealTest {
     }
 
     private fun powershell(script: String) = windowsPowerShellBlocking(script, timeoutSeconds = 90)
+
+    /** The folder hev runs from in this check, which the journal accepts in place of the runtime folder. */
+    private fun hevFolder(): String? = System.getenv("HEV_OUT")?.let { Path.of(it).toAbsolutePath().toString() }
 
     private fun hevExe(): Path {
         val out = System.getenv("HEV_OUT") ?: error("HEV_OUT is not set")

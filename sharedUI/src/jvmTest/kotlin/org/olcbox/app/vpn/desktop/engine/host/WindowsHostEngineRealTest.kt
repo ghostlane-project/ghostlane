@@ -109,7 +109,7 @@ class WindowsHostEngineRealTest {
         work = Files.createTempDirectory("windows-host-engine")
         controller = WindowsTunController(
             addLog = { line -> synchronized(log) { log += line }; println("tun: $line") },
-            journal = WindowsTunJournal(work.resolve("windows-tun.json")),
+            journal = WindowsTunJournal(work.resolve("windows-tun.json")) { hevFolder() },
         )
         engine = HostEngine(host, sessionParent = work)
     }
@@ -122,6 +122,9 @@ class WindowsHostEngineRealTest {
         runCatching { runBlocking { controller.sweep() } }
         runCatching { work.toFile().deleteRecursively() }
     }
+
+    /** The folder hev runs from in this check, which the journal accepts in place of the runtime folder. */
+    private fun hevFolder(): String? = System.getenv("HEV_OUT")?.let { Path.of(it).toAbsolutePath().toString() }
 
     private fun hev(): Path {
         val out = System.getenv("HEV_OUT") ?: error("HEV_OUT is not set")

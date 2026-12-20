@@ -82,6 +82,12 @@ internal class LinuxTunController(
 
     suspend fun start(
         hevBinary: Path,
+        /**
+         * The SHA-256 of the program, from the resource this build bundles
+         * ([LinuxRoot.bundledSha256]). Root runs a copy of [hevBinary] made in
+         * a directory of its own, and only when the copy has this hash.
+         */
+        hevSha256: String,
         socksPort: Int = PacServer.LOCAL_SOCKS_PORT,
         killSwitch: Boolean = false,
         /** The login the server on [socksPort] demands; blank when it demands none. */
@@ -122,15 +128,18 @@ internal class LinuxTunController(
             // Not the engines, either way: the one this session started is
             // running by now.
             val ending = if (withSwitch) {
-                writeScript(CLEANUP_SCRIPT_NAME, endTunnelScriptContent())
+                LinuxRoot.cleanup(endTunnelScriptContent(), LinuxRoot.Then.Keep)
             } else {
-                writeCleanupScript(
-                    removeBlockDevice = interfaceExists(KILL_SWITCH_DEVICE),
-                    endTunnel = true,
-                    endEngines = false
+                LinuxRoot.cleanup(
+                    cleanupScriptText(
+                        removeBlockDevice = interfaceExists(KILL_SWITCH_DEVICE),
+                        endTunnel = true,
+                        endEngines = false
+                    ),
+                    LinuxRoot.Then.Remove
                 )
             }
-            runCatching { runPrivilegedScript(ending) }
+            runCatching { runPrivileged(ending) }
                 .onFailure { addLog("Linux TUN: it could not be ended: ${it.message}") }
             // Still there: the password was not given. A new hev started now
             // would exit on finding the device taken, and until it did the
@@ -144,11 +153,32 @@ internal class LinuxTunController(
                 )
             }
         }
-        val upScript = writeUpScript(withSwitch)
-        val downScript = writeDownScript(withSwitch)
-        val config = writeConfig(socksPort, upScript, downScript, username, password, udp)
+        val config = configContent(
+            socksPort = socksPort,
+            postUpScript = LinuxRoot.UP_SCRIPT,
+            preDownScript = LinuxRoot.DOWN_SCRIPT,
+            username = username,
+            password = password,
+            udp = udp
+        )
         startedWithKillSwitch = withSwitch
-        val process = startPrivilegedProcess(listOf(hevBinary.toString(), config.toString()))
+        removeOldRootFiles()
+        Files.writeString(portNotePath(), socksPort.toString())
+        // The scripts and the config are text handed to root, which writes
+        // them in its own directory: nothing of root's is read from ours.
+        val process = startPrivilegedProcess(
+            LinuxRoot.hev(
+                hevSource = hevBinary.toString(),
+                hevSha256 = hevSha256,
+                upScript = upScriptContent(LinuxRoot.RP_FILTER_STATE, withSwitch),
+                downScript = downScriptContent(
+                    LinuxRoot.RP_FILTER_STATE,
+                    stopAskedPath = if (withSwitch) stopAskedPath().toString() else null,
+                    endsRunDir = LinuxRoot.RUN_DIR
+                )
+            ),
+            stdin = config
+        )
         // Not over one that is still alive: a hev that could not be ended holds
         // the tun, the new one exits on finding it taken, and the one to
         // remember is the one that holds it.
@@ -226,7 +256,7 @@ internal class LinuxTunController(
         // nothing of a tunnel to remove.
         val engineStillThere = enginesLeft()
         if (tunnelStillUp || routeRuleExists() || routeTableExists() ||
-            Files.exists(rpFilterStatePath()) || blockDevice || engineStillThere
+            Files.exists(Path(LinuxRoot.RUN_DIR)) || blockDevice || engineStillThere
         ) {
             if (engineStillThere) {
                 addLog(
@@ -235,8 +265,11 @@ internal class LinuxTunController(
                 )
             }
             runCatching {
-                runPrivilegedScript(
-                    writeCleanupScript(removeBlockDevice = blockDevice, endTunnel = tunnelStillUp, endEngines = true)
+                runPrivileged(
+                    LinuxRoot.cleanup(
+                        cleanupScriptText(removeBlockDevice = blockDevice, endTunnel = tunnelStillUp, endEngines = true),
+                        LinuxRoot.Then.Remove
+                    )
                 )
             }.onFailure { addLog("Linux TUN route cleanup failed: ${it.message}") }
         }
@@ -308,80 +341,27 @@ internal class LinuxTunController(
         return held
     }
 
-    private fun writeConfig(
-        socksPort: Int,
-        upScript: Path,
-        downScript: Path,
-        username: String,
-        password: String,
-        udp: Udp
-    ): Path {
-        val config = configPath()
-        Files.writeString(
-            config,
-            configContent(
-                socksPort = socksPort,
-                postUpScript = upScript.toString(),
-                preDownScript = downScript.toString(),
-                username = username,
-                password = password,
-                udp = udp
-            )
-        )
-        // It may carry the SOCKS login now, and hev reads it as root: nobody
-        // else on the machine has a use for it.
-        runCatching {
-            config.toFile().setReadable(false, false)
-            config.toFile().setReadable(true, true)
-        }
-        return config
-    }
-
-    private fun writeUpScript(killSwitch: Boolean): Path {
-        return writeScript(
-            name = "linux-tun-up.sh",
-            body = upScriptContent(rpFilterStatePath().toString(), killSwitch)
-        )
-    }
-
-    private fun writeDownScript(killSwitch: Boolean): Path {
-        return writeScript(
-            name = CLEANUP_SCRIPT_NAME,
-            body = downScriptContent(
-                rpFilterStatePath().toString(),
-                stopAskedPath = if (killSwitch) stopAskedPath().toString() else null
-            )
-        )
-    }
-
     /**
-     * The app's own cleanup. It is written where hev's pre-down is, as it
-     * always was: a sudoers or polkit rule that names that path keeps working,
-     * and the next start writes the pre-down there again.
+     * The app's own cleanup, as the text of a script for root to run once from
+     * its own directory ([LinuxRoot.cleanup]); hev's pre-down is the same
+     * file's name there.
      *
      * On a machine where the kill switch's device is not there to remove, it
      * is the plain down script, so that for someone who never turned the
      * switch on, what runs as root at a disconnect is what ran before.
      */
-    private fun writeCleanupScript(
+    private fun cleanupScriptText(
         removeBlockDevice: Boolean,
         endTunnel: Boolean,
         endEngines: Boolean
-    ): Path {
-        val statePath = rpFilterStatePath().toString()
+    ): String {
+        val statePath = LinuxRoot.RP_FILTER_STATE
         val removal = if (removeBlockDevice) cleanupScriptContent(statePath) else downScriptContent(statePath)
         // The tunnel's process first, then the engines, then the removal: read
         // from the top of the file, since each is put right under the shebang.
         val naming = enginesNaming().takeIf { endEngines }
         val withEngines = if (naming != null) withEnginesEnded(removal, naming) else removal
-        return writeScript(
-            name = CLEANUP_SCRIPT_NAME,
-            body = if (endTunnel) withTunnelEnded(withEngines) else withEngines
-        )
-    }
-
-    private fun rpFilterStatePath(): Path {
-        return DesktopPaths.appDataDir().resolve("linux-rp-filter.state")
+        return if (endTunnel) withTunnelEnded(withEngines) else withEngines
     }
 
     /**
@@ -391,13 +371,6 @@ internal class LinuxTunController(
      */
     private fun stopAskedPath(): Path {
         return DesktopPaths.appDataDir().resolve("linux-tun-stop.asked")
-    }
-
-    private fun writeScript(name: String, body: String): Path {
-        val script = DesktopPaths.appDataDir().resolve(name)
-        Files.writeString(script, body)
-        script.toFile().setExecutable(true, true)
-        return script
     }
 
     private suspend fun waitForTunReady(process: Process) {
@@ -508,7 +481,7 @@ internal class LinuxTunController(
      */
     private suspend fun tunnelLeadsNowhere(): Boolean = withContext(Dispatchers.IO) {
         if (!interfaceExists()) return@withContext false
-        val port = runCatching { socksPortOf(Files.readString(configPath())) }.getOrNull()
+        val port = runCatching { Files.readString(portNotePath()).trim().toInt() }.getOrNull()
             ?: return@withContext false
         runCatching {
             java.net.Socket().use {
@@ -518,7 +491,18 @@ internal class LinuxTunController(
         }.getOrDefault(true)
     }
 
-    private fun configPath(): Path = DesktopPaths.appDataDir().resolve("linux-tun.yml")
+    /**
+     * The port hev was started for, in the app's own file: hev's config is
+     * root's now, in root's directory, and holds the login as well.
+     */
+    private fun portNotePath(): Path = DesktopPaths.appDataDir().resolve("linux-tun.port")
+
+    /** What an earlier version of the app left in its own directory, which root no longer reads. */
+    private fun removeOldRootFiles() {
+        for (name in listOf("linux-tun.yml", "linux-tun-up.sh", "linux-tun-down.sh", "linux-rp-filter.state")) {
+            runCatching { Files.deleteIfExists(DesktopPaths.appDataDir().resolve(name)) }
+        }
+    }
 
     /**
      * Whether a process whose command line names an engine's config is
@@ -546,8 +530,8 @@ internal class LinuxTunController(
         }
     }
 
-    private suspend fun runPrivilegedScript(script: Path) {
-        runPrivilegedCommand(listOf(script.toString()))
+    private suspend fun runPrivileged(command: List<String>) {
+        runPrivilegedCommand(command)
     }
 
     private suspend fun runPrivilegedCommand(command: List<String>): String = withContext(Dispatchers.IO) {
@@ -557,15 +541,19 @@ internal class LinuxTunController(
         val output = process.inputStream.bufferedReader().use { it.readText() }
         val exitCode = process.waitFor()
         if (exitCode != 0) {
-            error("${command.joinToString(" ")} failed with code $exitCode: $output")
+            error("the privileged step failed with code $exitCode: $output")
         }
         output
     }
 
-    private fun startPrivilegedProcess(command: List<String>): Process {
-        return ProcessBuilder(LinuxPrivilege.command(command))
+    private fun startPrivilegedProcess(command: List<String>, stdin: String): Process {
+        val process = ProcessBuilder(LinuxPrivilege.command(command))
             .redirectErrorStream(true)
             .start()
+        // hev's config, which may carry the SOCKS login: on standard input and
+        // not on a command line, where every user's ps would show it.
+        runCatching { process.outputStream.use { it.write(stdin.toByteArray(Charsets.UTF_8)) } }
+        return process
     }
 
     private fun stopProcess(process: Process?) {
@@ -822,9 +810,10 @@ internal class LinuxTunController(
          */
         fun downScriptContent(
             rpFilterStatePath: String = "/tmp/olcbox-rp-filter.state",
-            stopAskedPath: String? = null
+            stopAskedPath: String? = null,
+            endsRunDir: String? = null
         ): String {
-            if (stopAskedPath != null) return removalScript(rpFilterStatePath, stopAskedPath)
+            if (stopAskedPath != null) return removalScript(rpFilterStatePath, stopAskedPath, endsRunDir)
             val statePath = shellSingleQuote(rpFilterStatePath)
             return """
                 #!/bin/sh
@@ -848,8 +837,22 @@ internal class LinuxTunController(
                   done < "${'$'}rp_filter_state"
                   rm -f "${'$'}rp_filter_state"
                 fi
-            """.trimIndent()
+            """.trimIndent() + runDirEnd(endsRunDir)
         }
+
+        /**
+         * What hev's pre-down adds at its end: root's directory goes with the
+         * tunnel it was made for. hev runs the script with the tun's name and
+         * index; the app's own cleanup runs it with none and takes the
+         * directory away itself.
+         */
+        private fun runDirEnd(runDir: String?): String =
+            if (runDir == null) "" else "\n" + """
+                if [ "${'$'}#" -gt 0 ]; then
+                  cd /
+                  rm -rf -- ${shellSingleQuote(runDir)}
+                fi
+            """.trimIndent()
 
         /**
          * The app's own cleanup where the kill switch's device exists, run as
@@ -872,7 +875,7 @@ internal class LinuxTunController(
          * into a raw string with its own line breaks would set the indent
          * `trimIndent` takes off to nothing, and leave the shebang indented.
          */
-        private fun removalScript(rpFilterStatePath: String, stopAskedPath: String?): String {
+        private fun removalScript(rpFilterStatePath: String, stopAskedPath: String?, endsRunDir: String? = null): String {
             val statePath = shellSingleQuote(rpFilterStatePath)
             val head = if (stopAskedPath == null) {
                 """
@@ -910,7 +913,7 @@ internal class LinuxTunController(
                   rm -f "${'$'}rp_filter_state"
                 fi
             """.trimIndent()
-            return head + "\n" + body
+            return head + "\n" + body + runDirEnd(endsRunDir)
         }
 
         /**
@@ -1017,13 +1020,6 @@ internal class LinuxTunController(
 
         /** Ends the tunnel's process and removes nothing: for a start over a tunnel left from before. */
         internal fun endTunnelScriptContent(): String = "#!/bin/sh\n" + tunnelEndLines() + "\n"
-
-        /**
-         * The one script the app runs as root by itself. Its path is also the
-         * pre-down hev is told of, as it always was, so a sudoers or polkit
-         * rule that names it keeps covering both.
-         */
-        const val CLEANUP_SCRIPT_NAME = "linux-tun-down.sh"
 
         /** Inside single quotes YAML has one escape: a quote is written twice. */
         private fun yamlSingleQuoted(value: String): String = value.replace("'", "''")

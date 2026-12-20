@@ -7,6 +7,7 @@ import multiplatform_app.sharedui.generated.resources.blocked_no_location
 import multiplatform_app.sharedui.generated.resources.clipboard_empty
 import multiplatform_app.sharedui.generated.resources.connect_select_failed
 import multiplatform_app.sharedui.generated.resources.connect_start_failed
+import multiplatform_app.sharedui.generated.resources.import_busy
 import multiplatform_app.sharedui.generated.resources.import_empty
 import multiplatform_app.sharedui.generated.resources.import_failed
 import multiplatform_app.sharedui.generated.resources.import_not_a_link
@@ -61,6 +62,7 @@ import org.olcbox.app.data.importer.ConfigImporter
 import org.olcbox.app.data.model.LocationConfig
 import org.olcbox.app.data.model.RoutingSettings
 import org.olcbox.app.log.LogsExport
+import org.olcbox.app.net.ImportPreview
 import org.olcbox.app.data.model.SubscriptionSettings
 import org.olcbox.app.util.nowMillis
 import org.olcbox.app.data.repository.LocationsRepository
@@ -98,6 +100,11 @@ class HomeScreenViewModel(
         )
     )
     val state get() = _state.asStateFlow()
+
+    private val _pendingImport = MutableStateFlow<PendingImport?>(null)
+    /** An import from outside waiting for the person's yes; see [askBeforeImport]. */
+    val pendingImport get() = _pendingImport.asStateFlow()
+    private var pendingImportCallbacks: Pair<() -> Unit, (String) -> Unit>? = null
     val logs get() = vpnManager.logs
 
     /**
@@ -811,7 +818,44 @@ class HomeScreenViewModel(
             viewModelScope.launch { onError(getString(Res.string.import_not_a_link)) }
             return
         }
-        onImportFullConfig(payload, onComplete, onError)
+        askBeforeImport(payload, onComplete, onError)
+    }
+
+    /**
+     * An import that began outside the person's own typing (a link another app
+     * or a page opened, a scanned code): what is to be added and where from is
+     * put to the person first. Nothing is fetched or stored until
+     * [confirmPendingImport]; [cancelPendingImport] leaves no trace.
+     */
+    fun askBeforeImport(
+        rawText: String,
+        onComplete: () -> Unit = {},
+        onError: (String) -> Unit = {}
+    ) {
+        if (rawText.isBlank()) {
+            viewModelScope.launch { onError(getString(Res.string.import_empty)) }
+            return
+        }
+        if (_pendingImport.value != null) {
+            // What the open question adds stays what the person was shown.
+            viewModelScope.launch { onError(getString(Res.string.import_busy)) }
+            return
+        }
+        pendingImportCallbacks = onComplete to onError
+        _pendingImport.value = PendingImport(rawText, ImportPreview.of(rawText))
+    }
+
+    fun confirmPendingImport() {
+        val pending = _pendingImport.value ?: return
+        val callbacks = pendingImportCallbacks
+        _pendingImport.value = null
+        pendingImportCallbacks = null
+        onImportFullConfig(pending.text, callbacks?.first ?: {}, callbacks?.second ?: {})
+    }
+
+    fun cancelPendingImport() {
+        _pendingImport.value = null
+        pendingImportCallbacks = null
     }
 
     fun onImportFullConfig(
@@ -999,6 +1043,9 @@ class HomeScreenViewModel(
     private suspend fun buildLogsExport(logs: List<String>): String =
         LogsExport.build(vpnManager, logs)
 }
+
+/** What an import from outside would add, held until the person says yes. */
+data class PendingImport(val text: String, val preview: ImportPreview)
 
 data class HomeScreenState(
     val isVpnConnected: Boolean,

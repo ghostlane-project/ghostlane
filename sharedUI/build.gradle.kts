@@ -482,9 +482,30 @@ kotlin {
 // and `xray run -test` (pr-checks). Declared as outputs so that a
 // build-cache hit restores them: otherwise the cached test is skipped, writes
 // nothing, and the check that follows finds an empty directory.
+// The desktop checks (scripts/desktop-checks) build the engine and hev-socks5-tunnel
+// and name them in GHOSTLANE_ENGINE_BINARY and HEV_SOCKS5_TUNNEL_BINARY. A run with
+// root (Linux) or as an administrator (Windows) uses only a program with the hash
+// of the one this build bundles, read from the class path as
+// `native/<name>`; the tests carry no such resources, so the built programs are put
+// there for the run (only the variables that are set, and for the tests only).
+val checkNativeResources = layout.buildDirectory.dir("check-native-resources")
+val stageCheckNative = tasks.register<Copy>("stageCheckNative") {
+    into(checkNativeResources.map { it.dir("native") })
+    val arch = if (System.getProperty("os.arch") in listOf("aarch64", "arm64")) "arm64" else "amd64"
+    val engineName = if (System.getProperty("os.name").startsWith("Windows")) "ghostlane-engine.exe" else "ghostlane-engine"
+    providers.environmentVariable("HEV_SOCKS5_TUNNEL_BINARY").orNull?.takeIf { it.isNotBlank() }?.let { binary ->
+        from(binary) { rename { "hev-socks5-tunnel-linux-$arch" } }
+    }
+    providers.environmentVariable("GHOSTLANE_ENGINE_BINARY").orNull?.takeIf { it.isNotBlank() }?.let { binary ->
+        from(binary) { rename { engineName } }
+    }
+}
+
 tasks.withType<org.gradle.api.tasks.testing.Test>().matching { it.name == "jvmTest" }.configureEach {
     outputs.dir(layout.buildDirectory.dir("singbox-configs"))
     outputs.dir(layout.buildDirectory.dir("xray-configs"))
+    dependsOn(stageCheckNative)
+    classpath += files(checkNativeResources)
     // OlcboxVpnServiceNativeRunTest reads the Android service's source, which
     // nothing these tests are compiled from or run with is built from. Named as
     // an input, a change to that file alone runs them again; otherwise they are

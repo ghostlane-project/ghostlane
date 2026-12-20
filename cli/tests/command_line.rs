@@ -727,6 +727,8 @@ fn program() -> Command {
         "GHOSTLANE_PROXY_PORT",
         "GHOSTLANE_PROXY_USER",
         "GHOSTLANE_PROXY_PASS",
+        "GHOSTLANE_SUBSCRIPTION",
+        "GHOSTLANE_SUBSCRIPTION_FILE",
     ] {
         command.env_remove(name);
     }
@@ -1021,4 +1023,99 @@ fn the_daemon_writes_what_its_arguments_say_before_it_starts() {
         .expect("the program runs");
     let unread = "yaml: unmarshal errors:\n  line 2: cannot unmarshal !!str `many` into int\n";
     assert_eq!(ended(&output), (Some(1), unread.to_string()));
+}
+
+/// The daemon is started with the list's address in `args` and `env`, over a socket
+/// that cannot be made, so that it ends right after writing its config; what the
+/// config then holds is returned.
+fn lists_written_by(scratch: &Scratch, args: &[&str], env: &[(&str, &str)]) -> Vec<String> {
+    let config_path = scratch.join("state").join("config.yaml");
+    let _ = fs::remove_file(&config_path);
+    let (state, socket) = (scratch.arg("state"), scratch.arg("blocker/ghostlane.sock"));
+    let mut command = program();
+    command
+        .args([
+            "run",
+            "--state-dir",
+            state.as_str(),
+            "--socket",
+            socket.as_str(),
+        ])
+        .args(args);
+    for (name, value) in env {
+        command.env(name, value);
+    }
+    let output = command.output().expect("the program runs");
+    assert_eq!(
+        output.status.code(),
+        Some(1),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    store::load(&config_path)
+        .expect("the config that was written")
+        .subscriptions
+        .into_iter()
+        .map(|list| list.url)
+        .collect()
+}
+
+#[test]
+fn the_list_can_come_from_the_environment_or_a_file_and_not_only_the_command_line() {
+    let scratch = Scratch::create();
+    fs::write(scratch.join("blocker"), "").expect("a file");
+    fs::write(scratch.join("list.txt"), format!("{LIST}\n")).expect("the list's file");
+    fs::write(
+        scratch.join("other.txt"),
+        "https://sub.example/sub/other/\n",
+    )
+    .expect("a file");
+    let (file, other) = (scratch.arg("list.txt"), scratch.arg("other.txt"));
+
+    assert_eq!(
+        lists_written_by(&scratch, &[], &[("GHOSTLANE_SUBSCRIPTION", LIST)]),
+        vec![LIST.to_string()],
+        "the environment"
+    );
+    assert_eq!(
+        lists_written_by(&scratch, &["--subscription-file", file.as_str()], &[]),
+        vec![LIST.to_string()],
+        "a file named by a flag"
+    );
+    assert_eq!(
+        lists_written_by(
+            &scratch,
+            &[],
+            &[("GHOSTLANE_SUBSCRIPTION_FILE", file.as_str())]
+        ),
+        vec![LIST.to_string()],
+        "a file named by the environment"
+    );
+    assert_eq!(
+        lists_written_by(
+            &scratch,
+            &["--subscription", LIST],
+            &[
+                ("GHOSTLANE_SUBSCRIPTION", "https://sub.example/sub/env/"),
+                ("GHOSTLANE_SUBSCRIPTION_FILE", other.as_str())
+            ]
+        ),
+        vec![LIST.to_string()],
+        "the flag, as before, is first"
+    );
+
+    // a file that cannot be read, or holds nothing, is said, and nothing is written
+    let missing = scratch.arg("no-such-file");
+    let output = program()
+        .args([
+            "run",
+            "--state-dir",
+            scratch.arg("state").as_str(),
+            "--subscription-file",
+            missing.as_str(),
+        ])
+        .output()
+        .expect("the program runs");
+    assert_eq!(output.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("no-such-file"));
 }
