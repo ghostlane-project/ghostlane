@@ -5,7 +5,16 @@
 # build-ghostlane-core-ios.sh. Moving the core is a change of this one line
 # (the UniFFI Swift is generated from the library at each build).
 #
-# Now: ghostlane-project/xray-rust e3414085 (p6/integ-1217): a8fddb43 + the
+# Now: ghostlane-project/xray-rust a166ef9f (the fork's ghostlane): e3414085 + a batch
+# of library releases (rustls 0.23.46, quinn 0.11.12 with quinn-proto 0.11.19, the
+# receive-window patch kept, zstd 0.14.5 with its bundled zstd 1.6.0, heapless 0.9.4,
+# serde_json 1.0.157; the signature schemes a shaped hello offers are unchanged) and
+# the room client's added checks of a peer, a stream reset and a record before it
+# acts on them, with smaller length limits (nothing changes on the wire). iOS
+# closure: changed (the same 424 members, other sources), the library is 229352
+# bytes larger (249449264; Core build 50589288207), over the step's limit, raised
+# for this one move (IOS_SIZE_MAX_GROWTH=262144): the libraries moved together.
+# Before it: ghostlane-project/xray-rust e3414085 (p6/integ-1217): a8fddb43 + the
 # mobile runtime (olc-ffi) takes `vkteams`, the name a platform line gives VK
 # Teams; 1.0.531's phones refused such a line with "unsupported provider:
 # \"vkteams\"" (olc-client and ghostlane-engine had the alias, olc-ffi's list did
@@ -127,5 +136,5 @@
 # end logged at info + ghostlane-core's `boring` feature (1.0.476: VK Calls'
 # SFU refused str0m's own DTLS hello with handshake_failure) + the VK, MTS and DTLS diagnostics at info (1.0.477: VK's hello unanswered; 1.0.478: no data channel opened, audio only; 1.0.479: none still) + sctp-proto vendored, reading the INIT ACK's Unrecognized Parameter VK's SFU sends (the channels open) + a VK signalling socket silent for 30 s is ended and the call rejoined; the debugging diagnostics back at debug (store build).
 GHOSTLANE_CORE_REPO="${GHOSTLANE_CORE_REPO:-ghostlane-project/xray-rust}"
-GHOSTLANE_CORE_COMMIT=e341408585ef1f995f0419ad5884bc2ec516dc14
+GHOSTLANE_CORE_COMMIT=a166ef9f7333d0b1a29dbe9fed05b86621d13754
 GHOSTLANE_CORE_TOOLCHAIN="${GHOSTLANE_CORE_TOOLCHAIN:-1.96.0}"
