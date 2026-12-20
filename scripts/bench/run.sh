@@ -93,6 +93,7 @@ json.dump({"params": par, "environment": env, "meta": raw["meta"], "runs": raw["
            "sizes": json.load(open(out + "/sizes.json")), "commands": cmd}, open(out + "/bench-results.json", "w"), indent=1)
 PY
 python3 -I "$here/report.py" "$out/bench-results.json" "$out/bench-results.md"
+[ ! -f "$out/bench-evidence.md" ] || echo "evidence: $out/bench-evidence.md ($(wc -c < "$out/bench-evidence.md") bytes)"
 cat "$out/bench-results.md"
 failed="$(python3 -I -c "import json,sys; print(sum(1 for r in json.load(open(sys.argv[1]))['runs'] if r['error']))" "$out/bench-results.json")"
 echo "runs failed: $failed (driver status $status)"

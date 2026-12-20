@@ -568,6 +568,7 @@ def write_servers(args, work):
         "xhttp": "vless://%s@127.0.0.1:%d?type=xhttp&security=reality&encryption=none&pbk=%s&sid=cd34&fp=chrome&sni=reality.bench.test&path=%%2Fdownload&host=reality.bench.test&mode=packet-up#bench-xhttp" % (uuid_x, p_xhttp, pub),
         "hysteria2": "hysteria2://%s@127.0.0.1:%d?sni=hy.example.com&insecure=1#bench-hysteria2" % (pw, p_hy2),
     }
+    args.hy_cmd = [args.hysteria, "server", "-c", hy_path]
     srv = {"xray": (Cg("xray"), [args.xray, "run", "-c", xray_path], args.server_cpus_a),
            "hysteria": (Cg("hysteria"), [args.hysteria, "server", "-c", hy_path], args.server_cpus_b),
            "sink": (Cg("sink"), [sys.executable, "-I", os.path.abspath(__file__), "serve", str(p_sink)], args.gen_cpus)}
@@ -795,12 +796,455 @@ def main_run(args):
                 log("repeat %d: %s on %s" % (r, client, line))
                 results.append(one_run(args, client, line, links[line], servers, p_sink, r))
                 json.dump({"meta": meta, "runs": results}, open(args.out, "w"), indent=1)
+    json.dump({"meta": meta, "runs": results}, open(args.out, "w"), indent=1)
+    if args.evidence:
+        args.evidence_engine = args.candidate_engine
+        servers["hysteria"].kill()  # the buffer pass starts its own, under strace
+        try:
+            evidence(args, links, servers, p_sink, args.hy_cmd)
+        except Exception as e:
+            log("evidence failed: %s" % e)
+            open(os.path.join(args.evidence_dir, "..", "bench-evidence.md"), "w").write("# Evidence\n\nThe evidence passes failed: %s\n" % e)
     for cg in servers.values():
         cg.remove()
-    json.dump({"meta": meta, "runs": results}, open(args.out, "w"), indent=1)
     bad = [r for r in results if r["error"]]
     log("%d runs, %d failed" % (len(results), len(bad)))
     return 0
+
+
+# ------------------------------------------------------------------ evidence
+# Separate passes after the timed ones: where the client's time goes. Nothing
+# here changes the timed numbers (they are done by then).
+
+EV_FAMILIES = ("read", "recvfrom", "recvmsg", "write", "sendto", "sendmsg", "writev", "readv")
+EV_SIZE_BYTES = 256 << 20
+EV_PACED_SECONDS = 10
+
+
+def ev_boot(args, client, line, link, p_sink, tag, engine=None, wrap=None):
+    """Starts a client daemon, adds the line, connects, and waits for the first request through it."""
+    binary = os.path.join(args.dirs[client], "ghostlane")
+    state = os.path.join(args.work, "ev-state-" + tag)
+    os.makedirs(state, mode=0o700, exist_ok=True)
+    sock = os.path.join(state, "ghostlane.sock")
+    cg = Cg("ev-" + tag)
+    env = {"PATH": os.environ.get("PATH", ""), "HOME": state}
+    if engine:
+        env["GHOSTLANE_ENGINE"] = engine
+    cmd = [binary, "run", "--state-dir", state, "--socket", sock, "--probe-url", "http://%s:%d/generate_204" % (TARGET_IP, p_sink)]
+    daemon = spawn((wrap or []) + cmd, cg, args.client_cpus, os.path.join(args.logs, "ev-client-%s.log" % tag), env=env)
+    t0 = time.time()
+    while not os.path.exists(sock):
+        if daemon.poll() is not None or time.time() - t0 > 30:
+            raise RuntimeError("the daemon did not open its socket")
+        time.sleep(0.02)
+    rc, out = cli(binary, sock, state, "add", link)
+    if rc != 0:
+        raise RuntimeError("add failed: %s" % out)
+    conn = subprocess.Popen(["taskset", "-c", args.gen_cpus, binary, "connect", "1", "--proxy", "--socket", sock],
+                            stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT, env=env)
+    t0 = time.time()
+    while not probe_once(1080, p_sink):
+        if time.time() - t0 > args.start_timeout or daemon.poll() is not None:
+            raise RuntimeError("no request went through the proxy")
+        time.sleep(0.01)
+    try:
+        conn.wait(timeout=30)
+    except subprocess.TimeoutExpired:
+        conn.kill()
+    return {"binary": binary, "state": state, "sock": sock, "cg": cg, "daemon": daemon, "env": env}
+
+
+def ev_drop(c):
+    try:
+        cli(c["binary"], c["sock"], c["state"], "disconnect", timeout=15)
+    except Exception:
+        pass
+    try:
+        c["daemon"].send_signal(signal.SIGTERM)
+        c["daemon"].wait(timeout=10)
+    except Exception:
+        pass
+    c["cg"].remove()
+    time.sleep(0.5)
+
+
+def ev_strace(args, pids, outfile, extra):
+    cmd = ["taskset", "-c", args.gen_cpus, "strace", "-f", "-qq", "-o", outfile] + extra
+    for p in pids:
+        cmd += ["-p", str(p)]
+    pr = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=open(outfile + ".err", "wb"), stdin=subprocess.DEVNULL)
+    time.sleep(2.5)  # the attach
+    return pr
+
+
+def ev_stop(pr):
+    try:
+        pr.send_signal(signal.SIGINT)
+        pr.wait(timeout=60)
+    except Exception:
+        pr.kill()
+
+
+CALLS_RE = re.compile(r"^\s*(\d+\.\d+)\s+(\d+\.\d+)\s+(\d+)\s+(\d+)\s+(?:(\d+)\s+)?([a-z_0-9]+)\s*$")
+RET_RE = re.compile(r"^(?:\[pid\s+\d+\]\s+|\d+\s+)?(\w+)\(.*\)\s+=\s+(-?\d+)")
+RESUMED_RE = re.compile(r"<\.\.\. (\w+) resumed>.*\)\s+=\s+(-?\d+)")
+
+
+def parse_calls(path):
+    out = {}
+    for line in open(path, errors="replace"):
+        m = CALLS_RE.match(line)
+        if m:
+            out[m.group(6)] = int(m.group(4))
+    return out
+
+
+def parse_sizes(path):
+    """{syscall: [calls, calls that returned bytes, bytes]} from an strace log of the data calls."""
+    out = {}
+    for line in open(path, errors="replace"):
+        m = RESUMED_RE.search(line) or RET_RE.match(line)
+        if not m:
+            continue
+        name, ret = m.group(1), int(m.group(2))
+        row = out.setdefault(name, [0, 0, 0])
+        row[0] += 1
+        if ret > 0:
+            row[1] += 1
+            row[2] += ret
+    return out
+
+
+def ev_phase(args, client, line, kind, c, p_sink, evdir, tag):
+    """The three passes of one phase: a plain transfer (context switches), strace -c, strace of the data calls."""
+    cg = c["cg"]
+    paced = line == "xhttp" and kind == "U"
+    nbytes = EV_SIZE_BYTES
+    deadline = EV_PACED_SECONDS if paced else 120
+    res = {"paced": paced}
+    t0 = thread_table(cg)
+    moved, wall, errs, _ = transfer(1080, p_sink, kind, nbytes, 1, deadline)
+    d = thread_diff(t0, thread_table(cg))
+    res["plain"] = {"bytes": moved, "seconds": round(wall, 2), "voluntary": sum(v[2] for v in d.values()),
+                    "involuntary": sum(v[3] for v in d.values()), "errors": errs[:2]}
+    pids = cg.pids()
+    f1 = os.path.join(evdir, "strace-c-%s.txt" % tag)
+    pr = ev_strace(args, pids, f1, ["-c"])
+    moved1, wall1, errs1, _ = transfer(1080, p_sink, kind, nbytes, 1, deadline)
+    ev_stop(pr)
+    res["counts"] = {"bytes": moved1, "seconds": round(wall1, 2), "calls": parse_calls(f1)}
+    f2 = os.path.join(evdir, "strace-data-%s.txt" % tag)
+    pr = ev_strace(args, cg.pids(), f2, ["-e", "trace=" + ",".join(EV_FAMILIES)])
+    moved2, wall2, errs2, _ = transfer(1080, p_sink, kind, nbytes, 1, deadline)
+    ev_stop(pr)
+    res["sizes"] = {"bytes": moved2, "calls": parse_sizes(f2)}
+    # the raw log is long: keep its head and the count of lines
+    try:
+        n = sum(1 for _ in open(f2, errors="replace"))
+        with open(f2, errors="replace") as f:
+            head = [next(f, "") for _ in range(200)]
+        open(f2, "w").write("".join(head) + "... (%d lines in all)\n" % n)
+    except OSError:
+        pass
+    return res
+
+
+def sig_args(argstr):
+    """Splits strace's argument text at top-level commas."""
+    out, depth, cur, quote = [], 0, "", False
+    for ch in argstr:
+        if ch == '"':
+            quote = not quote
+        if not quote:
+            if ch in "[{(":
+                depth += 1
+            elif ch in "]})":
+                depth -= 1
+            elif ch == "," and depth == 0:
+                out.append(cur.strip())
+                cur = ""
+                continue
+        cur += ch
+    out.append(cur.strip())
+    return out
+
+
+TV_RE = re.compile(r"tv_sec=(\d+), tv_nsec=(\d+)")
+STRACE_LINE = re.compile(r"^(?:\[pid\s+(\d+)\]\s+|(\d+)\s+)?(\d\d:\d\d:\d\d\.\d+)\s+(\w+)\((.*)$")
+
+
+def timer_signature(name, rest):
+    a = sig_args(rest.split("<unfinished")[0].rsplit(") ", 1)[0] if ") = " in rest else rest.split("<unfinished")[0])
+    try:
+        if name in ("epoll_wait", "epoll_pwait", "epoll_pwait2"):
+            return "timeout %s" % a[3]
+        if name == "futex":
+            tv = TV_RE.search(rest)
+            op = a[1].split("|")[0] if len(a) > 1 else "?"
+            return "%s%s" % (op, (" %ss %sns" % tv.groups()) if tv else "")
+        if name in ("nanosleep", "clock_nanosleep"):
+            tv = TV_RE.search(rest)
+            return "%ss %sns" % tv.groups() if tv else "?"
+        if name in ("poll", "ppoll"):
+            tv = TV_RE.search(rest)
+            return ("%ss %sns" % tv.groups()) if tv else "timeout %s" % a[2]
+        if name in ("select", "pselect6"):
+            tv = TV_RE.search(rest)
+            return "%ss %sns" % tv.groups() if tv else "?"
+    except IndexError:
+        pass
+    return ""
+
+
+def parse_idle_strace(path, comms, seconds):
+    """{(thread, syscall, signature): count} from `strace -f -tt` text."""
+    out = {}
+    for line in open(path, errors="replace"):
+        m = STRACE_LINE.match(line)
+        if not m:
+            continue
+        tid = int(m.group(1) or m.group(2) or 0)
+        name, rest = m.group(4), m.group(5)
+        key = (comms.get(tid, "tid"), name, timer_signature(name, rest))
+        out[key] = out.get(key, 0) + 1
+    return out
+
+
+def ev_idle(args, client, line, link, p_sink, evdir, engine=None):
+    c = ev_boot(args, client, line, link, p_sink, "idle-%s-%s" % (client, line), engine=engine)
+    try:
+        cg = c["cg"]
+        time.sleep(3)
+        t0 = thread_table(cg)
+        time.sleep(args.idle)
+        t1 = thread_table(cg)
+        rows = []
+        for key, v in t1.items():
+            b = t0.get(key)
+            rate = (v[4] - (b[4] if b else 0)) / args.idle
+            rows.append({"process": v[0], "thread": v[1], "tid": key[1], "wakeups_per_s": round(rate, 2)})
+        comms = {key[1]: "%s/%s" % (v[0], v[1]) for key, v in t1.items()}
+        f = os.path.join(evdir, "strace-idle-%s-%s.txt" % (client, line))
+        pr = ev_strace(args, cg.pids(), f, ["-tt"])
+        t_a = time.time()
+        time.sleep(5)
+        ev_stop(pr)
+        sigs = parse_idle_strace(f, comms, time.time() - t_a)
+        try:
+            n = sum(1 for _ in open(f, errors="replace"))
+            with open(f, errors="replace") as fh:
+                head = [next(fh, "") for _ in range(120)]
+            open(f, "w").write("".join(head) + "... (%d lines in all)\n" % n)
+        except OSError:
+            pass
+        return {"threads": rows, "signatures": sigs}
+    finally:
+        ev_drop(c)
+
+
+def find_perf():
+    import glob
+    found = []
+    for p in ["perf"] + sorted(glob.glob("/usr/lib/linux-tools/*/perf")) + sorted(glob.glob("/usr/lib/linux-tools-*/perf")):
+        try:
+            r = subprocess.run([p, "--version"], capture_output=True, text=True, timeout=20)
+            if r.returncode == 0:
+                return p, r.stdout.strip()
+            found.append("%s: exit %d %s" % (p, r.returncode, (r.stderr or r.stdout).strip()[:150]))
+        except (OSError, subprocess.TimeoutExpired) as e:
+            found.append("%s: %s" % (p, e))
+    return None, "; ".join(found) or "no perf binary found"
+
+
+def ev_perf(args, perf, line, kind, c, p_sink, evdir, tag):
+    cg = c["cg"]
+    paced = line == "xhttp" and kind == "U"
+    data = os.path.join(evdir, "perf-%s.data" % tag)
+    rec = subprocess.Popen(["taskset", "-c", args.gen_cpus, perf, "record", "-e", "cpu-clock", "-F", "999", "-o", data, "-p",
+                            ",".join(str(p) for p in cg.pids())], stdout=subprocess.DEVNULL, stderr=open(data + ".err", "wb"))
+    time.sleep(2)
+    moved, wall, errs, _ = transfer(1080, p_sink, kind, EV_SIZE_BYTES, 1, EV_PACED_SECONDS if paced else 120)
+    ev_stop(rec)
+    out = {"bytes": moved, "seconds": round(wall, 2)}
+    for name, sortkey in (("symbols", "dso,symbol"), ("dso", "dso")):
+        r = subprocess.run([perf, "report", "--stdio", "--no-children", "-i", data, "--sort", sortkey, "--percent-limit", "0.3"],
+                           capture_output=True, text=True, timeout=300)
+        text = "\n".join(l for l in r.stdout.splitlines() if l.strip() and not l.startswith("#"))
+        out[name] = text.splitlines()[:60 if name == "symbols" else 12]
+        out[name + "_err"] = r.stderr.strip()[:300]
+    try:
+        os.remove(data)  # raw perf data is large; the text reports are kept
+    except OSError:
+        pass
+    return out
+
+
+def ev_hy2_buffers(args, links, p_sink, evdir, hy_cmd):
+    """The UDP socket buffer sizes set by the Hysteria server and each client, from strace of setsockopt."""
+    res = {}
+    srv_cg = Cg("ev-hysteria")
+    srv_log = os.path.join(evdir, "strace-setsockopt-hysteria-server.txt")
+    spawn(["strace", "-f", "-qq", "-e", "trace=setsockopt", "-o", srv_log] + hy_cmd, srv_cg, args.server_cpus_b, os.path.join(args.logs, "ev-hysteria.log"))
+    time.sleep(2)
+    for client in args.clients:
+        wrapf = os.path.join(evdir, "strace-setsockopt-%s-hysteria2.txt" % client)
+        try:
+            c = ev_boot(args, client, "hysteria2", links["hysteria2"], p_sink, "buf-" + client, wrap=["strace", "-f", "-qq", "-e", "trace=setsockopt", "-o", wrapf])
+        except Exception as e:
+            res[client] = {"error": str(e)}
+            continue
+        transfer(1080, p_sink, "D", 64 << 20, 1, 60)
+        ev_drop(c)
+        res[client] = wrapf
+    srv_cg.remove()
+    return res, srv_log
+
+
+def buf_lines(path):
+    out = []
+    try:
+        for line in open(path, errors="replace"):
+            if "SO_RCVBUF" in line or "SO_SNDBUF" in line:
+                out.append(re.sub(r"^\[pid\s+\d+\]\s+|^\d+\s+", "", line.strip()))
+    except OSError:
+        pass
+    return out
+
+
+def render_phase(title, per_client, clients):
+    gib = lambda b: b / GIB if b else 0
+    names = {}
+    for c in clients:
+        for n, v in per_client[c]["counts"]["calls"].items():
+            names[n] = max(names.get(n, 0), v)
+    shown = [n for n, _ in sorted(names.items(), key=lambda kv: -kv[1])[:12]]
+    for n in ("futex", "epoll_wait", "epoll_pwait") + EV_FAMILIES:
+        if n in names and n not in shown:
+            shown.append(n)
+    md = ["#### " + title, "", "| Syscall | " + " | ".join("%s: calls (per GiB) [avg bytes per ok call]" % c for c in clients) + " |", "|---|" + "---|" * len(clients)]
+    for n in shown:
+        cells = []
+        for c in clients:
+            d = per_client[c]
+            calls = d["counts"]["calls"].get(n, 0)
+            g = gib(d["counts"]["bytes"])
+            cell = "%d (%.0f)" % (calls, calls / g if g else 0)
+            sz = d["sizes"]["calls"].get(n)
+            if sz and sz[1]:
+                cell += " [%.0f B, %d%% fail]" % (sz[2] / sz[1], 100 * (sz[0] - sz[1]) / sz[0])
+            cells.append(cell)
+        md.append("| %s | %s |" % (n, " | ".join(cells)))
+    for label, f in (("moved MiB (strace -c pass)", lambda d: "%.0f" % (d["counts"]["bytes"] / 1048576)),
+                     ("context switches per GiB, voluntary (plain pass)", lambda d: "%.0f" % (d["plain"]["voluntary"] / gib(d["plain"]["bytes"])) if d["plain"]["bytes"] else "n/a"),
+                     ("context switches per GiB, involuntary (plain pass)", lambda d: "%.0f" % (d["plain"]["involuntary"] / gib(d["plain"]["bytes"])) if d["plain"]["bytes"] else "n/a")):
+        md.append("| %s | %s |" % (label, " | ".join(f(per_client[c]) for c in clients)))
+    return md + [""]
+
+
+def evidence(args, links, servers, p_sink, hy_cmd):
+    evdir = args.evidence_dir
+    os.makedirs(evdir, exist_ok=True)
+    clients = args.clients
+    md = ["# Evidence: where the client spends time", "",
+          "Separate passes after the timed ones; the timed tables are not changed by them. strace slows a client down a lot, so only counts and sizes are read from the strace passes, never rates. "
+          "Transfers are %d MiB on one stream (the paced XHTTP upload: %d s)." % (EV_SIZE_BYTES >> 20, EV_PACED_SECONDS), ""]
+    ev = {}
+    # 1. system calls
+    plan = (("reality", "U"), ("reality", "D"), ("xhttp", "D"), ("xhttp", "U"), ("hysteria2", "D"), ("hysteria2", "U"))
+    lines_used = set(args.lines.split(","))
+    md += ["## System calls per phase", ""]
+    per = {}
+    for line in ("reality", "xhttp", "hysteria2"):
+        if line not in lines_used:
+            continue
+        for client in clients:
+            try:
+                c = ev_boot(args, client, line, links[line], p_sink, "sys-%s-%s" % (client, line))
+            except Exception as e:
+                log("evidence: %s on %s: %s" % (client, line, e))
+                per.setdefault((line, "err"), {})[client] = str(e)
+                continue
+            try:
+                for ln, kind in plan:
+                    if ln != line:
+                        continue
+                    key = (line, kind)
+                    log("evidence: syscalls %s %s %s" % (client, line, kind))
+                    per.setdefault(key, {})[client] = ev_phase(args, client, line, kind, c, p_sink, evdir, "%s-%s-%s" % (client, line, kind))
+            except Exception as e:
+                log("evidence: syscalls %s on %s failed: %s" % (client, line, e))
+            finally:
+                ev_drop(c)
+    for ln, kind in plan:
+        got = per.get((ln, kind), {})
+        have = [c for c in clients if c in got]
+        if have:
+            title = "%s %s%s" % (ln, "upload" if kind == "U" else "download", " (paced by the transport, %d s)" % EV_PACED_SECONDS if (ln == "xhttp" and kind == "U") else "")
+            md += render_phase(title, got, have)
+    ev["syscalls"] = {"%s-%s" % k: v for k, v in per.items() if k[1] != "err"}
+    # 2. idle wakeups by thread
+    md += ["## Idle wakeups by thread", "",
+           "Voluntary context switches per second over the idle wait, per thread (only threads above 0.2 per second), then 5 s of `strace -f -tt`: the calls that returned, how often, with their timeout argument.", ""]
+    for line in [l for l in ("reality", "xhttp") if l in lines_used]:
+        for client in clients:
+            try:
+                r = ev_idle(args, client, line, links[line], p_sink, evdir)
+            except Exception as e:
+                md += ["### %s on %s: failed: %s" % (client, line, e), ""]
+                continue
+            ev.setdefault("idle", {})["%s-%s" % (client, line)] = r
+            md += ["### %s, %s" % (client, line), "", "| Thread | tid | wakeups per second |", "|---|---|---|"]
+            for t in sorted(r["threads"], key=lambda t: -t["wakeups_per_s"]):
+                if t["wakeups_per_s"] >= 0.2:
+                    md.append("| %s / %s | %d | %.1f |" % (t["process"], t["thread"], t["tid"], t["wakeups_per_s"]))
+            md += ["", "| Thread | Syscall | Timeout or argument | Calls in 5 s |", "|---|---|---|---|"]
+            rows = sorted(r["signatures"].items(), key=lambda kv: -kv[1])[:30]
+            for (thr, name, sig), n in rows:
+                md.append("| %s | %s | %s | %d |" % (thr, name, sig or "-", n))
+            md.append("")
+    # 3. CPU profile
+    md += ["## CPU profile of the candidate's engine", ""]
+    cand = "candidate" if "candidate" in args.dirs else None
+    if cand and args.evidence_engine:
+        perf, why = find_perf()
+        if not perf:
+            md += ["perf could not be run: %s" % why, ""]
+        else:
+            subprocess.run(["sysctl", "-w", "kernel.perf_event_paranoid=-1", "kernel.kptr_restrict=0"], capture_output=True)
+            md += ["perf: %s. `perf record -e cpu-clock -F 999 -p <the client's processes>`, `perf report --no-children`; the engine is the candidate's with its symbols." % why, ""]
+            for line, kind, name in (("reality", "U", "reality upload, 1 stream"), ("xhttp", "D", "xhttp download, 1 stream"),
+                                     ("xhttp", "U", "xhttp upload, paced, %d s" % EV_PACED_SECONDS), ("reality", "D", "reality download, 1 stream (control)")):
+                try:
+                    c = ev_boot(args, cand, line, links[line], p_sink, "perf-%s-%s" % (line, kind), engine=args.evidence_engine)
+                    try:
+                        r = ev_perf(args, perf, line, kind, c, p_sink, evdir, "%s-%s" % (line, kind))
+                    finally:
+                        ev_drop(c)
+                except Exception as e:
+                    md += ["### %s: failed: %s" % (name, e), ""]
+                    continue
+                ev.setdefault("perf", {})[name] = r
+                md += ["### " + name, "", "Samples by shared object:", "", "```"] + r["dso"] + ["```", "", "Top symbols by self time:", "", "```"] + r["symbols"] + ["```", ""]
+                if r["symbols_err"]:
+                    md += ["perf said: `%s`" % r["symbols_err"].replace("\n", " "), ""]
+    else:
+        md += ["not run: no candidate with a symbolized engine in this run", ""]
+    # C. Hysteria2 buffers
+    if "hysteria2" in lines_used:
+        md += ["## Hysteria2 UDP socket buffers (setsockopt seen by strace)", ""]
+        try:
+            res, srv_log = ev_hy2_buffers(args, links, p_sink, evdir, hy_cmd)
+            md += ["server: %s" % ("; ".join(sorted(set(buf_lines(srv_log)))) or "no SO_RCVBUF or SO_SNDBUF call seen")]
+            for client, path in res.items():
+                md.append("")
+                md.append("%s client: %s" % (client, "; ".join(sorted(set(buf_lines(path)))) if isinstance(path, str) and buf_lines(path) else ("no SO_RCVBUF or SO_SNDBUF call seen" if isinstance(path, str) else path.get("error"))))
+            md.append("")
+        except Exception as e:
+            md += ["failed: %s" % e, ""]
+    open(os.path.join(evdir, "..", "bench-evidence.md"), "w").write("\n".join(md))
+    json.dump(ev, open(os.path.join(evdir, "evidence.json"), "w"), indent=1, default=str)
+
 
 
 def main():
