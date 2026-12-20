@@ -1669,7 +1669,7 @@ def ev_hy2_limit(args, links, p_sink, servers, evdir, md, ev):
         row("Throughput Mbit/s (this pass)", lambda x: "%.0f" % x["mbit"])
         row("Client, whole tree, % of a CPU", lambda x: "%.0f" % x["client_total"])
         for i in range(3):
-            row("Client thread %d (name, % of a CPU)" % (i + 1), lambda x, i=i: ("%s %.0f" % x["client_threads"][i]) if len(x["client_threads"]) > i else "-")
+            row("Client thread %d (name, %% of a CPU)" % (i + 1), lambda x, i=i: ("%s %.0f" % x["client_threads"][i]) if len(x["client_threads"]) > i else "-")
         row("Hysteria server, whole, % of a CPU", lambda x: "%.0f" % x["server_total"])
         for i in range(2):
             row("Hysteria server thread %d" % (i + 1), lambda x, i=i: ("%s %.0f" % x["server_threads"][i]) if len(x["server_threads"]) > i else "-")
@@ -1754,6 +1754,24 @@ def ev_memory_section(args, links, p_sink, evdir, md, ev):
             for name, rss, anon, file_, pid in rows:
                 tops[name] = smaps_top(pid)
             rows_by[client] = (rows, tops)
+        finally:
+            ev_drop(c)
+    # the same engine bytes run from another file, to see whether the difference follows the bytes or the file
+    for client, label in (("new", "new, its engine run from a copy made by cp"), ("candidate", "candidate, running the new release's engine file")):
+        if client not in args.dirs or "new" not in args.dirs:
+            continue
+        src = os.path.join(args.dirs["new" if client == "candidate" else "new"], "ghostlane-engine")
+        dst = os.path.join(args.work, "engine-copy-" + client)
+        shutil.copyfile(src, dst)
+        os.chmod(dst, 0o755)
+        try:
+            c = ev_boot(args, client, "reality", links["reality"], p_sink, "memcopy-" + client, engine=dst)
+        except Exception as e:
+            md += ["%s: failed: %s" % (label, e), ""]
+            continue
+        try:
+            time.sleep(3)
+            rows_by[label] = (status_rows(c["cg"]), {})
         finally:
             ev_drop(c)
     md += ["Resident memory at idle, per process (KiB, from /proc/<pid>/status), then the largest mappings by resident size:", "",
