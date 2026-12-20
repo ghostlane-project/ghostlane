@@ -29,7 +29,7 @@ GIB = 1 << 30
 
 
 def log(msg):
-    print("[bench %s] %s" % (time.strftime("%H:%M:%S"), msg), flush=True)
+    print("[bench %s] %s" % (time.strftime("%H:%M:%S"), msg), file=sys.stderr, flush=True)
 
 
 # ----------------------------------------------------------------- inventory
@@ -229,7 +229,11 @@ def serve(port):
             c.settimeout(120)
             head = recv_until(c, b"\n")
             if head.startswith(b"GET "):
+                # read the whole request first: closing with unread bytes sends a reset, and a reset can eat the answer
+                head = head if b"\r\n\r\n" in head else head + recv_until(c, b"\r\n\r\n")
                 c.sendall(b"HTTP/1.1 204 No Content\r\nConnection: close\r\nContent-Length: 0\r\n\r\n")
+                c.shutdown(socket.SHUT_WR)
+                time.sleep(0.2)
                 return
             line, _, rest = head.partition(b"\n")
             cmd, n = line.split()
