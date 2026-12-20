@@ -52,6 +52,23 @@ CLIENT_TITLES = {"old": "Go core (old)", "new": "Rust core (new)", "candidate": 
 RATIOS = (("new", "old"), ("candidate", "old"), ("candidate", "new"))
 
 
+def limit_of(runs, c, line, ph):
+    """Who limited a throughput phase, from the medians: the client tree (>= 95 % of its pinned CPU), the server (the busier side), or neither."""
+    g = lambda k: med(pick(runs, c, line, phase(ph, k)))
+    cl, sv, gen, pay = g("client_cpu_pct_of_pinned"), g("server_cpu_pct"), g("generator_cpu_pct"), g("payload_cpu_pct")
+    if cl is None or sv is None:
+        return None, ""
+    if cl >= 95:
+        kind = "client"
+    elif sv > cl:
+        kind = "server"
+    elif (gen or 0) + (pay or 0) > 90:
+        kind = "generator"
+    else:
+        kind = "none"
+    return kind, "client %.0f %%, server %.0f %%" % (cl, sv)
+
+
 def table(runs, line, rows, clients):
     ratios = [(a, b) for a, b in RATIOS if a in clients and b in clients]
     head = "| Metric | " + " | ".join("%s median (min-max)" % CLIENT_TITLES[c] for c in clients) + " | " + " | ".join("%s / %s" % r for r in ratios) + " |"
@@ -60,7 +77,15 @@ def table(runs, line, rows, clients):
         vals = {c: pick(runs, c, line, get) for c in clients}
         paced = line == "xhttp" and opts.get("up")
         cells = [fmt(vals[c], digits) for c in clients]
-        rs = ["n/a" if (paced and opts.get("cpu")) else ratio(med(vals[b]), med(vals[a]), opts.get("floor", 0)) for a, b in ratios]
+        lim = {}
+        if opts.get("thr"):
+            for i, c in enumerate(clients):
+                kind, why = limit_of(runs, c, line, opts["thr"])
+                lim[c] = kind
+                if kind:
+                    note = {"server": "limited by the server", "client": "limited by the client", "generator": "limited by the load generator", "none": "no limit seen"}[kind]
+                    cells[i] += " [%s: %s]" % (why, note)
+        rs = ["n/a" if (paced and opts.get("cpu")) or any(lim.get(x) == "server" for x in (a, b)) else ratio(med(vals[b]), med(vals[a]), opts.get("floor", 0)) for a, b in ratios]
         out.append("| %s | %s | %s |" % (title + (PACED if paced else ""), " | ".join(cells), " | ".join(rs)))
     return "\n".join(out)
 
@@ -113,7 +138,7 @@ def main():
     def cpu_row(title, ph, up):
         return (title, phase(ph, "client_cpu_per_gib"), 2, {"up": up, "cpu": True})
     def thr_row(title, ph, up):
-        return (title, phase(ph, "mbit_s"), 0, {"up": up})
+        return (title, phase(ph, "mbit_s"), 0, {"up": up, "thr": ph})
     rows = [("Daemon ready: milliseconds from launching `run` to its control socket", lambda r: r["daemon_ready_s"] * 1000, 0, {}),
             ("Start: milliseconds from `connect` to the first request through the proxy (polled every 5 ms)", lambda r: r["start_s"] * 1000, 0, {}),
             ("CPU milliseconds from `connect` to the first request", lambda r: r["start_cpu_s"] * 1000, 0, {}),
@@ -137,6 +162,34 @@ def main():
     md += ["## Results per line", ""]
     for line in par["lines"]:
         md += ["### " + LINE_NAMES.get(line, line), "", table(runs, line, rows, clients), ""]
+    if "candidate" in clients and "old" in clients:
+        worse = []
+        for line in par["lines"]:
+            for title, get, digits, opts in rows:
+                if line == "xhttp" and opts.get("up"):
+                    continue  # paced by the transport
+                co = [v for v in pick(runs, "candidate", line, get) if v is not None]
+                ol = [v for v in pick(runs, "old", line, get) if v is not None]
+                if not co or not ol:
+                    continue
+                mc, mo = statistics.median(co), statistics.median(ol)
+                rng = max(co) - min(co)
+                thr = bool(opts.get("thr"))
+                if thr:
+                    kc, _ = limit_of(runs, "candidate", line, opts["thr"])
+                    ko, _ = limit_of(runs, "old", line, opts["thr"])
+                    if "server" in (kc, ko):
+                        continue
+                diff = (mo - mc) if thr else (mc - mo)
+                if diff > rng and diff > 0:
+                    worse.append("| %s | %s | %.*f | %.*f | %s |" % (LINE_NAMES.get(line, line), title, digits, mo, digits, mc, ("%.2f" % (mc / mo)) if mo else "n/a"))
+        top = ["## Candidate against old", "",
+               "Every row where the candidate is worse than the old client by more than the candidate's own repeat range (min to max of its repeats). "
+               "Throughput rows limited by the server and paced XHTTP uploads are left out.", ""]
+        top += (["| Line | Metric | Old (median) | Candidate (median) | Candidate / old |", "|---|---|---|---|---|"] + worse) if worse else ["none"]
+        top.append("")
+        i = md.index("## Setup")
+        md[i:i] = top
     md += ["## Was the client's CPU the limit?", "",
            "Median CPU of each process group during the throughput phases, as a percent of one core "
            "(the client has %s pinned core(s); the server has %s; the payload server and the load generator share their core). "
