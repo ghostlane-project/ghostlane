@@ -383,6 +383,7 @@
     <string name="routing_rules_empty_direct">هنوز چیزی نیست. سایت‌هایی را اضافه کنید که نباید از تونل بگذرند.</string>
     <string name="routing_rules_empty_tunnel">هنوز چیزی نیست. سایت‌هایی را اضافه کنید که همیشه باید از تونل بگذرند.</string>
     <string name="routing_rules_filter">جست‌وجو در این فهرست</string>
+    <string name="routing_rules_filter_hint">جست‌وجو</string>
     <string name="routing_rules_kind_address">نشانی</string>
     <string name="routing_rules_kind_site">سایت</string>
     <string name="routing_rules_move_direct">انتقال %1$s به «همیشه مستقیم»</string>

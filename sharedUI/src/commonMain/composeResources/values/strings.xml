@@ -383,6 +383,7 @@
     <string name="routing_rules_empty_direct">Nothing here yet. Add the sites that should skip the tunnel.</string>
     <string name="routing_rules_empty_tunnel">Nothing here yet. Add the sites that must always use the tunnel.</string>
     <string name="routing_rules_filter">Filter this list</string>
+    <string name="routing_rules_filter_hint">Filter</string>
     <string name="routing_rules_kind_address">Address</string>
     <string name="routing_rules_kind_site">Site</string>
     <string name="routing_rules_move_direct">Move %1$s to Always direct</string>

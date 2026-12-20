@@ -34,6 +34,7 @@ import multiplatform_app.sharedui.generated.resources.routing_rules_direct
 import multiplatform_app.sharedui.generated.resources.routing_rules_empty_direct
 import multiplatform_app.sharedui.generated.resources.routing_rules_empty_tunnel
 import multiplatform_app.sharedui.generated.resources.routing_rules_filter
+import multiplatform_app.sharedui.generated.resources.routing_rules_filter_hint
 import multiplatform_app.sharedui.generated.resources.routing_rules_kind_address
 import multiplatform_app.sharedui.generated.resources.routing_rules_kind_site
 import multiplatform_app.sharedui.generated.resources.routing_rules_move_direct
@@ -656,7 +657,7 @@ private fun RuleListBlock(
                     query = query,
                     onQueryChange = { query = it },
                     label = label,
-                    placeholder = label,
+                    placeholder = stringResource(Res.string.routing_rules_filter_hint),
                     clearLabel = stringResource(Res.string.action_clear),
                     focusRequester = remember { FocusRequester() },
                     onEscape = { query = "" }

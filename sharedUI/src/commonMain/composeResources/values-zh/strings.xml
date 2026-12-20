@@ -383,6 +383,7 @@
     <string name="routing_rules_empty_direct">暂无条目。添加不需要走隧道的网站。</string>
     <string name="routing_rules_empty_tunnel">暂无条目。添加必须始终走隧道的网站。</string>
     <string name="routing_rules_filter">筛选此列表</string>
+    <string name="routing_rules_filter_hint">筛选</string>
     <string name="routing_rules_kind_address">地址</string>
     <string name="routing_rules_kind_site">网站</string>
     <string name="routing_rules_move_direct">将 %1$s 移到“始终直连”</string>

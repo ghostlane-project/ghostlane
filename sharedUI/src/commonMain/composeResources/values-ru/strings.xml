@@ -383,6 +383,7 @@
     <string name="routing_rules_empty_direct">Пока пусто. Добавьте сайты, которым туннель не нужен.</string>
     <string name="routing_rules_empty_tunnel">Пока пусто. Добавьте сайты, которые всегда должны идти через туннель.</string>
     <string name="routing_rules_filter">Фильтр по списку</string>
+    <string name="routing_rules_filter_hint">Фильтр</string>
     <string name="routing_rules_kind_address">Адрес</string>
     <string name="routing_rules_kind_site">Сайт</string>
     <string name="routing_rules_move_direct">Перенести %1$s в «Всегда напрямую»</string>
