@@ -35,11 +35,13 @@ on:
     paths:
       - .github/workflows/rust-desktop.yml
       - scripts/desktop-checks/**
+      - scripts/desktop-check-lib/**
       - scripts/ghostlane-core-pin.sh
       - scripts/ghostlane-core-resolve.sh
       - scripts/build-ghostlane-core-host.sh
       - scripts/build-hev-linux.sh
       - scripts/build-hev-windows.sh
+      - scripts/hev-patches/**
       - desktopApp/gradle/native-windows.gradle.kts
       - sharedUI/src/jvmMain/kotlin/org/olcbox/app/vpn/desktop/Windows*.kt
       - sharedUI/src/jvmMain/kotlin/org/olcbox/app/vpn/desktop/DesktopProxyController.kt

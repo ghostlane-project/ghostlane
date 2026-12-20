@@ -19,6 +19,16 @@
 #     adapter's counters moved; after the stop no adapter and no record stand;
 #   - the same with the rules the Windows tunnel keeps in the core: an address
 #     the user sends direct is not answered by the line, an address on no list is;
+#   - a site NAME the user lists, as a person types it into "Your rules": the machine asks
+#     for a name that nothing outside the tunnel resolves, hev's own resolver answers
+#     with an address of its range, and the engine is handed the name. A name in
+#     "Always direct" (and a name under it) is asked of the resolver of this check
+#     (scripts/desktop-check-lib/answer-dns.py, which logs what it is asked) and reaches a
+#     page on this machine's own address, which the line cannot reach; a name on no
+#     list and a name that only ends like the listed one ride the line. In "only
+#     blocked sites", a name the user sends direct goes out though Re:filter's list holds
+#     it, a name the user sends through the tunnel rides the line though the list does not
+#     hold it, and a name on no list goes out;
 #   - room.sh: HostRoom's session is accepted by the engine's `check-config`,
 #     the engine joins the room the session names on the interop pipe's loopback
 #     hub and fails with its own `room` error as the manager reads it. It also
@@ -126,7 +136,7 @@ say "$xray_said"
 cat > "$work/servers.py" <<'PY'
 import hashlib, http.server, json, os, socket, ssl, subprocess, sys, threading, time
 
-work, xray = sys.argv[1], sys.argv[2]
+work, xray, dns_script, listed_name = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
 DOWN, UP = 2 * 1024 * 1024, 1024 * 1024
 TARGET, TARGET_PORT = "203.0.113.10", 80
 # An address of the same TEST-NET-3 that only the rules in the second test send straight out.
@@ -166,6 +176,20 @@ class Page(http.server.BaseHTTPRequestHandler):
             digest.update(chunk)
             length -= len(chunk)
         body = digest.hexdigest().encode()
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+
+class Direct(http.server.BaseHTTPRequestHandler):
+    """What a site sent straight out reaches: a page on this machine's own address, which the line cannot reach."""
+
+    def log_message(self, *args):
+        pass
+
+    def do_GET(self):
+        body = b"direct"
         self.send_response(200)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
@@ -223,6 +247,31 @@ def free_port():
         return s.getsockname()[1]
 
 
+def own_address():
+    """This machine's address towards the internet."""
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        s.connect(("203.0.113.1", 9))
+        address = s.getsockname()[0]
+    if address.startswith("127."):
+        sys.exit("this machine has no address of its own towards the internet")
+    return address
+
+
+lan = own_address()
+direct = PageServer((lan, 0), Direct)
+threading.Thread(target=direct.serve_forever, daemon=True).start()
+# The resolver a site sent straight out is asked of: every name is this machine's address, where
+# the page above listens. Its log says which names the core asked it for.
+dns_log, dns_ready = os.path.join(work, "dns.log"), os.path.join(work, "dns.ready")
+open(dns_log, "w").close()
+dns = subprocess.Popen([sys.executable, "-I", dns_script, lan, lan, dns_log, os.path.join(work, "stop"), dns_ready])
+deadline = time.monotonic() + 20
+while not os.path.exists(dns_ready):
+    if dns.poll() is not None:
+        sys.exit("the resolver of the check ended at its start")
+    if time.monotonic() > deadline:
+        sys.exit("the resolver of the check did not open its port in 20 s")
+    time.sleep(0.2)
 page = PageServer(("127.0.0.1", 0), Page)
 threading.Thread(target=page.serve_forever, daemon=True).start()
 target = reality_target()
@@ -273,16 +322,22 @@ check = {
     "down_sha256": hashlib.sha256(Page.down).hexdigest(),
     "up_bytes": UP,
     "unlisted": UNLISTED,
+    "resolver": lan,
+    "direct_address": lan,
+    "direct_port": direct.server_address[1],
+    "dns_log": dns_log,
+    "listed_name": listed_name,
     "outcomes": os.path.join(work, "outcomes.txt"),
 }
 with open(os.path.join(work, "check.json.part"), "w") as f:
     json.dump(check, f, indent=2)
 os.replace(os.path.join(work, "check.json.part"), os.path.join(work, "check.json"))
-print("servers: Xray on 127.0.0.1:%d, the page on 127.0.0.1:%d, the target on %s"
-      % (port, page.server_address[1], target), flush=True)
+print("servers: Xray on 127.0.0.1:%d, the page on 127.0.0.1:%d, the target on %s, the direct page and the resolver on %s"
+      % (port, page.server_address[1], target, lan), flush=True)
 while not os.path.exists(os.path.join(work, "stop")) and server.poll() is None:
     time.sleep(0.5)
 code = server.poll()
+dns.terminate()
 server.terminate()
 try:
     server.wait(5)
@@ -293,7 +348,8 @@ if code is not None:
 PY
 
 : > "$work/outcomes.txt"
-"$py" -I "$work/servers.py" "$work" "$xray" > "$work/servers.out" 2>&1 &
+listed_name="$("$py" -I "$root/scripts/desktop-check-lib/refilter-root.py" "$root/sharedUI/src/commonMain/composeResources/files/xray/refilter.dat")" || die "no root domain on Re:filter's list"
+"$py" -I "$work/servers.py" "$work" "$xray" "$root/scripts/desktop-check-lib/answer-dns.py" "$listed_name" > "$work/servers.out" 2>&1 &
 servers=$!
 stop_servers() {
   touch "$work/stop"

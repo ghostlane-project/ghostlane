@@ -210,6 +210,8 @@ Every file under `.github/workflows/` is named here, with what it is for.
 
 - `pr-checks.yml`: the cheap half of the pipeline on every pull request and on a push to
   `rust/all`, `main` and `ghostlane` (one ubuntu runner plus jobs on macOS); holds K7, K8 and K12 as above and the `rust_core` scope.
+- `screen-renders.yml`: draws the screens the render tests cover and keeps the pictures as an artifact for
+  a week; by hand with a test filter, or on a change to the render tests. No check holds it.
 - `parity.yml`: `scripts/parity-ledger.py` against `docs/rust-parity/`, its self-test, and the
   check that this runbook names every check (K1 to K12, every workflow file and every step of
   `scripts/pin-move.d/`). A red there names the missing item: add it to this file.

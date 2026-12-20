@@ -65,6 +65,17 @@ class LineSupervisionTest {
     private fun built(mode: DesktopMode, letsEveryLineOut: Boolean = true) =
         SessionBuild(mode = mode, routing = routing, socks = socks, letsEveryLineOut = letsEveryLineOut)
 
+    // Programs listed outside the VPN are written into the config the session started with: a
+    // list that differs from the session's cannot be had by changing the line alone.
+    @Test
+    fun aChangedOutsideListIsARoutingChange() {
+        val listed = listOf("C:\\Apps\\a.exe")
+        val session = SessionBuild(mode = DesktopMode.WindowsTun, routing = routing, socks = socks, letsEveryLineOut = true, outsideApps = listed)
+        assertEquals(LineChange.BehindTun, LineSupervision.changeOfLine(session, DesktopMode.WindowsTun, routing, socks, tunRunning = true, outsideApps = listed))
+        assertEquals(LineChange.RoutingChanged, LineSupervision.changeOfLine(session, DesktopMode.WindowsTun, routing, socks, tunRunning = true, outsideApps = emptyList()))
+        assertEquals(LineChange.RoutingChanged, LineSupervision.changeOfLine(built(DesktopMode.WindowsTun), DesktopMode.WindowsTun, routing, socks, tunRunning = true, outsideApps = listed))
+    }
+
     @Test
     fun anotherLocationInAHeldSessionIsAnotherLineBehindWhatItHolds() {
         for (mode in DesktopMode.entries) {

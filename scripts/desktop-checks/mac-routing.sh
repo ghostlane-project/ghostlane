@@ -11,6 +11,11 @@
 # failed) asks the engine's SOCKS port for:
 #   - a name on Re:filter's list: it goes through the line (the server's page);
 #   - an address on Re:filter's list: it goes through the line;
+#   - the person's own lists ("Your rules") win over Re:filter's: a name the person
+#     sends direct goes out though the list holds it (a resolver of the check, scripts/desktop-check-lib/answer-dns.py,
+#     is asked for it and its answer is this Mac's address, where a page listens),
+#     and so does a name under it; a name the person sends through the tunnel rides the
+#     line though the list does not hold it; a name on no list goes out;
 #   - a name and an address that are on no list: they go straight out, by the
 #     physical interface. An address only the line's server can turn into
 #     the page (TEST-NET-3) is not answered, and this Mac's own address
@@ -105,7 +110,7 @@ say "$xray_said"
 cat > "$work/servers.py" <<'PY'
 import hashlib, http.server, ipaddress, json, os, re, socket, ssl, subprocess, sys, threading, time
 
-work, xray, refilter = sys.argv[1], sys.argv[2], sys.argv[3]
+work, xray, refilter, dns_script = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
 DOWN, UP = 2 * 1024 * 1024, 1024 * 1024
 TARGET, TARGET_PORT = "203.0.113.10", 80
 PLAIN, REGEX, ROOT_DOMAIN, FULL = 0, 1, 2, 3
@@ -292,6 +297,18 @@ lan = lan_address()
 listed_name, listed_address = listed_choice(refilter, TARGET, lan)
 direct = PageServer((lan, 0), Direct)
 threading.Thread(target=direct.serve_forever, daemon=True).start()
+# The resolver the person's direct names are asked of (the second test): every name is this
+# Mac's address, where the page above listens. Port 53 is a privileged one. It logs what it is asked.
+dns_log, dns_ready = os.path.join(work, "dns.log"), os.path.join(work, "dns.ready")
+open(dns_log, "w").close()
+dns = subprocess.Popen(["sudo", "-n", sys.executable, "-I", dns_script, lan, lan, dns_log, os.path.join(work, "stop"), dns_ready])
+deadline = time.monotonic() + 20
+while not os.path.exists(dns_ready):
+    if dns.poll() is not None:
+        sys.exit("the resolver of the check ended at its start")
+    if time.monotonic() > deadline:
+        sys.exit("the resolver of the check did not open its port in 20 s")
+    time.sleep(0.2)
 page = PageServer(("127.0.0.1", 0), Page)
 threading.Thread(target=page.serve_forever, daemon=True).start()
 target = reality_target()
@@ -339,6 +356,8 @@ check = {
     "unlisted_port": TARGET_PORT,
     "direct_address": lan,
     "direct_port": direct.server_address[1],
+    "resolver": lan,
+    "dns_log": dns_log,
     "outcomes": os.path.join(work, "outcomes.txt"),
 }
 with open(os.path.join(work, "check.json.part"), "w") as f:
@@ -359,7 +378,7 @@ if code is not None:
 PY
 
 : > "$work/outcomes.txt"
-"$py" -I "$work/servers.py" "$work" "$xray" "$root/sharedUI/src/commonMain/composeResources/files/xray/refilter.dat" > "$work/servers.out" 2>&1 &
+"$py" -I "$work/servers.py" "$work" "$xray" "$root/sharedUI/src/commonMain/composeResources/files/xray/refilter.dat" "$root/scripts/desktop-check-lib/answer-dns.py" > "$work/servers.out" 2>&1 &
 servers=$!
 stop_servers() {
   touch "$work/stop"

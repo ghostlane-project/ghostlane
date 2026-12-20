@@ -56,6 +56,17 @@ import kotlin.test.assertTrue
  * so a page that does not come back means it did not go by the line, and the
  * address that is not listed still does.
  *
+ * The third and the fourth give it the rules a person writes in "Your rules": site
+ * NAMES. The machine asks for a name nothing outside the tunnel resolves, hev's
+ * resolver answers with an address of its range and the engine is handed the name
+ * (the way every site reaches it on Windows). A name sent direct, and a name
+ * under it, is asked of the resolver of the check and reaches a page on this
+ * machine's own address that the line's server cannot reach; a name on no list, and
+ * one that only ends like the listed name, rides the line. In "only blocked sites"
+ * the person's lists win over Re:filter's: a name they send direct goes out though
+ * the list holds it, and a name they send through the tunnel rides the line though it
+ * does not.
+ *
  * Run by scripts/desktop-checks/windows-engine.sh (rust-desktop.yml's Windows
  * leg), as an administrator, with HEV_OUT holding hev.exe and wintun.dll.
  * Anywhere else each test is skipped, and the script fails a run in which one
@@ -66,6 +77,10 @@ class WindowsHostEngineRealTest {
         val link: String,
         val target: String,
         val unlisted: String,
+        val resolver: String,
+        val directPort: Int,
+        val dnsLog: File,
+        val listedName: String,
         val downBytes: Int,
         val downSha256: String,
         val outcomes: File,
@@ -76,6 +91,8 @@ class WindowsHostEngineRealTest {
                 fun s(name: String) = o.getValue(name).jsonPrimitive.content
                 return Check(
                     link = s("link"), target = s("target"), unlisted = s("unlisted"),
+                    resolver = s("resolver"), directPort = o.getValue("direct_port").jsonPrimitive.int,
+                    dnsLog = File(s("dns_log")), listedName = s("listed_name"),
                     downBytes = o.getValue("down_bytes").jsonPrimitive.int, downSha256 = s("down_sha256"),
                     outcomes = File(s("outcomes")),
                 )
@@ -133,7 +150,7 @@ class WindowsHostEngineRealTest {
 
     private val login = SocksLogin("tun-user", "tun-pass")
 
-    private fun request(port: Int, routing: Routing, wayOut: String) = LineRequest(
+    private fun request(port: Int, routing: Routing, wayOut: String, login: SocksLogin = this.login) = LineRequest(
         spec = requireNotNull(LinkParser.parse(check.link)) { "the check's link does not parse" },
         kind = "Vless",
         port = port,
@@ -148,17 +165,22 @@ class WindowsHostEngineRealTest {
     )
 
     /** The session as the manager starts it: sweep, read the way out, the line bound to it, then hev in front of it. */
-    private fun connect(routing: Routing): String = runBlocking {
+    private fun connect(routing: Routing, outsideApps: Boolean = false): String = runBlocking {
         controller.sweep()
         val way = controller.physicalRoute()
         val port = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { it.localPort }
-        val started = engine.line.start(request(port, routing, way.alias))
+        // With programs outside the line the manager signs the session in with a login of its own, made
+        // for the session (DesktopVpnManager.outsideAppsLogin), and sets hev's source-in-username with it.
+        val sessionLogin = if (outsideApps) SocksLogin("ghostlane-${System.nanoTime().toString(36)}", "pw-${System.nanoTime().toString(36)}") else login
+        val started = engine.line.start(request(port, routing, way.alias, sessionLogin))
         assertTrue(waitForPort(port, started.alive), "the engine's port did not open\n${logTail()}")
         assertTrue(
             started.said.contains("bound to ${way.alias}"),
             "the line's sockets are not bound to the way out `${way.alias}`: ${started.said}",
         )
-        val plan = WindowsTunPlan(socksPort = port, username = login.username, password = login.password)
+        val plan = WindowsTunPlan(
+            socksPort = port, username = sessionLogin.username, password = sessionLogin.password, sourceInUsername = outsideApps,
+        )
         val process = controller.startTunnel(hev(), plan)
         assertTrue(process.isAlive, "hev ended at once")
         assertTrue(started.alive(), "the engine ended while the tunnel came up\n${logTail()}")
@@ -212,15 +234,116 @@ class WindowsHostEngineRealTest {
         assertTrue(engine.line.anyRunning(), "the engine ended while it served\n${logTail()}")
     }
 
+    private fun siteRules(policy: Routing.Policy, direct: List<String>, tunnel: List<String>) = Routing.Rules(
+        "/unused", DirectDns.Servers(listOf(check.resolver)), policy, CustomRules.of(direct = direct, tunnel = tunnel),
+    )
+
+    /** A name nothing has asked for before: the machine's and the tunnel's caches never hold it. */
+    private fun freshName(what: String) = "$what-${System.nanoTime().toString(36)}.desktop-check.test"
+
+    /** The names the engine asked the check's resolver for, as the resolver logged them. */
+    private fun askedOfTheResolver(): Set<String> =
+        check.dnsLog.readLines().mapNotNull { it.split(' ').firstOrNull()?.takeIf(String::isNotEmpty) }.toSet()
+
+    /** The page a name reaches by this machine's own stack, on the port where the direct page listens. */
+    private fun pageOf(name: String): String = eventually { get(name, "/", port = check.directPort) }
+
+    @Test
+    fun aSiteTheUserSendsDirectLeavesByTheBoundSocketAndItsSubdomainsWithItWhileOtherNamesRideTheLine(): Unit = runBlocking {
+        val site = freshName("site")
+        val other = freshName("other")
+        val lookalike = "not-$site"
+        connect(siteRules(Routing.Policy.Tunnel, direct = listOf(site), tunnel = emptyList()))
+        assertEquals("direct", pageOf(site), "a name sent direct reaches the page on this machine's own address")
+        assertEquals("direct", pageOf("www.$site"), "a subdomain of a name sent direct follows it")
+        assertEquals("page", pageOf(other), "a name on no list rides the line, whose server turns every destination into the page")
+        assertEquals("page", pageOf(lookalike), "a name that only ends like the listed one is no subdomain of it and rides the line")
+        val asked = askedOfTheResolver()
+        assertTrue(site in asked && "www.$site" in asked, "the names sent direct were resolved outside the line: $asked")
+        assertTrue(other !in asked && lookalike !in asked, "a name that rides the line was resolved outside it: $asked")
+        check.outcomes.appendText(
+            "Windows tunnel, a site name sent direct (rules in the core): the name and its subdomain reached the page on this machine's own " +
+                "address by a resolver outside the line, a name on no list and a lookalike rode the line\n"
+        )
+        assertTrue(engine.line.anyRunning(), "the engine ended while it served\n${logTail()}")
+    }
+
+    @Test
+    fun yourOwnListsWinOverTheBlockedListOnWindowsToo(): Unit = runBlocking {
+        val own = freshName("own")
+        val free = freshName("free")
+        val blocked = check.listedName
+        // The list holds this name and the person sends nothing of it direct: it rides the line.
+        connect(siteRules(Routing.Policy.BlockedOnly, direct = emptyList(), tunnel = listOf(own)))
+        assertEquals("page", pageOf(blocked), "a name the blocked list holds rides the line")
+        assertEquals("page", pageOf(own), "a name the person sends through the tunnel rides the line, though the list does not hold it")
+        assertEquals("direct", pageOf(free), "a name on no list goes straight out in this mode")
+        engine.line.stopNow()
+        controller.stopTunnel()
+
+        // The same name in the person's direct list goes out.
+        connect(siteRules(Routing.Policy.BlockedOnly, direct = listOf(blocked), tunnel = listOf(own)))
+        assertEquals("direct", pageOf(blocked), "a name the blocked list holds goes straight out when the person sends it direct")
+        assertEquals("direct", pageOf("www.$blocked"), "and so does a subdomain of it")
+        assertEquals("page", pageOf(own), "the name sent through the tunnel still rides the line")
+        check.outcomes.appendText(
+            "Windows tunnel, only blocked sites: a listed name rode the line until the person sent it direct; a name of the person's " +
+                "tunnel list rode it though the list does not hold it; a name on no list went out\n"
+        )
+        assertTrue(engine.line.anyRunning(), "the engine ended while it served\n${logTail()}")
+    }
+
+
+    /** A copy of a system program under [folder], so that its image path is its own. */
+    private fun copyOf(system: String, folder: Path): Path {
+        Files.createDirectories(folder)
+        val from = Path.of(System.getenv("SystemRoot") ?: "C:\\Windows", "System32", system)
+        return Files.copy(from, folder.resolve(system))
+    }
+
+    /** What [exe] (curl) was answered by [name]:[port], as the program itself fetched it, no proxy. */
+    private fun fetchBy(exe: Path, name: String, port: Int): String {
+        val process = ProcessBuilder(exe.toString(), "-s", "-m", "30", "--noproxy", "*", "http://$name:$port/")
+            .redirectErrorStream(true).start()
+        val text = java.util.concurrent.LinkedBlockingQueue<String>()
+        Thread { text.put(process.inputStream.bufferedReader().readText()) }.apply { isDaemon = true }.start()
+        if (!process.waitFor(60, java.util.concurrent.TimeUnit.SECONDS)) process.destroyForcibly()
+        return text.poll(5, java.util.concurrent.TimeUnit.SECONDS).orEmpty().trim()
+    }
+
+    @Test
+    fun aProgramInTheAppsOutsideListLeavesByTheMachinesOwnWayThroughTheAppsOwnConfigAndEverythingElseRidesTheLine(): Unit = runBlocking {
+        val apps = work.toRealPath().resolve("apps")
+        val listed = copyOf("curl.exe", apps.resolve("listed"))
+        val other = copyOf("curl.exe", apps.resolve("other"))
+        val name = freshName("outside")
+        // As the manager builds the routing of a session with a list: the person's rules (none here), the
+        // resolver of the check for the names that go out, and the list on the one routing the core's config reads.
+        val rules = Routing.Rules(
+            "/unused", DirectDns.Servers(listOf(check.resolver)), Routing.Policy.Tunnel,
+            CustomRules.of(direct = emptyList(), tunnel = emptyList()), outsideApps = listOf(listed.toString()),
+        )
+        connect(rules, outsideApps = true)
+        assertEquals("direct", fetchBy(listed, name, check.directPort), "the listed program's fetch left by the machine's own way\n${logTail()}")
+        assertEquals("page", fetchBy(other, name, check.directPort), "the same program, not listed, rode the line\n${logTail()}")
+        assertEquals("page", eventually { get(check.target, "/") }, "an ordinary fetch by this process still rides the line")
+        assertTrue(name in askedOfTheResolver(), "the listed program's name was resolved outside the line: ${askedOfTheResolver()}")
+        check.outcomes.appendText(
+            "Windows tunnel, apps outside the VPN through the app's own config: a listed program's fetch left by the machine's own way, " +
+                "the same program not listed and this process rode the line\n"
+        )
+        assertTrue(engine.line.anyRunning(), "the engine ended while it served\n${logTail()}")
+    }
+
     private fun powershell(script: String) = windowsPowerShellBlocking(script, timeoutSeconds = 90)
 
     /** The body of a plain HTTP/1.0 GET to [address]:80 by this machine's own stack, or an IOException. */
-    private fun get(address: String, path: String, timeoutMs: Int = 30_000): String =
-        String(getBytes(address, path, timeoutMs), Charsets.ISO_8859_1)
+    private fun get(address: String, path: String, timeoutMs: Int = 30_000, port: Int = 80): String =
+        String(getBytes(address, path, timeoutMs, port), Charsets.ISO_8859_1)
 
-    private fun getBytes(address: String, path: String, timeoutMs: Int = 30_000): ByteArray {
+    private fun getBytes(address: String, path: String, timeoutMs: Int = 30_000, port: Int = 80): ByteArray {
         Socket().use { socket ->
-            socket.connect(InetSocketAddress(address, 80), timeoutMs)
+            socket.connect(InetSocketAddress(address, port), timeoutMs)
             socket.soTimeout = timeoutMs
             socket.getOutputStream().apply {
                 write("GET $path HTTP/1.0\r\nHost: $address\r\nConnection: close\r\n\r\n".toByteArray())

@@ -141,6 +141,10 @@ import org.olcbox.app.vpn.desktopRoutingNote
 import org.olcbox.app.vpn.desktopRoutingUnavailableReason
 import org.olcbox.app.vpn.JvmDesktopSocksProxySettingsStore
 import org.olcbox.app.vpn.desktop.MacOsTunnelDaemon
+import org.olcbox.app.vpn.OutsideAppsPreference
+import org.olcbox.app.vpn.olc.OlcSession
+import org.olcbox.app.ui.outsideapps.OutsideAppsRoute
+import org.olcbox.app.ui.outsideapps.outsideAppsCountText
 
 private class DesktopAppDependencies {
     private val locationsDataSource = JvmLocationsDataSourceImpl()
@@ -233,6 +237,11 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
     }
     var currentScreen by remember { mutableStateOf<AppScreen>(AppScreen.Home) }
     var showDesktopSettings by remember { mutableStateOf(false) }
+    // "Apps outside the VPN": Windows only, from the Home button and from Connection settings.
+    val outsideAppsOffered = remember { OutsideAppsPreference.offered() }
+    var showOutsideApps by remember { mutableStateOf(false) }
+    var outsideAppsCount by remember { mutableStateOf(if (outsideAppsOffered) OutsideAppsPreference.load().count { it.enabled } else 0) }
+    var outsideAppsTotal by remember { mutableStateOf(if (outsideAppsOffered) OutsideAppsPreference.load().size else 0) }
     var isWindowVisible by remember { mutableStateOf(true) }
     var updateMessage by remember { mutableStateOf<String?>(null) }
     var updateSettings by remember { mutableStateOf(AppUpdateSettings()) }
@@ -622,10 +631,10 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
                             scope.launch { desktopNotice = DesktopText.OpenInBrowser.load(PkBrand.siteUrl) }
                         }
                     },
-                    showSplitTunnelingButton = false,
+                    showSplitTunnelingButton = outsideAppsOffered,
                     canScanQr = false,
                     onAppSettingsClick = { showDesktopSettings = true },
-                    onSplitTunnelingClick = {}
+                    onSplitTunnelingClick = { showOutsideApps = true }
                 )
 
                 if (showDesktopSettings) {
@@ -650,6 +659,8 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
                             )
                         },
                         selectedConnectionModeId = effectiveConnectionMode?.mode?.id,
+                        outsideAppsSummary = if (outsideAppsOffered) outsideAppsCountText(outsideAppsCount, outsideAppsTotal) else null,
+                        onOutsideAppsClick = { showOutsideApps = true },
                         onConnectionModeSelected = { id ->
                             val mode = DesktopConnectionMode.fromId(id)
                             if (mode != selectedConnectionMode) {
@@ -862,6 +873,28 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
                         downloadProgress = updateProgress,
                         onLater = { postponeUpdate(info) },
                         onDownload = { downloadUpdate(info) }
+                    )
+                }
+
+                if (showOutsideApps && outsideAppsOffered) {
+                    val pickProgramTitle = DesktopText.OutsideAppsPickFile.text()
+                    val pickFolderTitle = DesktopText.OutsideAppsPickFolder.text()
+                    OutsideAppsRoute(
+                        tunnelMode = effectiveConnectionMode?.mode != DesktopConnectionMode.Proxy,
+                        moduleLine = OlcSession.external(homeState.configData),
+                        connected = homeState.isVpnConnected || homeState.isVpnLoading,
+                        chooseFile = { chooseProgramFile(window, pickProgramTitle) },
+                        chooseFolder = { chooseProgramFolder(window, pickFolderTitle) },
+                        onClose = { changed ->
+                            showOutsideApps = false
+                            outsideAppsCount = OutsideAppsPreference.load().count { it.enabled }
+                            outsideAppsTotal = OutsideAppsPreference.load().size
+                            // Once, on leaving, and only where the list does something: a switch
+                            // pressed three times is one restart, not three.
+                            if (changed && effectiveConnectionMode?.mode != DesktopConnectionMode.Proxy) {
+                                dependencies.homeViewModel.restartVpnIfRunning()
+                            }
+                        }
                     )
                 }
 
@@ -1128,6 +1161,31 @@ private fun chooseConfigFile(owner: Frame, title: String): File? {
     dialog.isVisible = true
 
     return dialog.files.firstOrNull()
+}
+
+/** A program to keep outside the VPN. The native dialog takes the pattern in its name box as its filter. */
+private fun chooseProgramFile(owner: Frame, title: String): File? {
+    val dialog = FileDialog(owner, title, FileDialog.LOAD)
+    dialog.file = "*.exe"
+    dialog.isVisible = true
+
+    return dialog.files.firstOrNull()
+}
+
+/** A folder of programs to keep outside the VPN: AWT's dialog has no folder mode on Windows, Swing's has. */
+private fun chooseProgramFolder(owner: Frame, title: String): File? {
+    val previous = javax.swing.UIManager.getLookAndFeel()
+    runCatching { javax.swing.UIManager.setLookAndFeel(javax.swing.UIManager.getSystemLookAndFeelClassName()) }
+    try {
+        val chooser = javax.swing.JFileChooser().apply {
+            dialogTitle = title
+            fileSelectionMode = javax.swing.JFileChooser.DIRECTORIES_ONLY
+            isAcceptAllFileFilterUsed = false
+        }
+        return if (chooser.showOpenDialog(owner) == javax.swing.JFileChooser.APPROVE_OPTION) chooser.selectedFile else null
+    } finally {
+        runCatching { javax.swing.UIManager.setLookAndFeel(previous) }
+    }
 }
 
 private fun chooseSaveFile(owner: Frame, defaultName: String, title: String): File? {

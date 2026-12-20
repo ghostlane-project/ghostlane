@@ -56,14 +56,27 @@ class WindowsTunRealTest {
 
     private class Engine(val process: Process, val port: Int)
 
+    private companion object {
+        const val DIRECT_CORE =
+            """{"log":{"loglevel":"warning"},"inbounds":[{"tag":"socks-in","protocol":"socks","listen":"127.0.0.1","port":0}],"outbounds":[{"tag":"direct","protocol":"freedom"}]}"""
+
+        /** The login hev gives the engine in the program checks, and the one the engine's account list holds. */
+        const val LOGIN_USER = "gl"
+        const val LOGIN_PASS = "pw"
+        const val LINE_MARK = "X-Ghostlane-Line"
+
+        /** nslookup's answer for github.com: the name, then an Address line (the Name: label differs by Windows build). */
+        val ANSWER = Regex("""github\.com\s+Address(es)?:\s+[0-9a-fA-F.:]+""")
+    }
+
     /** ghostlane-engine as the app runs it: a SOCKS5 inbound on loopback and a direct way out, bound to [wayOut]. */
-    private fun startEngine(wayOut: String): Engine {
+    private fun startEngine(wayOut: String, core: String = DIRECT_CORE): Engine {
         val exe = System.getenv("GHOSTLANE_ENGINE") ?: error("GHOSTLANE_ENGINE is not set")
         check(Files.isRegularFile(Path.of(exe))) { "no engine at $exe" }
         val session = work.resolve("session-${engines.size}.json")
         Files.writeString(
             session,
-            """{"version":1,"core":{"log":{"loglevel":"warning"},"inbounds":[{"tag":"socks-in","protocol":"socks","listen":"127.0.0.1","port":0}],"outbounds":[{"tag":"direct","protocol":"freedom"}]},"bind":{"interface":${jsonString(wayOut)}}}"""
+            """{"version":1,"core":$core,"bind":{"interface":${jsonString(wayOut)}}}"""
         )
         val process = ProcessBuilder(exe, "run", "--session", session.toString())
             .redirectError(work.resolve("engine-${engines.size}.err").toFile())
@@ -222,5 +235,208 @@ class WindowsTunRealTest {
 
         // Nothing owed, nothing done.
         assertEquals(emptyList(), WindowsTunController(addLog = {}, journal = journal).sweep())
+    }
+
+    /**
+     * The far side of a stand-in line: a SOCKS5 server on loopback that serves every CONNECT itself (an answer
+     * carrying [LINE_MARK]) and records where it was asked to go, and refuses UDP. What reaches it passed the line;
+     * what does not came out by the machine's own connection. It makes no connection of its own: the machine's
+     * default route is the tunnel, and this process is not listed.
+     */
+    private class FarSide(private val serves: String = "") : AutoCloseable {
+        private val server = java.net.ServerSocket(0, 50, InetAddress.getLoopbackAddress())
+        val port: Int get() = server.localPort
+        val asked = java.util.concurrent.CopyOnWriteArrayList<String>()
+
+        init {
+            thread(isDaemon = true) {
+                while (!server.isClosed) {
+                    val client = runCatching { server.accept() }.getOrNull() ?: break
+                    thread(isDaemon = true) { runCatching { client.use { serve(it) } } }
+                }
+            }
+        }
+
+        private fun serve(client: Socket) {
+            client.soTimeout = 20_000
+            val input = client.getInputStream()
+            val out = client.getOutputStream()
+            fun u8() = input.read().also { check(it >= 0) { "closed" } }
+            check(u8() == 5)
+            repeat(u8()) { u8() }
+            out.write(byteArrayOf(5, 0))
+            check(u8() == 5)
+            val command = u8()
+            u8()
+            val host = when (val type = u8()) {
+                1 -> (1..4).joinToString(".") { u8().toString() }
+                3 -> String(ByteArray(u8()) { u8().toByte() })
+                4 -> (1..8).joinToString(":") { ((u8() shl 8) or u8()).toString(16) }
+                else -> error("address type $type")
+            }
+            val port = (u8() shl 8) or u8()
+            if (command != 1) {
+                out.write(byteArrayOf(5, 7, 0, 1, 0, 0, 0, 0, 0, 0))
+                return
+            }
+            asked += "$host:$port"
+            if (host != serves) {
+                // Nothing but the address this check fetches is answered: the machine's other traffic is refused, not made up.
+                out.write(byteArrayOf(5, 5, 0, 1, 0, 0, 0, 0, 0, 0))
+                return
+            }
+            out.write(byteArrayOf(5, 0, 0, 1, 0, 0, 0, 0, 0, 0))
+            val head = StringBuilder()
+            while (!head.endsWith("\r\n\r\n")) head.append(u8().toChar())
+            out.write("HTTP/1.1 200 OK\r\n$LINE_MARK: far\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray())
+            out.flush()
+        }
+
+        override fun close() = runCatching { server.close() }.let { }
+    }
+
+    /** The engine of the program checks: the stand-in line by default, and [listed] programs out by the machine's own way. */
+    private fun programEngine(way: String, far: FarSide, listed: List<String>): Engine {
+        val rule = listed.joinToString(",") { jsonString(it) }
+        val core = """{"log":{"loglevel":"warning"},""" +
+            """"inbounds":[{"tag":"socks-in","protocol":"socks","listen":"127.0.0.1","port":0,"settings":{"auth":"password",""" +
+            """"accounts":[{"user":"$LOGIN_USER","pass":"$LOGIN_PASS"}],"udp":true,"userCarriesSource":true}}],""" +
+            """"outbounds":[{"tag":"line","protocol":"socks","settings":{"address":"127.0.0.1","port":${far.port}}},""" +
+            """{"tag":"direct","protocol":"freedom"}],""" +
+            """"routing":{"rules":[{"type":"field","process":[$rule],"outboundTag":"direct"}]}}"""
+        return startEngine(way, core)
+    }
+
+    private fun programPlan(engine: Engine) = WindowsTunPlan(
+        socksPort = engine.port, username = LOGIN_USER, password = LOGIN_PASS, dnsGuard = false, sourceInUsername = true,
+    )
+
+    /** A copy of a system program under [folder], so that its image path is its own. */
+    private fun copyOf(system: String, folder: Path): Path {
+        Files.createDirectories(folder)
+        val from = Path.of(System.getenv("SystemRoot") ?: "C:\\Windows", "System32", system)
+        return Files.copy(from, folder.resolve(system))
+    }
+
+    private fun output(exe: Path, vararg args: String, seconds: Long = 60): String {
+        val process = ProcessBuilder(exe.toString(), *args).redirectErrorStream(true).start()
+        val text = LinkedBlockingQueue<String>()
+        thread(isDaemon = true) { text.put(process.inputStream.bufferedReader().readText()) }
+        if (!process.waitFor(seconds, TimeUnit.SECONDS)) process.destroyForcibly()
+        return text.poll(5, TimeUnit.SECONDS).orEmpty()
+    }
+
+    /** What a fetch by [exe] of [ip]:80 answered, with its headers. */
+    private fun fetch(exe: Path, ip: String): String =
+        output(exe, "-s", "-i", "-m", "30", "--noproxy", "*", "-H", "Host: github.com", "http://$ip/")
+
+    private fun githubAddress(): String =
+        InetAddress.getAllByName("github.com").filterIsInstance<Inet4Address>().first().hostAddress
+
+    @Test fun aListedProgramLeavesByTheMachinesOwnWayAndOneNotListedPassesTheLine() = runBlocking {
+        Assume.assumeTrue(on)
+        val ip = githubAddress()
+        val apps = work.toRealPath().resolve("apps")
+        val listed = copyOf("curl.exe", apps.resolve("listed"))
+        val other = copyOf("curl.exe", apps.resolve("other"))
+        val way = controller.physicalRoute()
+        FarSide(ip).use { far ->
+            val engine = programEngine(way.alias, far, listOf(listed.toString()))
+            controller.startTunnel(hev(), programPlan(engine))
+
+            val own = fetch(listed, ip)
+            assertTrue(own.startsWith("HTTP/"), "the listed program got an answer from the server: '$own'\n${engineErr()}")
+            assertFalse(LINE_MARK in own, "the listed program's answer did not come from the line: '$own'")
+            assertFalse(far.asked.any { it.startsWith("$ip:") }, "the line was not asked for the listed program: ${far.asked}")
+
+            val line = fetch(other, ip)
+            assertTrue(LINE_MARK in line, "the same program, not listed, passed the line: '$line'\n${engineErr()}")
+            assertTrue(far.asked.contains("$ip:80"), "the line was asked for the program not listed: ${far.asked}")
+        }
+    }
+
+    @Test fun aListedFolderTakesEveryProgramUnderIt() = runBlocking {
+        Assume.assumeTrue(on)
+        val ip = githubAddress()
+        val apps = work.toRealPath().resolve("apps")
+        val inside = copyOf("curl.exe", apps.resolve("games").resolve("bin"))
+        val outside = copyOf("curl.exe", apps.resolve("gamesbox"))
+        val folder = apps.resolve("games").toString() + "\\"
+        val way = controller.physicalRoute()
+        FarSide(ip).use { far ->
+            controller.startTunnel(hev(), programPlan(programEngine(way.alias, far, listOf(folder))))
+
+            val own = fetch(inside, ip)
+            assertTrue(own.startsWith("HTTP/") && LINE_MARK !in own, "a program under the folder went out directly: '$own'")
+            assertFalse(far.asked.any { it.startsWith("$ip:") }, "the line was not asked for it: ${far.asked}")
+
+            // A folder that only shares the start of the name is not under it.
+            val line = fetch(outside, ip)
+            assertTrue(LINE_MARK in line, "a program beside the folder passed the line: '$line'")
+        }
+    }
+
+    @Test fun aListedProgramsDatagramsLeaveDirectlyAndAnotherProgramsDoNot() = runBlocking {
+        Assume.assumeTrue(on)
+        val apps = work.toRealPath().resolve("apps")
+        val listed = copyOf("nslookup.exe", apps.resolve("dns"))
+        val other = copyOf("nslookup.exe", apps.resolve("dns-other"))
+        val way = controller.physicalRoute()
+        FarSide().use { far ->
+            controller.startTunnel(hev(), programPlan(programEngine(way.alias, far, listOf(listed.toString()))))
+
+            // The stand-in line carries no datagrams, so an answer can only have come by the machine's own way.
+            val answered = output(listed, "-timeout=10", "-retry=1", "github.com", "8.8.8.8")
+            assertTrue(ANSWER.containsMatchIn(answered),
+                "the listed program's query was answered: '$answered'\n${engineErr()}")
+
+            val refused = output(other, "-timeout=3", "-retry=1", "github.com", "8.8.8.8")
+            assertFalse(ANSWER.containsMatchIn(refused), "the program not listed got no answer by the line: '$refused'")
+        }
+    }
+
+    /**
+     * A program that sends IPv4 from an IPv6 socket with IPV6_V6ONLY off (the JVM's default, .NET's DualMode) is
+     * listed in the IPv6 tables. Windows PowerShell has its own image path, is not this JVM, and makes such a socket.
+     * What its rows look like is printed to the log of the run.
+     */
+    @Test fun aListedProgramOnADualStackSocketLeavesDirectlyOverIpv4() = runBlocking {
+        Assume.assumeTrue(on)
+        val ip = githubAddress()
+        val shell = Path.of(System.getenv("SystemRoot") ?: "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe").toRealPath()
+        val script = work.resolve("dual-stack.ps1")
+        Files.writeString(
+            script,
+            """
+            ${'$'}ErrorActionPreference = 'Stop'
+            ${'$'}t = New-Object System.Net.Sockets.Socket([System.Net.Sockets.AddressFamily]::InterNetworkV6, [System.Net.Sockets.SocketType]::Stream, [System.Net.Sockets.ProtocolType]::Tcp)
+            ${'$'}t.DualMode = ${'$'}true
+            ${'$'}t.ReceiveTimeout = 20000
+            ${'$'}t.Connect([System.Net.IPAddress]::Parse('$ip'), 80)
+            ${'$'}t.Send([Text.Encoding]::ASCII.GetBytes("GET / HTTP/1.1`r`nHost: github.com`r`nConnection: close`r`n`r`n")) | Out-Null
+            ${'$'}buf = New-Object byte[] 4096
+            ${'$'}n = ${'$'}t.Receive(${'$'}buf)
+            'TCPROW ' + ((Get-NetTCPConnection -OwningProcess ${'$'}PID -RemotePort 80 | ForEach-Object { ${'$'}_.LocalAddress + ':' + ${'$'}_.LocalPort }) -join ',')
+            'TCPHEAD ' + [Text.Encoding]::ASCII.GetString(${'$'}buf, 0, [Math]::Min(${'$'}n, 15))
+            ${'$'}u = New-Object System.Net.Sockets.Socket([System.Net.Sockets.AddressFamily]::InterNetworkV6, [System.Net.Sockets.SocketType]::Dgram, [System.Net.Sockets.ProtocolType]::Udp)
+            ${'$'}u.DualMode = ${'$'}true
+            ${'$'}u.ReceiveTimeout = 10000
+            ${'$'}q = [byte[]](0x12,0x34,1,0,0,1,0,0,0,0,0,0,6,103,105,116,104,117,98,3,99,111,109,0,0,1,0,1)
+            ${'$'}u.SendTo(${'$'}q, (New-Object System.Net.IPEndPoint([System.Net.IPAddress]::Parse('8.8.8.8'), 53))) | Out-Null
+            'UDPROW ' + ((Get-NetUDPEndpoint -OwningProcess ${'$'}PID | ForEach-Object { ${'$'}_.LocalAddress + ':' + ${'$'}_.LocalPort }) -join ',')
+            ${'$'}r = New-Object byte[] 512
+            ${'$'}ep = New-Object System.Net.IPEndPoint([System.Net.IPAddress]::IPv6Any, 0)
+            try { ${'$'}m = ${'$'}u.ReceiveFrom(${'$'}r, [ref]${'$'}ep); 'UDPREPLY ' + ${'$'}m } catch { 'UDPNONE' }
+            """.trimIndent()
+        )
+        val way = controller.physicalRoute()
+        FarSide(ip).use { far ->
+            controller.startTunnel(hev(), programPlan(programEngine(way.alias, far, listOf(shell.toString()))))
+            val text = output(shell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script.toString(), seconds = 90)
+            println("dual-stack program said:\n$text")
+            assertTrue("TCPHEAD HTTP/" in text, "the dual-stack TCP fetch got the server's answer: '$text'\n${engineErr()}")
+            assertFalse(far.asked.any { it.startsWith("$ip:") }, "the line was not asked for it: ${far.asked}")
+            assertTrue("UDPREPLY" in text, "the dual-stack UDP query was answered, so it left directly: '$text'\n${engineErr()}")
+        }
     }
 }

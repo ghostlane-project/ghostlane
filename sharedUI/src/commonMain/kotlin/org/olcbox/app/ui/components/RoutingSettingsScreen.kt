@@ -6,15 +6,6 @@ import multiplatform_app.sharedui.generated.resources.routing_blocked_hub
 import multiplatform_app.sharedui.generated.resources.routing_blocked_note
 import multiplatform_app.sharedui.generated.resources.routing_blocked_summary
 import multiplatform_app.sharedui.generated.resources.routing_blocked_title
-import multiplatform_app.sharedui.generated.resources.routing_rules_add_direct
-import multiplatform_app.sharedui.generated.resources.routing_rules_add_hint
-import multiplatform_app.sharedui.generated.resources.routing_rules_add_tunnel
-import multiplatform_app.sharedui.generated.resources.routing_rules_direct
-import multiplatform_app.sharedui.generated.resources.routing_rules_empty
-import multiplatform_app.sharedui.generated.resources.routing_rules_invalid
-import multiplatform_app.sharedui.generated.resources.routing_rules_note
-import multiplatform_app.sharedui.generated.resources.routing_rules_title
-import multiplatform_app.sharedui.generated.resources.routing_rules_tunnel
 import multiplatform_app.sharedui.generated.resources.routing_china_hub
 import multiplatform_app.sharedui.generated.resources.routing_china_summary
 import multiplatform_app.sharedui.generated.resources.routing_china_title
@@ -27,6 +18,63 @@ import multiplatform_app.sharedui.generated.resources.routing_iran_title
 import multiplatform_app.sharedui.generated.resources.routing_russia_hub
 import multiplatform_app.sharedui.generated.resources.routing_russia_summary
 import multiplatform_app.sharedui.generated.resources.routing_russia_title
+import multiplatform_app.sharedui.generated.resources.routing_rules_about_direct
+import multiplatform_app.sharedui.generated.resources.routing_rules_about_tunnel
+import multiplatform_app.sharedui.generated.resources.routing_rules_add
+import multiplatform_app.sharedui.generated.resources.routing_rules_add_direct
+import multiplatform_app.sharedui.generated.resources.routing_rules_add_hint
+import multiplatform_app.sharedui.generated.resources.routing_rules_add_placeholder
+import multiplatform_app.sharedui.generated.resources.routing_rules_add_tunnel
+import multiplatform_app.sharedui.generated.resources.routing_rules_added
+import multiplatform_app.sharedui.generated.resources.routing_rules_already
+import multiplatform_app.sharedui.generated.resources.routing_rules_choice
+import multiplatform_app.sharedui.generated.resources.routing_rules_clear
+import multiplatform_app.sharedui.generated.resources.routing_rules_clear_confirm
+import multiplatform_app.sharedui.generated.resources.routing_rules_direct
+import multiplatform_app.sharedui.generated.resources.routing_rules_empty_direct
+import multiplatform_app.sharedui.generated.resources.routing_rules_empty_tunnel
+import multiplatform_app.sharedui.generated.resources.routing_rules_filter
+import multiplatform_app.sharedui.generated.resources.routing_rules_filter_hint
+import multiplatform_app.sharedui.generated.resources.routing_rules_kind_address
+import multiplatform_app.sharedui.generated.resources.routing_rules_kind_site
+import multiplatform_app.sharedui.generated.resources.routing_rules_move_direct
+import multiplatform_app.sharedui.generated.resources.routing_rules_move_tunnel
+import multiplatform_app.sharedui.generated.resources.routing_rules_moved
+import multiplatform_app.sharedui.generated.resources.routing_rules_no_match
+import multiplatform_app.sharedui.generated.resources.routing_rules_note
+import multiplatform_app.sharedui.generated.resources.routing_rules_rooms
+import multiplatform_app.sharedui.generated.resources.routing_rules_title
+import multiplatform_app.sharedui.generated.resources.routing_rules_tunnel
+import multiplatform_app.sharedui.generated.resources.routing_rules_unclear
+import multiplatform_app.sharedui.generated.resources.action_cancel
+import multiplatform_app.sharedui.generated.resources.action_clear
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.material3.Button
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import org.olcbox.app.net.RuleKind
+import org.olcbox.app.net.RuleSide
+import org.olcbox.app.net.RulesAdded
+import org.olcbox.app.net.RulesInput
+import org.olcbox.app.ui.components.kit.PkIconButton
+import org.olcbox.app.ui.components.kit.PkSearchField
+import org.olcbox.app.update.currentUpdatePlatform
 import org.jetbrains.compose.resources.StringResource
 import multiplatform_app.sharedui.generated.resources.Res
 import org.jetbrains.compose.resources.stringResource
@@ -121,7 +169,9 @@ fun RoutingSettingsScreen(
      * the user's own [settings]: the provider's plan is only added at a start.
      */
     providerCard: ProviderRoutingCard? = null,
-    onProviderRoutingChanged: (Boolean) -> Unit = {}
+    onProviderRoutingChanged: (Boolean) -> Unit = {},
+    /** Whether the sentence about rooms is true here; it is on the systems whose rooms keep a rule only in part. */
+    roomsNote: Boolean = roomsTakeRulesInPart()
 ) {
     var selectingRegion by remember { mutableStateOf(false) }
     if (selectingRegion) {
@@ -197,7 +247,7 @@ fun RoutingSettingsScreen(
             ProviderRoutingCardView(card = providerCard, enabled = enabled, onChanged = onProviderRoutingChanged)
         }
         Spacer(Modifier.height(16.dp))
-        CustomRulesCard(settings = settings, enabled = enabled, onChanged = onChanged)
+        CustomRulesCard(settings = settings, enabled = enabled, roomsNote = roomsNote, onChanged = onChanged)
         Spacer(Modifier.height(16.dp))
         if (unavailableReason == null && note != null) {
             Text(
@@ -332,23 +382,40 @@ private fun RoutingValueRow(icon: ImageVector, title: String, subtitle: String, 
 }
 
 /**
- * The user's own rules: two lists and one field. An entry goes into the list its
- * button names and out of the other; what is neither a domain nor an address is
- * refused where it was typed.
+ * The systems on which an olcRTC room takes a tunnel rule only as far as the room's own
+ * routing allows: it can take a site out of a region's direct list and nothing more.
+ */
+internal fun roomsTakeRulesInPart(): Boolean = currentUpdatePlatform().os in setOf("android", "ios", "linux")
+
+/**
+ * The user's own rules. One field takes a site, an address or a whole pasted list and a
+ * choice of where it goes; under it each list is a block of its own, with what is in it,
+ * a way to move an entry to the other list and to remove it.
+ *
+ * [initialInput], [initialSide] and [initialReport] only start the card in a state the
+ * screen renders and tests look at; the screen never sets them.
  */
 @Composable
-private fun CustomRulesCard(settings: RoutingSettings, enabled: Boolean, onChanged: (RoutingSettings) -> Unit) {
-    var input by remember { mutableStateOf("") }
-    var invalid by remember { mutableStateOf(false) }
-    fun add(toTunnel: Boolean) {
-        val rule = RoutingRule.parse(input)
-        if (rule == null) {
-            invalid = true
-            return
-        }
-        onChanged(if (toTunnel) settings.withTunnelRule(rule) else settings.withDirectRule(rule))
-        input = ""
-        invalid = false
+internal fun CustomRulesCard(
+    settings: RoutingSettings,
+    enabled: Boolean,
+    roomsNote: Boolean,
+    onChanged: (RoutingSettings) -> Unit,
+    initialInput: String = "",
+    initialSide: RuleSide = RuleSide.Direct,
+    initialReport: RulesAdded? = null
+) {
+    val pk = LocalPkPalette.current
+    var input by rememberSaveable { mutableStateOf(initialInput) }
+    var sideName by rememberSaveable { mutableStateOf(initialSide.name) }
+    var report by remember { mutableStateOf(initialReport) }
+    val side = RuleSide.valueOf(sideName)
+    fun submit() {
+        if (!enabled || input.isBlank()) return
+        val result = RulesInput.add(settings, side, input)
+        if (result.understood > 0) onChanged(result.settings)
+        input = result.remainder
+        report = result
     }
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -356,86 +423,315 @@ private fun CustomRulesCard(settings: RoutingSettings, enabled: Boolean, onChang
         color = MaterialTheme.colorScheme.surfaceContainer,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    stringResource(Res.string.routing_rules_title),
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    stringResource(Res.string.routing_rules_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = pk.textDim
+                )
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = input,
+                    onValueChange = {
+                        input = it
+                        report = null
+                    },
+                    enabled = enabled,
+                    singleLine = false,
+                    minLines = 1,
+                    maxLines = 5,
+                    isError = report?.unclear?.isNotEmpty() == true && input.isNotEmpty(),
+                    label = { Text(stringResource(Res.string.routing_rules_add_hint)) },
+                    placeholder = { Text(stringResource(Res.string.routing_rules_add_placeholder)) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { submit() }),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onPreviewKeyEvent { event ->
+                            // Enter adds; Shift+Enter is a new line, for a list typed by hand.
+                            val enter = event.key == Key.Enter || event.key == Key.NumPadEnter
+                            if (enter && !event.isShiftPressed) {
+                                if (event.type == KeyEventType.KeyDown) submit()
+                                true
+                            } else {
+                                false
+                            }
+                        }
+                )
+                RuleSideChoice(selected = side, enabled = enabled, onSelected = { sideName = it.name })
+                Button(
+                    onClick = { submit() },
+                    enabled = enabled && input.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text(stringResource(Res.string.routing_rules_add), textAlign = TextAlign.Center) }
+                report?.let { RulesReport(it) }
+            }
+            RuleListBlock(
+                title = stringResource(Res.string.routing_rules_direct),
+                about = stringResource(Res.string.routing_rules_about_direct),
+                empty = stringResource(Res.string.routing_rules_empty_direct),
+                entries = settings.directRules,
+                enabled = enabled,
+                moveLabel = { stringResource(Res.string.routing_rules_move_tunnel, it) },
+                onMove = { onChanged(RulesInput.move(settings, it)) },
+                onRemove = { onChanged(settings.withoutRule(it)) },
+                onClear = { onChanged(RulesInput.clear(settings, RuleSide.Direct)) }
+            )
+            RuleListBlock(
+                title = stringResource(Res.string.routing_rules_tunnel),
+                about = stringResource(Res.string.routing_rules_about_tunnel),
+                empty = stringResource(Res.string.routing_rules_empty_tunnel),
+                entries = settings.tunnelRules,
+                enabled = enabled,
+                moveLabel = { stringResource(Res.string.routing_rules_move_direct, it) },
+                onMove = { onChanged(RulesInput.move(settings, it)) },
+                onRemove = { onChanged(settings.withoutRule(it)) },
+                onClear = { onChanged(RulesInput.clear(settings, RuleSide.Tunnel)) }
+            )
+            if (roomsNote) {
+                Text(
+                    stringResource(Res.string.routing_rules_rooms),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = pk.textDim
+                )
+            }
+        }
+    }
+}
+
+/** Two choices, one of them always selected: where what is typed goes. */
+@Composable
+private fun RuleSideChoice(selected: RuleSide, enabled: Boolean, onSelected: (RuleSide) -> Unit) {
+    val pk = LocalPkPalette.current
+    val shape = RoundedCornerShape(12.dp)
+    val group = stringResource(Res.string.routing_rules_choice)
+    val choices = listOf(
+        RuleSide.Direct to stringResource(Res.string.routing_rules_add_direct),
+        RuleSide.Tunnel to stringResource(Res.string.routing_rules_add_tunnel)
+    )
+    val alpha = if (enabled) 1f else 0.42f
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
+            .padding(3.dp)
+            .selectableGroup()
+            .semantics { contentDescription = group },
+        horizontalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        choices.forEach { (side, label) ->
+            val on = side == selected
+            val inner = RoundedCornerShape(9.dp)
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 44.dp)
+                    .clip(inner)
+                    .background(if (on) pk.accentSoft else Color.Transparent)
+                    .border(1.dp, if (on) pk.accent.copy(alpha = alpha) else Color.Transparent, inner)
+                    .selectable(selected = on, enabled = enabled, role = Role.RadioButton, onClick = { onSelected(side) })
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (on) {
+                        Icon(Icons.Rounded.Check, null, tint = pk.accent.copy(alpha = alpha), modifier = Modifier.size(16.dp))
+                    }
+                    Text(
+                        label,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        textAlign = TextAlign.Center,
+                        color = (if (on) pk.accent else MaterialTheme.colorScheme.onSurfaceVariant).copy(alpha = alpha)
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** What one press of Add did, in one line, and the pieces that were not understood under it. */
+@Composable
+private fun RulesReport(report: RulesAdded) {
+    val pk = LocalPkPalette.current
+    val said = mutableListOf<String>()
+    if (report.added > 0) said += stringResource(Res.string.routing_rules_added, report.added)
+    if (report.moved > 0) said += stringResource(Res.string.routing_rules_moved, report.moved)
+    if (report.already > 0) said += stringResource(Res.string.routing_rules_already, report.already)
+    val shown = report.unclear.take(UNCLEAR_SHOWN).joinToString(", ") + if (report.unclear.size > UNCLEAR_SHOWN) ", …" else ""
+    Column(
+        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        if (said.isNotEmpty()) {
+            Text(said.joinToString("  ·  "), style = MaterialTheme.typography.bodySmall, color = pk.success)
+        }
+        if (report.unclear.isNotEmpty()) {
+            Text(stringResource(Res.string.routing_rules_unclear, shown), style = MaterialTheme.typography.bodySmall, color = pk.danger)
+        }
+    }
+}
+
+private const val UNCLEAR_SHOWN = 5
+
+/**
+ * One list of the user's rules as a block of its own: its name and how many it holds, what
+ * it is for, its entries as rows, and for a long list a filter and Remove all behind a confirm.
+ */
+@Composable
+private fun RuleListBlock(
+    title: String,
+    about: String,
+    empty: String,
+    entries: List<String>,
+    enabled: Boolean,
+    moveLabel: @Composable (String) -> String,
+    onMove: (String) -> Unit,
+    onRemove: (String) -> Unit,
+    onClear: () -> Unit
+) {
+    val pk = LocalPkPalette.current
+    var query by rememberSaveable(title) { mutableStateOf("") }
+    var confirming by remember { mutableStateOf(false) }
+    val shown = RulesInput.filter(entries, query)
+    if (confirming) {
+        AlertDialog(
+            onDismissRequest = { confirming = false },
+            title = { Text(stringResource(Res.string.routing_rules_clear_confirm, title)) },
+            confirmButton = {
+                TextButton(onClick = { confirming = false; onClear() }) { Text(stringResource(Res.string.routing_rules_clear)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirming = false }) { Text(stringResource(Res.string.action_cancel)) }
+            }
+        )
+    }
+    val shape = RoundedCornerShape(14.dp)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
+            .padding(horizontal = 12.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
-                stringResource(Res.string.routing_rules_title),
-                fontSize = 15.sp,
+                title,
+                modifier = Modifier.weight(1f),
+                fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface
             )
-            Text(
-                stringResource(Res.string.routing_rules_note),
-                style = MaterialTheme.typography.bodySmall,
-                color = LocalPkPalette.current.textDim
-            )
-            RuleList(stringResource(Res.string.routing_rules_direct), settings.directRules, enabled) {
-                onChanged(settings.withoutRule(it))
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = if (entries.isEmpty()) Color.Transparent else pk.accentSoft,
+                border = BorderStroke(1.dp, if (entries.isEmpty()) MaterialTheme.colorScheme.outlineVariant else pk.accent)
+            ) {
+                Text(
+                    entries.size.toString(),
+                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 2.dp),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (entries.isEmpty()) pk.textDim else pk.accent
+                )
             }
-            RuleList(stringResource(Res.string.routing_rules_tunnel), settings.tunnelRules, enabled) {
-                onChanged(settings.withoutRule(it))
+        }
+        Text(about, style = MaterialTheme.typography.bodySmall, color = pk.textDim)
+        if (entries.isEmpty()) {
+            Text(empty, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else {
+            if (entries.size > RulesInput.FILTER_FROM) {
+                val label = stringResource(Res.string.routing_rules_filter)
+                PkSearchField(
+                    query = query,
+                    onQueryChange = { query = it },
+                    label = label,
+                    placeholder = stringResource(Res.string.routing_rules_filter_hint),
+                    clearLabel = stringResource(Res.string.action_clear),
+                    focusRequester = remember { FocusRequester() },
+                    onEscape = { query = "" }
+                )
             }
-            OutlinedTextField(
-                value = input,
-                onValueChange = {
-                    input = it
-                    invalid = false
-                },
-                enabled = enabled,
-                singleLine = true,
-                isError = invalid,
-                label = { Text(stringResource(Res.string.routing_rules_add_hint)) },
-                supportingText = if (invalid) {
-                    { Text(stringResource(Res.string.routing_rules_invalid)) }
-                } else {
-                    null
-                },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
-                modifier = Modifier.fillMaxWidth()
-            )
-            PkEvenRow(gap = 8.dp) {
-                OutlinedButton(
-                    onClick = { add(toTunnel = false) },
-                    enabled = enabled && input.isNotBlank()
-                ) { Text(stringResource(Res.string.routing_rules_add_direct), textAlign = TextAlign.Center) }
-                OutlinedButton(
-                    onClick = { add(toTunnel = true) },
-                    enabled = enabled && input.isNotBlank()
-                ) { Text(stringResource(Res.string.routing_rules_add_tunnel), textAlign = TextAlign.Center) }
+            if (shown.isEmpty()) {
+                Text(
+                    stringResource(Res.string.routing_rules_no_match),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            shown.forEachIndexed { index, entry ->
+                if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                RuleRow(
+                    entry = entry,
+                    enabled = enabled,
+                    moveLabel = moveLabel(entry),
+                    onMove = { onMove(entry) },
+                    onRemove = { onRemove(entry) }
+                )
+            }
+            TextButton(onClick = { confirming = true }, enabled = enabled) {
+                Text(stringResource(Res.string.routing_rules_clear), color = pk.danger.copy(alpha = if (enabled) 1f else 0.42f))
             }
         }
     }
 }
 
 @Composable
-private fun RuleList(title: String, entries: List<String>, enabled: Boolean, onRemove: (String) -> Unit) {
-    Column {
-        Text(title, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (entries.isEmpty()) {
-            Text(
-                stringResource(Res.string.routing_rules_empty),
-                style = MaterialTheme.typography.bodySmall,
-                color = LocalPkPalette.current.textDim
-            )
-        }
-        entries.forEach { entry ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
+private fun RuleRow(entry: String, enabled: Boolean, moveLabel: String, onMove: () -> Unit, onRemove: () -> Unit) {
+    val pk = LocalPkPalette.current
+    val kind = when (RulesInput.kindOf(entry)) {
+        RuleKind.Site -> stringResource(Res.string.routing_rules_kind_site)
+        RuleKind.Address -> stringResource(Res.string.routing_rules_kind_address)
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(entry, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface)
+            Surface(
+                shape = RoundedCornerShape(6.dp),
+                color = Color.Transparent,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            ) {
                 Text(
-                    entry,
-                    modifier = Modifier.weight(1f),
-                    fontSize = 14.sp,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
-                    color = MaterialTheme.colorScheme.onSurface
+                    kind,
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = pk.textDim
                 )
-                IconButton(onClick = { onRemove(entry) }, enabled = enabled) {
-                    Icon(
-                        PkIcons.Close,
-                        contentDescription = stringResource(Res.string.remove_named, entry),
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
             }
         }
+        PkIconButton(
+            icon = PkIcons.SwapVert,
+            contentDescription = moveLabel,
+            onClick = onMove,
+            size = 32,
+            corner = 10,
+            enabled = enabled,
+            touch = 44
+        )
+        PkIconButton(
+            icon = PkIcons.Close,
+            contentDescription = stringResource(Res.string.remove_named, entry),
+            onClick = onRemove,
+            size = 32,
+            corner = 10,
+            enabled = enabled,
+            touch = 44
+        )
     }
 }
 

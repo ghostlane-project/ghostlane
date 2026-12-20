@@ -20,6 +20,8 @@ internal data class WindowsTunPlan(
     val adapter: String = WindowsTunController.HEV_ADAPTER,
     /** The adapter's own address; another tunnel's adapter beside it (a check's) needs a different one. */
     val address: String = WindowsTunController.HEV_ADDRESS,
+    /** hev names each flow's program-side source in its login, so the engine can tell the program. */
+    val sourceInUsername: Boolean = false,
 )
 
 /** What a move of the way out does to the spared routes: [keep] stays, [remove] goes, [add] is laid. */
@@ -333,6 +335,7 @@ internal class WindowsTunController(
             if (plan.username.isNotBlank()) {
                 appendLine("  username: '${plan.username.replace("'", "''")}'")
                 appendLine("  password: '${plan.password.replace("'", "''")}'")
+                if (plan.sourceInUsername) appendLine("  source-in-username: true")
             }
             appendLine("  udp: '${LinuxTunController.Udp.InTcp.word}'")
             appendLine("  pipeline: false")

@@ -14,6 +14,7 @@ import org.olcbox.app.vpn.desktop.DesktopDnsResolver
 import org.olcbox.app.vpn.desktop.MacOsTunController
 import org.olcbox.app.vpn.desktop.engine.DesktopEngineHost
 import org.olcbox.app.vpn.desktop.engine.LineRequest
+import org.olcbox.app.vpn.desktop.engine.LineStarted
 import org.olcbox.app.vpn.desktop.engine.SessionHooks
 import java.io.DataInputStream
 import java.io.File
@@ -41,6 +42,13 @@ import kotlin.test.assertTrue
  * freedom turns every destination into one page), anything else straight
  * out.
  *
+ * The second test gives the session the person's own lists ("Your rules"): they
+ * win over Re:filter's. A name the person sends direct goes out though the list
+ * holds it (it is asked of a resolver of the check, which logs what it is asked, and
+ * reaches a page on this machine's own address), and so does a name under it; a
+ * name the person sends through the tunnel rides the line though the list does not
+ * hold it; a name on no list goes out.
+ *
  * Run by scripts/desktop-checks/mac-routing.sh (rust-desktop.yml), which
  * writes what these tests read into the file [CHECK_ENV] names. Anywhere
  * else each test is skipped, and the script fails a run in which one was.
@@ -54,6 +62,8 @@ class HostEngineBlockedOnlyRealTest {
         val unlistedPort: Int,
         val directAddress: String,
         val directPort: Int,
+        val resolver: String,
+        val dnsLog: File,
         val outcomes: File,
     ) {
         companion object {
@@ -64,7 +74,8 @@ class HostEngineBlockedOnlyRealTest {
                 return Check(
                     link = s("link"), listedName = s("listed_name"), listedAddress = s("listed_address"),
                     unlistedAddress = s("unlisted_address"), unlistedPort = i("unlisted_port"),
-                    directAddress = s("direct_address"), directPort = i("direct_port"), outcomes = File(s("outcomes")),
+                    directAddress = s("direct_address"), directPort = i("direct_port"), resolver = s("resolver"), dnsLog = File(s("dns_log")),
+                    outcomes = File(s("outcomes")),
                 )
             }
         }
@@ -96,12 +107,13 @@ class HostEngineBlockedOnlyRealTest {
         if (::sessions.isInitialized) sessions.toFile().deleteRecursively()
     }
 
-    @Test
-    fun aListedHostGoesByTheLineAndAnyOtherStraightOut(): Unit = runBlocking {
+    private data class Session(val engine: HostEngine, val port: Int, val started: LineStarted)
+
+    /** The engine of the session a Mac or a Linux tunnel starts, with [custom] as the person's own lists. */
+    private suspend fun startSession(custom: CustomRules, directDns: DirectDns): Session {
         val port = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { it.localPort }
         // The interface the machine leaves by, as PhysicalInterfaceWatch reads it for the session: the macOS
         // tunnel's and the Linux tunnel's own readings.
-        val linux = System.getenv(LINUX_CHECK_ENV) != null
         val engine = HostEngine(
             host,
             defaultInterface = {
@@ -114,7 +126,7 @@ class HostEngineBlockedOnlyRealTest {
                 spec = requireNotNull(LinkParser.parse(check.link)),
                 kind = "Vless",
                 port = port,
-                routing = Routing.Rules("/unused", DirectDns.Servers(listOf("192.0.2.53")), Routing.Policy.BlockedOnly, CustomRules.of(emptyList(), emptyList())),
+                routing = Routing.Rules("/unused", directDns, Routing.Policy.BlockedOnly, custom),
                 verboseLogs = false,
                 login = null,
                 serverResolver = null,
@@ -122,6 +134,16 @@ class HostEngineBlockedOnlyRealTest {
                 bindInterface = null,
                 anotherPort = { error("a line of one process asks for no second port") },
             )
+        )
+        return Session(engine, port, started)
+    }
+
+    private val linux get() = System.getenv(LINUX_CHECK_ENV) != null
+
+    @Test
+    fun aListedHostGoesByTheLineAndAnyOtherStraightOut(): Unit = runBlocking {
+        val (engine, port, started) = startSession(
+            CustomRules.of(emptyList(), emptyList()), DirectDns.Servers(listOf("192.0.2.53")),
         )
         try {
             assertTrue(waitForPort(port, started.alive), "the engine's port did not open\n${logTail()}")
@@ -147,6 +169,45 @@ class HostEngineBlockedOnlyRealTest {
             assertTrue(started.alive(), "the engine ended while it served\n${logTail()}")
         } finally {
             engine.line.stopNow()
+        }
+    }
+
+    @Test
+    fun yourOwnListsWinOverTheBlockedList(): Unit = runBlocking {
+        val blocked = check.listedName
+        val own = "own-${System.nanoTime().toString(36)}.desktop-check.test"
+        val free = "free-${System.nanoTime().toString(36)}.desktop-check.test"
+        val dns = DirectDns.Servers(listOf(check.resolver))
+
+        // The list holds this name and the person says nothing of it: it rides the line (the control).
+        val first = startSession(CustomRules.of(emptyList(), listOf(own)), dns)
+        try {
+            assertTrue(waitForPort(first.port, first.started.alive), "the engine's port did not open\n${logTail()}")
+            assertEquals("page", eventually { fetch(first.port, blocked, 80) }, "a name the blocked list holds rides the line")
+            assertEquals("page", eventually { fetch(first.port, own, check.directPort) }, "a name the person sends through the tunnel rides the line though the list does not hold it")
+            assertEquals("direct", eventually { fetch(first.port, free, check.directPort) }, "a name on no list goes straight out")
+        } finally {
+            first.engine.line.stopNow()
+        }
+
+        // The person sends it direct: it goes out, and a name under it goes with it.
+        val second = startSession(CustomRules.of(listOf(blocked), listOf(own)), dns)
+        try {
+            assertTrue(waitForPort(second.port, second.started.alive), "the engine's port did not open\n${logTail()}")
+            assertEquals("direct", eventually { fetch(second.port, blocked, check.directPort) }, "a name the blocked list holds goes straight out when the person sends it direct")
+            assertEquals("direct", eventually { fetch(second.port, "www.$blocked", check.directPort) }, "and so does a name under it")
+            assertEquals("page", eventually { fetch(second.port, own, check.directPort) }, "the name sent through the tunnel still rides the line")
+            val asked = check.dnsLog.readLines().mapNotNull { it.split(' ').firstOrNull() }.toSet()
+            assertTrue(blocked in asked && "www.$blocked" in asked, "the names sent direct were asked of the resolver outside the line: $asked")
+            assertTrue(own !in asked, "a name that rides the line was asked of the resolver outside it: $asked")
+            check.outcomes.appendText(
+                "Only blocked sites with the person's own lists, the ${if (linux) "Linux" else "Mac"} tunnel's session: a listed name rode the line " +
+                    "until the person sent it direct (it and a name under it then reached this machine's page by an outside resolver), " +
+                    "a name of the person's tunnel list rode the line though the list does not hold it, a name on no list went out\n"
+            )
+            assertTrue(second.started.alive(), "the engine ended while it served\n${logTail()}")
+        } finally {
+            second.engine.line.stopNow()
         }
     }
 

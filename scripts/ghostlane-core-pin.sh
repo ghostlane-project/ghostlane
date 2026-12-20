@@ -5,7 +5,15 @@
 # build-ghostlane-core-ios.sh. Moving the core is a change of this one line
 # (the UniFFI Swift is generated from the library at each build).
 #
-# Now: ghostlane-project/xray-rust a166ef9f (the fork's ghostlane): e3414085 + a batch
+# Now: ghostlane-project/xray-rust ae393c23 (the fork's ghostlane): a166ef9f + the
+# routing rule `process` and the SOCKS inbound's `userCarriesSource` (Windows finds a
+# flow's program from the system's tables; elsewhere a process rule never matches;
+# xray-rust#7) and, before it, ordered direct, proxy and block rules for the room
+# client under olc/ (xray-rust#3; the app does not use them yet). iOS closure:
+# changed (the same 424 members, other sources), the library is 167136 bytes larger
+# (249616400; Core build 50630008970), over the step's limit, raised for this one
+# move (IOS_SIZE_MAX_GROWTH=180224): the process lookup and the room client's rules.
+# Before it: ghostlane-project/xray-rust a166ef9f (the fork's ghostlane): e3414085 + a batch
 # of library releases (rustls 0.23.46, quinn 0.11.12 with quinn-proto 0.11.19, the
 # receive-window patch kept, zstd 0.14.5 with its bundled zstd 1.6.0, heapless 0.9.4,
 # serde_json 1.0.157; the signature schemes a shaped hello offers are unchanged) and
@@ -136,5 +144,5 @@
 # end logged at info + ghostlane-core's `boring` feature (1.0.476: VK Calls'
 # SFU refused str0m's own DTLS hello with handshake_failure) + the VK, MTS and DTLS diagnostics at info (1.0.477: VK's hello unanswered; 1.0.478: no data channel opened, audio only; 1.0.479: none still) + sctp-proto vendored, reading the INIT ACK's Unrecognized Parameter VK's SFU sends (the channels open) + a VK signalling socket silent for 30 s is ended and the call rejoined; the debugging diagnostics back at debug (store build).
 GHOSTLANE_CORE_REPO="${GHOSTLANE_CORE_REPO:-ghostlane-project/xray-rust}"
-GHOSTLANE_CORE_COMMIT=a166ef9f7333d0b1a29dbe9fed05b86621d13754
+GHOSTLANE_CORE_COMMIT=ae393c238bd2a99aaf1559954250d90f12ad975a
 GHOSTLANE_CORE_TOOLCHAIN="${GHOSTLANE_CORE_TOOLCHAIN:-1.96.0}"

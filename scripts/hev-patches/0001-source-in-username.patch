@@ -1,0 +1,172 @@
+diff --git a/src/hev-config.c b/src/hev-config.c
+--- a/src/hev-config.c
++++ b/src/hev-config.c
+@@ -238,6 +238,7 @@
+     const char *mark = NULL;
+     const char *pipe = NULL;
+     const char *tfso = NULL;
++    const char *sinu = NULL;
+ 
+     if (!base || YAML_MAPPING_NODE != base->type)
+         return -1;
+@@ -264,6 +265,8 @@
+             port = value;
+         else if (0 == strcmp (key, "address"))
+             addr = value;
++        else if (0 == strcmp (key, "source-in-username"))
++            sinu = value;
+         else if (0 == strcmp (key, "udp"))
+             udpm = value;
+         else if (0 == strcmp (key, "udp-address"))
+@@ -320,6 +323,9 @@
+     if (tfso)
+         srv.fastopen = (0 == strcasecmp (tfso, "true")) ? 1 : 0;
+ 
++    if (sinu)
++        srv.source_in_user = (0 == strcasecmp (sinu, "true")) ? 1 : 0;
++
+     return 0;
+ }
+ 
+diff --git a/src/hev-config.h b/src/hev-config.h
+--- a/src/hev-config.h
++++ b/src/hev-config.h
+@@ -21,6 +21,7 @@
+     unsigned short port;
+     unsigned char pipeline;
+     unsigned char fastopen;
++    unsigned char source_in_user;
+     char udp_addr[256];
+     char addr[256];
+ };
+diff --git a/src/hev-socks5-session.c b/src/hev-socks5-session.c
+--- a/src/hev-socks5-session.c
++++ b/src/hev-socks5-session.c
+@@ -23,6 +23,8 @@
+ {
+     HevSocks5SessionIface *iface;
+     HevConfigServer *srv;
++    /* The login must outlive the handshake: the client keeps the pointer. */
++    char login[256];
+     int res;
+ 
+     LOG_D ("%p socks5 session run", self);
+@@ -37,9 +39,27 @@
+     }
+ 
+     if (srv->user && srv->pass) {
+-        hev_socks5_client_set_auth (HEV_SOCKS5_CLIENT (self), srv->user,
+-                                    srv->pass);
+-        LOG_D ("%p socks5 client auth %s:%s", self, srv->user, srv->pass);
++        const char *user = srv->user;
++
++        if (srv->source_in_user) {
++            /* The node is the first member of the session's data. */
++            HevSocks5SessionData *data;
++            size_t ulen, slen;
++
++            data = (HevSocks5SessionData *)hev_socks5_session_get_node (self);
++            ulen = strlen (srv->user);
++            slen = strlen (data->source);
++            /* A login is at most 255 bytes (RFC 1929). */
++            if (slen && (ulen + 1 + slen) < sizeof (login)) {
++                memcpy (login, srv->user, ulen);
++                login[ulen] = '~';
++                memcpy (login + ulen + 1, data->source, slen + 1);
++                user = login;
++            }
++        }
++
++        hev_socks5_client_set_auth (HEV_SOCKS5_CLIENT (self), user, srv->pass);
++        LOG_D ("%p socks5 client auth %s:%s", self, user, srv->pass);
+     }
+ 
+     res = hev_socks5_client_handshake (HEV_SOCKS5_CLIENT (self), srv->pipeline);
+@@ -111,6 +131,33 @@
+ }
+ 
+ void
++hev_socks5_session_set_source (HevSocks5SessionData *data, char proto,
++                               const ip_addr_t *addr, unsigned short port)
++{
++    char ip[48];
++    char num[6];
++    char *out = data->source;
++    int n = 0;
++
++    data->source[0] = '\0';
++    if (!ipaddr_ntoa_r (addr, ip, sizeof (ip)))
++        return;
++
++    do {
++        num[n++] = '0' + (port % 10);
++        port /= 10;
++    } while (port);
++
++    *out++ = proto;
++    *out++ = '~';
++    while (n)
++        *out++ = num[--n];
++    *out++ = '~';
++    /* 2 + 5 + 1 + 47 + 1 fits in source[64]. */
++    memcpy (out, ip, strlen (ip) + 1);
++}
++
++void
+ hev_socks5_session_set_task (HevSocks5Session *self, HevTask *task)
+ {
+     HevSocks5SessionIface *iface;
+diff --git a/src/hev-socks5-session.h b/src/hev-socks5-session.h
+--- a/src/hev-socks5-session.h
++++ b/src/hev-socks5-session.h
+@@ -11,6 +11,7 @@
+ #define __HEV_SOCKS5_SESSION_H__
+ 
+ #include <hev-task.h>
++#include <lwip/ip_addr.h>
+ 
+ #include "hev-list.h"
+ 
+@@ -27,6 +28,9 @@
+     HevListNode node;
+     HevTask *task;
+     HevSocks5Session *self;
++    /* "<t|u>~<port>~<ip>": the program's side of the flow, as its login
++     * carries it when socks5.source-in-username is set. Empty when unknown. */
++    char source[64];
+ };
+ 
+ struct _HevSocks5SessionIface
+@@ -43,6 +47,8 @@
+ void hev_socks5_session_terminate (HevSocks5Session *self);
+ int hev_socks5_session_idle_wait (HevSocks5Session *self, int released);
+ 
++void hev_socks5_session_set_source (HevSocks5SessionData *data, char proto,
++                                    const ip_addr_t *addr, unsigned short port);
+ void hev_socks5_session_set_task (HevSocks5Session *self, HevTask *task);
+ HevListNode *hev_socks5_session_get_node (HevSocks5Session *self);
+ 
+diff --git a/src/hev-socks5-session-tcp.c b/src/hev-socks5-session-tcp.c
+--- a/src/hev-socks5-session-tcp.c
++++ b/src/hev-socks5-session-tcp.c
+@@ -339,6 +339,8 @@
+     self->pcb = pcb;
+     self->mutex = mutex;
+     self->data.self = self;
++    hev_socks5_session_set_source (&self->data, 't', &pcb->remote_ip,
++                                   pcb->remote_port);
+ 
+     return 0;
+ }
+diff --git a/src/hev-socks5-session-udp.c b/src/hev-socks5-session-udp.c
+--- a/src/hev-socks5-session-udp.c
++++ b/src/hev-socks5-session-udp.c
+@@ -486,6 +486,8 @@
+     self->pcb = pcb;
+     self->mutex = mutex;
+     self->data.self = self;
++    hev_socks5_session_set_source (&self->data, 'u', &pcb->remote_ip,
++                                   pcb->remote_port);
+ 
+     return 0;
+ }

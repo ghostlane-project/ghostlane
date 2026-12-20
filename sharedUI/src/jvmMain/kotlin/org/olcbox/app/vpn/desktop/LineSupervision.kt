@@ -49,7 +49,13 @@ internal data class SessionBuild(
      * nothing else, and the core of another server would dial into the tunnel
      * it is there to carry.
      */
-    val letsEveryLineOut: Boolean = true
+    val letsEveryLineOut: Boolean = true,
+    /**
+     * The programs kept outside the line ("Apps outside the VPN"): what the tunnel was told to
+     * sign in with and the core to read. Fixed for as long as the tunnel lives, so a line that
+     * would be given another list is a full restart.
+     */
+    val outsideApps: List<String> = emptyList()
 )
 
 /** What becomes of a session when another location is chosen while it runs. */
@@ -173,12 +179,15 @@ internal object LineSupervision {
         mode: DesktopMode,
         routing: RoutingSettings,
         socks: DesktopSocksProxySettings,
-        tunRunning: Boolean
+        tunRunning: Boolean,
+        /** What a start of the line now would hand the engine of the programs kept outside the line. */
+        outsideApps: List<String> = session?.outsideApps ?: emptyList()
     ): LineChange {
         if (session == null) return LineChange.NoSession
         return when {
             mode != session.mode -> LineChange.ModeChanged
             routing != session.routing -> LineChange.RoutingChanged
+            outsideApps != session.outsideApps -> LineChange.RoutingChanged
             !sameListener(socks, session.socks) -> LineChange.SocksChanged
             !tunRunning -> LineChange.TunNotRunning
             !session.letsEveryLineOut -> LineChange.TunBuiltForOneLine
