@@ -54,6 +54,10 @@ on:
         description: 1 adds the passes that show where the time goes (empty takes the file)
         type: string
         default: ''
+      evidence_parts:
+        description: A subset of all,syscalls,idle,perf,start,hy2,mem,buffers (empty takes the file)
+        type: string
+        default: ''
   pull_request:
     branches:
       - rust/all
@@ -88,6 +92,7 @@ jobs:
           INPUT_REPEATS: ${{ inputs.repeats }}
           INPUT_IDLE_SECONDS: ${{ inputs.idle_seconds }}
           INPUT_EVIDENCE: ${{ inputs.evidence }}
+          INPUT_EVIDENCE_PARTS: ${{ inputs.evidence_parts }}
         run: bash scripts/bench/params.sh
       - name: The candidate's source
         if: env.CAND_REF != ''
