@@ -94,7 +94,8 @@ resolved="$(go list -m -f '{{if .Replace}}{{.Replace.Version}}{{else}}{{.Version
 {
   echo "go $go_have"
   echo "tags $TAGS"
-  go list -m github.com/sagernet/sing-box github.com/xtls/libxray github.com/xtls/xray-core "$OLCRTC_MODULE" github.com/sagernet/sing
+  go list -m github.com/sagernet/sing-box github.com/xtls/libxray github.com/xtls/xray-core "$OLCRTC_MODULE" github.com/sagernet/sing |
+    sed -e 's|=> /.*/sing-box$|=> a copy of that module with the tag'"'"'s patch|' -e 's|=> /.*/xray-core$|=> a copy of that module with the tag'"'"'s patch|'
 } > "$OUT/pins.txt"
 cat "$OUT/pins.txt"
 

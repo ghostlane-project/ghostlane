@@ -15,7 +15,8 @@ same line, with a SOCKS inbound on loopback where the extension had a tun:
                        the login the Rust config asks for.
   xhttp                the Xray config the Rust core takes, for Xray-core, with
                        the keys only the Rust core reads left out (the DNS
-                       block's fake-IP pool and the HTTP/2 window field). The
+                       block's fake-IP pool and DNS outbound, and the HTTP/2
+                       window field). The
                        tag has no reference file for it; the line's shape
                        (VLESS, REALITY, XHTTP packet-up) is the same.
 
@@ -51,6 +52,10 @@ def main(args):
     if line == "xhttp":
         config = json.loads(json.dumps(client))
         config.pop("dns", None)
+        # The Rust core's DNS outbound (its rules and fake-IP pool) is not Xray-core's.
+        config["outbounds"] = [o for o in config["outbounds"] if o.get("tag") != "dns-out"]
+        config["routing"] = {"domainStrategy": "AsIs", "rules": [
+            r for r in (config.get("routing") or {}).get("rules", []) if r.get("outboundTag") != "dns-out"]}
         for o in config["outbounds"]:
             x = (o.get("streamSettings") or {}).get("xhttpSettings")
             if x:
