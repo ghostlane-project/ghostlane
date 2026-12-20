@@ -229,7 +229,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: The external module (none here: no secret)
+      - name: The external module (none here, there is no secret)
         run: bash scripts/ext-module.sh fetch build/ext-module
 
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
