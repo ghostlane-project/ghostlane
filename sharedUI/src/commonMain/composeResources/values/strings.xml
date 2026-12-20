@@ -572,4 +572,11 @@
     <string name="search_nothing">Nothing here matches “%1$s”.</string>
     <string name="search_show_all">Show all rooms</string>
     <string name="filter_other">Other</string>
+    <string name="import_confirm_list_title">Add server list?</string>
+    <string name="import_confirm_server_title">Add server?</string>
+    <string name="import_confirm_list_body">Another app or a link asks to add a server list from:\n%1$s\nNothing is fetched until you add it.</string>
+    <string name="import_confirm_server_body">Another app or a link asks to add a server from:\n%1$s</string>
+    <string name="import_confirm_hidden_body">Another app or a link asks to add a server list whose address is hidden. Nothing is fetched until you add it.</string>
+    <string name="import_confirm_unknown_body">Another app or a link asks to add a server list. Nothing is fetched until you add it.</string>
+    <string name="import_confirm_add">Add</string>
 </resources>

@@ -565,4 +565,11 @@
     <string name="search_nothing">没有与“%1$s”匹配的内容。</string>
     <string name="search_show_all">显示所有房间</string>
     <string name="filter_other">其他</string>
+    <string name="import_confirm_list_title">添加服务器列表？</string>
+    <string name="import_confirm_server_title">添加服务器？</string>
+    <string name="import_confirm_list_body">其他应用或链接请求添加来自以下地址的服务器列表：\n%1$s\n在你确认之前不会下载任何内容。</string>
+    <string name="import_confirm_server_body">其他应用或链接请求添加来自以下地址的服务器：\n%1$s</string>
+    <string name="import_confirm_hidden_body">其他应用或链接请求添加一个地址已隐藏的服务器列表。在你确认之前不会下载任何内容。</string>
+    <string name="import_confirm_unknown_body">其他应用或链接请求添加服务器列表。在你确认之前不会下载任何内容。</string>
+    <string name="import_confirm_add">添加</string>
 </resources>

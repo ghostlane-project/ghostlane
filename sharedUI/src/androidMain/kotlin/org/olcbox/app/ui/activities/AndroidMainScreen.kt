@@ -387,11 +387,12 @@ private fun AndroidMainScreenContent(
 
         if (rawText.isBlank()) return@rememberLauncherForActivityResult
 
-        viewModel.onImportFullConfig(rawText) {
+        // A code seen by the camera is outside the person's own typing: it asks first.
+        viewModel.askBeforeImport(rawText, onComplete = {
             reloadLocationsAfterImport {
                 Toast.makeText(context, qrImportedText, Toast.LENGTH_SHORT).show()
             }
-        }
+        })
     }
 
     val logSaveLauncher = rememberLauncherForActivityResult(
@@ -522,7 +523,8 @@ private fun AndroidMainScreenContent(
         PhoneImportSheet(
             onLink = { link ->
                 phoneImportOpen = false
-                viewModel.onImportFullConfig(
+                // Sent from another device over the network: it asks first.
+                viewModel.askBeforeImport(
                     rawText = link,
                     onComplete = {
                         reloadLocationsAfterImport {

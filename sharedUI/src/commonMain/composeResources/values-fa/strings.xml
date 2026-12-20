@@ -572,4 +572,11 @@
     <string name="search_nothing">چیزی با «%1$s» مطابقت ندارد.</string>
     <string name="search_show_all">نمایش همه اتاق‌ها</string>
     <string name="filter_other">سایر</string>
+    <string name="import_confirm_list_title">فهرست سرورها اضافه شود؟</string>
+    <string name="import_confirm_server_title">سرور اضافه شود؟</string>
+    <string name="import_confirm_list_body">برنامه یا پیوند دیگری می‌خواهد فهرست سرورها را از این نشانی اضافه کند:\n%1$s\nتا زمانی که تأیید نکنید چیزی دریافت نمی‌شود.</string>
+    <string name="import_confirm_server_body">برنامه یا پیوند دیگری می‌خواهد سروری را از این نشانی اضافه کند:\n%1$s</string>
+    <string name="import_confirm_hidden_body">برنامه یا پیوند دیگری می‌خواهد فهرست سرورهایی با نشانی پنهان را اضافه کند. تا زمانی که تأیید نکنید چیزی دریافت نمی‌شود.</string>
+    <string name="import_confirm_unknown_body">برنامه یا پیوند دیگری می‌خواهد فهرست سرورها را اضافه کند. تا زمانی که تأیید نکنید چیزی دریافت نمی‌شود.</string>
+    <string name="import_confirm_add">افزودن</string>
 </resources>

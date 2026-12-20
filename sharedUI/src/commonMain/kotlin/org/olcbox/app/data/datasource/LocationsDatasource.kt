@@ -4,14 +4,16 @@ import kotlin.coroutines.cancellation.CancellationException
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.request.headers
+import io.ktor.client.request.prepareGet
 import io.ktor.client.statement.HttpResponse
-import io.ktor.client.statement.bodyAsText
+import io.ktor.client.statement.bodyAsChannel
 import io.ktor.client.statement.request
 import io.ktor.http.HeadersBuilder
 import io.ktor.http.HttpHeaders
 import io.ktor.http.URLBuilder
 import io.ktor.http.URLProtocol
 import io.ktor.http.Url
+import io.ktor.utils.io.readAvailable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -61,6 +63,9 @@ import org.olcbox.app.data.repository.SubscriptionRefreshReport
 
 /** Reports why a subscription fetch failed, without changing the fetch control flow. */
 internal typealias SubscriptionFailureSink = (SubscriptionRefreshError, Int?) -> Unit
+
+/** The most a list's answer may hold, counted while it is read; more fails the fetch. */
+internal const val MAX_LIST_BODY_BYTES = 8 * 1024 * 1024
 
 interface LocationsDataSource {
     suspend fun loadLocationBundle(): LocationBundleV4?
@@ -1074,7 +1079,10 @@ class LocationsRepositoryImpl(
             source.content.normalizedImportText(),
             source.subscriptionUrl,
             initialSubscriptionInterval
-        ) ?: return null
+        )?.let { found ->
+            val listUrl = source.subscriptionUrl
+            if (listUrl == null) found else found.asFetchedList(listUrl, initialSubscriptionInterval)
+        } ?: return null
 
         // Stamped here rather than only on refresh.
         //
@@ -1113,6 +1121,29 @@ class LocationsRepositoryImpl(
                     )
                 }
             )
+        )
+    }
+
+    /**
+     * What a list fetched from its host may say about its entries: which they
+     * are. The ids are the app's own, every entry belongs to the list it came
+     * in, and the seller's routing and controls are read from the answer's
+     * headers (https only), never from an entry. So an answer cannot name
+     * another list's entry, another list's address or a plan of its own.
+     */
+    private fun ParsedImport.asFetchedList(listUrl: String, intervalHours: Int?): ParsedImport {
+        val used = mutableSetOf<String>()
+        val entries = bundle.locations.map { entry ->
+            entry.copy(
+                storageId = uniqueStorageId("imported_${entry.location.storageSlug()}", used),
+                subscriptionUrl = listUrl,
+                subscriptionOriginLink = null,
+                metadata = entry.metadata?.copy(subscription = null).withSubscriptionInterval(intervalHours)
+            )
+        }
+        return ParsedImport(
+            bundle = bundle.copy(activeLocationId = entries.firstOrNull()?.storageId, locations = entries),
+            mode = ImportMode.Additive
         )
     }
 
@@ -1214,8 +1245,8 @@ class LocationsRepositoryImpl(
 
         return try {
             withProxyAuthentication(subscriptionProxy) {
-                val response = runCatching {
-                    client.get(url) {
+                val fetched = runCatching {
+                    client.prepareGet(url) {
                         headers {
                             append(
                                 HttpHeaders.Accept,
@@ -1240,11 +1271,19 @@ class LocationsRepositoryImpl(
                                 )
                             }
                         }
+                    }.execute { answer ->
+                        // The body is counted as it is read, so a list past the
+                        // cap is never held whole in memory.
+                        FetchedList(
+                            response = answer,
+                            body = if (answer.status.value in 200..299) answer.textWithin(MAX_LIST_BODY_BYTES) else null
+                        )
                     }
                 }.onFailure { if (it is CancellationException) throw it }.getOrNull() ?: run {
                     onFailure?.invoke(SubscriptionRefreshError.Unreachable, null)
                     return@withProxyAuthentication null
                 }
+                val response = fetched.response
 
                 val profile = response.subscriptionProfile()
                 if (response.status.value !in 200..299) {
@@ -1278,9 +1317,7 @@ class LocationsRepositoryImpl(
                     )
                 }
 
-                val content = runCatching {
-                    response.bodyAsText()
-                }.onFailure { if (it is CancellationException) throw it }.getOrNull()?.takeIf { it.isNotBlank() }
+                val content = fetched.body?.takeIf { it.isNotBlank() }
                     ?: run {
                         onFailure?.invoke(SubscriptionRefreshError.Empty, null)
                         return@withProxyAuthentication null
@@ -1313,6 +1350,25 @@ class LocationsRepositoryImpl(
                 client.close()
             }
         }
+    }
+
+    private class FetchedList(val response: HttpResponse, val body: String?)
+
+    /** The body as text, or null when it holds more than [limit] bytes (counted while it is read). */
+    private suspend fun HttpResponse.textWithin(limit: Int): String? {
+        val declared = headers[HttpHeaders.ContentLength]?.toLongOrNull()
+        if (declared != null && declared > limit) return null
+        val channel = bodyAsChannel()
+        var buffer = ByteArray(16 * 1024)
+        var size = 0
+        while (true) {
+            if (size == buffer.size) buffer = buffer.copyOf(minOf(buffer.size * 2, limit + 1))
+            val read = channel.readAvailable(buffer, size, buffer.size - size)
+            if (read < 0) break
+            size += read
+            if (size > limit) return null
+        }
+        return buffer.decodeToString(0, size)
     }
 
     /** [value] cut by [asciiHeader]; a header with nothing left in it is not sent at all. */
@@ -1518,8 +1574,10 @@ class LocationsRepositoryImpl(
             ?.let { id -> importedIdMap[id] ?: id }
             ?.takeIf { id -> mergedLocations.any { it.storageId == id } }
 
-        val active = importedActive
-            ?: currentBundle.activeLocationId?.takeIf { id -> mergedLocations.any { it.storageId == id } }
+        // An import never moves a selection the person made: the imported one
+        // is only taken when none is left.
+        val active = currentBundle.activeLocationId?.takeIf { id -> mergedLocations.any { it.storageId == id } }
+            ?: importedActive
             ?: mergedLocations.firstOrNull()?.storageId
 
         return currentBundle.copy(

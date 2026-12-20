@@ -1,6 +1,5 @@
 package org.olcbox.app.data.importer
 
-import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.net.Uri
@@ -22,7 +21,7 @@ class AndroidConfigImporter(private val context: Context) : ConfigImporter {
     override fun copyToClipboard(text: String) {
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         // The sheet that asked says "Copied" in the user's language.
-        clipboard.setPrimaryClip(ClipData.newPlainText("Ghostlane", text))
+        clipboard.setPrimaryClip(sensitiveClip("Ghostlane", text))
     }
 
     override suspend fun readTextFromSource(source: Any): String? {
