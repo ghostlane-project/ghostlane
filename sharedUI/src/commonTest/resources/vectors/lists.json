@@ -1397,7 +1397,7 @@
           "id": "f4fcecf2134b",
           "kind": "hysteria2",
           "label": "🇷🇺 EKB · Hy2 → 🇪🇺",
-          "raw": "hysteria2://00000000-0000-4000-8000-000000000000@45.153.230.44:38443?sni=s.reviewassistant.org&obfs=salamander&obfs-password=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx&insecure=0&pinSHA256=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx#%F0%9F%87%B7%F0%9F%87%BA%20EKB%20%C2%B7%20Hy2%20%E2%86%92%20%F0%9F%87%AA%F0%9F%87%BA"
+          "raw": "hysteria2://00000000-0000-4000-8000-000000000000@203.0.113.101:38443?sni=s.example&obfs=salamander&obfs-password=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx&insecure=0&pinSHA256=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx#%F0%9F%87%B7%F0%9F%87%BA%20EKB%20%C2%B7%20Hy2%20%E2%86%92%20%F0%9F%87%AA%F0%9F%87%BA"
         },
         {
           "connectable": true,
@@ -1405,7 +1405,7 @@
           "id": "3df9add4305a",
           "kind": "hysteria2",
           "label": "🇷🇺 KDR · Hy2 → 🇪🇺",
-          "raw": "hysteria2://00000000-0000-4000-8000-000000000000@189.74.125.103:38443?sni=s.reviewassistant.org&obfs=salamander&obfs-password=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx&insecure=0&pinSHA256=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx#%F0%9F%87%B7%F0%9F%87%BA%20KDR%20%C2%B7%20Hy2%20%E2%86%92%20%F0%9F%87%AA%F0%9F%87%BA"
+          "raw": "hysteria2://00000000-0000-4000-8000-000000000000@203.0.113.104:38443?sni=s.example&obfs=salamander&obfs-password=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx&insecure=0&pinSHA256=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx#%F0%9F%87%B7%F0%9F%87%BA%20KDR%20%C2%B7%20Hy2%20%E2%86%92%20%F0%9F%87%AA%F0%9F%87%BA"
         },
         {
           "connectable": true,
@@ -1413,7 +1413,7 @@
           "id": "208c524a85e0",
           "kind": "hysteria2",
           "label": "🇷🇺 MSK · Hy2 → 🇪🇺",
-          "raw": "hysteria2://00000000-0000-4000-8000-000000000000@194.87.254.190:38443?sni=s.reviewassistant.org&obfs=salamander&obfs-password=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx&insecure=0&pinSHA256=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx#%F0%9F%87%B7%F0%9F%87%BA%20MSK%20%C2%B7%20Hy2%20%E2%86%92%20%F0%9F%87%AA%F0%9F%87%BA"
+          "raw": "hysteria2://00000000-0000-4000-8000-000000000000@203.0.113.106:38443?sni=s.example&obfs=salamander&obfs-password=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx&insecure=0&pinSHA256=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx#%F0%9F%87%B7%F0%9F%87%BA%20MSK%20%C2%B7%20Hy2%20%E2%86%92%20%F0%9F%87%AA%F0%9F%87%BA"
         },
         {
           "connectable": true,
@@ -1421,7 +1421,7 @@
           "id": "32a78080509e",
           "kind": "hysteria2",
           "label": "🇷🇺 SPB · Hy2 → 🇪🇺",
-          "raw": "hysteria2://00000000-0000-4000-8000-000000000000@193.233.222.79:38443?sni=s.reviewassistant.org&obfs=salamander&obfs-password=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx&insecure=0&pinSHA256=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx#%F0%9F%87%B7%F0%9F%87%BA%20SPB%20%C2%B7%20Hy2%20%E2%86%92%20%F0%9F%87%AA%F0%9F%87%BA"
+          "raw": "hysteria2://00000000-0000-4000-8000-000000000000@203.0.113.105:38443?sni=s.example&obfs=salamander&obfs-password=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx&insecure=0&pinSHA256=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx#%F0%9F%87%B7%F0%9F%87%BA%20SPB%20%C2%B7%20Hy2%20%E2%86%92%20%F0%9F%87%AA%F0%9F%87%BA"
         },
         {
           "connectable": true,
@@ -1429,7 +1429,7 @@
           "id": "6df7743ff88d",
           "kind": "hysteria2",
           "label": "🇷🇺 NSK · Hy2 → 🇪🇺",
-          "raw": "hysteria2://00000000-0000-4000-8000-000000000000@185.21.142.99:38443?sni=s.reviewassistant.org&obfs=salamander&obfs-password=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx&insecure=0&pinSHA256=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx#%F0%9F%87%B7%F0%9F%87%BA%20NSK%20%C2%B7%20Hy2%20%E2%86%92%20%F0%9F%87%AA%F0%9F%87%BA"
+          "raw": "hysteria2://00000000-0000-4000-8000-000000000000@203.0.113.103:38443?sni=s.example&obfs=salamander&obfs-password=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx&insecure=0&pinSHA256=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx#%F0%9F%87%B7%F0%9F%87%BA%20NSK%20%C2%B7%20Hy2%20%E2%86%92%20%F0%9F%87%AA%F0%9F%87%BA"
         },
         {
           "connectable": true,
@@ -1437,7 +1437,7 @@
           "id": "288d2e1c629c",
           "kind": "hysteria2",
           "label": "🇷🇺 MSK2 · Hy2 → 🇪🇺",
-          "raw": "hysteria2://00000000-0000-4000-8000-000000000000@77.221.151.105:38443?sni=s.reviewassistant.org&obfs=salamander&obfs-password=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx&insecure=0&pinSHA256=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx#%F0%9F%87%B7%F0%9F%87%BA%20MSK2%20%C2%B7%20Hy2%20%E2%86%92%20%F0%9F%87%AA%F0%9F%87%BA"
+          "raw": "hysteria2://00000000-0000-4000-8000-000000000000@203.0.113.102:38443?sni=s.example&obfs=salamander&obfs-password=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx&insecure=0&pinSHA256=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx#%F0%9F%87%B7%F0%9F%87%BA%20MSK2%20%C2%B7%20Hy2%20%E2%86%92%20%F0%9F%87%AA%F0%9F%87%BA"
         },
         {
           "connectable": true,
@@ -1445,7 +1445,7 @@
           "id": "5c0f2f2efb9f",
           "kind": "hysteria2",
           "label": "🇷🇺 MSK3 · Hy2 → 🇪🇺",
-          "raw": "hysteria2://00000000-0000-4000-8000-000000000000@195.133.145.123:38443?sni=s.reviewassistant.org&obfs=salamander&obfs-password=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx&insecure=0&pinSHA256=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx#%F0%9F%87%B7%F0%9F%87%BA%20MSK3%20%C2%B7%20Hy2%20%E2%86%92%20%F0%9F%87%AA%F0%9F%87%BA"
+          "raw": "hysteria2://00000000-0000-4000-8000-000000000000@203.0.113.107:38443?sni=s.example&obfs=salamander&obfs-password=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx&insecure=0&pinSHA256=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx#%F0%9F%87%B7%F0%9F%87%BA%20MSK3%20%C2%B7%20Hy2%20%E2%86%92%20%F0%9F%87%AA%F0%9F%87%BA"
         },
         {
           "connectable": true,
@@ -1453,7 +1453,7 @@
           "id": "30e7bd4ed411",
           "kind": "hysteria2",
           "label": "🇷🇺 KZN · Hy2 → 🇪🇺",
-          "raw": "hysteria2://00000000-0000-4000-8000-000000000000@201.50.116.29:38443?sni=s.reviewassistant.org&obfs=salamander&obfs-password=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx&insecure=0&pinSHA256=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx#%F0%9F%87%B7%F0%9F%87%BA%20KZN%20%C2%B7%20Hy2%20%E2%86%92%20%F0%9F%87%AA%F0%9F%87%BA"
+          "raw": "hysteria2://00000000-0000-4000-8000-000000000000@203.0.113.108:38443?sni=s.example&obfs=salamander&obfs-password=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx&insecure=0&pinSHA256=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx#%F0%9F%87%B7%F0%9F%87%BA%20KZN%20%C2%B7%20Hy2%20%E2%86%92%20%F0%9F%87%AA%F0%9F%87%BA"
         },
         {
           "connectable": true,
@@ -1461,7 +1461,7 @@
           "id": "3dcdae168fb1",
           "kind": "vless",
           "label": "🇷🇺 EKB · XHTTP → 🇪🇺",
-          "raw": "vless://00000000-0000-4000-8000-000000000000@45.153.230.44:8444?type=xhttp&security=reality&encryption=none&pbk=xxxx&sid=xxxx&fp=chrome&sni=yandex.ru&path=%2Fpk&host=yandex.ru&mode=packet-up#%F0%9F%87%B7%F0%9F%87%BA%20EKB%20%C2%B7%20XHTTP%20%E2%86%92%20%F0%9F%87%AA%F0%9F%87%BA"
+          "raw": "vless://00000000-0000-4000-8000-000000000000@203.0.113.101:8444?type=xhttp&security=reality&encryption=none&pbk=xxxx&sid=xxxx&fp=chrome&sni=yandex.ru&path=%2Fpk&host=yandex.ru&mode=packet-up#%F0%9F%87%B7%F0%9F%87%BA%20EKB%20%C2%B7%20XHTTP%20%E2%86%92%20%F0%9F%87%AA%F0%9F%87%BA"
         },
         {
           "connectable": true,
@@ -1469,7 +1469,7 @@
           "id": "e2edcb955593",
           "kind": "vless",
           "label": "🇷🇺 KDR · XHTTP → 🇪🇺",
-          "raw": "vless://00000000-0000-4000-8000-000000000000@189.74.125.103:8444?type=xhttp&security=reality&encryption=none&pbk=xxxx&sid=xxxx&fp=chrome&sni=yandex.ru&path=%2Fpk&host=yandex.ru&mode=packet-up#%F0%9F%87%B7%F0%9F%87%BA%20KDR%20%C2%B7%20XHTTP%20%E2%86%92%20%F0%9F%87%AA%F0%9F%87%BA"
+          "raw": "vless://00000000-0000-4000-8000-000000000000@203.0.113.104:8444?type=xhttp&security=reality&encryption=none&pbk=xxxx&sid=xxxx&fp=chrome&sni=yandex.ru&path=%2Fpk&host=yandex.ru&mode=packet-up#%F0%9F%87%B7%F0%9F%87%BA%20KDR%20%C2%B7%20XHTTP%20%E2%86%92%20%F0%9F%87%AA%F0%9F%87%BA"
         },
         {
           "connectable": true,
@@ -1477,7 +1477,7 @@
           "id": "8043b594caf8",
           "kind": "vless",
           "label": "🇷🇺 MSK · XHTTP → 🇪🇺",
-          "raw": "vless://00000000-0000-4000-8000-000000000000@194.87.254.190:8444?type=xhttp&security=reality&encryption=none&pbk=xxxx&sid=xxxx&fp=chrome&sni=yandex.ru&path=%2Fpk&host=yandex.ru&mode=packet-up#%F0%9F%87%B7%F0%9F%87%BA%20MSK%20%C2%B7%20XHTTP%20%E2%86%92%20%F0%9F%87%AA%F0%9F%87%BA"
+          "raw": "vless://00000000-0000-4000-8000-000000000000@203.0.113.106:8444?type=xhttp&security=reality&encryption=none&pbk=xxxx&sid=xxxx&fp=chrome&sni=yandex.ru&path=%2Fpk&host=yandex.ru&mode=packet-up#%F0%9F%87%B7%F0%9F%87%BA%20MSK%20%C2%B7%20XHTTP%20%E2%86%92%20%F0%9F%87%AA%F0%9F%87%BA"
         },
         {
           "connectable": true,
@@ -1485,7 +1485,7 @@
           "id": "11b9f630d40a",
           "kind": "vless",
           "label": "🇷🇺 SPB · XHTTP → 🇪🇺",
-          "raw": "vless://00000000-0000-4000-8000-000000000000@193.233.222.79:8444?type=xhttp&security=reality&encryption=none&pbk=xxxx&sid=xxxx&fp=chrome&sni=yandex.ru&path=%2Fpk&host=yandex.ru&mode=packet-up#%F0%9F%87%B7%F0%9F%87%BA%20SPB%20%C2%B7%20XHTTP%20%E2%86%92%20%F0%9F%87%AA%F0%9F%87%BA"
+          "raw": "vless://00000000-0000-4000-8000-000000000000@203.0.113.105:8444?type=xhttp&security=reality&encryption=none&pbk=xxxx&sid=xxxx&fp=chrome&sni=yandex.ru&path=%2Fpk&host=yandex.ru&mode=packet-up#%F0%9F%87%B7%F0%9F%87%BA%20SPB%20%C2%B7%20XHTTP%20%E2%86%92%20%F0%9F%87%AA%F0%9F%87%BA"
         },
         {
           "connectable": true,
@@ -1493,7 +1493,7 @@
           "id": "c37df17396ab",
           "kind": "vless",
           "label": "🇷🇺 NSK · XHTTP → 🇪🇺",
-          "raw": "vless://00000000-0000-4000-8000-000000000000@185.21.142.99:8444?type=xhttp&security=reality&encryption=none&pbk=xxxx&sid=xxxx&fp=chrome&sni=yandex.ru&path=%2Fpk&host=yandex.ru&mode=packet-up#%F0%9F%87%B7%F0%9F%87%BA%20NSK%20%C2%B7%20XHTTP%20%E2%86%92%20%F0%9F%87%AA%F0%9F%87%BA"
+          "raw": "vless://00000000-0000-4000-8000-000000000000@203.0.113.103:8444?type=xhttp&security=reality&encryption=none&pbk=xxxx&sid=xxxx&fp=chrome&sni=yandex.ru&path=%2Fpk&host=yandex.ru&mode=packet-up#%F0%9F%87%B7%F0%9F%87%BA%20NSK%20%C2%B7%20XHTTP%20%E2%86%92%20%F0%9F%87%AA%F0%9F%87%BA"
         },
         {
           "connectable": true,
@@ -1501,7 +1501,7 @@
           "id": "270872369b41",
           "kind": "vless",
           "label": "🇷🇺 MSK2 · XHTTP → 🇪🇺",
-          "raw": "vless://00000000-0000-4000-8000-000000000000@77.221.151.105:8444?type=xhttp&security=reality&encryption=none&pbk=xxxx&sid=xxxx&fp=chrome&sni=yandex.ru&path=%2Fpk&host=yandex.ru&mode=packet-up#%F0%9F%87%B7%F0%9F%87%BA%20MSK2%20%C2%B7%20XHTTP%20%E2%86%92%20%F0%9F%87%AA%F0%9F%87%BA"
+          "raw": "vless://00000000-0000-4000-8000-000000000000@203.0.113.102:8444?type=xhttp&security=reality&encryption=none&pbk=xxxx&sid=xxxx&fp=chrome&sni=yandex.ru&path=%2Fpk&host=yandex.ru&mode=packet-up#%F0%9F%87%B7%F0%9F%87%BA%20MSK2%20%C2%B7%20XHTTP%20%E2%86%92%20%F0%9F%87%AA%F0%9F%87%BA"
         },
         {
           "connectable": true,
@@ -1509,7 +1509,7 @@
           "id": "eb65535a54c9",
           "kind": "vless",
           "label": "🇷🇺 MSK3 · XHTTP → 🇪🇺",
-          "raw": "vless://00000000-0000-4000-8000-000000000000@195.133.145.123:8444?type=xhttp&security=reality&encryption=none&pbk=xxxx&sid=xxxx&fp=chrome&sni=yandex.ru&path=%2Fpk&host=yandex.ru&mode=packet-up#%F0%9F%87%B7%F0%9F%87%BA%20MSK3%20%C2%B7%20XHTTP%20%E2%86%92%20%F0%9F%87%AA%F0%9F%87%BA"
+          "raw": "vless://00000000-0000-4000-8000-000000000000@203.0.113.107:8444?type=xhttp&security=reality&encryption=none&pbk=xxxx&sid=xxxx&fp=chrome&sni=yandex.ru&path=%2Fpk&host=yandex.ru&mode=packet-up#%F0%9F%87%B7%F0%9F%87%BA%20MSK3%20%C2%B7%20XHTTP%20%E2%86%92%20%F0%9F%87%AA%F0%9F%87%BA"
         },
         {
           "connectable": true,
@@ -1517,7 +1517,7 @@
           "id": "b60615f84b23",
           "kind": "vless",
           "label": "🇷🇺 KZN · XHTTP → 🇪🇺",
-          "raw": "vless://00000000-0000-4000-8000-000000000000@201.50.116.29:8444?type=xhttp&security=reality&encryption=none&pbk=xxxx&sid=xxxx&fp=chrome&sni=yandex.ru&path=%2Fpk&host=yandex.ru&mode=packet-up#%F0%9F%87%B7%F0%9F%87%BA%20KZN%20%C2%B7%20XHTTP%20%E2%86%92%20%F0%9F%87%AA%F0%9F%87%BA"
+          "raw": "vless://00000000-0000-4000-8000-000000000000@203.0.113.108:8444?type=xhttp&security=reality&encryption=none&pbk=xxxx&sid=xxxx&fp=chrome&sni=yandex.ru&path=%2Fpk&host=yandex.ru&mode=packet-up#%F0%9F%87%B7%F0%9F%87%BA%20KZN%20%C2%B7%20XHTTP%20%E2%86%92%20%F0%9F%87%AA%F0%9F%87%BA"
         },
         {
           "connectable": true,
@@ -1525,7 +1525,7 @@
           "id": "82ada31371f7",
           "kind": "vless",
           "label": "☁️ CDN → 🇪🇺",
-          "raw": "vless://00000000-0000-4000-8000-000000000000@cdn.reviewassistant.org:443?type=xhttp&security=tls&path=%2Fxh-de%2F&mode=stream-one&sni=cdn.reviewassistant.org&host=cdn.reviewassistant.org&fp=chrome&alpn=h2#%E2%98%81%EF%B8%8F%20CDN%20%E2%86%92%20%F0%9F%87%AA%F0%9F%87%BA"
+          "raw": "vless://00000000-0000-4000-8000-000000000000@cdn.example:443?type=xhttp&security=tls&path=%2Fxh-de%2F&mode=stream-one&sni=cdn.example&host=cdn.example&fp=chrome&alpn=h2#%E2%98%81%EF%B8%8F%20CDN%20%E2%86%92%20%F0%9F%87%AA%F0%9F%87%BA"
         }
       ],
       "name": "partner-plain.txt",

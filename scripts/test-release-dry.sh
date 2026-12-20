@@ -751,11 +751,11 @@ def selftest(release, gate, scripts):
          lambda d: j(d)["gate"]["with"].update({"dry": "${{ needs.plan.outputs.signed == 'true' }}"}), "must call the gate dry"),
         ("a Play upload on the input's track",
          lambda d: next(s for s in j(d)["build-android"]["steps"] if s.get("id") == "play_upload").update(
-             {"if": SIGNED + " && env.PLAY_SERVICE_ACCOUNT_JSON != '' && inputs.play_track != 'none'"}),
+             {"if": SIGNED + " && env.PLAY_UPLOAD_ENABLED == 'true' && inputs.play_track != 'none'"}),
          "the Play track is the guard's"),
         ("a Play upload without the guard",
          lambda d: next(s for s in j(d)["build-android"]["steps"] if s.get("id") == "play_upload").update(
-             {"if": "env.PLAY_SERVICE_ACCOUNT_JSON != '' && needs.plan.outputs.play_track != 'none'"}),
+             {"if": "env.PLAY_UPLOAD_ENABLED == 'true' && needs.plan.outputs.play_track != 'none'"}),
          "the upload to Google Play must ask"),
         ("a second trigger",
          lambda d: d[True if True in d else "on"].update({"push": {"branches": ["main"]}}), "must start by workflow_dispatch alone"),

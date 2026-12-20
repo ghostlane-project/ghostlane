@@ -166,9 +166,8 @@ Thanks to these VPN providers, who help test Ghostlane.
      their text is outlines, so they look the same everywhere. Widths, not
      heights, as for the store badges at the top: 138 px and 159 px show both
      40 px tall. Images, not links, on purpose: this page is the App Store
-     listing's Marketing URL and the Play listing's OPEN SOURCE line, and the
-     listing never links to the marketplace (docs/app-store-listing.md, URLs).
-     Neither badge links out: change that rule there first. -->
+     listing's Marketing URL and the Play listing's OPEN SOURCE line.
+     Neither badge links out. -->
 <p align="center">
   <img src="docs/badges/partners/proofkit-testing-partner.svg" alt="Testing partner: proofkit.org" width="138" align="middle">
   &nbsp;

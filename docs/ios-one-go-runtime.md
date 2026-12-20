@@ -364,7 +364,7 @@ extension's own engines are held under the phone's byte budget on a Mac
   Reality gRPC, WebTunnel over ws and httpupgrade, Hysteria2 (Salamander,
   `pinSHA256` verified as `pinnedPeerCertSha256`), XHTTP Reality with Go's
   512 KiB stream window.
-- WebTunnel offers the link's ALPN: ProofKit's links say `alpn=h2,http/1.1`,
+- WebTunnel offers the link's ALPN: the links of some providers say `alpn=h2,http/1.1`,
   a browser's offer, and the core keeps exactly that list on an upgrade
   handshake and sends `http/1.1` alone for anything else, the fingerprint
   the line exists to avoid. Phase 0's sing-box had the same gap (given no

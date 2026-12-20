@@ -35,10 +35,22 @@ jobs:
       github.event.workflow_run.actor.login == 'dependabot[bot]'
 
     steps:
+      # Only patch updates of something that is not a GitHub Action merge by
+      # themselves; the rest wait for a person. The script reads what Dependabot
+      # wrote into its commit messages, and the code of the pull request is never
+      # checked out or run here.
+      - name: Check out the decision script from the default branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/dependabot-merge-ok.sh
+          sparse-checkout-cone-mode: false
+
       - name: Merge the pull request this run belongs to
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
           REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
@@ -54,5 +66,11 @@ jobs:
             exit 0
           fi
 
-          echo "PR Checks passed for #${number} — merging."
+          if ! gh pr view --repo "$REPO" "${number}" --json commits --jq '.commits[].messageBody' \
+               | bash scripts/dependabot-merge-ok.sh "${HEAD_BRANCH}"; then
+            echo "#${number} is left for a person."
+            exit 0
+          fi
+
+          echo "PR Checks passed for #${number}, a patch update: merging."
           gh pr merge --repo "$REPO" --squash --delete-branch "${number}"

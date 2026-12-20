@@ -262,8 +262,8 @@ Every file under `.github/workflows/` is named here, with what it is for.
   `GATE_DION_ROOMS`, `GATE_KTALK_ROOMS`; Kontur Talk's relay cell S8R runs on a second build with the engine's test relay, made for that leg alone); the Jitsi, SaluteJazz, VK Calls and MTS Link legs are held. By hand it joins the live rooms at once.
 - `hev-tunnel.yml`: the tun2socks for iOS, built by hand once per pin (macOS minutes cost ten
   times Linux's).
-- `cli-repo.yml`, `play-listing.yml`, `play-signing-key.yml`: by hand, for publication to the
-  apt and dnf repositories, the Play listing and the Play signing key export. A task never
+- `cli-repo.yml`, `play-listing.yml`: by hand, for publication to the
+  apt and dnf repositories and the Play listing. A task never
   dispatches them.
 - `dependabot-auto-merge.yml`: merges a dependency update only after PR Checks has passed.
 

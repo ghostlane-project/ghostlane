@@ -21,6 +21,16 @@ URL="https://github.com/ghostlane-project/ghostlane/releases/download/${TAG}/${A
 CACHE="${HEV_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/olcbox/hev}/${TAG}"
 STAMP="${DEST}/HevSocks5Tunnel.xcframework.tag"
 
+# The SHA-256 of the zip as published at each tag. A download that does not match
+# is refused, so a replaced release asset is not linked into the tunnel extension.
+# A new tag (a pin or build bump) needs its hash here once the hev-socks5-tunnel
+# workflow has published it; HEV_IOS_ZIP_SHA256 overrides for a try-out.
+case "${TAG}" in
+    hev-socks5-tunnel-941c75810138-b1) WANT_SHA256="e3290876223a6edc9c6a4650ee32f079cb0cf20e604a50f82064471af087a7c5" ;;
+    *) WANT_SHA256="" ;;
+esac
+WANT_SHA256="${HEV_IOS_ZIP_SHA256:-${WANT_SHA256}}"
+
 if [ -d "${DEST}/HevSocks5Tunnel.xcframework/ios-arm64" ]; then
     present="$(cat "${STAMP}" 2>/dev/null || echo "an unstamped framework")"
     if [ "${present}" = "${TAG}" ]; then
@@ -54,6 +64,12 @@ curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors -o "${work}/${ASSET}" "$
     echo "or run the 'hev-socks5-tunnel' workflow to build and publish it once."
     exit 1
 }
+got="$(sha256sum "${work}/${ASSET}" 2>/dev/null | cut -d' ' -f1 || true)"
+[ -n "${got}" ] || got="$(shasum -a 256 "${work}/${ASSET}" | cut -d' ' -f1)"
+if [ "${got}" != "${WANT_SHA256}" ]; then
+    echo "${ASSET} from ${TAG} has SHA-256 ${got}, not the pinned ${WANT_SHA256:-none}; refusing it."
+    exit 1
+fi
 unzip -q -o "${work}/${ASSET}" -d "${DEST}"
 
 for slice in ios-arm64 ios-arm64_x86_64-simulator macos-arm64_x86_64; do

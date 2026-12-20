@@ -62,7 +62,7 @@ jobs:
       android_tun2socks: ${{ steps.paths.outputs.android_tun2socks }}
       rust_core: ${{ steps.paths.outputs.rust_core }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
       # A pull request is compared with its base, and a push with the tip the
@@ -197,18 +197,18 @@ jobs:
 
     steps:
       - name: Checkout olcbox
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           path: olcbox
 
       - name: Setup JDK
-        uses: actions/setup-java@v6
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: temurin
           java-version: '21'
 
       - name: Setup Android SDK
-        uses: android-actions/setup-android@v4
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
         with:
           # The action's default is 'tools platform-tools'; the legacy tools
           # package is no longer in Google's repository (2026-09-15) and sdkmanager
@@ -220,7 +220,7 @@ jobs:
           sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;${ANDROID_NDK_VERSION}"
 
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v6
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
 
       - name: Run checks
         working-directory: olcbox
@@ -277,7 +277,7 @@ jobs:
 
       - name: Upload generated core configurations and test results
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: core-checks
           path: |
@@ -309,7 +309,7 @@ jobs:
       CORE_OUT: ${{ github.workspace }}/out/linux
       HEV_OUT: ${{ github.workspace }}/out/hev-linux
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       - name: The commit of the core
@@ -324,13 +324,13 @@ jobs:
           echo "own_key=rust-desktop-engine-${TARGET}-${GHOSTLANE_CORE_COMMIT}-rust-${GHOSTLANE_CORE_TOOLCHAIN}-${{ hashFiles('scripts/build-ghostlane-core-host.sh', 'scripts/build-hev-linux.sh') }}" >> "$GITHUB_OUTPUT"
           echo "hev_key=core-build-hev-linux-$(git rev-parse HEAD:androidApp/src/main/jni/hev-socks5-tunnel)-${{ hashFiles('scripts/build-hev-linux.sh') }}" >> "$GITHUB_OUTPUT"
       - name: The Core build's engine
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: out/linux
           key: ${{ steps.pin.outputs.engine_key }}
           restore-keys: ${{ steps.pin.outputs.own_key }}
       - name: The Core build's hev
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: out/hev-linux
           key: ${{ steps.pin.outputs.hev_key }}
@@ -344,7 +344,7 @@ jobs:
             bash cli/packaging/make-core.sh "$TARGET"
       - name: Keep the engine of this commit
         if: steps.core.outputs.engine_built == 'true'
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: out/linux
           key: ${{ steps.pin.outputs.own_key }}
@@ -409,7 +409,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Offline tests
         run: python3 scripts/test_gate_scripts.py
@@ -461,17 +461,17 @@ jobs:
     runs-on: xcode-27
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Select the pinned Xcode
         uses: ./.github/actions/select-xcode
-      - uses: actions/setup-java@v6
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: temurin
           java-version: '21'
-      - uses: android-actions/setup-android@v4
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
         with:
           packages: platform-tools
-      - uses: gradle/actions/setup-gradle@v6
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
       - name: Compile existing Apple targets
         run: ./gradlew :sharedUI:compileKotlinIosArm64 :sharedUI:compileKotlinMacosArm64 --stacktrace
       # The iPhone tunnel extension copies what the shared Kotlin sends with a
@@ -498,7 +498,7 @@ jobs:
     env:
       HEV_SOURCE: androidApp/src/main/jni/hev-socks5-tunnel
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       - name: Which tree of hev
@@ -508,7 +508,7 @@ jobs:
         uses: ./.github/actions/select-xcode
       - name: Is hev for macOS kept
         id: hev-cache
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: out/hev-macos
           key: core-build-hev-macos-${{ steps.hev.outputs.tree }}-${{ hashFiles('scripts/build-hev-macos.sh') }}-xc${{ hashFiles('scripts/xcode-pin.sh') }}
@@ -518,7 +518,7 @@ jobs:
         run: bash scripts/build-hev-macos.sh "$HEV_SOURCE" out/hev-macos
       - name: Keep hev for macOS
         if: steps.hev-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: out/hev-macos
           key: ${{ steps.hev-cache.outputs.cache-primary-key }}
@@ -550,13 +550,13 @@ jobs:
       # The app's own tree of hev-socks5-tunnel, as core-build.yml builds it.
       HEV_SOURCE: androidApp/src/main/jni/hev-socks5-tunnel
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       # hev as the job before this one kept it, under the Core build's key.
       - name: Which tree of hev
         id: hev
         run: echo "tree=$(git rev-parse "HEAD:$HEV_SOURCE")" >> "$GITHUB_OUTPUT"
       - name: hev for macOS, as the Core build makes it
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: out/hev-macos
           key: core-build-hev-macos-${{ steps.hev.outputs.tree }}-${{ hashFiles('scripts/build-hev-macos.sh') }}-xc${{ hashFiles('scripts/xcode-pin.sh') }}
@@ -665,7 +665,7 @@ jobs:
     runs-on: xcode-27
     timeout-minutes: 75
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       # The release's Xcode (release.yml, build-ios).
       - name: Select the pinned Xcode
         uses: ./.github/actions/select-xcode
@@ -683,11 +683,11 @@ jobs:
             echo "== $t"; bash "scripts/test-ios-$t.sh"
           done
       - name: Restore ghostlane-core
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: sharedUI/build/generated/rust-core/ios
           key: ghostlane-core-ios-${{ hashFiles('scripts/ghostlane-core-pin.sh', 'scripts/build-ghostlane-core-ios.sh') }}-xc${{ hashFiles('scripts/xcode-pin.sh') }}
-      # A file nothing references is not in the bundle (app-store-submission.md),
+      # A file nothing references is not in the bundle,
       # and until 2026-10-20 the manifest was such a file.
       - name: The privacy manifest is a plist, and one of the app's resources
         run: |
@@ -754,7 +754,7 @@ jobs:
       # input overrides it for that run). No second copy of it lives here.
       PIN_OVERRIDE: ${{ github.event_name == 'workflow_dispatch' && inputs.pin || '' }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
 
@@ -768,7 +768,7 @@ jobs:
       # when the check after it fails.
       - name: Restore the CLI
         id: cache
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.cache/rust-core-cli
           key: rust-core-cli-${{ runner.os }}-${{ runner.arch }}-${{ env.GHOSTLANE_CORE_COMMIT }}-v1
@@ -796,7 +796,7 @@ jobs:
 
       - name: Save the CLI
         if: steps.cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.cache/rust-core-cli
           key: ${{ steps.cache.outputs.cache-primary-key }}

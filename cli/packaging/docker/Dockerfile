@@ -9,7 +9,9 @@
 #            run --subscription 'https://…' --connect DE --mode proxy
 #   tun:   add --cap-add NET_ADMIN --device /dev/net/tun and --mode tun
 #   then:  docker exec ghostlane ghostlane status
-FROM gcr.io/distroless/static-debian12:latest
+# Pinned by digest (the multi-arch index that `latest` named on 2026-12-20): a
+# moving tag would change what the image is built on between two releases.
+FROM gcr.io/distroless/static-debian12@sha256:d75cdd72874d4790092fcb1b058493ecf6bb5bf2b2b897045b00ff01d91843f2
 ARG TARGETPLATFORM
 COPY dist/docker/${TARGETPLATFORM}/ghostlane /usr/bin/ghostlane
 COPY dist/docker/${TARGETPLATFORM}/ghostlane-engine /usr/bin/ghostlane-engine

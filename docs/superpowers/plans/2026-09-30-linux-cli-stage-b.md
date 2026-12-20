@@ -92,7 +92,7 @@ func TestParseVlessRealityTCP(t *testing.T) {
 
 func TestParseVlessXhttp(t *testing.T) {
 	// Review Focus 5: flow is dropped for xhttp
-	l, err := ParseVless("vless://" + uuid + "@45.153.230.44:8444?type=xhttp&security=reality&encryption=none&pbk=P&sid=S&fp=chrome&sni=yandex.ru&path=/pk&host=yandex.ru&mode=packet-up&flow=xtls-rprx-vision#%F0%9F%87%B7%F0%9F%87%BA%20EKB%20%C2%B7%20XHTTP")
+	l, err := ParseVless("vless://" + uuid + "@203.0.113.101:8444?type=xhttp&security=reality&encryption=none&pbk=P&sid=S&fp=chrome&sni=yandex.ru&path=/pk&host=yandex.ru&mode=packet-up&flow=xtls-rprx-vision#%F0%9F%87%B7%F0%9F%87%BA%20EKB%20%C2%B7%20XHTTP")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,11 +132,11 @@ func TestParseVlessRefusals(t *testing.T) {
 }
 
 func TestParseHy2(t *testing.T) {
-	l, err := ParseHy2("hysteria2://3b8cdf3e-061c-4230-8e47-28a838ec91e0@45.153.230.44:38443?sni=s.example&obfs=salamander&obfs-password=470b5651&insecure=0&pinSHA256=abcd#%F0%9F%87%B7%F0%9F%87%BA%20EKB%20%C2%B7%20Hy2")
+	l, err := ParseHy2("hysteria2://00000000-0000-4000-8000-000000000001@203.0.113.101:38443?sni=s.example&obfs=salamander&obfs-password=470b5651&insecure=0&pinSHA256=abcd#%F0%9F%87%B7%F0%9F%87%BA%20EKB%20%C2%B7%20Hy2")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if l.Password != "3b8cdf3e-061c-4230-8e47-28a838ec91e0" || l.Port != 38443 || l.SNI != "s.example" || l.ObfsPassword != "470b5651" || l.PinSHA256 != "abcd" || l.Insecure || l.Label != "🇷🇺 EKB · Hy2" {
+	if l.Password != "00000000-0000-4000-8000-000000000001" || l.Port != 38443 || l.SNI != "s.example" || l.ObfsPassword != "470b5651" || l.PinSHA256 != "abcd" || l.Insecure || l.Label != "🇷🇺 EKB · Hy2" {
 		t.Fatalf("%+v", l)
 	}
 	// Review Focus 3 shapes

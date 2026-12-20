@@ -1,9 +1,10 @@
-#!/bin/bash
+#!/bin/bash -p
 # Runs before the first step of every job this runner is handed. The runner
 # exists for the release gate's live legs and takes nothing else: a job of
 # another event, another workflow or another branch is ended here. Ending it
 # means killing the job's worker, because a failed hook alone still lets a
 # step marked `if: always()` run.
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 set -u
 allow=/var/lib/glgate/etc/allowed-workflows
 
