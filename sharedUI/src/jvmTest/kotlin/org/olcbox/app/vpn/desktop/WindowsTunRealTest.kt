@@ -394,4 +394,49 @@ class WindowsTunRealTest {
             assertFalse(ANSWER.containsMatchIn(refused), "the program not listed got no answer by the line: '$refused'")
         }
     }
+
+    /**
+     * A program that sends IPv4 from an IPv6 socket with IPV6_V6ONLY off (the JVM's default, .NET's DualMode) is
+     * listed in the IPv6 tables. Windows PowerShell has its own image path, is not this JVM, and makes such a socket.
+     * What its rows look like is printed to the log of the run.
+     */
+    @Test fun aListedProgramOnADualStackSocketLeavesDirectlyOverIpv4() = runBlocking {
+        Assume.assumeTrue(on)
+        val ip = githubAddress()
+        val shell = Path.of(System.getenv("SystemRoot") ?: "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe").toRealPath()
+        val script = work.resolve("dual-stack.ps1")
+        Files.writeString(
+            script,
+            """
+            ${'$'}ErrorActionPreference = 'Stop'
+            ${'$'}t = New-Object System.Net.Sockets.Socket([System.Net.Sockets.AddressFamily]::InterNetworkV6, [System.Net.Sockets.SocketType]::Stream, [System.Net.Sockets.ProtocolType]::Tcp)
+            ${'$'}t.DualMode = ${'$'}true
+            ${'$'}t.ReceiveTimeout = 20000
+            ${'$'}t.Connect([System.Net.IPAddress]::Parse('$ip'), 80)
+            ${'$'}t.Send([Text.Encoding]::ASCII.GetBytes("GET / HTTP/1.1`r`nHost: github.com`r`nConnection: close`r`n`r`n")) | Out-Null
+            ${'$'}buf = New-Object byte[] 4096
+            ${'$'}n = ${'$'}t.Receive(${'$'}buf)
+            'TCPROW ' + ((Get-NetTCPConnection -OwningProcess ${'$'}PID -RemotePort 80 | ForEach-Object { ${'$'}_.LocalAddress + ':' + ${'$'}_.LocalPort }) -join ',')
+            'TCPHEAD ' + [Text.Encoding]::ASCII.GetString(${'$'}buf, 0, [Math]::Min(${'$'}n, 15))
+            ${'$'}u = New-Object System.Net.Sockets.Socket([System.Net.Sockets.AddressFamily]::InterNetworkV6, [System.Net.Sockets.SocketType]::Dgram, [System.Net.Sockets.ProtocolType]::Udp)
+            ${'$'}u.DualMode = ${'$'}true
+            ${'$'}u.ReceiveTimeout = 10000
+            ${'$'}q = [byte[]](0x12,0x34,1,0,0,1,0,0,0,0,0,0,6,103,105,116,104,117,98,3,99,111,109,0,0,1,0,1)
+            ${'$'}u.SendTo(${'$'}q, (New-Object System.Net.IPEndPoint([System.Net.IPAddress]::Parse('8.8.8.8'), 53))) | Out-Null
+            'UDPROW ' + ((Get-NetUDPEndpoint -OwningProcess ${'$'}PID | ForEach-Object { ${'$'}_.LocalAddress + ':' + ${'$'}_.LocalPort }) -join ',')
+            ${'$'}r = New-Object byte[] 512
+            ${'$'}ep = New-Object System.Net.IPEndPoint([System.Net.IPAddress]::IPv6Any, 0)
+            try { ${'$'}m = ${'$'}u.ReceiveFrom(${'$'}r, [ref]${'$'}ep); 'UDPREPLY ' + ${'$'}m } catch { 'UDPNONE' }
+            """.trimIndent()
+        )
+        val way = controller.physicalRoute()
+        FarSide(ip).use { far ->
+            controller.startTunnel(hev(), programPlan(programEngine(way.alias, far, listOf(shell.toString()))))
+            val text = output(shell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script.toString(), seconds = 90)
+            println("dual-stack program said:\n$text")
+            assertTrue("TCPHEAD HTTP/" in text, "the dual-stack TCP fetch got the server's answer: '$text'\n${engineErr()}")
+            assertFalse(far.asked.any { it.startsWith("$ip:") }, "the line was not asked for it: ${far.asked}")
+            assertTrue("UDPREPLY" in text, "the dual-stack UDP query was answered, so it left directly: '$text'\n${engineErr()}")
+        }
+    }
 }
