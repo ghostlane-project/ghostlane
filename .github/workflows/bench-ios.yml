@@ -41,12 +41,17 @@ on:
           - sizes-new
           - sizes-old
         default: all
+      pin:
+        description: Part A measures the Rust core at this commit (40 hex) instead of the pin in scripts/ghostlane-core-pin.sh
+        type: string
+        default: ''
   pull_request:
     branches:
       - rust/all
     paths:
       - .github/workflows/bench-ios.yml
       - 'scripts/bench-ios/**'
+      - scripts/ghostlane-core-pin.sh
 
 permissions:
   contents: read
@@ -57,6 +62,7 @@ concurrency:
 
 env:
   OLD_TAG: v1.0.472
+  PIN: ${{ github.event_name == 'workflow_dispatch' && inputs.pin || '' }}
 
 jobs:
   plan:
@@ -140,7 +146,7 @@ jobs:
           cache: false
 
       - name: The commit of the core
-        run: bash scripts/ghostlane-core-resolve.sh >> "$GITHUB_ENV"
+        run: bash scripts/ghostlane-core-resolve.sh "$PIN" >> "$GITHUB_ENV"
 
       - name: Restore the darwin library
         id: core-cache
@@ -153,6 +159,7 @@ jobs:
       - name: The darwin library (kept when it came from a cache)
         id: core
         env:
+          GHOSTLANE_CORE_PIN_OVERRIDE: ${{ env.PIN }}
           GHOSTLANE_CORE_SRC: ${{ runner.temp }}/core-src
         run: |
           set +e -uo pipefail
