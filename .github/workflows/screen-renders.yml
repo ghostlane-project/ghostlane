@@ -1,0 +1,73 @@
+name: Screen renders
+
+# Draws the screens the render tests cover and keeps the pictures for a week, so a
+# person can look at them. Run by hand with a test filter, or on a change to the
+# render tests.
+on:
+  workflow_dispatch:
+    inputs:
+      filter:
+        description: Gradle test filter
+        default: '*RenderTest'
+  pull_request:
+    paths:
+      - 'sharedUI/src/jvmTest/kotlin/org/olcbox/app/ui/render/**'
+      - '.github/workflows/screen-renders.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  render:
+    name: Render the screens
+    runs-on: ubuntu-latest
+    env:
+      ANDROID_NDK_VERSION: "28.2.13676358"
+      FILTER: ${{ github.event.inputs.filter || '*RenderTest' }}
+
+    steps:
+      - name: Checkout olcbox
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          path: olcbox
+
+      - name: Setup JDK
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with:
+          packages: platform-tools
+
+      - name: Install Android SDK packages
+        run: |
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;${ANDROID_NDK_VERSION}"
+
+      # Persian and Chinese need fonts that draw them.
+      - name: Install fonts
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq fonts-noto-core fonts-noto-cjk fonts-dejavu-core
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
+
+      - name: Render
+        working-directory: olcbox
+        run: |
+          export ANDROID_NDK_HOME="${ANDROID_HOME}/ndk/${ANDROID_NDK_VERSION}"
+          export ANDROID_NDK_ROOT="${ANDROID_NDK_HOME}"
+          export OLCBOX_RENDER_DIR="$RUNNER_TEMP/renders"
+          mkdir -p "$OLCBOX_RENDER_DIR"
+          ./gradlew :sharedUI:jvmTest --rerun --tests "$FILTER" --stacktrace
+
+      - name: Upload the pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: screen-renders
+          path: ${{ runner.temp }}/renders/*.png
+          retention-days: 7
