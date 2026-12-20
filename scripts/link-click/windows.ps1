@@ -9,7 +9,14 @@
 #   - a click while the app runs (the shell opens the link, as a browser's
 #     "Open" does) starts no second app: the running one asks for the list
 #     and keeps it;
-#   - a click with no app running starts the app, and it adds the list.
+#   - a click with no app running starts the app, and it adds the list;
+#   - from release 1.0.537 on, the app puts a link to the person before it
+#     fetches anything: for 15 s after a click the list is not asked for, then
+#     the question is answered in the real window (Tab to Add, then Enter, as
+#     a person at the keyboard does), and only then is the list asked for and
+#     kept. A release before it has no question: it asks within those 15 s and
+#     is let through. Screenshots before and after each answer go to
+#     LINK_CLICK_WORK\shots.
 #
 # The list is one line, served on 127.0.0.1 by list-server.py: the click's
 # requests never leave the machine.
@@ -45,6 +52,8 @@ $data = Join-Path $env:APPDATA 'Olcbox'
 $bundle = Join-Path $data 'locations_v4.json'
 $portFile = Join-Path $work 'port.txt'
 $requests = Join-Path $work 'requests.log'
+$shots = Join-Path $work 'shots'
+New-Item -ItemType Directory -Force $shots | Out-Null
 
 # The package, unpacked; the launcher is the Ghostlane.exe nearest its top.
 $appDir = Join-Path $work 'app'
@@ -118,6 +127,69 @@ function Report {
     if (Test-Path $data) { Get-ChildItem -Recurse $data -Filter '*.log' | ForEach-Object { Tail $_.FullName } }
 }
 
+# From 1.0.537 a link from outside is put to the person first.
+$tag = $env:LINK_CLICK_TAG
+$mustAsk = $false
+if ($tag -match '^v(\d+\.\d+\.\d+)$') { $mustAsk = ([version]$Matches[1]) -ge [version]'1.0.537' }
+Say "release ${tag}: the question is $(if ($mustAsk) { 'required' } else { 'not required' })"
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+Add-Type -Namespace LinkClick -Name Win -MemberDefinition @'
+[DllImport("user32.dll")] public static extern bool SetForegroundWindow(System.IntPtr h);
+[DllImport("user32.dll")] public static extern bool ShowWindow(System.IntPtr h, int cmd);
+'@
+function Shot([string]$name) {
+    try {
+        $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
+        $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+        $g = [System.Drawing.Graphics]::FromImage($bmp)
+        $g.CopyFromScreen($b.Left, $b.Top, 0, 0, $bmp.Size)
+        $bmp.Save((Join-Path $shots "$name.png"), [System.Drawing.Imaging.ImageFormat]::Png)
+        $g.Dispose(); $bmp.Dispose()
+    } catch { Say "no screenshot ${name}: $($_.Exception.Message)" }
+}
+# The window of the app: the one of its processes that has a main window.
+function AppWindow {
+    foreach ($p in Ours) {
+        $h = (Get-Process -Id $p.ProcessId -ErrorAction SilentlyContinue).MainWindowHandle
+        if ($h -and $h -ne [IntPtr]::Zero) { return $h }
+    }
+    return $null
+}
+function Press([string]$keys) {
+    $h = AppWindow
+    if ($h) { [void][LinkClick.Win]::ShowWindow($h, 9); [void][LinkClick.Win]::SetForegroundWindow($h) }
+    Start-Sleep -Milliseconds 500
+    [System.Windows.Forms.SendKeys]::SendWait($keys)
+}
+# After a click: the list is not asked for before the answer; then the
+# question is answered as a person does, with the keyboard (Tab to Add, then
+# Enter); then the list is asked for. $label names the click for the
+# screenshots. Returns $true when the question was shown and answered.
+function Answer([string]$label, [string]$path) {
+    # The 15 s count from the app's window, so a slow start is not a quiet app.
+    WaitFor "the app's window" 180 { [bool](AppWindow) }
+    $end = (Get-Date).AddSeconds(15)
+    while ((Get-Date) -lt $end) {
+        if (Asked $path) {
+            if ($mustAsk) { throw "$path was asked for within 15 s of the click, before anyone answered: $tag must ask first" }
+            Note "$tag asks for the list at once: it has no question (a release before 1.0.537)"
+            return $false
+        }
+        Start-Sleep -Milliseconds 500
+    }
+    Shot "$label-1-question"
+    Note "${label}: nothing was fetched for 15 s after the click"
+    # Tab moves the focus to Add, Enter presses it. Nothing else is tried: a
+    # Cancel would drop the link and leave nothing to prove.
+    Press '{TAB}'
+    Start-Sleep -Seconds 1
+    Shot "$label-2-focused"
+    Press '{ENTER}'
+    Start-Sleep -Seconds 1
+    Shot "$label-3-answered"
+    return $true
+}
+
 $python = Get-Command python -ErrorAction SilentlyContinue
 if (-not $python) { $python = Get-Command python3 -ErrorAction SilentlyContinue }
 if (-not $python) { throw 'no python to serve the list with' }
@@ -162,8 +234,11 @@ try {
     # 2. A click while it runs.
     $link = "ghostlane://add/$base/first"
     Start-Process $link
+    $question = Answer 'click-1' '/first'
     WaitFor 'the app to ask for the list of the click' 90 { Asked '/first' }
     WaitFor 'the list to be kept' 60 { Kept "$base/first" }
+    Shot 'click-1-4-kept'
+    if ($question) { Note 'click 1: the app showed its question, nothing was fetched until Add, then the list was asked for' }
     WaitFor "the click's own process to end" 60 { (Ours).Count -eq $running }
     if ($first.HasExited) { throw 'the app that was running is gone after the click' }
     Note 'a click while the app runs: the running app asked for the list and kept it; no second app stayed'
@@ -172,8 +247,11 @@ try {
     StopOurs
     $link = "proofkit://add/$base/second"
     Start-Process $link
+    $question = Answer 'click-2' '/second'
     WaitFor 'an app started by the click to ask for the list' 180 { Asked '/second' }
     WaitFor 'the list to be kept' 60 { Kept "$base/second" }
+    Shot 'click-2-4-kept'
+    if ($question) { Note 'click 2: the app showed its question, nothing was fetched until Add, then the list was asked for' }
     $now = Ours
     if ($now.Count -ne $running) { throw "$($now.Count) processes of the app run after a click with none running, where one app is $running" }
     if (-not ($now | Where-Object { $_.CommandLine -and $_.CommandLine.Contains($link) })) {
