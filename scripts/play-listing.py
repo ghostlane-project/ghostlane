@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Push the store listing to Google Play: name, descriptions, icon, feature graphic.
 
-The text comes from docs/play-listing.md — the code block under each of
+The text comes from docs/play/listing.md — the code block under each of
 **App name**, **Short description** and **Full description** — so the document
 the user reads and the store agree by construction. Images come from docs/play/,
 which scripts/play-assets.py renders from the app's own icon and fonts.
@@ -35,10 +35,10 @@ def block_after(markdown: str, heading: str) -> str:
     """The first fenced code block after `**heading**`, without the fences."""
     start = markdown.find(f"**{heading}**")
     if start < 0:
-        raise SystemExit(f"docs/play-listing.md: no **{heading}** section")
+        raise SystemExit(f"docs/play/listing.md: no **{heading}** section")
     match = re.search(r"```\n(.*?)\n```", markdown[start:], re.S)
     if not match:
-        raise SystemExit(f"docs/play-listing.md: no code block under **{heading}**")
+        raise SystemExit(f"docs/play/listing.md: no code block under **{heading}**")
     return match.group(1).strip("\n")
 
 
@@ -68,7 +68,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--service-account", required=True, help="path to the service account JSON key")
     parser.add_argument("--package", required=True, help="applicationId, e.g. org.proofkit.app")
-    parser.add_argument("--listing", default="docs/play-listing.md", help="the document to read the copy from")
+    parser.add_argument("--listing", default="docs/play/listing.md", help="the document to read the copy from")
     parser.add_argument("--icon", default="docs/play/icon-512.png", help="512x512 PNG, no alpha")
     parser.add_argument("--feature-graphic", default="docs/play/feature-graphic.png", help="1024x500 PNG")
     parser.add_argument("--website", help="contact website for the listing (Store listing → Contact details)")

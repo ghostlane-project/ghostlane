@@ -1,7 +1,7 @@
 name: Play store listing
 
 # Pushes the Google Play store listing — name, descriptions, icon, feature
-# graphic — from docs/play-listing.md and docs/play/, with the same service
+# graphic — from docs/play/listing.md and docs/play/, with the same service
 # account the release uses for the bundle. Manual only: a listing change is a
 # decision, not a side effect of a push. The privacy policy URL, the App content
 # declarations and the screenshots stay in the console (see scripts/play-listing.py).
