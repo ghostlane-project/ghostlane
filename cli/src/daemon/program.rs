@@ -689,10 +689,11 @@ enum Message {
 /// the monotonic clock, which stands still while the machine is suspended.
 /// A laptop that slept through a deadline would otherwise wake and sit out
 /// the rest of the wait before it probes a line that the sleep has most
-/// likely ended; with this cap it looks within 5 s. The same cap bounds how
-/// long a wall clock that was set back can park the loop. A state with no
-/// deadline is not woken at all.
-const LONGEST_WAIT: Duration = Duration::from_secs(5);
+/// likely ended; with this cap it looks within 10 s, a third of the probe
+/// interval, for six wakes a minute while a deadline is pending. The same
+/// cap bounds how long a wall clock that was set back can park the loop. A
+/// state with no deadline is not woken at all.
+const LONGEST_WAIT: Duration = Duration::from_secs(10);
 
 /// What the loop does before its next pass.
 #[derive(Debug, PartialEq, Eq)]
@@ -1085,8 +1086,8 @@ mod loop_tests {
             let wait = wait_for(Some(deadline), 1_000);
             assert_eq!(wait, Wait::Until(LONGEST_WAIT));
             // A machine that slept through the deadline looks at the clock
-            // within a few seconds of waking.
-            assert!(matches!(wait, Wait::Until(cut) if cut <= Duration::from_secs(5)));
+            // well inside one probe interval of waking.
+            assert!(matches!(wait, Wait::Until(cut) if cut <= Duration::from_secs(10)));
         }
     }
 
