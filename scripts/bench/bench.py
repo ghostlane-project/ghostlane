@@ -1964,9 +1964,10 @@ def parse_faults(text):
             continue
         if "PERF_RECORD" in l:
             continue
-        if l.strip() and not FRAME_RE.match(l):
+        if l.strip() and not l.startswith("\t"):
             a = re.search(r"\b([0-9a-f]{9,16})\b", l)
-            cur = {"addr": int(a.group(1), 16) if a else 0, "frames": []}
+            dso = re.search(r"\(([^()]*)\)\s*$", l)
+            cur = {"addr": int(a.group(1), 16) if a else 0, "adso": dso.group(1) if dso else "", "frames": []}
             samples.append(cur)
             continue
         f = FRAME_RE.match(l)
@@ -1981,7 +1982,8 @@ def classify_faults(ranges, samples):
         fr = s["frames"]
         if not fr or not any(d.startswith("ghostlane-engine") for _, d in fr):
             continue
-        if any(a <= s["addr"] < b for a, b in ranges):
+        adso = s.get("adso", "")
+        if (adso.startswith("/") and not adso.startswith("//")) or any(a <= s["addr"] < b for a, b in ranges):
             continue
         anon += 1
         idx = [i for i, (sym, _) in enumerate(fr) if ALLOC_SYM.match(sym)]
@@ -2013,6 +2015,8 @@ def ev_alloc_faults(args, links, p_sink, evdir, md, ev):
     ev_drop(c)
     time.sleep(2)
     r = subprocess.run([perf, "script", "-i", data, "--show-mmap-events", "-F", "tid,addr,ip,sym,dso"], capture_output=True, text=True, timeout=600)
+    import gzip
+    gzip.open(os.path.join(evdir, "perf-pf-script.txt.gz"), "wt").write(r.stdout)
     body = [l for l in r.stdout.splitlines() if "PERF_RECORD" not in l]
     open(os.path.join(evdir, "perf-pf-script-head.txt"), "w").write("\n".join(body[:150]) + "\n" + r.stderr[:500])
     ranges, samples = parse_faults(r.stdout)
