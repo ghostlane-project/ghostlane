@@ -350,14 +350,14 @@ def read_summary(path):
     return out
 
 
-def render_regions(work, runs, lines, out, cores=("rust", "rust-phone", "go"), title=""):
+def render_regions(work, runs, lines, out, cores=("rust", "rust-phone", "go"), title="", moments=("rest", "during", "after")):
     if not glob.glob(os.path.join(work, "vmmap-*.txt")):
         return
     mac = (json.load(open(os.path.join(work, "env.json"), encoding="utf-8")) if os.path.exists(os.path.join(work, "env.json")) else {}).get("macos", "?")
     out.append(f"#### Where the footprint sits: the host's regions from outside (`vmmap -summary`, macOS {mac}){': ' + title if title else ''}\n")
     out.append("Dirty MiB (swapped in brackets when above zero) by region type, at three moments: at rest before the first phase, during the 8 x 64 MiB upload (about 0.3 s in on Reality, whose phase lasts about a second; 5 s in on XHTTP), and 10 s after the last phase. Types under 0.5 MiB in every column are left out; whole outputs are in the artifact (`vmmap-<core>-<line>-<moment>.txt`, `footprint-...`).\n")
     for line in lines:
-        cols = [(c, m) for c in cores for m in ("rest", "during", "after")]
+        cols = [(c, m) for c in cores for m in moments]
         data = {(c, m): read_summary(os.path.join(work, f"vmmap-{c}-{line}-{m}.txt")) for c, m in cols}
         if not any(data.values()):
             continue
@@ -435,6 +435,56 @@ def render_3d(runs, lines, out):
             if line == "xhttp":
                 row(f"Mbit/s, {label}", lambda c, n=name: pick(runs, c, line, "seq", n, "mbit_s"), 1.0, 0)
         out.append("")
+
+
+def render_nocap(work, runs, out):
+    kinds = [r for r in runs if r["kind"] == "seq20" and r["ok"]]
+    if not kinds:
+        return
+    cores = ("rust-phone", "rust-phone-nocap", "rust-nocap", "go")
+    ups = (("up", "one stream, 512 MiB"), ("pup", "8 streams x 64 MiB"), ("pup20", "20 streams x 32 MiB"))
+
+    def get(c, ph, key):
+        return [p[key] for r in kinds if r["core"] == c for p in [phase_of(r, ph)] if p and p.get(key) is not None]
+
+    out.append("#### The phone profile without the app's 200000-byte POST cap (XHTTP; `nocap` mode)\n")
+    out.append("`rust-phone` is the config as the app writes it (`scMaxEachPostBytes` 200000). `rust-phone-nocap` and `rust-nocap` have that key removed, so the transport's default of 1,000,000 applies; `rust-nocap` has the desktop's runtime shape. Medians (min to max), 3 sequences.\n")
+    out.append("| Reading | " + " | ".join(cores) + " |")
+    out.append("|---|" + "---|" * len(cores))
+    rows = []
+
+    def row(label, getter, scale=1.0, digits=1):
+        st = {c: stat(getter(c)) for c in cores}
+        rows.append((label, st))
+        out.append(f"| {label} | " + " | ".join(fmt(st[c], digits, scale) for c in cores) + " |")
+
+    row("Footprint at rest (MiB)", lambda c: get(c, "idle", "footprint_end"), MIB)
+    for ph, label in ups:
+        row(f"Throughput, {label} up (Mbit/s)", lambda c, p=ph: get(c, p, "mbit_s"), 1.0, 0)
+        row(f"CPU of the host, {label} up (s/GiB)", lambda c, p=ph: get(c, p, "cpu_s_per_gib"), 1.0, 2)
+        row(f"Peak during {label} up (MiB)", lambda c, p=ph: get(c, p, "footprint_peak_sampled"), MIB)
+        row(f"Footprint 10 s after {label} up (MiB)", lambda c, p=ph: get(c, p, "footprint_settled"), MIB)
+    row("Whole-sequence peak (MiB)", lambda c: [r["lifetime_peak_footprint"] for r in kinds if r["core"] == c], MIB)
+    acc = []
+    for c in cores:
+        rs = [r for r in kinds if r["core"] == c]
+        b = (((rs[-1].get("host_final") or {}).get("core") or {}).get("bytes") or {}) if rs else {}
+        acc.append(f"held at most {b.get('peak', 'n/a')} of B {b.get('cap', 'n/a')}" if c != "go" else "n/a")
+    out.append("| Host's own account, payload bytes | " + " | ".join(acc) + " |")
+    out.append("")
+    out.append("Footprint cells where `rust-phone-nocap` is above `rust-phone`:\n")
+    lines_ = []
+    for label, st in rows:
+        a, b = st.get("rust-phone"), st.get("rust-phone-nocap")
+        if not a or not b or not ("MiB" in label):
+            continue
+        d = (b["median"] - a["median"]) / MIB
+        beyond = b["min"] > a["max"]
+        if d > 0:
+            lines_.append(f"- {label}: nocap {b['median'] / MIB:.1f} against {a['median'] / MIB:.1f}, +{d:.1f} MiB, {'beyond' if beyond else 'inside'} the spread of the repeats")
+    out.extend(lines_ or ["- none: no footprint median of `rust-phone-nocap` is above `rust-phone`."])
+    out.append("")
+    render_regions(work, runs, ["xhttp"], out, ("rust-phone", "rust-phone-nocap"), "the phone profile with the cap and without it", ("rest", "during20", "after"))
 
 
 def render_evidence(runs, lines, out):
@@ -565,6 +615,7 @@ def main(args):
     if glob.glob(os.path.join(work, "vmmap-rust-prev-*.txt")):
         render_regions(work, runs, ["xhttp"], out, ("rust-prev", "rust"), "the core before this change (rust-prev) against the core with it (rust)")
     render_3d(runs, lines, out)
+    render_nocap(work, runs, out)
     out.append("## Part B: sizes of the iOS app, Release, device, unsigned\n")
     render_sizes(sizes, out)
     out.append((open(os.path.join(os.path.dirname(__file__), "LIMITS.md"), encoding="utf-8").read()))

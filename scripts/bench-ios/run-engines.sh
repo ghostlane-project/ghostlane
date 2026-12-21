@@ -76,6 +76,15 @@ case "$MODE" in
     EVIDENCE=0
     export BENCH_SETTLE_S=10 BENCH_TRIM=1
     ;;
+  nocap)
+    # The variant without the app's 200000-byte POST cap (XHTTP only; the commit is the `nocap=` line).
+    LINES="${BENCH_LINES:-xhttp}"
+    REPEATS=3
+    STARTS=0
+    EVIDENCE=0
+    SEQ_KIND=seq20
+    export BENCH_SETTLE_S=10 BENCH_VMMAP=1
+    ;;
   vmmap)
     # Round 3c: one sequence per core, the regions of the host at three moments, and on XHTTP two
     # malloc variants of the Rust host.
@@ -92,7 +101,7 @@ case "$MODE" in
     EVIDENCE=1
     export BENCH_SETTLE_S=10
     ;;
-  *) die "mode quick, full, trim or vmmap, not $MODE" ;;
+  *) die "mode quick, full, trim, vmmap or nocap, not $MODE" ;;
 esac
 
 # ---- the Rust host: the extension's own Swift, as the engine host compiles it
@@ -223,6 +232,7 @@ RESULTS="$WORK/results.jsonl"
 : > "$RESULTS"
 failed=0
 CORES="${BENCH_CORES:-rust rust-phone go}"
+SEQ_KIND="${SEQ_KIND:-seq}"
 SUFFIX="${BENCH_LABEL_SUFFIX:-}"
 EVID="$WORK/evidence"
 mkdir -p "$EVID"
@@ -240,11 +250,28 @@ run_core() { # core line kind repeat
     set -- "$GOHOST" "$engine" "$cfg"
   else
     "$PY" -I "$HOST/lines.py" socks "$client" "$cfg" "$port"
+    case "$core" in
+      *-nocap)
+        # The same config without the cap on one POST: the transport's default applies.
+        "$PY" -I -c 'import json, sys
+def strip(x):
+    if isinstance(x, dict):
+        x.pop("scMaxEachPostBytes", None)
+        for v in x.values():
+            strip(v)
+    elif isinstance(x, list):
+        for v in x:
+            strip(v)
+c = json.load(open(sys.argv[1]))
+strip(c)
+json.dump(c, open(sys.argv[1], "w"))' "$cfg"
+        ;;
+    esac
     if [ "$core" = rust-nonano ]; then
       set -- env -u GHOSTLANE_RUNTIME_PROFILE MallocNanoZone=0 "$WORK/rust-host" serve "$cfg"
     elif [ "$core" = rust-nolargecache ]; then
       set -- env -u GHOSTLANE_RUNTIME_PROFILE MallocLargeCache=0 "$WORK/rust-host" serve "$cfg"
-    elif [ "$core" = rust-phone ]; then
+    elif [ "$core" = rust-phone ] || [ "$core" = rust-phone-nocap ]; then
       set -- env GHOSTLANE_RUNTIME_PROFILE=phone "$WORK/rust-host" serve "$cfg"
     else
       set -- env -u GHOSTLANE_RUNTIME_PROFILE "$WORK/rust-host" serve "$cfg"
@@ -283,7 +310,7 @@ for line in $LINES; do
   r=1
   while [ "$r" -le "$REPEATS" ]; do
     # shellcheck disable=SC2046
-    for core in $(order_of $((r + li))); do run_core "$core" "$line" seq "$r"; done
+    for core in $(order_of $((r + li))); do run_core "$core" "$line" "$SEQ_KIND" "$r"; done
     r=$((r + 1))
   done
   if [ "${BENCH_VARIANTS:-}" = 1 ] && [ "$line" = xhttp ]; then

@@ -32,6 +32,7 @@ on:
           - quick
           - trim
           - vmmap
+          - nocap
         default: full
       parts:
         description: all, engines (Part A), sizes (Part B) or one of its two apps
@@ -75,6 +76,7 @@ jobs:
       mode: ${{ steps.plan.outputs.mode }}
       parts: ${{ steps.plan.outputs.parts }}
       whiches: ${{ steps.plan.outputs.whiches }}
+      lines: ${{ steps.plan.outputs.lines }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -95,10 +97,12 @@ jobs:
             mode="$(sed -n 's/^mode=//p' scripts/bench-ios/pr-mode.txt)"
             parts="$(sed -n 's/^parts=//p' scripts/bench-ios/pr-mode.txt)"
           fi
-          case "$mode" in quick | full | trim | vmmap) ;; *) echo "::error::mode $mode"; exit 1 ;; esac
+          case "$mode" in quick | full | trim | vmmap | nocap) ;; *) echo "::error::mode $mode"; exit 1 ;; esac
           case "$parts" in all | engines | sizes | sizes-new | sizes-old) ;; *) echo "::error::parts $parts"; exit 1 ;; esac
           echo "mode=$mode" >> "$GITHUB_OUTPUT"
           echo "parts=$parts" >> "$GITHUB_OUTPUT"
+          # The nocap variant (mode nocap) measures the XHTTP line only, on the `nocap=` commit of core-commit.txt.
+          if [ "$mode" = nocap ]; then echo 'lines=["xhttp"]' >> "$GITHUB_OUTPUT"; else echo 'lines=["reality","hysteria2","xhttp"]' >> "$GITHUB_OUTPUT"; fi
           # A pull request measures the second commit (`before=` in core-commit.txt) only when the file has one.
           if [ "$EVENT" = pull_request ] && grep -q '^before=' scripts/bench-ios/core-commit.txt; then
             echo 'whiches=["now","before"]' >> "$GITHUB_OUTPUT"
@@ -128,13 +132,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        line: [reality, hysteria2, xhttp]
+        line: ${{ fromJSON(needs.plan.outputs.lines) }}
         which: ${{ fromJSON(needs.plan.outputs.whiches) }}
         # now: the commit of core-commit.txt (`commit=`); before: its `before=` line, measured as rust-prev, go-prev
     env:
       BENCH_LINES: ${{ matrix.line }}
       BENCH_WHICH: ${{ matrix.which }}
-      BENCH_CORES: ${{ matrix.which == 'now' && 'rust rust-phone go' || 'rust go' }}
+      BENCH_CORES: ${{ matrix.which == 'before' && 'rust go' || (needs.plan.outputs.mode == 'nocap' && 'rust-phone rust-phone-nocap rust-nocap go' || 'rust rust-phone go') }}
       BENCH_LABEL_SUFFIX: ${{ matrix.which == 'before' && '-prev' || '' }}
       MODE: ${{ needs.plan.outputs.mode }}
       XRAY_VERSION: '26.7.11'
@@ -174,6 +178,7 @@ jobs:
           commit="$PIN"
           if [ -z "$commit" ] && [ "$GITHUB_EVENT_NAME" = pull_request ]; then
             key=commit
+            [ "$MODE" = nocap ] && key=nocap
             [ "$BENCH_WHICH" = before ] && key=before
             commit="$(sed -n "s/^$key=//p" scripts/bench-ios/core-commit.txt)"
           fi

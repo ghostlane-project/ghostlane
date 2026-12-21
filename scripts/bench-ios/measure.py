@@ -69,6 +69,7 @@ KINDS = {
     "pdown": ["pdown"],
     "pup": ["pup"],
     "seq": ["idle", "down", "up", "pdown", "pup"],
+    "seq20": ["idle", "down", "up", "pdown", "pup", "pup20"],
     # a start and a stop, nothing else: the start-time readings
     "start": [],
     # 8 x 64 MiB up, over and over for EVIDENCE_S s, with `sample` and the
@@ -309,7 +310,7 @@ VM_MID_S = float(os.environ.get("BENCH_VMMAP_MID_S", "5"))
 
 def snap(pid, tag, a, full=False):
     """The host's regions from outside: `vmmap -summary` (and `footprint`, and for `full` the whole `vmmap`), kept as files."""
-    if not (VM_TOOLS and a.evidence_dir and a.core in ("rust", "rust-phone", "go", "rust-prev", "go-prev")):
+    if not (VM_TOOLS and a.evidence_dir and a.core in ("rust", "rust-phone", "go", "rust-prev", "go-prev", "rust-nocap", "rust-phone-nocap")):
         return
     base = os.path.join(a.evidence_dir, f"{{}}-{a.core}-{a.line}-{tag}.txt")
     jobs = [("vmmap", ["vmmap", "-summary", str(pid)]), ("footprint", ["footprint", str(pid)])]
@@ -345,6 +346,10 @@ def phase(name, pid, sampler, port, others=None, evidence=None, args=None):
         if args is not None and VM_TOOLS:
             threading.Timer(VM_MID_S, snap, args=(pid, "during", args)).start()
         moved, errors = run_streams(port, upload, STREAMS, PAR_MIB * MIB)
+    elif name == "pup20":
+        if args is not None and VM_TOOLS:
+            threading.Timer(VM_MID_S, snap, args=(pid, "during20", args)).start()
+        moved, errors = run_streams(port, upload, 20, 32 * MIB)
     elif name == "pupx":
         t_before = threads_of(pid)
         sampler_proc = None
@@ -472,7 +477,7 @@ def main():
             last = rusage(host.pid)
             result["lifetime_peak_footprint"] = last["footprint_peak"] if last else None
             result["footprint_now"] = last["footprint"] if last else None
-            if a.kind == "seq":
+            if a.kind in ("seq", "seq20"):
                 snap(host.pid, "after", a, full=True)
             if os.environ.get("BENCH_TRIM") and a.kind == "seq":
                 # After the last phase and its rest: ask the host to give memory back (the core's
