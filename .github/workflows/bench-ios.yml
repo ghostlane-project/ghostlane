@@ -128,7 +128,7 @@ jobs:
       BENCH_LINES: ${{ matrix.line }}
       BENCH_WHICH: ${{ matrix.which }}
       BENCH_CORES: ${{ matrix.which == 'now' && 'rust rust-phone go' || 'rust go' }}
-      BENCH_LABEL_SUFFIX: ${{ matrix.which == 'now' && '' || '-prev' }}
+      BENCH_LABEL_SUFFIX: ${{ matrix.which == 'before' && '-prev' || '' }}
       MODE: ${{ needs.plan.outputs.mode }}
       XRAY_VERSION: '26.7.11'
     steps:
