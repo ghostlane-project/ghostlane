@@ -159,7 +159,12 @@ internal object HostSession {
         val plan = CoreInbound.Plan(CoreInbound.Proxy(request.port, request.login), lan)
         CoreInbound.refusal(plan)?.let { refuse(it) }
         val core = try {
-            CoreInbound.build(spec, plan, request.routing, geodata, request.verboseLogs, refilterDat = blockedOnly)
+            // A desktop writes no cap on an XHTTP upload POST: its memory is not what limits the
+            // upload, so the transport's own size applies.
+            CoreInbound.build(
+                spec, plan, request.routing, geodata, request.verboseLogs,
+                refilterDat = blockedOnly, uplinkPostCap = null,
+            )
         } catch (e: IllegalArgumentException) {
             refuse(e.message ?: "the core refuses this config")
         }

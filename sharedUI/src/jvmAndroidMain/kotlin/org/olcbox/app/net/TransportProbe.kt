@@ -84,6 +84,7 @@ internal object TransportProbe {
      * interface reach the Rust core by its [RustStarter].
      */
     fun rustConfig(spec: OutboundSpec, port: Int, login: SocksLogin): String =
+        // The default upload cap on both platforms: a probe carries no bulk upload.
         CoreConfig.build(spec, login, socksPort = port)
 
     suspend fun passes(

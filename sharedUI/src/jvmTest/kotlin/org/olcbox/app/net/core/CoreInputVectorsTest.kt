@@ -36,8 +36,10 @@ import kotlin.test.assertTrue
  * of every kind under `net/core/lines` ([CoreFixtures]), the link, the spec
  * [org.olcbox.app.net.LinkParser] reads from it as JSON (every field, null
  * where it is null), and the reference config this builder writes for it
- * under Global with the fixture login on the default port; then listening
- * plans (each config in `vectors/core-plans/<name>.json`), refusals of lines
+ * under Global with the fixture login on the default port, and, for an
+ * XHTTP line, the `desktopReference` the same config has with no cap on an
+ * upload POST (`uplinkPostCap = null`, a desktop's, which is what the CLI
+ * writes); then listening plans (written with no cap too, as a desktop's) (each config in `vectors/core-plans/<name>.json`), refusals of lines
  * and of plans, pins of a server named by a hostname, hello names, and what
  * a build refuses in the words of its exception. A kind of line that came
  * with no vector, or a vector this builder no longer writes, fails here.
@@ -52,6 +54,18 @@ class CoreInputVectorsTest {
     private val vectorsFile = File("src/commonTest/resources/vectors/core-inputs.json")
     private val plansDir = File("src/commonTest/resources/vectors/core-plans")
     private val references = File("src/jvmTest/resources/reference-configs")
+
+    /**
+     * The reference an XHTTP case has for a desktop (no cap on an upload POST),
+     * by the reference it has for the phones. Named without `core-`: these are
+     * not the core's own references (CoreRegistry.REFERENCE_FILE).
+     */
+    private val desktopReferences = mapOf(
+        "ios-core-xhttp" to "desktop-xhttp-reality",
+        "ios-core-vless-tls-xhttp" to "desktop-xhttp-tls",
+        "core-vless-tls-xhttp-insecure" to "desktop-xhttp-tls-insecure",
+        "ios-core-vless-none-xhttp" to "desktop-xhttp-none",
+    )
     private val digests = File("../cli/crates/gl-coreconfig/vectors.sha256")
 
     private val vectors: JsonObject by lazy {
@@ -231,6 +245,7 @@ class CoreInputVectorsTest {
                 val wanted = buildJsonObject {
                     put("name", case.name); put("kind", kind); put("shape", fixture.line.shape(parsed)); put("link", case.link)
                     put("spec", encode(parsed)); put("reference", case.reference); put("helloNote", Reality.helloNote(parsed))
+                    desktopReferences[case.reference]?.let { put("desktopReference", it) }
                 }
                 if (vector != wanted) found += "the vector of the case ${case.name} of $kind is stale: it should read $wanted"
             }
@@ -275,6 +290,11 @@ class CoreInputVectorsTest {
                 val spec = spec(case.getValue("spec"))
                 val reference = File(references, "${case.text("reference")}.json").readText()
                 assertEquals(reference, CoreConfig.build(spec, login, socksPort = port), "the builder's config")
+                case["desktopReference"]?.let { name ->
+                    val desktop = File(references, "${name.jsonPrimitive.content}.json").readText()
+                    assertEquals(desktop, CoreConfig.build(spec, login, socksPort = port, uplinkPostCap = null), "the desktop's config")
+                    assertEquals(reference.replace("\"scMaxEachPostBytes\":200000,", ""), desktop, "the desktop's config is the reference without the cap")
+                }
             }.exceptionOrNull()?.let { "${case.text("name")}: ${it.message?.take(4000)}" }
         }
         assertEquals(emptyList<String>(), failures)
@@ -289,10 +309,10 @@ class CoreInputVectorsTest {
                 val plan = plan(vector.getValue("plan").jsonObject)
                 val verbose = vector.flag("verboseLogs")
                 val expected = File(plansDir, "${vector.text("name")}.json").readText()
-                assertEquals(expected, CoreInbound.build(spec, plan, verboseLogs = verbose), "CoreInbound.build")
+                assertEquals(expected, CoreInbound.build(spec, plan, verboseLogs = verbose, uplinkPostCap = null), "CoreInbound.build")
                 val own = plan.own
                 if (own is CoreInbound.Tunnel && plan.lan == null) {
-                    assertEquals(expected, CoreConfig.build(spec, own.login, verboseLogs = verbose, socksPort = own.port), "CoreConfig.build")
+                    assertEquals(expected, CoreConfig.build(spec, own.login, verboseLogs = verbose, socksPort = own.port, uplinkPostCap = null), "CoreConfig.build")
                 }
             }.exceptionOrNull()?.let { "${vector.text("name")}: ${it.message?.take(4000)}" }
         }
@@ -359,7 +379,9 @@ class CoreInputVectorsTest {
     private fun listing(): String {
         val inSharedUi = listOf("src/commonTest/resources/vectors/core-inputs.json") +
             vectors.list("plans").map { "src/commonTest/resources/vectors/core-plans/${it.text("name")}.json" } +
-            vectors.list("cases").map { "src/jvmTest/resources/reference-configs/${it.text("reference")}.json" }
+            vectors.list("cases").flatMap { case ->
+                listOfNotNull(case.text("reference"), case["desktopReference"]?.jsonPrimitive?.content)
+            }.map { "src/jvmTest/resources/reference-configs/$it.json" }
         return inSharedUi.toSortedSet().joinToString("") { path ->
             val bytes = File(path).readText().replace("\r\n", "\n").encodeToByteArray()
             val digest = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }

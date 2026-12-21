@@ -203,6 +203,7 @@
         "alpn": []
       },
       "reference": "ios-core-xhttp",
+      "desktopReference": "desktop-xhttp-reality",
       "helloNote": null
     },
     {
@@ -713,6 +714,7 @@
         "alpn": []
       },
       "reference": "ios-core-vless-tls-xhttp",
+      "desktopReference": "desktop-xhttp-tls",
       "helloNote": null
     },
     {
@@ -742,6 +744,7 @@
         "alpn": []
       },
       "reference": "core-vless-tls-xhttp-insecure",
+      "desktopReference": "desktop-xhttp-tls-insecure",
       "helloNote": null
     },
     {
@@ -880,6 +883,7 @@
         "alpn": []
       },
       "reference": "ios-core-vless-none-xhttp",
+      "desktopReference": "desktop-xhttp-none",
       "helloNote": null
     },
     {
