@@ -1798,11 +1798,11 @@ def ev_memory_section(args, links, p_sink, evdir, md, ev):
 ALLOC_VARIANTS = [
     ("V0 defaults (wrapper only)", []),
     ("V1 ARENA_EAGER_COMMIT=0", ["MIMALLOC_ARENA_EAGER_COMMIT=0"]),
-    ("V2 ARENA_EAGER_COMMIT=0 EAGER_COMMIT=0", ["MIMALLOC_ARENA_EAGER_COMMIT=0", "MIMALLOC_EAGER_COMMIT=0"]),
-    ("V3 PURGE_DELAY=0", ["MIMALLOC_PURGE_DELAY=0"]),
-    ("V4 ARENA_RESERVE=0", ["MIMALLOC_ARENA_RESERVE=0"]),
-    ("V5 V2 + V3", ["MIMALLOC_ARENA_EAGER_COMMIT=0", "MIMALLOC_EAGER_COMMIT=0", "MIMALLOC_PURGE_DELAY=0"]),
-    ("V6 V2 + V3 + V4 (all four settings)", ["MIMALLOC_ARENA_EAGER_COMMIT=0", "MIMALLOC_EAGER_COMMIT=0", "MIMALLOC_PURGE_DELAY=0", "MIMALLOC_ARENA_RESERVE=0"]),
+    ("V7 ALLOW_THP=0", ["MIMALLOC_ALLOW_THP=0"]),
+    ("V8 ARENA_EAGER_COMMIT=0 ARENA_RESERVE=0", ["MIMALLOC_ARENA_EAGER_COMMIT=0", "MIMALLOC_ARENA_RESERVE=0"]),
+    ("V9 V8 + ALLOW_THP=0", ["MIMALLOC_ARENA_EAGER_COMMIT=0", "MIMALLOC_ARENA_RESERVE=0", "MIMALLOC_ALLOW_THP=0"]),
+    ("V10 V8 + PURGE_DELAY=0", ["MIMALLOC_ARENA_EAGER_COMMIT=0", "MIMALLOC_ARENA_RESERVE=0", "MIMALLOC_PURGE_DELAY=0"]),
+    ("V11 ARENA_EAGER_COMMIT=0 ARENA_RESERVE=65536 (a 64 MiB arena)", ["MIMALLOC_ARENA_EAGER_COMMIT=0", "MIMALLOC_ARENA_RESERVE=65536"]),
 ]
 
 
@@ -2006,12 +2006,12 @@ def ev_alloc_faults(args, links, p_sink, evdir, md, ev):
         return
     subprocess.run(["sysctl", "-w", "kernel.perf_event_paranoid=-1", "kernel.kptr_restrict=0"], capture_output=True)
     data = os.path.join(evdir, "perf-pf.data")
-    wrap = [perf, "record", "-e", "page-faults", "-c", "1", "-d", "--call-graph", "dwarf,16384", "-o", data, "--"]
+    wrap = [perf, "record", "-e", "page-faults", "-c", "1", "-d", "--call-graph", "dwarf,8192", "-m", "64M", "-o", data, "--"]
     c = ev_boot(args, "candidate", "reality", links["reality"], p_sink, "pf", engine=args.evidence_engine, wrap=wrap)
     time.sleep(20)
     ev_drop(c)
     time.sleep(2)
-    r = subprocess.run([perf, "script", "-i", data, "--show-mmap-events", "-F", "tid,addr,callchain"], capture_output=True, text=True, timeout=600)
+    r = subprocess.run([perf, "script", "-i", data, "--show-mmap-events", "-F", "tid,addr,ip,sym,dso"], capture_output=True, text=True, timeout=600)
     open(os.path.join(evdir, "perf-pf-script-head.txt"), "w").write("\n".join(r.stdout.splitlines()[:300]) + "\n" + r.stderr[:500])
     ranges, samples = parse_faults(r.stdout)
     anon, by_top, by_asker = classify_faults(ranges, samples)
@@ -2044,8 +2044,8 @@ def ev_alloc_section(args, links, p_sink, evdir, md, ev):
     results = []
     plan = [("wcand", i, lab, envs) for i, (lab, envs) in enumerate(ALLOC_VARIANTS)] + [("wrel", 90, "R released engine (musl allocator)", [])]
     for wkey, i, lab, envs in plan:
-        stderr_to = os.path.join(evdir, "alloc-v4-stderr.txt") if i == 4 else None
-        e2 = envs + (["MIMALLOC_VERBOSE=1"] if i == 4 else [])
+        stderr_to = None
+        e2 = list(envs)
         log("alloc: %s" % lab)
         try:
             results.append(ev_alloc_run(args, links, p_sink, evdir, wkey, i, lab, e2, stderr_to))
