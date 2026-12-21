@@ -34,8 +34,12 @@ object XrayConfig {
     const val XRAY_SOCKS_PORT = 10810
 
     /**
-     * Upload chunk size for xhttp packet-up, in bytes. Bounds what Xray buffers
-     * per uploading connection (about twice this); see the builder for why.
+     * Upload chunk size for xhttp packet-up, in bytes, written on iOS and
+     * Android. Bounds what the core buffers per uploading connection (about
+     * twice this), where the tunnel's process has a hard memory limit. A
+     * desktop writes none ([org.olcbox.app.net.core.CoreConfig.build]'s
+     * `uplinkPostCap` is null there): the transport's default (1,000,000)
+     * applies; see the builder for the arithmetic.
      */
     const val XHTTP_MAX_EACH_POST_BYTES = 200_000
 
@@ -197,23 +201,26 @@ object XrayConfig {
                             put("host", xhttp.host)
                             put("mode", xhttp.mode)
                             // In packet-up mode (what every ProofKit link asks for,
-                            // because stream-one does not survive a relay hop) Xray
-                            // keeps an upload pipe of scMaxEachPostBytes per
+                            // because stream-one does not survive a relay hop) the
+                            // core keeps an upload pipe of scMaxEachPostBytes per
                             // connection and holds one more chunk of that size
-                            // while it is being POSTed. At Xray's default of
-                            // 1,000,000 that is ~2 MB per uploading connection;
-                            // a speed test's upload phase opens ten to twenty of
-                            // them at once, which on iOS is the +15 MB step in
-                            // 0.75 s that took the tunnel extension from 31 MB to
-                            // its ~47 MB kill point (olcbox 1.0.423 trace).
+                            // while it is being POSTed. At the transport's default
+                            // of 1,000,000 that is about 2 MB per uploading
+                            // connection; a speed test's upload phase opens ten to
+                            // twenty of them at once, which on iOS is the +15 MB
+                            // step in 0.75 s that took the tunnel extension from
+                            // 31 MB to its ~47 MB kill point.
                             //
-                            // 200 KB caps that at ~400 KB per connection. The
-                            // cost is per-connection upload rate: one chunk per
-                            // scMinPostsIntervalMs (30 ms by default) is ~53
-                            // Mbit/s per stream, above what a phone's uplink
-                            // gives and split across streams anyway. The server
-                            // side accepts any size up to its own limit, so
-                            // nothing there has to change.
+                            // So the platforms that limit the tunnel's memory (iOS,
+                            // Android) cap it at 200 KB: about 400 KB per
+                            // connection. The cost is the upload rate per stream:
+                            // one POST per scMinPostsIntervalMs (30 ms by default)
+                            // is 200 KB / 30 ms, about 53 Mbit/s, where the default
+                            // gives about 266 Mbit/s, and five times the requests
+                            // per byte. A desktop has no such limit and writes no
+                            // cap (CoreConfig.build's uplinkPostCap is null there);
+                            // this builder serves the phones' shape and keeps it.
+                            // The server accepts any size up to its own limit.
                             put("scMaxEachPostBytes", XHTTP_MAX_EACH_POST_BYTES)
                         }
                         // The server's own name goes through the resolver above

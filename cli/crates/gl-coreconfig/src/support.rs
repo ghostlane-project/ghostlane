@@ -8,9 +8,6 @@ use crate::text::{if_blank, trim};
 /// Go's stream window for XHTTP on HTTP/2 on iOS, which the app writes for every host.
 pub const XHTTP_H2_STREAM_RECEIVE_WINDOW: i32 = 524_288;
 
-/// The upload chunk of XHTTP's packet-up, bounding what the core buffers.
-pub const XHTTP_MAX_EACH_POST_BYTES: i32 = 200_000;
-
 /// The names [`hello_name`] answers as they are.
 const HELLO_NAMES: [&str; 10] = [
     "chrome",
@@ -165,7 +162,9 @@ pub fn put_transport(transport: &Transport, out: &mut Object) {
             s.put("path", path);
             s.put("host", host);
             s.put("mode", mode);
-            s.put("scMaxEachPostBytes", XHTTP_MAX_EACH_POST_BYTES);
+            // No `scMaxEachPostBytes`: the CLI runs on a desktop, where the transport's own
+            // size applies. The app writes a cap of 200,000 only on the platforms that limit
+            // the tunnel's memory (iOS, Android), which this crate never serves.
             s.put("h2StreamReceiveWindow", XHTTP_H2_STREAM_RECEIVE_WINDOW);
             out.put("xhttpSettings", s);
         }
