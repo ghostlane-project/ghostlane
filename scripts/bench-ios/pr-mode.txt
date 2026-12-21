@@ -1,2 +1,2 @@
-mode=vmmap
+mode=full
 parts=engines
