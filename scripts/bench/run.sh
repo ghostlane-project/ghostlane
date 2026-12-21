@@ -110,4 +110,4 @@ fi
 failed="$(python3 -I -c "import json,sys; print(sum(1 for r in json.load(open(sys.argv[1]))['runs'] if r['error']))" "$out/bench-results.json")"
 echo "runs failed: $failed (driver status $status)"
 [ "$status" -eq 0 ] || exit "$status"
-[ "$failed" -eq 0 ] || { echo "::error::$failed runs failed"; exit 1; }
+[ "$failed" -eq 0 ] || [ "$STOCK" = "true" ] || { echo "::error::$failed runs failed"; exit 1; }

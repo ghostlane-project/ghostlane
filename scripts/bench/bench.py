@@ -774,8 +774,9 @@ def stock_failure_text(logpath):
         txt = open(logpath, errors="replace").read()
     except OSError:
         return ""
+    txt = re.sub(r"\x1b\[[0-9;]*m", "", txt)
     lines = [l.strip() for l in txt.splitlines() if l.strip()]
-    return " | ".join(lines[-3:])[:300]
+    return " | ".join(lines[-4:])[:700]
 
 
 def quiet_log(msg):
@@ -2768,6 +2769,8 @@ def ev_equalrate_section(args, links, p_sink, servers, evdir, md, ev):
     saved = (args.phases, getattr(args, "size_bytes", 0))
     try:
         for rate, size in ((1000, 1 << 30), (100, 256 << 20)):
+            if saved[1]:
+                size = min(size, saved[1])
             RATE_MBIT[0], args.size_bytes = rate, size
             for rep in range(3):
                 for line, ph in plan:
