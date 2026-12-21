@@ -204,7 +204,9 @@ def main():
     if "phone" in all_clients and "candidate" in clients:
         md += ["## Candidate, phone profile", "",
                "The same candidate with `GHOSTLANE_RUNTIME_PROFILE=phone` given to the engine through a wrapper (one worker thread, constrained memory class); "
-               "three repeats, download and upload with one stream. The candidate columns are the main comparison's medians for the same phases, for reference only.", "",
+               "three repeats, download and upload with one stream. The candidate column is the main comparison's medians for the same phases (five repeats), for reference only. "
+               "The bench pins the client to one CPU, and the host profile already gives one worker thread on one CPU, so the engine's thread count is the same in both columns (4 at idle); "
+               "the lower memory under load in the phone column shows the memory class is in force.", "",
                "| Line | Metric | Candidate as built | Candidate, phone profile |", "|---|---|---|---|"]
         prow = [("Memory idle: anonymous memory (RssAnon) MiB", lambda r: mib(r["idle_anon_kib"]), 1),
                 ("Memory idle: tree RSS MiB", lambda r: mib(r["idle_rss_kib"]), 1),
@@ -220,6 +222,18 @@ def main():
                     title += PACED
                 md.append("| %s | %s | %s | %s |" % (LINE_NAMES.get(line, line), title, fmt(pick(runs, "candidate", line, get), digits), fmt(pick(runs, "phone", line, get), digits)))
         md.append("")
+    md += ["## Idle: what each process contributes", "",
+           "Medians over the repeats of the idle wait: CPU milliseconds per minute and voluntary wakeups per minute of each process of the client tree, and the RssFile and RssAnon of each process (MiB).", "",
+           "| Line | Client | Process | CPU ms/min | Wakeups/min | RssFile MiB | RssAnon MiB |", "|---|---|---|---|---|---|---|"]
+    for line in par["lines"]:
+        for c in clients:
+            names = sorted({p for r_ in runs if r_["client"] == c and r_["line"] == line and not r_["error"] for p in (r_.get("idle_split") or {})})
+            for pn in names:
+                g = lambda k: med(pick(runs, c, line, lambda r_: r_["idle_split"][pn][k]))
+                gm = lambda k: med(pick(runs, c, line, lambda r_: r_["idle_proc_mem"][pn][k]))
+                f1 = lambda v, d=1: "n/a" if v is None else "%.*f" % (d, v)
+                md.append("| %s | %s | %s | %s | %s | %s | %s |" % (line, c, pn, f1(g("cpu_ms_per_min")), f1(g("wakeups_per_min"), 0), f1(mib(gm("file"))), f1(mib(gm("anon")))))
+    md.append("")
     md += ["## Was the client's CPU the limit?", "",
            "Median CPU of each process group during the throughput phases, as a percent of one core "
            "(the client has %s pinned core(s); the server has %s; the payload server and the load generator share their core). "

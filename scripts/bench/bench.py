@@ -18,6 +18,7 @@ import resource
 import shutil
 import signal
 import socket
+import statistics
 import ssl
 import struct
 import subprocess
@@ -615,6 +616,41 @@ def cli(binary, sock, work, *a, timeout=60):
     return r.returncode, (r.stdout + r.stderr).strip()
 
 
+def warm_files(d):
+    """The bench's rule before every start: every file of the client's package is read once, so its pages are in the page cache."""
+    n = 0
+    for root, _, files in os.walk(d):
+        for f in files:
+            try:
+                with open(os.path.join(root, f), "rb") as fh:
+                    while fh.read(1 << 20):
+                        pass
+                n += 1
+            except OSError:
+                pass
+    return n
+
+
+def drop_caches():
+    os.sync()
+    open("/proc/sys/vm/drop_caches", "w").write("3")
+
+
+def proc_mem_rows(cg):
+    """Per process of the client tree: Rss, RssAnon, RssFile (KiB), keyed by executable name."""
+    out = {}
+    for pid in cg.pids():
+        try:
+            st = open("/proc/%d/status" % pid).read()
+        except OSError:
+            continue
+        row = out.setdefault(proc_name(pid), {"rss": 0, "anon": 0, "file": 0})
+        for k, key in (("rss", "VmRSS"), ("anon", "RssAnon"), ("file", "RssFile")):
+            m = re.search(r"^%s:\s+(\d+)" % key, st, re.M)
+            row[k] += int(m.group(1)) if m else 0
+    return out
+
+
 def one_run(args, client, line, link, servers, p_sink, repeat):
     label = "%s-%s-r%d" % (client, line, repeat)
     binary = os.path.join(args.dirs[client], "ghostlane")
@@ -625,6 +661,7 @@ def one_run(args, client, line, link, servers, p_sink, repeat):
     res = {"client": client, "line": line, "repeat": repeat, "error": None}
     probe_url = "http://%s:%d/generate_204" % (TARGET_IP, p_sink)
     env = {"PATH": os.environ.get("PATH", ""), "HOME": state}
+    warm_files(args.dirs[client])
     t_daemon = time.time()
     daemon = spawn([binary, "run", "--state-dir", state, "--socket", sock, "--probe-url", probe_url], cg, args.client_cpus,
                    os.path.join(args.logs, "client-%s.log" % label), env=env)
@@ -679,8 +716,16 @@ def one_run(args, client, line, link, servers, p_sink, repeat):
         res["idle_cpu_ms_per_min"] = round((cg.cpu_usec() - idle_cpu0) / 1e3 * 60 / idle_wall, 2)
         res["idle_wakeups_per_min"] = round((cg.voluntary_switches() - sw0) * 60 / idle_wall, 1)
         res["idle_cgroup_kib"] = cg.mem_current_kib()
+        td = thread_diff(tt_idle, thread_table(cg))
         res["idle_threads"] = [{"process": k[0], "thread": k[1], "wakeups_per_s": round(v[2] / idle_wall, 2)}
-                               for k, v in sorted(thread_diff(tt_idle, thread_table(cg)).items(), key=lambda kv: -kv[1][2])[:12] if v[2] > 0]
+                               for k, v in sorted(td.items(), key=lambda kv: -kv[1][2])[:12] if v[2] > 0]
+        split = {}
+        for (pn, _), v in td.items():
+            row = split.setdefault(pn, {"cpu_ms_per_min": 0.0, "wakeups_per_min": 0.0})
+            row["cpu_ms_per_min"] += (v[0] + v[1]) * 1000 * 60 / idle_wall
+            row["wakeups_per_min"] += v[2] * 60 / idle_wall
+        res["idle_split"] = {k: {a: round(b, 2) for a, b in v.items()} for k, v in split.items()}
+        res["idle_proc_mem"] = proc_mem_rows(cg)
 
         # loads
         sampler = Sampler(cg)
@@ -1931,6 +1976,12 @@ def ev_alloc_run(args, links, p_sink, evdir, wkey, idx, label, envs, wrapped=Tru
         ev_stop(pr)
         calls = parse_calls(f)
         out["calls_per_gib"] = {k: round(calls.get(k, 0) / (moved / GIB)) if moved else None for k in ("mmap", "munmap", "madvise", "mremap", "brk")}
+        f2 = os.path.join(evdir, "alloc-strace-down-%s.txt" % tag)
+        pr = ev_strace(args, cg.pids(), f2, ["-c", "-e", "trace=splice,read,write,sendto,recvfrom,recvmsg,sendmsg"])
+        moved2, _, _, _ = transfer(1080, p_sink, "D", 256 << 20, 1, 120)
+        ev_stop(pr)
+        calls2 = parse_calls(f2)
+        out["down1_calls_per_gib"] = {k: round(calls2.get(k, 0) / (moved2 / GIB)) if moved2 else None for k in ("splice", "read", "write", "sendto", "recvfrom", "recvmsg", "sendmsg")}
     except Exception as e:
         out["error_reality"] = str(e)
     finally:
@@ -2059,11 +2110,8 @@ def ev_alloc_section(args, links, p_sink, evdir, md, ev):
         return
     make_wrapper_dir(args, "candidate", "wcand")
     make_wrapper_dir(args, "new", "wrel")
-    plan = [("candidate", 0, "C candidate, engine as built (no wrapper, no MIMALLOC variable)", [], False, 3),
-            ("wcand", 1, "W candidate through the wrapper with MIMALLOC_ARENA_EAGER_COMMIT=2 (the old behaviour)", ["MIMALLOC_ARENA_EAGER_COMMIT=2"], True, 1),
+    plan = [("candidate", 0, "C candidate, engine as built (no wrapper, no MIMALLOC variable)", [], False, 1),
             ("wrel", 2, "R released engine (musl allocator), through the wrapper", [], True, 1)]
-    if "phone" in args.dirs:
-        plan.append(("phone", 3, "P candidate, phone profile (GHOSTLANE_RUNTIME_PROFILE=phone through the wrapper)", [], False, 1))
     results = []
     for wkey, i, lab, envs, wrapped, hy_n in plan:
         log("alloc: %s" % lab)
@@ -2077,16 +2125,18 @@ def ev_alloc_section(args, links, p_sink, evdir, md, ev):
     for r in results:
         cp = r.get("calls_per_gib") or {}
         hy = r.get("hy2") or []
-        md.append("| %s | %s | %s | %s | %s | %s | %s | %s |" % (
+        dc = r.get("down1_calls_per_gib") or {}
+        md.append("| %s | %s | %s | %s | %s | %s | %s | %s | %s |" % (
             r["label"], mib((r.get("idle") or {}).get("RssAnon")), mib((r.get("after_reality") or {}).get("RssAnon")),
             " / ".join(mib(h.get("RssAnon")) for h in hy) or "n/a",
             " / ".join(mib(huge_kib(x)) for x in (r.get("idle"), r.get("after_reality"), hy[0] if hy else None)),
             " / ".join(mib((x or {}).get("VmHWM")) for x in (r.get("idle"), r.get("after_reality"), hy[0] if hy else None)),
             (r.get("idle") or {}).get("Threads", "n/a"),
-            "%s / %s / %s" % (cp.get("mmap", "n/a"), cp.get("munmap", "n/a"), cp.get("madvise", "n/a"))))
+            "%s / %s / %s" % (cp.get("mmap", "n/a"), cp.get("munmap", "n/a"), cp.get("madvise", "n/a")),
+            " / ".join(str(dc.get(k, "n/a")) for k in ("splice", "read", "write", "sendto", "recvfrom"))))
         for k in ("error_reality", "error_hy2"):
             if r.get(k):
-                md.append("| | %s: %s | | | | | | |" % (k, str(r[k])[:100]))
+                md.append("| | %s: %s | | | | | | | |" % (k, str(r[k])[:100]))
     md.append("")
     # the engine's biggest mappings at idle, as built
     c0 = results[0] if results else None
@@ -2129,6 +2179,255 @@ def ev_madvise_section(args, links, p_sink, evdir, md, ev):
         except Exception as e:
             md += ["### %s" % label, "", "failed: %s" % e, ""]
     ev["madvise"] = {k: sorted(v.items(), key=lambda kv: -kv[1])[:20] for k, v in found.items()}
+
+
+def text_maps(snap, fname):
+    return [m for m in snap["maps"] if m["name"].endswith("/" + fname) and m["perms"] in ("r-xp", "r--p")]
+
+
+def ev_filecache_section(args, links, p_sink, evdir, md, ev):
+    md += ["## File-backed memory: page-cache state", "",
+           "Reality line, idle after a 20 s rest, per process. Case (a): `sync` and `echo 3 > /proc/sys/vm/drop_caches` before each start. "
+           "Case (b): the same drop, then every file of that client's package read to /dev/null before the start. Three starts per case and client. "
+           "KiB. The engine's r-xp and r--p columns are the resident pages of those mappings of the engine file.", "",
+           "| Case | Client | Start | Daemon RssFile | Engine RssFile | Daemon Rss | Engine Rss | Engine r-xp Rss (of Size) | Engine r--p Rss (of Size) | Engine RssAnon |", "|---|---|---|---|---|---|---|---|---|---|"]
+    rows = []
+    for case in ("a", "b"):
+        for client in ("new", "candidate"):
+            for i in range(3):
+                try:
+                    drop_caches()
+                    if case == "b":
+                        warm_files(args.dirs[client])
+                    time.sleep(1)
+                    c = ev_boot(args, client, "reality", links["reality"], p_sink, "fc-%s-%s-%d" % (case, client, i))
+                    time.sleep(20)
+                    cg = c["cg"]
+                    pm = proc_mem_rows(cg)
+                    snap = mem_snapshot(engine_pid(cg))
+                    ev_drop(c)
+                    d, e = pm.get("ghostlane", {}), pm.get("ghostlane-engine", {})
+                    tx = text_maps(snap, "ghostlane-engine")
+                    rx = sum(m.get("Rss", 0) for m in tx if m["perms"] == "r-xp"); rxs = sum(m.get("Size", 0) for m in tx if m["perms"] == "r-xp")
+                    ro = sum(m.get("Rss", 0) for m in tx if m["perms"] == "r--p"); ros = sum(m.get("Size", 0) for m in tx if m["perms"] == "r--p")
+                    rows.append((case, client, i, d.get("file"), e.get("file"), d.get("rss"), e.get("rss"), rx, rxs, ro, ros, e.get("anon")))
+                    md.append("| %s | %s | %d | %s | %s | %s | %s | %d (%d) | %d (%d) | %s |" % (case, client, i + 1, d.get("file"), e.get("file"), d.get("rss"), e.get("rss"), rx, rxs, ro, ros, e.get("anon")))
+                except Exception as ex:
+                    md.append("| %s | %s | %d | failed: %s | | | | | | |" % (case, client, i + 1, str(ex)[:80]))
+    md.append("")
+    ev["filecache"] = rows
+    md += ["Medians of the three starts:", "", "| Case | Client | Daemon RssFile | Engine RssFile | Engine r-xp Rss | Engine r--p Rss |", "|---|---|---|---|---|---|"]
+    for case in ("a", "b"):
+        for client in ("new", "candidate"):
+            sel = [r for r in rows if r[0] == case and r[1] == client]
+            if sel:
+                md.append("| %s | %s | %s | %s | %s | %s |" % (case, client, *(statistics.median(r[k] for r in sel) for k in (3, 4, 7, 9))))
+    md.append("")
+    # section sizes of both engines
+    for client in ("new", "candidate"):
+        p = os.path.join(args.dirs[client], "ghostlane-engine")
+        r = subprocess.run(["size", "-A", p], capture_output=True, text=True)
+        keep = [l for l in r.stdout.splitlines() if l.startswith(".") and len(l.split()) >= 2 and l.split()[1].isdigit() and int(l.split()[1]) >= 65536]
+        md += ["`size -A` of the %s engine (sections of 64 KiB and more; bytes):" % client, "", "```"] + keep[:30] + ["```", ""]
+        if r.returncode:
+            md += ["size said: `%s`" % r.stderr.strip()[:200], ""]
+
+
+def pagemap_present(pid, start, end):
+    out = []
+    with open("/proc/%d/pagemap" % pid, "rb") as f:
+        f.seek(start // 4096 * 8)
+        raw = f.read((end - start) // 4096 * 8)
+    for i in range(len(raw) // 8):
+        v = int.from_bytes(raw[i * 8:i * 8 + 8], "little")
+        if v >> 63 & 1:
+            out.append(start + i * 4096)
+    return out
+
+
+CRATE_RE = re.compile(r"^[<&*\[\(]*([A-Za-z_][A-Za-z0-9_]*)::")
+
+
+def crate_of(sym):
+    if sym.startswith(("mi_", "_mi_")):
+        return "mimalloc (C)"
+    m = CRATE_RE.match(sym)
+    if m:
+        return m.group(1)
+    return "(no crate path) " + re.sub(r"[^A-Za-z0-9_].*", "", sym)[:24]
+
+
+def ev_pagemap_section(args, links, p_sink, evdir, md, ev):
+    md += ["## Resident text pages of the engine, by crate", "",
+           "Reality line, idle after a 20 s rest, started after the package was read into the page cache (case b). Present bits from `/proc/<pid>/pagemap` for the engine's r-xp mapping; each resident page is given to the symbol at its first byte (`nm -n -S -C` of the symbolized candidate engine, same code as the timed one). "
+           "The released engine has no symbols: for it and the candidate the resident KiB per MiB of the r-xp mapping is listed.", ""]
+    import bisect
+    def window_profile(pid, snap, fname):
+        rx = [m for m in snap["maps"] if m["name"].endswith("/" + fname) and m["perms"] == "r-xp"]
+        if not rx:
+            return None, []
+        base = min(m["start"] for m in snap["maps"] if m["name"].endswith("/" + fname))
+        pres = pagemap_present(pid, rx[0]["start"], rx[0]["end"])
+        win = {}
+        for a in pres:
+            win[(a - rx[0]["start"]) >> 20] = win.get((a - rx[0]["start"]) >> 20, 0) + 4
+        return (base, rx[0], pres), [win.get(i, 0) for i in range(((rx[0]["end"] - rx[0]["start"]) >> 20) + 1)]
+    results = {}
+    for key, client, engine in (("candidate", "candidate", args.evidence_engine), ("new", "new", None)):
+        if client == "candidate" and not engine:
+            md += ["no symbolized candidate engine in this run", ""]
+            continue
+        drop_caches()
+        warm_files(args.dirs[client])
+        if engine:
+            warm_files(os.path.dirname(engine))
+        c = ev_boot(args, client, "reality", links["reality"], p_sink, "pm-" + key, engine=engine)
+        time.sleep(20)
+        pid = engine_pid(c["cg"])
+        snap = mem_snapshot(pid)
+        fname = os.path.basename(engine) if engine else "ghostlane-engine"
+        info, prof = window_profile(pid, snap, fname)
+        ev_drop(c)
+        if not info:
+            md += ["%s: the r-xp mapping was not found" % key, ""]
+            continue
+        base, rxm, pres = info
+        md += ["### %s engine: %d resident pages (%d KiB) of an r-xp mapping of %d KiB" % (key, len(pres), len(pres) * 4, (rxm["end"] - rxm["start"]) // 1024), "",
+               "Resident KiB per MiB window of the mapping: " + " ".join(str(x) for x in prof), ""]
+        results[key] = {"resident_kib": len(pres) * 4, "windows": prof}
+        if key != "candidate":
+            continue
+        r = subprocess.run(["nm", "-n", "-S", "-C", "--defined-only", engine], capture_output=True, text=True)
+        syms = []
+        for l in r.stdout.splitlines():
+            p = l.split(None, 3)
+            if len(p) == 4 and p[2] in "tTwW":
+                try:
+                    syms.append((int(p[0], 16), int(p[1], 16), p[3]))
+                except ValueError:
+                    pass
+        if not syms:
+            md += ["nm gave no text symbols: `%s`" % (r.stderr or r.stdout)[:200], ""]
+            continue
+        addrs = [x[0] for x in syms]
+        by, mapped = {}, {}
+        for a in pres:
+            v = a - base
+            i = bisect.bisect_right(addrs, v) - 1
+            cr = crate_of(syms[i][2]) if i >= 0 else "(before the first symbol)"
+            by[cr] = by.get(cr, 0) + 4
+        for ad, sz, nm_ in syms:
+            mapped[crate_of(nm_)] = mapped.get(crate_of(nm_), 0) + sz // 1024
+        md += ["Top 25 crates by resident KiB (symbol bytes of the crate in the whole text, KiB):", "", "| Crate | Resident KiB | Symbol KiB in text |", "|---|---|---|"]
+        for cr, kb in sorted(by.items(), key=lambda kv: -kv[1])[:25]:
+            md.append("| %s | %d | %d |" % (cr.replace("|", "/"), kb, mapped.get(cr, 0)))
+        md.append("")
+        results[key]["by_crate"] = sorted(by.items(), key=lambda kv: -kv[1])[:25]
+    ev["pagemap"] = results
+
+
+ALLOC_RE = re.compile(r"^(mi_(malloc|zalloc|calloc|realloc|malloc_aligned|zalloc_aligned|realloc_aligned|malloc_small|rezalloc|rezalloc_aligned|heap_malloc|heap_zalloc)|_mi_heap_malloc_zero\w*)$")
+ALLOC_FRAME = re.compile(r"^(_?mi_|__rust_|__rdl_|__rg_|alloc::alloc::|alloc::raw_vec::|alloc::alloc|<alloc::alloc::|<mimalloc|__libc_|malloc|realloc|calloc)")
+
+
+def parse_alloc_script(text):
+    """[(event, size, [frames])] from perf script -F event,trace,ip,sym."""
+    out, cur = [], None
+    for l in text.splitlines():
+        if not l.strip():
+            continue
+        if not l[0].isspace():
+            m = re.search(r"(gl:\w+):.*?\bsize=(0x[0-9a-f]+|\d+)", l)
+            if m:
+                cur = (m.group(1), int(m.group(2), 0), [])
+                out.append(cur)
+            else:
+                cur = None
+        elif cur is not None:
+            p = l.split(None, 1)
+            if len(p) == 2:
+                cur[2].append(re.sub(r"\+0x[0-9a-f]+(\s.*)?$", "", re.sub(r"\s+\(.*\)$", "", p[1].strip())))
+    return out
+
+
+def ev_allocsize_section(args, links, p_sink, evdir, md, ev):
+    md += ["## Allocation sizes on XHTTP up8 and down8 (candidate, symbolized engine)", ""]
+    perf, why = find_perf()
+    if not perf or not args.evidence_engine:
+        md += ["not run: %s" % (why if not perf else "no symbolized engine"), ""]
+        return
+    eng = args.evidence_engine
+    subprocess.run(["sysctl", "-w", "kernel.perf_event_paranoid=-1", "kernel.kptr_restrict=0"], capture_output=True)
+    nmo = subprocess.run(["nm", "-n", eng], capture_output=True, text=True).stdout
+    found = sorted({l.split()[-1] for l in nmo.splitlines() if len(l.split()) == 3 and l.split()[1] in "tTwW" and ALLOC_RE.match(l.split()[-1])})
+    md += ["Allocator entry points present in the engine: %s." % (", ".join("`%s`" % f for f in found) or "none"), ""]
+    if not found:
+        md += ["no entry point to probe", ""]
+        return
+    log_probe = []
+    subprocess.run([perf, "probe", "-d", "gl:*"], capture_output=True)
+    placed = []
+    for fn in found:
+        if fn.startswith(("mi_calloc",)):
+            continue
+        arg = "%si" if "realloc" in fn or "rezalloc" in fn else "%di"
+        if "heap" in fn:
+            arg = "%si"
+        r = subprocess.run([perf, "probe", "-x", eng, "--add", "gl:%s=%s size=%s:u64" % (fn, fn, arg)], capture_output=True, text=True)
+        log_probe.append("%s -> rc %d %s" % (fn, r.returncode, (r.stderr or r.stdout).strip().replace("\n", " ")[:160]))
+        if r.returncode == 0:
+            placed.append(fn)
+    md += ["Probes (`perf probe -x <engine> --add 'gl:FN=FN size=%di:u64'`; second argument `%si` for realloc and heap calls):", "", "```"] + log_probe + ["```", ""]
+    if not placed:
+        md += ["No probe could be placed. Fallback: `MIMALLOC_SHOW_STATS=1`.", ""]
+        return
+    for phase, kind, per, deadline in (("XHTTP up8", "U", args.gib * GIB // args.streams, 20), ("XHTTP down8", "D", args.gib * GIB // args.streams, 120)):
+        data = os.path.join(evdir, "perf-allocsize-%s.data" % kind)
+        try:
+            c = ev_boot(args, "candidate", "xhttp", links["xhttp"], p_sink, "as-" + kind, engine=eng)
+            pid = engine_pid(c["cg"])
+            time.sleep(3)
+            cmd = [perf, "record", "-p", str(pid), "-m", "128M", "--call-graph", "dwarf,4096", "-o", data]
+            for fn in placed:
+                cmd += ["-e", "gl:" + fn, "--filter", "size >= 4096"]
+            pr = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=open(data + ".err", "wb"), stdin=subprocess.DEVNULL)
+            time.sleep(3)
+            moved, wall, errs, to = transfer(1080, p_sink, kind, per, args.streams, deadline)
+            ev_stop(pr)
+            ev_drop(c)
+        except Exception as e:
+            md += ["%s failed: %s" % (phase, e), ""]
+            continue
+        r = subprocess.run([perf, "script", "-i", data, "-F", "event,trace,ip,sym"], capture_output=True, text=True, timeout=900)
+        samples = parse_alloc_script(r.stdout)
+        import gzip
+        gzip.open(os.path.join(evdir, "perf-allocsize-%s-script.txt.gz" % kind), "wt").write(r.stdout)
+        gib = moved / GIB if moved else 0
+        md += ["### %s" % phase, "", "%d bytes carried (%.3f GiB) in %.1f s; %d allocations of 4 KiB or more sampled (perf lost-chunk or error notes: `%s`)." % (moved, gib, wall, len(samples), open(data + ".err", errors="replace").read().strip()[:160].replace("\n", " ")), ""]
+        if not samples:
+            md += ["no sample: perf said `%s`" % r.stderr.strip()[:300], ""]
+            continue
+        bk = {}
+        for ev_, size, fr in samples:
+            b = size.bit_length() - 1
+            row = bk.setdefault(b, [0, 0, {}])
+            row[0] += 1
+            row[1] += size
+            top = [f for f in fr if not ALLOC_FRAME.match(f)][:2]
+            key = " <- ".join(top) if top else "(no frame above the allocator)"
+            row[2][key] = row[2].get(key, 0) + size
+        md += ["| Bucket (bytes) | Allocations | Allocations per GiB | MiB allocated | MiB per GiB carried |", "|---|---|---|---|---|"]
+        for b in sorted(bk):
+            n, tot, _ = bk[b]
+            md.append("| %d to %d | %d | %.0f | %.1f | %.1f |" % (1 << b, (2 << b) - 1, n, n / gib if gib else 0, tot / 1048576.0, tot / 1048576.0 / gib if gib else 0))
+        md.append("")
+        for b in sorted(bk, key=lambda b: -bk[b][1])[:3]:
+            md += ["Top callers in the bucket %d to %d bytes (bytes allocated):" % (1 << b, (2 << b) - 1), ""]
+            for key, tot in sorted(bk[b][2].items(), key=lambda kv: -kv[1])[:6]:
+                md.append("- %s: %.1f MiB" % (key.replace("|", "/")[:220], tot / 1048576.0))
+            md.append("")
+        ev["allocsize_" + kind] = {"bytes": moved, "buckets": {str(1 << b): [bk[b][0], bk[b][1]] for b in bk}}
+    subprocess.run([perf, "probe", "-d", "gl:*"], capture_output=True)
 
 
 def evidence(args, links, servers, p_sink, hy_cmd):
@@ -2240,6 +2539,12 @@ def evidence(args, links, servers, p_sink, hy_cmd):
             ev_madvise_section(args, links, p_sink, evdir, md, ev)
         except Exception as e:
             md += ["The madvise section failed: %s" % e, ""]
+    for part, fn in (("filecache", ev_filecache_section), ("pagemap", ev_pagemap_section), ("allocsize", ev_allocsize_section)):
+        if want(part):
+            try:
+                fn(args, links, p_sink, evdir, md, ev)
+            except Exception as e:
+                md += ["The %s section failed: %s" % (part, e), ""]
     if want("allocpf") and not want("alloc"):
         try:
             md += ["## Allocation: page faults only", ""]
