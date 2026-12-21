@@ -339,14 +339,21 @@ def serve(port):
                 time.sleep(0.2)
                 return
             line, _, rest = head.partition(b"\n")
-            cmd, n = line.split()
-            n = int(n)
+            parts = line.split()
+            cmd, n = parts[0], int(parts[1])
+            rate = int(parts[2]) if len(parts) > 2 else 0
             if cmd == b"D":
                 mv = memoryview(buf)
+                t_start, sent = time.time(), 0
                 while n > 0:
-                    k = min(n, len(buf))
+                    k = min(n, 65536 if rate else len(buf))
                     c.sendall(mv[:k])
                     n -= k
+                    if rate:
+                        sent += k
+                        d = t_start + sent * 8 / (rate * 1e6) - time.time()
+                        if d > 0:
+                            time.sleep(d)
             elif cmd == b"U":
                 n -= len(rest)
                 scratch = bytearray(1 << 20)
@@ -415,6 +422,9 @@ def probe_once(proxy_port, port, timeout=3):
         s.close()
 
 
+RATE_MBIT = [0]
+
+
 def transfer(proxy_port, port, kind, nbytes, streams, deadline_s):
     """kind D (download) or U (upload), `streams` parallel streams of nbytes each.
     Returns (bytes moved, wall seconds, errors, timed_out)."""
@@ -433,7 +443,7 @@ def transfer(proxy_port, port, kind, nbytes, streams, deadline_s):
         try:
             ready.wait()
             t0 = time.time()
-            s.sendall(b"%s %d\n" % (kind.encode(), nbytes))
+            s.sendall((b"%s %d %d\n" % (kind.encode(), nbytes, RATE_MBIT[0])) if (RATE_MBIT[0] and kind == "D") else (b"%s %d\n" % (kind.encode(), nbytes)))
             if kind == "D":
                 scratch = bytearray(1 << 20)
                 while moved[i] < nbytes:
@@ -446,13 +456,18 @@ def transfer(proxy_port, port, kind, nbytes, streams, deadline_s):
                     moved[i] += k
             else:
                 mv = memoryview(buf)
+                t_pace = time.time()
                 while moved[i] < nbytes:
                     if time.time() > stop_at[0]:
                         timed_out[0] = True
                         break
-                    k = min(nbytes - moved[i], len(buf))
+                    k = min(nbytes - moved[i], 65536 if RATE_MBIT[0] else len(buf))
                     s.sendall(mv[:k])
                     moved[i] += k
+                    if RATE_MBIT[0]:
+                        d = t_pace + moved[i] * 8 / (RATE_MBIT[0] * 1e6) - time.time()
+                        if d > 0:
+                            time.sleep(d)
                 if moved[i] == nbytes:
                     if recvn(s, 3) != b"OK\n":
                         raise OSError("no OK")
@@ -651,6 +666,32 @@ def proc_mem_rows(cg):
     return out
 
 
+class CpuSampler(threading.Thread):
+    """Every 20 ms: the processor of each running thread of the given cgroups. {group: {cpu: samples}}."""
+    def __init__(self, cgs):
+        super().__init__(daemon=True)
+        self.cgs, self.done, self.out = cgs, False, {k: {} for k in cgs}
+
+    def run(self):
+        while not self.done:
+            for k, cg in self.cgs.items():
+                for pid in cg.pids():
+                    try:
+                        for tid in os.listdir("/proc/%d/task" % pid):
+                            st = open("/proc/%d/task/%s/stat" % (pid, tid)).read()
+                            f = st[st.rindex(")") + 2:].split()
+                            if f[0] == "R":
+                                self.out[k][int(f[36])] = self.out[k].get(int(f[36]), 0) + 1
+                    except (OSError, ValueError, IndexError):
+                        pass
+            time.sleep(0.02)
+
+    def stop(self):
+        self.done = True
+        self.join(timeout=2)
+        return {k: {str(c): n for c, n in sorted(v.items())} for k, v in self.out.items()}
+
+
 def one_run(args, client, line, link, servers, p_sink, repeat):
     label = "%s-%s-r%d" % (client, line, repeat)
     binary = os.path.join(args.dirs[client], "ghostlane")
@@ -733,13 +774,18 @@ def one_run(args, client, line, link, servers, p_sink, repeat):
         res["phases"] = {}
         srv_cg = servers[{"hysteria2": "hysteria", "reality": "xray", "xhttp": "xray"}[line]]
         sink_cg = servers["sink"]
-        for name, kind, streams, per in (("down1", "D", 1, args.gib * GIB), ("up1", "U", 1, args.gib * GIB),
+        size1 = getattr(args, "size_bytes", 0) or args.gib * GIB
+        for name, kind, streams, per in (("down1", "D", 1, size1), ("up1", "U", 1, size1),
                                          ("down8", "D", args.streams, args.gib * GIB // args.streams),
                                          ("up8", "U", args.streams, args.gib * GIB // args.streams)):
             if name not in args.phases:
                 continue
             per = int(per)
             tt0 = thread_table(cg)
+            st0 = thread_table(srv_cg)
+            smp = CpuSampler({"client": cg, "server": srv_cg, "payload": sink_cg}) if getattr(args, "sample_cpus", False) else None
+            if smp:
+                smp.start()
             c0, s0, k0, g0, io0 = cg.cpu_usec(), srv_cg.cpu_usec(), sink_cg.cpu_usec(), time.process_time(), srv_cg.io_bytes()
             paced = line == "xhttp" and kind == "U"  # the transport paces uploads: a short box, bytes counted as sent
             moved, wall, errors, timed_out = transfer(proxy_port, p_sink, kind, per, streams,
@@ -755,7 +801,18 @@ def one_run(args, client, line, link, servers, p_sink, repeat):
                   "payload_cpu_pct": round((k1 - k0) / 1e6 / wall * 100, 1) if wall > 0 else None,
                   "generator_cpu_pct": round((g1 - g0) / wall * 100, 1) if wall > 0 else None,
                   "server_io_bytes": io1 - io0}
-            ph["threads"] = thread_rows(thread_diff(tt0, thread_table(cg)))
+            tdc = thread_diff(tt0, thread_table(cg))
+            tds = thread_diff(st0, thread_table(srv_cg))
+            gib_ = moved / GIB if moved else None
+            if gib_:
+                ph["client_vol_per_gib"] = round(sum(v[2] for v in tdc.values()) / gib_)
+                ph["client_inv_per_gib"] = round(sum(v[3] for v in tdc.values()) / gib_)
+                ph["server_vol_per_gib"] = round(sum(v[2] for v in tds.values()) / gib_)
+                ph["server_inv_per_gib"] = round(sum(v[3] for v in tds.values()) / gib_)
+                ph["server_cpu_s_per_gib"] = round((s1 - s0) / 1e6 / gib_, 3)
+            if smp:
+                ph["cpu_samples"] = smp.stop()
+            ph["threads"] = thread_rows(tdc)
             res["phases"][name] = ph
             log("%s %s: %.0f Mbit/s, client cpu %.1f s (%s%% of its core), server %s%%, payload %s%%, generator %s%%%s"
                 % (label, name, ph["mbit_s"] or 0, ph["client_cpu_s"], ph["client_cpu_pct_of_pinned"], ph["server_cpu_pct"],
@@ -2185,15 +2242,15 @@ def text_maps(snap, fname):
     return [m for m in snap["maps"] if m["name"].endswith("/" + fname) and m["perms"] in ("r-xp", "r--p")]
 
 
-def ev_filecache_section(args, links, p_sink, evdir, md, ev):
-    md += ["## File-backed memory: page-cache state", "",
+def ev_filecache_section(args, links, p_sink, evdir, md, ev, clients=("new", "candidate"), title="File-backed memory: page-cache state", windows=False):
+    md += ["## " + title, "",
            "Reality line, idle after a 20 s rest, per process. Case (a): `sync` and `echo 3 > /proc/sys/vm/drop_caches` before each start. "
            "Case (b): the same drop, then every file of that client's package read to /dev/null before the start. Three starts per case and client. "
            "KiB. The engine's r-xp and r--p columns are the resident pages of those mappings of the engine file.", "",
            "| Case | Client | Start | Daemon RssFile | Engine RssFile | Daemon Rss | Engine Rss | Engine r-xp Rss (of Size) | Engine r--p Rss (of Size) | Engine RssAnon |", "|---|---|---|---|---|---|---|---|---|---|"]
-    rows = []
+    rows, wins = [], {}
     for case in ("a", "b"):
-        for client in ("new", "candidate"):
+        for client in clients:
             for i in range(3):
                 try:
                     drop_caches()
@@ -2204,7 +2261,15 @@ def ev_filecache_section(args, links, p_sink, evdir, md, ev):
                     time.sleep(20)
                     cg = c["cg"]
                     pm = proc_mem_rows(cg)
-                    snap = mem_snapshot(engine_pid(cg))
+                    epid = engine_pid(cg)
+                    snap = mem_snapshot(epid)
+                    if windows and i == 0:
+                        rxm = [m for m in snap["maps"] if m["name"].endswith("/ghostlane-engine") and m["perms"] == "r-xp"]
+                        if rxm:
+                            w = {}
+                            for a in pagemap_present(epid, rxm[0]["start"], rxm[0]["end"]):
+                                w[(a - rxm[0]["start"]) >> 20] = w.get((a - rxm[0]["start"]) >> 20, 0) + 4
+                            wins[(case, client)] = [w.get(k, 0) for k in range(((rxm[0]["end"] - rxm[0]["start"]) >> 20) + 1)]
                     ev_drop(c)
                     d, e = pm.get("ghostlane", {}), pm.get("ghostlane-engine", {})
                     tx = text_maps(snap, "ghostlane-engine")
@@ -2218,13 +2283,15 @@ def ev_filecache_section(args, links, p_sink, evdir, md, ev):
     ev["filecache"] = rows
     md += ["Medians of the three starts:", "", "| Case | Client | Daemon RssFile | Engine RssFile | Engine r-xp Rss | Engine r--p Rss |", "|---|---|---|---|---|---|"]
     for case in ("a", "b"):
-        for client in ("new", "candidate"):
+        for client in clients:
             sel = [r for r in rows if r[0] == case and r[1] == client]
             if sel:
                 md.append("| %s | %s | %s | %s | %s | %s |" % (case, client, *(statistics.median(r[k] for r in sel) for k in (3, 4, 7, 9))))
     md.append("")
+    for (case, client), w in sorted(wins.items()):
+        md += ["Resident KiB per MiB window of the engine's r-xp mapping, case %s, %s: %s" % (case, client, " ".join(str(x) for x in w)), ""]
     # section sizes of both engines
-    for client in ("new", "candidate"):
+    for client in (clients if not windows else ()):
         p = os.path.join(args.dirs[client], "ghostlane-engine")
         r = subprocess.run(["size", "-A", p], capture_output=True, text=True)
         keep = [l for l in r.stdout.splitlines() if l.startswith(".") and len(l.split()) >= 2 and l.split()[1].isdigit() and int(l.split()[1]) >= 65536]
@@ -2438,6 +2505,155 @@ def ev_allocsize_section(args, links, p_sink, evdir, md, ev):
     subprocess.run([perf, "probe", "-d", "gl:*"], capture_output=True)
 
 
+def ev_placement_section(args, links, p_sink, evdir, md, ev):
+    md += ["## Placement of the engine file: facts, then equal placement", ""]
+    def sh(cmd):
+        try:
+            r = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+            return (r.stdout + r.stderr).strip().replace("\n", " | ")
+        except Exception as e:
+            return "failed: %s" % e
+    md += ["- kernel: `%s`" % sh(["uname", "-r"]),
+           "- transparent_hugepage/enabled: `%s`" % (open("/sys/kernel/mm/transparent_hugepage/enabled").read().strip() if os.path.exists("/sys/kernel/mm/transparent_hugepage/enabled") else "absent"),
+           "- how the files got there: `new` = the release tarball, downloaded and extracted by the workflow; `candidate` = built by the release scripts, packaged as an artifact of the build step, restored or built in the job, then `cp -a` into the bench's work directory by run.sh; the equal-placement copies below = one `cp -r` each, then `sync`", ""]
+    md += ["| File | Path | Filesystem and device | read_ahead_kb | Size | Modified / born | Extents |", "|---|---|---|---|---|---|---|"]
+    def facts(label, p):
+        fm = sh(["findmnt", "-n", "-o", "SOURCE,FSTYPE,OPTIONS", "-T", p])
+        src = fm.split()[0] if fm.split() else ""
+        ra = "n/a"
+        name = os.path.basename(os.path.realpath(src)) if src.startswith("/dev/") else ""
+        for cand in ("/sys/class/block/%s/queue/read_ahead_kb" % name, "/sys/class/block/%s/../queue/read_ahead_kb" % name):
+            if name and os.path.exists(cand):
+                ra = open(cand).read().strip()
+                break
+        md.append("| %s | %s | %s | %s | %s | %s | %s |" % (label, p, fm.replace("|", "/")[:120], ra, sh(["stat", "-c", "%s", p]), sh(["stat", "-c", "%y / %w", p]).replace("|", "/"), sh(["filefrag", p]).replace(p + ": ", "").replace("|", "/")[:80]))
+    for key in ("new", "candidate"):
+        facts(key, os.path.join(args.dirs[key], "ghostlane-engine"))
+    for key in ("new", "candidate"):
+        src = args.dirs[key]
+        dst = os.path.join(args.work, "eq-" + key)
+        shutil.rmtree(dst, ignore_errors=True)
+        subprocess.run(["cp", "-r", src, dst], check=True)
+        args.dirs["eq" + key] = dst
+    os.sync()
+    for key in ("new", "candidate"):
+        facts("eq-" + key + " (cp -r)", os.path.join(args.dirs["eq" + key], "ghostlane-engine"))
+    md.append("")
+    ev_filecache_section(args, links, p_sink, evdir, md, ev, clients=("eqnew", "eqcandidate"), title="Equal placement: both packages copied with `cp -r` into sibling directories, cases (a) and (b)", windows=True)
+
+
+def size_hist(path):
+    """{syscall: {power-of-two bucket: calls}} from an strace log of data calls."""
+    out = {}
+    for line in open(path, errors="replace"):
+        m = RESUMED_RE.search(line) or RET_RE.match(line)
+        if not m:
+            continue
+        ret = int(m.group(2))
+        if ret > 0:
+            b = ret.bit_length() - 1
+            out.setdefault(m.group(1), {})[b] = out.setdefault(m.group(1), {}).get(b, 0) + 1
+    return out
+
+
+def ev_regime_section(args, links, p_sink, servers, evdir, md, ev):
+    md += ["## Reality download, one stream: what picks the regime", "",
+           "Ten repeats, new and candidate alternating (the order flips every repeat), 1 GiB, the package files read into the page cache before each start. "
+           "Switches are per GiB carried (voluntary / involuntary), summed over every thread of the client tree and of the Xray server. CPUs: how often a running thread of that group was seen on each CPU (sampled every 20 ms, the `processor` field).", "",
+           "| Repeat | Client | Mbit/s | Client s/GiB | Client % | Server % | Server s/GiB | Client switches /GiB (vol / inv) | Server switches /GiB (vol / inv) | Server CPUs seen | Payload CPUs seen | Client CPUs seen |", "|---|---|---|---|---|---|---|---|---|---|---|---|"]
+    saved = (args.phases, getattr(args, "sample_cpus", False))
+    args.phases, args.sample_cpus = "down1", True
+    rows = []
+    try:
+        for r in range(10):
+            for c in (("new", "candidate") if r % 2 == 0 else ("candidate", "new")):
+                res = one_run(args, c, "reality", links["reality"], servers, p_sink, 200 + r)
+                ph = (res.get("phases") or {}).get("down1")
+                if not ph:
+                    md.append("| %d | %s | failed: %s | | | | | | | | | |" % (r + 1, c, res.get("error")))
+                    continue
+                cs = ph.get("cpu_samples", {})
+                fmtc = lambda d: " ".join("cpu%s:%d" % kv for kv in d.items()) or "-"
+                rows.append((r, c, ph))
+                md.append("| %d | %s | %.0f | %.2f | %.0f | %.0f | %.2f | %s / %s | %s / %s | %s | %s | %s |" % (
+                    r + 1, c, ph["mbit_s"], ph["client_cpu_per_gib"], ph["client_cpu_pct_of_pinned"], ph["server_cpu_pct"], ph.get("server_cpu_s_per_gib", 0),
+                    ph.get("client_vol_per_gib"), ph.get("client_inv_per_gib"), ph.get("server_vol_per_gib"), ph.get("server_inv_per_gib"),
+                    fmtc(cs.get("server", {})), fmtc(cs.get("payload", {})), fmtc(cs.get("client", {}))))
+    finally:
+        args.phases, args.sample_cpus = saved
+    md.append("")
+    ev["regime"] = [(r, c, {k: v for k, v in ph.items() if k != "threads"}) for r, c, ph in rows]
+    md += ["### Traced repeats (strace -f on the client tree; strace slows the client, so the rate differs from the untraced rows)", ""]
+    for client, n in (("candidate", 3), ("new", 2)):
+        for i in range(n):
+            tag = "rg-%s-%d" % (client, i)
+            try:
+                warm_files(args.dirs[client])
+                c = ev_boot(args, client, "reality", links["reality"], p_sink, tag)
+                time.sleep(2)
+                f = os.path.join(evdir, "regime-strace-%s.txt" % tag)
+                pr = ev_strace(args, c["cg"].pids(), f, ["-e", "trace=" + ",".join(EV_FAMILIES + ("splice", "epoll_wait", "epoll_pwait", "futex"))])
+                moved, wall, _, _ = transfer(1080, p_sink, "D", 1 << 30, 1, 120)
+                ev_stop(pr)
+                ev_drop(c)
+                h = size_hist(f)
+                tot = parse_sizes(f)
+                gib = moved / GIB
+                md += ["#### %s, trace %d: %.0f Mbit/s under strace" % (client, i + 1, moved * 8 / 1e6 / wall), "",
+                       "Calls per GiB: " + ", ".join("%s %d" % (k, v[0] / gib) for k, v in sorted(tot.items(), key=lambda kv: -kv[1][0])), ""]
+                for name in ("recvfrom", "read", "write", "sendto", "sendmsg", "writev", "splice"):
+                    if name in h:
+                        md.append("- %s sizes (power-of-two bucket: calls per GiB): %s" % (name, ", ".join("%d: %d" % (1 << b, n_ / gib) for b, n_ in sorted(h[name].items()))))
+                md.append("")
+                try:
+                    keep = open(f, errors="replace").read(20000)
+                    open(f, "w").write(keep)
+                except OSError:
+                    pass
+            except Exception as e:
+                md += ["#### %s trace %d failed: %s" % (client, i + 1, e), ""]
+
+
+def ev_equalrate_section(args, links, p_sink, servers, evdir, md, ev):
+    md += ["## At an equal rate", "",
+           "The load is paced at 1000 and at 100 Mbit/s (a token bucket in the payload server for downloads, in the load generator for uploads; 64 KiB writes), so no client is the limit. "
+           "1 GiB at 1000 Mbit/s, 256 MiB at 100 Mbit/s, three repeats, the order rotating between repeats. Medians. The CPU per GiB at 100 Mbit/s includes the time the client spends with nothing to do. "
+           "Voluntary switches are per GiB carried, summed over every thread of the client tree.", "",
+           "| Rate cap | Line | Phase | Client | Achieved Mbit/s | Client CPU s/GiB | Client % | Voluntary switches /GiB | Involuntary switches /GiB |", "|---|---|---|---|---|---|---|---|---|"]
+    plan = [("reality", "down1,up1"), ("hysteria2", "down1,up1"), ("xhttp", "down1")]
+    cl = [c for c in ("old", "new", "candidate") if c in args.dirs]
+    rows = {}
+    saved = (args.phases, getattr(args, "size_bytes", 0))
+    try:
+        for rate, size in ((1000, 1 << 30), (100, 256 << 20)):
+            RATE_MBIT[0], args.size_bytes = rate, size
+            for rep in range(3):
+                for line, ph in plan:
+                    if line not in args.lines.split(","):
+                        pass
+                    order = cl[rep % len(cl):] + cl[:rep % len(cl)]
+                    for c in order:
+                        args.phases = ph
+                        res = one_run(args, c, line, links[line], servers, p_sink, 300 + rep)
+                        for name, v in (res.get("phases") or {}).items():
+                            rows.setdefault((rate, line, name, c), []).append(v)
+    finally:
+        RATE_MBIT[0] = 0
+        args.phases, args.size_bytes = saved
+    for rate in (1000, 100):
+        for line, ph in plan:
+            for name in ph.split(","):
+                for c in cl:
+                    v = rows.get((rate, line, name, c))
+                    if not v:
+                        continue
+                    m = lambda k: med([x.get(k) for x in v])
+                    md.append("| %d | %s | %s | %s | %s | %s | %s | %s | %s |" % (rate, line, name, c, "%.0f" % m("mbit_s"), "%.2f" % m("client_cpu_per_gib"), "%.0f" % m("client_cpu_pct_of_pinned"),
+                                                                       m("client_vol_per_gib"), m("client_inv_per_gib")))
+    md.append("")
+    ev["equalrate"] = {"%s|%s|%s|%s" % k: [{kk: vv for kk, vv in x.items() if kk != "threads"} for x in v] for k, v in rows.items()}
+
+
 def evidence(args, links, servers, p_sink, hy_cmd):
     evdir = args.evidence_dir
     os.makedirs(evdir, exist_ok=True)
@@ -2547,6 +2763,18 @@ def evidence(args, links, servers, p_sink, hy_cmd):
             ev_madvise_section(args, links, p_sink, evdir, md, ev)
         except Exception as e:
             md += ["The madvise section failed: %s" % e, ""]
+    for part, fn in (("placement", ev_placement_section),):
+        if want(part):
+            try:
+                fn(args, links, p_sink, evdir, md, ev)
+            except Exception as e:
+                md += ["The %s section failed: %s" % (part, e), ""]
+    for part, fn in (("regime", ev_regime_section), ("equalrate", ev_equalrate_section)):
+        if want(part):
+            try:
+                fn(args, links, p_sink, servers, evdir, md, ev)
+            except Exception as e:
+                md += ["The %s section failed: %s" % (part, e), ""]
     for part, fn in (("filecache", ev_filecache_section), ("pagemap", ev_pagemap_section), ("allocsize", ev_allocsize_section)):
         if want(part):
             try:
