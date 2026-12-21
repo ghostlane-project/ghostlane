@@ -231,6 +231,7 @@ def render_engines(runs, lines, out):
     render_accounts(runs, lines, out)
     render_start_timeline(runs, lines, out)
     render_evidence(runs, lines, out)
+    render_trim(runs, lines, out)
 
 
 def render_profile(runs, lines, out):
@@ -285,6 +286,40 @@ def render_start_timeline(runs, lines, out):
                 v = stat([r["start_timeline_ms"].get(k) for r in rs])
                 cells.append(f"{v['median']:.1f}" if v else "n/a")
             out.append(f"| {line} | {core} | " + " | ".join(cells) + f" | {len(rs)} |")
+    out.append("")
+
+
+def render_trim(runs, lines, out):
+    rs = [r for r in runs if r["kind"] == "seq" and r.get("trim") and r["ok"]]
+    if not rs:
+        return
+    out.append("#### What is held after a sequence, and what a trim gives back\n")
+    out.append("After the last phase and its 10 s of rest the host is asked to give memory back and the footprint is read again 1 s later. "
+               "Rust: the core's `trim()` (olc-ffi's UniFFI export, the call the extension's MemoryWatch makes; xray-ffi has no call of its own), "
+               "which drops the pools and then calls `malloc_zone_pressure_relief(NULL, 0)`. Go: `debug.FreeOSMemory()`. "
+               "Before the trim the Rust host also reads the system allocator (`malloc_zone_statistics`: in use, allocated) and the core's counting allocator "
+               "(live and peak bytes of the heap it counts, which the core exports in its memory account).\n")
+    out.append("| Line | Core | Footprint before the trim (MiB) | After, 1 s later (MiB) | Reported by the trim (MiB) | malloc in use / allocated (MiB) | Core heap live / peak (MiB) |")
+    out.append("|---|---|---|---|---|---|---|")
+    for line in lines:
+        for core in ("rust", "rust-phone", "go"):
+            t = [r["trim"] for r in rs if r["core"] == core and r["line"] == line]
+            if not t:
+                continue
+            f = lambda key: fmt(stat([x[key] for x in t]), 1, MIB)  # noqa: E731
+            if core == "go":
+                gs = [x["answer"] for x in t if x.get("answer")]
+                extra = ("n/a", "n/a", "n/a")
+                if gs:
+                    extra = ("n/a", "n/a", "heap in use " + fmt(stat([g.get("go_heap_inuse") for g in gs]), 1, MIB) + ", released " + fmt(stat([g.get("go_released") for g in gs]), 1, MIB))
+                out.append(f"| {line} | {core} | {f('before')} | {f('after')} | {extra[0]} | {extra[1]} | {extra[2]} |")
+                continue
+            ans = [x["answer"] for x in t if x.get("answer")]
+            ret = fmt(stat([a_["returned"] for a_ in ans]), 1, MIB)
+            inuse = fmt(stat([a_["malloc_in_use"] for a_ in ans]), 1, MIB) + " / " + fmt(stat([a_["malloc_allocated"] for a_ in ans]), 1, MIB)
+            heap = [((a_["before"].get("core") or {}).get("heap") or {}) for a_ in ans]
+            hv = (fmt(stat([h.get("live") for h in heap]), 1, MIB) + " / " + fmt(stat([h.get("peak") for h in heap]), 1, MIB)) if any(heap) else "not exported"
+            out.append(f"| {line} | {core} | {f('before')} | {f('after')} | {ret} | {inuse} | {hv} |")
     out.append("")
 
 

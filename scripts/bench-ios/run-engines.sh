@@ -68,6 +68,14 @@ case "$MODE" in
     EVIDENCE=1
     export BENCH_DOWN_MIB=16 BENCH_UP_MIB=16 BENCH_PAR_MIB=4 BENCH_IDLE_S=3 BENCH_SETTLE_S=1 BENCH_EVIDENCE_S=3
     ;;
+  trim)
+    # Round 3b: three sequences per core, no starts, and after each sequence the trim.
+    LINES="${BENCH_LINES:-reality hysteria2 xhttp}"
+    REPEATS=3
+    STARTS=0
+    EVIDENCE=0
+    export BENCH_SETTLE_S=10 BENCH_TRIM=1
+    ;;
   full)
     LINES="${BENCH_LINES:-reality hysteria2 xhttp}"
     REPEATS=7
@@ -75,7 +83,7 @@ case "$MODE" in
     EVIDENCE=1
     export BENCH_SETTLE_S=10
     ;;
-  *) die "mode quick or full, not $MODE" ;;
+  *) die "mode quick, full or trim, not $MODE" ;;
 esac
 
 # ---- the Rust host: the extension's own Swift, as the engine host compiles it

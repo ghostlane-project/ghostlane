@@ -444,6 +444,18 @@ def main():
             last = rusage(host.pid)
             result["lifetime_peak_footprint"] = last["footprint_peak"] if last else None
             result["footprint_now"] = last["footprint"] if last else None
+            if os.environ.get("BENCH_TRIM") and a.kind == "seq":
+                # After the last phase and its rest: ask the host to give memory back (the core's
+                # trim, Go's FreeOSMemory), wait 1 s, read the footprint again.
+                cmd = "free" if a.core == "go" else "trim"
+                pre = rusage(host.pid)
+                host.stdin.write(cmd + "\n")
+                host.stdin.flush()
+                answer = wait_line(lines, cmd, 30)
+                time.sleep(1)
+                post = rusage(host.pid)
+                result["trim"] = {"command": cmd, "before": pre["footprint"] if pre else None, "after": post["footprint"] if post else None,
+                                  "answer": json.loads(answer.split(" ", 1)[1]) if answer else None}
             host.stdin.write("stats\n")
             host.stdin.flush()
             stats = wait_line(lines, "stats", 10)

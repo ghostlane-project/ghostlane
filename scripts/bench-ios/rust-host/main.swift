@@ -63,6 +63,15 @@ enum RustHost {
         while let line = readLine() {
             if line == "stats" {
                 print("stats \(statsJSON())")
+            } else if line == "trim" {
+                // What the extension's MemoryWatch asks of the core under pressure: the core's
+                // `trim()` (olc-ffi's UniFFI export `trim`; xray-ffi has no call of its own). What the system
+                // allocator and the core's counting allocator say is read first.
+                var zone = malloc_statistics_t()
+                malloc_zone_statistics(nil, &zone)
+                let before = statsJSON()
+                let returned = trim()
+                print("trim {\"returned\":\(returned),\"malloc_in_use\":\(zone.size_in_use),\"malloc_allocated\":\(zone.size_allocated),\"malloc_blocks\":\(zone.blocks_in_use),\"before\":\(before)}")
             } else if line == "quit" {
                 break
             }

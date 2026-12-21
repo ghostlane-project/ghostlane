@@ -164,6 +164,10 @@ func main() {
 		switch input.Text() {
 		case "stats":
 			fmt.Printf("stats %s\n", stats())
+		case "free":
+			// What the extension of the tag asked of Go under pressure: give the freed pages back.
+			debug.FreeOSMemory()
+			fmt.Printf("free %s\n", stats())
 		case "quit":
 			goto done
 		}
