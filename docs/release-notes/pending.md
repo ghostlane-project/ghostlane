@@ -3,3 +3,7 @@
 On Linux, the command line client now goes from connect to a working line without short pauses between its steps, and it no longer wakes dozens of times a second while it is idle or connected.
 
 An XHTTP line now runs in one core, the same way a VLESS line over TCP does, instead of two cores handing traffic to each other on the loopback. Connecting is a little quicker and the client holds less memory while it is connected. A connected, idle client now wakes only for its health check every 30 seconds, not once a second.
+
+### Less CPU and a faster start on Linux
+
+The command line client on Linux starts faster, and it uses less CPU while it is idle and while it transfers data.
