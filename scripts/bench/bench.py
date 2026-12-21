@@ -588,6 +588,7 @@ def write_servers(args, work):
     cert, key = os.path.join(work, "hy.crt"), os.path.join(work, "hy.key")
     run_cmd(["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes", "-days", "2",
              "-subj", "/CN=hy.example.com", "-addext", "subjectAltName=DNS:hy.example.com", "-keyout", key, "-out", cert])
+    HY_CERT[0] = cert
     pw = hashlib.sha256(os.urandom(16)).hexdigest()[:24]
     hy_path = os.path.join(work, "hysteria-server.yaml")
     open(hy_path, "w").write("listen: 127.0.0.1:%d\ntls:\n  cert: %s\n  key: %s\nauth:\n  type: password\n  password: %s\n"
@@ -705,6 +706,16 @@ def parse_link(link):
     return u.scheme, up.unquote(u.username or ""), u.port, q
 
 
+HY_CERT = [""]
+
+
+def xray_pin():
+    """This Xray has no switch that skips certificate checks; it takes the SHA-256 of the server's certificate instead (the bench's own self-signed one)."""
+    import ssl
+    pem = open(HY_CERT[0]).read()
+    return {"pinnedPeerCertSha256": hashlib.sha256(ssl.PEM_cert_to_DER_cert(pem)).hexdigest()}
+
+
 def stock_config(name, line, link, socks_port=1080):
     """(file name, text, command words after the binary) for a stock engine: one process, a SOCKS5 inbound on 127.0.0.1, one outbound.
     Settings that are not the engine's defaults are the log level, the sniffing switch, the TLS fingerprint option and the listener's address."""
@@ -728,7 +739,7 @@ def stock_config(name, line, link, socks_port=1080):
     if name == "xraycore":
         if line == "hysteria2":
             ob = {"protocol": "hysteria", "tag": "proxy", "settings": {"version": 2, "address": "127.0.0.1", "port": port},
-                  "streamSettings": {"network": "hysteria", "security": "tls", "tlsSettings": {"serverName": sni, "allowInsecure": q.get("insecure") == "1"},
+                  "streamSettings": {"network": "hysteria", "security": "tls", "tlsSettings": dict({"serverName": sni}, **xray_pin()),
                                      "hysteriaSettings": {"version": 2, "auth": user}}}
         else:
             usr = {"id": user, "encryption": "none"}
