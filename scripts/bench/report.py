@@ -48,7 +48,7 @@ def phase(name, key):
 PACED = " (paced by the transport, the client is idle)"
 
 
-CLIENT_TITLES = {"old": "Go core (old)", "new": "Rust core (new)", "candidate": "Candidate (branch build)"}
+CLIENT_TITLES = {"old": "Go core (old)", "new": "Rust core (new)", "candidate": "Candidate (branch build)", "phone": "Candidate, phone profile"}
 RATIOS = (("new", "old"), ("candidate", "old"), ("candidate", "new"))
 
 
@@ -95,7 +95,8 @@ def table(runs, line, rows, clients):
 def main():
     data = json.load(open(sys.argv[1]))
     runs, env, par = data["runs"], data["environment"], data["params"]
-    clients = data["meta"].get("clients", ["old", "new"])
+    all_clients = data["meta"].get("clients", ["old", "new"])
+    clients = [c for c in all_clients if c != "phone"]
     md = ["# Ghostlane CLI benchmark: the Go core against the Rust core", ""]
     md += ["Old: `%s` (Go core). New: `%s` (Rust core). Both are the published `ghostlane-cli-<version>-linux-amd64.tar.gz`, "
            "run in proxy mode against the same neutral servers on one runner, alternating order between repeats." % (par["old_tag"], par["new_tag"]), ""]
@@ -164,14 +165,14 @@ def main():
     md += ["## Results per line", ""]
     for line in par["lines"]:
         md += ["### " + LINE_NAMES.get(line, line), "", table(runs, line, rows, clients), ""]
-    if "candidate" in clients and "old" in clients:
+    def worse_table(base, base_title, heading):
         worse = []
         for line in par["lines"]:
             for title, get, digits, opts in rows:
                 if line == "xhttp" and opts.get("up"):
                     continue  # paced by the transport
                 co = [v for v in pick(runs, "candidate", line, get) if v is not None]
-                ol = [v for v in pick(runs, "old", line, get) if v is not None]
+                ol = [v for v in pick(runs, base, line, get) if v is not None]
                 if not co or not ol:
                     continue
                 mc, mo = statistics.median(co), statistics.median(ol)
@@ -179,19 +180,46 @@ def main():
                 thr = bool(opts.get("thr"))
                 if thr:
                     kc, _ = limit_of(runs, "candidate", line, opts["thr"])
-                    ko, _ = limit_of(runs, "old", line, opts["thr"])
+                    ko, _ = limit_of(runs, base, line, opts["thr"])
                     if "server" in (kc, ko):
                         continue
                 diff = (mo - mc) if thr else (mc - mo)
                 if diff > rng and diff > 0:
                     worse.append("| %s | %s | %.*f | %.*f | %s |" % (LINE_NAMES.get(line, line), title, digits, mo, digits, mc, ("%.2f" % (mc / mo)) if mo else "n/a"))
-        top = ["## Candidate against old", "",
-               "Every row where the candidate is worse than the old client by more than the candidate's own repeat range (min to max of its repeats). "
-               "Throughput rows limited by the server and paced XHTTP uploads are left out.", ""]
-        top += (["| Line | Metric | Old (median) | Candidate (median) | Candidate / old |", "|---|---|---|---|---|"] + worse) if worse else ["none"]
+        top = ["## " + heading, "",
+               "Every row where the candidate is worse than %s by more than the candidate's own repeat range (min to max of its repeats). "
+               "Throughput rows limited by the server and paced XHTTP uploads are left out. Memory rows are included." % base_title, ""]
+        top += (["| Line | Metric | %s (median) | Candidate (median) | Candidate / %s |" % ("Old" if base == "old" else "New", base), "|---|---|---|---|---|"] + worse) if worse else ["none"]
         top.append("")
+        return top
+
+    if "candidate" in clients:
+        tops = []
+        if "old" in clients:
+            tops += worse_table("old", "the old client", "Candidate against old")
+        if "new" in clients:
+            tops += worse_table("new", "the released Rust client (new)", "Candidate against new")
         i = md.index("## Setup")
-        md[i:i] = top
+        md[i:i] = tops
+    if "phone" in all_clients and "candidate" in clients:
+        md += ["## Candidate, phone profile", "",
+               "The same candidate with `GHOSTLANE_RUNTIME_PROFILE=phone` given to the engine through a wrapper (one worker thread, constrained memory class); "
+               "three repeats, download and upload with one stream. The candidate columns are the main comparison's medians for the same phases, for reference only.", "",
+               "| Line | Metric | Candidate as built | Candidate, phone profile |", "|---|---|---|---|"]
+        prow = [("Memory idle: anonymous memory (RssAnon) MiB", lambda r: mib(r["idle_anon_kib"]), 1),
+                ("Memory idle: tree RSS MiB", lambda r: mib(r["idle_rss_kib"]), 1),
+                ("Memory under load: largest sampled anonymous memory (RssAnon) MiB", lambda r: mib(r["peak_anon_sampled_kib"]), 1),
+                ("Memory under load: largest sampled tree RSS MiB", lambda r: mib(r["peak_rss_sampled_kib"]), 1),
+                ("CPU seconds per GiB downloaded (1 stream)", phase("down1", "client_cpu_per_gib"), 2),
+                ("CPU seconds per GiB uploaded (1 stream)", phase("up1", "client_cpu_per_gib"), 2),
+                ("Throughput download, 1 stream, Mbit/s", phase("down1", "mbit_s"), 0),
+                ("Throughput upload, 1 stream, Mbit/s", phase("up1", "mbit_s"), 0)]
+        for line in par["lines"]:
+            for title, get, digits in prow:
+                if line == "xhttp" and "upload" in title:
+                    title += PACED
+                md.append("| %s | %s | %s | %s |" % (LINE_NAMES.get(line, line), title, fmt(pick(runs, "candidate", line, get), digits), fmt(pick(runs, "phone", line, get), digits)))
+        md.append("")
     md += ["## Was the client's CPU the limit?", "",
            "Median CPU of each process group during the throughput phases, as a percent of one core "
            "(the client has %s pinned core(s); the server has %s; the payload server and the load generator share their core). "

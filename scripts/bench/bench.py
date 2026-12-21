@@ -791,6 +791,9 @@ def main_run(args):
     enable_controllers()
     links, servers, p_sink = write_servers(args, args.work)
     log("servers up: sink on %s:%d" % (TARGET_IP, p_sink))
+    if "phone" in args.clients.split(",") and "candidate" in args.dirs:
+        make_wrapper_dir(args, "candidate", "phone")
+        set_engine_env(args.dirs["phone"], ["GHOSTLANE_RUNTIME_PROFILE=phone"])
     args.clients = [c for c in args.clients.split(",") if c in args.dirs]
     meta = {"layout": {"client": args.client_cpus, "servers": args.server_cpus_a, "gen": args.gen_cpus, "reason": reason},
             "clients": args.clients,
@@ -800,19 +803,29 @@ def main_run(args):
     results = []
     lines = args.lines.split(",")
     for r in range(args.repeats):
-        k = r % len(args.clients)  # the order rotates between repeats (two clients: old, new / new, old)
-        order = args.clients[k:] + args.clients[:k]
-        if len(args.clients) == 2 and r % 2:
-            order = args.clients[::-1]
+        main = [c for c in args.clients if c != "phone"]
+        k = r % len(main)  # the order rotates between repeats (two clients: old, new / new, old)
+        order = main[k:] + main[:k]
+        if len(main) == 2 and r % 2:
+            order = main[::-1]
+        if "phone" in args.clients and r < 3:
+            order = order + ["phone"]  # the phone profile: three repeats, down1 and up1 only
         for line in lines:
             for client in order:
                 log("repeat %d: %s on %s" % (r, client, line))
-                results.append(one_run(args, client, line, links[line], servers, p_sink, r))
+                saved = args.phases
+                if client == "phone":
+                    args.phases = "down1,up1"
+                try:
+                    results.append(one_run(args, client, line, links[line], servers, p_sink, r))
+                finally:
+                    args.phases = saved
                 json.dump({"meta": meta, "runs": results}, open(args.out, "w"), indent=1)
     json.dump({"meta": meta, "runs": results}, open(args.out, "w"), indent=1)
     if args.evidence:
         args.evidence_engine = args.candidate_engine
         try:
+            args.clients = [c for c in args.clients if c != "phone"]
             evidence(args, links, servers, p_sink, args.hy_cmd)
         except Exception as e:
             log("evidence failed: %s" % e)
@@ -1159,7 +1172,7 @@ def render_phase(title, per_client, clients):
 # ------------------------------------------------------------------ part 4: start, Hysteria2 limit, memory
 
 START_TRACE = ("execve,execveat,clone,clone3,fork,vfork,exit,exit_group,openat,open,read,mmap,socket,bind,listen,"
-               "connect,accept,accept4,epoll_wait,epoll_pwait,futex,nanosleep,clock_nanosleep,poll,ppoll,wait4,prctl")
+               "connect,accept,accept4,epoll_wait,epoll_pwait,futex,nanosleep,clock_nanosleep,poll,ppoll,wait4,prctl,madvise,mprotect")
 START_WAITS = ("epoll_wait", "epoll_pwait", "futex", "nanosleep", "clock_nanosleep", "poll", "ppoll", "wait4")
 START_KEEP = ("execve", "execveat", "clone", "clone3", "fork", "vfork", "exit", "exit_group", "openat", "open",
               "socket", "bind", "listen", "connect", "accept", "accept4")
@@ -1353,6 +1366,14 @@ def render_start_timeline(ev, names, t0, t_up, limit=150):
                 label = "%s -> thread %s" % (sc, ret)
             else:
                 label = "%s%s" % (sc, " = %s" % ret if ret is not None else "")
+        elif sc == "madvise":
+            a = sig_args(text[text.index("(") + 1:])
+            try:
+                length = int(a[1])
+            except (IndexError, ValueError):
+                length = 0
+            if length >= (1 << 20):
+                label = "madvise %.1f MiB %s = %s" % (length / 1048576, a[2].split(")")[0].strip() if len(a) > 2 else "?", ret)
         elif sc == "prctl":
             q = QUOTED_RE.search(text)
             label = "names itself %s" % (q.group(1) if q else "?") if "PR_SET_NAME" in text else None
@@ -1888,9 +1909,10 @@ def render_smaps(label, snap):
     return out + [""]
 
 
-def ev_alloc_run(args, links, p_sink, evdir, wkey, idx, label, envs, stderr_to=None):
-    set_engine_env(args.dirs[wkey], envs, stderr_to)
-    out = {"label": label, "envs": envs}
+def ev_alloc_run(args, links, p_sink, evdir, wkey, idx, label, envs, wrapped=True, hy_n=1):
+    if wrapped:
+        set_engine_env(args.dirs[wkey], envs)
+    out = {"label": label, "envs": envs, "hy2": []}
     tag = "al%d-%s" % (idx, wkey)
     c = ev_boot(args, wkey, "reality", links["reality"], p_sink, tag)
     try:
@@ -1898,18 +1920,11 @@ def ev_alloc_run(args, links, p_sink, evdir, wkey, idx, label, envs, stderr_to=N
         pid = engine_pid(cg)
         time.sleep(20)
         out["idle"] = mem_snapshot(pid)
-        cpus = []
         cpu0 = cg.cpu_usec()
         moved, _, _, _ = transfer(1080, p_sink, "U", 1 << 30, 1, 120)
-        cpus.append((cg.cpu_usec() - cpu0) / 1e6 / (moved / GIB) if moved else None)
         transfer(1080, p_sink, "D", 1 << 30, 1, 120)
         time.sleep(10)
         out["after_reality"] = mem_snapshot(pid)
-        for _ in range(2):
-            cpu0 = cg.cpu_usec()
-            moved, _, _, _ = transfer(1080, p_sink, "U", 1 << 30, 1, 120)
-            cpus.append((cg.cpu_usec() - cpu0) / 1e6 / (moved / GIB) if moved else None)
-        out["cpu_up1"] = med(cpus)
         f = os.path.join(evdir, "alloc-strace-%s.txt" % tag)
         pr = ev_strace(args, cg.pids(), f, ["-c", "-e", "trace=mmap,munmap,madvise,mremap,brk"])
         moved, _, _, _ = transfer(1080, p_sink, "U", 256 << 20, 1, 120)
@@ -1920,30 +1935,24 @@ def ev_alloc_run(args, links, p_sink, evdir, wkey, idx, label, envs, stderr_to=N
         out["error_reality"] = str(e)
     finally:
         ev_drop(c)
-    try:
-        c = ev_boot(args, wkey, "hysteria2", links["hysteria2"], p_sink, tag + "-hy")
-    except Exception as e:
-        out["error_hy2"] = str(e)
-        return out
-    try:
-        cg = c["cg"]
-        pid = engine_pid(cg)
-        time.sleep(5)
-        cpus = []
-        cpu0 = cg.cpu_usec()
-        moved, _, _, _ = transfer(1080, p_sink, "U", (2 << 30) // 8, 8, 120)
-        cpus.append((cg.cpu_usec() - cpu0) / 1e6 / (moved / GIB) if moved else None)
-        time.sleep(10)
-        out["after_hy2"] = mem_snapshot(pid)
-        for _ in range(2):
-            cpu0 = cg.cpu_usec()
-            moved, _, _, _ = transfer(1080, p_sink, "U", (2 << 30) // 8, 8, 120)
-            cpus.append((cg.cpu_usec() - cpu0) / 1e6 / (moved / GIB) if moved else None)
-        out["cpu_hy2_up8"] = med(cpus)
-    except Exception as e:
-        out["error_hy2"] = str(e)
-    finally:
-        ev_drop(c)
+    for n in range(hy_n):
+        try:
+            c = ev_boot(args, wkey, "hysteria2", links["hysteria2"], p_sink, "%s-hy%d" % (tag, n))
+        except Exception as e:
+            out["error_hy2"] = str(e)
+            break
+        try:
+            cg = c["cg"]
+            pid = engine_pid(cg)
+            time.sleep(5)
+            transfer(1080, p_sink, "U", (2 << 30) // 8, 8, 120)
+            time.sleep(10)
+            out["hy2"].append(mem_snapshot(pid))
+        except Exception as e:
+            out["error_hy2"] = str(e)
+        finally:
+            ev_drop(c)
+    out["after_hy2"] = out["hy2"][0] if out["hy2"] else None
     return out
 
 
@@ -2037,83 +2046,89 @@ def ev_alloc_faults(args, links, p_sink, evdir, md, ev):
     ev["alloc_faults"] = {"samples": len(samples), "anon": anon, "top": sorted(by_top.items(), key=lambda kv: -kv[1])[:15], "asker": sorted(by_asker.items(), key=lambda kv: -kv[1])[:15]}
 
 
+def huge_kib(snap):
+    return sum(m.get("AnonHugePages", 0) for m in (snap or {}).get("maps", []))
+
+
 def ev_alloc_section(args, links, p_sink, evdir, md, ev):
-    md += ["## Allocation: what holds the anonymous memory", "",
-           "The engine is started through a two-line `sh` wrapper (ghostlane-engine -> ghostlane-engine.real) so `MIMALLOC_*` settings reach it; the daemon cleans the environment it passes. "
-           "Memory is read from the engine process: at idle after a 20 s rest, 10 s after Reality up1 (1 GiB) + down1 (1 GiB), and 10 s after Hysteria2 up8 (2 GiB). "
-           "CPU per GiB is the median of three transfers (whole client tree).", ""]
+    md += ["## Allocation: the engine's anonymous memory", "",
+           "Engine process only. Moments: idle after a 20 s rest; 10 s after Reality up1 (1 GiB) + down1 (1 GiB); 10 s after Hysteria2 up8 (2 GiB; for the candidate as built three separate starts). "
+           "RssAnon and VmHWM in MiB, AnonHugePages is summed over the engine's mappings (MiB).", ""]
     if "candidate" not in args.dirs or "new" not in args.dirs:
         md += ["not run: needs the candidate and the released client", ""]
         return
     make_wrapper_dir(args, "candidate", "wcand")
     make_wrapper_dir(args, "new", "wrel")
+    plan = [("candidate", 0, "C candidate, engine as built (no wrapper, no MIMALLOC variable)", [], False, 3),
+            ("wcand", 1, "W candidate through the wrapper with MIMALLOC_ARENA_EAGER_COMMIT=2 (the old behaviour)", ["MIMALLOC_ARENA_EAGER_COMMIT=2"], True, 1),
+            ("wrel", 2, "R released engine (musl allocator), through the wrapper", [], True, 1)]
+    if "phone" in args.dirs:
+        plan.append(("phone", 3, "P candidate, phone profile (GHOSTLANE_RUNTIME_PROFILE=phone through the wrapper)", [], False, 1))
     results = []
-    plan = [("wcand", i, lab, envs) for i, (lab, envs) in enumerate(ALLOC_VARIANTS)] + [("wrel", 90, "R released engine (musl allocator)", [])]
-    for wkey, i, lab, envs in plan:
-        stderr_to = None
-        e2 = list(envs)
+    for wkey, i, lab, envs, wrapped, hy_n in plan:
         log("alloc: %s" % lab)
         try:
-            results.append(ev_alloc_run(args, links, p_sink, evdir, wkey, i, lab, e2, stderr_to))
+            results.append(ev_alloc_run(args, links, p_sink, evdir, wkey, i, lab, envs, wrapped, hy_n))
         except Exception as e:
-            results.append({"label": lab, "envs": envs, "error_reality": str(e)})
-    ev["alloc_matrix"] = results
-    # 1. smaps
-    md += ["### Where the resident pages are", ""]
-    for r in results:
-        if r["label"].startswith(("V0", "R ")):
-            for key, when in (("idle", "at idle after 20 s"), ("after_reality", "10 s after Reality up1 + down1"), ("after_hy2", "10 s after Hysteria2 up8")):
-                if r.get(key):
-                    md += ["**%s, %s**" % (r["label"], when), ""] + render_smaps(r["label"], r[key])
-    # 2. page faults
-    try:
-        ev_alloc_faults(args, links, p_sink, evdir, md, ev)
-    except Exception as e:
-        md += ["The page-fault profile failed: %s" % e, ""]
-    # 3. mimalloc's own view
-    md += ["### mimalloc's options and statistics (MIMALLOC_VERBOSE=1 MIMALLOC_SHOW_STATS=1)", ""]
-    try:
-        sf = os.path.join(evdir, "alloc-mimalloc-stats.txt")
-        try:
-            os.remove(sf)
-        except OSError:
-            pass
-        set_engine_env(args.dirs["wcand"], ["MIMALLOC_VERBOSE=1", "MIMALLOC_SHOW_STATS=1"], sf)
-        c = ev_boot(args, "wcand", "reality", links["reality"], p_sink, "al-stats")
-        time.sleep(10)
-        transfer(1080, p_sink, "U", 1 << 30, 1, 120)
-        transfer(1080, p_sink, "D", 1 << 30, 1, 120)
-        time.sleep(3)
-        ev_drop(c)
-        time.sleep(3)
-        txt = open(sf, errors="replace").read().splitlines() if os.path.exists(sf) else []
-        opts = [l for l in txt if l.startswith("mimalloc:") or "option" in l.lower() or "arena" in l.lower()][:60]
-        stats = [l for l in txt if l not in opts][:80]
-        md += ["Options and messages at start (%d lines in the file, the first 60 shown):" % len(txt), "", "```"] + [l[:160] for l in opts] + ["```", "",
-               "Statistics printed at the end (the engine is ended by the daemon; if the block is empty the engine did not run its exit hooks):", "", "```"] + [l[:160] for l in stats] + ["```", ""]
-    except Exception as e:
-        md += ["failed: %s" % e, ""]
-    v4 = os.path.join(evdir, "alloc-v4-stderr.txt")
-    if os.path.exists(v4):
-        l4 = [l[:160] for l in open(v4, errors="replace").read().splitlines() if "reserve" in l.lower() or "arena" in l.lower()][:12]
-        md += ["V4 (`MIMALLOC_ARENA_RESERVE=0`) option lines, to see whether mimalloc took the value:", "", "```"] + l4 + ["```", ""]
-    # 4. matrix
-    md += ["### The settings matrix (no rebuild; memory is the engine's RssAnon in MiB, one run; CPU is the median of three)", "",
-           "| Variant | Settings | RssAnon idle | RssAnon after Reality up1+down1 | RssAnon after Hysteria2 up8 | VmHWM after Hysteria2 up8 | Threads at idle | CPU s/GiB Reality up1 | CPU s/GiB Hysteria2 up8 | mmap / munmap / madvise per GiB, Reality up1 |", "|---|---|---|---|---|---|---|---|---|---|"]
-    mi = lambda s, k: "n/a" if not s or s.get(k) is None else "%.1f" % (s[k] / 1024.0)
-    f2 = lambda v: "n/a" if v is None else "%.2f" % v
+            results.append({"label": lab, "envs": envs, "error_reality": str(e), "hy2": []})
+    ev["alloc_rows"] = [{k: v for k, v in r.items() if k not in ("idle", "after_reality", "hy2", "after_hy2")} for r in results]
+    mib = lambda v: "n/a" if v is None else "%.1f" % (v / 1024.0)
+    md += ["| Row | RssAnon idle | RssAnon after Reality up1+down1 | RssAnon after Hysteria2 up8 (each start) | AnonHugePages idle / after Reality / after Hysteria2 | VmHWM idle / after Reality / after Hysteria2 | Threads at idle | mmap / munmap / madvise per GiB, Reality up1 |", "|---|---|---|---|---|---|---|---|"]
     for r in results:
         cp = r.get("calls_per_gib") or {}
-        md.append("| %s | %s | %s | %s | %s | %s | %s | %s | %s | %s |" % (
-            r["label"], " ".join(r.get("envs", [])) or "none", mi(r.get("idle"), "RssAnon"), mi(r.get("after_reality"), "RssAnon"), mi(r.get("after_hy2"), "RssAnon"),
-            mi(r.get("after_hy2"), "VmHWM"), (r.get("idle") or {}).get("Threads", "n/a"), f2(r.get("cpu_up1")), f2(r.get("cpu_hy2_up8")),
+        hy = r.get("hy2") or []
+        md.append("| %s | %s | %s | %s | %s | %s | %s | %s |" % (
+            r["label"], mib((r.get("idle") or {}).get("RssAnon")), mib((r.get("after_reality") or {}).get("RssAnon")),
+            " / ".join(mib(h.get("RssAnon")) for h in hy) or "n/a",
+            " / ".join(mib(huge_kib(x)) for x in (r.get("idle"), r.get("after_reality"), hy[0] if hy else None)),
+            " / ".join(mib((x or {}).get("VmHWM")) for x in (r.get("idle"), r.get("after_reality"), hy[0] if hy else None)),
+            (r.get("idle") or {}).get("Threads", "n/a"),
             "%s / %s / %s" % (cp.get("mmap", "n/a"), cp.get("munmap", "n/a"), cp.get("madvise", "n/a"))))
         for k in ("error_reality", "error_hy2"):
             if r.get(k):
-                md.append("| | %s: %s | | | | | | | | |" % (k, str(r[k])[:100]))
+                md.append("| | %s: %s | | | | | | |" % (k, str(r[k])[:100]))
     md.append("")
+    # the engine's biggest mappings at idle, as built
+    c0 = results[0] if results else None
+    if c0 and c0.get("idle"):
+        md += ["Mappings with Rss of 64 KiB or more, candidate as built, at idle:", ""] + render_smaps("candidate as built", c0["idle"])
 
 
+MADV_RE = re.compile(r"^(\d+)\s+(\d+\.\d+)\s+(madvise|mprotect)\((.*)\)\s+=\s+(-?\d+|0x[0-9a-f]+)")
+
+
+def ev_madvise_section(args, links, p_sink, evdir, md, ev):
+    md += ["## madvise and mprotect calls from the start of the client", "",
+           "`strace -f -e trace=madvise,mprotect` on the whole client tree from the daemon's start to the first request through the proxy (Reality line). Grouped by call, size and advice, address left out.", ""]
+    make_wrapper_dir(args, "candidate", "wcand")
+    found = {}
+    for key, label, envs in (("candidate", "candidate as built", None), ("wcand", "candidate through the wrapper with MIMALLOC_ARENA_EAGER_COMMIT=2", ["MIMALLOC_ARENA_EAGER_COMMIT=2"])):
+        f = os.path.join(evdir, "madvise-strace-%s.txt" % key)
+        wrap = ["strace", "-f", "-q", "--seccomp-bpf", "-ttt", "-T", "-s", "96", "-e", "trace=madvise,mprotect", "-o", f]
+        try:
+            if envs is not None:
+                set_engine_env(args.dirs[key], envs)
+            c = ev_start_once(args, key, links["reality"], p_sink, "mv-" + key, wrap=wrap)
+            groups = {}
+            t_end = c["t_up"] + 0.003
+            for ln in open(f, errors="replace"):
+                m = MADV_RE.match(ln)
+                if not m or float(m.group(2)) > t_end:
+                    continue
+                a = [x.strip() for x in m.group(4).split(",")]
+                k = (m.group(3), a[1] if len(a) > 1 else "?", a[2] if len(a) > 2 else "?", m.group(5))
+                groups[k] = groups.get(k, 0) + 1
+            ev_drop(c)
+            found[key] = groups
+            md += ["### %s" % label, "", "| Call | Bytes | Advice or protection | Return | Calls |", "|---|---|---|---|---|"]
+            for k, n in sorted(groups.items(), key=lambda kv: (kv[0][0] != "madvise", -kv[1]))[:40]:
+                md.append("| %s | %s | %s | %s | %d |" % (k[0], k[1], k[2], k[3], n))
+            hp = sum(n for k, n in groups.items() if k[0] == "madvise" and "HUGEPAGE" in k[2])
+            md += ["", "madvise calls: %d in all; with MADV_HUGEPAGE: %d; madvise of 1 GiB (1073741824 bytes): %d." % (
+                sum(n for k, n in groups.items() if k[0] == "madvise"), hp, sum(n for k, n in groups.items() if k[0] == "madvise" and k[1] == "1073741824")), ""]
+        except Exception as e:
+            md += ["### %s" % label, "", "failed: %s" % e, ""]
+    ev["madvise"] = {k: sorted(v.items(), key=lambda kv: -kv[1])[:20] for k, v in found.items()}
 
 
 def evidence(args, links, servers, p_sink, hy_cmd):
@@ -2220,6 +2235,11 @@ def evidence(args, links, servers, p_sink, hy_cmd):
             ev_memory_section(args, links, p_sink, evdir, md, ev)
         except Exception as e:
             md += ["The memory section failed: %s" % e, ""]
+    if want("madvise"):
+        try:
+            ev_madvise_section(args, links, p_sink, evdir, md, ev)
+        except Exception as e:
+            md += ["The madvise section failed: %s" % e, ""]
     if want("allocpf") and not want("alloc"):
         try:
             md += ["## Allocation: page faults only", ""]
