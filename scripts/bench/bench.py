@@ -1165,6 +1165,11 @@ START_KEEP = ("execve", "execveat", "clone", "clone3", "fork", "vfork", "exit", 
               "socket", "bind", "listen", "connect", "accept", "accept4")
 
 
+def med(vals):
+    vals = sorted(v for v in vals if v is not None)
+    return vals[len(vals) // 2] if vals else None
+
+
 def sched_table(cg):
     """{(pid, tid): (process, thread name, nanoseconds on a CPU)} from schedstat (exact, unlike the 10 ms ticks)."""
     t = {}
@@ -1788,6 +1793,323 @@ def ev_memory_section(args, links, p_sink, evdir, md, ev):
 
 
 
+# ------------------------------------------------------------------ part 6: what holds the anonymous memory
+
+ALLOC_VARIANTS = [
+    ("V0 defaults (wrapper only)", []),
+    ("V1 ARENA_EAGER_COMMIT=0", ["MIMALLOC_ARENA_EAGER_COMMIT=0"]),
+    ("V2 ARENA_EAGER_COMMIT=0 EAGER_COMMIT=0", ["MIMALLOC_ARENA_EAGER_COMMIT=0", "MIMALLOC_EAGER_COMMIT=0"]),
+    ("V3 PURGE_DELAY=0", ["MIMALLOC_PURGE_DELAY=0"]),
+    ("V4 ARENA_RESERVE=0", ["MIMALLOC_ARENA_RESERVE=0"]),
+    ("V5 V2 + V3", ["MIMALLOC_ARENA_EAGER_COMMIT=0", "MIMALLOC_EAGER_COMMIT=0", "MIMALLOC_PURGE_DELAY=0"]),
+    ("V6 V2 + V3 + V4 (all four settings)", ["MIMALLOC_ARENA_EAGER_COMMIT=0", "MIMALLOC_EAGER_COMMIT=0", "MIMALLOC_PURGE_DELAY=0", "MIMALLOC_ARENA_RESERVE=0"]),
+]
+
+
+def make_wrapper_dir(args, src_key, dst_key):
+    """A copy of a client's directory whose ghostlane-engine is a small sh script that reads engine.env and execs ghostlane-engine.real."""
+    dst = os.path.join(args.work, "wrap-" + dst_key)
+    shutil.rmtree(dst, ignore_errors=True)
+    shutil.copytree(args.dirs[src_key], dst, symlinks=True)
+    eng = os.path.join(dst, "ghostlane-engine")
+    os.rename(eng, eng + ".real")
+    open(eng, "w").write('#!/bin/sh\nd=$(dirname "$0")\n[ ! -f "$d/engine.env" ] || . "$d/engine.env"\nexec "$d/ghostlane-engine.real" "$@"\n')
+    os.chmod(eng, 0o755)
+    args.dirs[dst_key] = dst
+    return dst
+
+
+def set_engine_env(d, envs, stderr_to=None):
+    lines = ["export " + e for e in envs]
+    if stderr_to:
+        lines.append('exec 2>>"%s"' % stderr_to)
+    open(os.path.join(d, "engine.env"), "w").write("\n".join(lines) + "\n")
+
+
+def engine_pid(cg):
+    for pid in cg.pids():
+        if proc_name(pid).startswith("ghostlane-engine"):
+            return pid
+    return None
+
+
+SMAPS_HEAD = re.compile(r"^([0-9a-f]+)-([0-9a-f]+)\s+(\S+)\s+\S+\s+\S+\s+\S+\s*(.*)$")
+
+
+def mem_snapshot(pid):
+    """Threads, VmHWM, RssAnon and every mapping of the process (KiB)."""
+    snap = {"pid": pid, "maps": []}
+    try:
+        st = open("/proc/%d/status" % pid).read()
+    except OSError:
+        return snap
+    for key in ("Threads", "VmHWM", "VmRSS", "RssAnon", "RssFile"):
+        m = re.search(r"^%s:\s+(\d+)" % key, st, re.M)
+        snap[key] = int(m.group(1)) if m else None
+    cur = None
+    try:
+        for l in open("/proc/%d/smaps" % pid):
+            h = SMAPS_HEAD.match(l)
+            if h and not l.startswith(("Size", "Rss")):
+                cur = {"start": int(h.group(1), 16), "end": int(h.group(2), 16), "perms": h.group(3), "name": h.group(4).strip()}
+                snap["maps"].append(cur)
+            elif cur is not None and ":" in l:
+                k, _, v = l.partition(":")
+                if k in ("Size", "Rss", "Anonymous", "AnonHugePages"):
+                    cur[k] = int(v.split()[0])
+    except OSError:
+        pass
+    return snap
+
+
+def map_what(m):
+    n, size = m["name"], m.get("Size", 0)
+    if n.startswith("[stack"):
+        return "a thread stack"
+    if n and not n.startswith("["):
+        return "file %s (%s)" % (os.path.basename(n), m["perms"])
+    if n:
+        return n
+    if size * 1024 == 1 << 30:
+        return "anonymous, the 1 GiB arena"
+    if size * 1024 == 2359296:
+        return "anonymous, the 2,359,296 B map"
+    return "anonymous, %d KiB" % size
+
+
+def render_smaps(label, snap):
+    big = [m for m in snap["maps"] if m.get("Rss", 0) >= 64]
+    rest = [m for m in snap["maps"] if m.get("Rss", 0) < 64]
+    out = ["Engine `%s`: threads %s, VmHWM %s KiB, VmRSS %s KiB, RssAnon %s KiB, RssFile %s KiB" % (label, snap.get("Threads"), snap.get("VmHWM"), snap.get("VmRSS"), snap.get("RssAnon"), snap.get("RssFile")), "",
+           "| Mapping | Size KiB | Rss KiB | Anonymous KiB | AnonHugePages KiB | What |", "|---|---|---|---|---|---|"]
+    for m in sorted(big, key=lambda m: -m.get("Rss", 0)):
+        out.append("| %x-%x | %d | %d | %d | %d | %s |" % (m["start"], m["end"], m.get("Size", 0), m.get("Rss", 0), m.get("Anonymous", 0), m.get("AnonHugePages", 0), map_what(m)))
+    out.append("| %d other mappings under 64 KiB | %d | %d | %d | %d | |" % (len(rest), sum(m.get("Size", 0) for m in rest), sum(m.get("Rss", 0) for m in rest), sum(m.get("Anonymous", 0) for m in rest), sum(m.get("AnonHugePages", 0) for m in rest)))
+    return out + [""]
+
+
+def ev_alloc_run(args, links, p_sink, evdir, wkey, idx, label, envs, stderr_to=None):
+    set_engine_env(args.dirs[wkey], envs, stderr_to)
+    out = {"label": label, "envs": envs}
+    tag = "al%d-%s" % (idx, wkey)
+    c = ev_boot(args, wkey, "reality", links["reality"], p_sink, tag)
+    try:
+        cg = c["cg"]
+        pid = engine_pid(cg)
+        time.sleep(20)
+        out["idle"] = mem_snapshot(pid)
+        cpus = []
+        cpu0 = cg.cpu_usec()
+        moved, _, _, _ = transfer(1080, p_sink, "U", 1 << 30, 1, 120)
+        cpus.append((cg.cpu_usec() - cpu0) / 1e6 / (moved / GIB) if moved else None)
+        transfer(1080, p_sink, "D", 1 << 30, 1, 120)
+        time.sleep(10)
+        out["after_reality"] = mem_snapshot(pid)
+        for _ in range(2):
+            cpu0 = cg.cpu_usec()
+            moved, _, _, _ = transfer(1080, p_sink, "U", 1 << 30, 1, 120)
+            cpus.append((cg.cpu_usec() - cpu0) / 1e6 / (moved / GIB) if moved else None)
+        out["cpu_up1"] = med(cpus)
+        f = os.path.join(evdir, "alloc-strace-%s.txt" % tag)
+        pr = ev_strace(args, cg.pids(), f, ["-c", "-e", "trace=mmap,munmap,madvise,mremap,brk"])
+        moved, _, _, _ = transfer(1080, p_sink, "U", 256 << 20, 1, 120)
+        ev_stop(pr)
+        calls = parse_calls(f)
+        out["calls_per_gib"] = {k: round(calls.get(k, 0) / (moved / GIB)) if moved else None for k in ("mmap", "munmap", "madvise", "mremap", "brk")}
+    except Exception as e:
+        out["error_reality"] = str(e)
+    finally:
+        ev_drop(c)
+    try:
+        c = ev_boot(args, wkey, "hysteria2", links["hysteria2"], p_sink, tag + "-hy")
+    except Exception as e:
+        out["error_hy2"] = str(e)
+        return out
+    try:
+        cg = c["cg"]
+        pid = engine_pid(cg)
+        time.sleep(5)
+        cpus = []
+        cpu0 = cg.cpu_usec()
+        moved, _, _, _ = transfer(1080, p_sink, "U", (2 << 30) // 8, 8, 120)
+        cpus.append((cg.cpu_usec() - cpu0) / 1e6 / (moved / GIB) if moved else None)
+        time.sleep(10)
+        out["after_hy2"] = mem_snapshot(pid)
+        for _ in range(2):
+            cpu0 = cg.cpu_usec()
+            moved, _, _, _ = transfer(1080, p_sink, "U", (2 << 30) // 8, 8, 120)
+            cpus.append((cg.cpu_usec() - cpu0) / 1e6 / (moved / GIB) if moved else None)
+        out["cpu_hy2_up8"] = med(cpus)
+    except Exception as e:
+        out["error_hy2"] = str(e)
+    finally:
+        ev_drop(c)
+    return out
+
+
+FILE_RE = re.compile(r"^PERF_RECORD_MMAP2?\s.*?\[0x([0-9a-f]+)\(0x([0-9a-f]+)\)[^\]]*\]:\s+\S+\s+(\S.*)$")
+FRAME_RE = re.compile(r"^\s+([0-9a-f]+)\s+(.+?)\s+\((.+)\)\s*$")
+ALLOC_SYM = re.compile(r"^(_?mi_|_mi_|mi_|malloc|calloc|realloc|free$|aligned_alloc|posix_memalign|memalign|__rust_|__rdl_|__rg_|alloc::raw_vec|alloc::alloc|core::alloc|<mimalloc|mimalloc::|__libc_(malloc|calloc|realloc|free))")
+
+
+def parse_faults(text):
+    ranges, samples, cur = [], [], None
+    for l in text.splitlines():
+        m = FILE_RE.match(l)
+        if m:
+            path = m.group(3).strip()
+            if not path.startswith(("[", "//")):
+                ranges.append((int(m.group(1), 16), int(m.group(1), 16) + int(m.group(2), 16)))
+            continue
+        if l.startswith("PERF_RECORD"):
+            continue
+        if l and not l[0].isspace():
+            a = re.search(r"\b([0-9a-f]{9,16})\b", l)
+            cur = {"addr": int(a.group(1), 16) if a else 0, "frames": []}
+            samples.append(cur)
+            continue
+        f = FRAME_RE.match(l)
+        if f and cur is not None:
+            cur["frames"].append((re.sub(r"\+0x[0-9a-f]+$", "", f.group(2)), os.path.basename(f.group(3))))
+    return ranges, samples
+
+
+def classify_faults(ranges, samples):
+    by_top, by_asker, anon = {}, {}, 0
+    for s in samples:
+        fr = s["frames"]
+        if not fr or not any(d.startswith("ghostlane-engine") for _, d in fr):
+            continue
+        if any(a <= s["addr"] < b for a, b in ranges):
+            continue
+        anon += 1
+        idx = [i for i, (sym, _) in enumerate(fr) if ALLOC_SYM.match(sym)]
+        if not idx:
+            k = "not through the allocator: " + fr[0][0][:80]
+            by_top[k] = by_top.get(k, 0) + 1
+            by_asker[k] = by_asker.get(k, 0) + 1
+            continue
+        k = fr[0][0] if fr[0][0] == fr[idx[0]][0] else "%s (in %s)" % (fr[0][0][:60], fr[idx[0]][0][:60])
+        by_top[k] = by_top.get(k, 0) + 1
+        j = idx[0]
+        while j + 1 < len(fr) and ALLOC_SYM.match(fr[j + 1][0]):
+            j += 1
+        asker = fr[j + 1][0][:110] if j + 1 < len(fr) else "(no frame above the allocator)"
+        by_asker[asker] = by_asker.get(asker, 0) + 1
+    return anon, by_top, by_asker
+
+
+def ev_alloc_faults(args, links, p_sink, evdir, md, ev):
+    perf, why = find_perf()
+    if not perf or not args.evidence_engine:
+        md += ["Page-fault profile not run: %s" % (why if not perf else "no symbolized engine"), ""]
+        return
+    subprocess.run(["sysctl", "-w", "kernel.perf_event_paranoid=-1", "kernel.kptr_restrict=0"], capture_output=True)
+    data = os.path.join(evdir, "perf-pf.data")
+    wrap = [perf, "record", "-e", "page-faults", "-c", "1", "-d", "--call-graph", "dwarf,16384", "-o", data, "--"]
+    c = ev_boot(args, "candidate", "reality", links["reality"], p_sink, "pf", engine=args.evidence_engine, wrap=wrap)
+    time.sleep(20)
+    ev_drop(c)
+    time.sleep(2)
+    r = subprocess.run([perf, "script", "-i", data, "--show-mmap-events", "-F", "tid,addr,callchain"], capture_output=True, text=True, timeout=600)
+    open(os.path.join(evdir, "perf-pf-script-head.txt"), "w").write("\n".join(r.stdout.splitlines()[:300]) + "\n" + r.stderr[:500])
+    ranges, samples = parse_faults(r.stdout)
+    anon, by_top, by_asker = classify_faults(ranges, samples)
+    md += ["#### Page faults of the candidate's symbolized engine, from its exec to the end of the 20 s rest",
+           "", "`perf record -e page-faults -c 1 -d --call-graph dwarf,16384`, the daemon started under perf (the engine is its child). %d fault samples in all, %d of them in anonymous memory (not inside a mapped file) with the engine in the stack; each stands for 4 KiB. A stack is \"through the allocator\" when one of its frames is a mimalloc, malloc or Rust allocator routine." % (len(samples), anon), ""]
+    for title, d in (("By the function that took the fault, with the allocator routine it ran under", by_top), ("By the first frame above the allocator (who asked)", by_asker)):
+        md += ["Top 15, " + title.lower() + ":", "", "| Function | Faults | KiB |", "|---|---|---|"]
+        for k, n in sorted(d.items(), key=lambda kv: -kv[1])[:15]:
+            md.append("| %s | %d | %d |" % (k.replace("|", "/"), n, n * 4))
+        md.append("")
+    if not samples:
+        md += ["perf script gave no samples; its first lines are in the artifact (`perf-pf-script-head.txt`).", ""]
+    try:
+        os.remove(data)
+    except OSError:
+        pass
+    ev["alloc_faults"] = {"samples": len(samples), "anon": anon, "top": sorted(by_top.items(), key=lambda kv: -kv[1])[:15], "asker": sorted(by_asker.items(), key=lambda kv: -kv[1])[:15]}
+
+
+def ev_alloc_section(args, links, p_sink, evdir, md, ev):
+    md += ["## Allocation: what holds the anonymous memory", "",
+           "The engine is started through a two-line `sh` wrapper (ghostlane-engine -> ghostlane-engine.real) so `MIMALLOC_*` settings reach it; the daemon cleans the environment it passes. "
+           "Memory is read from the engine process: at idle after a 20 s rest, 10 s after Reality up1 (1 GiB) + down1 (1 GiB), and 10 s after Hysteria2 up8 (2 GiB). "
+           "CPU per GiB is the median of three transfers (whole client tree).", ""]
+    if "candidate" not in args.dirs or "new" not in args.dirs:
+        md += ["not run: needs the candidate and the released client", ""]
+        return
+    make_wrapper_dir(args, "candidate", "wcand")
+    make_wrapper_dir(args, "new", "wrel")
+    results = []
+    plan = [("wcand", i, lab, envs) for i, (lab, envs) in enumerate(ALLOC_VARIANTS)] + [("wrel", 90, "R released engine (musl allocator)", [])]
+    for wkey, i, lab, envs in plan:
+        stderr_to = os.path.join(evdir, "alloc-v4-stderr.txt") if i == 4 else None
+        e2 = envs + (["MIMALLOC_VERBOSE=1"] if i == 4 else [])
+        log("alloc: %s" % lab)
+        try:
+            results.append(ev_alloc_run(args, links, p_sink, evdir, wkey, i, lab, e2, stderr_to))
+        except Exception as e:
+            results.append({"label": lab, "envs": envs, "error_reality": str(e)})
+    ev["alloc_matrix"] = results
+    # 1. smaps
+    md += ["### Where the resident pages are", ""]
+    for r in results:
+        if r["label"].startswith(("V0", "R ")):
+            for key, when in (("idle", "at idle after 20 s"), ("after_reality", "10 s after Reality up1 + down1"), ("after_hy2", "10 s after Hysteria2 up8")):
+                if r.get(key):
+                    md += ["**%s, %s**" % (r["label"], when), ""] + render_smaps(r["label"], r[key])
+    # 2. page faults
+    try:
+        ev_alloc_faults(args, links, p_sink, evdir, md, ev)
+    except Exception as e:
+        md += ["The page-fault profile failed: %s" % e, ""]
+    # 3. mimalloc's own view
+    md += ["### mimalloc's options and statistics (MIMALLOC_VERBOSE=1 MIMALLOC_SHOW_STATS=1)", ""]
+    try:
+        sf = os.path.join(evdir, "alloc-mimalloc-stats.txt")
+        try:
+            os.remove(sf)
+        except OSError:
+            pass
+        set_engine_env(args.dirs["wcand"], ["MIMALLOC_VERBOSE=1", "MIMALLOC_SHOW_STATS=1"], sf)
+        c = ev_boot(args, "wcand", "reality", links["reality"], p_sink, "al-stats")
+        time.sleep(10)
+        transfer(1080, p_sink, "U", 1 << 30, 1, 120)
+        transfer(1080, p_sink, "D", 1 << 30, 1, 120)
+        time.sleep(3)
+        ev_drop(c)
+        time.sleep(3)
+        txt = open(sf, errors="replace").read().splitlines() if os.path.exists(sf) else []
+        opts = [l for l in txt if l.startswith("mimalloc:") or "option" in l.lower() or "arena" in l.lower()][:60]
+        stats = [l for l in txt if l not in opts][:80]
+        md += ["Options and messages at start (%d lines in the file, the first 60 shown):" % len(txt), "", "```"] + [l[:160] for l in opts] + ["```", "",
+               "Statistics printed at the end (the engine is ended by the daemon; if the block is empty the engine did not run its exit hooks):", "", "```"] + [l[:160] for l in stats] + ["```", ""]
+    except Exception as e:
+        md += ["failed: %s" % e, ""]
+    v4 = os.path.join(evdir, "alloc-v4-stderr.txt")
+    if os.path.exists(v4):
+        l4 = [l[:160] for l in open(v4, errors="replace").read().splitlines() if "reserve" in l.lower() or "arena" in l.lower()][:12]
+        md += ["V4 (`MIMALLOC_ARENA_RESERVE=0`) option lines, to see whether mimalloc took the value:", "", "```"] + l4 + ["```", ""]
+    # 4. matrix
+    md += ["### The settings matrix (no rebuild; memory is the engine's RssAnon in MiB, one run; CPU is the median of three)", "",
+           "| Variant | Settings | RssAnon idle | RssAnon after Reality up1+down1 | RssAnon after Hysteria2 up8 | VmHWM after Hysteria2 up8 | Threads at idle | CPU s/GiB Reality up1 | CPU s/GiB Hysteria2 up8 | mmap / munmap / madvise per GiB, Reality up1 |", "|---|---|---|---|---|---|---|---|---|---|"]
+    mi = lambda s, k: "n/a" if not s or s.get(k) is None else "%.1f" % (s[k] / 1024.0)
+    f2 = lambda v: "n/a" if v is None else "%.2f" % v
+    for r in results:
+        cp = r.get("calls_per_gib") or {}
+        md.append("| %s | %s | %s | %s | %s | %s | %s | %s | %s | %s |" % (
+            r["label"], " ".join(r.get("envs", [])) or "none", mi(r.get("idle"), "RssAnon"), mi(r.get("after_reality"), "RssAnon"), mi(r.get("after_hy2"), "RssAnon"),
+            mi(r.get("after_hy2"), "VmHWM"), (r.get("idle") or {}).get("Threads", "n/a"), f2(r.get("cpu_up1")), f2(r.get("cpu_hy2_up8")),
+            "%s / %s / %s" % (cp.get("mmap", "n/a"), cp.get("munmap", "n/a"), cp.get("madvise", "n/a"))))
+        for k in ("error_reality", "error_hy2"):
+            if r.get(k):
+                md.append("| | %s: %s | | | | | | | | |" % (k, str(r[k])[:100]))
+    md.append("")
+
+
+
+
 def evidence(args, links, servers, p_sink, hy_cmd):
     evdir = args.evidence_dir
     os.makedirs(evdir, exist_ok=True)
@@ -1892,6 +2214,11 @@ def evidence(args, links, servers, p_sink, hy_cmd):
             ev_memory_section(args, links, p_sink, evdir, md, ev)
         except Exception as e:
             md += ["The memory section failed: %s" % e, ""]
+    if want("alloc"):
+        try:
+            ev_alloc_section(args, links, p_sink, evdir, md, ev)
+        except Exception as e:
+            md += ["The allocation section failed: %s" % e, ""]
     # C. Hysteria2 buffers
     if "hysteria2" in lines_used and want("buffers"):
         md += ["## Hysteria2 UDP socket buffers (setsockopt seen by strace)", ""]
