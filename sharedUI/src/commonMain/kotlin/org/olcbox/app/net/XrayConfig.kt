@@ -261,6 +261,8 @@ object XrayConfig {
      * [routing] is Global or a bypass, either with the user's rules, not the
      * blocked-only mode ([IosCore.BLOCKED_ONLY_REFUSAL]); under a bypass
      * [geodata] carries the region's lists inline, as [buildXhttp] does.
+     * An XHTTP line is given [xhttpStreamWindow]; `null` leaves it to the core,
+     * which is what every other platform's config does.
      */
     fun buildIosCore(
         spec: OutboundSpec,
@@ -269,7 +271,8 @@ object XrayConfig {
         geodata: XrayGeodata.Lists? = null,
         verboseLogs: Boolean = false,
         socksPort: Int = XRAY_SOCKS_PORT,
-    ): String = IosCore.build(spec, login, routing, geodata, verboseLogs, socksPort)
+        xhttpStreamWindow: Int? = IosCore.XHTTP_H2_STREAM_RECEIVE_WINDOW,
+    ): String = IosCore.build(spec, login, routing, geodata, verboseLogs, socksPort, xhttpStreamWindow)
 
     /**
      * Two resolvers, each tagged so the routing below can send its queries

@@ -1,27 +1,31 @@
 package org.olcbox.app.net.core
 
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import org.olcbox.app.net.TransportSpec
-import org.olcbox.app.net.XrayConfig
 
-/**
+/*
  * What stands under an outbound's `streamSettings` and is no one kind's: the
  * transport a link names, ordinary TLS, and Reality. A kind's file calls
  * these in the order its outbound is written in; which links it gives them is
  * its own rule.
  */
-object CoreStream {
-    /**
-     * Go's stream window for XHTTP on HTTP/2 on iOS (`XrayEngine.h2StreamWindow`,
-     * 512 KiB), which the lab's iOS-limits rows were measured with. xray-rust
-     * reads it as a fixed window per stream; unset, a constrained host opens at
-     * 1 MiB and grows to 4 MiB.
-     */
-    const val XHTTP_H2_STREAM_RECEIVE_WINDOW = 524_288
+
+/**
+ * [this] outbound with [window] as its XHTTP `h2StreamReceiveWindow`. `null`
+ * writes none, and an outbound with no XHTTP settings is returned as it is.
+ */
+internal fun JsonObject.withXhttpStreamWindow(window: Int?): JsonObject {
+    if (window == null) return this
+    val stream = this["streamSettings"] as? JsonObject ?: return this
+    val xhttp = stream["xhttpSettings"] as? JsonObject ?: return this
+    val settings = JsonObject(xhttp + ("h2StreamReceiveWindow" to JsonPrimitive(window)))
+    return JsonObject(this + ("streamSettings" to JsonObject(stream + ("xhttpSettings" to settings))))
 }
 
 /** `network` and the transport's own settings. */
@@ -52,9 +56,11 @@ internal fun JsonObjectBuilder.putTransport(transport: TransportSpec) {
                 put("path", transport.path)
                 put("host", transport.host)
                 put("mode", transport.mode)
-                // No cap on each upload POST: the transport sizes its own upload
-                // pipe where the process's memory is limited.
-                put("h2StreamReceiveWindow", CoreStream.XHTTP_H2_STREAM_RECEIVE_WINDOW)
+                // No size of ours. Without `scMaxEachPostBytes` the transport
+                // sizes its own upload pipe where the process's memory is
+                // limited. Without `h2StreamReceiveWindow` it opens the window
+                // its host can hold; [withXhttpStreamWindow] writes one for the
+                // iPhone.
             }
         }
         is TransportSpec.Http -> error("no kind of line writes HTTP/2 (type=http) for the core")

@@ -10,7 +10,6 @@ import org.olcbox.app.net.core.CoreConfig
 import org.olcbox.app.net.core.CoreFixtures
 import org.olcbox.app.net.core.CoreLines
 import org.olcbox.app.net.core.CoreRefusal
-import org.olcbox.app.net.core.CoreStream
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -31,7 +30,6 @@ class VlessShapesTest {
     private val reality = "vless://$tlsId@127.0.0.1:443?security=reality&encryption=none&pbk=${CoreFixtures.PUBLIC_KEY}" +
         "&sid=ab12&fp=chrome&sni=www.example.com"
 
-    private val xhttpTail = "\"h2StreamReceiveWindow\":${CoreStream.XHTTP_H2_STREAM_RECEIVE_WINDOW}"
     private val tlsSettings = """"security":"tls","tlsSettings":{"serverName":"vless.example.com","fingerprint":"chrome"}"""
     private val waivedSettings =
         """"security":"tls","tlsSettings":{"serverName":"vless.example.com","allowInsecure":true,"fingerprint":"chrome"}"""
@@ -92,7 +90,7 @@ class VlessShapesTest {
         )
         // No host and no mode in the link: the server name is the Host and the mode is auto.
         assertEquals(
-            """{"network":"xhttp","xhttpSettings":{"path":"/x","host":"vless.example.com","mode":"auto",$xhttpTail},$tlsSettings}""",
+            """{"network":"xhttp","xhttpSettings":{"path":"/x","host":"vless.example.com","mode":"auto"},$tlsSettings}""",
             stream("$tls&type=xhttp&path=%2Fx#t"),
         )
         // No ALPN of the link's: the core offers h2 for both itself.
@@ -109,7 +107,7 @@ class VlessShapesTest {
             "$none&type=httpupgrade&path=%2Fu&host=cdn.example.com" to
                 """{"network":"httpupgrade","httpupgradeSettings":{"path":"/u","host":"cdn.example.com"},"security":"none"}""",
             "$none&type=xhttp&path=%2Fx&host=cdn.example.com&mode=packet-up" to
-                """{"network":"xhttp","xhttpSettings":{"path":"/x","host":"cdn.example.com","mode":"packet-up",$xhttpTail},"security":"none"}""",
+                """{"network":"xhttp","xhttpSettings":{"path":"/x","host":"cdn.example.com","mode":"packet-up"},"security":"none"}""",
         )
         for ((link, expected) in streams) {
             assertNull(CoreRefusal.of(spec(link)), link)
@@ -125,7 +123,7 @@ class VlessShapesTest {
         val transports = mapOf(
             "&type=tcp" to """{"network":"raw",""",
             "&type=grpc&serviceName=media%2Fsync" to """{"network":"grpc","grpcSettings":{"serviceName":"media/sync"},""",
-            "&type=xhttp&path=%2Fx" to """{"network":"xhttp","xhttpSettings":{"path":"/x","host":"vless.example.com","mode":"auto",$xhttpTail},""",
+            "&type=xhttp&path=%2Fx" to """{"network":"xhttp","xhttpSettings":{"path":"/x","host":"vless.example.com","mode":"auto"},""",
         )
         for ((transport, head) in transports) {
             // Every spelling the app reads asks for it, and the line is carried, not refused.

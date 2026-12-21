@@ -56,6 +56,11 @@ object CoreConfig {
      * says the host put [CoreBlockedOnly.FILE] in the core's geodata directory
      * ([BLOCKED_ONLY_REFUSAL] otherwise); it changes no other mode's config.
      * `log` is at warning (debug with [verboseLogs]) with no access log.
+     *
+     * [xhttpStreamWindow] is the `h2StreamReceiveWindow` of an XHTTP line, the
+     * most one download moves in a round trip. `null` writes no key and the
+     * core opens the window its host can hold; the iPhone's builder passes
+     * [org.olcbox.app.net.IosCore.XHTTP_H2_STREAM_RECEIVE_WINDOW].
      */
     fun build(
         spec: OutboundSpec,
@@ -65,6 +70,7 @@ object CoreConfig {
         verboseLogs: Boolean = false,
         socksPort: Int = XrayConfig.XRAY_SOCKS_PORT,
         refilterDat: Boolean = false,
+        xhttpStreamWindow: Int? = null,
     ): String {
         CoreInbound.requireLogin(login)
         CoreRefusal.of(spec)?.let { throw IllegalArgumentException("the Rust core cannot run this line: $it") }
@@ -89,10 +95,12 @@ object CoreConfig {
             putDns(directResolver)
             putJsonArray("inbounds") { addSocksInbound(socksPort, login, plan?.outsideApps?.isNotEmpty() == true) }
             putJsonArray("outbounds") {
-                addJsonObject {
-                    put("tag", LINE)
-                    with(line) { putOutbound(spec) }
-                }
+                add(
+                    buildJsonObject {
+                        put("tag", LINE)
+                        with(line) { putOutbound(spec) }
+                    }.withXhttpStreamWindow(xhttpStreamWindow),
+                )
                 // No settings: a name handed here is resolved through
                 // `dns.servers`, which under the rules is dns-direct alone.
                 if (plan != null) addJsonObject { put("tag", "direct"); put("protocol", "freedom") }
