@@ -683,11 +683,16 @@ enum Message {
     Stop,
 }
 
-/// The longest the loop waits for one deadline. The deadlines the daemon
-/// sets are the probe interval (30 s) and the retry delays (10 s to 300 s),
-/// so this is the longest of them: it only guards against a wall clock that
-/// was set back, which would otherwise park the loop for the whole jump.
-const LONGEST_WAIT: Duration = Duration::from_secs(300);
+/// The longest the loop waits before it reads the clock again. The
+/// deadlines the daemon sets (the probe interval, 30 s, and the retry delays,
+/// 10 s to 300 s) are wall-clock times, and the thread's timed wait counts on
+/// the monotonic clock, which stands still while the machine is suspended.
+/// A laptop that slept through a deadline would otherwise wake and sit out
+/// the rest of the wait before it probes a line that the sleep has most
+/// likely ended; with this cap it looks within 5 s. The same cap bounds how
+/// long a wall clock that was set back can park the loop. A state with no
+/// deadline is not woken at all.
+const LONGEST_WAIT: Duration = Duration::from_secs(5);
 
 /// What the loop does before its next pass.
 #[derive(Debug, PartialEq, Eq)]
@@ -1064,20 +1069,25 @@ mod loop_tests {
     }
 
     /// With no deadline the loop blocks: it neither polls nor wakes on a
-    /// timer, and a deadline further off than the longest wait is cut to it.
+    /// timer, and a deadline further off than the longest wait is cut to it,
+    /// so the probe interval and the retry delays are each waited in pieces
+    /// that end with a look at the clock.
     #[test]
     fn what_the_loop_waits_for_follows_the_deadline() {
         assert_eq!(wait_for(None, 1_000), Wait::Block);
         assert_eq!(wait_for(Some(1_000), 1_000), Wait::Poll);
         assert_eq!(wait_for(Some(900), 1_000), Wait::Poll);
         assert_eq!(
-            wait_for(Some(31_000), 1_000),
-            Wait::Until(Duration::from_secs(30))
+            wait_for(Some(3_000), 1_000),
+            Wait::Until(Duration::from_secs(2))
         );
-        assert_eq!(
-            wait_for(Some(1_000 + 3_600_000), 1_000),
-            Wait::Until(LONGEST_WAIT)
-        );
+        for deadline in [1_000 + 30_000, 1_000 + 300_000, 1_000 + 3_600_000] {
+            let wait = wait_for(Some(deadline), 1_000);
+            assert_eq!(wait, Wait::Until(LONGEST_WAIT));
+            // A machine that slept through the deadline looks at the clock
+            // within a few seconds of waking.
+            assert!(matches!(wait, Wait::Until(cut) if cut <= Duration::from_secs(5)));
+        }
     }
 
     /// A daemon with no deadline wakes for nothing, and still answers a call
