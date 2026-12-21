@@ -81,9 +81,11 @@ def table(runs, line, rows, clients):
         if opts.get("thr"):
             for i, c in enumerate(clients):
                 kind, why = limit_of(runs, c, line, opts["thr"])
+                if paced:
+                    kind = "paced"
                 lim[c] = kind
                 if kind:
-                    note = {"server": "limited by the server", "client": "limited by the client", "generator": "limited by the load generator", "none": "no limit seen"}[kind]
+                    note = {"server": "limited by the server", "client": "limited by the client", "generator": "limited by the load generator", "none": "no limit seen", "paced": "paced by the transport"}[kind]
                     cells[i] += " [%s: %s]" % (why, note)
         rs = ["n/a" if (paced and opts.get("cpu")) or any(lim.get(x) == "server" for x in (a, b)) else ratio(med(vals[b]), med(vals[a]), opts.get("floor", 0)) for a, b in ratios]
         out.append("| %s | %s | %s |" % (title + (PACED if paced else ""), " | ".join(cells), " | ".join(rs)))
