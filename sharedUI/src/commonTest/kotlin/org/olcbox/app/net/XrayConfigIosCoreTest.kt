@@ -413,7 +413,7 @@ class XrayConfigIosCoreTest {
         assertEquals("/download", xhttp.str("path"))
         assertEquals("www.microsoft.com", xhttp.str("host"))
         assertEquals("packet-up", xhttp.str("mode"))
-        assertEquals(XrayConfig.XHTTP_MAX_EACH_POST_BYTES, xhttp.int("scMaxEachPostBytes"))
+        assertNull(xhttp["scMaxEachPostBytes"], "the transport sizes its own upload pipe")
         assertEquals(524_288, xhttp.int("h2StreamReceiveWindow"))
         assertEquals("reality", stream.str("security"))
         assertEquals("cd34", stream.obj("realitySettings").str("shortId"))

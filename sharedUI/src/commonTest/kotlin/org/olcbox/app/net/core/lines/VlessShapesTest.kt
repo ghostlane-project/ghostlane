@@ -6,7 +6,6 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import org.olcbox.app.net.LinkParser
 import org.olcbox.app.net.OutboundSpec
-import org.olcbox.app.net.XrayConfig
 import org.olcbox.app.net.core.CoreConfig
 import org.olcbox.app.net.core.CoreFixtures
 import org.olcbox.app.net.core.CoreLines
@@ -32,8 +31,7 @@ class VlessShapesTest {
     private val reality = "vless://$tlsId@127.0.0.1:443?security=reality&encryption=none&pbk=${CoreFixtures.PUBLIC_KEY}" +
         "&sid=ab12&fp=chrome&sni=www.example.com"
 
-    private val xhttpTail = "\"scMaxEachPostBytes\":${XrayConfig.XHTTP_MAX_EACH_POST_BYTES}," +
-        "\"h2StreamReceiveWindow\":${CoreStream.XHTTP_H2_STREAM_RECEIVE_WINDOW}"
+    private val xhttpTail = "\"h2StreamReceiveWindow\":${CoreStream.XHTTP_H2_STREAM_RECEIVE_WINDOW}"
     private val tlsSettings = """"security":"tls","tlsSettings":{"serverName":"vless.example.com","fingerprint":"chrome"}"""
     private val waivedSettings =
         """"security":"tls","tlsSettings":{"serverName":"vless.example.com","allowInsecure":true,"fingerprint":"chrome"}"""

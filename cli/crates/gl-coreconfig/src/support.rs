@@ -162,9 +162,8 @@ pub fn put_transport(transport: &Transport, out: &mut Object) {
             s.put("path", path);
             s.put("host", host);
             s.put("mode", mode);
-            // No `scMaxEachPostBytes`: the CLI runs on a desktop, where the transport's own
-            // size applies. The app writes a cap of 200,000 only on the platforms that limit
-            // the tunnel's memory (iOS, Android), which this crate never serves.
+            // No `scMaxEachPostBytes`: the transport sizes its own upload pipe, so no client
+            // writes a cap on an upload POST.
             s.put("h2StreamReceiveWindow", XHTTP_H2_STREAM_RECEIVE_WINDOW);
             out.put("xhttpSettings", s);
         }

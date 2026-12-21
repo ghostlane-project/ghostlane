@@ -16,15 +16,13 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
 /**
- * The cap on each XHTTP upload POST (`scMaxEachPostBytes`): written by default,
- * for the platforms that limit the tunnel's memory (iOS, Android), and left
- * out where the caller says so (a desktop), so that the transport's own
- * default applies.
+ * No XHTTP config carries `scMaxEachPostBytes`: the transport sizes its own
+ * upload pipe (from the process's byte budget where memory is limited), so the
+ * size of an upload POST is its own on every platform.
  */
 class UplinkPostCapTest {
     private val id = "44444444-4444-4444-4444-444444444444"
     private val xhttp = "vless://$id@127.0.0.1:443?security=tls&encryption=none&sni=vless.example.com&fp=chrome&type=xhttp&path=%2Fx"
-    private val tcp = "vless://$id@127.0.0.1:443?security=tls&encryption=none&sni=vless.example.com&fp=chrome&type=tcp"
 
     private fun spec(link: String): OutboundSpec = requireNotNull(LinkParser.parse(link)) { link }
 
@@ -32,48 +30,19 @@ class UplinkPostCapTest {
         Json.parseToJsonElement(config).jsonObject.getValue("outbounds").jsonArray.first().jsonObject
             .getValue("streamSettings").jsonObject.getValue("xhttpSettings").jsonObject
 
-    @Test fun aCallerThatSaysNothingKeepsTheCap() {
+    @Test fun theCoreConfigWritesNoCapAndKeepsTheWindow() {
         val settings = xhttpSettings(CoreConfig.build(spec(xhttp), CoreFixtures.login))
-        assertEquals(200_000, settings.getValue("scMaxEachPostBytes").jsonPrimitive.int)
-        assertEquals(XrayConfig.XHTTP_MAX_EACH_POST_BYTES, 200_000)
+        assertNull(settings["scMaxEachPostBytes"])
+        assertEquals(CoreStream.XHTTP_H2_STREAM_RECEIVE_WINDOW, settings.getValue("h2StreamReceiveWindow").jsonPrimitive.int)
     }
 
-    @Test fun aDesktopWritesNoCapAndKeepsTheRest() {
-        val capped = xhttpSettings(CoreConfig.build(spec(xhttp), CoreFixtures.login))
-        val desktop = xhttpSettings(CoreConfig.build(spec(xhttp), CoreFixtures.login, uplinkPostCap = null))
-        assertNull(desktop["scMaxEachPostBytes"])
-        assertEquals(CoreStream.XHTTP_H2_STREAM_RECEIVE_WINDOW, desktop.getValue("h2StreamReceiveWindow").jsonPrimitive.int)
-        assertEquals(JsonObject(capped - "scMaxEachPostBytes"), desktop, "only the cap is left out")
-    }
-
-    @Test fun theWholeConfigDiffersByThatKeyAlone() {
-        val capped = CoreConfig.build(spec(xhttp), CoreFixtures.login)
-        val desktop = CoreConfig.build(spec(xhttp), CoreFixtures.login, uplinkPostCap = null)
-        assertEquals(capped.replace("\"scMaxEachPostBytes\":200000,", ""), desktop)
-    }
-
-    @Test fun anotherCapIsWrittenInTheKeysPlace() {
-        val capped = CoreConfig.build(spec(xhttp), CoreFixtures.login)
-        val other = CoreConfig.build(spec(xhttp), CoreFixtures.login, uplinkPostCap = 500_000)
-        assertEquals(capped.replace("\"scMaxEachPostBytes\":200000", "\"scMaxEachPostBytes\":500000"), other)
-    }
-
-    @Test fun aLineWithNoXhttpIsTheSameWithOrWithoutTheCap() {
-        assertEquals(
-            CoreConfig.build(spec(tcp), CoreFixtures.login),
-            CoreConfig.build(spec(tcp), CoreFixtures.login, uplinkPostCap = null),
-        )
-    }
-
-    @Test fun theInboundPlansConfigFollowsTheSameRule() {
+    @Test fun theInboundPlansConfigWritesNone() {
         val plan = CoreInbound.Plan(CoreInbound.Tunnel(1081, CoreFixtures.login))
-        val spec = spec(xhttp)
-        assertEquals(200_000, xhttpSettings(CoreInbound.build(spec, plan)).getValue("scMaxEachPostBytes").jsonPrimitive.int)
-        assertNull(xhttpSettings(CoreInbound.build(spec, plan, uplinkPostCap = null))["scMaxEachPostBytes"])
+        assertNull(xhttpSettings(CoreInbound.build(spec(xhttp), plan))["scMaxEachPostBytes"])
     }
 
-    @Test fun theIphoneKeepsTheCap() {
+    @Test fun theIphonesConfigWritesNone() {
         val config = XrayConfig.buildIosCore(IosCoreFixtures.spec(IosCoreLine.XhttpReality), CoreFixtures.login)
-        assertEquals(200_000, xhttpSettings(config).getValue("scMaxEachPostBytes").jsonPrimitive.int)
+        assertNull(xhttpSettings(config)["scMaxEachPostBytes"])
     }
 }

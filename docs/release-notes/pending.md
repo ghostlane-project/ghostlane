@@ -7,3 +7,7 @@ An XHTTP line now runs in one core, the same way a VLESS line over TCP does, ins
 ### Less CPU and a faster start on Linux
 
 The command line client on Linux starts faster, and it uses less CPU while it is idle and while it transfers data.
+
+### Faster uploads on XHTTP lines
+
+An upload over an XHTTP line is faster, most of all on a phone: the client no longer limits the size of each upload request, and the transport keeps its own memory use in check instead. After a download, an upload on the same Hysteria2 connection over a very short path no longer stays slow for seconds.

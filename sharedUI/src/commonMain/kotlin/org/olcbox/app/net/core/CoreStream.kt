@@ -1,8 +1,6 @@
 package org.olcbox.app.net.core
 
-import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
-import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
@@ -24,21 +22,6 @@ object CoreStream {
      * 1 MiB and grows to 4 MiB.
      */
     const val XHTTP_H2_STREAM_RECEIVE_WINDOW = 524_288
-}
-
-/**
- * [this] outbound with the XHTTP upload cap [cap] in place of the default
- * [XrayConfig.XHTTP_MAX_EACH_POST_BYTES] that [putTransport] writes: `null`
- * leaves `scMaxEachPostBytes` out, so the transport's own default applies. An
- * outbound with no XHTTP settings is returned as it is, and so is one asked
- * for the default, byte for byte.
- */
-internal fun JsonObject.withUplinkPostCap(cap: Int?): JsonObject {
-    if (cap == XrayConfig.XHTTP_MAX_EACH_POST_BYTES) return this
-    val stream = this["streamSettings"] as? JsonObject ?: return this
-    val xhttp = stream["xhttpSettings"] as? JsonObject ?: return this
-    val settings = JsonObject(if (cap == null) xhttp - "scMaxEachPostBytes" else xhttp + ("scMaxEachPostBytes" to JsonPrimitive(cap)))
-    return JsonObject(this + ("streamSettings" to JsonObject(stream + ("xhttpSettings" to settings))))
 }
 
 /** `network` and the transport's own settings. */
@@ -69,10 +52,8 @@ internal fun JsonObjectBuilder.putTransport(transport: TransportSpec) {
                 put("path", transport.path)
                 put("host", transport.host)
                 put("mode", transport.mode)
-                // The cap on each upload POST, for the platforms that limit
-                // the tunnel's memory; [withUplinkPostCap] drops or changes it
-                // for a caller that asks (a desktop's config has none).
-                put("scMaxEachPostBytes", XrayConfig.XHTTP_MAX_EACH_POST_BYTES)
+                // No cap on each upload POST: the transport sizes its own upload
+                // pipe where the process's memory is limited.
                 put("h2StreamReceiveWindow", CoreStream.XHTTP_H2_STREAM_RECEIVE_WINDOW)
             }
         }
