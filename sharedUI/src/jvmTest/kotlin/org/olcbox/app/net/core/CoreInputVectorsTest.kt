@@ -54,6 +54,18 @@ class CoreInputVectorsTest {
     private val vectorsFile = File("src/commonTest/resources/vectors/core-inputs.json")
     private val plansDir = File("src/commonTest/resources/vectors/core-plans")
     private val references = File("src/jvmTest/resources/reference-configs")
+
+    /**
+     * The reference an XHTTP case has for a desktop (no cap on an upload POST),
+     * by the reference it has for the phones. Named without `core-`: these are
+     * not the core's own references (CoreRegistry.REFERENCE_FILE).
+     */
+    private val desktopReferences = mapOf(
+        "ios-core-xhttp" to "desktop-xhttp-reality",
+        "ios-core-vless-tls-xhttp" to "desktop-xhttp-tls",
+        "core-vless-tls-xhttp-insecure" to "desktop-xhttp-tls-insecure",
+        "ios-core-vless-none-xhttp" to "desktop-xhttp-none",
+    )
     private val digests = File("../cli/crates/gl-coreconfig/vectors.sha256")
 
     private val vectors: JsonObject by lazy {
@@ -233,6 +245,7 @@ class CoreInputVectorsTest {
                 val wanted = buildJsonObject {
                     put("name", case.name); put("kind", kind); put("shape", fixture.line.shape(parsed)); put("link", case.link)
                     put("spec", encode(parsed)); put("reference", case.reference); put("helloNote", Reality.helloNote(parsed))
+                    desktopReferences[case.reference]?.let { put("desktopReference", it) }
                 }
                 if (vector != wanted) found += "the vector of the case ${case.name} of $kind is stale: it should read $wanted"
             }
