@@ -839,7 +839,7 @@ def one_run(args, client, line, link, servers, p_sink, repeat):
             while not os.path.exists(sock):
                 if daemon.poll() is not None or time.time() - t_daemon > 30:
                     raise RuntimeError("the daemon did not open its socket")
-                time.sleep(0.02)
+                time.sleep(0.001)
             res["daemon_ready_s"] = round(time.time() - t_daemon, 3)
             rc, out = cli(binary, sock, state, "add", link)
             if rc != 0:
@@ -847,7 +847,7 @@ def one_run(args, client, line, link, servers, p_sink, repeat):
             rc, out = cli(binary, sock, state, "list")
             if repeat == 0:
                 log("%s list: %s" % (label, out.replace("\n", " | ")[:300]))
-                cpu0 = cg.cpu_usec()
+            cpu0 = cg.cpu_usec()
             t0 = time.time()
             conn = subprocess.Popen(["taskset", "-c", args.gen_cpus, binary, "connect", "1", "--proxy", "--socket", sock],
                                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env)
