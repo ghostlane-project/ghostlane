@@ -2654,6 +2654,50 @@ def ev_equalrate_section(args, links, p_sink, servers, evdir, md, ev):
     ev["equalrate"] = {"%s|%s|%s|%s" % k: [{kk: vv for kk, vv in x.items() if kk != "threads"} for x in v] for k, v in rows.items()}
 
 
+def ev_thp_section(args, links, p_sink, evdir, md, ev):
+    md += ["## Is the engine's text mapped by huge pages?", "",
+           "Program headers (`readelf -lW`, PT_LOAD rows) of both engine files, then smaps of the engine's r-xp mapping after a cold start (caches dropped; Reality line, 20 s rest): start address, whether it is 2 MiB aligned, `FilePmdMapped`, `THPeligible`, Rss. "
+           "Then the same with /sys/kernel/mm/transparent_hugepage/enabled set to `never` (restored after).", ""]
+    for client in ("new", "candidate"):
+        p = os.path.join(args.dirs[client], "ghostlane-engine")
+        r = subprocess.run(["readelf", "-lW", p], capture_output=True, text=True)
+        keep = [l for l in r.stdout.splitlines() if "LOAD" in l or "Type" in l]
+        md += ["`%s` engine:" % client, "", "```"] + keep + ["```", ""]
+    thp = "/sys/kernel/mm/transparent_hugepage/enabled"
+    orig = open(thp).read()
+    md += ["| THP setting | Client | r-xp start | 2 MiB aligned | Size KiB | Rss KiB | FilePmdMapped KiB | THPeligible | Engine RssFile KiB |", "|---|---|---|---|---|---|---|---|---|"]
+    try:
+        for setting in ("as found", "never"):
+            if setting == "never":
+                open(thp, "w").write("never")
+            for client in ("new", "candidate"):
+                for i in range(2):
+                    drop_caches()
+                    c = ev_boot(args, client, "reality", links["reality"], p_sink, "thp-%s-%s-%d" % (setting.replace(" ", ""), client, i))
+                    time.sleep(20)
+                    pid = engine_pid(c["cg"])
+                    cur, found = None, None
+                    for l in open("/proc/%d/smaps" % pid):
+                        h = SMAPS_HEAD.match(l)
+                        if h and not l.startswith(("Size", "Rss")):
+                            cur = {"start": int(h.group(1), 16), "perms": h.group(3), "name": h.group(4)}
+                            if cur["perms"] == "r-xp" and cur["name"].endswith("/ghostlane-engine"):
+                                found = cur
+                        elif cur is found and found is not None and ":" in l:
+                            k, _, v = l.partition(":")
+                            if k in ("Size", "Rss", "FilePmdMapped", "THPeligible"):
+                                found[k] = v.strip().split()[0]
+                    st = open("/proc/%d/status" % pid).read()
+                    rf = re.search(r"^RssFile:\s+(\d+)", st, re.M)
+                    ev_drop(c)
+                    if found:
+                        md.append("| %s | %s | %x | %s | %s | %s | %s | %s | %s |" % (setting, client, found["start"], "yes" if found["start"] % (2 << 20) == 0 else "no", found.get("Size"), found.get("Rss"),
+                                                                           found.get("FilePmdMapped"), found.get("THPeligible"), rf.group(1) if rf else "?"))
+    finally:
+        open(thp, "w").write(orig.split("[")[1].split("]")[0] if "[" in orig else "madvise")
+    md.append("")
+
+
 def evidence(args, links, servers, p_sink, hy_cmd):
     evdir = args.evidence_dir
     os.makedirs(evdir, exist_ok=True)
@@ -2763,7 +2807,7 @@ def evidence(args, links, servers, p_sink, hy_cmd):
             ev_madvise_section(args, links, p_sink, evdir, md, ev)
         except Exception as e:
             md += ["The madvise section failed: %s" % e, ""]
-    for part, fn in (("placement", ev_placement_section),):
+    for part, fn in (("placement", ev_placement_section), ("thp", ev_thp_section)):
         if want(part):
             try:
                 fn(args, links, p_sink, evdir, md, ev)
