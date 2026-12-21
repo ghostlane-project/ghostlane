@@ -1955,15 +1955,16 @@ ALLOC_SYM = re.compile(r"^(_?mi_|_mi_|mi_|malloc|calloc|realloc|free$|aligned_al
 def parse_faults(text):
     ranges, samples, cur = [], [], None
     for l in text.splitlines():
-        m = FILE_RE.match(l)
+        l = l.rstrip()
+        m = FILE_RE.match(l.lstrip(" 0123456789"))
         if m:
             path = m.group(3).strip()
             if not path.startswith(("[", "//")):
                 ranges.append((int(m.group(1), 16), int(m.group(1), 16) + int(m.group(2), 16)))
             continue
-        if l.startswith("PERF_RECORD"):
+        if "PERF_RECORD" in l:
             continue
-        if l and not l[0].isspace():
+        if l.strip() and not FRAME_RE.match(l):
             a = re.search(r"\b([0-9a-f]{9,16})\b", l)
             cur = {"addr": int(a.group(1), 16) if a else 0, "frames": []}
             samples.append(cur)
@@ -2012,7 +2013,8 @@ def ev_alloc_faults(args, links, p_sink, evdir, md, ev):
     ev_drop(c)
     time.sleep(2)
     r = subprocess.run([perf, "script", "-i", data, "--show-mmap-events", "-F", "tid,addr,ip,sym,dso"], capture_output=True, text=True, timeout=600)
-    open(os.path.join(evdir, "perf-pf-script-head.txt"), "w").write("\n".join(r.stdout.splitlines()[:300]) + "\n" + r.stderr[:500])
+    body = [l for l in r.stdout.splitlines() if "PERF_RECORD" not in l]
+    open(os.path.join(evdir, "perf-pf-script-head.txt"), "w").write("\n".join(body[:150]) + "\n" + r.stderr[:500])
     ranges, samples = parse_faults(r.stdout)
     anon, by_top, by_asker = classify_faults(ranges, samples)
     md += ["#### Page faults of the candidate's symbolized engine, from its exec to the end of the 20 s rest",
@@ -2214,6 +2216,12 @@ def evidence(args, links, servers, p_sink, hy_cmd):
             ev_memory_section(args, links, p_sink, evdir, md, ev)
         except Exception as e:
             md += ["The memory section failed: %s" % e, ""]
+    if want("allocpf") and not want("alloc"):
+        try:
+            md += ["## Allocation: page faults only", ""]
+            ev_alloc_faults(args, links, p_sink, evdir, md, ev)
+        except Exception as e:
+            md += ["The page-fault profile failed: %s" % e, ""]
     if want("alloc"):
         try:
             ev_alloc_section(args, links, p_sink, evdir, md, ev)
