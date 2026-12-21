@@ -21,12 +21,17 @@
 # The Rust core is given the reference config as the app writes it; the Go
 # core the config of the tag for the same line (go_config.py).
 #
-# Per line and repeat the cores take turns first. Runs, one process each:
-# seq (rest 20 s, 512 MiB down, 512 MiB up, 8 x 64 MiB down, 8 x 64 MiB up in
-# one process), then down, up, pdown and pup in a fresh process each, which
-# gives a peak that no other phase has touched.
+# Per line: the starts first (STARTS times per core, a start and a stop each),
+# then the sequence REPEATS times per core (rest 20 s, 512 MiB down, 512 MiB up,
+# 8 x 64 MiB down, 8 x 64 MiB up, in one process, with the CPU of the host, of
+# the server and of the load generator over each phase), the cores taking turns
+# first, rotated each time. Three cores: `rust` (the desktop's runtime shape),
+# `rust-phone` (the same host with GHOSTLANE_RUNTIME_PROFILE=phone, proven in
+# force before anything is measured) and `go`. The line `reality` ends with the
+# evidence runs (8 x 64 MiB up over and over, `sample`, per-thread CPU).
+# BENCH_LINES names the lines to run (the workflow runs one per Mac).
 #
-# quick: the line `reality`, one repeat, seq only, 16 MiB transfers, 3 s of rest.
+# quick: the line `reality`, one repeat, 3 starts, 16 MiB transfers, 3 s of rest.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -57,15 +62,18 @@ MODE="$5"
 
 case "$MODE" in
   quick)
-    LINES="reality"
+    LINES="${BENCH_LINES:-reality}"
     REPEATS=1
-    KINDS="seq"
-    export BENCH_DOWN_MIB=16 BENCH_UP_MIB=16 BENCH_PAR_MIB=4 BENCH_IDLE_S=3
+    STARTS=3
+    EVIDENCE=1
+    export BENCH_DOWN_MIB=16 BENCH_UP_MIB=16 BENCH_PAR_MIB=4 BENCH_IDLE_S=3 BENCH_SETTLE_S=1 BENCH_EVIDENCE_S=3
     ;;
   full)
-    LINES="reality hysteria2 xhttp"
-    REPEATS=3
-    KINDS="seq down up pdown pup"
+    LINES="${BENCH_LINES:-reality hysteria2 xhttp}"
+    REPEATS=7
+    STARTS=30
+    EVIDENCE=1
+    export BENCH_SETTLE_S=10
     ;;
   *) die "mode quick or full, not $MODE" ;;
 esac
@@ -145,6 +153,7 @@ openssl req -x509 -newkey rsa:2048 -nodes -days 2 -config "$WORK/certs/openssl.c
   -keyout "$WORK/certs/key.pem" -out "$WORK/certs/cert.pem" 2> /dev/null || die "no certificate"
 
 "$PY" -I "$HERE/page.py" "$WORK/page.port" 2> "$WORK/page.log" &
+PAGE_PID=$!
 PIDS="$PIDS $!"
 wait_file "$WORK/page.port" "$!" || die "the page did not listen: $(cat "$WORK/page.log")"
 "$PY" -I "$HOST/local_servers.py" target "$WORK/target.port" "$WORK/certs/cert.pem" "$WORK/certs/key.pem" 2> "$WORK/target.log" &
@@ -167,38 +176,92 @@ for line in $LINES; do
   "$XRAY/$XRAY_VERSION/xray" run -c "$dir/$line.server.json" > "$dir/xray.log" 2>&1 < /dev/null &
   pid=$!
   PIDS="$PIDS $pid"
+  echo "$pid" > "$dir/xray.pid"
   xray_up "$dir/xray.log" "$pid" "$network" "$ADDRESS" "$port" || { tail -n 30 "$dir/xray.log"; die "the server for $line did not listen on $network $ADDRESS:$port"; }
   echo "line $line: server on $network $ADDRESS:$port"
 done
+
+# ---- the proof that GHOSTLANE_RUNTIME_PROFILE=phone is in force: the worker
+# count each way, read from the core's own account after a start. If the two
+# do not differ the phone column would be the desktop's: stop, publish nothing.
+probe_line="${LINES%% *}"
+probe_cfg="$WORK/runs/profile-probe.json"
+"$PY" -I "$HOST/lines.py" socks "$WORK/lines/$probe_line/$probe_line.client.json" "$probe_cfg" "$(free_port)"
+workers_of() {
+  printf 'stats\nquit\n' | env "$@" "$WORK/rust-host" serve "$probe_cfg" |
+    "$PY" -I -c 'import json, sys
+for line in sys.stdin:
+    if line.startswith("stats "):
+        print((json.loads(line[6:]).get("core") or {}).get("rt", {}).get("workers", "?"))
+        break'
+}
+W_HOST="$(workers_of -u GHOSTLANE_RUNTIME_PROFILE)"
+W_PHONE="$(workers_of GHOSTLANE_RUNTIME_PROFILE=phone)"
+echo "runtime workers: default $W_HOST, GHOSTLANE_RUNTIME_PROFILE=phone $W_PHONE"
+printf '{"workers_default":"%s","workers_phone":"%s"}\n' "$W_HOST" "$W_PHONE" > "$WORK/profile-proof.json"
+[ "$W_HOST" != "$W_PHONE" ] || die "GHOSTLANE_RUNTIME_PROFILE=phone changed nothing: $W_HOST workers both ways; the phone column is not published"
 
 # ---- the runs
 RESULTS="$WORK/results.jsonl"
 : > "$RESULTS"
 failed=0
-r=1
-while [ "$r" -le "$REPEATS" ]; do
-  li=0
-  for line in $LINES; do
-    li=$((li + 1))
-    client="$WORK/lines/$line/$line.client.json"
-    if [ $(((r + li) % 2)) -eq 0 ]; then order="rust go"; else order="go rust"; fi
-    for kind in $KINDS; do
-      for core in $order; do
-        port="$(free_port)"
-        cfg="$WORK/runs/$core-$line-$kind-$r.json"
-        if [ "$core" = rust ]; then
-          "$PY" -I "$HOST/lines.py" socks "$client" "$cfg" "$port"
-          cmd=("$WORK/rust-host" serve "$cfg")
-        else
-          engine="$("$PY" -I "$HERE/go_config.py" "$line" "$client" "$cfg" "$port")"
-          cmd=("$GOHOST" "$engine" "$cfg")
-        fi
-        "$PY" -I "$HERE/measure.py" --core "$core" --line "$line" --kind "$kind" --repeat "$r" \
-          --socks-port "$port" --out "$RESULTS" -- "${cmd[@]}" || failed=1
-      done
-    done
+CORES="rust rust-phone go"
+EVID="$WORK/evidence"
+mkdir -p "$EVID"
+
+# One run of one core: measure.py starts the host, drives it and appends a line.
+run_core() { # core line kind repeat
+  local core="$1" line="$2" kind="$3" rep="$4" port cfg engine client
+  client="$WORK/lines/$line/$line.client.json"
+  port="$(free_port)"
+  cfg="$WORK/runs/$core-$line-$kind-$rep.json"
+  if [ "$core" = go ]; then
+    engine="$("$PY" -I "$HERE/go_config.py" "$line" "$client" "$cfg" "$port")"
+    set -- "$GOHOST" "$engine" "$cfg"
+  else
+    "$PY" -I "$HOST/lines.py" socks "$client" "$cfg" "$port"
+    if [ "$core" = rust-phone ]; then
+      set -- env GHOSTLANE_RUNTIME_PROFILE=phone "$WORK/rust-host" serve "$cfg"
+    else
+      set -- env -u GHOSTLANE_RUNTIME_PROFILE "$WORK/rust-host" serve "$cfg"
+    fi
+  fi
+  "$PY" -I "$HERE/measure.py" --core "$core" --line "$line" --kind "$kind" --repeat "$rep" \
+    --socks-port "$port" --out "$RESULTS" --xray-pid "$(cat "$WORK/lines/$line/xray.pid")" --page-pid "$PAGE_PID" \
+    --evidence-dir "$EVID" -- "$@" || failed=1
+}
+
+# The three cores take turns first, rotated by the repeat and the line.
+order_of() { # n -> the cores, rotated n places
+  local n=$(($1 % 3)) a b c
+  # shellcheck disable=SC2086
+  set -- $CORES
+  a="$1" b="$2" c="$3"
+  case "$n" in 0) echo "$a $b $c" ;; 1) echo "$b $c $a" ;; *) echo "$c $a $b" ;; esac
+}
+
+li=0
+for line in $LINES; do
+  li=$((li + 1))
+  # Starts: a start and a stop, STARTS times per core, interleaved.
+  r=1
+  while [ "$r" -le "$STARTS" ]; do
+    # shellcheck disable=SC2046
+    for core in $(order_of $((r + li))); do run_core "$core" "$line" start "$r"; done
+    r=$((r + 1))
   done
-  r=$((r + 1))
+  # The sequence (rest, 512 down, 512 up, 8 x 64 down, 8 x 64 up) REPEATS times per core.
+  r=1
+  while [ "$r" -le "$REPEATS" ]; do
+    # shellcheck disable=SC2046
+    for core in $(order_of $((r + li))); do run_core "$core" "$line" seq "$r"; done
+    r=$((r + 1))
+  done
+  # The evidence for the Reality upload: 8 x 64 MiB up over and over, with sample and per-thread CPU.
+  if [ "$EVIDENCE" = 1 ] && [ "$line" = reality ]; then
+    # shellcheck disable=SC2086
+    for core in $CORES; do run_core "$core" "$line" pupx 1; done
+  fi
 done
 stop_servers
 [ -s "$RESULTS" ] || die "no result"

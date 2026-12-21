@@ -14,7 +14,7 @@ import Foundation
 /// process, does the transfers and the sampling and none of that is in this
 /// process's footprint.
 ///
-///   rust-host serve <core.json>   prints `ready <socks-port> <start ms>`, then
+///   rust-host serve <core.json>   prints `ready <socks-port> <start ms> <step=ms ...>`, then
 ///                                 answers `stats` with one line and `quit`
 ///                                 (or the end of its input) by stopping the
 ///                                 core and printing `final`.
@@ -54,9 +54,12 @@ enum RustHost {
     static func serve(_ path: String) throws {
         let config = try String(contentsOfFile: path, encoding: .utf8)
         let began = Date()
-        let socks = try startCore(config)
+        var steps: [(String, Double)] = []
+        let socks = try startCore(config, began: began, steps: &steps)
         let ms = Date().timeIntervalSince(began) * 1000
-        print("ready \(socks.port) \(String(format: "%.1f", ms))")
+        // The start's timeline: the host's own steps, each as ms since the first line of `serve`.
+        let timeline = steps.map { "\($0.0)=\(String(format: "%.1f", $0.1))" }.joined(separator: " ")
+        print("ready \(socks.port) \(String(format: "%.1f", ms)) \(timeline)")
         while let line = readLine() {
             if line == "stats" {
                 print("stats \(statsJSON())")
@@ -69,19 +72,25 @@ enum RustHost {
     }
 
     /// What the provider does, up to the engine listening (EngineHost.startCore).
-    static func startCore(_ coreConfig: String) throws -> LoopbackSocks {
+    static func startCore(_ coreConfig: String, began: Date, steps: inout [(String, Double)]) throws -> LoopbackSocks {
+        func stamp(_ name: String) { steps.append((name, Date().timeIntervalSince(began) * 1000)) }
         let resolvers = ResolverSnapshot.servers()
+        stamp("resolvers")
         let arrangement = TunArrangement.decide(coreConfig: coreConfig, olcrtcSocks: nil)
+        stamp("arrangement")
         guard case .engineBehindHev(.core, let socks) = arrangement else {
             throw Failure("the arrangement is \(arrangement.engineLabel), not the Rust core behind hev")
         }
         let ready = DirectResolver.substitute(in: coreConfig, resolvers: resolvers)
+        stamp("substitute")
         setByteBudget(phoneByteBudget)
+        stamp("budget")
         do {
             try CoreEngine.start(configJSON: ready)
         } catch {
             throw Failure("CoreEngine.start: \(error.localizedDescription)")
         }
+        stamp("core_start")
         guard CoreEngine.isRunning else { throw Failure("CoreEngine.start returned and no core runs") }
         return socks
     }

@@ -61,20 +61,23 @@ def load_lines(path):
 
 
 def stat(values):
-    values = [v for v in values if v is not None]
+    values = sorted(v for v in values if v is not None)
     if not values:
         return None
-    return {"median": statistics.median(values), "min": min(values), "max": max(values), "n": len(values), "values": values}
+    p90 = values[min(len(values) - 1, int(round(0.9 * (len(values) - 1) + 0.4999)))]
+    return {"median": statistics.median(values), "min": values[0], "max": values[-1], "p90": p90, "n": len(values)}
 
 
-def fmt(s, digits=1, scale=1.0, expected=None):
+def fmt(s, digits=1, scale=1.0, expected=None, p90=False):
     if s is None:
         return "n/a"
     f = f"{{:.{digits}f}}"
     text = f.format(s["median"] / scale)
-    if s["n"] > 1 or s["min"] != s["max"]:
+    if p90:
+        text += f" (p90 {f.format(s['p90'] / scale)}; {f.format(s['min'] / scale)} to {f.format(s['max'] / scale)}; n {s['n']})"
+    elif s["n"] > 1 or s["min"] != s["max"]:
         text += f" ({f.format(s['min'] / scale)} to {f.format(s['max'] / scale)})"
-    if expected and s["n"] < expected:
+    if expected and not p90 and s["n"] < expected:
         text += f" [{s['n']} of {expected}]"
     return text
 
@@ -99,101 +102,213 @@ def pick(runs, core, line, kind, phase, key):
     return out
 
 
-def rows_for_line(runs, line, repeats):
-    """[(label, rust stat, go stat, scale, digits)] for one line."""
+PHASES = (("down", "one stream, 512 MiB down"), ("up", "one stream, 512 MiB up"),
+          ("pdown", "8 streams x 64 MiB down"), ("pup", "8 streams x 64 MiB up"))
+SATURATED = 0.9  # a process using this share of one CPU is taken to be at its limit
+
+
+def verdict(runs, core, line, phase):
+    """'host', 'server', 'generator' or 'server and generator': what limited a phase, from the median shares."""
+    sh = {}
+    for key in ("host", "xray", "page", "generator"):
+        v = stat(pick(runs, core, line, "seq", phase, "share_" + key))
+        sh[key] = v["median"] if v else None
+    if sh["host"] is None or sh["generator"] is None:
+        return "unknown", sh
+    server = max(x for x in (sh["xray"], sh["page"]) if x is not None) if (sh["xray"] is not None or sh["page"] is not None) else 0
+    if sh["host"] >= SATURATED:
+        return "host", sh
+    srv, gen = server >= SATURATED, sh["generator"] >= SATURATED
+    if srv and gen:
+        return "server and generator", sh
+    if srv:
+        return "server", sh
+    if gen:
+        return "generator", sh
+    return "none saturated", sh
+
+
+def rows_for_line(runs, line, cores):
+    """[(label, {core: stat}, scale, digits, direction, p90, phase)] for one line; direction is 'low', 'high' or None."""
     rows = []
 
-    def both(label, getter, scale=1.0, digits=1):
-        rows.append((label, stat(getter("rust")), stat(getter("go")), scale, digits))
+    def add(label, getter, scale=1.0, digits=1, direction="low", p90=False, phase=None):
+        rows.append((label, {c: stat(getter(c)) for c in cores}, scale, digits, direction, p90, phase))
 
-    both("Engine start (ms, inside the host)", lambda c: [r["engine_start_ms"] for r in runs if r["core"] == c and r["line"] == line and "engine_start_ms" in r and r["ok"]], 1.0, 1)
-    both("Process spawn to ready (ms)", lambda c: [r["spawn_to_ready_ms"] for r in runs if r["core"] == c and r["line"] == line and "spawn_to_ready_ms" in r and r["ok"]], 1.0, 0)
-    both("Footprint after 20 s at rest (MiB)", lambda c: pick(runs, c, line, "seq", "idle", "footprint_end"), MIB)
-    both("Resident size at rest, highest sampled (MiB)", lambda c: pick(runs, c, line, "seq", "idle", "resident_max_sampled"), MIB)
-    both("Idle CPU over the 20 s of rest (user + system, ms)", lambda c: pick(runs, c, line, "seq", "idle", "cpu_ms"), 1.0, 0)
-    both("Idle wakeups over the rest, package idle exits", lambda c: pick(runs, c, line, "seq", "idle", "wakeups_pkg_idle"), 1.0, 0)
-    both("Idle wakeups over the rest, interrupts", lambda c: pick(runs, c, line, "seq", "idle", "wakeups_interrupt"), 1.0, 0)
-    for name, label in (("down", "one stream, 512 MiB down"), ("up", "one stream, 512 MiB up"),
-                        ("pdown", "8 streams x 64 MiB down"), ("pup", "8 streams x 64 MiB up")):
-        both(f"Peak footprint, {label}, fresh process (MiB; kernel peak, start included)",
-             lambda c, n=name: [r["lifetime_peak_footprint"] for r in runs_of(runs, c, line, n)], MIB)
-        both(f"Peak footprint sampled during the phase, {label} (MiB)", lambda c, n=name: pick(runs, c, line, n, n, "footprint_peak_sampled"), MIB)
-        both(f"Footprint 2 s after, {label} (MiB)", lambda c, n=name: pick(runs, c, line, n, n, "footprint_settled"), MIB)
-        both(f"Resident size, highest sampled, {label} (MiB)", lambda c, n=name: pick(runs, c, line, n, n, "resident_max_sampled"), MIB)
-        both(f"Throughput, {label} (Mbit/s)", lambda c, n=name: pick(runs, c, line, n, n, "mbit_s"), 1.0, 0)
-        both(f"CPU, {label} (user + system s per GiB)", lambda c, n=name: pick(runs, c, line, n, n, "cpu_s_per_gib"), 1.0, 2)
-    both("Peak footprint over the whole sequence (MiB; one process: rest, 512 down, 512 up, 8x64 down, 8x64 up)",
-         lambda c: [r["lifetime_peak_footprint"] for r in runs_of(runs, c, line, "seq")], MIB)
-    both("Footprint at the end of the sequence (MiB)", lambda c: [r["footprint_now"] for r in runs_of(runs, c, line, "seq")], MIB)
+    def starts(key):
+        return lambda c: [r[key] for r in runs if r["core"] == c and r["line"] == line and key in r and r["ok"] and (r["kind"] == "start" or c == "before")]
+
+    add("Engine start in the host (ms; median, p90, range, n)", starts("engine_start_ms"), 1.0, 1, "low", True)
+    add("Process spawn to ready (ms; median, p90, range, n)", starts("spawn_to_ready_ms"), 1.0, 0, "low", True)
+    add("Footprint after 20 s at rest (MiB)", lambda c: pick(runs, c, line, "seq", "idle", "footprint_end"), MIB)
+    add("Resident size at rest, highest sampled (MiB)", lambda c: pick(runs, c, line, "seq", "idle", "resident_max_sampled"), MIB)
+    add("Idle CPU over the 20 s of rest (user + system, ms)", lambda c: pick(runs, c, line, "seq", "idle", "cpu_ms"), 1.0, 0)
+    add("Idle wakeups over the rest, package idle exits", lambda c: pick(runs, c, line, "seq", "idle", "wakeups_pkg_idle"), 1.0, 0)
+    add("Idle wakeups over the rest, interrupts", lambda c: pick(runs, c, line, "seq", "idle", "wakeups_interrupt"), 1.0, 0)
+    for name, label in PHASES:
+        add(f"Peak footprint sampled during the phase, {label} (MiB)", lambda c, n=name: pick(runs, c, line, "seq", n, "footprint_peak_sampled"), MIB)
+        add(f"Footprint 10 s after the phase, {label} (MiB; 2 s in the run before)", lambda c, n=name: pick(runs, c, line, "seq", n, "footprint_settled"), MIB)
+        add(f"Throughput, {label} (Mbit/s)", lambda c, n=name: pick(runs, c, line, "seq", n, "mbit_s"), 1.0, 0, "high", False, name)
+        add(f"CPU of the host, {label} (user + system s per GiB)", lambda c, n=name: pick(runs, c, line, "seq", n, "cpu_s_per_gib"), 1.0, 2)
+    add("Peak footprint over the whole sequence (MiB; one process: rest, 512 down, 512 up, 8x64 down, 8x64 up)",
+        lambda c: [r["lifetime_peak_footprint"] for r in runs_of(runs, c, line, "seq")], MIB)
+    add("Footprint at the end of the sequence (MiB)", lambda c: [r["footprint_now"] for r in runs_of(runs, c, line, "seq")], MIB)
     return rows
 
 
 def load_baseline():
-    path = os.path.join(os.path.dirname(__file__), "baseline-rust-50687052907.json")
+    path = os.path.join(os.path.dirname(__file__), "baseline-rust-50695425213.json")
     if not os.path.exists(path):
         return None
     with open(path, encoding="utf-8") as f:
         return json.load(f)
 
 
-def render_engines(runs, repeats, lines, out):
-    base = load_baseline()
-    base_runs = base["engine_runs"] if base else []
+TITLES = {"reality": "VLESS + Reality, TCP, Vision", "hysteria2": "Hysteria 2", "xhttp": "VLESS + Reality, XHTTP"}
+TAGS = {"server": "limited by the server", "generator": "limited by the generator", "server and generator": "limited by the server and the generator"}
+
+
+def render_engines(runs, lines, out):
     if not runs:
         out.append("No engine run was recorded.\n")
         return
-    failed = [r for r in runs if not r["ok"]]
+    base = load_baseline()
+    base_runs = [dict(r, core="before") for r in base["engine_runs"]] if base else []
+    cores = ("go", "before", "rust", "rust-phone")
+    flagged = {}   # (line, label) -> the cores whose cell is limited by something else than the host
+    worse_far, worse_near = [], []
     for line in lines:
-        title = {"reality": "VLESS + Reality, TCP, Vision", "hysteria2": "Hysteria 2", "xhttp": "VLESS + Reality, XHTTP"}.get(line, line)
-        out.append(f"#### Line `{line}`: {title}\n")
-        out.append("| Reading | Go cores of v1.0.472 | Rust before (run 50687052907, core ae393c23) | Rust now |")
-        out.append("|---|---|---|---|")
-        before = {row[0]: row[1] for row in rows_for_line(base_runs, line, 3)} if base_runs else {}
-        for label, r, g, scale, digits in rows_for_line(runs, line, repeats):
-            out.append(f"| {label} | {fmt(g, digits, scale, repeats)} | {fmt(before.get(label), digits, scale, 3)} | {fmt(r, digits, scale, repeats)} |")
+        out.append(f"#### Line `{line}`: {TITLES.get(line, line)}\n")
+        out.append("| Reading | Go cores of v1.0.472 | Rust before (the run before, core a2cd2d04) | Rust now (desktop runtime shape) | Rust now, phone profile |")
+        out.append("|---|---|---|---|---|")
+        rows = rows_for_line(runs + base_runs, line, cores)
+        for label, st, scale, digits, direction, p90, phase in rows:
+            cells = []
+            for c in cores:
+                text = fmt(st[c], digits, scale, None, p90)
+                if phase and c != "before":
+                    v, _ = verdict(runs, c, line, phase)
+                    if v in TAGS:
+                        text += f" [{TAGS[v]}]"
+                        flagged.setdefault((line, label), set()).add(c)
+                cells.append(text)
+            out.append(f"| {label} | " + " | ".join(cells) + " |")
         out.append("")
-    # The cells where the Rust core is worse than the Go cores by more than the repeats' range.
-    out.append("#### Where the Rust core is still worse than the Go cores, beyond the repeats' range\n")
-    worse = []
-    for line in lines:
-        for label, r, g, scale, digits in rows_for_line(runs, line, repeats):
-            if not r or not g or "Process spawn" in label or "wakeups" in label:
-                continue
-            higher_is_better = "Throughput" in label
-            if higher_is_better:
-                bad = r["max"] < g["min"]
-            else:
-                bad = r["min"] > g["max"]
-            if bad:
-                worse.append(f"- `{line}`: {label}: Rust {fmt(r, digits, scale)}, Go {fmt(g, digits, scale)}")
-    out.extend(worse or ["- none: every Rust cell is better than, or overlaps, the Go cores' range."])
+        # the limit table
+        out.append(f"Limit of each throughput phase, `{line}`: the CPU of each process over the phase as a share of one CPU "
+                   f"(median of the repeats). A phase is limited by the server or by the generator when that process is at "
+                   f"{SATURATED:.1f} of one CPU or more and the core's host is below it; such a throughput is not compared.\n")
+        out.append("| Phase | Core | Host | Xray server | Page | Load generator | Verdict |")
+        out.append("|---|---|---|---|---|---|---|")
+        for name, label in PHASES:
+            for c in ("rust", "rust-phone", "go"):
+                v, sh = verdict(runs, c, line, name)
+                f = lambda x: "n/a" if x is None else f"{x:.2f}"  # noqa: E731
+                out.append(f"| {label} | {c} | {f(sh.get('host'))} | {f(sh.get('xray'))} | {f(sh.get('page'))} | {f(sh.get('generator'))} | {TAGS.get(v, v)} |")
+        out.append("")
+        # the two lists
+        gokey = "go"
+        for variant in ("rust", "rust-phone"):
+            for label, st, scale, digits, direction, p90, phase in rows:
+                r, g = st.get(variant), st.get(gokey)
+                if not r or not g or direction is None or "Process spawn" in label:
+                    continue
+                if phase and ({variant, gokey} & flagged.get((line, label), set())):
+                    continue
+                behind = r["median"] < g["median"] if direction == "high" else r["median"] > g["median"]
+                if not behind:
+                    continue
+                far = r["max"] < g["min"] if direction == "high" else r["min"] > g["max"]
+                item = f"- `{line}`, {variant}: {label}: Rust {fmt(r, digits, scale, None, p90)}, Go {fmt(g, digits, scale, None, p90)}"
+                (worse_far if far else worse_near).append(item)
+    out.append("#### Cells where the Rust core is worse than the Go cores, beyond the repeats' range\n")
+    out.extend(worse_far or ["- none."])
     out.append("")
-    # The Go runtime's and the Rust core's own accounts.
-    out.append("#### What each host says about itself at the end of the sequence\n")
+    out.append("#### Cells where the Rust core is worse on the medians, with the ranges overlapping\n")
+    out.extend(worse_near or ["- none."])
+    out.append("")
+    render_profile(runs, lines, out)
+    render_accounts(runs, lines, out)
+    render_start_timeline(runs, lines, out)
+    render_evidence(runs, lines, out)
+
+
+def render_profile(runs, lines, out):
+    out.append("#### The phone profile is in force\n")
+    out.append("The switch is `GHOSTLANE_RUNTIME_PROFILE=phone` (one runtime worker, the constrained memory class). Each Rust host reports its runtime's worker count from the core's own account:\n")
+    out.append("| Line | Rust now, workers | Rust now, phone profile, workers |")
+    out.append("|---|---|---|")
+    for line in lines:
+        cells = []
+        for core in ("rust", "rust-phone"):
+            rs = runs_of(runs, core, line, "seq")
+            w = {(r.get("host_final") or {}).get("core", {}).get("rt", {}).get("workers", "?") for r in rs}
+            cells.append(", ".join(str(x) for x in sorted(w, key=str)) or "n/a")
+        out.append(f"| {line} | {cells[0]} | {cells[1]} |")
+    out.append("")
+
+
+def render_accounts(runs, lines, out):
+    out.append("#### What each host says about itself at the end of the sequence (last repeat)\n")
     out.append("| Line | Core | Its own account |")
     out.append("|---|---|---|")
     for line in lines:
-        for core in ("rust", "go"):
+        for core in ("rust", "rust-phone", "go"):
             rs = runs_of(runs, core, line, "seq")
             if not rs:
                 continue
             f = rs[-1].get("host_final") or {}
-            if core == "rust":
+            if core != "go":
                 b = (f.get("core") or {}).get("bytes", {})
+                rt = (f.get("core") or {}).get("rt", {})
                 text = (f"phys_footprint read inside the process {f.get('phys_footprint', 0) / MIB:.1f} MiB, its peak {f.get('phys_footprint_peak', 0) / MIB:.1f} MiB, "
                         f"resident peak {f.get('resident_peak', 0) / MIB:.1f} MiB; payload bytes held at most {b.get('peak', 0)} of B {b.get('cap', 0)}; "
-                        f"runtime: {(f.get('core') or {}).get('rt', {}).get('workers', '?')} workers")
+                        f"runtime: {rt.get('workers', '?')} workers, {json.dumps(rt, sort_keys=True)}")
             else:
                 text = (f"Go runtime: heap in use {f.get('go_heap_inuse', 0) / MIB:.1f} MiB, sys {f.get('go_sys', 0) / MIB:.1f} MiB, released {f.get('go_released', 0) / MIB:.1f} MiB, "
                         f"stacks {f.get('go_stack_sys', 0) / MIB:.1f} MiB, {f.get('go_num_gc', 0)} collections, {f.get('go_goroutines', 0)} goroutines, GOMAXPROCS {f.get('go_maxprocs', '?')}, soft limit {f.get('go_limit_bytes', 0) / MIB:.0f} MiB")
             out.append(f"| {line} | {core} | {text} |")
     out.append("")
-    if failed:
-        out.append("#### Runs that did not finish ok\n")
-        for r in failed:
-            what = r.get("error") or "; ".join(f"{p['phase']}: {p['errors']}" for p in r["phases"] if not p["ok"])
-            out.append(f"- {r['core']} {r['line']} {r['kind']} repeat {r['repeat']}: {what}")
-        out.append("")
+
+
+def render_start_timeline(runs, lines, out):
+    out.append("#### The Rust host's start, step by step (median over the starts, ms since the first line of `serve`)\n")
+    out.append("| Line | Core | " + " | ".join(("resolvers", "arrangement", "substitute", "budget", "core_start")) + " | starts |")
+    out.append("|---|---|---|---|---|---|---|---|")
+    for line in lines:
+        for core in ("rust", "rust-phone"):
+            rs = [r for r in runs if r["core"] == core and r["line"] == line and r["kind"] == "start" and r["ok"] and r.get("start_timeline_ms")]
+            if not rs:
+                continue
+            cells = []
+            for k in ("resolvers", "arrangement", "substitute", "budget", "core_start"):
+                v = stat([r["start_timeline_ms"].get(k) for r in rs])
+                cells.append(f"{v['median']:.1f}" if v else "n/a")
+            out.append(f"| {line} | {core} | " + " | ".join(cells) + f" | {len(rs)} |")
+    out.append("")
+
+
+def render_evidence(runs, lines, out):
+    rs = [r for r in runs if r["kind"] == "pupx" and r["ok"]]
+    if not rs:
+        return
+    out.append("#### Evidence for the Reality 8 x 64 MiB upload: the phase over and over, per-thread CPU of the host\n")
+    out.append("Each core ran 8 x 64 MiB up repeatedly for a few seconds. CPU is `ps -M` user + system seconds per thread of the host over those seconds, the busiest first; the `sample` output of each host is in the artifact (`sample-<core>-reality-1.txt`).\n")
+    out.append("| Core | Mbit/s | Host / Xray / page / generator (CPUs) | Busiest threads of the host (CPU s over the run) |")
+    out.append("|---|---|---|---|")
+    for r in sorted(rs, key=lambda r: r["core"]):
+        ph = r["phases"][0]
+        tb, ta = ph.get("threads_before") or [], ph.get("threads_after") or []
+        deltas = []
+        if tb and ta:
+            for i in range(min(len(tb), len(ta))):
+                deltas.append((ta[i][0] + ta[i][1]) - (tb[i][0] + tb[i][1]))
+            deltas += [sum(ta[i]) for i in range(len(tb), len(ta))]
+        deltas = sorted(deltas, reverse=True)
+        top = ", ".join(f"{d:.2f}" for d in deltas[:8]) or "n/a"
+        shares = " / ".join(f"{ph.get('share_' + k, float('nan')):.2f}" for k in ("host", "xray", "page", "generator"))
+        out.append(f"| {r['core']} | {ph.get('mbit_s', 'n/a')} | {shares} | {top} ({len(deltas)} threads) |")
+    out.append("")
 
 
 def mb(n):
@@ -253,7 +368,9 @@ def main(args):
     if len(args) != 3 or args[0] != "render":
         raise SystemExit(__doc__)
     work, prefix = args[1], args[2]
-    runs = load_lines(os.path.join(work, "results.jsonl"))
+    runs = []
+    for path in sorted(glob.glob(os.path.join(work, "results*.jsonl"))):
+        runs += load_lines(path)
     meta = json.load(open(os.path.join(work, "env.json"), encoding="utf-8")) if os.path.exists(os.path.join(work, "env.json")) else {}
     sizes = {}
     for name in ("old", "new"):
@@ -261,11 +378,11 @@ def main(args):
         if os.path.exists(p):
             sizes[name] = json.load(open(p, encoding="utf-8"))
     pins = open(os.path.join(work, "pins-go.txt"), encoding="utf-8").read() if os.path.exists(os.path.join(work, "pins-go.txt")) else ""
-    repeats = max([r["repeat"] for r in runs] or [0])
+    repeats = max([r["repeat"] for r in runs if r["kind"] == "seq"] or [0])
     lines = []
-    for r in runs:
-        if r["line"] not in lines:
-            lines.append(r["line"])
+    for line in ("reality", "hysteria2", "xhttp"):
+        if any(r["line"] == line for r in runs):
+            lines.append(line)
 
     result = {"environment": meta, "go_pins": pins, "engine_runs": runs, "sizes": sizes}
     with open(prefix + ".json", "w", encoding="utf-8") as f:
@@ -294,7 +411,7 @@ def main(args):
                "peak is the kernel's `ri_lifetime_max_phys_footprint`, the same ledger's peak since the process began, so a fresh-process peak includes the start. "
                f"The limit on a phone is about 50 MB; the extension's own stated target is {own} MiB (MemoryRelief.swift). "
                f"Each cell is the median of the repeats, then the smallest to the largest; {repeats} repeat(s) were made.\n")
-    render_engines(runs, repeats, lines, out)
+    render_engines(runs, lines, out)
     out.append("## Part B: sizes of the iOS app, Release, device, unsigned\n")
     render_sizes(sizes, out)
     out.append((open(os.path.join(os.path.dirname(__file__), "LIMITS.md"), encoding="utf-8").read()))

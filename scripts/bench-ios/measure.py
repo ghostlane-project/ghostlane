@@ -69,7 +69,13 @@ KINDS = {
     "pdown": ["pdown"],
     "pup": ["pup"],
     "seq": ["idle", "down", "up", "pdown", "pup"],
+    # a start and a stop, nothing else: the start-time readings
+    "start": [],
+    # 8 x 64 MiB up, over and over for EVIDENCE_S s, with `sample` and the
+    # per-thread CPU of the host: the evidence for a cell that is behind
+    "pupx": ["pupx"],
 }
+EVIDENCE_S = env_int("BENCH_EVIDENCE_S", 8)
 
 
 # ---------------------------------------------------------------- libproc
@@ -274,8 +280,33 @@ def run_streams(port, fn, count, nbytes):
 
 # ---------------------------------------------------------------- the phases
 
-def phase(name, pid, sampler, port):
+def threads_of(pid):
+    """[(user s, system s)] of each thread of pid, from `ps -M` (macOS)."""
+    try:
+        text = subprocess.run(["ps", "-M", "-p", str(pid)], capture_output=True, text=True, timeout=10).stdout
+    except Exception:  # noqa: BLE001 - evidence only
+        return []
+    out = []
+    for line in text.splitlines()[1:]:
+        f = line.split()
+        if len(f) < 9:
+            continue
+
+        def secs(t):
+            m, _, rest = t.partition(":")
+            try:
+                return int(m) * 60 + float(rest)
+            except ValueError:
+                return 0.0
+
+        out.append((secs(f[7]), secs(f[6])))
+    return out
+
+
+def phase(name, pid, sampler, port, others=None, evidence=None):
     sampler.reset()
+    others = others or {}
+    others_before = {k: rusage(v) for k, v in others.items() if v}
     before = rusage(pid)
     began = time.time()
     moved, errors = 0, []
@@ -289,8 +320,28 @@ def phase(name, pid, sampler, port):
         moved, errors = run_streams(port, download, STREAMS, PAR_MIB * MIB)
     elif name == "pup":
         moved, errors = run_streams(port, upload, STREAMS, PAR_MIB * MIB)
+    elif name == "pupx":
+        t_before = threads_of(pid)
+        sampler_proc = None
+        if evidence:
+            try:
+                sampler_proc = subprocess.Popen(["sample", str(pid), "4", "1", "-file", evidence], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            except Exception as e:  # noqa: BLE001 - evidence only
+                print(f"sample did not start: {type(e).__name__}: {e}")
+        end = time.time() + EVIDENCE_S
+        while time.time() < end:
+            m, e = run_streams(port, upload, STREAMS, PAR_MIB * MIB)
+            moved += m
+            errors += e
+        if sampler_proc:
+            try:
+                sampler_proc.wait(timeout=30)
+            except subprocess.TimeoutExpired:
+                sampler_proc.kill()
+        t_after = threads_of(pid)
     seconds = time.time() - began
     after = rusage(pid)
+    others_after = {k: rusage(v) for k, v in others.items() if v}
     peak_sampled, res_max = sampler.read()
     peak_sampled = max(peak_sampled, (before or {}).get("footprint", 0), (after or {}).get("footprint", 0))
     res_max = max(res_max, (before or {}).get("resident", 0), (after or {}).get("resident", 0))
@@ -316,6 +367,14 @@ def phase(name, pid, sampler, port):
         out["cpu_ms"] = round(cpu * 1000, 1)
         out["wakeups_pkg_idle"] = after["wk_idle"] - before["wk_idle"]
         out["wakeups_interrupt"] = after["wk_interrupt"] - before["wk_interrupt"]
+        out["share_host"] = round(cpu / seconds, 3) if seconds > 0 else None
+        for k in others_before:
+            b, af = others_before[k], others_after.get(k)
+            if b and af and seconds > 0:
+                out["share_" + k] = round(((af["user_s"] - b["user_s"]) + (af["system_s"] - b["system_s"])) / seconds, 3)
+        if name == "pupx":
+            out["threads_before"] = t_before
+            out["threads_after"] = t_after
         if moved:
             out["mbit_s"] = round(moved * 8 / seconds / 1e6, 1)
             out["cpu_s_per_gib"] = round(cpu / (moved / (1 << 30)), 3)
@@ -353,6 +412,9 @@ def main():
     p.add_argument("--repeat", type=int, required=True)
     p.add_argument("--socks-port", type=int, required=True)
     p.add_argument("--out", required=True)
+    p.add_argument("--xray-pid", type=int, default=0)
+    p.add_argument("--page-pid", type=int, default=0)
+    p.add_argument("--evidence-dir", default="")
     p.add_argument("command", nargs=argparse.REMAINDER)
     a = p.parse_args()
     command = a.command[1:] if a.command and a.command[0] == "--" else a.command
@@ -369,12 +431,16 @@ def main():
         host.kill()
     else:
         result["spawn_to_ready_ms"] = round((time.time() - spawned) * 1000, 1)
-        result["engine_start_ms"] = float(ready.split()[-1])
+        parts = ready.split()
+        result["engine_start_ms"] = float(parts[2] if len(parts) >= 3 else parts[1])
+        result["start_timeline_ms"] = {k: float(v) for k, v in (t.split("=", 1) for t in parts[3:] if "=" in t)}
         sampler = Sampler(host.pid)
         time.sleep(0.3)
+        others = {"xray": a.xray_pid, "page": a.page_pid, "generator": os.getpid()}
+        evidence = os.path.join(a.evidence_dir, f"sample-{a.core}-{a.line}-{a.repeat}.txt") if a.evidence_dir else None
         try:
             for name in KINDS[a.kind]:
-                result["phases"].append(phase(name, host.pid, sampler, a.socks_port))
+                result["phases"].append(phase(name, host.pid, sampler, a.socks_port, others, evidence))
             last = rusage(host.pid)
             result["lifetime_peak_footprint"] = last["footprint_peak"] if last else None
             result["footprint_now"] = last["footprint"] if last else None

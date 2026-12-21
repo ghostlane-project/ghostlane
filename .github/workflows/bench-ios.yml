@@ -109,12 +109,19 @@ jobs:
             scripts/bench-ios/sizes.py scripts/bench-ios/report.py
 
   engines:
-    name: Part A, the engines on a Mac
+    name: Part A, the engines on a Mac (${{ matrix.line }})
     needs: plan
     if: contains(fromJSON('["all","engines"]'), needs.plan.outputs.parts)
     runs-on: xcode-27
-    timeout-minutes: 180
+    timeout-minutes: 240
+    # One Mac per line: each builds the same two things, measures one line, and
+    # the report puts them together. The cores of one line always share a Mac.
+    strategy:
+      fail-fast: false
+      matrix:
+        line: [reality, hysteria2, xhttp]
     env:
+      BENCH_LINES: ${{ matrix.line }}
       MODE: ${{ needs.plan.outputs.mode }}
       XRAY_VERSION: '26.7.11'
     steps:
@@ -226,13 +233,17 @@ jobs:
             rust_core_commit="$GHOSTLANE_CORE_COMMIT" rust_toolchain="$GHOSTLANE_CORE_TOOLCHAIN" > /dev/null
           rc=0
           bash scripts/bench-ios/run-engines.sh "$RUNNER_TEMP/bench" out/apple "$RUNNER_TEMP/xray" "$RUNNER_TEMP/go-host/gohost" "$MODE" 2>&1 | tee bench-out/engines.log || rc=$?
-          cp "$RUNNER_TEMP/bench/results.jsonl" bench-out/results.jsonl || true
+          cp "$RUNNER_TEMP/bench/results.jsonl" "bench-out/results-$BENCH_LINES.jsonl" || true
+          cp "$RUNNER_TEMP/bench/profile-proof.json" "bench-out/profile-proof-$BENCH_LINES.json" || true
+          cp -R "$RUNNER_TEMP/bench/evidence/." bench-out/ || true
+          mv bench-out/engines.log "bench-out/engines-$BENCH_LINES.log" || true
+          mv bench-out/go-build.log "bench-out/go-build-$BENCH_LINES.log" || true
           exit "$rc"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: ${{ !cancelled() }}
         with:
-          name: bench-ios-engines
+          name: bench-ios-engines-${{ matrix.line }}
           path: bench-out
           if-no-files-found: warn
 
