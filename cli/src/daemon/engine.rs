@@ -10,7 +10,7 @@ use gocompat::time::Timestamp;
 
 use super::clock::{Clock, FakeClock};
 use super::links::{Device, FetchError, REFUSAL_NONE};
-use super::{Deps, Engine, Front, FrontParams, OlcrtcParams, Routes, XrayParams};
+use super::{Deps, Engine, Front, FrontParams, OlcrtcParams, Routes};
 use crate::ipc::VersionInfo;
 use crate::store;
 use crate::store::Headers;
@@ -36,7 +36,6 @@ pub struct WorldState {
     pub fetches: usize,
     pub devices: Vec<Device>,
     pub engine_err: BTreeMap<String, String>,
-    pub xray_err: Option<String>,
     pub probe_err: Option<String>,
     pub dead_probe: BTreeSet<String>,
     pub dead_from: usize,
@@ -70,7 +69,6 @@ pub fn world(body: Vec<u8>) -> World {
         fetches: 0,
         devices: Vec::new(),
         engine_err: BTreeMap::new(),
-        xray_err: None,
         probe_err: None,
         dead_probe: BTreeSet::new(),
         dead_from: 0,
@@ -113,7 +111,6 @@ pub fn count(event: &str, word: &str) -> usize {
 
 pub struct FakeEngine {
     pub world: World,
-    pub name: String,
     pub addr: String,
 }
 
@@ -133,14 +130,7 @@ impl Engine for FakeEngine {
         }
     }
     fn stop(&self) -> Result<(), String> {
-        self.world
-            .lock()
-            .expect("world")
-            .rec(if self.name == "xray" {
-                "xray-stop"
-            } else {
-                "engine-stop"
-            });
+        self.world.lock().expect("world").rec("engine-stop");
         Ok(())
     }
 }
@@ -269,26 +259,7 @@ pub fn deps(
             }
             Ok(Box::new(FakeEngine {
                 world: Arc::clone(&world),
-                name: "engine".to_string(),
                 addr: "127.0.0.1:1".to_string(),
-            }) as Box<dyn Engine>)
-        })
-    };
-    let start_xray = {
-        let world = Arc::clone(world);
-        Box::new(move |params: &XrayParams| {
-            let state = world.lock().expect("world");
-            let error = state.xray_err.clone();
-            let word = format!("xray:{}", params.line.host);
-            drop(state);
-            world.lock().expect("world").rec(word);
-            if let Some(why) = error {
-                return Err(why);
-            }
-            Ok(Box::new(FakeEngine {
-                world: Arc::clone(&world),
-                name: "xray".to_string(),
-                addr: "127.0.0.1:2".to_string(),
             }) as Box<dyn Engine>)
         })
     };
@@ -365,7 +336,6 @@ pub fn deps(
         },
         decrypt: None,
         start_engine,
-        start_xray,
         start_front,
         routes: Box::new(RecordingRoutes {
             world: Arc::clone(world),

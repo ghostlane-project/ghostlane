@@ -7,9 +7,7 @@ use std::net::IpAddr;
 use gocompat::time::Timestamp;
 
 use super::links::{self, Entry, FetchError, REFUSAL_NONE};
-use super::{
-    BringUp, BringUpStage, Daemon, FrontParams, Live, LoopState, OlcrtcParams, Phase, XrayParams,
-};
+use super::{BringUp, BringUpStage, Daemon, FrontParams, Live, LoopState, OlcrtcParams, Phase};
 use crate::ipc::{self, EntryView, ProxyView, Request, Response, Status, SubscriptionView};
 use crate::store::{self, Cache, Headers, Selection, Subscription};
 
@@ -1074,19 +1072,8 @@ impl Daemon {
                     };
                     bringing.engine_obj = Some((self.deps.start_engine)(&params)?);
                     bringing.stage = BringUpStage::ConfirmEngine;
-                } else if let Some(vless) = &bringing.entry.vless {
-                    if vless.transport == "xhttp" {
-                        bringing.engine_obj = Some((self.deps.start_xray)(&XrayParams {
-                            line: vless.clone(),
-                            raw: bringing.entry.raw.clone(),
-                        })?);
-                        bringing.stage = BringUpStage::ConfirmEngine;
-                    } else if bringing.mode == "tun" {
-                        bringing.stage = BringUpStage::Preflight;
-                    } else {
-                        bringing.stage = BringUpStage::ProbeInbound;
-                    }
-                } else if bringing.entry.hy2.is_some() {
+                } else if bringing.entry.vless.is_some() || bringing.entry.hy2.is_some() {
+                    // a line the front carries itself, XHTTP included
                     if bringing.mode == "tun" {
                         bringing.stage = BringUpStage::Preflight;
                     } else {

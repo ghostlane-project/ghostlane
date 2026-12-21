@@ -2,24 +2,21 @@
 //! of the pin, the tun, the liveness probe, and the loop that serves the
 //! control socket from the daemon's one thread.
 //!
-//! The state machine (`state.rs`) asks for five things and this file answers
+//! The state machine (`state.rs`) asks for three things and this file answers
 //! them with the program's own parts:
 //!
 //! - a room (`start_engine`): `ghostlane-engine` with a room session, its
 //!   SOCKS port behind a login of this start;
-//! - an XHTTP line (`start_xray`): `ghostlane-engine` with a core session of
-//!   the line (`gl-coreconfig`, from the link), its own inbound behind a login
-//!   of this start;
 //! - the front (`start_front`): a core in a process of its own whose inbound
 //!   is the probe's (and, in proxy mode, the proxy the person asked for), its
-//!   way out the line itself (VLESS, Hysteria2) or the SOCKS port of the
-//!   engine in front of it (a room, an XHTTP line); in tun mode hev
+//!   way out the line itself (VLESS, over TCP or XHTTP, and Hysteria2) or the
+//!   SOCKS port of the engine in front of it (a room); in tun mode hev
 //!   (`gl-routes`) takes what the device carries to that inbound;
 //! - the probe: one request through a SOCKS port.
 //!
 //! Proxy mode is the core's own inbound. No other program stands in front.
 
-use std::net::{TcpListener, ToSocketAddrs as _};
+use std::net::ToSocketAddrs as _;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -39,7 +36,7 @@ use ureq::ResponseExt as _;
 use super::clock::Clock;
 use super::links::{self, Device, FetchError};
 use super::routes::RulesRoutes;
-use super::{scrub, Daemon, Deps, Engine, Front, FrontParams, OlcrtcParams, XrayParams};
+use super::{scrub, Daemon, Deps, Engine, Front, FrontParams, OlcrtcParams};
 use crate::engine::{self as engine_child, Options};
 use crate::ipc::{self, Request, Response};
 use crate::store::{Headers, UserInfo};
@@ -266,14 +263,6 @@ fn split_address(address: &str) -> Result<(String, u16), String> {
         .parse::<u16>()
         .map_err(|_| format!("{address:?} has no port"))?;
     Ok((host.trim_matches(['[', ']']).to_string(), port))
-}
-
-fn free_port() -> Result<u16, String> {
-    let listener = TcpListener::bind("127.0.0.1:0").map_err(|e| format!("no free port: {e}"))?;
-    listener
-        .local_addr()
-        .map(|a| a.port())
-        .map_err(|e| format!("no free port: {e}"))
 }
 
 // ---------------------------------------------------------------------------
@@ -620,26 +609,6 @@ pub fn deps(settings: &Settings, log: Log) -> Deps {
             },
         )
     };
-    let start_xray = {
-        let (state_dir, log) = (state_dir.clone(), Arc::clone(&log));
-        Box::new(
-            move |params: &XrayParams| -> Result<Box<dyn Engine>, String> {
-                let options = options(&state_dir, &log)?;
-                let spec = resolved(spec_from_link(&params.raw)?)?;
-                let (user, pass) = engine_child::random_login()?;
-                let port = free_port()?;
-                let text = core_config(&spec, port, &SocksLogin::new(&user, &pass), None, None)?;
-                let core = engine_child::start_core(
-                    &options,
-                    &text,
-                    Some((user.as_str(), pass.as_str())),
-                    None,
-                    None,
-                )?;
-                Ok(Box::new(core) as Box<dyn Engine>)
-            },
-        )
-    };
     let start_front_dep = {
         let (state_dir, log) = (state_dir.clone(), Arc::clone(&log));
         Box::new(move |params: &FrontParams| start_front(&state_dir, &log, &manager, uid, params))
@@ -659,7 +628,6 @@ pub fn deps(settings: &Settings, log: Log) -> Deps {
         },
         decrypt: decryptor(),
         start_engine,
-        start_xray,
         start_front: start_front_dep,
         routes: Box::new(rules),
         probe: Box::new(move |address, user, pass| {
@@ -715,19 +683,34 @@ enum Message {
     Stop,
 }
 
-/// The longest the loop waits for a message or a deadline. A wrong clock can
-/// never park it for longer, and a state with no deadline looks again at this
-/// pace.
-const LONGEST_WAIT: Duration = Duration::from_secs(1);
+/// The longest the loop waits before it reads the clock again. The
+/// deadlines the daemon sets (the probe interval, 30 s, and the retry delays,
+/// 10 s to 300 s) are wall-clock times, and the thread's timed wait counts on
+/// the monotonic clock, which stands still while the machine is suspended.
+/// A laptop that slept through a deadline would otherwise wake and sit out
+/// the rest of the wait before it probes a line that the sleep has most
+/// likely ended; with this cap it looks within 10 s, a third of the probe
+/// interval, for six wakes a minute while a deadline is pending. The same
+/// cap bounds how long a wall clock that was set back can park the loop. A
+/// state with no deadline is not woken at all.
+const LONGEST_WAIT: Duration = Duration::from_secs(10);
 
-/// What the loop does before its next pass: `None` takes only a message that
-/// is already queued (a step is due now), `Some` waits for one up to the
-/// next deadline.
-fn wait_for(next: Option<i64>, now: i64) -> Option<Duration> {
+/// What the loop does before its next pass.
+#[derive(Debug, PartialEq, Eq)]
+enum Wait {
+    /// A step is due now: take only a message that is already queued.
+    Poll,
+    /// Nothing is due: sleep until a message comes.
+    Block,
+    /// Sleep until a message comes or the next deadline.
+    Until(Duration),
+}
+
+fn wait_for(next: Option<i64>, now: i64) -> Wait {
     match next {
-        None => Some(LONGEST_WAIT),
-        Some(at) if at <= now => None,
-        Some(at) => Some(Duration::from_millis((at - now) as u64).min(LONGEST_WAIT)),
+        None => Wait::Block,
+        Some(at) if at <= now => Wait::Poll,
+        Some(at) => Wait::Until(Duration::from_millis((at - now) as u64).min(LONGEST_WAIT)),
     }
 }
 
@@ -735,18 +718,21 @@ fn wait_for(next: Option<i64>, now: i64) -> Option<Duration> {
 /// taken when its deadline has come, at once when it is already due, and the
 /// thread sleeps until the next message or deadline otherwise. A state with
 /// no deadline (idle, or failed with nothing that matches) has nothing to
-/// poll: a list is fetched and a line is started only by a request, and a
-/// running line always carries its own deadline. `passes` counts the loop's
+/// poll: a list is fetched and a line is started only by a request, so the
+/// thread blocks until one comes. A running line carries its own deadline,
+/// the probe interval. `passes` counts the loop's
 /// turns, for the tests.
 fn serve(daemon: &mut Daemon, rx: &Receiver<Message>, passes: &AtomicU64) {
     loop {
         passes.fetch_add(1, Ordering::Relaxed);
+        let gone = |_: mpsc::RecvError| mpsc::RecvTimeoutError::Disconnected;
         let got = match wait_for(daemon.next_deadline(), daemon.now_ms()) {
-            None => rx.try_recv().map_err(|e| match e {
+            Wait::Poll => rx.try_recv().map_err(|e| match e {
                 mpsc::TryRecvError::Empty => mpsc::RecvTimeoutError::Timeout,
                 mpsc::TryRecvError::Disconnected => mpsc::RecvTimeoutError::Disconnected,
             }),
-            Some(wait) => rx.recv_timeout(wait),
+            Wait::Block => rx.recv().map_err(gone),
+            Wait::Until(wait) => rx.recv_timeout(wait),
         };
         match got {
             Ok(Message::Call(request, reply)) => {
@@ -819,6 +805,41 @@ mod answer_tests {
     use super::*;
 
     const PANELS: &str = "../sharedUI/src/commonTest/resources/vectors/panel-answers.json";
+
+    const XHTTP_LINK: &str = "vless://00000000-0000-4000-8000-000000000000@203.0.113.9:8444?type=xhttp&security=reality&encryption=none&pbk=AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA&sid=ab12&fp=chrome&sni=yandex.ru&path=/pk&host=yandex.ru&mode=packet-up#DE";
+
+    /// The front's own core carries an XHTTP line: the line's stream settings
+    /// are on its way out, and the probe's and the user's inbounds are on its
+    /// way in, with no SOCKS outbound standing in for the line.
+    #[test]
+    fn the_front_core_config_of_an_xhttp_link_has_its_stream_and_the_users_inbound() {
+        let spec = spec_from_link(XHTTP_LINK).expect("a spec");
+        let user = UserInbound {
+            listen: "127.0.0.1".to_string(),
+            port: 31_080,
+            user: String::new(),
+            pass: String::new(),
+        };
+        let login = SocksLogin::new("u", "p");
+        let text = core_config(&spec, 31_000, &login, Some(&user), None).expect("a config");
+        let doc: Value = serde_json::from_str(&text).expect("json");
+        let line = &doc["outbounds"][0];
+        assert_eq!(line["tag"], json!(coreconfig::LINE));
+        assert_eq!(line["protocol"], json!("vless"));
+        let stream = &line["streamSettings"];
+        assert_eq!(stream["network"], json!("xhttp"));
+        assert_eq!(stream["security"], json!("reality"));
+        assert_eq!(stream["xhttpSettings"]["path"], json!("/pk"));
+        assert_eq!(stream["xhttpSettings"]["host"], json!("yandex.ru"));
+        assert_eq!(stream["xhttpSettings"]["mode"], json!("packet-up"));
+        let ports: Vec<u64> = doc["inbounds"]
+            .as_array()
+            .expect("inbounds")
+            .iter()
+            .filter_map(|inbound| inbound["port"].as_u64())
+            .collect();
+        assert_eq!(ports, vec![31_000, 31_080]);
+    }
 
     /// What the program makes of every panel answer the vectors hold: one
     /// decision per answer, a refusal final and its body never offered as a list.
@@ -1023,7 +1044,7 @@ mod loop_tests {
         });
         thread::sleep(Duration::from_millis(300));
         let idle = passes.load(Ordering::Relaxed);
-        assert!(idle <= 3, "idle passes in 300 ms: {idle}");
+        assert_eq!(idle, 1, "idle passes in 300 ms: {idle}");
         let call = |verb: &str, selector: &str, source: &str| {
             let (reply, answer) = mpsc::channel();
             let request = Request {
@@ -1042,9 +1063,75 @@ mod loop_tests {
         let before = passes.load(Ordering::Relaxed);
         thread::sleep(Duration::from_millis(300));
         let connected = passes.load(Ordering::Relaxed) - before;
-        assert!(connected <= 3, "connected passes in 300 ms: {connected}");
+        assert!(connected <= 1, "connected passes in 300 ms: {connected}");
         tx.send(Message::Stop).expect("stop");
         thread.join().expect("the loop ends");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// With no deadline the loop blocks: it neither polls nor wakes on a
+    /// timer, and a deadline further off than the longest wait is cut to it,
+    /// so the probe interval and the retry delays are each waited in pieces
+    /// that end with a look at the clock.
+    #[test]
+    fn what_the_loop_waits_for_follows_the_deadline() {
+        assert_eq!(wait_for(None, 1_000), Wait::Block);
+        assert_eq!(wait_for(Some(1_000), 1_000), Wait::Poll);
+        assert_eq!(wait_for(Some(900), 1_000), Wait::Poll);
+        assert_eq!(
+            wait_for(Some(3_000), 1_000),
+            Wait::Until(Duration::from_secs(2))
+        );
+        for deadline in [1_000 + 30_000, 1_000 + 300_000, 1_000 + 3_600_000] {
+            let wait = wait_for(Some(deadline), 1_000);
+            assert_eq!(wait, Wait::Until(LONGEST_WAIT));
+            // A machine that slept through the deadline looks at the clock
+            // well inside one probe interval of waking.
+            assert!(matches!(wait, Wait::Until(cut) if cut <= Duration::from_secs(10)));
+        }
+    }
+
+    /// A daemon with no deadline wakes for nothing, and still answers a call
+    /// and ends on a stop at once.
+    #[test]
+    fn a_daemon_with_no_deadline_answers_and_stops_at_once() {
+        let passes = Arc::new(AtomicU64::new(0));
+        let (tx, rx) = mpsc::channel::<Message>();
+        let counted = Arc::clone(&passes);
+        let dir = rig_dir();
+        let d = dir.clone();
+        let world = engine::world(engine::fixture("partner-olcbox.txt"));
+        let thread = thread::spawn(move || {
+            let clock = FakeClock::new();
+            let deps = engine::deps(&world, d, &clock, Box::new(|_| {}));
+            let mut daemon = Daemon::new(deps);
+            daemon.run();
+            serve(&mut daemon, &rx, &counted);
+        });
+        thread::sleep(Duration::from_millis(300));
+        assert_eq!(passes.load(Ordering::Relaxed), 1);
+        let (reply, answer) = mpsc::channel();
+        let at = Instant::now();
+        let request = Request {
+            verb: "status".to_string(),
+            ..Request::default()
+        };
+        tx.send(Message::Call(request, reply)).expect("send");
+        let response = answer.recv_timeout(Duration::from_secs(5)).expect("answer");
+        assert!(response.ok);
+        assert!(
+            at.elapsed() < Duration::from_millis(200),
+            "{:?}",
+            at.elapsed()
+        );
+        let at = Instant::now();
+        tx.send(Message::Stop).expect("stop");
+        thread.join().expect("the loop ends");
+        assert!(
+            at.elapsed() < Duration::from_millis(200),
+            "{:?}",
+            at.elapsed()
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -28,7 +28,7 @@ use crate::ipc::{Request, Response, Status, VersionInfo};
 use crate::store::{Config, Headers, Selection};
 
 use clock::Clock;
-use links::{Device, Entry, FetchError, OlcrtcLine, VlessLine};
+use links::{Device, Entry, FetchError, OlcrtcLine};
 
 /// A connected line's engine (none for a native line) and its front.
 pub trait Engine {
@@ -92,12 +92,6 @@ pub struct OlcrtcParams {
     pub device_id: String,
 }
 
-pub struct XrayParams {
-    pub line: VlessLine,
-    /// The link as the list wrote it: what the core is started from.
-    pub raw: String,
-}
-
 pub struct FrontParams {
     pub mode: String,
     /// vless, hy2 or socks, what the fake engine records.
@@ -130,7 +124,6 @@ pub struct FrontParams {
 pub type Fetch = Box<dyn Fn(&str, Device) -> Result<(Vec<u8>, Headers), FetchError>>;
 pub type Decrypt = Box<dyn Fn(&str) -> Option<Vec<u8>>>;
 pub type StartEngine = Box<dyn Fn(&OlcrtcParams) -> Result<Box<dyn Engine>, String>>;
-pub type StartXray = Box<dyn Fn(&XrayParams) -> Result<Box<dyn Engine>, String>>;
 pub type StartFront = Box<dyn Fn(&FrontParams) -> Result<Box<dyn Front>, String>>;
 pub type Probe = Box<dyn Fn(&str, &str, &str) -> Result<(), String>>;
 pub type ProbeInbound = Box<dyn Fn() -> Result<(String, String, String), String>>;
@@ -143,7 +136,6 @@ pub struct Deps {
     pub device: Device,
     pub decrypt: Option<Decrypt>,
     pub start_engine: StartEngine,
-    pub start_xray: StartXray,
     pub start_front: StartFront,
     pub routes: Box<dyn Routes>,
     pub probe: Probe,
