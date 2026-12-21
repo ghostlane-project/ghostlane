@@ -562,7 +562,8 @@ def main(args):
                f"Each cell is the median of the repeats, then the smallest to the largest; {repeats} repeat(s) were made.\n")
     render_engines(runs, lines, out)
     render_regions(work, runs, lines, out)
-    render_regions(work, runs, ["xhttp"], out, ("rust-prev", "rust"), "the core before this change (rust-prev) against the core with it (rust)")
+    if glob.glob(os.path.join(work, "vmmap-rust-prev-*.txt")):
+        render_regions(work, runs, ["xhttp"], out, ("rust-prev", "rust"), "the core before this change (rust-prev) against the core with it (rust)")
     render_3d(runs, lines, out)
     out.append("## Part B: sizes of the iOS app, Release, device, unsigned\n")
     render_sizes(sizes, out)

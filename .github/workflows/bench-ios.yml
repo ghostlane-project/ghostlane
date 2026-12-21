@@ -74,6 +74,7 @@ jobs:
     outputs:
       mode: ${{ steps.plan.outputs.mode }}
       parts: ${{ steps.plan.outputs.parts }}
+      whiches: ${{ steps.plan.outputs.whiches }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -98,6 +99,12 @@ jobs:
           case "$parts" in all | engines | sizes | sizes-new | sizes-old) ;; *) echo "::error::parts $parts"; exit 1 ;; esac
           echo "mode=$mode" >> "$GITHUB_OUTPUT"
           echo "parts=$parts" >> "$GITHUB_OUTPUT"
+          # A pull request measures the second commit (`before=` in core-commit.txt) only when the file has one.
+          if [ "$EVENT" = pull_request ] && grep -q '^before=' scripts/bench-ios/core-commit.txt; then
+            echo 'whiches=["now","before"]' >> "$GITHUB_OUTPUT"
+          else
+            echo 'whiches=["now"]' >> "$GITHUB_OUTPUT"
+          fi
           echo "mode $mode, parts $parts"
 
       - name: They parse, and shellcheck has nothing to say
@@ -121,9 +128,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        line: [reality, xhttp]
+        line: [reality, hysteria2, xhttp]
+        which: ${{ fromJSON(needs.plan.outputs.whiches) }}
         # now: the commit of core-commit.txt (`commit=`); before: its `before=` line, measured as rust-prev, go-prev
-        which: [now, before]
     env:
       BENCH_LINES: ${{ matrix.line }}
       BENCH_WHICH: ${{ matrix.which }}

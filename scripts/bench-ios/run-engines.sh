@@ -231,6 +231,7 @@ mkdir -p "$EVID"
 run_core() { # core line kind repeat
   local core="$1" line="$2" kind="$3" rep="$4" port cfg engine client
   client="$WORK/lines/$line/$line.client.json"
+  if [ "$MODE" = full ]; then if [ "$line" = xhttp ]; then export BENCH_VMMAP=1; else export BENCH_VMMAP=0; fi; fi
   if [ "$line" = xhttp ]; then export BENCH_VMMAP_MID_S=5; else export BENCH_VMMAP_MID_S=0.3; fi
   port="$(free_port)"
   cfg="$WORK/runs/$core-$line-$kind-$rep.json"
