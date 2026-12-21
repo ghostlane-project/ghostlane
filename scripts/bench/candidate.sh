@@ -27,7 +27,7 @@ case "${1:-}" in
     } | tee -a "$GITHUB_ENV"
     ;;
   build)
-    sudo apt-get update -q
+    sudo apt-get update -q || echo "apt-get update reported errors (a source that could not be fetched); going on with the package lists that were"
     sudo apt-get install -y -q --no-install-recommends cmake clang lld llvm libclang-dev qemu-user-static
     [ -z "${CANDIDATE_CORE_COMMIT:-}" ] || export GHOSTLANE_CORE_PIN_OVERRIDE="$CANDIDATE_CORE_COMMIT"
     export CORE_OUT="$PWD/$src/out/linux" HEV_OUT="$PWD/$src/out/hev-linux"

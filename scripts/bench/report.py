@@ -48,8 +48,8 @@ def phase(name, key):
 PACED = " (paced by the transport, the client is idle)"
 
 
-CLIENT_TITLES = {"old": "Go core (old)", "new": "Rust core (new)", "candidate": "Candidate (branch build)", "phone": "Candidate, phone profile"}
-RATIOS = (("new", "old"), ("candidate", "old"), ("candidate", "new"))
+CLIENT_TITLES = {"old": "Go core (old)", "new": "Rust core (new)", "candidate": "Candidate (branch build)", "phone": "Candidate, phone profile", "singbox": "sing-box (stock)", "xraycore": "Xray-core (stock)", "mihomo": "mihomo (stock)"}
+RATIOS = (("new", "old"), ("candidate", "old"), ("candidate", "new"), ("candidate", "singbox"), ("candidate", "xraycore"), ("candidate", "mihomo"))
 
 
 def limit_of(runs, c, line, ph):
@@ -145,6 +145,8 @@ def main():
     rows = [("Daemon ready: milliseconds from launching `run` to its control socket", lambda r: r["daemon_ready_s"] * 1000, 0, {}),
             ("Start: milliseconds from `connect` to the first request through the proxy (polled every 5 ms)", lambda r: r["start_s"] * 1000, 0, {}),
             ("CPU milliseconds from `connect` to the first request", lambda r: r["start_cpu_s"] * 1000, 0, {}),
+            ("Process start to the first proxied byte: milliseconds (for a two-process client: daemon launch to first byte)", lambda r: (r["daemon_ready_s"] + r["start_s"]) * 1000, 0, {}),
+            ("CPU milliseconds from process start to the first proxied byte (whole tree)", lambda r: r["start_total_cpu_s"] * 1000, 0, {}),
             ("Memory idle: tree RSS MiB", lambda r: mib(r["idle_rss_kib"]), 1, {}),
             ("Memory idle: anonymous memory (RssAnon) MiB", lambda r: mib(r["idle_anon_kib"]), 1, {}),
             ("Memory idle: PSS MiB", lambda r: mib(r["idle_pss_kib"]), 1, {}),
@@ -189,16 +191,15 @@ def main():
         top = ["## " + heading, "",
                "Every row where the candidate is worse than %s by more than the candidate's own repeat range (min to max of its repeats). "
                "Throughput rows limited by the server and paced XHTTP uploads are left out. Memory rows are included." % base_title, ""]
-        top += (["| Line | Metric | %s (median) | Candidate (median) | Candidate / %s |" % ("Old" if base == "old" else "New", base), "|---|---|---|---|---|"] + worse) if worse else ["none"]
+        top += (["| Line | Metric | %s (median) | Candidate (median) | Candidate / %s |" % (CLIENT_TITLES.get(base, base), base), "|---|---|---|---|---|"] + worse) if worse else ["none"]
         top.append("")
         return top
 
     if "candidate" in clients:
         tops = []
-        if "old" in clients:
-            tops += worse_table("old", "the old client", "Candidate against old")
-        if "new" in clients:
-            tops += worse_table("new", "the released Rust client (new)", "Candidate against new")
+        for base, ttl in (("old", "the old client"), ("new", "the released Rust client (new)"), ("singbox", "the stock sing-box engine"), ("xraycore", "the stock Xray-core engine"), ("mihomo", "the stock mihomo engine")):
+            if base in clients:
+                tops += worse_table(base, ttl, "Candidate against " + {"old": "old", "new": "new"}.get(base, CLIENT_TITLES[base]))
         i = md.index("## Setup")
         md[i:i] = tops
     if "phone" in all_clients and "candidate" in clients:
@@ -285,9 +286,19 @@ def main():
         md.append("| %s | %d | %d | %+.1f%% |" % (row["asset"], row["old_bytes"], row["new_bytes"], row["change_pct"]))
     md += ["", "Only in %s: %s" % (sz["old_tag"], ", ".join(sz["only_in_old"]) or "none"), "",
            "Only in %s: %s" % (sz["new_tag"], ", ".join(sz["only_in_new"]) or "none"), ""]
-    ot, nt = sum(f["bytes"] for f in data["inventory"]["old"]), sum(f["bytes"] for f in data["inventory"]["new"])  # old and new are always present
-    md += ["## Unpacked client executables (linux-amd64 tarball)", "",
-           "Sum of the executables: old %d bytes, new %d bytes (%+.1f%%)." % (ot, nt, (nt - ot) * 100.0 / ot if ot else 0), ""]
+    inv = data["inventory"]
+    md += ["## Unpacked executables", "", "| Client | Bytes |", "|---|---|"]
+    for c in clients:
+        if c in inv:
+            md.append("| %s | %d |" % (CLIENT_TITLES.get(c, c), sum(f["bytes"] for f in inv[c])))
+    for c, v in (data.get("stock_info") or {}).items():
+        md.append("| %s | %d |" % (CLIENT_TITLES.get(c, c), v["unpacked_bytes"]))
+    md.append("")
+    if data.get("stock_info"):
+        md += ["## The stock engines: what was downloaded", "", "| Engine | Version | Asset | Download bytes | sha256 of the download | Checked against |", "|---|---|---|---|---|---|"]
+        for c, v in data["stock_info"].items():
+            md.append("| %s | %s | %s | %d | %s | %s |" % (CLIENT_TITLES.get(c, c), v["version"], v["asset"], v["download_bytes"], v["sha256"], v["checked_against"]))
+        md.append("")
     md += ["## Commands", "", "```", data["commands"].strip(), "```", ""]
     open(sys.argv[2], "w").write("\n".join(md))
 

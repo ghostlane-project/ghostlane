@@ -54,6 +54,14 @@ on:
         description: 1 adds the passes that show where the time goes (empty takes the file)
         type: string
         default: ''
+      stock:
+        description: 'true adds stock engines as client columns; the results then go out only as an encrypted file'
+        type: string
+        default: ''
+      smoke:
+        description: 'true: one repeat, 16 MiB, short idle'
+        type: string
+        default: ''
       runner:
         description: The runner image (empty takes ubuntu-24.04)
         type: string
@@ -97,6 +105,8 @@ jobs:
           INPUT_IDLE_SECONDS: ${{ inputs.idle_seconds }}
           INPUT_EVIDENCE: ${{ inputs.evidence }}
           INPUT_EVIDENCE_PARTS: ${{ inputs.evidence_parts }}
+          INPUT_STOCK: ${{ inputs.stock }}
+          INPUT_SMOKE: ${{ inputs.smoke }}
         run: bash scripts/bench/params.sh
       - name: The candidate's source
         if: env.CAND_REF != ''
@@ -144,7 +154,7 @@ jobs:
       - name: Tools for the evidence passes
         if: env.EVIDENCE == '1'
         run: |
-          sudo apt-get update -q
+          sudo apt-get update -q || echo "apt-get update reported errors (a source that could not be fetched); going on with the package lists that were"
           sudo apt-get install -y -q --no-install-recommends strace linux-tools-common "linux-tools-$(uname -r)" \
             || sudo apt-get install -y -q --no-install-recommends strace linux-tools-common linux-tools-generic
       - name: Measure
@@ -153,6 +163,8 @@ jobs:
           OLD_TAG: ${{ inputs.old_tag || 'v1.0.472' }}
           NEW_TAG: ${{ inputs.new_tag }}
           GIB: '2'
+          STOCK: ${{ inputs.stock }}
+          SMOKE: ${{ inputs.smoke }}
         run: |
           if [ -n "$CAND_REF" ]; then
             export CANDIDATE_DIR="$GITHUB_WORKSPACE/cand-pkg/pkg"
@@ -161,13 +173,13 @@ jobs:
           fi
           bash scripts/bench/run.sh "$RUNNER_TEMP/bench-out"
       - name: Summary
-        if: always()
+        if: always() && inputs.stock != 'true'
         run: |
           if [ -f "$RUNNER_TEMP/bench-out/bench-results.md" ]; then
             cat "$RUNNER_TEMP/bench-out/bench-results.md" >> "$GITHUB_STEP_SUMMARY"
           fi
       - name: Keep the results
-        if: always()
+        if: always() && inputs.stock != 'true'
         run: |
           mkdir -p bench-artifact
           cp "$RUNNER_TEMP"/bench-out/bench-results.* bench-artifact/ 2> /dev/null || true
@@ -177,8 +189,17 @@ jobs:
           cp -r "$RUNNER_TEMP"/bench-out/evidence bench-artifact/evidence 2> /dev/null || true
           cp "$RUNNER_TEMP"/bench-out/raw-runs.json bench-artifact/ 2> /dev/null || true
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        if: always()
+        if: always() && inputs.stock != 'true'
         with:
           name: bench-results
           path: bench-artifact
+          if-no-files-found: warn
+      - name: Pack the results, encrypted
+        if: always() && inputs.stock == 'true'
+        run: bash scripts/bench/pack-private.sh "$RUNNER_TEMP/bench-out" "$RUNNER_TEMP/bench-private"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always() && inputs.stock == 'true'
+        with:
+          name: bench-private
+          path: ${{ runner.temp }}/bench-private
           if-no-files-found: warn

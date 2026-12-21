@@ -692,8 +692,100 @@ class CpuSampler(threading.Thread):
         return {k: {str(c): n for c, n in sorted(v.items())} for k, v in self.out.items()}
 
 
+
+STOCK_NAMES = ("singbox", "xraycore", "mihomo")
+PRIVATE = False
+
+
+def parse_link(link):
+    """The parameters of one of the bench's links: (scheme, userinfo, port, {query})."""
+    import urllib.parse as up
+    u = up.urlsplit(link)
+    q = {k: v[0] for k, v in up.parse_qs(u.query).items()}
+    return u.scheme, up.unquote(u.username or ""), u.port, q
+
+
+def stock_config(name, line, link, socks_port=1080):
+    """(file name, text, command words after the binary) for a stock engine: one process, a SOCKS5 inbound on 127.0.0.1, one outbound.
+    Settings that are not the engine's defaults are the log level, the sniffing switch, the TLS fingerprint option and the listener's address."""
+    scheme, user, port, q = parse_link(link)
+    sni, fp = q.get("sni", ""), q.get("fp", "chrome")
+    if name == "singbox":
+        if line == "hysteria2":
+            ob = {"type": "hysteria2", "tag": "proxy", "server": "127.0.0.1", "server_port": port, "password": user,
+                  "tls": {"enabled": True, "server_name": sni, "insecure": q.get("insecure") == "1"}}
+        else:
+            ob = {"type": "vless", "tag": "proxy", "server": "127.0.0.1", "server_port": port, "uuid": user,
+                  "tls": {"enabled": True, "server_name": sni, "utls": {"enabled": True, "fingerprint": fp},
+                          "reality": {"enabled": True, "public_key": q["pbk"], "short_id": q["sid"]}}}
+            if line == "reality":
+                ob["flow"] = q.get("flow", "")
+            else:
+                ob["transport"] = {"type": "xhttp", "path": q.get("path", "/"), "host": q.get("host", ""), "mode": q.get("mode", "auto")}
+        cfg = {"log": {"disabled": True}, "inbounds": [{"type": "socks", "tag": "in", "listen": "127.0.0.1", "listen_port": socks_port}],
+               "outbounds": [ob], "route": {"final": "proxy"}}
+        return "config.json", json.dumps(cfg, indent=1), ["run", "-c"]
+    if name == "xraycore":
+        if line == "hysteria2":
+            ob = {"protocol": "hysteria", "tag": "proxy", "settings": {"version": 2, "address": "127.0.0.1", "port": port},
+                  "streamSettings": {"network": "hysteria", "security": "tls", "tlsSettings": {"serverName": sni, "allowInsecure": q.get("insecure") == "1"},
+                                     "hysteriaSettings": {"version": 2, "auth": user}}}
+        else:
+            usr = {"id": user, "encryption": "none"}
+            ss = {"security": "reality", "realitySettings": {"serverName": sni, "fingerprint": fp, "publicKey": q["pbk"], "shortId": q["sid"]}}
+            if line == "reality":
+                usr["flow"] = q.get("flow", "")
+                ss["network"] = "raw"
+            else:
+                ss["network"] = "xhttp"
+                ss["xhttpSettings"] = {"host": q.get("host", ""), "path": q.get("path", "/"), "mode": q.get("mode", "auto")}
+            ob = {"protocol": "vless", "tag": "proxy", "settings": {"vnext": [{"address": "127.0.0.1", "port": port, "users": [usr]}]}, "streamSettings": ss}
+        cfg = {"log": {"loglevel": "none"}, "inbounds": [{"listen": "127.0.0.1", "port": socks_port, "protocol": "socks", "settings": {"udp": False, "auth": "noauth"},
+                                                          "sniffing": {"enabled": False}}], "outbounds": [ob]}
+        return "config.json", json.dumps(cfg, indent=1), ["run", "-c"]
+    if name == "mihomo":
+        if line == "hysteria2":
+            px = "{name: proxy, type: hysteria2, server: 127.0.0.1, port: %d, password: \"%s\", sni: \"%s\", skip-cert-verify: %s}" % (port, user, sni, "true" if q.get("insecure") == "1" else "false")
+        else:
+            px = ("{name: proxy, type: vless, server: 127.0.0.1, port: %d, uuid: \"%s\", udp: false, tls: true, servername: \"%s\", client-fingerprint: %s, "
+                  "reality-opts: {public-key: \"%s\", short-id: \"%s\"}" % (port, user, sni, fp, q["pbk"], q["sid"]))
+            if line == "reality":
+                px += ", network: tcp, flow: %s}" % q.get("flow", "")
+            else:
+                px += ", network: xhttp, xhttp-opts: {path: \"%s\", host: \"%s\", mode: %s}}" % (q.get("path", "/"), q.get("host", ""), q.get("mode", "auto"))
+        text = "\n".join(["socks-port: %d" % socks_port, "allow-lan: false", "bind-address: 127.0.0.1", "mode: rule", "log-level: silent", "ipv6: false",
+                          "proxies:", "  - " + px, "rules:", "  - MATCH,proxy", ""])
+        return "config.yaml", text, ["-f"]
+    raise RuntimeError("unknown stock engine %s" % name)
+
+
+def stock_cmd(args, name, line, link, state):
+    fname, text, words = stock_config(name, line, link)
+    path = os.path.join(state, fname)
+    open(path, "w").write(text)
+    binary = os.path.join(args.dirs[name], "engine")
+    if name == "mihomo":
+        return [binary, "-f", path, "-d", state]
+    return [binary] + words + [path]
+
+
+def stock_failure_text(logpath):
+    try:
+        txt = open(logpath, errors="replace").read()
+    except OSError:
+        return ""
+    lines = [l.strip() for l in txt.splitlines() if l.strip()]
+    return " | ".join(lines[-3:])[:300]
+
+
+def quiet_log(msg):
+    if not PRIVATE:
+        log(msg)
+
+
 def one_run(args, client, line, link, servers, p_sink, repeat):
     label = "%s-%s-r%d" % (client, line, repeat)
+    stock = client in STOCK_NAMES
     binary = os.path.join(args.dirs[client], "ghostlane")
     state = os.path.join(args.work, "state-" + label)
     os.makedirs(state, mode=0o700, exist_ok=True)
@@ -704,46 +796,72 @@ def one_run(args, client, line, link, servers, p_sink, repeat):
     env = {"PATH": os.environ.get("PATH", ""), "HOME": state}
     warm_files(args.dirs[client])
     t_daemon = time.time()
-    daemon = spawn([binary, "run", "--state-dir", state, "--socket", sock, "--probe-url", probe_url], cg, args.client_cpus,
-                   os.path.join(args.logs, "client-%s.log" % label), env=env)
+    daemon = None
+    if not stock:
+        daemon = spawn([binary, "run", "--state-dir", state, "--socket", sock, "--probe-url", probe_url], cg, args.client_cpus,
+                       os.path.join(args.logs, "client-%s.log" % label), env=env)
     try:
-        while not os.path.exists(sock):
-            if daemon.poll() is not None or time.time() - t_daemon > 30:
-                raise RuntimeError("the daemon did not open its socket")
-            time.sleep(0.02)
-        res["daemon_ready_s"] = round(time.time() - t_daemon, 3)
-        rc, out = cli(binary, sock, state, "add", link)
-        if rc != 0:
-            raise RuntimeError("add failed: %s" % out)
-        rc, out = cli(binary, sock, state, "list")
-        if repeat == 0:
-            log("%s list: %s" % (label, out.replace("\n", " | ")[:300]))
         proxy_port = 1080
-        cpu0 = cg.cpu_usec()
-        t0 = time.time()
-        conn = subprocess.Popen(["taskset", "-c", args.gen_cpus, binary, "connect", "1", "--proxy", "--socket", sock],
-                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env)
-        ok = False
-        while time.time() - t0 < args.start_timeout:
-            if probe_once(proxy_port, p_sink):
-                ok = True
-                break
-            if daemon.poll() is not None:
-                break
-            time.sleep(0.005)
-        res["start_s"] = round(time.time() - t0, 3) if ok else None
-        res["start_cpu_s"] = round((cg.cpu_usec() - cpu0) / 1e6, 3)
-        try:
-            conn_out, _ = conn.communicate(timeout=30)
-        except subprocess.TimeoutExpired:
-            conn.kill()
-            conn_out = "(connect did not return)"
-        res["connect_exit_s"] = round(time.time() - t0, 3)
-        if repeat == 0:
-            log("%s connect said: %s" % (label, (conn_out or "").strip().replace("\n", " | ")[:300]))
-            log("%s status: %s" % (label, cli(binary, sock, state, "status")[1].replace("\n", " | ")[:400]))
-        if not ok:
-            raise RuntimeError("no request went through the proxy in %d s" % args.start_timeout)
+        if stock:
+            elog = os.path.join(args.logs, "client-%s.log" % label)
+            cmd = stock_cmd(args, client, line, link, state)
+            cpu0 = cg.cpu_usec()
+            t0 = time.time()
+            daemon = spawn(cmd, cg, args.client_cpus, elog, env=env)
+            ok = False
+            while time.time() - t0 < min(args.start_timeout, 25):
+                if probe_once(proxy_port, p_sink):
+                    ok = True
+                    break
+                if daemon.poll() is not None:
+                    break
+                time.sleep(0.005)
+            res["daemon_ready_s"] = 0.0
+            res["start_s"] = round(time.time() - t0, 3) if ok else None
+            res["start_cpu_s"] = round((cg.cpu_usec() - cpu0) / 1e6, 3)
+            if not ok:
+                if daemon.poll() is not None:
+                    raise RuntimeError("config refused: the engine exited (code %s): %s" % (daemon.returncode, stock_failure_text(elog)))
+                raise RuntimeError("failed: no request went through the proxy in %d s: %s" % (min(args.start_timeout, 25), stock_failure_text(elog)))
+        else:
+            while not os.path.exists(sock):
+                if daemon.poll() is not None or time.time() - t_daemon > 30:
+                    raise RuntimeError("the daemon did not open its socket")
+                time.sleep(0.02)
+            res["daemon_ready_s"] = round(time.time() - t_daemon, 3)
+            rc, out = cli(binary, sock, state, "add", link)
+            if rc != 0:
+                raise RuntimeError("add failed: %s" % out)
+            rc, out = cli(binary, sock, state, "list")
+            if repeat == 0:
+                log("%s list: %s" % (label, out.replace("\n", " | ")[:300]))
+                cpu0 = cg.cpu_usec()
+            t0 = time.time()
+            conn = subprocess.Popen(["taskset", "-c", args.gen_cpus, binary, "connect", "1", "--proxy", "--socket", sock],
+                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env)
+            ok = False
+            while time.time() - t0 < args.start_timeout:
+                if probe_once(proxy_port, p_sink):
+                    ok = True
+                    break
+                if daemon.poll() is not None:
+                    break
+                time.sleep(0.005)
+            res["start_s"] = round(time.time() - t0, 3) if ok else None
+            res["start_cpu_s"] = round((cg.cpu_usec() - cpu0) / 1e6, 3)
+            try:
+                conn_out, _ = conn.communicate(timeout=30)
+            except subprocess.TimeoutExpired:
+                conn.kill()
+                conn_out = "(connect did not return)"
+            res["connect_exit_s"] = round(time.time() - t0, 3)
+            if repeat == 0:
+                log("%s connect said: %s" % (label, (conn_out or "").strip().replace("\n", " | ")[:300]))
+                log("%s status: %s" % (label, cli(binary, sock, state, "status")[1].replace("\n", " | ")[:400]))
+            if not ok:
+                raise RuntimeError("no request went through the proxy in %d s" % args.start_timeout)
+
+        res["start_total_cpu_s"] = round(cg.cpu_usec() / 1e6, 3)
 
         # idle memory, CPU and wakeups
         idle_cpu0, sw0, t_idle, tt_idle = cg.cpu_usec(), cg.voluntary_switches(), time.time(), thread_table(cg)
@@ -774,10 +892,10 @@ def one_run(args, client, line, link, servers, p_sink, repeat):
         res["phases"] = {}
         srv_cg = servers[{"hysteria2": "hysteria", "reality": "xray", "xhttp": "xray"}[line]]
         sink_cg = servers["sink"]
-        size1 = getattr(args, "size_bytes", 0) or args.gib * GIB
+        size1 = int(getattr(args, "size_bytes", 0) or args.gib * GIB)
         for name, kind, streams, per in (("down1", "D", 1, size1), ("up1", "U", 1, size1),
-                                         ("down8", "D", args.streams, args.gib * GIB // args.streams),
-                                         ("up8", "U", args.streams, args.gib * GIB // args.streams)):
+                                         ("down8", "D", args.streams, size1 // args.streams),
+                                         ("up8", "U", args.streams, size1 // args.streams)):
             if name not in args.phases:
                 continue
             per = int(per)
@@ -814,7 +932,7 @@ def one_run(args, client, line, link, servers, p_sink, repeat):
                 ph["cpu_samples"] = smp.stop()
             ph["threads"] = thread_rows(tdc)
             res["phases"][name] = ph
-            log("%s %s: %.0f Mbit/s, client cpu %.1f s (%s%% of its core), server %s%%, payload %s%%, generator %s%%%s"
+            quiet_log("%s %s: %.0f Mbit/s, client cpu %.1f s (%s%% of its core), server %s%%, payload %s%%, generator %s%%%s"
                 % (label, name, ph["mbit_s"] or 0, ph["client_cpu_s"], ph["client_cpu_pct_of_pinned"], ph["server_cpu_pct"],
                    ph["payload_cpu_pct"], ph["generator_cpu_pct"], " ERR %s" % errors[:1] if errors else ""))
         peaks = sampler.stop()
@@ -826,12 +944,14 @@ def one_run(args, client, line, link, servers, p_sink, repeat):
         log("%s FAILED: %s" % (label, e))
     finally:
         try:
-            rc, out = cli(binary, sock, state, "disconnect", timeout=15)
+            if not stock:
+                rc, out = cli(binary, sock, state, "disconnect", timeout=15)
         except Exception:
             pass
         try:
-            daemon.send_signal(signal.SIGTERM)
-            daemon.wait(timeout=10)
+            if daemon is not None:
+                daemon.send_signal(signal.SIGTERM)
+                daemon.wait(timeout=10)
         except Exception:
             pass
         cg.remove()
@@ -856,6 +976,15 @@ ARGS = None
 def versions(binary):
     try:
         return subprocess.run([binary, "version"], capture_output=True, text=True, timeout=20).stdout.strip()
+    except Exception as e:
+        return "(version failed: %s)" % e
+
+
+def stock_version(args, name):
+    binary = os.path.join(args.dirs[name], "engine")
+    cmd = [binary, "-v"] if name == "mihomo" else [binary, "version"]
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=20).stdout.strip().splitlines()[0]
     except Exception as e:
         return "(version failed: %s)" % e
 
@@ -899,9 +1028,10 @@ def main_run(args):
     args.clients = [c for c in args.clients.split(",") if c in args.dirs]
     meta = {"layout": {"client": args.client_cpus, "servers": args.server_cpus_a, "gen": args.gen_cpus, "reason": reason},
             "clients": args.clients,
-            "versions": {c: versions(os.path.join(args.dirs[c], "ghostlane")) for c in args.clients}}
+            "versions": {c: (stock_version(args, c) if c in STOCK_NAMES else versions(os.path.join(args.dirs[c], "ghostlane"))) for c in args.clients}}
     for c, v in meta["versions"].items():
-        log("%s: %s" % (c, v.replace("\n", " | ")))
+        if not PRIVATE:
+            log("%s: %s" % (c, v.replace("\n", " | ")))
     results = []
     lines = args.lines.split(",")
     for r in range(args.repeats):
@@ -936,6 +1066,18 @@ def main_run(args):
         cg.remove()
     bad = [r for r in results if r["error"]]
     log("%d runs, %d failed" % (len(results), len(bad)))
+    if PRIVATE:
+        seen = {}
+        for r_ in results:
+            seen.setdefault((r_["client"], r_["line"]), []).append(r_)
+        out_lines = []
+        for (c_, l_), rs in sorted(seen.items()):
+            good = [x for x in rs if not x["error"]]
+            err = next((x["error"] for x in rs if x["error"]), "")
+            out_lines.append("%s %s: %s" % (c_, l_, ("ran %d of %d runs" % (len(good), len(rs))) if good else ("not supported (%s)" % err if err.startswith("config refused") else "failed (%s)" % err)))
+        for l_ in out_lines:
+            log("status " + l_)
+        open(os.path.join(os.path.dirname(os.path.abspath(args.out)), "status-summary.txt"), "w").write("\n".join(out_lines) + "\n")
     return 0
 
 
@@ -2621,7 +2763,7 @@ def ev_equalrate_section(args, links, p_sink, servers, evdir, md, ev):
            "Voluntary switches are per GiB carried, summed over every thread of the client tree.", "",
            "| Rate cap | Line | Phase | Client | Achieved Mbit/s | Client CPU s/GiB | Client % | Voluntary switches /GiB | Involuntary switches /GiB |", "|---|---|---|---|---|---|---|---|---|"]
     plan = [("reality", "down1,up1"), ("hysteria2", "down1,up1"), ("xhttp", "down1")]
-    cl = [c for c in ("old", "new", "candidate") if c in args.dirs]
+    cl = [c for c in args.clients if c in args.dirs and c != "phone"]
     rows = {}
     saved = (args.phases, getattr(args, "size_bytes", 0))
     try:
@@ -3067,6 +3209,9 @@ def main():
     r.add_argument("--candidate", default="", help="the directory of a client built from a branch")
     r.add_argument("--candidate-engine", default="", help="the same engine with its symbols, for the profile")
     r.add_argument("--clients", default="old,new,candidate")
+    r.add_argument("--stock-dir", default="", help="a directory with one subdirectory per stock engine (engine binary inside)")
+    r.add_argument("--private", type=int, default=0, help="1: no figure is written to the log")
+    r.add_argument("--size-bytes", type=int, default=0, help="bytes per single-stream phase (default: --gib)")
     r.add_argument("--phases", default="down1,up1,down8,up8")
     r.add_argument("--evidence", type=int, default=0)
     r.add_argument("--evidence-dir", default="")
@@ -3095,6 +3240,12 @@ def main():
     if a.candidate:
         a.dirs["candidate"] = a.candidate
     a.phases = a.phases.split(",")
+    global PRIVATE
+    PRIVATE = bool(a.private)
+    if a.stock_dir:
+        for name in STOCK_NAMES:
+            if os.path.isfile(os.path.join(a.stock_dir, name, "engine")):
+                a.dirs[name] = os.path.join(a.stock_dir, name)
     return main_run(a)
 
 
