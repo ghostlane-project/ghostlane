@@ -5,7 +5,19 @@
 # build-ghostlane-core-ios.sh. Moving the core is a change of this one line
 # (the UniFFI Swift is generated from the library at each build).
 #
-# Now: ghostlane-project/xray-rust ae393c23 (the fork's ghostlane): a166ef9f + the
+# Now: ghostlane-project/xray-rust 497c6c8e (the fork's ghostlane): ae393c23 + the log
+# writer no longer wakes ten times a second when idle; a host with one CPU runs one
+# runtime worker; on 64-bit musl Linux the allocator is mimalloc (large writes no
+# longer map and unmap memory each time), its arenas committed on demand; AWS-LC's
+# start no longer runs the jitter entropy collector (xray-rust#8); a relay read takes
+# everything the stream has ready, so a download is written on in large pieces, and a
+# download tells its end before it gives its buffer up (#9); GHOSTLANE_RUNTIME_PROFILE
+# selects the phone's runtime shape on any host (#10); an XHTTP packet-up uplink keeps
+# its bytes in chunks of one size (16 KiB) whatever the size of the writes (#11).
+# New crates: mimalloc 0.1.52 and libmimalloc-sys 0.1.49 (MIT; musl Linux only).
+# iOS closure: changed (the same 424 members, other sources), the library is 6736
+# bytes smaller (249609664; Core build 50795271671), within the step's limit.
+# Before it: ghostlane-project/xray-rust ae393c23 (the fork's ghostlane): a166ef9f + the
 # routing rule `process` and the SOCKS inbound's `userCarriesSource` (Windows finds a
 # flow's program from the system's tables; elsewhere a process rule never matches;
 # xray-rust#7) and, before it, ordered direct, proxy and block rules for the room
@@ -144,5 +156,5 @@
 # end logged at info + ghostlane-core's `boring` feature (1.0.476: VK Calls'
 # SFU refused str0m's own DTLS hello with handshake_failure) + the VK, MTS and DTLS diagnostics at info (1.0.477: VK's hello unanswered; 1.0.478: no data channel opened, audio only; 1.0.479: none still) + sctp-proto vendored, reading the INIT ACK's Unrecognized Parameter VK's SFU sends (the channels open) + a VK signalling socket silent for 30 s is ended and the call rejoined; the debugging diagnostics back at debug (store build).
 GHOSTLANE_CORE_REPO="${GHOSTLANE_CORE_REPO:-ghostlane-project/xray-rust}"
-GHOSTLANE_CORE_COMMIT=ae393c238bd2a99aaf1559954250d90f12ad975a
+GHOSTLANE_CORE_COMMIT=497c6c8eef0808f4a18941e2c2e772917a59808a
 GHOSTLANE_CORE_TOOLCHAIN="${GHOSTLANE_CORE_TOOLCHAIN:-1.96.0}"
