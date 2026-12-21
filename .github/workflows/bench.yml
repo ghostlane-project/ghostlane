@@ -70,7 +70,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: bench-${{ github.event.pull_request.number || github.ref }}
+  group: bench-${{ github.event.pull_request.number || format('{0}-{1}', github.ref, inputs.pin) }}
   cancel-in-progress: true
 
 jobs:

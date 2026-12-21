@@ -2242,14 +2242,14 @@ def text_maps(snap, fname):
     return [m for m in snap["maps"] if m["name"].endswith("/" + fname) and m["perms"] in ("r-xp", "r--p")]
 
 
-def ev_filecache_section(args, links, p_sink, evdir, md, ev, clients=("new", "candidate"), title="File-backed memory: page-cache state", windows=False):
+def ev_filecache_section(args, links, p_sink, evdir, md, ev, clients=("new", "candidate"), title="File-backed memory: page-cache state", windows=False, cases=("a", "b")):
     md += ["## " + title, "",
            "Reality line, idle after a 20 s rest, per process. Case (a): `sync` and `echo 3 > /proc/sys/vm/drop_caches` before each start. "
            "Case (b): the same drop, then every file of that client's package read to /dev/null before the start. Three starts per case and client. "
            "KiB. The engine's r-xp and r--p columns are the resident pages of those mappings of the engine file.", "",
            "| Case | Client | Start | Daemon RssFile | Engine RssFile | Daemon Rss | Engine Rss | Engine r-xp Rss (of Size) | Engine r--p Rss (of Size) | Engine RssAnon |", "|---|---|---|---|---|---|---|---|---|---|"]
     rows, wins = [], {}
-    for case in ("a", "b"):
+    for case in cases:
         for client in clients:
             for i in range(3):
                 try:
@@ -2282,7 +2282,7 @@ def ev_filecache_section(args, links, p_sink, evdir, md, ev, clients=("new", "ca
     md.append("")
     ev["filecache"] = rows
     md += ["Medians of the three starts:", "", "| Case | Client | Daemon RssFile | Engine RssFile | Engine r-xp Rss | Engine r--p Rss |", "|---|---|---|---|---|---|"]
-    for case in ("a", "b"):
+    for case in cases:
         for client in clients:
             sel = [r for r in rows if r[0] == case and r[1] == client]
             if sel:
@@ -2698,6 +2698,98 @@ def ev_thp_section(args, links, p_sink, evdir, md, ev):
     md.append("")
 
 
+def ev_faults_section(args, links, p_sink, evdir, md, ev):
+    import bisect, gzip
+    md += ["## Page faults of one cold start of the engine (symbolized build)", ""]
+    perf, why = find_perf()
+    eng = args.evidence_engine
+    if not perf or not eng:
+        md += ["not run: %s" % (why if not perf else "no symbolized engine"), ""]
+        return
+    subprocess.run(["sysctl", "-w", "kernel.perf_event_paranoid=-1", "kernel.kptr_restrict=0"], capture_output=True)
+    data = os.path.join(evdir, "perf-faults.data")
+    drop_caches()
+    pr = subprocess.Popen([perf, "record", "-a", "-k", "CLOCK_MONOTONIC", "-e", "exceptions:page_fault_user", "-m", "128M", "-o", data],
+                          stdout=subprocess.DEVNULL, stderr=open(data + ".err", "wb"), stdin=subprocess.DEVNULL)
+    time.sleep(3)
+    t_spawn = time.monotonic()
+    c = ev_boot(args, "candidate", "reality", links["reality"], p_sink, "flt", engine=eng)
+    t_ready = time.monotonic() - t_spawn
+    time.sleep(3)
+    pid = engine_pid(c["cg"])
+    snap = mem_snapshot(pid)
+    fname = os.path.basename(eng)
+    mine = [m for m in snap["maps"] if m["name"].endswith("/" + fname)]
+    rx = [m for m in mine if m["perms"] == "r-xp"][0]
+    base = min(m["start"] for m in mine)
+    present = set(pagemap_present(pid, rx["start"], rx["end"]))
+    ev_drop(c)
+    ev_stop(pr)
+    nmo = subprocess.run(["nm", "-n", "-S", "-C", "--defined-only", eng], capture_output=True, text=True).stdout
+    syms = []
+    for l in nmo.splitlines():
+        p = l.split(None, 3)
+        if len(p) == 4 and p[2] in "tTwW":
+            try:
+                syms.append((int(p[0], 16), int(p[1], 16), p[3]))
+            except ValueError:
+                pass
+    addrs = [x[0] for x in syms]
+    sym_at = lambda v: (syms[max(bisect.bisect_right(addrs, v) - 1, 0)][2][:90] if syms else "?")
+    off = rx["start"] - base
+    # item 3: crates in text MiB 0 to 8.2, and the edge of the resident run
+    run = 0
+    while rx["start"] + run * 4096 in present:
+        run += 1
+    lim = int(8.2 * (1 << 20))
+    per = {}
+    for a, sz, nm_ in syms:
+        lo, hi = max(a, off), min(a + sz, off + lim)
+        if hi > lo:
+            per[crate_of(nm_)] = per.get(crate_of(nm_), 0) + (hi - lo)
+    md += ["The r-xp mapping starts %d bytes above the load base. The fully resident run from its first page is %d pages (%.2f MiB); the symbol at its end (first page not resident): `%s`." % (off, run, run * 4 / 1024.0, sym_at(off + run * 4096)), "",
+           "Crates by code bytes in the first 8.2 MiB of the text mapping (KiB):", "", "| Crate | KiB |", "|---|---|"]
+    for k, v in sorted(per.items(), key=lambda kv: -kv[1])[:20]:
+        md.append("| %s | %d |" % (k.replace("|", "/"), v // 1024))
+    md.append("")
+    r = subprocess.run([perf, "script", "-i", data, "-F", "pid,time,trace"], capture_output=True, text=True, timeout=900)
+    ev_rows = []
+    keep = []
+    for l in r.stdout.splitlines():
+        m = re.match(r"\s*(\d+)\s+([0-9.]+):.*address=(0x[0-9a-f]+).*ip=(0x[0-9a-f]+).*error_code=(0x[0-9a-f]+)", l)
+        if m and int(m.group(1)) == pid:
+            keep.append(l)
+            ev_rows.append((float(m.group(2)) - 0, int(m.group(3), 16), int(m.group(4), 16), int(m.group(5), 16)))
+    gzip.open(os.path.join(evdir, "perf-faults-engine-pid.txt.gz"), "wt").write("\n".join(keep) + "\n")
+    gzip.open(os.path.join(evdir, "perf-faults-script-head.txt.gz"), "wt").write("\n".join(r.stdout.splitlines()[:300]) + "\n" + r.stderr[:300])
+    if not ev_rows:
+        md += ["no fault sample of pid %d parsed; perf script said `%s`; first lines: `%s`" % (pid, r.stderr[:200], " | ".join(r.stdout.splitlines()[:3])[:300]), ""]
+        return
+    t_first = ev_rows[0][0]
+    # perf time is CLOCK_MONOTONIC seconds; the spawn time is the bench's own
+    tx = [(t, a - rx["start"], ip, ec) for t, a, ip, ec in ev_rows if rx["start"] <= a < rx["end"]]
+    t8 = [x for x in tx if x[1] < 8 << 20]
+    instr = [x for x in t8 if x[3] & 0x10]
+    data_rd = [x for x in tx if not x[3] & 0x10]
+    md += ["Faults of the engine process (pid %d): %d in all, %d with an address in the r-xp mapping, %d of those in text MiB 0 to 8 (%d instruction fetches there, %d data accesses)." % (pid, len(ev_rows), len(tx), len(t8), len(instr), len([x for x in t8 if not x[3] & 0x10])),
+           "Timing, seconds on the monotonic clock relative to the bench starting the daemon (t=0, perf's clock set to CLOCK_MONOTONIC): first engine fault %.3f, first text fault %.3f, last text fault in MiB 0 to 8 %.3f, boot (connect and first proxied request) returned at %.3f." % (
+               t_first - t_spawn, tx[0][0] - t_spawn, ((t8[-1][0] - t_spawn) if t8 else 0), t_ready), ""]
+    ev["faults"] = {"pid": pid, "all": len(ev_rows), "text": len(tx), "text_0_8": len(t8), "instr_0_8": len(instr)}
+    asc = sum(1 for a, b in zip(instr, instr[1:]) if b[1] > a[1])
+    md += ["Instruction fetches in MiB 0 to 8, in time order: %d of %d consecutive pairs ascend in address (%.0f %%); distinct 64 KiB blocks touched: %d of 128." % (asc, max(len(instr) - 1, 1), 100.0 * asc / max(len(instr) - 1, 1), len({x[1] >> 16 for x in instr})), ""]
+    ips = {}
+    for t, a, ip, ec in data_rd:
+        k = sym_at(ip - base)
+        ips[k] = ips.get(k, 0) + 1
+    md += ["Data accesses to the text (error_code bit 4 clear), top instruction pointers by symbol:", ""] + ["- %s: %d" % (k, n) for k, n in sorted(ips.items(), key=lambda kv: -kv[1])[:12]] + [""]
+    def listing(rows_):
+        return ["| %.1f | %d KiB | %s | %s |" % ((t - t_spawn) * 1000, a // 1024, sym_at(a + off), sym_at(ip - base)) for t, a, ip, ec in rows_]
+    step = max(len(instr) // 30, 1)
+    md += ["First 30 instruction fetches in MiB 0 to 8 (time in ms on the same clock as above, offset in the mapping, symbol at the address, symbol at the faulting ip):", "", "| ms | Offset | Address symbol | IP symbol |", "|---|---|---|---|"] + listing(instr[:30]) + [""]
+    md += ["A sample of 30 more, evenly spread over the list:", "", "| ms | Offset | Address symbol | IP symbol |", "|---|---|---|---|"] + listing(instr[30::step][:30]) + [""]
+    md.append("(ms are relative to the bench starting the daemon; the raw per-pid script output is in the artifact.)")
+
+
 def evidence(args, links, servers, p_sink, hy_cmd):
     evdir = args.evidence_dir
     os.makedirs(evdir, exist_ok=True)
@@ -2807,7 +2899,12 @@ def evidence(args, links, servers, p_sink, hy_cmd):
             ev_madvise_section(args, links, p_sink, evdir, md, ev)
         except Exception as e:
             md += ["The madvise section failed: %s" % e, ""]
-    for part, fn in (("placement", ev_placement_section), ("thp", ev_thp_section)):
+    if want("coldwin"):
+        try:
+            ev_filecache_section(args, links, p_sink, evdir, md, ev, clients=("candidate",), title="Cold start (a) of the candidate: file-backed memory and text density", windows=True, cases=("a",))
+        except Exception as e:
+            md += ["The coldwin section failed: %s" % e, ""]
+    for part, fn in (("placement", ev_placement_section), ("thp", ev_thp_section), ("faults", ev_faults_section)):
         if want(part):
             try:
                 fn(args, links, p_sink, evdir, md, ev)
