@@ -309,7 +309,7 @@ VM_MID_S = float(os.environ.get("BENCH_VMMAP_MID_S", "5"))
 
 def snap(pid, tag, a, full=False):
     """The host's regions from outside: `vmmap -summary` (and `footprint`, and for `full` the whole `vmmap`), kept as files."""
-    if not (VM_TOOLS and a.evidence_dir and a.core in ("rust", "rust-phone", "go")):
+    if not (VM_TOOLS and a.evidence_dir and a.core in ("rust", "rust-phone", "go", "rust-prev", "go-prev")):
         return
     base = os.path.join(a.evidence_dir, f"{{}}-{a.core}-{a.line}-{tag}.txt")
     jobs = [("vmmap", ["vmmap", "-summary", str(pid)]), ("footprint", ["footprint", str(pid)])]
@@ -432,6 +432,7 @@ def wait_line(lines, prefix, timeout):
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--core", required=True)
+    p.add_argument("--label", default="")
     p.add_argument("--line", required=True)
     p.add_argument("--kind", required=True, choices=sorted(KINDS))
     p.add_argument("--repeat", type=int, required=True)
@@ -444,6 +445,7 @@ def main():
     a = p.parse_args()
     command = a.command[1:] if a.command and a.command[0] == "--" else a.command
 
+    a.core = a.label or a.core
     result = {"core": a.core, "line": a.line, "kind": a.kind, "repeat": a.repeat, "ok": False, "phases": []}
     spawned = time.time()
     host = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, bufsize=1)

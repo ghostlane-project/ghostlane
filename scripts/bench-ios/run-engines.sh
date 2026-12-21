@@ -80,7 +80,7 @@ case "$MODE" in
     # Round 3c: one sequence per core, the regions of the host at three moments, and on XHTTP two
     # malloc variants of the Rust host.
     LINES="${BENCH_LINES:-reality xhttp}"
-    REPEATS=1
+    REPEATS=3
     STARTS=0
     EVIDENCE=0
     export BENCH_SETTLE_S=10 BENCH_VMMAP=1
@@ -222,7 +222,8 @@ printf '{"workers_default":"%s","workers_phone":"%s"}\n' "$W_HOST" "$W_PHONE" > 
 RESULTS="$WORK/results.jsonl"
 : > "$RESULTS"
 failed=0
-CORES="rust rust-phone go"
+CORES="${BENCH_CORES:-rust rust-phone go}"
+SUFFIX="${BENCH_LABEL_SUFFIX:-}"
 EVID="$WORK/evidence"
 mkdir -p "$EVID"
 
@@ -249,17 +250,22 @@ run_core() { # core line kind repeat
     fi
   fi
   "$PY" -I "$HERE/measure.py" --core "$core" --line "$line" --kind "$kind" --repeat "$rep" \
-    --socks-port "$port" --out "$RESULTS" --xray-pid "$(cat "$WORK/lines/$line/xray.pid")" --page-pid "$PAGE_PID" \
+    --socks-port "$port" --label "$core$SUFFIX" --out "$RESULTS" --xray-pid "$(cat "$WORK/lines/$line/xray.pid")" --page-pid "$PAGE_PID" \
     --evidence-dir "$EVID" -- "$@" || failed=1
 }
 
 # The three cores take turns first, rotated by the repeat and the line.
 order_of() { # n -> the cores, rotated n places
-  local n=$(($1 % 3)) a b c
-  # shellcheck disable=SC2086
-  set -- $CORES
-  a="$1" b="$2" c="$3"
-  case "$n" in 0) echo "$a $b $c" ;; 1) echo "$b $c $a" ;; *) echo "$c $a $b" ;; esac
+  local n="$1" i=0 count out=""
+  local -a arr
+  # shellcheck disable=SC2206
+  arr=($CORES)
+  count=${#arr[@]}
+  while [ "$i" -lt "$count" ]; do
+    out="$out ${arr[$(((i + n) % count))]}"
+    i=$((i + 1))
+  done
+  echo "$out"
 }
 
 li=0
@@ -279,7 +285,7 @@ for line in $LINES; do
     for core in $(order_of $((r + li))); do run_core "$core" "$line" seq "$r"; done
     r=$((r + 1))
   done
-  if [ "${BENCH_VMMAP:-}" = 1 ] && [ "$line" = xhttp ]; then
+  if [ "${BENCH_VARIANTS:-}" = 1 ] && [ "$line" = xhttp ]; then
     for core in rust-nonano rust-nolargecache; do run_core "$core" "$line" seq 1; done
   fi
   # The evidence for the Reality upload: 8 x 64 MiB up over and over, with sample and per-thread CPU.

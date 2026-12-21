@@ -350,14 +350,14 @@ def read_summary(path):
     return out
 
 
-def render_regions(work, runs, lines, out):
+def render_regions(work, runs, lines, out, cores=("rust", "rust-phone", "go"), title=""):
     if not glob.glob(os.path.join(work, "vmmap-*.txt")):
         return
     mac = (json.load(open(os.path.join(work, "env.json"), encoding="utf-8")) if os.path.exists(os.path.join(work, "env.json")) else {}).get("macos", "?")
-    out.append(f"#### Where the footprint sits: the host's regions from outside (`vmmap -summary`, macOS {mac})\n")
+    out.append(f"#### Where the footprint sits: the host's regions from outside (`vmmap -summary`, macOS {mac}){': ' + title if title else ''}\n")
     out.append("Dirty MiB (swapped in brackets when above zero) by region type, at three moments: at rest before the first phase, during the 8 x 64 MiB upload (about 0.3 s in on Reality, whose phase lasts about a second; 5 s in on XHTTP), and 10 s after the last phase. Types under 0.5 MiB in every column are left out; whole outputs are in the artifact (`vmmap-<core>-<line>-<moment>.txt`, `footprint-...`).\n")
     for line in lines:
-        cols = [(c, m) for c in ("rust", "rust-phone", "go") for m in ("rest", "during", "after")]
+        cols = [(c, m) for c in cores for m in ("rest", "during", "after")]
         data = {(c, m): read_summary(os.path.join(work, f"vmmap-{c}-{line}-{m}.txt")) for c, m in cols}
         if not any(data.values()):
             continue
@@ -385,7 +385,7 @@ def render_regions(work, runs, lines, out):
         out.append("")
     # every region above 1 MiB dirty, Rust, XHTTP, 10 s after
     path = os.path.join(work, "vmmapfull-rust-xhttp-after.txt")
-    if os.path.exists(path):
+    if os.path.exists(path) and not title:
         out.append("`xhttp`, Rust host, 10 s after the last phase: every region with more than 1 MiB dirty in the full `vmmap` listing\n")
         out.append("| Type | Address range | Virtual | Resident | Dirty | Swapped | Detail |")
         out.append("|---|---|---|---|---|---|---|")
@@ -410,6 +410,30 @@ def render_regions(work, runs, lines, out):
                 continue
             ph = phase_of(rs[-1], "pup") or {}
             out.append(f"| {label} | {ph.get('footprint_peak_sampled', 0) / MIB:.1f} | {ph.get('footprint_settled', 0) / MIB:.1f} | {rs[-1]['lifetime_peak_footprint'] / MIB:.1f} |")
+        out.append("")
+
+
+def render_3d(runs, lines, out):
+    cores = ("rust-prev", "rust", "rust-phone", "go", "go-prev")
+    if not any(r["core"] == "rust-prev" for r in runs):
+        return
+    out.append("#### The upload pipe change: the core before it (rust-prev), with it (rust), the phone profile and Go (go-prev is Go on the Mac of the before legs)\n")
+    for line in ("reality", "xhttp"):
+        out.append(f"`{line}`\n")
+        out.append("| Reading | " + " | ".join(cores) + " |")
+        out.append("|---|" + "---|" * len(cores))
+
+        def row(label, getter, scale=1.0, digits=1):
+            out.append(f"| {label} | " + " | ".join(fmt(stat(getter(c)), digits, scale) for c in cores) + " |")
+
+        row("Footprint at rest (MiB)", lambda c: pick(runs, c, line, "seq", "idle", "footprint_end"), MIB)
+        row("Peak during the 8x64 upload (MiB, sampled)", lambda c: pick(runs, c, line, "seq", "pup", "footprint_peak_sampled"), MIB)
+        row("Footprint 10 s after the 8x64 upload (MiB)", lambda c: pick(runs, c, line, "seq", "pup", "footprint_settled"), MIB)
+        row("Whole-sequence peak (MiB)", lambda c: [r["lifetime_peak_footprint"] for r in runs_of(runs, c, line, "seq")], MIB)
+        for name, label in PHASES:
+            row(f"CPU s/GiB, {label}", lambda c, n=name: pick(runs, c, line, "seq", n, "cpu_s_per_gib"), 1.0, 2)
+            if line == "xhttp":
+                row(f"Mbit/s, {label}", lambda c, n=name: pick(runs, c, line, "seq", n, "mbit_s"), 1.0, 0)
         out.append("")
 
 
@@ -538,6 +562,8 @@ def main(args):
                f"Each cell is the median of the repeats, then the smallest to the largest; {repeats} repeat(s) were made.\n")
     render_engines(runs, lines, out)
     render_regions(work, runs, lines, out)
+    render_regions(work, runs, ["xhttp"], out, ("rust-prev", "rust"), "the core before this change (rust-prev) against the core with it (rust)")
+    render_3d(runs, lines, out)
     out.append("## Part B: sizes of the iOS app, Release, device, unsigned\n")
     render_sizes(sizes, out)
     out.append((open(os.path.join(os.path.dirname(__file__), "LIMITS.md"), encoding="utf-8").read()))
