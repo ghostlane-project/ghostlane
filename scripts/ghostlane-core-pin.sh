@@ -15,8 +15,8 @@
 # selects the phone's runtime shape on any host (#10); an XHTTP packet-up uplink keeps
 # its bytes in chunks of one size (16 KiB) whatever the size of the writes (#11).
 # New crates: mimalloc 0.1.52 and libmimalloc-sys 0.1.49 (MIT; musl Linux only).
-# iOS closure: changed (the same 424 members, other sources), the library is IOSDELTA
-# bytes larger (IOSSIZE; Core build COREBUILD).
+# iOS closure: changed (the same 424 members, other sources), the library is 6736
+# bytes smaller (249609664; Core build 50795271671), within the step's limit.
 # Before it: ghostlane-project/xray-rust ae393c23 (the fork's ghostlane): a166ef9f + the
 # routing rule `process` and the SOCKS inbound's `userCarriesSource` (Windows finds a
 # flow's program from the system's tables; elsewhere a process rule never matches;
