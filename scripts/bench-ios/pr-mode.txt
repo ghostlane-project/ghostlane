@@ -1,2 +1,2 @@
-mode=full
+mode=nocap
 parts=engines
