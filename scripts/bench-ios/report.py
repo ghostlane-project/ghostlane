@@ -323,6 +323,96 @@ def render_trim(runs, lines, out):
     out.append("")
 
 
+UNIT = {"K": 1 / 1024, "M": 1.0, "G": 1024.0, "B": 1 / (1 << 20)}
+
+
+def mib_of(text):
+    m = re.fullmatch(r"([0-9.]+)([KMGB]?)", text.strip())
+    return float(m.group(1)) * UNIT.get(m.group(2) or "B", 1.0) if m else 0.0
+
+
+ROW = re.compile(r"^(\S.*?)\s{2,}(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s+(\d+)(?:\s.*)?$")
+FULLROW = re.compile(r"^(\S.*?)\s+([0-9a-f]+-[0-9a-f]+)\s+\[\s*(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\]\s+(\S+)\s+(\S+)\s+(?:\S+\s+)?(.*)$")
+
+
+def read_summary(path):
+    """{'regions': {type: (dirty MiB, swapped MiB)}, 'footprint': text, 'head': lines} from a `vmmap -summary` file."""
+    out = {"regions": {}, "footprint": "n/a", "head": []}
+    if not os.path.exists(path):
+        return None
+    for line in open(path, encoding="utf-8", errors="replace"):
+        line = line.rstrip("\n")
+        if line.startswith(("Physical footprint:", "Physical footprint (peak):")):
+            out["head"].append(line.strip())
+        m = ROW.match(line)
+        if m and m.group(1).strip() not in ("REGION TYPE",):
+            out["regions"][m.group(1).strip()] = (mib_of(m.group(4)), mib_of(m.group(5)))
+    return out
+
+
+def render_regions(work, runs, lines, out):
+    if not glob.glob(os.path.join(work, "vmmap-*.txt")):
+        return
+    mac = (json.load(open(os.path.join(work, "env.json"), encoding="utf-8")) if os.path.exists(os.path.join(work, "env.json")) else {}).get("macos", "?")
+    out.append(f"#### Where the footprint sits: the host's regions from outside (`vmmap -summary`, macOS {mac})\n")
+    out.append("Dirty MiB (swapped in brackets when above zero) by region type, at three moments: at rest before the first phase, during the 8 x 64 MiB upload (about 0.3 s in on Reality, whose phase lasts about a second; 5 s in on XHTTP), and 10 s after the last phase. Types under 0.5 MiB in every column are left out; whole outputs are in the artifact (`vmmap-<core>-<line>-<moment>.txt`, `footprint-...`).\n")
+    for line in lines:
+        cols = [(c, m) for c in ("rust", "rust-phone", "go") for m in ("rest", "during", "after")]
+        data = {(c, m): read_summary(os.path.join(work, f"vmmap-{c}-{line}-{m}.txt")) for c, m in cols}
+        if not any(data.values()):
+            continue
+        types = []
+        for d in data.values():
+            for t, (dirty, sw) in ((d or {}).get("regions") or {}).items():
+                if (dirty >= 0.5 or sw >= 0.5) and t not in types:
+                    types.append(t)
+        types.sort(key=lambda t: -max(((d or {}).get("regions") or {}).get(t, (0, 0))[0] for d in data.values()))
+        out.append(f"`{line}`\n")
+        out.append("| Region type | " + " | ".join(f"{c} {m}" for c, m in cols) + " |")
+        out.append("|---|" + "---|" * len(cols))
+        for t in types:
+            cells = []
+            for k in cols:
+                d = data[k]
+                if not d or t not in d["regions"]:
+                    cells.append("0" if d else "n/a")
+                    continue
+                dirty, sw = d["regions"][t]
+                cells.append(f"{dirty:.1f}" + (f" ({sw:.1f})" if sw >= 0.05 else ""))
+            out.append(f"| {t} | " + " | ".join(cells) + " |")
+        heads = [" ".join((data[k] or {}).get("head", [])[:1]) or "n/a" for k in cols]
+        out.append("| Physical footprint, as vmmap says | " + " | ".join(h.replace("Physical footprint:", "").strip() or "n/a" for h in heads) + " |")
+        out.append("")
+    # every region above 1 MiB dirty, Rust, XHTTP, 10 s after
+    path = os.path.join(work, "vmmapfull-rust-xhttp-after.txt")
+    if os.path.exists(path):
+        out.append("`xhttp`, Rust host, 10 s after the last phase: every region with more than 1 MiB dirty in the full `vmmap` listing\n")
+        out.append("| Type | Address range | Virtual | Resident | Dirty | Swapped | Detail |")
+        out.append("|---|---|---|---|---|---|---|")
+        n = 0
+        for raw in open(path, encoding="utf-8", errors="replace"):
+            m = FULLROW.match(raw.rstrip("\n"))
+            if m and mib_of(m.group(5)) > 1.0:
+                n += 1
+                out.append(f"| {m.group(1).strip()} | {m.group(2)} | {m.group(3)} | {m.group(4)} | {m.group(5)} | {m.group(6)} | {m.group(9).strip()[:80]} |")
+        if not n:
+            out.append("| none parsed | | | | | | the listing is in the artifact |")
+        out.append("")
+    # the malloc variants
+    var = [r for r in runs if r["core"] in ("rust-nonano", "rust-nolargecache") and r["kind"] == "seq" and r["ok"]]
+    if var:
+        out.append("`xhttp`, Rust host with a malloc variable, one sequence each (MiB)\n")
+        out.append("| Host | Peak during the 8x64 upload | Footprint 10 s after it | Whole-sequence peak |")
+        out.append("|---|---|---|---|")
+        for c, label in (("rust", "rust (no variable, this run)"), ("rust-nonano", "MallocNanoZone=0"), ("rust-nolargecache", "MallocLargeCache=0")):
+            rs = [r for r in runs if r["core"] == c and r["line"] == "xhttp" and r["kind"] == "seq" and r["ok"]]
+            if not rs:
+                continue
+            ph = phase_of(rs[-1], "pup") or {}
+            out.append(f"| {label} | {ph.get('footprint_peak_sampled', 0) / MIB:.1f} | {ph.get('footprint_settled', 0) / MIB:.1f} | {rs[-1]['lifetime_peak_footprint'] / MIB:.1f} |")
+        out.append("")
+
+
 def render_evidence(runs, lines, out):
     rs = [r for r in runs if r["kind"] == "pupx" and r["ok"]]
     if not rs:
@@ -447,6 +537,7 @@ def main(args):
                f"The limit on a phone is about 50 MB; the extension's own stated target is {own} MiB (MemoryRelief.swift). "
                f"Each cell is the median of the repeats, then the smallest to the largest; {repeats} repeat(s) were made.\n")
     render_engines(runs, lines, out)
+    render_regions(work, runs, lines, out)
     out.append("## Part B: sizes of the iOS app, Release, device, unsigned\n")
     render_sizes(sizes, out)
     out.append((open(os.path.join(os.path.dirname(__file__), "LIMITS.md"), encoding="utf-8").read()))

@@ -303,7 +303,30 @@ def threads_of(pid):
     return out
 
 
-def phase(name, pid, sampler, port, others=None, evidence=None):
+VM_TOOLS = os.environ.get("BENCH_VMMAP") == "1"
+VM_MID_S = float(os.environ.get("BENCH_VMMAP_MID_S", "5"))
+
+
+def snap(pid, tag, a, full=False):
+    """The host's regions from outside: `vmmap -summary` (and `footprint`, and for `full` the whole `vmmap`), kept as files."""
+    if not (VM_TOOLS and a.evidence_dir and a.core in ("rust", "rust-phone", "go")):
+        return
+    base = os.path.join(a.evidence_dir, f"{{}}-{a.core}-{a.line}-{tag}.txt")
+    jobs = [("vmmap", ["vmmap", "-summary", str(pid)]), ("footprint", ["footprint", str(pid)])]
+    if full:
+        jobs.append(("vmmapfull", ["vmmap", str(pid)]))
+    for name, cmd in jobs:
+        try:
+            r = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+            if r.returncode != 0 and name != "footprint":
+                r = subprocess.run(["sudo", "-n"] + cmd, capture_output=True, text=True, timeout=120)
+            with open(base.format(name), "w", encoding="utf-8") as f:
+                f.write(f"$ {' '.join(cmd)} (exit {r.returncode})\n{r.stdout}\n{r.stderr}")
+        except Exception as e:  # noqa: BLE001 - evidence only
+            print(f"{name} did not run: {type(e).__name__}: {e}")
+
+
+def phase(name, pid, sampler, port, others=None, evidence=None, args=None):
     sampler.reset()
     others = others or {}
     others_before = {k: rusage(v) for k, v in others.items() if v}
@@ -319,6 +342,8 @@ def phase(name, pid, sampler, port, others=None, evidence=None):
     elif name == "pdown":
         moved, errors = run_streams(port, download, STREAMS, PAR_MIB * MIB)
     elif name == "pup":
+        if args is not None and VM_TOOLS:
+            threading.Timer(VM_MID_S, snap, args=(pid, "during", args)).start()
         moved, errors = run_streams(port, upload, STREAMS, PAR_MIB * MIB)
     elif name == "pupx":
         t_before = threads_of(pid)
@@ -437,13 +462,16 @@ def main():
         sampler = Sampler(host.pid)
         time.sleep(0.3)
         others = {"xray": a.xray_pid, "page": a.page_pid, "generator": os.getpid()}
+        snap(host.pid, "rest", a)
         evidence = os.path.join(a.evidence_dir, f"sample-{a.core}-{a.line}-{a.repeat}.txt") if a.evidence_dir else None
         try:
             for name in KINDS[a.kind]:
-                result["phases"].append(phase(name, host.pid, sampler, a.socks_port, others, evidence))
+                result["phases"].append(phase(name, host.pid, sampler, a.socks_port, others, evidence, a))
             last = rusage(host.pid)
             result["lifetime_peak_footprint"] = last["footprint_peak"] if last else None
             result["footprint_now"] = last["footprint"] if last else None
+            if a.kind == "seq":
+                snap(host.pid, "after", a, full=True)
             if os.environ.get("BENCH_TRIM") and a.kind == "seq":
                 # After the last phase and its rest: ask the host to give memory back (the core's
                 # trim, Go's FreeOSMemory), wait 1 s, read the footprint again.

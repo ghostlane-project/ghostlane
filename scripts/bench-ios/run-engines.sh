@@ -76,6 +76,15 @@ case "$MODE" in
     EVIDENCE=0
     export BENCH_SETTLE_S=10 BENCH_TRIM=1
     ;;
+  vmmap)
+    # Round 3c: one sequence per core, the regions of the host at three moments, and on XHTTP two
+    # malloc variants of the Rust host.
+    LINES="${BENCH_LINES:-reality xhttp}"
+    REPEATS=1
+    STARTS=0
+    EVIDENCE=0
+    export BENCH_SETTLE_S=10 BENCH_VMMAP=1
+    ;;
   full)
     LINES="${BENCH_LINES:-reality hysteria2 xhttp}"
     REPEATS=7
@@ -83,7 +92,7 @@ case "$MODE" in
     EVIDENCE=1
     export BENCH_SETTLE_S=10
     ;;
-  *) die "mode quick, full or trim, not $MODE" ;;
+  *) die "mode quick, full, trim or vmmap, not $MODE" ;;
 esac
 
 # ---- the Rust host: the extension's own Swift, as the engine host compiles it
@@ -221,6 +230,7 @@ mkdir -p "$EVID"
 run_core() { # core line kind repeat
   local core="$1" line="$2" kind="$3" rep="$4" port cfg engine client
   client="$WORK/lines/$line/$line.client.json"
+  if [ "$line" = xhttp ]; then export BENCH_VMMAP_MID_S=5; else export BENCH_VMMAP_MID_S=0.3; fi
   port="$(free_port)"
   cfg="$WORK/runs/$core-$line-$kind-$rep.json"
   if [ "$core" = go ]; then
@@ -228,7 +238,11 @@ run_core() { # core line kind repeat
     set -- "$GOHOST" "$engine" "$cfg"
   else
     "$PY" -I "$HOST/lines.py" socks "$client" "$cfg" "$port"
-    if [ "$core" = rust-phone ]; then
+    if [ "$core" = rust-nonano ]; then
+      set -- env -u GHOSTLANE_RUNTIME_PROFILE MallocNanoZone=0 "$WORK/rust-host" serve "$cfg"
+    elif [ "$core" = rust-nolargecache ]; then
+      set -- env -u GHOSTLANE_RUNTIME_PROFILE MallocLargeCache=0 "$WORK/rust-host" serve "$cfg"
+    elif [ "$core" = rust-phone ]; then
       set -- env GHOSTLANE_RUNTIME_PROFILE=phone "$WORK/rust-host" serve "$cfg"
     else
       set -- env -u GHOSTLANE_RUNTIME_PROFILE "$WORK/rust-host" serve "$cfg"
@@ -265,6 +279,9 @@ for line in $LINES; do
     for core in $(order_of $((r + li))); do run_core "$core" "$line" seq "$r"; done
     r=$((r + 1))
   done
+  if [ "${BENCH_VMMAP:-}" = 1 ] && [ "$line" = xhttp ]; then
+    for core in rust-nonano rust-nolargecache; do run_core "$core" "$line" seq 1; done
+  fi
   # The evidence for the Reality upload: 8 x 64 MiB up over and over, with sample and per-thread CPU.
   if [ "$EVIDENCE" = 1 ] && [ "$line" = reality ]; then
     # shellcheck disable=SC2086

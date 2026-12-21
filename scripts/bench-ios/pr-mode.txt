@@ -1,2 +1,2 @@
-mode=trim
+mode=vmmap
 parts=engines

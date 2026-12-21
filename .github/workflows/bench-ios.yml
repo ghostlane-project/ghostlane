@@ -31,6 +31,7 @@ on:
           - full
           - quick
           - trim
+          - vmmap
         default: full
       parts:
         description: all, engines (Part A), sizes (Part B) or one of its two apps
@@ -93,7 +94,7 @@ jobs:
             mode="$(sed -n 's/^mode=//p' scripts/bench-ios/pr-mode.txt)"
             parts="$(sed -n 's/^parts=//p' scripts/bench-ios/pr-mode.txt)"
           fi
-          case "$mode" in quick | full | trim) ;; *) echo "::error::mode $mode"; exit 1 ;; esac
+          case "$mode" in quick | full | trim | vmmap) ;; *) echo "::error::mode $mode"; exit 1 ;; esac
           case "$parts" in all | engines | sizes | sizes-new | sizes-old) ;; *) echo "::error::parts $parts"; exit 1 ;; esac
           echo "mode=$mode" >> "$GITHUB_OUTPUT"
           echo "parts=$parts" >> "$GITHUB_OUTPUT"
