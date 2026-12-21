@@ -2790,6 +2790,104 @@ def ev_faults_section(args, links, p_sink, evdir, md, ev):
     md.append("(ms are relative to the bench starting the daemon; the raw per-pid script output is in the artifact.)")
 
 
+def ev_foliotrace_section(args, links, p_sink, evdir, md, ev):
+    import gzip
+    md += ["## Who puts the engine's text into the page cache (one cold start, kernel call chains)", ""]
+    perf, why = find_perf()
+    eng = args.evidence_engine
+    if not perf or not eng:
+        md += ["not run: %s" % (why if not perf else "no symbolized engine"), ""]
+        return
+    subprocess.run(["sysctl", "-w", "kernel.perf_event_paranoid=-1", "kernel.kptr_restrict=0"], capture_output=True)
+    listing = subprocess.run([perf, "list", "tracepoint"], capture_output=True, text=True).stdout
+    want_ev = ["filemap:mm_filemap_add_to_page_cache", "filemap:mm_filemap_map_pages", "filemap:mm_filemap_fault"] + ["syscalls:sys_enter_" + n for n in ("madvise", "mlock", "mlock2", "mlockall", "readahead", "fadvise64", "mmap", "mremap", "prctl")]
+    events = [e for e in want_ev if e in listing]
+    md += ["Kernel `%s`. Events recorded (system-wide, `-g`): %s. Not offered by this kernel: %s." % (os.uname().release, ", ".join(events), ", ".join(e for e in want_ev if e not in events) or "none"), ""]
+    ino = os.stat(eng).st_ino
+    data = os.path.join(evdir, "perf-folio.data")
+    drop_caches()
+    cmd = [perf, "record", "-a", "-g", "-m", "64M", "-o", data]
+    for e in events:
+        cmd += ["-e", e]
+    pr = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=open(data + ".err", "wb"), stdin=subprocess.DEVNULL)
+    time.sleep(3)
+    c = ev_boot(args, "candidate", "reality", links["reality"], p_sink, "folio", engine=eng)
+    time.sleep(3)
+    pid = engine_pid(c["cg"])
+    rxoff = None
+    for l in open("/proc/%d/maps" % pid):
+        p = l.split()
+        if len(p) >= 6 and p[1] == "r-xp" and p[5].endswith("/" + os.path.basename(eng)):
+            rxoff = int(p[2], 16)
+    ev_drop(c)
+    ev_stop(pr)
+    r = subprocess.run([perf, "script", "-i", data, "-F", "comm,pid,time,event,trace,ip,sym"], capture_output=True, text=True, timeout=900)
+    gzip.open(os.path.join(evdir, "perf-folio-script.txt.gz"), "wt").write(r.stdout)
+    recs, cur = [], None
+    for l in r.stdout.splitlines():
+        if not l.strip():
+            continue
+        if l[0] == "\t":
+            if cur is not None:
+                p = l.split(None, 1)
+                if len(p) == 2:
+                    cur["frames"].append(re.sub(r"\+0x[0-9a-f]+(\s.*)?$", "", p[1].strip()))
+        else:
+            m = re.match(r"^\s*(\S.*?)\s+(\d+)\s+([0-9.]+):\s+(\S+?):\s*(.*)$", l)
+            cur = {"comm": m.group(1), "pid": int(m.group(2)), "t": float(m.group(3)), "ev": m.group(4), "rest": m.group(5), "frames": []} if m else None
+            if cur:
+                recs.append(cur)
+    inode_hex = "%x" % ino
+    mine = [x for x in recs if re.search(r"\bino[ =]%s\b" % inode_hex, x["rest"]) or re.search(r"\bino[ =]%d\b" % ino, x["rest"])]
+    adds = [x for x in mine if x["ev"].endswith("add_to_page_cache")]
+    for x in adds:
+        m = re.search(r"ofs=(\d+)", x["rest"]); o = re.search(r"order=(\d+)", x["rest"])
+        x["ofs"], x["order"] = (int(m.group(1)) if m else None), (int(o.group(1)) if o else None)
+    lo = (rxoff or 0)
+    inr = [x for x in adds if x["ofs"] is not None and lo <= x["ofs"] < lo + (8 << 20)]
+    md += ["Engine file inode %s, r-xp mapping at file offset %d. Events seen for the inode: %s." % (inode_hex, lo, ", ".join("%s %d" % (e, len([x for x in mine if x["ev"] == e])) for e in sorted({x["ev"] for x in mine})) or "none"), "",
+           "Page-cache additions for the engine file: %d in all, %d covering text MiB 0 to 8 (file offsets %d to %d)." % (len(adds), len(inr), lo, lo + (8 << 20)), "",
+           "| Who (comm, pid) | Additions in text MiB 0 to 8 | Orders (order: count) | File offset range KiB |", "|---|---|---|---|"]
+    by = {}
+    for x in inr:
+        by.setdefault((x["comm"], x["pid"]), []).append(x)
+    for (cm, pd), xs in sorted(by.items(), key=lambda kv: -len(kv[1])):
+        oh = {}
+        for x in xs:
+            oh[x["order"]] = oh.get(x["order"], 0) + 1
+        md.append("| %s %d | %d | %s | %d to %d |" % (cm, pd, len(xs), ", ".join("%s: %d" % kv for kv in sorted(oh.items(), key=lambda kv: (kv[0] is None, kv[0]))), min(x["ofs"] for x in xs) // 1024, max(x["ofs"] for x in xs) // 1024))
+    md.append("")
+    ch = {}
+    for x in inr:
+        k = " <- ".join(x["frames"][:8])
+        ch[k] = ch.get(k, 0) + 1
+    md += ["Top two kernel call chains of those additions (innermost first):", ""] + ["- %d x %s" % (n, k) for k, n in sorted(ch.items(), key=lambda kv: -kv[1])[:2]] + [""]
+    oh_all = {}
+    for x in adds:
+        oh_all[x["order"]] = oh_all.get(x["order"], 0) + 1
+    md += ["Orders of all additions for the engine file (order: count): %s. Index ranges of the first 12 additions (offset KiB, order, by whom): %s" % (", ".join("%s: %d" % kv for kv in sorted(oh_all.items(), key=lambda kv: (kv[0] is None, kv[0]))),
+           "; ".join("%d/o%s/%s" % (x["ofs"] // 1024, x["order"], x["comm"]) for x in adds[:12] if x["ofs"] is not None)), ""]
+    mp = [x for x in mine if "map_pages" in x["ev"] or x["ev"].endswith("mm_filemap_fault")]
+    if mp:
+        md += ["Map and fault events for the inode (%d): first 8:" % len(mp), ""] + ["- %s %d %s: %s" % (x["comm"], x["pid"], x["ev"], x["rest"][:120]) for x in mp[:8]] + [""]
+        ch2 = {}
+        for x in mp:
+            k = " <- ".join(x["frames"][:8])
+            ch2[k] = ch2.get(k, 0) + 1
+        md += ["Top call chains of the map events:", ""] + ["- %d x %s" % (n, k) for k, n in sorted(ch2.items(), key=lambda kv: -kv[1])[:2]] + [""]
+    sc = [x for x in recs if x["ev"].startswith("syscalls:sys_enter_") and x["pid"] == pid]
+    cnt = {}
+    for x in sc:
+        cnt[x["ev"][19:]] = cnt.get(x["ev"][19:], 0) + 1
+    md += ["Syscalls of the engine pid %d (counts): %s." % (pid, ", ".join("%s %d" % kv for kv in sorted(cnt.items())) or "none"), ""]
+    for x in sc:
+        n = x["ev"][19:]
+        if n in ("madvise", "mlock", "mlock2", "mlockall", "readahead", "fadvise64", "mremap", "prctl") or (n == "mmap" and re.search(r"len: 0x([0-9a-f]{6,})", x["rest"])):
+            md.append("- %s: %s" % (n, x["rest"][:150]))
+    md.append("")
+    ev["folio"] = {"adds": len(adds), "in_text_0_8": len(inr)}
+
+
 def evidence(args, links, servers, p_sink, hy_cmd):
     evdir = args.evidence_dir
     os.makedirs(evdir, exist_ok=True)
@@ -2904,7 +3002,7 @@ def evidence(args, links, servers, p_sink, hy_cmd):
             ev_filecache_section(args, links, p_sink, evdir, md, ev, clients=("candidate",), title="Cold start (a) of the candidate: file-backed memory and text density", windows=True, cases=("a",))
         except Exception as e:
             md += ["The coldwin section failed: %s" % e, ""]
-    for part, fn in (("placement", ev_placement_section), ("thp", ev_thp_section), ("faults", ev_faults_section)):
+    for part, fn in (("placement", ev_placement_section), ("thp", ev_thp_section), ("faults", ev_faults_section), ("foliotrace", ev_foliotrace_section)):
         if want(part):
             try:
                 fn(args, links, p_sink, evdir, md, ev)

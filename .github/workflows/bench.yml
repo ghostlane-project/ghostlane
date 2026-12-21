@@ -54,6 +54,10 @@ on:
         description: 1 adds the passes that show where the time goes (empty takes the file)
         type: string
         default: ''
+      runner:
+        description: The runner image (empty takes ubuntu-24.04)
+        type: string
+        default: ''
       evidence_parts:
         description: A subset of all,syscalls,idle,perf,start,hy2,mem,buffers (empty takes the file)
         type: string
@@ -70,13 +74,13 @@ permissions:
   contents: read
 
 concurrency:
-  group: bench-${{ github.event.pull_request.number || format('{0}-{1}', github.ref, inputs.pin) }}
+  group: bench-${{ github.event.pull_request.number || format('{0}-{1}-{2}', github.ref, inputs.pin, inputs.runner) }}
   cancel-in-progress: true
 
 jobs:
   bench:
     name: Go core against Rust core
-    runs-on: ubuntu-24.04
+    runs-on: ${{ inputs.runner || 'ubuntu-24.04' }}
     timeout-minutes: 150
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
