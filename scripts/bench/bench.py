@@ -2331,22 +2331,21 @@ ALLOC_FRAME = re.compile(r"^(_?mi_|__rust_|__rdl_|__rg_|alloc::alloc::|alloc::ra
 
 
 def parse_alloc_script(text):
-    """[(event, size, [frames])] from perf script -F event,trace,ip,sym."""
+    """[(event, size, [frames])] from perf script -F event,trace,ip,sym: a sample header starts with a space, its frames with a tab."""
     out, cur = [], None
     for l in text.splitlines():
         if not l.strip():
             continue
-        if not l[0].isspace():
+        if l[0] == "\t":
+            if cur is not None:
+                p = l.split(None, 1)
+                if len(p) == 2:
+                    cur[2].append(re.sub(r"\+0x[0-9a-f]+(\s.*)?$", "", re.sub(r"\s+\(.*\)$", "", p[1].strip())))
+        else:
             m = re.search(r"(gl:\w+):.*?\bsize=(0x[0-9a-f]+|\d+)", l)
-            if m:
-                cur = (m.group(1), int(m.group(2), 0), [])
+            cur = (m.group(1), int(m.group(2), 0), []) if m else None
+            if cur:
                 out.append(cur)
-            else:
-                cur = None
-        elif cur is not None:
-            p = l.split(None, 1)
-            if len(p) == 2:
-                cur[2].append(re.sub(r"\+0x[0-9a-f]+(\s.*)?$", "", re.sub(r"\s+\(.*\)$", "", p[1].strip())))
     return out
 
 
@@ -2381,13 +2380,14 @@ def ev_allocsize_section(args, links, p_sink, evdir, md, ev):
     if not placed:
         md += ["No probe could be placed. Fallback: `MIMALLOC_SHOW_STATS=1`.", ""]
         return
-    for phase, kind, per, deadline in (("XHTTP up8", "U", args.gib * GIB // args.streams, 20), ("XHTTP down8", "D", args.gib * GIB // args.streams, 120)):
-        data = os.path.join(evdir, "perf-allocsize-%s.data" % kind)
+    per8 = args.gib * GIB // args.streams
+    for vi, (phase, kind, per, deadline, cg_opt) in enumerate((("XHTTP up8, dwarf unwinding", "U", per8, 20, "dwarf,16384"), ("XHTTP up8, frame-pointer unwinding", "U", per8, 20, "fp"), ("XHTTP down8, dwarf unwinding", "D", per8, 120, "dwarf,16384"))):
+        data = os.path.join(evdir, "perf-allocsize-%s%d.data" % (kind, vi))
         try:
             c = ev_boot(args, "candidate", "xhttp", links["xhttp"], p_sink, "as-" + kind, engine=eng)
             pid = engine_pid(c["cg"])
             time.sleep(3)
-            cmd = [perf, "record", "-p", str(pid), "-m", "128M", "--call-graph", "dwarf,4096", "-o", data]
+            cmd = [perf, "record", "-p", str(pid), "-m", "128M", "--call-graph", cg_opt, "-o", data]
             for fn in placed:
                 cmd += ["-e", "gl:" + fn, "--filter", "size >= 4096"]
             pr = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=open(data + ".err", "wb"), stdin=subprocess.DEVNULL)
@@ -2401,9 +2401,13 @@ def ev_allocsize_section(args, links, p_sink, evdir, md, ev):
         r = subprocess.run([perf, "script", "-i", data, "-F", "event,trace,ip,sym"], capture_output=True, text=True, timeout=900)
         samples = parse_alloc_script(r.stdout)
         import gzip
-        gzip.open(os.path.join(evdir, "perf-allocsize-%s-script.txt.gz" % kind), "wt").write(r.stdout)
+        gzip.open(os.path.join(evdir, "perf-allocsize-%s%d-script.txt.gz" % (kind, vi)), "wt").write(r.stdout)
+        nfr = {}
+        for _, _, fr in samples:
+            nfr[min(len(fr), 6)] = nfr.get(min(len(fr), 6), 0) + 1
         gib = moved / GIB if moved else 0
-        md += ["### %s" % phase, "", "%d bytes carried (%.3f GiB) in %.1f s; %d allocations of 4 KiB or more sampled (perf lost-chunk or error notes: `%s`)." % (moved, gib, wall, len(samples), open(data + ".err", errors="replace").read().strip()[:160].replace("\n", " ")), ""]
+        md += ["### %s" % phase, "", "%d bytes carried (%.3f GiB) in %.1f s; %d allocations of 4 KiB or more sampled (perf lost-chunk or error notes: `%s`)." % (moved, gib, wall, len(samples), open(data + ".err", errors="replace").read().strip()[-200:].replace("\n", " ")), ""]
+        md += ["Frames per sample (6 = six or more): %s. perf script said: `%s`" % (", ".join("%d: %d" % kv for kv in sorted(nfr.items())), r.stderr.strip()[:200].replace("\n", " ")), ""]
         if not samples:
             md += ["no sample: perf said `%s`" % r.stderr.strip()[:300], ""]
             continue
@@ -2426,7 +2430,11 @@ def ev_allocsize_section(args, links, p_sink, evdir, md, ev):
             for key, tot in sorted(bk[b][2].items(), key=lambda kv: -kv[1])[:6]:
                 md.append("- %s: %.1f MiB" % (key.replace("|", "/")[:220], tot / 1048576.0))
             md.append("")
-        ev["allocsize_" + kind] = {"bytes": moved, "buckets": {str(1 << b): [bk[b][0], bk[b][1]] for b in bk}}
+        ex = {}
+        for _, size, _f in samples:
+            ex[size] = ex.get(size, 0) + 1
+        md += ["Most common exact sizes (bytes: allocations): " + ", ".join("%d: %d" % kv for kv in sorted(ex.items(), key=lambda kv: -kv[1] * kv[0])[:8]), ""]
+        ev["allocsize_" + kind + str(vi)] = {"bytes": moved, "buckets": {str(1 << b): [bk[b][0], bk[b][1]] for b in bk}}
     subprocess.run([perf, "probe", "-d", "gl:*"], capture_output=True)
 
 
