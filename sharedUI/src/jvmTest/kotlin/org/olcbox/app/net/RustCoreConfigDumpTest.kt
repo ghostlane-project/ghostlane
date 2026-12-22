@@ -109,17 +109,15 @@ class RustCoreConfigDumpTest {
      * ([XrayConfig.buildIosCore]), under the names its own tests read: each is
      * its reference config byte for byte, and the shared writer's config for
      * the same case. The parity ledger names this test for the iPhone's lines.
-     * The one value the iPhone writes for itself, XHTTP's stream window, is left
-     * out here and held by XrayConfigIosCoreTest and XhttpSizesTest.
      */
     @Test fun dumpIosCoreConfigs() = runTest {
         val byName = configs().toMap()
         val iphone = IosCoreLine.entries.flatMap { line ->
             val spec = IosCoreFixtures.spec(line)
             listOf(
-                "ios-core-${line.slug}" to XrayConfig.buildIosCore(spec, IosCoreFixtures.login, xhttpStreamWindow = null),
+                "ios-core-${line.slug}" to XrayConfig.buildIosCore(spec, IosCoreFixtures.login),
                 "bypass-ios-core-${line.slug}" to XrayConfig.buildIosCore(
-                    spec, IosCoreFixtures.login, routing = bypass, geodata = IosCoreFixtures.lists, xhttpStreamWindow = null,
+                    spec, IosCoreFixtures.login, routing = bypass, geodata = IosCoreFixtures.lists,
                 ),
             )
         } + (

@@ -1,8 +1,6 @@
 package org.olcbox.app.net.core
 
-import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
-import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
@@ -15,18 +13,6 @@ import org.olcbox.app.net.TransportSpec
  * these in the order its outbound is written in; which links it gives them is
  * its own rule.
  */
-
-/**
- * [this] outbound with [window] as its XHTTP `h2StreamReceiveWindow`. `null`
- * writes none, and an outbound with no XHTTP settings is returned as it is.
- */
-internal fun JsonObject.withXhttpStreamWindow(window: Int?): JsonObject {
-    if (window == null) return this
-    val stream = this["streamSettings"] as? JsonObject ?: return this
-    val xhttp = stream["xhttpSettings"] as? JsonObject ?: return this
-    val settings = JsonObject(xhttp + ("h2StreamReceiveWindow" to JsonPrimitive(window)))
-    return JsonObject(this + ("streamSettings" to JsonObject(stream + ("xhttpSettings" to settings))))
-}
 
 /** `network` and the transport's own settings. */
 internal fun JsonObjectBuilder.putTransport(transport: TransportSpec) {
@@ -57,10 +43,10 @@ internal fun JsonObjectBuilder.putTransport(transport: TransportSpec) {
                 put("host", transport.host)
                 put("mode", transport.mode)
                 // No size of ours. Without `scMaxEachPostBytes` the transport
-                // sizes its own upload pipe where the process's memory is
-                // limited. Without `h2StreamReceiveWindow` it opens the window
-                // its host can hold; [withXhttpStreamWindow] writes one for the
-                // iPhone.
+                // sizes its own upload pipe, and without `h2StreamReceiveWindow`
+                // the window of each download, both from what the process may
+                // hold. A written window is the most a download moves in one
+                // round trip.
             }
         }
         is TransportSpec.Http -> error("no kind of line writes HTTP/2 (type=http) for the core")

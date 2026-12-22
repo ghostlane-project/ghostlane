@@ -161,8 +161,7 @@ pub fn put_transport(transport: &Transport, out: &mut Object) {
             s.put("mode", mode);
             // No size of ours. Without `scMaxEachPostBytes` the transport sizes its own upload
             // pipe; without `h2StreamReceiveWindow` it opens the window its host can hold. A
-            // written window is the most a download moves in one round trip (only the iPhone's
-            // config, which this crate never writes, carries one).
+            // written window is the most a download moves in one round trip.
             out.put("xhttpSettings", s);
         }
         // Every kind refuses HTTP/2, and nothing is written for a refused line.

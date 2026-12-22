@@ -10,7 +10,11 @@ The command line client on Linux starts faster, and it uses less CPU while it is
 
 ### Faster downloads on XHTTP lines
 
-A single download over an XHTTP line on Android, Windows, macOS and Linux is no longer held to about 35 Mbit/s when the server is far away. With 113 ms to the server on a 150 Mbit/s link, one download now reaches about 140 Mbit/s.
+A single download over an XHTTP line is no longer held to about 35 Mbit/s when the server is far away. With 113 ms to the server on a 150 Mbit/s link, one download now reaches about 140 Mbit/s on a computer and about 120 Mbit/s with a phone's memory limits.
+
+### Connections that start with a few bytes open sooner
+
+An app that sends only a few bytes and then waits for the server's answer no longer waits a quarter of a second first.
 
 ### Faster uploads on XHTTP lines
 

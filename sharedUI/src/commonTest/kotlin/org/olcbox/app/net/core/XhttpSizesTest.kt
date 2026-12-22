@@ -2,28 +2,24 @@ package org.olcbox.app.net.core
 
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
-import org.olcbox.app.net.IosCore
 import org.olcbox.app.net.IosCoreFixtures
 import org.olcbox.app.net.IosCoreLine
 import org.olcbox.app.net.LinkParser
 import org.olcbox.app.net.OutboundSpec
 import org.olcbox.app.net.XrayConfig
 import kotlin.test.Test
-import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
 /**
- * An XHTTP config carries no size of ours, but for the iPhone's window.
- * Without `scMaxEachPostBytes` the transport sizes its own upload pipe (from
- * the process's byte budget where memory is limited). Without
+ * An XHTTP config carries no size of ours on any platform. Without
+ * `scMaxEachPostBytes` the transport sizes its own upload pipe (from the
+ * process's byte budget where memory is limited). Without
  * `h2StreamReceiveWindow` it opens the window its host can hold: a written one
  * is the most a download moves in one round trip, and 512 KiB held a download
- * to 35 Mbit/s at 113 ms. The iPhone keeps that one, for the memory of
- * downloads whose reader stops ([IosCore.XHTTP_H2_STREAM_RECEIVE_WINDOW]).
+ * to 35 Mbit/s at 113 ms. On a phone the core grows the window of a download
+ * whose reader keeps up and takes it back from one whose reader stops.
  */
 class XhttpSizesTest {
     private val id = "44444444-4444-4444-4444-444444444444"
@@ -50,16 +46,7 @@ class XhttpSizesTest {
         assertNoSizes(CoreInbound.build(spec(xhttp), plan))
     }
 
-    @Test fun theIphonesConfigWritesItsWindowAndNoCap() {
-        val spec = IosCoreFixtures.spec(IosCoreLine.XhttpReality)
-        val settings = xhttpSettings(XrayConfig.buildIosCore(spec, CoreFixtures.login))
-        assertNull(settings["scMaxEachPostBytes"])
-        assertEquals(IosCore.XHTTP_H2_STREAM_RECEIVE_WINDOW, settings.getValue("h2StreamReceiveWindow").jsonPrimitive.int)
-        assertNoSizes(XrayConfig.buildIosCore(spec, CoreFixtures.login, xhttpStreamWindow = null))
-    }
-
-    @Test fun aWindowChangesNoOtherLine() {
-        val reality = IosCoreFixtures.spec(IosCoreLine.RealityVision)
-        assertEquals(CoreConfig.build(reality, CoreFixtures.login), CoreConfig.build(reality, CoreFixtures.login, xhttpStreamWindow = 524_288))
+    @Test fun theIphonesConfigWritesNone() {
+        assertNoSizes(XrayConfig.buildIosCore(IosCoreFixtures.spec(IosCoreLine.XhttpReality), CoreFixtures.login))
     }
 }

@@ -139,15 +139,6 @@ object IosCore {
     const val FAKE_IP_POOL = CoreDns.FAKE_IP_POOL
 
     /**
-     * The XHTTP stream window the iPhone's config writes, 512 KiB. The core's
-     * own choice for a phone grows to 4 MiB, and each download whose reader
-     * stops then holds up to that: twenty of them took the engines' footprint
-     * to 65 MiB on a Mac, past the extension's 50 MB, against 22 MiB with this
-     * one. The price is one window per round trip for a single download.
-     */
-    const val XHTTP_H2_STREAM_RECEIVE_WINDOW = 524_288
-
-    /**
      * Which of the iPhone's lines [spec] is, by its shape alone; null for a
      * link of no kind, or of a shape its kind refuses whole (VLESS over
      * HTTP/2).
@@ -282,12 +273,11 @@ object IosCore {
         geodata: XrayGeodata.Lists?,
         verboseLogs: Boolean,
         socksPort: Int,
-        xhttpStreamWindow: Int?,
     ): String {
         CoreInbound.requireLogin(login)
         refusal(spec)?.let { throw IllegalArgumentException("the Rust core cannot run this line: $it") }
         requireNotNull(lineOf(spec)) { "the Rust core writes no shape of this line" }
-        return CoreConfig.build(spec, login, routing, geodata, verboseLogs, socksPort, xhttpStreamWindow = xhttpStreamWindow)
+        return CoreConfig.build(spec, login, routing, geodata, verboseLogs, socksPort)
     }
 
     /** Why the Rust core does not run the blocked-only mode yet ([CoreConfig.BLOCKED_ONLY_REFUSAL]). */
