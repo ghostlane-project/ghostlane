@@ -2734,8 +2734,7 @@ jobs:
       - build-ios
     # Only a full build publishes. A partial run would otherwise replace the nightly
     # release with whichever platforms happened to be selected, silently dropping the
-    # rest. Skipped builds must not block this, hence the explicit failure check
-    # instead of relying on `needs` alone.
+    # rest.
     #
     # And only a gated one. A red gate leaves every build SKIPPED rather than
     # failed, which the failure check alone would let through: this job would
@@ -2745,7 +2744,23 @@ jobs:
     #
     # And only a run that signs: a dry run publishes nothing, and none of the
     # three publish jobs is reached in one.
-    if: ${{ needs.plan.outputs.signed == 'true' && needs.plan.outputs.publish == 'true' && needs.gate.result == 'success' && !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
+    #
+    # And only a whole one: every build says success. A build GitHub drops
+    # because no Mac came for it within a quarter of an hour is cancelled in the
+    # run, yet !contains(needs.*.result, 'cancelled') let this job start (run
+    # 51004611098), and without the iPhone's build alone nothing below would have
+    # stopped it. A publishing run asks for every platform, so none is skipped.
+    if: >-
+      ${{ !cancelled() && needs.plan.outputs.signed == 'true' && needs.plan.outputs.publish == 'true'
+      && needs.gate.result == 'success'
+      && needs.build-windows.result == 'success'
+      && needs.build-macos.result == 'success'
+      && needs.staple-macos.result == 'success'
+      && needs.build-linux.result == 'success'
+      && needs.build-cli.result == 'success'
+      && needs.build-cli-router.result == 'success'
+      && needs.build-android.result == 'success'
+      && needs.build-ios.result == 'success' }}
     concurrency:
       group: publish-${{ github.repository }}-${{ needs.release_version.outputs.nightly_tag }}
       cancel-in-progress: false
