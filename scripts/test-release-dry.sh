@@ -366,6 +366,13 @@ def check_release(doc):
                        for s in steps_of(job)):
                 bad.append("%s, job %s: keeps no artifact in a dry run" % (label, name))
 
+    # A build GitHub drops for want of a runner is no failure to the job that
+    # waits for it, so publishing asks every build and staple for its success.
+    publish = jobs.get("publish-nightly") if isinstance(jobs.get("publish-nightly"), dict) else {}
+    for name in sorted(n for n in jobs if n.startswith(("build-", "staple-"))):
+        if name not in needs_of(publish) or not asks(publish.get("if"), "needs.%s.result == 'success'" % name):
+            bad.append("%s, job publish-nightly: must need %s and ask for needs.%s.result == 'success', or a release goes out without it" % (label, name, name))
+
     calls = [(n, j) for n, j in jobs.items() if isinstance(j, dict) and j.get("uses") == GATE_USES]
     if len(calls) != 1:
         bad.append("%s: exactly one job calls %s" % (label, GATE_USES))
@@ -740,6 +747,14 @@ def selftest(release, gate, scripts):
          "job tag: has more than read permissions"),
         ("a publish job without the guard",
          lambda d: j(d)["publish-nightly"].update({"if": "needs.plan.outputs.publish == 'true'"}), "job publish-nightly: has more than read permissions"),
+        ("a release that does not ask for the iPhone's build",
+         lambda d: j(d)["publish-nightly"].update({"if": j(d)["publish-nightly"]["if"].replace("&& needs.build-ios.result == 'success'", "")}),
+         "ask for needs.build-ios.result == 'success'"),
+        ("a release that only looks for failed and cancelled builds",
+         lambda d: j(d)["publish-nightly"].update({"if": SIGNED + " && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')"}),
+         "ask for needs.build-macos.result == 'success'"),
+        ("a new build publishing does not wait for",
+         lambda d: j(d).update({"build-new": dict(j(d)["build-linux"])}), "must need build-new"),
         ("a guarded job that does not need plan",
          lambda d: j(d).update({"tag": {"runs-on": "ubuntu-latest", "if": SIGNED, "permissions": {"contents": "write"}, "steps": [{"run": "true"}]}}),
          "job tag: names plan's outputs without needing plan"),

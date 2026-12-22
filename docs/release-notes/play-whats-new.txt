@@ -1,3 +1,0 @@
-XHTTP lines are faster. One download no longer stops at about 35 Mbit/s when the server is far away, and one upload can be several times faster than before.
-
-Apps that send a few bytes first and then wait for an answer connect about a quarter of a second sooner.
