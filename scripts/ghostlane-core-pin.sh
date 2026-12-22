@@ -5,7 +5,12 @@
 # build-ghostlane-core-ios.sh. Moving the core is a change of this one line
 # (the UniFFI Swift is generated from the library at each build).
 #
-# Now: ghostlane-project/xray-rust 27b8b516 (the fork's ghostlane): 1ee82833 + first
+# Now: ghostlane-project/xray-rust 2d366bb8 (the fork's ghostlane): 27b8b516 + the
+# XHTTP packet-up pipe's 64-bit counter taken from ghostlane-atomic64, so the engine
+# builds for 32-bit MIPS routers again, and the check for it on every pull request
+# (#19). iOS closure: changed (one import), the library is the same size (249634000;
+# Core build 50984096928, made at 5c7f5521, the same tree).
+# Before it: ghostlane-project/xray-rust 27b8b516 (the fork's ghostlane): 1ee82833 + first
 # bytes that begin no known protocol are decided at once, so an app that sends a few
 # bytes and waits for the answer no longer waits 250 ms (#17); an XHTTP download on a
 # memory-constrained device opens at 512 KiB and grows its own window while its reader
@@ -173,5 +178,5 @@
 # end logged at info + ghostlane-core's `boring` feature (1.0.476: VK Calls'
 # SFU refused str0m's own DTLS hello with handshake_failure) + the VK, MTS and DTLS diagnostics at info (1.0.477: VK's hello unanswered; 1.0.478: no data channel opened, audio only; 1.0.479: none still) + sctp-proto vendored, reading the INIT ACK's Unrecognized Parameter VK's SFU sends (the channels open) + a VK signalling socket silent for 30 s is ended and the call rejoined; the debugging diagnostics back at debug (store build).
 GHOSTLANE_CORE_REPO="${GHOSTLANE_CORE_REPO:-ghostlane-project/xray-rust}"
-GHOSTLANE_CORE_COMMIT=27b8b51666309793ac04a8b2c11ec1e72d40165b
+GHOSTLANE_CORE_COMMIT=2d366bb8ef8184440336cb51d2991a771a1eef83
 GHOSTLANE_CORE_TOOLCHAIN="${GHOSTLANE_CORE_TOOLCHAIN:-1.96.0}"
