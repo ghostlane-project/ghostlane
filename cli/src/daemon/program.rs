@@ -18,7 +18,7 @@
 
 use std::net::ToSocketAddrs as _;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::{self, JoinHandle};
@@ -722,7 +722,7 @@ fn wait_for(next: Option<i64>, now: i64) -> Wait {
 /// thread blocks until one comes. A running line carries its own deadline,
 /// the probe interval. `passes` counts the loop's
 /// turns, for the tests.
-fn serve(daemon: &mut Daemon, rx: &Receiver<Message>, passes: &AtomicU64) {
+fn serve(daemon: &mut Daemon, rx: &Receiver<Message>, passes: &AtomicUsize) {
     loop {
         passes.fetch_add(1, Ordering::Relaxed);
         let gone = |_: mpsc::RecvError| mpsc::RecvTimeoutError::Disconnected;
@@ -767,7 +767,7 @@ impl Running {
         let thread = thread::spawn(move || {
             let mut daemon = Daemon::new(make());
             daemon.run();
-            serve(&mut daemon, &rx, &AtomicU64::new(0));
+            serve(&mut daemon, &rx, &AtomicUsize::new(0));
         });
         Running {
             tx,
@@ -1021,7 +1021,7 @@ mod loop_tests {
     /// only a handful of times in 300 ms, not every 15 ms.
     #[test]
     fn an_idle_or_connected_daemon_does_not_wake_every_few_milliseconds() {
-        let passes = Arc::new(AtomicU64::new(0));
+        let passes = Arc::new(AtomicUsize::new(0));
         let (tx, rx) = mpsc::channel::<Message>();
         let counted = Arc::clone(&passes);
         let dir = rig_dir();
@@ -1095,7 +1095,7 @@ mod loop_tests {
     /// and ends on a stop at once.
     #[test]
     fn a_daemon_with_no_deadline_answers_and_stops_at_once() {
-        let passes = Arc::new(AtomicU64::new(0));
+        let passes = Arc::new(AtomicUsize::new(0));
         let (tx, rx) = mpsc::channel::<Message>();
         let counted = Arc::clone(&passes);
         let dir = rig_dir();
