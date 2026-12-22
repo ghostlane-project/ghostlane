@@ -5,7 +5,15 @@
 # build-ghostlane-core-ios.sh. Moving the core is a change of this one line
 # (the UniFFI Swift is generated from the library at each build).
 #
-# Now: ghostlane-project/xray-rust 1ee82833 (the fork's ghostlane): 497c6c8e + an XHTTP
+# Now: ghostlane-project/xray-rust 27b8b516 (the fork's ghostlane): 1ee82833 + first
+# bytes that begin no known protocol are decided at once, so an app that sends a few
+# bytes and waits for the answer no longer waits 250 ms (#17); an XHTTP download on a
+# memory-constrained device opens at 512 KiB and grows its own window while its reader
+# keeps up, all such growth within one loan of 3.75 MB, and a desktop returns stream
+# credit every 4 KiB, so no client writes an XHTTP window (#18). iOS closure: changed,
+# the library is 18656 bytes larger (249634000; Core build 50931663961, made at
+# bc5c47f7, the same tree), within the step's limit.
+# Before it: ghostlane-project/xray-rust 1ee82833 (the fork's ghostlane): 497c6c8e + an XHTTP
 # packet-up POST interval counted from the previous POST's start (#14); a packet-up
 # uplink's pipe sized from the process's byte budget on memory-constrained devices, so
 # no client writes a cap on an upload POST (#12); a received QUIC datagram dated when
@@ -165,5 +173,5 @@
 # end logged at info + ghostlane-core's `boring` feature (1.0.476: VK Calls'
 # SFU refused str0m's own DTLS hello with handshake_failure) + the VK, MTS and DTLS diagnostics at info (1.0.477: VK's hello unanswered; 1.0.478: no data channel opened, audio only; 1.0.479: none still) + sctp-proto vendored, reading the INIT ACK's Unrecognized Parameter VK's SFU sends (the channels open) + a VK signalling socket silent for 30 s is ended and the call rejoined; the debugging diagnostics back at debug (store build).
 GHOSTLANE_CORE_REPO="${GHOSTLANE_CORE_REPO:-ghostlane-project/xray-rust}"
-GHOSTLANE_CORE_COMMIT=1ee82833f63fe1bb6622c83176411c4521416e2c
+GHOSTLANE_CORE_COMMIT=27b8b51666309793ac04a8b2c11ec1e72d40165b
 GHOSTLANE_CORE_TOOLCHAIN="${GHOSTLANE_CORE_TOOLCHAIN:-1.96.0}"
