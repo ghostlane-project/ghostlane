@@ -34,16 +34,6 @@ object XrayConfig {
     const val XRAY_SOCKS_PORT = 10810
 
     /**
-     * Upload chunk size for xhttp packet-up, in bytes, written on iOS and
-     * Android. Bounds what the core buffers per uploading connection (about
-     * twice this), where the tunnel's process has a hard memory limit. A
-     * desktop writes none ([org.olcbox.app.net.core.CoreConfig.build]'s
-     * `uplinkPostCap` is null there): the transport's default (1,000,000)
-     * applies; see the builder for the arithmetic.
-     */
-    const val XHTTP_MAX_EACH_POST_BYTES = 200_000
-
-    /**
      * The tunnel-side resolver under [answersDns], reached through `out`. The
      * same address as the one core.json's
      * `dns` outbound forwards to through the line ([IosCore]).
@@ -200,28 +190,13 @@ object XrayConfig {
                             put("path", xhttp.path)
                             put("host", xhttp.host)
                             put("mode", xhttp.mode)
-                            // In packet-up mode (what every ProofKit link asks for,
-                            // because stream-one does not survive a relay hop) the
-                            // core keeps an upload pipe of scMaxEachPostBytes per
-                            // connection and holds one more chunk of that size
-                            // while it is being POSTed. At the transport's default
-                            // of 1,000,000 that is about 2 MB per uploading
-                            // connection; a speed test's upload phase opens ten to
-                            // twenty of them at once, which on iOS is the +15 MB
-                            // step in 0.75 s that took the tunnel extension from
-                            // 31 MB to its ~47 MB kill point.
-                            //
-                            // So the platforms that limit the tunnel's memory (iOS,
-                            // Android) cap it at 200 KB: about 400 KB per
-                            // connection. The cost is the upload rate per stream:
-                            // one POST per scMinPostsIntervalMs (30 ms by default)
-                            // is 200 KB / 30 ms, about 53 Mbit/s, where the default
-                            // gives about 266 Mbit/s, and five times the requests
-                            // per byte. A desktop has no such limit and writes no
-                            // cap (CoreConfig.build's uplinkPostCap is null there);
-                            // this builder serves the phones' shape and keeps it.
-                            // The server accepts any size up to its own limit.
-                            put("scMaxEachPostBytes", XHTTP_MAX_EACH_POST_BYTES)
+                            // No scMaxEachPostBytes: in packet-up mode (what every
+                            // ProofKit link asks for, because stream-one does not
+                            // survive a relay hop) the core sizes each upload pipe
+                            // itself, from the process's byte budget on the devices
+                            // that have a small one, so the transport's own POST
+                            // size applies on every platform. The server accepts any
+                            // size up to its own limit.
                         }
                         // The server's own name goes through the resolver above
                         // rather than the system's, which inside the extension

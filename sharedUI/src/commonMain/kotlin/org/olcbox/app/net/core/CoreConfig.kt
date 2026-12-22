@@ -56,13 +56,6 @@ object CoreConfig {
      * says the host put [CoreBlockedOnly.FILE] in the core's geodata directory
      * ([BLOCKED_ONLY_REFUSAL] otherwise); it changes no other mode's config.
      * `log` is at warning (debug with [verboseLogs]) with no access log.
-     *
-     * [uplinkPostCap] is the `scMaxEachPostBytes` of an XHTTP line: the
-     * default caps each upload POST for the platforms whose tunnel process is
-     * short of memory (iOS and Android), and `null` writes no key, so the
-     * transport's own default applies (a desktop's choice, see
-     * [XrayConfig.XHTTP_MAX_EACH_POST_BYTES]). A caller that says nothing keeps
-     * the cap.
      */
     fun build(
         spec: OutboundSpec,
@@ -72,7 +65,6 @@ object CoreConfig {
         verboseLogs: Boolean = false,
         socksPort: Int = XrayConfig.XRAY_SOCKS_PORT,
         refilterDat: Boolean = false,
-        uplinkPostCap: Int? = XrayConfig.XHTTP_MAX_EACH_POST_BYTES,
     ): String {
         CoreInbound.requireLogin(login)
         CoreRefusal.of(spec)?.let { throw IllegalArgumentException("the Rust core cannot run this line: $it") }
@@ -97,12 +89,10 @@ object CoreConfig {
             putDns(directResolver)
             putJsonArray("inbounds") { addSocksInbound(socksPort, login, plan?.outsideApps?.isNotEmpty() == true) }
             putJsonArray("outbounds") {
-                add(
-                    buildJsonObject {
-                        put("tag", LINE)
-                        with(line) { putOutbound(spec) }
-                    }.withUplinkPostCap(uplinkPostCap),
-                )
+                addJsonObject {
+                    put("tag", LINE)
+                    with(line) { putOutbound(spec) }
+                }
                 // No settings: a name handed here is resolved through
                 // `dns.servers`, which under the rules is dns-direct alone.
                 if (plan != null) addJsonObject { put("tag", "direct"); put("protocol", "freedom") }

@@ -8,7 +8,6 @@ import org.olcbox.app.net.core.CoreLine
 import org.olcbox.app.net.core.CoreLines
 import org.olcbox.app.net.core.CoreRefusal
 import org.olcbox.app.net.core.CoreRouting
-import org.olcbox.app.net.core.CoreStream
 import org.olcbox.app.net.core.CoreSupport
 import org.olcbox.app.net.core.lines.Reality
 import org.olcbox.app.net.core.lines.VlessShapes
@@ -138,9 +137,6 @@ sealed interface IosStart {
 object IosCore {
     /** The fake addresses the core hands out for names bound for the tunnel ([CoreDns.FAKE_IP_POOL]). */
     const val FAKE_IP_POOL = CoreDns.FAKE_IP_POOL
-
-    /** The stream window of XHTTP on HTTP/2 ([CoreStream.XHTTP_H2_STREAM_RECEIVE_WINDOW]). */
-    const val XHTTP_H2_STREAM_RECEIVE_WINDOW = CoreStream.XHTTP_H2_STREAM_RECEIVE_WINDOW
 
     /**
      * Which of the iPhone's lines [spec] is, by its shape alone; null for a

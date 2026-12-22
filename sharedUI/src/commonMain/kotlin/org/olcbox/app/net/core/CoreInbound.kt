@@ -13,7 +13,6 @@ import kotlinx.serialization.json.putJsonObject
 import org.olcbox.app.net.OutboundSpec
 import org.olcbox.app.net.Routing
 import org.olcbox.app.net.SocksLogin
-import org.olcbox.app.net.XrayConfig
 import org.olcbox.app.net.XrayGeodata
 
 /**
@@ -131,7 +130,7 @@ internal object CoreInbound {
      * Written over and not passed through, because [CoreConfig.build] takes
      * the tunnel's port and login and nothing else of an inbound. Throws
      * IllegalArgumentException for a plan [refusal] has a word for, and for
-     * whatever [CoreConfig.build] refuses. [uplinkPostCap] is [CoreConfig.build]'s.
+     * whatever [CoreConfig.build] refuses.
      */
     fun build(
         spec: OutboundSpec,
@@ -140,13 +139,9 @@ internal object CoreInbound {
         geodata: XrayGeodata.Lists? = null,
         verboseLogs: Boolean = false,
         refilterDat: Boolean = false,
-        uplinkPostCap: Int? = XrayConfig.XHTTP_MAX_EACH_POST_BYTES,
     ): String {
         refusal(plan)?.let { throw IllegalArgumentException("the Rust core cannot listen so: $it") }
-        val written = CoreConfig.build(
-            spec, WRITTEN_OVER, routing, geodata, verboseLogs,
-            socksPort = plan.own.port, refilterDat = refilterDat, uplinkPostCap = uplinkPostCap,
-        )
+        val written = CoreConfig.build(spec, WRITTEN_OVER, routing, geodata, verboseLogs, socksPort = plan.own.port, refilterDat = refilterDat)
         val config = Json.parseToJsonElement(written).jsonObject
         val carriesSource = userCarriesSource(routing)
         return JsonObject(config + ("inbounds" to buildJsonArray { addInbounds(plan, carriesSource) })).toString()

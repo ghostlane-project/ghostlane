@@ -172,12 +172,11 @@ fn every_case_is_its_reference_config_byte_for_byte() {
         if hello_note(&spec).as_deref() != optional(&case["helloNote"]) {
             failures.push(format!("{name}: the hello note is {:?}", hello_note(&spec)));
         }
-        // This port writes a desktop's config: no cap on an XHTTP upload POST. A case the
-        // cap changes names the reference without it.
-        let file = case["desktopReference"]
-            .as_str()
-            .unwrap_or_else(|| text(case, "reference"));
-        let reference = read(&root().join(REFERENCES).join(format!("{file}.json")));
+        let reference = read(
+            &root()
+                .join(REFERENCES)
+                .join(format!("{}.json", text(case, "reference"))),
+        );
         match build(&spec, &login, port, false) {
             Ok(json) => {
                 if let Some(d) = difference(&reference, &json) {
@@ -350,9 +349,6 @@ fn listing(v: &Value) -> String {
     }
     for c in list(v, "cases") {
         files.insert(format!("{REFERENCES}/{}.json", text(c, "reference")));
-        if let Some(d) = c["desktopReference"].as_str() {
-            files.insert(format!("{REFERENCES}/{d}.json"));
-        }
     }
     files
         .iter()

@@ -405,7 +405,7 @@ class XrayConfigIosCoreTest {
         assertNull(stream["finalmask"])
     }
 
-    @Test fun xhttpRealityPacketUpWithGosWindows() {
+    @Test fun xhttpRealityPacketUpWithNoSizeOfOurs() {
         val out = build(IosCoreLine.XhttpReality).out()
         val stream = out.obj("streamSettings")
         assertEquals("xhttp", stream.str("network"))
@@ -413,8 +413,8 @@ class XrayConfigIosCoreTest {
         assertEquals("/download", xhttp.str("path"))
         assertEquals("www.microsoft.com", xhttp.str("host"))
         assertEquals("packet-up", xhttp.str("mode"))
-        assertEquals(XrayConfig.XHTTP_MAX_EACH_POST_BYTES, xhttp.int("scMaxEachPostBytes"))
-        assertEquals(524_288, xhttp.int("h2StreamReceiveWindow"))
+        assertNull(xhttp["scMaxEachPostBytes"], "the transport sizes its own upload pipe")
+        assertNull(xhttp["h2StreamReceiveWindow"], "the transport sizes a download's window")
         assertEquals("reality", stream.str("security"))
         assertEquals("cd34", stream.obj("realitySettings").str("shortId"))
         assertNull(stream["sockopt"], "the core refuses sockopt.domainStrategy on VLESS")
@@ -446,15 +446,13 @@ class XrayConfigIosCoreTest {
         )
     }
 
-    @Test fun xhttpIsWhatGosXrayIsGivenPlusItsWindow() {
+    @Test fun xhttpIsWhatGosXrayIsGiven() {
         // XHTTP's Xray config (buildXhttp) is what the core's is compared with.
         val xhttp = spec(IosCoreLine.XhttpReality) as OutboundSpec.Vless
         val go = Json.parseToJsonElement(XrayConfig.buildXhttp(xhttp, answersDns = true, login = login)).jsonObject.out()
         val out = build(IosCoreLine.XhttpReality).out()
         assertEquals(go.obj("settings"), out.obj("settings"))
-        val stream = out.obj("streamSettings")
-        val withoutWindow = JsonObject(stream + ("xhttpSettings" to JsonObject(stream.obj("xhttpSettings") - "h2StreamReceiveWindow")))
-        assertEquals(go.obj("streamSettings"), withoutWindow)
+        assertEquals(go.obj("streamSettings"), out.obj("streamSettings"))
     }
 
     @Test fun theRestIsAskedOfTheResolverTheGoEnginesAskThroughTheLine() {

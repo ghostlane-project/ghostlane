@@ -5,9 +5,6 @@ use crate::json::{strings, Json, Object};
 use crate::spec::{Transport, Vless};
 use crate::text::{if_blank, trim};
 
-/// Go's stream window for XHTTP on HTTP/2 on iOS, which the app writes for every host.
-pub const XHTTP_H2_STREAM_RECEIVE_WINDOW: i32 = 524_288;
-
 /// The names [`hello_name`] answers as they are.
 const HELLO_NAMES: [&str; 10] = [
     "chrome",
@@ -162,10 +159,9 @@ pub fn put_transport(transport: &Transport, out: &mut Object) {
             s.put("path", path);
             s.put("host", host);
             s.put("mode", mode);
-            // No `scMaxEachPostBytes`: the CLI runs on a desktop, where the transport's own
-            // size applies. The app writes a cap of 200,000 only on the platforms that limit
-            // the tunnel's memory (iOS, Android), which this crate never serves.
-            s.put("h2StreamReceiveWindow", XHTTP_H2_STREAM_RECEIVE_WINDOW);
+            // No size of ours. Without `scMaxEachPostBytes` the transport sizes its own upload
+            // pipe; without `h2StreamReceiveWindow` it opens the window its host can hold. A
+            // written window is the most a download moves in one round trip.
             out.put("xhttpSettings", s);
         }
         // Every kind refuses HTTP/2, and nothing is written for a refused line.

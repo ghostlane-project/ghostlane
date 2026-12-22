@@ -1,45 +1,18 @@
 package org.olcbox.app.net.core
 
-import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
-import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import org.olcbox.app.net.TransportSpec
-import org.olcbox.app.net.XrayConfig
 
-/**
+/*
  * What stands under an outbound's `streamSettings` and is no one kind's: the
  * transport a link names, ordinary TLS, and Reality. A kind's file calls
  * these in the order its outbound is written in; which links it gives them is
  * its own rule.
  */
-object CoreStream {
-    /**
-     * Go's stream window for XHTTP on HTTP/2 on iOS (`XrayEngine.h2StreamWindow`,
-     * 512 KiB), which the lab's iOS-limits rows were measured with. xray-rust
-     * reads it as a fixed window per stream; unset, a constrained host opens at
-     * 1 MiB and grows to 4 MiB.
-     */
-    const val XHTTP_H2_STREAM_RECEIVE_WINDOW = 524_288
-}
-
-/**
- * [this] outbound with the XHTTP upload cap [cap] in place of the default
- * [XrayConfig.XHTTP_MAX_EACH_POST_BYTES] that [putTransport] writes: `null`
- * leaves `scMaxEachPostBytes` out, so the transport's own default applies. An
- * outbound with no XHTTP settings is returned as it is, and so is one asked
- * for the default, byte for byte.
- */
-internal fun JsonObject.withUplinkPostCap(cap: Int?): JsonObject {
-    if (cap == XrayConfig.XHTTP_MAX_EACH_POST_BYTES) return this
-    val stream = this["streamSettings"] as? JsonObject ?: return this
-    val xhttp = stream["xhttpSettings"] as? JsonObject ?: return this
-    val settings = JsonObject(if (cap == null) xhttp - "scMaxEachPostBytes" else xhttp + ("scMaxEachPostBytes" to JsonPrimitive(cap)))
-    return JsonObject(this + ("streamSettings" to JsonObject(stream + ("xhttpSettings" to settings))))
-}
 
 /** `network` and the transport's own settings. */
 internal fun JsonObjectBuilder.putTransport(transport: TransportSpec) {
@@ -69,11 +42,11 @@ internal fun JsonObjectBuilder.putTransport(transport: TransportSpec) {
                 put("path", transport.path)
                 put("host", transport.host)
                 put("mode", transport.mode)
-                // The cap on each upload POST, for the platforms that limit
-                // the tunnel's memory; [withUplinkPostCap] drops or changes it
-                // for a caller that asks (a desktop's config has none).
-                put("scMaxEachPostBytes", XrayConfig.XHTTP_MAX_EACH_POST_BYTES)
-                put("h2StreamReceiveWindow", CoreStream.XHTTP_H2_STREAM_RECEIVE_WINDOW)
+                // No size of ours. Without `scMaxEachPostBytes` the transport
+                // sizes its own upload pipe, and without `h2StreamReceiveWindow`
+                // the window of each download, both from what the process may
+                // hold. A written window is the most a download moves in one
+                // round trip.
             }
         }
         is TransportSpec.Http -> error("no kind of line writes HTTP/2 (type=http) for the core")
