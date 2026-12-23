@@ -139,6 +139,7 @@ class HomeScreenModelRatingTest {
         override val logs: StateFlow<List<String>> = MutableStateFlow(emptyList())
         override val status = MutableStateFlow<VpnStatus>(VpnStatus.Disconnected)
         override val isConnected: StateFlow<Boolean> = MutableStateFlow(false)
+        override val connectedSince: StateFlow<Long?> = MutableStateFlow(null)
         override fun needsPermission(): Boolean = false
         override fun startVpn() {}
         override fun stopVpn() {}
