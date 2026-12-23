@@ -391,7 +391,6 @@
     <string name="routing_rules_moved">Перенесено из другого списка: %1$d</string>
     <string name="routing_rules_no_match">Ничего не найдено.</string>
     <string name="routing_rules_note">Важнее любых списков. Сайт включает поддомены. Можно вставить сразу весь список.</string>
-    <string name="routing_rules_rooms">В комнатах olcRTC правило «через туннель» может только исключить сайт из списка региона.</string>
     <string name="routing_rules_title">Свои правила</string>
     <string name="routing_rules_tunnel">Всегда через туннель</string>
     <string name="routing_rules_unclear">Не удалось разобрать, осталось в поле: %1$s</string>

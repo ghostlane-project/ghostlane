@@ -46,7 +46,6 @@ import multiplatform_app.sharedui.generated.resources.routing_rules_move_tunnel
 import multiplatform_app.sharedui.generated.resources.routing_rules_moved
 import multiplatform_app.sharedui.generated.resources.routing_rules_no_match
 import multiplatform_app.sharedui.generated.resources.routing_rules_note
-import multiplatform_app.sharedui.generated.resources.routing_rules_rooms
 import multiplatform_app.sharedui.generated.resources.routing_rules_title
 import multiplatform_app.sharedui.generated.resources.routing_rules_tunnel
 import multiplatform_app.sharedui.generated.resources.routing_rules_unclear
@@ -164,9 +163,7 @@ fun RoutingSettingsScreen(
      * the user's own [settings]: the provider's plan is only added at a start.
      */
     providerCard: ProviderRoutingCard? = null,
-    onProviderRoutingChanged: (Boolean) -> Unit = {},
-    /** Whether the sentence about rooms is true here; it is on the systems whose rooms keep a rule only in part. */
-    roomsNote: Boolean = roomsTakeRulesInPart()
+    onProviderRoutingChanged: (Boolean) -> Unit = {}
 ) {
     var selectingRegion by remember { mutableStateOf(false) }
     // What is in force is what the row says; the person's own choice is behind it.
@@ -230,7 +227,7 @@ fun RoutingSettingsScreen(
             ProviderRoutingCardView(card = providerCard, enabled = enabled, onChanged = onProviderRoutingChanged)
         }
         Spacer(Modifier.height(12.dp))
-        CustomRulesCard(settings = settings, enabled = enabled, roomsNote = roomsNote, onChanged = onChanged)
+        CustomRulesCard(settings = settings, enabled = enabled, onChanged = onChanged)
         Spacer(Modifier.height(12.dp))
         if (unavailableReason == null && note != null) {
             Text(
@@ -425,12 +422,6 @@ private fun RoutingValueRow(icon: ImageVector, title: String, subtitle: String?,
 }
 
 /**
- * The systems on which an olcRTC room takes a tunnel rule only as far as the room's own
- * routing allows: it can take a site out of a region's direct list and nothing more.
- */
-internal fun roomsTakeRulesInPart(): Boolean = currentUpdatePlatform().os in setOf("android", "ios", "linux")
-
-/**
  * The user's own rules. One field takes a site, an address or a whole pasted list and a
  * choice of where it goes; under it each list is a block of its own, with what is in it,
  * a way to move an entry to the other list and to remove it.
@@ -442,7 +433,6 @@ internal fun roomsTakeRulesInPart(): Boolean = currentUpdatePlatform().os in set
 internal fun CustomRulesCard(
     settings: RoutingSettings,
     enabled: Boolean,
-    roomsNote: Boolean,
     onChanged: (RoutingSettings) -> Unit,
     initialInput: String = "",
     initialSide: RuleSide = RuleSide.Direct,
@@ -545,13 +535,6 @@ internal fun CustomRulesCard(
                 onRemove = { onChanged(settings.withoutRule(it)) },
                 onClear = { onChanged(RulesInput.clear(settings, RuleSide.Tunnel)) }
             )
-            if (roomsNote) {
-                Text(
-                    stringResource(Res.string.routing_rules_rooms),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = pk.textDim
-                )
-            }
         }
     }
 }

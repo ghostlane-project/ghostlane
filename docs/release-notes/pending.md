@@ -40,6 +40,10 @@ On Android and the desktop a blocked transport used to be waited for, ten second
 
 When a server is published over several protocols, the iPhone now checks them before it connects, as Android and the desktop do: it takes the first that carries traffic, and when none does, an olcRTC room of the same country. You no longer have to try them one by one. On every platform a room on a service the app no longer joins is passed over. The switch is in the server-list settings.
 
+### Your rules work in olcRTC rooms
+
+On Android and the iPhone a rule "through the tunnel" now holds in an olcRTC room even when the site belongs to a country that goes direct, and what a provider's profile blocks is blocked there too. Until now a room knew only what goes direct, so `news.ru` stayed outside the tunnel under Bypass Russia whatever you had asked for. The rules are asked in the same order as on a server. Thanks to @grixan482 for the engine's part and the report (#323).
+
 ### WebTunnel under its own name
 
 A WebTunnel line, VLESS over an HTTP upgrade on an ordinary website's address, was shown as "TLS" among the others. It is now called WebTunnel and has a filter of its own. Smart connect tries it beside the server's other protocols: until now it never did, because the app took the line for another server.

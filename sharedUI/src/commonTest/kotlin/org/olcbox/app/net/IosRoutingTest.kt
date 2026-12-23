@@ -17,6 +17,9 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class IosRoutingTest {
+    /** What a room's rules open with. */
+    private val local = XrayConfig.PRIVATE_RANGES.joinToString("") { "$it\n" }
+
     private val url = "https://provider.example/list"
     private fun server(plan: ProviderRoutingPlan? = null) = LocationEntry(
         storageId = "selected",
@@ -41,7 +44,7 @@ class IosRoutingTest {
         )
         assertTrue(RoutingDefaults.DIRECT_DNS_PLACEHOLDER in config)
         assertTrue("domain:direct.example" in config && "domain:via.example" in config)
-        assertEquals("domain:direct.example\n192.0.2.0/24\n", OlcrtcDirectRules.forRouting(routing.rules))
+        assertEquals(local + "domain:direct.example\n192.0.2.0/24\n", OlcrtcDirectRules.forRouting(routing.rules))
 
         val off = bundle.copy(settings = bundle.settings.withProviderRouting(url, on = false))
         val disabled = IosRouting(off, entry)
@@ -62,7 +65,7 @@ class IosRoutingTest {
         }
     }
 
-    /** The extension reads the sets from the folder it is told of; a room takes the plain rules alone. */
+    /** The extension reads the sets from the folder it is told of; a room takes the plain rules alone, in their order. */
     @Test fun aListsSetsReachTheCoreOfTheExtension() = runTest {
         val sets = ProviderSets(block = listOf("geosite:ads"), tunnel = listOf("geosite:video"))
         val entry = server(ProviderRoutingPlan(direct = listOf("direct.example"), block = listOf("bad.example"), sets = sets, onlyListed = true))
@@ -71,7 +74,7 @@ class IosRoutingTest {
         assertEquals("key", (routing.rules as Routing.RuleBased).listed?.fileKey)
         val config = XrayConfig.buildIosCore(IosCoreFixtures.spec(IosCoreLine.RealityVision), IosCoreFixtures.login, routing.rules)
         for (named in listOf("ext:listed.dat:block", "ext:listed.dat:tunnel", "domain:bad.example")) assertTrue(named in config, named)
-        assertEquals("domain:direct.example\n", OlcrtcDirectRules.forRouting(routing.rules))
+        assertEquals(local + "[block]\ndomain:bad.example\n[direct]\ndomain:direct.example\n", OlcrtcDirectRules.forRouting(routing.rules))
         val before = XrayConfig.buildIosCore(
             IosCoreFixtures.spec(IosCoreLine.RealityVision), IosCoreFixtures.login, IosRouting(LocationBundleV4(), entry).rules
         )

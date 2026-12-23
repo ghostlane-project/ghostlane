@@ -391,7 +391,6 @@
     <string name="routing_rules_moved">从另一个列表移来：%1$d</string>
     <string name="routing_rules_no_match">没有匹配的条目。</string>
     <string name="routing_rules_note">优先于所有列表。网站包含其子域名。可以直接粘贴整个列表。</string>
-    <string name="routing_rules_rooms">在 olcRTC 房间中，走隧道规则只能把某个网站移出地区直连列表。</string>
     <string name="routing_rules_title">你的规则</string>
     <string name="routing_rules_tunnel">始终走隧道</string>
     <string name="routing_rules_unclear">无法识别，已留在输入框中：%1$s</string>

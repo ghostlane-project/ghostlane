@@ -330,7 +330,7 @@ internal class RustEngineSession(
                 directRules = directRules,
                 vp8Fps = config.vp8Fps.toLong(),
                 vp8Batch = config.vp8Batch.toLong(),
-                udp = OlcRtcUdpRelay.enabled(config.bypassProvider, config.transport, directRules = directRules.isNotEmpty()),
+                udp = OlcRtcUdpRelay.enabled(config.bypassProvider, config.transport, directRules = OlcrtcDirectRules.leaveTheRoom(directRules)),
                 dtlsProfile = OlcrtcDtls.profile(routingSettings.olcrtcChromeDtls)
             ),
             protect = { fd -> connectionMode == AndroidConnectionMode.Proxy || host.protect(fd.toInt()) },
