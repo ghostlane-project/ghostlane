@@ -1,0 +1,665 @@
+//! A list that is not links but whole configs of another client: Xray's JSON,
+//! one config or an array of them, or sing-box's. Each server in it comes out
+//! as a share link, as the app's `ServerConfigs` makes it: the same servers,
+//! names and links, held by `vectors/configs.json`. What a link cannot say (a
+//! chain through another server, a disguise, mKCP) is left out.
+
+use std::collections::HashSet;
+
+use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
+use base64::Engine;
+use serde_json::{Map, Value};
+
+use crate::text::percent_encode;
+
+type Object = Map<String, Value>;
+
+/// The links of the servers in `text`, or none when it is not a list of configs.
+pub fn links_of(text: &str) -> Option<Vec<String>> {
+    let body = text.trim();
+    let framed = (body.starts_with('{') && body.ends_with('}'))
+        || (body.starts_with('[') && body.ends_with(']'));
+    if !framed {
+        return None;
+    }
+    let configs: Vec<Object> = match serde_json::from_str(body).ok()? {
+        Value::Array(items) => items.into_iter().filter_map(into_object).collect(),
+        other => into_object(other).into_iter().collect(),
+    };
+    let configs: Vec<Config> = configs
+        .iter()
+        .filter(|config| matches!(config.get("outbounds"), Some(Value::Array(_))))
+        .map(read_config)
+        .collect();
+    if configs.is_empty() {
+        return None;
+    }
+    Some(links(&configs))
+}
+
+fn into_object(value: Value) -> Option<Object> {
+    match value {
+        Value::Object(object) => Some(object),
+        _ => None,
+    }
+}
+
+/// A config of several servers is another client's group ("the fastest of
+/// these"); its servers are listed one by one, without those the list also
+/// names on their own.
+fn links(configs: &[Config]) -> Vec<String> {
+    let mut taken: HashSet<String> = configs
+        .iter()
+        .filter_map(|config| match config.servers.as_slice() {
+            [only] => Some(only.link("")),
+            _ => None,
+        })
+        .collect();
+    let mut out = Vec::new();
+    for config in configs {
+        if let [only] = config.servers.as_slice() {
+            let name = if config.remarks.is_empty() {
+                &only.name
+            } else {
+                &config.remarks
+            };
+            out.push(only.link(name));
+            continue;
+        }
+        let mut numbered = 0;
+        for server in &config.servers {
+            if !taken.insert(server.link("")) {
+                continue;
+            }
+            let mut name = server.name.clone();
+            if name.is_empty() {
+                numbered += 1;
+                name = if config.remarks.is_empty() || numbered == 1 {
+                    config.remarks.clone()
+                } else {
+                    format!("{} {numbered}", config.remarks)
+                };
+            }
+            out.push(server.link(&name));
+        }
+    }
+    out
+}
+
+struct Config {
+    remarks: String,
+    servers: Vec<Server>,
+}
+
+fn read_config(config: &Object) -> Config {
+    let outbounds = objects(config, "outbounds");
+    let direct: HashSet<String> = outbounds
+        .iter()
+        .filter(|o| text(o, "protocol") == "freedom" || text(o, "type") == "direct")
+        .map(|o| text(o, "tag"))
+        .collect();
+    let hops: HashSet<String> = outbounds
+        .iter()
+        .map(|o| xray_hop(o))
+        .filter(|hop| !hop.is_empty() && !direct.contains(hop))
+        .collect();
+    let servers = outbounds
+        .iter()
+        .filter_map(|o| {
+            if o.contains_key("protocol") {
+                if hops.contains(&xray_hop(o)) || hops.contains(&text(o, "tag")) {
+                    return None;
+                }
+                return xray_server(o);
+            }
+            let detour = text(o, "detour");
+            if detour.is_empty() || direct.contains(&detour) {
+                sing_box_server(o)
+            } else {
+                None
+            }
+        })
+        .collect();
+    Config {
+        remarks: text(config, "remarks"),
+        servers,
+    }
+}
+
+/// The outbound an Xray outbound dials through, empty for none.
+fn xray_hop(outbound: &Object) -> String {
+    let dialer = text(
+        obj(obj(outbound, "streamSettings"), "sockopt"),
+        "dialerProxy",
+    );
+    if dialer.is_empty() {
+        text(obj(outbound, "proxySettings"), "tag")
+    } else {
+        dialer
+    }
+}
+
+/// What a tag says of its server: nothing, when it is the word every config uses.
+fn name_of(tag: String) -> String {
+    let common = tag == "proxy"
+        || ["proxy-", "proxy_", "bal-"]
+            .iter()
+            .any(|prefix| tag.starts_with(prefix));
+    if common {
+        String::new()
+    } else {
+        tag
+    }
+}
+
+// Xray
+
+fn xray_server(outbound: &Object) -> Option<Server> {
+    let settings = obj(outbound, "settings");
+    let at = objects(settings, "vnext")
+        .into_iter()
+        .next()
+        .or_else(|| objects(settings, "servers").into_iter().next())
+        .unwrap_or(settings);
+    let user = objects(at, "users").into_iter().next().unwrap_or(at);
+    let stream = obj(outbound, "streamSettings");
+    let hysteria = obj(stream, "hysteriaSettings");
+    let protocol = match lower(outbound, "protocol").as_str() {
+        "vless" => "vless",
+        "vmess" => "vmess",
+        "trojan" => "trojan",
+        "shadowsocks" => "ss",
+        "hysteria" | "hysteria2" => "hysteria2",
+        _ => return None,
+    };
+    if protocol == "vless" && !matches!(lower(user, "encryption").as_str(), "" | "none") {
+        return None;
+    }
+    if protocol == "hysteria2"
+        && [settings, hysteria]
+            .iter()
+            .any(|o| !matches!(text(o, "version").as_str(), "" | "2"))
+    {
+        return None;
+    }
+    let mut obfs = String::new();
+    for mask in objects(obj(stream, "finalmask"), "udp") {
+        match lower(mask, "type").as_str() {
+            "salamander" => obfs = text(obj(mask, "settings"), "password"),
+            "noise" => {}
+            _ if protocol == "hysteria2" => return None,
+            _ => {}
+        }
+    }
+    // A fragment is cut by the client alone; any other mask the server has to know.
+    if objects(obj(stream, "finalmask"), "tcp")
+        .iter()
+        .any(|mask| lower(mask, "type") != "fragment")
+    {
+        return None;
+    }
+    let tls = match lower(stream, "security").as_str() {
+        "" | "none" => (protocol == "hysteria2").then(|| xray_tls(obj(stream, "tlsSettings"))),
+        "tls" => Some(xray_tls(obj(stream, "tlsSettings"))),
+        "reality" => {
+            let keys = obj(stream, "realitySettings");
+            Some(Tls {
+                sni: text(keys, "serverName"),
+                fingerprint: text(keys, "fingerprint"),
+                public_key: filled(text(keys, "publicKey"))
+                    .or_else(|| filled(text(keys, "password")))?,
+                short_id: text(keys, "shortId"),
+                spider_x: text(keys, "spiderX"),
+                ..Tls::default()
+            })
+        }
+        _ => return None,
+    };
+    let transport = if protocol == "hysteria2" {
+        Transport::of("tcp")
+    } else {
+        xray_transport(stream)?
+    };
+    let credential = match protocol {
+        "vless" | "vmess" => text(user, "id"),
+        "hysteria2" => text(hysteria, "auth"),
+        _ => text(user, "password"),
+    };
+    Server {
+        protocol,
+        name: name_of(text(outbound, "tag")),
+        host: text(at, "address"),
+        port: port(at, "port")?,
+        credential: filled(credential)?,
+        method: text(
+            user,
+            if protocol == "ss" {
+                "method"
+            } else {
+                "security"
+            },
+        ),
+        flow: text(user, "flow"),
+        alter_id: text(user, "alterId"),
+        obfs,
+        tls,
+        transport,
+    }
+    .sayable()
+}
+
+fn xray_tls(tls: &Object) -> Tls {
+    Tls {
+        sni: text(tls, "serverName"),
+        fingerprint: text(tls, "fingerprint"),
+        alpn: texts(tls, "alpn"),
+        insecure: flag(tls, "allowInsecure"),
+        pin: texts(tls, "pinnedPeerCertSha256")
+            .into_iter()
+            .next()
+            .unwrap_or_default(),
+        ..Tls::default()
+    }
+}
+
+fn xray_transport(stream: &Object) -> Option<Transport> {
+    let settings = |names: &[&str]| {
+        names
+            .iter()
+            .map(|name| obj(stream, &format!("{name}Settings")))
+            .find(|o| !o.is_empty())
+            .unwrap_or(nothing())
+    };
+    Some(match lower(stream, "network").as_str() {
+        "" | "tcp" | "raw" => {
+            let disguise = lower(obj(settings(&["tcp", "raw"]), "header"), "type");
+            if !matches!(disguise.as_str(), "" | "none") {
+                return None;
+            }
+            Transport::of("tcp")
+        }
+        "ws" | "websocket" => Transport::at("ws", settings(&["ws"])),
+        "httpupgrade" => Transport::at("httpupgrade", settings(&["httpupgrade"])),
+        "http" | "h2" => Transport::http(settings(&["http"])),
+        "xhttp" | "splithttp" => Transport::at("xhttp", settings(&["xhttp", "splithttp"])),
+        "grpc" | "gun" => Transport {
+            service_name: text(settings(&["grpc"]), "serviceName"),
+            ..Transport::of("grpc")
+        },
+        _ => return None,
+    })
+}
+
+// sing-box
+
+fn sing_box_server(outbound: &Object) -> Option<Server> {
+    let protocol = match lower(outbound, "type").as_str() {
+        "vless" => "vless",
+        "vmess" => "vmess",
+        "trojan" => "trojan",
+        "shadowsocks" => "ss",
+        "hysteria2" => "hysteria2",
+        _ => return None,
+    };
+    if !text(outbound, "plugin").is_empty() {
+        return None;
+    }
+    let obfs = obj(outbound, "obfs");
+    if !matches!(lower(obfs, "type").as_str(), "" | "salamander") {
+        return None;
+    }
+    let tls = obj(outbound, "tls");
+    let tls = if flag(tls, "enabled") {
+        let utls = obj(tls, "utls");
+        let keys = obj(tls, "reality");
+        let reality = flag(keys, "enabled");
+        let mut out = Tls {
+            sni: text(tls, "server_name"),
+            fingerprint: if flag(utls, "enabled") {
+                text(utls, "fingerprint")
+            } else {
+                String::new()
+            },
+            ..Tls::default()
+        };
+        if reality {
+            out.public_key = filled(text(keys, "public_key"))?;
+            out.short_id = text(keys, "short_id");
+        } else {
+            out.alpn = texts(tls, "alpn");
+            out.insecure = flag(tls, "insecure");
+        }
+        Some(out)
+    } else {
+        None
+    };
+    let by = obj(outbound, "transport");
+    let transport = match lower(by, "type").as_str() {
+        "" => Transport::of("tcp"),
+        "ws" => Transport::at("ws", by),
+        "httpupgrade" => Transport::at("httpupgrade", by),
+        "xhttp" => Transport::at("xhttp", by),
+        "http" => Transport::http(by),
+        "grpc" => Transport {
+            service_name: text(by, "service_name"),
+            ..Transport::of("grpc")
+        },
+        _ => return None,
+    };
+    let has_id = matches!(protocol, "vless" | "vmess");
+    Server {
+        protocol,
+        name: name_of(text(outbound, "tag")),
+        host: text(outbound, "server"),
+        port: port(outbound, "server_port").or_else(|| port(outbound, "server_ports"))?,
+        credential: filled(text(outbound, if has_id { "uuid" } else { "password" }))?,
+        method: text(
+            outbound,
+            if protocol == "ss" {
+                "method"
+            } else {
+                "security"
+            },
+        ),
+        flow: text(outbound, "flow"),
+        alter_id: text(outbound, "alter_id"),
+        obfs: text(obfs, "password"),
+        tls,
+        transport,
+    }
+    .sayable()
+}
+
+// A server, and its link
+
+#[derive(Default)]
+struct Tls {
+    sni: String,
+    fingerprint: String,
+    alpn: Vec<String>,
+    insecure: bool,
+    pin: String,
+    /// With a key it is Reality, without one ordinary TLS.
+    public_key: String,
+    short_id: String,
+    spider_x: String,
+}
+
+#[derive(Default)]
+struct Transport {
+    kind: &'static str,
+    host: String,
+    path: String,
+    mode: String,
+    service_name: String,
+}
+
+impl Transport {
+    fn of(kind: &'static str) -> Transport {
+        Transport {
+            kind,
+            ..Transport::default()
+        }
+    }
+
+    fn at(kind: &'static str, settings: &Object) -> Transport {
+        Transport {
+            host: host_header(settings),
+            path: text(settings, "path"),
+            mode: if kind == "xhttp" {
+                text(settings, "mode")
+            } else {
+                String::new()
+            },
+            ..Transport::of(kind)
+        }
+    }
+
+    fn http(settings: &Object) -> Transport {
+        Transport {
+            host: texts(settings, "host").join(","),
+            path: text(settings, "path"),
+            ..Transport::of("http")
+        }
+    }
+}
+
+struct Server {
+    protocol: &'static str,
+    name: String,
+    host: String,
+    port: u16,
+    credential: String,
+    method: String,
+    flow: String,
+    alter_id: String,
+    obfs: String,
+    tls: Option<Tls>,
+    transport: Transport,
+}
+
+impl Server {
+    fn is_reality(&self) -> bool {
+        self.tls
+            .as_ref()
+            .is_some_and(|tls| !tls.public_key.is_empty())
+    }
+
+    /// A Shadowsocks link says neither a transport nor TLS, a VMess link no Reality.
+    fn sayable(self) -> Option<Server> {
+        let can = !self.host.is_empty()
+            && match self.protocol {
+                "ss" => {
+                    !self.method.is_empty() && self.tls.is_none() && self.transport.kind == "tcp"
+                }
+                "vmess" => !self.is_reality(),
+                _ => true,
+            };
+        can.then_some(self)
+    }
+
+    fn link(&self, name: &str) -> String {
+        if self.protocol == "vmess" {
+            return self.vmess_link(name);
+        }
+        let user = if self.protocol == "ss" {
+            URL_SAFE_NO_PAD.encode(format!("{}:{}", self.method, self.credential))
+        } else {
+            percent_encode(&self.credential)
+        };
+        let at = if self.host.contains(':') && !self.host.starts_with('[') {
+            format!("[{}]", self.host)
+        } else {
+            self.host.clone()
+        };
+        let bare = Tls::default();
+        let tls = self.tls.as_ref().unwrap_or(&bare);
+        let one = |set: bool| if set { "1" } else { "" };
+        let alpn = tls.alpn.join(",");
+        let fields: Vec<(&str, &str)> = match self.protocol {
+            "ss" => Vec::new(),
+            "hysteria2" => vec![
+                ("sni", &tls.sni),
+                (
+                    "obfs",
+                    if self.obfs.is_empty() {
+                        ""
+                    } else {
+                        "salamander"
+                    },
+                ),
+                ("obfs-password", &self.obfs),
+                ("insecure", one(tls.insecure)),
+                ("pinSHA256", &tls.pin),
+            ],
+            _ => vec![
+                (
+                    "encryption",
+                    if self.protocol == "vless" { "none" } else { "" },
+                ),
+                (
+                    "security",
+                    match (&self.tls, self.is_reality()) {
+                        (None, _) => "none",
+                        (_, true) => "reality",
+                        (_, false) => "tls",
+                    },
+                ),
+                ("sni", &tls.sni),
+                ("fp", &tls.fingerprint),
+                ("alpn", &alpn),
+                ("allowInsecure", one(tls.insecure)),
+                ("pbk", &tls.public_key),
+                ("sid", &tls.short_id),
+                ("spx", &tls.spider_x),
+                (
+                    "flow",
+                    if self.protocol == "vless" {
+                        &self.flow
+                    } else {
+                        ""
+                    },
+                ),
+                ("type", self.transport.kind),
+                ("host", &self.transport.host),
+                ("path", &self.transport.path),
+                ("mode", &self.transport.mode),
+                ("serviceName", &self.transport.service_name),
+            ],
+        };
+        let query: Vec<String> = fields
+            .iter()
+            .filter(|(_, value)| !value.is_empty())
+            .map(|(key, value)| format!("{key}={}", percent_encode(value)))
+            .collect();
+        let mut link = format!("{}://{user}@{at}:{}", self.protocol, self.port);
+        if !query.is_empty() {
+            link.push('?');
+            link.push_str(&query.join("&"));
+        }
+        if !name.is_empty() {
+            link.push('#');
+            link.push_str(&percent_encode(name));
+        }
+        link
+    }
+
+    /// v2rayN's link: base64 of a JSON object, its keys in this order.
+    fn vmess_link(&self, name: &str) -> String {
+        let bare = Tls::default();
+        let tls = self.tls.as_ref().unwrap_or(&bare);
+        let or = |value: &str, other: &str| {
+            if value.is_empty() {
+                other.to_string()
+            } else {
+                value.to_string()
+            }
+        };
+        let fields = [
+            ("v", "2".to_string()),
+            ("ps", name.to_string()),
+            ("add", self.host.clone()),
+            ("port", self.port.to_string()),
+            ("id", self.credential.clone()),
+            ("aid", or(&self.alter_id, "0")),
+            ("scy", or(&self.method, "auto")),
+            ("net", self.transport.kind.to_string()),
+            ("type", "none".to_string()),
+            ("host", self.transport.host.clone()),
+            (
+                "path",
+                or(&self.transport.path, &self.transport.service_name),
+            ),
+            ("tls", or("", if self.tls.is_some() { "tls" } else { "" })),
+            ("sni", tls.sni.clone()),
+            ("alpn", tls.alpn.join(",")),
+            ("fp", tls.fingerprint.clone()),
+        ];
+        let json: Vec<String> = fields
+            .iter()
+            .map(|(key, value)| format!("\"{key}\":{}", Value::from(value.as_str())))
+            .collect();
+        format!(
+            "vmess://{}",
+            STANDARD.encode(format!("{{{}}}", json.join(",")))
+        )
+    }
+}
+
+// JSON, read leniently: a value of another kind than asked for is no value
+
+fn nothing() -> &'static Object {
+    static NOTHING: std::sync::OnceLock<Object> = std::sync::OnceLock::new();
+    NOTHING.get_or_init(Object::new)
+}
+
+fn obj<'a>(o: &'a Object, key: &str) -> &'a Object {
+    o.get(key).and_then(Value::as_object).unwrap_or(nothing())
+}
+
+fn objects<'a>(o: &'a Object, key: &str) -> Vec<&'a Object> {
+    o.get(key)
+        .and_then(Value::as_array)
+        .map(|items| items.iter().filter_map(Value::as_object).collect())
+        .unwrap_or_default()
+}
+
+fn scalar(value: &Value) -> String {
+    match value {
+        Value::String(s) => s.trim().to_string(),
+        Value::Number(n) => n.to_string(),
+        Value::Bool(b) => b.to_string(),
+        _ => String::new(),
+    }
+}
+
+fn text(o: &Object, key: &str) -> String {
+    o.get(key).map(scalar).unwrap_or_default()
+}
+
+fn lower(o: &Object, key: &str) -> String {
+    text(o, key).to_lowercase()
+}
+
+fn filled(value: String) -> Option<String> {
+    (!value.is_empty()).then_some(value)
+}
+
+fn flag(o: &Object, key: &str) -> bool {
+    text(o, key) == "true"
+}
+
+/// A list, or one text with commas in it.
+fn texts(o: &Object, key: &str) -> Vec<String> {
+    let all: Vec<String> = match o.get(key) {
+        Some(Value::Array(items)) => items.iter().map(scalar).collect(),
+        Some(value) => scalar(value)
+            .split(',')
+            .map(|part| part.trim().to_string())
+            .collect(),
+        None => Vec::new(),
+    };
+    all.into_iter().filter(|part| !part.is_empty()).collect()
+}
+
+/// A port, or the first one of a range of them (`20000:30000`, `20000-30000`).
+fn port(o: &Object, key: &str) -> Option<u16> {
+    let first = texts(o, key).into_iter().next()?;
+    let digits = first.split([':', '-']).next()?;
+    digits.parse().ok().filter(|port| *port != 0)
+}
+
+/// The Host a transport asks for, in a field of its own or among its headers.
+fn host_header(o: &Object) -> String {
+    let headers = obj(o, "headers");
+    texts(o, "host")
+        .into_iter()
+        .next()
+        .or_else(|| {
+            let key = headers
+                .keys()
+                .find(|key| key.eq_ignore_ascii_case("host"))?;
+            texts(headers, key).into_iter().next()
+        })
+        .unwrap_or_default()
+}

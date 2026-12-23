@@ -40,9 +40,9 @@ object ImportLink {
     }
     private val webPrefixes = listOf("$WEB_ORIGIN$WEB_PATH", "https://www.proofkit.org$WEB_PATH")
 
-    fun schemeLink(payload: String): String = "$SCHEME://$HOST?url=${encode(payload)}"
+    fun schemeLink(payload: String): String = "$SCHEME://$HOST?url=${percentEncode(payload)}"
 
-    fun webLink(payload: String): String = "$WEB_ORIGIN$WEB_PATH#${encode(payload)}"
+    fun webLink(payload: String): String = "$WEB_ORIGIN$WEB_PATH#${percentEncode(payload)}"
 
     /** The payload of an import link, or null for anything that is not one. */
     fun payloadOf(uri: String): String? {
@@ -60,10 +60,10 @@ object ImportLink {
             // add/<list URL>: raw as pages write it, whose own `?` and `#` belong
             // to the list, or percent-encoded whole. Decoding a raw one would eat
             // an escape the list itself carries, so only an encoded one is decoded.
-            slashed && scheme != null -> return (if ("://" in rest) rest else decode(rest)).trim().takeIf { it.isNotEmpty() }
+            slashed && scheme != null -> return (if ("://" in rest) rest else percentDecode(rest)).trim().takeIf { it.isNotEmpty() }
             else -> return null
         }
-        return decode(encoded).trim().takeIf { it.isNotEmpty() }
+        return percentDecode(encoded).trim().takeIf { it.isNotEmpty() }
     }
 
     /**
@@ -103,7 +103,7 @@ object ImportLink {
             query != null && (action in ADDRESS_IN_PATH || action in ADDRESS_IN_QUERY) -> httpAddress(urlParameter(query))
             action in ADDRESS_IN_PATH && after.startsWith("/") -> {
                 val value = after.substring(1)
-                val address = if ("://" in value) value else decode(value)
+                val address = if ("://" in value) value else percentDecode(value)
                 if (address.startsWith("sub://", ignoreCase = true)) encodedAddress(address.substring("sub://".length))
                 else httpAddress(address)
             }
@@ -125,7 +125,7 @@ object ImportLink {
             pairs.take(index).sumOf { it.length + 1 } + "url=".length
         }
         val value = query.substring(start)
-        if ("://" !in value.substringBefore('&')) return decode(value.substringBefore('&').substringBefore('#'))
+        if ("://" !in value.substringBefore('&')) return percentDecode(value.substringBefore('&').substringBefore('#'))
         return if ('?' in value.substringBefore('&')) value.substringBefore("&name=") else value.substringBefore('&')
     }
 
@@ -153,39 +153,4 @@ object ImportLink {
         query.substringBefore('#').split('&').firstNotNullOfOrNull { pair ->
             if (pair.substringBefore('=') == key) pair.substringAfter('=', "") else null
         }
-
-    private fun encode(s: String): String = buildString {
-        for (b in s.encodeToByteArray()) {
-            val c = b.toInt() and 0xff
-            val ch = c.toChar()
-            if (c < 128 && (ch.isLetterOrDigit() || ch in "-._~")) append(ch)
-            else append('%').append(HEX[c shr 4]).append(HEX[c and 0xf])
-        }
-    }
-
-    /**
-     * Percent-decoding that leaves a stray `%` alone: a list URL pasted raw
-     * into the fragment is still a list URL, not a decoding error.
-     */
-    private fun decode(s: String): String {
-        val out = ArrayList<Byte>(s.length)
-        var i = 0
-        while (i < s.length) {
-            val ch = s[i]
-            if (ch == '%' && i + 2 < s.length) {
-                val hi = s.getOrNull(i + 1)?.digitToIntOrNull(16)
-                val lo = s.getOrNull(i + 2)?.digitToIntOrNull(16)
-                if (hi != null && lo != null) {
-                    out.add(((hi shl 4) or lo).toByte())
-                    i += 3
-                    continue
-                }
-            }
-            for (b in ch.toString().encodeToByteArray()) out.add(b)
-            i++
-        }
-        return out.toByteArray().decodeToString()
-    }
-
-    private const val HEX = "0123456789ABCDEF"
 }

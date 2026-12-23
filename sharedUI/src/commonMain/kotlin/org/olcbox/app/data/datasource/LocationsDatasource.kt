@@ -51,6 +51,7 @@ import org.olcbox.app.data.repository.LocationsRepository
 import org.olcbox.app.net.HttpPartnerLinkResolver
 import org.olcbox.app.net.ImportLink
 import org.olcbox.app.net.LinkParser
+import org.olcbox.app.net.ServerConfigs
 import org.olcbox.app.net.PartnerLinkResolver
 import org.olcbox.app.net.PartnerLinkResult
 import org.olcbox.app.net.isPartnerLink
@@ -1095,11 +1096,12 @@ class LocationsRepositoryImpl(
         // appeared, which looks like the first fetch simply failed to ask.
         // The first fetch *is* a refresh, and this is the one funnel both take.
         //
-        // The origin link rides along for the same reason, and only for a real
-        // subscription: a crypt1 link that decrypts to inline olcrtc lines makes
-        // custom locations, which have no URL to hide.
+        // The origin link rides along for the same reason, and for every server the
+        // link brought: a list's, in whatever shape its host wrote the list, and
+        // one written inside the link itself. It is what keeps their settings off
+        // the screen (`listSettingsHidden`).
         val stampProfile = source.profile != null
-        val stampOrigin = originLink != null && source.subscriptionUrl != null
+        val stampOrigin = originLink != null
         // A host that says nothing about its list in the headers was asked just
         // the same. Without the time of that fetch the list looked never
         // refreshed, so the next due check asked its host again at once: two
@@ -1487,6 +1489,13 @@ class LocationsRepositoryImpl(
                 else -> null
             }
             if (merged != null) return ParsedImport(merged, ImportMode.Additive)
+        }
+
+        // A list that is whole configs of another client (Xray's JSON, sing-box's):
+        // its servers as links.
+        ServerConfigs.linksOf(text)?.let { links ->
+            return parseSingBoxText(links.joinToString("\n"), subscriptionUrl, updateIntervalHours)
+                ?.let { ParsedImport(it, ImportMode.Additive) }
         }
 
         if (!text.startsWith("{") || !text.endsWith("}")) return null

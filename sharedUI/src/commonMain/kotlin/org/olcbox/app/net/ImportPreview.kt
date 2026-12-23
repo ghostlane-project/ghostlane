@@ -22,7 +22,7 @@ data class ImportPreview(
         fun of(payload: String): ImportPreview {
             val text = ImportLink.unwrap(payload.trim())
             if (CryptCodec.isCryptLink(text) || isPartnerLink(text)) return ImportPreview(Kind.Hidden, null)
-            val lines = text.lines().map { it.trim() }.filter { it.isNotEmpty() }
+            val lines = (ServerConfigs.linksOf(text) ?: text.lines()).map { it.trim() }.filter { it.isNotEmpty() }
             val first = lines.firstOrNull().orEmpty()
             val lower = first.lowercase()
             val isList = lower.startsWith("http://") || lower.startsWith("https://") || lines.size > 1

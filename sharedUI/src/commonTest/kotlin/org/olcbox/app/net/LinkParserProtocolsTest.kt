@@ -30,6 +30,13 @@ class LinkParserProtocolsTest {
         assertEquals("Trojan WS", spec.tag)
     }
 
+    /** Outside a query a plus is a plus: one in a password used to become a space. */
+    @Test fun aPlusInAPasswordIsAPlus() {
+        assertEquals("a+b", assertIs<OutboundSpec.Trojan>(LinkParser.parse("trojan://a+b@1.2.3.4:443#T")).password)
+        assertEquals("a+b/c", assertIs<OutboundSpec.Hysteria2>(LinkParser.parse("hy2://a+b%2Fc@1.2.3.4:443#H")).password)
+        assertEquals("a+b", assertIs<OutboundSpec.Shadowsocks>(LinkParser.parse("ss://aes-256-gcm:a+b@1.2.3.4:443#S")).password)
+    }
+
     @Test fun aBareTrojanLinkIsTlsToItsOwnHost() {
         val spec = LinkParser.parse("trojan://secret@1.2.3.4:443#T")
         assertIs<OutboundSpec.Trojan>(spec)

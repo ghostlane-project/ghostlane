@@ -4,6 +4,7 @@
 
 use std::collections::HashMap;
 
+use crate::configs;
 use crate::crypt1;
 use crate::import::country_of;
 use crate::olcrtc;
@@ -52,6 +53,7 @@ pub type Decryptor<'a> = &'a dyn Fn(&str) -> Option<Vec<u8>>;
 /// A base64 body is decoded only when the decode names a scheme; base64-shaped
 /// plaintext stays plaintext. A crypt1 blob is offered to the decryptor only
 /// when the body has no scheme in it (its MAC, so a base64 list never passes).
+/// A body that is whole configs of another client gives its servers as links.
 pub fn decode_body(body: &[u8]) -> Vec<String> {
     decode_body_with(body, None)
 }
@@ -78,6 +80,9 @@ pub fn decode_body_with(body: &[u8], decrypt: Option<Decryptor<'_>>) -> Vec<Stri
                 }
             }
         }
+    }
+    if let Some(links) = configs::links_of(&text) {
+        return links;
     }
     text.replace("\r\n", "\n")
         .split('\n')

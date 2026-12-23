@@ -6,6 +6,7 @@ import org.olcbox.app.data.model.LocationConfig
 import org.olcbox.app.net.ImportLink.payloadOf
 import org.olcbox.app.vpn.rooms.Crypt1RoomVector
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -65,7 +66,7 @@ class LinkVectorsTest {
             "allow-insecure-ordinary-tls", "keys-ignore-security-options", "security-silent-defaults",
             "refuse-grpc", "refuse-ws", "refuse-httpupgrade", "refuse-http", "refuse-h2",
             "refuse-no-userinfo", "refuse-no-port", "refuse-no-host", "refuse-bad-port", "refuse-not-vless",
-            "hy2-full", "hy2-insecure-no-obfs", "hy2-refuse-no-password", "hy2-refuse-not-hy2",
+            "hy2-full", "hy2-insecure-no-obfs", "hy2-password-escaped", "hy2-refuse-no-password", "hy2-refuse-not-hy2",
             "partner-telemost", "partner-wbstream", "partner-salutejazz", "partner-vkcalls",
             "partner-mtslink", "partner-dion", "partner-dion-slug", "partner-ktalk", "partner-vkteams", "proofkit-label", "no-label", "client-segment",
             "vp8-options", "vp8-prefixed-options", "refuse-not-olcrtc", "refuse-crypt1",
@@ -75,7 +76,7 @@ class LinkVectorsTest {
             "providers", "transports", "labels",
         )
         assertEquals(emptySet<String>(), expected - names, "a Go link case is missing from links.json")
-        assertEquals(54, names.count { !it.startsWith("envelope-") }, "the number of exported link cases")
+        assertEquals(55, names.count { !it.startsWith("envelope-") }, "the number of exported link cases")
     }
 
     @Test fun theAppsParserOpensEveryParsedShareLink() {
@@ -97,6 +98,37 @@ class LinkVectorsTest {
                 assertEquals(want, payloadOf(line), vector.str("name"))
             }
         }
+    }
+
+    /**
+     * Lists that are whole configs of another client: the servers, names and
+     * links the CLI makes of them too, and every link one the app's parser opens
+     * under the name it was given.
+     */
+    @Test fun everyConfigIsReadAsTheLinksTheVectorSays() {
+        val cases = read("configs.json").list("cases")
+        assertEquals(19, cases.size)
+        for (vector in cases) {
+            val name = vector.str("name")
+            val body = if ("text" in vector) vector.str("text") else vector.getValue("config").toString()
+            val want = (vector.getValue("links") as? JsonArray)?.map { it.jsonPrimitive.content }
+            assertEquals(want, ServerConfigs.linksOf(body), name)
+            want.orEmpty().forEach { assertNotNull(LinkParser.parse(it), "$name: $it") }
+        }
+    }
+
+    /** What went in comes out: the parser reads from a made link what the config said. */
+    @Test fun aPasswordAndAPinSurviveTheLinkTheyAreWrittenIn() {
+        fun of(case: String) = read("configs.json").list("cases").first { it.str("name") == case }
+            .getValue("links").jsonArray.map { LinkParser.parse(it.jsonPrimitive.content) }
+        val hysteria = of("xray-hysteria2").single() as OutboundSpec.Hysteria2
+        assertEquals("user:p+w/d", hysteria.password)
+        assertEquals("ob fs", hysteria.obfsPassword)
+        assertEquals("AB:".repeat(31) + "AB", hysteria.certPinSha256)
+        val (trojan, _, modern) = of("xray-trojan-and-shadowsocks")
+        assertEquals("p@ss+w%rd", (trojan as OutboundSpec.Trojan).password)
+        assertEquals("AAAA+/==:BBBB==", (modern as OutboundSpec.Shadowsocks).password)
+        assertEquals("V \"one\"", of("xray-vmess").first()?.tag)
     }
 
     /**
@@ -198,7 +230,7 @@ class LinkVectorsTest {
      * files, by their path from the repository's root, in sha256sum's format,
      * sorted. Line ends are read as LF.
      */
-    private fun listing(): String = listOf("links.json", "crypt1.json", "lists.json", "panel-answers.json", "seller-controls.json")
+    private fun listing(): String = listOf("configs.json", "links.json", "crypt1.json", "lists.json", "panel-answers.json", "seller-controls.json")
         .map { "src/commonTest/resources/vectors/$it" }
         .sorted()
         .joinToString("") { path ->

@@ -2,4 +2,12 @@
 
 A subscription button made for another app now works in Ghostlane: copy the link or scan its QR code, and the app takes the list's address out of it. This covers `happ://add/…`, `clash://install-config?url=…`, `sing-box://import-remote-profile?url=…` and the links of v2RayTun, Streisand, Hiddify, INCY, V2Box, v2rayNG, Stash and Shadowrocket. `ghostlane://` links can be pasted as well as opened. The Linux command line client reads the same links.
 
+### Lists that are whole configs
+
+A subscription that answers with Xray's JSON configs, one or many, or with a sing-box config now loads: the app and the Linux command line client take the servers out of it under the names it gives them. 3x-ui's `/json/` address and Remnawave's Xray JSON are such lists.
+
+### Fixed
+
+A Hysteria2 password with characters escaped in the link (`%2F`, `%3A`) was sent to the server as written, so the connection was refused. It is now decoded. A `+` in a Trojan, Shadowsocks or Hysteria2 password stays a `+`.
+
 A pasted `happ://add/…` link used to be taken for a provider's hidden link: the import failed, and the link was sent to the service that opens hidden links. It is now read on the device and sent to nobody.
