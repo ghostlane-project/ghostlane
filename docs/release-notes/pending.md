@@ -42,6 +42,8 @@ A WebTunnel line, VLESS over an HTTP upgrade on an ordinary website's address, w
 
 ### Fixed
 
+A session on an ordinary server is ended with "Disconnect", and its card says "Connected". The app used the words for a room there, "Leave" and "Your seat", and a server has no seats. On some screens the badge on a server's card broke onto a second line; it now stays on one.
+
 On the iPhone an olcRTC room went silent for 15 to 25 seconds when the phone moved between Wi-Fi and mobile data. It is now opened again on the new network a second and a half after the phone has settled there, as on Android (#59).
 
 Over Hysteria2 the app refused every new connection while 64 were already open, so on a busy phone a speed test or a page with many hosts failed although the tunnel was up. It now opens up to 1024 at once, as many as a stock server takes.

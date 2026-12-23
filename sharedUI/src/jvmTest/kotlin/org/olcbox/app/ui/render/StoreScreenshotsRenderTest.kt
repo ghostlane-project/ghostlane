@@ -277,21 +277,6 @@ class StoreScreenshotsRenderTest {
         delayMs = 143
     )
 
-    /** The app on a television, whole and with nothing around it, as Google Play asks for one. */
-    @Test fun theTelevision() {
-        val dir = renderDir() ?: return
-        val language = Locale.getDefault()
-        Locale.setDefault(Locale.ENGLISH)
-        try {
-            val png = screen(960, 540, density = 2f) {
-                BoardFixture.Home(BoardFixture.Scene(connected = true, selectedId = SERVER_IN_USE), shop = servers)
-            }
-            write(File(dir, "play-tv-1920x1080.png"), png)
-        } finally {
-            Locale.setDefault(language)
-        }
-    }
-
     @Test fun theScreenshots() {
         val dir = renderDir() ?: return
         // The listing is English only; the language is put back for the tests
