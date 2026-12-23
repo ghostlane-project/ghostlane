@@ -171,7 +171,8 @@ private class IosAppDependencies(
         vpnManager = vpnManager,
         locationsRepository = locationsRepository,
         configImporter = IosConfigImporter(platformBridge),
-        logExporter = IosLogExporter(platformBridge)
+        logExporter = IosLogExporter(platformBridge),
+        askForRating = platformBridge::askForRating
     )
     val locationViewModel = LocationViewModel(locationsRepository)
 

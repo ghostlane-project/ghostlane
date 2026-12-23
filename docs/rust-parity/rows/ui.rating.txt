@@ -1,0 +1,1 @@
+ios | partial | sharedUI/src/commonTest/kotlin/org/olcbox/app/ui/features/home/HomeScreenModelRatingTest.kt::HomeScreenModelRatingTest | The moment is held; the system's request is not exercised

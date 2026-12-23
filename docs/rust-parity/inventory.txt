@@ -214,6 +214,7 @@ ui.language                          | a,i,m,l,w | docs/features.md::In English,
 ui.rtl                               | a | docs/features.md::Persian is laid out right to left | Persian is laid out right to left
 ui.one-tap-connect                   | a,i,m,l,w | README.MD::One tap to connect | One tap to connect, with the session's time and traffic on screen
 ui.onboarding                        | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/ui/features/onboarding/OnboardingScreen.kt::OnboardingScreen | A first-run walkthrough, which settings can replay
+ui.rating                            | i | sharedUI/src/commonMain/kotlin/org/olcbox/app/data/model/RatingRecord.kt::class RatingRecord | The App Store's own rating request, after five days on which a session held
 ui.vpn-disclosure                    | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/ui/components/VpnDisclosureScreen.kt::VpnDisclosureScreen | The disclosure of what the VPN does, accepted before the first connect
 ui.configurator                      | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/admin/AdminGate.kt::AdminGate | The hidden configurator for editing rooms and the local proxy by hand
 connect.failure-reasons              | a,i,m,l,w | docs/features.md::A failure that says what failed | A failed connection says what failed

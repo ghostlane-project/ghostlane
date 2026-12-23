@@ -42,6 +42,7 @@ import org.olcbox.app.data.model.LocationBundleV4
 import org.olcbox.app.data.model.LocationConfig
 import org.olcbox.app.data.model.LocationEntry
 import org.olcbox.app.data.model.SubscriptionSettings
+import org.olcbox.app.data.model.RatingRecord
 import org.olcbox.app.data.model.RoutingSettings
 import org.olcbox.app.data.model.LocationMetadata
 import org.olcbox.app.data.model.RefusedList
@@ -922,6 +923,15 @@ class LocationsRepositoryImpl(
             // Overwritten freely, unlike the disclosure timestamp: this one is a
             // note to the app about what it has shown, not a record of consent.
             saveBundleUnlocked(bundle.copy(onboardingSeenAt = atMillis))
+        }
+    }
+
+    override suspend fun getRatingRecord(): RatingRecord = getBundle().rating
+
+    override suspend fun setRatingRecord(record: RatingRecord) {
+        mutationMutex.withLock {
+            val bundle = getBundleUnlocked()
+            if (bundle.rating != record) saveBundleUnlocked(bundle.copy(rating = record))
         }
     }
 

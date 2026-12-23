@@ -271,4 +271,7 @@ interface IosPlatformBridge {
 
     /** Opens an https link in the system browser. */
     fun openUrl(url: String)
+
+    /** Asks for a rating in the App Store; false when nothing can be shown now. */
+    fun askForRating(): Boolean
 }
