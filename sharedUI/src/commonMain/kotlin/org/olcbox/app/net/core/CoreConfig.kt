@@ -1,6 +1,6 @@
 package org.olcbox.app.net.core
 
-import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
@@ -60,6 +60,11 @@ object CoreConfig {
      * A routing with sets of the list in use names [org.olcbox.app.net.ListedSets.FILE],
      * which the host put there too: it hands the routing over with none otherwise.
      * `log` is at warning (debug with [verboseLogs]) with no access log.
+     *
+     * [lineLogin] is a second login of the tunnel's port, for asking whether
+     * the line carries: what comes in with it goes by the line under any
+     * routing, where the tunnel's own question to the same site may go straight
+     * out and be answered over a server that is gone.
      */
     fun build(
         spec: OutboundSpec,
@@ -69,10 +74,10 @@ object CoreConfig {
         verboseLogs: Boolean = false,
         socksPort: Int = XrayConfig.XRAY_SOCKS_PORT,
         refilterDat: Boolean = false,
+        lineLogin: SocksLogin? = null,
     ): String {
         CoreInbound.requireLogin(login)
         CoreRefusal.of(spec)?.let { throw IllegalArgumentException("the Rust core cannot run this line: $it") }
-        val line = requireNotNull(CoreLines.of(spec))
         val rules = CoreRouting.effective(routing) as? Routing.RuleBased
         val blockedOnly = rules?.policy == Routing.Policy.BlockedOnly
         require(!blockedOnly || refilterDat) { BLOCKED_ONLY_REFUSAL }
@@ -91,12 +96,9 @@ object CoreConfig {
                 put("access", "none")
             }
             putDns(directResolver)
-            putJsonArray("inbounds") { addSocksInbound(socksPort, login, plan?.outsideApps?.isNotEmpty() == true) }
+            putJsonArray("inbounds") { addSocksInbound(socksPort, login, plan?.outsideApps?.isNotEmpty() == true, lineLogin) }
             putJsonArray("outbounds") {
-                addJsonObject {
-                    put("tag", LINE)
-                    with(line) { putOutbound(spec) }
-                }
+                add(outbound(spec))
                 addRuleOutbounds(plan)
                 if (blockedOnly) {
                     addBlockedOnlyDnsOutbound(requireNotNull(directResolver), requireNotNull(plan))
@@ -104,7 +106,17 @@ object CoreConfig {
                     addDnsOutbound(directResolver, plan)
                 }
             }
-            putRouting(plan)
+            putRouting(plan, lineLogin)
         }.toString()
+    }
+
+    /**
+     * The outbound [spec]'s line goes by, the one part of a document that is
+     * the line's: everything else [build] writes is the same for every line.
+     * A core that refuses the line ([CoreRefusal]) is not asked here.
+     */
+    internal fun outbound(spec: OutboundSpec): JsonObject = buildJsonObject {
+        put("tag", LINE)
+        with(requireNotNull(CoreLines.of(spec))) { putOutbound(spec) }
     }
 }

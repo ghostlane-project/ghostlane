@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The iPhone's probe of a line before a connect (iosApp/iosApp/LineProbeClient.swift):
+# The iPhone's probe of a line before a connect (iosApp/PacketTunnel/LineProbeClient.swift):
 # compiled with its test (iosApp/Tests/LineProbeClientTests.swift) by xcrun on a Mac, by any
 # swift.org toolchain's swiftc elsewhere (SWIFTC=/path/to/swiftc), and run against a stub on
 # loopback (python3): a SOCKS5 port that takes one login and nothing else, whose hosts answer
@@ -117,7 +117,7 @@ with Server(("127.0.0.1", 0), Stub) as server:
 PY
 
 $swiftc -swift-version 6 -parse-as-library -o "$tmp/probe-test" \
-  "$root/iosApp/iosApp/LineProbeClient.swift" "$root/iosApp/Tests/LineProbeClientTests.swift"
+  "$root/iosApp/PacketTunnel/LineProbeClient.swift" "$root/iosApp/Tests/LineProbeClientTests.swift"
 python3 -I "$tmp/stub.py" > "$tmp/port" &
 stub_pid=$!
 for _ in $(seq 50); do [ -s "$tmp/port" ] && break; sleep 0.1; done

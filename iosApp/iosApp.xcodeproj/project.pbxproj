@@ -57,7 +57,7 @@
 		9A0000010000000000000011 /* OlcboxIosApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OlcboxIosApp.swift; sourceTree = "<group>"; };
 		9A0000010000000000000012 /* SwiftPlatformBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwiftPlatformBridge.swift; sourceTree = "<group>"; };
 		9A0000010000000000000013 /* SwiftOlcRtcManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwiftOlcRtcManager.swift; sourceTree = "<group>"; };
-		9A0000010000000000000017 /* LineProbeClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LineProbeClient.swift; sourceTree = "<group>"; };
+		9A0000010000000000000017 /* LineProbeClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = LineProbeClient.swift; path = PacketTunnel/LineProbeClient.swift; sourceTree = SOURCE_ROOT; };
 		9A0000010000000000000018 /* SwiftLineProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwiftLineProbe.swift; sourceTree = "<group>"; };
 		9A0000010000000000000019 /* HostPin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = HostPin.swift; path = PacketTunnel/HostPin.swift; sourceTree = SOURCE_ROOT; };
 		9A0000010000000000000014 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };

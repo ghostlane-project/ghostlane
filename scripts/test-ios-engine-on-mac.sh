@@ -554,6 +554,9 @@ selftest() {
   done
   for f in $LEFT_OUT; do
     if grep -q "^  iosApp/PacketTunnel/$f\$" "$work/plan.txt"; then die "the plan compiles $f, which it leaves out"; fi
+    # What a left out file declares (its type has its name) is not there for the others.
+    got="$(extension_files | xargs grep -nw "${f%.swift}" | grep -v '^[^:]*:[0-9]*:[[:space:]]*//' || true)"
+    [ -z "$got" ] || die "a compiled file needs $f, which is left out: ${got#"$EXT/"}"
   done
   echo "ok   the plan: $(extension_files | wc -l | tr -d ' ') files of iosApp/PacketTunnel, $(echo "$LEFT_OUT" | wc -w | tr -d ' ') left out, a limit of $(limit_mib) MiB"
 
