@@ -38,7 +38,12 @@ always run over `datachannel`; a VK Calls room is its call's join link and an
 MTS Link room its meeting's, and both run over `vp8channel`; a DION room is its
 event, written as the event's link or as the bare slug a list carries, and runs
 over `vp8channel` too; a Kontur Talk room is its room's link, with or without
-the `https://`, and runs over `datachannel`; a VK Teams room is its call's join link, or the bare hash, and runs over `vp8channel`. An experimental
+the `https://`, and runs over `datachannel`; a VK Teams room is its call's join link, or the bare hash, and runs over `vp8channel`.
+
+A meeting service can stop letting guests in, and then no room on it opens, whatever the app.
+In December 2026 that is so for VK Calls and for SaluteJazz.
+
+An experimental
 switch in the connection settings opens olcRTC's encrypted connection the way
 Chrome does, for networks that refuse the WebRTC library's own.
 

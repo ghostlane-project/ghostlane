@@ -1,8 +1,64 @@
 # For providers
 
-How to put Ghostlane in front of your customers: the link your page writes, what the app reads from your list's answer, how it names a device, and a ready config for a Remnawave page. [Back to the README](../README.MD).
+How to put Ghostlane in front of your customers: the link your page writes, what the app reads from your list's answer, how it names a device, and a ready config for a Remnawave page. [Back to the README](../README.MD). [По-русски](providers.ru.md).
 
 Ghostlane is a client. It runs the list you serve and reports nothing about your customers to anyone: there is no provider id to register and no statistics server. What you learn about a device is what the app sends to your own list address, below.
+
+## Start here
+
+1. **Give your customers a button.** Its link is `ghostlane://add/` and your list's address after it: `ghostlane://add/https://sub.example.com/abc123`. On a Remnawave page, [import our config](#a-remnawave-page) instead.
+2. **Check that the list opens.** Paste its address in the app. A list served for another client usually opens as it is: links, Xray or sing-box configs, a Clash config.
+3. **Send a name and an end date**, if your panel does not yet: `profile-title` and `subscription-userinfo`. Remnawave sends both. 3x-ui sends the second; for the name, fill in the title in its subscription settings.
+
+That is all it takes. The rest is what you can add:
+
+| You want | Send | More |
+| --- | --- | --- |
+| The list's name, traffic and end date | `profile-title`, `subscription-userinfo` | [Headers](#what-the-app-reads-from-your-list) |
+| A button to your support or your site | `support-url`, `profile-web-page-url` | [Headers](#what-the-app-reads-from-your-list) |
+| A note to every customer | `announce` | [Headers](#what-the-app-reads-from-your-list) |
+| A coloured block with a button, or a reminder that the list ends | `sub-info-text`, `sub-expire` | [The block](#the-block-under-your-list) |
+| Some sites direct, some through the tunnel, ads blocked | `routing` | [Routing](#routing-you-can-send-with-a-list) |
+| Your own geo files | `Geositeurl` and `Geoipurl` in the profile | [Geo files](#sets-from-your-geo-files) |
+| A limit on devices | the `x-hwid-*` answers | [Devices](#devices) |
+| To say that a list has ended, is out of traffic or paused | `sub-closed` | [A closed list](#a-list-that-is-closed) |
+| To keep customers when your address is blocked | `fallback-url`, `new-url` | [Headers](#what-the-app-reads-from-your-list) |
+| Not to show the list's address on the screen | `hide-settings` | [Hidden details](#a-list-whose-details-you-hide) |
+
+An answer with several of them:
+
+```text
+HTTP/2 200
+content-type: text/plain; charset=utf-8
+profile-title: Example VPN
+subscription-userinfo: upload=0; download=5368709120; total=107374182400; expire=1798675200
+profile-update-interval: 12
+support-url: https://example.com/help
+fallback-url: https://spare.example.com/abc123
+sub-expire: true
+
+vless://...#Netherlands
+hysteria2://...#Germany
+```
+
+To see what you send, ask your list as the app does:
+
+```text
+curl -sD - -o /dev/null -A 'Ghostlane/1.0.544 (olcbox)' -H 'x-hwid: test-device' https://sub.example.com/abc123
+```
+
+A panel that counts devices will count this one: remove `test-device` afterwards.
+
+### Where the platforms differ
+
+| | iPhone | Android from Google Play | Android from the releases page, and the desktop |
+| --- | --- | --- | --- |
+| `announce` | not shown | shown | shown |
+| The block under the list | not shown | without its button | with its button |
+| Your words in a refusal | the app's words instead | shown | shown |
+| Support and site buttons | shown | shown | shown |
+| "Only blocked sites" mode | the customer's own mode stays | yes | yes; on Windows in proxy mode, not on Linux |
+| Trying another protocol by itself | only from Hysteria2 | yes | yes |
 
 ## The link your page writes
 
@@ -14,7 +70,7 @@ The URL goes in as it is, or percent-encoded. A tap on it opens the app and adds
 
 ## What the app reads from your list
 
-The body is a list of links, plain or base64: `vless://`, `hysteria2://` or `hy2://`, `trojan://`, `ss://`, `vmess://` and `olcrtc://`. Which transports each one may ask for is on the [Protocols](protocols.md) page; a link that asks for something the app cannot carry is left out at import, not shown as a server that never connects.
+The body is best a list of links, plain or base64: `vless://`, `hysteria2://` or `hy2://`, `trojan://`, `ss://`, `vmess://` and `olcrtc://`. Which transports each one may ask for is on the [Protocols](protocols.md) page; a link that asks for something the app cannot carry is left out at import, not shown as a server that never connects. Whole configs are read too, and the servers taken out of them: Xray's JSON, a sing-box config, a Clash config. What is left out of those is on the [Server lists](server-lists.md#a-list-of-whole-configs) page. Of a Clash config the rules and groups are not read: send your rules as a [routing profile](#routing-you-can-send-with-a-list).
 
 With the body, these response headers:
 
@@ -40,8 +96,6 @@ With the body, these response headers:
 The support button and the button to your site open an `http://` or `https://` address in the customer's browser.
 
 `fallback-url`, `new-url` and `new-domain` are honoured only from an HTTPS answer and only to an HTTPS address. The `sub-info-*` and `sub-expire` headers, `hide-settings` and the routing headers are read only from an HTTPS answer too: over plain HTTP the list loads without them.
-
-Not read: a body of full Xray configs in JSON. A panel that serves such a body to some apps by their `User-Agent` should serve Ghostlane the list of links.
 
 ## The block under your list
 

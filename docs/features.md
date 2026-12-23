@@ -10,6 +10,11 @@ Everything the Ghostlane app does, feature by feature and platform by platform. 
 - Server lists by link, QR code or file; grouped, foldable, and refreshed on
   a schedule you choose. A `ghostlane://`, `proofkit://` or `proofkit.org/add`
   link imports one without a paste.
+- A list made for another client: its link (`happ://add/…`, `clash://…`,
+  `sing-box://…` and others) and its body, when that is a set of Xray or
+  sing-box configs or a Clash config (see [Server lists](server-lists.md)).
+- A list with no servers says why: ended, out of traffic, paused, closed, or no
+  place for this device.
 - What the provider says about your plan: quota, expiry, a short note, its own
   support and web links, read from the server list's own headers, and a list
   that survives its provider's blocked domain (see
@@ -52,6 +57,9 @@ Everything the Ghostlane app does, feature by feature and platform by platform. 
 - Routing: everything through the tunnel; Russia, Iran or China and the local
   network direct; or only blocked sites through the tunnel. Rules of your own on
   top (see [Routing](routing.md)).
+- Your provider's own routing, sent with the list: what goes direct, what goes
+  through the tunnel and what is blocked, with site lists from its geo files. A
+  switch turns it off for that list.
 - Servers for your router: each server of a list as its link or a sing-box
   outbound for Podkop on OpenWrt, or as an Xray outbound for XKeen on Keenetic.
   Encrypted server lists do not offer it: their provider chose that their
