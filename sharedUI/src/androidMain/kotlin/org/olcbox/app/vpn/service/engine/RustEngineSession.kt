@@ -17,6 +17,8 @@ import org.olcbox.app.data.datasource.createProxyHttpClient
 import org.olcbox.app.data.datasource.withProxyAuthentication
 import org.olcbox.app.data.model.LocationConfig
 import org.olcbox.app.log.LogScrubber
+import org.olcbox.app.data.sets.AndroidProviderSets
+import org.olcbox.app.net.HandedRouting
 import org.olcbox.app.net.IosCore
 import org.olcbox.app.net.LinkParser
 import org.olcbox.app.net.LocationKind
@@ -27,6 +29,7 @@ import org.olcbox.app.net.SocksLogin
 import org.olcbox.app.net.TransportProbe
 import org.olcbox.app.net.XrayConfig
 import org.olcbox.app.net.XrayGeodata
+import org.olcbox.app.net.withSetsHanded
 import org.olcbox.app.net.core.CoreBlockedOnly
 import org.olcbox.app.net.core.CoreConfig
 import org.olcbox.app.net.core.CoreSupport
@@ -178,7 +181,7 @@ internal class RustEngineSession(
         // line is restarted on a network change rather than reset (resetRustCoreForNetwork).
         var namesNetworkResolver = false
         // The one directory the core reads geodata files from, for a config that names one (the
-        // blocked-only mode's list); null for every other config, which names none.
+        // blocked-only mode's list, the sets of a server list); null for every other config.
         var geodataDir: String? = null
         val json = RustCore.testConfig?.invoke(port, login) ?: run {
             val raw = location.rawLink ?: error("core location has no link")
@@ -201,7 +204,11 @@ internal class RustEngineSession(
             // blocked sites with Re:filter's list read from a file (CoreBlockedOnly); each with the
             // user's own direct and tunnel rules ahead of the lists (IosCore.effective: tunnel rules
             // alone under Global are Global).
-            val routing = IosCore.effective(routingFor(upstream))
+            // The sets the list names are handed to the core as a file beside Re:filter's.
+            val handed = routingFor(upstream).withSetsHanded { key -> setsDir(backend, key) }
+            if (handed.setsLeftOut) addLog(HandedRouting.LEFT_OUT)
+            geodataDir = handed.geodataDir
+            val routing = IosCore.effective(handed.routing)
             val rules = routing as? Routing.RuleBased
             namesNetworkResolver = rules != null
             val blockedOnly = rules?.policy == Routing.Policy.BlockedOnly
@@ -215,7 +222,7 @@ internal class RustEngineSession(
                     geodata = geodata,
                     verboseLogs = verboseDebugLogs,
                     socksPort = port,
-                    refilterDat = geodataDir != null
+                    refilterDat = blockedOnly
                 )
             } else {
                 // Proxy mode: the phone's other apps use the port, left open as a core line is (no
@@ -233,7 +240,7 @@ internal class RustEngineSession(
         }
         val dir = geodataDir
         if (dir != null) {
-            // refilterDir has asked that the engine is one.
+            // refilterDir and setsDir have asked that the engine is one.
             (backend as RustGeodataBackend).startCoreWithGeodata(json, dir, protectFd, coreLog)
         } else {
             backend.startCore(json, protectFd, coreLog)
@@ -271,6 +278,11 @@ internal class RustEngineSession(
             dir.absolutePath
         }
     }
+
+    /** The core's geodata directory with the sets kept under [key] in it, or null when they could not be put there. */
+    private suspend fun setsDir(backend: RustCoreBackend, key: String): String? =
+        if (backend !is RustGeodataBackend) null
+        else withContext(Dispatchers.IO) { AndroidProviderSets.keeper(context).handToCore(key) }
 
     private fun sha256Hex(bytes: ByteArray): String =
         MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it.toInt() and 0xff) }
@@ -594,7 +606,7 @@ internal class RustEngineSession(
         private const val RUST_ROOMS_REQUEST_TIMEOUT_MS = 30_000L
 
         /** The core's geodata directory (refilterDir), in filesDir. */
-        private const val RUST_GEODATA_DIR = "xray-geodata"
+        private const val RUST_GEODATA_DIR = AndroidProviderSets.CORE_DIR
 
         /** Why a line of the external module does not run in proxy mode. */
         const val EXTERNAL_PROXY_REFUSAL = ExternalModule.PROXY_REFUSAL
@@ -609,7 +621,7 @@ internal class RustEngineSession(
 /**
  * A Rust core that can be told, before it reads its config, the one directory it reads geodata
  * files from (xray-ffi's `xray_core_set_geodata_search_dir_exclusive`): where the session puts
- * Re:filter's list for the blocked-only mode. Asked of [RustCore.backend] by a cast, as the
+ * Re:filter's list for the blocked-only mode, and the sets a server list names. Asked of [RustCore.backend] by a cast, as the
  * other hooks are ([RustProbeBackend]); with an engine that is not one, the mode is refused.
  */
 interface RustGeodataBackend {

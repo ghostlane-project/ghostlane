@@ -26,9 +26,11 @@ import org.olcbox.app.net.XrayGeodata
  *    with what kinds share in CoreStream and CoreSupport);
  *  - DNS answered by the core: a fake address for a name bound for the
  *    tunnel, the network's own resolver for a name bound direct (CoreDns);
- *  - the user's own direct and tunnel rules ahead of a region's lists
- *    (CoreRouting), or, for "only blocked sites", ahead of Re:filter's list
- *    read from a file beside the core (CoreBlockedOnly).
+ *  - the user's own direct and tunnel rules ahead of a region's lists, or,
+ *    for "only blocked sites", ahead of Re:filter's list read from a file
+ *    beside the core (CoreRouting, CoreBlockedOnly); between them what the
+ *    list in use asks for, its sets in a file beside the core too
+ *    ([org.olcbox.app.net.ListedSets]).
  */
 object CoreConfig {
     /** The line's outbound: first, so what no rule claims rides it. */
@@ -55,6 +57,8 @@ object CoreConfig {
      * core reads ([CoreBlockedOnly]), and is written only when [refilterDat]
      * says the host put [CoreBlockedOnly.FILE] in the core's geodata directory
      * ([BLOCKED_ONLY_REFUSAL] otherwise); it changes no other mode's config.
+     * A routing with sets of the list in use names [org.olcbox.app.net.ListedSets.FILE],
+     * which the host put there too: it hands the routing over with none otherwise.
      * `log` is at warning (debug with [verboseLogs]) with no access log.
      */
     fun build(
@@ -93,16 +97,14 @@ object CoreConfig {
                     put("tag", LINE)
                     with(line) { putOutbound(spec) }
                 }
-                // No settings: a name handed here is resolved through
-                // `dns.servers`, which under the rules is dns-direct alone.
-                if (plan != null) addJsonObject { put("tag", "direct"); put("protocol", "freedom") }
+                addRuleOutbounds(plan)
                 if (blockedOnly) {
                     addBlockedOnlyDnsOutbound(requireNotNull(directResolver), requireNotNull(plan))
                 } else {
                     addDnsOutbound(directResolver, plan)
                 }
             }
-            if (blockedOnly) putBlockedOnlyRouting(requireNotNull(plan)) else putRouting(plan)
+            putRouting(plan)
         }.toString()
     }
 }

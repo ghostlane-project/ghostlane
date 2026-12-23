@@ -2,11 +2,14 @@ package org.olcbox.app.data.model
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import org.olcbox.app.net.ListedSets
+import org.olcbox.app.net.ReadySets
 
 /**
  * What a provider's routing profile asks of this app, as far as the app can
- * follow it. The profile's own sets are never fetched: a set is known by its
- * name, and what the app has no list for is only counted in [dropped].
+ * follow it. A set the app has a list for is known by its name and becomes
+ * part of the [mode]; the others are in [sets], to be downloaded from the
+ * profile's files. What the app cannot carry is only counted in [dropped].
  *
  * It is kept with the list and combined with the user's own routing at the
  * start of the tunnel (see `withProviderPlan`). It never names Global: a null
@@ -22,6 +25,21 @@ data class ProviderRoutingPlan(
     /** Rules to send through the tunnel, in the same spelling. */
     @SerialName("tunnel")
     val tunnel: List<String> = emptyList(),
+    /** Rules for what is not to be reached at all, in the same spelling. */
+    @SerialName("block")
+    val block: List<String> = emptyList(),
+    /** The sets the profile names beyond the app's own; null when it names none. */
+    @SerialName("sets")
+    val sets: ProviderSets? = null,
+    /** The order the profile's three lists are asked in; null is [RouteStep.DEFAULT_ORDER]. */
+    @SerialName("order")
+    val order: List<RouteStep>? = null,
+    /**
+     * Only what the profile sends through the tunnel rides it, and everything it
+     * does not name goes straight out (`GlobalProxy` off).
+     */
+    @SerialName("only_listed")
+    val onlyListed: Boolean = false,
     /** How many items of the profile's six lists the plan does not carry. */
     @SerialName("dropped")
     val dropped: Int = 0
@@ -30,11 +48,29 @@ data class ProviderRoutingPlan(
     fun normalized(): ProviderRoutingPlan = copy(
         direct = direct.map { it.trim() }.filter { it.isNotEmpty() }.distinct().take(MAX_RULES),
         tunnel = tunnel.map { it.trim() }.filter { it.isNotEmpty() }.distinct().take(MAX_RULES),
+        block = block.map { it.trim() }.filter { it.isNotEmpty() }.distinct().take(MAX_RULES),
+        sets = sets?.normalized()?.takeUnless { it.isEmpty() },
+        order = order?.takeIf { it.size == RouteStep.entries.size && it.toSet().size == it.size && it != RouteStep.DEFAULT_ORDER },
         dropped = dropped.coerceAtLeast(0)
     )
 
     /** Asks for nothing and drops nothing: not worth keeping. */
-    fun isEmpty(): Boolean = mode == null && direct.isEmpty() && tunnel.isEmpty() && dropped == 0
+    fun isEmpty(): Boolean = mode == null && direct.isEmpty() && tunnel.isEmpty() && block.isEmpty() &&
+        (sets == null || sets.isEmpty()) && dropped == 0
+
+    /**
+     * What a tunnel's rules take from this plan beside its mode and its plain
+     * rules, with what is kept of its sets on this device ([ready]); null when
+     * there is nothing. "Only what the profile names" holds only once the sets
+     * it sends through the tunnel are here: before that it would send straight
+     * out what the provider meant to be tunnelled.
+     */
+    fun listed(ready: ReadySets?): ListedSets? {
+        val tunnelReady = ready != null && (RouteStep.Tunnel in ready.names || RouteStep.Tunnel in ready.addresses)
+        val only = onlyListed && if (sets?.tunnel.isNullOrEmpty()) tunnel.isNotEmpty() else tunnelReady
+        val listed = ListedSets(order = order ?: RouteStep.DEFAULT_ORDER, block = block, ready = ready, onlyListed = only)
+        return listed.takeIf { only || block.isNotEmpty() || it.fileKey != null }
+    }
 
     companion object {
         /** The most rules of each kind a plan carries. */

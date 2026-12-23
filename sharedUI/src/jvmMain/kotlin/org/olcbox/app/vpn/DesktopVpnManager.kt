@@ -52,6 +52,8 @@ import org.olcbox.app.net.SmartConnect
 import org.olcbox.app.net.SocksLogin
 import org.olcbox.app.data.repository.LocationsRepository
 import org.olcbox.app.data.repository.SubscriptionFetchProxy
+import org.olcbox.app.data.sets.DesktopProviderSets
+import org.olcbox.app.data.sets.ProviderSetsKeeper
 import org.olcbox.app.desktop.DesktopOs
 import org.olcbox.app.desktop.DesktopPaths
 import org.olcbox.app.util.nowMillis
@@ -111,7 +113,8 @@ import org.olcbox.app.log.LogScrubber
 class DesktopVpnManager private constructor(
     private val locationsRepository: LocationsRepository,
     private val proxyController: DesktopProxyController = DesktopProxyController.current(),
-    private val pacServer: PacServer = PacServer()
+    private val pacServer: PacServer = PacServer(),
+    private val providerSets: ProviderSetsKeeper = DesktopProviderSets.keeper()
 ) : VpnManager {
 
     constructor(locationsRepository: LocationsRepository) : this(
@@ -869,14 +872,14 @@ class DesktopVpnManager private constructor(
             // under it, in the modes this desktop has. What is built is this;
             // what the screens show and save stays the user's own.
             val saved = locationsRepository.getBundle()
-            val routingSettings = saved.tunnelRouting(active, desktopRoutingModes())
+            val routingSettings = saved.tunnelRouting(active, desktopRoutingModes(), providerSets::ready)
             val verboseLogs = routingSettings.verboseDebugLogs
             val isOlcrtc = location.kind == org.olcbox.app.net.LocationKind.Olcrtc
             // Where the rules apply, if anywhere (desktopRulesHome). Global with
             // no rules of the user's keeps every core and tunnel as it was.
             val rulesHome = desktopRulesHome(routingSettings.needsRules)
             if (rulesHome != DesktopRulesHome.Nowhere) {
-                addLog("Routing: ${routingSettings.mode.hubSummary()}")
+                addLog("Routing: ${routingSettings.logSummary()}")
                 saved.providerRoutingLogLine(active, routingSettings)?.let { addLog(it) }
             }
             // The rules live in the engine's core: for a room, in the front of
@@ -2693,7 +2696,7 @@ class DesktopVpnManager private constructor(
             if (active == null || location == null || !location.isComplete()) return false
             // As a full start reads it: the list's plan is part of what the
             // session was built with, so a changed plan is a change of routing.
-            val routingSettings = locationsRepository.getBundle().tunnelRouting(active, desktopRoutingModes())
+            val routingSettings = locationsRepository.getBundle().tunnelRouting(active, desktopRoutingModes(), providerSets::ready)
             val change = LineSupervision.changeOfLine(
                 session = session.built,
                 mode = DesktopMode.current(),

@@ -100,6 +100,7 @@ import org.olcbox.app.data.datasource.JvmLocationsDataSourceImpl
 import org.olcbox.app.data.datasource.LocationsRepositoryImpl
 import org.olcbox.app.data.exporter.JvmLogExporter
 import org.olcbox.app.data.importer.JvmConfigImporter
+import org.olcbox.app.data.sets.DesktopProviderSets
 import org.olcbox.app.data.share.ConfigShareService
 import org.olcbox.app.desktop.DesktopDock
 import org.olcbox.app.desktop.DesktopLinkRegistration
@@ -162,7 +163,8 @@ private class DesktopAppDependencies {
         vpnManager = vpnManager,
         locationsRepository = locationsRepository,
         configImporter = configImporter,
-        logExporter = JvmLogExporter()
+        logExporter = JvmLogExporter(),
+        providerSets = DesktopProviderSets.keeper()
     )
 
     val locationViewModel = LocationViewModel(locationsRepository)
@@ -742,7 +744,8 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
                             selected = homeState.selectedLocation,
                             routing = routingSettings,
                             settings = subscriptionSettings,
-                            offered = desktopRoutingModes()
+                            offered = desktopRoutingModes(),
+                            sets = dependencies.homeViewModel.providerSets
                         ),
                         onProviderRoutingChanged = { on ->
                             // The switch is the person's own, kept by the list's address.

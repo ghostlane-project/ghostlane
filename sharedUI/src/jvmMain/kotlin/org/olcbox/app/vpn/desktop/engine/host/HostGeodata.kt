@@ -1,5 +1,8 @@
 package org.olcbox.app.vpn.desktop.engine.host
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.olcbox.app.data.sets.DesktopProviderSets
 import org.olcbox.app.desktop.DesktopPaths
 import org.olcbox.app.net.XrayGeodata
 import org.olcbox.app.net.core.CoreBlockedOnly
@@ -13,7 +16,8 @@ import java.security.MessageDigest
  * "only blocked sites": Re:filter's list exactly as the app bundles it
  * ([CoreBlockedOnly.FILE], held to its hash), written there when it is
  * missing or is not that file. The engine reads `ext:` lists from this
- * directory alone, and a list it cannot find there fails the start.
+ * directory alone, and a list it cannot find there fails the start. The sets
+ * the list in use names are put beside it ([setsDir]).
  */
 internal object HostGeodata {
     /** The directory under the app's data directory. */
@@ -21,6 +25,9 @@ internal object HostGeodata {
 
     /** [refilterIn] for the app's own directory. */
     suspend fun refilterDir(): String = refilterIn(DesktopPaths.appDataDir().resolve(DIRECTORY))
+
+    /** The app's own directory with the sets kept under [key] in it, or null when they could not be put there. */
+    suspend fun setsDir(key: String): String? = withContext(Dispatchers.IO) { DesktopProviderSets.keeper().handToCore(key) }
 
     /** Puts the list in [dir] when it is not there as built, and returns [dir]'s path. */
     suspend fun refilterIn(dir: Path): String {

@@ -37,6 +37,7 @@ import org.olcbox.app.data.datasource.LocationsRepositoryImpl
 import org.olcbox.app.data.exporter.IosLogExporter
 import org.olcbox.app.data.importer.IosConfigImporter
 import org.olcbox.app.data.model.LocationConfig
+import org.olcbox.app.data.sets.IosProviderSets
 import org.olcbox.app.net.IosRouting
 import org.olcbox.app.data.share.ConfigShareService
 import org.olcbox.app.ui.OlcboxAppContent
@@ -165,14 +166,16 @@ private class IosAppDependencies(
 ) {
     private val locationsDataSource = IosLocationsDataSourceImpl()
     val locationsRepository = LocationsRepositoryImpl(locationsDataSource)
-    val vpnManager = IosVpnManager(locationsRepository, olcRtcBridge, packetTunnelBridge)
+    private val providerSets = IosProviderSets.keeper()
+    val vpnManager = IosVpnManager(locationsRepository, olcRtcBridge, packetTunnelBridge, providerSets)
     // No AppUpdateService here on purpose — see the comment in IosApp.
     val homeViewModel = HomeScreenViewModel(
         vpnManager = vpnManager,
         locationsRepository = locationsRepository,
         configImporter = IosConfigImporter(platformBridge),
         logExporter = IosLogExporter(platformBridge),
-        askForRating = platformBridge::askForRating
+        askForRating = platformBridge::askForRating,
+        providerSets = providerSets
     )
     val locationViewModel = LocationViewModel(locationsRepository)
 
@@ -349,7 +352,7 @@ private fun IosApp(
                     routingModes = IosRouting.modes,
                     onRoutingSettingsChanged = dependencies.homeViewModel::updateRoutingSettings,
                     providerRoutingCard = selectedServerProviderRoutingCard(
-                        selected, ownRouting, subscriptionSettings, IosRouting.modes
+                        selected, ownRouting, subscriptionSettings, IosRouting.modes, dependencies.homeViewModel.providerSets
                     ),
                     onProviderRoutingChanged = { on ->
                         selected?.subscriptionUrl?.let { url ->

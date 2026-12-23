@@ -424,7 +424,7 @@ fun ApplicationSettingsSheet(
                     onSubscriptionOptionsClick = { route = SharedSettingsRoute.SubscriptionOptions },
                     showUpdates = showUpdates,
                     connectionSummary = connectionModeSummary,
-                    routingSummary = providerRoutingCard.modeInForce(routingSettings.mode).localizedHubSummary(),
+                    routingSummary = providerRoutingCard.summaryInForce(routingSettings.mode),
                     subscriptionsCount = subscriptions.size,
                     onConnectionClick = { route = SharedSettingsRoute.Connection },
                     onRoutingClick = { route = SharedSettingsRoute.Routing },

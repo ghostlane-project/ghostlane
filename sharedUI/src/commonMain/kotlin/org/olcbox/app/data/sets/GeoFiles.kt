@@ -1,0 +1,105 @@
+package org.olcbox.app.data.sets
+
+import io.ktor.client.HttpClient
+import io.ktor.client.request.header
+import io.ktor.client.request.prepareGet
+import io.ktor.client.statement.HttpResponse
+import io.ktor.client.statement.bodyAsChannel
+import io.ktor.http.HttpHeaders
+import io.ktor.utils.io.readAvailable
+import org.olcbox.app.data.repository.SubscriptionFetchProxy
+
+/** What asking for entries of a geo file came to. */
+internal sealed interface GeoAnswer {
+    /** The file is the one [Entries.tag] named. */
+    data object Unchanged : GeoAnswer
+
+    /** The records of the entries that were found, by name in capitals; [tag] is what the server calls this file. */
+    class Entries(val entries: Map<String, ByteArray>, val tag: String?) : GeoAnswer
+
+    companion object {
+        val NONE = Entries(emptyMap(), null)
+    }
+}
+
+internal interface GeoFiles {
+    /** The entries [codes] of the file at [url], unless it is still the one [tag] names. Throws when it cannot be had. */
+    suspend fun entries(url: String, codes: Set<String>, tag: String?, proxy: SubscriptionFetchProxy?): GeoAnswer
+}
+
+/**
+ * A client for a geo file: minutes for the whole of it, and through [proxy]
+ * without the process-wide login a list's fetch takes, which the check of a
+ * starting tunnel would then wait for.
+ */
+internal expect fun createGeoFilesHttpClient(proxy: SubscriptionFetchProxy?): HttpClient
+
+internal const val GEO_CONNECT_TIMEOUT_MS = 15_000L
+internal const val GEO_SOCKET_TIMEOUT_MS = 30_000L
+internal const val GEO_REQUEST_TIMEOUT_MS = 10L * 60 * 1000
+
+internal class HttpGeoFiles(
+    private val client: (SubscriptionFetchProxy?) -> HttpClient = ::createGeoFilesHttpClient,
+    private val limits: GeoCutter.Limits = GeoCutter.Limits()
+) : GeoFiles {
+    override suspend fun entries(url: String, codes: Set<String>, tag: String?, proxy: SubscriptionFetchProxy?): GeoAnswer {
+        val http = client(proxy)
+        try {
+            val cutter = GeoCutter(codes, limits)
+            var file: String? = null
+            var jumps = false
+            for (request in 0 until MAX_REQUESTS) {
+                val first = request == 0
+                val going = http.prepareGet(url) {
+                    // Nothing of the person, the device or the list: whoever serves the file is a stranger to both.
+                    header(HttpHeaders.UserAgent, "Ghostlane")
+                    header(HttpHeaders.Accept, "*/*")
+                    // An offset into a compressed answer is no offset into the file.
+                    header(HttpHeaders.AcceptEncoding, "identity")
+                    if (first && tag != null) header(HttpHeaders.IfNoneMatch, tag)
+                    if (!first) {
+                        header(HttpHeaders.Range, "bytes=${cutter.position}-")
+                        header(HttpHeaders.IfRange, file)
+                    }
+                }.execute { answer ->
+                    val status = answer.status.value
+                    when {
+                        first && tag != null && status == 304 -> Going.Unchanged
+                        first && status == 200 -> {
+                            file = answer.headers[HttpHeaders.ETag]?.takeIf { it.length <= MAX_TAG }
+                            // Going on from an offset is safe only in a file its server can name exactly.
+                            jumps = answer.headers[HttpHeaders.AcceptRanges]?.trim() == "bytes" &&
+                                file?.startsWith("\"") == true
+                            cutter.takeFrom(answer, jumps)
+                        }
+                        !first && status == 206 &&
+                            answer.headers[HttpHeaders.ContentRange]?.startsWith("bytes ${cutter.position}-") == true ->
+                            cutter.takeFrom(answer, jumps)
+                        else -> throw GeoFileException("the file was answered with $status")
+                    }
+                }
+                when (going) {
+                    Going.Unchanged -> return GeoAnswer.Unchanged
+                    Going.Done -> return GeoAnswer.Entries(cutter.found, file)
+                    Going.On -> Unit
+                }
+            }
+            throw GeoFileException("the file takes more requests than the app makes")
+        } finally {
+            http.close()
+        }
+    }
+
+    private enum class Going { On, Done, Unchanged }
+
+    private suspend fun GeoCutter.takeFrom(answer: HttpResponse, canJump: Boolean): Going {
+        val body = answer.bodyAsChannel()
+        return if (read({ into, offset, length -> body.readAvailable(into, offset, length) }, canJump)) Going.Done else Going.On
+    }
+
+    private companion object {
+        /** A file has at most a few entries worth leaving out by a request of their own. */
+        const val MAX_REQUESTS = 40
+        const val MAX_TAG = 256
+    }
+}

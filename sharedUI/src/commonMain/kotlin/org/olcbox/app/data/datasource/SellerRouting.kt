@@ -6,6 +6,8 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import org.olcbox.app.data.model.ProviderRoutingPlan
+import org.olcbox.app.data.model.ProviderSets
+import org.olcbox.app.data.model.RouteStep
 import org.olcbox.app.data.model.RoutingMode
 import org.olcbox.app.net.RoutingRule
 import org.olcbox.app.net.XrayConfig
@@ -72,8 +74,8 @@ private val LOCAL_NETWORK = listOf("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/1
  * its name, trimmed, or null when the answer has none. Over plain http nothing
  * is read and nothing is taken down.
  *
- * The rule is `vectors/seller-routing.json`; the profile's geo files are never
- * fetched.
+ * The rule is `vectors/seller-routing.json`. Nothing is fetched here: the sets
+ * the app has no list for are named in the plan, with the files they are in.
  */
 internal fun sellerRouting(header: (String) -> String?, secure: Boolean): SellerRouting {
     if (!secure) return SellerRouting.Silent
@@ -126,6 +128,34 @@ private fun itemsOf(profile: JsonObject, name: String): List<String> =
 private fun setName(item: String): String? =
     item.lowercase().takeIf { it.startsWith("geosite:") || it.startsWith("geoip:") }
 
+/** The text or number under [name], trimmed; null when there is none or it is something else. */
+private fun textOf(profile: JsonObject, name: String): String? =
+    (profile[name] as? JsonPrimitive)?.content?.trim()?.takeIf { it.isNotEmpty() && it != "null" }
+
+/**
+ * Where the profile's sets of one kind are: the address it gives, [default]
+ * when it gives none, and null when what it gives is no address the app asks.
+ * Another file's sets under the same names are not the ones it means.
+ */
+private fun fileOf(profile: JsonObject, name: String, default: String): String? {
+    val given = profile[name] ?: return default
+    if (given !is JsonPrimitive || (!given.isString && given.content != "null")) return null
+    return textOf(profile, name)?.let(ProviderSets::fileUrl) ?: default.takeIf { textOf(profile, name) == null }
+}
+
+/** `RouteOrder`: the order the lists are asked in, null for the usual one or one that is none. */
+private fun orderOf(profile: JsonObject): List<RouteStep>? {
+    val steps = textOf(profile, "RouteOrder")?.lowercase()?.split('-')?.map {
+        when (it) {
+            "block" -> RouteStep.Block
+            "proxy" -> RouteStep.Tunnel
+            "direct" -> RouteStep.Direct
+            else -> return null
+        }
+    } ?: return null
+    return steps.takeIf { it.size == RouteStep.entries.size && it.toSet().size == it.size && it != RouteStep.DEFAULT_ORDER }
+}
+
 /** The rule of a plain item; null when it names none the app can carry. */
 private fun plainRule(item: String): RoutingRule? {
     val low = item.trim().lowercase()
@@ -152,7 +182,26 @@ private fun RoutingRule.Cidr.tooWide(): Boolean = prefixLength < if (isIpv6) 16 
 private fun routingPlan(profile: JsonObject, globalProxy: Boolean): ProviderRoutingPlan? {
     val directItems = itemsOf(profile, "DirectSites") + itemsOf(profile, "DirectIp")
     val proxyItems = itemsOf(profile, "ProxySites") + itemsOf(profile, "ProxyIp")
-    var dropped = itemsOf(profile, "BlockSites").size + itemsOf(profile, "BlockIp").size
+    val blockItems = itemsOf(profile, "BlockSites") + itemsOf(profile, "BlockIp")
+    val namesUrl = fileOf(profile, "Geositeurl", ProviderSets.DEFAULT_NAMES_URL)
+    val addressesUrl = fileOf(profile, "Geoipurl", ProviderSets.DEFAULT_ADDRESSES_URL)
+    var dropped = 0
+
+    val directSetItems = ArrayList<String>()
+    val tunnelSetItems = ArrayList<String>()
+    val blockSetItems = ArrayList<String>()
+    /** [item] into the sets asked of the profile's files, or counted as left out. */
+    fun carry(item: String, into: MutableList<String>) {
+        val kept = ProviderSets.itemOf(item)
+        val fileKnown = when {
+            kept == null -> false
+            kept.startsWith("geosite:") -> namesUrl != null
+            kept.startsWith("geoip:") -> addressesUrl != null
+            else -> true
+        }
+        if (kept == null || !fileKnown || (kept !in into && into.size >= ProviderSets.MAX_ITEMS)) dropped++
+        else if (kept !in into) into.add(kept)
+    }
 
     val directSets = directItems.mapNotNull(::setName)
     val proxySets = proxyItems.mapNotNull(::setName)
@@ -171,18 +220,33 @@ private fun routingPlan(profile: JsonObject, globalProxy: Boolean): ProviderRout
     var localNetwork = directSets.any { it in COVERED }
     for (name in directSets) {
         if (name in COVERED || name in consumed) continue
-        dropped++
+        carry(name, directSetItems)
     }
     for (name in proxySets) {
         if (mode == RoutingMode.BlockedOnly && name in REFILTER) continue
-        dropped++
+        // The local network is always direct, whatever a profile says of it.
+        if (name in COVERED) dropped++ else carry(name, tunnelSetItems)
     }
 
     val tunnel = ArrayList<String>()
     for (item in proxyItems) {
         if (setName(item) != null) continue
         val rule = plainRule(item)
-        if (rule == null) dropped++ else if (rule.text !in tunnel) tunnel.add(rule.text)
+        if (rule == null) carry(item, tunnelSetItems) else if (rule.text !in tunnel) tunnel.add(rule.text)
+    }
+    val block = ArrayList<String>()
+    for (item in blockItems) {
+        val set = setName(item)
+        if (set != null) {
+            if (set in COVERED) dropped++ else carry(set, blockSetItems)
+            continue
+        }
+        val rule = plainRule(item)
+        when {
+            rule == null -> carry(item, blockSetItems)
+            rule is RoutingRule.Cidr && (rule.alwaysDirect() || rule.tooWide()) -> dropped++
+            rule.text !in block -> block.add(rule.text)
+        }
     }
     val direct = ArrayList<String>()
     val ownTopLevel: Set<String> = mode?.let { REGION_TOP_LEVEL[it] } ?: emptySet()
@@ -191,7 +255,7 @@ private fun routingPlan(profile: JsonObject, globalProxy: Boolean): ProviderRout
         if (item.lowercase().removePrefix("domain:") in ownTopLevel) continue
         val rule = plainRule(item)
         if (rule == null) {
-            dropped++
+            carry(item, directSetItems)
             continue
         }
         if (rule is RoutingRule.Cidr) {
@@ -204,12 +268,38 @@ private fun routingPlan(profile: JsonObject, globalProxy: Boolean): ProviderRout
                 continue
             }
         }
-        if (rule.text in tunnel || rule.text in direct) continue
-        direct.add(rule.text)
+        if (rule.text !in direct) direct.add(rule.text)
     }
-    if (mode == null && direct.isEmpty() && tunnel.isEmpty() && localNetwork) direct.addAll(LOCAL_NETWORK)
+    // One rule in two lists belongs to the one asked first, and the other gives it up here: an
+    // olcRTC room takes the direct ones alone, and a screen counts each once.
+    val order = orderOf(profile)
+    val lists = mapOf(RouteStep.Block to block, RouteStep.Tunnel to tunnel, RouteStep.Direct to direct)
+    val claimed = mutableSetOf<String>()
+    for (step in order ?: RouteStep.DEFAULT_ORDER) lists.getValue(step).run {
+        removeAll(claimed)
+        claimed.addAll(this)
+    }
     val cap = ProviderRoutingPlan.MAX_RULES
-    dropped += maxOf(0, direct.size - cap) + maxOf(0, tunnel.size - cap)
-    if (mode == null && direct.isEmpty() && tunnel.isEmpty() && dropped == 0) return null
-    return ProviderRoutingPlan(mode = mode, direct = direct.take(cap), tunnel = tunnel.take(cap), dropped = dropped)
+    if (mode == null && direct.isEmpty() && tunnel.isEmpty() && localNetwork) direct.addAll(LOCAL_NETWORK)
+    dropped += maxOf(0, direct.size - cap) + maxOf(0, tunnel.size - cap) + maxOf(0, block.size - cap)
+    val sets = ProviderSets(
+        namesUrl = namesUrl ?: ProviderSets.DEFAULT_NAMES_URL,
+        addressesUrl = addressesUrl ?: ProviderSets.DEFAULT_ADDRESSES_URL,
+        updated = textOf(profile, "LastUpdated")?.toLongOrNull()?.takeIf { it > 0 },
+        block = blockSetItems,
+        tunnel = tunnelSetItems,
+        direct = directSetItems
+    ).takeUnless { it.isEmpty() }
+    val plan = ProviderRoutingPlan(
+        mode = mode,
+        direct = direct.take(cap),
+        tunnel = tunnel.take(cap),
+        block = block.take(cap),
+        sets = sets,
+        order = order.takeIf { sets != null || block.isNotEmpty() },
+        // With nothing named for the tunnel there would be nothing left of it, and the app's own mode stays.
+        onlyListed = !globalProxy && mode == null && (tunnel.isNotEmpty() || tunnelSetItems.isNotEmpty()),
+        dropped = dropped
+    )
+    return plan.takeUnless { it.isEmpty() }
 }

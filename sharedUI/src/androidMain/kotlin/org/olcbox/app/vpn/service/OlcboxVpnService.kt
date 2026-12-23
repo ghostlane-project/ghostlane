@@ -66,11 +66,11 @@ import org.olcbox.app.data.datasource.createProxyHttpClient
 import org.olcbox.app.data.identity.PersistentDeviceIdentityProvider
 import org.olcbox.app.data.model.LocationBundleV4
 import org.olcbox.app.data.model.LocationConfig
-import org.olcbox.app.data.model.RoutingMode
 import org.olcbox.app.data.model.providerRoutingLogLine
 import org.olcbox.app.data.model.tunnelRouting
 import org.olcbox.app.net.UpstreamDns
 import org.olcbox.app.data.repository.LocationsRepository
+import org.olcbox.app.data.sets.AndroidProviderSets
 import org.olcbox.app.net.DirectDns
 import org.olcbox.app.net.Routing
 import org.olcbox.app.net.SessionFailover
@@ -136,6 +136,7 @@ class OlcboxVpnService : VpnService() {
     // writer of the stored bundle at a time (see AndroidLocations).
     private val repository: LocationsRepository by lazy { AndroidLocations.repository(applicationContext) }
     private val locationsStore by lazy { LocationsDataSourceImpl(applicationContext) }
+    private val providerSets by lazy { AndroidProviderSets.keeper(applicationContext) }
     private val deviceIdentityProvider by lazy { PersistentDeviceIdentityProvider(locationsStore) }
 
     private var startupJob: Job? = null
@@ -288,7 +289,6 @@ class OlcboxVpnService : VpnService() {
     private var outage: SessionFailover.Outage? = null
 
     /** The routing choice read at the last start, so a reconnect in place keeps it. */
-    private var routingMode = RoutingMode.Global
     private var routingSettings = RoutingSettings()
 
     /** What the plan of the server's list did to [routingSettings], for the log; null when the list has none. */
@@ -656,9 +656,8 @@ class OlcboxVpnService : VpnService() {
                     // The user's own routing with the plan of the server's
                     // list laid under it. What is built is this; what the
                     // screens show and save stays the user's own.
-                    val routingSettings = stored.tunnelRouting(active)
+                    val routingSettings = stored.tunnelRouting(active, ready = providerSets::ready)
                     providerRoutingLog = stored.providerRoutingLogLine(active, routingSettings)
-                    routingMode = routingSettings.mode
                     this@OlcboxVpnService.routingSettings = routingSettings
                     verboseDebugLogs = routingSettings.verboseDebugLogs
 
@@ -2177,7 +2176,7 @@ class OlcboxVpnService : VpnService() {
     }
 
     /**
-     * What the builders get for [routingMode]: the rules and the network's
+     * What the builders get for [routingSettings]: the rules and the network's
      * resolvers for direct names.
      */
     private suspend fun routingFor(upstream: Network?): Routing {
@@ -2197,7 +2196,7 @@ class OlcboxVpnService : VpnService() {
         )
         val own = routing.custom.direct.size + routing.custom.tunnel.size
         val whose = if (providerRoutingLog == null) "of the user's" else "of the user's and the list's"
-        addLog("Routing: ${routingMode.hubSummary()}" + if (own > 0) ", $own rules $whose" else "")
+        addLog("Routing: ${routingSettings.logSummary()}" + if (own > 0) ", $own rules $whose" else "")
         providerRoutingLog?.let { addLog(it) }
         return routing
     }

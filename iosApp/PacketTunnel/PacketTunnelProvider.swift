@@ -237,7 +237,10 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
                 // Under Bypass Russia core.json carries the direct resolver
                 // placeholder; only this process can fill it in. A no-op for
                 // a config without it.
-                try CoreEngine.start(configJSON: DirectResolver.substitute(in: coreConfig, resolvers: resolvers))
+                try CoreEngine.start(
+                    configJSON: DirectResolver.substitute(in: coreConfig, resolvers: resolvers),
+                    geodata: container.appendingPathComponent(CoreEngine.geodataFolder)
+                )
                 try startHev(socks: socks, arrangement: arrangement)
             case .engineBehindHev(.olcrtc, let socks):
                 guard let olcrtc else { throw Self.failure("no olcRTC parameters for an olcRTC start") }

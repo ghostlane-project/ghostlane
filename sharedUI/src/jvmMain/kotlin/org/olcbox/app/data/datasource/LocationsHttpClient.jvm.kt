@@ -6,9 +6,13 @@ import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpTimeout
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import okhttp3.Dns
+import okhttp3.OkHttpClient
 import org.olcbox.app.data.repository.SubscriptionFetchProxy
 import java.net.Authenticator
+import java.net.InetAddress
 import java.net.PasswordAuthentication
+import java.net.Proxy
 
 internal actual fun createProxyHttpClient(
     subscriptionProxy: SubscriptionFetchProxy?,
@@ -52,6 +56,15 @@ internal actual suspend fun <T> withProxyAuthentication(
             Authenticator.setDefault(previous)
         }
     }
+}
+
+/** Connects through [proxy] with sockets of the app's own, which carry the login themselves. */
+internal fun OkHttpClient.Builder.ownSocks5(proxy: SubscriptionFetchProxy) {
+    proxy(Proxy.NO_PROXY)
+    socketFactory(Socks5SocketFactory(proxy))
+    dns(object : Dns {
+        override fun lookup(hostname: String): List<InetAddress> = Socks5SocketFactory.hostnameToProxy(hostname)
+    })
 }
 
 private val proxyAuthenticatorMutex = Mutex()

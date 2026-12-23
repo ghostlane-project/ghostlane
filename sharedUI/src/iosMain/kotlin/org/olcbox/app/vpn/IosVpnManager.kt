@@ -31,6 +31,8 @@ import org.olcbox.app.crypt.PlatformCrypto
 import org.olcbox.app.data.model.LocationConfig
 import org.olcbox.app.data.model.providerRoutingLogLine
 import org.olcbox.app.data.repository.LocationsRepository
+import org.olcbox.app.data.sets.IosProviderSets
+import org.olcbox.app.data.sets.ProviderSetsKeeper
 import org.olcbox.app.ios.IosBridgeCallback
 import org.olcbox.app.ios.IosBridgeResult
 import org.olcbox.app.ios.IosOlcRtcRoomsUpdate
@@ -44,7 +46,9 @@ import org.olcbox.app.net.TunnelVerifier
 import org.olcbox.app.net.UdpBlockedFailover
 import org.olcbox.app.net.transportKind
 import org.olcbox.app.net.IosCore
+import org.olcbox.app.net.HandedRouting
 import org.olcbox.app.net.IosRouting
+import org.olcbox.app.net.withSetsHanded
 import org.olcbox.app.net.IosStart
 import org.olcbox.app.net.OlcrtcDirectRules
 import org.olcbox.app.net.OlcrtcDtls
@@ -62,7 +66,8 @@ import org.olcbox.app.log.LogScrubber
 class IosVpnManager(
     private val locationsRepository: LocationsRepository,
     private val olcRtcBridge: IosOlcRtcBridge,
-    private val packetTunnelBridge: IosPacketTunnelBridge
+    private val packetTunnelBridge: IosPacketTunnelBridge,
+    private val providerSets: ProviderSetsKeeper = IosProviderSets.keeper()
 ) : VpnManager {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -366,7 +371,7 @@ class IosVpnManager(
             if (isRestart || packetTunnelBridge.restartsByItself()) stopWhatCannotBeReplaced()
             return
         }
-        val routing = IosRouting(bundle, entry)
+        val routing = IosRouting(bundle, entry, providerSets::ready)
         bundle.providerRoutingLogLine(entry, routing.settings)?.let { addLog(it) }
         startPacketTunnel(location, entry.subscriptionUrl, routing, requestedGeneration, isRestart, onlyIfDown)
     }
@@ -503,7 +508,7 @@ class IosVpnManager(
             return null
         }
         val routingSettings = routing.settings
-        if (routingSettings.needsRules) addLog("Routing: ${routingSettings.mode.hubSummary()}")
+        if (routingSettings.needsRules) addLog("Routing: ${routingSettings.logSummary()}")
         val verboseLogs = routingSettings.verboseDebugLogs
         return when (start) {
             is IosStart.Room -> {
@@ -542,13 +547,16 @@ class IosVpnManager(
                 // HostPin.swift). Not here: this process's own questions go
                 // through a tunnel that is up, and under the kill switch iOS
                 // restarts the tunnel from the same file with no app at all.
+                // The sets the list names, where the extension's core reads them.
+                val handed = routing.rules.withSetsHanded { key -> providerSets.handToCore(key) }
+                if (handed.setsLeftOut) addLog(HandedRouting.LEFT_OUT)
                 IosPacketTunnelStartRequest(
                     coreConfig = IosCore.handOver(
                         start,
                         XrayConfig.buildIosCore(
                             start.spec,
                             login = requireNotNull(socksLogin) { "No login for the tunnel's own SOCKS port" },
-                            routing = routing.rules,
+                            routing = handed.routing,
                             geodata = routing.geodata(),
                             verboseLogs = verboseLogs,
                         ),

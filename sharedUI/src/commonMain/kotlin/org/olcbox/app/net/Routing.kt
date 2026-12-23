@@ -44,6 +44,9 @@ sealed interface Routing {
          * nothing of it is written.
          */
         val outsideApps: List<String>
+
+        /** What the list in use adds beyond a policy and plain rules: its sets, and what it blocks. */
+        val listed: ListedSets? get() = null
     }
 
     /** The original iOS routing shape, kept stable for its Xray and olcRTC paths. */
@@ -70,7 +73,8 @@ sealed interface Routing {
         override val directDns: DirectDns,
         override val policy: Policy,
         override val custom: CustomRules = CustomRules.NONE,
-        override val outsideApps: List<String> = emptyList()
+        override val outsideApps: List<String> = emptyList(),
+        override val listed: ListedSets? = null
     ) : RuleBased {
         /** A bypass region and nothing of the user's: what every caller built before custom rules. */
         constructor(ruleSetDir: String, directDns: DirectDns, region: String) :
@@ -161,7 +165,8 @@ fun RoutingSettings.toRules(ruleSetDir: String, directDns: DirectDns): Routing.R
         ruleSetDir = ruleSetDir,
         directDns = directDns,
         policy = mode.policy(),
-        custom = CustomRules.of(directRules, tunnelRules)
+        custom = CustomRules.of(directRules, tunnelRules),
+        listed = listed
     )
 
 /**

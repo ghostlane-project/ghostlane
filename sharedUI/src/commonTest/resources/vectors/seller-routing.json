@@ -1,5 +1,5 @@
 {
- "about": "A seller's routing profile, in Happ's spelling (the `routing` header holding a happ://routing/onadd/<base64>, happ://routing/add/<base64> or happ://routing/off link, and `routing-enable`), read into the app's own plan. Each case is one answer (https: whether it came over https; headers) read after an optional earlier answer (before), and expect is what is kept with the list afterwards: routing.mode (bypass_russia, bypass_iran, bypass_china, blocked_only; absent = the profile names no mode and the user's own stays), routing.direct and routing.tunnel (the list's own rules, in RoutingRule.text's spelling, in the profile's order), routing.dropped (how many items of the six lists the plan does not carry; absent = 0). No routing = nothing is kept. `profile` is the decoded JSON of the case's link, for the reader; the header is what is read. Nothing is read from an answer that did not come over https. The profile's geo files are never fetched: a set is known by its name. The cases named for 3x-ui 3.12 and Remnawave 3.4 carry the headers those panels sent in a lab on 2026-12-01, names and values as sent (recorded over plain http on localhost; the case asks what is kept had they come over https).",
+ "about": "A seller's routing profile, in Happ's spelling (the `routing` header holding a happ://routing/onadd/<base64>, happ://routing/add/<base64> or happ://routing/off link, and `routing-enable`), read into the app's own plan. Each case is one answer (https: whether it came over https; headers) read after an optional earlier answer (before), and expect is what is kept with the list afterwards: routing.mode (bypass_russia, bypass_iran, bypass_china, blocked_only; absent = the profile names no mode and the user's own stays), routing.direct, routing.tunnel and routing.block (the list's own rules, in RoutingRule.text's spelling, in the profile's order; a rule of two lists is kept in the one asked first), routing.sets (the sets the app has no list for and what its plain rules have no form for, by the list they are in, with names_url and addresses_url, the files they are in, when they are not the usual ones, and updated, the profile's LastUpdated), routing.order (block, tunnel, direct in another order than that), routing.only_listed (true = what the profile does not name goes straight out), routing.dropped (how many items of the six lists the plan does not carry; absent = 0). No routing = nothing is kept. `profile` is the decoded JSON of the case's link, for the reader; the header is what is read. Nothing is read from an answer that did not come over https. Nothing of the profile's geo files is asked for here: a set is known by its name, and one the app has a list for (a region's, Re:filter's, the local network's) needs no file. The cases named for 3x-ui 3.12 and Remnawave 3.4 carry the headers those panels sent in a lab on 2026-12-01, names and values as sent (recorded over plain http on localhost; the case asks what is kept had they come over https).",
  "body": "olcrtc://wbstream?vp8channel@first#cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc$First",
  "cases": [
   {
@@ -53,7 +53,26 @@
    "expect": {
     "routing": {
      "mode": "bypass_russia",
-     "dropped": 9
+     "sets": {
+      "names_url": "https://files.example/geosite.dat",
+      "addresses_url": "https://files.example/geoip.dat",
+      "updated": 1796045340,
+      "block": [
+       "geosite:win-spy",
+       "geosite:torrent",
+       "geosite:category-ads"
+      ],
+      "tunnel": [
+       "geosite:google-play",
+       "geosite:youtube"
+      ],
+      "direct": [
+       "geosite:whitelist",
+       "geosite:microsoft",
+       "geosite:apple",
+       "geoip:direct"
+      ]
+     }
     }
    }
   },
@@ -273,19 +292,23 @@
    }
   },
   {
-   "name": "a-top-level-name-alone-picks-no-mode-and-is-not-followed",
+   "name": "a-top-level-name-alone-picks-no-mode-and-goes-with-the-sets",
    "https": true,
    "headers": {
     "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6InRydWUiLCJEaXJlY3RTaXRlcyI6WyJkb21haW46aXIiXX0="
    },
    "expect": {
     "routing": {
-     "dropped": 1
+     "sets": {
+      "direct": [
+       "domain:ir"
+      ]
+     }
     }
    }
   },
   {
-   "name": "another-regions-top-level-name-is-not-followed",
+   "name": "another-regions-top-level-name-goes-with-the-sets",
    "https": true,
    "headers": {
     "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6InRydWUiLCJEaXJlY3RTaXRlcyI6WyJnZW9zaXRlOmNhdGVnb3J5LWlyIiwiZG9tYWluOnJ1Il19"
@@ -293,12 +316,16 @@
    "expect": {
     "routing": {
      "mode": "bypass_iran",
-     "dropped": 1
+     "sets": {
+      "direct": [
+       "domain:ru"
+      ]
+     }
     }
    }
   },
   {
-   "name": "a-top-level-name-sent-through-the-tunnel-is-not-followed",
+   "name": "a-top-level-name-sent-through-the-tunnel-goes-with-the-sets",
    "https": true,
    "headers": {
     "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6InRydWUiLCJEaXJlY3RTaXRlcyI6WyJnZW9zaXRlOmNhdGVnb3J5LWlyIl0sIlByb3h5U2l0ZXMiOlsiZG9tYWluOmlyIl19"
@@ -306,7 +333,11 @@
    "expect": {
     "routing": {
      "mode": "bypass_iran",
-     "dropped": 1
+     "sets": {
+      "tunnel": [
+       "domain:ir"
+      ]
+     }
     }
    }
   },
@@ -359,7 +390,7 @@
    }
   },
   {
-   "name": "two-regions-name-no-mode",
+   "name": "two-regions-name-no-mode-and-are-sets",
    "https": true,
    "headers": {
     "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6InRydWUiLCJEaXJlY3RTaXRlcyI6WyJnZW9zaXRlOmNhdGVnb3J5LXJ1IiwiZ2Vvc2l0ZTpjbiJdfQ=="
@@ -373,12 +404,17 @@
    },
    "expect": {
     "routing": {
-     "dropped": 2
+     "sets": {
+      "direct": [
+       "geosite:category-ru",
+       "geosite:cn"
+      ]
+     }
     }
    }
   },
   {
-   "name": "sets-the-app-does-not-carry-name-no-mode-and-the-local-network-they-sit-beside-stays-direct",
+   "name": "sets-the-app-has-no-list-for-name-no-mode-and-the-local-network-they-sit-beside-stays-direct",
    "https": true,
    "headers": {
     "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6InRydWUiLCJEaXJlY3RTaXRlcyI6WyJnZW9zaXRlOnByaXZhdGUiLCJnZW9zaXRlOndoaXRlbGlzdCJdLCJEaXJlY3RJcCI6WyJnZW9pcDpwcml2YXRlIiwiZ2VvaXA6d2hpdGVsaXN0Il19"
@@ -401,7 +437,12 @@
       "172.16.0.0/12",
       "192.168.0.0/16"
      ],
-     "dropped": 2
+     "sets": {
+      "direct": [
+       "geosite:whitelist",
+       "geoip:whitelist"
+      ]
+     }
     }
    }
   },
@@ -413,12 +454,16 @@
    },
    "expect": {
     "routing": {
-     "dropped": 1
+     "sets": {
+      "tunnel": [
+       "geosite:category-ru"
+      ]
+     }
     }
    }
   },
   {
-   "name": "an-inverse-profile-on-other-sets-is-not-followed-and-keeps-its-plain-rules",
+   "name": "an-inverse-profile-on-other-sets-tunnels-only-what-it-names",
    "https": true,
    "headers": {
     "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6ImZhbHNlIiwiRGlyZWN0SXAiOlsiZ2VvaXA6cHJpdmF0ZS1mYWtlZG5zIl0sIlByb3h5U2l0ZXMiOlsiZG9tYWluOmNvbm5lY3Rpdml0eWNoZWNrLmdzdGF0aWMuY29tIiwiZ2Vvc2l0ZTpuZXdzIiwiZ2Vvc2l0ZTp5b3V0dWJlIl0sIlByb3h5SXAiOlsiZ2VvaXA6dGVsZWdyYW0iXX0="
@@ -442,7 +487,17 @@
      "tunnel": [
       "connectivitycheck.gstatic.com"
      ],
-     "dropped": 4
+     "only_listed": true,
+     "sets": {
+      "tunnel": [
+       "geosite:news",
+       "geosite:youtube",
+       "geoip:telegram"
+      ],
+      "direct": [
+       "geoip:private-fakedns"
+      ]
+     }
     }
    }
   },
@@ -454,7 +509,13 @@
    },
    "expect": {
     "routing": {
-     "dropped": 2
+     "only_listed": true,
+     "sets": {
+      "tunnel": [
+       "geosite:refilter",
+       "geosite:youtube"
+      ]
+     }
     }
    }
   },
@@ -467,12 +528,16 @@
    "expect": {
     "routing": {
      "mode": "blocked_only",
-     "dropped": 1
+     "sets": {
+      "direct": [
+       "geosite:category-ru"
+      ]
+     }
     }
    }
   },
   {
-   "name": "an-inverse-profile-with-no-set-is-no-mode",
+   "name": "an-inverse-profile-with-no-set-tunnels-only-its-plain-rules",
    "https": true,
    "headers": {
     "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6ImZhbHNlIiwiUHJveHlTaXRlcyI6WyJkb21haW46dmlkZW8uZXhhbXBsZSJdfQ=="
@@ -481,7 +546,8 @@
     "routing": {
      "tunnel": [
       "video.example"
-     ]
+     ],
+     "only_listed": true
     }
    }
   },
@@ -593,7 +659,7 @@
    }
   },
   {
-   "name": "exact-keyword-pattern-and-unreadable-items-are-dropped",
+   "name": "exact-keyword-and-pattern-items-go-with-the-sets-and-unreadable-ones-are-dropped",
    "https": true,
    "headers": {
     "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6InRydWUiLCJEaXJlY3RTaXRlcyI6WyJmdWxsOmV4YWN0LmV4YW1wbGUiLCJrZXl3b3JkOmJhbmsiLCJyZWdleHA6LipcXC5leGFtcGxlJCIsImRvbWFpbjpydSIsImRvbWFpbjoyMDMuMC4xMTMuNyIsIm5vdCBhIG5hbWUiXX0="
@@ -611,7 +677,15 @@
    },
    "expect": {
     "routing": {
-     "dropped": 6
+     "dropped": 2,
+     "sets": {
+      "direct": [
+       "full:exact.example",
+       "keyword:bank",
+       "regexp:.*\\.example$",
+       "domain:ru"
+      ]
+     }
     }
    }
   },
@@ -674,7 +748,7 @@
    }
   },
   {
-   "name": "block-lists-are-counted-and-not-carried",
+   "name": "block-lists-are-rules-and-sets-of-their-own",
    "https": true,
    "headers": {
     "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6InRydWUiLCJEaXJlY3RTaXRlcyI6WyJnZW9zaXRlOmNhdGVnb3J5LXJ1Il0sIkJsb2NrU2l0ZXMiOlsiZ2Vvc2l0ZTpjYXRlZ29yeS1hZHMiLCJkb21haW46YWRzLmV4YW1wbGUiXSwiQmxvY2tJcCI6WyIyMDMuMC4xMTMuOSJdfQ=="
@@ -695,7 +769,15 @@
    "expect": {
     "routing": {
      "mode": "bypass_russia",
-     "dropped": 3
+     "block": [
+      "ads.example",
+      "203.0.113.9/32"
+     ],
+     "sets": {
+      "block": [
+       "geosite:category-ads"
+      ]
+     }
     }
    }
   },
@@ -912,6 +994,618 @@
       "t099.example"
      ],
      "dropped": 7
+    }
+   }
+  },
+  {
+   "name": "a-set-with-attributes-and-one-in-capitals",
+   "https": true,
+   "headers": {
+    "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6InRydWUiLCJQcm94eVNpdGVzIjpbImdlb3NpdGU6R29vZ2xlQGNuIiwiR0VPU0lURTpZb3VUdWJlQCFjbkBhZHMiXSwiUHJveHlJcCI6WyJHZW9JUDpUZWxlZ3JhbSJdfQ=="
+   },
+   "profile": {
+    "GlobalProxy": "true",
+    "ProxySites": [
+     "geosite:Google@cn",
+     "GEOSITE:YouTube@!cn@ads"
+    ],
+    "ProxyIp": [
+     "GeoIP:Telegram"
+    ]
+   },
+   "expect": {
+    "routing": {
+     "sets": {
+      "tunnel": [
+       "geosite:google@cn",
+       "geosite:youtube@!cn@ads",
+       "geoip:telegram"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "name": "what-no-file-can-answer-is-dropped",
+   "https": true,
+   "headers": {
+    "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6InRydWUiLCJEaXJlY3RTaXRlcyI6WyJleHQ6b3duLmRhdDptaW5lIiwiZ2Vvc2l0ZToiLCJnZW9zaXRlOnR3byB3b3JkcyIsImdlb3NpdGU6YUAiXSwiRGlyZWN0SXAiOlsiZ2VvaXA6IWNuIl0sIlByb3h5U2l0ZXMiOlsiZ2Vvc2l0ZTp5b3V0dWJlIl19"
+   },
+   "profile": {
+    "GlobalProxy": "true",
+    "DirectSites": [
+     "ext:own.dat:mine",
+     "geosite:",
+     "geosite:two words",
+     "geosite:a@"
+    ],
+    "DirectIp": [
+     "geoip:!cn"
+    ],
+    "ProxySites": [
+     "geosite:youtube"
+    ]
+   },
+   "expect": {
+    "routing": {
+     "dropped": 5,
+     "sets": {
+      "tunnel": [
+       "geosite:youtube"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "name": "the-local-network-is-neither-tunnelled-nor-blocked",
+   "https": true,
+   "headers": {
+    "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6InRydWUiLCJQcm94eUlwIjpbImdlb2lwOnByaXZhdGUiLCJnZW9pcDp0ZWxlZ3JhbSJdLCJCbG9ja1NpdGVzIjpbImdlb3NpdGU6cHJpdmF0ZSIsImdlb3NpdGU6Y2F0ZWdvcnktYWRzIl0sIkJsb2NrSXAiOlsiMTkyLjE2OC4wLjAvMTYiLCIwLjAuMC4wLzAiXX0="
+   },
+   "profile": {
+    "GlobalProxy": "true",
+    "ProxyIp": [
+     "geoip:private",
+     "geoip:telegram"
+    ],
+    "BlockSites": [
+     "geosite:private",
+     "geosite:category-ads"
+    ],
+    "BlockIp": [
+     "192.168.0.0/16",
+     "0.0.0.0/0"
+    ]
+   },
+   "expect": {
+    "routing": {
+     "dropped": 4,
+     "sets": {
+      "block": [
+       "geosite:category-ads"
+      ],
+      "tunnel": [
+       "geoip:telegram"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "name": "files-asked-for-over-plain-http-take-their-sets-with-them",
+   "https": true,
+   "headers": {
+    "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6InRydWUiLCJHZW9zaXRldXJsIjoiaHR0cDovL2ZpbGVzLmV4YW1wbGUvZ2Vvc2l0ZS5kYXQiLCJEaXJlY3RTaXRlcyI6WyJnZW9zaXRlOndoaXRlbGlzdCIsImZ1bGw6ZXhhY3QuZXhhbXBsZSJdLCJEaXJlY3RJcCI6WyJnZW9pcDp3aGl0ZWxpc3QiXX0="
+   },
+   "profile": {
+    "GlobalProxy": "true",
+    "Geositeurl": "http://files.example/geosite.dat",
+    "DirectSites": [
+     "geosite:whitelist",
+     "full:exact.example"
+    ],
+    "DirectIp": [
+     "geoip:whitelist"
+    ]
+   },
+   "expect": {
+    "routing": {
+     "dropped": 1,
+     "sets": {
+      "direct": [
+       "geoip:whitelist",
+       "full:exact.example"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "name": "a-file-address-with-a-login-in-it-is-not-asked",
+   "https": true,
+   "headers": {
+    "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6InRydWUiLCJHZW9pcHVybCI6Imh0dHBzOi8vbWU6c2VjcmV0QGZpbGVzLmV4YW1wbGUvZ2VvaXAuZGF0IiwiRGlyZWN0U2l0ZXMiOlsiZ2Vvc2l0ZTp3aGl0ZWxpc3QiXSwiRGlyZWN0SXAiOlsiZ2VvaXA6d2hpdGVsaXN0Il19"
+   },
+   "profile": {
+    "GlobalProxy": "true",
+    "Geoipurl": "https://me:secret@files.example/geoip.dat",
+    "DirectSites": [
+     "geosite:whitelist"
+    ],
+    "DirectIp": [
+     "geoip:whitelist"
+    ]
+   },
+   "expect": {
+    "routing": {
+     "dropped": 1,
+     "sets": {
+      "direct": [
+       "geosite:whitelist"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "name": "empty-file-addresses-are-the-usual-files",
+   "https": true,
+   "headers": {
+    "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6InRydWUiLCJHZW9zaXRldXJsIjoiIiwiR2VvaXB1cmwiOm51bGwsIkxhc3RVcGRhdGVkIjoiIiwiRGlyZWN0U2l0ZXMiOlsiZ2Vvc2l0ZTp3aGl0ZWxpc3QiXSwiRGlyZWN0SXAiOlsiZ2VvaXA6d2hpdGVsaXN0Il19"
+   },
+   "profile": {
+    "GlobalProxy": "true",
+    "Geositeurl": "",
+    "Geoipurl": null,
+    "LastUpdated": "",
+    "DirectSites": [
+     "geosite:whitelist"
+    ],
+    "DirectIp": [
+     "geoip:whitelist"
+    ]
+   },
+   "expect": {
+    "routing": {
+     "sets": {
+      "direct": [
+       "geosite:whitelist",
+       "geoip:whitelist"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "name": "the-time-of-the-files-may-be-a-number",
+   "https": true,
+   "headers": {
+    "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6InRydWUiLCJMYXN0VXBkYXRlZCI6MTc5NjA0NTM0MCwiR2Vvc2l0ZXVybCI6Imh0dHBzOi8vZmlsZXMuZXhhbXBsZS9nZW9zaXRlLmRhdCIsIkRpcmVjdFNpdGVzIjpbImdlb3NpdGU6d2hpdGVsaXN0Il19"
+   },
+   "profile": {
+    "GlobalProxy": "true",
+    "LastUpdated": 1796045340,
+    "Geositeurl": "https://files.example/geosite.dat",
+    "DirectSites": [
+     "geosite:whitelist"
+    ]
+   },
+   "expect": {
+    "routing": {
+     "sets": {
+      "names_url": "https://files.example/geosite.dat",
+      "updated": 1796045340,
+      "direct": [
+       "geosite:whitelist"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "name": "direct-first-decides-what-two-lists-name",
+   "https": true,
+   "headers": {
+    "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6InRydWUiLCJSb3V0ZU9yZGVyIjoiRGlyZWN0LVByb3h5LUJsb2NrIiwiRGlyZWN0U2l0ZXMiOlsiYS5leGFtcGxlIiwiZ2Vvc2l0ZTp3aGl0ZWxpc3QiXSwiUHJveHlTaXRlcyI6WyJhLmV4YW1wbGUiLCJiLmV4YW1wbGUiXSwiQmxvY2tTaXRlcyI6WyJhLmV4YW1wbGUiLCJiLmV4YW1wbGUiLCJjLmV4YW1wbGUiXX0="
+   },
+   "profile": {
+    "GlobalProxy": "true",
+    "RouteOrder": "Direct-Proxy-Block",
+    "DirectSites": [
+     "a.example",
+     "geosite:whitelist"
+    ],
+    "ProxySites": [
+     "a.example",
+     "b.example"
+    ],
+    "BlockSites": [
+     "a.example",
+     "b.example",
+     "c.example"
+    ]
+   },
+   "expect": {
+    "routing": {
+     "direct": [
+      "a.example"
+     ],
+     "tunnel": [
+      "b.example"
+     ],
+     "block": [
+      "c.example"
+     ],
+     "order": [
+      "direct",
+      "tunnel",
+      "block"
+     ],
+     "sets": {
+      "direct": [
+       "geosite:whitelist"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "name": "blocking-is-asked-first-unless-the-profile-says-otherwise",
+   "https": true,
+   "headers": {
+    "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6InRydWUiLCJEaXJlY3RTaXRlcyI6WyJhLmV4YW1wbGUiXSwiUHJveHlTaXRlcyI6WyJiLmV4YW1wbGUiXSwiQmxvY2tTaXRlcyI6WyJhLmV4YW1wbGUiLCJiLmV4YW1wbGUiXX0="
+   },
+   "profile": {
+    "GlobalProxy": "true",
+    "DirectSites": [
+     "a.example"
+    ],
+    "ProxySites": [
+     "b.example"
+    ],
+    "BlockSites": [
+     "a.example",
+     "b.example"
+    ]
+   },
+   "expect": {
+    "routing": {
+     "block": [
+      "a.example",
+      "b.example"
+     ]
+    }
+   }
+  },
+  {
+   "name": "an-order-that-leaves-a-list-out-is-the-usual-one",
+   "https": true,
+   "headers": {
+    "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6InRydWUiLCJSb3V0ZU9yZGVyIjoiZGlyZWN0LXByb3h5IiwiRGlyZWN0U2l0ZXMiOlsiZ2Vvc2l0ZTp3aGl0ZWxpc3QiXSwiQmxvY2tTaXRlcyI6WyJjLmV4YW1wbGUiXX0="
+   },
+   "profile": {
+    "GlobalProxy": "true",
+    "RouteOrder": "direct-proxy",
+    "DirectSites": [
+     "geosite:whitelist"
+    ],
+    "BlockSites": [
+     "c.example"
+    ]
+   },
+   "expect": {
+    "routing": {
+     "block": [
+      "c.example"
+     ],
+     "sets": {
+      "direct": [
+       "geosite:whitelist"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "name": "an-order-alone-is-nothing-to-keep",
+   "https": true,
+   "headers": {
+    "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6InRydWUiLCJSb3V0ZU9yZGVyIjoiZGlyZWN0LXByb3h5LWJsb2NrIiwiRGlyZWN0U2l0ZXMiOlsiYS5leGFtcGxlIl19"
+   },
+   "profile": {
+    "GlobalProxy": "true",
+    "RouteOrder": "direct-proxy-block",
+    "DirectSites": [
+     "a.example"
+    ]
+   },
+   "expect": {
+    "routing": {
+     "direct": [
+      "a.example"
+     ]
+    }
+   }
+  },
+  {
+   "name": "patterns-the-core-does-not-read-are-dropped",
+   "https": true,
+   "headers": {
+    "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6InRydWUiLCJCbG9ja1NpdGVzIjpbInJlZ2V4cDooXnxcXC4pYWRzP1xcZCtcXC5leGFtcGxlJCIsInJlZ2V4cDooP2kpYWRzIiwicmVnZXhwOig/PWFkcykiLCJyZWdleHA6YWRzKCIsInJlZ2V4cDpb0LAt0Y9dK1xcLmV4YW1wbGUiLCJyZWdleHA6KGF7MSw2NH0pezY0fSJdfQ=="
+   },
+   "profile": {
+    "GlobalProxy": "true",
+    "BlockSites": [
+     "regexp:(^|\\.)ads?\\d+\\.example$",
+     "regexp:(?i)ads",
+     "regexp:(?=ads)",
+     "regexp:ads(",
+     "regexp:[а-я]+\\.example",
+     "regexp:(a{1,64}){64}"
+    ]
+   },
+   "expect": {
+    "routing": {
+     "dropped": 5,
+     "sets": {
+      "block": [
+       "regexp:(^|\\.)ads?\\d+\\.example$"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "name": "more-sets-than-a-hundred-keep-the-first-hundred",
+   "https": true,
+   "headers": {
+    "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6InRydWUiLCJCbG9ja1NpdGVzIjpbImdlb3NpdGU6c2V0MDAwIiwiZ2Vvc2l0ZTpzZXQwMDEiLCJnZW9zaXRlOnNldDAwMiIsImdlb3NpdGU6c2V0MDAzIiwiZ2Vvc2l0ZTpzZXQwMDQiLCJnZW9zaXRlOnNldDAwNSIsImdlb3NpdGU6c2V0MDA2IiwiZ2Vvc2l0ZTpzZXQwMDciLCJnZW9zaXRlOnNldDAwOCIsImdlb3NpdGU6c2V0MDA5IiwiZ2Vvc2l0ZTpzZXQwMTAiLCJnZW9zaXRlOnNldDAxMSIsImdlb3NpdGU6c2V0MDEyIiwiZ2Vvc2l0ZTpzZXQwMTMiLCJnZW9zaXRlOnNldDAxNCIsImdlb3NpdGU6c2V0MDE1IiwiZ2Vvc2l0ZTpzZXQwMTYiLCJnZW9zaXRlOnNldDAxNyIsImdlb3NpdGU6c2V0MDE4IiwiZ2Vvc2l0ZTpzZXQwMTkiLCJnZW9zaXRlOnNldDAyMCIsImdlb3NpdGU6c2V0MDIxIiwiZ2Vvc2l0ZTpzZXQwMjIiLCJnZW9zaXRlOnNldDAyMyIsImdlb3NpdGU6c2V0MDI0IiwiZ2Vvc2l0ZTpzZXQwMjUiLCJnZW9zaXRlOnNldDAyNiIsImdlb3NpdGU6c2V0MDI3IiwiZ2Vvc2l0ZTpzZXQwMjgiLCJnZW9zaXRlOnNldDAyOSIsImdlb3NpdGU6c2V0MDMwIiwiZ2Vvc2l0ZTpzZXQwMzEiLCJnZW9zaXRlOnNldDAzMiIsImdlb3NpdGU6c2V0MDMzIiwiZ2Vvc2l0ZTpzZXQwMzQiLCJnZW9zaXRlOnNldDAzNSIsImdlb3NpdGU6c2V0MDM2IiwiZ2Vvc2l0ZTpzZXQwMzciLCJnZW9zaXRlOnNldDAzOCIsImdlb3NpdGU6c2V0MDM5IiwiZ2Vvc2l0ZTpzZXQwNDAiLCJnZW9zaXRlOnNldDA0MSIsImdlb3NpdGU6c2V0MDQyIiwiZ2Vvc2l0ZTpzZXQwNDMiLCJnZW9zaXRlOnNldDA0NCIsImdlb3NpdGU6c2V0MDQ1IiwiZ2Vvc2l0ZTpzZXQwNDYiLCJnZW9zaXRlOnNldDA0NyIsImdlb3NpdGU6c2V0MDQ4IiwiZ2Vvc2l0ZTpzZXQwNDkiLCJnZW9zaXRlOnNldDA1MCIsImdlb3NpdGU6c2V0MDUxIiwiZ2Vvc2l0ZTpzZXQwNTIiLCJnZW9zaXRlOnNldDA1MyIsImdlb3NpdGU6c2V0MDU0IiwiZ2Vvc2l0ZTpzZXQwNTUiLCJnZW9zaXRlOnNldDA1NiIsImdlb3NpdGU6c2V0MDU3IiwiZ2Vvc2l0ZTpzZXQwNTgiLCJnZW9zaXRlOnNldDA1OSIsImdlb3NpdGU6c2V0MDYwIiwiZ2Vvc2l0ZTpzZXQwNjEiLCJnZW9zaXRlOnNldDA2MiIsImdlb3NpdGU6c2V0MDYzIiwiZ2Vvc2l0ZTpzZXQwNjQiLCJnZW9zaXRlOnNldDA2NSIsImdlb3NpdGU6c2V0MDY2IiwiZ2Vvc2l0ZTpzZXQwNjciLCJnZW9zaXRlOnNldDA2OCIsImdlb3NpdGU6c2V0MDY5IiwiZ2Vvc2l0ZTpzZXQwNzAiLCJnZW9zaXRlOnNldDA3MSIsImdlb3NpdGU6c2V0MDcyIiwiZ2Vvc2l0ZTpzZXQwNzMiLCJnZW9zaXRlOnNldDA3NCIsImdlb3NpdGU6c2V0MDc1IiwiZ2Vvc2l0ZTpzZXQwNzYiLCJnZW9zaXRlOnNldDA3NyIsImdlb3NpdGU6c2V0MDc4IiwiZ2Vvc2l0ZTpzZXQwNzkiLCJnZW9zaXRlOnNldDA4MCIsImdlb3NpdGU6c2V0MDgxIiwiZ2Vvc2l0ZTpzZXQwODIiLCJnZW9zaXRlOnNldDA4MyIsImdlb3NpdGU6c2V0MDg0IiwiZ2Vvc2l0ZTpzZXQwODUiLCJnZW9zaXRlOnNldDA4NiIsImdlb3NpdGU6c2V0MDg3IiwiZ2Vvc2l0ZTpzZXQwODgiLCJnZW9zaXRlOnNldDA4OSIsImdlb3NpdGU6c2V0MDkwIiwiZ2Vvc2l0ZTpzZXQwOTEiLCJnZW9zaXRlOnNldDA5MiIsImdlb3NpdGU6c2V0MDkzIiwiZ2Vvc2l0ZTpzZXQwOTQiLCJnZW9zaXRlOnNldDA5NSIsImdlb3NpdGU6c2V0MDk2IiwiZ2Vvc2l0ZTpzZXQwOTciLCJnZW9zaXRlOnNldDA5OCIsImdlb3NpdGU6c2V0MDk5IiwiZ2Vvc2l0ZTpzZXQxMDAiLCJnZW9zaXRlOnNldDEwMSIsImdlb3NpdGU6c2V0MTAyIiwiZ2Vvc2l0ZTpzZXQwMDAiXX0="
+   },
+   "profile": {
+    "GlobalProxy": "true",
+    "BlockSites": [
+     "geosite:set000",
+     "geosite:set001",
+     "geosite:set002",
+     "geosite:set003",
+     "geosite:set004",
+     "geosite:set005",
+     "geosite:set006",
+     "geosite:set007",
+     "geosite:set008",
+     "geosite:set009",
+     "geosite:set010",
+     "geosite:set011",
+     "geosite:set012",
+     "geosite:set013",
+     "geosite:set014",
+     "geosite:set015",
+     "geosite:set016",
+     "geosite:set017",
+     "geosite:set018",
+     "geosite:set019",
+     "geosite:set020",
+     "geosite:set021",
+     "geosite:set022",
+     "geosite:set023",
+     "geosite:set024",
+     "geosite:set025",
+     "geosite:set026",
+     "geosite:set027",
+     "geosite:set028",
+     "geosite:set029",
+     "geosite:set030",
+     "geosite:set031",
+     "geosite:set032",
+     "geosite:set033",
+     "geosite:set034",
+     "geosite:set035",
+     "geosite:set036",
+     "geosite:set037",
+     "geosite:set038",
+     "geosite:set039",
+     "geosite:set040",
+     "geosite:set041",
+     "geosite:set042",
+     "geosite:set043",
+     "geosite:set044",
+     "geosite:set045",
+     "geosite:set046",
+     "geosite:set047",
+     "geosite:set048",
+     "geosite:set049",
+     "geosite:set050",
+     "geosite:set051",
+     "geosite:set052",
+     "geosite:set053",
+     "geosite:set054",
+     "geosite:set055",
+     "geosite:set056",
+     "geosite:set057",
+     "geosite:set058",
+     "geosite:set059",
+     "geosite:set060",
+     "geosite:set061",
+     "geosite:set062",
+     "geosite:set063",
+     "geosite:set064",
+     "geosite:set065",
+     "geosite:set066",
+     "geosite:set067",
+     "geosite:set068",
+     "geosite:set069",
+     "geosite:set070",
+     "geosite:set071",
+     "geosite:set072",
+     "geosite:set073",
+     "geosite:set074",
+     "geosite:set075",
+     "geosite:set076",
+     "geosite:set077",
+     "geosite:set078",
+     "geosite:set079",
+     "geosite:set080",
+     "geosite:set081",
+     "geosite:set082",
+     "geosite:set083",
+     "geosite:set084",
+     "geosite:set085",
+     "geosite:set086",
+     "geosite:set087",
+     "geosite:set088",
+     "geosite:set089",
+     "geosite:set090",
+     "geosite:set091",
+     "geosite:set092",
+     "geosite:set093",
+     "geosite:set094",
+     "geosite:set095",
+     "geosite:set096",
+     "geosite:set097",
+     "geosite:set098",
+     "geosite:set099",
+     "geosite:set100",
+     "geosite:set101",
+     "geosite:set102",
+     "geosite:set000"
+    ]
+   },
+   "expect": {
+    "routing": {
+     "dropped": 3,
+     "sets": {
+      "block": [
+       "geosite:set000",
+       "geosite:set001",
+       "geosite:set002",
+       "geosite:set003",
+       "geosite:set004",
+       "geosite:set005",
+       "geosite:set006",
+       "geosite:set007",
+       "geosite:set008",
+       "geosite:set009",
+       "geosite:set010",
+       "geosite:set011",
+       "geosite:set012",
+       "geosite:set013",
+       "geosite:set014",
+       "geosite:set015",
+       "geosite:set016",
+       "geosite:set017",
+       "geosite:set018",
+       "geosite:set019",
+       "geosite:set020",
+       "geosite:set021",
+       "geosite:set022",
+       "geosite:set023",
+       "geosite:set024",
+       "geosite:set025",
+       "geosite:set026",
+       "geosite:set027",
+       "geosite:set028",
+       "geosite:set029",
+       "geosite:set030",
+       "geosite:set031",
+       "geosite:set032",
+       "geosite:set033",
+       "geosite:set034",
+       "geosite:set035",
+       "geosite:set036",
+       "geosite:set037",
+       "geosite:set038",
+       "geosite:set039",
+       "geosite:set040",
+       "geosite:set041",
+       "geosite:set042",
+       "geosite:set043",
+       "geosite:set044",
+       "geosite:set045",
+       "geosite:set046",
+       "geosite:set047",
+       "geosite:set048",
+       "geosite:set049",
+       "geosite:set050",
+       "geosite:set051",
+       "geosite:set052",
+       "geosite:set053",
+       "geosite:set054",
+       "geosite:set055",
+       "geosite:set056",
+       "geosite:set057",
+       "geosite:set058",
+       "geosite:set059",
+       "geosite:set060",
+       "geosite:set061",
+       "geosite:set062",
+       "geosite:set063",
+       "geosite:set064",
+       "geosite:set065",
+       "geosite:set066",
+       "geosite:set067",
+       "geosite:set068",
+       "geosite:set069",
+       "geosite:set070",
+       "geosite:set071",
+       "geosite:set072",
+       "geosite:set073",
+       "geosite:set074",
+       "geosite:set075",
+       "geosite:set076",
+       "geosite:set077",
+       "geosite:set078",
+       "geosite:set079",
+       "geosite:set080",
+       "geosite:set081",
+       "geosite:set082",
+       "geosite:set083",
+       "geosite:set084",
+       "geosite:set085",
+       "geosite:set086",
+       "geosite:set087",
+       "geosite:set088",
+       "geosite:set089",
+       "geosite:set090",
+       "geosite:set091",
+       "geosite:set092",
+       "geosite:set093",
+       "geosite:set094",
+       "geosite:set095",
+       "geosite:set096",
+       "geosite:set097",
+       "geosite:set098",
+       "geosite:set099"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "name": "an-inverse-profile-that-names-nothing-for-the-tunnel-keeps-the-users-own-mode",
+   "https": true,
+   "headers": {
+    "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6ImZhbHNlIiwiRGlyZWN0U2l0ZXMiOlsiZ2Vvc2l0ZTp3aGl0ZWxpc3QiXSwiQmxvY2tTaXRlcyI6WyJnZW9zaXRlOmNhdGVnb3J5LWFkcyJdfQ=="
+   },
+   "profile": {
+    "GlobalProxy": "false",
+    "DirectSites": [
+     "geosite:whitelist"
+    ],
+    "BlockSites": [
+     "geosite:category-ads"
+    ]
+   },
+   "expect": {
+    "routing": {
+     "sets": {
+      "block": [
+       "geosite:category-ads"
+      ],
+      "direct": [
+       "geosite:whitelist"
+      ]
+     }
     }
    }
   },
@@ -1414,7 +2108,11 @@
      "tunnel": [
       "example.org"
      ],
-     "dropped": 1
+     "sets": {
+      "block": [
+       "geosite:category-ads-all"
+      ]
+     }
     }
    }
   },
@@ -1529,7 +2227,11 @@
      "tunnel": [
       "example.org"
      ],
-     "dropped": 1
+     "sets": {
+      "block": [
+       "geosite:category-ads-all"
+      ]
+     }
     }
    }
   },

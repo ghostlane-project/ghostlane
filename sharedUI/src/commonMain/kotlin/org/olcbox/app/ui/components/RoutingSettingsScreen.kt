@@ -215,7 +215,7 @@ fun RoutingSettingsScreen(
             .padding(horizontal = 24.dp)
             .padding(bottom = 32.dp)
     ) {
-        PkScreenHeader(title = stringResource(Res.string.settings_routing), subtitle = providerCard.modeInForce(settings.mode).localizedHubSummary(), onBack = onBack)
+        PkScreenHeader(title = stringResource(Res.string.settings_routing), subtitle = providerCard.summaryInForce(settings.mode), onBack = onBack)
         Spacer(Modifier.height(20.dp))
         Surface(
             modifier = Modifier.fillMaxWidth(),
@@ -315,10 +315,20 @@ private fun ProviderRoutingCardView(card: ProviderRoutingCard, enabled: Boolean,
             if (!card.on) {
                 ProviderRoutingLine(stringResource(Res.string.routing_provider_off))
             } else {
+                if (card.onlyListed) ProviderRoutingLine(stringResource(Res.string.routing_provider_only_listed))
                 card.mode?.let { ProviderRoutingLine(stringResource(Res.string.routing_provider_mode, it.localizedTitle())) }
                 if (card.modeNotOffered) ProviderRoutingLine(stringResource(Res.string.routing_provider_mode_not_offered))
                 if (card.direct > 0) ProviderRoutingLine(stringResource(Res.string.routing_provider_direct, card.direct))
                 if (card.tunnel > 0) ProviderRoutingLine(stringResource(Res.string.routing_provider_tunnel, card.tunnel))
+                if (card.blocked > 0) ProviderRoutingLine(stringResource(Res.string.routing_provider_blocked, card.blocked))
+                when (val sets = card.sets) {
+                    null -> Unit
+                    is ProviderRoutingCard.Sets.Waiting -> ProviderRoutingLine(stringResource(Res.string.routing_provider_sets_waiting, sets.count))
+                    is ProviderRoutingCard.Sets.Ready -> {
+                        if (sets.carried > 0) ProviderRoutingLine(stringResource(Res.string.routing_provider_sets, sets.carried))
+                        if (sets.missing > 0) ProviderRoutingLine(stringResource(Res.string.routing_provider_sets_missing, sets.missing))
+                    }
+                }
                 if (card.dropped > 0) ProviderRoutingLine(stringResource(Res.string.routing_provider_dropped, card.dropped))
             }
         }
@@ -756,6 +766,11 @@ fun RoutingMode.localizedSummary(): String = stringResource(summaryRes())
 
 @Composable
 fun RoutingMode.localizedHubSummary(): String = stringResource(hubSummaryRes())
+
+/** What the settings say of routing while this list is in use: [modeInForce]'s words, or that only what the list names is tunnelled. */
+@Composable
+fun ProviderRoutingCard?.summaryInForce(own: RoutingMode): String =
+    if (tunnelsOnlyListed()) stringResource(Res.string.routing_provider_only_listed_hub) else modeInForce(own).localizedHubSummary()
 
 internal fun RoutingMode.titleRes(): StringResource = when (this) {
     RoutingMode.Global -> Res.string.routing_global_title

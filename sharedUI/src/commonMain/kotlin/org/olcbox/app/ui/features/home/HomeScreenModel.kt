@@ -69,6 +69,7 @@ import org.olcbox.app.data.model.SubscriptionSettings
 import org.olcbox.app.util.nowMillis
 import org.olcbox.app.data.repository.LocationsRepository
 import org.olcbox.app.data.repository.SubscriptionRefreshReport
+import org.olcbox.app.data.sets.ProviderSetsKeeper
 import org.olcbox.app.ui.features.locations.LocationItem
 import org.olcbox.app.vpn.isKillSwitchHoldSentence
 import org.olcbox.app.vpn.OlcrtcFailure
@@ -93,7 +94,9 @@ class HomeScreenViewModel(
      * could: not from the background, nor over something else on the screen.
      * Null where there is no store to ask for. See [RatingRecord].
      */
-    private val askForRating: (() -> Boolean)? = null
+    private val askForRating: (() -> Boolean)? = null,
+    /** Downloads what the lists' routing profiles name; null where nothing does. */
+    val providerSets: ProviderSetsKeeper? = null
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(
@@ -490,6 +493,7 @@ class HomeScreenViewModel(
             _onboardingSeen.value = locationsRepository.isOnboardingSeen()
         }
         startSubscriptionAutoRefresh()
+        startProviderSets()
 
         viewModelScope.launch {
             locationsRepository.changes
@@ -1008,6 +1012,29 @@ class HomeScreenViewModel(
                         delay(SUBSCRIPTION_AUTO_REFRESH_POLL_MS)
                     }
                 }
+            }
+        }
+    }
+
+    /**
+     * Keeps the sets of the lists' routing profiles: looked at when the stored
+     * lists change and every few minutes, so that a download that failed is
+     * tried again and a week-old one renewed.
+     */
+    private fun startProviderSets() {
+        val keeper = providerSets ?: return
+        viewModelScope.launch {
+            subscriptionSettingsLoaded.first { it }
+            while (true) {
+                // A change that comes while a file is downloaded is looked at after it: the
+                // file is most likely still asked for, and would begin again.
+                val seen = locationsRepository.changes.value
+                keeper.keep(
+                    bundle = locationsRepository.getBundle(),
+                    proxy = vpnManager.subscriptionFetchProxy(),
+                    renew = _subscriptionSettings.value.autoUpdate
+                )
+                withTimeoutOrNull(SUBSCRIPTION_AUTO_REFRESH_POLL_MS) { locationsRepository.changes.first { it != seen } }
             }
         }
     }

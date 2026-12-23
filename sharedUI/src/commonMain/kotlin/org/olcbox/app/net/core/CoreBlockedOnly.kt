@@ -2,12 +2,9 @@ package org.olcbox.app.net.core
 
 import kotlinx.serialization.json.JsonArrayBuilder
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonObjectBuilder
-import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonArray
-import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
@@ -27,10 +24,10 @@ import org.olcbox.app.net.XrayGeodata
  * ([CoreConfig.BLOCKED_ONLY_REFUSAL]), since the core refuses the whole config
  * over a rule whose file it cannot find.
  *
- * Routing: what every mode with rules writes first ([putRouting] with no
- * lists: the system's name queries to the core's DNS, dns-direct's own
- * queries out, the local network out, the user's direct and then tunnel
- * rules), then the listed names and the listed addresses by the line, then
+ * Routing ([putRouting]): what every mode with rules writes first (the
+ * system's name queries to the core's DNS, dns-direct's own queries out, the
+ * local network out, the user's direct and then tunnel rules), then the
+ * listed names and the listed addresses by the line, then
  * any other address straight out. `IPIfNonMatch`: a name no rule claims (it
  * reaches the core by name in proxy mode, and on the desktops, whose tun
  * hands the core names) is resolved on the network underneath and its
@@ -70,27 +67,6 @@ object CoreBlockedOnly {
 }
 
 /**
- * The routing of the blocked-only mode: [putRouting]'s for [plan] (whose
- * policy is BlockedOnly, so it carries no region's lists), then the list's
- * rules and the last one.
- */
-internal fun JsonObjectBuilder.putBlockedOnlyRouting(plan: RulePlan) {
-    require(plan.policy == Routing.Policy.BlockedOnly && plan.lists == null) { "not a blocked-only plan" }
-    val shared = buildJsonObject { putRouting(plan) }.getValue("routing").jsonObject
-    val rules = buildJsonArray {
-        shared.getValue("rules").jsonArray.forEach { add(it) }
-        routeTo("domain", CoreBlockedOnly.NAMES, CoreConfig.LINE)
-        routeTo("ip", CoreBlockedOnly.ADDRESSES, CoreConfig.LINE)
-        addJsonObject {
-            put("type", "field")
-            putJsonArray("ip") { CoreBlockedOnly.EVERY_ADDRESS.forEach { add(it) } }
-            put("outboundTag", "direct")
-        }
-    }
-    put("routing", JsonObject(shared + ("domainStrategy" to JsonPrimitive(CoreBlockedOnly.DOMAIN_STRATEGY)) + ("rules" to rules)))
-}
-
-/**
  * The `dns` outbound of the blocked-only mode: [addDnsOutbound]'s for [plan]
  * up to the rules every config ends with (what it writes with no plan at
  * all), which here would send every other name through the line; then the
@@ -117,12 +93,4 @@ internal fun JsonArrayBuilder.addBlockedOnlyDnsOutbound(directResolver: String, 
         addJsonObject { put("action", "direct") }
     }
     add(JsonObject(shared + ("settings" to JsonObject(settings + ("rules" to rules)))))
-}
-
-private fun JsonArrayBuilder.routeTo(field: String, value: String, outbound: String) {
-    addJsonObject {
-        put("type", "field")
-        putJsonArray(field) { add(value) }
-        put("outboundTag", outbound)
-    }
 }
