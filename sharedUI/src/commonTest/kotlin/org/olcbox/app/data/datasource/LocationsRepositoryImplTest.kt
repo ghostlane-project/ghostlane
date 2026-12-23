@@ -2461,6 +2461,29 @@ class LocationsRepositoryImplTest {
         }
     }
 
+    /** A panel's JSON address answers with whole Xray configs; they are the list's servers. */
+    @Test
+    fun aListOfXrayConfigsBecomesItsServers() = runTest {
+        val list = "https://lists.example.test/json/Abc"
+        fun config(remarks: String, host: String) = """{"remarks":"$remarks","dns":{"servers":["https://dns.example.test/q"]},
+            "outbounds":[{"tag":"proxy","protocol":"vless","settings":{"vnext":[{"address":"$host","port":443,
+            "users":[{"id":"b831381d-6324-4d53-ad4f-8cda48b30811","encryption":"none"}]}]},
+            "streamSettings":{"network":"tcp","security":"tls","tlsSettings":{"serverName":"$host"}}},
+            {"tag":"direct","protocol":"freedom"}]}"""
+        val source = FakeLocationsDataSource()
+
+        val ok = LocationsRepositoryImpl(
+            dataSource = source,
+            httpClient = HttpClient(MockEngine { respond("[${config("Berlin", "de.example.test")},${config("Oslo", "no.example.test")}]") })
+        ).importText(list)
+
+        assertTrue(ok)
+        val entries = source.stored!!.locations
+        assertEquals(listOf("Berlin", "Oslo"), entries.map { it.location.name })
+        assertEquals(setOf<String?>(list), entries.map { it.subscriptionUrl }.toSet())
+        assertTrue(entries.all { it.location.rawLink.orEmpty().startsWith("vless://") })
+    }
+
     @Test
     fun aHappLinkThatHoldsNoAddressIsToldToNobodyEither() = runTest {
         val source = FakeLocationsDataSource()

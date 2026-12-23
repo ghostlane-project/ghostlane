@@ -43,6 +43,20 @@ list the app reads; many panels send one to an app they do not know.
 A hidden link (`happ://crypt5/…`) is another matter: only its maker knows what
 is in it, so Ghostlane opens only those whose provider arranged it.
 
+## A list of whole configs
+
+Some addresses answer not with links but with whole configs of another client:
+one Xray config or an array of them (3x-ui's `/json/…`, Remnawave's Xray JSON),
+or a sing-box config. Ghostlane takes the servers out of them, under the names
+the configs give, and nothing else: the DNS, the inbounds and the routing of a
+config are the other client's own.
+
+- A config that holds several servers is a group of the other client's. Its
+  servers are listed one by one, without those the list also names on their own.
+- A server is left out when a share link could not say what it needs: a chain
+  through another server, an HTTP disguise over TCP, mKCP, QUIC as a transport,
+  VLESS encryption, a Shadowsocks plugin.
+
 ## What a provider can say in the headers
 
 A provider can say more in the list's own HTTP headers, in the forms other

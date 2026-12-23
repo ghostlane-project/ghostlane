@@ -51,6 +51,7 @@ import org.olcbox.app.data.repository.LocationsRepository
 import org.olcbox.app.net.HttpPartnerLinkResolver
 import org.olcbox.app.net.ImportLink
 import org.olcbox.app.net.LinkParser
+import org.olcbox.app.net.ServerConfigs
 import org.olcbox.app.net.PartnerLinkResolver
 import org.olcbox.app.net.PartnerLinkResult
 import org.olcbox.app.net.isPartnerLink
@@ -1487,6 +1488,13 @@ class LocationsRepositoryImpl(
                 else -> null
             }
             if (merged != null) return ParsedImport(merged, ImportMode.Additive)
+        }
+
+        // A list that is whole configs of another client (Xray's JSON, sing-box's):
+        // its servers as links.
+        ServerConfigs.linksOf(text)?.let { links ->
+            return parseSingBoxText(links.joinToString("\n"), subscriptionUrl, updateIntervalHours)
+                ?.let { ParsedImport(it, ImportMode.Additive) }
         }
 
         if (!text.startsWith("{") || !text.endsWith("}")) return null

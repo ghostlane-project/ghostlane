@@ -4,7 +4,7 @@
 
 use base64::Engine;
 
-use crate::text::parse_query;
+use crate::text::{parse_query, percent_decode};
 
 pub fn import_payload(s: &str) -> String {
     let s = s.trim();
@@ -137,26 +137,6 @@ fn http_address(value: &str) -> Option<String> {
         return None;
     }
     Some(address.to_string())
-}
-
-/// Percent-decoding that leaves a stray `%` and a `+` alone, as the app's.
-fn percent_decode(s: &str) -> String {
-    let bytes = s.as_bytes();
-    let hex = |b: Option<&u8>| b.and_then(|b| (*b as char).to_digit(16)).map(|d| d as u8);
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        if bytes[i] == b'%' {
-            if let (Some(hi), Some(lo)) = (hex(bytes.get(i + 1)), hex(bytes.get(i + 2))) {
-                out.push(hi << 4 | lo);
-                i += 3;
-                continue;
-            }
-        }
-        out.push(bytes[i]);
-        i += 1;
-    }
-    String::from_utf8_lossy(&out).into_owned()
 }
 
 /// The country a label names, as the CLI's Go `country.go` reads it: a leading

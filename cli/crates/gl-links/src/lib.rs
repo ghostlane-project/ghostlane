@@ -2,9 +2,11 @@
 //! parsers read them. The vectors under `sharedUI/src/commonTest/resources/
 //! vectors/` hold this crate to both: `LinkVectorsTest` writes them from the
 //! app's own code, `tests/vectors.rs` reads them here. `links.json` covers the
-//! share links and import links, `crypt1.json` the encrypted blobs, and
+//! share links and import links, `crypt1.json` the encrypted blobs,
+//! `configs.json` the lists that are whole configs of another client, and
 //! `lists.json` the subscription bodies, headers, entries and selections.
 
+pub mod configs;
 pub mod crypt1;
 pub mod import;
 pub mod list;

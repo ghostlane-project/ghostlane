@@ -10,11 +10,12 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use gl_links::{crypt1, import, list, olcrtc, share};
+use gl_links::{configs, crypt1, import, list, olcrtc, share};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 const LINKS: &str = "sharedUI/src/commonTest/resources/vectors/links.json";
+const CONFIGS: &str = "sharedUI/src/commonTest/resources/vectors/configs.json";
 const CRYPT1: &str = "sharedUI/src/commonTest/resources/vectors/crypt1.json";
 const LISTS: &str = "sharedUI/src/commonTest/resources/vectors/lists.json";
 const PANELS: &str = "sharedUI/src/commonTest/resources/vectors/panel-answers.json";
@@ -771,10 +772,52 @@ fn a_plain_http_answer_says_nothing() {
     assert!(!list::seller_controls(&all, true).is_empty());
 }
 
+/// Whole configs of another client: the same servers, names and links as the
+/// app makes of them, and a body that is not such a list is left alone.
+#[test]
+fn every_config_is_read_as_the_links_the_vector_says() {
+    let v = vector(CONFIGS);
+    let mut failures = Vec::new();
+    for case in cases(&v) {
+        let name = text(case, "name");
+        let body = match case["text"].as_str() {
+            Some(body) => body.to_string(),
+            None => case["config"].to_string(),
+        };
+        let want: Option<Vec<&str>> = case["links"]
+            .as_array()
+            .map(|links| links.iter().map(|link| link.as_str().unwrap()).collect());
+        let got = configs::links_of(&body);
+        let got: Option<Vec<&str>> = got
+            .as_ref()
+            .map(|links| links.iter().map(String::as_str).collect());
+        if got != want {
+            failures.push(format!("{name}:\n got {got:#?}\nwant {want:#?}"));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// A list's body of configs becomes entries like any other list's.
+#[test]
+fn a_body_of_configs_is_a_list_of_entries() {
+    let v = vector(CONFIGS);
+    let case = cases(&v)
+        .iter()
+        .find(|case| text(case, "name") == "xray-array-reality-and-ws")
+        .expect("the case");
+    let lines = list::decode_body(case["config"].to_string().as_bytes());
+    let entries = list::entries("https://list.example/json/a", &lines);
+    let labels: Vec<&str> = entries.iter().map(|e| e.label.as_str()).collect();
+    assert_eq!(labels, ["🇩🇪 Berlin #1", "NL"]);
+    assert!(entries[0].connectable());
+}
+
 /// The digests are in sha256sum's order, not the order of the files above.
 fn listing() -> String {
     let mut files: BTreeSet<String> = BTreeSet::new();
     files.insert(LINKS.to_string());
+    files.insert(CONFIGS.to_string());
     files.insert(CRYPT1.to_string());
     files.insert(LISTS.to_string());
     files.insert(PANELS.to_string());

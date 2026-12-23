@@ -5,7 +5,7 @@ use std::fmt;
 
 use serde::Serialize;
 
-use crate::text::{parse_query, query_value, truthy, url_decode};
+use crate::text::{parse_query, percent_decode, query_value, truthy, url_decode};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Transport {
@@ -218,7 +218,7 @@ pub fn parse_hy2(line: &str) -> Result<Hy2Line, Refusal> {
         p.tag.clone()
     };
     Ok(Hy2Line {
-        password: p.userinfo,
+        password: percent_decode(&p.userinfo),
         host: p.host,
         port: p.port,
         sni: query_value(q, "sni").to_string(),

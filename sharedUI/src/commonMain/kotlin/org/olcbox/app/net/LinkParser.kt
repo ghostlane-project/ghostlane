@@ -101,7 +101,7 @@ object LinkParser {
     private fun parseHy2(s: String, scheme: String): OutboundSpec.Hysteria2? {
         val p = splitLink(s, scheme) ?: return null
         return OutboundSpec.Hysteria2(
-            password = p.userinfo,
+            password = percentDecode(p.userinfo),
             host = p.host,
             port = p.port,
             sni = p.query["sni"].orEmpty(),
@@ -128,7 +128,7 @@ object LinkParser {
         if (p.query["security"]?.lowercase() == "reality") return null
         val transport = streamTransport(p.query["type"]?.trim()?.lowercase().orEmpty().ifEmpty { "tcp" }, p.query) ?: return null
         return OutboundSpec.Trojan(
-            password = urlDecode(p.userinfo),
+            password = percentDecode(p.userinfo),
             host = p.host,
             port = p.port,
             tls = tlsOf(p.query, fallbackSni = p.host),
@@ -156,7 +156,7 @@ object LinkParser {
         main = main.trimEnd('/')
         val (credentials, hostPort) = if ('@' in main) {
             val at = main.lastIndexOf('@')
-            val userinfo = urlDecode(main.substring(0, at))
+            val userinfo = percentDecode(main.substring(0, at))
             (if (':' in userinfo) userinfo else decodeBase64(userinfo) ?: return null) to main.substring(at + 1)
         } else {
             val decoded = decodeBase64(main) ?: return null

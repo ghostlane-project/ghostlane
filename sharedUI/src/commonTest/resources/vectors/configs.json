@@ -1,0 +1,1785 @@
+{
+ "note": "Lists that are whole configs of another client, and the share links the app and the CLI read them as (ServerConfigs, gl-links configs). `links` null: the body is not such a list.",
+ "cases": [
+  {
+   "name": "xray-array-reality-and-ws",
+   "config": [
+    {
+     "remarks": "🇩🇪 Berlin #1",
+     "dns": {
+      "servers": [
+       "https://dns.example/dns-query"
+      ]
+     },
+     "outbounds": [
+      {
+       "tag": "proxy",
+       "protocol": "vless",
+       "settings": {
+        "vnext": [
+         {
+          "address": "de.example",
+          "port": 443,
+          "users": [
+           {
+            "id": "b831381d-6324-4d53-ad4f-8cda48b30811",
+            "encryption": "none",
+            "flow": "xtls-rprx-vision"
+           }
+          ]
+         }
+        ]
+       },
+       "streamSettings": {
+        "network": "tcp",
+        "security": "reality",
+        "realitySettings": {
+         "serverName": "www.example.org",
+         "publicKey": "PUBKEY_-1",
+         "shortId": "0a1b",
+         "fingerprint": "firefox",
+         "spiderX": "/x"
+        }
+       }
+      },
+      {
+       "tag": "direct",
+       "protocol": "freedom",
+       "settings": {}
+      },
+      {
+       "tag": "block",
+       "protocol": "blackhole",
+       "settings": {}
+      }
+     ]
+    },
+    {
+     "remarks": "NL",
+     "dns": {
+      "servers": [
+       "https://dns.example/dns-query"
+      ]
+     },
+     "outbounds": [
+      {
+       "tag": "proxy",
+       "protocol": "vless",
+       "settings": {
+        "vnext": [
+         {
+          "address": "nl.example",
+          "port": 8443,
+          "users": [
+           {
+            "id": "b831381d-6324-4d53-ad4f-8cda48b30811",
+            "encryption": "none"
+           }
+          ]
+         }
+        ]
+       },
+       "streamSettings": {
+        "network": "ws",
+        "security": "tls",
+        "tlsSettings": {
+         "serverName": "sni.example",
+         "fingerprint": "chrome",
+         "alpn": [
+          "h2",
+          "http/1.1"
+         ]
+        },
+        "wsSettings": {
+         "path": "/ws?ed=2560",
+         "headers": {
+          "Host": "cdn.example"
+         }
+        }
+       }
+      },
+      {
+       "tag": "direct",
+       "protocol": "freedom",
+       "settings": {}
+      },
+      {
+       "tag": "block",
+       "protocol": "blackhole",
+       "settings": {}
+      }
+     ]
+    }
+   ],
+   "links": [
+    "vless://b831381d-6324-4d53-ad4f-8cda48b30811@de.example:443?encryption=none&security=reality&sni=www.example.org&fp=firefox&pbk=PUBKEY_-1&sid=0a1b&spx=%2Fx&flow=xtls-rprx-vision&type=tcp#%F0%9F%87%A9%F0%9F%87%AA%20Berlin%20%231",
+    "vless://b831381d-6324-4d53-ad4f-8cda48b30811@nl.example:8443?encryption=none&security=tls&sni=sni.example&fp=chrome&alpn=h2%2Chttp%2F1.1&type=ws&host=cdn.example&path=%2Fws%3Fed%3D2560#NL"
+   ]
+  },
+  {
+   "name": "xray-one-config-with-flat-settings",
+   "config": {
+    "remarks": "Flat",
+    "dns": {
+     "servers": [
+      "https://dns.example/dns-query"
+     ]
+    },
+    "outbounds": [
+     {
+      "tag": "proxy",
+      "protocol": "vless",
+      "settings": {
+       "address": "flat.example",
+       "port": 443,
+       "id": "b831381d-6324-4d53-ad4f-8cda48b30811",
+       "encryption": "none",
+       "level": 8
+      },
+      "streamSettings": {
+       "network": "raw",
+       "security": "reality",
+       "realitySettings": {
+        "serverName": "a.example",
+        "password": "PBK",
+        "shortId": "",
+        "fingerprint": ""
+       }
+      }
+     },
+     {
+      "tag": "direct",
+      "protocol": "freedom",
+      "settings": {}
+     },
+     {
+      "tag": "block",
+      "protocol": "blackhole",
+      "settings": {}
+     }
+    ]
+   },
+   "links": [
+    "vless://b831381d-6324-4d53-ad4f-8cda48b30811@flat.example:443?encryption=none&security=reality&sni=a.example&pbk=PBK&type=tcp#Flat"
+   ]
+  },
+  {
+   "name": "xray-xhttp-and-grpc",
+   "config": [
+    {
+     "remarks": "X",
+     "dns": {
+      "servers": [
+       "https://dns.example/dns-query"
+      ]
+     },
+     "outbounds": [
+      {
+       "tag": "proxy",
+       "protocol": "vless",
+       "settings": {
+        "vnext": [
+         {
+          "address": "x.example",
+          "port": 443,
+          "users": [
+           {
+            "id": "b831381d-6324-4d53-ad4f-8cda48b30811",
+            "encryption": "none"
+           }
+          ]
+         }
+        ]
+       },
+       "streamSettings": {
+        "network": "xhttp",
+        "security": "reality",
+        "realitySettings": {
+         "serverName": "b.example",
+         "publicKey": "K",
+         "shortId": "01",
+         "fingerprint": "chrome"
+        },
+        "xhttpSettings": {
+         "path": "/up",
+         "host": "h.example",
+         "mode": "packet-up",
+         "extra": {
+          "xPaddingBytes": "100-1000"
+         }
+        }
+       }
+      },
+      {
+       "tag": "direct",
+       "protocol": "freedom",
+       "settings": {}
+      },
+      {
+       "tag": "block",
+       "protocol": "blackhole",
+       "settings": {}
+      }
+     ]
+    },
+    {
+     "remarks": "G",
+     "dns": {
+      "servers": [
+       "https://dns.example/dns-query"
+      ]
+     },
+     "outbounds": [
+      {
+       "tag": "proxy",
+       "protocol": "vless",
+       "settings": {
+        "vnext": [
+         {
+          "address": "g.example",
+          "port": 443,
+          "users": [
+           {
+            "id": "b831381d-6324-4d53-ad4f-8cda48b30811"
+           }
+          ]
+         }
+        ]
+       },
+       "streamSettings": {
+        "network": "grpc",
+        "security": "tls",
+        "tlsSettings": {
+         "serverName": "g.example",
+         "allowInsecure": true
+        },
+        "grpcSettings": {
+         "serviceName": "svc/one",
+         "multiMode": false
+        }
+       }
+      },
+      {
+       "tag": "direct",
+       "protocol": "freedom",
+       "settings": {}
+      },
+      {
+       "tag": "block",
+       "protocol": "blackhole",
+       "settings": {}
+      }
+     ]
+    }
+   ],
+   "links": [
+    "vless://b831381d-6324-4d53-ad4f-8cda48b30811@x.example:443?encryption=none&security=reality&sni=b.example&fp=chrome&pbk=K&sid=01&type=xhttp&host=h.example&path=%2Fup&mode=packet-up#X",
+    "vless://b831381d-6324-4d53-ad4f-8cda48b30811@g.example:443?encryption=none&security=tls&sni=g.example&allowInsecure=1&type=grpc&serviceName=svc%2Fone#G"
+   ]
+  },
+  {
+   "name": "xray-older-transport-names",
+   "config": [
+    {
+     "remarks": "S",
+     "dns": {
+      "servers": [
+       "https://dns.example/dns-query"
+      ]
+     },
+     "outbounds": [
+      {
+       "tag": "proxy",
+       "protocol": "vless",
+       "settings": {
+        "vnext": [
+         {
+          "address": "s.example",
+          "port": 443,
+          "users": [
+           {
+            "id": "b831381d-6324-4d53-ad4f-8cda48b30811"
+           }
+          ]
+         }
+        ]
+       },
+       "streamSettings": {
+        "network": "splithttp",
+        "security": "tls",
+        "tlsSettings": {
+         "serverName": "s.example"
+        },
+        "splithttpSettings": {
+         "path": "/s"
+        }
+       }
+      },
+      {
+       "tag": "direct",
+       "protocol": "freedom",
+       "settings": {}
+      },
+      {
+       "tag": "block",
+       "protocol": "blackhole",
+       "settings": {}
+      }
+     ]
+    },
+    {
+     "remarks": "H",
+     "dns": {
+      "servers": [
+       "https://dns.example/dns-query"
+      ]
+     },
+     "outbounds": [
+      {
+       "tag": "proxy",
+       "protocol": "vless",
+       "settings": {
+        "vnext": [
+         {
+          "address": "h.example",
+          "port": 443,
+          "users": [
+           {
+            "id": "b831381d-6324-4d53-ad4f-8cda48b30811"
+           }
+          ]
+         }
+        ]
+       },
+       "streamSettings": {
+        "network": "h2",
+        "security": "tls",
+        "tlsSettings": {
+         "serverName": "h.example",
+         "alpn": "h2"
+        },
+        "httpSettings": {
+         "path": "/h",
+         "host": [
+          "a.example",
+          "b.example"
+         ]
+        }
+       }
+      },
+      {
+       "tag": "direct",
+       "protocol": "freedom",
+       "settings": {}
+      },
+      {
+       "tag": "block",
+       "protocol": "blackhole",
+       "settings": {}
+      }
+     ]
+    },
+    {
+     "remarks": "HU",
+     "dns": {
+      "servers": [
+       "https://dns.example/dns-query"
+      ]
+     },
+     "outbounds": [
+      {
+       "tag": "proxy",
+       "protocol": "vless",
+       "settings": {
+        "vnext": [
+         {
+          "address": "u.example",
+          "port": 80,
+          "users": [
+           {
+            "id": "b831381d-6324-4d53-ad4f-8cda48b30811"
+           }
+          ]
+         }
+        ]
+       },
+       "streamSettings": {
+        "network": "httpupgrade",
+        "security": "none",
+        "httpupgradeSettings": {
+         "path": "/u",
+         "host": "u.example"
+        }
+       }
+      },
+      {
+       "tag": "direct",
+       "protocol": "freedom",
+       "settings": {}
+      },
+      {
+       "tag": "block",
+       "protocol": "blackhole",
+       "settings": {}
+      }
+     ]
+    }
+   ],
+   "links": [
+    "vless://b831381d-6324-4d53-ad4f-8cda48b30811@s.example:443?encryption=none&security=tls&sni=s.example&type=xhttp&path=%2Fs#S",
+    "vless://b831381d-6324-4d53-ad4f-8cda48b30811@h.example:443?encryption=none&security=tls&sni=h.example&alpn=h2&type=http&host=a.example%2Cb.example&path=%2Fh#H",
+    "vless://b831381d-6324-4d53-ad4f-8cda48b30811@u.example:80?encryption=none&security=none&type=httpupgrade&host=u.example&path=%2Fu#HU"
+   ]
+  },
+  {
+   "name": "xray-trojan-and-shadowsocks",
+   "config": [
+    {
+     "remarks": "T",
+     "dns": {
+      "servers": [
+       "https://dns.example/dns-query"
+      ]
+     },
+     "outbounds": [
+      {
+       "tag": "proxy",
+       "protocol": "trojan",
+       "settings": {
+        "servers": [
+         {
+          "address": "t.example",
+          "port": 443,
+          "password": "p@ss+w%rd"
+         }
+        ]
+       },
+       "streamSettings": {
+        "network": "tcp",
+        "security": "tls",
+        "tlsSettings": {
+         "serverName": "t.example"
+        }
+       }
+      },
+      {
+       "tag": "direct",
+       "protocol": "freedom",
+       "settings": {}
+      },
+      {
+       "tag": "block",
+       "protocol": "blackhole",
+       "settings": {}
+      }
+     ]
+    },
+    {
+     "remarks": "SS",
+     "dns": {
+      "servers": [
+       "https://dns.example/dns-query"
+      ]
+     },
+     "outbounds": [
+      {
+       "tag": "proxy",
+       "protocol": "shadowsocks",
+       "settings": {
+        "servers": [
+         {
+          "address": "2001:db8::1",
+          "port": 8388,
+          "method": "aes-256-gcm",
+          "password": "secret"
+         }
+        ]
+       },
+       "streamSettings": {
+        "network": "tcp"
+       }
+      },
+      {
+       "tag": "direct",
+       "protocol": "freedom",
+       "settings": {}
+      },
+      {
+       "tag": "block",
+       "protocol": "blackhole",
+       "settings": {}
+      }
+     ]
+    },
+    {
+     "remarks": "SS22",
+     "dns": {
+      "servers": [
+       "https://dns.example/dns-query"
+      ]
+     },
+     "outbounds": [
+      {
+       "tag": "proxy",
+       "protocol": "shadowsocks",
+       "settings": {
+        "address": "ss.example",
+        "port": 8389,
+        "method": "2022-blake3-aes-128-gcm",
+        "password": "AAAA+/==:BBBB=="
+       },
+       "streamSettings": {
+        "network": "tcp",
+        "security": "none"
+       }
+      },
+      {
+       "tag": "direct",
+       "protocol": "freedom",
+       "settings": {}
+      },
+      {
+       "tag": "block",
+       "protocol": "blackhole",
+       "settings": {}
+      }
+     ]
+    }
+   ],
+   "links": [
+    "trojan://p%40ss%2Bw%25rd@t.example:443?security=tls&sni=t.example&type=tcp#T",
+    "ss://YWVzLTI1Ni1nY206c2VjcmV0@[2001:db8::1]:8388#SS",
+    "ss://MjAyMi1ibGFrZTMtYWVzLTEyOC1nY206QUFBQSsvPT06QkJCQj09@ss.example:8389#SS22"
+   ]
+  },
+  {
+   "name": "xray-vmess",
+   "config": [
+    {
+     "remarks": "V \"one\"",
+     "dns": {
+      "servers": [
+       "https://dns.example/dns-query"
+      ]
+     },
+     "outbounds": [
+      {
+       "tag": "proxy",
+       "protocol": "vmess",
+       "settings": {
+        "vnext": [
+         {
+          "address": "v.example",
+          "port": 443,
+          "users": [
+           {
+            "id": "b831381d-6324-4d53-ad4f-8cda48b30811",
+            "alterId": 0,
+            "security": "auto"
+           }
+          ]
+         }
+        ]
+       },
+       "streamSettings": {
+        "network": "ws",
+        "security": "tls",
+        "tlsSettings": {
+         "serverName": "v.example",
+         "fingerprint": "chrome"
+        },
+        "wsSettings": {
+         "path": "/v",
+         "host": "cdn.example"
+        }
+       }
+      },
+      {
+       "tag": "direct",
+       "protocol": "freedom",
+       "settings": {}
+      },
+      {
+       "tag": "block",
+       "protocol": "blackhole",
+       "settings": {}
+      }
+     ]
+    },
+    {
+     "remarks": "V2",
+     "dns": {
+      "servers": [
+       "https://dns.example/dns-query"
+      ]
+     },
+     "outbounds": [
+      {
+       "tag": "proxy",
+       "protocol": "vmess",
+       "settings": {
+        "address": "w.example",
+        "port": "80",
+        "id": "b831381d-6324-4d53-ad4f-8cda48b30811",
+        "security": "aes-128-gcm"
+       },
+       "streamSettings": {
+        "network": "tcp"
+       }
+      },
+      {
+       "tag": "direct",
+       "protocol": "freedom",
+       "settings": {}
+      },
+      {
+       "tag": "block",
+       "protocol": "blackhole",
+       "settings": {}
+      }
+     ]
+    }
+   ],
+   "links": [
+    "vmess://eyJ2IjoiMiIsInBzIjoiViBcIm9uZVwiIiwiYWRkIjoidi5leGFtcGxlIiwicG9ydCI6IjQ0MyIsImlkIjoiYjgzMTM4MWQtNjMyNC00ZDUzLWFkNGYtOGNkYTQ4YjMwODExIiwiYWlkIjoiMCIsInNjeSI6ImF1dG8iLCJuZXQiOiJ3cyIsInR5cGUiOiJub25lIiwiaG9zdCI6ImNkbi5leGFtcGxlIiwicGF0aCI6Ii92IiwidGxzIjoidGxzIiwic25pIjoidi5leGFtcGxlIiwiYWxwbiI6IiIsImZwIjoiY2hyb21lIn0=",
+    "vmess://eyJ2IjoiMiIsInBzIjoiVjIiLCJhZGQiOiJ3LmV4YW1wbGUiLCJwb3J0IjoiODAiLCJpZCI6ImI4MzEzODFkLTYzMjQtNGQ1My1hZDRmLThjZGE0OGIzMDgxMSIsImFpZCI6IjAiLCJzY3kiOiJhZXMtMTI4LWdjbSIsIm5ldCI6InRjcCIsInR5cGUiOiJub25lIiwiaG9zdCI6IiIsInBhdGgiOiIiLCJ0bHMiOiIiLCJzbmkiOiIiLCJhbHBuIjoiIiwiZnAiOiIifQ=="
+   ]
+  },
+  {
+   "name": "xray-hysteria2",
+   "config": [
+    {
+     "remarks": "Hy",
+     "dns": {
+      "servers": [
+       "https://dns.example/dns-query"
+      ]
+     },
+     "outbounds": [
+      {
+       "tag": "proxy",
+       "protocol": "hysteria",
+       "settings": {
+        "address": "hy.example",
+        "port": 443,
+        "version": 2
+       },
+       "streamSettings": {
+        "network": "hysteria",
+        "security": "tls",
+        "hysteriaSettings": {
+         "version": 2,
+         "auth": "user:p+w/d"
+        },
+        "tlsSettings": {
+         "serverName": "hy.example",
+         "pinnedPeerCertSha256": [
+          "AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB"
+         ]
+        },
+        "finalmask": {
+         "udp": [
+          {
+           "type": "salamander",
+           "settings": {
+            "password": "ob fs"
+           }
+          }
+         ],
+         "quicParams": {
+          "udpHop": {
+           "ports": "20000-30000"
+          }
+         }
+        }
+       }
+      },
+      {
+       "tag": "direct",
+       "protocol": "freedom",
+       "settings": {}
+      },
+      {
+       "tag": "block",
+       "protocol": "blackhole",
+       "settings": {}
+      }
+     ]
+    },
+    {
+     "remarks": "Hy one",
+     "dns": {
+      "servers": [
+       "https://dns.example/dns-query"
+      ]
+     },
+     "outbounds": [
+      {
+       "tag": "proxy",
+       "protocol": "hysteria",
+       "settings": {
+        "address": "hy.example",
+        "port": 443,
+        "version": 1
+       },
+       "streamSettings": {
+        "network": "hysteria",
+        "security": "tls",
+        "hysteriaSettings": {
+         "version": 1,
+         "auth": "a"
+        }
+       }
+      },
+      {
+       "tag": "direct",
+       "protocol": "freedom",
+       "settings": {}
+      },
+      {
+       "tag": "block",
+       "protocol": "blackhole",
+       "settings": {}
+      }
+     ]
+    }
+   ],
+   "links": [
+    "hysteria2://user%3Ap%2Bw%2Fd@hy.example:443?sni=hy.example&obfs=salamander&obfs-password=ob%20fs&pinSHA256=AB%3AAB%3AAB%3AAB%3AAB%3AAB%3AAB%3AAB%3AAB%3AAB%3AAB%3AAB%3AAB%3AAB%3AAB%3AAB%3AAB%3AAB%3AAB%3AAB%3AAB%3AAB%3AAB%3AAB%3AAB%3AAB%3AAB%3AAB%3AAB%3AAB%3AAB%3AAB#Hy"
+   ]
+  },
+  {
+   "name": "a-group-names-its-own-servers-only",
+   "config": [
+    {
+     "remarks": "Auto",
+     "dns": {
+      "servers": [
+       "https://dns.example/dns-query"
+      ]
+     },
+     "outbounds": [
+      {
+       "tag": "proxy",
+       "protocol": "vless",
+       "settings": {
+        "vnext": [
+         {
+          "address": "one.example",
+          "port": 443,
+          "users": [
+           {
+            "id": "b831381d-6324-4d53-ad4f-8cda48b30811"
+           }
+          ]
+         }
+        ]
+       },
+       "streamSettings": {
+        "network": "tcp",
+        "security": "reality",
+        "realitySettings": {
+         "serverName": "r.example",
+         "publicKey": "K"
+        }
+       }
+      },
+      {
+       "tag": "proxy-2",
+       "protocol": "vless",
+       "settings": {
+        "vnext": [
+         {
+          "address": "two.example",
+          "port": 443,
+          "users": [
+           {
+            "id": "b831381d-6324-4d53-ad4f-8cda48b30811"
+           }
+          ]
+         }
+        ]
+       },
+       "streamSettings": {
+        "network": "tcp",
+        "security": "reality",
+        "realitySettings": {
+         "serverName": "r.example",
+         "publicKey": "K"
+        }
+       }
+      },
+      {
+       "tag": "proxy-3",
+       "protocol": "vless",
+       "settings": {
+        "vnext": [
+         {
+          "address": "three.example",
+          "port": 443,
+          "users": [
+           {
+            "id": "b831381d-6324-4d53-ad4f-8cda48b30811"
+           }
+          ]
+         }
+        ]
+       },
+       "streamSettings": {
+        "network": "tcp",
+        "security": "reality",
+        "realitySettings": {
+         "serverName": "r.example",
+         "publicKey": "K"
+        }
+       }
+      },
+      {
+       "tag": "direct",
+       "protocol": "freedom",
+       "settings": {}
+      },
+      {
+       "tag": "block",
+       "protocol": "blackhole",
+       "settings": {}
+      }
+     ],
+     "routing": {
+      "balancers": [
+       {
+        "tag": "b",
+        "selector": [
+         "proxy"
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "remarks": "Two",
+     "dns": {
+      "servers": [
+       "https://dns.example/dns-query"
+      ]
+     },
+     "outbounds": [
+      {
+       "tag": "proxy",
+       "protocol": "vless",
+       "settings": {
+        "vnext": [
+         {
+          "address": "two.example",
+          "port": 443,
+          "users": [
+           {
+            "id": "b831381d-6324-4d53-ad4f-8cda48b30811"
+           }
+          ]
+         }
+        ]
+       },
+       "streamSettings": {
+        "network": "tcp",
+        "security": "reality",
+        "realitySettings": {
+         "serverName": "r.example",
+         "publicKey": "K"
+        }
+       }
+      },
+      {
+       "tag": "direct",
+       "protocol": "freedom",
+       "settings": {}
+      },
+      {
+       "tag": "block",
+       "protocol": "blackhole",
+       "settings": {}
+      }
+     ]
+    }
+   ],
+   "links": [
+    "vless://b831381d-6324-4d53-ad4f-8cda48b30811@one.example:443?encryption=none&security=reality&sni=r.example&pbk=K&type=tcp#Auto",
+    "vless://b831381d-6324-4d53-ad4f-8cda48b30811@three.example:443?encryption=none&security=reality&sni=r.example&pbk=K&type=tcp#Auto%202",
+    "vless://b831381d-6324-4d53-ad4f-8cda48b30811@two.example:443?encryption=none&security=reality&sni=r.example&pbk=K&type=tcp#Two"
+   ]
+  },
+  {
+   "name": "a-group-whose-tags-are-names",
+   "config": {
+    "remarks": "Best",
+    "dns": {
+     "servers": [
+      "https://dns.example/dns-query"
+     ]
+    },
+    "outbounds": [
+     {
+      "tag": "Oslo",
+      "protocol": "vless",
+      "settings": {
+       "vnext": [
+        {
+         "address": "one.example",
+         "port": 443,
+         "users": [
+          {
+           "id": "b831381d-6324-4d53-ad4f-8cda48b30811"
+          }
+         ]
+        }
+       ]
+      },
+      "streamSettings": {
+       "network": "tcp",
+       "security": "reality",
+       "realitySettings": {
+        "serverName": "r.example",
+        "publicKey": "K"
+       }
+      }
+     },
+     {
+      "tag": "Riga",
+      "protocol": "vless",
+      "settings": {
+       "vnext": [
+        {
+         "address": "two.example",
+         "port": 443,
+         "users": [
+          {
+           "id": "b831381d-6324-4d53-ad4f-8cda48b30811"
+          }
+         ]
+        }
+       ]
+      },
+      "streamSettings": {
+       "network": "tcp",
+       "security": "reality",
+       "realitySettings": {
+        "serverName": "r.example",
+        "publicKey": "K"
+       }
+      }
+     },
+     {
+      "tag": "direct",
+      "protocol": "freedom",
+      "settings": {}
+     },
+     {
+      "tag": "block",
+      "protocol": "blackhole",
+      "settings": {}
+     }
+    ],
+    "routing": {
+     "balancers": [
+      {
+       "tag": "b",
+       "selector": [
+        "proxy"
+       ]
+      }
+     ]
+    }
+   },
+   "links": [
+    "vless://b831381d-6324-4d53-ad4f-8cda48b30811@one.example:443?encryption=none&security=reality&sni=r.example&pbk=K&type=tcp#Oslo",
+    "vless://b831381d-6324-4d53-ad4f-8cda48b30811@two.example:443?encryption=none&security=reality&sni=r.example&pbk=K&type=tcp#Riga"
+   ]
+  },
+  {
+   "name": "no-remarks-is-no-name",
+   "config": {
+    "outbounds": [
+     {
+      "tag": "proxy",
+      "protocol": "vless",
+      "settings": {
+       "vnext": [
+        {
+         "address": "one.example",
+         "port": 443,
+         "users": [
+          {
+           "id": "b831381d-6324-4d53-ad4f-8cda48b30811"
+          }
+         ]
+        }
+       ]
+      },
+      "streamSettings": {
+       "network": "tcp",
+       "security": "reality",
+       "realitySettings": {
+        "serverName": "r.example",
+        "publicKey": "K"
+       }
+      }
+     },
+     {
+      "tag": "direct",
+      "protocol": "freedom",
+      "settings": {}
+     },
+     {
+      "tag": "block",
+      "protocol": "blackhole",
+      "settings": {}
+     }
+    ]
+   },
+   "links": [
+    "vless://b831381d-6324-4d53-ad4f-8cda48b30811@one.example:443?encryption=none&security=reality&sni=r.example&pbk=K&type=tcp"
+   ]
+  },
+  {
+   "name": "servers-no-link-can-say-are-left-out",
+   "config": [
+    {
+     "remarks": "mKCP",
+     "dns": {
+      "servers": [
+       "https://dns.example/dns-query"
+      ]
+     },
+     "outbounds": [
+      {
+       "tag": "proxy",
+       "protocol": "vless",
+       "settings": {
+        "vnext": [
+         {
+          "address": "a.example",
+          "port": 443,
+          "users": [
+           {
+            "id": "b831381d-6324-4d53-ad4f-8cda48b30811"
+           }
+          ]
+         }
+        ]
+       },
+       "streamSettings": {
+        "network": "kcp",
+        "kcpSettings": {}
+       }
+      },
+      {
+       "tag": "direct",
+       "protocol": "freedom",
+       "settings": {}
+      },
+      {
+       "tag": "block",
+       "protocol": "blackhole",
+       "settings": {}
+      }
+     ]
+    },
+    {
+     "remarks": "disguise",
+     "dns": {
+      "servers": [
+       "https://dns.example/dns-query"
+      ]
+     },
+     "outbounds": [
+      {
+       "tag": "proxy",
+       "protocol": "vless",
+       "settings": {
+        "vnext": [
+         {
+          "address": "a.example",
+          "port": 443,
+          "users": [
+           {
+            "id": "b831381d-6324-4d53-ad4f-8cda48b30811"
+           }
+          ]
+         }
+        ]
+       },
+       "streamSettings": {
+        "network": "tcp",
+        "tcpSettings": {
+         "header": {
+          "type": "http"
+         }
+        }
+       }
+      },
+      {
+       "tag": "direct",
+       "protocol": "freedom",
+       "settings": {}
+      },
+      {
+       "tag": "block",
+       "protocol": "blackhole",
+       "settings": {}
+      }
+     ]
+    },
+    {
+     "remarks": "sealed",
+     "dns": {
+      "servers": [
+       "https://dns.example/dns-query"
+      ]
+     },
+     "outbounds": [
+      {
+       "tag": "proxy",
+       "protocol": "vless",
+       "settings": {
+        "vnext": [
+         {
+          "address": "a.example",
+          "port": 443,
+          "users": [
+           {
+            "id": "b831381d-6324-4d53-ad4f-8cda48b30811",
+            "encryption": "mlkem768x25519plus.native.0rtt.AAA"
+           }
+          ]
+         }
+        ]
+       },
+       "streamSettings": {
+        "network": "tcp",
+        "security": "reality",
+        "realitySettings": {
+         "serverName": "www.example.org",
+         "publicKey": "PUBKEY_-1",
+         "shortId": "0a1b",
+         "fingerprint": "firefox",
+         "spiderX": "/x"
+        }
+       }
+      },
+      {
+       "tag": "direct",
+       "protocol": "freedom",
+       "settings": {}
+      },
+      {
+       "tag": "block",
+       "protocol": "blackhole",
+       "settings": {}
+      }
+     ]
+    },
+    {
+     "remarks": "masked",
+     "dns": {
+      "servers": [
+       "https://dns.example/dns-query"
+      ]
+     },
+     "outbounds": [
+      {
+       "tag": "proxy",
+       "protocol": "vless",
+       "settings": {
+        "vnext": [
+         {
+          "address": "a.example",
+          "port": 443,
+          "users": [
+           {
+            "id": "b831381d-6324-4d53-ad4f-8cda48b30811"
+           }
+          ]
+         }
+        ]
+       },
+       "streamSettings": {
+        "network": "tcp",
+        "security": "reality",
+        "realitySettings": {
+         "serverName": "www.example.org",
+         "publicKey": "PUBKEY_-1",
+         "shortId": "0a1b",
+         "fingerprint": "firefox",
+         "spiderX": "/x"
+        },
+        "finalmask": {
+         "tcp": [
+          {
+           "type": "sudoku",
+           "settings": {}
+          }
+         ]
+        }
+       }
+      },
+      {
+       "tag": "direct",
+       "protocol": "freedom",
+       "settings": {}
+      },
+      {
+       "tag": "block",
+       "protocol": "blackhole",
+       "settings": {}
+      }
+     ]
+    },
+    {
+     "remarks": "chain",
+     "dns": {
+      "servers": [
+       "https://dns.example/dns-query"
+      ]
+     },
+     "outbounds": [
+      {
+       "tag": "proxy",
+       "protocol": "vless",
+       "settings": {
+        "vnext": [
+         {
+          "address": "a.example",
+          "port": 443,
+          "users": [
+           {
+            "id": "b831381d-6324-4d53-ad4f-8cda48b30811"
+           }
+          ]
+         }
+        ]
+       },
+       "streamSettings": {
+        "network": "tcp",
+        "security": "reality",
+        "realitySettings": {
+         "serverName": "www.example.org",
+         "publicKey": "PUBKEY_-1",
+         "shortId": "0a1b",
+         "fingerprint": "firefox",
+         "spiderX": "/x"
+        },
+        "sockopt": {
+         "dialerProxy": "hop"
+        }
+       }
+      },
+      {
+       "tag": "hop",
+       "protocol": "vless",
+       "settings": {
+        "vnext": [
+         {
+          "address": "hop.example",
+          "port": 443,
+          "users": [
+           {
+            "id": "b831381d-6324-4d53-ad4f-8cda48b30811"
+           }
+          ]
+         }
+        ]
+       },
+       "streamSettings": {
+        "network": "tcp",
+        "security": "reality",
+        "realitySettings": {
+         "serverName": "r.example",
+         "publicKey": "K"
+        }
+       }
+      },
+      {
+       "tag": "direct",
+       "protocol": "freedom",
+       "settings": {}
+      },
+      {
+       "tag": "block",
+       "protocol": "blackhole",
+       "settings": {}
+      }
+     ]
+    },
+    {
+     "remarks": "no key",
+     "dns": {
+      "servers": [
+       "https://dns.example/dns-query"
+      ]
+     },
+     "outbounds": [
+      {
+       "tag": "proxy",
+       "protocol": "vless",
+       "settings": {
+        "vnext": [
+         {
+          "address": "a.example",
+          "port": 443,
+          "users": [
+           {
+            "id": "b831381d-6324-4d53-ad4f-8cda48b30811"
+           }
+          ]
+         }
+        ]
+       },
+       "streamSettings": {
+        "network": "tcp",
+        "security": "reality",
+        "realitySettings": {
+         "serverName": "a"
+        }
+       }
+      },
+      {
+       "tag": "direct",
+       "protocol": "freedom",
+       "settings": {}
+      },
+      {
+       "tag": "block",
+       "protocol": "blackhole",
+       "settings": {}
+      }
+     ]
+    },
+    {
+     "remarks": "no port",
+     "dns": {
+      "servers": [
+       "https://dns.example/dns-query"
+      ]
+     },
+     "outbounds": [
+      {
+       "tag": "proxy",
+       "protocol": "vless",
+       "settings": {
+        "vnext": [
+         {
+          "address": "a.example",
+          "port": 0,
+          "users": [
+           {
+            "id": "b831381d-6324-4d53-ad4f-8cda48b30811"
+           }
+          ]
+         }
+        ]
+       },
+       "streamSettings": {
+        "network": "tcp",
+        "security": "reality",
+        "realitySettings": {
+         "serverName": "www.example.org",
+         "publicKey": "PUBKEY_-1",
+         "shortId": "0a1b",
+         "fingerprint": "firefox",
+         "spiderX": "/x"
+        }
+       }
+      },
+      {
+       "tag": "direct",
+       "protocol": "freedom",
+       "settings": {}
+      },
+      {
+       "tag": "block",
+       "protocol": "blackhole",
+       "settings": {}
+      }
+     ]
+    },
+    {
+     "remarks": "wireguard",
+     "dns": {
+      "servers": [
+       "https://dns.example/dns-query"
+      ]
+     },
+     "outbounds": [
+      {
+       "tag": "proxy",
+       "protocol": "wireguard",
+       "settings": {
+        "secretKey": "x"
+       },
+       "streamSettings": {}
+      },
+      {
+       "tag": "direct",
+       "protocol": "freedom",
+       "settings": {}
+      },
+      {
+       "tag": "block",
+       "protocol": "blackhole",
+       "settings": {}
+      }
+     ]
+    },
+    {
+     "remarks": "fragment",
+     "dns": {
+      "servers": [
+       "https://dns.example/dns-query"
+      ]
+     },
+     "outbounds": [
+      {
+       "tag": "proxy",
+       "protocol": "vless",
+       "settings": {
+        "vnext": [
+         {
+          "address": "ok.example",
+          "port": 443,
+          "users": [
+           {
+            "id": "b831381d-6324-4d53-ad4f-8cda48b30811"
+           }
+          ]
+         }
+        ]
+       },
+       "streamSettings": {
+        "network": "tcp",
+        "security": "reality",
+        "realitySettings": {
+         "serverName": "www.example.org",
+         "publicKey": "PUBKEY_-1",
+         "shortId": "0a1b",
+         "fingerprint": "firefox",
+         "spiderX": "/x"
+        },
+        "sockopt": {
+         "dialerProxy": "cut"
+        },
+        "finalmask": {
+         "tcp": [
+          {
+           "type": "fragment",
+           "settings": {}
+          }
+         ]
+        }
+       }
+      },
+      {
+       "tag": "cut",
+       "protocol": "freedom",
+       "settings": {
+        "fragment": {}
+       }
+      },
+      {
+       "tag": "direct",
+       "protocol": "freedom",
+       "settings": {}
+      },
+      {
+       "tag": "block",
+       "protocol": "blackhole",
+       "settings": {}
+      }
+     ]
+    }
+   ],
+   "links": [
+    "vless://b831381d-6324-4d53-ad4f-8cda48b30811@ok.example:443?encryption=none&security=reality&sni=www.example.org&fp=firefox&pbk=PUBKEY_-1&sid=0a1b&spx=%2Fx&type=tcp#fragment"
+   ]
+  },
+  {
+   "name": "sing-box",
+   "config": {
+    "log": {},
+    "dns": {
+     "servers": [
+      {
+       "address": "https://dns.example/q"
+      }
+     ]
+    },
+    "outbounds": [
+     {
+      "type": "selector",
+      "tag": "→ All",
+      "outbounds": [
+       "🇫🇮 One",
+       "WS",
+       "T",
+       "S",
+       "V",
+       "H"
+      ]
+     },
+     {
+      "type": "vless",
+      "tag": "🇫🇮 One",
+      "server": "a.example",
+      "server_port": 443,
+      "uuid": "b831381d-6324-4d53-ad4f-8cda48b30811",
+      "flow": "xtls-rprx-vision",
+      "tls": {
+       "enabled": true,
+       "server_name": "s.example",
+       "utls": {
+        "enabled": true,
+        "fingerprint": "chrome"
+       },
+       "reality": {
+        "enabled": true,
+        "public_key": "K",
+        "short_id": "01"
+       }
+      }
+     },
+     {
+      "type": "vless",
+      "tag": "WS",
+      "server": "b.example",
+      "server_port": 443,
+      "uuid": "b831381d-6324-4d53-ad4f-8cda48b30811",
+      "tls": {
+       "enabled": true,
+       "server_name": "b.example",
+       "insecure": true,
+       "alpn": "http/1.1"
+      },
+      "transport": {
+       "type": "ws",
+       "path": "/w",
+       "headers": {
+        "Host": [
+         "c.example"
+        ]
+       }
+      }
+     },
+     {
+      "type": "trojan",
+      "tag": "T",
+      "server": "t.example",
+      "server_port": 443,
+      "password": "pw",
+      "tls": {
+       "enabled": true,
+       "server_name": "t.example"
+      },
+      "transport": {
+       "type": "grpc",
+       "service_name": "g"
+      }
+     },
+     {
+      "type": "shadowsocks",
+      "tag": "S",
+      "server": "1.2.3.4",
+      "server_port": 8388,
+      "method": "aes-256-gcm",
+      "password": "secret"
+     },
+     {
+      "type": "vmess",
+      "tag": "V",
+      "server": "v.example",
+      "server_port": 80,
+      "uuid": "b831381d-6324-4d53-ad4f-8cda48b30811",
+      "security": "auto",
+      "alter_id": 0,
+      "transport": {
+       "type": "http",
+       "host": [
+        "h.example"
+       ],
+       "path": "/h"
+      }
+     },
+     {
+      "type": "hysteria2",
+      "tag": "H",
+      "server": "h.example",
+      "server_ports": [
+       "20000:30000"
+      ],
+      "password": "pw",
+      "obfs": {
+       "type": "salamander",
+       "password": "o"
+      },
+      "tls": {
+       "enabled": true,
+       "server_name": "h.example",
+       "insecure": true
+      }
+     },
+     {
+      "type": "direct",
+      "tag": "direct"
+     },
+     {
+      "type": "block",
+      "tag": "block"
+     }
+    ]
+   },
+   "links": [
+    "vless://b831381d-6324-4d53-ad4f-8cda48b30811@a.example:443?encryption=none&security=reality&sni=s.example&fp=chrome&pbk=K&sid=01&flow=xtls-rprx-vision&type=tcp#%F0%9F%87%AB%F0%9F%87%AE%20One",
+    "vless://b831381d-6324-4d53-ad4f-8cda48b30811@b.example:443?encryption=none&security=tls&sni=b.example&alpn=http%2F1.1&allowInsecure=1&type=ws&host=c.example&path=%2Fw#WS",
+    "trojan://pw@t.example:443?security=tls&sni=t.example&type=grpc&serviceName=g#T",
+    "ss://YWVzLTI1Ni1nY206c2VjcmV0@1.2.3.4:8388#S",
+    "vmess://eyJ2IjoiMiIsInBzIjoiViIsImFkZCI6InYuZXhhbXBsZSIsInBvcnQiOiI4MCIsImlkIjoiYjgzMTM4MWQtNjMyNC00ZDUzLWFkNGYtOGNkYTQ4YjMwODExIiwiYWlkIjoiMCIsInNjeSI6ImF1dG8iLCJuZXQiOiJodHRwIiwidHlwZSI6Im5vbmUiLCJob3N0IjoiaC5leGFtcGxlIiwicGF0aCI6Ii9oIiwidGxzIjoiIiwic25pIjoiIiwiYWxwbiI6IiIsImZwIjoiIn0=",
+    "hysteria2://pw@h.example:20000?sni=h.example&obfs=salamander&obfs-password=o&insecure=1#H"
+   ]
+  },
+  {
+   "name": "sing-box-what-no-link-can-say",
+   "config": {
+    "log": {},
+    "dns": {
+     "servers": [
+      {
+       "address": "https://dns.example/q"
+      }
+     ]
+    },
+    "outbounds": [
+     {
+      "type": "selector",
+      "tag": "→ All",
+      "outbounds": [
+       "far",
+       "near",
+       "plugin",
+       "quic",
+       "tuic"
+      ]
+     },
+     {
+      "type": "vless",
+      "tag": "far",
+      "server": "a.example",
+      "server_port": 443,
+      "uuid": "b831381d-6324-4d53-ad4f-8cda48b30811",
+      "detour": "near"
+     },
+     {
+      "type": "vless",
+      "tag": "near",
+      "server": "n.example",
+      "server_port": 443,
+      "uuid": "b831381d-6324-4d53-ad4f-8cda48b30811",
+      "detour": "direct"
+     },
+     {
+      "type": "shadowsocks",
+      "tag": "plugin",
+      "server": "a.example",
+      "server_port": 443,
+      "method": "aes-256-gcm",
+      "password": "x",
+      "plugin": "obfs-local"
+     },
+     {
+      "type": "vless",
+      "tag": "quic",
+      "server": "a.example",
+      "server_port": 443,
+      "uuid": "b831381d-6324-4d53-ad4f-8cda48b30811",
+      "transport": {
+       "type": "quic"
+      }
+     },
+     {
+      "type": "tuic",
+      "tag": "tuic",
+      "server": "a.example",
+      "server_port": 443,
+      "uuid": "b831381d-6324-4d53-ad4f-8cda48b30811"
+     },
+     {
+      "type": "direct",
+      "tag": "direct"
+     },
+     {
+      "type": "block",
+      "tag": "block"
+     }
+    ]
+   },
+   "links": [
+    "vless://b831381d-6324-4d53-ad4f-8cda48b30811@n.example:443?encryption=none&security=none&type=tcp#near"
+   ]
+  },
+  {
+   "name": "a-config-with-no-server-in-it",
+   "config": {
+    "remarks": "empty",
+    "dns": {
+     "servers": [
+      "https://dns.example/dns-query"
+     ]
+    },
+    "outbounds": [
+     {
+      "tag": "direct",
+      "protocol": "freedom",
+      "settings": {}
+     },
+     {
+      "tag": "block",
+      "protocol": "blackhole",
+      "settings": {}
+     }
+    ]
+   },
+   "links": []
+  },
+  {
+   "name": "our-own-bundle",
+   "config": {
+    "version": 4,
+    "locations": []
+   },
+   "links": null
+  },
+  {
+   "name": "not-a-config",
+   "config": [
+    1,
+    "two",
+    {
+     "three": 3
+    }
+   ],
+   "links": null
+  },
+  {
+   "name": "a-link-list",
+   "text": "vless://b831381d-6324-4d53-ad4f-8cda48b30811@a.example:443#a\nss://x",
+   "links": null
+  },
+  {
+   "name": "broken-json",
+   "text": "[{\"outbounds\": [}]",
+   "links": null
+  },
+  {
+   "name": "empty",
+   "text": "",
+   "links": null
+  }
+ ]
+}

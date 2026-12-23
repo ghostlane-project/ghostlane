@@ -378,6 +378,21 @@
     },
     {
       "expect": {
+        "host": "h",
+        "insecure": false,
+        "label": "h",
+        "obfsPassword": "",
+        "password": "user:p+w/d%",
+        "pinSHA256": "",
+        "port": 443,
+        "sni": "s"
+      },
+      "group": "hy2",
+      "line": "hysteria2://user%3Ap+w%2Fd%25@h:443?sni=s",
+      "name": "hy2-password-escaped"
+    },
+    {
+      "expect": {
         "key": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
         "label": "🇨🇦 CA · VP8",
         "provider": "telemost",

@@ -3,6 +3,7 @@ package org.olcbox.app.data.datasource
 import io.ktor.http.decodeURLPart
 import org.olcbox.app.data.model.DeviceRefusal
 import org.olcbox.app.data.model.SubscriptionMetadata
+import org.olcbox.app.net.ServerConfigs
 
 /** A device refusal a panel wrote as one placeholder line in place of its list: its kind and its reason. */
 internal data class PlaceholderRefusal(val kind: DeviceRefusal, val reason: String)
@@ -26,7 +27,7 @@ internal data class PlaceholderRefusal(val kind: DeviceRefusal, val reason: Stri
 internal fun placeholderRefusal(body: String, announce: String?): PlaceholderRefusal? {
     val text = body.trim()
     val decoded = if ("://" in text) text else SubscriptionBodyCodec.decodeBase64(text) ?: text
-    val line = decoded.lines().map { it.trim() }.filter { it.isNotEmpty() }.singleOrNull() ?: return null
+    val line = (ServerConfigs.linksOf(decoded) ?: decoded.lines()).map { it.trim() }.filter { it.isNotEmpty() }.singleOrNull() ?: return null
     if (!isPlaceholderLine(line)) return null
     val reason = announce?.trim()?.takeIf { it.isNotEmpty() }
         ?: line.substringAfter('#', "").let { fragment -> runCatching { fragment.decodeURLPart() }.getOrDefault(fragment) }
