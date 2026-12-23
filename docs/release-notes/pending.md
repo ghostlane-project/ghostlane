@@ -60,6 +60,10 @@ The mode "Only blocked sites through the tunnel" is now on the iPhone. Sites blo
 
 A WebTunnel line, VLESS over an HTTP upgrade on an ordinary website's address, was shown as "TLS" among the others. It is now called WebTunnel and has a filter of its own. Smart connect tries it beside the server's other protocols: until now it never did, because the app took the line for another server.
 
+### A server that goes silent is noticed
+
+On Android and the desktop a server that stopped answering in the middle of a session used to stay "Connected" for as long as the app's own part kept running: nothing loaded, and nothing was tried. When your device sends and nothing comes back, the app now asks the server, and after two questions without an answer it reconnects and, with smart connect on, goes over to another server of the same country.
+
 ### Fixed
 
 With only blocked sites in the tunnel, and with a provider's profile that sends only its own sites there, a server that carries nothing no longer looks connected. The app asked two sites that such a routing sends past the server, and they answered whatever the server did; the exit shown was your own address. They are asked through the server now, so smart connect moves on when it is dead.

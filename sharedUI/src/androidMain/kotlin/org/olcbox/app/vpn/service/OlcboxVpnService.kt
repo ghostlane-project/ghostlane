@@ -76,6 +76,7 @@ import org.olcbox.app.net.LocationKind
 import org.olcbox.app.net.Routing
 import org.olcbox.app.net.SessionFailover
 import org.olcbox.app.net.XrayConfig
+import org.olcbox.app.net.SilentLine
 import org.olcbox.app.net.SmartConnect
 import org.olcbox.app.net.SocksLogin
 import org.olcbox.app.net.TransportGroup
@@ -1587,6 +1588,7 @@ class OlcboxVpnService : VpnService() {
         watchdogTunStats = null
         watchdogStalledSamples = 0
         val mode = connectionMode
+        val silentLine = silentLine(mode)
         launchExpiryCheck()
         watchdogJob = scope.launch {
             while (isActive && OlcboxVpnState.status.value is VpnStatus.Connected) {
@@ -1643,8 +1645,31 @@ class OlcboxVpnService : VpnService() {
                     requestTransportRecovery("TUN traffic stalled", fullRestart = false)
                     return@launch
                 }
+
+                val silentSince = silentLine?.read(currentTraffic(), System::currentTimeMillis)
+                if (silentSince != null) {
+                    // A phone that lost its network while it asked: the next
+                    // round says so above.
+                    if (findActiveUpstreamNetwork() == null) continue
+                    addLog("Watchdog: the server left two questions unanswered")
+                    addLog(activeCoreDiagnostics())
+                    outage = silentSince
+                    requestTransportRecovery("The server does not answer", fullRestart = false)
+                    return@launch
+                }
             }
         }
+    }
+
+    /**
+     * The watch for a server that falls silent under a core that runs. None in
+     * proxy mode, which counts no traffic, and none for a room: its engine
+     * hears of its own losses, and a room under a large upload answers late.
+     */
+    private fun silentLine(mode: AndroidConnectionMode): SilentLine? {
+        if (mode != AndroidConnectionMode.Tun) return null
+        if (OlcboxVpnState.activeLocation?.kind == LocationKind.Olcrtc) return null
+        return SilentLine { OlcboxVpnState.channelProxy?.let { SilentLine.answersThrough(it) } ?: true }
     }
 
     /**

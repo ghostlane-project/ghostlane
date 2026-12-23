@@ -178,6 +178,24 @@ class LineSupervisionTest {
         assertTrue("restartLineBehindTun(" in restart, "the LAN restart does not go behind the standing tunnel")
     }
 
+    /** Read from the sources too: the rule itself is SilentLineTest's. */
+    @Test
+    fun aServerThatFallsSilentIsTriedAgainBehindTheTunnel() {
+        val desktop = File("src/jvmMain/kotlin/org/olcbox/app/vpn/DesktopVpnManager.kt").readText()
+        val watch = desktop.substringAfter("private fun startSilenceWatcher(", "").substringBefore("\n    }\n")
+        assertTrue("silent.read(readTraffic()" in watch, "the desktop does not read the tunnel's counters")
+        assertTrue("restartLineBehindTun(line, requestGeneration, outage)" in watch, "the outage is not handed on")
+        for (up in listOf("connected — exit", "The line is up behind")) {
+            assertTrue(
+                "startSilenceWatcher(line, requestGeneration)" in desktop.substringAfter(up, "").substringBefore("\n        }"),
+                "no watch after: $up"
+            )
+        }
+        val android = File("src/androidMain/kotlin/org/olcbox/app/vpn/service/OlcboxVpnService.kt").readText()
+        val found = android.substringAfter("silentLine?.read(currentTraffic()", "").substringBefore("return@launch")
+        assertTrue(found.indexOf("outage = silentSince") in 0..<found.indexOf("requestTransportRecovery("))
+    }
+
     @Test
     fun aLanChangeRestartsTheEngineThatHoldsTheInboundAndOnlyThat() {
         val sharing = socks.copy(

@@ -186,6 +186,7 @@ smart.transport-probe                | a,i,m,l,w | README.MD::Smart connect | Be
 smart.olcrtc-fallback                | a,i,m,l,w | docs/protocols.md::ends on olcRTC in the | Smart connect ends on olcRTC of the same country, and never changes the country
 smart.whitelist-first                | a | docs/protocols.md::goes to olcRTC first | When only domestic sites answer, Android goes to olcRTC first
 smart.session-failover               | a,i,m,l,w | docs/protocols.md::After two failed reconnects | A server that dies in a session: the other transports, then the same country's servers, then olcRTC (not on the iPhone), behind the tunnel
+smart.silent-server                  | a,m,l,w | docs/protocols.md::A server can also go quiet | A server that falls silent under a running core is asked, and after two questions without an answer it is one that failed
 smart.candidate-check                | a,m,l,w | docs/protocols.md::A candidate is checked by an engine of its own first | A failover candidate is checked by an engine of its own, so a dead one costs a check and not a reconnect
 smart.linux-no-dialog                | l | docs/protocols.md::no dialog is opened for a | On Linux a failover never opens a password dialog by itself
 setting.autoSelectLowest             | a,i,m,l,w | docs/lowest-selection.md::Lowest latency | Choose the lowest-latency server automatically, per list

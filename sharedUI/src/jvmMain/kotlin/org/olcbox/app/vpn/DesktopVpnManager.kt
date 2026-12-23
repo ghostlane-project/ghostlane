@@ -48,6 +48,7 @@ import org.olcbox.app.net.LocationKind
 import org.olcbox.app.net.OlcrtcDtls
 import org.olcbox.app.net.Routing
 import org.olcbox.app.net.SessionFailover
+import org.olcbox.app.net.SilentLine
 import org.olcbox.app.net.SmartConnect
 import org.olcbox.app.net.SocksLogin
 import org.olcbox.app.data.repository.LocationsRepository
@@ -211,6 +212,7 @@ class DesktopVpnManager private constructor(
     private var tunProcessWatchJob: Job? = null
     private var macTunWatchJob: Job? = null
     private var coreWatchJob: Job? = null
+    private var silenceWatchJob: Job? = null
 
     /**
      * The restart of a dead core or engine, from the moment the death is noticed
@@ -1272,6 +1274,7 @@ class DesktopVpnManager private constructor(
             engine.sessionUp(desktopMode)
             addLog("$transport connected — exit ${exit.label()}")
             startCoreWatcher(line, requestGeneration)
+            startSilenceWatcher(line, requestGeneration)
         } catch (e: Exception) {
             if (e is CancellationException) {
                 addLog("Desktop start cancelled")
@@ -2159,8 +2162,7 @@ class DesktopVpnManager private constructor(
         tunProcessWatchJob?.cancel()
         tunProcessWatchJob = null
 
-        coreWatchJob?.cancel()
-        coreWatchJob = null
+        stopLineWatchers()
 
         lineRestartJob?.cancel()
         lineRestartJob = null
@@ -2520,6 +2522,49 @@ class DesktopVpnManager private constructor(
     }
 
     /**
+     * Notices a server that falls silent under a core that runs ([SilentLine]).
+     * The line is then tried again behind the tun as a dead one is, and the
+     * outage it is given began with the first question left unanswered.
+     *
+     * Not in proxy mode, where nothing counts what the session carries, and not
+     * for a room: its engine hears of its own losses, and a room under a large
+     * upload answers late.
+     */
+    private fun startSilenceWatcher(line: SessionLine, requestGeneration: Long) {
+        silenceWatchJob?.cancel()
+        silenceWatchJob = null
+        if (line.isOlcrtc || line.desktopMode == DesktopMode.SystemProxy) return
+        silenceWatchJob = scope.launch {
+            val silent = SilentLine { SilentLine.answersThrough(line.verifiedThrough) }
+            while (isActive) {
+                delay(SilentLine.INTERVAL_MS)
+                if (requestGeneration != generation || sessionLine !== line) return@launch
+                val outage = silent.read(readTraffic(), System::currentTimeMillis) ?: continue
+                if (!networkPresent()) continue
+
+                // In a coroutine of its own: the restart cancels this job.
+                scope.launch {
+                    mutex.withLock {
+                        if (requestGeneration != generation || sessionLine !== line) return@withLock
+                        if (lineRestartJob != null) return@withLock
+                        addLog("The server left two questions unanswered while the core runs")
+                        restartLineBehindTun(line, requestGeneration, outage)
+                    }
+                }
+                return@launch
+            }
+        }
+    }
+
+    /** Both watches over the session's line, which is about to be another one, to be restarted, or to end. */
+    private fun stopLineWatchers() {
+        coreWatchJob?.cancel()
+        coreWatchJob = null
+        silenceWatchJob?.cancel()
+        silenceWatchJob = null
+    }
+
+    /**
      * One of a session's processes is gone, and which one decides what becomes
      * of the tunnel ([LineSupervision.restartsBehindTun]).
      *
@@ -2569,15 +2614,20 @@ class DesktopVpnManager private constructor(
      * It goes on for as long as the session does. There is no attempt after
      * which giving up is better: the alternative to waiting behind a closed
      * tunnel is an error over an open one.
+     *
+     * [began] is an outage that was noticed before anything died.
      */
-    private fun restartLineBehindTun(line: SessionLine, requestGeneration: Long) {
+    private fun restartLineBehindTun(
+        line: SessionLine,
+        requestGeneration: Long,
+        began: SessionFailover.Outage? = null
+    ) {
         // One restart per outage. A second death reported while it runs (the
         // front after the engine, the other core of an XHTTP line) needs none
         // of its own: every attempt starts whatever of the line is not running.
         if (lineRestartJob != null) return
 
-        coreWatchJob?.cancel()
-        coreWatchJob = null
+        stopLineWatchers()
         setStatus(VpnStatus.Reconnecting)
         addLog(
             "The ${line.heldName()} stays as it is while the line is restarted behind it; " +
@@ -2592,7 +2642,7 @@ class DesktopVpnManager private constructor(
                     "administrator again; until the password is given the tunnel stays and nothing passes"
             )
         }
-        lineRestartJob = launchLineAttempts(line, requestGeneration)
+        lineRestartJob = launchLineAttempts(line, requestGeneration, began = began)
     }
 
     /**
@@ -2792,8 +2842,7 @@ class DesktopVpnManager private constructor(
      * can end in a full restart, and a move nobody asked for does neither.
      */
     private fun takeAsSessionLine(next: SessionLine) {
-        coreWatchJob?.cancel()
-        coreWatchJob = null
+        stopLineWatchers()
         processWatchJob?.cancel()
         processWatchJob = null
         watchedEngine = null
@@ -2995,9 +3044,10 @@ class DesktopVpnManager private constructor(
     private fun launchLineAttempts(
         line: SessionLine,
         requestGeneration: Long,
-        startedNow: Boolean = false
+        startedNow: Boolean = false,
+        began: SessionFailover.Outage? = null
     ): Job = scope.launch {
-        val outage = LineOutage()
+        val outage = LineOutage().apply { counted = began }
         if (startedNow) {
             if (lineAttempt { confirmLine(line, requestGeneration) }) return@launch
             if (movedAfterFailedAttempt(line, requestGeneration, outage)) return@launch
@@ -3106,6 +3156,7 @@ class DesktopVpnManager private constructor(
         setStatus(VpnStatus.Connected)
         addLog("The line is up behind the ${line.heldName()} — exit ${exit.label()}")
         startCoreWatcher(line, requestGeneration)
+        startSilenceWatcher(line, requestGeneration)
         restoreLanSharing(line.verifiedThrough, requestGeneration)
         // Last, with nothing after it that can fail: from here a death is a
         // new outage, and has to find no restart running.
