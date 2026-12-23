@@ -38,6 +38,8 @@ On Android and the desktop a blocked transport used to be waited for, ten second
 
 On the iPhone an olcRTC room went silent for 15 to 25 seconds when the phone moved between Wi-Fi and mobile data. It is now opened again on the new network a second and a half after the phone has settled there, as on Android (#59).
 
+Over Hysteria2 the app refused every new connection while 64 were already open, so on a busy phone a speed test or a page with many hosts failed although the tunnel was up. It now opens up to 1024 at once, as many as a stock server takes.
+
 A Hysteria2 password with characters escaped in the link (`%2F`, `%3A`) was sent to the server as written, so the connection was refused. It is now decoded. A `+` in a Trojan, Shadowsocks or Hysteria2 password stays a `+`.
 
 A pasted `happ://add/…` link used to be taken for a provider's hidden link: the import failed, and the link was sent to the service that opens hidden links. It is now read on the device and sent to nobody.
