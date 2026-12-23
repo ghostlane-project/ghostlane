@@ -11,6 +11,7 @@ import org.gradle.api.tasks.OutputDirectory
 import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
+import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
 
@@ -514,6 +515,9 @@ tasks.withType<org.gradle.api.tasks.testing.Test>().matching { it.name == "jvmTe
     inputs.file(layout.projectDirectory.file("src/androidMain/kotlin/org/olcbox/app/vpn/service/OlcboxVpnService.kt"))
         .withPropertyName("androidVpnServiceSource")
         .withPathSensitivity(PathSensitivity.RELATIVE)
+    // What a failed test said, and not only the line it said it on: the checks
+    // keep the log and no report.
+    testLogging { exceptionFormat = TestExceptionFormat.FULL }
     // The tests read the English screen (LocalizationTest switches language itself),
     // so a machine set to another language must not change what they see.
     systemProperty("user.language", "en")

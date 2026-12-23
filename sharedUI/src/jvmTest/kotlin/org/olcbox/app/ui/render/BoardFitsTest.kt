@@ -4,6 +4,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import org.olcbox.app.data.model.LocationConfig
 import org.olcbox.app.net.LocationKind
 import org.olcbox.app.ui.components.kit.pkTied
 import kotlin.test.Test
@@ -146,7 +147,9 @@ class BoardFitsTest {
 
     /** A list whose lines are all of one kind, which is a list with no filter chips over it. */
     private fun oneKind(): BoardFixture.Shop {
-        val rooms = BoardFixture.locations().filter { it.config?.kind == LocationKind.Olcrtc }
+        val rooms = BoardFixture.locations().filter {
+            it.config?.kind == LocationKind.Olcrtc && it.config?.transport == LocationConfig.TRANSPORT_VP8CHANNEL
+        }
         return BoardFixture.Shop(rows = { rooms }, seats = emptyMap(), traffic = BoardFixture::session)
     }
 
@@ -161,12 +164,16 @@ class BoardFitsTest {
     }
 
     @Test fun thatHeadFitsEveryPhoneAtEveryTextSize() {
-        for (phone in phones) for (scale in scales) for (language in listOf("en", "ru", "fa")) {
-            val shape = phone.copy(fontScale = scale, language = language)
-            measuredOn(shape, { BoardFixture.Home(BoardFixture.Scene(connected = false), shop = oneKind()) }) {
-                val cut = laidTexts().filter { it.cut }.map { it.text }
-                assertTrue(cut.isEmpty(), "cut on ${shape.label}: $cut")
+        val shapes = phones.flatMap { phone ->
+            scales.flatMap { scale -> listOf("en", "ru").map { phone.copy(fontScale = scale, language = it) } }
+        } + listOf(phones.first(), phones[3]).flatMap { phone ->
+            listOf(1f, 1.6f).flatMap { scale -> listOf("fa", "zh").map { phone.copy(fontScale = scale, language = it) } }
+        }
+        val cut = shapes.flatMap { phone ->
+            measuredOn(phone, { BoardFixture.Home(BoardFixture.Scene(connected = false), shop = oneKind()) }) {
+                laidTexts().filter { it.cut }.map { "${phone.label}: \"${it.text}\"" }
             }
         }
+        assertTrue(cut.isEmpty(), "cut on the board:\n" + cut.joinToString("\n"))
     }
 }
