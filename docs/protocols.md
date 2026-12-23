@@ -119,10 +119,15 @@ session if it is back: then it was the network that was gone. The app learns of 
 move when you open it next, makes that server the active one and says which it is. A
 session on the iPhone does not move into an olcRTC room, or out of one.
 
-The desktop differs in three things. The count begins from a server the app is
-already retrying: a core or an olcRTC engine that died, or a server chosen while
-connected that never answered. A server that goes quiet under a core that keeps
-running is not noticed there, so nothing moves. olcRTC does not go first on a
+A server can also go quiet while everything on your device keeps running. Android
+and the desktop notice that by the traffic of the tunnel: when it sends for ten
+seconds and next to nothing comes back, the app asks the server for a page of a few
+bytes through the line, and two questions in a row without an answer count as the
+first failed reconnect. An idle device asks nothing. An olcRTC room is watched by
+its own engine instead, and in proxy mode nothing counts the traffic, so there a
+quiet server is not noticed.
+
+The desktop differs in two things. olcRTC does not go first on a
 whitelisted network: from behind its own tunnel the app cannot ask which kind of
 network it is on, and "a network is present" means the machine still has a
 default route of its own. And on Linux, where an olcRTC engine runs as root and
