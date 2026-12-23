@@ -2425,6 +2425,57 @@ class LocationsRepositoryImplTest {
         assertNull(resolver.asked)
     }
 
+    // --- a link made for another app ----------------------------------------
+    //
+    // `happ://add/<list address>` holds the address in the open. It was taken for
+    // a partner's hidden link and sent to the resolver whole, so the address of
+    // a list that has nothing to do with it left the phone, and the paste failed.
+
+    @Test
+    fun aLinkMadeForAnotherAppIsReadHereAndToldToNobody() = runTest {
+        val list = "https://lists.example.test/s/Abc?format=raw"
+        for (link in listOf(
+            "happ://add/$list",
+            "clash://install-config?url=https%3A%2F%2Flists.example.test%2Fs%2FAbc%3Fformat%3Draw&name=My%20VPN",
+            "ghostlane://add/$list",
+        )) {
+            val source = FakeLocationsDataSource()
+            val resolver = FakeResolver(PartnerLinkResult.NotFound)
+            val asked = mutableListOf<String>()
+
+            val ok = LocationsRepositoryImpl(
+                dataSource = source,
+                httpClient = HttpClient(MockEngine { request ->
+                    asked += request.url.toString()
+                    respond(subscriptionBody)
+                }),
+                partnerLinkResolver = resolver
+            ).importText(link)
+
+            assertTrue(ok, link)
+            assertNull(resolver.asked, link)
+            assertEquals(listOf(list), asked, link)
+            val entry = source.stored!!.locations.single()
+            assertEquals(list, entry.subscriptionUrl, link)
+            assertNull(entry.subscriptionOriginLink, "$link hides nothing")
+        }
+    }
+
+    @Test
+    fun aHappLinkThatHoldsNoAddressIsToldToNobodyEither() = runTest {
+        val source = FakeLocationsDataSource()
+        val resolver = FakeResolver(PartnerLinkResult.NotFound)
+
+        val ok = LocationsRepositoryImpl(
+            dataSource = source,
+            partnerLinkResolver = resolver
+        ).importText("happ://routing/onadd/eyJOYW1lIjoiUlUifQ==")
+
+        assertFalse(ok)
+        assertNull(resolver.asked)
+        assertNull(source.stored)
+    }
+
     // --- an encrypted subscription stays encrypted -------------------------
     //
     // The crypt link exists so the endpoint is unreadable; the app decrypted it,

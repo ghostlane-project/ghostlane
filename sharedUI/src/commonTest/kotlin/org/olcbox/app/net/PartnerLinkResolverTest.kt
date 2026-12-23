@@ -29,6 +29,15 @@ class PartnerLinkResolverTest {
     }
 
     @Test
+    fun onlyAHiddenHappLinkIsAPartnersLink() {
+        assertTrue(isPartnerLink("happ://crypt/abc"))
+        assertTrue(isPartnerLink("HAPP://crypt5/abc"))
+        // An address in the open is read here; the routing link is no list at all.
+        assertEquals(false, isPartnerLink("happ://add/https://sub.example/s/abc"))
+        assertEquals(false, isPartnerLink("happ://routing/onadd/eyJ9"))
+    }
+
+    @Test
     fun aResolvedLinkComesBackVerbatim() = runTest {
         val resolver = HttpPartnerLinkResolver(
             client(HttpStatusCode.OK, """{"link":"olcrtc://crypt1/QUJD"}"""),

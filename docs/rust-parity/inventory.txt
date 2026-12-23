@@ -27,6 +27,7 @@ import.olcrtc.room-fields            | a,i,m,l,w | sharedUI/src/commonMain/kotli
 import.olcrtc.rooms-group            | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/data/datasource/LocationsDatasource.kt::parseFailoverRooms | The ##rooms header names the rooms of one failover group
 import.crypt1                        | a,i,m,l,w,c | sharedUI/src/commonMain/kotlin/org/olcbox/app/crypt/CryptCodec.kt::olcrtc://crypt1/ | An encrypted olcrtc://crypt1 link or list body (release builds carry the key)
 import.partner-link                  | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/net/PartnerLinkResolver.kt::happ:// | A partner's happ://crypt link is resolved to a readable link
+import.other-apps-link               | a,i,m,l,w,c | sharedUI/src/commonMain/kotlin/org/olcbox/app/net/ImportLink.kt::fun listAddressOf | A list's address out of a link made for another app (happ://add/, clash://install-config?url=, sub://), pasted or scanned
 import.link.vless                    | a,i,m,l,w,c | sharedUI/src/commonMain/kotlin/org/olcbox/app/net/LinkParser.kt::fun parseVless | A vless:// link
 import.link.hysteria2                | a,i,m,l,w,c | sharedUI/src/commonMain/kotlin/org/olcbox/app/net/LinkParser.kt::fun parseHy2 | A hysteria2:// link
 import.link.hy2                      | a,i,m,l,w,c | sharedUI/src/commonMain/kotlin/org/olcbox/app/net/LinkParser.kt::hy2:// | A hy2:// link, the short spelling of hysteria2

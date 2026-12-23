@@ -51,7 +51,7 @@ distroless, the released binary and nothing else), see [Containers](#containers)
 
 ## First connection
 
-    ghostlane add 'https://…/sub/…'      # a subscription URL, a ghostlane:// link, or one olcrtc://, vless:// or hysteria2:// line
+    ghostlane add 'https://…/sub/…'      # a subscription URL, a ghostlane:// link or another app's (happ://add/…, clash://install-config?url=…), or one olcrtc://, vless:// or hysteria2:// line
     ghostlane list                       # every line with its country and carrier
     ghostlane connect DE --proxy         # or --tun
     ghostlane status

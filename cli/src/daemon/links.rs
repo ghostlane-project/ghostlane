@@ -583,14 +583,15 @@ pub fn select<'a>(entries: &'a [Entry], selector: &str) -> Result<Vec<&'a Entry>
     ))
 }
 
-/// The app's deep links: `ghostlane://add?url=…` and `ghostlane://add/<raw>`.
+/// The app's deep links, `ghostlane://add?url=…` and `ghostlane://add/<raw>`,
+/// and the buttons pages write for other apps around a list's address.
 pub fn import_payload(source: &str) -> String {
     let text = source.trim();
-    let Some(rest) = text.get(.."ghostlane://".len()) else {
-        return text.to_string();
-    };
-    if !rest.eq_ignore_ascii_case("ghostlane://") {
-        return text.to_string();
+    let ours = text
+        .get(.."ghostlane://".len())
+        .is_some_and(|scheme| scheme.eq_ignore_ascii_case("ghostlane://"));
+    if !ours {
+        return gl_links::list_address_of(text).unwrap_or_else(|| text.to_string());
     }
     let rest = &text["ghostlane://".len()..];
     for host in ["add", "import"] {
@@ -632,6 +633,25 @@ pub fn first_non_empty(first: &str, second: &str) -> String {
 
 pub fn mask(url: &str) -> String {
     store::mask_url(url)
+}
+
+#[cfg(test)]
+mod envelope_tests {
+    use super::*;
+
+    #[test]
+    fn a_button_made_for_another_app_gives_its_lists_address() {
+        let list = "https://sub.example/s/Abc?format=raw";
+        for link in [
+            format!("happ://add/{list}"),
+            "clash://install-config?url=https%3A%2F%2Fsub.example%2Fs%2FAbc%3Fformat%3Draw&name=x"
+                .to_string(),
+            format!("ghostlane://add/{list}"),
+        ] {
+            assert_eq!(import_payload(&link), list, "{link}");
+        }
+        assert_eq!(import_payload("happ://crypt5/abc"), "happ://crypt5/abc");
+    }
 }
 
 #[cfg(test)]
