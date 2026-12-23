@@ -15,8 +15,9 @@ import kotlin.io.encoding.ExperimentalEncodingApi
  * comes out as the share link [LinkParser] reads, so such a list is kept, shown,
  * refreshed and dialled as any other.
  *
- * Only the servers are taken. The DNS, the inbounds and the routing of a config
- * are the other client's own. A server that needs what a link cannot say (a
+ * Only the servers are taken. The DNS and the inbounds of a config are the
+ * other client's own, and so is its routing but for a Clash config's rules
+ * (`clashRouting`). A server that needs what a link cannot say (a
  * chain through another server, a disguise, mKCP) is left out: a row that
  * cannot work is worse than no row.
  *
@@ -36,6 +37,17 @@ object ServerConfigs {
         // Clash reads its config written as JSON too.
         if (configs.isEmpty()) return (root as? JsonObject)?.get("proxies")?.let(::clashLinks)
         return linksOf(configs.map(::readConfig))
+    }
+
+    /** The parts of a Clash config that say where traffic goes, or null when [text] is no such config. */
+    internal fun clashConfig(text: String): JsonObject? {
+        val body = text.trim()
+        val config = if (body.startsWith("{")) {
+            runCatching { Json.parseToJsonElement(body) }.getOrNull() as? JsonObject ?: return null
+        } else {
+            YamlTree.entries(body, "proxies", listOf("proxies", "mode", "rules", "proxy-groups", "geox-url")) ?: return null
+        }
+        return config.takeIf { it["proxies"] is JsonArray && it["outbounds"] == null }
     }
 
     /**

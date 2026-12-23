@@ -4,7 +4,7 @@ A subscription button made for another app now works in Ghostlane: copy the link
 
 ### Lists that are whole configs
 
-A subscription that answers with Xray's JSON configs, one or many, with a sing-box config or with a Clash config in YAML now loads: the app and the Linux command line client take the servers out of it under the names it gives them. 3x-ui's `/json/` address and Remnawave's Xray JSON are such lists. A Clash config can also be pasted as text. Its groups and rules are not read yet.
+A subscription that answers with Xray's JSON configs, one or many, with a sing-box config or with a Clash config in YAML now loads: the app and the Linux command line client take the servers out of it under the names it gives them. 3x-ui's `/json/` address and Remnawave's Xray JSON are such lists. A Clash config can also be pasted as text. The app also reads a Clash list's rules, when the list comes over HTTPS: what it sends straight out, through the tunnel or nowhere, by name, address or site list. Rules by program, by port and from separate rule files are left out, and Settings → Routing says how many.
 
 ### Routing from your provider
 
@@ -65,6 +65,8 @@ A WebTunnel line, VLESS over an HTTP upgrade on an ordinary website's address, w
 On Android and the desktop a server that stopped answering in the middle of a session used to stay "Connected" for as long as the app's own part kept running: nothing loaded, and nothing was tried. When your device sends and nothing comes back, the app now asks the server, and after two questions without an answer it reconnects and, with smart connect on, goes over to another server of the same country.
 
 ### Fixed
+
+When a provider's routing sent a site through the tunnel and the domain above it straight out, the site went out directly. The provider's own order now decides, and the tunnel goes first where it names none.
 
 With only blocked sites in the tunnel, and with a provider's profile that sends only its own sites there, a server that carries nothing no longer looks connected. The app asked two sites that such a routing sends past the server, and they answered whatever the server did; the exit shown was your own address. They are asked through the server now, so smart connect moves on when it is dead.
 
