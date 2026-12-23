@@ -85,7 +85,6 @@ import multiplatform_app.sharedui.generated.resources.action_close
 import multiplatform_app.sharedui.generated.resources.routing_lists_note
 import multiplatform_app.sharedui.generated.resources.routing_provider_blocked
 import multiplatform_app.sharedui.generated.resources.routing_provider_dropped
-import multiplatform_app.sharedui.generated.resources.routing_provider_mode
 import multiplatform_app.sharedui.generated.resources.routing_provider_mode_applies
 import multiplatform_app.sharedui.generated.resources.routing_provider_mode_not_offered
 import multiplatform_app.sharedui.generated.resources.routing_provider_only_listed
@@ -300,7 +299,7 @@ internal fun ProviderRoutingCardView(
             }
         }
     )
-    if (card.on) rows += {
+    if (card.on) rows.add {
         val opens = counts.isNotEmpty()
         Row(
             modifier = Modifier
@@ -327,7 +326,7 @@ internal fun ProviderRoutingCardView(
             }
         }
     }
-    if (card.on && open && counts.isNotEmpty()) rows += {
+    if (card.on && open && counts.isNotEmpty()) rows.add {
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
