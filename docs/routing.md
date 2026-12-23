@@ -19,11 +19,16 @@ the tunnel. They win over the mode's lists.
 On Android, iOS and desktop, an HTTPS server list can supply a
 [routing profile](providers.md#routing-you-can-send-with-a-list).
 Settings → Routing shows the selected list's profile and lets you
-switch it off for that list. When enabled, the profile adds rules and can
-select a supported mode for the connection. Your own rules take priority
-for the same domain or prefix. Changing the switch restarts an active tunnel.
+switch it off for that list. When enabled, the profile adds rules, can block
+sites, can bring site lists of its own and can select a supported mode for the
+connection. Your own rules come before everything the profile says. Changing
+the switch restarts an active tunnel.
 
-The lists ship inside the app and are pinned by hash, so no mode needs anything
+A profile's site lists are downloaded from the addresses the provider gives,
+after the server list. A connection does not wait for them: they apply from
+the next one after the download.
+
+The lists of the modes ship inside the app and are pinned by hash, so no mode needs anything
 from the network to start working; on the networks they are for, the lists are
 as likely to be unreachable as anything else. The bypass modes use v2fly's
 `category-ru`, `tld-ru` and `geoip-ru`; `category-ir` and `geoip-ir`; `cn`,
@@ -36,8 +41,8 @@ the tunnel too.
 
 | Platform | What applies |
 | --- | --- |
-| Android, TUN and proxy | Every mode and your rules. An olcRTC room applies them itself, from the engine's direct rules, which say "these go direct" and nothing else. So in a room blocked-only carries everything, and a tunnel rule can only take a site out of the region's list: a site under a whole-TLD entry such as `domain:ru` stays direct |
-| iOS | All traffic or Bypass Russia, Iran or China, with personal and provider rules. In olcRTC rooms, tunnel rules can only remove matching names from the regional direct list. A broader entry such as `domain:ru` still applies. |
+| Android, TUN and proxy | Every mode and your rules. An olcRTC room applies your rules, the provider's and a bypass itself, in the same order as a server: direct, through the tunnel, blocked. What a room does not take is the lists that are files: a provider's site lists, and the list of blocked-only, so in a room that mode carries everything |
+| iOS | Every mode and your rules. An olcRTC room applies them as on Android, and blocked-only in a room carries everything there too |
 | macOS, proxy and tunnel | Every mode and your rules |
 | Windows | Every mode and your rules in proxy mode. The Windows tunnel carries everything, and the routing screen says to use proxy mode for it |
-| Linux | olcRTC rooms: a bypass and your rules, as in a room on Android. The engine runs as root there, and root keeps its own route out of the tunnel. Other servers carry everything: their cores run as the user and reach the server bound to the physical interface, and the rules have not been moved there. The routing screen says so and does not offer blocked-only |
+| Linux | olcRTC rooms: a bypass and your rules. The engine runs as root there, and root keeps its own route out of the tunnel. Other servers carry everything: their cores run as the user and reach the server bound to the physical interface, and the rules have not been moved there. The routing screen says so and does not offer blocked-only |

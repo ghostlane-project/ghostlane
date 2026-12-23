@@ -1,5 +1,11 @@
 package org.olcbox.app.ui.features.home
 
+import multiplatform_app.sharedui.generated.resources.refresh_list_ended
+import multiplatform_app.sharedui.generated.resources.refresh_list_paused
+import multiplatform_app.sharedui.generated.resources.refresh_list_paused_until
+import multiplatform_app.sharedui.generated.resources.refresh_list_suspended
+import multiplatform_app.sharedui.generated.resources.refresh_list_traffic_used
+import org.olcbox.app.util.formatDateTime
 import multiplatform_app.sharedui.generated.resources.Res
 import multiplatform_app.sharedui.generated.resources.refresh_bulk_failed
 import multiplatform_app.sharedui.generated.resources.refresh_bulk_none
@@ -67,13 +73,20 @@ suspend fun SubscriptionRefreshFailure.localizedMessage(): String {
  * thing without whatever else a provider's text may say.
  */
 suspend fun SubscriptionRefreshError.DeviceRefused.localizedText(): String =
-    message.takeIf { it.isNotBlank() && providerTextShown() } ?: getString(refusal.fallbackText())
+    message.takeIf { it.isNotBlank() && providerTextShown() }
+        ?: untilEpochMs?.takeIf { refusal == DeviceRefusal.Paused }
+            ?.let { getString(Res.string.refresh_list_paused_until, formatDateTime(it)) }
+        ?: getString(refusal.fallbackText())
 
 /** What the app says for a refusal of this kind when the provider said nothing. */
 internal fun DeviceRefusal.fallbackText(): StringResource = when (this) {
     DeviceRefusal.LimitReached -> Res.string.refresh_device_limit_reached
     DeviceRefusal.NotSupported -> Res.string.refresh_device_not_supported
     DeviceRefusal.Blocked -> Res.string.refresh_device_blocked
+    DeviceRefusal.Ended -> Res.string.refresh_list_ended
+    DeviceRefusal.TrafficUsed -> Res.string.refresh_list_traffic_used
+    DeviceRefusal.Paused -> Res.string.refresh_list_paused
+    DeviceRefusal.Suspended -> Res.string.refresh_list_suspended
 }
 
 /**

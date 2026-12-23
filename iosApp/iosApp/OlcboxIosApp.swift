@@ -22,8 +22,13 @@ struct OlcboxIosApp: App {
         self.appSession = IosAppFactory().createSession(
             platformBridge: platformBridge,
             olcRtcBridge: olcRtcBridge,
-            packetTunnelBridge: packetTunnelBridge
+            packetTunnelBridge: packetTunnelBridge,
+            lineProbeBridge: SwiftLineProbe()
         )
+        if #available(iOS 16.4, *) {
+            TunnelCommands.session = appSession
+            TunnelCommands.tunnel = packetTunnelBridge
+        }
         // What this process holds, on the transitions that matter. The
         // extension is not what runs out of memory; the device is, and this
         // app is the largest thing on it that we control. See AppMemoryWatch.
@@ -354,6 +359,9 @@ final class PacketTunnelController: ObservableObject {
         status = Self.describe(connection.status)
         noteProfile()
     }
+
+    /// Whether the phone has the app's profile, as far as it has been read.
+    var hasProfile: Bool { manager != nil }
 
     /// Creates the VPN configuration if it is missing. The first save is what
     /// raises the system's "allow VPN configuration" prompt.
@@ -822,6 +830,8 @@ final class SwiftPacketTunnelBridge: NSObject, @unchecked Sendable, IosPacketTun
     /// the tunnel to come up, as long as 45 s, is outside the queue: a stop
     /// must not have to wait behind it.
     nonisolated(unsafe) private static var lastOperation: Task<Void, Never>?
+    /// How many stops have been queued; beside `lastOperation`, under its lock.
+    nonisolated(unsafe) private static var stopCount = 0
     private static let operationLock = NSLock()
 
     override init() {
@@ -883,6 +893,11 @@ final class SwiftPacketTunnelBridge: NSObject, @unchecked Sendable, IosPacketTun
                 request.coreConfig,
                 to: container.appendingPathComponent("core.json")
             )
+            // The other servers of the country, for the extension to go on with
+            // when this one falls silent (LineKeeper), and no word of a move
+            // that belongs to the session before.
+            try Self.handOver(request.spareLines, to: container.appendingPathComponent("lines.json"))
+            try Self.handOver(nil, to: container.appendingPathComponent("moved.json"))
             // What the Go engines read, left by a build that still wrote it:
             // sing-box's config and rule sets, Go's Xray config. Nothing
             // reads them now; removed so the container holds this start's
@@ -929,6 +944,21 @@ final class SwiftPacketTunnelBridge: NSObject, @unchecked Sendable, IosPacketTun
                 result: IosBridgeResult(success: reason == nil, message: reason)
             )
         }
+    }
+
+    /// Where the extension took the session while the app was not looking
+    /// (`SessionMove` there), told once.
+    func takeSessionMove() -> IosSessionMove? {
+        guard let container = FileManager.default.containerURL(
+            forSecurityApplicationGroupIdentifier: Self.appGroupId
+        ) else { return nil }
+        let url = container.appendingPathComponent("moved.json")
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        try? FileManager.default.removeItem(at: url)
+        guard let move = try? JSONSerialization.jsonObject(with: data) as? [String: String],
+              let from = move["from"], let to = move["to"]
+        else { return nil }
+        return IosSessionMove(fromStorageId: from, toStorageId: to)
     }
 
     /// Writes the file, or removes it when there is nothing to write.
@@ -980,6 +1010,36 @@ final class SwiftPacketTunnelBridge: NSObject, @unchecked Sendable, IosPacketTun
         queueStop()
     }
 
+    /// For a command: reads what the system is doing, and says whether there is
+    /// a profile to do anything with.
+    @MainActor func readProfile() async -> Bool {
+        await Self.controller.syncFromSystem()
+        return Self.controller.hasProfile
+    }
+
+    /// For a command: until the stop Kotlin asks for is done. Kotlin's answer
+    /// can be here before its stop is, which waits for what it was doing, so
+    /// `earlier` is `stopsAsked` from before the command: one more than that is
+    /// the stop to wait for. With no tunnel up as well, for a stop also switches
+    /// on-demand off.
+    @MainActor func waitForStop(after earlier: Int) async {
+        for _ in 0..<100 where Self.asked().stops == earlier {
+            try? await Task.sleep(nanoseconds: 50_000_000)
+        }
+        _ = await Self.asked().last?.value
+        await Self.controller.waitUntilDown()
+    }
+
+    /// How many stops have been asked for since the app started.
+    var stopsAsked: Int { Self.asked().stops }
+
+    /// The last stop or start asked for, and how many stops there were.
+    private static func asked() -> (last: Task<Void, Never>?, stops: Int) {
+        operationLock.lock()
+        defer { operationLock.unlock() }
+        return (lastOperation, stopCount)
+    }
+
     /// A stop in its turn; see `lastOperation`.
     @discardableResult
     private func queueStop() -> Task<Void, Never> {
@@ -991,6 +1051,7 @@ final class SwiftPacketTunnelBridge: NSObject, @unchecked Sendable, IosPacketTun
             await Self.controller.stop()
         }
         Self.lastOperation = stop
+        Self.stopCount += 1
         return stop
     }
 

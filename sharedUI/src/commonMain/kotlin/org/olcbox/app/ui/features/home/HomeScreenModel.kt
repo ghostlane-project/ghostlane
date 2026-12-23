@@ -6,6 +6,7 @@ import multiplatform_app.sharedui.generated.resources.blocked_invalid
 import multiplatform_app.sharedui.generated.resources.blocked_no_location
 import multiplatform_app.sharedui.generated.resources.clipboard_empty
 import multiplatform_app.sharedui.generated.resources.connect_select_failed
+import multiplatform_app.sharedui.generated.resources.command_open_first
 import multiplatform_app.sharedui.generated.resources.connect_start_failed
 import multiplatform_app.sharedui.generated.resources.import_busy
 import multiplatform_app.sharedui.generated.resources.import_empty
@@ -25,6 +26,7 @@ import multiplatform_app.sharedui.generated.resources.smart_last_resort_through
 import multiplatform_app.sharedui.generated.resources.smart_through
 import multiplatform_app.sharedui.generated.resources.smart_unchecked
 import multiplatform_app.sharedui.generated.resources.smart_whitelist_through
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.getString
 import org.olcbox.app.data.datasource.createProxyHttpClient
 import org.olcbox.app.data.model.LocationEntry
@@ -47,6 +49,8 @@ import kotlinx.coroutines.IO
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -56,6 +60,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.olcbox.app.data.exporter.LogExporter
@@ -69,9 +74,12 @@ import org.olcbox.app.data.model.SubscriptionSettings
 import org.olcbox.app.util.nowMillis
 import org.olcbox.app.data.repository.LocationsRepository
 import org.olcbox.app.data.repository.SubscriptionRefreshReport
+import org.olcbox.app.data.sets.ProviderSetsKeeper
 import org.olcbox.app.ui.features.locations.LocationItem
 import org.olcbox.app.vpn.isKillSwitchHoldSentence
 import org.olcbox.app.vpn.OlcrtcFailure
+import org.olcbox.app.vpn.CommandOutcome
+import org.olcbox.app.vpn.OutsideCommand
 import org.olcbox.app.vpn.VpnManager
 import org.olcbox.app.vpn.VpnStatus
 import org.olcbox.app.vpn.TunnelHold
@@ -93,7 +101,9 @@ class HomeScreenViewModel(
      * could: not from the background, nor over something else on the screen.
      * Null where there is no store to ask for. See [RatingRecord].
      */
-    private val askForRating: (() -> Boolean)? = null
+    private val askForRating: (() -> Boolean)? = null,
+    /** Downloads what the lists' routing profiles name; null where nothing does. */
+    val providerSets: ProviderSetsKeeper? = null
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(
@@ -273,44 +283,67 @@ class HomeScreenViewModel(
         val lastWinner = settings.lastKnownGoodTransport[key]
         if (SmartConnect.plan(active, all, lastWinner).isEmpty()) return
 
-        // Only worth asking when there is an olcRTC room to go to.
-        val whitelist = TransportGroup.olcrtcFallbacks(active, all).isNotEmpty() && whitelistCheck()
-        val plan = SmartConnect.plan(active, all, lastWinner, whitelist)
-        var blocked: String? = null
-        for (step in plan) {
-            val label = step.entry.location.transportKind().label()
-            val through = when (step) {
-                is SmartConnect.Step.Connect -> true
-                is SmartConnect.Step.Probe -> {
-                    val progress = blocked?.let { b -> getString(Res.string.smart_blocked_checking, b, label) }
-                        ?: getString(Res.string.smart_checking, label)
-                    _state.update { it.copy(progress = progress) }
-                    vpnManager.probeTransport(step.entry.location) ?: return
+        val (entry, note) = coroutineScope {
+            // Only worth asking when there is an olcRTC room to go to, and not
+            // waited for: the first transport is asked meanwhile.
+            val whitelist = async { TransportGroup.olcrtcFallbacks(active, all).isNotEmpty() && whitelistCheck() }
+            val transports = async { askTransports(SmartConnect.plan(active, all, lastWinner)) }
+            try {
+                val answered = select<SmartConnect.Asked?> {
+                    transports.onAwait { it }
+                    whitelist.onAwait { null }
+                } ?: if (whitelist.await()) SmartConnect.Asked.NoneThrough(null) else transports.await()
+                when (answered) {
+                    is SmartConnect.Asked.Through -> Choice(answered.entry)
+                    SmartConnect.Asked.CannotAsk -> null
+                    is SmartConnect.Asked.NoneThrough -> {
+                        val only = whitelist.await()
+                        SmartConnect.plan(active, all, lastWinner, only)
+                            .firstOrNull { it is SmartConnect.Step.Connect }
+                            ?.let { Choice(it.entry, if (only) Res.string.smart_whitelist_through else Res.string.smart_last_resort_through) }
+                            ?: Choice(active, Res.string.smart_unchecked)
+                    }
                 }
+            } finally {
+                whitelist.cancel()
+                transports.cancel()
             }
-            if (!through) {
-                blocked = label
-                continue
-            }
-            if (step.entry.storageId != active.storageId) {
-                locationsRepository.setActiveLocationId(step.entry.storageId)
-                loadCurrentConfigNow()
-            }
-            locationsRepository.saveSubscriptionSettings(
-                settings.copy(lastKnownGoodTransport = settings.lastKnownGoodTransport + (key to step.entry.storageId))
-            )
-            val progress = when {
-                step is SmartConnect.Step.Connect && whitelist -> getString(Res.string.smart_whitelist_through, label)
-                step is SmartConnect.Step.Connect -> getString(Res.string.smart_last_resort_through, label)
-                step.entry.storageId != active.storageId -> getString(Res.string.smart_through, label)
-                else -> null
-            }
-            _state.update { it.copy(progress = progress) }
+        } ?: return
+        if (note == Res.string.smart_unchecked) {
+            val unchecked = getString(note)
+            _state.update { it.copy(progress = unchecked) }
             return
         }
-        val unchecked = getString(Res.string.smart_unchecked)
-        _state.update { it.copy(progress = unchecked) }
+        if (entry.storageId != active.storageId) {
+            locationsRepository.setActiveLocationId(entry.storageId)
+            loadCurrentConfigNow()
+        }
+        locationsRepository.saveSubscriptionSettings(
+            settings.copy(lastKnownGoodTransport = settings.lastKnownGoodTransport + (key to entry.storageId))
+        )
+        val label = entry.location.transportKind().label()
+        val progress = when {
+            note != null -> getString(note, label)
+            entry.storageId != active.storageId -> getString(Res.string.smart_through, label)
+            else -> null
+        }
+        _state.update { it.copy(progress = progress) }
     }
+
+    /** The transport to connect, and what the screen says of it beside its name. */
+    private data class Choice(val entry: LocationEntry, val note: StringResource? = null)
+
+    /** Asks [plan]'s core transports, saying on the screen which one is being asked. */
+    private suspend fun askTransports(plan: List<SmartConnect.Step>): SmartConnect.Asked = SmartConnect.firstThrough(
+        transports = plan.filterIsInstance<SmartConnect.Step.Probe>().map { it.entry },
+        asking = { entry, failed ->
+            val label = entry.location.transportKind().label()
+            val progress = failed?.let { getString(Res.string.smart_blocked_checking, it.location.transportKind().label(), label) }
+                ?: getString(Res.string.smart_checking, label)
+            _state.update { it.copy(progress = progress) }
+        },
+        ask = { vpnManager.probeTransport(it.location) }
+    )
 
     /** Asked before a plan that has an olcRTC room to go to; a test puts its own answer here. */
     internal var whitelistCheck: suspend () -> Boolean = { whitelistMode() }
@@ -451,7 +484,7 @@ class HomeScreenViewModel(
     /**
      * Whether the first-run walkthrough has run. Null until the stored answer
      * arrives — the opposite of the flag above, and for the same kind of reason:
-     * defaulting to "not seen" would flash three screens of introduction at
+     * defaulting to "not seen" would flash the welcome screen at
      * somebody on their hundredth launch, every launch, for as long as the read
      * took.
      */
@@ -490,6 +523,7 @@ class HomeScreenViewModel(
             _onboardingSeen.value = locationsRepository.isOnboardingSeen()
         }
         startSubscriptionAutoRefresh()
+        startProviderSets()
 
         viewModelScope.launch {
             locationsRepository.changes
@@ -655,11 +689,19 @@ class HomeScreenViewModel(
             }
             return
         }
+        press(downAlready = false)
+    }
 
+    /**
+     * What a press with nothing on its way does. [downAlready] is a command's
+     * word that the tunnel this model still calls connected is gone, so what
+     * is wanted is a connection and not the end of one.
+     */
+    private fun press(downAlready: Boolean) {
         viewModelScope.launch {
             _state.update { it.copy(isVpnLoading = true, failure = keptFailure()) }
             try {
-                if (_state.value.isVpnConnected || vpnManager.status.value is VpnStatus.Connected) {
+                if (!downAlready && (_state.value.isVpnConnected || vpnManager.status.value is VpnStatus.Connected)) {
                     cancelAutomaticSelection()
                     refreshSubscriptionsBeforeStop()
                     vpnManager.stopVpn()
@@ -705,6 +747,58 @@ class HomeScreenViewModel(
             }
         }
     }
+
+    /**
+     * A command given outside the app: what the big button would do, and how it
+     * went. A connect goes the way a press goes, smart connect and the lowest
+     * ping included, and one over a tunnel that is up does nothing.
+     *
+     * [running] is the platform's own word that a tunnel is up, and it is taken
+     * over the status both ways. A command can be what starts this process, and
+     * the status then has yet to hear of a tunnel that was up before it; or it
+     * wakes one that slept while the VPN was switched off in the system's
+     * settings, and the status still says connected.
+     */
+    suspend fun runCommand(
+        command: OutsideCommand,
+        running: Boolean,
+        patienceMillis: Long = COMMAND_PATIENCE_MILLIS
+    ): CommandOutcome {
+        _subscriptionSettingsLoaded.first { it }
+        val status = vpnManager.status.value
+        val up = running || isComingUp() || status is VpnStatus.Connecting || status is VpnStatus.Reconnecting
+        val connect = when (command) {
+            OutsideCommand.Connect -> true
+            OutsideCommand.Disconnect -> false
+            OutsideCommand.Toggle -> !up
+        }
+        if (!connect) {
+            cancelAutomaticSelection()
+            if (running) refreshSubscriptionsBeforeStop()
+            // Asked for with nothing up as well: a kill switch may be holding the network with no tunnel.
+            vpnManager.stopVpn()
+            return CommandOutcome.Disconnected
+        }
+        if (running) return CommandOutcome.Connected
+        if (!up) {
+            // The first connection explains itself on the screen, and the system asks its own question over it.
+            if (!locationsRepository.isVpnDisclosureAccepted()) {
+                return CommandOutcome.Refused(getString(Res.string.command_open_first))
+            }
+            if (status is VpnStatus.Connected) press(downAlready = true) else ToggleVpn()
+        }
+        withTimeoutOrNull(patienceMillis) { while (isComingUp()) delay(COMMAND_LOOK_MILLIS) }
+            ?: return CommandOutcome.Connecting
+        val ended = _state.value
+        return if (ended.isVpnConnected) {
+            CommandOutcome.Connected
+        } else {
+            CommandOutcome.Refused(ended.failure ?: ended.startBlockedReason ?: getString(Res.string.connect_start_failed))
+        }
+    }
+
+    /** A connection being chosen or being made. */
+    fun isComingUp(): Boolean = selectionJob?.isActive == true || _state.value.isVpnLoading
 
     /**
      * After a refresh of the server lists, starts a running tunnel again when
@@ -904,6 +998,9 @@ class HomeScreenViewModel(
                         subscriptionProxy = vpnManager.subscriptionFetchProxy()
                     )
                 }
+                // The first launch can be a provider's link. Its list is on the
+                // board, so the screen that asks for one has nothing left to ask.
+                if ((report.imported || report.refused != null) && _onboardingSeen.value != true) markOnboardingSeen()
                 // The list's host refused this device. The list is on the board
                 // now with nothing in it but why; said here too, because the
                 // person who pasted it is waiting to hear what came of it, and
@@ -1008,6 +1105,29 @@ class HomeScreenViewModel(
                         delay(SUBSCRIPTION_AUTO_REFRESH_POLL_MS)
                     }
                 }
+            }
+        }
+    }
+
+    /**
+     * Keeps the sets of the lists' routing profiles: looked at when the stored
+     * lists change and every few minutes, so that a download that failed is
+     * tried again and a week-old one renewed.
+     */
+    private fun startProviderSets() {
+        val keeper = providerSets ?: return
+        viewModelScope.launch {
+            subscriptionSettingsLoaded.first { it }
+            while (true) {
+                // A change that comes while a file is downloaded is looked at after it: the
+                // file is most likely still asked for, and would begin again.
+                val seen = locationsRepository.changes.value
+                keeper.keep(
+                    bundle = locationsRepository.getBundle(),
+                    proxy = vpnManager.subscriptionFetchProxy(),
+                    renew = _subscriptionSettings.value.autoUpdate
+                )
+                withTimeoutOrNull(SUBSCRIPTION_AUTO_REFRESH_POLL_MS) { locationsRepository.changes.first { it != seen } }
             }
         }
     }
@@ -1194,6 +1314,10 @@ data class HomeScreenState(
  */
 private const val SUBSCRIPTION_AUTO_REFRESH_POLL_MS = 5L * 60L * 1_000L
 private const val PRE_DISCONNECT_REFRESH_TIMEOUT_MS = 3_000L
+
+/** How long a command given outside the app waits for the connection: the system gives one half a minute in all. */
+private const val COMMAND_PATIENCE_MILLIS = 20_000L
+private const val COMMAND_LOOK_MILLIS = 100L
 
 /** A tunnel that is up or on its way up: one [HomeScreenViewModel.restartVpnIfRunning] starts again. */
 private fun VpnStatus.isRunning(): Boolean =

@@ -2,6 +2,10 @@ package org.olcbox.app.ui.render
 
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import org.olcbox.app.data.model.LocationConfig
+import org.olcbox.app.net.LocationKind
 import org.olcbox.app.ui.components.kit.pkTied
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -139,5 +143,37 @@ class BoardFitsTest {
                 }
             }
         }
+    }
+
+    /** A list whose lines are all of one kind, which is a list with no filter chips over it. */
+    private fun oneKind(): BoardFixture.Shop {
+        val rooms = BoardFixture.locations().filter {
+            it.config?.kind == LocationKind.Olcrtc && it.config?.transport == LocationConfig.TRANSPORT_VP8CHANNEL
+        }
+        return BoardFixture.Shop(rows = { rooms }, seats = emptyMap(), traffic = BoardFixture::session)
+    }
+
+    @Test fun overAListOfOneKindTheSearchStandsBesideTheSort() {
+        val phone = Phone("iphone", 393, 852, language = "en")
+        measuredOn(phone, { BoardFixture.Home(BoardFixture.Scene(connected = false), shop = oneKind()) }) {
+            val search = onNodeWithContentDescription("Search rooms", useUnmergedTree = true).fetchSemanticsNode().place()
+            val sort = onNodeWithText("AS SERVED", useUnmergedTree = true).fetchSemanticsNode().place()
+            assertTrue(search.top < sort.bottom && search.bottom > sort.top, "the search has a row of its own: search $search, sort $sort")
+            assertTrue(search.right < sort.left, "the search is not before the sort: search $search, sort $sort")
+        }
+    }
+
+    @Test fun thatHeadFitsEveryPhoneAtEveryTextSize() {
+        val shapes = phones.flatMap { phone ->
+            scales.flatMap { scale -> listOf("en", "ru").map { phone.copy(fontScale = scale, language = it) } }
+        } + listOf(phones.first(), phones[3]).flatMap { phone ->
+            listOf(1f, 1.6f).flatMap { scale -> listOf("fa", "zh").map { phone.copy(fontScale = scale, language = it) } }
+        }
+        val cut = shapes.flatMap { phone ->
+            measuredOn(phone, { BoardFixture.Home(BoardFixture.Scene(connected = false), shop = oneKind()) }) {
+                laidTexts().filter { it.cut }.map { "${phone.label}: \"${it.text}\"" }
+            }
+        }
+        assertTrue(cut.isEmpty(), "cut on the board:\n" + cut.joinToString("\n"))
     }
 }

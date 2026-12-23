@@ -29,17 +29,23 @@ class CryptCodec(masterKey: ByteArray) {
 
     private fun decryptBlob(blob: String): ByteArray? {
         val raw = Base64Url.decode(blob) ?: return null
-        if (raw.size < 16 + 32) return null
-        val iv = raw.copyOfRange(0, 16)
-        val tag = raw.copyOfRange(raw.size - 32, raw.size)
-        val ct = raw.copyOfRange(16, raw.size - 32)
-        val expected = PlatformCrypto.hmacSha256(macKey, iv + ct)
-        if (!constantTimeEquals(expected, tag)) return null
-        return PlatformCrypto.aesCbcDecrypt(encKey, iv, ct)
+        return open(encKey, macKey, raw)
     }
 
     companion object {
         private const val LINK_PREFIX = "olcrtc://crypt1/"
+
+        /** `IV(16) | AES-256-CBC/PKCS7 text | HMAC-SHA256(IV | text)(32)` in the clear, or null when the tag is another's. */
+        internal fun open(encKey: ByteArray, macKey: ByteArray, raw: ByteArray): ByteArray? {
+            if (raw.size < 16 + 32) return null
+            val iv = raw.copyOfRange(0, 16)
+            val tag = raw.copyOfRange(raw.size - 32, raw.size)
+            val ct = raw.copyOfRange(16, raw.size - 32)
+            val expected = PlatformCrypto.hmacSha256(macKey, iv + ct)
+            if (!constantTimeEquals(expected, tag)) return null
+            return PlatformCrypto.aesCbcDecrypt(encKey, iv, ct)
+        }
+
         private val ENC_LABEL = "olcrtc-crypt-v1-enc".encodeToByteArray()
         private val MAC_LABEL = "olcrtc-crypt-v1-mac".encodeToByteArray()
 
@@ -50,10 +56,12 @@ class CryptCodec(masterKey: ByteArray) {
         }
 
         /**
-         * Marker-only: is this one of our encrypted links? Answers without a key,
-         * because the answer is needed even in a build that cannot open the link.
+         * Marker-only: is this one of our encrypted links, or one a provider hid
+         * ([HiddenLinks])? Answers without a key, because the answer is needed even
+         * in a build that cannot open the link.
          */
-        fun isCryptLink(text: String): Boolean = text.trim().startsWith(LINK_PREFIX)
+        fun isCryptLink(text: String): Boolean =
+            text.trim().startsWith(LINK_PREFIX) || HiddenLinks.isHiddenLink(text)
 
         /**
          * Whether the list at [url] answers with an encrypted body: its address asks

@@ -568,7 +568,8 @@ private fun AndroidMainScreenContent(
                 selected = homeState.selectedLocation,
                 routing = routingSettings,
                 settings = subscriptionSettings,
-                offered = RoutingMode.entries
+                offered = RoutingMode.entries,
+                sets = viewModel.providerSets
             ),
             onProviderRoutingChanged = { on ->
                 // The switch is the person's own, kept by the list's address. A

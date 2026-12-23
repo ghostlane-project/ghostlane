@@ -1,0 +1,25 @@
+{
+  "about": "SOCKS5 with a login over raw TCP, no TLS (sing-box server)",
+  "shape": "socks",
+  "expect": "page",
+  "link": "socks5://socks-user:socks-pass@127.0.0.1:{port}#interop-socks",
+  "mutant": {
+    "pointer": "/outbounds/0/settings/pass",
+    "value": "not-the-password"
+  },
+  "inbounds": [
+    {
+      "type": "socks",
+      "tag": "in",
+      "listen": "127.0.0.1",
+      "listen_port": "{port}",
+      "users": [
+        {
+          "username": "socks-user",
+          "password": "socks-pass"
+        }
+      ]
+    }
+  ],
+  "udp": true
+}

@@ -2,28 +2,58 @@
 
 Ghostlane is a free, open-source VPN client. You bring a server list from your
 provider; the app connects to it. It has no account and nothing to buy.
+[По-русски](support.ru.md).
 
 ## Getting a server list into the app
 
 Tap **+** on the home screen, then one of:
 
-- **Paste link or URI** — a server-list URL, a single server link (`vless://`,
-  `hysteria2://`, `hy2://`), or an olcRTC room link.
-- **Scan QR code** — the camera opens only while you are on that screen.
-- **Import file** — a server list saved as a file.
+- **Paste link or URI**: a server-list URL, a single server link (`vless://`,
+  `hysteria2://`, `trojan://` and others), or an olcRTC room link. A link made
+  for another client works too: paste it as it is.
+- **Scan QR code**: the camera opens only while you are on that screen.
+- **Import file**: a server list saved as a file.
+
+If your provider's page has a Ghostlane button, press it: the app opens and asks
+before it adds the list. On a TV choose **From your phone** and scan the code.
 
 The list appears grouped by where it came from. Pick a server and tap **Start**.
 
 ## Transports
 
-- **olcRTC** — a tunnel inside a WebRTC video call to a public meeting service.
+- **olcRTC**: a tunnel inside a WebRTC video call to a public meeting service.
   Rooms have a fixed number of slots; the occupancy bar shows how full each one
   is before you join.
 - **VLESS with Reality**, **VLESS over TLS** (including through a CDN),
   **Hysteria2** (with Salamander obfuscation) and **XHTTP**.
+- **WebTunnel**: from outside it is a visit to an ordinary website, with its own
+  domain and certificate. Worth trying where Reality or Hysteria2 is cut.
 
 Move between them as the network around you changes. If a transport does not
 connect, try another one from the same list before changing servers.
+
+**Smart connect** does this for you: when a server is published over several
+protocols, the app checks them before it connects and takes the first that gets
+through. It is on unless you switch it off in the server-list settings.
+
+## Which sites go through the tunnel
+
+Settings → **Routing**:
+
+- **Mode**: everything through the tunnel, or a country's own sites direct.
+- **From your provider**: shown when the list brings rules of its own. The
+  switch turns them off for that list; press the line under it for the numbers.
+- **Your rules**: choose **Direct** or **Through tunnel**, type a site or paste
+  a whole list, press **+**. Yours come before everything else.
+
+A change reconnects the tunnel. More on the [Routing](routing.md) page.
+
+## A list with no servers
+
+The app says why under the list's name: it has ended, its traffic is used up,
+your provider paused it or closed access, or it has no place for this device.
+Refresh the list after your provider has put it right, and the servers are back.
+The support button on the list, where there is one, leads to your provider.
 
 ## Automatic server choice
 

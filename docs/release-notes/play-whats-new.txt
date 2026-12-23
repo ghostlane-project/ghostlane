@@ -1,0 +1,7 @@
+• Links, QR codes and server lists made for other VPN apps now work here, whole configs included.
+• Routing from your provider works in full: its site lists, what it blocks and what stays direct.
+• Where a server is blocked, the app finds one that works in a few seconds.
+• Over Hysteria2, speed tests and pages with many sites no longer fail.
+• WebTunnel has its own name and is tried when other protocols are cut.
+• A server that goes silent no longer shows as connected.
+• SOCKS5 servers.

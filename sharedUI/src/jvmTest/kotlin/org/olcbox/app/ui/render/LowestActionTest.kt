@@ -101,11 +101,11 @@ class LowestActionTest {
         }
     }
 
-    @Test fun leaveWithRegularProfileStops() {
+    @Test fun disconnectOnAServerOfItsOwnStops() {
         val tunnel = RecordingTunnel(connected = true)
         val models = app.models(source(lowest = false), tunnel)
         app.onTheScreen(phone, models, onToggleClick = models.home::ToggleVpn) {
-            onNodeWithContentDescription("LEAVE ", substring = true).performClick()
+            onNodeWithContentDescription("DISCONNECT").performClick()
             onNodeWithContentDescription("CONNECT VIA ", substring = true).assertExists()
             assertEquals(listOf("stop"), tunnel.calls)
         }

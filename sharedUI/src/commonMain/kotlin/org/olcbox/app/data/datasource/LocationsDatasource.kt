@@ -10,10 +10,12 @@ import io.ktor.client.statement.bodyAsChannel
 import io.ktor.client.statement.request
 import io.ktor.http.HeadersBuilder
 import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
 import io.ktor.http.URLBuilder
 import io.ktor.http.URLProtocol
 import io.ktor.http.Url
 import io.ktor.utils.io.readAvailable
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -32,6 +34,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.olcbox.app.CurrentAppInfo
 import org.olcbox.app.crypt.CryptCodec
+import org.olcbox.app.crypt.HiddenLinks
 import org.olcbox.app.data.device.DeviceDescription
 import org.olcbox.app.data.device.asciiHeader
 import org.olcbox.app.data.device.deviceDescription
@@ -69,6 +72,10 @@ internal typealias SubscriptionFailureSink = (SubscriptionRefreshError, Int?) ->
 
 /** The most a list's answer may hold, counted while it is read; more fails the fetch. */
 internal const val MAX_LIST_BODY_BYTES = 8 * 1024 * 1024
+/** The longest a host that is not ready is waited for while one list is asked for. */
+private const val MAX_RETRY_AFTER_SECONDS = 30
+/** The year 9999, in seconds: a later time is no time. */
+private const val MAX_UNIX_SECONDS = 253_402_300_799L
 
 interface LocationsDataSource {
     suspend fun loadLocationBundle(): LocationBundleV4?
@@ -86,12 +93,18 @@ interface LocationsDataSource {
     suspend fun saveDeviceIdentity(value: String) = Unit
 }
 
+/**
+ * [ownLogin]: the client gives the proxy its login itself, on the JVMs. Without
+ * it the login comes from the one place a JVM has for the whole process, which
+ * [withProxyAuthentication] holds, so two proxies cannot be asked at once.
+ */
 internal expect fun createProxyHttpClient(
     subscriptionProxy: SubscriptionFetchProxy? = null,
     connectTimeoutMs: Long = 3_000,
     requestTimeoutMs: Long = 8_000,
     socketTimeoutMs: Long = 8_000,
-    followRedirects: Boolean = true
+    followRedirects: Boolean = true,
+    ownLogin: Boolean = false
 ): HttpClient
 
 internal expect suspend fun <T> withProxyAuthentication(
@@ -106,6 +119,7 @@ class LocationsRepositoryImpl(
     private val describeDevice: () -> DeviceDescription = ::deviceDescription,
     private val nowEpochMs: () -> Long = { kotlin.time.Clock.System.now().toEpochMilliseconds() },
     private val cryptCodec: CryptCodec? = CryptCodec.default(),
+    private val hiddenLinks: HiddenLinks? = HiddenLinks.default(),
     private val partnerLinkResolver: PartnerLinkResolver? = HttpPartnerLinkResolver(httpClient)
 ) : LocationsRepository {
     private data class ImportSource(
@@ -121,7 +135,9 @@ class LocationsRepositoryImpl(
     private data class DownloadedSubscription(
         val content: String,
         val updateIntervalHours: Int?,
-        val profile: SubscriptionProfile?
+        val profile: SubscriptionProfile?,
+        /** Whether the answer came over https: only such a one has a say in routing. */
+        val secure: Boolean = false
     )
 
     /**
@@ -147,6 +163,8 @@ class LocationsRepositoryImpl(
         val movedTo: String? = null,
         /** Set when the host refused this device: the answer is final, and carries no list. */
         val deviceRefusal: DeviceRefusal? = null,
+        /** `sub-closed-until`: when a paused list is to be back. */
+        val closedUntilEpochMs: Long? = null,
         /** What the seller's own headers say (Happ's `sub-info-*`, `sub-expire*`, `hide-settings`); empty from a plain-http answer. */
         val sellerControls: SellerControls = SellerControls()
     ) {
@@ -432,7 +450,7 @@ class LocationsRepositoryImpl(
         subscriptionProxy: SubscriptionFetchProxy?
     ): RefreshAnswer {
         // Keep the last reported reason: it belongs to the attempt that
-        // ultimately failed (Identity is retried in Compatibility mode).
+        // ultimately failed (see askAsThisDevice, and the browser after it).
         var lastFailure: SubscriptionRefreshFailure? = null
         val recordFailure: SubscriptionFailureSink = { error, status ->
             lastFailure = SubscriptionRefreshFailure(target.url, error, status)
@@ -974,15 +992,17 @@ class LocationsRepositoryImpl(
 
         // crypt1: a pasted `olcrtc://crypt1/<blob>` link decrypts to either an
         // http(s) subscription URL or inline olcrtc:// lines. Marker-only, so a
-        // plain link falls straight through unchanged.
-        val effective = cryptCodec?.decryptLink(resolvedInput) ?: resolvedInput
+        // plain link falls straight through unchanged. So does a link a provider
+        // hid by itself, `ghostlane://crypt2/<blob>`.
+        val effective = cryptCodec?.decryptLink(resolvedInput) ?: hiddenLinks?.open(resolvedInput) ?: resolvedInput
 
-        val identity = resolveImportSource(
-            text = effective,
-            requestMode = SubscriptionRequestMode.Identity,
-            subscriptionProxy = subscriptionProxy,
-            onFailure = onFailure
-        )
+        // A host that failed said so to this device; what it then says to a
+        // browser (often a 403, for being one) is not the reason to tell.
+        var hostFailed = false
+        val identity = askAsThisDevice(effective, subscriptionProxy) { error, status ->
+            hostFailed = error == SubscriptionRefreshError.ServerError || error == SubscriptionRefreshError.Unreachable
+            onFailure?.invoke(error, status)
+        }
         // The host answered this device, and said no. That is the answer, and
         // the attempt ends on it. Asked again as a browser, without the id, a
         // provider that counts devices softly would serve the list uncounted and
@@ -996,7 +1016,7 @@ class LocationsRepositoryImpl(
                     text = effective,
                     requestMode = SubscriptionRequestMode.Compatibility,
                     subscriptionProxy = subscriptionProxy,
-                    onFailure = onFailure
+                    onFailure = onFailure.takeUnless { hostFailed }
                 )?.unlessRefused()
             } else {
                 null
@@ -1018,6 +1038,34 @@ class LocationsRepositoryImpl(
         }
 
         return parsed?.let { Resolution.Parsed(source, it) }
+    }
+
+    /**
+     * The first request, in the app's own name. A host that says when to come
+     * back (a 503 with `Retry-After`) is asked the same thing again after that
+     * time, up to [MAX_RETRY_AFTER_SECONDS] in all: a list bought a second ago
+     * is often not there yet.
+     */
+    private suspend fun askAsThisDevice(
+        text: String,
+        subscriptionProxy: SubscriptionFetchProxy?,
+        onFailure: SubscriptionFailureSink
+    ): ImportSource? {
+        var waited = 0
+        while (true) {
+            var retryAfter: Int? = null
+            val source = resolveImportSource(
+                text = text,
+                requestMode = SubscriptionRequestMode.Identity,
+                subscriptionProxy = subscriptionProxy,
+                onFailure = onFailure,
+                onRetryAfter = { retryAfter = it }
+            )
+            val pause = retryAfter?.coerceAtLeast(1)
+            if (source != null || pause == null || pause > MAX_RETRY_AFTER_SECONDS - waited) return source
+            waited += pause
+            delay(pause * 1_000L)
+        }
     }
 
     /**
@@ -1055,13 +1103,14 @@ class LocationsRepositoryImpl(
                     ?: SubscriptionMetadata.DEFAULT_UPDATE_INTERVAL_HOURS,
                 lastRefreshAtEpochMs = answeredAtEpochMs
             ),
-            refusal = source.profile?.deviceRefusal ?: DeviceRefusal.LimitReached
+            refusal = source.profile?.deviceRefusal ?: DeviceRefusal.LimitReached,
+            closedUntilEpochMs = source.profile?.closedUntilEpochMs
         ).normalized()
     }
 
     /** The refusal a refused list stands for, in the report's terms. */
     private fun RefusedList.refusalError(): SubscriptionRefreshError.DeviceRefused =
-        SubscriptionRefreshError.DeviceRefused(subscription?.announce.orEmpty(), refusal)
+        SubscriptionRefreshError.DeviceRefused(subscription?.announce.orEmpty(), refusal, closedUntilEpochMs)
 
     /**
      * This bundle with the list at [refused]'s address kept as refused: none of
@@ -1143,7 +1192,7 @@ class LocationsRepositoryImpl(
      * What a list fetched from its host may say about its entries: which they
      * are. The ids are the app's own, every entry belongs to the list it came
      * in, and the seller's routing and controls are read from the answer's
-     * headers (https only), never from an entry. So an answer cannot name
+     * headers, or from the rules of a Clash config (https only), never from an entry. So an answer cannot name
      * another list's entry, another list's address or a plan of its own.
      */
     private fun ParsedImport.asFetchedList(listUrl: String, intervalHours: Int?): ParsedImport {
@@ -1187,7 +1236,8 @@ class LocationsRepositoryImpl(
         text: String,
         requestMode: SubscriptionRequestMode,
         subscriptionProxy: SubscriptionFetchProxy?,
-        onFailure: SubscriptionFailureSink? = null
+        onFailure: SubscriptionFailureSink? = null,
+        onRetryAfter: ((Int) -> Unit)? = null
     ): ImportSource? {
         if (text.isBlank()) return null
 
@@ -1199,7 +1249,8 @@ class LocationsRepositoryImpl(
             url = text,
             requestMode = requestMode,
             subscriptionProxy = subscriptionProxy,
-            onFailure = onFailure
+            onFailure = onFailure,
+            onRetryAfter = onRetryAfter
         ) ?: return null
         // A refusal carries no list, whatever its body holds: the server writes
         // one line there for the apps that read no header, a server named with
@@ -1232,17 +1283,27 @@ class LocationsRepositoryImpl(
                     // from its very first fetch (see subscriptionProfile).
                     subscriptionUrl = downloaded.profile?.movedTo ?: text.trim(),
                     updateIntervalHours = downloaded.updateIntervalHours,
-                    profile = downloaded.profile,
+                    profile = if (downloaded.secure) downloaded.profile.withRoutingOf(it) else downloaded.profile,
                     requestMode = requestMode
                 )
             }
+    }
+
+    /** This profile with the rules of a list that is a Clash config, where the answer's headers say nothing of routing. */
+    private fun SubscriptionProfile?.withRoutingOf(list: String): SubscriptionProfile? {
+        val controls = this?.sellerControls ?: SellerControls()
+        if (controls.routing != SellerRouting.Silent) return this
+        val said = clashRouting(list)
+        if (said == SellerRouting.Silent) return this
+        return (this ?: SubscriptionProfile()).copy(sellerControls = controls.copy(routing = said))
     }
 
     private suspend fun downloadTextFromUrl(
         url: String,
         requestMode: SubscriptionRequestMode,
         subscriptionProxy: SubscriptionFetchProxy?,
-        onFailure: SubscriptionFailureSink? = null
+        onFailure: SubscriptionFailureSink? = null,
+        onRetryAfter: ((Int) -> Unit)? = null
     ): DownloadedSubscription? {
         val hwid = if (requestMode == SubscriptionRequestMode.Identity) {
             deviceIdentityProvider.hwid()
@@ -1312,6 +1373,10 @@ class LocationsRepositoryImpl(
                         )
                     }
                     val status = response.status.value
+                    if (status == HttpStatusCode.ServiceUnavailable.value) {
+                        response.headers[HttpHeaders.RetryAfter]?.trim()?.toIntOrNull()?.takeIf { it >= 0 }
+                            ?.let { onRetryAfter?.invoke(it) }
+                    }
                     onFailure?.invoke(
                         if (status >= 500) SubscriptionRefreshError.ServerError
                         else SubscriptionRefreshError.Rejected,
@@ -1360,7 +1425,8 @@ class LocationsRepositoryImpl(
                 DownloadedSubscription(
                     content = content,
                     updateIntervalHours = response.profileUpdateIntervalHours(),
-                    profile = profile
+                    profile = profile,
+                    secure = response.request.url.protocol == URLProtocol.HTTPS
                 )
             }
         } finally {
@@ -1426,6 +1492,7 @@ class LocationsRepositoryImpl(
             is OutboundSpec.Trojan -> LocationKind.Trojan
             is OutboundSpec.Shadowsocks -> LocationKind.Shadowsocks
             is OutboundSpec.Vmess -> LocationKind.Vmess
+            is OutboundSpec.Socks -> LocationKind.Socks
         }
         return LocationConfig(
             name = spec.tag,
@@ -1445,6 +1512,10 @@ class LocationsRepositoryImpl(
         val entries = text.lineSequence()
             .map { it.normalizedImportText() }
             .filter { line -> LinkParser.supports(line) }
+            // A panel that turns a device away writes its reason as a socks line
+            // at an address no server has (PlaceholderRefusal). Where the answer
+            // is no refusal by its headers, the line is no server either.
+            .filterNot { line -> line.startsWith("socks") && isPlaceholderLine(line) }
             .mapNotNull { line ->
                 val spec = LinkParser.parse(line) ?: return@mapNotNull null
                 val location = outboundToLocation(spec, line).normalized()
@@ -2067,7 +2138,8 @@ class LocationsRepositoryImpl(
      * the list in use on as many devices as it may be or this one removed from
      * it, and `x-hwid-not-supported`, a provider that lets in only an app that
      * names its device. Its reason is in `announce`. The flags are read whatever
-     * the status. `x-hwid-active` and `x-hwid-limit` come with them, and on a
+     * the status. Before them `sub-closed`, a header of ours: the list is closed
+     * whatever the device, see [DeviceRefusal.ofClosed]. `x-hwid-active` and `x-hwid-limit` come with them, and on a
      * served list too, and say nothing more; one answer line at a placeholder
      * address is read from the body, see [placeholderRefusal]. A refusal over plain
      * http is believed. It takes the list's servers, which a later answer
@@ -2075,7 +2147,9 @@ class LocationsRepositoryImpl(
      * too, which no answer gives back: the person picks a server again.
      */
     private fun HttpResponse.subscriptionProfile(): SubscriptionProfile? {
+        val closed = DeviceRefusal.ofClosed(headers["sub-closed"])
         val deviceRefusal = when {
+            closed != null -> closed
             flag("x-hwid-blocked") -> DeviceRefusal.Blocked
             flag("x-hwid-max-devices-reached") -> DeviceRefusal.LimitReached
             flag("x-hwid-not-supported") -> DeviceRefusal.NotSupported
@@ -2133,6 +2207,9 @@ class LocationsRepositoryImpl(
             },
             movedTo = movedTo,
             deviceRefusal = deviceRefusal,
+            closedUntilEpochMs = headers["sub-closed-until"]?.trim()?.toLongOrNull()
+                ?.takeIf { closed == DeviceRefusal.Paused && it in 1..MAX_UNIX_SECONDS }
+                ?.let { it * 1000 },
             // Believed from an https answer only, as `new-url` is.
             sellerControls = sellerControls({ name -> headers[name]?.trim() }, secure)
         )

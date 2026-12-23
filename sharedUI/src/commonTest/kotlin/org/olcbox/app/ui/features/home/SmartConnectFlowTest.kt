@@ -4,7 +4,9 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.runBlocking
@@ -111,16 +113,29 @@ class SmartConnectFlowTest {
         assertEquals("Nothing else got through: connecting through olcRTC", vm.state.value.progress)
     }
 
-    @Test fun inWhitelistModeOlcrtcIsChosenWithoutProbingACore() = runTest {
+    @Test fun inWhitelistModeOlcrtcIsChosenWithoutWaitingForACore() = runTest {
         val repo = repository(reality, hy2, room)
-        val vpn = ProbingVpn(mapOf("us-reality" to true, "us-hy2" to true))
+        val vpn = ProbingVpn(emptyMap(), silent = true)
         val vm = viewModel(repo, vpn, whitelist = true)
 
         vm.chooseTransport(reality)
 
         assertEquals("us-room", repo.getActiveLocationId())
-        assertEquals(emptyList(), vpn.probed)
+        assertEquals(vpn.probed, vpn.givenUp, "a core is still being asked")
         assertEquals("Only domestic sites answer here: connecting through olcRTC", vm.state.value.progress)
+    }
+
+    // Traffic that crosses the server's own transport is better than a room,
+    // whatever the two addresses say of the network.
+    @Test fun aCoreThatGotThroughIsNotGivenUpForARoom() = runTest {
+        val repo = repository(reality, hy2, room)
+        val vm = viewModel(repo, ProbingVpn(mapOf("us-reality" to true)))
+        vm.whitelistCheck = { delay(4_000); true }
+
+        vm.chooseTransport(reality)
+
+        assertEquals("us-reality", repo.getActiveLocationId())
+        assertEquals(null, vm.state.value.progress)
     }
 
     @Test fun whenNothingGetsThroughTheUsersChoiceStays() = runTest {
@@ -160,9 +175,12 @@ class SmartConnectFlowTest {
 /** Answers each probe from [results] by storage id ("x" configs carry the name only). */
 private class ProbingVpn(
     private val results: Map<String, Boolean>,
-    private val canProbe: Boolean = true
+    private val canProbe: Boolean = true,
+    /** No probe answers, as behind a filter that drops what it blocks. */
+    private val silent: Boolean = false
 ) : VpnManager {
     val probed = mutableListOf<String>()
+    val givenUp = mutableListOf<String>()
     override val logs: StateFlow<List<String>> = MutableStateFlow(emptyList())
     override val status = MutableStateFlow<VpnStatus>(VpnStatus.Disconnected)
     override val isConnected: StateFlow<Boolean> = MutableStateFlow(false)
@@ -175,6 +193,11 @@ private class ProbingVpn(
             else -> locationConfig.name
         }
         probed += id
+        if (silent) try {
+            awaitCancellation()
+        } finally {
+            givenUp += id
+        }
         return if (canProbe) results[id] ?: false else null
     }
     override fun needsPermission(): Boolean = false

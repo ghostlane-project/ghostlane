@@ -1,0 +1,7 @@
+/* The commands of TunnelCommands.swift, as Shortcuts lists them. */
+"Connect" = "Connect";
+"Disconnect" = "Disconnect";
+"Connect or disconnect" = "Connect or disconnect";
+"Connects to the server selected in Ghostlane." = "Connects to the server selected in Ghostlane.";
+"Disconnects Ghostlane." = "Disconnects Ghostlane.";
+"Disconnects Ghostlane when it is connected, and connects it when it is not." = "Disconnects Ghostlane when it is connected, and connects it when it is not.";

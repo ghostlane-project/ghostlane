@@ -3,6 +3,11 @@ package org.olcbox.app.ios
 import org.olcbox.app.ui.features.home.localizedSingleMessage
 import multiplatform_app.sharedui.generated.resources.Res
 import org.jetbrains.compose.resources.stringResource
+import multiplatform_app.sharedui.generated.resources.command_connected
+import multiplatform_app.sharedui.generated.resources.command_connecting
+import multiplatform_app.sharedui.generated.resources.command_disconnected
+import multiplatform_app.sharedui.generated.resources.command_open_first
+import multiplatform_app.sharedui.generated.resources.command_unlock_first
 import multiplatform_app.sharedui.generated.resources.config_imported
 import multiplatform_app.sharedui.generated.resources.connection_not_connected
 import multiplatform_app.sharedui.generated.resources.detail_all_traffic
@@ -20,6 +25,7 @@ import multiplatform_app.sharedui.generated.resources.system_vpn
 import multiplatform_app.sharedui.generated.resources.system_vpn_summary
 import org.jetbrains.compose.resources.getString
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -37,7 +43,8 @@ import org.olcbox.app.data.datasource.LocationsRepositoryImpl
 import org.olcbox.app.data.exporter.IosLogExporter
 import org.olcbox.app.data.importer.IosConfigImporter
 import org.olcbox.app.data.model.LocationConfig
-import org.olcbox.app.net.IosRouting
+import org.olcbox.app.data.model.RoutingMode
+import org.olcbox.app.data.sets.IosProviderSets
 import org.olcbox.app.data.share.ConfigShareService
 import org.olcbox.app.ui.OlcboxAppContent
 import org.olcbox.app.ui.components.ApplicationSettingsSheet
@@ -50,7 +57,9 @@ import org.olcbox.app.ui.theme.AppTheme
 import org.olcbox.app.net.TransportGroup
 import org.olcbox.app.net.transportKind
 import org.olcbox.app.update.AppUpdateSettings
+import org.olcbox.app.vpn.CommandOutcome
 import org.olcbox.app.vpn.IosVpnManager
+import org.olcbox.app.vpn.OutsideCommand
 import platform.UIKit.UIViewController
 import kotlin.native.runtime.GC
 import kotlin.native.runtime.NativeRuntimeApi
@@ -59,24 +68,27 @@ class IosAppFactory {
     fun createSession(
         platformBridge: IosPlatformBridge,
         olcRtcBridge: IosOlcRtcBridge,
-        packetTunnelBridge: IosPacketTunnelBridge
+        packetTunnelBridge: IosPacketTunnelBridge,
+        lineProbeBridge: IosLineProbeBridge
     ): IosAppSession {
-        return IosAppSession(platformBridge, olcRtcBridge, packetTunnelBridge)
+        return IosAppSession(platformBridge, olcRtcBridge, packetTunnelBridge, lineProbeBridge)
     }
 
     fun createViewController(
         platformBridge: IosPlatformBridge,
         olcRtcBridge: IosOlcRtcBridge,
-        packetTunnelBridge: IosPacketTunnelBridge
+        packetTunnelBridge: IosPacketTunnelBridge,
+        lineProbeBridge: IosLineProbeBridge
     ): UIViewController {
-        return createSession(platformBridge, olcRtcBridge, packetTunnelBridge).createViewController()
+        return createSession(platformBridge, olcRtcBridge, packetTunnelBridge, lineProbeBridge).createViewController()
     }
 }
 
 class IosAppSession internal constructor(
     private val platformBridge: IosPlatformBridge,
     olcRtcBridge: IosOlcRtcBridge,
-    packetTunnelBridge: IosPacketTunnelBridge
+    private val packetTunnelBridge: IosPacketTunnelBridge,
+    lineProbeBridge: IosLineProbeBridge
 ) {
     /**
      * The store, the tunnel's manager and the screens' models: made when the
@@ -99,7 +111,7 @@ class IosAppSession internal constructor(
      * that comes too early all the same.
      */
     private val builtDependencies = lazy {
-        IosAppDependencies(platformBridge, olcRtcBridge, packetTunnelBridge)
+        IosAppDependencies(platformBridge, olcRtcBridge, packetTunnelBridge, lineProbeBridge)
     }
     private val dependencies by builtDependencies
 
@@ -135,6 +147,41 @@ class IosAppSession internal constructor(
     }
 
     /**
+     * A command of Shortcuts, Siri or the Action button. It may be what
+     * started the app, with no screen and nobody looking.
+     *
+     * [profileSaved] is whether the phone has the app's VPN profile: saving the
+     * first one asks the person, which only an open app can. The models are not
+     * made over files iOS still keeps closed, for the reason
+     * [builtDependencies] gives.
+     */
+    fun runCommand(command: OutsideCommand, profileSaved: Boolean, callback: IosCommandCallback) {
+        MainScope().launch {
+            val outcome = when {
+                !builtDependencies.isInitialized() && IosLocationsDataSourceImpl().isClosedUntilUnlock() ->
+                    CommandOutcome.Refused(getString(Res.string.command_unlock_first))
+                !profileSaved -> CommandOutcome.Refused(getString(Res.string.command_open_first))
+                else -> dependencies.homeViewModel.runCommand(command, running = packetTunnelBridge.isRunning())
+            }
+            callback.onCommandResult(
+                IosCommandResult(
+                    success = outcome !is CommandOutcome.Refused,
+                    stopped = outcome == CommandOutcome.Disconnected,
+                    message = when (outcome) {
+                        CommandOutcome.Connected -> getString(Res.string.command_connected)
+                        CommandOutcome.Disconnected -> getString(Res.string.command_disconnected)
+                        CommandOutcome.Connecting -> getString(Res.string.command_connecting)
+                        is CommandOutcome.Refused -> outcome.reason
+                    }
+                )
+            )
+        }
+    }
+
+    /** Whether a connection is being chosen or made. On the main thread. */
+    fun isComingUp(): Boolean = builtDependencies.isInitialized() && dependencies.homeViewModel.isComingUp()
+
+    /**
      * Runs the Kotlin/Native collector now, on the caller's thread.
      *
      * The iOS host drops the Compose view controller when the app goes to the
@@ -161,18 +208,21 @@ class IosAppSession internal constructor(
 private class IosAppDependencies(
     platformBridge: IosPlatformBridge,
     olcRtcBridge: IosOlcRtcBridge,
-    packetTunnelBridge: IosPacketTunnelBridge
+    packetTunnelBridge: IosPacketTunnelBridge,
+    lineProbeBridge: IosLineProbeBridge
 ) {
     private val locationsDataSource = IosLocationsDataSourceImpl()
     val locationsRepository = LocationsRepositoryImpl(locationsDataSource)
-    val vpnManager = IosVpnManager(locationsRepository, olcRtcBridge, packetTunnelBridge)
+    private val providerSets = IosProviderSets.keeper()
+    val vpnManager = IosVpnManager(locationsRepository, olcRtcBridge, packetTunnelBridge, lineProbeBridge, providerSets)
     // No AppUpdateService here on purpose — see the comment in IosApp.
     val homeViewModel = HomeScreenViewModel(
         vpnManager = vpnManager,
         locationsRepository = locationsRepository,
         configImporter = IosConfigImporter(platformBridge),
         logExporter = IosLogExporter(platformBridge),
-        askForRating = platformBridge::askForRating
+        askForRating = platformBridge::askForRating,
+        providerSets = providerSets
     )
     val locationViewModel = LocationViewModel(locationsRepository)
 
@@ -319,7 +369,6 @@ private fun IosApp(
             )
 
             if (isAppSettingsOpen) {
-                val ownRouting = IosRouting.supported(routingSettings)
                 val selected = homeState.selectedLocation
                 ApplicationSettingsSheet(
                     updateSettings = updateSettings,
@@ -345,11 +394,10 @@ private fun IosApp(
                     isConnectionActive = homeState.isVpnConnected,
                     subscriptionSettings = subscriptionSettings,
                     onSubscriptionSettingsChanged = dependencies.homeViewModel::updateSubscriptionSettings,
-                    routingSettings = ownRouting,
-                    routingModes = IosRouting.modes,
+                    routingSettings = routingSettings,
                     onRoutingSettingsChanged = dependencies.homeViewModel::updateRoutingSettings,
                     providerRoutingCard = selectedServerProviderRoutingCard(
-                        selected, ownRouting, subscriptionSettings, IosRouting.modes
+                        selected, routingSettings, subscriptionSettings, RoutingMode.entries, dependencies.homeViewModel.providerSets
                     ),
                     onProviderRoutingChanged = { on ->
                         selected?.subscriptionUrl?.let { url ->

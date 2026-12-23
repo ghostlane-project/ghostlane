@@ -2,6 +2,9 @@ package org.olcbox.app.data.model
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
+import org.olcbox.app.net.ListedSets
+import org.olcbox.app.net.ReadySets
 import org.olcbox.app.net.RoutingRule
 
 /** What leaves through the tunnel. */
@@ -26,8 +29,9 @@ enum class RoutingMode {
     /**
      * The inverse of the bypass modes: only destinations on the bundled list of
      * sites blocked in Russia (Re:filter, see `RuleSets`) ride the tunnel, and
-     * everything else goes straight out. olcRTC rooms still carry everything: the
-     * engine takes "these go direct", not "only these go in".
+     * everything else goes straight out. On the phones olcRTC rooms still carry
+     * everything: the bundled list is a file for the core, and a room has none in
+     * front of it there (`OlcrtcDirectRules`).
      */
     @SerialName("blocked_only")
     BlockedOnly;
@@ -54,7 +58,7 @@ enum class RoutingMode {
         BypassIran -> "Iranian destinations and your local network connect directly. Other traffic uses the VPN."
         BypassChina -> "Chinese destinations and your local network connect directly. Other traffic uses the VPN."
         BlockedOnly -> "Sites blocked in Russia, and services that shut Russian users out, go through the tunnel; " +
-            "everything else connects directly. On Android, olcRTC rooms still carry everything."
+            "everything else connects directly. On a phone, olcRTC rooms still carry everything."
     }
 
     /** The one line the settings hub shows. */
@@ -90,8 +94,7 @@ data class RoutingSettings(
     val olcrtcChromeDtls: Boolean = false,
     /**
      * Your own "always direct" rules, each in [RoutingRule.text]'s spelling. They win
-     * over the mode's lists, and in rooms they are what the engine is told to leave
-     * out of the room.
+     * over the mode's lists, in rooms as on servers.
      */
     @SerialName("direct_rules")
     val directRules: List<String> = emptyList(),
@@ -109,11 +112,22 @@ data class RoutingSettings(
      * persisted copy, read at every start.
      */
     @SerialName("kill_switch")
-    val killSwitch: Boolean = false
+    val killSwitch: Boolean = false,
+    /**
+     * What the list in use adds beyond a mode and plain rules. Only in the
+     * settings a tunnel starts with ([tunnelRouting]): never stored, and never
+     * part of what the screens show and save.
+     */
+    @Transient
+    val listed: ListedSets? = null
 ) {
-    /** Whether anything here asks for rules at all: a mode other than Global, or a rule of your own. */
+    /** Whether anything here asks for rules at all: a mode other than Global, a rule of your own, or a list's. */
     val needsRules: Boolean
-        get() = mode != RoutingMode.Global || directRules.isNotEmpty() || tunnelRules.isNotEmpty()
+        get() = mode != RoutingMode.Global || directRules.isNotEmpty() || tunnelRules.isNotEmpty() || listed != null
+
+    /** The routing of a start in one line of its log: the mode's words, or what the list in use makes of it. */
+    fun logSummary(): String =
+        if (listed?.onlyListed == true) "Only what the list names through the tunnel" else mode.hubSummary()
 
     /** [rule] in the direct list, and out of the tunnel list: an entry lives in one list. */
     fun withDirectRule(rule: RoutingRule): RoutingSettings =
@@ -135,19 +149,26 @@ data class RoutingSettings(
  * has ([offered]): a mode the platform cannot keep is not taken, and the user's
  * own stays. A null plan, or one the user switched off ([on] false), changes
  * nothing.
+ *
+ * [ready] is what this device keeps of the sets the plan names; without it they
+ * are not part of the start. A plan under which only what it names is tunnelled
+ * takes the place of the user's mode, as a mode of its own would.
  */
 fun RoutingSettings.withProviderPlan(
     plan: ProviderRoutingPlan?,
     on: Boolean,
-    offered: List<RoutingMode> = RoutingMode.entries
+    offered: List<RoutingMode> = RoutingMode.entries,
+    ready: ReadySets? = null
 ): RoutingSettings {
     if (plan == null || !on) return this
+    val listed = plan.listed(ready)
     val ownDirect = directRules.toSet()
     val ownTunnel = tunnelRules.toSet()
     return copy(
-        mode = plan.mode?.takeIf { it in offered } ?: mode,
+        mode = if (listed?.onlyListed == true) RoutingMode.Global else plan.mode?.takeIf { it in offered } ?: mode,
         directRules = (directRules + plan.direct.filter { it !in ownTunnel }).distinct(),
-        tunnelRules = (tunnelRules + plan.tunnel.filter { it !in ownDirect }).distinct()
+        tunnelRules = (tunnelRules + plan.tunnel.filter { it !in ownDirect }).distinct(),
+        listed = listed?.copy(ownRules = RoutingRule.parseAll(directRules + tunnelRules).mapTo(mutableSetOf()) { it.text })
     )
 }
 
@@ -161,17 +182,22 @@ fun LocationEntry?.providerRoutingPlan(): ProviderRoutingPlan? =
 /**
  * The routing a tunnel to [entry] starts with: the user's own, with the plan of
  * the server's list laid under it unless the user switched that off for the
- * list. The one place the two are put together: the screens show and save
+ * list. [ready] answers what this device keeps of a plan's sets. The one place the two are put together: the screens show and save
  * [LocationBundleV4.routing], the user's own, and never this.
  */
 fun LocationBundleV4.tunnelRouting(
     entry: LocationEntry?,
-    offered: List<RoutingMode> = RoutingMode.entries
-): RoutingSettings = routing.withProviderPlan(
-    plan = entry.providerRoutingPlan(),
-    on = settings.providerRoutingOn(entry?.subscriptionUrl),
-    offered = offered
-)
+    offered: List<RoutingMode> = RoutingMode.entries,
+    ready: (ProviderSets?) -> ReadySets? = { null }
+): RoutingSettings {
+    val plan = entry.providerRoutingPlan()
+    return routing.withProviderPlan(
+        plan = plan,
+        on = settings.providerRoutingOn(entry?.subscriptionUrl),
+        offered = offered,
+        ready = ready(plan?.sets)
+    )
+}
 
 /**
  * What the plan of [entry]'s list did to the routing a tunnel started with
@@ -182,7 +208,9 @@ fun LocationBundleV4.providerRoutingLogLine(entry: LocationEntry?, started: Rout
     val plan = entry.providerRoutingPlan() ?: return null
     if (!settings.providerRoutingOn(entry?.subscriptionUrl)) return "The list's routing plan is switched off for this list"
     val planMode = plan.mode
-    val mode = if (planMode == null) {
+    val mode = if (started.listed?.onlyListed == true) {
+        "only what it names through the tunnel"
+    } else if (planMode == null) {
         "no mode of its own"
     } else if (planMode == started.mode) {
         planMode.hubSummary()
@@ -191,6 +219,15 @@ fun LocationBundleV4.providerRoutingLogLine(entry: LocationEntry?, started: Rout
     }
     val direct = (started.directRules.size - routing.directRules.size).coerceAtLeast(0)
     val tunnel = (started.tunnelRules.size - routing.tunnelRules.size).coerceAtLeast(0)
+    // Counts alone: which sets they are, and where they come from, is the list's business.
+    val sets = plan.sets?.let { it.block.size + it.tunnel.size + it.direct.size } ?: 0
+    val ready = started.listed?.ready
     return "The list's routing plan: $mode; $direct direct and $tunnel tunnel rules added" +
+        (if (plan.block.isNotEmpty()) "; ${plan.block.size} rules block" else "") +
+        when {
+            sets == 0 -> ""
+            ready == null -> "; its $sets sets are not downloaded yet and are left out of this start"
+            else -> "; ${ready.carried} of its $sets sets in use"
+        } +
         if (plan.dropped > 0) "; ${plan.dropped} of its items are not carried" else ""
 }

@@ -34,7 +34,7 @@ import kotlin.test.assertTrue
 class SellerRoutingRefreshTest {
     private val file = File("src/commonTest/resources/vectors/seller-routing.json")
     private val address = "https://example.test/list"
-    private val russia = "a-russia-profile-with-sets-of-its-own-file-picks-the-russia-mode"
+    private val russia = "a-russia-profile-with-a-file-of-its-own-picks-the-russia-mode-and-adds-the-files-set"
 
     private class Source(var stored: LocationBundleV4? = null) : LocationsDataSource {
         override suspend fun loadLocationBundle(): LocationBundleV4? = stored
@@ -56,6 +56,43 @@ class SellerRoutingRefreshTest {
             .first { it.getValue("name").jsonPrimitive.content == name }
         val routing = case.getValue("headers").jsonObject.getValue("routing").jsonPrimitive.content
         return vector.getValue("body").jsonPrimitive.content to routing
+    }
+
+    /** A list that is a Clash config brings its rules in its body: believed from https, under the headers, and gone with the rules. */
+    @Test
+    fun aClashConfigsRulesAreTheListsPlan() = runTest {
+        fun body(rules: String) = "proxies:\n  - {name: nl, type: trojan, server: nl.example.com, port: 443, password: made-up}\nrules:\n$rules"
+        var answer = body("  - DOMAIN-SUFFIX,bank.example,DIRECT\n  - MATCH,nl\n")
+        var headers: Headers = headersOf()
+        val source = Source()
+        val repo = LocationsRepositoryImpl(
+            dataSource = source,
+            httpClient = HttpClient(MockEngine { respond(answer, headers = headers) }),
+            deviceIdentityProvider = Identity()
+        )
+        fun plan() = source.stored!!.locations.single().providerRoutingPlan()
+        assertTrue(repo.importText(address), "the list loads")
+        assertEquals(listOf("bank.example"), plan()?.direct)
+
+        headers = headersOf("routing", vector(russia).second)
+        repo.refreshSubscription(address)
+        assertEquals(RoutingMode.BypassRussia, plan()?.mode, "the headers have the last word")
+
+        headers = headersOf()
+        answer = body("  - MATCH,nl\n")
+        repo.refreshSubscription(address)
+        assertEquals(null, plan())
+
+        val plain = Source()
+        answer = body("  - DOMAIN-SUFFIX,bank.example,DIRECT\n  - MATCH,nl\n")
+        assertTrue(
+            LocationsRepositoryImpl(
+                dataSource = plain,
+                httpClient = HttpClient(MockEngine { respond(answer) }),
+                deviceIdentityProvider = Identity()
+            ).importText("http://example.test/list")
+        )
+        assertEquals(null, plain.stored!!.locations.single().providerRoutingPlan(), "a plain http answer has no say")
     }
 
     @Test

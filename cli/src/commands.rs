@@ -97,8 +97,8 @@ const HELP_LIST: &str = r#"ghostlane list [--json]
 
 Shows every line of every subscription: its index (for 'connect <index>'),
 country, kind (olcrtc, vless, hysteria2), carrier and label. A line this
-version cannot connect (VLESS over grpc/ws, trojan, shadowsocks, vmess) is
-listed with a note saying why. A list whose provider turned this device away
+version cannot connect (VLESS over grpc/ws, trojan, shadowsocks, vmess,
+socks5) is listed with a note saying why. A list whose provider turned this device away
 has no lines, and the reason is printed under the table.
 
 Example:

@@ -3,7 +3,7 @@ package org.olcbox.app.net
 import kotlinx.serialization.Serializable
 
 @Serializable
-enum class LocationKind { Olcrtc, Vless, Hysteria2, Trojan, Shadowsocks, Vmess }
+enum class LocationKind { Olcrtc, Vless, Hysteria2, Trojan, Shadowsocks, Vmess, Socks }
 
 sealed interface TransportSpec {
     data object Tcp : TransportSpec
@@ -115,6 +115,18 @@ sealed interface OutboundSpec {
         val security: String,
         val tls: TlsSpec?,
         val transport: TransportSpec,
+        override val tag: String,
+    ) : OutboundSpec
+
+    /**
+     * A plain SOCKS5 proxy; [login] null when it asks for none. Nothing on the
+     * way to it is encrypted by the app, the login included, so it is connected
+     * when the user picks it and never chosen for them ([TransportSelector]).
+     */
+    data class Socks(
+        val login: SocksLogin?,
+        override val host: String,
+        override val port: Int,
         override val tag: String,
     ) : OutboundSpec
 }

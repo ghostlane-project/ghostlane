@@ -123,8 +123,7 @@ import multiplatform_app.sharedui.generated.resources.updates_title
 import multiplatform_app.sharedui.generated.resources.username_required
 import org.jetbrains.compose.resources.pluralStringResource
 import org.olcbox.app.ui.components.ProviderRoutingCard
-import org.olcbox.app.ui.components.modeInForce
-import org.olcbox.app.ui.components.localizedHubSummary
+import org.olcbox.app.ui.components.summaryInForce
 import org.jetbrains.compose.resources.stringResource
 import multiplatform_app.sharedui.generated.resources.encrypted_link
 import multiplatform_app.sharedui.generated.resources.list_hidden_by_provider
@@ -245,7 +244,6 @@ import org.olcbox.app.vpn.AndroidConnectionMode
 import org.olcbox.app.vpn.AndroidInstalledApp
 import org.olcbox.app.vpn.AndroidSocksProxySettings
 import org.olcbox.app.vpn.AndroidSplitTunnelList
-import org.olcbox.app.data.model.RoutingMode
 import org.olcbox.app.data.model.RoutingSettings
 import org.olcbox.app.data.model.SubscriptionSettings
 import org.olcbox.app.ui.components.SubscriptionSettingsScreen
@@ -418,7 +416,7 @@ internal fun AppSettingsSheet(
                         onConnectionModeClick = { route = AppSettingsRoute.ConnectionMode },
                         onProxySettingsClick = { route = AppSettingsRoute.SocksProxy },
                         routingSettings = routingSettings,
-                        routingMode = providerRoutingCard.modeInForce(routingSettings.mode),
+                        routingSummary = providerRoutingCard.summaryInForce(routingSettings.mode),
                         onRoutingClick = { route = AppSettingsRoute.Routing },
                         onSplitTunnelingClick = { route = AppSettingsRoute.SplitTunneling },
                         onChromeDtlsChanged = { onRoutingSettingsChanged(routingSettings.copy(olcrtcChromeDtls = it)) }
@@ -600,7 +598,7 @@ private fun ConnectionSettingsContent(
     onProxySettingsClick: () -> Unit,
     routingSettings: RoutingSettings,
     /** The mode in force: the list's while its provider's routing applies, else the user's own. Shown, never saved. */
-    routingMode: RoutingMode,
+    routingSummary: String,
     onRoutingClick: () -> Unit,
     onSplitTunnelingClick: () -> Unit,
     onChromeDtlsChanged: (Boolean) -> Unit
@@ -683,7 +681,7 @@ private fun ConnectionSettingsContent(
             }
             SettingsNavigationRow(
                 title = stringResource(Res.string.settings_routing),
-                value = routingMode.localizedHubSummary(),
+                value = routingSummary,
                 icon = PkIcons.SwapVert,
                 enabled = enabled,
                 onClick = onRoutingClick

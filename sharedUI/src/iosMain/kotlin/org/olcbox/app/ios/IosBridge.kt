@@ -12,10 +12,11 @@ data class IosOlcRtcStartRequest(
     val vp8Fps: Int,
     val vp8BatchSize: Int,
     /**
-     * The engine's direct rules under Bypass Russia ([OlcrtcDirectRules]),
-     * empty under Global. The engine dials a matching destination itself and
-     * resolves a matching name on the network's resolver; there is no router
-     * in front of it on this platform since hev took the tun (1.0.428).
+     * The room's rules ([OlcrtcDirectRules]): what goes direct, what rides the
+     * room and what is blocked, in order; empty when nothing leaves the room.
+     * The engine dials a direct destination itself and resolves a direct name on
+     * the network's resolver; there is no router in front of it on this platform
+     * since hev took the tun (1.0.428).
      */
     val directRules: String = "",
     /**
@@ -114,6 +115,54 @@ interface IosOlcRtcBridge {
     fun check(request: IosOlcRtcCheckRequest): IosLongResult
 }
 
+/**
+ * What smart connect asks a line with: [coreConfig] is the `core.json` the
+ * tunnel would be started from, with the probe's own [port] and login
+ * ([org.olcbox.app.net.IosCore.probeConfig]).
+ */
+data class IosLineProbeRequest(
+    val coreConfig: String,
+    val port: Int,
+    val username: String,
+    val password: String,
+    val timeoutMillis: Long
+)
+
+/** A probe that is running. */
+interface IosLineProbe {
+    /** Ends it early; it still answers, and nothing has to wait for that. */
+    fun cancel()
+}
+
+/**
+ * Whether a line gets through, asked with no tunnel up by a core of the
+ * probe's own in the app's process (SwiftLineProbe). Probes may run side by
+ * side, each on its own port.
+ */
+interface IosLineProbeBridge {
+    /** A loopback port nothing listens on, or 0. */
+    fun freePort(): Int
+
+    /**
+     * Starts the probe and answers through [callback]: whether the line passed,
+     * and the reason when its core could not be started.
+     */
+    fun startProbe(request: IosLineProbeRequest, callback: IosBridgeCallback): IosLineProbe
+}
+
+/** How a command of Shortcuts or Siri ended, in a sentence for a person. */
+data class IosCommandResult(
+    val success: Boolean,
+    /** The tunnel was taken down: the system is asked for that and has yet to finish it. */
+    val stopped: Boolean,
+    val message: String
+)
+
+/** Delivers the answer to a command, exactly once. */
+interface IosCommandCallback {
+    fun onCommandResult(result: IosCommandResult)
+}
+
 /** Delivers the answer to an asynchronous bridge call, exactly once. */
 interface IosBridgeCallback {
     fun onResult(result: IosBridgeResult)
@@ -136,6 +185,11 @@ interface IosBridgeCallback {
 data class IosPacketTunnelStartRequest(
     val coreConfig: String?,
     val olcrtc: IosOlcRtcStartRequest?,
+    /**
+     * `lines.json` ([org.olcbox.app.net.IosSpareLines]): the other servers the
+     * extension may go on with, or null where a session stays on its own.
+     */
+    val spareLines: String? = null,
     /**
      * RoutingSettings.killSwitch as it stands at this start. The bridge writes
      * it into the VPN profile before it starts the tunnel (`includeAllNetworks`
@@ -178,6 +232,9 @@ data class IosOlcRtcRoomsUpdate(
     val failoverRooms: List<String>
 )
 
+/** A session that went over to another server by itself, by the locations' storage ids (LineKeeper.swift). */
+data class IosSessionMove(val fromStorageId: String, val toStorageId: String)
+
 /**
  * Starting and stopping the packet tunnel extension, which only the app can ask
  * the system to launch. Every transport goes through it, olcRTC included.
@@ -195,6 +252,9 @@ interface IosPacketTunnelBridge {
     fun start(request: IosPacketTunnelStartRequest, callback: IosBridgeCallback)
     fun stop()
     fun isRunning(): Boolean
+
+    /** The move of a running session the app has not been told of yet, told once; null when there is none. */
+    fun takeSessionMove(): IosSessionMove?
 
     /**
      * Whether iOS brings the tunnel back by itself when it goes down: the VPN

@@ -1,12 +1,13 @@
 package org.olcbox.app.net
 
 import org.olcbox.app.data.model.LocationEntry
+import org.olcbox.app.vpn.olc.OlcSession
 
 /**
  * Groups the locations that are the same exit reached over different transports.
  *
- * The coordinator publishes one exit three times and distinguishes them by a name
- * suffix: `US via RU | 0.13TON/GB`, `… · Hysteria2`, `… · XHTTP`. The edge host is
+ * The coordinator publishes one exit several times and tells them apart by a name
+ * suffix: `US via RU | 0.13TON/GB`, `… · Hysteria2`, `… · XHTTP`, `… · WebTunnel`. The edge host is
  * NOT usable as the key — one RU edge fronts US, JP, IT and IN, so host grouping
  * would mix countries.
  *
@@ -17,7 +18,7 @@ import org.olcbox.app.data.model.LocationEntry
 object TransportGroup {
 
     /** Suffixes the coordinator appends, longest first so stripping is unambiguous. */
-    private val TRANSPORT_SUFFIXES = listOf(" · Hysteria2", " · XHTTP", " · olcRTC")
+    private val TRANSPORT_SUFFIXES = listOf(" · Hysteria2", " · WebTunnel", " · olcRTC", " · XHTTP")
 
     data class Key(
         val subscriptionUrl: String?,
@@ -83,7 +84,10 @@ object TransportGroup {
         }
     }
 
-    /** The other olcRTC rooms of an olcRTC [entry]'s country in the same list, in the list's order. */
+    /**
+     * The other olcRTC rooms of an olcRTC [entry]'s country in the same list, in
+     * the list's order, but for those this app cannot join ([OlcSession.refusal]).
+     */
     fun otherRooms(entry: LocationEntry, all: List<LocationEntry>): List<LocationEntry> {
         if (entry.location.kind != LocationKind.Olcrtc) return emptyList()
         val url = entry.subscriptionUrl?.trim()?.takeIf { it.isNotBlank() } ?: return emptyList()
@@ -92,7 +96,8 @@ object TransportGroup {
             candidate.storageId != entry.storageId &&
                 candidate.location.kind == LocationKind.Olcrtc &&
                 candidate.subscriptionUrl?.trim() == url &&
-                countryOf(candidate.name.ifBlank { candidate.location.displayName() }) == country
+                countryOf(candidate.name.ifBlank { candidate.location.displayName() }) == country &&
+                joinable(candidate)
         }
     }
 
@@ -100,7 +105,9 @@ object TransportGroup {
      * The olcRTC lines of [entry]'s subscription for [entry]'s own country, in the
      * order the subscription lists them (Telemost, WB, SaluteJazz). The smart
      * connect's last resort: the same country, never another one, so no line for
-     * this country means none at all.
+     * this country means none at all. A room this app cannot join
+     * ([OlcSession.refusal]) is left out: connected last, it would end in a
+     * refusal while the next one works.
      */
     fun olcrtcFallbacks(entry: LocationEntry, all: List<LocationEntry>): List<LocationEntry> {
         if (entry.location.kind == LocationKind.Olcrtc) return emptyList()
@@ -109,7 +116,10 @@ object TransportGroup {
         return all.filter { candidate ->
             candidate.location.kind == LocationKind.Olcrtc &&
                 candidate.subscriptionUrl?.trim() == url &&
-                countryOf(candidate.name.ifBlank { candidate.location.displayName() }) == country
+                countryOf(candidate.name.ifBlank { candidate.location.displayName() }) == country &&
+                joinable(candidate)
         }
     }
+
+    private fun joinable(room: LocationEntry): Boolean = OlcSession.refusal(room.location.normalized()) == null
 }

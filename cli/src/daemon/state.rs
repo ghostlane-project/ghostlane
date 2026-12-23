@@ -13,6 +13,8 @@ use crate::store::{self, Cache, Headers, Selection, Subscription};
 
 const INLINE: &str = "inline:";
 const CRYPT1_LINK: &str = "olcrtc://crypt1/";
+/// A list's address its provider hid for the app alone (docs/providers.md).
+const HIDDEN_LINK: &str = "ghostlane://crypt2/";
 
 #[derive(Clone, Debug)]
 struct Indexed {
@@ -242,6 +244,15 @@ impl Daemon {
                 return self.add(&text);
             }
             return self.add_inline(&text, "crypt1 link");
+        }
+        if payload
+            .get(..HIDDEN_LINK.len())
+            .is_some_and(|mark| mark.eq_ignore_ascii_case(HIDDEN_LINK))
+        {
+            return ipc::fail(
+                "unsupported",
+                "a hidden link (ghostlane://crypt2) opens in the app only; ask your provider for the list's own address",
+            );
         }
         if payload.starts_with("http://") {
             return ipc::fail(

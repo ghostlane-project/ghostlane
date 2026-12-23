@@ -48,10 +48,13 @@ import org.olcbox.app.net.LocationKind
 import org.olcbox.app.net.OlcrtcDtls
 import org.olcbox.app.net.Routing
 import org.olcbox.app.net.SessionFailover
+import org.olcbox.app.net.SilentLine
 import org.olcbox.app.net.SmartConnect
 import org.olcbox.app.net.SocksLogin
 import org.olcbox.app.data.repository.LocationsRepository
 import org.olcbox.app.data.repository.SubscriptionFetchProxy
+import org.olcbox.app.data.sets.DesktopProviderSets
+import org.olcbox.app.data.sets.ProviderSetsKeeper
 import org.olcbox.app.desktop.DesktopOs
 import org.olcbox.app.desktop.DesktopPaths
 import org.olcbox.app.util.nowMillis
@@ -111,7 +114,8 @@ import org.olcbox.app.log.LogScrubber
 class DesktopVpnManager private constructor(
     private val locationsRepository: LocationsRepository,
     private val proxyController: DesktopProxyController = DesktopProxyController.current(),
-    private val pacServer: PacServer = PacServer()
+    private val pacServer: PacServer = PacServer(),
+    private val providerSets: ProviderSetsKeeper = DesktopProviderSets.keeper()
 ) : VpnManager {
 
     constructor(locationsRepository: LocationsRepository) : this(
@@ -208,6 +212,7 @@ class DesktopVpnManager private constructor(
     private var tunProcessWatchJob: Job? = null
     private var macTunWatchJob: Job? = null
     private var coreWatchJob: Job? = null
+    private var silenceWatchJob: Job? = null
 
     /**
      * The restart of a dead core or engine, from the moment the death is noticed
@@ -869,14 +874,14 @@ class DesktopVpnManager private constructor(
             // under it, in the modes this desktop has. What is built is this;
             // what the screens show and save stays the user's own.
             val saved = locationsRepository.getBundle()
-            val routingSettings = saved.tunnelRouting(active, desktopRoutingModes())
+            val routingSettings = saved.tunnelRouting(active, desktopRoutingModes(), providerSets::ready)
             val verboseLogs = routingSettings.verboseDebugLogs
             val isOlcrtc = location.kind == org.olcbox.app.net.LocationKind.Olcrtc
             // Where the rules apply, if anywhere (desktopRulesHome). Global with
             // no rules of the user's keeps every core and tunnel as it was.
             val rulesHome = desktopRulesHome(routingSettings.needsRules)
             if (rulesHome != DesktopRulesHome.Nowhere) {
-                addLog("Routing: ${routingSettings.mode.hubSummary()}")
+                addLog("Routing: ${routingSettings.logSummary()}")
                 saved.providerRoutingLogLine(active, routingSettings)?.let { addLog(it) }
             }
             // The rules live in the engine's core: for a room, in the front of
@@ -1269,6 +1274,7 @@ class DesktopVpnManager private constructor(
             engine.sessionUp(desktopMode)
             addLog("$transport connected — exit ${exit.label()}")
             startCoreWatcher(line, requestGeneration)
+            startSilenceWatcher(line, requestGeneration)
         } catch (e: Exception) {
             if (e is CancellationException) {
                 addLog("Desktop start cancelled")
@@ -2156,8 +2162,7 @@ class DesktopVpnManager private constructor(
         tunProcessWatchJob?.cancel()
         tunProcessWatchJob = null
 
-        coreWatchJob?.cancel()
-        coreWatchJob = null
+        stopLineWatchers()
 
         lineRestartJob?.cancel()
         lineRestartJob = null
@@ -2517,6 +2522,49 @@ class DesktopVpnManager private constructor(
     }
 
     /**
+     * Notices a server that falls silent under a core that runs ([SilentLine]).
+     * The line is then tried again behind the tun as a dead one is, and the
+     * outage it is given began with the first question left unanswered.
+     *
+     * Not in proxy mode, where nothing counts what the session carries, and not
+     * for a room: its engine hears of its own losses, and a room under a large
+     * upload answers late.
+     */
+    private fun startSilenceWatcher(line: SessionLine, requestGeneration: Long) {
+        silenceWatchJob?.cancel()
+        silenceWatchJob = null
+        if (line.isOlcrtc || line.desktopMode == DesktopMode.SystemProxy) return
+        silenceWatchJob = scope.launch {
+            val silent = SilentLine { SilentLine.answersThrough(line.verifiedThrough) }
+            while (isActive) {
+                delay(SilentLine.INTERVAL_MS)
+                if (requestGeneration != generation || sessionLine !== line) return@launch
+                val outage = silent.read(readTraffic(), System::currentTimeMillis) ?: continue
+                if (!networkPresent()) continue
+
+                // In a coroutine of its own: the restart cancels this job.
+                scope.launch {
+                    mutex.withLock {
+                        if (requestGeneration != generation || sessionLine !== line) return@withLock
+                        if (lineRestartJob != null) return@withLock
+                        addLog("The server left two questions unanswered while the core runs")
+                        restartLineBehindTun(line, requestGeneration, outage)
+                    }
+                }
+                return@launch
+            }
+        }
+    }
+
+    /** Both watches over the session's line, which is about to be another one, to be restarted, or to end. */
+    private fun stopLineWatchers() {
+        coreWatchJob?.cancel()
+        coreWatchJob = null
+        silenceWatchJob?.cancel()
+        silenceWatchJob = null
+    }
+
+    /**
      * One of a session's processes is gone, and which one decides what becomes
      * of the tunnel ([LineSupervision.restartsBehindTun]).
      *
@@ -2566,15 +2614,20 @@ class DesktopVpnManager private constructor(
      * It goes on for as long as the session does. There is no attempt after
      * which giving up is better: the alternative to waiting behind a closed
      * tunnel is an error over an open one.
+     *
+     * [began] is an outage that was noticed before anything died.
      */
-    private fun restartLineBehindTun(line: SessionLine, requestGeneration: Long) {
+    private fun restartLineBehindTun(
+        line: SessionLine,
+        requestGeneration: Long,
+        began: SessionFailover.Outage? = null
+    ) {
         // One restart per outage. A second death reported while it runs (the
         // front after the engine, the other core of an XHTTP line) needs none
         // of its own: every attempt starts whatever of the line is not running.
         if (lineRestartJob != null) return
 
-        coreWatchJob?.cancel()
-        coreWatchJob = null
+        stopLineWatchers()
         setStatus(VpnStatus.Reconnecting)
         addLog(
             "The ${line.heldName()} stays as it is while the line is restarted behind it; " +
@@ -2589,7 +2642,7 @@ class DesktopVpnManager private constructor(
                     "administrator again; until the password is given the tunnel stays and nothing passes"
             )
         }
-        lineRestartJob = launchLineAttempts(line, requestGeneration)
+        lineRestartJob = launchLineAttempts(line, requestGeneration, began = began)
     }
 
     /**
@@ -2693,7 +2746,7 @@ class DesktopVpnManager private constructor(
             if (active == null || location == null || !location.isComplete()) return false
             // As a full start reads it: the list's plan is part of what the
             // session was built with, so a changed plan is a change of routing.
-            val routingSettings = locationsRepository.getBundle().tunnelRouting(active, desktopRoutingModes())
+            val routingSettings = locationsRepository.getBundle().tunnelRouting(active, desktopRoutingModes(), providerSets::ready)
             val change = LineSupervision.changeOfLine(
                 session = session.built,
                 mode = DesktopMode.current(),
@@ -2789,8 +2842,7 @@ class DesktopVpnManager private constructor(
      * can end in a full restart, and a move nobody asked for does neither.
      */
     private fun takeAsSessionLine(next: SessionLine) {
-        coreWatchJob?.cancel()
-        coreWatchJob = null
+        stopLineWatchers()
         processWatchJob?.cancel()
         processWatchJob = null
         watchedEngine = null
@@ -2992,9 +3044,10 @@ class DesktopVpnManager private constructor(
     private fun launchLineAttempts(
         line: SessionLine,
         requestGeneration: Long,
-        startedNow: Boolean = false
+        startedNow: Boolean = false,
+        began: SessionFailover.Outage? = null
     ): Job = scope.launch {
-        val outage = LineOutage()
+        val outage = LineOutage().apply { counted = began }
         if (startedNow) {
             if (lineAttempt { confirmLine(line, requestGeneration) }) return@launch
             if (movedAfterFailedAttempt(line, requestGeneration, outage)) return@launch
@@ -3103,6 +3156,7 @@ class DesktopVpnManager private constructor(
         setStatus(VpnStatus.Connected)
         addLog("The line is up behind the ${line.heldName()} — exit ${exit.label()}")
         startCoreWatcher(line, requestGeneration)
+        startSilenceWatcher(line, requestGeneration)
         restoreLanSharing(line.verifiedThrough, requestGeneration)
         // Last, with nothing after it that can fail: from here a death is a
         // new outage, and has to find no restart running.

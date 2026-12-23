@@ -1,5 +1,6 @@
 package org.olcbox.app.net
 
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.add
@@ -11,6 +12,12 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
+import org.olcbox.app.data.model.ProviderSets
+import org.olcbox.app.data.model.RouteStep
+import org.olcbox.app.data.sets.GeoAnswer
+import org.olcbox.app.data.sets.GeoCutter
+import org.olcbox.app.data.sets.GeoFixtures
+import org.olcbox.app.data.sets.ProviderSetsKeeper
 import org.olcbox.app.net.core.CoreConfig
 import org.olcbox.app.net.core.CoreFixtures
 import org.olcbox.app.net.core.CoreLines
@@ -20,6 +27,7 @@ import java.io.File
 import java.nio.file.Files
 import java.security.SecureRandom
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
@@ -225,6 +233,9 @@ class InteropDumpTest {
          */
         val BLOCKED_ONLY_REFERENCE = File("src/jvmTest/resources/reference-configs/blocked-only/core-reality.json")
 
+        /** A config with a server list's own sets, and the file it names them in. */
+        val LISTED_REFERENCE = File("src/jvmTest/resources/reference-configs/listed")
+
         /** Where the reference asks names bound straight out, as CoreBlockedOnlyTest's configs do. */
         const val REFERENCE_DNS = "10.20.30.40"
     }
@@ -261,6 +272,65 @@ class InteropDumpTest {
             val at = reference.decodeToString().commonPrefixWith(json).length
             fail("${BLOCKED_ONLY_REFERENCE.path} is not the builder's config (they part at character $at); the builder wrote: $json")
         }
+    }
+
+    /**
+     * The reference of a server list's own sets is the builder's config and the
+     * keeper's file, byte for byte: a profile that blocks, tunnels and sends
+     * direct by names and by addresses, and tunnels only what it names, with a
+     * rule of the user's own ahead of it. One list of the file has nothing in
+     * it, and the config names it all the same: the core must take the pair.
+     * To move the reference, copy `build/rust-core-configs/listed` over it and
+     * run `scripts/check-rust-core-configs.sh`.
+     */
+    @Test fun theListedReferenceIsTheBuildersConfigAndTheKeepersFile() {
+        val names = GeoFixtures.sites(
+            "ads",
+            GeoFixtures.Name(GeoFixtures.DOMAIN, "ads.example"),
+            GeoFixtures.Name(GeoFixtures.FULL, "exact.ads.example"),
+            GeoFixtures.Name(GeoFixtures.PATTERN, "^ads\\d+\\."),
+            GeoFixtures.Name(GeoFixtures.PATTERN, "(?=left-out)"),
+        ) + GeoFixtures.sites("video", GeoFixtures.Name(GeoFixtures.DOMAIN, "video.example")) +
+            GeoFixtures.sites("home", GeoFixtures.Name(GeoFixtures.DOMAIN, "home.example"))
+        val v6 = byteArrayOf(0x20, 0x01, 0x0d, 0xb8.toByte()) + ByteArray(12)
+        val addresses = GeoFixtures.addresses("bad", "203.0.113.9" to 32L) +
+            GeoFixtures.entry("home", listOf(GeoFixtures.range("198.51.100.0", 24), GeoFixtures.range(v6, 32)))
+        val sets = ProviderSets(
+            block = listOf("geosite:ads", "geoip:bad", "keyword:tracker"),
+            tunnel = listOf("geosite:video", "geoip:no-such-set"),
+            direct = listOf("geosite:home", "geoip:home"),
+        )
+        val file = runBlocking {
+            suspend fun taken(bytes: ByteArray, vararg codes: String): GeoAnswer.Entries {
+                val cutter = GeoCutter(codes.toSet())
+                cutter.read(GeoFixtures.Bytes(bytes, 64), canJump = false)
+                return GeoAnswer.Entries(cutter.found, null)
+            }
+            ProviderSetsKeeper.build(sets, taken(names, "ads", "video", "home"), taken(addresses, "bad", "home", "no-such-set")).file
+        }
+        val every = RouteStep.entries.toSet()
+        val listed = ListedSets(
+            block = listOf("blocked.example"),
+            ready = ReadySets("key", names = every, addresses = every),
+            onlyListed = true,
+            ownRules = setOf("mine.example"),
+        )
+        val json = CoreConfig.build(
+            IosCoreFixtures.spec(IosCoreLine.RealityVision), CoreFixtures.login,
+            Routing.Rules(
+                NO_RULE_SET_DIR, DirectDns.Servers(listOf(REFERENCE_DNS)), Routing.Policy.Tunnel,
+                CustomRules.of(listOf("mine.example"), emptyList()), listed = listed,
+            ),
+            socksPort = XrayConfig.XRAY_SOCKS_PORT,
+        )
+        val written = File("build/rust-core-configs/listed").apply { mkdirs() }
+        File(written, "core-reality.json").writeText(json)
+        File(written, ListedSets.FILE).writeBytes(file)
+        assertEquals(emptyList<String>(), XrayRustSurface.violations(Json.parseToJsonElement(json).jsonObject))
+        assertEquals(File(LISTED_REFERENCE, "core-reality.json").readText(), json)
+        val reference = File(LISTED_REFERENCE, ListedSets.FILE).readBytes()
+        assertEquals(GeoFixtures.read(reference), GeoFixtures.read(file))
+        assertContentEquals(reference, file)
     }
 
     /** The run's own dumps: written when the driver has written its links, and then each line is written or refused. */

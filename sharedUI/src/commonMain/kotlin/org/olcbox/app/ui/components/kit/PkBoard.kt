@@ -23,6 +23,7 @@ import multiplatform_app.sharedui.generated.resources.wire_grpc
 import multiplatform_app.sharedui.generated.resources.wire_https
 import multiplatform_app.sharedui.generated.resources.wire_hysteria2
 import multiplatform_app.sharedui.generated.resources.wire_olcrtc
+import multiplatform_app.sharedui.generated.resources.wire_open
 import multiplatform_app.sharedui.generated.resources.wire_reality
 import multiplatform_app.sharedui.generated.resources.wire_stream
 import multiplatform_app.sharedui.generated.resources.wire_stream_no_handshake
@@ -38,6 +39,7 @@ import multiplatform_app.sharedui.generated.resources.room_measure_caps
 import multiplatform_app.sharedui.generated.resources.room_pin
 import multiplatform_app.sharedui.generated.resources.room_unpin
 import multiplatform_app.sharedui.generated.resources.room_your_seat_caps
+import multiplatform_app.sharedui.generated.resources.status_connected
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
@@ -389,9 +391,17 @@ fun PkRoomCard(
                         // No "SELECTED" badge: the lime border and the lime name
                         // already say that, three times over. "YOUR SEAT" stays
                         // because it says something else — that the session
-                        // running right now is on this card.
+                        // running right now is on this card. A server has no
+                        // seats to have one of.
                         if (connectedHere) {
-                            PkBadge(text = stringResource(Res.string.room_your_seat_caps), highlighted = true)
+                            PkBadge(
+                                text = if (seats == SeatDisplay.None) {
+                                    stringResource(Res.string.status_connected).uppercase()
+                                } else {
+                                    stringResource(Res.string.room_your_seat_caps)
+                                },
+                                highlighted = true
+                            )
                         }
                     }
                 }
@@ -971,6 +981,7 @@ fun boardWords(): BoardWords = BoardWords(
     wireHttps = stringResource(Res.string.wire_https),
     wireStream = stringResource(Res.string.wire_stream),
     wireStreamNoHandshake = stringResource(Res.string.wire_stream_no_handshake),
+    wireOpen = stringResource(Res.string.wire_open),
     pingMs = stringResource(Res.string.ping_ms),
     noPing = stringResource(Res.string.no_ping),
     seatsFull = stringResource(Res.string.seats_full),

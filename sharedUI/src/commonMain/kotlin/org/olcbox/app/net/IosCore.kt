@@ -239,6 +239,18 @@ object IosCore {
      */
     fun handOver(start: IosStart.Core, config: String): String = start.hostPin?.handOver(config) ?: config
 
+    /**
+     * `core.json` for asking whether [location] gets through before the tunnel
+     * is started (smart connect): what the extension would be handed
+     * ([handOver]), for the line alone, on 127.0.0.1:[port] demanding [login].
+     * Null for a room, which is not asked this way, and for a line that would
+     * be refused ([start]).
+     */
+    fun probeConfig(location: LocationConfig, login: SocksLogin, port: Int): String? {
+        val start = start(location) as? IosStart.Core ?: return null
+        return handOver(start, build(start.spec, login, Routing.Global, null, verboseLogs = false, socksPort = port))
+    }
+
     /** Why a location whose link the app does not read is refused. */
     const val NO_LINK = "the app reads no link in it"
 
@@ -273,14 +285,16 @@ object IosCore {
         geodata: XrayGeodata.Lists?,
         verboseLogs: Boolean,
         socksPort: Int,
+        refilterDat: Boolean = false,
+        lineLogin: SocksLogin? = null,
     ): String {
         CoreInbound.requireLogin(login)
         refusal(spec)?.let { throw IllegalArgumentException("the Rust core cannot run this line: $it") }
         requireNotNull(lineOf(spec)) { "the Rust core writes no shape of this line" }
-        return CoreConfig.build(spec, login, routing, geodata, verboseLogs, socksPort)
+        return CoreConfig.build(spec, login, routing, geodata, verboseLogs, socksPort, refilterDat, lineLogin)
     }
 
-    /** Why the Rust core does not run the blocked-only mode yet ([CoreConfig.BLOCKED_ONLY_REFUSAL]). */
+    /** Why the Rust core does not run the blocked-only mode without its list ([CoreConfig.BLOCKED_ONLY_REFUSAL]). */
     const val BLOCKED_ONLY_REFUSAL = CoreConfig.BLOCKED_ONLY_REFUSAL
 
     /** [routing] as the core's config builds it ([CoreRouting.effective]). */

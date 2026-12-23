@@ -35,6 +35,12 @@
       ]
     },
     {
+      "name": "Socks",
+      "shapes": [
+        "socks"
+      ]
+    },
+    {
       "name": "Trojan",
       "shapes": [
         "trojan",
@@ -367,6 +373,24 @@
         "tag": "ss2022-chacha"
       },
       "reference": "core-shadowsocks-2022-chacha20-poly1305",
+      "helloNote": null
+    },
+    {
+      "name": "socks",
+      "kind": "Socks",
+      "shape": "socks",
+      "link": "socks5://socks-user:socks-pass@192.0.2.1:1080#socks",
+      "spec": {
+        "kind": "socks",
+        "login": {
+          "username": "socks-user",
+          "password": "socks-pass"
+        },
+        "host": "192.0.2.1",
+        "port": 1080,
+        "tag": "socks"
+      },
+      "reference": "ios-core-socks",
       "helloNote": null
     },
     {
@@ -3188,6 +3212,95 @@
       "refusal": "a Shadowsocks 2022 ChaCha20 password with identity keys, which that cipher does not take"
     },
     {
+      "name": "socks-no-login",
+      "spec": {
+        "kind": "socks",
+        "login": null,
+        "host": "192.0.2.1",
+        "port": 1080,
+        "tag": "socks"
+      },
+      "refusal": null
+    },
+    {
+      "name": "socks-login-of-255-bytes",
+      "spec": {
+        "kind": "socks",
+        "login": {
+          "username": "яяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяя",
+          "password": "ppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp"
+        },
+        "host": "192.0.2.1",
+        "port": 1080,
+        "tag": "socks"
+      },
+      "refusal": null
+    },
+    {
+      "name": "socks-long-user",
+      "spec": {
+        "kind": "socks",
+        "login": {
+          "username": "яяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяя",
+          "password": "p"
+        },
+        "host": "192.0.2.1",
+        "port": 1080,
+        "tag": "socks"
+      },
+      "refusal": "a SOCKS5 login the core does not send: each half is 1 to 255 bytes"
+    },
+    {
+      "name": "socks-long-password",
+      "spec": {
+        "kind": "socks",
+        "login": {
+          "username": "u",
+          "password": "pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp"
+        },
+        "host": "192.0.2.1",
+        "port": 1080,
+        "tag": "socks"
+      },
+      "refusal": "a SOCKS5 login the core does not send: each half is 1 to 255 bytes"
+    },
+    {
+      "name": "socks-empty-password",
+      "spec": {
+        "kind": "socks",
+        "login": {
+          "username": "u",
+          "password": ""
+        },
+        "host": "192.0.2.1",
+        "port": 1080,
+        "tag": "socks"
+      },
+      "refusal": "a SOCKS5 login the core does not send: each half is 1 to 255 bytes"
+    },
+    {
+      "name": "socks-no-port",
+      "spec": {
+        "kind": "socks",
+        "login": null,
+        "host": "192.0.2.1",
+        "port": 0,
+        "tag": "socks"
+      },
+      "refusal": "a SOCKS5 port that is none: 1 to 65535"
+    },
+    {
+      "name": "socks-port-over",
+      "spec": {
+        "kind": "socks",
+        "login": null,
+        "host": "192.0.2.1",
+        "port": 65536,
+        "tag": "socks"
+      },
+      "refusal": "a SOCKS5 port that is none: 1 to 65535"
+    },
+    {
       "name": "vmess-legacy",
       "spec": {
         "kind": "vmess",
@@ -3970,6 +4083,30 @@
         "host": "192.0.2.10",
         "port": 8388,
         "tag": "ss-chacha20"
+      }
+    },
+    {
+      "name": "socks",
+      "spec": {
+        "kind": "socks",
+        "login": {
+          "username": "u",
+          "password": "p"
+        },
+        "host": "vpn.example.com",
+        "port": 1080,
+        "tag": "socks"
+      },
+      "address": "192.0.2.10",
+      "pinned": {
+        "kind": "socks",
+        "login": {
+          "username": "u",
+          "password": "p"
+        },
+        "host": "192.0.2.10",
+        "port": 1080,
+        "tag": "socks"
       }
     },
     {

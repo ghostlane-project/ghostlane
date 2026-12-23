@@ -111,7 +111,13 @@ fun PkNameLine(
         when {
             nameWanted + notesRoom + endRoom <= width -> {
                 val nameP = nameSlot.measure(Constraints(maxWidth = (besideEnd - notesRoom).coerceAtLeast(0)))
-                val notesP = notesSlot.measure(Constraints(maxWidth = notesWanted))
+                // All the room there is, and not the width they asked for: a row
+                // that flows is measured a pixel wider than it says it is where
+                // the space between its pieces is not a whole number of pixels,
+                // and given exactly what it said, it wrapped.
+                val notesP = notesSlot.measure(
+                    Constraints(maxWidth = (besideEnd - nameP.width - gapPx).coerceAtLeast(notesWanted))
+                )
                 val line = alignOnLine(nameP, notesP, endP)
                 layout(width, line.height) {
                     nameP.placeRelative(0, line.ys[0])

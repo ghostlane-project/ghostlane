@@ -1,4 +1,4 @@
-93721f71056a4814c62f1b4e82108d7cc06b21533c490361a16513b614092eef  sharedUI/src/commonTest/resources/vectors/core-inputs.json
+266be17676cd678e99806e7d04a81c70e6b876796a91c80ab1b174c718625f72  sharedUI/src/commonTest/resources/vectors/core-inputs.json
 c4f1c7437fbf1d7ea85fb6db2af8e3b8c20e4234ff5c81535ab6bbd27900fba5  sharedUI/src/commonTest/resources/vectors/core-plans/proxy-and-lan-172.json
 bbc24648d4ddca0cf14cd895b8564fd455af4b10a85368be4e0c0fb49d619730  sharedUI/src/commonTest/resources/vectors/core-plans/proxy-and-lan-verbose.json
 df9003d52061dcf4af76075b1c5c49b7792a5c1a23514b01ab5241fa8520f4d2  sharedUI/src/commonTest/resources/vectors/core-plans/proxy-login-ipv6.json
@@ -27,6 +27,7 @@ e0087cdaa8f0d8948b737098e31a329beb541c14d8fea8f4f2b928067a57b8ec  sharedUI/src/j
 b0565a39837a503f18d6fc51da94b2edf533d52b86d6d2bb80d1ea7090879bbb  sharedUI/src/jvmTest/resources/reference-configs/ios-core-reality.json
 797f4baef677a2a532ed1f77ed08f03b84e0d1c7d9683348b7cf6deea087e871  sharedUI/src/jvmTest/resources/reference-configs/ios-core-shadowsocks-2022.json
 88a5e969794b48afbcf453edd7ac5fa21efc5b04a8a5c738260ac361888b54f9  sharedUI/src/jvmTest/resources/reference-configs/ios-core-shadowsocks.json
+7725436269ddb112a7778b3a99955f600e0d84266553ce6bad5ab85af3542c02  sharedUI/src/jvmTest/resources/reference-configs/ios-core-socks.json
 047e27255e7cc154ea6d5f253284610ad9252fbfa62553dcfff8ba8fbd8f6b67  sharedUI/src/jvmTest/resources/reference-configs/ios-core-trojan-grpc.json
 0bafde4313f8379c8bc15d78ed964279e9f0b2ef97f148758697cbb39f72f371  sharedUI/src/jvmTest/resources/reference-configs/ios-core-trojan-httpupgrade.json
 e6d85bdd20d1115a78a34bde33eed8477e4add90193367817d9ed773871acce7  sharedUI/src/jvmTest/resources/reference-configs/ios-core-trojan-ws.json

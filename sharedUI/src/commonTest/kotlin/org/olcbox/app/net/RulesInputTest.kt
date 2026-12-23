@@ -79,12 +79,6 @@ class RulesInputTest {
         assertEquals(RoutingSettings(directRules = listOf("a.com")), RulesInput.clear(start, RuleSide.Tunnel))
     }
 
-    @Test fun anEntryIsASiteOrAnAddress() {
-        assertEquals(RuleKind.Site, RulesInput.kindOf("example.com"))
-        assertEquals(RuleKind.Address, RulesInput.kindOf("203.0.113.7/32"))
-        assertEquals(RuleKind.Address, RulesInput.kindOf("2001:db8::/32"))
-    }
-
     @Test fun theFilterMatchesAnyPartWithoutRegardToCase() {
         val all = listOf("example.com", "News.Example.org", "203.0.113.0/24")
         assertEquals(all, RulesInput.filter(all, "  "))

@@ -1,4 +1,5 @@
 android | partial | sharedUI/src/commonTest/kotlin/org/olcbox/app/net/SmartConnectTest.kt::SmartConnectTest | The choice is held; a probe through a Rust core is not run
+ios | partial | sharedUI/src/commonTest/kotlin/org/olcbox/app/net/SmartConnectTest.kt::SmartConnectTest | The choice is the shared one and is held; it is not run on a phone
 macos | partial | sharedUI/src/commonTest/kotlin/org/olcbox/app/net/SmartConnectTest.kt::SmartConnectTest | The choice is held; a probe through a Rust core is not run
 linux | partial | sharedUI/src/commonTest/kotlin/org/olcbox/app/net/SmartConnectTest.kt::SmartConnectTest | The choice is held; a probe through a Rust core is not run
 windows | partial | sharedUI/src/commonTest/kotlin/org/olcbox/app/net/SmartConnectTest.kt::SmartConnectTest | The choice is held; a probe through a Rust core is not run

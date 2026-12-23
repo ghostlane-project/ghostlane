@@ -130,14 +130,14 @@ internal object CoreRoomFront {
                         put("pass", roomLogin.password)
                     }
                 }
-                if (rulePlan != null) addJsonObject { put("tag", "direct"); put("protocol", "freedom") }
+                addRuleOutbounds(rulePlan)
                 if (blockedOnly) {
                     addBlockedOnlyDnsOutbound(requireNotNull(directResolver), requireNotNull(rulePlan))
                 } else {
                     addDnsOutbound(directResolver, rulePlan)
                 }
             }
-            if (blockedOnly) putBlockedOnlyRouting(requireNotNull(rulePlan)) else putRouting(rulePlan)
+            putRouting(rulePlan)
         }
         return toTheRoom(written).toString()
     }

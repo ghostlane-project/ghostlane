@@ -197,5 +197,38 @@ enum RoomListTests {
         check(old?.rooms(carrier: "telemost", keyDigest: digest, startHasRoomsGroup: false, now: now) == nil,
               "old record, start without one: left alone")
         check(old?.rooms(carrier: "telemost", keyDigest: otherDigest, startHasRoomsGroup: true, now: now) == nil, "old record, another key")
+
+        roomHandover()
+    }
+
+    /// When a room is opened again on another network (ghostlane#59).
+    static func roomHandover() {
+        let wait = RoomHandover.settleTime
+
+        // From Wi-Fi to cellular through a gap: once the new one has stayed, and once.
+        var room = RoomHandover()
+        check(!room.isDue(now: 0), "nothing is known yet")
+        room.path("en0", now: 0)
+        check(!room.isDue(now: 100), "the network the room was opened on")
+        room.path(nil, now: 100)
+        check(!room.isDue(now: 200), "no network to open it on")
+        room.path("pdp_ip0", now: 200)
+        check(!room.isDue(now: 200 + wait / 2), "it has not stayed yet")
+        room.path("pdp_ip0", now: 200 + wait / 2)
+        check(room.isDue(now: 200 + wait), "said twice is one change")
+        room.opened()
+        check(!room.isDue(now: 300), "moved once")
+        room.path("en0", now: 400)
+        check(room.isDue(now: 400 + wait), "and back")
+
+        // A phone at the edge of a Wi-Fi: what counts is where it stays.
+        var edge = RoomHandover()
+        edge.path("en0", now: 0)
+        for step in 1...10 { edge.path(step % 2 == 1 ? "pdp_ip0" : "en0", now: Double(step)) }
+        check(!edge.isDue(now: 100), "it stayed where the room is")
+        edge.path("pdp_ip0", now: 101)
+        edge.path("pdp_ip1", now: 102)
+        check(!edge.isDue(now: 101 + wait), "the wait starts over with another interface")
+        check(edge.isDue(now: 102 + wait), "the last one stayed")
     }
 }

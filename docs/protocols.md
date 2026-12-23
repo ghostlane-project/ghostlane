@@ -6,20 +6,45 @@ Which protocols Ghostlane connects over, which engine carries each, and how the 
 | --- | --- |
 | olcRTC: a tunnel inside a WebRTC video call | the olcRTC client in the Rust core |
 | VLESS + Reality, over TCP, gRPC or HTTP/2 (`type=http`) | the Rust core |
+| [WebTunnel](#webtunnel): a tunnel that looks like a visit to an ordinary website | the Rust core |
 | VLESS over TLS, incl. behind a CDN, over TCP, WebSocket, HTTPUpgrade or HTTP/2; a link's `allowInsecure` is honoured, and `security=none` is VLESS with no TLS | the Rust core |
 | Hysteria2, with Salamander obfuscation | the Rust core |
 | Trojan | the Rust core |
 | Shadowsocks, AEAD and 2022 | the Rust core |
 | VMess | the Rust core |
+| SOCKS5, with a login or without; the app does not encrypt it | the Rust core |
 | XHTTP | the Rust core |
 
 A link that asks for something the app cannot carry is left out at import
 rather than added as a server that can never connect: a Shadowsocks plugin or
-stream cipher, Trojan over Reality, VMess over mKCP or QUIC.
+stream cipher, Trojan over Reality, VMess over mKCP or QUIC, SOCKS5 over TLS.
+
+A **SOCKS5** proxy (`socks5://user:password@host:port`, or `socks://` as v2rayN writes
+it) is for a program that does the encryption itself, such as one that listens on this
+device, or for a proxy on a network you trust. What the app sends to it is not
+encrypted, the login included, and the server's card says so. It is connected when you
+pick it; smart connect and the lowest-latency choice do not move you to one.
 
 The table is the set the apps start. The iPhone runs the same core behind its
 packet tunnel, and the lines it refuses are named under [On iPhone](#on-iphone);
 the Linux command names its own set in [cli.md](cli.md#first-connection).
+
+## WebTunnel
+
+A WebTunnel line goes to a web address: a domain of the server's operator, with a certificate
+of its own, on port 443. The browser-shaped TLS connection is opened first, and an HTTP upgrade
+on a secret path then turns it into the tunnel. Somebody watching the network sees HTTPS to a
+website, and there is no borrowed name to check, as there is with Reality. It runs over TCP, so
+it works where UDP is cut and Hysteria2 with it.
+
+In a link it is VLESS with `security=tls` and `type=httpupgrade`:
+`vless://<uuid>@<address>:443?security=tls&type=httpupgrade&sni=<domain>&host=<domain>&path=<path>&fp=chrome&alpn=h2%2Chttp%2F1.1#<name>`.
+Any server that speaks VLESS over HTTPUpgrade behind TLS can serve it. The app shows such a
+line as **WebTunnel**, with a filter of its own. The name is the one the Tor Project gave its
+bridges of this shape; the app does not connect to Tor bridges.
+
+A list that names one server's lines `DE`, `DE · Hysteria2`, `DE · WebTunnel` and `DE · XHTTP`
+gets all of them tried as one server by smart connect.
 
 ## olcRTC and the meeting services
 
@@ -38,7 +63,12 @@ always run over `datachannel`; a VK Calls room is its call's join link and an
 MTS Link room its meeting's, and both run over `vp8channel`; a DION room is its
 event, written as the event's link or as the bare slug a list carries, and runs
 over `vp8channel` too; a Kontur Talk room is its room's link, with or without
-the `https://`, and runs over `datachannel`; a VK Teams room is its call's join link, or the bare hash, and runs over `vp8channel`. An experimental
+the `https://`, and runs over `datachannel`; a VK Teams room is its call's join link, or the bare hash, and runs over `vp8channel`.
+
+A meeting service can stop letting guests in, and then no room on it opens, whatever the app.
+In December 2026 that is so for VK Calls and for SaluteJazz.
+
+An experimental
 switch in the connection settings opens olcRTC's encrypted connection the way
 Chrome does, for networks that refuse the WebRTC library's own.
 
@@ -55,15 +85,21 @@ exit, and it says so in the log.
 
 ## Smart connect
 
-**Smart connect**, on Android and the desktop, checks before a connect instead,
+**Smart connect** checks before a connect instead, on every platform with a screen,
 for a server published over several transports. Through each one it asks for a
 `204` and then for 64 KB whole: Russian DPI lets a connection to a foreign
 address carry its first 16 to 20 KB and then freezes it, so one small request
 passes exactly where browsing then stalls. It takes the first transport that
-passes, starting with the one that worked last time, and ends on olcRTC in the
+passes, starting with the one that worked last time. One that is silent for two
+and a half seconds has the next one checked beside it, three at a time at most,
+so a blocked transport does not hold the connection up. It ends on olcRTC in the
 same country. When only domestic sites answer, a mobile "whitelist" shutdown, it
-goes to olcRTC first. It never changes the country, and it can be turned off in
-the server-list settings.
+goes to olcRTC first. A room on a service this version of the app does not join is
+passed over. It never changes the country, and it can be turned off in the
+server-list settings.
+
+On the iPhone the check runs in the app, with a core of its own and no tunnel up,
+so it is made when you press Connect and not when iOS starts the tunnel by itself.
 
 The same switch covers a server that dies during a session, on Android and the
 desktop. After two failed reconnects and half a minute without the server, with
@@ -75,10 +111,23 @@ up. The first line that carries traffic becomes the active one, and the app says
 which. It never changes the country or the list, and nothing moves back by
 itself.
 
-The desktop differs in three things. The count begins from a server the app is
-already retrying: a core or an olcRTC engine that died, or a server chosen while
-connected that never answered. A server that goes quiet under a core that keeps
-running is not noticed there, so nothing moves. olcRTC does not go first on a
+On the iPhone the tunnel does this itself, because iOS suspends the app. When the
+phone sends and nothing comes back, the tunnel asks its server through the line, and
+after two questions without an answer it tries the others, up to twelve of them, one
+after another. Once one answers, its own server is asked once more and keeps the
+session if it is back: then it was the network that was gone. The app learns of a
+move when you open it next, makes that server the active one and says which it is. A
+session on the iPhone does not move into an olcRTC room, or out of one.
+
+A server can also go quiet while everything on your device keeps running. Android
+and the desktop notice that by the traffic of the tunnel: when it sends for ten
+seconds and next to nothing comes back, the app asks the server for a page of a few
+bytes through the line, and two questions in a row without an answer count as the
+first failed reconnect. An idle device asks nothing. An olcRTC room is watched by
+its own engine instead, and in proxy mode nothing counts the traffic, so there a
+quiet server is not noticed.
+
+The desktop differs in two things. olcRTC does not go first on a
 whitelisted network: from behind its own tunnel the app cannot ask which kind of
 network it is on, and "a network is present" means the machine still has a
 default route of its own. And on Linux, where an olcRTC engine runs as root and

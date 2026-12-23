@@ -38,16 +38,36 @@
   <a href="https://opencollective.com/ghostlane"><img src="https://img.shields.io/badge/funding-Open_Collective-b5f23d?labelColor=07080d&logo=opencollective&logoColor=white" alt="Funding: Open Collective"></a>
 </p>
 
+<!-- One picture and not six: a row of six on a phone is six unreadable strips. A wide
+     page gets the row, a phone and the GitHub app get two rows of three (the <img>,
+     for whatever does not read <source>). Both are made from docs/screenshots by
+     scripts/store-pictures.py. -->
 <p align="center">
-  <img src="docs/screenshots/01-in-a-room.png" alt="A tunnel inside a video call: a session in a room, its time and its traffic" width="18%">
-  <img src="docs/screenshots/02-rooms-and-seats.png" alt="Rooms, and how full they are" width="18%">
-  <img src="docs/screenshots/03-what-it-is.png" alt="Carried over WebRTC" width="18%">
-  <img src="docs/screenshots/04-how-it-works.png" alt="How the VPN connection works" width="18%">
-  <img src="docs/screenshots/05-add-a-list.png" alt="Bring your own server list: scan, paste or import" width="18%">
+  <picture>
+    <source media="(min-width: 768px)" srcset="docs/readme/gallery-wide.webp">
+    <img src="docs/readme/gallery-phone.webp" width="100%" alt="Six screens of the app. A tunnel inside a video call: a session in a room, its time and its traffic. A tunnel that looks like a website: WebTunnel, Reality, Hysteria2 and XHTTP servers in one list. The seats of every room before you join. Your own rules for what goes through. No account, no analytics, no ads. Your own server list by a code, a link or a file.">
+  </picture>
+</p>
+
+<!-- The providers who test the app, with the badges and the words of the olcRTC and core
+     repositories. The badges are docs/badges/partners/, drawn for these pages; their text is
+     outlines, so they look the same everywhere. Widths, not heights, as for the store badges
+     above: 138 px and 159 px show both 40 px tall. The two link out, so the App Store
+     listing's Marketing URL is docs/features.md and not this page. -->
+<p align="center">Thanks to these VPN providers, who help test Ghostlane. Their server lists open in the app as they are.</p>
+
+<p align="center">
+  <a href="https://proofkit.org/?utm_source=github"><img src="docs/badges/partners/proofkit-testing-partner.svg" width="138" align="middle" alt="Testing partner: proofkit.org"></a>
+  &nbsp;
+  <a href="https://xrayreality.org"><img src="docs/badges/partners/xrayreality-testing-partner.svg" width="159" align="middle" alt="Testing partner: xrayreality.org"></a>
 </p>
 
 <p align="center">
-  <a href="docs/features.md">Features</a> · <a href="docs/protocols.md">Protocols</a> · <a href="docs/routing.md">Routing</a> · <a href="docs/server-lists.md">Server lists</a> · <a href="docs/routers.md">Routers</a> · <a href="docs/automation.md">Automation</a> · <a href="docs/providers.md">For providers</a> · <a href="#download">Download</a> · <a href="SUPPORT.md">Help</a> · <a href="docs/building.md">Build</a>
+  <a href="docs/features.md">Features</a> · <a href="docs/protocols.md">Protocols</a> · <a href="docs/routing.md">Routing</a> · <a href="docs/server-lists.md">Server lists</a> · <a href="docs/routers.md">Routers</a> · <a href="docs/automation.md">Automation</a> · <a href="docs/providers.md">For providers</a> · <a href="#download">Download</a> · <a href="docs/support.md">How to use it</a> · <a href="SUPPORT.md">Help</a> · <a href="docs/building.md">Build</a>
+</p>
+
+<p align="center">
+  По-русски: <a href="docs/support.ru.md">как пользоваться приложением</a> · <a href="docs/providers.ru.md">провайдерам: как подключить своих клиентов</a>
 </p>
 
 ## Why it exists
@@ -65,16 +85,39 @@ The app is a client, not a service: you bring a server list from your provider, 
 app turns it into servers you can connect to. It is free, there is no account, nothing to
 sign up for, and nothing to buy here.
 
+## Getting started
+
+1. Install it from the [table below](#download).
+2. Add the server list your provider gave you: press its button, paste the link, scan the
+   QR code or open the file. A link made for another client works too.
+3. Pick a server and connect.
+
+The app has no servers of its own, so the list has to come from a provider. The two at the
+top of this page test Ghostlane with us; any other provider's list works the same way.
+
+Step by step, and what to do when something does not work: [How to use it](docs/support.md).
+
+## For providers
+
+Your customers can open the list you already serve. Put `ghostlane://add/<server-list URL>`
+behind a button, and the headers you send for other clients work here: the list's name,
+traffic and end date, a note, a block with a button, a device limit, a routing profile
+with your geo files. A list that has ended can say so. There is nothing to register and
+no provider id.
+
+Start here: [For providers](docs/providers.md), or [the same in Russian](docs/providers.ru.md).
+
 ## What it does
 
 - **One tap to connect**, with the session's elapsed time and traffic on screen.
 - **Rooms that show how full they are**: each olcRTC room's occupancy, before you join one.
-- **Smart connect** (Android and the desktop): another transport when one is blocked, then olcRTC in the same country.
-- **Your provider's list** by link, QR code or file, with the plan's quota and expiry. See [server lists](docs/server-lists.md).
-- **Routing**: everything through the tunnel; Russia, Iran or China direct; or only blocked sites. See [routing](docs/routing.md).
+- **Smart connect**: another transport when one does not get through, then olcRTC in the same country.
+- **Your provider's list** by link, QR code or file, with the plan's quota and expiry. It can be a list of links, a set of Xray or sing-box configs, or a Clash config, and the link can be one made for another client. See [server lists](docs/server-lists.md).
+- **Routing**: everything through the tunnel; Russia, Iran or China direct; or only the sites a list names. Your provider can send its own rules and site lists, and yours come before them. See [routing](docs/routing.md).
+- **Large site lists on a phone**: the app takes the sets a profile names out of the geo files and gives the tunnel those alone, not the files.
 - **On a router**: the headless client runs on Keenetic with Entware, on OpenWrt and, as a container, on MikroTik RouterOS 7. It holds your list and offers one proxy port, and the router's own tools (XKeen, Podkop, RouterOS's redirect) send the devices you choose through it. See [routers](docs/routers.md).
 - **A tunnel that holds**: a kill switch on iPhone and the Linux desktop, always-on VPN on Android.
-- **Nothing collected**: no account, no analytics. See the [privacy policy](docs/privacy.md).
+- **No account, no analytics, no ads**. See the [privacy policy](docs/privacy.md).
 
 Android TV, exports for routers (Podkop on OpenWrt, XKeen on Keenetic), TUN and proxy
 modes where the platform has both, four languages (English, Russian, Chinese, Persian) and
@@ -85,7 +128,8 @@ the rest, platform by platform: [docs/features.md](docs/features.md).
 | Protocol | Carried by |
 | --- | --- |
 | olcRTC, a tunnel inside a WebRTC video call | the olcRTC client in Ghostlane's Rust core |
-| VLESS with Reality or TLS, Hysteria2, Trojan, Shadowsocks, VMess | the Rust core |
+| VLESS with Reality or TLS, Hysteria2, Trojan, Shadowsocks, VMess, SOCKS5 | the Rust core |
+| [WebTunnel](docs/protocols.md#webtunnel), a tunnel that looks like a visit to an ordinary website | the Rust core |
 | XHTTP | the Rust core |
 
 The core is [ghostlane-project/xray-rust](https://github.com/ghostlane-project/xray-rust), a
@@ -93,8 +137,9 @@ fork of xray-rust that also holds the olcRTC client in Rust. The app names one c
 and `scripts/check-no-go.sh` reads every shipped file for a Go core. How the work moves to it
 is in [docs/rust-core.md](docs/rust-core.md).
 
-olcRTC rides six meeting services: Yandex Telemost, WB Stream, Sber SaluteJazz, VK Calls,
-MTS Link and Jitsi. More in [docs/protocols.md](docs/protocols.md).
+olcRTC rides nine meeting services: Yandex Telemost, WB Stream, Sber SaluteJazz, VK Calls,
+MTS Link, DION, Kontur Talk, VK Teams and Jitsi. Which of them let a guest in, and what
+the iPhone carries: [docs/protocols.md](docs/protocols.md).
 
 ## Download
 
@@ -132,7 +177,7 @@ routers (`cli/`) is Rust. It grew out of the open-source
 **[olcRTC](https://github.com/ghostlane-project/olcrtc)**, the transport engine it is
 built around; the two repositories are one project, released separately and pinned to
 each other. A release is gated on a suite that moves real traffic through real
-relays, on Jitsi, VK Calls and MTS Link, and the report of that run is attached to the release;
+relays, on Jitsi, MTS Link, DION and Kontur Talk, and the report of that run is attached to the release;
 a release cut without the gate says so, and why, in its notes.
 
 - How it is run, and by whom: [GOVERNANCE.md](GOVERNANCE.md) and [MAINTAINERS.md](MAINTAINERS.md). For funders and packagers: [docs/open-source-collective.md](docs/open-source-collective.md)
@@ -157,22 +202,6 @@ and Globvent Inc. neither receives nor controls it: see [FUNDING.md](FUNDING.md)
 > списки серверов, ни поддержка. Проект принимает только добровольное
 > финансирование, через [Open Collective](https://opencollective.com/ghostlane), и
 > тратит его открыто: см. [FUNDING.md](FUNDING.md).
-
-## Testing partners
-
-Thanks to these VPN providers, who help test Ghostlane.
-
-<!-- Testing partners: the badges are docs/badges/partners/, drawn for this page;
-     their text is outlines, so they look the same everywhere. Widths, not
-     heights, as for the store badges at the top: 138 px and 159 px show both
-     40 px tall. Images, not links, on purpose: this page is the App Store
-     listing's Marketing URL and the Play listing's OPEN SOURCE line.
-     Neither badge links out. -->
-<p align="center">
-  <img src="docs/badges/partners/proofkit-testing-partner.svg" alt="Testing partner: proofkit.org" width="138" align="middle">
-  &nbsp;
-  <img src="docs/badges/partners/xrayreality-testing-partner.svg" alt="Testing partner: xrayreality.org" width="159" align="middle">
-</p>
 
 ## Legal
 

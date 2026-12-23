@@ -20,6 +20,7 @@ import.deeplink.path                 | a,i,m,l,w | sharedUI/src/commonMain/kotli
 import.deeplink.web                  | a,i | sharedUI/src/commonMain/kotlin/org/olcbox/app/net/ImportLink.kt::WEB_ORIGIN | The web link carries the list in the fragment and opens the installed app
 import.body.base64                   | a,i,m,l,w,c | sharedUI/src/commonMain/kotlin/org/olcbox/app/data/datasource/SubscriptionBodyCodec.kt::decodeBase64 | A list body that is base64 of scheme lines (Happ and v2rayNG style)
 import.body.configs                  | a,i,m,l,w,c | sharedUI/src/commonMain/kotlin/org/olcbox/app/net/ServerConfigs.kt::fun linksOf | A list that is whole configs of another client (Xray JSON, sing-box, Clash YAML), its servers taken as links
+list.body.clash-rules                | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/data/datasource/ClashRouting.kt::fun clashRouting | The rules of a list that is a Clash config are its routing plan, https only
 import.body.json                     | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/data/datasource/LocationsDatasource.kt::ImportMode.Restore | A saved bundle or a single location as JSON
 import.olcrtc.line                   | a,i,m,l,w,c | sharedUI/src/commonMain/kotlin/org/olcbox/app/data/datasource/LocationsDatasource.kt::fun parseOlcRtcUri | An olcrtc:// line: carrier, transport, room, key, name, client id
 import.olcrtc.transport-options      | a,i,m,l,w,c | sharedUI/src/commonMain/kotlin/org/olcbox/app/data/datasource/LocationsDatasource.kt::fun parseTransportToken | Transport options in a line (vp8 fps and batch)
@@ -28,6 +29,7 @@ import.olcrtc.room-fields            | a,i,m,l,w | sharedUI/src/commonMain/kotli
 import.olcrtc.rooms-group            | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/data/datasource/LocationsDatasource.kt::parseFailoverRooms | The ##rooms header names the rooms of one failover group
 import.crypt1                        | a,i,m,l,w,c | sharedUI/src/commonMain/kotlin/org/olcbox/app/crypt/CryptCodec.kt::olcrtc://crypt1/ | An encrypted olcrtc://crypt1 link or list body (release builds carry the key)
 import.partner-link                  | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/net/PartnerLinkResolver.kt::happ:// | A partner's happ://crypt link is resolved to a readable link
+import.hidden-link                   | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/crypt/HiddenLinks.kt::ghostlane://crypt2/ | A list's address a provider hid with the public key of the guide
 import.other-apps-link               | a,i,m,l,w,c | sharedUI/src/commonMain/kotlin/org/olcbox/app/net/ImportLink.kt::fun listAddressOf | A list's address out of a link made for another app (happ://add/, clash://install-config?url=, sub://), pasted or scanned
 import.link.vless                    | a,i,m,l,w,c | sharedUI/src/commonMain/kotlin/org/olcbox/app/net/LinkParser.kt::fun parseVless | A vless:// link
 import.link.hysteria2                | a,i,m,l,w,c | sharedUI/src/commonMain/kotlin/org/olcbox/app/net/LinkParser.kt::fun parseHy2 | A hysteria2:// link
@@ -35,6 +37,8 @@ import.link.hy2                      | a,i,m,l,w,c | sharedUI/src/commonMain/kot
 import.link.trojan                   | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/net/LinkParser.kt::fun parseTrojan | A trojan:// link
 import.link.ss                       | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/net/LinkParser.kt::fun parseShadowsocks | An ss:// link: SIP002 and the legacy whole-base64 form, AEAD and 2022 methods
 import.link.vmess                    | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/net/LinkParser.kt::fun parseVmess | A vmess:// link in v2rayN's JSON shape
+import.link.socks                    | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/net/LinkParser.kt::fun parseSocks | A socks:// link to a SOCKS5 proxy, with a login or without, in the open or in base64 as v2rayN writes it
+import.link.socks5                   | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/net/LinkParser.kt::socks5:// | A socks5:// link, the same with the version in its name
 import.vless.type.tcp                | a,i,m,l,w,c | sharedUI/src/commonMain/kotlin/org/olcbox/app/net/LinkParser.kt::"tcp", "raw" | VLESS over TCP (raw)
 import.vless.type.xhttp              | a,i,m,l,w,c | sharedUI/src/commonMain/kotlin/org/olcbox/app/net/LinkParser.kt::"xhttp" | VLESS over XHTTP
 import.vless.type.grpc               | a,i,m,l,w,c | sharedUI/src/commonMain/kotlin/org/olcbox/app/net/LinkParser.kt::"grpc" | VLESS over gRPC
@@ -60,7 +64,8 @@ list.device-headers                  | a,i,m,l,w,c | sharedUI/src/commonMain/kot
 list.seller.info-block               | a,i,m,l,w,c | sharedUI/src/commonMain/kotlin/org/olcbox/app/data/datasource/SellerControls.kt::sellerInfoBlock | A seller's block under the list (sub-info-text, -color, -button-text, -button-link, Happ's spelling): https answers only, text cut by characters, a colour of the three, a button link only if https, 0 takes it down, absent keeps it; drawn under the list on Android and the desktop, not on the iPhone
 list.seller.expire                   | a,i,m,l,w,c | sharedUI/src/commonMain/kotlin/org/olcbox/app/data/datasource/SellerControls.kt::sellerControls | sub-expire with its https button link, and notification-subs-expire, read from an https answer and kept with the list: the block says so in the list's last three days and after its end, with a Renew button; Android posts a notice in each of the last three days while the app runs, no other platform posts one; nothing is drawn on the iPhone
 list.seller.hide-settings            | a,i,m,l,w,c | sharedUI/src/commonMain/kotlin/org/olcbox/app/data/model/HiddenList.kt::listSettingsHidden | hide-settings makes a plain list as hidden as an encrypted one: no share, QR or router export, its address never printed or revealed, the per-server editor closed
-list.seller.routing                  | a,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/data/datasource/SellerRouting.kt::sellerRouting | A seller's routing profile (the routing and routing-enable headers, Happ's spelling, https only) is read into a plan kept with the list, and a tunnel starts with the user's routing and that plan; the iPhone keeps the plan and does not apply it, the CLI has no routing plan
+list.seller.routing                  | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/data/datasource/SellerRouting.kt::sellerRouting | A seller's routing profile (the routing and routing-enable headers, Happ's spelling, https only) is read into a plan kept with the list, and a tunnel starts with the user's routing and that plan: a mode, rules that go direct, through the tunnel or nowhere, in the profile's order; the CLI has no routing plan
+list.seller.routing.sets             | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/data/sets/ProviderSetsKeeper.kt::class ProviderSetsKeeper | The sets a profile names are taken out of its geo files, kept as one small file and handed to the core, from the next start on; a profile may tunnel only what it names; the screens and the log say how many and never which
 list.device-refused                  | a,i,m,l,w,c | sharedUI/src/commonMain/kotlin/org/olcbox/app/data/model/RefusedList.kt::class RefusedList | A host that turns a device away answers with its sentence; the list stays on record and is asked again
 list.device-refused.any-status       | a,i,m,l,w,c | sharedUI/src/commonMain/kotlin/org/olcbox/app/data/datasource/LocationsDatasource.kt::downloadTextFromUrl | A refusal's flags are read whatever the status (a panel writes them on a 404 with no body), and no second request follows
 list.device-refused.line             | a,i,m,l,w,c | sharedUI/src/commonMain/kotlin/org/olcbox/app/data/datasource/PlaceholderRefusal.kt::placeholderRefusal | A 2xx answer with x-hwid-active whose body is one line at a placeholder address is a refusal, its reason the announce or the line's fragment
@@ -119,6 +124,7 @@ carry.trojan                         | a,i,m,l,w | README.MD::Trojan | Trojan, o
 carry.shadowsocks                    | a,i,m,l,w | docs/protocols.md::Shadowsocks, AEAD and 2022 | Shadowsocks, AEAD methods
 carry.shadowsocks.2022               | a,i,m,l,w | docs/protocols.md::Shadowsocks, AEAD and 2022 | Shadowsocks 2022 methods
 carry.vmess                          | a,i,m,l,w | README.MD::VMess | VMess, with TLS and its transports
+carry.socks                            | a,i,m,l,w | docs/protocols.md::SOCKS5, with a login or without | A plain SOCKS5 proxy, never chosen for the user
 carry.hostname-servers               | a,i,m,l,w,c | sharedUI/src/commonMain/kotlin/org/olcbox/app/net/XrayConfig.kt::isIpLiteral | A server named by a hostname, resolved on the network underneath
 carry.dns-in-tunnel                  | a,i,m,l,w,c | docs/routing.md::name resolution included | Names are resolved through the tunnel in a mode that tunnels the rest
 carry.udp                            | a,i,m,l,w,c | docs/protocols.md::UDP | UDP through the line
@@ -139,6 +145,7 @@ tunnel.ipv6                          | i | docs/features.md::the tunnel takes IP
 ios.tun-arrangement                  | i | iosApp/PacketTunnel/TunArrangement.swift::TunArrangement | How the extension arranges hev-socks5-tunnel in front of the core
 ios.physical-interface               | i | iosApp/PacketTunnel/PhysicalInterface.swift::PhysicalInterface | The extension's own traffic leaves by the right physical interface
 ios.direct-resolver                  | i | iosApp/PacketTunnel/DirectResolver.swift::DirectResolver | The extension resolves names on the network underneath
+ios.shortcuts                        | i | iosApp/iosApp/TunnelCommands.swift::GhostlaneShortcuts | Connect, disconnect and toggle from Shortcuts, Siri and the Action button
 ios.memory-relief                    | i | iosApp/PacketTunnel/MemoryRelief.swift::MemoryRelief | The extension trims its memory under pressure to stay inside the system's limit
 android.always-on                    | a | README.MD::always-on VPN | Always-on VPN: the connection comes up by itself, and the settings row says whether it is on and whether connections without VPN are blocked
 android.split-tunnel                 | a | sharedUI/src/androidMain/kotlin/org/olcbox/app/vpn/AndroidSplitTunnelSettings.kt::AndroidSplitTunnelMode | Per-app tunnelling: all apps, only chosen apps, or all but chosen apps
@@ -170,17 +177,18 @@ lan.regenerate                       | m,l,w | docs/lan-sharing.md::regenerating
 lan.interface-choice                 | m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/ui/components/ApplicationSettingsSheet.kt::lan_choose_interface | Choose which private address the listener uses
 routing.mode.global                  | a,i,m,l,w | docs/routing.md::All traffic through the tunnel | All traffic through the tunnel
 routing.mode.bypassrussia            | a,i,m,l,w | docs/routing.md::Bypass Russia | Bypass Russia: Russian sites and the local network go straight out
-routing.mode.bypassiran              | a,m,l,w | docs/routing.md::Bypass Iran | Bypass Iran
-routing.mode.bypasschina             | a,m,l,w | docs/routing.md::Bypass China | Bypass China
-routing.mode.blockedonly             | a,m,w | docs/routing.md::Only blocked sites through the tunnel | Only blocked sites through the tunnel
-routing.rules.direct                 | a,m,l,w | docs/routing.md::always goes direct | Your own rules: a domain, an address or a prefix that always goes direct
-routing.rules.tunnel                 | a,m,l,w | docs/routing.md::always through | Your own rules: a domain, an address or a prefix that always goes through the tunnel
-routing.lists.bundled                | a,i,m,l,w | docs/routing.md::The lists ship inside the app | The region lists ship inside the app, pinned by hash, so no mode needs the network to start
-routing.room-direct-rules            | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/net/OlcrtcDirectRules.kt::OlcrtcDirectRules | An olcRTC room applies the mode and your rules itself, from the engine's direct rules
-smart.transport-probe                | a,m,l,w | README.MD::Smart connect | Before a connect, each transport of a server is asked for a 204 and then for 64 KB whole
-smart.olcrtc-fallback                | a,m,l,w | docs/protocols.md::ends on olcRTC in the | Smart connect ends on olcRTC of the same country, and never changes the country
+routing.mode.bypassiran              | a,i,m,l,w | docs/routing.md::Bypass Iran | Bypass Iran
+routing.mode.bypasschina             | a,i,m,l,w | docs/routing.md::Bypass China | Bypass China
+routing.mode.blockedonly             | a,i,m,w | docs/routing.md::Only blocked sites through the tunnel | Only blocked sites through the tunnel
+routing.rules.direct                 | a,i,m,l,w | docs/routing.md::always goes direct | Your own rules: a domain, an address or a prefix that always goes direct
+routing.rules.tunnel                 | a,i,m,l,w | docs/routing.md::always through | Your own rules: a domain, an address or a prefix that always goes through the tunnel
+routing.lists.bundled                | a,i,m,l,w | docs/routing.md::The lists of the modes ship inside the app | The region lists ship inside the app, pinned by hash, so no mode needs the network to start
+routing.room-direct-rules            | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/net/OlcrtcDirectRules.kt::OlcrtcDirectRules | An olcRTC room applies the mode, your rules and the provider's plain ones itself, in the order a server does
+smart.transport-probe                | a,i,m,l,w | README.MD::Smart connect | Before a connect, each transport of a server is asked for a 204 and then for 64 KB whole
+smart.olcrtc-fallback                | a,i,m,l,w | docs/protocols.md::ends on olcRTC in the | Smart connect ends on olcRTC of the same country, and never changes the country
 smart.whitelist-first                | a | docs/protocols.md::goes to olcRTC first | When only domestic sites answer, Android goes to olcRTC first
-smart.session-failover               | a,m,l,w | docs/protocols.md::After two failed reconnects | A server that dies in a session: the other transports, then the same country's servers, then olcRTC, behind the tunnel
+smart.session-failover               | a,i,m,l,w | docs/protocols.md::After two failed reconnects | A server that dies in a session: the other transports, then the same country's servers, then olcRTC (not on the iPhone), behind the tunnel
+smart.silent-server                  | a,m,l,w | docs/protocols.md::A server can also go quiet | A server that falls silent under a running core is asked, and after two questions without an answer it is one that failed
 smart.candidate-check                | a,m,l,w | docs/protocols.md::A candidate is checked by an engine of its own first | A failover candidate is checked by an engine of its own, so a dead one costs a check and not a reconnect
 smart.linux-no-dialog                | l | docs/protocols.md::no dialog is opened for a | On Linux a failover never opens a password dialog by itself
 setting.autoSelectLowest             | a,i,m,l,w | docs/lowest-selection.md::Lowest latency | Choose the lowest-latency server automatically, per list
@@ -194,10 +202,10 @@ setting.connectOnLaunch              | a,i,m,l,w | sharedUI/src/commonMain/kotli
 setting.sort                         | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/ui/components/SubscriptionSettingsScreen.kt::SubscriptionSort | Sort the board by ping or by name
 setting.preventDuplicates            | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/ui/components/SubscriptionSettingsScreen.kt::sub_prevent_duplicates | Refresh a duplicate list rather than add it twice
 setting.collapsible                  | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/ui/components/SubscriptionSettingsScreen.kt::sub_collapsible | Lists can be folded
-setting.smartConnect                 | a,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/ui/components/SubscriptionSettingsScreen.kt::sub_smart_connect | Smart connect on or off
+setting.smartConnect                 | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/ui/components/SubscriptionSettingsScreen.kt::sub_smart_connect | Smart connect on or off
 setting.lastKnownGoodTransport       | a,m,l,w | docs/protocols.md::starting with the one that worked last time | The transport that worked last time is tried first
 setting.foldedSubscriptionUrls       | a,i,m,l,w | docs/features.md::the folds are still there | Folded lists stay folded the next time the app opens
-setting.providerRoutingOffUrls       | a,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/ui/components/RoutingSettingsScreen.kt::routing_provider_switch | A list whose provider sent a routing profile: the customer's own switch, by the list's address; off, the profile is not part of any start. Not on the iPhone, which keeps the plan and does not apply it
+setting.providerRoutingOffUrls       | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/ui/components/RoutingSettingsScreen.kt::ProviderRoutingCardView | A list whose provider sent a routing profile: the customer's own switch, by the list's address; off, the profile is not part of any start.
 setting.pinnedLocations              | a,i,m,l,w | docs/features.md::A room pinned to the top of its list | A pinned room stays on the board when its list is folded, and survives a refresh
 setting.transportFilter              | a,i,m,l,w | docs/features.md::filtering by protocol | Filter the board by protocol
 setting.mode                         | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/ui/components/RoutingSettingsScreen.kt::settings_routing | The routing mode
@@ -213,7 +221,7 @@ diag.log.scrub                       | a,i,m,l,w,c | docs/features.md::are repla
 ui.language                          | a,i,m,l,w | docs/features.md::In English, Russian, Chinese and Persian | English, Russian, Chinese and Persian, following the system's language
 ui.rtl                               | a | docs/features.md::Persian is laid out right to left | Persian is laid out right to left
 ui.one-tap-connect                   | a,i,m,l,w | README.MD::One tap to connect | One tap to connect, with the session's time and traffic on screen
-ui.onboarding                        | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/ui/features/onboarding/OnboardingScreen.kt::OnboardingScreen | A first-run walkthrough, which settings can replay
+ui.onboarding                        | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/ui/features/onboarding/OnboardingScreen.kt::OnboardingScreen | A welcome screen before the first list, which settings can show again
 ui.rating                            | i | sharedUI/src/commonMain/kotlin/org/olcbox/app/data/model/RatingRecord.kt::class RatingRecord | The App Store's own rating request, after five days on which a session held
 ui.vpn-disclosure                    | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/ui/components/VpnDisclosureScreen.kt::VpnDisclosureScreen | The disclosure of what the VPN does, accepted before the first connect
 ui.configurator                      | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/admin/AdminGate.kt::AdminGate | The hidden configurator for editing rooms and the local proxy by hand

@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import org.olcbox.app.data.datasource.AndroidLocations
 import org.olcbox.app.data.exporter.AndroidLogExporter
 import org.olcbox.app.data.importer.AndroidConfigImporter
+import org.olcbox.app.data.sets.AndroidProviderSets
 import org.olcbox.app.ui.activities.AndroidMainScreen
 import org.olcbox.app.ui.features.home.HomeScreenViewModel
 import org.olcbox.app.ui.features.locations.LocationViewModel
@@ -62,7 +63,8 @@ class AppActivity : ComponentActivity() {
             vpnManager = vpnManager,
             locationsRepository = locationsRepository,
             configImporter = configImporter,
-            logExporter = logExporter
+            logExporter = logExporter,
+            providerSets = AndroidProviderSets.keeper(applicationContext)
         )
         val locationViewModel = LocationViewModel(
             locationsRepository = locationsRepository

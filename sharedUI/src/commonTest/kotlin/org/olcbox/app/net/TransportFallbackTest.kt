@@ -56,6 +56,14 @@ class TransportFallbackTest {
     private val usHy2 = hysteria2("US via RU | 0.1320TON/GB · Hysteria2", "1.2.3.4", 30023)
     private val usXhttp = vlessXhttp("US via RU | 0.1320TON/GB · XHTTP", "1.2.3.4", 40023)
 
+    // The same exit behind a website's address: an entry's operator can add it.
+    private val usWebTunnel = entry(
+        name = "US via RU | 0.1320TON/GB · WebTunnel",
+        kind = LocationKind.Vless,
+        link = "vless://d67b1637-4fee-4e0d-bc96-000000000000@1.2.3.5:443?encryption=none&security=tls" +
+            "&sni=a.example.com&host=a.example.com&type=httpupgrade&path=%2Fu&fp=chrome&alpn=h2%2Chttp%2F1.1"
+    )
+
     // a different country behind the SAME edge host
     private val jpReality = vlessReality("JP via RU | 0.1200TON/GB", "1.2.3.4", 443)
     private val jpHy2 = hysteria2("JP via RU | 0.1200TON/GB · Hysteria2", "1.2.3.4", 30026)
@@ -75,6 +83,28 @@ class TransportFallbackTest {
             listOf("US_via_RU_|_0.1320TON/GB", "US_via_RU_|_0.1320TON/GB_·_Hysteria2", "US_via_RU_|_0.1320TON/GB_·_XHTTP"),
             TransportGroup.siblings(usReality, all).map { it.storageId }
         )
+    }
+
+    @Test
+    fun aWebTunnelLineIsTheSameExitAndIsTriedBeforeXhttp() {
+        val group = TransportGroup.siblings(usReality, all + usWebTunnel)
+
+        assertEquals(
+            listOf(TransportKind.Reality, TransportKind.Hysteria2, TransportKind.WebTunnel, TransportKind.Xhttp),
+            TransportSelector.orderCandidates(group).map { it.location.transportKind() }
+        )
+    }
+
+    @Test
+    fun webTunnelIsAnHttpUpgradeInsideOrdinaryTlsAndNothingElse() {
+        fun kind(query: String) = entry("x", LocationKind.Vless, "vless://u@1.2.3.4:443?$query").location.transportKind()
+
+        assertEquals(TransportKind.WebTunnel, usWebTunnel.location.transportKind())
+        assertEquals(listOf("VLESS", "WebTunnel"), usWebTunnel.location.protocolLabels())
+        assertEquals(TransportKind.Tls, kind("security=tls&sni=a.example.com&type=ws&path=%2Fu"))
+        assertEquals(TransportKind.Tls, kind("security=tls&sni=a.example.com&type=tcp"))
+        assertEquals(TransportKind.Plain, kind("security=none&type=httpupgrade&path=%2Fu"))
+        assertEquals(TransportKind.Reality, kind("security=reality&pbk=abc&sid=01&sni=a.example.com&type=httpupgrade&path=%2Fu"))
     }
 
     @Test

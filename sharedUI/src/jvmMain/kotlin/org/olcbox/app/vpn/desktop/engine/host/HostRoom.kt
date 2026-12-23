@@ -7,14 +7,17 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import org.olcbox.app.data.model.LocationConfig
+import org.olcbox.app.net.HandedRouting
 import org.olcbox.app.net.IosCore
 import org.olcbox.app.net.Routing
 import org.olcbox.app.net.SocksLogin
+import org.olcbox.app.net.withSetsHanded
 import org.olcbox.app.net.core.CoreInbound
 import org.olcbox.app.net.core.CoreRoomFront
 import org.olcbox.app.net.core.CoreRouting
 import org.olcbox.app.vpn.desktop.OlcRtcProvider
 import org.olcbox.app.vpn.desktop.engine.RoomEngine
+import org.olcbox.app.vpn.desktop.engine.RoomFront
 import org.olcbox.app.vpn.desktop.engine.RoomLaunch
 import org.olcbox.app.vpn.desktop.engine.RoomRequest
 import org.olcbox.app.vpn.olc.OlcSession
@@ -78,8 +81,11 @@ internal class HostRoom(
         }
         // Refused here, before anything is started or written.
         // "Only blocked sites" reads Re:filter's list from the session's geodata directory, as a line does.
-        val geodataDir = if (HostRoomSession.blockedOnly(request)) runBlocking { HostGeodata.refilterDir() } else null
-        val session = HostRoomSession.text(request, bind, geodataDir)
+        // So are the sets of the list in use.
+        val (ruled, setsDir) = runBlocking { HostRoomSession.withSets(request, HostGeodata::setsDir) }
+        if (ruled !== request) log(HandedRouting.LEFT_OUT)
+        val geodataDir = if (HostRoomSession.blockedOnly(ruled)) runBlocking { HostGeodata.refilterDir() } else setsDir
+        val session = HostRoomSession.text(ruled, bind, geodataDir)
         return object : RoomLaunch {
             override val provider: String = OlcRtcProvider.desktopProviderArg(request.location.bypassProvider)
             override fun config(): String = session
@@ -155,12 +161,25 @@ internal object HostRoomSession {
         val roomLogin = SocksLogin(request.socksUser, request.socksPass)
         val core = request.front?.let { front ->
             val plan = CoreInbound.Plan(CoreInbound.Proxy(front.port, front.login))
-            CoreRoomFront.refusal(plan, roomLogin, front.routing, refilterDat = geodataDir != null)?.let {
+            val refilterDat = geodataDir != null && blockedOnly(request)
+            CoreRoomFront.refusal(plan, roomLogin, front.routing, refilterDat = refilterDat)?.let {
                 throw IllegalStateException("${HostSession.REFUSED}: $it")
             }
-            CoreRoomFront.build(plan, roomLogin, front.routing, front.geodata, front.verboseLogs, refilterDat = geodataDir != null)
+            CoreRoomFront.build(plan, roomLogin, front.routing, front.geodata, front.verboseLogs, refilterDat = refilterDat)
         }
         return HostSession.text(core = core, room = half(request, roomLogin, fronted = core != null).toString(), bind = bind, geodataDir = geodataDir)
+    }
+
+    /**
+     * [request] and the directory [setsDir] put the sets its front's rules name in; a request of
+     * its own with the sets left out where that could not be done.
+     */
+    suspend fun withSets(request: RoomRequest, setsDir: suspend (key: String) -> String?): Pair<RoomRequest, String?> {
+        val front = request.front ?: return request to null
+        val handed = front.routing.withSetsHanded(setsDir)
+        if (!handed.setsLeftOut) return request to handed.geodataDir
+        val left = RoomFront(front.port, front.login, handed.routing as Routing.Rules, front.verboseLogs, front.geodata)
+        return request.copy(front = left) to null
     }
 
     /** Whether [request]'s front asks for "only blocked sites", which needs the geodata directory. */

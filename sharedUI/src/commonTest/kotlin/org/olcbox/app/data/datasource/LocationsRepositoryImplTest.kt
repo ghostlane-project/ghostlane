@@ -22,9 +22,14 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.olcbox.app.CurrentAppInfo
 import org.olcbox.app.crypt.CryptCodec
+import org.olcbox.app.crypt.HiddenLinks
 import org.olcbox.app.data.model.settingsHidden
 import org.olcbox.app.data.device.DeviceDescription
 import org.olcbox.app.data.identity.DeviceIdentityProvider
+import org.olcbox.app.data.repository.LIST_ENDED_MESSAGE
+import org.olcbox.app.data.repository.LIST_PAUSED_MESSAGE
+import org.olcbox.app.data.repository.LIST_SUSPENDED_MESSAGE
+import org.olcbox.app.data.repository.LIST_TRAFFIC_USED_MESSAGE
 import org.olcbox.app.data.model.DeviceRefusal
 import org.olcbox.app.data.model.LocationBundleV4
 import org.olcbox.app.data.model.LocationConfig
@@ -1118,6 +1123,34 @@ class LocationsRepositoryImplTest {
         assertTrue(imported.locations.first { it.location.id == "12345" }.settingsHidden(), "written inside an encrypted link")
     }
 
+    /** A list behind a link its provider hid: fetched at its address, and shown and shared as the link alone. */
+    @Test
+    fun aLinkAProviderHidIsAnEncryptedList() = runTest {
+        // The case "address" of vectors/crypt2.json, and its key.
+        val link = "ghostlane://crypt2/SwAHLMKUAKMnscoZpx9otxhfKS0EG3bi37NKUcF9gWpPuJmwNvM9lnfiNIWKIsDOg-BDg3Ph_tqVRfXsY" +
+            "PkSyPxuK8cjcWKNDmHjhaelGPTT4M35G7rEUI0djasWCGKfbMAVXFVRl5ex3Y2WqBSoQEN7TYptleeGKmg3ged5CYE"
+        val asked = mutableListOf<String>()
+        val source = FakeLocationsDataSource()
+        val repo = LocationsRepositoryImpl(
+            source,
+            httpClient = HttpClient(MockEngine { request ->
+                asked += request.url.toString()
+                respond("trojan://made-up@nl.example.test:443?sni=nl.example.test#NL")
+            }),
+            hiddenLinks = HiddenLinks(CryptCodec.decodeMaster("aDFjM0gvy3gMCROtdDd6POFdON/WEpobsRohpi0PY5E=")!!)
+        )
+
+        assertTrue(repo.importText(link))
+
+        assertEquals(listOf("https://lists.example.test/s/abc?name=%D0%AF"), asked)
+        val entry = source.stored!!.locations.single { it.subscriptionUrl != null }
+        assertEquals(link, entry.subscriptionOriginLink)
+        assertTrue(entry.settingsHidden())
+        assertEquals(link, ConfigShareService.subscriptionShareItems(source.stored!!.locations).single().shareText)
+        // A build without the key asks nobody for anything.
+        assertFalse(LocationsRepositoryImpl(FakeLocationsDataSource(), hiddenLinks = null).importText(link))
+    }
+
     @Test
     fun plainOlcrtcLinkStillImportsWithCryptCodecPresent() = runTest {
         // Marker-only: a plain link is untouched even when a codec is baked.
@@ -1680,6 +1713,120 @@ class LocationsRepositoryImplTest {
         assertEquals(DeviceRefusal.Blocked, (both.failures.single().error as SubscriptionRefreshError.DeviceRefused).refusal)
         val (_, limit, _) = refreshOnceAgainst { refusal404("X-Hwid-Not-Supported", "X-Hwid-Max-Devices-Reached") }
         assertEquals(DeviceRefusal.LimitReached, (limit.failures.single().error as SubscriptionRefreshError.DeviceRefused).refusal)
+    }
+
+    // `sub-closed`: the list is closed whatever the device, and the app says which.
+
+    private fun MockRequestHandleScope.closed(word: String, vararg more: Pair<String, String>, status: HttpStatusCode = HttpStatusCode.OK) =
+        respond("", status, headersOf(*(listOf("sub-closed" to word) + more).map { it.first to listOf(it.second) }.toTypedArray()))
+
+    @Test
+    fun aClosedListSaysWhyAndKeepsItsPlaceWithNoServers() = runTest {
+        val cases = listOf(
+            "ended" to (DeviceRefusal.Ended to LIST_ENDED_MESSAGE),
+            "traffic" to (DeviceRefusal.TrafficUsed to LIST_TRAFFIC_USED_MESSAGE),
+            "paused" to (DeviceRefusal.Paused to LIST_PAUSED_MESSAGE),
+            "suspended" to (DeviceRefusal.Suspended to LIST_SUSPENDED_MESSAGE),
+            "a word of a later version" to (DeviceRefusal.Suspended to LIST_SUSPENDED_MESSAGE)
+        )
+        for ((word, want) in cases) for (status in listOf(HttpStatusCode.OK, HttpStatusCode.Forbidden, HttpStatusCode.ServiceUnavailable)) {
+            val (requests, report, source) = refreshOnceAgainst { closed(word, status = status) }
+            assertEquals(1, requests, "asked again after the list was said to be closed: $word, $status")
+            assertEquals(want.second, report.singleMessage(), "$word, $status")
+            assertEquals(emptyList(), source.stored!!.locations, "a closed list keeps no server: $word")
+            assertEquals(want.first, source.stored!!.refusedLists.single().refusal, word)
+        }
+    }
+
+    @Test
+    fun aPausedListKeepsTheDayItIsBackAndAnotherReasonHasNone() = runTest {
+        val until = 4_102_444_800L
+        val (_, _, paused) = refreshOnceAgainst { closed("paused", "sub-closed-until" to until.toString()) }
+        assertEquals(until * 1000, paused.stored!!.refusedLists.single().closedUntilEpochMs)
+        val (_, _, garbled) = refreshOnceAgainst { closed("paused", "sub-closed-until" to "soon") }
+        assertNull(garbled.stored!!.refusedLists.single().closedUntilEpochMs)
+        val (_, _, ended) = refreshOnceAgainst { closed("ended", "sub-closed-until" to until.toString()) }
+        assertNull(ended.stored!!.refusedLists.single().closedUntilEpochMs)
+    }
+
+    @Test
+    fun aClosedListIsServedAgainAtTheFirstAnswerWithServers() = runTest {
+        val url = "https://example.test/alpha"
+        val source = subscribedSource(url)
+        var open = false
+        val repo = repoRespondingWith(source, MockEngine {
+            if (open) respond("olcrtc://wbstream?vp8channel@room#${"d".repeat(64)}${'$'}Back") else closed("ended")
+        })
+        repo.refreshSubscription(url)
+        assertEquals(url, source.stored!!.refusedLists.single().subscriptionUrl)
+        open = true
+        assertEquals(1, repo.refreshSubscription(url).updatedCount)
+        assertEquals(emptyList(), source.stored!!.refusedLists)
+        assertEquals("room", source.stored!!.locations.single().location.id)
+    }
+
+    // A host that says when to come back is asked the same thing again then.
+
+    /** The requests of one import against [answers] in turn, the last one for good: the User-Agent and when it came, in virtual seconds. */
+    private suspend fun TestScope.importedAgainst(
+        vararg answers: MockRequestHandleScope.() -> HttpResponseData
+    ): Triple<Boolean, List<String?>, List<Long>> {
+        val agents = mutableListOf<String?>()
+        val at = mutableListOf<Long>()
+        val imported = repoRespondingWith(FakeLocationsDataSource(), MockEngine { request ->
+            agents += request.headers[HttpHeaders.UserAgent]
+            at += testScheduler.currentTime / 1000
+            val answer = answers[minOf(agents.size, answers.size) - 1]
+            answer()
+        }).importText("https://example.test/new")
+        return Triple(imported, agents, at)
+    }
+
+    private fun MockRequestHandleScope.notReady(retryAfter: String? = null) = respond(
+        "", HttpStatusCode.ServiceUnavailable,
+        if (retryAfter == null) headersOf() else headersOf(HttpHeaders.RetryAfter, retryAfter)
+    )
+
+    private fun MockRequestHandleScope.served() = respond("olcrtc://wbstream?vp8channel@room#${"d".repeat(64)}${'$'}Ready")
+
+    @Test
+    fun aListThatIsNotReadyYetIsAskedForAgainWhenItsHostSays() = runTest {
+        val (imported, agents, at) = importedAgainst({ notReady("5") }, { notReady("7") }, { served() })
+        assertTrue(imported)
+        assertEquals(listOf(0L, 5L, 12L), at)
+        assertEquals(setOf<String?>(CurrentAppInfo.userAgent), agents.toSet())
+    }
+
+    @Test
+    fun aHostThatAsksForLongerThanAPersonWaitsIsNotWaitedFor() = runTest {
+        val (imported, agents, at) = importedAgainst({ notReady("3600") })
+        assertFalse(imported)
+        // The app's own request and the browser's, at once.
+        assertEquals(2, agents.size)
+        assertEquals(listOf(0L, 0L), at)
+        assertEquals(listOf(0L, 0L), importedAgainst({ notReady(Int.MAX_VALUE.toString()) }).third)
+        // Nor is one that keeps asking for a little more.
+        assertEquals(listOf(0L, 10L, 20L, 30L, 30L), importedAgainst({ notReady("10") }).third)
+    }
+
+    // The browser's request comes last, as after any other failure, and its 403
+    // is for being a browser: the reason told is what the host said to the app.
+    @Test
+    fun whatABrowserIsToldDoesNotHideThatTheHostFailed() = runTest {
+        var requests = 0
+        val report = repoRespondingWith(subscribedSource("https://example.test/alpha"), MockEngine {
+            if (requests++ == 0) respond("boom", HttpStatusCode.BadGateway) else respond("", HttpStatusCode.Forbidden)
+        }).refreshSubscription("https://example.test/alpha")
+        assertEquals(2, requests)
+        assertEquals(SubscriptionRefreshError.ServerError, report.failures.single().error)
+    }
+
+    @Test
+    fun anAppTheHostTurnsAwayIsStillAskedAsABrowser() = runTest {
+        val (imported, agents, _) = importedAgainst({ respond("", HttpStatusCode.Forbidden) }, { served() })
+        assertTrue(imported)
+        assertEquals(CurrentAppInfo.userAgent, agents[0])
+        assertTrue(agents[1]!!.startsWith("Mozilla/5.0"))
     }
 
     @Test

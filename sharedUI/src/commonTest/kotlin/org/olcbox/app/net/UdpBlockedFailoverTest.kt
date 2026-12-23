@@ -48,6 +48,16 @@ class UdpBlockedFailoverTest {
     }
 
     @Test
+    fun aWebTunnelLineRidesTcpToo() {
+        val failed = hysteria2("hy2", "Amsterdam · Hysteria2")
+        val webTunnel = "vless://11111111-2222-3333-4444-555555555555@exit.example.test:443" +
+            "?type=httpupgrade&security=tls&sni=a.example.test&host=a.example.test&path=/u"
+        val all = listOf(failed, entry("webtunnel", "Amsterdam · WebTunnel", webTunnel))
+
+        assertEquals("webtunnel", UdpBlockedFailover.tcpAlternative(failed, all)?.storageId)
+    }
+
+    @Test
     fun anotherExitIsNotAnAlternative() {
         val failed = hysteria2("hy2", "Amsterdam · Hysteria2")
         val all = listOf(failed, entry("other", "Frankfurt", reality))

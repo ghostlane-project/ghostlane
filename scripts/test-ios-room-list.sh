@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Compiles RoomList.swift and RoomMemoryRecord.swift with their test and runs
+# Compiles RoomList.swift, RoomMemoryRecord.swift and RoomHandover.swift with their test and runs
 # it, then DeviceHeaders.swift with its own: what the room keeper reads of a
 # list, and how its refresh names the device and reads a host's refusal. Then
 # ListCrypt.swift, which opens a list that answers encrypted, against the
@@ -26,6 +26,7 @@ $swiftc \
   -parse-as-library \
   "$root/iosApp/PacketTunnel/RoomList.swift" \
   "$root/iosApp/PacketTunnel/RoomMemoryRecord.swift" \
+  "$root/iosApp/PacketTunnel/RoomHandover.swift" \
   "$root/iosApp/Tests/RoomListTests.swift" \
   -o "$test_dir/room-list-tests"
 "$test_dir/room-list-tests"

@@ -141,6 +141,31 @@ class LocationSelectionModelTest {
     }
 
     @Test
+    fun aWebTunnelLineHasAChipOfItsOwnAndKeepsThePinItHadAsTls() {
+        fun line(id: String, name: String, query: String) = LocationItem(
+            storageId = id,
+            fullName = name,
+            config = LocationConfig(
+                name = name,
+                id = id,
+                kind = LocationKind.Vless,
+                rawLink = "vless://u@203.0.113.7:443?sni=a.example.com&$query"
+            ).normalized(),
+            subscriptionUrl = ours,
+            metadata = LocationMetadata(name = name)
+        )
+        val plain = line("tls", "DE via RU", "security=tls&type=tcp")
+        val webTunnel = line("webtunnel", "DE via RU · WebTunnel", "security=tls&type=httpupgrade&path=%2Fu")
+        // As the version before wrote it down, when both were "TLS".
+        val pinnedBefore = PinnedLocation(subscriptionUrl = ours, wire = "tls", name = "DE via RU · WebTunnel").normalized()
+
+        val model = board(listOf(plain, webTunnel), pinned = listOf(pinnedBefore))
+
+        assertEquals(listOf("WebTunnel", "TLS"), model.filterOptions.map { it.label })
+        assertEquals(setOf("webtunnel"), model.pinnedIds)
+    }
+
+    @Test
     fun aPinInOneListDoesNotPinTheRoomOfThatNameInAnother() {
         val mine = room("mine", "ES", list = ours)
         val other = room("other", "ES", list = theirs)

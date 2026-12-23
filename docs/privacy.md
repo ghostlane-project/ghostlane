@@ -52,6 +52,11 @@ None of this leaves the device unless you export and send it yourself.
 
 - **The server-list URL you added**, to download and refresh that list. Each
   refresh carries the device identifier described above.
+- **The files a server list's routing names**, when its provider sends routing
+  with site lists of its own: the app downloads them from the addresses the
+  provider gives, or from GitHub when it gives none, and asks again once a week.
+  The request says the app's name and nothing about you, your device or the list.
+  Switching the list's routing off in the routing settings stops these requests.
 - **The VPN servers in that list**, to carry your traffic. What those servers do
   with it is governed by whoever operates them, not by this app. An olcRTC
   server is also told the device identifier when a session starts.
@@ -62,7 +67,7 @@ None of this leaves the device unless you export and send it yourself.
   `www.gstatic.com/generate_204` through the tunnel every 30 seconds while the
   home screen is in the foreground, so the app can show the channel's response
   time.
-- **Smart connect**, on Android and computers, before connecting to a server
+- **Smart connect**, before connecting to a server
   published over more than one kind of connection (on by default; off in the
   server-list settings). Through each kind it tries: one request to
   `www.gstatic.com/generate_204` and a 64 KB download from `speed.cloudflare.com`.

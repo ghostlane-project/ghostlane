@@ -1,5 +1,5 @@
 {
-  "about": "Answers of provider panels to a list request, as captured in a lab on 2026-11-29 (all data made up). status, headers and body are what was served; expect is what the app and the command-line client both make of it: servers (scheme, host, port, label), a refusal (kind: limit, no-device or blocked; reason: the provider's words, empty when it gave none) or a rejection (a non-2xx status that is no refusal). A case named 'made from the capture' is a capture with one thing changed.",
+  "about": "Answers of provider panels to a list request, as captured in a lab on 2026-11-29 (all data made up). status, headers and body are what was served; expect is what the app and the command-line client both make of it: servers (scheme, host, port, label), a refusal (kind: limit, no-device or blocked, or ended, traffic, paused or suspended for a list that `sub-closed` says is closed; reason: the provider's words, empty when it gave none) or a rejection (a non-2xx status that is no refusal). A case named 'made from the capture' is a capture with one thing changed. A case whose panel is 'made' is no capture: it is the answer docs/providers.md asks for.",
   "cases": [
     {
       "name": "remna-normal",
@@ -562,11 +562,11 @@
         "X-Hwid-Active": "true",
         "Date": "Sun, 29 Nov 2026 23:47:31 GMT"
       },
-      "body": "c29ja3M6Ly8xOTguNTEuMTAwLjE6MSNEZXZpY2UlMjBibG9ja2VkCg==",
+      "body": "c25lbGw6Ly8xOTguNTEuMTAwLjE6MSNEZXZpY2UlMjBibG9ja2VkCg==",
       "expect": {
         "servers": []
       },
-      "note": "made from the capture: 198.51.100.1 is no placeholder of the panel, so nothing is refused (and the socks line is no server)"
+      "note": "made from the capture: 198.51.100.1 is no placeholder of the panel, so nothing is refused (and neither program reads a snell line as a server)"
     },
     {
       "name": "xui-x2-two-placeholder-lines-are-no-refusal",
@@ -733,6 +733,158 @@
         }
       },
       "note": "made from the capture: when several flags come, blocked is read first"
+    },
+    {
+      "name": "closed-ended",
+      "panel": "made",
+      "version": "-",
+      "capture": "-",
+      "status": 200,
+      "headers": {
+        "Sub-Closed": "ended"
+      },
+      "body": "",
+      "expect": {
+        "refusal": {
+          "kind": "ended",
+          "reason": ""
+        }
+      }
+    },
+    {
+      "name": "closed-traffic-on-a-403-with-the-providers-words",
+      "panel": "made",
+      "version": "-",
+      "capture": "-",
+      "status": 403,
+      "headers": {
+        "sub-closed": "Traffic",
+        "announce": "Lab: come back tomorrow"
+      },
+      "body": "",
+      "expect": {
+        "refusal": {
+          "kind": "traffic",
+          "reason": "Lab: come back tomorrow"
+        }
+      }
+    },
+    {
+      "name": "closed-paused-until",
+      "panel": "made",
+      "version": "-",
+      "capture": "-",
+      "status": 200,
+      "headers": {
+        "sub-closed": "paused",
+        "sub-closed-until": "4102444800"
+      },
+      "body": "",
+      "expect": {
+        "refusal": {
+          "kind": "paused",
+          "reason": ""
+        }
+      }
+    },
+    {
+      "name": "closed-by-a-word-not-known-yet-reads-as-suspended",
+      "panel": "made",
+      "version": "-",
+      "capture": "-",
+      "status": 404,
+      "headers": {
+        "sub-closed": "under review"
+      },
+      "body": "",
+      "expect": {
+        "refusal": {
+          "kind": "suspended",
+          "reason": ""
+        }
+      }
+    },
+    {
+      "name": "closed-is-read-before-the-devices-refusal",
+      "panel": "made",
+      "version": "-",
+      "capture": "-",
+      "status": 200,
+      "headers": {
+        "sub-closed": "ended",
+        "x-hwid-max-devices-reached": "true"
+      },
+      "body": "",
+      "expect": {
+        "refusal": {
+          "kind": "ended",
+          "reason": ""
+        }
+      }
+    },
+    {
+      "name": "closed-keeps-no-server-its-body-names",
+      "panel": "made",
+      "version": "-",
+      "capture": "-",
+      "status": 200,
+      "headers": {
+        "sub-closed": "suspended"
+      },
+      "body": "vless://11111111-1111-1111-1111-111111111111@one.example.com:443?security=tls&type=tcp#One",
+      "expect": {
+        "refusal": {
+          "kind": "suspended",
+          "reason": ""
+        }
+      }
+    },
+    {
+      "name": "closed-0-is-a-list-that-is-served",
+      "panel": "Remnawave",
+      "version": "3.4.11",
+      "capture": "remna-1-ghostlane (edited)",
+      "status": 200,
+      "headers": {
+        "Content-Security-Policy": "default-src 'self';base-uri 'self';font-src 'self' https: data:;form-action 'self';frame-ancestors 'self';img-src 'self' data: https:;object-src 'none';script-src 'self' 'wasm-unsafe-eval';script-src-attr 'none';style-src 'self' https: 'unsafe-inline';upgrade-insecure-requests;connect-src 'self' https://raw.githubusercontent.com https://ungh.cc",
+        "Cross-Origin-Opener-Policy": "same-origin",
+        "Cross-Origin-Resource-Policy": "same-origin",
+        "Origin-Agent-Cluster": "?1",
+        "Referrer-Policy": "no-referrer",
+        "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
+        "X-Content-Type-Options": "nosniff",
+        "X-DNS-Prefetch-Control": "off",
+        "X-Download-Options": "noopen",
+        "X-Frame-Options": "SAMEORIGIN",
+        "X-Permitted-Cross-Domain-Policies": "none",
+        "X-XSS-Protection": "0",
+        "x-robots-tag": "noindex, nofollow, noarchive, nosnippet, noimageindex",
+        "Access-Control-Allow-Origin": "*",
+        "content-disposition": "attachment; filename=labuser",
+        "subscription-userinfo": "upload=0; download=0; total=0; expire=1830211200",
+        "support-url": "https://dummy.docs.rw",
+        "profile-title": "base64:UmVtbmF3YXZl",
+        "profile-web-page-url": "https://lab.example/api/sub/FAKEtoken0000-bb",
+        "profile-update-interval": "12",
+        "Content-Type": "text/plain; charset=utf-8",
+        "Content-Length": "296",
+        "ETag": "W/\"128-HwEZTKJcQ90LmzEYT4I2ztitxzo\"",
+        "Date": "Sun, 29 Nov 2026 23:38:42 GMT",
+        "Connection": "keep-alive",
+        "Keep-Alive": "timeout=5",
+        "Sub-Closed": "0"
+      },
+      "body": "dmxlc3M6Ly8xMzE0Mzc2MC04N2FhLTRiMjQtYjMyYi05ODI3MWQ0M2M4NzlAbGFiLmV4YW1wbGU6NDQzP2VuY3J5cHRpb249bm9uZSZmbG93PXh0bHMtcnByeC12aXNpb24mdHlwZT10Y3Amc2VjdXJpdHk9cmVhbGl0eSZzbmk9ZXhhbXBsZS5jb20mZnA9Y2hyb21lJnBiaz1pUlVNWmYyRWdDeFRVM29obWx3RG1PbE1yYkJEczlRSGR0aXlzbkkxU2hrJnNpZD1hYjEyY2QzNCNMYWIlMjBIb3N0",
+      "expect": {
+        "servers": [
+          {
+            "scheme": "vless",
+            "host": "lab.example",
+            "port": 443,
+            "label": "Lab Host"
+          }
+        ]
+      }
     }
   ]
 }

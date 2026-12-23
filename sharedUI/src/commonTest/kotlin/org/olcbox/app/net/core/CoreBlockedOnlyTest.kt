@@ -6,14 +6,17 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import org.olcbox.app.net.ChannelLatency
 import org.olcbox.app.net.CustomRules
 import org.olcbox.app.net.DirectDns
 import org.olcbox.app.net.IosCoreFixtures
 import org.olcbox.app.net.IosCoreLine
 import org.olcbox.app.net.Routing
+import org.olcbox.app.net.TunnelVerifier
 import org.olcbox.app.net.XrayConfig
 import org.olcbox.app.net.XrayGeodata
 import org.olcbox.app.net.XrayRustSurface
+import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -52,6 +55,8 @@ class CoreBlockedOnlyTest {
     )
     private val listedNames = json("""{"type":"field","domain":["ext:refilter.dat:domains"],"outboundTag":"out"}""")
     private val listedAddresses = json("""{"type":"field","ip":["ext:refilter.dat:ips"],"outboundTag":"out"}""")
+    private val askedNames = json("""{"type":"field","domain":["full:cloudflare.com","full:www.gstatic.com"],"outboundTag":"out"}""")
+    private val askedAddresses = json("""{"type":"field","ip":["1.1.1.1/32"],"outboundTag":"out"}""")
     private val everythingElse = json("""{"type":"field","ip":["0.0.0.0/0","::/0"],"outboundTag":"direct"}""")
     private val fakeTheListed = json("""{"action":"hijack","domain":["ext:refilter.dat:domains"],"rCode":5}""")
     private val askTheNetwork = json("""{"action":"direct"}""")
@@ -62,10 +67,19 @@ class CoreBlockedOnlyTest {
         assertEquals("ext:refilter.dat:ips", CoreBlockedOnly.ADDRESSES)
     }
 
+    @Test fun theFileHandedOverIsTheOneTheAppWasBuiltWith() = runTest {
+        assertTrue(CoreBlockedOnly.isTheList(CoreBlockedOnly.bytes()))
+        assertFalse(CoreBlockedOnly.isTheList(byteArrayOf(1)))
+    }
+
+    @Test fun theIPhonesConfigIsEveryonesConfig() {
+        assertEquals(text(), XrayConfig.buildIosCore(reality, login, rules(), refilterDat = true))
+    }
+
     @Test fun aCoreNotHandedTheFileIsRefusedTheModeWithAReason() {
         val e = assertFailsWith<IllegalArgumentException> { text(refilterDat = false) }
         assertEquals(CoreConfig.BLOCKED_ONLY_REFUSAL, e.message)
-        // The iPhone never had the mode, and its builder hands the core no file.
+        // The iPhone's builder as well, where the file could not be put beside its core.
         val iphone = assertFailsWith<IllegalArgumentException> { XrayConfig.buildIosCore(reality, login, rules(), IosCoreFixtures.lists) }
         assertEquals(CoreConfig.BLOCKED_ONLY_REFUSAL, iphone.message)
     }
@@ -73,12 +87,20 @@ class CoreBlockedOnlyTest {
     @Test fun theListedGoByTheLineAndEverythingElseStraightOut() {
         val config = build()
         assertEquals(listOf("out", "direct", "dns-out"), config.outbounds().map { it.getValue("tag").jsonPrimitive.content })
-        assertEquals(listOf(hijack53, dnsDirect, privateNets, listedNames, listedAddresses, everythingElse), config.routingRules())
+        assertEquals(listOf(hijack53, dnsDirect, privateNets, listedNames, listedAddresses, askedNames, askedAddresses, everythingElse), config.routingRules())
         // A name no rule claims is resolved on the network and its address
         // asked, as the Go cores' `resolve`; one that does not resolve rides
         // the first outbound, the line.
         assertEquals("IPIfNonMatch", config.routing().getValue("domainStrategy").jsonPrimitive.content)
         assertEquals(json("""[{"tag":"dns-direct","address":"10.20.30.40","port":53}]"""), config.getValue("dns").jsonObject["servers"])
+    }
+
+    /** Every address the app asks a session is one of the two rules', so a check moved to another site is held here. */
+    @Test fun whatTheAppAsksItsServerGoesByTheServer() {
+        val asked = (TunnelVerifier.DEFAULT_PROBE_URLS + ChannelLatency.URL).map { it.substringAfter("://").substringBefore('/') }
+        val (addresses, names) = asked.partition { XrayConfig.isIpLiteral(it) }
+        assertEquals(CoreBlockedOnly.ASKED_NAMES, names.map { "full:$it" })
+        assertEquals(CoreBlockedOnly.ASKED_ADDRESSES, addresses.map { "$it/32" })
     }
 
     @Test fun aListedNameIsFakedAndEveryOtherNameAskedOfTheNetwork() {
@@ -98,7 +120,7 @@ class CoreBlockedOnlyTest {
                 json("""{"type":"field","ip":["10.8.0.0/16"],"outboundTag":"direct"}"""),
                 json("""{"type":"field","domain":["domain:x.example"],"outboundTag":"out"}"""),
                 json("""{"type":"field","ip":["203.0.113.0/24"],"outboundTag":"out"}"""),
-                listedNames, listedAddresses, everythingElse,
+                listedNames, listedAddresses, askedNames, askedAddresses, everythingElse,
             ),
             config.routingRules()
         )
@@ -134,7 +156,7 @@ class CoreBlockedOnlyTest {
         for (case in CoreFixtures.cases) {
             val config = Json.parseToJsonElement(text(routing, spec = case.spec())).jsonObject
             assertEquals(emptyList<String>(), XrayRustSurface.violations(config), case.name)
-            assertEquals(listOf(listedNames, listedAddresses, everythingElse), config.routingRules().takeLast(3), case.name)
+            assertEquals(listOf(listedNames, listedAddresses, askedNames, askedAddresses, everythingElse), config.routingRules().takeLast(5), case.name)
             assertEquals(listOf(fakeTheListed, askTheNetwork), config.dnsRules().takeLast(2), case.name)
             for (rule in config.routingRules()) {
                 assertFalse(rule.containsKey("domain") && rule.containsKey("ip"), "Xray ANDs a rule's fields: $rule")

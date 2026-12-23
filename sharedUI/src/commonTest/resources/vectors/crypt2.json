@@ -1,0 +1,117 @@
+{
+  "curve": [
+    {
+      "name": "rfc7748-1",
+      "scalar": "a546e36bf0527c9d3b16154b82465edd62144c0ac1fc5a18506a2244ba449ac4",
+      "point": "e6db6867583030db3594c1a424b15f7c726624ec26b3353b10a903a6d0ab1c4c",
+      "product": "c3da55379de9c6908e94ea4df28d084f32eccf03491c71f754b4075577a28552"
+    },
+    {
+      "name": "rfc7748-2",
+      "scalar": "4b66e9d4d1b4673c5ad22691957d6af5c11b6421e0ea01d42ca4169e7918ba0d",
+      "point": "e5210f12786811d3f4b7959d0538ae2c31dbe7106fc03c3efc4cd549c715a493",
+      "product": "95cbde9476e8907d7aade45cb4b873f88b595a68799fa152e6f8f7647aac7957"
+    },
+    {
+      "name": "base-0",
+      "scalar": "f12533f6bf1818f203e53ebb731906771a3696b86370aca0ed946de51406c940",
+      "point": "0900000000000000000000000000000000000000000000000000000000000000",
+      "product": "68495ca1e386f1f630fd71122e19f0a92ad00d9ced2d0ae61475d287e330a14b"
+    },
+    {
+      "name": "base-1",
+      "scalar": "445fb5fd497d3fd21688617ae311905dbb0b80c8697257c44db2d3a9ce7081bb",
+      "point": "0900000000000000000000000000000000000000000000000000000000000000",
+      "product": "a2fb29c0e72c0ab7082c22c31822c3bc40f5108456f91b6341d5769d80d26d37"
+    },
+    {
+      "name": "pair-2",
+      "scalar": "bb094bce696b526cf15d4104a185e9cb5d5108867a0f250f460920a57f4edc10",
+      "point": "043bf5942e8bc9cf00d6b4f46d0e3c4edb58cc3358bd703b057f011b681b501a",
+      "product": "277fad27c345ffe503abe624208976998f9eb2d7e05717dd5727c8fe6ae56663"
+    },
+    {
+      "name": "pair-3",
+      "scalar": "61822b035b9a1747730ed8c23d79a9dffacd197990c3e7be881b8abb1a71981a",
+      "point": "43d7e0a34b34dd3b022b4e3c5adcd14be6028fc54463450b645683fc11776477",
+      "product": "71d2e3ff382518f645a214cf9c0ccc8a1af9e236147ebbff7f692bb9d5c89638"
+    },
+    {
+      "name": "pair-4",
+      "scalar": "e8e1f8f1db48558333157a10c4f53f5c185a3b2e45d36e8a1540445e4d3a4280",
+      "point": "f44f4ae0d35af839b04957b09bca9a46519ca813d2f9d290e637e764de793b1c",
+      "product": "48825b6d031839640b0f082f42c74d0a2770fa3eb3a6f4a67e1c688cbd127a44"
+    },
+    {
+      "name": "pair-5",
+      "scalar": "5d1c2936967d86774fbc21abfdb857c8952dba8fc474adb40c7cc759782188dd",
+      "point": "3daa4dae2cc6dda79b1c6b78f67d9348daaddb61cb78a2e21615b3af24911577",
+      "product": "51fe77d30e3d57aabbc8e23516c53edc7547b10424e6b102cefcfbf61ac7237c"
+    }
+  ],
+  "key": "aDFjM0gvy3gMCROtdDd6POFdON/WEpobsRohpi0PY5E=",
+  "public": "GTbQEHV8kHDiT+wrrgAItgoKQdzOpNTwpwFWkFKnJVs=",
+  "cases": [
+    {
+      "name": "address",
+      "link": "ghostlane://crypt2/SwAHLMKUAKMnscoZpx9otxhfKS0EG3bi37NKUcF9gWpPuJmwNvM9lnfiNIWKIsDOg-BDg3Ph_tqVRfXsYPkSyPxuK8cjcWKNDmHjhaelGPTT4M35G7rEUI0djasWCGKfbMAVXFVRl5ex3Y2WqBSoQEN7TYptleeGKmg3ged5CYE",
+      "plain": "https://lists.example.test/s/abc?name=%D0%AF"
+    },
+    {
+      "name": "spaces-around-and-a-scheme-in-capitals",
+      "link": "  GHOSTLANE://crypt2/SwAHLMKUAKMnscoZpx9otxhfKS0EG3bi37NKUcF9gWpPuJmwNvM9lnfiNIWKIsDOg-BDg3Ph_tqVRfXsYPkSyPxuK8cjcWKNDmHjhaelGPTT4M35G7rEUI0djasWCGKfbMAVXFVRl5ex3Y2WqBSoQEN7TYptleeGKmg3ged5CYE\n",
+      "plain": "https://lists.example.test/s/abc?name=%D0%AF"
+    },
+    {
+      "name": "servers",
+      "link": "ghostlane://crypt2/tnj7EcmOQYef3275_Ba7ZjuYjgEui6kW4vdYFEQ6RlBOwPBAVWevjEouvDOvdtnfk14KqrkvTLKoaMFDb9LEY9ZL_2WqmkT9ZcbgVeD0fQmzjGVQgkih5rBKGPQHdaO346OTDc_7k8jSYyf_WF_4-IbswTYZwhUkh_bkFXZApm7AttRlncHSiGDYh8-CuLIDsb7NZa8FFqF1yEoIeiki_jvPSoT12MAZhJ9QQpb-igv_fXtWLA8X667fW6W5jcQK",
+      "plain": "olcrtc://telemost?vp8channel@12345#deadbeefdeadbeef$DE\nolcrtc://telemost?vp8channel@12345#deadbeefdeadbeef$NL"
+    },
+    {
+      "name": "one-block-and-letters",
+      "link": "ghostlane://crypt2/5dShpgTcxYP5nXWitJqthe1EiN-Ww9VKEX0h91zauyWOBow4bSKOzc709R6uwQqbZ8gy66-GVGKybKb_9f45LBsVI0CgRnmreO2zP0IA0VIdybCUH6ENBN70IaCxAPEZL159S-0xNzXGlWZ4ZnwCpg",
+      "plain": "https://пример.test/я"
+    },
+    {
+      "name": "a-link-key-changed",
+      "link": "ghostlane://crypt2/SwAHLcKUAKMnscoZpx9otxhfKS0EG3bi37NKUcF9gWpPuJmwNvM9lnfiNIWKIsDOg-BDg3Ph_tqVRfXsYPkSyPxuK8cjcWKNDmHjhaelGPTT4M35G7rEUI0djasWCGKfbMAVXFVRl5ex3Y2WqBSoQEN7TYptleeGKmg3ged5CYE"
+    },
+    {
+      "name": "an-iv-changed",
+      "link": "ghostlane://crypt2/SwAHLMKUAKMnscoZpx9otxhfKS0EG3bi37NKUcF9gWpPuZmwNvM9lnfiNIWKIsDOg-BDg3Ph_tqVRfXsYPkSyPxuK8cjcWKNDmHjhaelGPTT4M35G7rEUI0djasWCGKfbMAVXFVRl5ex3Y2WqBSoQEN7TYptleeGKmg3ged5CYE"
+    },
+    {
+      "name": "a-text-changed",
+      "link": "ghostlane://crypt2/SwAHLMKUAKMnscoZpx9otxhfKS0EG3bi37NKUcF9gWpPuJmwNvM9lnfiNIWKIsDOg-BCg3Ph_tqVRfXsYPkSyPxuK8cjcWKNDmHjhaelGPTT4M35G7rEUI0djasWCGKfbMAVXFVRl5ex3Y2WqBSoQEN7TYptleeGKmg3ged5CYE"
+    },
+    {
+      "name": "a-tag-changed",
+      "link": "ghostlane://crypt2/SwAHLMKUAKMnscoZpx9otxhfKS0EG3bi37NKUcF9gWpPuJmwNvM9lnfiNIWKIsDOg-BDg3Ph_tqVRfXsYPkSyPxuK8cjcWKNDmHjhaelGPTT4M35G7rEUI0djasWCGKfbMAVXFVRl5ex3Y2WqBSoQEN7TYptleeGKmg3ged5CYA"
+    },
+    {
+      "name": "cut-short",
+      "link": "ghostlane://crypt2/SwAHLMKUAKMnscoZpx9otxhfKS0EG3bi37NKUcF9gWpPuJmwNvM9lnfiNIWKIsDOg-BDg3Ph_tqVRfXsYPkSyPxuK8cjcWKNDmHjhaelGPTT4M35G7rEUI0djasWCGKfbMAVXFVRl5ex3Y2WqBSoQEN7TYptleeG"
+    },
+    {
+      "name": "a-key-alone",
+      "link": "ghostlane://crypt2/SwAHLMKUAKMnscoZpx9otxhfKS0EG3bi37NKUcF9gWo"
+    },
+    {
+      "name": "nothing",
+      "link": "ghostlane://crypt2/"
+    },
+    {
+      "name": "no-base64",
+      "link": "ghostlane://crypt2/***"
+    },
+    {
+      "name": "for-another-key",
+      "key": "MmYkNGgFFb3NlD/G86DCRUsup7Hv2lp/QFBWPjPMNf0=",
+      "link": "ghostlane://crypt2/SwAHLMKUAKMnscoZpx9otxhfKS0EG3bi37NKUcF9gWpPuJmwNvM9lnfiNIWKIsDOg-BDg3Ph_tqVRfXsYPkSyPxuK8cjcWKNDmHjhaelGPTT4M35G7rEUI0djasWCGKfbMAVXFVRl5ex3Y2WqBSoQEN7TYptleeGKmg3ged5CYE"
+    },
+    {
+      "name": "another-mark",
+      "link": "olcrtc://crypt1/SwAHLMKUAKMnscoZpx9otxhfKS0EG3bi37NKUcF9gWpPuJmwNvM9lnfiNIWKIsDOg-BDg3Ph_tqVRfXsYPkSyPxuK8cjcWKNDmHjhaelGPTT4M35G7rEUI0djasWCGKfbMAVXFVRl5ex3Y2WqBSoQEN7TYptleeGKmg3ged5CYE"
+    }
+  ]
+}

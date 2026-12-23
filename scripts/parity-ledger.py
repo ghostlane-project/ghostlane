@@ -111,17 +111,21 @@ def balanced(text, start):
 
 
 def data_class_fields(root, rel, name):
+    """The fields of a data class that are stored: one marked @Transient is worked out at a start, and no setting."""
     text = strip_comments(read(root, rel))
     m = re.search(r"data class %s\s*\(" % re.escape(name), text)
     if not m:
         return None
     body = balanced(text, m.end() - 1)
-    fields, depth = [], 0
+    fields, depth, transient = [], 0, False
     for line in body.split("\n"):
         if depth == 0:
+            transient = transient or bool(re.match(r"\s*(?:@\w+(?:\([^)]*\))?\s*)*@Transient\b", line))
             f = re.match(r"\s*(?:@\w+(?:\([^)]*\))?\s*)*val\s+(\w+)\s*:", line)
             if f:
-                fields.append(f.group(1))
+                if not transient:
+                    fields.append(f.group(1))
+                transient = False
         depth += line.count("(") + line.count("<") - line.count(")") - line.count(">")
     return fields
 

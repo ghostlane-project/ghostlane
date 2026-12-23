@@ -66,15 +66,17 @@ import org.olcbox.app.data.datasource.createProxyHttpClient
 import org.olcbox.app.data.identity.PersistentDeviceIdentityProvider
 import org.olcbox.app.data.model.LocationBundleV4
 import org.olcbox.app.data.model.LocationConfig
-import org.olcbox.app.data.model.RoutingMode
 import org.olcbox.app.data.model.providerRoutingLogLine
 import org.olcbox.app.data.model.tunnelRouting
 import org.olcbox.app.net.UpstreamDns
 import org.olcbox.app.data.repository.LocationsRepository
+import org.olcbox.app.data.sets.AndroidProviderSets
 import org.olcbox.app.net.DirectDns
+import org.olcbox.app.net.LocationKind
 import org.olcbox.app.net.Routing
 import org.olcbox.app.net.SessionFailover
 import org.olcbox.app.net.XrayConfig
+import org.olcbox.app.net.SilentLine
 import org.olcbox.app.net.SmartConnect
 import org.olcbox.app.net.SocksLogin
 import org.olcbox.app.net.TransportGroup
@@ -136,6 +138,7 @@ class OlcboxVpnService : VpnService() {
     // writer of the stored bundle at a time (see AndroidLocations).
     private val repository: LocationsRepository by lazy { AndroidLocations.repository(applicationContext) }
     private val locationsStore by lazy { LocationsDataSourceImpl(applicationContext) }
+    private val providerSets by lazy { AndroidProviderSets.keeper(applicationContext) }
     private val deviceIdentityProvider by lazy { PersistentDeviceIdentityProvider(locationsStore) }
 
     private var startupJob: Job? = null
@@ -288,7 +291,6 @@ class OlcboxVpnService : VpnService() {
     private var outage: SessionFailover.Outage? = null
 
     /** The routing choice read at the last start, so a reconnect in place keeps it. */
-    private var routingMode = RoutingMode.Global
     private var routingSettings = RoutingSettings()
 
     /** What the plan of the server's list did to [routingSettings], for the log; null when the list has none. */
@@ -656,9 +658,8 @@ class OlcboxVpnService : VpnService() {
                     // The user's own routing with the plan of the server's
                     // list laid under it. What is built is this; what the
                     // screens show and save stays the user's own.
-                    val routingSettings = stored.tunnelRouting(active)
+                    val routingSettings = stored.tunnelRouting(active, ready = providerSets::ready)
                     providerRoutingLog = stored.providerRoutingLogLine(active, routingSettings)
-                    routingMode = routingSettings.mode
                     this@OlcboxVpnService.routingSettings = routingSettings
                     verboseDebugLogs = routingSettings.verboseDebugLogs
 
@@ -1086,7 +1087,9 @@ class OlcboxVpnService : VpnService() {
             return
         }
 
-        delay(TUNNEL_HANDOFF_DELAY_MS)
+        // A room's media path settles before the default network changes under
+        // it. A core line has nothing to settle.
+        if (location.kind == LocationKind.Olcrtc) delay(TUNNEL_HANDOFF_DELAY_MS)
         coroutineContext.ensureActive()
 
         // From here on a failure is shown only where a first connect may fail
@@ -1585,6 +1588,7 @@ class OlcboxVpnService : VpnService() {
         watchdogTunStats = null
         watchdogStalledSamples = 0
         val mode = connectionMode
+        val silentLine = silentLine(mode)
         launchExpiryCheck()
         watchdogJob = scope.launch {
             while (isActive && OlcboxVpnState.status.value is VpnStatus.Connected) {
@@ -1641,8 +1645,31 @@ class OlcboxVpnService : VpnService() {
                     requestTransportRecovery("TUN traffic stalled", fullRestart = false)
                     return@launch
                 }
+
+                val silentSince = silentLine?.read(currentTraffic(), System::currentTimeMillis)
+                if (silentSince != null) {
+                    // A phone that lost its network while it asked: the next
+                    // round says so above.
+                    if (findActiveUpstreamNetwork() == null) continue
+                    addLog("Watchdog: the server left two questions unanswered")
+                    addLog(activeCoreDiagnostics())
+                    outage = silentSince
+                    requestTransportRecovery("The server does not answer", fullRestart = false)
+                    return@launch
+                }
             }
         }
+    }
+
+    /**
+     * The watch for a server that falls silent under a core that runs. None in
+     * proxy mode, which counts no traffic, and none for a room: its engine
+     * hears of its own losses, and a room under a large upload answers late.
+     */
+    private fun silentLine(mode: AndroidConnectionMode): SilentLine? {
+        if (mode != AndroidConnectionMode.Tun) return null
+        if (OlcboxVpnState.activeLocation?.kind == LocationKind.Olcrtc) return null
+        return SilentLine { OlcboxVpnState.channelProxy?.let { SilentLine.answersThrough(it) } ?: true }
     }
 
     /**
@@ -2177,7 +2204,7 @@ class OlcboxVpnService : VpnService() {
     }
 
     /**
-     * What the builders get for [routingMode]: the rules and the network's
+     * What the builders get for [routingSettings]: the rules and the network's
      * resolvers for direct names.
      */
     private suspend fun routingFor(upstream: Network?): Routing {
@@ -2197,7 +2224,7 @@ class OlcboxVpnService : VpnService() {
         )
         val own = routing.custom.direct.size + routing.custom.tunnel.size
         val whose = if (providerRoutingLog == null) "of the user's" else "of the user's and the list's"
-        addLog("Routing: ${routingMode.hubSummary()}" + if (own > 0) ", $own rules $whose" else "")
+        addLog("Routing: ${routingSettings.logSummary()}" + if (own > 0) ", $own rules $whose" else "")
         providerRoutingLog?.let { addLog(it) }
         return routing
     }

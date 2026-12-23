@@ -103,6 +103,12 @@ class IosLocationsDataSourceImpl(
         if (!written) throw IllegalStateException("device_identity could not be written")
     }
 
+    /**
+     * The lists are here and iOS keeps them closed: the phone has not been
+     * unlocked since its restart. See [loadLocationBundle].
+     */
+    fun isClosedUntilUnlock(): Boolean = fileExists(bundlePath) && readText(bundlePath) == null
+
     private fun readText(path: String): String? {
         if (!fileExists(path)) return null
         return NSString.create(

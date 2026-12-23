@@ -113,6 +113,22 @@ class HomeScreenModelImportLinkTest {
         } finally { vm.viewModelScope.cancel() }
     }
 
+    /** The first launch can be a provider's link: the welcome screen, which asks for a list, is not shown over it. */
+    @Test fun aListAddedOnTheFirstLaunchLeavesNoWelcomeScreen() = runTest {
+        val vm = viewModel()
+        withContext(Dispatchers.Default) { withTimeout(10_000) { vm.onboardingSeen.first { it == false } } }
+        val outcome = CompletableDeferred<String>()
+        vm.onImportFullConfig("neither a link nor a list", { outcome.complete("added") }, { outcome.complete("refused") })
+        assertEquals("refused", awaitForReal(outcome))
+        assertEquals(false, vm.onboardingSeen.value, "nothing was added")
+
+        val added = CompletableDeferred<String>()
+        vm.onImportFullConfig(realityLink, { added.complete("added") }, { added.complete(it) })
+        assertEquals("added", awaitForReal(added))
+        assertEquals(true, vm.onboardingSeen.value)
+        withContext(Dispatchers.Default) { withTimeout(10_000) { while (!repository.isOnboardingSeen()) kotlinx.coroutines.delay(20) } }
+    }
+
     @Test fun migrationKeepsStartupMeasurementAndMarksItsLateAnswerHistorical() = runTest {
         repository.importText(realityLink)
         val client = io.ktor.client.HttpClient(io.ktor.client.engine.mock.MockEngine {

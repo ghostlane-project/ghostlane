@@ -228,6 +228,16 @@ pub fn crypt1_without_key() {
 }
 
 #[test]
+fn a_hidden_link_is_the_apps_alone() {
+    let mut rig = Rig::partner();
+    let response = rig.add("Ghostlane://crypt2/AAAA");
+    assert!(
+        !response.ok && response.error == "unsupported" && response.message.contains("app only"),
+        "{response:?}"
+    );
+}
+
+#[test]
 pub fn device_id_is_reused_from_the_engine_file() {
     let v4 = |id: &str| is_v4(id);
     // A file the engine made is read back unchanged.

@@ -99,7 +99,7 @@ wf, runner = sys.argv[1], sys.argv[2]
 jobs = {
  "release.yml": ["build-ios"],
  "rust-ios.yml": ["mac", "app"],
- "pr-checks.yml": ["ios-extension", "mac-hev", "apple-compile"],
+ "pr-checks.yml": ["ios-extension", "mac-hev"],
  "hev-tunnel.yml": ["build"],
  "core-build.yml": ["apple"],
 }

@@ -26,25 +26,41 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import multiplatform_app.sharedui.generated.resources.Res
+import multiplatform_app.sharedui.generated.resources.session_moved_to
+import org.jetbrains.compose.resources.getString
 import org.olcbox.app.crypt.CryptCodec
 import org.olcbox.app.crypt.PlatformCrypto
+import org.olcbox.app.data.model.LocationBundleV4
 import org.olcbox.app.data.model.LocationConfig
+import org.olcbox.app.data.model.LocationEntry
+import org.olcbox.app.data.model.RoutingMode
 import org.olcbox.app.data.model.providerRoutingLogLine
 import org.olcbox.app.data.repository.LocationsRepository
+import org.olcbox.app.data.sets.IosProviderSets
+import org.olcbox.app.data.sets.ProviderSetsKeeper
 import org.olcbox.app.ios.IosBridgeCallback
 import org.olcbox.app.ios.IosBridgeResult
 import org.olcbox.app.ios.IosOlcRtcRoomsUpdate
+import org.olcbox.app.ios.IosLineProbeBridge
+import org.olcbox.app.ios.IosLineProbeRequest
 import org.olcbox.app.ios.IosLogWriter
 import org.olcbox.app.ios.IosPacketTunnelBridge
 import org.olcbox.app.ios.IosPacketTunnelStartRequest
 import org.olcbox.app.net.LinkParser
 import org.olcbox.app.net.LocationKind
 import org.olcbox.app.net.SocksLogin
+import org.olcbox.app.net.TransportCheck
 import org.olcbox.app.net.TunnelVerifier
 import org.olcbox.app.net.UdpBlockedFailover
 import org.olcbox.app.net.transportKind
 import org.olcbox.app.net.IosCore
+import org.olcbox.app.net.HandedRouting
 import org.olcbox.app.net.IosRouting
+import org.olcbox.app.net.IosSpareLines
+import org.olcbox.app.net.SmartConnect
+import org.olcbox.app.net.withSetsHanded
 import org.olcbox.app.net.IosStart
 import org.olcbox.app.net.OlcrtcDirectRules
 import org.olcbox.app.net.OlcrtcDtls
@@ -62,7 +78,9 @@ import org.olcbox.app.log.LogScrubber
 class IosVpnManager(
     private val locationsRepository: LocationsRepository,
     private val olcRtcBridge: IosOlcRtcBridge,
-    private val packetTunnelBridge: IosPacketTunnelBridge
+    private val packetTunnelBridge: IosPacketTunnelBridge,
+    private val lineProbeBridge: IosLineProbeBridge,
+    private val providerSets: ProviderSetsKeeper = IosProviderSets.keeper()
 ) : VpnManager {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -192,6 +210,11 @@ class IosVpnManager(
         watchdogJob?.cancel()
         reconnectJob?.cancel()
         generation++
+        // A start waits up to 45 s for the system's verdict and holds the mutex
+        // meanwhile. Nobody wants that verdict any more, and a stop that waited
+        // for it left the tunnel coming up after a Disconnect: for good, when
+        // the app was suspended before its turn came.
+        operationJob?.cancel()
         operationJob = scope.launch {
             mutex.withLock {
                 setStatus(VpnStatus.Stopping)
@@ -206,6 +229,54 @@ class IosVpnManager(
             }
         }
     }
+
+    /**
+     * Smart connect asks a line with a core of its own in this process, whose
+     * sockets take whatever way the phone's traffic takes: with a tunnel up,
+     * that tunnel, and while iOS holds the network for one it brings back by
+     * itself, no way at all.
+     */
+    override val canProbeTransports: Boolean
+        get() = !packetTunnelBridge.isRunning() && !packetTunnelBridge.restartsByItself()
+
+    /**
+     * The line started from the core.json the tunnel would be started from
+     * ([IosCore.probeConfig]) and asked for a 204 and 64 KB whole, as
+     * [TransportCheck] asks elsewhere. A line the core refuses does not pass:
+     * a start would refuse it with its reason.
+     */
+    override suspend fun probeTransport(locationConfig: LocationConfig): Boolean? {
+        val location = locationConfig.normalized()
+        val login = SocksLogin(generateCredential(USERNAME_LENGTH), generateCredential(PASSWORD_LENGTH))
+        val port = lineProbeBridge.freePort().takeIf { it > 0 } ?: return null
+        val config = IosCore.probeConfig(location, login, port) ?: return false
+        val request = IosLineProbeRequest(config, port, login.username, login.password, TransportCheck.TIMEOUT_MS)
+        // The probe keeps to its own time, except in the system's resolver,
+        // which nothing can hurry and nobody has to wait for.
+        val result = withTimeoutOrNull(TransportCheck.TIMEOUT_MS + PROBE_GRACE_MS) { ask(request) }
+        val label = location.transportKind().label()
+        addLog(
+            when {
+                result == null -> "smart connect: $label did not answer in time"
+                result.success -> "smart connect: $label gets through"
+                else -> "smart connect: $label does not get through" + result.message?.let { ": $it" }.orEmpty()
+            }
+        )
+        return result?.success ?: false
+    }
+
+    private suspend fun ask(request: IosLineProbeRequest): IosBridgeResult =
+        suspendCancellableCoroutine { continuation ->
+            val probe = lineProbeBridge.startProbe(
+                request,
+                object : IosBridgeCallback {
+                    override fun onResult(result: IosBridgeResult) {
+                        if (continuation.isActive) continuation.resume(result)
+                    }
+                }
+            )
+            continuation.invokeOnCancellation { probe.cancel() }
+        }
 
     /**
      * Whether a latency figure can honestly be produced for this location.
@@ -357,6 +428,8 @@ class IosVpnManager(
         isRestart: Boolean,
         onlyIfDown: Boolean = false
     ) {
+        // A restart goes on where the session is, not where it began.
+        followSessionMove()
         val bundle = locationsRepository.getBundle()
         val entry = bundle.locations.firstOrNull { it.storageId == bundle.activeLocationId }
         val location = entry?.location?.normalized()
@@ -366,9 +439,25 @@ class IosVpnManager(
             if (isRestart || packetTunnelBridge.restartsByItself()) stopWhatCannotBeReplaced()
             return
         }
-        val routing = IosRouting(bundle, entry)
+        val routing = IosRouting(bundle, entry, providerSets::ready)
         bundle.providerRoutingLogLine(entry, routing.settings)?.let { addLog(it) }
-        startPacketTunnel(location, entry.subscriptionUrl, routing, requestedGeneration, isRestart, onlyIfDown)
+        startPacketTunnel(location, entry, bundle, routing, requestedGeneration, isRestart, onlyIfDown)
+    }
+
+    /**
+     * The extension goes over to another server of the country by itself when
+     * the session's falls silent (LineKeeper.swift), mostly with this app
+     * suspended. The one it is on becomes the active location, and the user is
+     * told which it is. A location the user chose meanwhile stays theirs.
+     */
+    private suspend fun followSessionMove() {
+        val move = packetTunnelBridge.takeSessionMove() ?: return
+        val entry = locationsRepository.getAllLocations().firstOrNull { it.storageId == move.toStorageId } ?: return
+        if (!locationsRepository.moveActiveLocation(move.fromStorageId, move.toStorageId, SmartConnect.groupKey(entry))) return
+        val location = entry.location.normalized()
+        activeConfig = location
+        addLog("The server stopped answering; the session went over to another one of the same country")
+        _notices.emit(getString(Res.string.session_moved_to, entry.name.ifBlank { location.displayName() }))
     }
 
     /**
@@ -388,7 +477,8 @@ class IosVpnManager(
 
     private suspend fun startPacketTunnel(
         location: LocationConfig,
-        subscriptionUrl: String?,
+        entry: LocationEntry,
+        bundle: LocationBundleV4,
         routing: IosRouting,
         requestedGeneration: Long,
         isRestart: Boolean,
@@ -397,7 +487,7 @@ class IosVpnManager(
         setStatus(if (isRestart) VpnStatus.Reconnecting else VpnStatus.Connecting)
 
         val request = try {
-            packetTunnelRequest(location, subscriptionUrl, routing)?.copy(
+            packetTunnelRequest(location, entry, bundle, routing)?.copy(
                 killSwitch = routing.settings.killSwitch,
                 onlyIfDown = onlyIfDown
             )
@@ -485,7 +575,8 @@ class IosVpnManager(
      */
     private suspend fun packetTunnelRequest(
         location: LocationConfig,
-        subscriptionUrl: String?,
+        entry: LocationEntry,
+        bundle: LocationBundleV4,
         routing: IosRouting
     ): IosPacketTunnelStartRequest? {
         // olcRTC has no link to parse (a room and a key address it), so a
@@ -503,7 +594,7 @@ class IosVpnManager(
             return null
         }
         val routingSettings = routing.settings
-        if (routingSettings.needsRules) addLog("Routing: ${routingSettings.mode.hubSummary()}")
+        if (routingSettings.needsRules) addLog("Routing: ${routingSettings.logSummary()}")
         val verboseLogs = routingSettings.verboseDebugLogs
         return when (start) {
             is IosStart.Room -> {
@@ -519,7 +610,7 @@ class IosVpnManager(
                         locationsRepository.getDeviceIdentity(),
                         settings,
                         directRules,
-                        subscriptionUrl,
+                        entry.subscriptionUrl,
                         OlcrtcDtls.profile(routingSettings.olcrtcChromeDtls)
                     ),
                 )
@@ -542,18 +633,27 @@ class IosVpnManager(
                 // HostPin.swift). Not here: this process's own questions go
                 // through a tunnel that is up, and under the kill switch iOS
                 // restarts the tunnel from the same file with no app at all.
+                // The sets the list names, where the extension's core reads them.
+                val handed = routing.rules.withSetsHanded { key -> providerSets.handToCore(key) }
+                if (handed.setsLeftOut) addLog(HandedRouting.LEFT_OUT)
+                val blockedOnly = routingSettings.mode == RoutingMode.BlockedOnly
+                val lineLogin = SocksLogin(generateCredential(USERNAME_LENGTH), generateCredential(PASSWORD_LENGTH))
+                val spareLines = IosSpareLines.of(entry, start, bundle, ask = lineLogin)
                 IosPacketTunnelStartRequest(
                     coreConfig = IosCore.handOver(
                         start,
                         XrayConfig.buildIosCore(
                             start.spec,
                             login = requireNotNull(socksLogin) { "No login for the tunnel's own SOCKS port" },
-                            routing = routing.rules,
+                            routing = handed.routing,
                             geodata = routing.geodata(),
                             verboseLogs = verboseLogs,
+                            refilterDat = blockedOnly && IosProviderSets.handRefilter(),
+                            lineLogin = lineLogin.takeIf { spareLines != null },
                         ),
                     ),
                     olcrtc = null,
+                    spareLines = spareLines,
                 )
             }
             is IosStart.Refused -> null
@@ -808,6 +908,7 @@ class IosVpnManager(
             desiredConnected = true
             reconnectAttempt = 0
             lastReadyMark = timeSource.markNow()
+            followSessionMove()
             // Started by a process that no longer exists, so the best available
             // answer to "what is this tunnel carrying" is what the app would
             // start today. Wrong only if the selection changed while the app was
@@ -845,6 +946,7 @@ class IosVpnManager(
             while (isActive && desiredConnected) {
                 delay(WATCHDOG_INTERVAL_MS)
                 if (!desiredConnected) break
+                followSessionMove()
                 val stalled = _status.value is VpnStatus.Connected &&
                     reconnectJob?.isActive != true &&
                     !packetTunnelBridge.isRunning()
@@ -1142,6 +1244,7 @@ class IosVpnManager(
         // measured to be short for it. At eight this probe could not succeed,
         // and every olcRTC row it touched was drawn Offline.
         const val CHECK_TIMEOUT_MS = 20_000L
+        const val PROBE_GRACE_MS = 1_000L
         /** One request through a tunnel that is already up; nothing to negotiate. */
         /** One echo and back. Anything slower than this is not a usable exit. */
         const val ICMP_TIMEOUT_MS = 3_000L

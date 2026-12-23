@@ -36,12 +36,14 @@ jobs:
         run: |
           echo "::error::PLAY_SERVICE_ACCOUNT_JSON is not set; nothing can be pushed." && exit 1
 
-      - name: Render the store graphics from the app's own icon and fonts
+      # The feature graphic is in the repository, drawn by the app's own code
+      # (StoreArtRenderTest); only the icon is made here.
+      - name: Make the store's icon from the app's own
         run: |
           set -euo pipefail
           python3 -m venv "$RUNNER_TEMP/play-venv"
           "$RUNNER_TEMP/play-venv/bin/pip" install --quiet pillow google-api-python-client google-auth
-          "$RUNNER_TEMP/play-venv/bin/python" scripts/play-assets.py
+          "$RUNNER_TEMP/play-venv/bin/python" scripts/store-pictures.py icon
           ls -la docs/play/icon-512.png docs/play/feature-graphic.png
 
       - name: Push the listing

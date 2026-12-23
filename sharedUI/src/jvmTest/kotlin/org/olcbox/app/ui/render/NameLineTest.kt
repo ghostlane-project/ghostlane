@@ -1,6 +1,8 @@
 package org.olcbox.app.ui.render
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
@@ -101,6 +103,30 @@ class NameLineTest {
     @Test fun onOneLineTheNotesCanStandAgainstTheEnd() {
         measuredOn(phone, { Line(width = 300.dp, name = 100.dp, notesAtEnd = true) }) {
             assertEquals(Rect(192f, 10f, 232f, 20f), box("notes"))
+        }
+    }
+
+    @Test fun notesOfTwoPiecesStayOnOneLineAtEveryDensity() {
+        // "WebTunnel" and "CONNECTED": where eight points are not a whole number
+        // of pixels, the row used to be given a pixel less than it needed.
+        for (density in listOf(2f, 2.55f, 2.8875f, 3f, 3.03f)) {
+            val line: @Composable () -> Unit = {
+                PkNameLine(
+                    modifier = Modifier.width(340.dp),
+                    notesAtEnd = true,
+                    name = { Words(wide = 60.dp, chunk = 60.dp, tag = "name") },
+                    notes = {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Box(Modifier.size(50.dp, 10.dp).testTag("first"))
+                            Box(Modifier.size(60.dp, 10.dp).testTag("second"))
+                        }
+                    }
+                )
+            }
+            measuredOn(phone, line, density) {
+                fun top(tag: String) = onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot.top
+                assertEquals(top("first"), top("second"), "at $density pixels to a point")
+            }
         }
     }
 

@@ -1,6 +1,7 @@
 package org.olcbox.app.data.repository
 
 import org.olcbox.app.data.model.DeviceRefusal
+import org.olcbox.app.util.formatDateTime
 
 /**
  * Why a subscription could not be refreshed. Kept as a closed set so the UI can
@@ -25,7 +26,9 @@ sealed interface SubscriptionRefreshError {
     /**
      * The host answered this device, and the answer was no: the list is in use
      * on as many devices as it may be, this one was removed from it, or its
-     * provider lets in only an app that names its device ([refusal]). Final:
+     * provider lets in only an app that names its device ([refusal]). Or the
+     * list is closed whatever the device: ended, out of traffic, paused (to
+     * [untilEpochMs], where the host said) or suspended. Final:
      * the list keeps no server, and nothing is asked again without the
      * device's id.
      *
@@ -36,7 +39,8 @@ sealed interface SubscriptionRefreshError {
      */
     data class DeviceRefused(
         val message: String,
-        val refusal: DeviceRefusal = DeviceRefusal.LimitReached
+        val refusal: DeviceRefusal = DeviceRefusal.LimitReached,
+        val untilEpochMs: Long? = null
     ) : SubscriptionRefreshError
 }
 
@@ -54,6 +58,12 @@ const val DEVICE_NOT_SUPPORTED_MESSAGE =
 
 /** What a refusal of a device the provider blocked says when it said nothing. */
 const val DEVICE_BLOCKED_MESSAGE = "Your provider has blocked this device. Ask your provider."
+
+/** What a list that is closed whatever the device says when its provider said nothing. */
+const val LIST_ENDED_MESSAGE = "This list has ended. Ask your provider."
+const val LIST_TRAFFIC_USED_MESSAGE = "This list's traffic is used up. Ask your provider."
+const val LIST_PAUSED_MESSAGE = "Your provider has paused this list."
+const val LIST_SUSPENDED_MESSAGE = "Your provider has closed access to this list. Ask your provider."
 
 data class SubscriptionRefreshFailure(
     val url: String,
@@ -78,6 +88,12 @@ data class SubscriptionRefreshFailure(
                 DeviceRefusal.LimitReached -> DEVICE_LIMIT_REACHED_MESSAGE
                 DeviceRefusal.NotSupported -> DEVICE_NOT_SUPPORTED_MESSAGE
                 DeviceRefusal.Blocked -> DEVICE_BLOCKED_MESSAGE
+                DeviceRefusal.Ended -> LIST_ENDED_MESSAGE
+                DeviceRefusal.TrafficUsed -> LIST_TRAFFIC_USED_MESSAGE
+                DeviceRefusal.Paused ->
+                    error.untilEpochMs?.let { "Your provider has paused this list until ${formatDateTime(it)}." }
+                        ?: LIST_PAUSED_MESSAGE
+                DeviceRefusal.Suspended -> LIST_SUSPENDED_MESSAGE
             }
         }
     }

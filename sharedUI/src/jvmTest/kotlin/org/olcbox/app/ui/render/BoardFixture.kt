@@ -348,6 +348,7 @@ internal object BoardFixture {
                     selectedIsRoom = selectedConfig?.transportKind() == TransportKind.Olcrtc,
                     selectedIsFull = roomIsBlocked(selectedSlots, mine = scene.connected),
                     exitName = selectedName,
+                    selectedIsServer = selectedConfig != null && selectedConfig.transportKind() != TransportKind.Olcrtc,
                     words = boardWords
                 ),
                 showAppSettingsButton = true,

@@ -9,11 +9,13 @@ import kotlinx.serialization.json.putJsonObject
 import org.olcbox.app.desktop.DesktopOs
 import org.olcbox.app.desktop.DesktopPaths
 import org.olcbox.app.net.DirectDns
+import org.olcbox.app.net.HandedRouting
 import org.olcbox.app.net.OutboundSpec
 import org.olcbox.app.net.Routing
 import org.olcbox.app.net.SocksLogin
 import org.olcbox.app.net.XrayConfig
 import org.olcbox.app.net.XrayGeodata
+import org.olcbox.app.net.withSetsHanded
 import org.olcbox.app.net.core.CoreConfig
 import org.olcbox.app.net.core.CoreInbound
 import org.olcbox.app.net.core.CoreLines
@@ -117,6 +119,7 @@ internal object HostSession {
         val pinned: Boolean,
         val lan: CoreInbound.Lan?,
         val geodataDir: String? = null,
+        val setsLeftOut: Boolean = false,
     )
 
     /** The words a refused line is reported in, before what the builder says of it. */
@@ -138,6 +141,7 @@ internal object HostSession {
         serverAddress: suspend (String, DirectDns?) -> String,
         lanSettings: DesktopSocksProxySettings = DesktopSocksProxySettings(),
         geodataDir: (suspend () -> String)? = null,
+        setsDir: suspend (key: String) -> String? = { null },
         defaultInterface: () -> String?,
     ): Line {
         val asked = request.spec
@@ -145,10 +149,12 @@ internal object HostSession {
         val named = !XrayConfig.isIpLiteral(asked.host)
         val spec = if (named) CoreLines.pinHost(asked, serverAddress(asked.host, request.serverResolver)) else asked
         CoreRefusal.of(spec)?.let { refuse(it) }
-        val rules = CoreRouting.effective(request.routing) as? Routing.RuleBased
-        // "Only blocked sites" reads Re:filter's list from the engine's geodata directory.
+        // The sets of the list in use are read from the engine's geodata directory, as Re:filter's
+        // list is for "only blocked sites".
+        val handed = request.routing.withSetsHanded(setsDir)
+        val rules = CoreRouting.effective(handed.routing) as? Routing.RuleBased
         val blockedOnly = rules?.policy == Routing.Policy.BlockedOnly
-        val geodataPath = if (blockedOnly) (geodataDir ?: refuse(CoreConfig.BLOCKED_ONLY_REFUSAL))() else null
+        val geodataPath = if (blockedOnly) (geodataDir ?: refuse(CoreConfig.BLOCKED_ONLY_REFUSAL))() else handed.geodataDir
         val geodata = (rules?.policy as? Routing.Policy.Bypass)?.let { XrayGeodata.lists(it.region) }
         val lan = if (lanSettings.shareOnLan) {
             CoreInbound.Lan(
@@ -159,12 +165,12 @@ internal object HostSession {
         val plan = CoreInbound.Plan(CoreInbound.Proxy(request.port, request.login), lan)
         CoreInbound.refusal(plan)?.let { refuse(it) }
         val core = try {
-            CoreInbound.build(spec, plan, request.routing, geodata, request.verboseLogs, refilterDat = blockedOnly)
+            CoreInbound.build(spec, plan, handed.routing, geodata, request.verboseLogs, refilterDat = blockedOnly)
         } catch (e: IllegalArgumentException) {
             refuse(e.message ?: "the core refuses this config")
         }
         val bind = request.bindInterface ?: if (request.autoDetectInterface) defaultInterface() else null
-        return Line(spec, core, bind, named, lan, geodataPath)
+        return Line(spec, core, bind, named, lan, geodataPath, handed.setsLeftOut)
     }
 
     /** The session file: protocol 1, the halves given, and the interface to bind to. */
@@ -281,7 +287,8 @@ private class HostLine(
     override suspend fun start(request: LineRequest): LineStarted = withContext(Dispatchers.IO) {
         LanCores.lineStopped()
         val (effective, lanProblem) = withoutLan(request, lanSettings())
-        val line = HostSession.line(request, serverAddress, effective, HostGeodata::refilterDir, defaultInterface)
+        val line = HostSession.line(request, serverAddress, effective, HostGeodata::refilterDir, HostGeodata::setsDir, defaultInterface)
+        if (line.setsLeftOut) log(HandedRouting.LEFT_OUT)
         stopEngine()
         val program = binary()
         checkProgram(program)

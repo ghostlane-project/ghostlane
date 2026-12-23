@@ -6,7 +6,6 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.olcbox.app.data.datasource.createProxyHttpClient
-import org.olcbox.app.data.datasource.withProxyAuthentication
 import org.olcbox.app.data.model.LocationConfig
 import org.olcbox.app.data.repository.SubscriptionFetchProxy
 import org.olcbox.app.net.core.CoreConfig
@@ -175,10 +174,12 @@ internal object TransportProbe {
             connectTimeoutMs = 5_000,
             requestTimeoutMs = TransportCheck.TIMEOUT_MS,
             socketTimeoutMs = TransportCheck.TIMEOUT_MS,
-            followRedirects = false
+            followRedirects = false,
+            // Smart connect asks several cores at once, each with its own login.
+            ownLogin = true
         )
         return try {
-            withProxyAuthentication(proxy) { TransportCheck.passes(client) }
+            TransportCheck.passes(client)
         } finally {
             client.close()
         }

@@ -7,8 +7,11 @@ import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import org.olcbox.app.data.model.RouteStep
 import org.olcbox.app.net.DirectDns
 import org.olcbox.app.net.LinkParser
+import org.olcbox.app.net.ListedSets
+import org.olcbox.app.net.ReadySets
 import org.olcbox.app.net.Routing
 import org.olcbox.app.net.SocksLogin
 import org.olcbox.app.net.core.CoreConfig
@@ -347,6 +350,32 @@ class HostEngineTest {
         val noPort = assertFailsWith<IllegalStateException> { engine.line.start(request(reality, port = 0)) }
         assertEquals("${HostSession.REFUSED}: ${CoreInbound.PORT_REFUSAL}", noPort.message)
         assertEquals(0, programs)
+    }
+
+    /** The sets a server list names: a file in the engine's geodata directory, or left out with a word in the log. */
+    @Test
+    fun aListsSetsAreReadFromTheDirectoryTheyWerePutIn() = runTest {
+        val dns = DirectDns.Servers(listOf("192.0.2.53"))
+        val listed = ListedSets(
+            block = listOf("bad.example"), ready = ReadySets("key", names = setOf(RouteStep.Tunnel), addresses = emptySet()), onlyListed = true,
+        )
+        val asked = request(reality, routing = Routing.Rules("/unused", dns, Routing.Policy.Tunnel, listed = listed))
+        val line = HostSession.line(asked, noName, setsDir = { key -> "/data/$key" }) { null }
+        assertEquals("/data/key", line.geodataDir)
+        assertFalse(line.setsLeftOut)
+        assertTrue("ext:listed.dat:tunnel" in line.core, line.core)
+
+        val without = HostSession.line(asked, noName, setsDir = { null }) { null }
+        assertNull(without.geodataDir)
+        assertTrue(without.setsLeftOut)
+        assertFalse("listed.dat" in without.core, without.core)
+        assertTrue("domain:bad.example" in without.core, without.core)
+
+        // Beside Re:filter's list, whose directory it is.
+        val blocked = request(reality, routing = Routing.Rules("/unused", dns, Routing.Policy.BlockedOnly, listed = listed))
+        val both = HostSession.line(blocked, noName, geodataDir = { "/data/geodata" }, setsDir = { "/data/geodata" }) { null }
+        assertEquals("/data/geodata", both.geodataDir)
+        assertTrue("ext:listed.dat:tunnel" in both.core && "ext:refilter.dat:domains" in both.core, both.core)
     }
 
     @Test

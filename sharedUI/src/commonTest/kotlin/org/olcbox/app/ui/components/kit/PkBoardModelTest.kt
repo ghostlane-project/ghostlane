@@ -312,6 +312,18 @@ class PkBoardModelTest {
     }
 
     @Test
+    fun aSessionOnAServerIsEndedAndNotLeft() {
+        // A server is named by its country, and "LEAVE GERMANY" is not what the button does.
+        assertEquals(
+            PkAction("DISCONNECT", PkActionKind.Stop),
+            boardAction(
+                requiresSetup = false, isConnected = true, isConnecting = false, selectedIsRoom = false,
+                selectedIsFull = false, exitName = "Germany", selectedIsServer = true
+            )
+        )
+    }
+
+    @Test
     fun connectingBeatsConnected() {
         // Both flags are set for a moment while a session tears down and rebuilds.
         assertEquals(

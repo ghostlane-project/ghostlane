@@ -97,6 +97,7 @@ env:
   # gradle GenerateAppInfoTask. Empty when the secrets are unset ⇒ crypt/admin
   # compile but stay disabled (plain links still work; the tap gesture is inert).
   OLCBOX_CRYPT_KEY_V1: ${{ secrets.OLCBOX_CRYPT_KEY_V1 }}
+  OLCBOX_CRYPT_KEY_V2: ${{ secrets.OLCBOX_CRYPT_KEY_V2 }}
   OLCBOX_ADMIN_PASS_SHA256: ${{ secrets.OLCBOX_ADMIN_PASS_SHA256 }}
 
 jobs:
@@ -171,6 +172,7 @@ jobs:
         run: |
           missing=""
           [ -n "${OLCBOX_CRYPT_KEY_V1}" ] || missing="${missing} OLCBOX_CRYPT_KEY_V1"
+          [ -n "${OLCBOX_CRYPT_KEY_V2}" ] || missing="${missing} OLCBOX_CRYPT_KEY_V2"
           [ -n "${OLCBOX_ADMIN_PASS_SHA256}" ] || missing="${missing} OLCBOX_ADMIN_PASS_SHA256"
           if [ -n "${missing}" ]; then
             echo "Missing repository secrets:${missing}"

@@ -10,12 +10,17 @@ Everything the Ghostlane app does, feature by feature and platform by platform. 
 - Server lists by link, QR code or file; grouped, foldable, and refreshed on
   a schedule you choose. A `ghostlane://`, `proofkit://` or `proofkit.org/add`
   link imports one without a paste.
+- A list made for another client: its link (`happ://add/…`, `clash://…`,
+  `sing-box://…` and others) and its body, when that is a set of Xray or
+  sing-box configs or a Clash config (see [Server lists](server-lists.md)).
+- A list with no servers says why: ended, out of traffic, paused, closed, or no
+  place for this device.
 - What the provider says about your plan: quota, expiry, a short note, its own
   support and web links, read from the server list's own headers, and a list
   that survives its provider's blocked domain (see
   [Server lists](server-lists.md)).
 - Smart connect: another transport when one is blocked, olcRTC in the same
-  country when nothing else gets through (Android and the desktop). On Android
+  country when nothing else gets through. On Android and the iPhone
   it also moves a session whose server stopped answering to another server of
   the same country, and says where; a desktop session moves the same way from
   a server the app is already retrying, and does not notice one that has only
@@ -30,6 +35,9 @@ Everything the Ghostlane app does, feature by feature and platform by platform. 
   is live, and re-read through the tunnel after every handover - on iOS by the
   tunnel extension itself, since the app is asleep by then
   ([ios-room-failover.md](ios-room-failover.md)).
+- A room follows the phone from Wi-Fi to mobile data and back: it is opened again
+  on the new network a second and a half after the phone has settled there, on
+  Android and the iPhone.
 - Latency where it can honestly be measured: through the tunnel for the
   connection you are on; for a server you are not connected to, ICMP first and a
   TCP connect to the port the link names where ICMP is filtered. An olcRTC room
@@ -52,6 +60,9 @@ Everything the Ghostlane app does, feature by feature and platform by platform. 
 - Routing: everything through the tunnel; Russia, Iran or China and the local
   network direct; or only blocked sites through the tunnel. Rules of your own on
   top (see [Routing](routing.md)).
+- Your provider's own routing, sent with the list: what goes direct, what goes
+  through the tunnel and what is blocked, with site lists from its geo files. A
+  switch turns it off for that list.
 - Servers for your router: each server of a list as its link or a sing-box
   outbound for Podkop on OpenWrt, or as an Xray outbound for XKeen on Keenetic.
   Encrypted server lists do not offer it: their provider chose that their
@@ -72,6 +83,9 @@ Everything the Ghostlane app does, feature by feature and platform by platform. 
   own death, and names the apps that setting leaves without network.
   Automation apps such as Tasker can connect and disconnect by intent, behind a
   setting that is off by default (see [Automation](automation.md)).
+- iPhone: Connect and Disconnect in Shortcuts and Siri, so the VPN can come up
+  with an app you open and go down when you leave it
+  (see [Automation](automation.md)).
 - Android TV: a launcher entry, a focus mark you can see from the sofa, and a
   server list sent from your phone. The TV shows a code, and the phone opens a
   one-page form on the same home network.

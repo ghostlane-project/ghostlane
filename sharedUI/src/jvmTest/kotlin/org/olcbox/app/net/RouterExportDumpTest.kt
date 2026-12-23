@@ -34,6 +34,7 @@ class RouterExportDumpTest {
             "&pinSHA256=AB12CD34AB12CD34AB12CD34AB12CD34AB12CD34AB12CD34AB12CD34AB12CD34#H",
         "trojan-ws" to "trojan://secret@127.0.0.1:443?security=tls&sni=example.com&type=ws&path=%2Fws&host=cdn.example.com&fp=chrome#T",
         "shadowsocks-2022" to "ss://2022-blake3-aes-256-gcm:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8%3D@127.0.0.1:8388#S",
+        "socks5" to "socks5://socks-user:socks-pass@127.0.0.1:1080#S5",
         "vmess-ws-tls" to "vmess://" + java.util.Base64.getEncoder().encodeToString(
             """{"add":"127.0.0.1","port":"443","id":"11111111-1111-1111-1111-111111111111","aid":"0","scy":"auto","net":"ws","path":"/vm","host":"cdn.example.com","tls":"tls","sni":"cdn.example.com","ps":"V"}""".toByteArray()
         ),

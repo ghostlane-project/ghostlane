@@ -20,6 +20,9 @@ import os
 /// outside the tunnel and before its settings go on, and the address
 /// written into core.json (`HostPin`).
 ///
+/// A core whose server falls silent is started anew on another server of the
+/// same country, behind the same tun (`LineKeeper`).
+///
 /// No Go since step C of ghostlane-rust-core: no sing-box, no Xray, no Go
 /// olcRTC, one Rust library with one runtime (one worker on iOS), one
 /// allocator and one byte budget. The app refuses a line it writes neither
@@ -204,6 +207,7 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
             self?.startEngine(
                 arrangement: arrangement,
                 coreConfig: coreConfig,
+                written: written,
                 olcrtc: olcrtc,
                 resolvers: resolvers,
                 container: container,
@@ -215,6 +219,7 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
     private func startEngine(
         arrangement: TunArrangement,
         coreConfig: String?,
+        written: String?,
         olcrtc: OlcrtcEngine.Parameters?,
         resolvers: [String],
         container: URL,
@@ -237,8 +242,18 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
                 // Under Bypass Russia core.json carries the direct resolver
                 // placeholder; only this process can fill it in. A no-op for
                 // a config without it.
-                try CoreEngine.start(configJSON: DirectResolver.substitute(in: coreConfig, resolvers: resolvers))
+                let config = DirectResolver.substitute(in: coreConfig, resolvers: resolvers)
+                try CoreEngine.start(
+                    configJSON: config,
+                    geodata: container.appendingPathComponent(CoreEngine.geodataFolder)
+                )
                 try startHev(socks: socks, arrangement: arrangement)
+                LineKeeper.shared.begin(
+                    config: config, written: written ?? coreConfig, port: socks.port, resolvers: resolvers, container: container
+                ) {
+                    let stats = HevTunnel.stats()
+                    return SilenceWatch.Counters(txPackets: stats.txPackets, txBytes: stats.txBytes, rxBytes: stats.rxBytes)
+                }
             case .engineBehindHev(.olcrtc, let socks):
                 guard let olcrtc else { throw Self.failure("no olcRTC parameters for an olcRTC start") }
                 mark("olcrtc")
@@ -305,6 +320,10 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
             TunPlatform.noteSystemPath(path.status == .satisfied ? path.availableInterfaces.map(\.name) : [])
             TunPlatform.invalidatePinCache()
             let current = path.availableInterfaces.first?.name
+            // Every change: a gap in the network that ends on the interface
+            // named during the gap is no change of `current`.
+            RoomKeeper.shared.path(path.status == .satisfied ? current : nil)
+            LineKeeper.shared.path(usable: path.status == .satisfied)
             guard current != lastInterface else { return }
             lastInterface = current
             guard self != nil else { return }
@@ -314,8 +333,9 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
                 let closed = CoreEngine.resetNetwork()
                 NetworkDiagnostics.record("network changed; hev keeps its tun, the core reset \(closed) connection(s)")
             } else if HevTunnel.isRunning {
-                // olcRTC behind hev re-dials through the pin on its own.
-                NetworkDiagnostics.record("network changed; hev keeps its tun, the engine re-dials")
+                // A room behind hev is opened again on the network the phone
+                // is on now, once that one has stayed (RoomHandover).
+                NetworkDiagnostics.record("network changed; hev keeps its tun, the room follows")
             }
         }
         pathMonitor.start(queue: DispatchQueue(label: "org.proofkit.path"))
@@ -328,6 +348,8 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         log.info("stopTunnel reason=\(reason.rawValue, privacy: .public)")
         NetworkDiagnostics.record("stop reason=\(reason.rawValue)")
         pathMonitor.cancel()
+        // Before anything it may be starting or asking is taken from under it.
+        LineKeeper.shared.end()
         // The tun's owner first: hev stops reading the descriptor before the
         // engine it forwards to goes away.
         HevTunnel.stop()

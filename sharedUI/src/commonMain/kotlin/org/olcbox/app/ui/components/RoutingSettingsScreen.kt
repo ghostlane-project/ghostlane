@@ -1,6 +1,14 @@
 package org.olcbox.app.ui.components
 
-import multiplatform_app.sharedui.generated.resources.region_blocked_only
+import org.olcbox.app.ui.components.kit.PkGroup
+import androidx.compose.ui.draw.rotate
+import androidx.compose.material.icons.rounded.Add
+import multiplatform_app.sharedui.generated.resources.routing_provider_mode_waits
+import multiplatform_app.sharedui.generated.resources.routing_provider_mode_alone
+import multiplatform_app.sharedui.generated.resources.routing_provider_list_mode
+import multiplatform_app.sharedui.generated.resources.routing_provider_adds
+import multiplatform_app.sharedui.generated.resources.action_hide_details
+import multiplatform_app.sharedui.generated.resources.action_details
 import multiplatform_app.sharedui.generated.resources.remove_named
 import multiplatform_app.sharedui.generated.resources.routing_blocked_hub
 import multiplatform_app.sharedui.generated.resources.routing_blocked_note
@@ -31,18 +39,13 @@ import multiplatform_app.sharedui.generated.resources.routing_rules_choice
 import multiplatform_app.sharedui.generated.resources.routing_rules_clear
 import multiplatform_app.sharedui.generated.resources.routing_rules_clear_confirm
 import multiplatform_app.sharedui.generated.resources.routing_rules_direct
-import multiplatform_app.sharedui.generated.resources.routing_rules_empty_direct
-import multiplatform_app.sharedui.generated.resources.routing_rules_empty_tunnel
 import multiplatform_app.sharedui.generated.resources.routing_rules_filter
 import multiplatform_app.sharedui.generated.resources.routing_rules_filter_hint
-import multiplatform_app.sharedui.generated.resources.routing_rules_kind_address
-import multiplatform_app.sharedui.generated.resources.routing_rules_kind_site
 import multiplatform_app.sharedui.generated.resources.routing_rules_move_direct
 import multiplatform_app.sharedui.generated.resources.routing_rules_move_tunnel
 import multiplatform_app.sharedui.generated.resources.routing_rules_moved
 import multiplatform_app.sharedui.generated.resources.routing_rules_no_match
 import multiplatform_app.sharedui.generated.resources.routing_rules_note
-import multiplatform_app.sharedui.generated.resources.routing_rules_rooms
 import multiplatform_app.sharedui.generated.resources.routing_rules_title
 import multiplatform_app.sharedui.generated.resources.routing_rules_tunnel
 import multiplatform_app.sharedui.generated.resources.routing_rules_unclear
@@ -68,7 +71,6 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import org.olcbox.app.net.RuleKind
 import org.olcbox.app.net.RuleSide
 import org.olcbox.app.net.RulesAdded
 import org.olcbox.app.net.RulesInput
@@ -79,30 +81,23 @@ import org.jetbrains.compose.resources.StringResource
 import multiplatform_app.sharedui.generated.resources.Res
 import org.jetbrains.compose.resources.stringResource
 import multiplatform_app.sharedui.generated.resources.action_close
-import multiplatform_app.sharedui.generated.resources.region_china
-import multiplatform_app.sharedui.generated.resources.region_global
-import multiplatform_app.sharedui.generated.resources.region_iran
-import multiplatform_app.sharedui.generated.resources.region_russia
 import multiplatform_app.sharedui.generated.resources.routing_lists_note
-import multiplatform_app.sharedui.generated.resources.routing_provider_direct
+import multiplatform_app.sharedui.generated.resources.routing_provider_blocked
 import multiplatform_app.sharedui.generated.resources.routing_provider_dropped
-import multiplatform_app.sharedui.generated.resources.routing_provider_mode
 import multiplatform_app.sharedui.generated.resources.routing_provider_mode_applies
 import multiplatform_app.sharedui.generated.resources.routing_provider_mode_not_offered
-import multiplatform_app.sharedui.generated.resources.routing_provider_off
-import multiplatform_app.sharedui.generated.resources.routing_provider_switch
+import multiplatform_app.sharedui.generated.resources.routing_provider_only_listed
+import multiplatform_app.sharedui.generated.resources.routing_provider_only_listed_hub
+import multiplatform_app.sharedui.generated.resources.routing_provider_sets
+import multiplatform_app.sharedui.generated.resources.routing_provider_sets_missing
+import multiplatform_app.sharedui.generated.resources.routing_provider_sets_waiting
 import multiplatform_app.sharedui.generated.resources.routing_provider_title
-import multiplatform_app.sharedui.generated.resources.routing_provider_tunnel
 import multiplatform_app.sharedui.generated.resources.routing_region
-import multiplatform_app.sharedui.generated.resources.routing_region_subtitle
 import multiplatform_app.sharedui.generated.resources.settings_routing
 import androidx.compose.foundation.BorderStroke
-import org.olcbox.app.net.RoutingRule
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.IconButton
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.background
@@ -146,7 +141,6 @@ import androidx.compose.ui.unit.sp
 import org.olcbox.app.data.model.RoutingMode
 import org.olcbox.app.data.model.RoutingSettings
 import org.olcbox.app.ui.components.kit.PkScreenHeader
-import org.olcbox.app.ui.components.kit.PkEvenRow
 import org.olcbox.app.ui.components.kit.PkNameLine
 import org.olcbox.app.ui.components.kit.PkSwitch
 import org.olcbox.app.ui.icons.PkIcons
@@ -169,23 +163,26 @@ fun RoutingSettingsScreen(
      * the user's own [settings]: the provider's plan is only added at a start.
      */
     providerCard: ProviderRoutingCard? = null,
-    onProviderRoutingChanged: (Boolean) -> Unit = {},
-    /** Whether the sentence about rooms is true here; it is on the systems whose rooms keep a rule only in part. */
-    roomsNote: Boolean = roomsTakeRulesInPart()
+    onProviderRoutingChanged: (Boolean) -> Unit = {}
 ) {
     var selectingRegion by remember { mutableStateOf(false) }
+    // What is in force is what the row says; the person's own choice is behind it.
+    val providersMode = providerCard?.on == true && (providerCard.mode != null || providerCard.onlyListed)
     if (selectingRegion) {
         AlertDialog(
             onDismissRequest = { selectingRegion = false },
             title = { Text(stringResource(Res.string.routing_region)) },
             text = {
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                ) {
-                    Column {
-                        availableModes.forEachIndexed { index, mode ->
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (providersMode) {
+                        Text(
+                            stringResource(Res.string.routing_provider_mode_waits),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = LocalPkPalette.current.textDim
+                        )
+                    }
+                    PkGroup(availableModes.map { mode ->
+                        @Composable {
                             RoutingChoiceRow(
                                 selected = settings.mode == mode,
                                 icon = if (mode == RoutingMode.Global) PkIcons.Public else PkIcons.SwapVert,
@@ -197,11 +194,8 @@ fun RoutingSettingsScreen(
                                     selectingRegion = false
                                 }
                             )
-                            if (index != availableModes.lastIndex) {
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                            }
                         }
-                    }
+                    })
                 }
             },
             confirmButton = { TextButton(onClick = { selectingRegion = false }) { Text(stringResource(Res.string.action_close)) } }
@@ -215,40 +209,26 @@ fun RoutingSettingsScreen(
             .padding(horizontal = 24.dp)
             .padding(bottom = 32.dp)
     ) {
-        PkScreenHeader(title = stringResource(Res.string.settings_routing), subtitle = providerCard.modeInForce(settings.mode).localizedHubSummary(), onBack = onBack)
-        Spacer(Modifier.height(20.dp))
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(18.dp),
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-        ) {
-            Column {
-                RoutingValueRow(
-                    icon = PkIcons.SwapVert,
-                    title = stringResource(Res.string.routing_region),
-                    subtitle = stringResource(Res.string.routing_region_subtitle),
-                    value = settings.mode.regionLabel(),
-                    enabled = enabled,
-                    onClick = { selectingRegion = true }
-                )
-            }
-        }
-        if (providerCard?.on == true && providerCard.mode != null) {
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = stringResource(Res.string.routing_provider_mode_applies),
-                style = MaterialTheme.typography.bodySmall,
-                color = LocalPkPalette.current.textDim
+        PkScreenHeader(title = stringResource(Res.string.settings_routing), onBack = onBack)
+        Spacer(Modifier.height(12.dp))
+        PkGroup({
+            RoutingValueRow(
+                icon = PkIcons.SwapVert,
+                title = stringResource(Res.string.routing_region),
+                subtitle = if (providersMode) stringResource(Res.string.routing_provider_mode_applies) else null,
+                value = if (providerCard.tunnelsOnlyListed()) stringResource(Res.string.routing_provider_list_mode)
+                else providerCard.modeInForce(settings.mode).localizedTitle(),
+                enabled = enabled,
+                onClick = { selectingRegion = true }
             )
-        }
+        })
         if (providerCard != null) {
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(12.dp))
             ProviderRoutingCardView(card = providerCard, enabled = enabled, onChanged = onProviderRoutingChanged)
         }
-        Spacer(Modifier.height(16.dp))
-        CustomRulesCard(settings = settings, enabled = enabled, roomsNote = roomsNote, onChanged = onChanged)
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(12.dp))
+        CustomRulesCard(settings = settings, enabled = enabled, onChanged = onChanged)
+        Spacer(Modifier.height(12.dp))
         if (unavailableReason == null && note != null) {
             Text(
                 text = note,
@@ -270,26 +250,33 @@ fun RoutingSettingsScreen(
 }
 
 /**
- * What the provider of the active server's list asks of routing: its name, the
- * user's own switch for the list, and, while it is on, what the plan adds. The
- * switch is the person's: off, the list's routing is not part of any start.
+ * What the provider of the active server's list asks of routing: the list's
+ * name, the person's own switch for it, and one line of what it does. The
+ * numbers behind that line open on a press. Off, the list's routing is not
+ * part of any start.
+ *
+ * [initiallyOpen] only starts the card open for the screen renders.
  */
 @Composable
-private fun ProviderRoutingCardView(card: ProviderRoutingCard, enabled: Boolean, onChanged: (Boolean) -> Unit) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-    ) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+internal fun ProviderRoutingCardView(
+    card: ProviderRoutingCard,
+    enabled: Boolean,
+    onChanged: (Boolean) -> Unit,
+    initiallyOpen: Boolean = false
+) {
+    var open by rememberSaveable { mutableStateOf(initiallyOpen) }
+    val counts = card.counts()
+    val rows = mutableListOf<@Composable () -> Unit>(
+        {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .toggleable(value = card.on, enabled = enabled, role = Role.Switch, onValueChange = onChanged),
+                    .toggleable(value = card.on, enabled = enabled, role = Role.Switch, onValueChange = onChanged)
+                    .heightIn(min = 52.dp)
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(Modifier.weight(1f)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
                         stringResource(Res.string.routing_provider_title),
                         fontSize = 15.sp,
@@ -303,31 +290,82 @@ private fun ProviderRoutingCardView(card: ProviderRoutingCard, enabled: Boolean,
                         overflow = TextOverflow.Ellipsis,
                         color = LocalPkPalette.current.textDim
                     )
-                    Text(
-                        stringResource(Res.string.routing_provider_switch),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                 }
                 Spacer(Modifier.width(12.dp))
                 PkSwitch(checked = card.on, enabled = enabled)
             }
-            if (!card.on) {
-                ProviderRoutingLine(stringResource(Res.string.routing_provider_off))
-            } else {
-                card.mode?.let { ProviderRoutingLine(stringResource(Res.string.routing_provider_mode, it.localizedTitle())) }
-                if (card.modeNotOffered) ProviderRoutingLine(stringResource(Res.string.routing_provider_mode_not_offered))
-                if (card.direct > 0) ProviderRoutingLine(stringResource(Res.string.routing_provider_direct, card.direct))
-                if (card.tunnel > 0) ProviderRoutingLine(stringResource(Res.string.routing_provider_tunnel, card.tunnel))
-                if (card.dropped > 0) ProviderRoutingLine(stringResource(Res.string.routing_provider_dropped, card.dropped))
+        }
+    )
+    if (card.on) rows.add {
+        val opens = counts.isNotEmpty()
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(if (opens) Modifier.clickable(role = Role.Button) { open = !open } else Modifier)
+                .heightIn(min = 44.dp)
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                card.headline(),
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            if (opens) {
+                Spacer(Modifier.width(8.dp))
+                Icon(
+                    PkIcons.ChevronRight,
+                    stringResource(if (open) Res.string.action_hide_details else Res.string.action_details),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp).rotate(if (open) -90f else 90f)
+                )
             }
         }
     }
+    if (card.on && open && counts.isNotEmpty()) rows.add {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            counts.forEach { (count, number) ->
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        stringResource(count.label()),
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = LocalPkPalette.current.textDim
+                    )
+                    Text(
+                        number.toString(),
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            }
+        }
+    }
+    PkGroup(rows)
 }
 
+/** The one thing worth knowing of a card that is on, before its numbers. */
 @Composable
-private fun ProviderRoutingLine(text: String) {
-    Text(text, style = MaterialTheme.typography.bodySmall, color = LocalPkPalette.current.textDim)
+private fun ProviderRoutingCard.headline(): String = when (val said = headline) {
+    ProviderRoutingCard.Headline.ModeNotOffered -> stringResource(Res.string.routing_provider_mode_not_offered)
+    is ProviderRoutingCard.Headline.Waiting -> stringResource(Res.string.routing_provider_sets_waiting, said.sets)
+    ProviderRoutingCard.Headline.OnlyListed -> stringResource(Res.string.routing_provider_only_listed)
+    is ProviderRoutingCard.Headline.Adds -> stringResource(Res.string.routing_provider_adds, said.items)
+    ProviderRoutingCard.Headline.ModeAlone -> stringResource(Res.string.routing_provider_mode_alone)
+}
+
+private fun ProviderRoutingCard.Count.label(): StringResource = when (this) {
+    ProviderRoutingCard.Count.Direct -> Res.string.routing_rules_add_direct
+    ProviderRoutingCard.Count.Tunnel -> Res.string.routing_rules_add_tunnel
+    ProviderRoutingCard.Count.Blocked -> Res.string.routing_provider_blocked
+    ProviderRoutingCard.Count.Sets -> Res.string.routing_provider_sets
+    ProviderRoutingCard.Count.SetsMissing -> Res.string.routing_provider_sets_missing
+    ProviderRoutingCard.Count.Dropped -> Res.string.routing_provider_dropped
 }
 
 @Composable
@@ -350,10 +388,10 @@ private fun RoutingChoiceRow(selected: Boolean, icon: ImageVector, title: String
 }
 
 @Composable
-private fun RoutingValueRow(icon: ImageVector, title: String, subtitle: String, value: String, enabled: Boolean, onClick: () -> Unit) {
+private fun RoutingValueRow(icon: ImageVector, title: String, subtitle: String?, value: String, enabled: Boolean, onClick: () -> Unit) {
     val alpha = if (enabled) 1f else 0.42f
     Row(
-        modifier = Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp),
+        modifier = Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = onClick).heightIn(min = 52.dp).padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha), modifier = Modifier.size(22.dp))
@@ -374,18 +412,14 @@ private fun RoutingValueRow(icon: ImageVector, title: String, subtitle: String, 
                     Text(value, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary.copy(alpha = alpha))
                 }
             )
-            Text(subtitle, fontSize = 12.sp, maxLines = 6, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha))
+            if (subtitle != null) {
+                Text(subtitle, fontSize = 12.sp, maxLines = 6, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha))
+            }
         }
         Spacer(Modifier.width(5.dp))
         Icon(PkIcons.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha), modifier = Modifier.size(18.dp))
     }
 }
-
-/**
- * The systems on which an olcRTC room takes a tunnel rule only as far as the room's own
- * routing allows: it can take a site out of a region's direct list and nothing more.
- */
-internal fun roomsTakeRulesInPart(): Boolean = currentUpdatePlatform().os in setOf("android", "ios", "linux")
 
 /**
  * The user's own rules. One field takes a site, an address or a whole pasted list and a
@@ -399,7 +433,6 @@ internal fun roomsTakeRulesInPart(): Boolean = currentUpdatePlatform().os in set
 internal fun CustomRulesCard(
     settings: RoutingSettings,
     enabled: Boolean,
-    roomsNote: Boolean,
     onChanged: (RoutingSettings) -> Unit,
     initialInput: String = "",
     initialSide: RuleSide = RuleSide.Direct,
@@ -423,8 +456,8 @@ internal fun CustomRulesCard(
         color = MaterialTheme.colorScheme.surfaceContainer,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     stringResource(Res.string.routing_rules_title),
                     fontSize = 15.sp,
@@ -437,7 +470,8 @@ internal fun CustomRulesCard(
                     color = pk.textDim
                 )
             }
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                RuleSideChoice(selected = side, enabled = enabled, onSelected = { sideName = it.name })
                 OutlinedTextField(
                     value = input,
                     onValueChange = {
@@ -448,9 +482,22 @@ internal fun CustomRulesCard(
                     singleLine = false,
                     minLines = 1,
                     maxLines = 5,
+                    shape = RoundedCornerShape(12.dp),
                     isError = report?.unclear?.isNotEmpty() == true && input.isNotEmpty(),
                     label = { Text(stringResource(Res.string.routing_rules_add_hint)) },
                     placeholder = { Text(stringResource(Res.string.routing_rules_add_placeholder)) },
+                    trailingIcon = {
+                        PkIconButton(
+                            icon = Icons.Rounded.Add,
+                            contentDescription = stringResource(Res.string.routing_rules_add),
+                            onClick = { submit() },
+                            size = 36,
+                            corner = 10,
+                            tint = if (input.isBlank()) null else pk.accent,
+                            enabled = enabled && input.isNotBlank(),
+                            touch = 48
+                        )
+                    },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { submit() }),
                     modifier = Modifier
@@ -466,18 +513,11 @@ internal fun CustomRulesCard(
                             }
                         }
                 )
-                RuleSideChoice(selected = side, enabled = enabled, onSelected = { sideName = it.name })
-                Button(
-                    onClick = { submit() },
-                    enabled = enabled && input.isNotBlank(),
-                    modifier = Modifier.fillMaxWidth()
-                ) { Text(stringResource(Res.string.routing_rules_add), textAlign = TextAlign.Center) }
                 report?.let { RulesReport(it) }
             }
             RuleListBlock(
                 title = stringResource(Res.string.routing_rules_direct),
                 about = stringResource(Res.string.routing_rules_about_direct),
-                empty = stringResource(Res.string.routing_rules_empty_direct),
                 entries = settings.directRules,
                 enabled = enabled,
                 moveLabel = { stringResource(Res.string.routing_rules_move_tunnel, it) },
@@ -488,7 +528,6 @@ internal fun CustomRulesCard(
             RuleListBlock(
                 title = stringResource(Res.string.routing_rules_tunnel),
                 about = stringResource(Res.string.routing_rules_about_tunnel),
-                empty = stringResource(Res.string.routing_rules_empty_tunnel),
                 entries = settings.tunnelRules,
                 enabled = enabled,
                 moveLabel = { stringResource(Res.string.routing_rules_move_direct, it) },
@@ -496,13 +535,6 @@ internal fun CustomRulesCard(
                 onRemove = { onChanged(settings.withoutRule(it)) },
                 onClear = { onChanged(RulesInput.clear(settings, RuleSide.Tunnel)) }
             )
-            if (roomsNote) {
-                Text(
-                    stringResource(Res.string.routing_rules_rooms),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = pk.textDim
-                )
-            }
         }
     }
 }
@@ -592,7 +624,6 @@ private const val UNCLEAR_SHOWN = 5
 private fun RuleListBlock(
     title: String,
     about: String,
-    empty: String,
     entries: List<String>,
     enabled: Boolean,
     moveLabel: @Composable (String) -> String,
@@ -623,8 +654,8 @@ private fun RuleListBlock(
             .clip(shape)
             .background(MaterialTheme.colorScheme.surfaceContainerLow)
             .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
-            .padding(horizontal = 12.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
@@ -648,9 +679,7 @@ private fun RuleListBlock(
             }
         }
         Text(about, style = MaterialTheme.typography.bodySmall, color = pk.textDim)
-        if (entries.isEmpty()) {
-            Text(empty, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        } else {
+        if (entries.isNotEmpty()) {
             if (entries.size > RulesInput.FILTER_FROM) {
                 val label = stringResource(Res.string.routing_rules_filter)
                 PkSearchField(
@@ -680,7 +709,8 @@ private fun RuleListBlock(
                     onRemove = { onRemove(entry) }
                 )
             }
-            TextButton(onClick = { confirming = true }, enabled = enabled) {
+            // One entry has its own button for it.
+            if (entries.size > 1) TextButton(onClick = { confirming = true }, enabled = enabled) {
                 Text(stringResource(Res.string.routing_rules_clear), color = pk.danger.copy(alpha = if (enabled) 1f else 0.42f))
             }
         }
@@ -689,31 +719,12 @@ private fun RuleListBlock(
 
 @Composable
 private fun RuleRow(entry: String, enabled: Boolean, moveLabel: String, onMove: () -> Unit, onRemove: () -> Unit) {
-    val pk = LocalPkPalette.current
-    val kind = when (RulesInput.kindOf(entry)) {
-        RuleKind.Site -> stringResource(Res.string.routing_rules_kind_site)
-        RuleKind.Address -> stringResource(Res.string.routing_rules_kind_address)
-    }
     Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+        modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(entry, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface)
-            Surface(
-                shape = RoundedCornerShape(6.dp),
-                color = Color.Transparent,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-            ) {
-                Text(
-                    kind,
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = pk.textDim
-                )
-            }
-        }
+        Text(entry, modifier = Modifier.weight(1f), fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface)
         PkIconButton(
             icon = PkIcons.SwapVert,
             contentDescription = moveLabel,
@@ -735,15 +746,6 @@ private fun RuleRow(entry: String, enabled: Boolean, moveLabel: String, onMove: 
     }
 }
 
-@Composable
-private fun RoutingMode.regionLabel(): String = when (this) {
-    RoutingMode.Global -> stringResource(Res.string.region_global)
-    RoutingMode.BypassRussia -> stringResource(Res.string.region_russia)
-    RoutingMode.BypassIran -> stringResource(Res.string.region_iran)
-    RoutingMode.BypassChina -> stringResource(Res.string.region_china)
-    RoutingMode.BlockedOnly -> stringResource(Res.string.region_blocked_only)
-}
-
 /**
  * A routing mode's name, description and one-line hub summary on screen. The
  * model's own title(), summary() and hubSummary() stay English, for logs and tests.
@@ -756,6 +758,11 @@ fun RoutingMode.localizedSummary(): String = stringResource(summaryRes())
 
 @Composable
 fun RoutingMode.localizedHubSummary(): String = stringResource(hubSummaryRes())
+
+/** What the settings say of routing while this list is in use: [modeInForce]'s words, or that only what the list names is tunnelled. */
+@Composable
+fun ProviderRoutingCard?.summaryInForce(own: RoutingMode): String =
+    if (tunnelsOnlyListed()) stringResource(Res.string.routing_provider_only_listed_hub) else modeInForce(own).localizedHubSummary()
 
 internal fun RoutingMode.titleRes(): StringResource = when (this) {
     RoutingMode.Global -> Res.string.routing_global_title

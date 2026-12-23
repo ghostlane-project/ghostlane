@@ -152,13 +152,16 @@ enum OlcrtcEngine {
     }
 
     /// Starts the engine again over `rooms`, with everything else as `start`
-    /// was given. For RoomKeeper, when a generation has ended.
-    static func relaunch(rooms: RoomList.Parsed) throws {
+    /// was given. For RoomKeeper, when a generation has ended or the phone has
+    /// changed networks. `onAnotherNetwork`: the resolvers read at the start
+    /// are another network's. They are asked last then, and still asked, since
+    /// the new network's own cannot be read behind the tun.
+    static func relaunch(rooms: RoomList.Parsed, onAnotherNetwork: Bool = false) throws {
         currentLock.lock()
         let current = current
         currentLock.unlock()
         guard let current else { throw failure(nil, "olcRTC was never started") }
-        try launch(current.parameters, resolvers: current.resolvers, rooms: rooms)
+        try launch(current.parameters, resolvers: current.resolvers, rooms: rooms, publicResolverFirst: onAnotherNetwork)
     }
 
     /// Hands the running engine a room list. It is read at the engine's next
@@ -187,7 +190,12 @@ enum OlcrtcEngine {
         logWriter.writeLog(line)
     }
 
-    private static func launch(_ parameters: Parameters, resolvers: [String], rooms: RoomList.Parsed) throws {
+    private static func launch(
+        _ parameters: Parameters,
+        resolvers: [String],
+        rooms: RoomList.Parsed,
+        publicResolverFirst: Bool = false
+    ) throws {
         runtime.setDebug(verbose)
         // Before anything dials: inside the extension the default route is our
         // own tun, so an unprotected socket loops straight back into it.
@@ -200,7 +208,8 @@ enum OlcrtcEngine {
         // The network's own resolvers first, a public operator behind them; the
         // engine adds that operator's IPv6 twin and the other operators after.
         // Some mobile networks answer only their own servers (olcbox#16).
-        try runtime.setDns((resolvers + ["1.1.1.1:53"]).joined(separator: ","))
+        let publicResolver = ["1.1.1.1:53"]
+        try runtime.setDns((publicResolverFirst ? publicResolver + resolvers : resolvers + publicResolver).joined(separator: ","))
         log.info("resolvers from the network: \(resolvers.count, privacy: .public)")
         // Bypass Russia lives in the engine on this platform: hev fronts it
         // and routes nothing. A matching name or address is dialed by the

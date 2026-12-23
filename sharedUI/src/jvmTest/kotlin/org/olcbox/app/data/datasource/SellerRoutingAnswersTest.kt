@@ -15,8 +15,11 @@ import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.long
 import org.olcbox.app.data.identity.DeviceIdentityProvider
 import org.olcbox.app.data.model.LocationBundleV4
+import org.olcbox.app.data.model.ProviderSets
+import org.olcbox.app.data.model.RouteStep
 import org.olcbox.app.data.model.RoutingMode
 import java.io.File
 import kotlin.test.Test
@@ -99,6 +102,22 @@ class SellerRoutingAnswersTest {
             if (gotMode != wantMode) failures += "$name: mode is '$gotMode', want '$wantMode'"
             if (kept.direct != want.texts("direct")) failures += "$name: direct is ${kept.direct}, want ${want.texts("direct")}"
             if (kept.tunnel != want.texts("tunnel")) failures += "$name: tunnel is ${kept.tunnel}, want ${want.texts("tunnel")}"
+            if (kept.block != want.texts("block")) failures += "$name: block is ${kept.block}, want ${want.texts("block")}"
+            val gotOrder = kept.order.orEmpty().map { Json.encodeToString(RouteStep.serializer(), it).trim('"') }
+            if (gotOrder != want.texts("order")) failures += "$name: order is $gotOrder, want ${want.texts("order")}"
+            val wantOnly = want["only_listed"]?.jsonPrimitive?.boolean ?: false
+            if (kept.onlyListed != wantOnly) failures += "$name: only listed is ${kept.onlyListed}, want $wantOnly"
+            val wantSets = (want["sets"] as? JsonObject)?.let { sets ->
+                ProviderSets(
+                    namesUrl = sets["names_url"]?.jsonPrimitive?.content ?: ProviderSets.DEFAULT_NAMES_URL,
+                    addressesUrl = sets["addresses_url"]?.jsonPrimitive?.content ?: ProviderSets.DEFAULT_ADDRESSES_URL,
+                    updated = sets["updated"]?.jsonPrimitive?.long,
+                    block = sets.texts("block"),
+                    tunnel = sets.texts("tunnel"),
+                    direct = sets.texts("direct")
+                )
+            }
+            if (kept.sets != wantSets) failures += "$name: sets are ${kept.sets}, want $wantSets"
             val wantDropped = want["dropped"]?.jsonPrimitive?.int ?: 0
             if (kept.dropped != wantDropped) failures += "$name: dropped is ${kept.dropped}, want $wantDropped"
         }

@@ -143,6 +143,7 @@ class LocalizationTest {
             "wire_https" to board.wireHttps,
             "wire_stream" to board.wireStream,
             "wire_stream_no_handshake" to board.wireStreamNoHandshake,
+            "wire_open" to board.wireOpen,
             "ping_ms" to board.pingMs,
             "no_ping" to board.noPing,
             "seats_full" to board.seatsFull,
@@ -250,7 +251,12 @@ class LocalizationTest {
             SubscriptionRefreshReport(failures = listOf(failure(SubscriptionRefreshError.DeviceRefused("Your provider: this link is already in use on its 1 device. Ask your provider to free one.")))),
             SubscriptionRefreshReport(updatedCount = 1, failures = listOf(failure(SubscriptionRefreshError.DeviceRefused("")))),
             SubscriptionRefreshReport(failures = listOf(failure(SubscriptionRefreshError.DeviceRefused("", DeviceRefusal.NotSupported)))),
-            SubscriptionRefreshReport(failures = listOf(failure(SubscriptionRefreshError.DeviceRefused("", DeviceRefusal.Blocked))))
+            SubscriptionRefreshReport(failures = listOf(failure(SubscriptionRefreshError.DeviceRefused("", DeviceRefusal.Blocked)))),
+            SubscriptionRefreshReport(failures = listOf(failure(SubscriptionRefreshError.DeviceRefused("", DeviceRefusal.Ended)))),
+            SubscriptionRefreshReport(failures = listOf(failure(SubscriptionRefreshError.DeviceRefused("", DeviceRefusal.TrafficUsed)))),
+            SubscriptionRefreshReport(failures = listOf(failure(SubscriptionRefreshError.DeviceRefused("", DeviceRefusal.Paused)))),
+            SubscriptionRefreshReport(failures = listOf(failure(SubscriptionRefreshError.DeviceRefused("", DeviceRefusal.Paused, 4_102_444_800_000)))),
+            SubscriptionRefreshReport(failures = listOf(failure(SubscriptionRefreshError.DeviceRefused("", DeviceRefusal.Suspended))))
         )
         inLocale("en") {
             reports.forEach { report ->

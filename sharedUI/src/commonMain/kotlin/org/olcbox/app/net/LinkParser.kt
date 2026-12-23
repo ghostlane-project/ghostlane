@@ -8,7 +8,7 @@ import kotlin.io.encoding.ExperimentalEncodingApi
 
 object LinkParser {
     /** The schemes [parse] reads; the importer takes a line only when it starts with one. */
-    val SCHEMES = listOf("vless://", "hysteria2://", "hy2://", "trojan://", "ss://", "vmess://")
+    val SCHEMES = listOf("vless://", "hysteria2://", "hy2://", "trojan://", "ss://", "vmess://", "socks://", "socks5://")
 
     fun supports(line: String): Boolean = SCHEMES.any { line.trim().startsWith(it) }
 
@@ -21,6 +21,8 @@ object LinkParser {
             t.startsWith("trojan://") -> parseTrojan(t)
             t.startsWith("ss://") -> parseShadowsocks(t)
             t.startsWith("vmess://") -> parseVmess(t)
+            t.startsWith("socks5://") -> parseSocks(t, "socks5://")
+            t.startsWith("socks://") -> parseSocks(t, "socks://")
             else -> null
         }
     }
@@ -214,6 +216,47 @@ object LinkParser {
             transport = transport,
             tag = str("ps").ifBlank { host },
         )
+    }
+
+    /**
+     * `socks5://user:password@host:port#tag`, with the login percent-encoded or
+     * left out, and `socks://base64(user:password)@host:port#tag` as v2rayN and
+     * v2rayNG share it (an empty pair, `:`, is no login), or the whole of
+     * `user:password@host:port` in base64. Half a login is refused, and so is a
+     * link that asks for TLS or a transport: this proxy is reached over TCP as it is.
+     */
+    private fun parseSocks(s: String, scheme: String): OutboundSpec.Socks? {
+        val body = s.removePrefix(scheme)
+        val tag = if ('#' in body) urlDecode(body.substringAfter('#')) else ""
+        var main = body.substringBefore('#')
+        if ('?' in main) {
+            val query = parseQuery(main.substringAfter('?'))
+            if (query["security"].orEmpty().lowercase() !in setOf("", "none")) return null
+            if (query["type"].orEmpty().lowercase() !in setOf("", "tcp", "raw")) return null
+            main = main.substringBefore('?')
+        }
+        // In base64 the login is as it is; in the open it is percent-encoded.
+        var encoded = '@' !in main && ':' !in main
+        if (encoded) main = decodeBase64(main) ?: return null
+        var pair = if ('@' in main) main.substringBeforeLast('@') else ""
+        val hostPort = main.substringAfterLast('@').trimEnd('/')
+        if (!encoded && pair.isNotEmpty() && ':' !in pair) {
+            encoded = true
+            pair = decodeBase64(percentDecode(pair)) ?: return null
+        }
+        val login = if (pair.isEmpty() || pair == ":") {
+            null
+        } else {
+            val halves = listOf(pair.substringBefore(':'), pair.substringAfter(':', "")).map { if (encoded) it else percentDecode(it) }
+            if (halves.any { it.isEmpty() }) return null
+            SocksLogin(halves[0], halves[1])
+        }
+        val colon = hostPort.lastIndexOf(':')
+        if (colon <= 0) return null
+        val host = hostPort.substring(0, colon).removePrefix("[").removeSuffix("]")
+        val port = hostPort.substring(colon + 1).toIntOrNull() ?: return null
+        if (host.isBlank()) return null
+        return OutboundSpec.Socks(login, host, port, tag.ifBlank { host })
     }
 
     /** tcp, ws, httpupgrade and http, the transports a link can ask for by `type`; null for any other. */

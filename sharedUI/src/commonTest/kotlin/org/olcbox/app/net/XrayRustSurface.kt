@@ -77,7 +77,7 @@ interface CoreSurfaceFragment {
  * protocols the writer in `net/core` writes are known, and an object anywhere
  * else is reported as unchecked, so a new one has to be added, from the
  * core's own list, to pass. What every config holds (the root, `log`, `dns`,
- * the inbound, the `freedom` and `dns` outbounds, the routing) is checked
+ * the inbound, the `freedom`, `dns` and `blackhole` outbounds, the routing) is checked
  * here; what a kind of line writes is checked by that kind's
  * [CoreSurfaceFragment], which adds its own protocol and its own objects
  * without an edit of this file. `realitySettings` is checked against the
@@ -182,6 +182,8 @@ object XrayRustSurface {
     private val SHARED_PROTOCOLS: Map<String, SurfaceCheck> = mapOf(
         "freedom" to fields(FREEDOM),
         "dns" to DNS_OUTBOUND_SETTINGS,
+        // Where what a list blocks goes. The core takes no settings for it.
+        "blackhole" to fields(emptySet()),
     )
 
     /**

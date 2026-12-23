@@ -7,8 +7,9 @@
 # iPhone's ios-core-*.json and bypass-ios-core-*.json, and core-*.json and
 # bypass-core-*.json of every other kind of line), the configs
 # RustCoreConfigDumpTest holds the app's writer (net/core) to, byte for byte,
-# and each blocked-only/*core-*.json there, the blocked-only mode's, which
-# InteropDumpTest holds to the writer:
+# and each blocked-only/*core-*.json and listed/*core-*.json there, the
+# blocked-only mode's and a server list's own sets', which InteropDumpTest
+# holds to the writer:
 #
 #   1. `<xray-rust-binary> config check -config <file> --geodata-dir <dir>`:
 #      the core's parser. It refuses a whole config over one field it does not
@@ -22,10 +23,11 @@
 #      lines' servers are test addresses.
 #
 # The geodata directory is the app's: a copy of the lists it bundles
-# (sharedUI/src/commonMain/composeResources/files/xray/*.dat), as the host
+# (sharedUI/src/commonMain/composeResources/files/xray/*.dat) with the file of
+# a server list's sets beside them (listed/listed.dat, the reference), as the host
 # hands the core the directory it unpacked them to. The parser is given it as
 # its only one, and the run's copy is written into it, where the core looks
-# first; a list a config names that the app does not bundle fails both steps.
+# first; a list a config names that is not there fails both steps.
 # Copies, not links: the core opens a list without following a link. Each
 # config that names a list is also handed to the parser with an empty
 # directory, which it must refuse (exit 1): a reference the parser takes with
@@ -57,6 +59,7 @@ if [ "${#configs[@]}" -eq 0 ]; then
   exit 1
 fi
 blocked=("$references"/blocked-only/*core-*.json)
+listed=("$references"/listed/*core-*.json)
 
 work="$(mktemp -d)"
 server=""
@@ -64,7 +67,7 @@ geodata="$work/geodata"
 nolists="$work/no-lists"
 mkdir "$geodata" "$nolists"
 # No lists is no failure of its own: a config that names one fails the parser.
-lists=("$root"/sharedUI/src/commonMain/composeResources/files/xray/*.dat)
+lists=("$root"/sharedUI/src/commonMain/composeResources/files/xray/*.dat "$references"/listed/*.dat)
 if [ "${#lists[@]}" -gt 0 ]; then
   cp "${lists[@]}" "$geodata/"
 fi
@@ -139,7 +142,7 @@ refused_without_lists() {
 }
 
 failed=0
-for config in "${configs[@]}" "${blocked[@]}"; do
+for config in "${configs[@]}" "${blocked[@]}" "${listed[@]}"; do
   name="${config#"$references"/}"
   if ! "$bin" config check -config "$config" --geodata-dir "$geodata"; then
     echo "FAIL $name: the parser refuses it"

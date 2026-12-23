@@ -36,6 +36,8 @@ import kotlin.math.roundToInt
 internal fun <T> measuredOn(
     phone: Phone,
     content: @Composable () -> Unit,
+    /** Pixels to a point; a phone's is not always a whole number, and roundings differ. */
+    density: Float = RENDER_DENSITY,
     read: DesktopComposeUiTest.() -> T
 ): T {
     val previous = Locale.getDefault()
@@ -43,12 +45,12 @@ internal fun <T> measuredOn(
     try {
         var result: T? = null
         runDesktopComposeUiTest(
-            width = (phone.widthDp * RENDER_DENSITY).roundToInt(),
-            height = (phone.heightDp * RENDER_DENSITY).roundToInt()
+            width = (phone.widthDp * density).roundToInt(),
+            height = (phone.heightDp * density).roundToInt()
         ) {
             setContent {
                 CompositionLocalProvider(
-                    LocalDensity provides Density(RENDER_DENSITY, phone.fontScale),
+                    LocalDensity provides Density(density, phone.fontScale),
                     LocalLayoutDirection provides if (phone.language in RIGHT_TO_LEFT) LayoutDirection.Rtl else LayoutDirection.Ltr
                 ) {
                     AppTheme(content)

@@ -5,7 +5,13 @@
 # build-ghostlane-core-ios.sh. Moving the core is a change of this one line
 # (the UniFFI Swift is generated from the library at each build).
 #
-# Now: ghostlane-project/xray-rust cd74689d (the fork's ghostlane): 2d366bb8 + a
+# Now: ghostlane-project/xray-rust eaf5b844 (the fork's ghostlane): cd74689d + a geosite
+# list held at the length of its names, in a table of five bytes a slot, and read from
+# its file record by record: about a third of the memory it took. A geosite entry may
+# hold 400,000 names and a configuration 500,000 name matchers, twice what they were
+# (#21). iOS closure: changed, the library is 52744 bytes larger (249686760; Core build
+# 51336802853, made at c6f56150, the same tree), within the step's limit.
+# Before it: ghostlane-project/xray-rust cd74689d (the fork's ghostlane): 2d366bb8 + a
 # Hysteria2 connection opens up to 1024 TCP streams and 128 UDP sessions, not 64 and
 # 32, so an app's new connection is no longer refused while others hold some sixty open
 # (#20). iOS closure: changed, the library is 16 bytes larger (249634016; Core build
@@ -183,5 +189,5 @@
 # end logged at info + ghostlane-core's `boring` feature (1.0.476: VK Calls'
 # SFU refused str0m's own DTLS hello with handshake_failure) + the VK, MTS and DTLS diagnostics at info (1.0.477: VK's hello unanswered; 1.0.478: no data channel opened, audio only; 1.0.479: none still) + sctp-proto vendored, reading the INIT ACK's Unrecognized Parameter VK's SFU sends (the channels open) + a VK signalling socket silent for 30 s is ended and the call rejoined; the debugging diagnostics back at debug (store build).
 GHOSTLANE_CORE_REPO="${GHOSTLANE_CORE_REPO:-ghostlane-project/xray-rust}"
-GHOSTLANE_CORE_COMMIT=cd74689d75380bf6b94d2ba2942dfc685dabdf6f
+GHOSTLANE_CORE_COMMIT=eaf5b844b4eedad485ad59f2e5336cb030be7180
 GHOSTLANE_CORE_TOOLCHAIN="${GHOSTLANE_CORE_TOOLCHAIN:-1.96.0}"

@@ -49,7 +49,7 @@ object RouterExport {
         is OutboundSpec.Vless -> spec.transport
         is OutboundSpec.Trojan -> spec.transport
         is OutboundSpec.Vmess -> spec.transport
-        is OutboundSpec.Hysteria2, is OutboundSpec.Shadowsocks -> null
+        is OutboundSpec.Hysteria2, is OutboundSpec.Shadowsocks, is OutboundSpec.Socks -> null
     }
 
     /**
@@ -114,6 +114,21 @@ object RouterExport {
                         addJsonObject {
                             put("address", spec.host); put("port", spec.port)
                             put("method", spec.method); put("password", spec.password)
+                        }
+                    }
+                }
+            }
+            is OutboundSpec.Socks -> {
+                put("protocol", "socks")
+                putJsonObject("settings") {
+                    putJsonArray("servers") {
+                        addJsonObject {
+                            put("address", spec.host); put("port", spec.port)
+                            spec.login?.let { login ->
+                                putJsonArray("users") {
+                                    addJsonObject { put("user", login.username); put("pass", login.password) }
+                                }
+                            }
                         }
                     }
                 }
@@ -330,6 +345,12 @@ object RouterExport {
                 put("type", "shadowsocks"); put("tag", "out")
                 put("server", spec.host); put("server_port", spec.port)
                 put("method", spec.method); put("password", spec.password)
+            }
+            is OutboundSpec.Socks -> addJsonObject {
+                put("type", "socks"); put("tag", "out")
+                put("server", spec.host); put("server_port", spec.port)
+                put("version", "5")
+                spec.login?.let { put("username", it.username); put("password", it.password) }
             }
             is OutboundSpec.Vmess -> addJsonObject {
                 put("type", "vmess"); put("tag", "out")

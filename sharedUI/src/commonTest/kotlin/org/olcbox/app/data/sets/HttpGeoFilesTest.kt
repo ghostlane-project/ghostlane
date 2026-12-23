@@ -1,0 +1,130 @@
+package org.olcbox.app.data.sets
+
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.MockRequestHandleScope
+import io.ktor.client.engine.mock.respond
+import io.ktor.client.request.HttpRequestData
+import io.ktor.client.request.HttpResponseData
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
+import kotlinx.coroutines.test.runTest
+import org.olcbox.app.data.sets.GeoFixtures.Name
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** Asking a server for entries of its file: what is sent, what is downloaded, and when it goes on from an offset. */
+class HttpGeoFilesTest {
+    private val url = "https://files.example/geosite.dat"
+    private val tag = "\"v1\""
+
+    private fun many(code: String, count: Int) =
+        GeoFixtures.sites(code, *Array(count) { Name(GeoFixtures.DOMAIN, "name-$it.$code.example") })
+
+    private val first = GeoFixtures.sites("first", Name(GeoFixtures.DOMAIN, "a.example"))
+    private val large = many("large", 40_000)
+    private val last = GeoFixtures.sites("last", Name(GeoFixtures.DOMAIN, "z.example"))
+    private val file = first + large + last
+
+    private val asked = mutableListOf<HttpRequestData>()
+
+    private fun files(answer: MockRequestHandleScope.(HttpRequestData) -> HttpResponseData) = HttpGeoFiles(
+        client = { HttpClient(MockEngine { request -> asked += request; answer(request) }) }
+    )
+
+    /** A server that serves [file] whole or from an offset, under [etag]. */
+    private fun MockRequestHandleScope.serve(request: HttpRequestData, etag: String?, ranges: Boolean): HttpResponseData {
+        val from = request.headers[HttpHeaders.Range]?.removePrefix("bytes=")?.removeSuffix("-")?.toInt()
+        val names = buildList {
+            if (etag != null) add(HttpHeaders.ETag to listOf(etag))
+            if (ranges) add(HttpHeaders.AcceptRanges to listOf("bytes"))
+            add(HttpHeaders.ContentLength to listOf("${file.size - (from ?: 0)}"))
+            if (from != null) add(HttpHeaders.ContentRange to listOf("bytes $from-${file.size - 1}/${file.size}"))
+        }
+        return respond(
+            content = if (from == null) file else file.copyOfRange(from, file.size),
+            status = if (from == null) HttpStatusCode.OK else HttpStatusCode.PartialContent,
+            headers = headersOf(*names.toTypedArray())
+        )
+    }
+
+    @Test fun aLargeEntryIsJumpedOverWhereTheServerServesAFileFromAnOffset() = runTest {
+        val answer = files { serve(it, tag, ranges = true) }.entries(url, setOf("FIRST", "LAST"), null, null)
+        assertEquals(setOf("FIRST", "LAST"), assertIs<GeoAnswer.Entries>(answer).entries.keys)
+        assertEquals(tag, answer.tag)
+        assertEquals(2, asked.size)
+        assertNull(asked[0].headers[HttpHeaders.Range])
+        assertEquals("bytes=${first.size + large.size}-", asked[1].headers[HttpHeaders.Range])
+        // The same file or nothing: another one under this address would be cut at the wrong place.
+        assertEquals(tag, asked[1].headers[HttpHeaders.IfRange])
+    }
+
+    /** What is wanted is not there, and a large entry is the last: there is no file to ask for behind it. */
+    @Test fun nothingIsAskedForBehindTheLastEntry() = runTest {
+        val short = first + large
+        val answer = files {
+            respond(
+                short, HttpStatusCode.OK,
+                headersOf(HttpHeaders.ETag to listOf(tag), HttpHeaders.AcceptRanges to listOf("bytes"), HttpHeaders.ContentLength to listOf("${short.size}"))
+            )
+        }.entries(url, setOf("FIRST", "MISSING"), null, null)
+        assertEquals(setOf("FIRST"), assertIs<GeoAnswer.Entries>(answer).entries.keys)
+        assertEquals(1, asked.size)
+    }
+
+    /** A weak tag names a file that means the same, not the same bytes; and some servers serve no offset at all. */
+    @Test fun aFileThatCannotBeGoneOnWithIsReadThrough() = runTest {
+        for ((etag, ranges) in listOf("W/\"v1\"" to true, null to true, tag to false)) {
+            asked.clear()
+            val answer = files { serve(it, etag, ranges) }.entries(url, setOf("LAST"), null, null)
+            assertEquals(setOf("LAST"), assertIs<GeoAnswer.Entries>(answer).entries.keys)
+            assertEquals(1, asked.size, "$etag $ranges")
+        }
+    }
+
+    @Test fun aFileThatIsStillTheSameIsNotDownloaded() = runTest {
+        val answer = files { request ->
+            assertEquals(tag, request.headers[HttpHeaders.IfNoneMatch])
+            respond("", HttpStatusCode.NotModified)
+        }.entries(url, setOf("FIRST"), tag, null)
+        assertEquals(GeoAnswer.Unchanged, answer)
+    }
+
+    @Test fun aFileThatChangedBetweenTwoRequestsIsRefused() = runTest {
+        // If-Range not met: the server answers with the whole of the new file.
+        val changing = files { if (it.headers[HttpHeaders.Range] != null) respond(file) else serve(it, tag, ranges = true) }
+        assertFailsWith<GeoFileException> { changing.entries(url, setOf("LAST"), null, null) }
+        // Another offset than the one asked for.
+        val wrong = files {
+            if (it.headers[HttpHeaders.Range] == null) serve(it, tag, ranges = true)
+            else respond(last, HttpStatusCode.PartialContent, headersOf(HttpHeaders.ContentRange, "bytes 0-9/10"))
+        }
+        assertFailsWith<GeoFileException> { wrong.entries(url, setOf("LAST"), null, null) }
+    }
+
+    @Test fun anAnswerThatIsNoFileIsRefused() = runTest {
+        assertFailsWith<GeoFileException> { files { respond("gone", HttpStatusCode.NotFound) }.entries(url, setOf("FIRST"), null, null) }
+        assertFailsWith<GeoFileException> { files { respond("<html></html>") }.entries(url, setOf("FIRST"), null, null) }
+        // "Not modified" to a question that named no file.
+        assertFailsWith<GeoFileException> { files { respond("", HttpStatusCode.NotModified) }.entries(url, setOf("FIRST"), null, null) }
+    }
+
+    /** Whoever serves the file is told nothing of the person, the device, the list or the sets. */
+    @Test fun theRequestSaysNothingOfWhoAsksOrForWhat() = runTest {
+        files { serve(it, tag, ranges = true) }.entries(url, setOf("FIRST", "LAST"), null, null)
+        assertTrue(asked.isNotEmpty())
+        for (request in asked) {
+            assertEquals(url, request.url.toString())
+            assertEquals("Ghostlane", request.headers[HttpHeaders.UserAgent])
+            val named = setOf(
+                HttpHeaders.UserAgent, HttpHeaders.Accept, HttpHeaders.AcceptEncoding, HttpHeaders.Range, HttpHeaders.IfRange, HttpHeaders.AcceptCharset
+            )
+            assertEquals(emptySet(), request.headers.names().filterTo(mutableSetOf()) { name -> named.none { it.equals(name, ignoreCase = true) } })
+        }
+    }
+}

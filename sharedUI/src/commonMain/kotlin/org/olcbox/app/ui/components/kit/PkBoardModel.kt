@@ -34,11 +34,12 @@ fun wireShape(config: LocationConfig?, words: BoardWords = BoardWords()): String
         TransportKind.Xhttp -> words.wireXhttp
         TransportKind.Grpc -> words.wireGrpc
         TransportKind.Reality -> words.wireReality
-        TransportKind.Tls -> words.wireHttps
+        TransportKind.Tls, TransportKind.WebTunnel -> words.wireHttps
         TransportKind.Plain -> words.wireStream
         TransportKind.Trojan -> words.wireHttps
         TransportKind.Vmess -> words.wireStream
         TransportKind.Shadowsocks -> words.wireStreamNoHandshake
+        TransportKind.Socks -> words.wireOpen
     }
 }
 
@@ -293,6 +294,8 @@ fun boardAction(
     selectedIsFull: Boolean,
     exitName: String?,
     pickServer: Boolean = false,
+    /** One server, by name: not a room, and not the list's lowest latency. Nobody "leaves Germany" to end a session. */
+    selectedIsServer: Boolean = false,
     words: BoardWords = BoardWords()
 ): PkAction {
     val name = exitName?.trim()?.takeIf { it.isNotEmpty() }?.let(::shortenExitName)?.uppercase()
@@ -301,7 +304,7 @@ fun boardAction(
         requiresSetup -> PkAction(words.addServerList, PkActionKind.Go)
         isConnecting -> PkAction(words.cancel, PkActionKind.Busy)
         isConnected -> PkAction(
-            name?.let { words.leave.fill(it) } ?: words.disconnect,
+            name?.takeUnless { selectedIsServer }?.let { words.leave.fill(it) } ?: words.disconnect,
             PkActionKind.Stop
         )
         // Only blocks a room the user is not already in; the caller derives this
@@ -446,6 +449,7 @@ data class BoardWords(
     val wireHttps: String = "ordinary HTTPS",
     val wireStream: String = "an encrypted stream",
     val wireStreamNoHandshake: String = "an encrypted stream with no handshake",
+    val wireOpen: String = "a proxy with no encryption",
     val pingMs: String = "%1\$d ms",
     val noPing: String = "no ping",
     val seatsFull: String = "full",
