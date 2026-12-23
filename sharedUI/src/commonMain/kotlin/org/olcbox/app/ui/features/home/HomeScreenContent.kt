@@ -45,6 +45,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isAltPressed
@@ -60,6 +61,7 @@ import multiplatform_app.sharedui.generated.resources.action_cancel
 import multiplatform_app.sharedui.generated.resources.action_clear
 import multiplatform_app.sharedui.generated.resources.search_placeholder
 import multiplatform_app.sharedui.generated.resources.search_rooms
+import org.olcbox.app.ui.components.kit.PkSearchButton
 import org.olcbox.app.ui.components.kit.PkSearchField
 import org.olcbox.app.update.currentUpdatePlatform
 import androidx.compose.ui.Alignment
@@ -520,6 +522,9 @@ private fun HomeBoardHead(
     val clearLabel = stringResource(Res.string.action_clear)
     val showField = !twoPane && (search.open || board.query.isNotEmpty())
     val canSearch = !board.model.isEmpty
+    // The magnifier stands first among the chips, and beside the sort button
+    // over a list that has none.
+    val magnifierInHead = !twoPane && canSearch && !showField && !board.model.showChips
     // The desktop's hint names the key the platform uses.
     val hint = if (onDesktop) (if (desktopSystem == "macos") "\u2318F" else "Ctrl F") else null
     // The head sits over the board, so on two panes it is only as wide as the
@@ -555,7 +560,18 @@ private fun HomeBoardHead(
         } else {
             Modifier
         },
-        chips = if (board.model.showChips || (!twoPane && canSearch)) {
+        searchButton = if (magnifierInHead) {
+            {
+                PkSearchButton(
+                    label = searchLabel,
+                    onClick = { search.open = true },
+                    modifier = Modifier.focusRequester(search.magnifier)
+                )
+            }
+        } else {
+            null
+        },
+        chips = if (board.model.showChips || (showField && canSearch)) {
             {
                 Column {
                     if (showField) {
@@ -588,7 +604,7 @@ private fun HomeBoardHead(
                         }
                         if (board.model.showChips) Spacer(Modifier.height(9.dp))
                     }
-                    if (board.model.showChips || (!twoPane && !showField)) {
+                    if (board.model.showChips) {
                         BoardFilterChips(
                             model = board.model,
                             activeFilterKey = board.transportFilter,

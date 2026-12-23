@@ -656,12 +656,30 @@ fun PkBoardHead(
      * [SEARCH_FIELD_MAX_WIDTH].
      */
     search: (@Composable () -> Unit)? = null,
+    /**
+     * A phone's search button where there are no chips to stand beside: next to
+     * the sort button, since a row of its own would be a row for one icon.
+     */
+    searchButton: (@Composable () -> Unit)? = null,
     chips: (@Composable () -> Unit)? = null
 ) {
     val sort: (@Composable () -> Unit)? = if (showSort) {
         { PkSortButton(sortLabel, onSortClick) }
     } else {
         null
+    }
+    val controls: (@Composable () -> Unit)? = if (searchButton != null) {
+        {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                searchButton()
+                sort?.invoke()
+            }
+        }
+    } else {
+        sort
     }
     val title: @Composable () -> Unit = {
         Text(
@@ -696,7 +714,7 @@ fun PkBoardHead(
                 // The control that orders the list goes under the list's name before
                 // the name is cut, or wrapped, to make room for it.
                 name = title,
-                end = sort
+                end = controls
             )
         }
         if (chips != null) {

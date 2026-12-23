@@ -18,6 +18,9 @@ The app may ask for a rating in the App Store after five days on which a connect
 
 The Routing screen fits one screen of a phone: it says which mode is in force and who set it, the provider's routing is one line that opens to its numbers, and your rules are added from the field itself. Settings that belong together stand on one card, with what they do under their names.
 
+Over a list whose lines are all of one kind the search button stands beside the
+sort button; it used to take a row of its own.
+
 ### One welcome screen in place of three
 
 The first launch says whose servers the app uses, what it takes and that it needs no account, with the button that adds a list. Somebody whose first launch is a provider's link goes straight to the list.

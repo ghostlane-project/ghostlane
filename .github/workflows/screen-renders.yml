@@ -46,11 +46,16 @@ jobs:
         run: |
           sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;${ANDROID_NDK_VERSION}"
 
-      # Persian and Chinese need fonts that draw them.
+      # The tests are shown the app's own fonts and one directory more: flags,
+      # Persian and Chinese are drawn with what is put there, as a phone draws
+      # them with its own.
       - name: Install fonts
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq fonts-noto-core fonts-noto-cjk fonts-dejavu-core
+          sudo apt-get install -y -qq fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji
+          mkdir -p "$RUNNER_TEMP/fonts"
+          cp $(fc-list -f '%{file}\n' | grep -E '/(NotoColorEmoji|NotoSansArabic-(Regular|Bold)|NotoSansCJK-(Regular|Bold))\.tt[cf]$' | sort -u) "$RUNNER_TEMP/fonts/"
+          ls "$RUNNER_TEMP/fonts" | tee /dev/stderr | grep -q NotoColorEmoji
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
@@ -61,6 +66,7 @@ jobs:
           export ANDROID_NDK_HOME="${ANDROID_HOME}/ndk/${ANDROID_NDK_VERSION}"
           export ANDROID_NDK_ROOT="${ANDROID_NDK_HOME}"
           export OLCBOX_RENDER_DIR="$RUNNER_TEMP/renders"
+          export OLCBOX_RENDER_FONTS="$RUNNER_TEMP/fonts"
           mkdir -p "$OLCBOX_RENDER_DIR"
           ./gradlew :sharedUI:jvmTest --rerun --tests "$FILTER" --stacktrace
 
