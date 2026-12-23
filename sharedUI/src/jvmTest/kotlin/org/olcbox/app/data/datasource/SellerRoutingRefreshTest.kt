@@ -34,7 +34,7 @@ import kotlin.test.assertTrue
 class SellerRoutingRefreshTest {
     private val file = File("src/commonTest/resources/vectors/seller-routing.json")
     private val address = "https://example.test/list"
-    private val russia = "a-russia-profile-with-sets-of-its-own-file-picks-the-russia-mode"
+    private val russia = "a-russia-profile-with-a-file-of-its-own-picks-the-russia-mode-and-adds-the-files-set"
 
     private class Source(var stored: LocationBundleV4? = null) : LocationsDataSource {
         override suspend fun loadLocationBundle(): LocationBundleV4? = stored

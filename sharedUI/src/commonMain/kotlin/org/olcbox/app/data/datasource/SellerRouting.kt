@@ -218,8 +218,12 @@ private fun routingPlan(profile: JsonObject, globalProxy: Boolean): ProviderRout
     }
 
     var localNetwork = directSets.any { it in COVERED }
+    /** Whether the profile gives a file of its own for [set]: what it calls a region need not be what the mode does. */
+    fun fromOwnFile(set: String): Boolean =
+        if (set.startsWith("geoip:")) addressesUrl != null && addressesUrl != ProviderSets.DEFAULT_ADDRESSES_URL
+        else namesUrl != null && namesUrl != ProviderSets.DEFAULT_NAMES_URL
     for (name in directSets) {
-        if (name in COVERED || name in consumed) continue
+        if (name in COVERED || (name in consumed && !fromOwnFile(name))) continue
         carry(name, directSetItems)
     }
     // The local network is always direct, whatever a profile says of it.

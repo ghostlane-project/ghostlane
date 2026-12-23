@@ -26,9 +26,10 @@ object IosProviderSets {
 
     /**
      * What an iPhone's tunnel has room for: it has 50 MB for everything, and
-     * the largest list people use, of 218,000 names, takes 8 MB while it is read.
+     * the two largest lists people use together, 275,000 names and 89,000
+     * ranges, take 12 MB of them.
      */
-    private const val IPHONE_NAMES = 250_000
+    private const val IPHONE_NAMES = 300_000
     private const val IPHONE_ADDRESSES = 120_000
 }
 

@@ -3,7 +3,7 @@
  "body": "olcrtc://wbstream?vp8channel@first#cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc$First",
  "cases": [
   {
-   "name": "a-russia-profile-with-sets-of-its-own-file-picks-the-russia-mode",
+   "name": "a-russia-profile-with-a-file-of-its-own-picks-the-russia-mode-and-adds-the-files-set",
    "https": true,
    "headers": {
     "routing": "happ://routing/onadd/eyJOYW1lIjoiUlUgZGlyZWN0IiwiR2xvYmFsUHJveHkiOiJ0cnVlIiwiVXNlQ2h1bmtGaWxlcyI6InRydWUiLCJSZW1vdGVETlNUeXBlIjoiRG9IIiwiUmVtb3RlRE5TRG9tYWluIjoiaHR0cHM6Ly9kbnMuZXhhbXBsZS9kbnMtcXVlcnkiLCJSZW1vdGVETlNJUCI6IjIwMy4wLjExMy41MyIsIkRvbWVzdGljRE5TVHlwZSI6IkRvSCIsIkRvbWVzdGljRE5TRG9tYWluIjoiaHR0cHM6Ly9kbnMuZXhhbXBsZS5ydS9kbnMtcXVlcnkiLCJEb21lc3RpY0ROU0lQIjoiMTk4LjUxLjEwMC41MyIsIkdlb2lwdXJsIjoiaHR0cHM6Ly9maWxlcy5leGFtcGxlL2dlb2lwLmRhdCIsIkdlb3NpdGV1cmwiOiJodHRwczovL2ZpbGVzLmV4YW1wbGUvZ2Vvc2l0ZS5kYXQiLCJMYXN0VXBkYXRlZCI6IjE3OTYwNDUzNDAiLCJEbnNIb3N0cyI6eyJ0YXguZXhhbXBsZS5ydSI6IjE5OC41MS4xMDAuNyJ9LCJSb3V0ZU9yZGVyIjoiYmxvY2stcHJveHktZGlyZWN0IiwiRGlyZWN0U2l0ZXMiOlsiZ2Vvc2l0ZTpwcml2YXRlIiwiZ2Vvc2l0ZTpjYXRlZ29yeS1ydSIsImdlb3NpdGU6d2hpdGVsaXN0IiwiZ2Vvc2l0ZTptaWNyb3NvZnQiLCJnZW9zaXRlOmFwcGxlIl0sIkRpcmVjdElwIjpbImdlb2lwOnByaXZhdGUiLCJnZW9pcDpkaXJlY3QiXSwiUHJveHlTaXRlcyI6WyJnZW9zaXRlOmdvb2dsZS1wbGF5IiwiZ2Vvc2l0ZTp5b3V0dWJlIl0sIlByb3h5SXAiOltdLCJCbG9ja1NpdGVzIjpbImdlb3NpdGU6d2luLXNweSIsImdlb3NpdGU6dG9ycmVudCIsImdlb3NpdGU6Y2F0ZWdvcnktYWRzIl0sIkJsb2NrSXAiOltdLCJEb21haW5TdHJhdGVneSI6IklQSWZOb25NYXRjaCIsIkZha2VETlMiOiJmYWxzZSJ9"
@@ -67,6 +67,7 @@
        "geosite:youtube"
       ],
       "direct": [
+       "geosite:category-ru",
        "geosite:whitelist",
        "geosite:microsoft",
        "geosite:apple",
