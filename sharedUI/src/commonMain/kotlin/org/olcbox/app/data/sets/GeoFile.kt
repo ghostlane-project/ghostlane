@@ -190,6 +190,15 @@ internal class GeoCutter(
 internal class GeoRecords(val bytes: ByteArray, val count: Int) {
     companion object {
         /**
+         * One address, 255.255.255.255: among the ranges that go straight out ahead of every rule
+         * of a list, so that wherever it stands it decides nothing.
+         */
+        val NOWHERE: GeoRecords by lazy {
+            val range = ProtoWriter(16).apply { field(1, ByteArray(4) { -1 }, 0, 4); varintField(2, 32) }.bytes()
+            GeoRecords(ProtoWriter(16).apply { field(2, range, 0, range.size) }.bytes(), 1)
+        }
+
+        /**
          * The names of a geosite entry that carry every one of [attributes], or
          * null when they are more than [limit]. A record the core would refuse
          * the whole file for (no name, a pattern it may not read) is left out.

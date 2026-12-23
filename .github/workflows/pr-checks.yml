@@ -172,7 +172,7 @@ jobs:
           # the script that asks it, or this file (which pins the core) changed.
           # The references change with every change to what the app writes
           # for the core, which the Gradle job's dump test enforces.
-          if grep -qE '^sharedUI/src/jvmTest/resources/reference-configs/[^/]*core-[^/]*\.json$|^scripts/check-rust-core-configs\.sh$|^scripts/ghostlane-core-resolve\.sh$|^\.github/workflows/pr-checks\.yml$|^scripts/ghostlane-core-pin\.sh$' <<< "$changed"; then
+          if grep -qE '^sharedUI/src/jvmTest/resources/reference-configs/([^/]*/)?([^/]*core-[^/]*\.json|[^/]*\.dat)$|^scripts/check-rust-core-configs\.sh$|^scripts/ghostlane-core-resolve\.sh$|^\.github/workflows/pr-checks\.yml$|^scripts/ghostlane-core-pin\.sh$' <<< "$changed"; then
             echo 'rust_core=true' >> "$GITHUB_OUTPUT"
           else
             echo 'rust_core=false' >> "$GITHUB_OUTPUT"

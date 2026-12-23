@@ -230,13 +230,15 @@ class ProviderSetsKeeper internal constructor(
                     if (records == null || records.count == 0) missing++ else carried++
                 }
             }
-            // Every entry is written, an empty one too: a configuration written for the file before
-            // this one still finds what it names.
+            // Every entry is written, also one with nothing in it: a configuration written for the
+            // file before this one still finds what it names. The core refuses a list of no address,
+            // so one that would be empty holds an address no rule of a list is asked for.
             val file = GeoRecords.file(
                 RouteStep.entries.flatMap { step ->
                     listOf(
                         ListedSets.nameCode(step) to nameRecords[step].orEmpty(),
-                        ListedSets.addressCode(step) to addressRecords[step].orEmpty()
+                        ListedSets.addressCode(step) to
+                            addressRecords[step].orEmpty().filter { it.count > 0 }.ifEmpty { listOf(GeoRecords.NOWHERE) }
                     )
                 }
             )
