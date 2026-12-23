@@ -93,6 +93,8 @@ internal class RulePlan(rules: Routing.RuleBased, val lists: XrayGeodata.Lists?)
  * Where only what is named rides the line ([RulePlan.onlyNamed]) the last rule
  * sends every address straight out, and a name no rule claims is resolved on
  * the network underneath and its address held to the rules (`IPIfNonMatch`).
+ * Before it, and after everything a person or a list has said, stands what the
+ * app itself asks the line ([CoreBlockedOnly.ASKED_NAMES]).
  */
 internal fun JsonObjectBuilder.putRouting(plan: RulePlan?) {
     putJsonObject("routing") {
@@ -164,7 +166,11 @@ internal fun JsonObjectBuilder.putRouting(plan: RulePlan?) {
                         }
                     }
                 }
-                if (plan.onlyNamed) route("ip", CoreBlockedOnly.EVERY_ADDRESS, "direct")
+                if (plan.onlyNamed) {
+                    route("domain", CoreBlockedOnly.ASKED_NAMES, CoreConfig.LINE)
+                    route("ip", CoreBlockedOnly.ASKED_ADDRESSES, CoreConfig.LINE)
+                    route("ip", CoreBlockedOnly.EVERY_ADDRESS, "direct")
+                }
             }
         }
     }

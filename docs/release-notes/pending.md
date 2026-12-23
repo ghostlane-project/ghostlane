@@ -54,6 +54,8 @@ A WebTunnel line, VLESS over an HTTP upgrade on an ordinary website's address, w
 
 ### Fixed
 
+With only blocked sites in the tunnel, and with a provider's profile that sends only its own sites there, a server that carries nothing no longer looks connected. The app asked two sites that such a routing sends past the server, and they answered whatever the server did; the exit shown was your own address. They are asked through the server now, so smart connect moves on when it is dead.
+
 A session on an ordinary server is ended with "Disconnect", and its card says "Connected". The app used the words for a room there, "Leave" and "Your seat", and a server has no seats. On some screens the badge on a server's card broke onto a second line; it now stays on one.
 
 On the iPhone an olcRTC room went silent for 15 to 25 seconds when the phone moved between Wi-Fi and mobile data. It is now opened again on the new network a second and a half after the phone has settled there, as on Android (#59).

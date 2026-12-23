@@ -9,7 +9,9 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
+import org.olcbox.app.net.ChannelLatency
 import org.olcbox.app.net.Routing
+import org.olcbox.app.net.TunnelVerifier
 import org.olcbox.app.net.XrayGeodata
 
 /**
@@ -61,6 +63,16 @@ object CoreBlockedOnly {
 
     /** Every address: the last routing rule's, which sends what nothing claimed straight out. */
     internal val EVERY_ADDRESS = listOf("0.0.0.0/0", "::/0")
+
+    /**
+     * What the app asks through a session to learn whether its server carries
+     * ([TunnelVerifier]) and how fast ([ChannelLatency]), by the line although
+     * nobody named it. Straight out, these answer over a server that is gone:
+     * the app called itself connected, showed the phone's own address as the
+     * exit and never looked for another server.
+     */
+    internal val ASKED_NAMES = listOf("full:cloudflare.com", "full:www.gstatic.com")
+    internal val ASKED_ADDRESSES = listOf("1.1.1.1/32")
 
     /** The routing's strategy in this mode: a name no rule claims is resolved and its address asked. */
     internal const val DOMAIN_STRATEGY = "IPIfNonMatch"
