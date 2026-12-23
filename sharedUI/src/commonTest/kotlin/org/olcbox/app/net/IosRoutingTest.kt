@@ -44,7 +44,11 @@ class IosRoutingTest {
         )
         assertTrue(RoutingDefaults.DIRECT_DNS_PLACEHOLDER in config)
         assertTrue("domain:direct.example" in config && "domain:via.example" in config)
-        assertEquals(local + "domain:direct.example\n192.0.2.0/24\n", OlcrtcDirectRules.forRouting(routing.rules))
+        // What rides the line is asked first: a name of it may stand under one that goes straight out.
+        assertEquals(
+            local + "[proxy]\ndomain:private.example\ndomain:via.example\n[direct]\ndomain:direct.example\n192.0.2.0/24\n",
+            OlcrtcDirectRules.forRouting(routing.rules)
+        )
 
         val off = bundle.copy(settings = bundle.settings.withProviderRouting(url, on = false))
         val disabled = IosRouting(off, entry)

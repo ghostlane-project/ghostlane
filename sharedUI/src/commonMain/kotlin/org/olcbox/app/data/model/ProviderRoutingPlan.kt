@@ -61,14 +61,15 @@ data class ProviderRoutingPlan(
     /**
      * What a tunnel's rules take from this plan beside its mode and its plain
      * rules, with what is kept of its sets on this device ([ready]); null when
-     * there is nothing. "Only what the profile names" holds only once every set
+     * there is nothing, which plain rules of one step are: rules of two are
+     * asked in the plan's order, and a name may stand under another. "Only what the profile names" holds only once every set
      * it sends through the tunnel is here: without one of them it would send
      * straight out what the provider meant to be tunnelled.
      */
     fun listed(ready: ReadySets?): ListedSets? {
         val only = onlyListed && if (sets?.tunnel.isNullOrEmpty()) tunnel.isNotEmpty() else ready?.wholeTunnel == true
         val listed = ListedSets(order = order ?: RouteStep.DEFAULT_ORDER, block = block, ready = ready, onlyListed = only)
-        return listed.takeIf { only || block.isNotEmpty() || it.fileKey != null }
+        return listed.takeIf { only || block.isNotEmpty() || it.fileKey != null || direct.isNotEmpty() && tunnel.isNotEmpty() }
     }
 
     companion object {

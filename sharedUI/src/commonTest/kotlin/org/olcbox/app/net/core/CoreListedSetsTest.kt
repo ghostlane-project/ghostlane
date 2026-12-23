@@ -6,6 +6,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import org.olcbox.app.data.model.ProviderRoutingPlan
 import org.olcbox.app.data.model.RouteStep
 import org.olcbox.app.net.CustomRules
 import org.olcbox.app.net.DirectDns
@@ -68,6 +69,17 @@ class CoreListedSetsTest {
         // Everything else rides the line, and no name is resolved to try an address rule.
         assertEquals("AsIs", config.strategy())
         assertEquals(emptyList<String>(), XrayRustSurface.violations(config))
+    }
+
+    /** Plain rules of two steps too: a name of one may stand under a name of the other. */
+    @Test fun aPlansPlainRulesAreAskedInItsOrder() {
+        fun steps(plan: ProviderRoutingPlan) = json(text(plan.listed(null), direct = plan.direct, tunnel = plan.tunnel)).steps()
+        val tunnelled = ProviderRoutingPlan(direct = listOf("a.example"), tunnel = listOf("x.a.example"))
+        assertEquals(listOf("out: domain:x.a.example", "direct: domain:a.example"), steps(tunnelled))
+        val kept = ProviderRoutingPlan(
+            direct = listOf("bank.a.example"), tunnel = listOf("a.example"), order = listOf(RouteStep.Block, RouteStep.Direct, RouteStep.Tunnel)
+        )
+        assertEquals(listOf("direct: domain:bank.a.example", "out: domain:a.example"), steps(kept))
     }
 
     @Test fun theUsersOwnRulesAreAheadOfWhatAListBlocks() {

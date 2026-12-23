@@ -32,17 +32,23 @@ internal object YamlTree {
     private val NULLS = setOf("", "~", "null", "Null", "NULL")
 
     /** The entry [key] of the mapping [text] is, or null: no YAML, no such entry, or too much of it. */
-    fun entry(text: String, key: String): JsonElement? {
+    fun entry(text: String, key: String): JsonElement? = entries(text, key, listOf(key))?.get(key)
+
+    /** Those of the entries [keys] the mapping [text] has, or null when it has no entry [must]. */
+    fun entries(text: String, must: String, keys: List<String>): JsonObject? {
         // Every list of links comes by here: what cannot hold the entry is not parsed.
         val named = text.lineSequence().any { line ->
             val name = line.trimStart('"', '\'')
-            name.startsWith(key) && name.drop(key.length).trimStart('"', '\'', ' ', '\t').startsWith(':')
+            name.startsWith(must) && name.drop(must.length).trimStart('"', '\'', ' ', '\t').startsWith(':')
         }
         if (!named || text.length > MAX_CHARS) return null
         return runCatching {
             val root = read(text) as? Mapping ?: return null
-            val value = root.entries.lastOrNull { (name, _) -> (name as? Scalar)?.text == key }?.second
-            value?.let { Reader().json(it, 0) }
+            val reader = Reader()
+            val found = keys.mapNotNull { key ->
+                root.entries.lastOrNull { (name, _) -> (name as? Scalar)?.text == key }?.let { key to reader.json(it.second, 0) }
+            }.toMap()
+            if (must in found) JsonObject(found) else null
         }.getOrNull()
     }
 

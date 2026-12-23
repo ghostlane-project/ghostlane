@@ -48,9 +48,9 @@ is in it, so Ghostlane opens only those whose provider arranged it.
 Some addresses answer not with links but with whole configs of another client:
 one Xray config or an array of them (3x-ui's `/json/…`, Remnawave's Xray JSON),
 a sing-box config, or a Clash config in YAML. Ghostlane takes the servers out of
-them, under the names the configs give, and nothing else: the DNS, the inbounds,
-the groups and the rules of a config are the other client's own. The text of
-such a config can be pasted too.
+them, under the names the configs give, and the rules of a Clash config. The DNS,
+the inbounds and the routing of the others are the other client's own. The text
+of such a config can be pasted too, for its servers.
 
 - A config that holds several servers is a group of the other client's. Its
   servers are listed one by one, without those the list also names on their own.
@@ -60,6 +60,14 @@ such a config can be pasted too.
 - Of a Clash config the servers under `proxies` are read, anchors and merges
   (`<<`) included. Those a `proxy-providers` entry points to are a list of their
   own: add its address.
+- The `rules` of a Clash config fetched over HTTPS become the list's routing, as
+  a [routing profile](providers.md#routing-you-can-send-with-a-list) in the
+  headers does, which goes first where there are both. Names, words, patterns,
+  `GEOSITE`, `GEOIP` and addresses are read; each goes where its group's first
+  member sends it: straight out for `DIRECT`, nowhere for `REJECT`, through the
+  tunnel for the rest. Rules by program, port or network, `RULE-SET` and rules
+  made of others have no form in the app. Settings → Routing says how many were
+  left out, and switches the list's rules off.
 
 ## What a provider can say in the headers
 
