@@ -1,0 +1,6 @@
+/* What a person says to Siri: the phrases of TunnelCommands.swift. */
+"Connect ${applicationName}" = "Подключи ${applicationName}";
+"Turn on ${applicationName}" = "Включи ${applicationName}";
+"Disconnect ${applicationName}" = "Отключи ${applicationName}";
+"Turn off ${applicationName}" = "Выключи ${applicationName}";
+"Toggle ${applicationName}" = "Переключи ${applicationName}";

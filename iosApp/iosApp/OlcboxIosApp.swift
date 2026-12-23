@@ -25,6 +25,10 @@ struct OlcboxIosApp: App {
             packetTunnelBridge: packetTunnelBridge,
             lineProbeBridge: SwiftLineProbe()
         )
+        if #available(iOS 16.4, *) {
+            TunnelCommands.session = appSession
+            TunnelCommands.tunnel = packetTunnelBridge
+        }
         // What this process holds, on the transitions that matter. The
         // extension is not what runs out of memory; the device is, and this
         // app is the largest thing on it that we control. See AppMemoryWatch.
@@ -355,6 +359,9 @@ final class PacketTunnelController: ObservableObject {
         status = Self.describe(connection.status)
         noteProfile()
     }
+
+    /// Whether the phone has the app's profile, as far as it has been read.
+    var hasProfile: Bool { manager != nil }
 
     /// Creates the VPN configuration if it is missing. The first save is what
     /// raises the system's "allow VPN configuration" prompt.
@@ -823,6 +830,8 @@ final class SwiftPacketTunnelBridge: NSObject, @unchecked Sendable, IosPacketTun
     /// the tunnel to come up, as long as 45 s, is outside the queue: a stop
     /// must not have to wait behind it.
     nonisolated(unsafe) private static var lastOperation: Task<Void, Never>?
+    /// How many stops have been queued; beside `lastOperation`, under its lock.
+    nonisolated(unsafe) private static var stopCount = 0
     private static let operationLock = NSLock()
 
     override init() {
@@ -981,6 +990,36 @@ final class SwiftPacketTunnelBridge: NSObject, @unchecked Sendable, IosPacketTun
         queueStop()
     }
 
+    /// For a command: reads what the system is doing, and says whether there is
+    /// a profile to do anything with.
+    @MainActor func readProfile() async -> Bool {
+        await Self.controller.syncFromSystem()
+        return Self.controller.hasProfile
+    }
+
+    /// For a command: until the stop Kotlin asks for is done. Kotlin's answer
+    /// can be here before its stop is, which waits for what it was doing, so
+    /// `earlier` is `stopsAsked` from before the command: one more than that is
+    /// the stop to wait for. With no tunnel up as well, for a stop also switches
+    /// on-demand off.
+    @MainActor func waitForStop(after earlier: Int) async {
+        for _ in 0..<100 where Self.asked().stops == earlier {
+            try? await Task.sleep(nanoseconds: 50_000_000)
+        }
+        _ = await Self.asked().last?.value
+        await Self.controller.waitUntilDown()
+    }
+
+    /// How many stops have been asked for since the app started.
+    var stopsAsked: Int { Self.asked().stops }
+
+    /// The last stop or start asked for, and how many stops there were.
+    private static func asked() -> (last: Task<Void, Never>?, stops: Int) {
+        operationLock.lock()
+        defer { operationLock.unlock() }
+        return (lastOperation, stopCount)
+    }
+
     /// A stop in its turn; see `lastOperation`.
     @discardableResult
     private func queueStop() -> Task<Void, Never> {
@@ -992,6 +1031,7 @@ final class SwiftPacketTunnelBridge: NSObject, @unchecked Sendable, IosPacketTun
             await Self.controller.stop()
         }
         Self.lastOperation = stop
+        Self.stopCount += 1
         return stop
     }
 

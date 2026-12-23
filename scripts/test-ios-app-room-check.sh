@@ -329,6 +329,17 @@ scan() {
     sed 's/^/       /' "$app.k1.txt"
     failed=1
   fi
+  # AppIntents came with iOS 16 and the app runs from 15 on, where a link that
+  # is not weak ends it at launch.
+  if command -v otool > /dev/null 2>&1; then
+    hits="$(otool -l "$bin" | awk '$1 == "cmd" { cmd = $2 } $1 == "name" && /\/AppIntents\.framework\// { print cmd }' | sort -u)"
+    if [ "$hits" = LC_LOAD_WEAK_DYLIB ]; then
+      echo "ok   the app links AppIntents weakly, for iOS 15"
+    else
+      echo "FAIL the app's link to AppIntents is ${hits:-not there}, and has to be weak for iOS 15"
+      failed=1
+    fi
+  fi
   exports="$(nm "$bin" 2> /dev/null | grep -c 'uniffi_olc_ffi_' || true)"
   if [ "${exports:-0}" -gt 0 ]; then
     echo "ok   the app's binary holds the Rust core: $exports symbols of olc-ffi's UniFFI scaffolding"

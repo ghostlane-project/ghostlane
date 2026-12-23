@@ -143,6 +143,7 @@ tunnel.ipv6                          | i | docs/features.md::the tunnel takes IP
 ios.tun-arrangement                  | i | iosApp/PacketTunnel/TunArrangement.swift::TunArrangement | How the extension arranges hev-socks5-tunnel in front of the core
 ios.physical-interface               | i | iosApp/PacketTunnel/PhysicalInterface.swift::PhysicalInterface | The extension's own traffic leaves by the right physical interface
 ios.direct-resolver                  | i | iosApp/PacketTunnel/DirectResolver.swift::DirectResolver | The extension resolves names on the network underneath
+ios.shortcuts                        | i | iosApp/iosApp/TunnelCommands.swift::GhostlaneShortcuts | Connect, disconnect and toggle from Shortcuts, Siri and the Action button
 ios.memory-relief                    | i | iosApp/PacketTunnel/MemoryRelief.swift::MemoryRelief | The extension trims its memory under pressure to stay inside the system's limit
 android.always-on                    | a | README.MD::always-on VPN | Always-on VPN: the connection comes up by itself, and the settings row says whether it is on and whether connections without VPN are blocked
 android.split-tunnel                 | a | sharedUI/src/androidMain/kotlin/org/olcbox/app/vpn/AndroidSplitTunnelSettings.kt::AndroidSplitTunnelMode | Per-app tunnelling: all apps, only chosen apps, or all but chosen apps

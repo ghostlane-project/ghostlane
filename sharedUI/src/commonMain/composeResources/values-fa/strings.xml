@@ -636,4 +636,10 @@
         <item quantity="one">%1$d برنامه</item>
         <item quantity="other">%1$d برنامه</item>
     </plurals>
+    <!-- What Shortcuts and Siri answer with on an iPhone -->
+    <string name="command_connected">متصل شد</string>
+    <string name="command_disconnected">قطع شد</string>
+    <string name="command_connecting">هنوز در حال اتصال است</string>
+    <string name="command_open_first">ابتدا Ghostlane را باز کنید و یک بار متصل شوید</string>
+    <string name="command_unlock_first">ابتدا قفل iPhone را باز کنید</string>
 </resources>
