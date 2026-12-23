@@ -80,6 +80,11 @@ final class RoomKeeper: NSObject, SessionListener, @unchecked Sendable {
     private var restartAttempt = 0
     private var restartNotBefore = Date.distantPast
 
+    /// Which interface the room was opened on, and whether the phone has moved.
+    private var handover = RoomHandover()
+    /// The room runs, or is to run, on another network than the start's.
+    private var movedNetworks = false
+
     /// The list a fresh start begins with: what the app wrote, joined with what
     /// this process last learned for the same carrier and key. The app's copy
     /// can be older than the extension's - the app was suspended through the
@@ -110,6 +115,7 @@ final class RoomKeeper: NSObject, SessionListener, @unchecked Sendable {
             restartAttempt = 0
             restartNotBefore = .distantPast
             lastRefresh = .distantPast
+            movedNetworks = false
             cancelTimers()
             setRunning(true)
             OlcrtcEngine.note("room list at start (\(rooms.all.count) rooms: \(RoomDigest.list(rooms.all)))")
@@ -121,6 +127,8 @@ final class RoomKeeper: NSObject, SessionListener, @unchecked Sendable {
     func armed() {
         queue.async { [self] in
             guard running else { return }
+            // A change of network while the room was opening is behind it.
+            handover.opened()
             startTimers()
         }
     }
@@ -130,6 +138,18 @@ final class RoomKeeper: NSObject, SessionListener, @unchecked Sendable {
     func stop() {
         setRunning(false)
         queue.async { [self] in cancelTimers() }
+    }
+
+    /// From the provider's path monitor: the interface the system routes
+    /// through now, nil while it routes nowhere. The monitor starts before the
+    /// engine does, so what it says is kept whether a room runs or not.
+    func path(_ interface: String?) {
+        let now = ProcessInfo.processInfo.systemUptime
+        queue.async { [self] in
+            handover.path(interface, now: now)
+            // Looked at when the wait is over, and not at the watchdog's next tick.
+            queue.asyncAfter(deadline: .now() + RoomHandover.settleTime) { [self] in moveRoomIfDue() }
+        }
     }
 
     /// The app's copy of the list, sent while it is awake and a refresh changed
@@ -308,6 +328,34 @@ final class RoomKeeper: NSObject, SessionListener, @unchecked Sendable {
         NetworkDiagnostics.record("olcrtc rooms refreshed: \(next.all.count) (\(source))")
     }
 
+    // MARK: - Another network
+
+    /// Opens the room again on the network the phone has moved to. The old path
+    /// is dead or about to be, and the engine would find that out by silence.
+    /// On the queue, so never beside the watchdog's restart, and not before the
+    /// watchdog runs: until then the provider's own start waits for the engine.
+    /// A relaunch that fails leaves an engine that is down, which is the
+    /// watchdog's to restart.
+    private func moveRoomIfDue() {
+        guard running, watchdog != nil, let rooms, handover.isDue(now: ProcessInfo.processInfo.systemUptime) else { return }
+        // Read before the launch: a change while it runs is a change from this one.
+        handover.opened()
+        movedNetworks = true
+        sessions = 0
+        firstSessionRefreshes = true
+        OlcrtcEngine.note("the phone is on another network - the room is opened again")
+        do {
+            try OlcrtcEngine.relaunch(rooms: rooms, onAnotherNetwork: true)
+            NetworkDiagnostics.record("olcrtc room moved to the new network")
+        } catch {
+            OlcrtcEngine.note("the room did not open on the new network: \(error.localizedDescription)")
+            NetworkDiagnostics.record("olcrtc room did not open on the new network")
+        }
+        // A stop that landed just before the new engine started found only the
+        // old one to end.
+        if !running { OlcrtcEngine.stop() }
+    }
+
     // MARK: - Watchdog
 
     /// An engine whose generation ended - every room it knew was tried once and
@@ -328,7 +376,7 @@ final class RoomKeeper: NSObject, SessionListener, @unchecked Sendable {
         // lines above ran must not be followed by an engine that outlives it.
         guard running else { return }
         do {
-            try OlcrtcEngine.relaunch(rooms: rooms)
+            try OlcrtcEngine.relaunch(rooms: rooms, onAnotherNetwork: movedNetworks)
             // The backoff is not reset here but in onSessionOpened: a restart
             // has only worked once a session came of it.
             NetworkDiagnostics.record("olcrtc engine restarted")

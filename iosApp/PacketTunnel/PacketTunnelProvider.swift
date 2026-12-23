@@ -308,6 +308,9 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
             TunPlatform.noteSystemPath(path.status == .satisfied ? path.availableInterfaces.map(\.name) : [])
             TunPlatform.invalidatePinCache()
             let current = path.availableInterfaces.first?.name
+            // Every change: a gap in the network that ends on the interface
+            // named during the gap is no change of `current`.
+            RoomKeeper.shared.path(path.status == .satisfied ? current : nil)
             guard current != lastInterface else { return }
             lastInterface = current
             guard self != nil else { return }
@@ -317,8 +320,9 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
                 let closed = CoreEngine.resetNetwork()
                 NetworkDiagnostics.record("network changed; hev keeps its tun, the core reset \(closed) connection(s)")
             } else if HevTunnel.isRunning {
-                // olcRTC behind hev re-dials through the pin on its own.
-                NetworkDiagnostics.record("network changed; hev keeps its tun, the engine re-dials")
+                // A room behind hev is opened again on the network the phone
+                // is on now, once that one has stayed (RoomHandover).
+                NetworkDiagnostics.record("network changed; hev keeps its tun, the room follows")
             }
         }
         pathMonitor.start(queue: DispatchQueue(label: "org.proofkit.path"))

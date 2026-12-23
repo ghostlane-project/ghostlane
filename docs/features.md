@@ -35,6 +35,9 @@ Everything the Ghostlane app does, feature by feature and platform by platform. 
   is live, and re-read through the tunnel after every handover - on iOS by the
   tunnel extension itself, since the app is asleep by then
   ([ios-room-failover.md](ios-room-failover.md)).
+- A room follows the phone from Wi-Fi to mobile data and back: it is opened again
+  on the new network a second and a half after the phone has settled there, on
+  Android and the iPhone.
 - Latency where it can honestly be measured: through the tunnel for the
   connection you are on; for a server you are not connected to, ICMP first and a
   TCP connect to the port the link names where ICMP is filtered. An olcRTC room

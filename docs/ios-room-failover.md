@@ -53,6 +53,11 @@ origin changes the selection before that restart stops the tunnel.
 - `OlcrtcEngine` hands the engine the primary and the extras (`applyRooms`),
   installs `RoomKeeper` as the engine's session listener, and can `relaunch`
   over a new list.
+- `RoomHandover` says when the phone has moved to another network and stayed
+  there for a second and a half; `RoomKeeper` then relaunches the room on it, and
+  does not wait for the session's liveness to notice that the old path is gone
+  (15 to 25 seconds). The resolvers read at the start are the old network's, so
+  they are asked after the public one from then on.
 - `RoomList` reads a subscription body - plain or base64 - for the line whose
   carrier and key are the running location's, and the rooms beside it. The key
   alone does not name a location: the platform writes one line per carrier for
