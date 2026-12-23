@@ -174,7 +174,7 @@ class LogScrubber(private val salt: Long) {
         private const val FNV_OFFSET = -3750763034362895579L   // 0xcbf29ce484222325
         private const val FNV_PRIME = 1099511628211L           // 0x100000001b3
 
-        private val CRYPT_LINK = Regex("""\b(?:olcrtc|happ)://crypt\d/\S+""")
+        private val CRYPT_LINK = Regex("""\b(?:olcrtc|happ|ghostlane)://crypt\d/\S+""")
 
         private val UUID = Regex(
             """\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-""" +

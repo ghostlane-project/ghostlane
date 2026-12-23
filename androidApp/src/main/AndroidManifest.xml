@@ -63,7 +63,7 @@
             </intent-filter>
             <!--
                 The one-tap import link. ghostlane://add?url=… (or proofkit://, add/<list>,
-                import/…) from anywhere;
+                import/…) from anywhere, and a link a provider hid, ghostlane://crypt2/…;
                 https://proofkit.org/add#… verified against
                 /.well-known/assetlinks.json so a Telegram button opens the app
                 and not the browser.
@@ -76,6 +76,7 @@
                 <data android:scheme="proofkit" />
                 <data android:host="add" />
                 <data android:host="import" />
+                <data android:host="crypt2" />
             </intent-filter>
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />

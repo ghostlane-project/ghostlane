@@ -24,6 +24,7 @@ That is all it takes. The rest is what you can add:
 | To say that a list has ended, is out of traffic or paused | `sub-closed` | [A closed list](#a-list-that-is-closed) |
 | To keep customers when your address is blocked | `fallback-url`, `new-url` | [Headers](#what-the-app-reads-from-your-list) |
 | Not to show the list's address on the screen | `hide-settings` | [Hidden details](#a-list-whose-details-you-hide) |
+| To hide the address in the link itself | `ghostlane://crypt2/…` | [A hidden link](#a-link-that-hides-your-address) |
 
 An answer with several of them:
 
@@ -118,6 +119,27 @@ The Android app from Google Play shows the block without a button: your words ar
 With `hide-settings: true` the app does not show the list's address: where it would stand, the settings say that the provider hid the details, and a list without a `profile-title` is named "Server list", not by its host. The list offers no share, no QR code and no router export. Of a server the app shows a customer its name, its protocol and transport and its latency, for any list, and the log names a server by a tag. `hide-settings: false` shows the address again; an answer without the header leaves the list as it was.
 
 This hides from the screen. It is not a secret: the list is on your customer's own device, and whoever asks your address with the same link gets the same body.
+
+## A link that hides your address
+
+`ghostlane://crypt2/…` is a list's address encrypted for the app. You make it yourself, on your server, one for each customer, and ask nobody:
+
+```sh
+php hide-link.php 'https://sub.example.com/abc'
+python3 hide-link.py 'https://sub.example.com/abc'
+```
+
+The two programs are [`providers/hide-link.php`](providers/hide-link.php) and [`providers/hide-link.py`](providers/hide-link.py), some twenty lines each: copy the function into your bot. The link is about 200 characters long, fits in a QR code and opens the app when tapped. In a Telegram button, which takes web addresses only, put a page of yours that leads to it.
+
+A list that came this way is treated as hidden everywhere: no address, no router export, and what a customer shares is the link, not the address in it. You do not need `hide-settings` for it. Give your customers the plain address as well if they use other apps: only Ghostlane 1.0.544 and later opens these links, on every system, and the command-line client does not.
+
+It keeps the address from being read, copied or passed on by hand. It is not a safe: the app can open the link, so a person who takes the app apart can too. Keep counting [devices](#devices) if you sell by the device.
+
+To write it in another language: the link is base64url, without padding, of `E | IV | text | tag`, where `E` is the public key of an X25519 pair made for this one link, `IV` is 16 random bytes, `text` is the address in AES-256-CBC with PKCS #7 padding, and `tag` is HMAC-SHA256 of `IV | text`. With `S` the X25519 secret of your pair and the app's key and `A` the app's public key, the AES key is `SHA-256("ghostlane-crypt2-enc" | S | E | A)` and the HMAC key `SHA-256("ghostlane-crypt2-mac" | S | E | A)`. The app's public key, in base64:
+
+```text
+wTJrFbsBqTQ+QwCODPXAPFMYMuVCopdNDJeWmvwnSjI=
+```
 
 ## Routing you can send with a list
 

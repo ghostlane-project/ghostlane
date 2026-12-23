@@ -6,6 +6,10 @@ A subscription button made for another app now works in Ghostlane: copy the link
 
 A subscription that answers with Xray's JSON configs, one or many, with a sing-box config or with a Clash config in YAML now loads: the app and the Linux command line client take the servers out of it under the names it gives them. 3x-ui's `/json/` address and Remnawave's Xray JSON are such lists. A Clash config can also be pasted as text. The app also reads a Clash list's rules, when the list comes over HTTPS: what it sends straight out, through the tunnel or nowhere, by name, address or site list. Rules by program, by port and from separate rule files are left out, and Settings → Routing says how many.
 
+### Links that hide a list's address
+
+A provider can now hide a list's address in the link itself, `ghostlane://crypt2/…`, with a short program from the [guide for providers](https://github.com/ghostlane-project/ghostlane/blob/main/docs/providers.md#a-link-that-hides-your-address). The app opens such a link by a tap, a paste or a QR code, and neither shows the address nor shares it.
+
 ### Routing from your provider
 
 A provider's routing profile now works in full. Its site lists are downloaded from the addresses it gives and apply from the next connection on, what it blocks is blocked, and a profile that sends only its own sites through the tunnel does so. Until now the app followed the few lists it knew by name and left the rest out. Only the lists the profile names are downloaded, not the whole files. Your own rules still come first, and Settings → Routing says what the list adds and switches it off.

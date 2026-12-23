@@ -57,8 +57,8 @@ DRY_WORKFLOW = ".github/workflows/release-dry.yml"
 # never written is not 'true': the question fails closed.
 SIGNED = "needs.plan.outputs.signed == 'true'"
 # Baked into every build, published with every release, and no key to anything
-# outside the app: the crypt1 list key and the hash of the admin unlock.
-HARMLESS = ("OLCBOX_CRYPT_KEY_V1", "OLCBOX_ADMIN_PASS_SHA256")
+# outside the app: the crypt1 list key, the one that opens hidden links and the hash of the admin unlock.
+HARMLESS = ("OLCBOX_CRYPT_KEY_V1", "OLCBOX_CRYPT_KEY_V2", "OLCBOX_ADMIN_PASS_SHA256")
 # The gate's rooms. release.yml may hand them to gate.yml and to nothing else,
 # and gate.yml must be unable to use them in a dry run.
 ROOMS = ("GATE_TELEMOST_ROOMS", "GATE_WBSTREAM_ROOMS", "GATE_WBSTREAM_TOKEN", "GATE_JITSI_HOSTS",

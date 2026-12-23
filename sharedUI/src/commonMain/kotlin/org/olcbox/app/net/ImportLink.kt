@@ -1,5 +1,6 @@
 package org.olcbox.app.net
 
+import org.olcbox.app.crypt.HiddenLinks
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
 
@@ -19,7 +20,9 @@ import kotlin.io.encoding.ExperimentalEncodingApi
  * percent-encoded. Never on the web origin: there the path reaches the server.
  *
  * The payload is whatever a paste accepts: a list URL, an `olcrtc://crypt1/…`
- * link of ours, a partner's `happ://crypt5/…`.
+ * link of ours, a partner's `happ://crypt5/…`. A hidden link
+ * (`ghostlane://crypt2/…`) needs no envelope: it opens the app itself, and is
+ * its own payload.
  */
 object ImportLink {
     /**
@@ -47,6 +50,7 @@ object ImportLink {
     /** The payload of an import link, or null for anything that is not one. */
     fun payloadOf(uri: String): String? {
         val text = uri.trim()
+        if (HiddenLinks.isHiddenLink(text)) return text
         val lower = text.lowercase()
         val scheme = schemePrefixes.firstOrNull { lower.startsWith(it) }
         val prefix = scheme ?: webPrefixes.firstOrNull { lower.startsWith(it) } ?: return null

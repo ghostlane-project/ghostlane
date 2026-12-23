@@ -615,8 +615,8 @@ data class LocationEntry(
     @SerialName("subscription_url")
     val subscriptionUrl: String? = null,
     /**
-     * The encrypted link this subscription arrived as — `olcrtc://crypt1/…` or a
-     * partner's `happ://crypt5/…` — when it did.
+     * The encrypted link this subscription arrived as — `olcrtc://crypt1/…`, a
+     * provider's `ghostlane://crypt2/…` or a partner's `happ://crypt5/…` — when it did.
      *
      * Its presence is what makes a subscription secret: the link exists so the
      * endpoint is not readable, and [subscriptionUrl] holds exactly the endpoint it
