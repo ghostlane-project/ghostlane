@@ -5,6 +5,7 @@ import org.olcbox.app.data.model.LocationBundleV4
 import org.olcbox.app.data.model.LocationConfig
 import org.olcbox.app.data.model.LocationEntry
 import org.olcbox.app.data.model.SubscriptionSettings
+import org.olcbox.app.data.model.RatingRecord
 import org.olcbox.app.data.model.RoutingSettings
 
 interface LocationsRepository {
@@ -161,6 +162,10 @@ interface LocationsRepository {
 
     /** Null replays it — see "replay first run" in settings. */
     suspend fun setOnboardingSeen(atMillis: Long?)
+
+    /** What the app remembers to choose when it asks for a rating: see [RatingRecord]. */
+    suspend fun getRatingRecord(): RatingRecord
+    suspend fun setRatingRecord(record: RatingRecord)
 }
 
 data class SubscriptionFetchProxy(

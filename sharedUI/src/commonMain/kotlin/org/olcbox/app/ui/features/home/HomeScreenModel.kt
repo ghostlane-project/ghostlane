@@ -46,6 +46,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -60,6 +61,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.olcbox.app.data.exporter.LogExporter
 import org.olcbox.app.data.importer.ConfigImporter
 import org.olcbox.app.data.model.LocationConfig
+import org.olcbox.app.data.model.RatingRecord
 import org.olcbox.app.data.model.RoutingSettings
 import org.olcbox.app.log.LogsExport
 import org.olcbox.app.net.ImportPreview
@@ -85,7 +87,13 @@ class HomeScreenViewModel(
      * on while the app does not: what a phone's chart shows of the time its app
      * spent in the background is measured by it.
      */
-    private val clock: () -> Long = ::nowMillis
+    private val clock: () -> Long = ::nowMillis,
+    /**
+     * Asks for a rating in the store the app came from, and says whether it
+     * could: not from the background, nor over something else on the screen.
+     * Null where there is no store to ask for. See [RatingRecord].
+     */
+    private val askForRating: (() -> Boolean)? = null
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(
@@ -520,6 +528,8 @@ class HomeScreenViewModel(
             }
         }
 
+        askForRating?.let { ask -> viewModelScope.launch { askForRatingWhenItWorks(ask) } }
+
         viewModelScope.launch {
             combine(vpnManager.status, vpnManager.hold) { status, hold -> status to hold }.collect { (status, hold) ->
                 _state.update {
@@ -536,6 +546,25 @@ class HomeScreenViewModel(
                     measurementEpoch++
                     _channelLatency.value = null
                 }
+            }
+        }
+    }
+
+    /**
+     * Once a session has held, and never in a run of the app that saw one fail.
+     * The system decides whether anything is shown, and tells nobody what was
+     * answered, so there is nothing here to ask the person first or thank for.
+     */
+    private suspend fun askForRatingWhenItWorks(ask: () -> Boolean) {
+        var failed = false
+        vpnManager.status.collectLatest { status ->
+            if (status is VpnStatus.Error) failed = true
+            if (failed || status !is VpnStatus.Connected) return@collectLatest
+            delay(RatingRecord.GOOD_SESSION_MILLIS)
+            withContext(NonCancellable) {
+                val now = clock()
+                val record = locationsRepository.getRatingRecord().afterGoodSession(now)
+                locationsRepository.setRatingRecord(if (record.mayAsk(now) && ask()) record.asked(now) else record)
             }
         }
     }

@@ -804,6 +804,9 @@ data class LocationBundleV4(
      */
     @SerialName("onboarding_seen_at")
     val onboardingSeenAt: Long? = null,
+    /** See [RatingRecord]; kept here for the reason stated on [settings]. */
+    @SerialName("rating")
+    val rating: RatingRecord = RatingRecord(),
     /**
      * The server lists whose host refused this device, with no servers: see
      * [RefusedList]. Read back as none from a bundle written before it.

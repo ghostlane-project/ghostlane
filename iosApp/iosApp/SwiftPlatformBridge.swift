@@ -2,6 +2,7 @@ import AVFoundation
 import Foundation
 import SwiftUI
 import SharedUI
+import StoreKit
 import UniformTypeIdentifiers
 import UIKit
 
@@ -191,6 +192,22 @@ final class SwiftPlatformBridge: NSObject, @preconcurrency IosPlatformBridge, UI
             popover.permittedArrowDirections = []
         }
         presenter.present(controller, animated: true)
+    }
+
+    /// The system's own request. It decides whether anything is shown (at most
+    /// three times a year, never in TestFlight) and tells nobody the answer.
+    func askForRating() -> Bool {
+        let front = UIApplication.shared.connectedScenes.first { $0.activationState == .foregroundActive }
+        guard let scene = front as? UIWindowScene,
+              let screen = scene.windows.first(where: \.isKeyWindow)?.rootViewController,
+              screen.presentedViewController == nil
+        else { return false }
+        if #available(iOS 16.0, *) {
+            AppStore.requestReview(in: scene)
+        } else {
+            SKStoreReviewController.requestReview(in: scene)
+        }
+        return true
     }
 
     private func topPresenter() -> UIViewController? {

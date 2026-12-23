@@ -6,6 +6,10 @@ A subscription button made for another app now works in Ghostlane: copy the link
 
 A subscription that answers with Xray's JSON configs, one or many, with a sing-box config or with a Clash config in YAML now loads: the app and the Linux command line client take the servers out of it under the names it gives them. 3x-ui's `/json/` address and Remnawave's Xray JSON are such lists. A Clash config can also be pasted as text. Its groups and rules are not read.
 
+### A rating request on the iPhone
+
+The app may ask for a rating in the App Store after five days on which a connection held, at most once in four months, and never in a run that saw a connection fail. The request is the system's own; the count stays on the device.
+
 ### Fixed
 
 A Hysteria2 password with characters escaped in the link (`%2F`, `%3A`) was sent to the server as written, so the connection was refused. It is now decoded. A `+` in a Trojan, Shadowsocks or Hysteria2 password stays a `+`.

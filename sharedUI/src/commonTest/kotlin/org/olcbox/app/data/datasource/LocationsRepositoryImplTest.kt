@@ -30,6 +30,7 @@ import org.olcbox.app.data.model.LocationBundleV4
 import org.olcbox.app.data.model.LocationConfig
 import org.olcbox.app.data.model.LocationEntry
 import org.olcbox.app.data.model.LocationMetadata
+import org.olcbox.app.data.model.RatingRecord
 import org.olcbox.app.data.model.RefusedList
 import org.olcbox.app.data.model.RoutingMode
 import org.olcbox.app.data.model.RoutingSettings
@@ -2062,7 +2063,8 @@ class LocationsRepositoryImplTest {
             stored = LocationBundleV4(
                 routing = routing,
                 vpnDisclosureAcceptedAt = 42L,
-                onboardingSeenAt = 43L
+                onboardingSeenAt = 43L,
+                rating = RatingRecord(goodDays = 3)
             )
         )
         val repo = repoRespondingWith(source, MockEngine { respond(listBody) })
@@ -2072,11 +2074,11 @@ class LocationsRepositoryImplTest {
         val stored = source.stored!!
         assertEquals(listOf("https://example.test/alpha"), stored.locations.map { it.subscriptionUrl })
         assertNotNull(stored.activeLocationId)
-        // One comparison, so that a failure names all three at once.
+        // One comparison, so that a failure names all of them at once.
         assertEquals(
-            listOf(43L, 42L, routing),
-            listOf(stored.onboardingSeenAt, stored.vpnDisclosureAcceptedAt, stored.routing),
-            "the intro seen, the disclosure accepted and the routing choice, after the import"
+            listOf(43L, 42L, routing, RatingRecord(goodDays = 3)),
+            listOf(stored.onboardingSeenAt, stored.vpnDisclosureAcceptedAt, stored.routing, stored.rating),
+            "the intro seen, the disclosure accepted, the routing choice and the rating's record, after the import"
         )
     }
 
