@@ -11,6 +11,7 @@ import org.olcbox.app.data.model.RouteStep
 import org.olcbox.app.net.ListedSets
 import org.olcbox.app.net.Routing
 import org.olcbox.app.net.RoutingRule
+import org.olcbox.app.net.SocksLogin
 import org.olcbox.app.net.XrayConfig
 import org.olcbox.app.net.XrayGeodata
 import org.olcbox.app.net.cidrs
@@ -95,11 +96,20 @@ internal class RulePlan(rules: Routing.RuleBased, val lists: XrayGeodata.Lists?)
  * the network underneath and its address held to the rules (`IPIfNonMatch`).
  * Before it, and after everything a person or a list has said, stands what the
  * app itself asks the line ([CoreBlockedOnly.ASKED_NAMES]).
+ *
+ * Ahead of them all, whoever comes in with [lineLogin] goes by the line.
  */
-internal fun JsonObjectBuilder.putRouting(plan: RulePlan?) {
+internal fun JsonObjectBuilder.putRouting(plan: RulePlan?, lineLogin: SocksLogin? = null) {
     putJsonObject("routing") {
         put("domainStrategy", if (plan?.onlyNamed == true) CoreBlockedOnly.DOMAIN_STRATEGY else "AsIs")
         putJsonArray("rules") {
+            if (lineLogin != null) {
+                addJsonObject {
+                    put("type", "field")
+                    putJsonArray("user") { add(lineLogin.username) }
+                    put("outboundTag", CoreConfig.LINE)
+                }
+            }
             addJsonObject {
                 put("type", "field")
                 putJsonArray("inboundTag") { add(CoreInbound.TAG) }

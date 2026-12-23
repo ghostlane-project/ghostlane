@@ -60,7 +60,7 @@ TESTS="$ROOT/iosApp/Tests/AppRoomCheck"
 APP_SWIFT="$ROOT/iosApp/iosApp/SwiftOlcRtcManager.swift"
 # The line probe's, beside it.
 PROBE_SWIFT="$ROOT/iosApp/iosApp/SwiftLineProbe.swift
-$ROOT/iosApp/iosApp/LineProbeClient.swift
+$ROOT/iosApp/PacketTunnel/LineProbeClient.swift
 $ROOT/iosApp/PacketTunnel/HostPin.swift"
 PROBE_CONFIG="$ROOT/sharedUI/src/jvmTest/resources/reference-configs/ios-core-socks.json"
 WORKFLOW="$ROOT/.github/workflows/rust-ios.yml"
@@ -117,7 +117,7 @@ plan() {
   echo "  HarnessTests:  iosApp/Tests/AppRoomCheck/HarnessTests.swift, PipeHub.swift"
   echo "app package (AppRoomCheck):"
   echo "  AppRoomCheckBridge: iosApp/iosApp/SwiftOlcRtcManager.swift (byte for byte), the same two bindings"
-  echo "                      iosApp/iosApp/SwiftLineProbe.swift, LineProbeClient.swift, iosApp/PacketTunnel/HostPin.swift (the same)"
+  echo "                      iosApp/iosApp/SwiftLineProbe.swift, iosApp/PacketTunnel/LineProbeClient.swift, HostPin.swift (the same)"
   echo "  AppRoomCheckTests:  iosApp/Tests/AppRoomCheck/RoomCheckTests.swift, PipeHub.swift, LineProbeTests.swift, SocksUpstream.swift"
   echo "Both in Swift 6 for the simulator (arm64), linked with SharedUI.framework, -L <the $SLICE slice> and"
   echo "  $(echo "$LINK_FLAGS" | tr '\n' ' ')"

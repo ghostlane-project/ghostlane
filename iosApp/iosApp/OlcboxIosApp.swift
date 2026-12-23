@@ -893,6 +893,11 @@ final class SwiftPacketTunnelBridge: NSObject, @unchecked Sendable, IosPacketTun
                 request.coreConfig,
                 to: container.appendingPathComponent("core.json")
             )
+            // The other servers of the country, for the extension to go on with
+            // when this one falls silent (LineKeeper), and no word of a move
+            // that belongs to the session before.
+            try Self.handOver(request.spareLines, to: container.appendingPathComponent("lines.json"))
+            try Self.handOver(nil, to: container.appendingPathComponent("moved.json"))
             // What the Go engines read, left by a build that still wrote it:
             // sing-box's config and rule sets, Go's Xray config. Nothing
             // reads them now; removed so the container holds this start's
@@ -939,6 +944,21 @@ final class SwiftPacketTunnelBridge: NSObject, @unchecked Sendable, IosPacketTun
                 result: IosBridgeResult(success: reason == nil, message: reason)
             )
         }
+    }
+
+    /// Where the extension took the session while the app was not looking
+    /// (`SessionMove` there), told once.
+    func takeSessionMove() -> IosSessionMove? {
+        guard let container = FileManager.default.containerURL(
+            forSecurityApplicationGroupIdentifier: Self.appGroupId
+        ) else { return nil }
+        let url = container.appendingPathComponent("moved.json")
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        try? FileManager.default.removeItem(at: url)
+        guard let move = try? JSONSerialization.jsonObject(with: data) as? [String: String],
+              let from = move["from"], let to = move["to"]
+        else { return nil }
+        return IosSessionMove(fromStorageId: from, toStorageId: to)
     }
 
     /// Writes the file, or removes it when there is nothing to write.

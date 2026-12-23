@@ -111,6 +111,14 @@ up. The first line that carries traffic becomes the active one, and the app says
 which. It never changes the country or the list, and nothing moves back by
 itself.
 
+On the iPhone the tunnel does this itself, because iOS suspends the app. When the
+phone sends and nothing comes back, the tunnel asks its server through the line, and
+after two questions without an answer it tries the others, up to twelve of them, one
+after another. Once one answers, its own server is asked once more and keeps the
+session if it is back: then it was the network that was gone. The app learns of a
+move when you open it next, makes that server the active one and says which it is. A
+session on the iPhone does not move into an olcRTC room, or out of one.
+
 The desktop differs in three things. The count begins from a server the app is
 already retrying: a core or an olcRTC engine that died, or a server chosen while
 connected that never answered. A server that goes quiet under a core that keeps

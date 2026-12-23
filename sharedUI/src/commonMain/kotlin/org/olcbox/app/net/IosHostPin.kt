@@ -29,12 +29,17 @@ data class IosHostPin(val server: String, val unresolved: String) {
     fun handOver(config: String): String {
         require(config.startsWith("{\"") && config.endsWith("}")) { "core.json is a JSON object with members" }
         require("\"${IosCore.HOST_PIN_PLACEHOLDER}\"" in config) { "core.json is not written for the placeholder" }
+        return head() + config.substring(1)
+    }
+
+    /** What [handOver] puts in the place of the document's opening brace. */
+    fun head(): String {
         val meta = buildJsonObject {
             putJsonObject("hostPin") {
                 put("server", server)
                 put("unresolved", unresolved)
             }
         }
-        return "{\"meta\":$meta,${config.substring(1)}"
+        return "{\"meta\":$meta,"
     }
 }

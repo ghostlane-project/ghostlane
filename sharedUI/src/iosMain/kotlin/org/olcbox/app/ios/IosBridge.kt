@@ -186,6 +186,11 @@ data class IosPacketTunnelStartRequest(
     val coreConfig: String?,
     val olcrtc: IosOlcRtcStartRequest?,
     /**
+     * `lines.json` ([org.olcbox.app.net.IosSpareLines]): the other servers the
+     * extension may go on with, or null where a session stays on its own.
+     */
+    val spareLines: String? = null,
+    /**
      * RoutingSettings.killSwitch as it stands at this start. The bridge writes
      * it into the VPN profile before it starts the tunnel (`includeAllNetworks`
      * and on-demand), and the extension reads the profile, so one value governs
@@ -227,6 +232,9 @@ data class IosOlcRtcRoomsUpdate(
     val failoverRooms: List<String>
 )
 
+/** A session that went over to another server by itself, by the locations' storage ids (LineKeeper.swift). */
+data class IosSessionMove(val fromStorageId: String, val toStorageId: String)
+
 /**
  * Starting and stopping the packet tunnel extension, which only the app can ask
  * the system to launch. Every transport goes through it, olcRTC included.
@@ -244,6 +252,9 @@ interface IosPacketTunnelBridge {
     fun start(request: IosPacketTunnelStartRequest, callback: IosBridgeCallback)
     fun stop()
     fun isRunning(): Boolean
+
+    /** The move of a running session the app has not been told of yet, told once; null when there is none. */
+    fun takeSessionMove(): IosSessionMove?
 
     /**
      * Whether iOS brings the tunnel back by itself when it goes down: the VPN

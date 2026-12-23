@@ -40,6 +40,10 @@ On Android and the desktop a blocked transport used to be waited for, ten second
 
 When a server is published over several protocols, the iPhone now checks them before it connects, as Android and the desktop do: it takes the first that carries traffic, and when none does, an olcRTC room of the same country. You no longer have to try them one by one. On every platform a room on a service the app no longer joins is passed over. The switch is in the server-list settings.
 
+### The iPhone moves to another server when yours goes silent
+
+With smart connect on, a session on the iPhone whose server stops answering goes over to another server of the same country in the same list by itself, as on Android. The VPN stays up meanwhile, and nothing leaves the phone outside it. The app says which server it is on when you open it. It never changes the country, and stays where it is when only the network was gone.
+
 ### Your rules work in olcRTC rooms
 
 On Android and the iPhone a rule "through the tunnel" now holds in an olcRTC room even when the site belongs to a country that goes direct, and what a provider's profile blocks is blocked there too. Until now a room knew only what goes direct, so `news.ru` stayed outside the tunnel under Bypass Russia whatever you had asked for. The rules are asked in the same order as on a server. Thanks to @grixan482 for the engine's part and the report (#323).
