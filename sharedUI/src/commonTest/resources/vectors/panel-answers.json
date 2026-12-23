@@ -562,11 +562,11 @@
         "X-Hwid-Active": "true",
         "Date": "Sun, 29 Nov 2026 23:47:31 GMT"
       },
-      "body": "c29ja3M6Ly8xOTguNTEuMTAwLjE6MSNEZXZpY2UlMjBibG9ja2VkCg==",
+      "body": "c25lbGw6Ly8xOTguNTEuMTAwLjE6MSNEZXZpY2UlMjBibG9ja2VkCg==",
       "expect": {
         "servers": []
       },
-      "note": "made from the capture: 198.51.100.1 is no placeholder of the panel, so nothing is refused (and the socks line is no server)"
+      "note": "made from the capture: 198.51.100.1 is no placeholder of the panel, so nothing is refused (and neither program reads a snell line as a server)"
     },
     {
       "name": "xui-x2-two-placeholder-lines-are-no-refusal",
