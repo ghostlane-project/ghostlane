@@ -273,7 +273,7 @@ fun HomeScreen(
     }
 
     // Null while the stored answer is still arriving, so a returning user does
-    // not get three screens of introduction flashed at them on every launch.
+    // not get the welcome screen flashed at them on every launch.
     val onboardingSeen by viewModel.onboardingSeen.collectAsState()
     if (onboardingSeen == false) {
         OnboardingScreen(

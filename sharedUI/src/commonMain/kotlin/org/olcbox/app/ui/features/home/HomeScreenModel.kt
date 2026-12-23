@@ -454,7 +454,7 @@ class HomeScreenViewModel(
     /**
      * Whether the first-run walkthrough has run. Null until the stored answer
      * arrives — the opposite of the flag above, and for the same kind of reason:
-     * defaulting to "not seen" would flash three screens of introduction at
+     * defaulting to "not seen" would flash the welcome screen at
      * somebody on their hundredth launch, every launch, for as long as the read
      * took.
      */
@@ -908,6 +908,9 @@ class HomeScreenViewModel(
                         subscriptionProxy = vpnManager.subscriptionFetchProxy()
                     )
                 }
+                // The first launch can be a provider's link. Its list is on the
+                // board, so the screen that asks for one has nothing left to ask.
+                if ((report.imported || report.refused != null) && _onboardingSeen.value != true) markOnboardingSeen()
                 // The list's host refused this device. The list is on the board
                 // now with nothing in it but why; said here too, because the
                 // person who pasted it is waiting to hear what came of it, and

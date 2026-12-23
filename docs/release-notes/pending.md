@@ -18,6 +18,10 @@ The app may ask for a rating in the App Store after five days on which a connect
 
 The Routing screen fits one screen of a phone: it says which mode is in force and who set it, the provider's routing is one line that opens to its numbers, and your rules are added from the field itself. Settings that belong together stand on one card, with what they do under their names.
 
+### One welcome screen in place of three
+
+The first launch says whose servers the app uses, what it takes and that it needs no account, with the button that adds a list. Somebody whose first launch is a provider's link goes straight to the list.
+
 ### Fixed
 
 A Hysteria2 password with characters escaped in the link (`%2F`, `%3A`) was sent to the server as written, so the connection was refused. It is now decoded. A `+` in a Trojan, Shadowsocks or Hysteria2 password stays a `+`.

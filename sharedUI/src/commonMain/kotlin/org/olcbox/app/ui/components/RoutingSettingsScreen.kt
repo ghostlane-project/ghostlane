@@ -212,7 +212,7 @@ fun RoutingSettingsScreen(
             .padding(horizontal = 24.dp)
             .padding(bottom = 32.dp)
     ) {
-        PkScreenHeader(title = stringResource(Res.string.settings_routing), subtitle = providerCard.summaryInForce(settings.mode), onBack = onBack)
+        PkScreenHeader(title = stringResource(Res.string.settings_routing), onBack = onBack)
         Spacer(Modifier.height(12.dp))
         PkGroup({
             RoutingValueRow(
@@ -492,6 +492,7 @@ internal fun CustomRulesCard(
                     singleLine = false,
                     minLines = 1,
                     maxLines = 5,
+                    shape = RoundedCornerShape(12.dp),
                     isError = report?.unclear?.isNotEmpty() == true && input.isNotEmpty(),
                     label = { Text(stringResource(Res.string.routing_rules_add_hint)) },
                     placeholder = { Text(stringResource(Res.string.routing_rules_add_placeholder)) },
@@ -725,7 +726,8 @@ private fun RuleListBlock(
                     onRemove = { onRemove(entry) }
                 )
             }
-            TextButton(onClick = { confirming = true }, enabled = enabled) {
+            // One entry has its own button for it.
+            if (entries.size > 1) TextButton(onClick = { confirming = true }, enabled = enabled) {
                 Text(stringResource(Res.string.routing_rules_clear), color = pk.danger.copy(alpha = if (enabled) 1f else 0.42f))
             }
         }

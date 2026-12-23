@@ -115,7 +115,7 @@ class StoreScreenshotsRenderTest {
         Frame("02-rooms-and-seats", "Rooms, and\nhow full they are", "See the seats before you take one", headCut = true) {
             Board(connected = false)
         },
-        Frame("03-what-it-is", "Carried over\nWebRTC", "The media transport a video call uses") {
+        Frame("03-what-it-is", "Your servers,\none app", "No account and nothing to sign up for") {
             OnboardingScreen(onFinished = {}, onAddServerList = {})
         },
         Frame("04-how-it-works", "How the VPN\nconnection works", "Asked once, before the first connection", headCut = true) {
