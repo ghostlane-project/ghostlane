@@ -34,6 +34,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.olcbox.app.CurrentAppInfo
 import org.olcbox.app.crypt.CryptCodec
+import org.olcbox.app.crypt.HiddenLinks
 import org.olcbox.app.data.device.DeviceDescription
 import org.olcbox.app.data.device.asciiHeader
 import org.olcbox.app.data.device.deviceDescription
@@ -118,6 +119,7 @@ class LocationsRepositoryImpl(
     private val describeDevice: () -> DeviceDescription = ::deviceDescription,
     private val nowEpochMs: () -> Long = { kotlin.time.Clock.System.now().toEpochMilliseconds() },
     private val cryptCodec: CryptCodec? = CryptCodec.default(),
+    private val hiddenLinks: HiddenLinks? = HiddenLinks.default(),
     private val partnerLinkResolver: PartnerLinkResolver? = HttpPartnerLinkResolver(httpClient)
 ) : LocationsRepository {
     private data class ImportSource(
@@ -990,8 +992,9 @@ class LocationsRepositoryImpl(
 
         // crypt1: a pasted `olcrtc://crypt1/<blob>` link decrypts to either an
         // http(s) subscription URL or inline olcrtc:// lines. Marker-only, so a
-        // plain link falls straight through unchanged.
-        val effective = cryptCodec?.decryptLink(resolvedInput) ?: resolvedInput
+        // plain link falls straight through unchanged. So does a link a provider
+        // hid by itself, `ghostlane://crypt2/<blob>`.
+        val effective = cryptCodec?.decryptLink(resolvedInput) ?: hiddenLinks?.open(resolvedInput) ?: resolvedInput
 
         // A host that failed said so to this device; what it then says to a
         // browser (often a 403, for being one) is not the reason to tell.

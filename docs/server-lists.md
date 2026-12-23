@@ -40,8 +40,16 @@ v2rayNG, Stash, Shadowrocket and the forks of Clash. The address is read on the
 device and asked of nobody but the list's own host. What comes back has to be a
 list the app reads; many panels send one to an app they do not know.
 
-A hidden link (`happ://crypt5/…`) is another matter: only its maker knows what
-is in it, so Ghostlane opens only those whose provider arranged it.
+A hidden link of another app (`happ://crypt5/…`) is another matter: only its
+maker knows what is in it, so Ghostlane opens only those whose provider arranged
+it.
+
+Any provider can hide a list's address for Ghostlane itself: such a link starts
+with `ghostlane://crypt2/`. Open it, paste it or scan it like any other. The app
+shows "Encrypted link" in place of the address, shares the link and never what is
+in it, and offers no router export. How to make one is in the
+[provider's guide](providers.md#a-link-that-hides-your-address). The
+command-line client does not open them.
 
 ## A list of whole configs
 
