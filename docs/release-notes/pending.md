@@ -48,6 +48,10 @@ On Android and the iPhone a rule "through the tunnel" now holds in an olcRTC roo
 
 The Shortcuts app has three new actions: Connect, Disconnect, and Connect or disconnect. With them the VPN can come up when you open an app and go down when you close it, answer to Siri, or sit on the Action button. They do what the big button does and say how it went. iOS 16.4 or later; see docs/automation.md.
 
+### Only blocked sites, on the iPhone too
+
+The mode "Only blocked sites through the tunnel" is now on the iPhone. Sites blocked in Russia, and services that shut Russian users out, go through the tunnel, and everything else connects directly, so banks and local sites work as if there were no VPN. It is in Settings, Routing. In an olcRTC room this mode still carries everything.
+
 ### WebTunnel under its own name
 
 A WebTunnel line, VLESS over an HTTP upgrade on an ordinary website's address, was shown as "TLS" among the others. It is now called WebTunnel and has a filter of its own. Smart connect tries it beside the server's other protocols: until now it never did, because the app took the line for another server.

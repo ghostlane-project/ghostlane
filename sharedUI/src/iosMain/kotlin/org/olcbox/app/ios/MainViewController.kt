@@ -43,8 +43,8 @@ import org.olcbox.app.data.datasource.LocationsRepositoryImpl
 import org.olcbox.app.data.exporter.IosLogExporter
 import org.olcbox.app.data.importer.IosConfigImporter
 import org.olcbox.app.data.model.LocationConfig
+import org.olcbox.app.data.model.RoutingMode
 import org.olcbox.app.data.sets.IosProviderSets
-import org.olcbox.app.net.IosRouting
 import org.olcbox.app.data.share.ConfigShareService
 import org.olcbox.app.ui.OlcboxAppContent
 import org.olcbox.app.ui.components.ApplicationSettingsSheet
@@ -369,7 +369,6 @@ private fun IosApp(
             )
 
             if (isAppSettingsOpen) {
-                val ownRouting = IosRouting.supported(routingSettings)
                 val selected = homeState.selectedLocation
                 ApplicationSettingsSheet(
                     updateSettings = updateSettings,
@@ -395,11 +394,10 @@ private fun IosApp(
                     isConnectionActive = homeState.isVpnConnected,
                     subscriptionSettings = subscriptionSettings,
                     onSubscriptionSettingsChanged = dependencies.homeViewModel::updateSubscriptionSettings,
-                    routingSettings = ownRouting,
-                    routingModes = IosRouting.modes,
+                    routingSettings = routingSettings,
                     onRoutingSettingsChanged = dependencies.homeViewModel::updateRoutingSettings,
                     providerRoutingCard = selectedServerProviderRoutingCard(
-                        selected, ownRouting, subscriptionSettings, IosRouting.modes, dependencies.homeViewModel.providerSets
+                        selected, routingSettings, subscriptionSettings, RoutingMode.entries, dependencies.homeViewModel.providerSets
                     ),
                     onProviderRoutingChanged = { on ->
                         selected?.subscriptionUrl?.let { url ->

@@ -42,7 +42,7 @@ the tunnel too.
 | Platform | What applies |
 | --- | --- |
 | Android, TUN and proxy | Every mode and your rules. An olcRTC room applies your rules, the provider's and a bypass itself, in the same order as a server: direct, through the tunnel, blocked. What a room does not take is the lists that are files: a provider's site lists, and the list of blocked-only, so in a room that mode carries everything |
-| iOS | All traffic or Bypass Russia, Iran or China, with personal and provider rules. An olcRTC room applies them as on Android |
+| iOS | Every mode and your rules. An olcRTC room applies them as on Android, and blocked-only in a room carries everything there too |
 | macOS, proxy and tunnel | Every mode and your rules |
 | Windows | Every mode and your rules in proxy mode. The Windows tunnel carries everything, and the routing screen says to use proxy mode for it |
 | Linux | olcRTC rooms: a bypass and your rules. The engine runs as root there, and root keeps its own route out of the tunnel. Other servers carry everything: their cores run as the user and reach the server bound to the physical interface, and the rules have not been moved there. The routing screen says so and does not offer blocked-only |

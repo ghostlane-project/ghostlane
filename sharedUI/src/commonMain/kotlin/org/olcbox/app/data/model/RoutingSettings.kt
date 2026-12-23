@@ -58,7 +58,7 @@ enum class RoutingMode {
         BypassIran -> "Iranian destinations and your local network connect directly. Other traffic uses the VPN."
         BypassChina -> "Chinese destinations and your local network connect directly. Other traffic uses the VPN."
         BlockedOnly -> "Sites blocked in Russia, and services that shut Russian users out, go through the tunnel; " +
-            "everything else connects directly. On Android, olcRTC rooms still carry everything."
+            "everything else connects directly. On a phone, olcRTC rooms still carry everything."
     }
 
     /** The one line the settings hub shows. */

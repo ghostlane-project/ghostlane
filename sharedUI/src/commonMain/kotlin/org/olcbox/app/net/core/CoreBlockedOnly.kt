@@ -9,6 +9,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
+import org.olcbox.app.crypt.PlatformCrypto
 import org.olcbox.app.net.ChannelLatency
 import org.olcbox.app.net.Routing
 import org.olcbox.app.net.TunnelVerifier
@@ -54,6 +55,14 @@ import org.olcbox.app.net.XrayGeodata
 object CoreBlockedOnly {
     /** The file the host puts in the core's geodata directory. */
     val FILE: XrayGeodata.File = XrayGeodata.REFILTER
+
+    /** The list as the app bundles it, held to its hash: another file under this name is not handed to a core. */
+    suspend fun bytes(): ByteArray = XrayGeodata.bytes(FILE).also {
+        check(isTheList(it)) { "the app's copy of ${FILE.name} is not the one it was built with" }
+    }
+
+    /** Whether [bytes] are the list this build was made with. */
+    fun isTheList(bytes: ByteArray): Boolean = PlatformCrypto.sha256(bytes).toHexString() == FILE.sha256
 
     /** Re:filter's names, each with every name under it. */
     val NAMES: String = "ext:${FILE.name}:${XrayGeodata.REFILTER_NAMES}"

@@ -43,7 +43,7 @@ object CoreConfig {
      * the list is refused whole by a core that cannot find the file.
      */
     const val BLOCKED_ONLY_REFUSAL =
-        "the Rust core does not run the blocked-only mode here yet (it is not handed Re:filter's list): use another mode or the Go cores"
+        "\"Only blocked sites\" needs Re:filter's list beside the core, and it could not be put there: choose another mode"
 
     /**
      * The config for [spec]: one SOCKS5 inbound on 127.0.0.1:[socksPort]

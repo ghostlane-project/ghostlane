@@ -343,7 +343,7 @@
     <string name="router_none">此列表中没有路由器可用的服务器：olcRTC 房间需要本应用。</string>
     <string name="routing_blocked_hub">仅被封锁的网站走隧道</string>
     <string name="routing_blocked_note">该列表（Re:filter）内置于应用中，离线可用。它包含一些大型服务的完整地址段，例如部分 Google 和 Cloudflare，因此托管在那里的其他网站也会走隧道。被封锁网站的域名通过隧道解析。更改后会重新连接隧道。</string>
-    <string name="routing_blocked_summary">在俄罗斯被封锁的网站，以及拒绝俄罗斯用户的服务，都会走隧道；其余一律直连。在 Android 上，olcRTC 房间仍承载全部流量。</string>
+    <string name="routing_blocked_summary">在俄罗斯被封锁的网站，以及拒绝俄罗斯用户的服务，都会走隧道；其余一律直连。在手机上，olcRTC 房间仍承载全部流量。</string>
     <string name="routing_blocked_title">仅被封锁的网站走隧道</string>
     <string name="routing_bypass_russia_note">俄罗斯目标通过应用内置的列表匹配：v2fly 的 category-ru、俄罗斯顶级域名和俄罗斯 IP 段。这些列表中的域名由你当前所在的网络解析；其他域名都通过隧道解析。更改后会重新启动连接。</string>
     <string name="routing_china_hub">中国和本地网络直连</string>

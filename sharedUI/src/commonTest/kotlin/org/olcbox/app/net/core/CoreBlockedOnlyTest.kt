@@ -16,6 +16,7 @@ import org.olcbox.app.net.TunnelVerifier
 import org.olcbox.app.net.XrayConfig
 import org.olcbox.app.net.XrayGeodata
 import org.olcbox.app.net.XrayRustSurface
+import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -66,10 +67,19 @@ class CoreBlockedOnlyTest {
         assertEquals("ext:refilter.dat:ips", CoreBlockedOnly.ADDRESSES)
     }
 
+    @Test fun theFileHandedOverIsTheOneTheAppWasBuiltWith() = runTest {
+        assertTrue(CoreBlockedOnly.isTheList(CoreBlockedOnly.bytes()))
+        assertFalse(CoreBlockedOnly.isTheList(byteArrayOf(1)))
+    }
+
+    @Test fun theIPhonesConfigIsEveryonesConfig() {
+        assertEquals(text(), XrayConfig.buildIosCore(reality, login, rules(), refilterDat = true))
+    }
+
     @Test fun aCoreNotHandedTheFileIsRefusedTheModeWithAReason() {
         val e = assertFailsWith<IllegalArgumentException> { text(refilterDat = false) }
         assertEquals(CoreConfig.BLOCKED_ONLY_REFUSAL, e.message)
-        // The iPhone never had the mode, and its builder hands the core no file.
+        // The iPhone's builder as well, where the file could not be put beside its core.
         val iphone = assertFailsWith<IllegalArgumentException> { XrayConfig.buildIosCore(reality, login, rules(), IosCoreFixtures.lists) }
         assertEquals(CoreConfig.BLOCKED_ONLY_REFUSAL, iphone.message)
     }

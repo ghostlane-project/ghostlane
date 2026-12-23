@@ -343,7 +343,7 @@
     <string name="router_none">This list has no server a router can use: olcRTC rooms need the app.</string>
     <string name="routing_blocked_hub">Only blocked sites through the tunnel</string>
     <string name="routing_blocked_note">The list (Re:filter) is bundled with the app and works offline. It includes whole address ranges of some large services, such as parts of Google and Cloudflare, so other sites hosted there go through the tunnel too. Blocked names are resolved through the tunnel. Changes reconnect the tunnel.</string>
-    <string name="routing_blocked_summary">Sites blocked in Russia, and services that shut Russian users out, go through the tunnel; everything else connects directly. On Android, olcRTC rooms still carry everything.</string>
+    <string name="routing_blocked_summary">Sites blocked in Russia, and services that shut Russian users out, go through the tunnel; everything else connects directly. On a phone, olcRTC rooms still carry everything.</string>
     <string name="routing_blocked_title">Only blocked sites through the tunnel</string>
     <string name="routing_bypass_russia_note">Russian destinations are matched by lists bundled with the app: v2fly's category-ru, the Russian top-level domains and the Russian IP ranges. Names on those lists are resolved by the network you are on; every other name is resolved through the tunnel. Changing this restarts the connection.</string>
     <string name="routing_china_hub">China and local network direct</string>
