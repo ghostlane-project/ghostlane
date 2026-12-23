@@ -83,6 +83,9 @@ Everything the Ghostlane app does, feature by feature and platform by platform. 
   own death, and names the apps that setting leaves without network.
   Automation apps such as Tasker can connect and disconnect by intent, behind a
   setting that is off by default (see [Automation](automation.md)).
+- iPhone: Connect and Disconnect in Shortcuts and Siri, so the VPN can come up
+  with an app you open and go down when you leave it
+  (see [Automation](automation.md)).
 - Android TV: a launcher entry, a focus mark you can see from the sofa, and a
   server list sent from your phone. The TV shows a code, and the phone opens a
   one-page form on the same home network.

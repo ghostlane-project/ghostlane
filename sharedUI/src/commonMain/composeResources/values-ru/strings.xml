@@ -652,4 +652,10 @@
         <item quantity="many">%1$d программ</item>
         <item quantity="other">%1$d программы</item>
     </plurals>
+    <!-- What Shortcuts and Siri answer with on an iPhone -->
+    <string name="command_connected">Подключено</string>
+    <string name="command_disconnected">Отключено</string>
+    <string name="command_connecting">Ещё подключается</string>
+    <string name="command_open_first">Сначала откройте Ghostlane и подключитесь один раз</string>
+    <string name="command_unlock_first">Сначала разблокируйте iPhone</string>
 </resources>

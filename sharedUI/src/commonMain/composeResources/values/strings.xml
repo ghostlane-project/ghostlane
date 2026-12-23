@@ -636,4 +636,10 @@
         <item quantity="one">%1$d program</item>
         <item quantity="other">%1$d programs</item>
     </plurals>
+    <!-- What Shortcuts and Siri answer with on an iPhone -->
+    <string name="command_connected">Connected</string>
+    <string name="command_disconnected">Disconnected</string>
+    <string name="command_connecting">Still connecting</string>
+    <string name="command_open_first">Open Ghostlane and connect once first</string>
+    <string name="command_unlock_first">Unlock the iPhone first</string>
 </resources>

@@ -202,6 +202,11 @@ class IosVpnManager(
         watchdogJob?.cancel()
         reconnectJob?.cancel()
         generation++
+        // A start waits up to 45 s for the system's verdict and holds the mutex
+        // meanwhile. Nobody wants that verdict any more, and a stop that waited
+        // for it left the tunnel coming up after a Disconnect: for good, when
+        // the app was suspended before its turn came.
+        operationJob?.cancel()
         operationJob = scope.launch {
             mutex.withLock {
                 setStatus(VpnStatus.Stopping)

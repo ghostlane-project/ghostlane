@@ -6,6 +6,7 @@ import multiplatform_app.sharedui.generated.resources.blocked_invalid
 import multiplatform_app.sharedui.generated.resources.blocked_no_location
 import multiplatform_app.sharedui.generated.resources.clipboard_empty
 import multiplatform_app.sharedui.generated.resources.connect_select_failed
+import multiplatform_app.sharedui.generated.resources.command_open_first
 import multiplatform_app.sharedui.generated.resources.connect_start_failed
 import multiplatform_app.sharedui.generated.resources.import_busy
 import multiplatform_app.sharedui.generated.resources.import_empty
@@ -77,6 +78,8 @@ import org.olcbox.app.data.sets.ProviderSetsKeeper
 import org.olcbox.app.ui.features.locations.LocationItem
 import org.olcbox.app.vpn.isKillSwitchHoldSentence
 import org.olcbox.app.vpn.OlcrtcFailure
+import org.olcbox.app.vpn.CommandOutcome
+import org.olcbox.app.vpn.OutsideCommand
 import org.olcbox.app.vpn.VpnManager
 import org.olcbox.app.vpn.VpnStatus
 import org.olcbox.app.vpn.TunnelHold
@@ -686,11 +689,19 @@ class HomeScreenViewModel(
             }
             return
         }
+        press(downAlready = false)
+    }
 
+    /**
+     * What a press with nothing on its way does. [downAlready] is a command's
+     * word that the tunnel this model still calls connected is gone, so what
+     * is wanted is a connection and not the end of one.
+     */
+    private fun press(downAlready: Boolean) {
         viewModelScope.launch {
             _state.update { it.copy(isVpnLoading = true, failure = keptFailure()) }
             try {
-                if (_state.value.isVpnConnected || vpnManager.status.value is VpnStatus.Connected) {
+                if (!downAlready && (_state.value.isVpnConnected || vpnManager.status.value is VpnStatus.Connected)) {
                     cancelAutomaticSelection()
                     refreshSubscriptionsBeforeStop()
                     vpnManager.stopVpn()
@@ -736,6 +747,58 @@ class HomeScreenViewModel(
             }
         }
     }
+
+    /**
+     * A command given outside the app: what the big button would do, and how it
+     * went. A connect goes the way a press goes, smart connect and the lowest
+     * ping included, and one over a tunnel that is up does nothing.
+     *
+     * [running] is the platform's own word that a tunnel is up, and it is taken
+     * over the status both ways. A command can be what starts this process, and
+     * the status then has yet to hear of a tunnel that was up before it; or it
+     * wakes one that slept while the VPN was switched off in the system's
+     * settings, and the status still says connected.
+     */
+    suspend fun runCommand(
+        command: OutsideCommand,
+        running: Boolean,
+        patienceMillis: Long = COMMAND_PATIENCE_MILLIS
+    ): CommandOutcome {
+        _subscriptionSettingsLoaded.first { it }
+        val status = vpnManager.status.value
+        val up = running || isComingUp() || status is VpnStatus.Connecting || status is VpnStatus.Reconnecting
+        val connect = when (command) {
+            OutsideCommand.Connect -> true
+            OutsideCommand.Disconnect -> false
+            OutsideCommand.Toggle -> !up
+        }
+        if (!connect) {
+            cancelAutomaticSelection()
+            if (running) refreshSubscriptionsBeforeStop()
+            // Asked for with nothing up as well: a kill switch may be holding the network with no tunnel.
+            vpnManager.stopVpn()
+            return CommandOutcome.Disconnected
+        }
+        if (running) return CommandOutcome.Connected
+        if (!up) {
+            // The first connection explains itself on the screen, and the system asks its own question over it.
+            if (!locationsRepository.isVpnDisclosureAccepted()) {
+                return CommandOutcome.Refused(getString(Res.string.command_open_first))
+            }
+            if (status is VpnStatus.Connected) press(downAlready = true) else ToggleVpn()
+        }
+        withTimeoutOrNull(patienceMillis) { while (isComingUp()) delay(COMMAND_LOOK_MILLIS) }
+            ?: return CommandOutcome.Connecting
+        val ended = _state.value
+        return if (ended.isVpnConnected) {
+            CommandOutcome.Connected
+        } else {
+            CommandOutcome.Refused(ended.failure ?: ended.startBlockedReason ?: getString(Res.string.connect_start_failed))
+        }
+    }
+
+    /** A connection being chosen or being made. */
+    fun isComingUp(): Boolean = selectionJob?.isActive == true || _state.value.isVpnLoading
 
     /**
      * After a refresh of the server lists, starts a running tunnel again when
@@ -1251,6 +1314,10 @@ data class HomeScreenState(
  */
 private const val SUBSCRIPTION_AUTO_REFRESH_POLL_MS = 5L * 60L * 1_000L
 private const val PRE_DISCONNECT_REFRESH_TIMEOUT_MS = 3_000L
+
+/** How long a command given outside the app waits for the connection: the system gives one half a minute in all. */
+private const val COMMAND_PATIENCE_MILLIS = 20_000L
+private const val COMMAND_LOOK_MILLIS = 100L
 
 /** A tunnel that is up or on its way up: one [HomeScreenViewModel.restartVpnIfRunning] starts again. */
 private fun VpnStatus.isRunning(): Boolean =

@@ -1,0 +1,1 @@
+ios | partial | sharedUI/src/commonTest/kotlin/org/olcbox/app/ui/features/home/OutsideCommandTest.kt::OutsideCommandTest | What a command does and answers is held; that iOS starts the app for one in the background is not proven on a phone

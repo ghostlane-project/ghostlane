@@ -44,6 +44,10 @@ When a server is published over several protocols, the iPhone now checks them be
 
 On Android and the iPhone a rule "through the tunnel" now holds in an olcRTC room even when the site belongs to a country that goes direct, and what a provider's profile blocks is blocked there too. Until now a room knew only what goes direct, so `news.ru` stayed outside the tunnel under Bypass Russia whatever you had asked for. The rules are asked in the same order as on a server. Thanks to @grixan482 for the engine's part and the report (#323).
 
+### Shortcuts and Siri on the iPhone
+
+The Shortcuts app has three new actions: Connect, Disconnect, and Connect or disconnect. With them the VPN can come up when you open an app and go down when you close it, answer to Siri, or sit on the Action button. They do what the big button does and say how it went. iOS 16.4 or later; see docs/automation.md.
+
 ### WebTunnel under its own name
 
 A WebTunnel line, VLESS over an HTTP upgrade on an ordinary website's address, was shown as "TLS" among the others. It is now called WebTunnel and has a filter of its own. Smart connect tries it beside the server's other protocols: until now it never did, because the app took the line for another server.

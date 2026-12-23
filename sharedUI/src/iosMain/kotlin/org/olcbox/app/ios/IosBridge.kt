@@ -150,6 +150,19 @@ interface IosLineProbeBridge {
     fun startProbe(request: IosLineProbeRequest, callback: IosBridgeCallback): IosLineProbe
 }
 
+/** How a command of Shortcuts or Siri ended, in a sentence for a person. */
+data class IosCommandResult(
+    val success: Boolean,
+    /** The tunnel was taken down: the system is asked for that and has yet to finish it. */
+    val stopped: Boolean,
+    val message: String
+)
+
+/** Delivers the answer to a command, exactly once. */
+interface IosCommandCallback {
+    fun onCommandResult(result: IosCommandResult)
+}
+
 /** Delivers the answer to an asynchronous bridge call, exactly once. */
 interface IosBridgeCallback {
     fun onResult(result: IosBridgeResult)

@@ -628,4 +628,10 @@
     <plurals name="outside_apps_count">
         <item quantity="other">%1$d 个程序</item>
     </plurals>
+    <!-- What Shortcuts and Siri answer with on an iPhone -->
+    <string name="command_connected">已连接</string>
+    <string name="command_disconnected">已断开</string>
+    <string name="command_connecting">仍在连接</string>
+    <string name="command_open_first">请先打开 Ghostlane 并连接一次</string>
+    <string name="command_unlock_first">请先解锁 iPhone</string>
 </resources>

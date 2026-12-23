@@ -1,8 +1,22 @@
-# Automation on Android
+# Automation
 
-Automation apps such as Tasker, Automate and MacroDroid can connect and disconnect the tunnel with an intent. It is a setting, and it is off until you turn it on. [Back to the README](../README.MD).
+Connect and disconnect without opening the app: from Shortcuts and Siri on an iPhone, and from Tasker and the like on Android. [Back to the README](../README.MD).
 
-## The setting
+## iPhone: Shortcuts and Siri
+
+On iOS 16.4 and later the Shortcuts app has three actions under Ghostlane, with nothing to turn on: **Connect**, **Disconnect** and **Connect or disconnect**.
+
+- **By itself.** In Shortcuts, Automation, make one that runs Connect when you open an app and Disconnect when you close it, or one for a Wi-Fi network or a time of day. Choose "Run Immediately" so that it does not ask.
+- **By voice.** "Connect Ghostlane", "Disconnect Ghostlane".
+- **By a button.** Put "Connect or disconnect" on the Action button, on Back Tap or on the home screen.
+
+Connect does what the big button does: the server selected in the app, and [smart connect](features.md) when it is on. The app stays closed. The action answers "Connected", or says why it did not connect, and a shortcut stops at that. When a connection takes longer than twenty seconds the action answers "Still connecting" and the app goes on in the background.
+
+Connect once in the app first: the iPhone asks whether the app may add a VPN, and only an open app can ask that. After a restart, unlock the iPhone once.
+
+## Android: the setting
+
+Automation apps such as Tasker, Automate and MacroDroid can connect and disconnect the tunnel with an intent. It is a setting, and it is off until you turn it on.
 
 Settings, Connection Settings, **Control from other apps**. It is off by default. With it off, no other app can touch the connection: the app does nothing at all when it receives one of the three intents, and says nothing back to the sender, not even whether a tunnel is up.
 
