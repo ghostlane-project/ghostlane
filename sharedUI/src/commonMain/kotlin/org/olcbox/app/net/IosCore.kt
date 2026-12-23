@@ -285,14 +285,15 @@ object IosCore {
         geodata: XrayGeodata.Lists?,
         verboseLogs: Boolean,
         socksPort: Int,
+        refilterDat: Boolean = false,
     ): String {
         CoreInbound.requireLogin(login)
         refusal(spec)?.let { throw IllegalArgumentException("the Rust core cannot run this line: $it") }
         requireNotNull(lineOf(spec)) { "the Rust core writes no shape of this line" }
-        return CoreConfig.build(spec, login, routing, geodata, verboseLogs, socksPort)
+        return CoreConfig.build(spec, login, routing, geodata, verboseLogs, socksPort, refilterDat)
     }
 
-    /** Why the Rust core does not run the blocked-only mode yet ([CoreConfig.BLOCKED_ONLY_REFUSAL]). */
+    /** Why the Rust core does not run the blocked-only mode without its list ([CoreConfig.BLOCKED_ONLY_REFUSAL]). */
     const val BLOCKED_ONLY_REFUSAL = CoreConfig.BLOCKED_ONLY_REFUSAL
 
     /** [routing] as the core's config builds it ([CoreRouting.effective]). */

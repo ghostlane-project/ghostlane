@@ -50,8 +50,8 @@ class ProviderRoutingCardTest {
         val bundle = LocationBundleV4(routing = RoutingSettings(mode = RoutingMode.BypassRussia))
         for (mode in RoutingMode.entries) {
             val entry = server(plan.copy(mode = mode))
-            val card = assertNotNull(bundle.providerRoutingCard(entry, IosRouting.modes))
-            assertEquals(mode == RoutingMode.BlockedOnly, card.modeNotOffered)
+            val card = assertNotNull(bundle.providerRoutingCard(entry, all))
+            assertEquals(false, card.modeNotOffered)
             assertEquals(IosRouting(bundle, entry).settings.mode, card.modeInForce(bundle.routing.mode))
         }
     }

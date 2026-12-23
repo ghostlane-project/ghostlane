@@ -57,7 +57,7 @@ A panel that counts devices will count this one: remove `test-device` afterwards
 | The block under the list | not shown | without its button | with its button |
 | Your words in a refusal | the app's words instead | shown | shown |
 | Support and site buttons | shown | shown | shown |
-| "Only blocked sites" mode | the customer's own mode stays | yes | yes; on Windows in proxy mode, not on Linux |
+| "Only blocked sites" mode | yes | yes | yes; on Windows in proxy mode, not on Linux |
 | Trying another protocol by itself | only from Hysteria2 | yes | yes |
 
 ## The link your page writes
@@ -140,7 +140,7 @@ The app reads the profile into a plan of its own and keeps it with the list. A s
 
 The user's own rules win: a rule of the plan that the customer sent the other way is left out, and the customer's own mode stays when the plan names none, or names one the device does not have. The customer sees the plan on the routing screen under "From your provider", with the list's name, and can switch the list's routing off. The plan never changes what the customer saved: it is added only when the tunnel starts.
 
-Android, iOS and desktop apply the plan within their [routing limits](routing.md#where-it-applies). On iOS, a profile requesting the blocked-only mode keeps the user's supported mode and still adds its individual rules.
+Android, iOS and desktop apply the plan within their [routing limits](routing.md#where-it-applies).
 
 ### Sets from your geo files
 

@@ -249,7 +249,7 @@ class XrayConfigIosCoreTest {
         assertFailsWith<IllegalArgumentException>("a bypass carries its lists") {
             XrayConfig.buildIosCore(reality, login, bypass)
         }
-        assertFailsWith<IllegalArgumentException>("blocked-only needs Re:filter's lists the app does not carry in Xray's form") {
+        assertFailsWith<IllegalArgumentException>("blocked-only needs the host's word that Re:filter's list is beside the core") {
             XrayConfig.buildIosCore(reality, login, Routing.Rules("x", DirectDns.Placeholder, Routing.Policy.BlockedOnly), geodata = lists)
         }
         assertFailsWith<IllegalArgumentException>("a bypass with the user's rules still carries its lists") {

@@ -81,14 +81,22 @@ class IosRoutingTest {
         assertFalse("listed.dat" in before)
     }
 
-    @Test fun blockedOnlyFallsBackToTheUsersModeAndKeepsSupportedRules() {
-        assertFalse(RoutingMode.BlockedOnly in IosRouting.modes)
+    /** The mode a provider asks for and the user's own, on a server and in a room. */
+    @Test fun onlyBlockedSitesIsAModeOfTheIPhone() = runTest {
         val entry = server(ProviderRoutingPlan(mode = RoutingMode.BlockedOnly, direct = listOf("direct.example")))
-        val own = RoutingSettings(mode = RoutingMode.BypassIran)
-        val routing = IosRouting(LocationBundleV4(routing = own), entry)
-        assertEquals(RoutingMode.BypassIran, routing.settings.mode)
+        val routing = IosRouting(LocationBundleV4(routing = RoutingSettings(mode = RoutingMode.BypassIran)), entry)
+        assertEquals(RoutingMode.BlockedOnly, routing.settings.mode)
         assertEquals(listOf("direct.example"), routing.settings.directRules)
-        val restored = LocationBundleV4(routing = RoutingSettings(mode = RoutingMode.BlockedOnly))
-        assertEquals(Routing.Global, IosCore.effective(IosRouting(restored, server()).rules))
+        assertEquals(null, routing.geodata())
+        val config = XrayConfig.buildIosCore(
+            IosCoreFixtures.spec(IosCoreLine.RealityVision), IosCoreFixtures.login, routing.rules, refilterDat = true
+        )
+        for (named in listOf("ext:refilter.dat:domains", "ext:refilter.dat:ips", "domain:direct.example")) assertTrue(named in config, named)
+        // The extension puts the network's resolver in the placeholder's place.
+        assertTrue(RoutingDefaults.DIRECT_DNS_PLACEHOLDER in config)
+        // A room has no core to read the list: it carries what no rule claims.
+        assertEquals(local + "domain:direct.example\n", OlcrtcDirectRules.forRouting(routing.rules))
+        val own = IosRouting(LocationBundleV4(routing = RoutingSettings(mode = RoutingMode.BlockedOnly)), server())
+        assertEquals(Routing.Policy.BlockedOnly, (own.rules as Routing.RuleBased).policy)
     }
 }

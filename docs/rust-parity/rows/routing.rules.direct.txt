@@ -1,4 +1,5 @@
 android | not-proven | - | -
+ios | partial | sharedUI/src/commonTest/kotlin/org/olcbox/app/net/IosRoutingTest.kt::IosRoutingTest | What the tunnel is handed is held; the traffic itself is not run on a phone
 macos | not-proven | - | -
 linux | not-proven | - | -
 windows | not-proven | - | -

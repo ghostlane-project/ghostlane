@@ -30,6 +30,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.olcbox.app.crypt.CryptCodec
 import org.olcbox.app.crypt.PlatformCrypto
 import org.olcbox.app.data.model.LocationConfig
+import org.olcbox.app.data.model.RoutingMode
 import org.olcbox.app.data.model.providerRoutingLogLine
 import org.olcbox.app.data.repository.LocationsRepository
 import org.olcbox.app.data.sets.IosProviderSets
@@ -608,6 +609,7 @@ class IosVpnManager(
                 // The sets the list names, where the extension's core reads them.
                 val handed = routing.rules.withSetsHanded { key -> providerSets.handToCore(key) }
                 if (handed.setsLeftOut) addLog(HandedRouting.LEFT_OUT)
+                val blockedOnly = routingSettings.mode == RoutingMode.BlockedOnly
                 IosPacketTunnelStartRequest(
                     coreConfig = IosCore.handOver(
                         start,
@@ -617,6 +619,7 @@ class IosVpnManager(
                             routing = handed.routing,
                             geodata = routing.geodata(),
                             verboseLogs = verboseLogs,
+                            refilterDat = blockedOnly && IosProviderSets.handRefilter(),
                         ),
                     ),
                     olcrtc = null,
