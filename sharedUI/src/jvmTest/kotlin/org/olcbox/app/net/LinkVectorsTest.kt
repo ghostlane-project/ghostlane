@@ -75,7 +75,7 @@ class LinkVectorsTest {
             "providers", "transports", "labels",
         )
         assertEquals(emptySet<String>(), expected - names, "a Go link case is missing from links.json")
-        assertEquals(54, names.size, "the number of exported link cases")
+        assertEquals(54, names.count { !it.startsWith("envelope-") }, "the number of exported link cases")
     }
 
     @Test fun theAppsParserOpensEveryParsedShareLink() {
@@ -96,6 +96,19 @@ class LinkVectorsTest {
             } else {
                 assertEquals(want, payloadOf(line), vector.str("name"))
             }
+        }
+    }
+
+    /**
+     * The buttons other apps' pages carry, each around a list's address: the app
+     * and the CLI take the address out alike, and leave alone what holds none.
+     */
+    @Test fun theAddressComesOutOfAnotherAppsLink() {
+        val cases = links.list("cases").filter { it.str("group") == "envelope" }
+        assertEquals(29, cases.size)
+        for (vector in cases) {
+            val want = vector.getValue("expect").jsonObject.str("payload")
+            assertEquals(want, ImportLink.unwrap(vector.str("line")), vector.str("name"))
         }
     }
 

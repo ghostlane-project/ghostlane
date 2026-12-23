@@ -1,5 +1,8 @@
 //! One-tap import links: `ghostlane://add?url=…` and `ghostlane://add/<raw
-//! list URL>`, as the CLI's Go `import.go` reads them.
+//! list URL>`, as the CLI's Go `import.go` reads them, and the buttons pages
+//! write for other apps around the same address.
+
+use base64::Engine;
 
 use crate::text::parse_query;
 
@@ -8,7 +11,7 @@ pub fn import_payload(s: &str) -> String {
     let lower = s.to_lowercase();
     let rest = match lower.strip_prefix("ghostlane://") {
         Some(_) => &s["ghostlane://".len()..],
-        None => return s.to_string(),
+        None => return list_address_of(s).unwrap_or_else(|| s.to_string()),
     };
     let lower_rest = lower.strip_prefix("ghostlane://").unwrap_or("");
     for host in ["add", "import"] {
@@ -31,6 +34,129 @@ pub fn import_payload(s: &str) -> String {
         }
     }
     s.to_string()
+}
+
+/// The list's address in a link written for another app, the app's
+/// `ImportLink.listAddressOf`: `happ://add/<address>`,
+/// `clash://install-config?url=<address>`, Shadowrocket's
+/// `sub://<base64 of the address>` and their kin. What the link asks for is
+/// read, not whose it is. None when it holds no http or https address, as a
+/// hidden link, a routing profile or a server does not; the address comes
+/// without its fragment, a name the other app reads.
+pub fn list_address_of(text: &str) -> Option<String> {
+    let link = text.trim();
+    let (scheme, rest) = link.split_once("://")?;
+    let scheme = scheme.to_ascii_lowercase();
+    let named = !scheme.is_empty()
+        && scheme.bytes().all(|b| {
+            b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'+' | b'-' | b'.')
+        });
+    if !named || scheme == "http" || scheme == "https" || link.contains(['\n', '\r']) {
+        return None;
+    }
+    if scheme == "sub" {
+        return encoded_address(rest);
+    }
+    let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    let action = rest[..end].to_ascii_lowercase();
+    let after = &rest[end..];
+    let in_path = matches!(action.as_str(), "add" | "import");
+    let in_query = matches!(
+        action.as_str(),
+        "install-config" | "install-sub" | "import-remote-profile"
+    );
+    if let Some(query) = after.strip_prefix('/').unwrap_or(after).strip_prefix('?') {
+        if in_path || in_query {
+            return http_address(&url_parameter(query)?);
+        }
+    }
+    if !in_path {
+        return None;
+    }
+    let value = after.strip_prefix('/')?;
+    let address = if value.contains("://") {
+        value.to_string()
+    } else {
+        percent_decode(value)
+    };
+    match address.get(..6) {
+        Some(sub) if sub.eq_ignore_ascii_case("sub://") => encoded_address(&address[6..]),
+        _ => http_address(&address),
+    }
+}
+
+/// The `url` of a query. Pages write it encoded, and as often raw: a raw
+/// address keeps its own parameters, up to the name the page adds behind them.
+fn url_parameter(query: &str) -> Option<String> {
+    let mut start = 0;
+    let found = query.split('&').find(|pair| {
+        let hit = pair
+            .get(..4)
+            .is_some_and(|key| key.eq_ignore_ascii_case("url="));
+        if !hit {
+            start += pair.len() + 1;
+        }
+        hit
+    });
+    found?;
+    let value = &query[start + 4..];
+    let first = value.split('&').next().unwrap_or("");
+    if !first.contains("://") {
+        return Some(percent_decode(first.split('#').next().unwrap_or("")));
+    }
+    if first.contains('?') {
+        return Some(value.split("&name=").next().unwrap_or("").to_string());
+    }
+    Some(first.to_string())
+}
+
+fn encoded_address(value: &str) -> Option<String> {
+    let end = value.find(['?', '#']).unwrap_or(value.len());
+    let body = value[..end]
+        .trim_end_matches('=')
+        .replace('-', "+")
+        .replace('_', "/");
+    let bytes = base64::engine::general_purpose::STANDARD_NO_PAD
+        .decode(body)
+        .ok()?;
+    http_address(&String::from_utf8(bytes).ok()?)
+}
+
+/// An http or https address with a host, without its fragment.
+fn http_address(value: &str) -> Option<String> {
+    let address = value.trim().split('#').next().unwrap_or("");
+    let rest = ["https://", "http://"].iter().find_map(|scheme| {
+        address
+            .get(..scheme.len())
+            .filter(|head| head.eq_ignore_ascii_case(scheme))
+            .map(|_| &address[scheme.len()..])
+    })?;
+    let authority = rest.split(['/', '?']).next().unwrap_or("");
+    let host = authority.rsplit('@').next().unwrap_or("");
+    if host.is_empty() || address.contains(char::is_whitespace) {
+        return None;
+    }
+    Some(address.to_string())
+}
+
+/// Percent-decoding that leaves a stray `%` and a `+` alone, as the app's.
+fn percent_decode(s: &str) -> String {
+    let bytes = s.as_bytes();
+    let hex = |b: Option<&u8>| b.and_then(|b| (*b as char).to_digit(16)).map(|d| d as u8);
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' {
+            if let (Some(hi), Some(lo)) = (hex(bytes.get(i + 1)), hex(bytes.get(i + 2))) {
+                out.push(hi << 4 | lo);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
 }
 
 /// The country a label names, as the CLI's Go `country.go` reads it: a leading

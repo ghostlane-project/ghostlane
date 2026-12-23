@@ -853,6 +853,238 @@
       "group": "country",
       "line": null,
       "name": "labels"
+    },
+    {
+      "expect": {
+        "payload": "https://sub.example/s/Abc?format=raw"
+      },
+      "group": "envelope",
+      "line": "happ://add/https://sub.example/s/Abc?format=raw",
+      "name": "envelope-happ-add"
+    },
+    {
+      "expect": {
+        "payload": "https://sub.example/s/Abc?format=raw"
+      },
+      "group": "envelope",
+      "line": "happ://add/https%3A%2F%2Fsub.example%2Fs%2FAbc%3Fformat%3Draw",
+      "name": "envelope-happ-add-encoded"
+    },
+    {
+      "expect": {
+        "payload": "https://sub.example/s/Abc"
+      },
+      "group": "envelope",
+      "line": "incy://add/https://sub.example/s/Abc",
+      "name": "envelope-incy-add"
+    },
+    {
+      "expect": {
+        "payload": "https://sub.example/s/Abc?format=raw"
+      },
+      "group": "envelope",
+      "line": "v2raytun://import/https://sub.example/s/Abc?format=raw",
+      "name": "envelope-v2raytun-import"
+    },
+    {
+      "expect": {
+        "payload": "https://sub.example/s/Abc?format=raw"
+      },
+      "group": "envelope",
+      "line": "streisand://import/https%3A%2F%2Fsub.example%2Fs%2FAbc%3Fformat%3Draw",
+      "name": "envelope-streisand-import-encoded"
+    },
+    {
+      "expect": {
+        "payload": "https://sub.example/s/Abc?format=raw"
+      },
+      "group": "envelope",
+      "line": "hiddify://import/https://sub.example/s/Abc?format=raw#My VPN",
+      "name": "envelope-hiddify-import-name"
+    },
+    {
+      "expect": {
+        "payload": "https://sub.example/s/Abc"
+      },
+      "group": "envelope",
+      "line": "shadowrocket://add/https://sub.example/s/Abc#user",
+      "name": "envelope-shadowrocket-add-name"
+    },
+    {
+      "expect": {
+        "payload": "https://sub.example/s/Abc?format=raw&flag=shadowrocket"
+      },
+      "group": "envelope",
+      "line": "shadowrocket://add/sub://aHR0cHM6Ly9zdWIuZXhhbXBsZS9zL0FiYz9mb3JtYXQ9cmF3JmZsYWc9c2hhZG93cm9ja2V0?remark=My%20VPN",
+      "name": "envelope-shadowrocket-add-sub"
+    },
+    {
+      "expect": {
+        "payload": "https://sub.example/s/Abc?format=raw"
+      },
+      "group": "envelope",
+      "line": "sub://aHR0cHM6Ly9zdWIuZXhhbXBsZS9zL0FiYz9mb3JtYXQ9cmF3#My VPN",
+      "name": "envelope-sub-base64"
+    },
+    {
+      "expect": {
+        "payload": "https://sub.example/s/Abc?format=raw"
+      },
+      "group": "envelope",
+      "line": "clash://install-config?url=https%3A%2F%2Fsub.example%2Fs%2FAbc%3Fformat%3Draw&name=My%20VPN",
+      "name": "envelope-clash-install"
+    },
+    {
+      "expect": {
+        "payload": "https://sub.example/s/Abc"
+      },
+      "group": "envelope",
+      "line": "clash://install-config?url=https://sub.example/s/Abc&name=My%20VPN",
+      "name": "envelope-clash-install-raw"
+    },
+    {
+      "expect": {
+        "payload": "https://sub.example/s?token=a1&flag=clash"
+      },
+      "group": "envelope",
+      "line": "clash://install-config?url=https://sub.example/s?token=a1&flag=clash&name=My%20VPN",
+      "name": "envelope-clash-install-raw-query"
+    },
+    {
+      "expect": {
+        "payload": "https://sub.example/s/Abc?format=raw"
+      },
+      "group": "envelope",
+      "line": "clashmeta://install-config?name=user&url=https://sub.example/s/Abc?format=raw",
+      "name": "envelope-clashmeta-install-name-first"
+    },
+    {
+      "expect": {
+        "payload": "https://sub.example/s/Abc?format=raw"
+      },
+      "group": "envelope",
+      "line": "clash://install-config/?url=https%3A%2F%2Fsub.example%2Fs%2FAbc%3Fformat%3Draw",
+      "name": "envelope-clash-install-slash"
+    },
+    {
+      "expect": {
+        "payload": "https://sub.example/s/Abc?format=raw"
+      },
+      "group": "envelope",
+      "line": "koala-clash://install-config?url=https://sub.example/s/Abc?format=raw",
+      "name": "envelope-koala-clash-install"
+    },
+    {
+      "expect": {
+        "payload": "https://sub.example/s/Abc"
+      },
+      "group": "envelope",
+      "line": "stash://install-config?url=https%3A%2F%2Fsub.example%2Fs%2FAbc",
+      "name": "envelope-stash-install"
+    },
+    {
+      "expect": {
+        "payload": "https://sub.example/s/Abc?format=raw"
+      },
+      "group": "envelope",
+      "line": "sing-box://import-remote-profile?url=https%3A%2F%2Fsub.example%2Fs%2FAbc%3Fformat%3Draw#My%20VPN",
+      "name": "envelope-sing-box-import"
+    },
+    {
+      "expect": {
+        "payload": "https://sub.example/s/Abc"
+      },
+      "group": "envelope",
+      "line": "v2rayng://install-config?url=https%3A%2F%2Fsub.example%2Fs%2FAbc",
+      "name": "envelope-v2rayng-install-config"
+    },
+    {
+      "expect": {
+        "payload": "https://sub.example/s/Abc"
+      },
+      "group": "envelope",
+      "line": "v2rayng://install-sub?url=https%3A%2F%2Fsub.example%2Fs%2FAbc&name=x",
+      "name": "envelope-v2rayng-install-sub"
+    },
+    {
+      "expect": {
+        "payload": "https://sub.example/s/Abc"
+      },
+      "group": "envelope",
+      "line": "v2box://install-sub?url=https%3A%2F%2Fsub.example%2Fs%2FAbc&name=sub1",
+      "name": "envelope-v2box-install-sub"
+    },
+    {
+      "expect": {
+        "payload": "https://sub.example/s/Abc"
+      },
+      "group": "envelope",
+      "line": "  CLASH://Install-Config?URL=https%3A%2F%2Fsub.example%2Fs%2FAbc ",
+      "name": "envelope-case-and-space"
+    },
+    {
+      "expect": {
+        "payload": "happ://crypt5/fzvdQQSl2kKPyNPhAeRV4WSh12xLFV8"
+      },
+      "group": "envelope",
+      "line": "happ://crypt5/fzvdQQSl2kKPyNPhAeRV4WSh12xLFV8",
+      "name": "envelope-keep-happ-crypt"
+    },
+    {
+      "expect": {
+        "payload": "happ://routing/onadd/eyJOYW1lIjoiUlUifQ=="
+      },
+      "group": "envelope",
+      "line": "happ://routing/onadd/eyJOYW1lIjoiUlUifQ==",
+      "name": "envelope-keep-happ-routing"
+    },
+    {
+      "expect": {
+        "payload": "happ://add/not-an-address"
+      },
+      "group": "envelope",
+      "line": "happ://add/not-an-address",
+      "name": "envelope-keep-no-address"
+    },
+    {
+      "expect": {
+        "payload": "clash://install-config?url=https%3A%2F%2F"
+      },
+      "group": "envelope",
+      "line": "clash://install-config?url=https%3A%2F%2F",
+      "name": "envelope-keep-no-host"
+    },
+    {
+      "expect": {
+        "payload": "vless://11111111-1111-1111-1111-111111111111@import:443?security=none#DE"
+      },
+      "group": "envelope",
+      "line": "vless://11111111-1111-1111-1111-111111111111@import:443?security=none#DE",
+      "name": "envelope-keep-server-line"
+    },
+    {
+      "expect": {
+        "payload": "https://add/https://sub.example/s/Abc"
+      },
+      "group": "envelope",
+      "line": "https://add/https://sub.example/s/Abc",
+      "name": "envelope-keep-web-page"
+    },
+    {
+      "expect": {
+        "payload": "sub://dmxlc3M6Ly9ub3RoaW5n"
+      },
+      "group": "envelope",
+      "line": "sub://dmxlc3M6Ly9ub3RoaW5n",
+      "name": "envelope-keep-sub-not-address"
+    },
+    {
+      "expect": {
+        "payload": "clash://quit?url=https%3A%2F%2Fsub.example%2Fs%2FAbc"
+      },
+      "group": "envelope",
+      "line": "clash://quit?url=https%3A%2F%2Fsub.example%2Fs%2FAbc",
+      "name": "envelope-keep-other-action"
     }
   ]
 }

@@ -49,6 +49,7 @@ import org.olcbox.app.data.model.SubscriptionMetadata
 import org.olcbox.app.data.repository.ImportReport
 import org.olcbox.app.data.repository.LocationsRepository
 import org.olcbox.app.net.HttpPartnerLinkResolver
+import org.olcbox.app.net.ImportLink
 import org.olcbox.app.net.LinkParser
 import org.olcbox.app.net.PartnerLinkResolver
 import org.olcbox.app.net.PartnerLinkResult
@@ -929,7 +930,9 @@ class LocationsRepositoryImpl(
         subscriptionProxy: SubscriptionFetchProxy? = null,
         onFailure: SubscriptionFailureSink? = null
     ): Resolution? {
-        val input = text.normalizedImportText()
+        // A paste is often a button's link, ours or another app's, around the
+        // list's address: what it holds is taken out before anything is asked.
+        val input = ImportLink.unwrap(text.normalizedImportText())
         if (input.isBlank()) return null
 
         // What the user actually pasted, when that was an encrypted link. Everything

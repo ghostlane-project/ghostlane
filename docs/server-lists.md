@@ -23,6 +23,26 @@ never leaves the browser, so the list, which is a credential, is in nobody's
 access log. For the same reason the app shows where a list came from and never
 reads the link itself back out.
 
+### A link made for another app
+
+A button made for another app works too, pasted or scanned as a QR code. Such a
+link is the list's address with that app's name in front of it, and Ghostlane
+reads the address out of it:
+
+```text
+happ://add/<address>
+clash://install-config?url=<address>
+sing-box://import-remote-profile?url=<address>
+```
+
+The same goes for the links of v2RayTun, Streisand, Hiddify, INCY, V2Box,
+v2rayNG, Stash, Shadowrocket and the forks of Clash. The address is read on the
+device and asked of nobody but the list's own host. What comes back has to be a
+list the app reads; many panels send one to an app they do not know.
+
+A hidden link (`happ://crypt5/…`) is another matter: only its maker knows what
+is in it, so Ghostlane opens only those whose provider arranged it.
+
 ## What a provider can say in the headers
 
 A provider can say more in the list's own HTTP headers, in the forms other

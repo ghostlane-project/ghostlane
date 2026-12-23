@@ -20,7 +20,7 @@ data class ImportPreview(
 
     companion object {
         fun of(payload: String): ImportPreview {
-            val text = payload.trim()
+            val text = ImportLink.unwrap(payload.trim())
             if (CryptCodec.isCryptLink(text) || isPartnerLink(text)) return ImportPreview(Kind.Hidden, null)
             val lines = text.lines().map { it.trim() }.filter { it.isNotEmpty() }
             val first = lines.firstOrNull().orEmpty()

@@ -16,15 +16,20 @@ import kotlinx.serialization.json.put
 import org.olcbox.app.CurrentAppInfo
 import org.olcbox.app.GeneratedAppInfo
 
-private const val HAPP_PREFIX = "happ://"
+private const val HIDDEN_HAPP_PREFIX = "happ://crypt"
 
 /**
  * A partner's `happ://crypt5/…` link hides its subscription URL behind keys that
  * live inside Happ's own binary. We do not open it — the partner that minted the
  * link stored it, so the coordinator asks on our behalf and returns a link we can
  * read. Marker-only, so plain URLs and our own crypt1 links are untouched.
+ *
+ * Only the hidden links (`crypt`, `crypt2` … `crypt5`). `happ://add/<address>`
+ * holds a list's address in the open and is read on the device
+ * ([ImportLink.listAddressOf]): asked about here, it told the coordinator the
+ * address of a list that has nothing to do with it.
  */
-fun isPartnerLink(text: String): Boolean = text.trim().startsWith(HAPP_PREFIX)
+fun isPartnerLink(text: String): Boolean = text.trim().startsWith(HIDDEN_HAPP_PREFIX, ignoreCase = true)
 
 sealed interface PartnerLinkResult {
     /** The link the coordinator gave back — normally `olcrtc://crypt1/…`. */

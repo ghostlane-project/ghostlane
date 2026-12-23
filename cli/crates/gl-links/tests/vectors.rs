@@ -70,7 +70,7 @@ fn every_link_case_is_parsed_or_refused_as_the_vector_says() {
     for case in cases(&v) {
         let name = text(case, "name");
         let group = text(case, "group");
-        if !matches!(group, "vless" | "hy2" | "olcrtc" | "import") {
+        if !matches!(group, "vless" | "hy2" | "olcrtc" | "import" | "envelope") {
             continue;
         }
         let line = text(case, "line");
@@ -109,7 +109,9 @@ fn every_link_case_is_parsed_or_refused_as_the_vector_says() {
                 olcrtc::parse_olcrtc(line).unwrap_or_else(|e| panic!("{name}: {e}")),
             )
             .unwrap(),
-            "import" => serde_json::json!({ "payload": import::import_payload(line) }),
+            "import" | "envelope" => {
+                serde_json::json!({ "payload": import::import_payload(line) })
+            }
             _ => continue,
         };
         for (key, expected) in want.as_object().expect("an object of expected fields") {

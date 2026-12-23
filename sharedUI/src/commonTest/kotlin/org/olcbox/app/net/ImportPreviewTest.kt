@@ -22,6 +22,15 @@ class ImportPreviewTest {
         assertEquals("1.2.3.4:443", preview.host)
     }
 
+    // The question before an import has to name where the list comes from, not
+    // the app the button was made for.
+    @Test fun aLinkMadeForAnotherAppShowsTheListsHost() {
+        val clash = ImportPreview.of("clash://install-config?url=https%3A%2F%2Flists.example.test%2Fs%2Fabc&name=x")
+        assertEquals(ImportPreview.Kind.List, clash.kind)
+        assertEquals("lists.example.test", clash.host)
+        assertEquals("lists.example.test", ImportPreview.of("happ://add/https://lists.example.test/s/abc").host)
+    }
+
     @Test fun aHiddenLinkHasNoHostToShow() {
         val preview = ImportPreview.of("olcrtc://crypt1/AAAA")
         assertEquals(ImportPreview.Kind.Hidden, preview.kind)
