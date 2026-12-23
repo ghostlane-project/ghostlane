@@ -45,6 +45,8 @@ import multiplatform_app.sharedui.generated.resources.onboarding_body
 import multiplatform_app.sharedui.generated.resources.onboarding_later
 import multiplatform_app.sharedui.generated.resources.onboarding_pick_note
 import multiplatform_app.sharedui.generated.resources.onboarding_pick_title
+import multiplatform_app.sharedui.generated.resources.onboarding_protocols_note
+import multiplatform_app.sharedui.generated.resources.onboarding_protocols_title
 import multiplatform_app.sharedui.generated.resources.onboarding_title
 import org.jetbrains.compose.resources.stringResource
 import org.olcbox.app.ui.components.kit.PkBalancedText
@@ -54,6 +56,7 @@ import org.olcbox.app.ui.components.kit.pkScreenBackground
 import org.olcbox.app.ui.components.kit.pkTopBarsPadding
 import org.olcbox.app.ui.icons.PkIcons
 import org.olcbox.app.ui.theme.LocalPkPalette
+import org.olcbox.app.update.currentUpdatePlatform
 
 /**
  * The first screen of an app with nothing in it: whose servers these are, what
@@ -61,6 +64,10 @@ import org.olcbox.app.ui.theme.LocalPkPalette
  *
  * One screen, because there is one thing to do. It used to be three, and they
  * spoke of rooms and their seats, which most people's lists have none of.
+ *
+ * [picksProtocol]: whether the app finds the protocol that works by itself
+ * (smart connect), which the iPhone's does not. There the row says which
+ * protocols there are.
  *
  * It is not the VPN disclosure and must never absorb it. Play requires that
  * consent stand alone, and a walkthrough that mentioned the tunnel permission in
@@ -70,7 +77,8 @@ import org.olcbox.app.ui.theme.LocalPkPalette
 fun OnboardingScreen(
     onFinished: () -> Unit,
     onAddServerList: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    picksProtocol: Boolean = currentUpdatePlatform().os != "ios"
 ) {
     val palette = LocalPkPalette.current
     Surface(
@@ -124,8 +132,8 @@ fun OnboardingScreen(
                     )
                     Point(
                         PkIcons.Bolt,
-                        stringResource(Res.string.onboarding_pick_title),
-                        stringResource(Res.string.onboarding_pick_note)
+                        stringResource(if (picksProtocol) Res.string.onboarding_pick_title else Res.string.onboarding_protocols_title),
+                        stringResource(if (picksProtocol) Res.string.onboarding_pick_note else Res.string.onboarding_protocols_note)
                     )
                     Point(
                         PkIcons.Shield,

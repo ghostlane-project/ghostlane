@@ -1736,7 +1736,7 @@ class LocationsRepositoryImplTest {
         assertEquals("room", source.stored!!.locations.single().location.id)
     }
 
-    // A host that is not ready is asked the same thing again, never as a browser.
+    // A host that says when to come back is asked the same thing again then.
 
     /** The requests of one import against [answers] in turn, the last one for good: the User-Agent and when it came, in virtual seconds. */
     private suspend fun TestScope.importedAgainst(
@@ -1772,26 +1772,24 @@ class LocationsRepositoryImplTest {
     fun aHostThatAsksForLongerThanAPersonWaitsIsNotWaitedFor() = runTest {
         val (imported, agents, at) = importedAgainst({ notReady("3600") })
         assertFalse(imported)
-        assertEquals(1, agents.size)
-        assertEquals(listOf(0L), at)
+        // The app's own request and the browser's, at once.
+        assertEquals(2, agents.size)
+        assertEquals(listOf(0L, 0L), at)
+        assertEquals(listOf(0L, 0L), importedAgainst({ notReady(Int.MAX_VALUE.toString()) }).third)
         // Nor is one that keeps asking for a little more.
-        assertEquals(1, importedAgainst({ notReady(Int.MAX_VALUE.toString()) }).second.size)
-        val (_, _, again) = importedAgainst({ notReady("10") })
-        assertEquals(4, again.size)
-        assertEquals(30L, again.last() - again.first())
+        assertEquals(listOf(0L, 10L, 20L, 30L, 30L), importedAgainst({ notReady("10") }).third)
     }
 
+    // The browser's request comes last, as after any other failure, and its 403
+    // is for being a browser: the reason told is what the host said to the app.
     @Test
-    fun aHostErrorOrNoAnswerIsRepeatedAsItWasAndNotAsABrowser() = runTest {
-        for (failing in listOf<MockRequestHandleScope.() -> HttpResponseData>(
-            { respond("boom", HttpStatusCode.BadGateway) }, { notReady() }, { throw IllegalStateException("no route to host") }
-        )) {
-            val (imported, agents, _) = importedAgainst(failing, { served() })
-            assertTrue(imported)
-            assertEquals(listOf<String?>(CurrentAppInfo.userAgent, CurrentAppInfo.userAgent), agents)
-            val (_, twice, _) = importedAgainst(failing)
-            assertEquals(listOf<String?>(CurrentAppInfo.userAgent, CurrentAppInfo.userAgent), twice)
-        }
+    fun whatABrowserIsToldDoesNotHideThatTheHostFailed() = runTest {
+        var requests = 0
+        val report = repoRespondingWith(subscribedSource("https://example.test/alpha"), MockEngine {
+            if (requests++ == 0) respond("boom", HttpStatusCode.BadGateway) else respond("", HttpStatusCode.Forbidden)
+        }).refreshSubscription("https://example.test/alpha")
+        assertEquals(2, requests)
+        assertEquals(SubscriptionRefreshError.ServerError, report.failures.single().error)
     }
 
     @Test

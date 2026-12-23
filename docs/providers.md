@@ -205,7 +205,7 @@ Do not write the reason as the name of a server: the app would offer to connect 
 
 ## A list that is not ready yet
 
-A `503` with `Retry-After: <seconds>` is asked again after that time, also when the list is being added for the first time, as long as the waits come to 30 seconds at most. Any other `5xx`, or no answer, is asked once more straight away. Both repeats are the request the app made the first time, with its own `User-Agent` and `x-hwid`. Only an answer that is not a list, or a `4xx`, is followed by one request with a browser's `User-Agent` and no `x-hwid`.
+A `503` with `Retry-After: <seconds>` is asked again after that time, also when the list is being added for the first time, as long as the waits come to 30 seconds at most. After any answer that is not a list, a refusal or a closed list aside, there is one more request, with a browser's `User-Agent` and no `x-hwid`.
 
 ## A Remnawave page
 
