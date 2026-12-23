@@ -90,10 +90,13 @@ class CoreListedSetsTest {
         )
     }
 
+    /** What the app asks its server, by the server ([CoreBlockedOnly.ASKED_NAMES]). */
+    private val asked = listOf("out: full:cloudflare.com full:www.gstatic.com", "out: 1.1.1.1/32")
+
     /** What no rule names is resolved on the network and its address held to the rules; the last rule takes them all. */
     @Test fun onlyWhatTheListNamesRidesTheLine() {
         val config = json(text(ListedSets(ready = ready, onlyListed = true)))
-        assertEquals("direct: 0.0.0.0/0 ::/0", config.steps().last())
+        assertEquals(asked + "direct: 0.0.0.0/0 ::/0", config.steps().takeLast(3))
         assertEquals("IPIfNonMatch", config.strategy())
         assertEquals(emptyList<String>(), XrayRustSurface.violations(config))
     }
@@ -113,8 +116,8 @@ class CoreListedSetsTest {
         assertEquals(
             listOf(
                 "block: ext:listed.dat:block", "out: ext:listed.dat:tunnel", "out: ext:listed.dat:tunnel-ip",
-                "out: ${CoreBlockedOnly.NAMES}", "out: ${CoreBlockedOnly.ADDRESSES}", "direct: ext:listed.dat:direct", "direct: 0.0.0.0/0 ::/0"
-            ),
+                "out: ${CoreBlockedOnly.NAMES}", "out: ${CoreBlockedOnly.ADDRESSES}", "direct: ext:listed.dat:direct"
+            ) + asked + "direct: 0.0.0.0/0 ::/0",
             config.steps()
         )
     }
