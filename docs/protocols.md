@@ -6,6 +6,7 @@ Which protocols Ghostlane connects over, which engine carries each, and how the 
 | --- | --- |
 | olcRTC: a tunnel inside a WebRTC video call | the olcRTC client in the Rust core |
 | VLESS + Reality, over TCP, gRPC or HTTP/2 (`type=http`) | the Rust core |
+| [WebTunnel](#webtunnel): a tunnel that looks like a visit to an ordinary website | the Rust core |
 | VLESS over TLS, incl. behind a CDN, over TCP, WebSocket, HTTPUpgrade or HTTP/2; a link's `allowInsecure` is honoured, and `security=none` is VLESS with no TLS | the Rust core |
 | Hysteria2, with Salamander obfuscation | the Rust core |
 | Trojan | the Rust core |
@@ -27,6 +28,23 @@ pick it; smart connect and the lowest-latency choice do not move you to one.
 The table is the set the apps start. The iPhone runs the same core behind its
 packet tunnel, and the lines it refuses are named under [On iPhone](#on-iphone);
 the Linux command names its own set in [cli.md](cli.md#first-connection).
+
+## WebTunnel
+
+A WebTunnel line goes to a web address: a domain of the server's operator, with a certificate
+of its own, on port 443. The browser-shaped TLS connection is opened first, and an HTTP upgrade
+on a secret path then turns it into the tunnel. Somebody watching the network sees HTTPS to a
+website, and there is no borrowed name to check, as there is with Reality. It runs over TCP, so
+it works where UDP is cut and Hysteria2 with it.
+
+In a link it is VLESS with `security=tls` and `type=httpupgrade`:
+`vless://<uuid>@<address>:443?security=tls&type=httpupgrade&sni=<domain>&host=<domain>&path=<path>&fp=chrome&alpn=h2%2Chttp%2F1.1#<name>`.
+Any server that speaks VLESS over HTTPUpgrade behind TLS can serve it. The app shows such a
+line as **WebTunnel**, with a filter of its own. The name is the one the Tor Project gave its
+bridges of this shape; the app does not connect to Tor bridges.
+
+A list that names one server's lines `DE`, `DE · Hysteria2`, `DE · WebTunnel` and `DE · XHTTP`
+gets all of them tried as one server by smart connect.
 
 ## olcRTC and the meeting services
 

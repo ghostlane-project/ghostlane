@@ -2,5 +2,5 @@
 • Routing from your provider works in full: its site lists, what it blocks and what stays direct.
 • Where a server is blocked, the app finds one that works in a few seconds.
 • Over Hysteria2, speed tests and pages with many sites no longer fail.
-• SOCKS5 servers can be added by a link.
-• Settings take less room, and a list that has ended says so.
+• WebTunnel has its own name and is tried when other protocols are cut.
+• SOCKS5 servers; tidier settings.

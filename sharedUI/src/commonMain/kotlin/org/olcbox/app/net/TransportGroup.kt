@@ -5,8 +5,8 @@ import org.olcbox.app.data.model.LocationEntry
 /**
  * Groups the locations that are the same exit reached over different transports.
  *
- * The coordinator publishes one exit three times and distinguishes them by a name
- * suffix: `US via RU | 0.13TON/GB`, `… · Hysteria2`, `… · XHTTP`. The edge host is
+ * The coordinator publishes one exit several times and tells them apart by a name
+ * suffix: `US via RU | 0.13TON/GB`, `… · Hysteria2`, `… · XHTTP`, `… · WebTunnel`. The edge host is
  * NOT usable as the key — one RU edge fronts US, JP, IT and IN, so host grouping
  * would mix countries.
  *
@@ -17,7 +17,7 @@ import org.olcbox.app.data.model.LocationEntry
 object TransportGroup {
 
     /** Suffixes the coordinator appends, longest first so stripping is unambiguous. */
-    private val TRANSPORT_SUFFIXES = listOf(" · Hysteria2", " · XHTTP", " · olcRTC")
+    private val TRANSPORT_SUFFIXES = listOf(" · Hysteria2", " · WebTunnel", " · olcRTC", " · XHTTP")
 
     data class Key(
         val subscriptionUrl: String?,

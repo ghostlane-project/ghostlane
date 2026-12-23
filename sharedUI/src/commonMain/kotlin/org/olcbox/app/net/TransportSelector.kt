@@ -8,8 +8,14 @@ enum class TransportKind {
     Reality,
     Hysteria2,
     Xhttp,
+    /**
+     * VLESS over an HTTP upgrade inside ordinary TLS: what an observer sees is
+     * a browser on a website with a certificate of its own. Lists name such a
+     * line WebTunnel, and so does the app.
+     */
+    WebTunnel,
     Grpc,
-    /** VLESS over TLS without Reality keys. */
+    /** VLESS over TLS without Reality keys, and not [WebTunnel]. */
     Tls,
     /** VLESS with no TLS at all (`security=none`). */
     Plain,
@@ -25,6 +31,7 @@ enum class TransportKind {
         Reality -> "Reality"
         Hysteria2 -> "Hysteria2"
         Xhttp -> "XHTTP"
+        WebTunnel -> "WebTunnel"
         Grpc -> "gRPC"
         Tls -> "TLS"
         Plain -> "No TLS"
@@ -51,6 +58,7 @@ fun LocationConfig.transportKind(): TransportKind = when (kind) {
                     spec.transport is TransportSpec.Grpc -> TransportKind.Grpc
                     spec.publicKey.isNotBlank() -> TransportKind.Reality
                     spec.plain -> TransportKind.Plain
+                    spec.transport is TransportSpec.HttpUpgrade -> TransportKind.WebTunnel
                     else -> TransportKind.Tls
                 }
             else -> TransportKind.Tls
@@ -62,12 +70,14 @@ object TransportSelector {
 
     /**
      * Reality first: fastest and usually passes. Hysteria2 next: fast wherever UDP
-     * survives. XHTTP last: the most DPI-resistant and the slowest.
+     * survives. WebTunnel before XHTTP: one stream, where XHTTP is a request at
+     * a time. XHTTP last: the most DPI-resistant and the slowest.
      */
     private val DEFAULT_ORDER = listOf(
         TransportKind.Reality,
         TransportKind.Hysteria2,
         TransportKind.Grpc,
+        TransportKind.WebTunnel,
         TransportKind.Xhttp,
         TransportKind.Tls,
         TransportKind.Trojan,

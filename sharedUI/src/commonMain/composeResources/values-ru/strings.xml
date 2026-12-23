@@ -244,7 +244,7 @@
     <string name="olcrtc_failure_no_peer">Сейчас эту комнату никто не обслуживает.</string>
     <string name="olcrtc_failure_protocol">Сервер этой комнаты работает на другой версии протокола olcRTC. Обновите приложение или попросите оператора обновить сервер.</string>
     <string name="olcrtc_failure_silent">Сервер этой комнаты не ответил. Возможно, он выключен, устарел или больше не знает ваш ключ. Попробуйте другую комнату или обновите список серверов.</string>
-    <string name="onboarding_account_note">Регистрироваться не нужно, данных о вас приложение не собирает.</string>
+    <string name="onboarding_account_note">Регистрироваться не нужно. Ни аналитики, ни рекламы.</string>
     <string name="onboarding_account_title">Без аккаунта</string>
     <string name="onboarding_add_list_caps">ДОБАВИТЬ СПИСОК СЕРВЕРОВ</string>
     <string name="onboarding_add_note">Подойдут и ссылки, сделанные для других приложений.</string>

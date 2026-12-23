@@ -36,6 +36,10 @@ A `socks5://` or `socks://` link now adds a server, with a login or without one,
 
 On Android and the desktop a blocked transport used to be waited for, ten seconds each, before the next one was tried. Now the next one is checked beside it after two and a half seconds, and the first that passes is connected. The check for a mobile "whitelist" network runs at the same time and no longer comes before. A server whose exit drops one of the two addresses the app checks a connection with says it is connected after two seconds and not after eight. Every connection on Android is 0.3 seconds shorter.
 
+### WebTunnel under its own name
+
+A WebTunnel line, VLESS over an HTTP upgrade on an ordinary website's address, was shown as "TLS" among the others. It is now called WebTunnel and has a filter of its own. Smart connect tries it beside the server's other protocols: until now it never did, because the app took the line for another server.
+
 ### Fixed
 
 On the iPhone an olcRTC room went silent for 15 to 25 seconds when the phone moved between Wi-Fi and mobile data. It is now opened again on the new network a second and a half after the phone has settled there, as on Android (#59).

@@ -98,7 +98,7 @@ Start here: [For providers](docs/providers.md), or [the same in Russian](docs/pr
 - **Large site lists on a phone**: the app takes the sets a profile names out of the geo files and gives the tunnel those alone, not the files.
 - **On a router**: the headless client runs on Keenetic with Entware, on OpenWrt and, as a container, on MikroTik RouterOS 7. It holds your list and offers one proxy port, and the router's own tools (XKeen, Podkop, RouterOS's redirect) send the devices you choose through it. See [routers](docs/routers.md).
 - **A tunnel that holds**: a kill switch on iPhone and the Linux desktop, always-on VPN on Android.
-- **Nothing collected**: no account, no analytics. See the [privacy policy](docs/privacy.md).
+- **No account, no analytics, no ads**. See the [privacy policy](docs/privacy.md).
 
 Android TV, exports for routers (Podkop on OpenWrt, XKeen on Keenetic), TUN and proxy
 modes where the platform has both, four languages (English, Russian, Chinese, Persian) and
@@ -110,6 +110,7 @@ the rest, platform by platform: [docs/features.md](docs/features.md).
 | --- | --- |
 | olcRTC, a tunnel inside a WebRTC video call | the olcRTC client in Ghostlane's Rust core |
 | VLESS with Reality or TLS, Hysteria2, Trojan, Shadowsocks, VMess, SOCKS5 | the Rust core |
+| [WebTunnel](docs/protocols.md#webtunnel), a tunnel that looks like a visit to an ordinary website | the Rust core |
 | XHTTP | the Rust core |
 
 The core is [ghostlane-project/xray-rust](https://github.com/ghostlane-project/xray-rust), a

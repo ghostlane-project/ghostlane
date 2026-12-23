@@ -244,7 +244,7 @@
     <string name="olcrtc_failure_no_peer">در حال حاضر کسی به این اتاق خدمت نمی‌دهد.</string>
     <string name="olcrtc_failure_protocol">سرور این اتاق نسخهٔ دیگری از پروتکل olcRTC را اجرا می‌کند. برنامه را به‌روز کنید یا از گردانندهٔ سرور بخواهید آن را به‌روز کند.</string>
     <string name="olcrtc_failure_silent">سرور این اتاق پاسخ نداد. شاید خاموش یا قدیمی باشد یا دیگر کلید شما را نداشته باشد. اتاق دیگری را امتحان کنید یا فهرست سرورها را به‌روز کنید.</string>
-    <string name="onboarding_account_note">نیازی به ثبت‌نام نیست و برنامه چیزی دربارهٔ شما جمع نمی‌کند.</string>
+    <string name="onboarding_account_note">نیازی به ثبت‌نام نیست؛ بدون تحلیل رفتار و بدون تبلیغات.</string>
     <string name="onboarding_account_title">بدون حساب کاربری</string>
     <string name="onboarding_add_list_caps">افزودن فهرست سرورها</string>
     <string name="onboarding_add_note">لینک‌هایی که برای برنامه‌های دیگر ساخته شده‌اند هم کار می‌کنند.</string>

@@ -244,7 +244,7 @@
     <string name="olcrtc_failure_no_peer">目前没有人在服务这个房间。</string>
     <string name="olcrtc_failure_protocol">这个房间的服务器运行的是不同版本的 olcRTC 协议。请更新应用，或请运营者更新服务器。</string>
     <string name="olcrtc_failure_silent">这个房间的服务器没有响应。它可能已离线、版本过旧，或不再持有你的密钥。请尝试其他房间，或刷新服务器列表。</string>
-    <string name="onboarding_account_note">不用注册，应用不会收集你的任何信息。</string>
+    <string name="onboarding_account_note">不用注册，没有统计分析，也没有广告。</string>
     <string name="onboarding_account_title">无需账号</string>
     <string name="onboarding_add_list_caps">添加服务器列表</string>
     <string name="onboarding_add_note">为其他应用生成的链接也可以使用。</string>

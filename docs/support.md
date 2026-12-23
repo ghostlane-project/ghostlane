@@ -26,6 +26,8 @@ The list appears grouped by where it came from. Pick a server and tap **Start**.
   is before you join.
 - **VLESS with Reality**, **VLESS over TLS** (including through a CDN),
   **Hysteria2** (with Salamander obfuscation) and **XHTTP**.
+- **WebTunnel**: from outside it is a visit to an ordinary website, with its own
+  domain and certificate. Worth trying where Reality or Hysteria2 is cut.
 
 Move between them as the network around you changes. If a transport does not
 connect, try another one from the same list before changing servers.

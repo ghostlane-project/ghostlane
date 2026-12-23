@@ -1102,6 +1102,9 @@ internal fun LocationItem.pin(): PinnedLocation {
     val wire = when {
         config == null -> ""
         config.transportKind() == TransportKind.Olcrtc -> "olcrtc:${config.bypassProvider}:${config.transport}"
+        // Kept under the word it had before WebTunnel was a kind of its own, so
+        // that a line pinned then is still pinned.
+        config.transportKind() == TransportKind.WebTunnel -> TransportKind.Tls.name.lowercase()
         else -> config.transportKind().name.lowercase()
     }
     return PinnedLocation(

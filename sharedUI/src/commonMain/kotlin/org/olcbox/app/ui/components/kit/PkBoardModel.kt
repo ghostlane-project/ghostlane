@@ -34,7 +34,7 @@ fun wireShape(config: LocationConfig?, words: BoardWords = BoardWords()): String
         TransportKind.Xhttp -> words.wireXhttp
         TransportKind.Grpc -> words.wireGrpc
         TransportKind.Reality -> words.wireReality
-        TransportKind.Tls -> words.wireHttps
+        TransportKind.Tls, TransportKind.WebTunnel -> words.wireHttps
         TransportKind.Plain -> words.wireStream
         TransportKind.Trojan -> words.wireHttps
         TransportKind.Vmess -> words.wireStream

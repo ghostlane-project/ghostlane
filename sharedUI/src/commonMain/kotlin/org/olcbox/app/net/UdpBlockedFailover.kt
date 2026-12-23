@@ -18,6 +18,7 @@ object UdpBlockedFailover {
     private val OVER_TCP = setOf(
         TransportKind.Reality,
         TransportKind.Xhttp,
+        TransportKind.WebTunnel,
         TransportKind.Grpc,
         TransportKind.Tls
     )

@@ -11,7 +11,7 @@ Ghostlane
 **Short description**
 
 ```
-A tunnel inside a video call. olcRTC, Reality, Hysteria2 and XHTTP in one app.
+A tunnel inside a video call. olcRTC, WebTunnel, Reality and Hysteria2 in one.
 ```
 
 **Full description**
@@ -39,6 +39,7 @@ A call-shaped tunnel costs bandwidth, and it is not needed until it is. The same
 app connects over the standard transports too, and you move between them as the
 network around you changes:
 
+• WebTunnel, which looks like a visit to an ordinary website
 • VLESS with Reality
 • VLESS over TLS, including through a CDN
 • Hysteria2, with Salamander obfuscation
