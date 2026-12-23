@@ -42,8 +42,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Apple compilation bills a macOS runner at ten times the rate, so it does
-  # not run on every push — but the shared Kotlin is where an Apple-only break
+  # Apple compilation does not run on every push — but the shared Kotlin is
+  # where an Apple-only break
   # hides, and the one that got through (a JVM-only MutableMap.remove overload,
   # #44) left main unbuildable for iOS and macOS until someone asked by hand.
   # So: automatic exactly where it can tell us something.
@@ -148,10 +148,12 @@ jobs:
           # extension and its tests, the project file, the privacy manifest it
           # checks, the scripts of its tests, and what it links, the prebuilt
           # frameworks and their pins. Not on a change to this file alone, as
-          # above; the shared Kotlin its tests read runs them in apple-compile.
+          # above; the shared Kotlin its tests read runs them in apple-compile,
+          # but for the list key's, which need a Mac's CommonCrypto: the crypt
+          # Kotlin and its vectors are here.
           # A here-string: a pipe into grep -q can end in SIGPIPE under
           # pipefail once grep has its match.
-          if grep -qE '^iosApp/(PacketTunnel|Tests)/|^iosApp/iosApp\.xcodeproj/|^iosApp/iosApp/PrivacyInfo\.xcprivacy$|^scripts/test-ios-[a-z-]+\.sh$|^scripts/(fetch-cores-ios|fetch-hev-ios|cores-pins|hev-pins|ghostlane-core-pin|build-ghostlane-core-ios|xcode-pin|check-ios-sdk)\.sh$|^\.github/actions/select-xcode/' <<< "$changed"; then
+          if grep -qE '^iosApp/(PacketTunnel|Tests)/|^iosApp/iosApp\.xcodeproj/|^iosApp/iosApp/PrivacyInfo\.xcprivacy$|^sharedUI/src/commonMain/kotlin/org/olcbox/app/crypt/|^sharedUI/src/commonTest/resources/vectors/crypt1\.json$|^scripts/test-ios-[a-z-]+\.sh$|^scripts/(fetch-cores-ios|fetch-hev-ios|cores-pins|hev-pins|ghostlane-core-pin|build-ghostlane-core-ios|xcode-pin|check-ios-sdk)\.sh$|^\.github/actions/select-xcode/' <<< "$changed"; then
             echo 'ios_extension=true' >> "$GITHUB_OUTPUT"
             echo "The iPhone's tunnel extension is built and its tests run: this change touches it." >> "$GITHUB_STEP_SUMMARY"
           else
@@ -447,8 +449,10 @@ jobs:
           for f in scripts/olcrtc-pin.sh scripts/gate-*.sh; do bash -n "$f"; done
 
   apple-compile:
-    # On a change to the shared Kotlin, and on request. Anything else would
-    # bill a macOS runner at ten times the rate to compile what has not moved.
+    # On a change to the shared Kotlin, and on request. On Linux: the Kotlin
+    # compiler checks the Apple targets there against the same platform
+    # libraries, and only linking a framework needs a Mac (the release and
+    # rust-ios.yml do that). It used to wait for a Mac, for hours on some days.
     # !cancelled() and not always(), as the extension job below: it still runs
     # past the skipped scope job of a dispatched run, and a run that a newer
     # push supersedes takes it with it.
@@ -458,12 +462,10 @@ jobs:
        needs.scope.outputs.shared_kotlin == 'true') &&
       !cancelled()
     name: Apple Kotlin compilation
-    runs-on: xcode-27
+    runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - name: Select the pinned Xcode
-        uses: ./.github/actions/select-xcode
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: temurin
@@ -477,7 +479,7 @@ jobs:
       # The iPhone tunnel extension copies what the shared Kotlin sends with a
       # list fetch (the user agent's name, the device headers, their cut), and
       # its tests read that Kotlin: a change here is where the two drift apart.
-      # Run whatever the compilation said; about twenty seconds.
+      # Run whatever the compilation said, by the Swift of the runner's image.
       - name: The room keeper's tests, against this Kotlin
         if: ${{ !cancelled() }}
         run: scripts/test-ios-room-list.sh

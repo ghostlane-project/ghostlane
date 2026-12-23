@@ -114,6 +114,41 @@ interface IosOlcRtcBridge {
     fun check(request: IosOlcRtcCheckRequest): IosLongResult
 }
 
+/**
+ * What smart connect asks a line with: [coreConfig] is the `core.json` the
+ * tunnel would be started from, with the probe's own [port] and login
+ * ([org.olcbox.app.net.IosCore.probeConfig]).
+ */
+data class IosLineProbeRequest(
+    val coreConfig: String,
+    val port: Int,
+    val username: String,
+    val password: String,
+    val timeoutMillis: Long
+)
+
+/** A probe that is running. */
+interface IosLineProbe {
+    /** Ends it early; it still answers, and nothing has to wait for that. */
+    fun cancel()
+}
+
+/**
+ * Whether a line gets through, asked with no tunnel up by a core of the
+ * probe's own in the app's process (SwiftLineProbe). Probes may run side by
+ * side, each on its own port.
+ */
+interface IosLineProbeBridge {
+    /** A loopback port nothing listens on, or 0. */
+    fun freePort(): Int
+
+    /**
+     * Starts the probe and answers through [callback]: whether the line passed,
+     * and the reason when its core could not be started.
+     */
+    fun startProbe(request: IosLineProbeRequest, callback: IosBridgeCallback): IosLineProbe
+}
+
 /** Delivers the answer to an asynchronous bridge call, exactly once. */
 interface IosBridgeCallback {
     fun onResult(result: IosBridgeResult)

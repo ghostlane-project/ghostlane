@@ -60,24 +60,27 @@ class IosAppFactory {
     fun createSession(
         platformBridge: IosPlatformBridge,
         olcRtcBridge: IosOlcRtcBridge,
-        packetTunnelBridge: IosPacketTunnelBridge
+        packetTunnelBridge: IosPacketTunnelBridge,
+        lineProbeBridge: IosLineProbeBridge
     ): IosAppSession {
-        return IosAppSession(platformBridge, olcRtcBridge, packetTunnelBridge)
+        return IosAppSession(platformBridge, olcRtcBridge, packetTunnelBridge, lineProbeBridge)
     }
 
     fun createViewController(
         platformBridge: IosPlatformBridge,
         olcRtcBridge: IosOlcRtcBridge,
-        packetTunnelBridge: IosPacketTunnelBridge
+        packetTunnelBridge: IosPacketTunnelBridge,
+        lineProbeBridge: IosLineProbeBridge
     ): UIViewController {
-        return createSession(platformBridge, olcRtcBridge, packetTunnelBridge).createViewController()
+        return createSession(platformBridge, olcRtcBridge, packetTunnelBridge, lineProbeBridge).createViewController()
     }
 }
 
 class IosAppSession internal constructor(
     private val platformBridge: IosPlatformBridge,
     olcRtcBridge: IosOlcRtcBridge,
-    packetTunnelBridge: IosPacketTunnelBridge
+    packetTunnelBridge: IosPacketTunnelBridge,
+    lineProbeBridge: IosLineProbeBridge
 ) {
     /**
      * The store, the tunnel's manager and the screens' models: made when the
@@ -100,7 +103,7 @@ class IosAppSession internal constructor(
      * that comes too early all the same.
      */
     private val builtDependencies = lazy {
-        IosAppDependencies(platformBridge, olcRtcBridge, packetTunnelBridge)
+        IosAppDependencies(platformBridge, olcRtcBridge, packetTunnelBridge, lineProbeBridge)
     }
     private val dependencies by builtDependencies
 
@@ -162,12 +165,13 @@ class IosAppSession internal constructor(
 private class IosAppDependencies(
     platformBridge: IosPlatformBridge,
     olcRtcBridge: IosOlcRtcBridge,
-    packetTunnelBridge: IosPacketTunnelBridge
+    packetTunnelBridge: IosPacketTunnelBridge,
+    lineProbeBridge: IosLineProbeBridge
 ) {
     private val locationsDataSource = IosLocationsDataSourceImpl()
     val locationsRepository = LocationsRepositoryImpl(locationsDataSource)
     private val providerSets = IosProviderSets.keeper()
-    val vpnManager = IosVpnManager(locationsRepository, olcRtcBridge, packetTunnelBridge, providerSets)
+    val vpnManager = IosVpnManager(locationsRepository, olcRtcBridge, packetTunnelBridge, lineProbeBridge, providerSets)
     // No AppUpdateService here on purpose — see the comment in IosApp.
     val homeViewModel = HomeScreenViewModel(
         vpnManager = vpnManager,

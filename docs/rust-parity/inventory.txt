@@ -181,8 +181,8 @@ routing.rules.direct                 | a,m,l,w | docs/routing.md::always goes di
 routing.rules.tunnel                 | a,m,l,w | docs/routing.md::always through | Your own rules: a domain, an address or a prefix that always goes through the tunnel
 routing.lists.bundled                | a,i,m,l,w | docs/routing.md::The lists of the modes ship inside the app | The region lists ship inside the app, pinned by hash, so no mode needs the network to start
 routing.room-direct-rules            | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/net/OlcrtcDirectRules.kt::OlcrtcDirectRules | An olcRTC room applies the mode and your rules itself, from the engine's direct rules
-smart.transport-probe                | a,m,l,w | README.MD::Smart connect | Before a connect, each transport of a server is asked for a 204 and then for 64 KB whole
-smart.olcrtc-fallback                | a,m,l,w | docs/protocols.md::ends on olcRTC in the | Smart connect ends on olcRTC of the same country, and never changes the country
+smart.transport-probe                | a,i,m,l,w | README.MD::Smart connect | Before a connect, each transport of a server is asked for a 204 and then for 64 KB whole
+smart.olcrtc-fallback                | a,i,m,l,w | docs/protocols.md::ends on olcRTC in the | Smart connect ends on olcRTC of the same country, and never changes the country
 smart.whitelist-first                | a | docs/protocols.md::goes to olcRTC first | When only domestic sites answer, Android goes to olcRTC first
 smart.session-failover               | a,m,l,w | docs/protocols.md::After two failed reconnects | A server that dies in a session: the other transports, then the same country's servers, then olcRTC, behind the tunnel
 smart.candidate-check                | a,m,l,w | docs/protocols.md::A candidate is checked by an engine of its own first | A failover candidate is checked by an engine of its own, so a dead one costs a check and not a reconnect
@@ -198,7 +198,7 @@ setting.connectOnLaunch              | a,i,m,l,w | sharedUI/src/commonMain/kotli
 setting.sort                         | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/ui/components/SubscriptionSettingsScreen.kt::SubscriptionSort | Sort the board by ping or by name
 setting.preventDuplicates            | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/ui/components/SubscriptionSettingsScreen.kt::sub_prevent_duplicates | Refresh a duplicate list rather than add it twice
 setting.collapsible                  | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/ui/components/SubscriptionSettingsScreen.kt::sub_collapsible | Lists can be folded
-setting.smartConnect                 | a,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/ui/components/SubscriptionSettingsScreen.kt::sub_smart_connect | Smart connect on or off
+setting.smartConnect                 | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/ui/components/SubscriptionSettingsScreen.kt::sub_smart_connect | Smart connect on or off
 setting.lastKnownGoodTransport       | a,m,l,w | docs/protocols.md::starting with the one that worked last time | The transport that worked last time is tried first
 setting.foldedSubscriptionUrls       | a,i,m,l,w | docs/features.md::the folds are still there | Folded lists stay folded the next time the app opens
 setting.providerRoutingOffUrls       | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/ui/components/RoutingSettingsScreen.kt::ProviderRoutingCardView | A list whose provider sent a routing profile: the customer's own switch, by the list's address; off, the profile is not part of any start.

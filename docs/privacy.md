@@ -67,7 +67,7 @@ None of this leaves the device unless you export and send it yourself.
   `www.gstatic.com/generate_204` through the tunnel every 30 seconds while the
   home screen is in the foreground, so the app can show the channel's response
   time.
-- **Smart connect**, on Android and computers, before connecting to a server
+- **Smart connect**, before connecting to a server
   published over more than one kind of connection (on by default; off in the
   server-list settings). Through each kind it tries: one request to
   `www.gstatic.com/generate_204` and a 64 KB download from `speed.cloudflare.com`.

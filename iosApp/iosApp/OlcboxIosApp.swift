@@ -22,7 +22,8 @@ struct OlcboxIosApp: App {
         self.appSession = IosAppFactory().createSession(
             platformBridge: platformBridge,
             olcRtcBridge: olcRtcBridge,
-            packetTunnelBridge: packetTunnelBridge
+            packetTunnelBridge: packetTunnelBridge,
+            lineProbeBridge: SwiftLineProbe()
         )
         // What this process holds, on the transitions that matter. The
         // extension is not what runs out of memory; the device is, and this

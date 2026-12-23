@@ -102,7 +102,7 @@ interface VpnManager {
     /**
      * Whether [locationConfig]'s transport carries traffic past a DPI freeze, asked
      * through its own core before any tunnel exists (smart connect, TransportCheck).
-     * Null where this platform cannot run a core on its own (iOS).
+     * Null where this platform cannot run a core on its own.
      */
     suspend fun probeTransport(locationConfig: LocationConfig): Boolean? = null
 

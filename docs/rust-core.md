@@ -153,8 +153,9 @@ from the job's summary first; the job log is for what the summary does not say.
 - **The Xcode of everything Apple.** `scripts/xcode-pin.sh` names it once (27.2 on the `xcode-27`
   image, the only hosted image that carries Xcode 27; `macos-latest` is macOS 26 with Xcode up to 26.6,
   `macos-15` has 16.x). The jobs that build for Apple (`build-ios`, the macOS arm64 leg, the Core
-  build's Apple job, `rust-ios.yml`, the iPhone extension, Apple Kotlin compilation, `mac-hev`,
-  `hev-tunnel.yml`) run on that image and select it through `.github/actions/select-xcode`. The
+  build's Apple job, `rust-ios.yml`, the iPhone extension, `mac-hev`,
+  `hev-tunnel.yml`) run on that image and select it through `.github/actions/select-xcode`; the shared
+  Kotlin is compiled for the Apple targets on Linux, where the compiler needs no Xcode. The
   caches of what an Xcode builds (`core-build-apple`, `core-build-hev-macos`, `ghostlane-core-ios`,
   `rust-ios-darwin`) carry `hashFiles('scripts/xcode-pin.sh')`, so a library of another Xcode is
   never restored. `scripts/check-ios-sdk.sh` reads `DTSDKName` of the built app and its extension

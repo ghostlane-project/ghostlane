@@ -158,28 +158,24 @@ fun SubscriptionSettingsScreen(
         )
         SubscriptionSettingsNote(stringResource(Res.string.sub_launch_note))
 
-        // Smart connect runs where the app can start a transport's core on its own
-        // to check it (Android and computers), so the switch is shown only there.
-        if (currentUpdatePlatform().os != "ios") {
-            Spacer(Modifier.height(16.dp))
-            // The second note says the app moves when the server stops answering, and
-            // only Android can keep that word: its service watches the tunnel's
-            // traffic and notices a server that has gone quiet. A desktop
-            // session moves too, but only from a line the app is already
-            // retrying (a core or an engine that died, a server chosen while
-            // connected that never answered); a server that goes quiet under a
-            // running core it does not notice. iOS makes no move at all.
-            val moves = currentUpdatePlatform().os == "android"
-            PkGroup({
-                SubscriptionToggleRow(
-                    title = stringResource(Res.string.sub_smart_connect),
-                    note = stringResource(Res.string.sub_smart_connect_note) +
-                        if (moves) " " + stringResource(Res.string.sub_smart_connect_session_note) else "",
-                    checked = settings.smartConnect,
-                    onCheckedChange = { onChanged(settings.copy(smartConnect = it)) }
-                )
-            })
-        }
+        Spacer(Modifier.height(16.dp))
+        // The second note says the app moves when the server stops answering, and
+        // only Android can keep that word: its service watches the tunnel's
+        // traffic and notices a server that has gone quiet. A desktop
+        // session moves too, but only from a line the app is already
+        // retrying (a core or an engine that died, a server chosen while
+        // connected that never answered); a server that goes quiet under a
+        // running core it does not notice. iOS makes no move at all.
+        val moves = currentUpdatePlatform().os == "android"
+        PkGroup({
+            SubscriptionToggleRow(
+                title = stringResource(Res.string.sub_smart_connect),
+                note = stringResource(Res.string.sub_smart_connect_note) +
+                    if (moves) " " + stringResource(Res.string.sub_smart_connect_session_note) else "",
+                checked = settings.smartConnect,
+                onCheckedChange = { onChanged(settings.copy(smartConnect = it)) }
+            )
+        })
 
         Spacer(Modifier.height(20.dp))
         PkSectionLabel(stringResource(Res.string.sub_server_list))

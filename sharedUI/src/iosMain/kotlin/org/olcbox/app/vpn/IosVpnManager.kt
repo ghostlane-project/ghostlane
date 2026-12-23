@@ -26,6 +26,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.olcbox.app.crypt.CryptCodec
 import org.olcbox.app.crypt.PlatformCrypto
 import org.olcbox.app.data.model.LocationConfig
@@ -36,12 +37,15 @@ import org.olcbox.app.data.sets.ProviderSetsKeeper
 import org.olcbox.app.ios.IosBridgeCallback
 import org.olcbox.app.ios.IosBridgeResult
 import org.olcbox.app.ios.IosOlcRtcRoomsUpdate
+import org.olcbox.app.ios.IosLineProbeBridge
+import org.olcbox.app.ios.IosLineProbeRequest
 import org.olcbox.app.ios.IosLogWriter
 import org.olcbox.app.ios.IosPacketTunnelBridge
 import org.olcbox.app.ios.IosPacketTunnelStartRequest
 import org.olcbox.app.net.LinkParser
 import org.olcbox.app.net.LocationKind
 import org.olcbox.app.net.SocksLogin
+import org.olcbox.app.net.TransportCheck
 import org.olcbox.app.net.TunnelVerifier
 import org.olcbox.app.net.UdpBlockedFailover
 import org.olcbox.app.net.transportKind
@@ -67,6 +71,7 @@ class IosVpnManager(
     private val locationsRepository: LocationsRepository,
     private val olcRtcBridge: IosOlcRtcBridge,
     private val packetTunnelBridge: IosPacketTunnelBridge,
+    private val lineProbeBridge: IosLineProbeBridge,
     private val providerSets: ProviderSetsKeeper = IosProviderSets.keeper()
 ) : VpnManager {
 
@@ -211,6 +216,54 @@ class IosVpnManager(
             }
         }
     }
+
+    /**
+     * Smart connect asks a line with a core of its own in this process, whose
+     * sockets take whatever way the phone's traffic takes: with a tunnel up,
+     * that tunnel, and while iOS holds the network for one it brings back by
+     * itself, no way at all.
+     */
+    override val canProbeTransports: Boolean
+        get() = !packetTunnelBridge.isRunning() && !packetTunnelBridge.restartsByItself()
+
+    /**
+     * The line started from the core.json the tunnel would be started from
+     * ([IosCore.probeConfig]) and asked for a 204 and 64 KB whole, as
+     * [TransportCheck] asks elsewhere. A line the core refuses does not pass:
+     * a start would refuse it with its reason.
+     */
+    override suspend fun probeTransport(locationConfig: LocationConfig): Boolean? {
+        val location = locationConfig.normalized()
+        val login = SocksLogin(generateCredential(USERNAME_LENGTH), generateCredential(PASSWORD_LENGTH))
+        val port = lineProbeBridge.freePort().takeIf { it > 0 } ?: return null
+        val config = IosCore.probeConfig(location, login, port) ?: return false
+        val request = IosLineProbeRequest(config, port, login.username, login.password, TransportCheck.TIMEOUT_MS)
+        // The probe keeps to its own time, except in the system's resolver,
+        // which nothing can hurry and nobody has to wait for.
+        val result = withTimeoutOrNull(TransportCheck.TIMEOUT_MS + PROBE_GRACE_MS) { ask(request) }
+        val label = location.transportKind().label()
+        addLog(
+            when {
+                result == null -> "smart connect: $label did not answer in time"
+                result.success -> "smart connect: $label gets through"
+                else -> "smart connect: $label does not get through" + result.message?.let { ": $it" }.orEmpty()
+            }
+        )
+        return result?.success ?: false
+    }
+
+    private suspend fun ask(request: IosLineProbeRequest): IosBridgeResult =
+        suspendCancellableCoroutine { continuation ->
+            val probe = lineProbeBridge.startProbe(
+                request,
+                object : IosBridgeCallback {
+                    override fun onResult(result: IosBridgeResult) {
+                        if (continuation.isActive) continuation.resume(result)
+                    }
+                }
+            )
+            continuation.invokeOnCancellation { probe.cancel() }
+        }
 
     /**
      * Whether a latency figure can honestly be produced for this location.
@@ -1150,6 +1203,7 @@ class IosVpnManager(
         // measured to be short for it. At eight this probe could not succeed,
         // and every olcRTC row it touched was drawn Offline.
         const val CHECK_TIMEOUT_MS = 20_000L
+        const val PROBE_GRACE_MS = 1_000L
         /** One request through a tunnel that is already up; nothing to negotiate. */
         /** One echo and back. Anything slower than this is not a usable exit. */
         const val ICMP_TIMEOUT_MS = 3_000L
