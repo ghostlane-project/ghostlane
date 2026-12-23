@@ -14,6 +14,9 @@
 		9A0000010000000000000001 /* OlcboxIosApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A0000010000000000000011 /* OlcboxIosApp.swift */; };
 		9A0000010000000000000002 /* SwiftPlatformBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A0000010000000000000012 /* SwiftPlatformBridge.swift */; };
 		9A0000010000000000000003 /* SwiftOlcRtcManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A0000010000000000000013 /* SwiftOlcRtcManager.swift */; };
+		9A0000010000000000000006 /* LineProbeClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A0000010000000000000017 /* LineProbeClient.swift */; };
+		9A0000010000000000000007 /* SwiftLineProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A0000010000000000000018 /* SwiftLineProbe.swift */; };
+		9A0000010000000000000008 /* HostPin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A0000010000000000000019 /* HostPin.swift */; };
 		9A0000010000000000000004 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 9A0000010000000000000015 /* Assets.xcassets */; };
 		9A0000010000000000000005 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 9A0000010000000000000016 /* PrivacyInfo.xcprivacy */; };
 		B31340D0301599E5009B5598 /* NetworkExtension.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = B31340CF301599E5009B5598 /* NetworkExtension.framework */; };
@@ -51,6 +54,9 @@
 		9A0000010000000000000011 /* OlcboxIosApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OlcboxIosApp.swift; sourceTree = "<group>"; };
 		9A0000010000000000000012 /* SwiftPlatformBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwiftPlatformBridge.swift; sourceTree = "<group>"; };
 		9A0000010000000000000013 /* SwiftOlcRtcManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwiftOlcRtcManager.swift; sourceTree = "<group>"; };
+		9A0000010000000000000017 /* LineProbeClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LineProbeClient.swift; sourceTree = "<group>"; };
+		9A0000010000000000000018 /* SwiftLineProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwiftLineProbe.swift; sourceTree = "<group>"; };
+		9A0000010000000000000019 /* HostPin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = HostPin.swift; path = PacketTunnel/HostPin.swift; sourceTree = SOURCE_ROOT; };
 		9A0000010000000000000014 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		9A0000010000000000000015 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		9A0000010000000000000016 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
@@ -119,6 +125,9 @@
 				9A0000010000000000000011 /* OlcboxIosApp.swift */,
 				9A0000010000000000000012 /* SwiftPlatformBridge.swift */,
 				9A0000010000000000000013 /* SwiftOlcRtcManager.swift */,
+				9A0000010000000000000017 /* LineProbeClient.swift */,
+				9A0000010000000000000018 /* SwiftLineProbe.swift */,
+				9A0000010000000000000019 /* HostPin.swift */,
 				9A0000010000000000000014 /* Info.plist */,
 				9A0000010000000000000016 /* PrivacyInfo.xcprivacy */,
 				9A0000010000000000000015 /* Assets.xcassets */,
@@ -304,6 +313,9 @@
 				9A0000010000000000000001 /* OlcboxIosApp.swift in Sources */,
 				9A0000010000000000000002 /* SwiftPlatformBridge.swift in Sources */,
 				9A0000010000000000000003 /* SwiftOlcRtcManager.swift in Sources */,
+				9A0000010000000000000006 /* LineProbeClient.swift in Sources */,
+				9A0000010000000000000007 /* SwiftLineProbe.swift in Sources */,
+				9A0000010000000000000008 /* HostPin.swift in Sources */,
 				C0DE00000000000000000013 /* OlcFfi.swift in Sources */,
 				C0DE00000000000000000014 /* OlcrtcError+Localized.swift in Sources */,
 			);
@@ -439,10 +451,12 @@
 				"SWIFT_INCLUDE_PATHS[sdk=iphoneos*]" = (
 					"$(inherited)",
 					"$(SRCROOT)/../sharedUI/build/generated/rust-core/ios/GhostlaneCore.xcframework/ios-arm64/Headers/OlcFfiFFI",
+					"$(SRCROOT)/../sharedUI/build/generated/rust-core/ios/GhostlaneCore.xcframework/ios-arm64/Headers/XrayRust",
 				);
 				"SWIFT_INCLUDE_PATHS[sdk=iphonesimulator*]" = (
 					"$(inherited)",
 					"$(SRCROOT)/../sharedUI/build/generated/rust-core/ios/GhostlaneCore.xcframework/ios-arm64-simulator/Headers/OlcFfiFFI",
+					"$(SRCROOT)/../sharedUI/build/generated/rust-core/ios/GhostlaneCore.xcframework/ios-arm64-simulator/Headers/XrayRust",
 				);
 				SWIFT_VERSION = 6.0;
 				TARGETED_DEVICE_FAMILY = 1;
@@ -504,10 +518,12 @@
 				"SWIFT_INCLUDE_PATHS[sdk=iphoneos*]" = (
 					"$(inherited)",
 					"$(SRCROOT)/../sharedUI/build/generated/rust-core/ios/GhostlaneCore.xcframework/ios-arm64/Headers/OlcFfiFFI",
+					"$(SRCROOT)/../sharedUI/build/generated/rust-core/ios/GhostlaneCore.xcframework/ios-arm64/Headers/XrayRust",
 				);
 				"SWIFT_INCLUDE_PATHS[sdk=iphonesimulator*]" = (
 					"$(inherited)",
 					"$(SRCROOT)/../sharedUI/build/generated/rust-core/ios/GhostlaneCore.xcframework/ios-arm64-simulator/Headers/OlcFfiFFI",
+					"$(SRCROOT)/../sharedUI/build/generated/rust-core/ios/GhostlaneCore.xcframework/ios-arm64-simulator/Headers/XrayRust",
 				);
 				SWIFT_VERSION = 6.0;
 				TARGETED_DEVICE_FAMILY = 1;

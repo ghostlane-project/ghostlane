@@ -87,6 +87,31 @@ class IosStartHostPinTest {
         }
     }
 
+    /** What smart connect asks a line with is what the tunnel would be handed, on the probe's port. */
+    @Test fun aProbeRunsTheTunnelsOwnConfigOnAPortOfItsOwn() {
+        val lines = named + ("address" to "vless://11111111-1111-1111-1111-111111111111@203.0.113.7:443" +
+            "?security=reality&encryption=none&pbk=${IosCoreFixtures.PUBLIC_KEY}" +
+            "&sid=ab12cd34&fp=chrome&sni=www.microsoft.com&flow=xtls-rprx-vision&type=tcp#reality")
+        for ((case, link) in lines) {
+            val location = located(link)
+            val start = assertIs<IosStart.Core>(IosCore.start(location), case)
+            val tunnel = IosCore.handOver(start, XrayConfig.buildIosCore(start.spec, login))
+            val probe = assertNotNull(IosCore.probeConfig(location, login, 24_681), case)
+            assertEquals(tunnel, probe.replace(":24681,", ":${XrayConfig.XRAY_SOCKS_PORT},"), case)
+            assertTrue(probe != tunnel, case)
+        }
+    }
+
+    @Test fun nothingIsAskedOfARoomOrOfALineTheCoreRefuses() {
+        val room = LocationConfig(name = "DE room", id = "room", key = "k".repeat(64))
+        assertNull(IosCore.probeConfig(room, login, 24_681))
+        assertNull(IosCore.probeConfig(LocationConfig(name = "DE line", kind = LocationKind.Vless), login, 24_681))
+        val oldFlow = "vless://u@203.0.113.7:443?security=reality&pbk=${IosCoreFixtures.PUBLIC_KEY}" +
+            "&sni=a.example&flow=xtls-rprx-direct&type=tcp#old-flow"
+        assertIs<IosStart.Refused>(IosCore.start(located(oldFlow)))
+        assertNull(IosCore.probeConfig(located(oldFlow), login, 24_681))
+    }
+
     @Test fun theCoreJsonKeepsTheNameAsTheServerNameAndTheHost() {
         fun stream(case: String): JsonObject {
             val start = assertIs<IosStart.Core>(IosCore.start(located(named.getValue(case))), case)

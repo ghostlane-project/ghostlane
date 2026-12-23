@@ -239,6 +239,18 @@ object IosCore {
      */
     fun handOver(start: IosStart.Core, config: String): String = start.hostPin?.handOver(config) ?: config
 
+    /**
+     * `core.json` for asking whether [location] gets through before the tunnel
+     * is started (smart connect): what the extension would be handed
+     * ([handOver]), for the line alone, on 127.0.0.1:[port] demanding [login].
+     * Null for a room, which is not asked this way, and for a line that would
+     * be refused ([start]).
+     */
+    fun probeConfig(location: LocationConfig, login: SocksLogin, port: Int): String? {
+        val start = start(location) as? IosStart.Core ?: return null
+        return handOver(start, build(start.spec, login, Routing.Global, null, verboseLogs = false, socksPort = port))
+    }
+
     /** Why a location whose link the app does not read is refused. */
     const val NO_LINK = "the app reads no link in it"
 

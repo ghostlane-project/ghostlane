@@ -57,9 +57,14 @@ class SmartConnectTest {
         assertFalse(SessionFailover.candidates(usReality, all, lastKnownGood = proxy.storageId).any { it.entry == proxy })
     }
 
-    private fun room(name: String, id: String, url: String = sub) = LocationEntry.from(
+    private fun room(
+        name: String,
+        id: String,
+        url: String = sub,
+        provider: String = LocationConfig.DEFAULT_BYPASS_PROVIDER
+    ) = LocationEntry.from(
         storageId = id,
-        location = LocationConfig(name = name, id = "room-$id", key = "k".repeat(64)),
+        location = LocationConfig(name = name, id = "room-$id", key = "k".repeat(64), bypassProvider = provider),
         subscriptionUrl = url
     )
 
@@ -101,6 +106,17 @@ class SmartConnectTest {
         assertEquals(listOf("de-room"), TransportGroup.olcrtcFallbacks(deReality, all).map { it.storageId })
         assertEquals(emptyList(), TransportGroup.olcrtcFallbacks(jpReality, all))
         assertEquals(emptyList(), TransportGroup.olcrtcFallbacks(usRoom, all))
+    }
+
+    // Connected last, such a room is refused, and the one after it is never reached.
+    @Test fun aRoomThisAppCannotJoinIsNoLastResort() {
+        val telemost = room("US · olcRTC", "us-telemost", provider = LocationConfig.PROVIDER_TELEMOST)
+        val newer = room("US · olcRTC · New", "us-newer", provider = "a-carrier-of-a-newer-app")
+        val withRefused = listOf(usReality, usHy2, telemost, newer, usWb)
+        assertEquals(listOf("us-wb"), TransportGroup.olcrtcFallbacks(usReality, withRefused).map { it.storageId })
+        assertEquals("connect us-wb", SmartConnect.plan(usReality, withRefused, whitelist = true).shape().first())
+        assertEquals(emptyList(), TransportGroup.otherRooms(usWb, withRefused))
+        assertEquals(listOf("us-room"), TransportGroup.otherRooms(usWb, withRefused + usRoom).map { it.storageId })
     }
 
     @Test fun normallyTheCoresComeFirstAndTheSameCountrysOlcrtcLast() {

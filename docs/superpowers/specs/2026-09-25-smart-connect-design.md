@@ -1,7 +1,7 @@
 # Smart connect: another transport when one is blocked, olcRTC last
 
 **Date:** 2026-09-25
-**Status:** Approved direction (roadmap item 5). Android and desktop; iOS later, after App Review.
+**Status:** Approved direction (roadmap item 5). Android and desktop; the iPhone since 2026-12-23 (below).
 **Builds on:** `proofkit-dvpn/docs/superpowers/specs/2026-07-24-olcbox-transport-autofallback-design.md` (grouping,
 ordering, probe-before-tunnel, never refuse to connect). This document records what changed since and why.
 
@@ -73,3 +73,19 @@ video-call carriers get through. Today the user finds the working row by hand. `
 ## Out of scope
 
 Mid-session fallback (a drop keeps today's reconnect), Lowest integration, iOS, other countries' olcRTC.
+
+## The iPhone (2026-12-23)
+
+The packet tunnel extension runs one line at a time and only as the VPN, so it cannot ask a line before a
+tunnel exists. The app can: it links the same `ghostlane-core` for the room check. So the probe runs there:
+
+- `IosVpnManager.probeTransport` writes the core.json the extension would be handed (`IosCore.probeConfig`) with a
+  free loopback port and a login made up for the probe, and hands it to `SwiftLineProbe`, which resolves a server's
+  name as the extension does (`HostPin.apply`), starts a core handle of its own, asks and lets go of it.
+- It asks what `TransportCheck` asks, over plain HTTP and by a small SOCKS5 client (`LineProbeClient`):
+  `NSURLSession` hands a SOCKS proxy no login, and an open loopback port is anyone's. What is measured is whether
+  64 KB cross the line, which has its own encryption.
+- No tunnel may be up, nor held up by iOS (`canProbeTransports`): the probe's sockets are not pinned to an interface.
+- The flow, the order, the 2.5 s head start, the whitelist question and the last resort are the shared ones.
+- A room on a carrier the app does not join is no last resort, on every platform (`TransportGroup.olcrtcFallbacks`).
+- What stays out: a move to another server during a session (the extension would have to make it).

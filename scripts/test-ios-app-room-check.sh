@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# test-ios-app-room-check.sh: the app's own olcRTC (the room check and the
-# probe) in an iPhone simulator, and no Go in the app.
+# test-ios-app-room-check.sh: what the app runs of the core in its own process
+# (the room check and the probe of a room, smart connect's probe of a line) in an
+# iPhone simulator, and no Go in the app.
 #
 #   test-ios-app-room-check.sh plan
 #       what the simulator compiles and runs. Any host.
@@ -32,7 +33,12 @@
 #   app      iosApp/iosApp/SwiftOlcRtcManager.swift, copied byte for byte,
 #            with the bindings the app compiles; the room check and the probe
 #            through it, as IosVpnManager asks for them
-#            (iosApp/Tests/AppRoomCheck/RoomCheckTests.swift)
+#            (iosApp/Tests/AppRoomCheck/RoomCheckTests.swift); and
+#            SwiftLineProbe.swift with LineProbeClient.swift and the
+#            extension's HostPin.swift, byte for byte too: a core of the
+#            probe's own, started from the app's ios-core-socks.json, asked
+#            through a stand-in proxy on loopback (LineProbeTests.swift,
+#            SocksUpstream.swift)
 # Every room is PipeHub.swift's: the carrier `none`, an interop pipe hub on
 # loopback. No olcRTC server is in a room, so the tests show the room
 # reached and the call ending there, a request's timeout kept, a refusal
@@ -52,6 +58,11 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TESTS="$ROOT/iosApp/Tests/AppRoomCheck"
 APP_SWIFT="$ROOT/iosApp/iosApp/SwiftOlcRtcManager.swift"
+# The line probe's, beside it.
+PROBE_SWIFT="$ROOT/iosApp/iosApp/SwiftLineProbe.swift
+$ROOT/iosApp/iosApp/LineProbeClient.swift
+$ROOT/iosApp/PacketTunnel/HostPin.swift"
+PROBE_CONFIG="$ROOT/sharedUI/src/jvmTest/resources/reference-configs/ios-core-socks.json"
 WORKFLOW="$ROOT/.github/workflows/rust-ios.yml"
 SLICE=ios-arm64-simulator
 PY="${PYTHON:-python3}"
@@ -82,6 +93,8 @@ scripts/test-ios-app-room-check.sh
 iosApp/Tests/AppRoomCheck/**
 iosApp/iosApp/**
 iosApp/iosApp.xcodeproj/project.pbxproj
+iosApp/PacketTunnel/HostPin.swift
+sharedUI/src/jvmTest/resources/reference-configs/ios-core-socks.json
 sharedUI/src/iosMain/kotlin/org/olcbox/app/ios/IosBridge.kt
 scripts/ghostlane-core-pin.sh
 scripts/build-ghostlane-core-ios.sh
@@ -104,15 +117,16 @@ plan() {
   echo "  HarnessTests:  iosApp/Tests/AppRoomCheck/HarnessTests.swift, PipeHub.swift"
   echo "app package (AppRoomCheck):"
   echo "  AppRoomCheckBridge: iosApp/iosApp/SwiftOlcRtcManager.swift (byte for byte), the same two bindings"
-  echo "  AppRoomCheckTests:  iosApp/Tests/AppRoomCheck/RoomCheckTests.swift, PipeHub.swift"
+  echo "                      iosApp/iosApp/SwiftLineProbe.swift, LineProbeClient.swift, iosApp/PacketTunnel/HostPin.swift (the same)"
+  echo "  AppRoomCheckTests:  iosApp/Tests/AppRoomCheck/RoomCheckTests.swift, PipeHub.swift, LineProbeTests.swift, SocksUpstream.swift"
   echo "Both in Swift 6 for the simulator (arm64), linked with SharedUI.framework, -L <the $SLICE slice> and"
   echo "  $(echo "$LINK_FLAGS" | tr '\n' ' ')"
-  echo "Tests: $(tests_of "$TESTS/HarnessTests.swift" | wc -l | tr -d ' ') in the harness, $(tests_of "$TESTS/RoomCheckTests.swift" | wc -l | tr -d ' ') through the app's Swift."
+  echo "Tests: $(tests_of "$TESTS/HarnessTests.swift" | wc -l | tr -d ' ') in the harness, $(tests_of "$TESTS/RoomCheckTests.swift" "$TESTS/LineProbeTests.swift" | wc -l | tr -d ' ') through the app's Swift."
 }
 
-# The test methods a file declares, one per line.
+# The test methods the files declare, one per line.
 tests_of() {
-  sed -n -E 's/^[[:space:]]*func (test[A-Za-z0-9_]*)\(.*/\1/p' "$1"
+  sed -n -E 's/^[[:space:]]*func (test[A-Za-z0-9_]*)\(.*/\1/p' "$@"
 }
 
 # manifest <dir> <package> <library> <tests> <slice> <shared-ui-dir>
@@ -126,7 +140,7 @@ import PackageDescription
 
 let sharedUI = "$shared"
 let core = "$slice"
-let compile: [SwiftSetting] = [.unsafeFlags(["-F", sharedUI, "-I", core + "/Headers/OlcFfiFFI"])]
+let compile: [SwiftSetting] = [.unsafeFlags(["-F", sharedUI, "-I", core + "/Headers/OlcFfiFFI", "-I", core + "/Headers/XrayRust"])]
 // "-Xlinker -ObjC", not "-ObjC": swiftc links this and Xcode 27 refuses -ObjC as its own argument ("unknown argument: '-ObjC'").
 let link: [LinkerSetting] = [
     .unsafeFlags(["-Xlinker", "-ObjC", "-F", sharedUI, "-framework", "SharedUI", "-L", core, $flags]),
@@ -149,7 +163,7 @@ EOF
 
 # write_packages <core-dir> <slice-dir> <shared-ui-dir> <work-dir>
 write_packages() {
-  local core="$1" slice="$2" shared="$3" work="$4" h="$4/harness" a="$4/app"
+  local core="$1" slice="$2" shared="$3" work="$4" h="$4/harness" a="$4/app" f
   rm -rf "$h" "$a"
   mkdir -p "$h/RoomCheckCore" "$h/HarnessTests" "$a/AppRoomCheckBridge" "$a/AppRoomCheckTests"
   cp "$core/gen/OlcFfi.swift" "$core/gen/OlcrtcError+Localized.swift" "$h/RoomCheckCore/"
@@ -157,7 +171,13 @@ write_packages() {
   manifest "$h" RoomCheckHarness RoomCheckCore HarnessTests "$slice" "$shared"
   cp "$APP_SWIFT" "$core/gen/OlcFfi.swift" "$core/gen/OlcrtcError+Localized.swift" "$a/AppRoomCheckBridge/"
   cmp -s "$APP_SWIFT" "$a/AppRoomCheckBridge/SwiftOlcRtcManager.swift" || die "the copy of SwiftOlcRtcManager.swift differs"
-  cp "$TESTS/RoomCheckTests.swift" "$TESTS/PipeHub.swift" "$a/AppRoomCheckTests/"
+  while IFS= read -r f; do
+    cp "$f" "$a/AppRoomCheckBridge/"
+    cmp -s "$f" "$a/AppRoomCheckBridge/${f##*/}" || die "the copy of ${f##*/} differs"
+  done <<< "$PROBE_SWIFT"
+  cp "$TESTS/RoomCheckTests.swift" "$TESTS/PipeHub.swift" "$TESTS/LineProbeTests.swift" "$TESTS/SocksUpstream.swift" \
+    "$a/AppRoomCheckTests/"
+  { printf 'let iosCoreSocks = #"""\n'; cat "$PROBE_CONFIG"; printf '\n"""#\n'; } > "$a/AppRoomCheckTests/IosCoreSocks.swift"
   manifest "$a" AppRoomCheck AppRoomCheckBridge AppRoomCheckTests "$slice" "$shared"
 }
 
@@ -197,13 +217,13 @@ sys.exit("no scheme %s or %s-Package among %s" % (name, name, schemes))
 ' "$2"
 }
 
-# report <log> <package> <test-source> <xcodebuild-status>: a line per test.
+# report <log> <package> <test-sources, by colons> <xcodebuild-status>: a line per test.
 report() {
   "$PY" -I - "$@" << 'PY'
 import re, sys
 log, package, source, status = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4])
 text = open(log, errors="replace").read()
-want = re.findall(r"^\s*func (test\w*)\(", open(source).read(), re.M)
+want = [t for s in source.split(":") for t in re.findall(r"^\s*func (test\w*)\(", open(s).read(), re.M)]
 seen = {}
 # Both of Xcode's forms: "Test Case '-[Module.Class testX]' passed (0.1 seconds)."
 # and "Test case 'Class.testX()' passed on 'iPhone ...' (0.1 seconds)".
@@ -234,7 +254,7 @@ sys.exit(failed)
 PY
 }
 
-# test_package <package-dir> <package> <udid> <test-source>
+# test_package <package-dir> <package> <udid> <test-sources, by colons>
 test_package() {
   local dir="$1" name="$2" udid="$3" source="$4" scheme rc
   if ! scheme="$(scheme_of "$dir" "$name")"; then
@@ -276,7 +296,7 @@ run() {
   xcrun simctl bootstatus "$udid" -b > "$work/boot.log" 2>&1 || die "the simulator did not boot: $(tail -n 5 "$work/boot.log")"
   write_packages "$core" "$slice" "$shared" "$work"
   test_package "$work/harness" RoomCheckHarness "$udid" "$TESTS/HarnessTests.swift" || failed=1
-  test_package "$work/app" AppRoomCheck "$udid" "$TESTS/RoomCheckTests.swift" || failed=1
+  test_package "$work/app" AppRoomCheck "$udid" "$TESTS/RoomCheckTests.swift:$TESTS/LineProbeTests.swift" || failed=1
   return "$failed"
 }
 
@@ -345,6 +365,7 @@ selftest() {
   plan > "$work/plan.txt"
   [ "$(tests_of "$TESTS/HarnessTests.swift" | wc -l)" -ge 2 ] || die "HarnessTests.swift has fewer than two tests"
   [ "$(tests_of "$TESTS/RoomCheckTests.swift" | wc -l)" -ge 5 ] || die "RoomCheckTests.swift has fewer than five tests"
+  [ "$(tests_of "$TESTS/LineProbeTests.swift" | wc -l)" -ge 5 ] || die "LineProbeTests.swift has fewer than five tests"
   echo "ok   the plan: $(tail -n 1 "$work/plan.txt")"
 
   mkdir -p "$work/core/gen" "$work/core/GhostlaneCore.xcframework/$SLICE" "$work/shared/SharedUI.framework"
@@ -353,7 +374,9 @@ selftest() {
   write_packages "$work/core" "$work/core/GhostlaneCore.xcframework/$SLICE" "$work/shared" "$work/out"
   for f in harness/RoomCheckCore/OlcFfi.swift harness/HarnessTests/PipeHub.swift harness/HarnessTests/HarnessTests.swift \
     app/AppRoomCheckBridge/SwiftOlcRtcManager.swift app/AppRoomCheckBridge/OlcFfi.swift \
-    "app/AppRoomCheckBridge/OlcrtcError+Localized.swift" app/AppRoomCheckTests/RoomCheckTests.swift app/AppRoomCheckTests/PipeHub.swift; do
+    "app/AppRoomCheckBridge/OlcrtcError+Localized.swift" app/AppRoomCheckTests/RoomCheckTests.swift app/AppRoomCheckTests/PipeHub.swift \
+    app/AppRoomCheckBridge/SwiftLineProbe.swift app/AppRoomCheckBridge/LineProbeClient.swift app/AppRoomCheckBridge/HostPin.swift \
+    app/AppRoomCheckTests/LineProbeTests.swift app/AppRoomCheckTests/SocksUpstream.swift app/AppRoomCheckTests/IosCoreSocks.swift; do
     [ -s "$work/out/$f" ] || die "the packages lack $f"
   done
   cmp -s "$APP_SWIFT" "$work/out/app/AppRoomCheckBridge/SwiftOlcRtcManager.swift" || die "the app's Swift is not copied byte for byte"
@@ -371,6 +394,8 @@ selftest() {
     [ "$out" = "$want " ] || die "scope of $file: $out, not $want"
   done << 'CASES'
 iosApp/PacketTunnel/OlcrtcEngine.swift engines=true app=false
+iosApp/PacketTunnel/HostPin.swift engines=true app=true
+iosApp/iosApp/SwiftLineProbe.swift engines=false app=true
 iosApp/iosApp/SwiftOlcRtcManager.swift engines=false app=true
 iosApp/iosApp.xcodeproj/project.pbxproj engines=false app=true
 iosApp/Tests/AppRoomCheck/PipeHub.swift engines=false app=true

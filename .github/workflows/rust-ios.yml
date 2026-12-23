@@ -27,7 +27,8 @@ name: Rust core for iOS
 # The app job builds the app itself for an iPhone simulator, with Gradle's
 # Go tasks switched off, and runs XCTest there: the app's own room check and
 # probe (iosApp/iosApp/SwiftOlcRtcManager.swift) through the same core, the
-# simulator slice, against a stand-in room of the carrier `none`
+# simulator slice, against a stand-in room of the carrier `none`, and smart
+# connect's probe of a line (SwiftLineProbe.swift) against a stand-in proxy
 # (iosApp/Tests/AppRoomCheck), and then reads every Mach-O file of the app
 # for Go. scripts/test-ios-app-room-check.sh says what it compiles and checks.
 #
@@ -56,6 +57,8 @@ on:
       - 'iosApp/Tests/AppRoomCheck/**'
       - 'iosApp/iosApp/**'
       - iosApp/iosApp.xcodeproj/project.pbxproj
+      - iosApp/PacketTunnel/HostPin.swift
+      - sharedUI/src/jvmTest/resources/reference-configs/ios-core-socks.json
       - sharedUI/src/iosMain/kotlin/org/olcbox/app/ios/IosBridge.kt
       - scripts/build-ghostlane-core-ios.sh
   workflow_dispatch:

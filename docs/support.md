@@ -32,10 +32,9 @@ The list appears grouped by where it came from. Pick a server and tap **Start**.
 Move between them as the network around you changes. If a transport does not
 connect, try another one from the same list before changing servers.
 
-On Android and computers **Smart connect** does this for you: when a server is
-published over several protocols, the app takes the first that gets through. It
-is on unless you switch it off in the server-list settings. The iPhone has no
-such switch.
+**Smart connect** does this for you: when a server is published over several
+protocols, the app checks them before it connects and takes the first that gets
+through. It is on unless you switch it off in the server-list settings.
 
 ## Which sites go through the tunnel
 

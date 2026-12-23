@@ -111,7 +111,7 @@ Start here: [For providers](docs/providers.md), or [the same in Russian](docs/pr
 
 - **One tap to connect**, with the session's elapsed time and traffic on screen.
 - **Rooms that show how full they are**: each olcRTC room's occupancy, before you join one.
-- **Smart connect** (Android and the desktop): another transport when one does not get through, then olcRTC in the same country.
+- **Smart connect**: another transport when one does not get through, then olcRTC in the same country.
 - **Your provider's list** by link, QR code or file, with the plan's quota and expiry. It can be a list of links, a set of Xray or sing-box configs, or a Clash config, and the link can be one made for another client. See [server lists](docs/server-lists.md).
 - **Routing**: everything through the tunnel; Russia, Iran or China direct; or only the sites a list names. Your provider can send its own rules and site lists, and yours come before them. See [routing](docs/routing.md).
 - **Large site lists on a phone**: the app takes the sets a profile names out of the geo files and gives the tunnel those alone, not the files.

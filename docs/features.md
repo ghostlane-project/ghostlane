@@ -20,7 +20,7 @@ Everything the Ghostlane app does, feature by feature and platform by platform. 
   that survives its provider's blocked domain (see
   [Server lists](server-lists.md)).
 - Smart connect: another transport when one is blocked, olcRTC in the same
-  country when nothing else gets through (Android and the desktop). On Android
+  country when nothing else gets through. On Android
   it also moves a session whose server stopped answering to another server of
   the same country, and says where; a desktop session moves the same way from
   a server the app is already retrying, and does not notice one that has only
