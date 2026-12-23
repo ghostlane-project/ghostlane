@@ -75,7 +75,7 @@ The app reads the profile into a plan of its own and keeps it with the list. A s
 | --- | --- |
 | A region's sets in the direct lists, with `GlobalProxy` true: `geosite:category-ru` or `geoip:ru`, `geosite:category-ir` or `geoip:ir`, `geosite:cn`, `geosite:geolocation-cn` or `geoip:cn` | Takes the app's own bypass mode for Russia, Iran or China. Sets of two regions at once name no mode. |
 | Only Re:filter's sets (`geosite:refilter`, `geoip:refilter`) in the proxy lists, with `GlobalProxy` false | Takes the "only blocked sites" mode. |
-| `GlobalProxy` false with any other set or rule in the proxy lists | Only what the profile names goes through the tunnel, and everything else connects directly. Until the sets are downloaded the customer's own mode stays. |
+| `GlobalProxy` false with any other set or rule in the proxy lists | Only what the profile names goes through the tunnel, and everything else connects directly. Until the sets are downloaded the customer's own mode stays, and so it does while anything of the proxy lists is missing or left out: that would connect directly. |
 | Any other `geosite:` or `geoip:` set, with attributes too (`geosite:google@cn`), and `full:`, `keyword:` and `regexp:` items | Followed in the list they are in: blocked, through the tunnel or direct. At most 100 of each. |
 | Plain domains and address ranges, with or without `domain:` | Become the list's own rules: blocked, through the tunnel or direct, at most 100 of each. A rule in two lists belongs to the one that is asked first. |
 | `RouteOrder` | The order the three lists are asked in: `block-proxy-direct` unless the profile names another order of the three. |
@@ -95,6 +95,8 @@ Android, iOS and desktop apply the plan within their [routing limits](routing.md
 - The app keeps only the sets the profile names. A file of 95 MB may be named: where its server answers `Range` requests and sends a strong `ETag`, as GitHub releases do, large sets nobody asked for are not even downloaded. A server without either is read through, up to 64 MB.
 - The sets are downloaded after the list, through the tunnel when it is up. A connection never waits for them: it starts without them, and they apply from the next connection on.
 - They are asked for again after a week, and at once when `LastUpdated` is later than it was. A file that has not changed costs one short answer. While the customer has the list's routing switched off nothing is asked for.
+- A file that cannot be reached is tried again after ten minutes, then less and less often, at least every hour. One that was reached and is of no use (missing, over the limit, not a geo file) is left alone for up to a day.
+- An address range wider than a /4 (in IPv6, a /8) inside a direct or blocked set is left out: such a file would send nearly everything past the tunnel, or nowhere.
 - One profile may bring 300,000 names and as many ranges, and on iPhone 250,000 names and 120,000 ranges. A set that does not fit is left out whole. Sets for the tunnel are given room first, then the direct ones, then the blocked ones.
 - In an olcRTC room on Android and iPhone the sets do not apply: a room takes the mode and the plain direct rules.
 

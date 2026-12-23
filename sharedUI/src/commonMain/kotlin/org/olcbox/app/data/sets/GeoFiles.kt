@@ -47,6 +47,7 @@ internal class HttpGeoFiles(
         try {
             val cutter = GeoCutter(codes, limits)
             var file: String? = null
+            var size: Long? = null
             var jumps = false
             for (request in 0 until MAX_REQUESTS) {
                 val first = request == 0
@@ -67,21 +68,26 @@ internal class HttpGeoFiles(
                         first && tag != null && status == 304 -> Going.Unchanged
                         first && status == 200 -> {
                             file = answer.headers[HttpHeaders.ETag]?.takeIf { it.length <= MAX_TAG }
+                            size = answer.headers[HttpHeaders.ContentLength]?.toLongOrNull()
                             // Going on from an offset is safe only in a file its server can name exactly.
                             jumps = answer.headers[HttpHeaders.AcceptRanges]?.trim() == "bytes" &&
-                                file?.startsWith("\"") == true
+                                file?.startsWith("\"") == true && size != null
                             cutter.takeFrom(answer, jumps)
                         }
                         !first && status == 206 &&
                             answer.headers[HttpHeaders.ContentRange]?.startsWith("bytes ${cutter.position}-") == true ->
                             cutter.takeFrom(answer, jumps)
-                        else -> throw GeoFileException("the file was answered with $status")
+                        else -> throw GeoFileException(
+                            "the file was answered with $status",
+                            lasting = status !in BUSY && status < 500
+                        )
                     }
                 }
                 when (going) {
                     Going.Unchanged -> return GeoAnswer.Unchanged
                     Going.Done -> return GeoAnswer.Entries(cutter.found, file)
-                    Going.On -> Unit
+                    // Over the last entry there is nothing to go on to.
+                    Going.On -> if (cutter.position == size) return GeoAnswer.Entries(cutter.found, file)
                 }
             }
             throw GeoFileException("the file takes more requests than the app makes")
@@ -101,5 +107,8 @@ internal class HttpGeoFiles(
         /** A file has at most a few entries worth leaving out by a request of their own. */
         const val MAX_REQUESTS = 40
         const val MAX_TAG = 256
+
+        /** Too many asked from here: GitHub answers either. */
+        val BUSY = setOf(403, 429)
     }
 }

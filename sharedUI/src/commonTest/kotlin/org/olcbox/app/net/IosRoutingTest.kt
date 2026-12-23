@@ -63,7 +63,7 @@ class IosRoutingTest {
     }
 
     /** The extension reads the sets from the folder it is told of; a room takes the plain rules alone. */
-    @Test fun aListsSetsReachTheCoreOfTheExtension() {
+    @Test fun aListsSetsReachTheCoreOfTheExtension() = runTest {
         val sets = ProviderSets(block = listOf("geosite:ads"), tunnel = listOf("geosite:video"))
         val entry = server(ProviderRoutingPlan(direct = listOf("direct.example"), block = listOf("bad.example"), sets = sets, onlyListed = true))
         val ready = ReadySets("key", names = setOf(RouteStep.Block, RouteStep.Tunnel), addresses = emptySet())

@@ -14,6 +14,7 @@ class NamePatternTest {
             ".*\\.example$",
             "(^|\\.)ads?[^.]*\\.",
             "^[a-z]{1,3}[0-9]{2,}\\.example$",
+            "^.*?ads+?\\.(a|)$",
             "(?:^|\\.)mail"
         )
         for (pattern in carried.dropLast(1)) {
@@ -35,7 +36,7 @@ class NamePatternTest {
     @Test fun whatEnginesReadDifferentlyIsLeftOut() {
         val left = listOf(
             "", "(?i)ads", "(?=ads)", "(?P<name>ads)", "a(", "a)", "[a", "a]", "[]a]", "[^]a]", "a{", "a{2", "a{,3}", "a{3,2}", "a{65}", "(ab){3}",
-            "{2}", "\\", "\\b", "\\p{L}", "\\1", "\\x41", "[\\S]", "[a--b]", "[a&&b]", "[[:alpha:]]", "ads~", "a/b", "а", "a\nb", "x".repeat(257)
+            "{2}", "({2})", "a|{2}", ".{64}{64}", "a*{2}", "a**", "a?+", "a*??", "^*", "$?", "*a", "(+a)", "\\", "\\b", "\\p{L}", "\\1", "\\x41", "[\\S]", "[a--b]", "[a&&b]", "[[:alpha:]]", "ads~", "a/b", "а", "a\nb", "x".repeat(257)
         )
         for (pattern in left) assertNull(NamePattern.carried(pattern), pattern)
     }

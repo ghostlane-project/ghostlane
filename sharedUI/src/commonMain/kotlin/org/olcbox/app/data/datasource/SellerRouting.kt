@@ -222,10 +222,12 @@ private fun routingPlan(profile: JsonObject, globalProxy: Boolean): ProviderRout
         if (name in COVERED || name in consumed) continue
         carry(name, directSetItems)
     }
+    // The local network is always direct, whatever a profile says of it.
+    dropped += proxySets.count { it in COVERED }
+    val droppedBefore = dropped
     for (name in proxySets) {
-        if (mode == RoutingMode.BlockedOnly && name in REFILTER) continue
-        // The local network is always direct, whatever a profile says of it.
-        if (name in COVERED) dropped++ else carry(name, tunnelSetItems)
+        if (name in COVERED || (mode == RoutingMode.BlockedOnly && name in REFILTER)) continue
+        carry(name, tunnelSetItems)
     }
 
     val tunnel = ArrayList<String>()
@@ -234,6 +236,7 @@ private fun routingPlan(profile: JsonObject, globalProxy: Boolean): ProviderRout
         val rule = plainRule(item)
         if (rule == null) carry(item, tunnelSetItems) else if (rule.text !in tunnel) tunnel.add(rule.text)
     }
+    val tunnelLeftOut = dropped - droppedBefore
     val block = ArrayList<String>()
     for (item in blockItems) {
         val set = setName(item)
@@ -297,8 +300,10 @@ private fun routingPlan(profile: JsonObject, globalProxy: Boolean): ProviderRout
         block = block.take(cap),
         sets = sets,
         order = order.takeIf { sets != null || block.isNotEmpty() },
-        // With nothing named for the tunnel there would be nothing left of it, and the app's own mode stays.
-        onlyListed = !globalProxy && mode == null && (tunnel.isNotEmpty() || tunnelSetItems.isNotEmpty()),
+        // With nothing named for the tunnel there would be nothing left of it, and with an item of it
+        // left out that item would go straight out: the app's own mode stays.
+        onlyListed = !globalProxy && mode == null && (tunnel.isNotEmpty() || tunnelSetItems.isNotEmpty()) &&
+            tunnelLeftOut == 0 && tunnel.size <= cap,
         dropped = dropped
     )
     return plan.takeUnless { it.isEmpty() }

@@ -145,8 +145,10 @@ class ProviderRoutingPlanTest {
         val plain = ProviderRoutingPlan(tunnel = listOf("video.example"), onlyListed = true)
         assertEquals(true, plain.listed(null)?.onlyListed)
         // The sets are here, and nothing of what was to be tunnelled is among them.
-        val direct = ReadySets("key", names = setOf(RouteStep.Direct), addresses = emptySet())
+        val direct = ReadySets("key", names = setOf(RouteStep.Direct), addresses = emptySet(), wholeTunnel = false)
         assertEquals(false, ProviderRoutingPlan(sets = sets, onlyListed = true).listed(direct)?.onlyListed)
+        // One of several is not among them: what it names must not go straight out.
+        assertEquals(false, ProviderRoutingPlan(sets = sets, onlyListed = true).listed(ready.copy(wholeTunnel = false))?.onlyListed)
         assertNull(ProviderRoutingPlan(direct = listOf("a.example")).listed(null))
     }
 

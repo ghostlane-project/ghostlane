@@ -16,6 +16,7 @@ import org.olcbox.app.net.ListedSets
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -97,6 +98,7 @@ class ProviderSetsKeeperTest {
         assertEquals(setOf(RouteStep.Direct), ready.addresses)
         assertEquals(4, ready.carried)
         assertEquals(1, ready.missing)
+        assertFalse(ready.wholeTunnel, "a set of the tunnel's is missing")
         assertEquals(1L, keeper.version.value)
 
         assertEquals("/core", keeper.handToCore(ready.key))
@@ -216,6 +218,57 @@ class ProviderSetsKeeperTest {
         assertNotNull(keeper.ready(sets), "a file that cannot be renewed is still good")
     }
 
+    /** A server that has nothing the app can use would be read for megabytes again and again. */
+    @Test fun eachFailureWaitsLongerThanTheOneBefore() = runTest {
+        val minute = 60L * 1000
+        suspend fun triedAfter(minutes: Long, proxy: SubscriptionFetchProxy? = null, by: ProviderSetsKeeper = keeper): Boolean {
+            now += minutes * minute
+            val before = files.asked.size
+            by.keep(bundle(sets), proxy)
+            return files.asked.size > before
+        }
+        files.broken = GeoFileException("too large")
+        assertTrue(triedAfter(0))
+        assertTrue(!triedAfter(9) && triedAfter(1))
+        assertTrue(!triedAfter(19) && triedAfter(1))
+        // A restart of the app forgets nothing, and a tunnel does not make the file another one.
+        assertTrue(!triedAfter(39, SubscriptionFetchProxy("127.0.0.1", 1080), keeper()) && triedAfter(1, by = keeper()))
+        repeat(10) { triedAfter(24 * 60) }
+        assertTrue(!triedAfter(24 * 60 - 1) && triedAfter(1))
+        // The profile says its files are newer: what was wrong with the old ones says nothing of them.
+        val before = files.asked.size
+        keeper.keep(bundle(sets.copy(updated = (sets.updated ?: 0) + 1)))
+        assertTrue(files.asked.size > before)
+    }
+
+    @Test fun aServerThatIsBusyIsAskedAgainWithinTheHour() = runTest {
+        files.broken = GeoFileException("answered with 503", lasting = false)
+        repeat(10) {
+            keeper.keep(bundle(sets))
+            now += 60L * 60 * 1000
+        }
+        assertEquals(10, files.asked.size)
+    }
+
+    @Test fun aServerNotReachedIsTriedWhenATunnelComesUpAndAtLeastEveryHour() = runTest {
+        val proxy = SubscriptionFetchProxy("127.0.0.1", 1080)
+        files.broken = IllegalStateException("no route")
+        repeat(10) {
+            keeper.keep(bundle(sets))
+            now += 60L * 60 * 1000
+        }
+        assertEquals(10, files.asked.size)
+        keeper.keep(bundle(sets))
+        assertEquals(11, files.asked.size)
+        keeper.keep(bundle(sets), proxy)
+        assertEquals(12, files.asked.size)
+        files.broken = null
+        now += 60L * 60 * 1000
+        keeper.keep(bundle(sets), proxy)
+        assertNotNull(keeper.ready(sets))
+        assertEquals(2, store.files.size, "the note of the failure is left behind")
+    }
+
     @Test fun aCancelledDownloadIsNoFailure() = runTest {
         files.broken = CancellationException("the app closed")
         assertFailsWith<CancellationException> { keeper.keep(bundle(sets)) }
@@ -250,6 +303,11 @@ class ProviderSetsKeeperTest {
         assertEquals(setOf(RouteStep.Tunnel, RouteStep.Direct), ready.names)
         assertEquals(3, ready.carried)
         assertEquals(2, ready.missing)
+        // Something of the tunnel's list that does not fit is told apart from something blocked that does not.
+        val whole = sets.copy(tunnel = listOf("geosite:video@cn"))
+        small.keep(bundle(whole))
+        assertEquals(true, small.ready(whole)?.wholeTunnel)
+        assertEquals(1, small.ready(whole)?.missing)
     }
 
     @Test fun aRunningTunnelsPortIsUsedForTheDownload() = runTest {

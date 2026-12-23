@@ -3,7 +3,11 @@ package org.olcbox.app.data.sets
 import org.olcbox.app.data.model.NamePattern
 
 /** A geodata file that is not one, or that goes past what the app reads of it. */
-internal class GeoFileException(message: String) : Exception(message)
+internal class GeoFileException(
+    message: String,
+    /** The next answer will be the same: the file is not one, not there, or too large. */
+    val lasting: Boolean = true
+) : Exception(message)
 
 /** Bytes as they come: how many were put in [into] from [offset], at most [length], or -1 at the end. */
 internal fun interface ByteStream {
@@ -242,8 +246,13 @@ internal class GeoRecords(val bytes: ByteArray, val count: Int) {
             return if (out.name(type, value, 0, value.size)) GeoRecords(out.bytes(), 1) else null
         }
 
-        /** The ranges of a geoip entry, or null when they are more than [limit] or stand for every address but these. */
-        fun addresses(entry: ByteArray, limit: Int): GeoRecords? {
+        /**
+         * The ranges of a geoip entry, or null when they are more than [limit]
+         * or stand for every address but these. With [narrow] a range that is a
+         * good part of the whole network is left out: no list of a country or a
+         * service has one, and straight out it would leave little of a tunnel.
+         */
+        fun addresses(entry: ByteArray, limit: Int, narrow: Boolean = false): GeoRecords? {
             val out = ProtoWriter(entry.size)
             var count = 0
             val records = ProtoReader(entry)
@@ -259,6 +268,7 @@ internal class GeoRecords(val bytes: ByteArray, val count: Int) {
                     if (record.field == 2 && !record.isBytes) prefix = record.value
                 }
                 if (prefix !in 0..(if (size == 4) 32L else 128L) || (size != 4 && size != 16)) continue
+                if (narrow && prefix < (if (size == 4) 4 else 8)) continue
                 if (++count > limit) return null
                 out.field(2, entry, records.start, records.end)
             }

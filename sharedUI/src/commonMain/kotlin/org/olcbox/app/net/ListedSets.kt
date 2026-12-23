@@ -10,7 +10,9 @@ data class ReadySets(
     val addresses: Set<RouteStep>,
     /** Items of the profile in the file, and items there was no such set for, or no room. */
     val carried: Int = 0,
-    val missing: Int = 0
+    val missing: Int = 0,
+    /** Every set the profile sends through the tunnel is in the file. */
+    val wholeTunnel: Boolean = true
 )
 
 /**

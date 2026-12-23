@@ -25,6 +25,8 @@ object NamePattern {
         val written = StringBuilder(pattern.length)
         var at = 0
         var inClass = false
+        // What a repeat would stand behind: engines part over one that has nothing to repeat, or another repeat.
+        var before = Before.Nothing
         while (at < pattern.length) {
             val c = pattern[at]
             when {
@@ -50,11 +52,15 @@ object NamePattern {
                         next in ESCAPED -> written.append('\\').append(next)
                         else -> return null
                     }
+                    if (!inClass) before = Before.Atom
                     at += 2
                     continue
                 }
                 inClass -> when {
-                    c == ']' -> inClass = false
+                    c == ']' -> {
+                        inClass = false
+                        before = Before.Atom
+                    }
                     // Two hyphens in a class are an operator to one engine and a range to another.
                     c == '-' && pattern.getOrNull(at + 1) == '-' -> return null
                     c.isPlain() || c in "$?*+(){}|" -> Unit
@@ -73,17 +79,28 @@ object NamePattern {
                     continue
                 }
                 // `(?…` begins a flag, a name or a look around.
-                c == '(' -> if (pattern.getOrNull(at + 1) == '?') return null
+                c == '(' -> {
+                    if (pattern.getOrNull(at + 1) == '?') return null
+                    before = Before.Nothing
+                }
+                c == ')' -> before = Before.Group
+                c == '|' || c == '^' || c == '$' -> before = Before.Nothing
+                c == '?' && before == Before.Repeat -> before = Before.Nothing
+                c == '?' || c == '*' || c == '+' -> {
+                    if (before != Before.Atom && before != Before.Group) return null
+                    before = Before.Repeat
+                }
                 c == '{' -> {
                     val end = pattern.indexOf('}', at)
                     // A counted repeat of a group multiplies what is inside it.
-                    if (end < 0 || at == 0 || pattern[at - 1] == ')' || !repeatCarried(pattern.substring(at + 1, end))) return null
+                    if (end < 0 || before != Before.Atom || !repeatCarried(pattern.substring(at + 1, end))) return null
+                    before = Before.Repeat
                     written.append(pattern, at, end + 1)
                     at = end + 1
                     continue
                 }
                 c == ']' || c == '}' -> return null
-                c.isPlain() || c in "^$|)?*+" -> Unit
+                c.isPlain() -> before = Before.Atom
                 else -> return null
             }
             written.append(c)
@@ -93,6 +110,8 @@ object NamePattern {
         val text = written.toString()
         return text.takeIf { runCatching { Regex(it) }.isSuccess }
     }
+
+    private enum class Before { Nothing, Atom, Group, Repeat }
 
     private fun repeatCarried(count: String): Boolean {
         val bounds = count.split(',')

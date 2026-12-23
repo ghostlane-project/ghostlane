@@ -137,6 +137,20 @@ class GeoFileTest {
         assertNull(GeoRecords.addresses(taken(entry, "some"), 1), "more than there is room for")
     }
 
+    /** A file that says "everything" would send everything straight out, or nowhere. */
+    @Test fun aGoodPartOfTheNetworkIsNoRangeOfASet() = runTest {
+        val entry = GeoFixtures.entry(
+            "all",
+            listOf(
+                GeoFixtures.range("0.0.0.0", 0), GeoFixtures.range("128.0.0.0", 1), GeoFixtures.range(ByteArray(16), 0),
+                GeoFixtures.range("16.0.0.0", 4), GeoFixtures.range(ByteArray(16) { 0x20 }, 8)
+            )
+        )
+        val taken = taken(entry, "all")
+        assertEquals(2, GeoRecords.addresses(taken, 100, narrow = true)?.count)
+        assertEquals(5, GeoRecords.addresses(taken, 100)?.count)
+    }
+
     /** `reverse_match`: every address but these. Read as a list it would say the opposite. */
     @Test fun anEntryOfEveryAddressButItsOwnIsNotCarried() = runTest {
         val not = ProtoWriter(8).apply { varintField(3, 1) }.bytes()

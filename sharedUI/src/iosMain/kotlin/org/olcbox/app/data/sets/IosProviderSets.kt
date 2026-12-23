@@ -19,7 +19,10 @@ import platform.posix.rename
 
 /** Where this iPhone keeps the sets of its lists' routing profiles. */
 object IosProviderSets {
-    fun keeper(): ProviderSetsKeeper = ProviderSetsKeeper(IosProviderSetsStore(), IPHONE_NAMES, IPHONE_ADDRESSES)
+    private val keeper by lazy { ProviderSetsKeeper(IosProviderSetsStore(), IPHONE_NAMES, IPHONE_ADDRESSES) }
+
+    /** The one keeper of the process: two of them would download the same files beside each other. */
+    fun keeper(): ProviderSetsKeeper = keeper
 
     /**
      * What an iPhone's tunnel has room for: it has 50 MB for everything, and

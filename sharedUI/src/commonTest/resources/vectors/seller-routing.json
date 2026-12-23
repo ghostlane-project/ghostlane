@@ -552,6 +552,57 @@
    }
   },
   {
+   "name": "an-inverse-profile-with-an-item-left-out-tunnels-everything",
+   "https": true,
+   "headers": {
+    "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6ImZhbHNlIiwiUHJveHlTaXRlcyI6WyJnZW9zaXRlOnlvdXR1YmUiLCJleHQ6b3duLmRhdDptaW5lIl19"
+   },
+   "profile": {
+    "GlobalProxy": "false",
+    "ProxySites": [
+     "geosite:youtube",
+     "ext:own.dat:mine"
+    ]
+   },
+   "expect": {
+    "routing": {
+     "dropped": 1,
+     "sets": {
+      "tunnel": [
+       "geosite:youtube"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "name": "an-inverse-profile-with-a-direct-item-left-out-still-tunnels-only-what-it-names",
+   "https": true,
+   "headers": {
+    "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6ImZhbHNlIiwiRGlyZWN0U2l0ZXMiOlsiZXh0Om93bi5kYXQ6bWluZSJdLCJQcm94eVNpdGVzIjpbImdlb3NpdGU6eW91dHViZSJdfQ=="
+   },
+   "profile": {
+    "GlobalProxy": "false",
+    "DirectSites": [
+     "ext:own.dat:mine"
+    ],
+    "ProxySites": [
+     "geosite:youtube"
+    ]
+   },
+   "expect": {
+    "routing": {
+     "dropped": 1,
+     "only_listed": true,
+     "sets": {
+      "tunnel": [
+       "geosite:youtube"
+      ]
+     }
+    }
+   }
+  },
+  {
    "name": "plain-names-and-ranges-are-the-lists-own-rules",
    "https": true,
    "headers": {
@@ -1332,7 +1383,7 @@
    "name": "patterns-the-core-does-not-read-are-dropped",
    "https": true,
    "headers": {
-    "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6InRydWUiLCJCbG9ja1NpdGVzIjpbInJlZ2V4cDooXnxcXC4pYWRzP1xcZCtcXC5leGFtcGxlJCIsInJlZ2V4cDooP2kpYWRzIiwicmVnZXhwOig/PWFkcykiLCJyZWdleHA6YWRzKCIsInJlZ2V4cDpb0LAt0Y9dK1xcLmV4YW1wbGUiLCJyZWdleHA6KGF7MSw2NH0pezY0fSJdfQ=="
+    "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6InRydWUiLCJCbG9ja1NpdGVzIjpbInJlZ2V4cDooXnxcXC4pYWRzP1xcZCtcXC5leGFtcGxlJCIsInJlZ2V4cDooP2kpYWRzIiwicmVnZXhwOig/PWFkcykiLCJyZWdleHA6YWRzKCIsInJlZ2V4cDpb0LAt0Y9dK1xcLmV4YW1wbGUiLCJyZWdleHA6KGF7MSw2NH0pezY0fSIsInJlZ2V4cDouezY0fXs2NH17NjR9ezY0fSIsInJlZ2V4cDooezJ9KSIsInJlZ2V4cDphfHsyfSIsInJlZ2V4cDphZHMqKiJdfQ=="
    },
    "profile": {
     "GlobalProxy": "true",
@@ -1342,12 +1393,16 @@
      "regexp:(?=ads)",
      "regexp:ads(",
      "regexp:[а-я]+\\.example",
-     "regexp:(a{1,64}){64}"
+     "regexp:(a{1,64}){64}",
+     "regexp:.{64}{64}{64}{64}",
+     "regexp:({2})",
+     "regexp:a|{2}",
+     "regexp:ads**"
     ]
    },
    "expect": {
     "routing": {
-     "dropped": 5,
+     "dropped": 9,
      "sets": {
       "block": [
        "regexp:(^|\\.)ads?\\d+\\.example$"

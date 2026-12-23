@@ -43,6 +43,7 @@ class HttpGeoFilesTest {
         val names = buildList {
             if (etag != null) add(HttpHeaders.ETag to listOf(etag))
             if (ranges) add(HttpHeaders.AcceptRanges to listOf("bytes"))
+            add(HttpHeaders.ContentLength to listOf("${file.size - (from ?: 0)}"))
             if (from != null) add(HttpHeaders.ContentRange to listOf("bytes $from-${file.size - 1}/${file.size}"))
         }
         return respond(
@@ -61,6 +62,19 @@ class HttpGeoFilesTest {
         assertEquals("bytes=${first.size + large.size}-", asked[1].headers[HttpHeaders.Range])
         // The same file or nothing: another one under this address would be cut at the wrong place.
         assertEquals(tag, asked[1].headers[HttpHeaders.IfRange])
+    }
+
+    /** What is wanted is not there, and a large entry is the last: there is no file to ask for behind it. */
+    @Test fun nothingIsAskedForBehindTheLastEntry() = runTest {
+        val short = first + large
+        val answer = files {
+            respond(
+                short, HttpStatusCode.OK,
+                headersOf(HttpHeaders.ETag to listOf(tag), HttpHeaders.AcceptRanges to listOf("bytes"), HttpHeaders.ContentLength to listOf("${short.size}"))
+            )
+        }.entries(url, setOf("FIRST", "MISSING"), null, null)
+        assertEquals(setOf("FIRST"), assertIs<GeoAnswer.Entries>(answer).entries.keys)
+        assertEquals(1, asked.size)
     }
 
     /** A weak tag names a file that means the same, not the same bytes; and some servers serve no offset at all. */

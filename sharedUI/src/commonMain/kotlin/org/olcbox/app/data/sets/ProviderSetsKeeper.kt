@@ -58,7 +58,7 @@ class ProviderSetsKeeper internal constructor(
         this(store, HttpGeoFiles(), ::nowMillis, maxNames, maxAddresses)
 
     private val working = Mutex()
-    private val failedAt = mutableMapOf<String, Long>()
+    private val failures = mutableMapOf<String, Failure>()
     private val _version = MutableStateFlow(0L)
 
     /** Counts the changes of what is kept, for a screen that shows it. */
@@ -74,7 +74,8 @@ class ProviderSetsKeeper internal constructor(
             names = cut.names.filterValues { it > 0 }.keys,
             addresses = cut.addresses.filterValues { it > 0 }.keys,
             carried = cut.carried,
-            missing = cut.missing
+            missing = cut.missing,
+            wholeTunnel = cut.missingTunnel == 0
         )
     }
 
@@ -87,7 +88,9 @@ class ProviderSetsKeeper internal constructor(
      * what no list names any more, or only one whose routing the user switched
      * off, is deleted. What is here is asked for again
      * after a week when [renew], and at once when the profile says its files
-     * are newer. A failure is told to nobody and tried again ten minutes later.
+     * are newer. A failure is told to nobody and tried again ten minutes later,
+     * then after twice that and on: up to an hour while the files cannot be
+     * reached, up to a day when what is there is no use.
      */
     suspend fun keep(bundle: LocationBundleV4, proxy: SubscriptionFetchProxy? = null, renew: Boolean = true) {
         val wanted = bundle.locations
@@ -101,27 +104,42 @@ class ProviderSetsKeeper internal constructor(
                 for (name in store.names()) {
                     if (name.substringBeforeLast('.') !in wanted) store.delete(name)
                 }
-                failedAt.keys.retainAll(wanted.keys)
+                failures.keys.retainAll(wanted.keys)
                 for ((key, sets) in wanted) {
                     val now = nowEpochMs()
                     val here = cutOf(key)
                     val stale = here == null ||
                         (sets.updated ?: 0) > (here.updated ?: 0) ||
                         (renew && now - here.cutAt !in 0 until RENEW_AFTER_MS)
-                    if (!stale || failedAt[key]?.let { now - it in 0 until RETRY_AFTER_MS } == true) continue
+                    if (!stale) continue
+                    val failed = failureOf(key)
+                    if (failed?.waits(now, proxy != null, sets.updated) == true) continue
                     try {
                         cut(key, sets, here, proxy)
-                        failedAt.remove(key)
+                        failures.remove(key)
+                        store.delete(key + FAILURE)
                         _version.value += 1
                     } catch (e: CancellationException) {
                         throw e
-                    } catch (_: Exception) {
-                        failedAt[key] = nowEpochMs()
+                    } catch (e: Exception) {
+                        val failure = Failure(
+                            at = nowEpochMs(),
+                            times = (failed?.times ?: 0) + 1,
+                            answered = e is GeoFileException && e.lasting,
+                            tunnelled = proxy != null,
+                            updated = sets.updated
+                        )
+                        failures[key] = failure
+                        // Kept over a restart too: the same megabytes would be read for nothing each time.
+                        store.write(key + FAILURE, JSON.encodeToString(Failure.serializer(), failure).encodeToByteArray())
                     }
                 }
             }
         }
     }
+
+    private fun failureOf(key: String): Failure? = failures[key] ?: store.read(key + FAILURE)
+        ?.let { runCatching { JSON.decodeFromString(Failure.serializer(), it.decodeToString()) }.getOrNull() }
 
     private fun cutOf(key: String): Cut? {
         val cut = store.read(key + INFO)
@@ -177,8 +195,32 @@ class ProviderSetsKeeper internal constructor(
         @SerialName("addresses") val addresses: Map<RouteStep, Int> = emptyMap(),
         /** Items of the profile that are in the file, and ones that are not: no such set, or no room for it. */
         @SerialName("carried") val carried: Int = 0,
-        @SerialName("missing") val missing: Int = 0
+        @SerialName("missing") val missing: Int = 0,
+        /** The missing ones among those that go through the tunnel. */
+        @SerialName("missing_tunnel") val missingTunnel: Int = 0
     )
+
+    /** What stood in the way of a download, and since when. */
+    @Serializable
+    internal data class Failure(
+        @SerialName("at") val at: Long,
+        @SerialName("times") val times: Int = 1,
+        /** The server answered, with nothing the app can use: another try soon is the same answer. */
+        @SerialName("answered") val answered: Boolean = false,
+        /** Tried through a tunnel. */
+        @SerialName("tunnelled") val tunnelled: Boolean = false,
+        /** The profile's `LastUpdated` then: a later one is another file. */
+        @SerialName("updated") val updated: Long? = null
+    ) {
+        /** Whether to leave the files alone at [now]; a tunnel that has come up or gone is another way to a server not reached. */
+        fun waits(now: Long, tunnelled: Boolean, updated: Long?): Boolean {
+            if (!answered && tunnelled != this.tunnelled) return false
+            if ((updated ?: 0) > (this.updated ?: 0)) return false
+            val longest = if (answered) RETRY_ANSWERED_MS else RETRY_UNREACHED_MS
+            val wait = minOf(RETRY_AFTER_MS shl (times - 1).coerceIn(0, 10), longest)
+            return now - at in 0 until wait
+        }
+    }
 
     internal class Built(val file: ByteArray, val cut: Cut)
 
@@ -186,7 +228,12 @@ class ProviderSetsKeeper internal constructor(
         private const val DATA = ".dat"
         private const val INFO = ".json"
         private const val RENEW_AFTER_MS = 7L * 24 * 60 * 60 * 1000
+        private const val FAILURE = ".wait"
+
+        /** The first wait after a failure. Each one more doubles it, up to the longest of its kind. */
         private const val RETRY_AFTER_MS = 10L * 60 * 1000
+        private const val RETRY_UNREACHED_MS = 60L * 60 * 1000
+        private const val RETRY_ANSWERED_MS = 24L * 60 * 60 * 1000
 
         /**
          * The most names and ranges kept for one profile. The core holds about
@@ -215,12 +262,13 @@ class ProviderSetsKeeper internal constructor(
             var addressesLeft = maxAddresses
             var carried = 0
             var missing = 0
+            var missingTunnel = 0
             for (step in ROOM_ORDER) {
                 for (item in sets.of(step)) {
                     val value = item.substringAfter(':')
                     val records = when {
                         item.startsWith("geoip:") -> addresses.entries[value.uppercase()]
-                            ?.let { GeoRecords.addresses(it, addressesLeft) }
+                            ?.let { GeoRecords.addresses(it, addressesLeft, narrow = step != RouteStep.Tunnel) }
                             ?.also { addressRecords.getOrPut(step) { mutableListOf() } += it; addressesLeft -= it.count }
                         item.startsWith("geosite:") -> names.entries[value.substringBefore('@').uppercase()]
                             ?.let { GeoRecords.names(it, value.split('@').drop(1), namesLeft) }
@@ -229,7 +277,12 @@ class ProviderSetsKeeper internal constructor(
                             ?.also { nameRecords.getOrPut(step) { mutableListOf() } += it; namesLeft -= it.count }
                         else -> null
                     }
-                    if (records == null || records.count == 0) missing++ else carried++
+                    if (records != null && records.count > 0) {
+                        carried++
+                    } else {
+                        missing++
+                        if (step == RouteStep.Tunnel) missingTunnel++
+                    }
                 }
             }
             // Every entry is written, also one with nothing in it: a configuration written for the
@@ -251,7 +304,8 @@ class ProviderSetsKeeper internal constructor(
                     names = nameRecords.mapValues { (_, records) -> records.sumOf { it.count } },
                     addresses = addressRecords.mapValues { (_, records) -> records.sumOf { it.count } },
                     carried = carried,
-                    missing = missing
+                    missing = missing,
+                    missingTunnel = missingTunnel
                 )
             )
         }
