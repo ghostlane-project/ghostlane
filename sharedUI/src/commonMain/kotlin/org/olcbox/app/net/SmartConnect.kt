@@ -1,5 +1,15 @@
 package org.olcbox.app.net
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.onTimeout
+import kotlinx.coroutines.selects.select
 import org.olcbox.app.data.model.LocationEntry
 
 /**
@@ -61,4 +71,85 @@ object SmartConnect {
         }.distinctBy { it.storageId }.map { Step.Connect(it) }
         return if (whitelist) roomSteps + coreSteps else coreSteps + roomSteps
     }
+
+    /** What came of asking a server's transports. */
+    sealed interface Asked {
+        data class Through(val entry: LocationEntry) : Asked
+
+        /** None got through; [last] is the one that failed last, null when there was none to ask. */
+        data class NoneThrough(val last: LocationEntry?) : Asked
+
+        /** This platform cannot ask. */
+        data object CannotAsk : Asked
+    }
+
+    /**
+     * The first of [transports] that gets through. They are asked in their
+     * order: the next one when one before it failed, or beside it once that one
+     * has had [HEAD_START_MS] to itself, up to [MAX_AT_ONCE] at a time. A
+     * blocked transport says nothing until the check gives up on it, and the
+     * wait for that used to be the wait for a connection. The others are
+     * cancelled when one gets through.
+     *
+     * [asking] is told of each before it is asked, with the last one that
+     * failed; [ask] answers null where the platform cannot.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    suspend fun firstThrough(
+        transports: List<LocationEntry>,
+        asking: suspend (entry: LocationEntry, failed: LocationEntry?) -> Unit,
+        ask: suspend (LocationEntry) -> Boolean?
+    ): Asked = coroutineScope {
+        val answers = Channel<Pair<LocationEntry, Boolean?>>(Channel.UNLIMITED)
+        val waiting = ArrayDeque(transports)
+        val running = mutableMapOf<LocationEntry, Job>()
+        var failed: LocationEntry? = null
+
+        suspend fun askNext() {
+            val entry = waiting.removeFirstOrNull() ?: return
+            asking(entry, failed)
+            running[entry] = launch {
+                val through = try {
+                    ask(entry)
+                } catch (e: CancellationException) {
+                    // One that was not this race's end is an answer too: a
+                    // child that ends without a word would be waited for.
+                    currentCoroutineContext().ensureActive()
+                    false
+                }
+                answers.send(entry to through)
+            }
+        }
+
+        askNext()
+        var outcome: Asked? = null
+        while (outcome == null && running.isNotEmpty()) {
+            val answer = select<Pair<LocationEntry, Boolean?>?> {
+                answers.onReceive { it }
+                if (waiting.isNotEmpty() && running.size < MAX_AT_ONCE) onTimeout(HEAD_START_MS) { null }
+            }
+            if (answer == null) {
+                askNext()
+                continue
+            }
+            val (entry, through) = answer
+            running.remove(entry)
+            when (through) {
+                true -> outcome = Asked.Through(entry)
+                null -> outcome = Asked.CannotAsk
+                false -> {
+                    failed = entry
+                    askNext()
+                }
+            }
+        }
+        running.values.forEach { it.cancel() }
+        outcome ?: Asked.NoneThrough(failed)
+    }
+
+    /** How long a transport is asked alone. One that works has answered by then on most networks. */
+    const val HEAD_START_MS = 2_500L
+
+    /** The most transports asked at once: each runs a core of its own. */
+    const val MAX_AT_ONCE = 3
 }

@@ -19,14 +19,17 @@ internal actual fun createProxyHttpClient(
     connectTimeoutMs: Long,
     requestTimeoutMs: Long,
     socketTimeoutMs: Long,
-    followRedirects: Boolean
+    followRedirects: Boolean,
+    ownLogin: Boolean
 ): HttpClient {
     return HttpClient(OkHttp) {
         expectSuccess = false
         this.followRedirects = followRedirects
 
         engine {
-            if (subscriptionProxy != null) {
+            if (subscriptionProxy != null && ownLogin) {
+                config { ownSocks5(subscriptionProxy) }
+            } else if (subscriptionProxy != null) {
                 proxy = ProxyBuilder.socks(subscriptionProxy.host, subscriptionProxy.port)
             }
         }

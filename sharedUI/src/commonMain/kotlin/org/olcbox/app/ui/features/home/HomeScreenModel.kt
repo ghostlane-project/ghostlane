@@ -25,6 +25,7 @@ import multiplatform_app.sharedui.generated.resources.smart_last_resort_through
 import multiplatform_app.sharedui.generated.resources.smart_through
 import multiplatform_app.sharedui.generated.resources.smart_unchecked
 import multiplatform_app.sharedui.generated.resources.smart_whitelist_through
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.getString
 import org.olcbox.app.data.datasource.createProxyHttpClient
 import org.olcbox.app.data.model.LocationEntry
@@ -47,6 +48,8 @@ import kotlinx.coroutines.IO
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -56,6 +59,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.olcbox.app.data.exporter.LogExporter
@@ -276,44 +280,67 @@ class HomeScreenViewModel(
         val lastWinner = settings.lastKnownGoodTransport[key]
         if (SmartConnect.plan(active, all, lastWinner).isEmpty()) return
 
-        // Only worth asking when there is an olcRTC room to go to.
-        val whitelist = TransportGroup.olcrtcFallbacks(active, all).isNotEmpty() && whitelistCheck()
-        val plan = SmartConnect.plan(active, all, lastWinner, whitelist)
-        var blocked: String? = null
-        for (step in plan) {
-            val label = step.entry.location.transportKind().label()
-            val through = when (step) {
-                is SmartConnect.Step.Connect -> true
-                is SmartConnect.Step.Probe -> {
-                    val progress = blocked?.let { b -> getString(Res.string.smart_blocked_checking, b, label) }
-                        ?: getString(Res.string.smart_checking, label)
-                    _state.update { it.copy(progress = progress) }
-                    vpnManager.probeTransport(step.entry.location) ?: return
+        val (entry, note) = coroutineScope {
+            // Only worth asking when there is an olcRTC room to go to, and not
+            // waited for: the first transport is asked meanwhile.
+            val whitelist = async { TransportGroup.olcrtcFallbacks(active, all).isNotEmpty() && whitelistCheck() }
+            val transports = async { askTransports(SmartConnect.plan(active, all, lastWinner)) }
+            try {
+                val answered = select<SmartConnect.Asked?> {
+                    transports.onAwait { it }
+                    whitelist.onAwait { null }
+                } ?: if (whitelist.await()) SmartConnect.Asked.NoneThrough(null) else transports.await()
+                when (answered) {
+                    is SmartConnect.Asked.Through -> Choice(answered.entry)
+                    SmartConnect.Asked.CannotAsk -> null
+                    is SmartConnect.Asked.NoneThrough -> {
+                        val only = whitelist.await()
+                        SmartConnect.plan(active, all, lastWinner, only)
+                            .firstOrNull { it is SmartConnect.Step.Connect }
+                            ?.let { Choice(it.entry, if (only) Res.string.smart_whitelist_through else Res.string.smart_last_resort_through) }
+                            ?: Choice(active, Res.string.smart_unchecked)
+                    }
                 }
+            } finally {
+                whitelist.cancel()
+                transports.cancel()
             }
-            if (!through) {
-                blocked = label
-                continue
-            }
-            if (step.entry.storageId != active.storageId) {
-                locationsRepository.setActiveLocationId(step.entry.storageId)
-                loadCurrentConfigNow()
-            }
-            locationsRepository.saveSubscriptionSettings(
-                settings.copy(lastKnownGoodTransport = settings.lastKnownGoodTransport + (key to step.entry.storageId))
-            )
-            val progress = when {
-                step is SmartConnect.Step.Connect && whitelist -> getString(Res.string.smart_whitelist_through, label)
-                step is SmartConnect.Step.Connect -> getString(Res.string.smart_last_resort_through, label)
-                step.entry.storageId != active.storageId -> getString(Res.string.smart_through, label)
-                else -> null
-            }
-            _state.update { it.copy(progress = progress) }
+        } ?: return
+        if (note == Res.string.smart_unchecked) {
+            val unchecked = getString(note)
+            _state.update { it.copy(progress = unchecked) }
             return
         }
-        val unchecked = getString(Res.string.smart_unchecked)
-        _state.update { it.copy(progress = unchecked) }
+        if (entry.storageId != active.storageId) {
+            locationsRepository.setActiveLocationId(entry.storageId)
+            loadCurrentConfigNow()
+        }
+        locationsRepository.saveSubscriptionSettings(
+            settings.copy(lastKnownGoodTransport = settings.lastKnownGoodTransport + (key to entry.storageId))
+        )
+        val label = entry.location.transportKind().label()
+        val progress = when {
+            note != null -> getString(note, label)
+            entry.storageId != active.storageId -> getString(Res.string.smart_through, label)
+            else -> null
+        }
+        _state.update { it.copy(progress = progress) }
     }
+
+    /** The transport to connect, and what the screen says of it beside its name. */
+    private data class Choice(val entry: LocationEntry, val note: StringResource? = null)
+
+    /** Asks [plan]'s core transports, saying on the screen which one is being asked. */
+    private suspend fun askTransports(plan: List<SmartConnect.Step>): SmartConnect.Asked = SmartConnect.firstThrough(
+        transports = plan.filterIsInstance<SmartConnect.Step.Probe>().map { it.entry },
+        asking = { entry, failed ->
+            val label = entry.location.transportKind().label()
+            val progress = failed?.let { getString(Res.string.smart_blocked_checking, it.location.transportKind().label(), label) }
+                ?: getString(Res.string.smart_checking, label)
+            _state.update { it.copy(progress = progress) }
+        },
+        ask = { vpnManager.probeTransport(it.location) }
+    )
 
     /** Asked before a plan that has an olcRTC room to go to; a test puts its own answer here. */
     internal var whitelistCheck: suspend () -> Boolean = { whitelistMode() }

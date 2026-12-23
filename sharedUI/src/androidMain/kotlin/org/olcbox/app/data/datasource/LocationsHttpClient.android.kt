@@ -20,7 +20,8 @@ internal actual fun createProxyHttpClient(
     connectTimeoutMs: Long,
     requestTimeoutMs: Long,
     socketTimeoutMs: Long,
-    followRedirects: Boolean
+    followRedirects: Boolean,
+    ownLogin: Boolean
 ): HttpClient {
     return HttpClient(OkHttp) {
         expectSuccess = false
@@ -28,7 +29,7 @@ internal actual fun createProxyHttpClient(
 
         engine {
             if (subscriptionProxy != null) {
-                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) {
+                if (ownLogin || Build.VERSION.SDK_INT < Build.VERSION_CODES.N) {
                     // Android 6's java.net speaks SOCKS4 alone, which carries no password, and
                     // takes no unresolved host: through a port that demands a login (every tun
                     // session's core) each request failed, and with it the check of every

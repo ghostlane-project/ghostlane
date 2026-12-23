@@ -37,10 +37,11 @@ video-call carriers get through. Today the user finds the working row by hand. `
   then olcRTC in the order the subscription lists it (Telemost, WB, SaluteJazz). In whitelist mode olcRTC moves to
   the front. An olcRTC winner leads only in whitelist mode: one fallback to the slowest path must not keep the
   user there once the network lets the cores through again.
-- **Core probes run one at a time, in the plan's order, and stop at the first that passes.** The process-wide
-  SOCKS authenticator (`withProxyAuthentication`) answers one login on one port at a time, so parallel probes
-  would queue on it anyway. The common case is one probe (a few seconds); every core failing costs about 10 s
-  per core, and a second tap cancels, as it cancels Lowest.
+- **Core probes start in the plan's order, 2.5 s apart, and the first that passes wins** (2026-12-23; they ran one
+  at a time before, and every blocked core cost its whole 10 s). The next one starts at once when one fails, three
+  run at a time at most, and the others are cancelled when one passes. Each probe's client gives its core the login
+  itself: the process-wide SOCKS authenticator (`withProxyAuthentication`) answers one login at a time. The whitelist
+  question is asked beside the first probe. A second tap cancels all of it, as it cancels Lowest.
 - **Never refuse to connect** (unchanged): every probe failing leaves the user's own choice active and connects it.
 - **Switch:** "Smart connect" in subscription settings, default on. Off means today's behaviour exactly.
 - **Scope of v1:** the explicit Connect path. When Lowest is on for the subscription it keeps its own flow.

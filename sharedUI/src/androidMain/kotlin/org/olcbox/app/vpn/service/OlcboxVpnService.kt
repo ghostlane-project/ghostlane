@@ -72,6 +72,7 @@ import org.olcbox.app.net.UpstreamDns
 import org.olcbox.app.data.repository.LocationsRepository
 import org.olcbox.app.data.sets.AndroidProviderSets
 import org.olcbox.app.net.DirectDns
+import org.olcbox.app.net.LocationKind
 import org.olcbox.app.net.Routing
 import org.olcbox.app.net.SessionFailover
 import org.olcbox.app.net.XrayConfig
@@ -1085,7 +1086,9 @@ class OlcboxVpnService : VpnService() {
             return
         }
 
-        delay(TUNNEL_HANDOFF_DELAY_MS)
+        // A room's media path settles before the default network changes under
+        // it. A core line has nothing to settle.
+        if (location.kind == LocationKind.Olcrtc) delay(TUNNEL_HANDOFF_DELAY_MS)
         coroutineContext.ensureActive()
 
         // From here on a failure is shown only where a first connect may fail

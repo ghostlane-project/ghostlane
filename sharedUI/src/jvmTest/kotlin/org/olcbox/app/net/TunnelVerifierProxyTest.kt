@@ -160,6 +160,31 @@ class TunnelVerifierProxyTest {
         assertEquals("203.0.113.7", exit?.ip)
     }
 
+    @Test
+    fun aSilentEndpointHoldsUpNeitherTheAnswerNorTheConnection() {
+        // An exit that drops 1.1.1.1 says nothing at all: the whole wait used to
+        // pass before the next address was asked, with the tunnel working.
+        val silent = ServerSocket(0, 8, InetAddress.getLoopbackAddress()).also { closeables += it }
+        val target = traceServer("ip=203.0.113.7\nloc=DE\n")
+        val said = mutableListOf<ProbeFailure>()
+        val began = System.nanoTime()
+
+        val exit = runBlocking {
+            TunnelVerifier.verify(
+                socksHost = "127.0.0.1",
+                socksPort = socksProxy().port,
+                timeoutMs = 20_000,
+                probeUrls = listOf("http://127.0.0.1:${silent.localPort}/cdn-cgi/trace", probeUrl(target)),
+                onFailure = { said += it }
+            )
+        }
+
+        val tookMs = (System.nanoTime() - began) / 1_000_000
+        assertEquals("203.0.113.7", exit?.ip)
+        assertTrue(tookMs in TunnelVerifier.NEXT_URL_AFTER_MS..10_000, "it took $tookMs ms")
+        assertEquals(emptyList(), said, "an address that was still silent has not failed")
+    }
+
     /**
      * A check that found nothing used to say nothing else: refused at once by a
      * listener that is not there yet, and unanswered by the far end after the

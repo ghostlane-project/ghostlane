@@ -10,7 +10,8 @@ internal actual fun createProxyHttpClient(
     connectTimeoutMs: Long,
     requestTimeoutMs: Long,
     socketTimeoutMs: Long,
-    followRedirects: Boolean
+    followRedirects: Boolean,
+    ownLogin: Boolean
 ): HttpClient {
     return HttpClient {
         expectSuccess = false

@@ -3,6 +3,15 @@ package org.olcbox.app.net
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.statement.bodyAsText
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.onTimeout
+import kotlinx.coroutines.selects.select
 import org.olcbox.app.data.datasource.createProxyHttpClient
 import org.olcbox.app.data.datasource.withProxyAuthentication
 import org.olcbox.app.data.repository.SubscriptionFetchProxy
@@ -179,30 +188,68 @@ object TunnelVerifier {
         }
     }
 
+    /** How long one address is waited for before the next is asked beside it. */
+    internal const val NEXT_URL_AFTER_MS = 2_000L
+
     /**
      * The first URL that answers with a trace wins, so one unreachable
-     * endpoint cannot condemn a working tunnel. Each one that does not is
-     * reported as it fails.
+     * endpoint cannot condemn a working tunnel, nor hold it up: the next is
+     * asked when one failed, or beside it after [NEXT_URL_AFTER_MS] of
+     * silence. Each one that does not answer is reported as it fails.
      */
+    @OptIn(ExperimentalCoroutinesApi::class)
     private suspend fun firstAnswer(
         client: HttpClient,
         probeUrls: List<String>,
         onFailure: (ProbeFailure) -> Unit
-    ): TunnelExit? {
-        for (url in probeUrls) {
-            val asked = TimeSource.Monotonic.markNow()
-            val reason = try {
-                val exit = parseTrace(client.get(url).bodyAsText())
-                if (exit != null) return exit
-                NO_ADDRESS_IN_ANSWER
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                reasonOf(e)
-            }
-            onFailure(ProbeFailure(url, reason, asked.elapsedNow().inWholeMilliseconds))
+    ): TunnelExit? = coroutineScope {
+        val answers = Channel<Any>(Channel.UNLIMITED)
+        val waiting = ArrayDeque(probeUrls)
+        val asked = mutableListOf<Job>()
+        var running = 0
+
+        fun askNext() {
+            val url = waiting.removeFirstOrNull() ?: return
+            running++
+            asked += launch { answers.send(ask(client, url)) }
         }
-        return null
+
+        askNext()
+        var exit: TunnelExit? = null
+        while (exit == null && running > 0) {
+            val answer = select<Any?> {
+                answers.onReceive { it }
+                if (waiting.isNotEmpty()) onTimeout(NEXT_URL_AFTER_MS) { null }
+            }
+            when (answer) {
+                null -> askNext()
+                is TunnelExit -> exit = answer
+                is ProbeFailure -> {
+                    running--
+                    onFailure(answer)
+                    askNext()
+                }
+            }
+        }
+        asked.forEach { it.cancel() }
+        exit
+    }
+
+    /** One URL's answer: a [TunnelExit], or the [ProbeFailure] that says why there is none. */
+    private suspend fun ask(client: HttpClient, url: String): Any {
+        val asked = TimeSource.Monotonic.markNow()
+        val reason = try {
+            parseTrace(client.get(url).bodyAsText())?.let { return it }
+            NO_ADDRESS_IN_ANSWER
+        } catch (e: CancellationException) {
+            // A timeout of the client's own is one too, and is an answer: only
+            // this probe's own end is passed on.
+            currentCoroutineContext().ensureActive()
+            reasonOf(e)
+        } catch (e: Exception) {
+            reasonOf(e)
+        }
+        return ProbeFailure(url, reason, asked.elapsedNow().inWholeMilliseconds)
     }
 
     /** What an exception says, and what stands behind it when that says more. */

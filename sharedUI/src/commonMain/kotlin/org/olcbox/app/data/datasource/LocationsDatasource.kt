@@ -92,12 +92,18 @@ interface LocationsDataSource {
     suspend fun saveDeviceIdentity(value: String) = Unit
 }
 
+/**
+ * [ownLogin]: the client gives the proxy its login itself, on the JVMs. Without
+ * it the login comes from the one place a JVM has for the whole process, which
+ * [withProxyAuthentication] holds, so two proxies cannot be asked at once.
+ */
 internal expect fun createProxyHttpClient(
     subscriptionProxy: SubscriptionFetchProxy? = null,
     connectTimeoutMs: Long = 3_000,
     requestTimeoutMs: Long = 8_000,
     socketTimeoutMs: Long = 8_000,
-    followRedirects: Boolean = true
+    followRedirects: Boolean = true,
+    ownLogin: Boolean = false
 ): HttpClient
 
 internal expect suspend fun <T> withProxyAuthentication(

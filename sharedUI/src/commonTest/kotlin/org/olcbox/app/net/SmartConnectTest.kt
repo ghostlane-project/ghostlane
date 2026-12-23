@@ -4,7 +4,12 @@ import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpStatusCode
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import org.olcbox.app.data.model.LocationConfig
@@ -14,6 +19,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.TimeSource
 
 /**
  * Smart connect's plan and its two checks. Names are the coordinator's own:
@@ -149,6 +155,79 @@ class SmartConnectTest {
         assertTrue(SmartConnect.groupKey(usReality) != SmartConnect.groupKey(jpReality))
     }
 
+    // ---- the order they are asked in, on the test's own clock --------------
+
+    /** What a transport answers, and after how long. */
+    private class Answer(val afterMs: Long, val through: Boolean?)
+
+    private class Run(val asked: SmartConnect.Asked, val starts: List<Pair<String, Long>>, val cancelled: List<String>, val tookMs: Long)
+
+    private suspend fun TestScope.asked(vararg answers: Pair<LocationEntry, Answer>): Run {
+        val starts = mutableListOf<Pair<String, Long>>()
+        val cancelled = mutableListOf<String>()
+        val asked = SmartConnect.firstThrough(
+            answers.map { it.first },
+            asking = { entry, _ -> starts += entry.storageId to currentTime },
+            ask = { entry ->
+                val answer = answers.first { it.first == entry }.second
+                try {
+                    delay(answer.afterMs)
+                } catch (e: CancellationException) {
+                    cancelled += entry.storageId
+                    throw e
+                }
+                answer.through
+            }
+        )
+        return Run(asked, starts, cancelled, currentTime)
+    }
+
+    @Test fun aTransportThatAnswersInTimeIsTheOnlyOneAsked() = runTest {
+        val run = asked(usReality to Answer(900, true), usXhttp to Answer(100, true))
+        assertEquals(SmartConnect.Asked.Through(usReality), run.asked)
+        assertEquals(listOf(usReality.storageId to 0L), run.starts)
+        assertEquals(900L, run.tookMs)
+    }
+
+    // A blocked transport is silent until its check gives up, ten seconds later.
+    @Test fun aSilentTransportHoldsTheNextUpForItsHeadStartAlone() = runTest {
+        val run = asked(usReality to Answer(10_000, false), usXhttp to Answer(700, true))
+        assertEquals(SmartConnect.Asked.Through(usXhttp), run.asked)
+        assertEquals(listOf(usReality.storageId to 0L, usXhttp.storageId to SmartConnect.HEAD_START_MS), run.starts)
+        assertEquals(SmartConnect.HEAD_START_MS + 700, run.tookMs)
+        assertEquals(listOf(usReality.storageId), run.cancelled)
+    }
+
+    // A slow network is not a blocked one: the first may still win.
+    @Test fun aSlowTransportStillWinsWhenItAnswersFirst() = runTest {
+        val run = asked(usReality to Answer(3_000, true), usXhttp to Answer(3_000, true))
+        assertEquals(SmartConnect.Asked.Through(usReality), run.asked)
+        assertEquals(listOf(usXhttp.storageId), run.cancelled)
+    }
+
+    @Test fun oneThatFailsIsFollowedAtOnceAndNoneThroughSaysSo() = runTest {
+        val run = asked(usReality to Answer(200, false), usXhttp to Answer(300, false))
+        assertEquals(listOf(usReality.storageId to 0L, usXhttp.storageId to 200L), run.starts)
+        assertEquals(SmartConnect.Asked.NoneThrough(usXhttp), run.asked)
+        assertEquals(500L, run.tookMs)
+        assertEquals(SmartConnect.Asked.NoneThrough(null), asked().asked)
+        assertEquals(SmartConnect.Asked.CannotAsk, asked(usReality to Answer(0, null)).asked)
+    }
+
+    @Test fun aQuestionCutShortFromInsideIsAnAnswer() = runTest {
+        val asked = SmartConnect.firstThrough(listOf(usReality, usXhttp), { _, _ -> }) {
+            if (it == usReality) throw CancellationException("the client was closed") else true
+        }
+        assertEquals(SmartConnect.Asked.Through(usXhttp), asked)
+    }
+
+    @Test fun noMoreThanThreeAreAskedAtOnce() = runTest {
+        val silent = (1..5).map { entry("t$it", "US", LocationKind.Vless, sub, usReality.location.rawLink!!) to Answer(10_000, false) }
+        val run = asked(*silent.toTypedArray())
+        assertEquals(listOf(0L, 2_500L, 5_000L, 10_000L, 12_500L), run.starts.map { it.second })
+        assertEquals(22_500L, run.tookMs)
+    }
+
     // ---- the checks ------------------------------------------------------
     // In real time, as ChannelLatencyTest runs: under runTest's virtual clock the
     // checks' own deadlines would pass before MockEngine answers on its thread.
@@ -189,5 +268,16 @@ class SmartConnectTest {
         assertFalse(WhitelistCheck.detect(direct(foreignUp = true, domesticUp = true)))
         assertFalse(WhitelistCheck.detect(direct(foreignUp = false, domesticUp = false)), "offline is not a whitelist")
         assertFalse(WhitelistCheck.detect(direct(foreignUp = true, domesticUp = false)))
+    } }
+
+    // Abroad the domestic site may be slow or closed, and it settles nothing
+    // once the foreign one has answered.
+    @Test fun aForeignAnswerIsNotHeldUpByTheDomesticOne() = runTest { withContext(Dispatchers.Default) {
+        val client = HttpClient(MockEngine { request ->
+            if (request.url.host == "ya.ru") awaitCancellation() else respond("", HttpStatusCode.NoContent)
+        })
+        val asked = TimeSource.Monotonic.markNow()
+        assertFalse(WhitelistCheck.detect(client))
+        assertTrue(asked.elapsedNow().inWholeMilliseconds < WhitelistCheck.TIMEOUT_MS / 2)
     } }
 }

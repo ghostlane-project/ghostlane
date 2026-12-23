@@ -56,7 +56,13 @@ object WhitelistCheck {
     suspend fun detect(client: HttpClient): Boolean = coroutineScope {
         val foreign = async { answers(client, FOREIGN_URL) }
         val domestic = async { answers(client, DOMESTIC_URL) }
-        !foreign.await() && domestic.await()
+        // A foreign answer settles it: the domestic one is not waited for.
+        if (foreign.await()) {
+            domestic.cancel()
+            false
+        } else {
+            domestic.await()
+        }
     }
 
     private suspend fun answers(client: HttpClient, url: String): Boolean = try {

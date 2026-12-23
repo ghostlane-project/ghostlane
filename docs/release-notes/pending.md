@@ -30,6 +30,10 @@ A provider can now answer that a list has ended, has used up its traffic, is pau
 
 A `socks5://` or `socks://` link now adds a server, with a login or without one, for a proxy that does its own encryption (#306). The app does not encrypt what it sends to a SOCKS5 proxy, says so on the server's card, and never switches to one by itself.
 
+### A faster connection where something is blocked
+
+On Android and the desktop a blocked transport used to be waited for, ten seconds each, before the next one was tried. Now the next one is checked beside it after two and a half seconds, and the first that passes is connected. The check for a mobile "whitelist" network runs at the same time and no longer comes before. A server whose exit drops one of the two addresses the app checks a connection with says it is connected after two seconds and not after eight. Every connection on Android is 0.3 seconds shorter.
+
 ### Fixed
 
 A Hysteria2 password with characters escaped in the link (`%2F`, `%3A`) was sent to the server as written, so the connection was refused. It is now decoded. A `+` in a Trojan, Shadowsocks or Hysteria2 password stays a `+`.

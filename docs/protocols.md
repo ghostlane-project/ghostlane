@@ -72,7 +72,9 @@ for a server published over several transports. Through each one it asks for a
 `204` and then for 64 KB whole: Russian DPI lets a connection to a foreign
 address carry its first 16 to 20 KB and then freezes it, so one small request
 passes exactly where browsing then stalls. It takes the first transport that
-passes, starting with the one that worked last time, and ends on olcRTC in the
+passes, starting with the one that worked last time. One that is silent for two
+and a half seconds has the next one checked beside it, three at a time at most,
+so a blocked transport does not hold the connection up. It ends on olcRTC in the
 same country. When only domestic sites answer, a mobile "whitelist" shutdown, it
 goes to olcRTC first. It never changes the country, and it can be turned off in
 the server-list settings.
