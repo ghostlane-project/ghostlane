@@ -1,5 +1,7 @@
 package org.olcbox.app.ui.features.home.components
 
+import multiplatform_app.sharedui.generated.resources.refresh_list_paused_until
+import org.olcbox.app.util.formatDateTime
 import multiplatform_app.sharedui.generated.resources.mismatch_caption_caps
 import org.olcbox.app.ui.components.kit.boardWords
 import org.olcbox.app.ui.components.kit.fill
@@ -645,7 +647,9 @@ fun RoomBoard(
                     // there are none. The provider's own sentence, or ours for
                     // the kind of refusal where it sent none, and ours on the
                     // iPhone (providerTextShown). Never folded away (above).
-                    val ours = stringResource(refused.refusal.fallbackText())
+                    val until = refused.closedUntilEpochMs?.takeIf { it > nowMillis() }
+                    val ours = if (until != null) stringResource(Res.string.refresh_list_paused_until, formatDateTime(until))
+                    else stringResource(refused.refusal.fallbackText())
                     PkProviderNote(refusalNote(refused.subscription?.announce, ours))
                 } else {
                     // The provider's own note (`announce`), under its list. Not on the

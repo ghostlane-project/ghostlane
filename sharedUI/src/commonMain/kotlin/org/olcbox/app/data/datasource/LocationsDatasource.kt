@@ -10,10 +10,12 @@ import io.ktor.client.statement.bodyAsChannel
 import io.ktor.client.statement.request
 import io.ktor.http.HeadersBuilder
 import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
 import io.ktor.http.URLBuilder
 import io.ktor.http.URLProtocol
 import io.ktor.http.Url
 import io.ktor.utils.io.readAvailable
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -69,6 +71,10 @@ internal typealias SubscriptionFailureSink = (SubscriptionRefreshError, Int?) ->
 
 /** The most a list's answer may hold, counted while it is read; more fails the fetch. */
 internal const val MAX_LIST_BODY_BYTES = 8 * 1024 * 1024
+/** The longest a host that is not ready is waited for while one list is asked for. */
+private const val MAX_RETRY_AFTER_SECONDS = 30
+/** The year 9999, in seconds: a later time is no time. */
+private const val MAX_UNIX_SECONDS = 253_402_300_799L
 
 interface LocationsDataSource {
     suspend fun loadLocationBundle(): LocationBundleV4?
@@ -147,6 +153,8 @@ class LocationsRepositoryImpl(
         val movedTo: String? = null,
         /** Set when the host refused this device: the answer is final, and carries no list. */
         val deviceRefusal: DeviceRefusal? = null,
+        /** `sub-closed-until`: when a paused list is to be back. */
+        val closedUntilEpochMs: Long? = null,
         /** What the seller's own headers say (Happ's `sub-info-*`, `sub-expire*`, `hide-settings`); empty from a plain-http answer. */
         val sellerControls: SellerControls = SellerControls()
     ) {
@@ -432,7 +440,7 @@ class LocationsRepositoryImpl(
         subscriptionProxy: SubscriptionFetchProxy?
     ): RefreshAnswer {
         // Keep the last reported reason: it belongs to the attempt that
-        // ultimately failed (Identity is retried in Compatibility mode).
+        // ultimately failed (see askAsThisDevice, and the browser after it).
         var lastFailure: SubscriptionRefreshFailure? = null
         val recordFailure: SubscriptionFailureSink = { error, status ->
             lastFailure = SubscriptionRefreshFailure(target.url, error, status)
@@ -977,12 +985,8 @@ class LocationsRepositoryImpl(
         // plain link falls straight through unchanged.
         val effective = cryptCodec?.decryptLink(resolvedInput) ?: resolvedInput
 
-        val identity = resolveImportSource(
-            text = effective,
-            requestMode = SubscriptionRequestMode.Identity,
-            subscriptionProxy = subscriptionProxy,
-            onFailure = onFailure
-        )
+        val asked = askAsThisDevice(effective, subscriptionProxy, onFailure)
+        val identity = asked.source
         // The host answered this device, and said no. That is the answer, and
         // the attempt ends on it. Asked again as a browser, without the id, a
         // provider that counts devices softly would serve the list uncounted and
@@ -991,7 +995,7 @@ class LocationsRepositoryImpl(
         if (identity?.profile?.deviceRefusal != null) return Resolution.Refused(identity, originLink)
 
         var source = identity ?: run {
-            if (effective.isHttpUrl()) {
+            if (effective.isHttpUrl() && asked.browserMayDoBetter) {
                 resolveImportSource(
                     text = effective,
                     requestMode = SubscriptionRequestMode.Compatibility,
@@ -1018,6 +1022,53 @@ class LocationsRepositoryImpl(
         }
 
         return parsed?.let { Resolution.Parsed(source, it) }
+    }
+
+    /** What came of asking a list's host in this app's own name. */
+    private class Asked(val source: ImportSource?, val browserMayDoBetter: Boolean)
+
+    /**
+     * The first request, in the app's own name. A host that was not ready is
+     * asked the same thing again: a 503 that says when (`Retry-After`) after
+     * that time, up to [MAX_RETRY_AFTER_SECONDS] in all, and one more time
+     * after any other 5xx or no answer. A list bought a second ago is often
+     * not there yet.
+     *
+     * Such a host said nothing of who asked, so a browser would hear no better;
+     * and one that turns browsers away would answer that request with a 403,
+     * which would then be told as the reason. The browser is for a refusal and
+     * for an answer that was not a list.
+     */
+    private suspend fun askAsThisDevice(
+        text: String,
+        subscriptionProxy: SubscriptionFetchProxy?,
+        onFailure: SubscriptionFailureSink?
+    ): Asked {
+        var waited = 0
+        var askedAgain = false
+        while (true) {
+            var error: SubscriptionRefreshError? = null
+            var retryAfter: Int? = null
+            val source = resolveImportSource(
+                text = text,
+                requestMode = SubscriptionRequestMode.Identity,
+                subscriptionProxy = subscriptionProxy,
+                onFailure = { why, status -> error = why; onFailure?.invoke(why, status) },
+                onRetryAfter = { retryAfter = it }
+            )
+            val notReady = error == SubscriptionRefreshError.ServerError || error == SubscriptionRefreshError.Unreachable
+            if (source != null || !notReady) return Asked(source, browserMayDoBetter = true)
+            val pause = retryAfter?.coerceAtLeast(1)
+            when {
+                pause != null -> {
+                    if (pause > MAX_RETRY_AFTER_SECONDS - waited) return Asked(null, browserMayDoBetter = false)
+                    waited += pause
+                    delay(pause * 1_000L)
+                }
+                askedAgain -> return Asked(null, browserMayDoBetter = false)
+                else -> askedAgain = true
+            }
+        }
     }
 
     /**
@@ -1055,13 +1106,14 @@ class LocationsRepositoryImpl(
                     ?: SubscriptionMetadata.DEFAULT_UPDATE_INTERVAL_HOURS,
                 lastRefreshAtEpochMs = answeredAtEpochMs
             ),
-            refusal = source.profile?.deviceRefusal ?: DeviceRefusal.LimitReached
+            refusal = source.profile?.deviceRefusal ?: DeviceRefusal.LimitReached,
+            closedUntilEpochMs = source.profile?.closedUntilEpochMs
         ).normalized()
     }
 
     /** The refusal a refused list stands for, in the report's terms. */
     private fun RefusedList.refusalError(): SubscriptionRefreshError.DeviceRefused =
-        SubscriptionRefreshError.DeviceRefused(subscription?.announce.orEmpty(), refusal)
+        SubscriptionRefreshError.DeviceRefused(subscription?.announce.orEmpty(), refusal, closedUntilEpochMs)
 
     /**
      * This bundle with the list at [refused]'s address kept as refused: none of
@@ -1187,7 +1239,8 @@ class LocationsRepositoryImpl(
         text: String,
         requestMode: SubscriptionRequestMode,
         subscriptionProxy: SubscriptionFetchProxy?,
-        onFailure: SubscriptionFailureSink? = null
+        onFailure: SubscriptionFailureSink? = null,
+        onRetryAfter: ((Int) -> Unit)? = null
     ): ImportSource? {
         if (text.isBlank()) return null
 
@@ -1199,7 +1252,8 @@ class LocationsRepositoryImpl(
             url = text,
             requestMode = requestMode,
             subscriptionProxy = subscriptionProxy,
-            onFailure = onFailure
+            onFailure = onFailure,
+            onRetryAfter = onRetryAfter
         ) ?: return null
         // A refusal carries no list, whatever its body holds: the server writes
         // one line there for the apps that read no header, a server named with
@@ -1242,7 +1296,8 @@ class LocationsRepositoryImpl(
         url: String,
         requestMode: SubscriptionRequestMode,
         subscriptionProxy: SubscriptionFetchProxy?,
-        onFailure: SubscriptionFailureSink? = null
+        onFailure: SubscriptionFailureSink? = null,
+        onRetryAfter: ((Int) -> Unit)? = null
     ): DownloadedSubscription? {
         val hwid = if (requestMode == SubscriptionRequestMode.Identity) {
             deviceIdentityProvider.hwid()
@@ -1312,6 +1367,10 @@ class LocationsRepositoryImpl(
                         )
                     }
                     val status = response.status.value
+                    if (status == HttpStatusCode.ServiceUnavailable.value) {
+                        response.headers[HttpHeaders.RetryAfter]?.trim()?.toIntOrNull()?.takeIf { it >= 0 }
+                            ?.let { onRetryAfter?.invoke(it) }
+                    }
                     onFailure?.invoke(
                         if (status >= 500) SubscriptionRefreshError.ServerError
                         else SubscriptionRefreshError.Rejected,
@@ -2067,7 +2126,8 @@ class LocationsRepositoryImpl(
      * the list in use on as many devices as it may be or this one removed from
      * it, and `x-hwid-not-supported`, a provider that lets in only an app that
      * names its device. Its reason is in `announce`. The flags are read whatever
-     * the status. `x-hwid-active` and `x-hwid-limit` come with them, and on a
+     * the status. Before them `sub-closed`, a header of ours: the list is closed
+     * whatever the device, see [DeviceRefusal.ofClosed]. `x-hwid-active` and `x-hwid-limit` come with them, and on a
      * served list too, and say nothing more; one answer line at a placeholder
      * address is read from the body, see [placeholderRefusal]. A refusal over plain
      * http is believed. It takes the list's servers, which a later answer
@@ -2075,7 +2135,9 @@ class LocationsRepositoryImpl(
      * too, which no answer gives back: the person picks a server again.
      */
     private fun HttpResponse.subscriptionProfile(): SubscriptionProfile? {
+        val closed = DeviceRefusal.ofClosed(headers["sub-closed"])
         val deviceRefusal = when {
+            closed != null -> closed
             flag("x-hwid-blocked") -> DeviceRefusal.Blocked
             flag("x-hwid-max-devices-reached") -> DeviceRefusal.LimitReached
             flag("x-hwid-not-supported") -> DeviceRefusal.NotSupported
@@ -2133,6 +2195,9 @@ class LocationsRepositoryImpl(
             },
             movedTo = movedTo,
             deviceRefusal = deviceRefusal,
+            closedUntilEpochMs = headers["sub-closed-until"]?.trim()?.toLongOrNull()
+                ?.takeIf { closed == DeviceRefusal.Paused && it in 1..MAX_UNIX_SECONDS }
+                ?.let { it * 1000 },
             // Believed from an https answer only, as `new-url` is.
             sellerControls = sellerControls({ name -> headers[name]?.trim() }, secure)
         )

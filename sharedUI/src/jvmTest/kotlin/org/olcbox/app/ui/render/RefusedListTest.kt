@@ -6,6 +6,8 @@ import org.olcbox.app.data.model.RefusedList
 import org.olcbox.app.data.model.SubscriptionMetadata
 import org.olcbox.app.data.repository.DEVICE_LIMIT_REACHED_MESSAGE
 import org.olcbox.app.data.repository.DEVICE_BLOCKED_MESSAGE
+import org.olcbox.app.data.repository.LIST_ENDED_MESSAGE
+import org.olcbox.app.data.repository.LIST_PAUSED_MESSAGE
 import org.olcbox.app.data.repository.DEVICE_NOT_SUPPORTED_MESSAGE
 import org.olcbox.app.ui.components.kit.pkTied
 import kotlin.test.Test
@@ -56,6 +58,18 @@ class RefusedListTest {
             BoardFixture.Scene(connected = false, empty = true, refused = listOf(refused(null, DeviceRefusal.Blocked)))
         )
         assertTrue(DEVICE_BLOCKED_MESSAGE in blocked, "a blocked device is not said: $blocked")
+    }
+
+    @Test fun aClosedListSaysThatAndNotThatTheDeviceIsAtFault() {
+        fun board(list: RefusedList) = textsOn(BoardFixture.Scene(connected = false, empty = true, refused = listOf(list)))
+        val ended = board(refused(null, DeviceRefusal.Ended))
+        assertTrue(LIST_ENDED_MESSAGE in ended, "an ended list does not say so: $ended")
+        assertTrue(DEVICE_LIMIT_REACHED_MESSAGE !in ended, "an ended list speaks of the device: $ended")
+        val paused = board(refused(null, DeviceRefusal.Paused).copy(closedUntilEpochMs = 4_102_444_800_000))
+        assertTrue(paused.any { it.startsWith("Your provider has paused this list until ") }, "no day: $paused")
+        // A day that has passed promises nothing.
+        val stale = board(refused(null, DeviceRefusal.Paused).copy(closedUntilEpochMs = 1_000))
+        assertTrue(LIST_PAUSED_MESSAGE in stale, "a day that has passed is still told: $stale")
     }
 
     @Test fun aRefusedListStandsBesideTheListsThatAreServed() {

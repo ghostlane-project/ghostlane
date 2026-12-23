@@ -303,6 +303,11 @@
     <string name="refresh_device_limit_reached">此列表中没有这台设备的名额。请咨询您的服务商。</string>
     <string name="refresh_device_not_supported">服务商无法读取此设备的标识。请刷新列表；如果仍然如此，请咨询您的服务商。</string>
     <string name="refresh_device_blocked">服务商已屏蔽这台设备。请咨询您的服务商。</string>
+    <string name="refresh_list_ended">此列表已到期。请咨询您的服务商。</string>
+    <string name="refresh_list_paused">服务商已暂停此列表。</string>
+    <string name="refresh_list_paused_until">服务商已暂停此列表，直到 %1$s。</string>
+    <string name="refresh_list_suspended">服务商已关闭此列表的访问。请咨询您的服务商。</string>
+    <string name="refresh_list_traffic_used">此列表的流量已用完。请咨询您的服务商。</string>
     <string name="refresh_empty">服务器列表中没有节点</string>
     <string name="refresh_too_large">服务器列表过大</string>
     <string name="refresh_rejected">服务器列表被拒绝%1$s——可能已被撤销</string>

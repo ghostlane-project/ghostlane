@@ -303,6 +303,11 @@
     <string name="refresh_device_limit_reached">В этом списке нет места для этого устройства. Обратитесь к провайдеру.</string>
     <string name="refresh_device_not_supported">Провайдер не смог прочитать идентификатор этого устройства. Обновите список; если не поможет, обратитесь к провайдеру.</string>
     <string name="refresh_device_blocked">Провайдер заблокировал это устройство. Обратитесь к провайдеру.</string>
+    <string name="refresh_list_ended">Срок этого списка закончился. Обратитесь к провайдеру.</string>
+    <string name="refresh_list_paused">Провайдер приостановил этот список.</string>
+    <string name="refresh_list_paused_until">Провайдер приостановил этот список до %1$s.</string>
+    <string name="refresh_list_suspended">Провайдер закрыл доступ к этому списку. Обратитесь к провайдеру.</string>
+    <string name="refresh_list_traffic_used">Трафик этого списка израсходован. Обратитесь к провайдеру.</string>
     <string name="refresh_empty">В списке серверов нет локаций</string>
     <string name="refresh_too_large">Список серверов слишком большой</string>
     <string name="refresh_rejected">Список серверов отклонён%1$s — возможно, доступ отозван</string>

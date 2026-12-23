@@ -22,6 +22,10 @@ The Routing screen fits one screen of a phone: it says which mode is in force an
 
 The first launch says whose servers the app uses, what it takes and that it needs no account, with the button that adds a list. Somebody whose first launch is a provider's link goes straight to the list.
 
+### A list that is closed says why
+
+A provider can now answer that a list has ended, has used up its traffic, is paused or is suspended, and the app says so, on the iPhone too, instead of showing servers that do not connect. A list that was bought a moment ago and is not ready yet is asked for again by itself. For providers: `sub-closed` and `Retry-After` in docs/providers.md.
+
 ### Fixed
 
 A Hysteria2 password with characters escaped in the link (`%2F`, `%3A`) was sent to the server as written, so the connection was refused. It is now decoded. A `+` in a Trojan, Shadowsocks or Hysteria2 password stays a `+`.

@@ -152,7 +152,9 @@ pub fn parse_headers(h: &[(&str, &str)]) -> Headers {
         ..Default::default()
     };
     let flag = |name: &str| get(name).eq_ignore_ascii_case("true");
-    if flag("X-Hwid-Blocked") {
+    if let Some(closed) = closed_kind(&get("Sub-Closed")) {
+        out.refusal = closed.to_string();
+    } else if flag("X-Hwid-Blocked") {
         out.refusal = REFUSAL_BLOCKED.to_string();
     } else if flag("X-Hwid-Max-Devices-Reached") {
         out.refusal = REFUSAL_LIMIT.to_string();
@@ -385,10 +387,28 @@ pub struct AnswerRefusal {
 pub const REFUSAL_BLOCKED: &str = "blocked";
 pub const REFUSAL_LIMIT: &str = "limit";
 pub const REFUSAL_NO_DEVICE: &str = "no-device";
+/// The kinds of a list that is closed whatever the device, by `sub-closed`.
+pub const CLOSED_ENDED: &str = "ended";
+pub const CLOSED_TRAFFIC: &str = "traffic";
+pub const CLOSED_PAUSED: &str = "paused";
+pub const CLOSED_SUSPENDED: &str = "suspended";
+
+/// What a `sub-closed` header says: nothing when it is absent or `0`, and
+/// `suspended` for a word this version does not know.
+fn closed_kind(header: &str) -> Option<&'static str> {
+    match header.trim().to_lowercase().as_str() {
+        "" | "0" | "false" => None,
+        CLOSED_ENDED => Some(CLOSED_ENDED),
+        CLOSED_TRAFFIC => Some(CLOSED_TRAFFIC),
+        CLOSED_PAUSED => Some(CLOSED_PAUSED),
+        _ => Some(CLOSED_SUSPENDED),
+    }
+}
 
 /// A device refusal in a list host's answer, or none.
 ///
-/// Two forms. The flags `x-hwid-blocked`, `x-hwid-max-devices-reached` and
+/// `sub-closed` is read first, on any status: the list is closed whatever the
+/// device. A device's own refusal has two forms. The flags `x-hwid-blocked`, `x-hwid-max-devices-reached` and
 /// `x-hwid-not-supported` say `true`: a refusal whatever the status (a panel
 /// writes them on a 404 too), the reason in `announce`. Or, on a 2xx with
 /// `x-hwid-active` true, a body that decodes as an import decodes it to exactly
@@ -500,7 +520,14 @@ pub fn refusal_text(kind: &str, announce: &str) -> String {
     if kind == REFUSAL_BLOCKED {
         return "Your provider has blocked this device. Ask your provider.".to_string();
     }
-    "This list has no place for this device. Ask your provider.".to_string()
+    match kind {
+        CLOSED_ENDED => "This list has ended. Ask your provider.",
+        CLOSED_TRAFFIC => "This list's traffic is used up. Ask your provider.",
+        CLOSED_PAUSED => "Your provider has paused this list.",
+        CLOSED_SUSPENDED => "Your provider has closed access to this list. Ask your provider.",
+        _ => "This list has no place for this device. Ask your provider.",
+    }
+    .to_string()
 }
 
 fn fragment_label(raw: &str) -> String {

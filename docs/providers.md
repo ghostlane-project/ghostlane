@@ -136,6 +136,23 @@ In either form no second request is made, and the answer that follows a refusal 
 
 These are the names Remnawave's device limit uses. Its default response rules answer a `User-Agent` they do not know with the base64 list of links, which is the body Ghostlane reads, so a stock panel needs no rule for it.
 
+## A list that is closed
+
+When a list serves nobody any more, or not now, say why with one header, on any status:
+
+| Header | Value |
+| --- | --- |
+| `sub-closed` | `ended`: the term is over. `traffic`: the traffic, or the day's part of it, is used up. `paused`: you paused it. `suspended`: you closed access; any other word reads as this one. `0` is the same as no header. |
+| `sub-closed-until` | With `paused`, when the list is back: a Unix time in seconds. |
+
+The list stays in the app under its name with no servers, and the app says the reason in the customer's language, on the iPhone too. On Android and the desktop your `announce` stands in place of the app's words. `support-url` gives the customer the way to you. The body of such an answer is not read, no second request is made, and the first answer with servers and without the header opens the list again. When the answer also carries an `x-hwid-*` flag, `sub-closed` is the one the app tells.
+
+Do not write the reason as the name of a server: the app would offer to connect to it.
+
+## A list that is not ready yet
+
+A `503` with `Retry-After: <seconds>` is asked again after that time, also when the list is being added for the first time, as long as the waits come to 30 seconds at most. Any other `5xx`, or no answer, is asked once more straight away. Both repeats are the request the app made the first time, with its own `User-Agent` and `x-hwid`. Only an answer that is not a list, or a `4xx`, is followed by one request with a browser's `User-Agent` and no `x-hwid`.
+
 ## A Remnawave page
 
 Since Remnawave 2.4.0 (December 2025) the subscription page takes its apps from a config kept in the panel, under Subscription Page: per platform a list of apps, and for each app its blocks, with their texts in the page's languages and their buttons. An older page read a file of its own, `app-config.json`, in another format.

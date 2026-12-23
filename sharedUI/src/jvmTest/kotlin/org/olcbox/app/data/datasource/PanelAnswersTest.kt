@@ -54,6 +54,10 @@ class PanelAnswersTest {
         "limit" -> DeviceRefusal.LimitReached
         "no-device" -> DeviceRefusal.NotSupported
         "blocked" -> DeviceRefusal.Blocked
+        "ended" -> DeviceRefusal.Ended
+        "traffic" -> DeviceRefusal.TrafficUsed
+        "paused" -> DeviceRefusal.Paused
+        "suspended" -> DeviceRefusal.Suspended
         else -> error("no kind $word")
     }
 
@@ -103,7 +107,9 @@ class PanelAnswersTest {
                     val reason = want.getValue("reason").jsonPrimitive.content
                     val error = report.failures.singleOrNull()?.error
                     if (requests[0] != 1) failures += "$name: ${requests[0]} requests, a refusal is one"
-                    if (error != SubscriptionRefreshError.DeviceRefused(reason, kind(want.getValue("kind").jsonPrimitive.content))) {
+                    // The day a paused list is back is the app's to say, and not in the vector.
+                    val said = (error as? SubscriptionRefreshError.DeviceRefused)?.copy(untilEpochMs = null)
+                    if (said != SubscriptionRefreshError.DeviceRefused(reason, kind(want.getValue("kind").jsonPrimitive.content))) {
                         failures += "$name: $error"
                     }
                     if (source.stored!!.locations.isNotEmpty()) failures += "$name: a refused list kept its servers"
