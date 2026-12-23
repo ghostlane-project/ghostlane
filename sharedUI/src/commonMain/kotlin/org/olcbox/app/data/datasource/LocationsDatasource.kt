@@ -133,7 +133,9 @@ class LocationsRepositoryImpl(
     private data class DownloadedSubscription(
         val content: String,
         val updateIntervalHours: Int?,
-        val profile: SubscriptionProfile?
+        val profile: SubscriptionProfile?,
+        /** Whether the answer came over https: only such a one has a say in routing. */
+        val secure: Boolean = false
     )
 
     /**
@@ -1187,7 +1189,7 @@ class LocationsRepositoryImpl(
      * What a list fetched from its host may say about its entries: which they
      * are. The ids are the app's own, every entry belongs to the list it came
      * in, and the seller's routing and controls are read from the answer's
-     * headers (https only), never from an entry. So an answer cannot name
+     * headers, or from the rules of a Clash config (https only), never from an entry. So an answer cannot name
      * another list's entry, another list's address or a plan of its own.
      */
     private fun ParsedImport.asFetchedList(listUrl: String, intervalHours: Int?): ParsedImport {
@@ -1278,10 +1280,19 @@ class LocationsRepositoryImpl(
                     // from its very first fetch (see subscriptionProfile).
                     subscriptionUrl = downloaded.profile?.movedTo ?: text.trim(),
                     updateIntervalHours = downloaded.updateIntervalHours,
-                    profile = downloaded.profile,
+                    profile = if (downloaded.secure) downloaded.profile.withRoutingOf(it) else downloaded.profile,
                     requestMode = requestMode
                 )
             }
+    }
+
+    /** This profile with the rules of a list that is a Clash config, where the answer's headers say nothing of routing. */
+    private fun SubscriptionProfile?.withRoutingOf(list: String): SubscriptionProfile? {
+        val controls = this?.sellerControls ?: SellerControls()
+        if (controls.routing != SellerRouting.Silent) return this
+        val said = clashRouting(list)
+        if (said == SellerRouting.Silent) return this
+        return (this ?: SubscriptionProfile()).copy(sellerControls = controls.copy(routing = said))
     }
 
     private suspend fun downloadTextFromUrl(
@@ -1411,7 +1422,8 @@ class LocationsRepositoryImpl(
                 DownloadedSubscription(
                     content = content,
                     updateIntervalHours = response.profileUpdateIntervalHours(),
-                    profile = profile
+                    profile = profile,
+                    secure = response.request.url.protocol == URLProtocol.HTTPS
                 )
             }
         } finally {

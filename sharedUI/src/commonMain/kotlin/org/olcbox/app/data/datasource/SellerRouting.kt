@@ -174,12 +174,12 @@ private fun sellersRule(raw: String): RoutingRule? {
 private val PRIVATE_CIDRS: List<RoutingRule.Cidr> =
     XrayConfig.PRIVATE_RANGES.mapNotNull { RoutingRule.parse(it) as? RoutingRule.Cidr }
 
-private fun RoutingRule.Cidr.alwaysDirect(): Boolean = PRIVATE_CIDRS.any { isWithin(it) }
+internal fun RoutingRule.Cidr.alwaysDirect(): Boolean = PRIVATE_CIDRS.any { isWithin(it) }
 
 private fun RoutingRule.Cidr.tooWide(): Boolean = prefixLength < if (isIpv6) 16 else 8
 
 /** The plan for a profile, or null when it asks for nothing and drops nothing. */
-private fun routingPlan(profile: JsonObject, globalProxy: Boolean): ProviderRoutingPlan? {
+internal fun routingPlan(profile: JsonObject, globalProxy: Boolean): ProviderRoutingPlan? {
     val directItems = itemsOf(profile, "DirectSites") + itemsOf(profile, "DirectIp")
     val proxyItems = itemsOf(profile, "ProxySites") + itemsOf(profile, "ProxyIp")
     val blockItems = itemsOf(profile, "BlockSites") + itemsOf(profile, "BlockIp")
@@ -234,14 +234,14 @@ private fun routingPlan(profile: JsonObject, globalProxy: Boolean): ProviderRout
         carry(name, tunnelSetItems)
     }
 
-    val tunnel = ArrayList<String>()
+    val tunnel = LinkedHashSet<String>()
     for (item in proxyItems) {
         if (setName(item) != null) continue
         val rule = plainRule(item)
-        if (rule == null) carry(item, tunnelSetItems) else if (rule.text !in tunnel) tunnel.add(rule.text)
+        if (rule == null) carry(item, tunnelSetItems) else tunnel.add(rule.text)
     }
     val tunnelLeftOut = dropped - droppedBefore
-    val block = ArrayList<String>()
+    val block = LinkedHashSet<String>()
     for (item in blockItems) {
         val set = setName(item)
         if (set != null) {
@@ -252,10 +252,10 @@ private fun routingPlan(profile: JsonObject, globalProxy: Boolean): ProviderRout
         when {
             rule == null -> carry(item, blockSetItems)
             rule is RoutingRule.Cidr && (rule.alwaysDirect() || rule.tooWide()) -> dropped++
-            rule.text !in block -> block.add(rule.text)
+            else -> block.add(rule.text)
         }
     }
-    val direct = ArrayList<String>()
+    val direct = LinkedHashSet<String>()
     val ownTopLevel: Set<String> = mode?.let { REGION_TOP_LEVEL[it] } ?: emptySet()
     for (item in directItems) {
         if (setName(item) != null) continue
@@ -275,7 +275,7 @@ private fun routingPlan(profile: JsonObject, globalProxy: Boolean): ProviderRout
                 continue
             }
         }
-        if (rule.text !in direct) direct.add(rule.text)
+        direct.add(rule.text)
     }
     // One rule in two lists belongs to the one asked first, and the other gives it up here: an
     // olcRTC room takes the direct ones alone, and a screen counts each once.
@@ -303,7 +303,7 @@ private fun routingPlan(profile: JsonObject, globalProxy: Boolean): ProviderRout
         tunnel = tunnel.take(cap),
         block = block.take(cap),
         sets = sets,
-        order = order.takeIf { sets != null || block.isNotEmpty() },
+        order = order.takeIf { sets != null || block.isNotEmpty() || direct.isNotEmpty() && tunnel.isNotEmpty() },
         // With nothing named for the tunnel there would be nothing left of it, and with an item of it
         // left out that item would go straight out: the app's own mode stays.
         onlyListed = !globalProxy && mode == null && (tunnel.isNotEmpty() || tunnelSetItems.isNotEmpty()) &&
