@@ -49,6 +49,19 @@
   </picture>
 </p>
 
+<!-- The providers who test the app, with the badges and the words of the olcRTC and core
+     repositories. The badges are docs/badges/partners/, drawn for these pages; their text is
+     outlines, so they look the same everywhere. Widths, not heights, as for the store badges
+     above: 138 px and 159 px show both 40 px tall. The two link out, so the App Store
+     listing's Marketing URL is docs/features.md and not this page. -->
+<p align="center">Thanks to these VPN providers, who help test Ghostlane. Their server lists open in the app as they are.</p>
+
+<p align="center">
+  <a href="https://proofkit.org/?utm_source=github"><img src="docs/badges/partners/proofkit-testing-partner.svg" width="138" align="middle" alt="Testing partner: proofkit.org"></a>
+  &nbsp;
+  <a href="https://xrayreality.org"><img src="docs/badges/partners/xrayreality-testing-partner.svg" width="159" align="middle" alt="Testing partner: xrayreality.org"></a>
+</p>
+
 <p align="center">
   <a href="docs/features.md">Features</a> · <a href="docs/protocols.md">Protocols</a> · <a href="docs/routing.md">Routing</a> · <a href="docs/server-lists.md">Server lists</a> · <a href="docs/routers.md">Routers</a> · <a href="docs/automation.md">Automation</a> · <a href="docs/providers.md">For providers</a> · <a href="#download">Download</a> · <a href="docs/support.md">How to use it</a> · <a href="SUPPORT.md">Help</a> · <a href="docs/building.md">Build</a>
 </p>
@@ -78,6 +91,9 @@ sign up for, and nothing to buy here.
 2. Add the server list your provider gave you: press its button, paste the link, scan the
    QR code or open the file. A link made for another client works too.
 3. Pick a server and connect.
+
+The app has no servers of its own, so the list has to come from a provider. The two at the
+top of this page test Ghostlane with us; any other provider's list works the same way.
 
 Step by step, and what to do when something does not work: [How to use it](docs/support.md).
 
@@ -186,22 +202,6 @@ and Globvent Inc. neither receives nor controls it: see [FUNDING.md](FUNDING.md)
 > списки серверов, ни поддержка. Проект принимает только добровольное
 > финансирование, через [Open Collective](https://opencollective.com/ghostlane), и
 > тратит его открыто: см. [FUNDING.md](FUNDING.md).
-
-## Testing partners
-
-Thanks to these VPN providers, who help test Ghostlane.
-
-<!-- Testing partners: the badges are docs/badges/partners/, drawn for this page;
-     their text is outlines, so they look the same everywhere. Widths, not
-     heights, as for the store badges at the top: 138 px and 159 px show both
-     40 px tall. Images, not links, on purpose: this page is the App Store
-     listing's Marketing URL and the Play listing's OPEN SOURCE line.
-     Neither badge links out. -->
-<p align="center">
-  <img src="docs/badges/partners/proofkit-testing-partner.svg" alt="Testing partner: proofkit.org" width="138" align="middle">
-  &nbsp;
-  <img src="docs/badges/partners/xrayreality-testing-partner.svg" alt="Testing partner: xrayreality.org" width="159" align="middle">
-</p>
 
 ## Legal
 
