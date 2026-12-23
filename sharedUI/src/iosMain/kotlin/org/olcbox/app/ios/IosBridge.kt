@@ -12,10 +12,11 @@ data class IosOlcRtcStartRequest(
     val vp8Fps: Int,
     val vp8BatchSize: Int,
     /**
-     * The engine's direct rules under Bypass Russia ([OlcrtcDirectRules]),
-     * empty under Global. The engine dials a matching destination itself and
-     * resolves a matching name on the network's resolver; there is no router
-     * in front of it on this platform since hev took the tun (1.0.428).
+     * The room's rules ([OlcrtcDirectRules]): what goes direct, what rides the
+     * room and what is blocked, in order; empty when nothing leaves the room.
+     * The engine dials a direct destination itself and resolves a direct name on
+     * the network's resolver; there is no router in front of it on this platform
+     * since hev took the tun (1.0.428).
      */
     val directRules: String = "",
     /**

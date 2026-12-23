@@ -6,7 +6,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class OlcrtcDirectRulesTest {
-    // The engine's parser (internal/route) accepts exactly these shapes and
+    // The engine's parser (olc-client's direct.rs) accepts exactly these shapes and
     // refuses the start on anything else, so every bundled line is checked here.
     private val name = Regex("""^(domain|full):[a-z0-9.-]+$""")
     private val v4 = Regex("""^\d{1,3}(\.\d{1,3}){3}/\d{1,2}$""")
@@ -31,7 +31,9 @@ class OlcrtcDirectRulesTest {
     }
 
     @Test fun orderIsPrivateThenNamesThenAddresses() {
-        val text = OlcrtcDirectRules.text(XrayGeodata.Lists(domains = listOf("domain:a.ru"), cidrs = listOf("1.2.3.0/24")))
+        val text = OlcrtcDirectRules.text(
+            CustomRules.NONE, null, XrayGeodata.Lists(domains = listOf("domain:a.ru"), cidrs = listOf("1.2.3.0/24"))
+        )
         assertEquals(XrayConfig.PRIVATE_RANGES + listOf("domain:a.ru", "1.2.3.0/24"), text.lines().dropLast(1))
     }
 
@@ -63,7 +65,7 @@ class OlcrtcDirectRulesTest {
 
     @Test fun shapesTheEngineRefusesAreLeftOut() {
         val text = OlcrtcDirectRules.text(
-            XrayGeodata.Lists(
+            CustomRules.NONE, null, XrayGeodata.Lists(
                 domains = listOf("domain:a.cn", "regexp:^.+\\.b\\.cn$", "keyword:c", "full:d.cn"),
                 cidrs = listOf("1.2.3.0/24")
             )

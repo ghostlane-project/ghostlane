@@ -391,7 +391,6 @@
     <string name="routing_rules_moved">از فهرست دیگر منتقل شد: %1$d</string>
     <string name="routing_rules_no_match">موردی پیدا نشد.</string>
     <string name="routing_rules_note">بر همهٔ فهرست‌ها مقدم‌اند. سایت زیردامنه‌هایش را هم در بر می‌گیرد. می‌توانید یک فهرست کامل را جای‌گذاری کنید.</string>
-    <string name="routing_rules_rooms">در اتاق‌های olcRTC قانون «از تونل» فقط می‌تواند سایتی را از فهرست مستقیم منطقه بیرون بیاورد.</string>
     <string name="routing_rules_title">قوانین شما</string>
     <string name="routing_rules_tunnel">همیشه از تونل</string>
     <string name="routing_rules_unclear">درک نشد، در کادر ماند: %1$s</string>

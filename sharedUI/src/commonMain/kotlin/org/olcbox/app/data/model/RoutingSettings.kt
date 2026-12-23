@@ -29,8 +29,9 @@ enum class RoutingMode {
     /**
      * The inverse of the bypass modes: only destinations on the bundled list of
      * sites blocked in Russia (Re:filter, see `RuleSets`) ride the tunnel, and
-     * everything else goes straight out. olcRTC rooms still carry everything: the
-     * engine takes "these go direct", not "only these go in".
+     * everything else goes straight out. On the phones olcRTC rooms still carry
+     * everything: the bundled list is a file for the core, and a room has none in
+     * front of it there (`OlcrtcDirectRules`).
      */
     @SerialName("blocked_only")
     BlockedOnly;
@@ -93,8 +94,7 @@ data class RoutingSettings(
     val olcrtcChromeDtls: Boolean = false,
     /**
      * Your own "always direct" rules, each in [RoutingRule.text]'s spelling. They win
-     * over the mode's lists, and in rooms they are what the engine is told to leave
-     * out of the room.
+     * over the mode's lists, in rooms as on servers.
      */
     @SerialName("direct_rules")
     val directRules: List<String> = emptyList(),

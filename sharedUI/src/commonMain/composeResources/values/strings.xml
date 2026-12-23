@@ -391,7 +391,6 @@
     <string name="routing_rules_moved">Moved from the other list: %1$d</string>
     <string name="routing_rules_no_match">No entry matches.</string>
     <string name="routing_rules_note">They come before any list. A site covers its subdomains. You can paste a whole list.</string>
-    <string name="routing_rules_rooms">In olcRTC rooms, a tunnel rule can only take a site out of a region's direct list.</string>
     <string name="routing_rules_title">Your rules</string>
     <string name="routing_rules_tunnel">Always through the tunnel</string>
     <string name="routing_rules_unclear">Not understood, left in the field: %1$s</string>

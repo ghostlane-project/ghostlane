@@ -152,7 +152,7 @@ Android, iOS and desktop apply the plan within their [routing limits](routing.md
 - A file that cannot be reached is tried again after ten minutes, then less and less often, at least every hour. One that was reached and is of no use (missing, over the limit, not a geo file) is left alone for up to a day.
 - An address range wider than a /4 (in IPv6, a /8) inside a direct or blocked set is left out: such a file would send nearly everything past the tunnel, or nowhere.
 - One profile may bring 300,000 names and as many ranges, and on iPhone 300,000 names and 120,000 ranges. A set that does not fit is left out whole. Sets for the tunnel are given room first, then the direct ones, then the blocked ones.
-- In an olcRTC room on Android and iPhone the sets do not apply: a room takes the mode and the plain direct rules.
+- In an olcRTC room on Android and iPhone the sets do not apply: a room takes the mode and the profile's plain rules, direct, proxied and blocked, in the profile's order.
 
 The request for a file says `Ghostlane` and nothing else: not the customer, the device, the list or the sets.
 

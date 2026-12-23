@@ -41,8 +41,8 @@ the tunnel too.
 
 | Platform | What applies |
 | --- | --- |
-| Android, TUN and proxy | Every mode and your rules. An olcRTC room applies them itself, from the engine's direct rules, which say "these go direct" and nothing else. So in a room blocked-only carries everything, and a tunnel rule can only take a site out of the region's list: a site under a whole-TLD entry such as `domain:ru` stays direct |
-| iOS | All traffic or Bypass Russia, Iran or China, with personal and provider rules. In olcRTC rooms, tunnel rules can only remove matching names from the regional direct list. A broader entry such as `domain:ru` still applies. |
+| Android, TUN and proxy | Every mode and your rules. An olcRTC room applies your rules, the provider's and a bypass itself, in the same order as a server: direct, through the tunnel, blocked. What a room does not take is the lists that are files: a provider's site lists, and the list of blocked-only, so in a room that mode carries everything |
+| iOS | All traffic or Bypass Russia, Iran or China, with personal and provider rules. An olcRTC room applies them as on Android |
 | macOS, proxy and tunnel | Every mode and your rules |
 | Windows | Every mode and your rules in proxy mode. The Windows tunnel carries everything, and the routing screen says to use proxy mode for it |
-| Linux | olcRTC rooms: a bypass and your rules, as in a room on Android. The engine runs as root there, and root keeps its own route out of the tunnel. Other servers carry everything: their cores run as the user and reach the server bound to the physical interface, and the rules have not been moved there. The routing screen says so and does not offer blocked-only |
+| Linux | olcRTC rooms: a bypass and your rules. The engine runs as root there, and root keeps its own route out of the tunnel. Other servers carry everything: their cores run as the user and reach the server bound to the physical interface, and the rules have not been moved there. The routing screen says so and does not offer blocked-only |

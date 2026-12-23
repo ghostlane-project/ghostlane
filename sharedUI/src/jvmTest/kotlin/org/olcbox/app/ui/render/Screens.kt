@@ -126,16 +126,15 @@ internal object Screens {
         "camera" to { CameraRationaleSheet(onContinue = {}) },
         "lists" to { SubscriptionSettingsScreen(settings = SubscriptionSettings(), onChanged = {}, onBack = {}) },
         // The sentence about rooms is drawn on every one: whether it is there is the system's, not the picture's.
-        "routing" to { RoutingSettingsScreen(settings = RoutingSettings(), enabled = true, onChanged = {}, onBack = {}, roomsNote = true) },
+        "routing" to { RoutingSettingsScreen(settings = RoutingSettings(), enabled = true, onChanged = {}, onBack = {}) },
         "routing-rules-filled" to {
-            RoutingSettingsScreen(settings = filledRules, enabled = true, onChanged = {}, onBack = {}, roomsNote = true)
+            RoutingSettingsScreen(settings = filledRules, enabled = true, onChanged = {}, onBack = {})
         },
         "routing-rules-unclear" to {
             RulesCardAlone {
                 CustomRulesCard(
                     settings = RoutingSettings(directRules = listOf("example.com", "203.0.113.0/24"), tunnelRules = listOf("news.example.org")),
                     enabled = true,
-                    roomsNote = false,
                     onChanged = {},
                     initialInput = "sunny-day\n300.1.1.1",
                     initialSide = RuleSide.Tunnel,
@@ -145,7 +144,7 @@ internal object Screens {
         },
         "routing-rules-off" to {
             RulesCardAlone {
-                CustomRulesCard(settings = filledRules, enabled = false, roomsNote = true, onChanged = {})
+                CustomRulesCard(settings = filledRules, enabled = false, onChanged = {})
             }
         },
         "routing-provider" to {

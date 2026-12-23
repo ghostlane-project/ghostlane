@@ -180,7 +180,7 @@ routing.mode.blockedonly             | a,m,w | docs/routing.md::Only blocked sit
 routing.rules.direct                 | a,m,l,w | docs/routing.md::always goes direct | Your own rules: a domain, an address or a prefix that always goes direct
 routing.rules.tunnel                 | a,m,l,w | docs/routing.md::always through | Your own rules: a domain, an address or a prefix that always goes through the tunnel
 routing.lists.bundled                | a,i,m,l,w | docs/routing.md::The lists of the modes ship inside the app | The region lists ship inside the app, pinned by hash, so no mode needs the network to start
-routing.room-direct-rules            | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/net/OlcrtcDirectRules.kt::OlcrtcDirectRules | An olcRTC room applies the mode and your rules itself, from the engine's direct rules
+routing.room-direct-rules            | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/net/OlcrtcDirectRules.kt::OlcrtcDirectRules | An olcRTC room applies the mode, your rules and the provider's plain ones itself, in the order a server does
 smart.transport-probe                | a,i,m,l,w | README.MD::Smart connect | Before a connect, each transport of a server is asked for a 204 and then for 64 KB whole
 smart.olcrtc-fallback                | a,i,m,l,w | docs/protocols.md::ends on olcRTC in the | Smart connect ends on olcRTC of the same country, and never changes the country
 smart.whitelist-first                | a | docs/protocols.md::goes to olcRTC first | When only domestic sites answer, Android goes to olcRTC first

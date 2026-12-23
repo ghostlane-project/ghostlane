@@ -177,7 +177,7 @@ class StoreScreenshotsRenderTest {
             "04-rules", Ground.Amber, "Choose\nwhat goes\nthrough",
             "Your own rules for sites and addresses"
         ) {
-            RoutingSettingsScreen(settings = rules, enabled = true, onChanged = {}, onBack = {}, roomsNote = false)
+            RoutingSettingsScreen(settings = rules, enabled = true, onChanged = {}, onBack = {})
         },
         Frame(
             "05-no-account", Ground.Night, "No account.\nNo analytics.\nNo ads.",
