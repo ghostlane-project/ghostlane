@@ -24,6 +24,7 @@ import org.olcbox.app.ui.components.ApplicationUpdateOfferSheet
 import org.olcbox.app.ui.components.CameraRationaleSheet
 import org.olcbox.app.ui.components.CustomRulesCard
 import org.olcbox.app.ui.components.ProviderRoutingCard
+import org.olcbox.app.ui.components.ProviderRoutingCardView
 import org.olcbox.app.ui.components.RouterEntry
 import org.olcbox.app.ui.components.RouterExportSheet
 import org.olcbox.app.ui.components.RoutingSettingsScreen
@@ -76,6 +77,18 @@ internal object Screens {
     )
 
     /** Both lists filled, the tunnel's past the length that gets a filter. */
+    private val providersCard = ProviderRoutingCard(
+        listName = "Lab list",
+        mode = RoutingMode.BypassRussia,
+        modeNotOffered = false,
+        direct = 12,
+        tunnel = 3,
+        dropped = 4,
+        on = true,
+        blocked = 2,
+        sets = ProviderRoutingCard.Sets.Ready(carried = 18, missing = 1)
+    )
+
     private val filledRules = RoutingSettings(
         directRules = listOf("example.com", "203.0.113.0/24", "bank.example.net", "2001:db8::/32", "a-very-long-name-for-a-site-that-wraps.example.co.uk"),
         tunnelRules = List(11) { "site-$it.example.org" }
@@ -140,19 +153,12 @@ internal object Screens {
                 enabled = true,
                 onChanged = {},
                 onBack = {},
-                providerCard = ProviderRoutingCard(
-                    listName = "Lab list",
-                    mode = RoutingMode.BypassRussia,
-                    modeNotOffered = false,
-                    direct = 12,
-                    tunnel = 3,
-                    dropped = 4,
-                    on = true,
-                    blocked = 2,
-                    sets = ProviderRoutingCard.Sets.Ready(carried = 18, missing = 1)
-                ),
+                providerCard = providersCard,
                 onProviderRoutingChanged = {}
             )
+        },
+        "routing-provider-open" to {
+            RulesCardAlone { ProviderRoutingCardView(card = providersCard, enabled = true, onChanged = {}, initiallyOpen = true) }
         },
         "logs" to {
             LogsSheet(

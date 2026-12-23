@@ -27,7 +27,8 @@ import multiplatform_app.sharedui.generated.resources.sub_update_interval
 import multiplatform_app.sharedui.generated.resources.sub_update_on_open
 import multiplatform_app.sharedui.generated.resources.sub_updating
 import org.olcbox.app.update.currentUpdatePlatform
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -39,7 +40,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -47,16 +49,18 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import org.olcbox.app.ui.components.kit.PkSwitch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import org.olcbox.app.data.model.SubscriptionSettings
 import org.olcbox.app.data.model.SubscriptionSort
+import org.olcbox.app.ui.components.kit.PkGroup
 import org.olcbox.app.ui.components.kit.PkSectionLabel
 import org.olcbox.app.ui.icons.PkIcons
 
@@ -89,127 +93,127 @@ fun SubscriptionSettingsScreen(
             onBack = onBack
         )
 
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(16.dp))
         PkSectionLabel(stringResource(Res.string.sub_updating))
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(8.dp))
 
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            SubscriptionToggleRow(
-                title = stringResource(Res.string.sub_auto_update),
-                checked = settings.autoUpdate,
-                onCheckedChange = { onChanged(settings.copy(autoUpdate = it)) }
-            )
-
-            // Tapping cycles rather than opening a dialog: seven choices do not
-            // earn a screen of their own, and the current one is on the row.
-            SubscriptionValueRow(
-                title = stringResource(Res.string.sub_update_interval),
-                value = settings.updateIntervalHours.toString(),
-                enabled = settings.autoUpdate,
-                onClick = {
-                    val choices = SubscriptionSettings.INTERVAL_CHOICES
-                    val next = choices[
-                        (choices.indexOf(settings.updateIntervalHours) + 1) % choices.size
-                    ]
-                    onChanged(settings.copy(updateIntervalHours = next))
-                }
-            )
-
-            SubscriptionToggleRow(
-                title = stringResource(Res.string.sub_notify),
-                checked = settings.notifyOnUpdate,
-                onCheckedChange = { onChanged(settings.copy(notifyOnUpdate = it)) }
-            )
-        }
-
-        SubscriptionSettingsNote(
-            stringResource(Res.string.sub_interval_note)
+        PkGroup(
+            {
+                SubscriptionToggleRow(
+                    title = stringResource(Res.string.sub_auto_update),
+                    checked = settings.autoUpdate,
+                    onCheckedChange = { onChanged(settings.copy(autoUpdate = it)) }
+                )
+            },
+            {
+                // Tapping cycles rather than opening a dialog: seven choices do not
+                // earn a screen of their own, and the current one is on the row.
+                SubscriptionValueRow(
+                    title = stringResource(Res.string.sub_update_interval),
+                    value = settings.updateIntervalHours.toString(),
+                    enabled = settings.autoUpdate,
+                    onClick = {
+                        val choices = SubscriptionSettings.INTERVAL_CHOICES
+                        val next = choices[
+                            (choices.indexOf(settings.updateIntervalHours) + 1) % choices.size
+                        ]
+                        onChanged(settings.copy(updateIntervalHours = next))
+                    }
+                )
+            },
+            {
+                SubscriptionToggleRow(
+                    title = stringResource(Res.string.sub_notify),
+                    checked = settings.notifyOnUpdate,
+                    onCheckedChange = { onChanged(settings.copy(notifyOnUpdate = it)) }
+                )
+            }
         )
+        SubscriptionSettingsNote(stringResource(Res.string.sub_interval_note))
 
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(16.dp))
 
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            SubscriptionToggleRow(
-                title = stringResource(Res.string.sub_update_on_open),
-                checked = settings.refreshOnOpen,
-                onCheckedChange = { onChanged(settings.copy(refreshOnOpen = it)) }
-            )
-            SubscriptionToggleRow(
-                title = stringResource(Res.string.sub_ping_on_launch),
-                checked = settings.pingOnLaunch,
-                onCheckedChange = { onChanged(settings.copy(pingOnLaunch = it)) }
-            )
-            SubscriptionToggleRow(
-                title = stringResource(Res.string.sub_connect_on_launch),
-                checked = settings.connectOnLaunch,
-                onCheckedChange = { onChanged(settings.copy(connectOnLaunch = it)) }
-            )
-        }
-
-        SubscriptionSettingsNote(
-            stringResource(Res.string.sub_launch_note)
+        PkGroup(
+            {
+                SubscriptionToggleRow(
+                    title = stringResource(Res.string.sub_update_on_open),
+                    checked = settings.refreshOnOpen,
+                    onCheckedChange = { onChanged(settings.copy(refreshOnOpen = it)) }
+                )
+            },
+            {
+                SubscriptionToggleRow(
+                    title = stringResource(Res.string.sub_ping_on_launch),
+                    checked = settings.pingOnLaunch,
+                    onCheckedChange = { onChanged(settings.copy(pingOnLaunch = it)) }
+                )
+            },
+            {
+                SubscriptionToggleRow(
+                    title = stringResource(Res.string.sub_connect_on_launch),
+                    checked = settings.connectOnLaunch,
+                    onCheckedChange = { onChanged(settings.copy(connectOnLaunch = it)) }
+                )
+            }
         )
+        SubscriptionSettingsNote(stringResource(Res.string.sub_launch_note))
 
         // Smart connect runs where the app can start a transport's core on its own
         // to check it (Android and computers), so the switch is shown only there.
         if (currentUpdatePlatform().os != "ios") {
-            Spacer(Modifier.height(18.dp))
-            SubscriptionToggleRow(
-                title = stringResource(Res.string.sub_smart_connect),
-                checked = settings.smartConnect,
-                onCheckedChange = { onChanged(settings.copy(smartConnect = it)) }
-            )
-            SubscriptionSettingsNote(
-                stringResource(Res.string.sub_smart_connect_note)
-            )
-            // The note says the app moves when the server stops answering, and
+            Spacer(Modifier.height(16.dp))
+            // The second note says the app moves when the server stops answering, and
             // only Android can keep that word: its service watches the tunnel's
             // traffic and notices a server that has gone quiet. A desktop
             // session moves too, but only from a line the app is already
             // retrying (a core or an engine that died, a server chosen while
             // connected that never answered); a server that goes quiet under a
             // running core it does not notice. iOS makes no move at all.
-            if (currentUpdatePlatform().os == "android") {
-                SubscriptionSettingsNote(
-                    stringResource(Res.string.sub_smart_connect_session_note)
+            val moves = currentUpdatePlatform().os == "android"
+            PkGroup({
+                SubscriptionToggleRow(
+                    title = stringResource(Res.string.sub_smart_connect),
+                    note = stringResource(Res.string.sub_smart_connect_note) +
+                        if (moves) " " + stringResource(Res.string.sub_smart_connect_session_note) else "",
+                    checked = settings.smartConnect,
+                    onCheckedChange = { onChanged(settings.copy(smartConnect = it)) }
                 )
-            }
+            })
         }
 
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(20.dp))
         PkSectionLabel(stringResource(Res.string.sub_server_list))
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(8.dp))
 
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            SubscriptionSort.entries.forEach { option ->
+        PkGroup(SubscriptionSort.entries.map { option ->
+            @Composable {
                 SubscriptionChoiceRow(
                     title = option.localizedLabel(),
                     selected = settings.sort == option,
                     onClick = { onChanged(settings.copy(sort = option)) }
                 )
             }
+        })
 
-            SubscriptionToggleRow(
-                title = stringResource(Res.string.sub_prevent_duplicates),
-                checked = settings.preventDuplicates,
-                onCheckedChange = { onChanged(settings.copy(preventDuplicates = it)) }
-            )
-        }
+        Spacer(Modifier.height(16.dp))
 
-        SubscriptionSettingsNote(
-            stringResource(Res.string.sub_prevent_duplicates_note)
-        )
-
-        Spacer(Modifier.height(18.dp))
-
-        SubscriptionToggleRow(
-            title = stringResource(Res.string.sub_collapsible),
-            checked = settings.collapsible,
-            onCheckedChange = { onChanged(settings.copy(collapsible = it)) }
-        )
-
-        SubscriptionSettingsNote(
-            stringResource(Res.string.sub_collapsible_note)
+        PkGroup(
+            {
+                SubscriptionToggleRow(
+                    title = stringResource(Res.string.sub_prevent_duplicates),
+                    note = stringResource(Res.string.sub_prevent_duplicates_note),
+                    checked = settings.preventDuplicates,
+                    onCheckedChange = { onChanged(settings.copy(preventDuplicates = it)) }
+                )
+            },
+            {
+                SubscriptionToggleRow(
+                    title = stringResource(Res.string.sub_collapsible),
+                    note = stringResource(Res.string.sub_collapsible_note),
+                    checked = settings.collapsible,
+                    onCheckedChange = { onChanged(settings.copy(collapsible = it)) }
+                )
+            }
         )
     }
 }
@@ -225,34 +229,38 @@ private fun SubscriptionSettingsNote(text: String) {
     )
 }
 
+/** A switch of a group. [note] says what it does, under its name, where the name alone does not. */
 @Composable
 private fun SubscriptionToggleRow(
     title: String,
     checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit
+    onCheckedChange: (Boolean) -> Unit,
+    note: String? = null
 ) {
-    Surface(
-        onClick = { onCheckedChange(!checked) },
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
+            .heightIn(min = 52.dp)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 56.dp)
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 text = title,
                 style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.weight(1f)
+                color = MaterialTheme.colorScheme.onSurface
             )
-            PkSwitch(checked = checked)
+            if (note != null) {
+                Text(
+                    text = note,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
+        Spacer(Modifier.width(12.dp))
+        PkSwitch(checked = checked)
     }
 }
 
@@ -263,45 +271,28 @@ private fun SubscriptionChoiceRow(
     selected: Boolean,
     onClick: () -> Unit
 ) {
-    Surface(
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        color = if (selected) {
-            MaterialTheme.colorScheme.secondaryContainer
-        } else {
-            MaterialTheme.colorScheme.surfaceContainer
-        },
-        border = BorderStroke(
-            1.dp,
-            if (selected) {
-                MaterialTheme.colorScheme.primary
-            } else {
-                MaterialTheme.colorScheme.outlineVariant
-            }
-        )
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(if (selected) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f) else Color.Transparent)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .heightIn(min = 48.dp)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 52.dp)
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.weight(1f)
+        Text(
+            text = title,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f)
+        )
+        if (selected) {
+            Icon(
+                imageVector = Icons.Rounded.Check,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(20.dp)
             )
-            if (selected) {
-                Icon(
-                    imageVector = Icons.Rounded.Check,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
         }
     }
 }
@@ -368,40 +359,32 @@ private fun SubscriptionValueRow(
     onClick: () -> Unit
 ) {
     val alpha = if (enabled) 1f else 0.4f
-    Surface(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .heightIn(min = 52.dp)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 56.dp)
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = alpha),
-                modifier = Modifier.weight(1f)
-            )
-            Text(
-                text = value,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.primary.copy(alpha = alpha),
-                fontWeight = FontWeight.SemiBold
-            )
-            Spacer(Modifier.width(8.dp))
-            Icon(
-                imageVector = PkIcons.ChevronRight,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha),
-                modifier = Modifier.size(18.dp)
-            )
-        }
+        Text(
+            text = title,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = alpha),
+            modifier = Modifier.weight(1f)
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.primary.copy(alpha = alpha),
+            fontWeight = FontWeight.SemiBold
+        )
+        Spacer(Modifier.width(8.dp))
+        Icon(
+            imageVector = PkIcons.ChevronRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha),
+            modifier = Modifier.size(18.dp)
+        )
     }
 }

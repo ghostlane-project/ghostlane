@@ -5,11 +5,6 @@ import org.olcbox.app.data.model.RoutingSettings
 /** The list of "Your rules" an entry is sent to. */
 enum class RuleSide { Direct, Tunnel }
 
-/** What an entry is, as the list names it: a site (a domain and its subdomains) or an address (one IP or a range). */
-enum class RuleKind { Site, Address }
-
-val RoutingRule.kind: RuleKind get() = if (this is RoutingRule.Cidr) RuleKind.Address else RuleKind.Site
-
 /**
  * What came of one press of "Add": the settings with the entries put in, how many
  * were new, how many moved over from the other list, how many were in the list
@@ -92,7 +87,4 @@ object RulesInput {
 
     /** A list longer than this gets a field to filter it. */
     const val FILTER_FROM = 8
-
-    /** What an entry as stored is. */
-    fun kindOf(entry: String): RuleKind = RoutingRule.parse(entry)?.kind ?: RuleKind.Site
 }

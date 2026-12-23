@@ -14,6 +14,10 @@ A provider's routing profile now works in full. Its site lists are downloaded fr
 
 The app may ask for a rating in the App Store after five days on which a connection held, at most once in four months, and never in a run that saw a connection fail. The request is the system's own; the count stays on the device.
 
+### Routing and server-list settings take less room
+
+The Routing screen fits one screen of a phone: it says which mode is in force and who set it, the provider's routing is one line that opens to its numbers, and your rules are added from the field itself. Settings that belong together stand on one card, with what they do under their names.
+
 ### Fixed
 
 A Hysteria2 password with characters escaped in the link (`%2F`, `%3A`) was sent to the server as written, so the connection was refused. It is now decoded. A `+` in a Trojan, Shadowsocks or Hysteria2 password stays a `+`.

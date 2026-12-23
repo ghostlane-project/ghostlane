@@ -56,6 +56,45 @@ data class ProviderRoutingCard(
         /** [carried] sets in use, and [missing] their files did not have or that were too large. */
         data class Ready(val carried: Int, val missing: Int) : Sets
     }
+
+    /** What the card says while it is closed: what needs a person's eye first, then what the list does. */
+    sealed interface Headline {
+        data object ModeNotOffered : Headline
+        data class Waiting(val sets: Int) : Headline
+        data object OnlyListed : Headline
+        data class Adds(val items: Int) : Headline
+        /** The mode, said on the row above, is all it asks for. */
+        data object ModeAlone : Headline
+    }
+
+    val headline: Headline
+        get() {
+            val waiting = (sets as? Sets.Waiting)?.count ?: 0
+            val items = direct + tunnel + blocked + ((sets as? Sets.Ready)?.carried ?: 0)
+            return when {
+                modeNotOffered -> Headline.ModeNotOffered
+                waiting > 0 -> Headline.Waiting(waiting)
+                onlyListed -> Headline.OnlyListed
+                items > 0 || mode == null -> Headline.Adds(items)
+                else -> Headline.ModeAlone
+            }
+        }
+
+    /** The numbers behind the headline. */
+    enum class Count { Direct, Tunnel, Blocked, Sets, SetsMissing, Dropped }
+
+    /** Each number that is not nothing, in the order they are read. */
+    fun counts(): List<Pair<Count, Int>> {
+        val ready = sets as? Sets.Ready
+        return listOf(
+            Count.Direct to direct,
+            Count.Tunnel to tunnel,
+            Count.Blocked to blocked,
+            Count.Sets to (ready?.carried ?: 0),
+            Count.SetsMissing to (ready?.missing ?: 0),
+            Count.Dropped to dropped
+        ).filter { it.second > 0 }
+    }
 }
 
 /**

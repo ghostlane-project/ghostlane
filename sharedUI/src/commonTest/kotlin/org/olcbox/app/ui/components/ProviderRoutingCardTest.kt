@@ -157,6 +157,36 @@ class ProviderRoutingCardTest {
         assertNull(assertNotNull(bundle.providerRoutingCard(server(plan), all)).sets)
     }
 
+    /** Closed, the card says one thing: what is wrong or still on its way before what it adds. */
+    @Test fun theClosedCardSaysTheOneThingThatMatters() {
+        val card = ProviderRoutingCard(
+            listName = "Lab", mode = null, modeNotOffered = false, direct = 2, tunnel = 1, dropped = 3, on = true, blocked = 4,
+            sets = ProviderRoutingCard.Sets.Ready(carried = 5, missing = 1)
+        )
+        assertEquals(ProviderRoutingCard.Headline.Adds(12), card.headline)
+        assertEquals(ProviderRoutingCard.Headline.OnlyListed, card.copy(onlyListed = true).headline)
+        val waiting = card.copy(sets = ProviderRoutingCard.Sets.Waiting(6), onlyListed = true)
+        assertEquals(ProviderRoutingCard.Headline.Waiting(6), waiting.headline)
+        assertEquals(ProviderRoutingCard.Headline.ModeNotOffered, waiting.copy(modeNotOffered = true).headline)
+        val modeAlone = card.copy(mode = RoutingMode.BypassIran, direct = 0, tunnel = 0, blocked = 0, dropped = 0, sets = null)
+        assertEquals(ProviderRoutingCard.Headline.ModeAlone, modeAlone.headline)
+        assertTrue(modeAlone.counts().isEmpty(), "nothing to open")
+    }
+
+    @Test fun theNumbersBehindItLeaveOutWhatIsNothing() {
+        val card = ProviderRoutingCard(
+            listName = "Lab", mode = null, modeNotOffered = false, direct = 2, tunnel = 0, dropped = 3, on = true,
+            sets = ProviderRoutingCard.Sets.Ready(carried = 5, missing = 1)
+        )
+        assertEquals(
+            listOf(
+                ProviderRoutingCard.Count.Direct to 2, ProviderRoutingCard.Count.Sets to 5,
+                ProviderRoutingCard.Count.SetsMissing to 1, ProviderRoutingCard.Count.Dropped to 3
+            ),
+            card.counts()
+        )
+    }
+
     @Test fun theRowFormGivesTheSameCardAsTheEntryForm() {
         val entry = server(plan)
         val bundle = LocationBundleV4(routing = RoutingSettings(directRules = listOf("a.example")))
