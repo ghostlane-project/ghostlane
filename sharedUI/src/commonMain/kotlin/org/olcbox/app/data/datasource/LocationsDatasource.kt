@@ -1497,6 +1497,10 @@ class LocationsRepositoryImpl(
         val entries = text.lineSequence()
             .map { it.normalizedImportText() }
             .filter { line -> LinkParser.supports(line) }
+            // A panel that turns a device away writes its reason as a socks line
+            // at an address no server has (PlaceholderRefusal). Where the answer
+            // is no refusal by its headers, the line is no server either.
+            .filterNot { line -> line.startsWith("socks") && isPlaceholderLine(line) }
             .mapNotNull { line ->
                 val spec = LinkParser.parse(line) ?: return@mapNotNull null
                 val location = outboundToLocation(spec, line).normalized()

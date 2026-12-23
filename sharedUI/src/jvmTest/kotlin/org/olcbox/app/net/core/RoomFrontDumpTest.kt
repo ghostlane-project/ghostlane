@@ -196,9 +196,8 @@ class RoomFrontDumpTest {
             CoreRoomFront.build(shared, roomLogin, rules(RoutingMode.BlockedOnly), refilterDat = true),
         )
         for (json in fronts) {
-            // Everything but the way to the room is what a line's config holds, and is held to the core's lists by the
-            // shared walk; the walk knows no `socks` outbound, which no line writes.
-            assertEquals(listOf(SOCKS_NOT_WALKED), XrayRustSurface.violations(json))
+            // The way to the room included: it is the outbound a SOCKS5 line writes (SocksSurface).
+            assertEquals(emptyList(), XrayRustSurface.violations(json))
             val settings = parse(json).objects("outbounds").first().obj("settings")
             assertEquals(emptySet<String>(), settings.keys - SOCKS_OUTBOUND, "the room's way holds only what the parser's socks outbound takes")
         }
@@ -362,7 +361,7 @@ class RoomFrontDumpTest {
             val plan = CoreInbound.Plan(CoreInbound.Proxy(case.number("port")), lan)
             val lists = mode.region?.let { XrayGeodata.lists(it) }
             val json = CoreRoomFront.build(plan, room, routing, lists, verboseLogs = verbose, refilterDat = mode == RoutingMode.BlockedOnly)
-            assertEquals(listOf(SOCKS_NOT_WALKED), XrayRustSurface.violations(json), name)
+            assertEquals(emptyList(), XrayRustSurface.violations(json), name)
             File(out, "$name.json").writeText(json)
             println("room-front: wrote $name.json, ${mode.name}, ${json.length} bytes")
         }
@@ -371,9 +370,6 @@ class RoomFrontDumpTest {
     private companion object {
         /** The file room-front.sh writes its request to. */
         const val CHECK_ENV = "ROOM_FRONT_CHECK"
-
-        /** What the shared walk says of the way to the room, the one outbound no line writes. */
-        const val SOCKS_NOT_WALKED = "\$.outbounds[0].protocol socks is not checked here"
 
         /**
          * `$.outbounds[].settings (socks)` in `crates/xray-config/src/surface.rs`
