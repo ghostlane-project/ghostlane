@@ -22,6 +22,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.olcbox.app.CurrentAppInfo
 import org.olcbox.app.crypt.CryptCodec
+import org.olcbox.app.crypt.HiddenLinks
 import org.olcbox.app.data.model.settingsHidden
 import org.olcbox.app.data.device.DeviceDescription
 import org.olcbox.app.data.identity.DeviceIdentityProvider
@@ -1120,6 +1121,34 @@ class LocationsRepositoryImplTest {
         assertEquals("deadbeefdeadbeef", loc.key)
         assertEquals(LocationConfig.PROVIDER_TELEMOST, loc.bypassProvider)
         assertTrue(imported.locations.first { it.location.id == "12345" }.settingsHidden(), "written inside an encrypted link")
+    }
+
+    /** A list behind a link its provider hid: fetched at its address, and shown and shared as the link alone. */
+    @Test
+    fun aLinkAProviderHidIsAnEncryptedList() = runTest {
+        // The case "address" of vectors/crypt2.json, and its key.
+        val link = "ghostlane://crypt2/SwAHLMKUAKMnscoZpx9otxhfKS0EG3bi37NKUcF9gWpPuJmwNvM9lnfiNIWKIsDOg-BDg3Ph_tqVRfXsY" +
+            "PkSyPxuK8cjcWKNDmHjhaelGPTT4M35G7rEUI0djasWCGKfbMAVXFVRl5ex3Y2WqBSoQEN7TYptleeGKmg3ged5CYE"
+        val asked = mutableListOf<String>()
+        val source = FakeLocationsDataSource()
+        val repo = LocationsRepositoryImpl(
+            source,
+            httpClient = HttpClient(MockEngine { request ->
+                asked += request.url.toString()
+                respond("trojan://made-up@nl.example.test:443?sni=nl.example.test#NL")
+            }),
+            hiddenLinks = HiddenLinks(CryptCodec.decodeMaster("aDFjM0gvy3gMCROtdDd6POFdON/WEpobsRohpi0PY5E=")!!)
+        )
+
+        assertTrue(repo.importText(link))
+
+        assertEquals(listOf("https://lists.example.test/s/abc?name=%D0%AF"), asked)
+        val entry = source.stored!!.locations.single { it.subscriptionUrl != null }
+        assertEquals(link, entry.subscriptionOriginLink)
+        assertTrue(entry.settingsHidden())
+        assertEquals(link, ConfigShareService.subscriptionShareItems(source.stored!!.locations).single().shareText)
+        // A build without the key asks nobody for anything.
+        assertFalse(LocationsRepositoryImpl(FakeLocationsDataSource(), hiddenLinks = null).importText(link))
     }
 
     @Test

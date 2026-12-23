@@ -77,8 +77,8 @@ fun localBuildProperty(name: String): String? =
 // The same value in gradle.properties would be committed and published. Say so
 // loudly rather than let it happen quietly. Only the tracked file is checked,
 // so this cannot misfire on a location that would have been safe.
-require(!rootProject.file("gradle.properties").readText().contains("olcbox.cryptKeyV1")) {
-    "olcbox.cryptKeyV1 belongs in local.properties (gitignored), not gradle.properties " +
+require(!rootProject.file("gradle.properties").readText().contains("olcbox.cryptKey")) {
+    "olcbox.cryptKeyV1 and V2 belong in local.properties (gitignored), not gradle.properties " +
         "(tracked, and this repository is public)."
 }
 
@@ -86,6 +86,9 @@ require(!rootProject.file("gradle.properties").readText().contains("olcbox.crypt
 // off, so a crypt1 link imports as "No valid ProofKit config found").
 val olcboxCryptKeyV1 = providers.environmentVariable("OLCBOX_CRYPT_KEY_V1")
     .orElse(localBuildProperty("olcbox.cryptKeyV1").orEmpty())
+// The private half of the key providers hide links with (HiddenLinks, crypt2).
+val olcboxCryptKeyV2 = providers.environmentVariable("OLCBOX_CRYPT_KEY_V2")
+    .orElse(localBuildProperty("olcbox.cryptKeyV2").orEmpty())
 val olcboxAdminPassSha256 = providers.environmentVariable("OLCBOX_ADMIN_PASS_SHA256")
     .orElse(localBuildProperty("olcbox.adminPassSha256").orEmpty())
 // Where the app asks what a partner's opaque link points at. Not a secret —
@@ -104,6 +107,9 @@ abstract class GenerateAppInfoTask : DefaultTask() {
 
     @get:Input
     abstract val cryptKeyV1: Property<String>
+
+    @get:Input
+    abstract val cryptKeyV2: Property<String>
 
     @get:Input
     abstract val adminPassSha256: Property<String>
@@ -125,6 +131,7 @@ abstract class GenerateAppInfoTask : DefaultTask() {
         logger.lifecycle(
             "olcbox app info: crypt1 " +
                 (if (cryptKeyV1.get().isBlank()) "OFF (no key — crypt1 links will not import)" else "ON") +
+                ", crypt2 " + (if (cryptKeyV2.get().isBlank()) "OFF" else "ON") +
                 ", admin gate " + (if (adminPassSha256.get().isBlank()) "OFF" else "ON")
         )
 
@@ -173,6 +180,7 @@ abstract class GenerateAppInfoTask : DefaultTask() {
                 const val VERSION: String = "${esc(version.get())}"
                 const val BUILD: String = "${esc(buildId.get())}"
                 const val CRYPT_KEY_V1: String = "${esc(cryptKeyV1.get())}"
+                const val CRYPT_KEY_V2: String = "${esc(cryptKeyV2.get())}"
                 const val ADMIN_PASS_SHA256: String = "${esc(adminPassSha256.get())}"
                 const val RESOLVER_BASE: String = "${esc(resolverBase.get())}"
             }
@@ -192,6 +200,7 @@ val generateAppInfo by tasks.registering(GenerateAppInfoTask::class) {
     version.set(olcboxVersionValue)
     buildId.set(olcboxBuildIdValue)
     cryptKeyV1.set(olcboxCryptKeyV1)
+    cryptKeyV2.set(olcboxCryptKeyV2)
     adminPassSha256.set(olcboxAdminPassSha256)
     resolverBase.set(olcboxResolverBase)
     shippingBuild.set(xcodeIsReleaseBuild)

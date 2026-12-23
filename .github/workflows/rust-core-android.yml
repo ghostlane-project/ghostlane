@@ -345,6 +345,7 @@ jobs:
         working-directory: olcbox
         env:
           OLCBOX_CRYPT_KEY_V1: ${{ secrets.OLCBOX_CRYPT_KEY_V1 }}
+          OLCBOX_CRYPT_KEY_V2: ${{ secrets.OLCBOX_CRYPT_KEY_V2 }}
         run: |
           set -euo pipefail
           if [ -n "${OLCBOX_CRYPT_KEY_V1}" ]; then
