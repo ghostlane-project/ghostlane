@@ -47,15 +47,19 @@ is in it, so Ghostlane opens only those whose provider arranged it.
 
 Some addresses answer not with links but with whole configs of another client:
 one Xray config or an array of them (3x-ui's `/json/…`, Remnawave's Xray JSON),
-or a sing-box config. Ghostlane takes the servers out of them, under the names
-the configs give, and nothing else: the DNS, the inbounds and the routing of a
-config are the other client's own.
+a sing-box config, or a Clash config in YAML. Ghostlane takes the servers out of
+them, under the names the configs give, and nothing else: the DNS, the inbounds,
+the groups and the rules of a config are the other client's own. The text of
+such a config can be pasted too.
 
 - A config that holds several servers is a group of the other client's. Its
   servers are listed one by one, without those the list also names on their own.
 - A server is left out when a share link could not say what it needs: a chain
   through another server, an HTTP disguise over TCP, mKCP, QUIC as a transport,
-  VLESS encryption, a Shadowsocks plugin.
+  VLESS encryption, a Shadowsocks plugin, ECH.
+- Of a Clash config the servers under `proxies` are read, anchors and merges
+  (`<<`) included. Those a `proxy-providers` entry points to are a list of their
+  own: add its address.
 
 ## What a provider can say in the headers
 

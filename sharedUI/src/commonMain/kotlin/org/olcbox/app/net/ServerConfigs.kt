@@ -11,9 +11,9 @@ import kotlin.io.encoding.ExperimentalEncodingApi
 
 /**
  * A list that is not links but whole configs of another client: Xray's JSON, one
- * config or an array of them, or sing-box's. Each server in it comes out as the
- * share link [LinkParser] reads, so such a list is kept, shown, refreshed and
- * dialled as any other.
+ * config or an array of them, sing-box's, or Clash's YAML. Each server in it
+ * comes out as the share link [LinkParser] reads, so such a list is kept, shown,
+ * refreshed and dialled as any other.
  *
  * Only the servers are taken. The DNS, the inbounds and the routing of a config
  * are the other client's own. A server that needs what a link cannot say (a
@@ -28,12 +28,13 @@ object ServerConfigs {
     fun linksOf(text: String): List<String>? {
         val body = text.trim()
         val framed = (body.startsWith("{") && body.endsWith("}")) || (body.startsWith("[") && body.endsWith("]"))
-        if (!framed) return null
+        if (!framed) return YamlTree.entry(body, "proxies")?.let(::clashLinks)
         val root = runCatching { Json.parseToJsonElement(body) }.getOrNull() ?: return null
         val configs = (root as? JsonArray ?: listOf(root))
             .filterIsInstance<JsonObject>()
             .filter { it["outbounds"] is JsonArray }
-        if (configs.isEmpty()) return null
+        // Clash reads its config written as JSON too.
+        if (configs.isEmpty()) return (root as? JsonObject)?.get("proxies")?.let(::clashLinks)
         return linksOf(configs.map(::readConfig))
     }
 
@@ -224,6 +225,94 @@ object ServerConfigs {
         ).takeIf { it.canBeSaid() }
     }
 
+    // Clash, as Mihomo reads it
+
+    /** The links of a Clash config's `proxies`, or null when they are no list. */
+    private fun clashLinks(proxies: JsonElement): List<String>? = (proxies as? JsonArray)
+        ?.filterIsInstance<JsonObject>()
+        ?.mapNotNull { proxy -> clashServer(proxy)?.let { it.link(it.name) } }
+
+    private fun clashServer(proxy: JsonObject): Server? {
+        val protocol = when (proxy.text("type").lowercase()) {
+            "vless" -> "vless"
+            "vmess" -> "vmess"
+            "trojan" -> "trojan"
+            "ss" -> "ss"
+            "hysteria2" -> "hysteria2"
+            else -> return null
+        }
+        if (proxy.text("dialer-proxy") !in setOf("", "DIRECT")) return null
+        // What the server has to know of and a link does not say.
+        if (CLASH_DISGUISES.any { proxy.obj(it).isNotEmpty() } || proxy.obj("ech-opts").flag("enable") ||
+            proxy.obj("ss-opts").flag("enabled") || proxy.obj("realm-opts").flag("enable") ||
+            listOf("plugin", "certificate").any { proxy.text(it).isNotEmpty() }
+        ) {
+            return null
+        }
+        if (protocol == "vless" && proxy.text("encryption").lowercase() !in setOf("", "none")) return null
+        if (protocol == "hysteria2" && proxy.text("obfs").lowercase() !in setOf("", "salamander")) return null
+        val transport = when (protocol) {
+            "ss", "hysteria2" -> Transport("tcp")
+            else -> clashTransport(proxy) ?: return null
+        }
+        val always = protocol == "trojan" || protocol == "hysteria2"
+        val tls = if (protocol == "ss" || !(always || proxy.flag("tls"))) {
+            null
+        } else {
+            val keys = proxy.obj("reality-opts")
+            val reality = keys.isNotEmpty()
+            Tls(
+                // Without a name of its own a WebSocket server is asked for by its Host.
+                sni = proxy.text("servername").ifEmpty { proxy.text("sni") }
+                    .ifEmpty { if (protocol != "trojan" && proxy.text("network").lowercase() == "ws") transport.host else "" },
+                fingerprint = proxy.text("client-fingerprint"),
+                alpn = if (reality) emptyList() else proxy.texts("alpn"),
+                insecure = !reality && proxy.flag("skip-cert-verify"),
+                pin = proxy.text("fingerprint"),
+                publicKey = if (reality) keys.text("public-key").ifEmpty { return null } else "",
+                shortId = keys.text("short-id"),
+            )
+        }
+        return Server(
+            protocol = protocol,
+            name = proxy.text("name"),
+            host = proxy.text("server"),
+            port = proxy.port("port") ?: proxy.port("ports") ?: return null,
+            credential = proxy.text(if (protocol == "vless" || protocol == "vmess") "uuid" else "password")
+                .ifEmpty { return null },
+            method = proxy.text("cipher"),
+            flow = proxy.text("flow"),
+            alterId = proxy.text("alterId"),
+            obfs = if (proxy.text("obfs").isEmpty()) "" else proxy.text("obfs-password"),
+            tls = tls,
+            transport = transport,
+        ).takeIf { it.canBeSaid() }
+    }
+
+    private val CLASH_DISGUISES = listOf("shadow-tls-opts", "restls-opts", "jls-opts", "tlsmirror-opts")
+
+    /** XHTTP's settings a server has to share. */
+    private val CLASH_XHTTP_UNSAID = listOf(
+        "x-padding-key", "x-padding-header", "x-padding-placement", "x-padding-method", "uplink-http-method",
+        "session-placement", "session-key", "seq-placement", "seq-key", "uplink-data-placement", "uplink-data-key",
+    )
+
+    private fun clashTransport(proxy: JsonObject): Transport? = when (proxy.text("network").lowercase()) {
+        "", "tcp" -> Transport("tcp")
+        "ws" -> proxy.obj("ws-opts").let {
+            Transport(if (it.flag("v2ray-http-upgrade")) "httpupgrade" else "ws", it.hostHeader(), it.text("path"))
+        }
+        "h2" -> proxy.obj("h2-opts").let { Transport("http", it.texts("host").joinToString(","), it.text("path")) }
+        "grpc" -> Transport("grpc", serviceName = proxy.obj("grpc-opts").text("grpc-service-name"))
+        "xhttp" -> proxy.obj("xhttp-opts")
+            .takeIf { by ->
+                by.obj("download-settings").isEmpty() && !by.flag("x-padding-obfs-mode") &&
+                    CLASH_XHTTP_UNSAID.all { by.text(it).isEmpty() }
+            }
+            ?.let { Transport("xhttp", it.hostHeader(), it.text("path"), mode = it.text("mode")) }
+        else -> null
+    }
+
     // A server, and its link
 
     private class Tls(
@@ -352,7 +441,7 @@ object ServerConfigs {
 
     private fun JsonObject.text(key: String): String = scalar(this[key])
 
-    private fun JsonObject.flag(key: String): Boolean = text(key) == "true"
+    private fun JsonObject.flag(key: String): Boolean = text(key).lowercase() == "true"
 
     /** A list, or one text with commas in it. */
     private fun JsonObject.texts(key: String): List<String> = when (val value = this[key]) {
