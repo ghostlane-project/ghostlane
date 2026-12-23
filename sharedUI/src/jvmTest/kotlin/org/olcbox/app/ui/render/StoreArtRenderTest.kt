@@ -40,8 +40,8 @@ import org.olcbox.app.ui.components.kit.PkStatusStrip
 import org.olcbox.app.ui.components.kit.ThroughputWindow
 import org.olcbox.app.ui.components.kit.boardWords
 import org.olcbox.app.ui.components.kit.rememberBoardColumns
+import org.olcbox.app.ui.components.kit.seatCountText
 import org.olcbox.app.ui.components.kit.seatDisplay
-import org.olcbox.app.ui.components.kit.seatFreeText
 import org.olcbox.app.ui.components.kit.transportTag
 import org.olcbox.app.ui.components.kit.wireShape
 import org.olcbox.app.ui.theme.AppTheme
@@ -289,7 +289,9 @@ class StoreArtRenderTest {
                 connectedHere = false,
                 blocked = false,
                 seats = seatDisplay(slots, mine = false),
-                freeText = seatFreeText(slots, words),
+                // As the room's own page counts them: Google Play takes the word
+                // "free" on its feature graphic for a price.
+                freeText = seatCountText(slots),
                 freeIsFull = false,
                 freeIsTight = slots.slots_free in 1..2,
                 history = List(8) { step -> (level * (0.6f + 0.05f * step)).coerceIn(0f, 1f) },
