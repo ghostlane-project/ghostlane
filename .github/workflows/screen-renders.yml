@@ -68,7 +68,8 @@ jobs:
           export OLCBOX_RENDER_DIR="$RUNNER_TEMP/renders"
           export OLCBOX_RENDER_FONTS="$RUNNER_TEMP/fonts"
           mkdir -p "$OLCBOX_RENDER_DIR"
-          ./gradlew :sharedUI:jvmTest --rerun --tests "$FILTER" --stacktrace
+          ./gradlew :sharedUI:compileKotlinIosArm64 || echo "::error::the Apple Kotlin"
+          ./gradlew :sharedUI:jvmTest --rerun --stacktrace
 
       - name: Upload the pictures
         if: always()
