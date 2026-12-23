@@ -168,6 +168,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "yaml-rust2",
 ]
 
 [[package]]

@@ -4,7 +4,7 @@ A subscription button made for another app now works in Ghostlane: copy the link
 
 ### Lists that are whole configs
 
-A subscription that answers with Xray's JSON configs, one or many, or with a sing-box config now loads: the app and the Linux command line client take the servers out of it under the names it gives them. 3x-ui's `/json/` address and Remnawave's Xray JSON are such lists.
+A subscription that answers with Xray's JSON configs, one or many, with a sing-box config or with a Clash config in YAML now loads: the app and the Linux command line client take the servers out of it under the names it gives them. 3x-ui's `/json/` address and Remnawave's Xray JSON are such lists. A Clash config can also be pasted as text. Its groups and rules are not read.
 
 ### Fixed
 

@@ -2537,21 +2537,48 @@ class LocationsRepositoryImplTest {
         fun server(host: String) = """{"protocol":"vless","settings":{"vnext":[{"address":"$host","port":443,
             "users":[{"id":"b831381d-6324-4d53-ad4f-8cda48b30811","encryption":"none"}]}]},
             "streamSettings":{"network":"tcp","security":"tls","tlsSettings":{"serverName":"$host"}}}"""
-        val body = """[{"remarks":"Berlin","outbounds":[${server("de.example.test")}]},
+        val xray = """[{"remarks":"Berlin","outbounds":[${server("de.example.test")}]},
             {"remarks":"Oslo","outbounds":[${server("no.example.test")}]}]"""
-        val source = FakeLocationsDataSource()
+        val clash = "proxies:\n" + listOf("Berlin" to "de.example.test", "Oslo" to "no.example.test").joinToString("") { (name, host) ->
+            "- {name: $name, type: trojan, server: $host, port: 443, password: secret}\n"
+        }
         val link = "olcrtc://crypt1/$cryptUrlBlob"
 
-        val ok = LocationsRepositoryImpl(
-            dataSource = source,
-            httpClient = HttpClient(MockEngine { respond(body) }),
-            cryptCodec = CryptCodec(CryptCodec.decodeMaster(cryptKeyB64)!!)
-        ).importText(link)
+        for (body in listOf(xray, clash)) {
+            val source = FakeLocationsDataSource()
+            val ok = LocationsRepositoryImpl(
+                dataSource = source,
+                httpClient = HttpClient(MockEngine { respond(body) }),
+                cryptCodec = CryptCodec(CryptCodec.decodeMaster(cryptKeyB64)!!)
+            ).importText(link)
 
-        assertTrue(ok)
-        val entries = source.stored!!.locations
-        assertEquals(listOf("Berlin", "Oslo"), entries.map { it.location.name })
-        assertTrue(entries.all { it.settingsHidden() && it.subscriptionOriginLink == link })
+            assertTrue(ok)
+            val entries = source.stored!!.locations
+            assertEquals(listOf("Berlin", "Oslo"), entries.map { it.location.name })
+            assertTrue(entries.all { it.settingsHidden() && it.subscriptionOriginLink == link })
+        }
+    }
+
+    @Test
+    fun aClashConfigBecomesItsServersFetchedOrPasted() = runTest {
+        val config = "mixed-port: 7890\nproxies:\n" +
+            "  - {name: Berlin, type: trojan, server: de.example.test, port: 443, password: secret}\n" +
+            "  - {name: Oslo, type: ss, server: no.example.test, port: 8388, cipher: aes-128-gcm, password: secret}\n" +
+            "rules:\n  - MATCH,DIRECT\n"
+        val list = "https://lists.example.test/clash/Abc"
+
+        for ((pasted, url) in listOf(list to list, config to null)) {
+            val source = FakeLocationsDataSource()
+            val ok = LocationsRepositoryImpl(
+                dataSource = source,
+                httpClient = HttpClient(MockEngine { respond(config) })
+            ).importText(pasted)
+
+            assertTrue(ok, pasted)
+            val entries = source.stored!!.locations
+            assertEquals(listOf("Berlin", "Oslo"), entries.map { it.location.name })
+            assertTrue(entries.all { it.subscriptionUrl == url })
+        }
     }
 
     @Test

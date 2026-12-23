@@ -13,6 +13,7 @@ pub mod list;
 pub mod olcrtc;
 pub mod share;
 pub mod text;
+pub mod yaml;
 
 pub use crypt1::{decrypt, decrypt_link, is_link, parse_key, LINK_PREFIX};
 pub use import::{country_of, import_payload, list_address_of};

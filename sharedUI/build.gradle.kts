@@ -410,6 +410,7 @@ kotlin {
             implementation(libs.androidx.lifecycle.viewmodel)
             implementation(libs.androidx.lifecycle.runtime)
             implementation(libs.kotlinx.serialization.json)
+            implementation(libs.snakeyaml.engine.kmp)
             implementation(libs.multiplatformSettings)
             implementation(libs.kstore)
             implementation(libs.materialKolor)

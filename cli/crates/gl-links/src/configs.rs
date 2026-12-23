@@ -1,6 +1,6 @@
 //! A list that is not links but whole configs of another client: Xray's JSON,
-//! one config or an array of them, or sing-box's. Each server in it comes out
-//! as a share link, as the app's `ServerConfigs` makes it: the same servers,
+//! one config or an array of them, sing-box's, or Clash's YAML. Each server in
+//! it comes out as a share link, as the app's `ServerConfigs` makes it: the same servers,
 //! names and links, held by `vectors/configs.json`. What a link cannot say (a
 //! chain through another server, a disguise, mKCP) is left out.
 
@@ -11,6 +11,7 @@ use base64::Engine;
 use serde_json::{Map, Value};
 
 use crate::text::percent_encode;
+use crate::yaml;
 
 type Object = Map<String, Value>;
 
@@ -20,13 +21,20 @@ pub fn links_of(text: &str) -> Option<Vec<String>> {
     let framed = (body.starts_with('{') && body.ends_with('}'))
         || (body.starts_with('[') && body.ends_with(']'));
     if !framed {
-        return None;
+        return clash_links(&yaml::entry(body, "proxies")?);
     }
-    let configs: Vec<Object> = match serde_json::from_str(body).ok()? {
+    let bodies: Vec<Object> = match serde_json::from_str(body).ok()? {
         Value::Array(items) => items.into_iter().filter_map(into_object).collect(),
-        other => into_object(other).into_iter().collect(),
+        other => {
+            let object = into_object(other)?;
+            // Clash reads its config written as JSON too.
+            if !matches!(object.get("outbounds"), Some(Value::Array(_))) {
+                return clash_links(object.get("proxies")?);
+            }
+            vec![object]
+        }
     };
-    let configs: Vec<Config> = configs
+    let configs: Vec<Config> = bodies
         .iter()
         .filter(|config| matches!(config.get("outbounds"), Some(Value::Array(_))))
         .map(read_config)
@@ -370,6 +378,152 @@ fn sing_box_server(outbound: &Object) -> Option<Server> {
     .sayable()
 }
 
+// Clash, as Mihomo reads it
+
+/// The links of a Clash config's `proxies`, or none when they are no list.
+fn clash_links(proxies: &Value) -> Option<Vec<String>> {
+    let links = proxies
+        .as_array()?
+        .iter()
+        .filter_map(Value::as_object)
+        .filter_map(clash_server)
+        .map(|server| server.link(&server.name));
+    Some(links.collect())
+}
+
+/// Disguises the server has to know of and a link does not say.
+const CLASH_DISGUISES: [&str; 4] = [
+    "shadow-tls-opts",
+    "restls-opts",
+    "jls-opts",
+    "tlsmirror-opts",
+];
+
+/// XHTTP's settings a server has to share.
+const CLASH_XHTTP_UNSAID: [&str; 11] = [
+    "x-padding-key",
+    "x-padding-header",
+    "x-padding-placement",
+    "x-padding-method",
+    "uplink-http-method",
+    "session-placement",
+    "session-key",
+    "seq-placement",
+    "seq-key",
+    "uplink-data-placement",
+    "uplink-data-key",
+];
+
+fn clash_server(proxy: &Object) -> Option<Server> {
+    let protocol = match lower(proxy, "type").as_str() {
+        "vless" => "vless",
+        "vmess" => "vmess",
+        "trojan" => "trojan",
+        "ss" => "ss",
+        "hysteria2" => "hysteria2",
+        _ => return None,
+    };
+    if !matches!(text(proxy, "dialer-proxy").as_str(), "" | "DIRECT") {
+        return None;
+    }
+    if CLASH_DISGUISES
+        .iter()
+        .any(|name| !obj(proxy, name).is_empty())
+        || flag(obj(proxy, "ech-opts"), "enable")
+        || flag(obj(proxy, "ss-opts"), "enabled")
+        || flag(obj(proxy, "realm-opts"), "enable")
+        || ["plugin", "certificate"]
+            .iter()
+            .any(|name| !text(proxy, name).is_empty())
+    {
+        return None;
+    }
+    if protocol == "vless" && !matches!(lower(proxy, "encryption").as_str(), "" | "none") {
+        return None;
+    }
+    if protocol == "hysteria2" && !matches!(lower(proxy, "obfs").as_str(), "" | "salamander") {
+        return None;
+    }
+    let transport = match protocol {
+        "ss" | "hysteria2" => Transport::of("tcp"),
+        _ => clash_transport(proxy)?,
+    };
+    let always = matches!(protocol, "trojan" | "hysteria2");
+    let tls = if protocol == "ss" || !(always || flag(proxy, "tls")) {
+        None
+    } else {
+        let keys = obj(proxy, "reality-opts");
+        // Without a name of its own a WebSocket server is asked for by its Host.
+        let by_host = protocol != "trojan" && lower(proxy, "network") == "ws";
+        let mut out = Tls {
+            sni: filled(text(proxy, "servername"))
+                .or_else(|| filled(text(proxy, "sni")))
+                .or_else(|| by_host.then(|| transport.host.clone()))
+                .unwrap_or_default(),
+            fingerprint: text(proxy, "client-fingerprint"),
+            pin: text(proxy, "fingerprint"),
+            ..Tls::default()
+        };
+        if keys.is_empty() {
+            out.alpn = texts(proxy, "alpn");
+            out.insecure = flag(proxy, "skip-cert-verify");
+        } else {
+            out.public_key = filled(text(keys, "public-key"))?;
+            out.short_id = text(keys, "short-id");
+        }
+        Some(out)
+    };
+    let has_id = matches!(protocol, "vless" | "vmess");
+    Server {
+        protocol,
+        name: text(proxy, "name"),
+        host: text(proxy, "server"),
+        port: port(proxy, "port").or_else(|| port(proxy, "ports"))?,
+        credential: filled(text(proxy, if has_id { "uuid" } else { "password" }))?,
+        method: text(proxy, "cipher"),
+        flow: text(proxy, "flow"),
+        alter_id: text(proxy, "alterId"),
+        obfs: if text(proxy, "obfs").is_empty() {
+            String::new()
+        } else {
+            text(proxy, "obfs-password")
+        },
+        tls,
+        transport,
+    }
+    .sayable()
+}
+
+fn clash_transport(proxy: &Object) -> Option<Transport> {
+    Some(match lower(proxy, "network").as_str() {
+        "" | "tcp" => Transport::of("tcp"),
+        "ws" => {
+            let by = obj(proxy, "ws-opts");
+            let upgrade = flag(by, "v2ray-http-upgrade");
+            Transport::at(if upgrade { "httpupgrade" } else { "ws" }, by)
+        }
+        "h2" => Transport::http(obj(proxy, "h2-opts")),
+        "grpc" => Transport {
+            service_name: text(obj(proxy, "grpc-opts"), "grpc-service-name"),
+            ..Transport::of("grpc")
+        },
+        "xhttp" => {
+            let by = obj(proxy, "xhttp-opts");
+            // A second server to download from, or settings both ends share.
+            if !obj(by, "download-settings").is_empty()
+                || flag(by, "x-padding-obfs-mode")
+                || CLASH_XHTTP_UNSAID
+                    .iter()
+                    .any(|name| !text(by, name).is_empty())
+            {
+                return None;
+            }
+            Transport::at("xhttp", by)
+        }
+        _ => return None,
+    })
+}
+
 // A server, and its link
 
 #[derive(Default)]
@@ -626,7 +780,7 @@ fn filled(value: String) -> Option<String> {
 }
 
 fn flag(o: &Object, key: &str) -> bool {
-    text(o, key) == "true"
+    lower(o, key) == "true"
 }
 
 /// A list, or one text with commas in it.
