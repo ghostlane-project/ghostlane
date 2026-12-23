@@ -27,9 +27,14 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import multiplatform_app.sharedui.generated.resources.Res
+import multiplatform_app.sharedui.generated.resources.session_moved_to
+import org.jetbrains.compose.resources.getString
 import org.olcbox.app.crypt.CryptCodec
 import org.olcbox.app.crypt.PlatformCrypto
+import org.olcbox.app.data.model.LocationBundleV4
 import org.olcbox.app.data.model.LocationConfig
+import org.olcbox.app.data.model.LocationEntry
 import org.olcbox.app.data.model.RoutingMode
 import org.olcbox.app.data.model.providerRoutingLogLine
 import org.olcbox.app.data.repository.LocationsRepository
@@ -53,6 +58,8 @@ import org.olcbox.app.net.transportKind
 import org.olcbox.app.net.IosCore
 import org.olcbox.app.net.HandedRouting
 import org.olcbox.app.net.IosRouting
+import org.olcbox.app.net.IosSpareLines
+import org.olcbox.app.net.SmartConnect
 import org.olcbox.app.net.withSetsHanded
 import org.olcbox.app.net.IosStart
 import org.olcbox.app.net.OlcrtcDirectRules
@@ -421,6 +428,8 @@ class IosVpnManager(
         isRestart: Boolean,
         onlyIfDown: Boolean = false
     ) {
+        // A restart goes on where the session is, not where it began.
+        followSessionMove()
         val bundle = locationsRepository.getBundle()
         val entry = bundle.locations.firstOrNull { it.storageId == bundle.activeLocationId }
         val location = entry?.location?.normalized()
@@ -432,7 +441,23 @@ class IosVpnManager(
         }
         val routing = IosRouting(bundle, entry, providerSets::ready)
         bundle.providerRoutingLogLine(entry, routing.settings)?.let { addLog(it) }
-        startPacketTunnel(location, entry.subscriptionUrl, routing, requestedGeneration, isRestart, onlyIfDown)
+        startPacketTunnel(location, entry, bundle, routing, requestedGeneration, isRestart, onlyIfDown)
+    }
+
+    /**
+     * The extension goes over to another server of the country by itself when
+     * the session's falls silent (LineKeeper.swift), mostly with this app
+     * suspended. The one it is on becomes the active location, and the user is
+     * told which it is. A location the user chose meanwhile stays theirs.
+     */
+    private suspend fun followSessionMove() {
+        val move = packetTunnelBridge.takeSessionMove() ?: return
+        val entry = locationsRepository.getAllLocations().firstOrNull { it.storageId == move.toStorageId } ?: return
+        if (!locationsRepository.moveActiveLocation(move.fromStorageId, move.toStorageId, SmartConnect.groupKey(entry))) return
+        val location = entry.location.normalized()
+        activeConfig = location
+        addLog("The server stopped answering; the session went over to another one of the same country")
+        _notices.emit(getString(Res.string.session_moved_to, entry.name.ifBlank { location.displayName() }))
     }
 
     /**
@@ -452,7 +477,8 @@ class IosVpnManager(
 
     private suspend fun startPacketTunnel(
         location: LocationConfig,
-        subscriptionUrl: String?,
+        entry: LocationEntry,
+        bundle: LocationBundleV4,
         routing: IosRouting,
         requestedGeneration: Long,
         isRestart: Boolean,
@@ -461,7 +487,7 @@ class IosVpnManager(
         setStatus(if (isRestart) VpnStatus.Reconnecting else VpnStatus.Connecting)
 
         val request = try {
-            packetTunnelRequest(location, subscriptionUrl, routing)?.copy(
+            packetTunnelRequest(location, entry, bundle, routing)?.copy(
                 killSwitch = routing.settings.killSwitch,
                 onlyIfDown = onlyIfDown
             )
@@ -549,7 +575,8 @@ class IosVpnManager(
      */
     private suspend fun packetTunnelRequest(
         location: LocationConfig,
-        subscriptionUrl: String?,
+        entry: LocationEntry,
+        bundle: LocationBundleV4,
         routing: IosRouting
     ): IosPacketTunnelStartRequest? {
         // olcRTC has no link to parse (a room and a key address it), so a
@@ -583,7 +610,7 @@ class IosVpnManager(
                         locationsRepository.getDeviceIdentity(),
                         settings,
                         directRules,
-                        subscriptionUrl,
+                        entry.subscriptionUrl,
                         OlcrtcDtls.profile(routingSettings.olcrtcChromeDtls)
                     ),
                 )
@@ -610,6 +637,8 @@ class IosVpnManager(
                 val handed = routing.rules.withSetsHanded { key -> providerSets.handToCore(key) }
                 if (handed.setsLeftOut) addLog(HandedRouting.LEFT_OUT)
                 val blockedOnly = routingSettings.mode == RoutingMode.BlockedOnly
+                val lineLogin = SocksLogin(generateCredential(USERNAME_LENGTH), generateCredential(PASSWORD_LENGTH))
+                val spareLines = IosSpareLines.of(entry, start, bundle, ask = lineLogin)
                 IosPacketTunnelStartRequest(
                     coreConfig = IosCore.handOver(
                         start,
@@ -620,9 +649,11 @@ class IosVpnManager(
                             geodata = routing.geodata(),
                             verboseLogs = verboseLogs,
                             refilterDat = blockedOnly && IosProviderSets.handRefilter(),
+                            lineLogin = lineLogin.takeIf { spareLines != null },
                         ),
                     ),
                     olcrtc = null,
+                    spareLines = spareLines,
                 )
             }
             is IosStart.Refused -> null
@@ -877,6 +908,7 @@ class IosVpnManager(
             desiredConnected = true
             reconnectAttempt = 0
             lastReadyMark = timeSource.markNow()
+            followSessionMove()
             // Started by a process that no longer exists, so the best available
             // answer to "what is this tunnel carrying" is what the app would
             // start today. Wrong only if the selection changed while the app was
@@ -914,6 +946,7 @@ class IosVpnManager(
             while (isActive && desiredConnected) {
                 delay(WATCHDOG_INTERVAL_MS)
                 if (!desiredConnected) break
+                followSessionMove()
                 val stalled = _status.value is VpnStatus.Connected &&
                     reconnectJob?.isActive != true &&
                     !packetTunnelBridge.isRunning()

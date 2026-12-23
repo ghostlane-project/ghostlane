@@ -19,6 +19,11 @@ enum CoreEngine {
     /// path monitor, which the provider serialises (one tunnel per process).
     nonisolated(unsafe) private static var handle: OpaquePointer?
 
+    /// Held over every use of the handle: the provider starts and stops the
+    /// core, `LineKeeper` starts it anew on a queue of its own, and the path
+    /// monitor resets it on another.
+    private static let lock = NSRecursiveLock()
+
     /// The folder of the app group the app puts the sets of a server list in
     /// (`IosProviderSetsStore`), under names of the app's own.
     static let geodataFolder = "geodata"
@@ -28,6 +33,8 @@ enum CoreEngine {
     /// `geodata` is the one folder the core reads the files a config names
     /// from; a config without sets names none, and the folder may not be there.
     static func start(configJSON: String, geodata: URL? = nil) throws {
+        lock.lock()
+        defer { lock.unlock() }
         stop()
         var error: OpaquePointer?
         guard let core = xray_core_new(&error) else {
@@ -82,6 +89,8 @@ enum CoreEngine {
     /// Stops and frees the core, if one runs. Runs on every teardown,
     /// including those of tunnels that never started it.
     static func stop() {
+        lock.lock()
+        defer { lock.unlock() }
         guard let core = handle else { return }
         handle = nil
         var error: OpaquePointer?
@@ -92,13 +101,19 @@ enum CoreEngine {
         xray_core_free(core)
     }
 
-    static var isRunning: Bool { handle != nil }
+    static var isRunning: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return handle != nil
+    }
 
     /// The network moved under the tunnel: the core closes what it holds on
     /// the old path and dials the next connections afresh through the pin.
     /// Returns the connections it closed.
     @discardableResult
     static func resetNetwork() -> UInt64 {
+        lock.lock()
+        defer { lock.unlock() }
         guard let core = handle else { return 0 }
         var closed: UInt64 = 0
         var error: OpaquePointer?

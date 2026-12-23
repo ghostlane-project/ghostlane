@@ -286,11 +286,12 @@ object IosCore {
         verboseLogs: Boolean,
         socksPort: Int,
         refilterDat: Boolean = false,
+        lineLogin: SocksLogin? = null,
     ): String {
         CoreInbound.requireLogin(login)
         refusal(spec)?.let { throw IllegalArgumentException("the Rust core cannot run this line: $it") }
         requireNotNull(lineOf(spec)) { "the Rust core writes no shape of this line" }
-        return CoreConfig.build(spec, login, routing, geodata, verboseLogs, socksPort, refilterDat)
+        return CoreConfig.build(spec, login, routing, geodata, verboseLogs, socksPort, refilterDat, lineLogin)
     }
 
     /** Why the Rust core does not run the blocked-only mode without its list ([CoreConfig.BLOCKED_ONLY_REFUSAL]). */

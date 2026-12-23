@@ -221,9 +221,20 @@ internal fun JsonArrayBuilder.addInbounds(plan: CoreInbound.Plan, userCarriesSou
     plan.lan?.let { addSocks(CoreInbound.LAN_TAG, it.address, it.port, it.login, lan = true) }
 }
 
-/** The tun's inbound alone: SOCKS5 on 127.0.0.1:[port] with the login hev is given. */
-internal fun JsonArrayBuilder.addSocksInbound(port: Int, login: SocksLogin, userCarriesSource: Boolean = false) {
-    addInbounds(CoreInbound.Plan(CoreInbound.Tunnel(port, login)), userCarriesSource)
+/**
+ * The tun's inbound alone: SOCKS5 on 127.0.0.1:[port] with the login hev is
+ * given, and with [lineLogin], the one whose connections go by the line
+ * whatever the routing says ([putRouting]), when there is one.
+ */
+internal fun JsonArrayBuilder.addSocksInbound(
+    port: Int, login: SocksLogin, userCarriesSource: Boolean = false, lineLogin: SocksLogin? = null
+) {
+    val own = CoreInbound.Tunnel(port, login)
+    if (lineLogin == null) return addInbounds(CoreInbound.Plan(own), userCarriesSource)
+    CoreInbound.refusal(CoreInbound.Plan(own))?.let { throw IllegalArgumentException(it) }
+    CoreInbound.requireLogin(lineLogin)
+    require(lineLogin.username != login.username) { "the login for the line has to be told from the tunnel's own" }
+    addSocks(CoreInbound.TAG, CoreInbound.LOOPBACK, port, login, lan = false, userCarriesSource = userCarriesSource, lineLogin = lineLogin)
 }
 
 private fun JsonArrayBuilder.addSocks(
@@ -232,7 +243,8 @@ private fun JsonArrayBuilder.addSocks(
     port: Int,
     login: SocksLogin?,
     lan: Boolean,
-    userCarriesSource: Boolean = false
+    userCarriesSource: Boolean = false,
+    lineLogin: SocksLogin? = null
 ) {
     addJsonObject {
         put("tag", tag); put("protocol", "socks")
@@ -241,9 +253,11 @@ private fun JsonArrayBuilder.addSocks(
             if (login != null) {
                 put("auth", "password")
                 putJsonArray("accounts") {
-                    addJsonObject {
-                        put("user", login.username)
-                        put("pass", login.password)
+                    for (account in listOfNotNull(login, lineLogin)) {
+                        addJsonObject {
+                            put("user", account.username)
+                            put("pass", account.password)
+                        }
                     }
                 }
             } else {

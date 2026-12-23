@@ -262,7 +262,9 @@ object XrayConfig {
      * user's rules; under a bypass [geodata] carries the region's lists
      * inline, as [buildXhttp] does, and the blocked-only mode needs
      * [refilterDat], the host's word that Re:filter's list is where the core
-     * reads it ([IosCore.BLOCKED_ONLY_REFUSAL]).
+     * reads it ([IosCore.BLOCKED_ONLY_REFUSAL]). [lineLogin] is
+     * [CoreConfig.build]'s: with it the extension asks whether the server is
+     * there ([IosSpareLines.ask]).
      */
     fun buildIosCore(
         spec: OutboundSpec,
@@ -272,7 +274,8 @@ object XrayConfig {
         verboseLogs: Boolean = false,
         socksPort: Int = XRAY_SOCKS_PORT,
         refilterDat: Boolean = false,
-    ): String = IosCore.build(spec, login, routing, geodata, verboseLogs, socksPort, refilterDat)
+        lineLogin: SocksLogin? = null,
+    ): String = IosCore.build(spec, login, routing, geodata, verboseLogs, socksPort, refilterDat, lineLogin)
 
     /**
      * Two resolvers, each tagged so the routing below can send its queries
