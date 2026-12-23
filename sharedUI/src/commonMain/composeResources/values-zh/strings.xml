@@ -253,6 +253,8 @@
     <string name="onboarding_later">以后再说</string>
     <string name="onboarding_pick_note">服务器有多种协议时，应用会用能连通的那种连接。</string>
     <string name="onboarding_pick_title">协议由应用选择</string>
+    <string name="onboarding_protocols_note">还有 olcRTC：视频通话中的隧道。</string>
+    <string name="onboarding_protocols_title">VLESS、Hysteria2 等协议</string>
     <string name="onboarding_title">添加你的服务器</string>
     <string name="open_in_browser">请在浏览器中打开 %1$s</string>
     <string name="password_regenerated">密码已重新生成</string>

@@ -253,6 +253,8 @@
     <string name="onboarding_later">بعداً</string>
     <string name="onboarding_pick_note">اگر سرور چند پروتکل داشته باشد، برنامه با آن که کار می‌کند وصل می‌شود.</string>
     <string name="onboarding_pick_title">پروتکل را برنامه انتخاب می‌کند</string>
+    <string name="onboarding_protocols_note">و olcRTC: تونلی درون یک تماس ویدیویی.</string>
+    <string name="onboarding_protocols_title">VLESS، Hysteria2 و بیشتر</string>
     <string name="onboarding_title">سرورهای خودتان را اضافه کنید</string>
     <string name="open_in_browser">%1$s را در مرورگر باز کنید</string>
     <string name="password_regenerated">گذرواژه دوباره ساخته شد</string>

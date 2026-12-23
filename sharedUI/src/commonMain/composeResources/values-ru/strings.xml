@@ -253,6 +253,8 @@
     <string name="onboarding_later">Позже</string>
     <string name="onboarding_pick_note">Если у сервера их несколько, подключится по тому, который работает.</string>
     <string name="onboarding_pick_title">Протокол выберет приложение</string>
+    <string name="onboarding_protocols_note">И olcRTC: туннель внутри видеозвонка.</string>
+    <string name="onboarding_protocols_title">VLESS, Hysteria2 и другие</string>
     <string name="onboarding_title">Добавьте свои серверы</string>
     <string name="open_in_browser">Откройте %1$s в браузере</string>
     <string name="password_regenerated">Пароль обновлён</string>
