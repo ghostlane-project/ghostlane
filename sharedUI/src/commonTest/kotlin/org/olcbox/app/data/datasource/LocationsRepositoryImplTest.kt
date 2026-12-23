@@ -22,6 +22,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.olcbox.app.CurrentAppInfo
 import org.olcbox.app.crypt.CryptCodec
+import org.olcbox.app.data.model.settingsHidden
 import org.olcbox.app.data.device.DeviceDescription
 import org.olcbox.app.data.identity.DeviceIdentityProvider
 import org.olcbox.app.data.model.DeviceRefusal
@@ -1113,6 +1114,7 @@ class LocationsRepositoryImplTest {
         val loc = imported.locations.map { it.location }.first { it.id == "12345" }
         assertEquals("deadbeefdeadbeef", loc.key)
         assertEquals(LocationConfig.PROVIDER_TELEMOST, loc.bypassProvider)
+        assertTrue(imported.locations.first { it.location.id == "12345" }.settingsHidden(), "written inside an encrypted link")
     }
 
     @Test
@@ -2527,6 +2529,29 @@ class LocationsRepositoryImplTest {
         val entry = source.stored!!.locations.single()
         assertEquals(cryptUrl, entry.subscriptionUrl)
         assertEquals(link, entry.subscriptionOriginLink)
+    }
+
+    @Test
+    fun anEncryptedListOfWholeConfigsStaysHidden() = runTest {
+        // However its host writes the list, the servers of an encrypted one show nothing.
+        fun server(host: String) = """{"protocol":"vless","settings":{"vnext":[{"address":"$host","port":443,
+            "users":[{"id":"b831381d-6324-4d53-ad4f-8cda48b30811","encryption":"none"}]}]},
+            "streamSettings":{"network":"tcp","security":"tls","tlsSettings":{"serverName":"$host"}}}"""
+        val body = """[{"remarks":"Berlin","outbounds":[${server("de.example.test")}]},
+            {"remarks":"Oslo","outbounds":[${server("no.example.test")}]}]"""
+        val source = FakeLocationsDataSource()
+        val link = "olcrtc://crypt1/$cryptUrlBlob"
+
+        val ok = LocationsRepositoryImpl(
+            dataSource = source,
+            httpClient = HttpClient(MockEngine { respond(body) }),
+            cryptCodec = CryptCodec(CryptCodec.decodeMaster(cryptKeyB64)!!)
+        ).importText(link)
+
+        assertTrue(ok)
+        val entries = source.stored!!.locations
+        assertEquals(listOf("Berlin", "Oslo"), entries.map { it.location.name })
+        assertTrue(entries.all { it.settingsHidden() && it.subscriptionOriginLink == link })
     }
 
     @Test
