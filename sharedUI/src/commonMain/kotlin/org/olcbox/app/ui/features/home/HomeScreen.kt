@@ -643,6 +643,7 @@ fun HomeScreen(
                 selectedIsFull = roomIsBlocked(selectedSlots, mine = state.isVpnConnected),
                 exitName = selectedName,
                 pickServer = pickServer,
+                selectedIsServer = !lowestActive && selectedConfig != null && selectedConfig.transportKind() != TransportKind.Olcrtc,
                 words = boardWords
             ),
             showAppSettingsButton = showAppSettingsButton,

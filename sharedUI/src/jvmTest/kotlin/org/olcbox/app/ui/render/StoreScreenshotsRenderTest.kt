@@ -86,6 +86,7 @@ import kotlin.test.Test
  * What may be on these pictures: the order, the demo lists, no purchase and no
  * price, no meeting service's name, the words of the captions.
  */
+@OptIn(ExperimentalTestApi::class)
 class StoreScreenshotsRenderTest {
     /**
      * A picture's size in pixels, the units it is drawn in across, and the
@@ -104,7 +105,8 @@ class StoreScreenshotsRenderTest {
         Slot("appstore-6.5in-1284x2778", 1284, 2778),
         Slot("appstore-6.3in-1206x2622", 1206, 2622),
         // 9:16, the shape Google Play takes for the places it recommends apps in.
-        Slot("play-phone-1440x2560", 1440, 2560),
+        // Shorter than an iPhone's, so its screen is a wider phone's: as many rooms.
+        Slot("play-phone-1440x2560", 1440, 2560, screenDp = 440),
         // Narrower than the 720 dp at which the board takes a second pane: there
         // the room in use has a pane of its own, with its service's name in it.
         Slot("play-tablet-1800x3200", 1800, 3200, screenDp = 600, units = 640)
@@ -119,12 +121,12 @@ class StoreScreenshotsRenderTest {
     }
 
     /** The one thing on a screen drawn larger than the rest, over the place it has there. */
-    private sealed interface Lift {
+    private sealed class Lift(val corner: Int) {
         /** The strip over the board: the session, its time and its traffic. */
-        data object Strip : Lift
+        data object Strip : Lift(corner = 16)
 
         /** The card of the row with this name. */
-        class Card(val name: String) : Lift
+        class Card(val name: String) : Lift(corner = 14)
     }
 
     /** [bright]: the words of [caption] in the accent, on a ground that lets it show. */
@@ -135,8 +137,8 @@ class StoreScreenshotsRenderTest {
         val under: String,
         val bright: String = "",
         val lift: Lift? = null,
-        /** The screen from under its brand line and its status strip: see the third. */
-        val headCut: Boolean = false,
+        /** Whether the screen is shown from its list's heading down: see the third. */
+        val headCut: (Slot) -> Boolean = { false },
         val screen: @Composable (Slot) -> Unit
     )
 
@@ -155,7 +157,9 @@ class StoreScreenshotsRenderTest {
         },
         Frame(
             "02-website", Ground.Indigo, "A tunnel that\nlooks like\na website",
-            "WebTunnel, Reality, Hysteria2, XHTTP", lift = Lift.Card("Germany")
+            "WebTunnel, Reality, Hysteria2, XHTTP", lift = Lift.Card("Germany"),
+            // Google Play's phone is too short for the strip and the whole card of the server in use.
+            headCut = { it.height < 800 }
         ) {
             BoardFixture.Home(BoardFixture.Scene(connected = true, selectedId = SERVER_IN_USE), shop = servers)
         },
@@ -163,7 +167,7 @@ class StoreScreenshotsRenderTest {
         // that is read beside the app, whatever it is said of.
         Frame(
             "03-seats", Ground.Night, "See the\nseats before\nyou join",
-            "Every room says how full it is", bright = "seats", lift = Lift.Card("NL"), headCut = true
+            "Every room says how full it is", bright = "seats", lift = Lift.Card("NL"), headCut = { true }
         ) {
             // Idle, the strip says which service the chosen room is on, and that
             // line is not for a store: the board is shown from under it.
@@ -273,6 +277,21 @@ class StoreScreenshotsRenderTest {
         delayMs = 143
     )
 
+    /** The app on a television, whole and with nothing around it, as Google Play asks for one. */
+    @Test fun theTelevision() {
+        val dir = renderDir() ?: return
+        val language = Locale.getDefault()
+        Locale.setDefault(Locale.ENGLISH)
+        try {
+            val png = screen(960, 540, density = 2f) {
+                BoardFixture.Home(BoardFixture.Scene(connected = true, selectedId = SERVER_IN_USE), shop = servers)
+            }
+            write(File(dir, "play-tv-1920x1080.png"), png)
+        } finally {
+            Locale.setDefault(language)
+        }
+    }
+
     @Test fun theScreenshots() {
         val dir = renderDir() ?: return
         // The listing is English only; the language is put back for the tests
@@ -294,17 +313,19 @@ class StoreScreenshotsRenderTest {
         // As tall as what is left under the caption, so that the button at the
         // foot of a screen is on the picture.
         val heightDp = ceil((slot.height - CARD_Y) * slot.unit / density).toInt()
-        val cut = if (frame.headCut) HEAD else 0
         val content: @Composable () -> Unit = { OnCard { frame.screen(slot) } }
+        val cut = if (frame.headCut(slot)) headOf(slot.screenDp, heightDp, density, content) else 0
         val card = part(
             screen(slot.screenDp, heightDp + cut, density, content),
             Rect(0f, cut.toFloat(), slot.screenDp.toFloat(), (heightDp + cut).toFloat()), density
         )
 
         val lifted = frame.lift?.let { lift ->
-            val place = placeOf(lift, slot.screenDp, heightDp + cut, content)
-            val larger = screen(slot.screenDp, heightDp + cut, density * LIFT, content)
-            Lifted(image(part(larger, place, density * LIFT)), place.translate(0f, -cut.toFloat()), density / slot.unit)
+            val place = placeOf(lift, slot.screenDp, heightDp + cut, density, content)
+            // Inside the picture's edges, on a tablet's wide screen too.
+            val by = LIFT.coerceAtMost((slot.units - 2 * LIFT_SIDE) * slot.unit / (place.width * density))
+            val larger = screen(slot.screenDp, heightDp + cut, density * by, content)
+            Lifted(image(part(larger, place, density * by)), place.translate(0f, -cut.toFloat()), density / slot.unit, by, lift.corner)
         }
 
         val scene = ImageComposeScene(width = slot.widthPx, height = slot.heightPx, density = Density(slot.unit, 1f)) {
@@ -321,8 +342,8 @@ class StoreScreenshotsRenderTest {
         write(File(dir, "${slot.name}-${frame.file}.png"), framed)
     }
 
-    /** A part of the screen drawn [LIFT] times as large; [place] is where it is on the screen, in points, [scale] units to one. */
-    private class Lifted(val picture: ImageBitmap, val place: Rect, val scale: Float)
+    /** A part of the screen drawn [by] times as large; [place] is where it is on the screen, in points, [scale] units to one. */
+    private class Lifted(val picture: ImageBitmap, val place: Rect, val scale: Float, val by: Float, val corner: Int)
 
     private fun image(png: ByteArray): ImageBitmap =
         org.jetbrains.skia.Image.makeFromEncoded(png).use { it.toComposeImageBitmap() }
@@ -352,9 +373,8 @@ class StoreScreenshotsRenderTest {
      * it is laid out, so that a board that changes does not leave a picture of
      * half a card.
      */
-    @OptIn(ExperimentalTestApi::class)
-    private fun placeOf(lift: Lift, widthDp: Int, heightDp: Int, content: @Composable () -> Unit): Rect =
-        measuredOn(Phone("store", widthDp, heightDp), content) {
+    private fun placeOf(lift: Lift, widthDp: Int, heightDp: Int, density: Float, content: @Composable () -> Unit): Rect =
+        measuredOn(Phone("store", widthDp, heightDp), content, density) {
             val place = when (lift) {
                 is Lift.Card -> onAllNodes(hasClickAction() and hasText(lift.name, substring = true))
                     .fetchSemanticsNodes().first().place()
@@ -366,18 +386,25 @@ class StoreScreenshotsRenderTest {
                     val label = texts.first { (text, _) -> text.startsWith("IN") }.second
                     val speed = texts.last { (text, _) -> text.endsWith("KB/s") }.second
                     Rect(
-                        left = widthDp * RENDER_DENSITY - time.right,
+                        left = widthDp * density - time.right,
                         top = label.top,
                         right = time.right,
                         bottom = speed.bottom
                     ).let { inner ->
-                        val aside = STRIP_ASIDE * RENDER_DENSITY
-                        val above = STRIP_ABOVE * RENDER_DENSITY
+                        val aside = STRIP_ASIDE * density
+                        val above = STRIP_ABOVE * density
                         Rect(inner.left - aside, inner.top - above, inner.right + aside, inner.bottom + above)
                     }
                 }
             }
-            Rect(place.left / RENDER_DENSITY, place.top / RENDER_DENSITY, place.right / RENDER_DENSITY, place.bottom / RENDER_DENSITY)
+            Rect(place.left / density, place.top / density, place.right / density, place.bottom / density)
+        }
+
+    /** How much of the screen is over its list's heading, in points. */
+    private fun headOf(widthDp: Int, heightDp: Int, density: Float, content: @Composable () -> Unit): Int =
+        measuredOn(Phone("store", widthDp, heightDp), content, density) {
+            val heading = laidTexts().first { it.text == "Rooms" || it.text == "Servers" }.node.place()
+            (heading.top / density).toInt() - HEADING_CLEAR
         }
 
     /**
@@ -423,7 +450,7 @@ class StoreScreenshotsRenderTest {
                 ),
                 color = ground.words,
                 softWrap = false,
-                modifier = Modifier.offset(x = 27.dp, y = 44.dp)
+                modifier = Modifier.offset(x = 27.dp, y = 38.dp)
             )
             Text(
                 text = frame.under,
@@ -443,9 +470,9 @@ class StoreScreenshotsRenderTest {
                     .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
             )
             if (lifted != null) {
-                val width = lifted.place.width * lifted.scale * LIFT
-                val height = lifted.place.height * lifted.scale * LIFT
-                val raised = RoundedCornerShape((LIFTED_CORNER * lifted.scale * LIFT).dp)
+                val width = lifted.place.width * lifted.scale * lifted.by
+                val height = lifted.place.height * lifted.scale * lifted.by
+                val raised = RoundedCornerShape((lifted.corner * lifted.scale * lifted.by).dp)
                 Picture(
                     lifted.picture,
                     Modifier
@@ -551,13 +578,15 @@ class StoreScreenshotsRenderTest {
         const val CARD_TOP = 18
         const val CARD_BOTTOM = 10
 
-        /** The brand line and the idle status strip, in points: what [Frame.headCut] leaves out. */
-        const val HEAD = 136
+        /** The room over the heading of a screen shown from it down, in points: less than there is under the strip. */
+        const val HEADING_CLEAR = 17
 
-        /** How much larger the lifted part is, its corner, and the room the strip keeps around its texts. */
+        /** How much larger the lifted part is at most, and how far from the picture's sides it stays. */
         const val LIFT = 1.13f
-        const val LIFTED_CORNER = 15
-        const val STRIP_ASIDE = 16f
+        const val LIFT_SIDE = 10
+
+        /** The room the strip keeps around its texts, its border included. */
+        const val STRIP_ASIDE = 15f
         const val STRIP_ABOVE = 14f
     }
 }

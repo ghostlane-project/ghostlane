@@ -14,6 +14,7 @@ import multiplatform_app.sharedui.generated.resources.room_pick_hint
 import multiplatform_app.sharedui.generated.resources.room_seats
 import multiplatform_app.sharedui.generated.resources.room_selected
 import multiplatform_app.sharedui.generated.resources.room_your_seat
+import multiplatform_app.sharedui.generated.resources.status_connected
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -103,7 +104,15 @@ fun RoomDetailPane(
         modifier = modifier.fillMaxSize().padding(horizontal = 20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        PkSectionEyebrow(stringResource(if (board.isConnected) Res.string.room_your_seat else Res.string.room_selected))
+        PkSectionEyebrow(
+            stringResource(
+                when {
+                    !board.isConnected -> Res.string.room_selected
+                    seats == SeatDisplay.None -> Res.string.status_connected
+                    else -> Res.string.room_your_seat
+                }
+            )
+        )
 
         Row {
             if (emoji.isNotBlank()) {

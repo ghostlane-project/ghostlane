@@ -89,11 +89,11 @@ class StoreArtRenderTest {
         // Search results, 3:2, at the largest size taken.
         Art("appstore-search-3840x2560", 3840, 2560, density = 5.2f) { Said() },
         // 16:9, the one size both places take ("Use header asset in search results").
-        Art("appstore-universal-5244x2950", 5244, 2950, density = 3.75f) { Said() },
+        Art("appstore-universal-5244x2950", 5244, 2950, density = 3.6f) { Said() },
         // Play crops the edges of this one in some places.
         Art("play-feature-1024x500", 1024, 500, density = 1.6f) { Beside(name = false) },
         // A television's launcher shows the banner alone: it says whose it is.
-        Art("play-tv-banner-1280x720", 1280, 720, density = 2.1f) { Beside(name = true) }
+        Art("play-tv-banner-1280x720", 1280, 720, density = 2.08f) { Beside(name = true) }
     )
 
     @Test fun theStorePictures() {
@@ -135,11 +135,11 @@ class StoreArtRenderTest {
 
     /**
      * Columns of rooms past every edge, and [middle] in the middle column with as
-     * many rooms over it as under it. [under] alone leaves the rooms over it out:
-     * their place is the words'.
+     * many rooms over it as under it. [words]: there are words at the top of
+     * [middle], and no room stands beside them or right over them.
      */
     @Composable
-    private fun Wall(under: Boolean = false, middle: @Composable () -> Unit) {
+    private fun Wall(words: Boolean = false, middle: @Composable () -> Unit) {
         Row(
             Modifier.wrapContentSize(unbounded = true),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -148,13 +148,13 @@ class StoreArtRenderTest {
             for (column in 0 until COLUMNS) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     if (column == COLUMNS / 2) {
-                        for (row in 0 until ROWS) Rows(column, row, shown = !under)
+                        for (row in 0 until ROWS) Place(column, row, shown = !words || row < ROWS - 1)
                         middle()
-                        for (row in ROWS until 2 * ROWS) Rows(column, row)
+                        for (row in ROWS until 2 * ROWS) Place(column, row)
                     } else {
                         // One room more than half the middle column, so that no
                         // two columns stand level with each other.
-                        for (row in 0..2 * ROWS) Rows(column, row, shown = !under || row >= ROWS + 1)
+                        for (row in 0..2 * ROWS) Place(column, row, shown = !words || row > ROWS || row < ROWS - 2)
                     }
                 }
             }
@@ -162,7 +162,7 @@ class StoreArtRenderTest {
     }
 
     @Composable
-    private fun Rows(column: Int, row: Int, shown: Boolean = true) {
+    private fun Place(column: Int, row: Int, shown: Boolean = true) {
         val (code, flag, free) = rooms[(column * 5 + row) % rooms.size]
         // Kept in its place unseen, so that the rows under it stay in theirs.
         Box(Modifier.width(CARD).then(if (shown) Modifier else Modifier.scale(0f))) { Room("$code · olcRTC", flag, free) }
@@ -171,10 +171,10 @@ class StoreArtRenderTest {
     /** The subtitle over the session, and the rooms under them. */
     @Composable
     private fun Said() {
-        Wall(under = true) {
+        Wall(words = true) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Words("A tunnel inside\na video call", size = 50, centered = true)
-                Spacer(Modifier.height(18.dp))
+                Words("A tunnel inside\na video call", size = 58, centered = true)
+                Spacer(Modifier.height(16.dp))
                 Session(CARD)
                 Spacer(Modifier.height(4.dp))
             }
@@ -185,16 +185,16 @@ class StoreArtRenderTest {
     @Composable
     private fun Beside(name: Boolean) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterStart) {
-            Box(Modifier.offset(x = 330.dp).wrapContentSize(Alignment.CenterStart, unbounded = true)) {
+            Box(Modifier.offset(x = if (name) 302.dp else 330.dp).wrapContentSize(Alignment.CenterStart, unbounded = true)) {
                 Column(Modifier.width(300.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    for (index in 0..2) Rooms(index)
+                    for (index in 0..2) Listed(index)
                     Session(300.dp)
-                    for (index in 3..5) Rooms(index)
+                    for (index in 3..5) Listed(index)
                 }
             }
             Column(Modifier.offset(x = 34.dp)) {
                 if (name) {
-                    Words(PkBrand.name, size = 52, centered = false)
+                    Words(PkBrand.name, size = 48, centered = false)
                     Spacer(Modifier.height(10.dp))
                     Text(
                         text = "A tunnel inside\na video call",
@@ -209,7 +209,7 @@ class StoreArtRenderTest {
     }
 
     @Composable
-    private fun Rooms(index: Int) {
+    private fun Listed(index: Int) {
         val (code, flag, free) = rooms[index]
         Room("$code · olcRTC", flag, free)
     }

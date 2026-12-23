@@ -38,12 +38,15 @@
   <a href="https://opencollective.com/ghostlane"><img src="https://img.shields.io/badge/funding-Open_Collective-b5f23d?labelColor=07080d&logo=opencollective&logoColor=white" alt="Funding: Open Collective"></a>
 </p>
 
+<!-- One picture and not six: a row of six on a phone is six unreadable strips. A wide
+     page gets the row, a phone and the GitHub app get two rows of three (the <img>,
+     for whatever does not read <source>). Both are made from docs/screenshots by
+     scripts/store-pictures.py. -->
 <p align="center">
-  <img src="docs/screenshots/01-in-a-room.png" alt="A tunnel inside a video call: a session in a room, its time and its traffic" width="18%">
-  <img src="docs/screenshots/02-rooms-and-seats.png" alt="Rooms, and how full they are" width="18%">
-  <img src="docs/screenshots/03-what-it-is.png" alt="The first launch: add your servers" width="18%">
-  <img src="docs/screenshots/04-how-it-works.png" alt="How the VPN connection works" width="18%">
-  <img src="docs/screenshots/05-add-a-list.png" alt="Bring your own server list: scan, paste or import" width="18%">
+  <picture>
+    <source media="(min-width: 768px)" srcset="docs/readme/gallery-wide.webp">
+    <img src="docs/readme/gallery-phone.webp" width="100%" alt="Six screens of the app. A tunnel inside a video call: a session in a room, its time and its traffic. A tunnel that looks like a website: WebTunnel, Reality, Hysteria2 and XHTTP servers in one list. The seats of every room before you join. Your own rules for what goes through. No account, no analytics, no ads. Your own server list by a code, a link or a file.">
+  </picture>
 </p>
 
 <p align="center">
