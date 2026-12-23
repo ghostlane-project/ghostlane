@@ -116,7 +116,8 @@ class StoreScreenshotsRenderTest {
             Board(connected = false)
         },
         Frame("03-what-it-is", "Your servers,\none app", "No account and nothing to sign up for") {
-            OnboardingScreen(onFinished = {}, onAddServerList = {})
+            // These are an iPhone's pictures.
+            OnboardingScreen(onFinished = {}, onAddServerList = {}, picksProtocol = false)
         },
         Frame("04-how-it-works", "How the VPN\nconnection works", "Asked once, before the first connection", headCut = true) {
             // Asked over the board, at the first press of its button.

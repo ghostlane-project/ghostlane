@@ -985,8 +985,13 @@ class LocationsRepositoryImpl(
         // plain link falls straight through unchanged.
         val effective = cryptCodec?.decryptLink(resolvedInput) ?: resolvedInput
 
-        val asked = askAsThisDevice(effective, subscriptionProxy, onFailure)
-        val identity = asked.source
+        // A host that failed said so to this device; what it then says to a
+        // browser (often a 403, for being one) is not the reason to tell.
+        var hostFailed = false
+        val identity = askAsThisDevice(effective, subscriptionProxy) { error, status ->
+            hostFailed = error == SubscriptionRefreshError.ServerError || error == SubscriptionRefreshError.Unreachable
+            onFailure?.invoke(error, status)
+        }
         // The host answered this device, and said no. That is the answer, and
         // the attempt ends on it. Asked again as a browser, without the id, a
         // provider that counts devices softly would serve the list uncounted and
@@ -995,12 +1000,12 @@ class LocationsRepositoryImpl(
         if (identity?.profile?.deviceRefusal != null) return Resolution.Refused(identity, originLink)
 
         var source = identity ?: run {
-            if (effective.isHttpUrl() && asked.browserMayDoBetter) {
+            if (effective.isHttpUrl()) {
                 resolveImportSource(
                     text = effective,
                     requestMode = SubscriptionRequestMode.Compatibility,
                     subscriptionProxy = subscriptionProxy,
-                    onFailure = onFailure
+                    onFailure = onFailure.takeUnless { hostFailed }
                 )?.unlessRefused()
             } else {
                 null
@@ -1024,50 +1029,31 @@ class LocationsRepositoryImpl(
         return parsed?.let { Resolution.Parsed(source, it) }
     }
 
-    /** What came of asking a list's host in this app's own name. */
-    private class Asked(val source: ImportSource?, val browserMayDoBetter: Boolean)
-
     /**
-     * The first request, in the app's own name. A host that was not ready is
-     * asked the same thing again: a 503 that says when (`Retry-After`) after
-     * that time, up to [MAX_RETRY_AFTER_SECONDS] in all, and one more time
-     * after any other 5xx or no answer. A list bought a second ago is often
-     * not there yet.
-     *
-     * Such a host said nothing of who asked, so a browser would hear no better;
-     * and one that turns browsers away would answer that request with a 403,
-     * which would then be told as the reason. The browser is for a refusal and
-     * for an answer that was not a list.
+     * The first request, in the app's own name. A host that says when to come
+     * back (a 503 with `Retry-After`) is asked the same thing again after that
+     * time, up to [MAX_RETRY_AFTER_SECONDS] in all: a list bought a second ago
+     * is often not there yet.
      */
     private suspend fun askAsThisDevice(
         text: String,
         subscriptionProxy: SubscriptionFetchProxy?,
-        onFailure: SubscriptionFailureSink?
-    ): Asked {
+        onFailure: SubscriptionFailureSink
+    ): ImportSource? {
         var waited = 0
-        var askedAgain = false
         while (true) {
-            var error: SubscriptionRefreshError? = null
             var retryAfter: Int? = null
             val source = resolveImportSource(
                 text = text,
                 requestMode = SubscriptionRequestMode.Identity,
                 subscriptionProxy = subscriptionProxy,
-                onFailure = { why, status -> error = why; onFailure?.invoke(why, status) },
+                onFailure = onFailure,
                 onRetryAfter = { retryAfter = it }
             )
-            val notReady = error == SubscriptionRefreshError.ServerError || error == SubscriptionRefreshError.Unreachable
-            if (source != null || !notReady) return Asked(source, browserMayDoBetter = true)
             val pause = retryAfter?.coerceAtLeast(1)
-            when {
-                pause != null -> {
-                    if (pause > MAX_RETRY_AFTER_SECONDS - waited) return Asked(null, browserMayDoBetter = false)
-                    waited += pause
-                    delay(pause * 1_000L)
-                }
-                askedAgain -> return Asked(null, browserMayDoBetter = false)
-                else -> askedAgain = true
-            }
+            if (source != null || pause == null || pause > MAX_RETRY_AFTER_SECONDS - waited) return source
+            waited += pause
+            delay(pause * 1_000L)
         }
     }
 

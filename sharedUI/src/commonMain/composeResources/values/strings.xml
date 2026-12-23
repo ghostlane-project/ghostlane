@@ -253,6 +253,8 @@
     <string name="onboarding_later">Later</string>
     <string name="onboarding_pick_note">When a server has several, it connects by one that works.</string>
     <string name="onboarding_pick_title">The app picks the protocol</string>
+    <string name="onboarding_protocols_note">And olcRTC, a tunnel inside a video call.</string>
+    <string name="onboarding_protocols_title">VLESS, Hysteria2 and more</string>
     <string name="onboarding_title">Add your servers</string>
     <string name="open_in_browser">Open %1$s in your browser</string>
     <string name="password_regenerated">Password regenerated</string>
