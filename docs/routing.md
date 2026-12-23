@@ -19,11 +19,16 @@ the tunnel. They win over the mode's lists.
 On Android, iOS and desktop, an HTTPS server list can supply a
 [routing profile](providers.md#routing-you-can-send-with-a-list).
 Settings → Routing shows the selected list's profile and lets you
-switch it off for that list. When enabled, the profile adds rules and can
-select a supported mode for the connection. Your own rules take priority
-for the same domain or prefix. Changing the switch restarts an active tunnel.
+switch it off for that list. When enabled, the profile adds rules, can block
+sites, can bring site lists of its own and can select a supported mode for the
+connection. Your own rules come before everything the profile says. Changing
+the switch restarts an active tunnel.
 
-The lists ship inside the app and are pinned by hash, so no mode needs anything
+A profile's site lists are downloaded from the addresses the provider gives,
+after the server list. A connection does not wait for them: they apply from
+the next one after the download.
+
+The lists of the modes ship inside the app and are pinned by hash, so no mode needs anything
 from the network to start working; on the networks they are for, the lists are
 as likely to be unreachable as anything else. The bypass modes use v2fly's
 `category-ru`, `tld-ru` and `geoip-ru`; `category-ir` and `geoip-ir`; `cn`,

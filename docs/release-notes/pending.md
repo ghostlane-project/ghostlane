@@ -4,7 +4,11 @@ A subscription button made for another app now works in Ghostlane: copy the link
 
 ### Lists that are whole configs
 
-A subscription that answers with Xray's JSON configs, one or many, with a sing-box config or with a Clash config in YAML now loads: the app and the Linux command line client take the servers out of it under the names it gives them. 3x-ui's `/json/` address and Remnawave's Xray JSON are such lists. A Clash config can also be pasted as text. Its groups and rules are not read.
+A subscription that answers with Xray's JSON configs, one or many, with a sing-box config or with a Clash config in YAML now loads: the app and the Linux command line client take the servers out of it under the names it gives them. 3x-ui's `/json/` address and Remnawave's Xray JSON are such lists. A Clash config can also be pasted as text. Its groups and rules are not read yet.
+
+### Routing from your provider
+
+A provider's routing profile now works in full. Its site lists are downloaded from the addresses it gives and apply from the next connection on, what it blocks is blocked, and a profile that sends only its own sites through the tunnel does so. Until now the app followed the few lists it knew by name and left the rest out. Only the lists the profile names are downloaded, not the whole files. Your own rules still come first, and Settings → Routing says what the list adds and switches it off.
 
 ### A rating request on the iPhone
 

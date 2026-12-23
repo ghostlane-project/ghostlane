@@ -1,5 +1,6 @@
 package org.olcbox.app.vpn.desktop.engine.host
 
+import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -9,10 +10,13 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.olcbox.app.data.model.LocationConfig
+import org.olcbox.app.data.model.RouteStep
 import org.olcbox.app.data.model.RoutingMode
 import org.olcbox.app.data.model.RoutingSettings
 import org.olcbox.app.net.DirectDns
+import org.olcbox.app.net.ListedSets
 import org.olcbox.app.net.OlcrtcDtls
+import org.olcbox.app.net.ReadySets
 import org.olcbox.app.net.Routing
 import org.olcbox.app.net.SocksLogin
 import org.olcbox.app.net.core.CoreConfig
@@ -29,6 +33,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /**
@@ -133,6 +138,25 @@ class HostRoomTest {
         val front = RoomFront(20808, null, rules(RoutingMode.Global), verboseLogs = false)
         val blank = assertFailsWith<IllegalStateException> { HostRoomSession.text(request(front, user = "", pass = ""), null) }
         assertTrue(CoreRoomFront.ROOM_LOGIN_REFUSAL in blank.message.orEmpty(), blank.message)
+    }
+
+    @Test
+    fun aRoomsFrontTakesTheListsSetsOrGoesOnWithoutThem() = runTest {
+        val listed = ListedSets(block = listOf("bad.example"), ready = ReadySets("key", names = setOf(RouteStep.Block), addresses = emptySet()))
+        val asked = request(RoomFront(20808, null, rules(RoutingMode.Global).copy(listed = listed), verboseLogs = false))
+        val (same, dir) = HostRoomSession.withSets(asked) { key -> "/data/$key" }
+        assertSame(asked, same)
+        assertEquals("/data/key", dir)
+        val text = session(same, geodataDir = dir)
+        assertEquals("/data/key", text.getValue("geodata_dir").jsonPrimitive.content)
+        assertTrue("ext:listed.dat:block" in text.toString())
+
+        val (left, none) = HostRoomSession.withSets(asked) { null }
+        assertNull(none)
+        val without = session(left).toString()
+        assertFalse("listed.dat" in without)
+        assertTrue("domain:bad.example" in without)
+        assertEquals(request() to null, HostRoomSession.withSets(request()) { error("no front, no rules") })
     }
 
     @Test

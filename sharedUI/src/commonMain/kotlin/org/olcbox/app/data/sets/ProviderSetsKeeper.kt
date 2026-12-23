@@ -84,12 +84,14 @@ class ProviderSetsKeeper internal constructor(
     /**
      * Brings what is kept in line with the lists of [bundle]: what a profile
      * names and is not here is downloaded, over [proxy] when a tunnel is up;
-     * what no list names any more is deleted. What is here is asked for again
+     * what no list names any more, or only one whose routing the user switched
+     * off, is deleted. What is here is asked for again
      * after a week when [renew], and at once when the profile says its files
      * are newer. A failure is told to nobody and tried again ten minutes later.
      */
     suspend fun keep(bundle: LocationBundleV4, proxy: SubscriptionFetchProxy? = null, renew: Boolean = true) {
         val wanted = bundle.locations
+            .filter { bundle.settings.providerRoutingOn(it.subscriptionUrl) }
             .mapNotNull { it.metadata?.subscription?.routing?.sets }
             .filterNot { it.isEmpty() }
             .distinct()

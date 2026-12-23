@@ -4,12 +4,15 @@ import org.olcbox.app.data.model.LocationBundleV4
 import org.olcbox.app.data.model.LocationEntry
 import org.olcbox.app.data.model.LocationMetadata
 import org.olcbox.app.data.model.ProviderRoutingPlan
+import org.olcbox.app.data.model.ProviderSets
+import org.olcbox.app.data.model.RouteStep
 import org.olcbox.app.data.model.RoutingMode
 import org.olcbox.app.data.model.RoutingSettings
 import org.olcbox.app.data.model.SubscriptionMetadata
 import org.olcbox.app.data.model.SubscriptionSettings
 import org.olcbox.app.data.model.tunnelRouting
 import org.olcbox.app.net.IosRouting
+import org.olcbox.app.net.ReadySets
 import org.olcbox.app.ui.features.locations.LocationItem
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -135,6 +138,23 @@ class ProviderRoutingCardTest {
         val crypt = assertNotNull(bundle.providerRoutingCard(server(plan, name = null, url = "https://provider.example/x?crypt=1"), all))
         assertEquals("Encrypted list", crypt.listName)
         listOf(hidden, encrypted, crypt).forEach { assertFalse("provider.example" in it.listName) }
+    }
+
+    /** In numbers alone, whether the list hides its settings or not: the card has no place for a set's name. */
+    @Test fun theCardSaysHowFarTheSetsAreHere() {
+        val sets = ProviderSets(block = listOf("geosite:ads"), tunnel = listOf("geosite:video"), direct = listOf("geoip:home"))
+        val named = ProviderRoutingPlan(sets = sets, block = listOf("bad.example"), onlyListed = true)
+        val bundle = LocationBundleV4(routing = RoutingSettings(mode = RoutingMode.BypassRussia))
+        val waiting = assertNotNull(bundle.providerRoutingCard(server(named), all))
+        assertEquals(ProviderRoutingCard.Sets.Waiting(3), waiting.sets)
+        assertEquals(1, waiting.blocked)
+        assertFalse(waiting.onlyListed || waiting.tunnelsOnlyListed())
+        val ready = ReadySets("key", names = setOf(RouteStep.Tunnel), addresses = emptySet(), carried = 2, missing = 1)
+        val here = assertNotNull(bundle.providerRoutingCard(server(named), all, ready = { ready }))
+        assertEquals(ProviderRoutingCard.Sets.Ready(carried = 2, missing = 1), here.sets)
+        assertTrue(here.onlyListed && here.tunnelsOnlyListed())
+        assertFalse(here.copy(on = false).tunnelsOnlyListed())
+        assertNull(assertNotNull(bundle.providerRoutingCard(server(plan), all)).sets)
     }
 
     @Test fun theRowFormGivesTheSameCardAsTheEntryForm() {

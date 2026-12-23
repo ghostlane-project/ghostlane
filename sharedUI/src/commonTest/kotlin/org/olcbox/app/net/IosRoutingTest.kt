@@ -5,6 +5,8 @@ import org.olcbox.app.data.model.LocationBundleV4
 import org.olcbox.app.data.model.LocationEntry
 import org.olcbox.app.data.model.LocationMetadata
 import org.olcbox.app.data.model.ProviderRoutingPlan
+import org.olcbox.app.data.model.ProviderSets
+import org.olcbox.app.data.model.RouteStep
 import org.olcbox.app.data.model.RoutingMode
 import org.olcbox.app.data.model.RoutingSettings
 import org.olcbox.app.data.model.SubscriptionMetadata
@@ -58,6 +60,22 @@ class IosRoutingTest {
             assertTrue(lists.cidrs.isNotEmpty())
             assertTrue("domain:$region" in OlcrtcDirectRules.forRouting(routing.rules).lines())
         }
+    }
+
+    /** The extension reads the sets from the folder it is told of; a room takes the plain rules alone. */
+    @Test fun aListsSetsReachTheCoreOfTheExtension() {
+        val sets = ProviderSets(block = listOf("geosite:ads"), tunnel = listOf("geosite:video"))
+        val entry = server(ProviderRoutingPlan(direct = listOf("direct.example"), block = listOf("bad.example"), sets = sets, onlyListed = true))
+        val ready = ReadySets("key", names = setOf(RouteStep.Block, RouteStep.Tunnel), addresses = emptySet())
+        val routing = IosRouting(LocationBundleV4(), entry) { asked -> ready.takeIf { asked == sets } }
+        assertEquals("key", (routing.rules as Routing.RuleBased).listed?.fileKey)
+        val config = XrayConfig.buildIosCore(IosCoreFixtures.spec(IosCoreLine.RealityVision), IosCoreFixtures.login, routing.rules)
+        for (named in listOf("ext:listed.dat:block", "ext:listed.dat:tunnel", "domain:bad.example")) assertTrue(named in config, named)
+        assertEquals("domain:direct.example\n", OlcrtcDirectRules.forRouting(routing.rules))
+        val before = XrayConfig.buildIosCore(
+            IosCoreFixtures.spec(IosCoreLine.RealityVision), IosCoreFixtures.login, IosRouting(LocationBundleV4(), entry).rules
+        )
+        assertFalse("listed.dat" in before)
     }
 
     @Test fun blockedOnlyFallsBackToTheUsersModeAndKeepsSupportedRules() {

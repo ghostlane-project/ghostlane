@@ -69,21 +69,38 @@ This hides from the screen. It is not a secret: the list is on your customer's o
 
 The `routing` header holds a link in Happ's spelling: `happ://routing/onadd/<base64>` or `happ://routing/add/<base64>`, where the base64 is the profile's JSON, and at most 32768 characters in all. `happ://routing/off` takes a profile back that an earlier answer set, and so does `routing-enable: 0` (or `false`). An answer without either header leaves the list's routing as it was. A link that cannot be read says nothing, and the list keeps what it had. The headers are read only over https.
 
-The app reads the profile into a plan of its own and keeps it with the list. It never downloads the profile's geo files: a set is known by its name.
+The app reads the profile into a plan of its own and keeps it with the list. A set the app has a list for is known by its name. Any other set is taken out of the profile's geo files, as described [below](#sets-from-your-geo-files).
 
 | In the profile | What the app does |
 | --- | --- |
 | A region's sets in the direct lists, with `GlobalProxy` true: `geosite:category-ru` or `geoip:ru`, `geosite:category-ir` or `geoip:ir`, `geosite:cn`, `geosite:geolocation-cn` or `geoip:cn` | Takes the app's own bypass mode for Russia, Iran or China. Sets of two regions at once name no mode. |
 | Only Re:filter's sets (`geosite:refilter`, `geoip:refilter`) in the proxy lists, with `GlobalProxy` false | Takes the "only blocked sites" mode. |
-| Plain domains and address ranges, with or without `domain:` | Become the list's own rules, direct or through the tunnel, at most 100 of each. A rule that is in both lists goes through the tunnel. |
-| Private and local ranges, `geosite:private`, `geoip:private` | No rule of their own under a mode or beside another rule: the app then sends every private range direct by itself. When they are all the profile leaves, the plan keeps the local network direct (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`), so it holds for a customer who sends everything through the tunnel too. |
-| A region's whole top-level name in the direct lists, when that region's mode is taken: `domain:ru`, `domain:ir`, `domain:cn` | Nothing to add: the mode's own lists take every name under it. Anywhere else a whole top-level name is not followed. |
-| Block lists, `full:`, `keyword:` and `regexp:` items, a direct range wider than a /8 (in IPv6, wider than a /16), any other set name, and rules past the 100th | Not followed. The routing screen says how many were left out. |
-| DNS settings, the hosts table, `FakeDNS`, `DomainStrategy`, `RouteOrder`, the geo file addresses | Not read. |
+| `GlobalProxy` false with any other set or rule in the proxy lists | Only what the profile names goes through the tunnel, and everything else connects directly. Until the sets are downloaded the customer's own mode stays. |
+| Any other `geosite:` or `geoip:` set, with attributes too (`geosite:google@cn`), and `full:`, `keyword:` and `regexp:` items | Followed in the list they are in: blocked, through the tunnel or direct. At most 100 of each. |
+| Plain domains and address ranges, with or without `domain:` | Become the list's own rules: blocked, through the tunnel or direct, at most 100 of each. A rule in two lists belongs to the one that is asked first. |
+| `RouteOrder` | The order the three lists are asked in: `block-proxy-direct` unless the profile names another order of the three. |
+| Private and local ranges, `geosite:private`, `geoip:private` | Always direct: a profile cannot block them or send them through the tunnel. No rule of their own under a mode or beside another rule: the app then sends every private range direct by itself. When they are all the profile leaves, the plan keeps the local network direct (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`), so it holds for a customer who sends everything through the tunnel too. |
+| A region's whole top-level name in the direct lists, when that region's mode is taken: `domain:ru`, `domain:ir`, `domain:cn` | Nothing to add: the mode's own lists take every name under it. Anywhere else a whole top-level name is followed as the sets are. |
+| A pattern with anything beyond groups, alternatives, classes, anchors and repeats, a direct or blocked range wider than a /8 (in IPv6, wider than a /16), `ext:` items, `geoip:!cn`, and items past the 100th | Not followed. The routing screen says how many were left out. |
+| DNS settings, the hosts table, `FakeDNS`, `DomainStrategy` | Not read. |
 
 The user's own rules win: a rule of the plan that the customer sent the other way is left out, and the customer's own mode stays when the plan names none, or names one the device does not have. The customer sees the plan on the routing screen under "From your provider", with the list's name, and can switch the list's routing off. The plan never changes what the customer saved: it is added only when the tunnel starts.
 
 Android, iOS and desktop apply the plan within their [routing limits](routing.md#where-it-applies). On iOS, a profile requesting the blocked-only mode keeps the user's supported mode and still adds its individual rules.
+
+### Sets from your geo files
+
+`Geositeurl` and `Geoipurl` say where the sets are. A profile that names no file means the usual ones, [v2ray-rules-dat](https://github.com/Loyalsoldier/v2ray-rules-dat). An address that is not `https://`, or has a login in it, is not asked, and its sets are left out.
+
+- The app keeps only the sets the profile names. A file of 95 MB may be named: where its server answers `Range` requests and sends a strong `ETag`, as GitHub releases do, large sets nobody asked for are not even downloaded. A server without either is read through, up to 64 MB.
+- The sets are downloaded after the list, through the tunnel when it is up. A connection never waits for them: it starts without them, and they apply from the next connection on.
+- They are asked for again after a week, and at once when `LastUpdated` is later than it was. A file that has not changed costs one short answer. While the customer has the list's routing switched off nothing is asked for.
+- One profile may bring 300,000 names and as many ranges, and on iPhone 250,000 names and 120,000 ranges. A set that does not fit is left out whole. Sets for the tunnel are given room first, then the direct ones, then the blocked ones.
+- In an olcRTC room on Android and iPhone the sets do not apply: a room takes the mode and the plain direct rules.
+
+The request for a file says `Ghostlane` and nothing else: not the customer, the device, the list or the sets.
+
+The routing screen says how many sets are in use and how many are still to download, never which. The log says the same. For a list that [hides its settings](#a-list-whose-details-you-hide), or an encrypted one, nothing on the screen or in the log tells which sets you use or where your files are.
 
 ### From a panel
 

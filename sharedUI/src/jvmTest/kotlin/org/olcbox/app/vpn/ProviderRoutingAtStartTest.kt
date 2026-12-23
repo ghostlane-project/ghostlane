@@ -25,11 +25,11 @@ class ProviderRoutingAtStartTest {
     @Test
     fun theDesktopStartAndItsChangeOfLineReadTheListsPlan() {
         assertTrue(
-            "saved.tunnelRouting(active, desktopRoutingModes())" in desktop,
-            "the desktop's full start no longer reads tunnelRouting with the modes the desktop offers"
+            "saved.tunnelRouting(active, desktopRoutingModes(), providerSets::ready)" in desktop,
+            "the desktop's full start no longer reads tunnelRouting with the modes the desktop offers and the sets kept here"
         )
         assertTrue(
-            "locationsRepository.getBundle().tunnelRouting(active, desktopRoutingModes())" in desktop,
+            "locationsRepository.getBundle().tunnelRouting(active, desktopRoutingModes(), providerSets::ready)" in desktop,
             "a line changed behind the tun no longer reads tunnelRouting"
         )
     }
@@ -49,7 +49,7 @@ class ProviderRoutingAtStartTest {
 
     @Test
     fun theAndroidStartReadsTheListsPlan() {
-        assertTrue("stored.tunnelRouting(active)" in android, "the Android start no longer reads tunnelRouting")
+        assertTrue("stored.tunnelRouting(active, ready = providerSets::ready)" in android, "the Android start no longer reads tunnelRouting")
         for (alone in listOf("stored.routing", "getRoutingSettings()")) {
             assertFalse(alone in android, "OlcboxVpnService.kt reads `$alone`, the routing without the list's plan")
         }

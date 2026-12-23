@@ -147,7 +147,9 @@ internal object Screens {
                     direct = 12,
                     tunnel = 3,
                     dropped = 4,
-                    on = true
+                    on = true,
+                    blocked = 2,
+                    sets = ProviderRoutingCard.Sets.Ready(carried = 18, missing = 1)
                 ),
                 onProviderRoutingChanged = {}
             )
