@@ -42,7 +42,7 @@ internal fun placeholderRefusal(body: String, announce: String?): PlaceholderRef
 }
 
 /** Whether [line] is `scheme://[user@]host[:port]...` with a placeholder host. */
-private fun isPlaceholderLine(line: String): Boolean {
+internal fun isPlaceholderLine(line: String): Boolean {
     val schemeEnd = line.indexOf("://")
     if (schemeEnd <= 0) return false
     val scheme = line.substring(0, schemeEnd)
