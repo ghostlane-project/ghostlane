@@ -28,7 +28,8 @@ object SmartConnect {
 
     /**
      * The steps for connecting [active], best first; empty when there is nothing to
-     * choose between (a lone transport, or an olcRTC room the user picked).
+     * choose between (a lone transport, or an olcRTC room or a SOCKS5 proxy the
+     * user picked: that one is connected as it is).
      *
      * Normal order: the group's last winner, then the row the user picked, then the
      * other transports Reality → Hysteria2 → gRPC → XHTTP → TLS, then olcRTC of the
@@ -43,7 +44,7 @@ object SmartConnect {
         lastKnownGood: String? = null,
         whitelist: Boolean = false
     ): List<Step> {
-        if (active.location.kind == LocationKind.Olcrtc) return emptyList()
+        if (active.location.kind == LocationKind.Olcrtc || active.location.kind == LocationKind.Socks) return emptyList()
         val cores = TransportSelector.orderCandidates(TransportGroup.siblings(active, all))
         val rooms = TransportGroup.olcrtcFallbacks(active, all)
         if (cores.size + rooms.size <= 1) return emptyList()

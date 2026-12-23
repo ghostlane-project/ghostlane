@@ -552,6 +552,7 @@
     <string name="wire_https">ordinary HTTPS</string>
     <string name="wire_hysteria2">obfuscated QUIC over UDP</string>
     <string name="wire_olcrtc">a %1$s media session</string>
+    <string name="wire_open">a proxy with no encryption</string>
     <string name="wire_reality">a TLS handshake to a real website</string>
     <string name="wire_stream">an encrypted stream</string>
     <string name="wire_stream_no_handshake">an encrypted stream with no handshake</string>

@@ -109,7 +109,7 @@ the rest, platform by platform: [docs/features.md](docs/features.md).
 | Protocol | Carried by |
 | --- | --- |
 | olcRTC, a tunnel inside a WebRTC video call | the olcRTC client in Ghostlane's Rust core |
-| VLESS with Reality or TLS, Hysteria2, Trojan, Shadowsocks, VMess | the Rust core |
+| VLESS with Reality or TLS, Hysteria2, Trojan, Shadowsocks, VMess, SOCKS5 | the Rust core |
 | XHTTP | the Rust core |
 
 The core is [ghostlane-project/xray-rust](https://github.com/ghostlane-project/xray-rust), a

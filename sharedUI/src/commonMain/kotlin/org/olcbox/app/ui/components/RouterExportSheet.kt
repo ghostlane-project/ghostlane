@@ -152,6 +152,7 @@ private fun OutboundSpec.routerLabel(): String = when (this) {
     is OutboundSpec.Trojan -> listOf("Trojan", transport.routerLabel())
     is OutboundSpec.Shadowsocks -> listOf("Shadowsocks", method)
     is OutboundSpec.Vmess -> listOf("VMess", transport.routerLabel())
+    is OutboundSpec.Socks -> listOf("SOCKS5")
 }.filter { it.isNotBlank() }.joinToString(" · ")
 
 private fun TransportSpec.routerLabel(): String = when (this) {

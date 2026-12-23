@@ -558,6 +558,8 @@ class XrayConfigIosCoreTest {
             Triple("ss://YWVzLTI1Ni1nY206c2VjcmV0@127.0.0.1:8388#ss", "shadowsocks", "shadowsocks"),
             Triple("ss://2022-blake3-aes-128-gcm:AAECAwQFBgcICQoLDA0ODw%3D%3D@127.0.0.1:8388#ss2022", "shadowsocks-2022", "shadowsocks"),
             Triple(vmess, "vmess-ws-tls", "vmess"),
+            Triple("socks5://127.0.0.1:1080#open", "socks", "socks"),
+            Triple("socks5://u:p@127.0.0.1:1080#login", "socks", "socks"),
             Triple("$tls&type=tcp#tls-tcp", "vless-tls", "vless"),
             Triple("$tls&flow=xtls-rprx-vision&type=tcp#tls-vision", "vless-tls", "vless"),
             Triple("$tls&type=grpc&serviceName=g#grpc-tls", "vless-tls-grpc", "vless"),
@@ -595,6 +597,7 @@ class XrayConfigIosCoreTest {
         is OutboundSpec.Trojan -> LocationKind.Trojan
         is OutboundSpec.Shadowsocks -> LocationKind.Shadowsocks
         is OutboundSpec.Vmess -> LocationKind.Vmess
+        is OutboundSpec.Socks -> LocationKind.Socks
     }
 
     /** A location of [link], as the list stores one: its kind, the link, a name. */

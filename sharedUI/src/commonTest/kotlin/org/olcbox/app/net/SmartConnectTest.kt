@@ -40,6 +40,17 @@ class SmartConnectTest {
         "hysteria2://pass@1.2.3.4:30023?sni=www.zoom.us&obfs=salamander&obfs-password=secret&insecure=0#$name"
     )
 
+    private fun socks(name: String, id: String) = entry(id, name, LocationKind.Socks, sub, "socks5://1.2.3.4:1080#$name")
+
+    /** A SOCKS5 proxy is not encrypted: it is connected when it is picked, and nobody is moved to it. */
+    @Test fun aSocks5ProxyIsNeverChosenForTheUser() {
+        val proxy = socks("US via RU | 0.1320TON/GB · SOCKS5", "us-socks")
+        val all = listOf(proxy, usReality, usHy2, deReality)
+        assertEquals(emptyList(), SmartConnect.plan(proxy, all))
+        assertFalse(SmartConnect.plan(usReality, all, lastKnownGood = proxy.storageId).any { it.entry == proxy })
+        assertFalse(SessionFailover.candidates(usReality, all, lastKnownGood = proxy.storageId).any { it.entry == proxy })
+    }
+
     private fun room(name: String, id: String, url: String = sub) = LocationEntry.from(
         storageId = id,
         location = LocationConfig(name = name, id = "room-$id", key = "k".repeat(64)),

@@ -42,6 +42,8 @@ internal class LowestConnection(
             it.subscriptionUrl?.trim() == subscription && it.location.isComplete() && TransportMismatch.explanation(it) == null
         }.sortedBy { if (it.storageId == selected.storageId) 0 else 1 }
             .distinctBy { connectionKey(it) }
+            // A SOCKS5 proxy is not encrypted: chosen for the user only in a list that has nothing else.
+            .let { all -> all.filter { it.location.kind != LocationKind.Socks }.ifEmpty { all } }
         if (candidates.isEmpty()) return
 
         // A desktop's kill switch is holding traffic. Nothing can be

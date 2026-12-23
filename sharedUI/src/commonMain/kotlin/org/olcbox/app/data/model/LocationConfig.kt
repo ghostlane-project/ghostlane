@@ -69,7 +69,8 @@ data class LocationConfig(
 
     fun isComplete(): Boolean = when (kind) {
         LocationKind.Olcrtc -> id.isNotBlank() && key.isNotBlank()
-        LocationKind.Vless, LocationKind.Hysteria2, LocationKind.Trojan, LocationKind.Shadowsocks, LocationKind.Vmess ->
+        LocationKind.Vless, LocationKind.Hysteria2, LocationKind.Trojan, LocationKind.Shadowsocks, LocationKind.Vmess,
+        LocationKind.Socks ->
             rawLink?.let { LinkParser.parse(it) != null } ?: false
     }
 
@@ -125,6 +126,7 @@ data class LocationConfig(
             val spec = rawLink?.let { LinkParser.parse(it) } as? OutboundSpec.Vmess
             listOfNotNull("VMess", spec?.transport?.label(), "TLS".takeIf { spec?.tls != null })
         }
+        LocationKind.Socks -> listOf("SOCKS5")
     }
 
     companion object {

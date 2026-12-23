@@ -39,6 +39,7 @@ fun wireShape(config: LocationConfig?, words: BoardWords = BoardWords()): String
         TransportKind.Trojan -> words.wireHttps
         TransportKind.Vmess -> words.wireStream
         TransportKind.Shadowsocks -> words.wireStreamNoHandshake
+        TransportKind.Socks -> words.wireOpen
     }
 }
 
@@ -446,6 +447,7 @@ data class BoardWords(
     val wireHttps: String = "ordinary HTTPS",
     val wireStream: String = "an encrypted stream",
     val wireStreamNoHandshake: String = "an encrypted stream with no handshake",
+    val wireOpen: String = "a proxy with no encryption",
     val pingMs: String = "%1\$d ms",
     val noPing: String = "no ping",
     val seatsFull: String = "full",

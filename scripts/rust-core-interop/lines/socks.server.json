@@ -1,0 +1,29 @@
+{
+  "about": "SOCKS5 with a login over raw TCP, no TLS",
+  "shape": "socks",
+  "expect": "page",
+  "link": "socks5://socks-user:socks-pass@127.0.0.1:{port}#interop-socks",
+  "mutant": {
+    "pointer": "/outbounds/0/settings/pass",
+    "value": "not-the-password"
+  },
+  "inbounds": [
+    {
+      "tag": "in",
+      "listen": "127.0.0.1",
+      "port": "{port}",
+      "protocol": "socks",
+      "settings": {
+        "auth": "password",
+        "accounts": [
+          {
+            "user": "socks-user",
+            "pass": "socks-pass"
+          }
+        ],
+        "udp": true
+      }
+    }
+  ],
+  "udp": true
+}

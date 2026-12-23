@@ -37,6 +37,7 @@ class IosStartHostPinTest {
         is OutboundSpec.Trojan -> LocationKind.Trojan
         is OutboundSpec.Shadowsocks -> LocationKind.Shadowsocks
         is OutboundSpec.Vmess -> LocationKind.Vmess
+        is OutboundSpec.Socks -> LocationKind.Socks
     }
 
     /** A location of [link], as the list stores one: its kind, the link, a name. */
@@ -57,6 +58,7 @@ class IosStartHostPinTest {
         "hysteria2" to "hysteria2://PASSWORD123@hy.example.com:443?pinSHA256=${IosCoreFixtures.PIN}#hy",
         "trojan" to "trojan://secret@tr.example.com:443?security=tls&type=ws&path=%2Ft#trojan",
         "shadowsocks" to "ss://chacha20-ietf-poly1305:pw-chacha@ss.example.com:8388#ss",
+        "socks" to "socks5://socks-user:socks-pass@so.example.com:1080#so",
         "vmess" to VmessFixture.link(
             "ps" to "vm", "add" to "vm.example.com", "scy" to "auto", "net" to "ws", "path" to "/vm", "tls" to "tls",
         ),

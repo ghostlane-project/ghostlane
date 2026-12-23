@@ -125,10 +125,37 @@ class LinkParserProtocolsTest {
         assertEquals(TransportSpec.HttpUpgrade("/u", ""), up.transport)
     }
 
+    @Test fun socks5InTheOpenAndInBase64() {
+        val pair = SocksLogin("user", "p:w@1+")
+        val open = OutboundSpec.Socks(null, "1.2.3.4", 1080, "1.2.3.4")
+        assertEquals(open, LinkParser.parse("socks5://1.2.3.4:1080"))
+        assertEquals(open.copy(tag = "My proxy"), LinkParser.parse("socks://1.2.3.4:1080/#My%20proxy"))
+        assertEquals(open.copy(login = pair), LinkParser.parse("socks5://user:p%3Aw%401+@1.2.3.4:1080"))
+        assertEquals(open.copy(login = pair), LinkParser.parse("socks://${Base64.UrlSafe.encode("user:p:w@1+".encodeToByteArray())}@1.2.3.4:1080"))
+        assertEquals(open.copy(login = pair), LinkParser.parse("socks://${Base64.Default.encode("user:p:w@1+@1.2.3.4:1080".encodeToByteArray())}"))
+        // In base64 a percent sign is the password's own.
+        assertEquals(
+            open.copy(login = SocksLogin("user", "%41")),
+            LinkParser.parse("socks://${Base64.Default.encode("user:%41@1.2.3.4:1080".encodeToByteArray())}"),
+        )
+        // v2rayN writes a proxy with no login as an empty pair.
+        assertEquals(open, LinkParser.parse("socks://${Base64.Default.encode(":".encodeToByteArray())}@1.2.3.4:1080"))
+        assertEquals(open.copy(host = "2001:db8::1", tag = "six"), LinkParser.parse("socks5://[2001:db8::1]:1080#six"))
+        assertEquals(open, LinkParser.parse("socks5://1.2.3.4:1080?type=tcp&security=none"))
+    }
+
+    @Test fun aSocks5LinkTheAppCannotCarryIsNoServer() {
+        for (link in listOf(
+            "socks5://", "socks5://1.2.3.4", "socks5://1.2.3.4:port", "socks5://:1080", "socks5://user@1.2.3.4:1080",
+            "socks5://user:@1.2.3.4:1080", "socks5://:pass@1.2.3.4:1080",
+            "socks5://1.2.3.4:1080?security=tls", "socks5://1.2.3.4:1080?type=ws",
+        )) assertNull(LinkParser.parse(link), link)
+    }
+
     @Test fun theImporterTakesEveryScheme() {
-        listOf("vless://x", "hysteria2://x", "hy2://x", "trojan://x", "ss://x", "vmess://x").forEach {
+        listOf("vless://x", "hysteria2://x", "hy2://x", "trojan://x", "ss://x", "vmess://x", "socks://x", "socks5://x").forEach {
             assertTrue(LinkParser.supports(it), it)
         }
-        assertTrue(!LinkParser.supports("socks://x"))
+        assertTrue(!LinkParser.supports("socks4://x"))
     }
 }

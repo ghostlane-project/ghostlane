@@ -16,6 +16,8 @@ enum class TransportKind {
     Trojan,
     Shadowsocks,
     Vmess,
+    /** A plain SOCKS5 proxy: nothing on the way to it is encrypted. */
+    Socks,
     Olcrtc;
 
     /** Short label for the UI. */
@@ -29,6 +31,7 @@ enum class TransportKind {
         Trojan -> "Trojan"
         Shadowsocks -> "Shadowsocks"
         Vmess -> "VMess"
+        Socks -> "SOCKS5"
         Olcrtc -> "olcRTC"
     }
 }
@@ -39,6 +42,7 @@ fun LocationConfig.transportKind(): TransportKind = when (kind) {
     LocationKind.Trojan -> TransportKind.Trojan
     LocationKind.Shadowsocks -> TransportKind.Shadowsocks
     LocationKind.Vmess -> TransportKind.Vmess
+    LocationKind.Socks -> TransportKind.Socks
     LocationKind.Vless -> {
         when (val spec = rawLink?.let { LinkParser.parse(it) }) {
             is OutboundSpec.Vless ->
@@ -77,13 +81,14 @@ object TransportSelector {
      *
      * [lastKnownGood] (a storageId) is promoted to the front so the common case
      * probes exactly once; the rest keep the default order. olcRTC is never a
-     * candidate — see TransportGroup.
+     * candidate — see TransportGroup. Nor is a SOCKS5 proxy: it is not encrypted,
+     * and the app moves nobody to it by itself.
      */
     fun orderCandidates(
         group: List<LocationEntry>,
         lastKnownGood: String? = null
     ): List<LocationEntry> {
-        val usable = group.filter { it.location.kind != LocationKind.Olcrtc }
+        val usable = group.filter { it.location.kind != LocationKind.Olcrtc && it.location.kind != LocationKind.Socks }
         val byPreference = usable.sortedBy { entry ->
             val index = DEFAULT_ORDER.indexOf(entry.location.transportKind())
             if (index < 0) DEFAULT_ORDER.size else index

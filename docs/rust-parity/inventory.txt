@@ -35,6 +35,8 @@ import.link.hy2                      | a,i,m,l,w,c | sharedUI/src/commonMain/kot
 import.link.trojan                   | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/net/LinkParser.kt::fun parseTrojan | A trojan:// link
 import.link.ss                       | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/net/LinkParser.kt::fun parseShadowsocks | An ss:// link: SIP002 and the legacy whole-base64 form, AEAD and 2022 methods
 import.link.vmess                    | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/net/LinkParser.kt::fun parseVmess | A vmess:// link in v2rayN's JSON shape
+import.link.socks                    | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/net/LinkParser.kt::fun parseSocks | A socks:// link to a SOCKS5 proxy, with a login or without, in the open or in base64 as v2rayN writes it
+import.link.socks5                   | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/net/LinkParser.kt::socks5:// | A socks5:// link, the same with the version in its name
 import.vless.type.tcp                | a,i,m,l,w,c | sharedUI/src/commonMain/kotlin/org/olcbox/app/net/LinkParser.kt::"tcp", "raw" | VLESS over TCP (raw)
 import.vless.type.xhttp              | a,i,m,l,w,c | sharedUI/src/commonMain/kotlin/org/olcbox/app/net/LinkParser.kt::"xhttp" | VLESS over XHTTP
 import.vless.type.grpc               | a,i,m,l,w,c | sharedUI/src/commonMain/kotlin/org/olcbox/app/net/LinkParser.kt::"grpc" | VLESS over gRPC
@@ -120,6 +122,7 @@ carry.trojan                         | a,i,m,l,w | README.MD::Trojan | Trojan, o
 carry.shadowsocks                    | a,i,m,l,w | docs/protocols.md::Shadowsocks, AEAD and 2022 | Shadowsocks, AEAD methods
 carry.shadowsocks.2022               | a,i,m,l,w | docs/protocols.md::Shadowsocks, AEAD and 2022 | Shadowsocks 2022 methods
 carry.vmess                          | a,i,m,l,w | README.MD::VMess | VMess, with TLS and its transports
+carry.socks                            | a,i,m,l,w | docs/protocols.md::SOCKS5, with a login or without | A plain SOCKS5 proxy, never chosen for the user
 carry.hostname-servers               | a,i,m,l,w,c | sharedUI/src/commonMain/kotlin/org/olcbox/app/net/XrayConfig.kt::isIpLiteral | A server named by a hostname, resolved on the network underneath
 carry.dns-in-tunnel                  | a,i,m,l,w,c | docs/routing.md::name resolution included | Names are resolved through the tunnel in a mode that tunnels the rest
 carry.udp                            | a,i,m,l,w,c | docs/protocols.md::UDP | UDP through the line

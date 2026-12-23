@@ -23,6 +23,7 @@ import multiplatform_app.sharedui.generated.resources.wire_grpc
 import multiplatform_app.sharedui.generated.resources.wire_https
 import multiplatform_app.sharedui.generated.resources.wire_hysteria2
 import multiplatform_app.sharedui.generated.resources.wire_olcrtc
+import multiplatform_app.sharedui.generated.resources.wire_open
 import multiplatform_app.sharedui.generated.resources.wire_reality
 import multiplatform_app.sharedui.generated.resources.wire_stream
 import multiplatform_app.sharedui.generated.resources.wire_stream_no_handshake
@@ -971,6 +972,7 @@ fun boardWords(): BoardWords = BoardWords(
     wireHttps = stringResource(Res.string.wire_https),
     wireStream = stringResource(Res.string.wire_stream),
     wireStreamNoHandshake = stringResource(Res.string.wire_stream_no_handshake),
+    wireOpen = stringResource(Res.string.wire_open),
     pingMs = stringResource(Res.string.ping_ms),
     noPing = stringResource(Res.string.no_ping),
     seatsFull = stringResource(Res.string.seats_full),

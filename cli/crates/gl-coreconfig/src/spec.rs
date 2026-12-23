@@ -17,6 +17,7 @@ pub enum Spec {
     Trojan(Trojan),
     Shadowsocks(Shadowsocks),
     Vmess(Vmess),
+    Socks(Socks),
 }
 
 impl Spec {
@@ -28,6 +29,7 @@ impl Spec {
             Spec::Trojan(s) => &s.host,
             Spec::Shadowsocks(s) => &s.host,
             Spec::Vmess(s) => &s.host,
+            Spec::Socks(s) => &s.host,
         }
     }
 
@@ -38,6 +40,7 @@ impl Spec {
             Spec::Trojan(s) => s.port,
             Spec::Shadowsocks(s) => s.port,
             Spec::Vmess(s) => s.port,
+            Spec::Socks(s) => s.port,
         }
     }
 
@@ -49,6 +52,7 @@ impl Spec {
             Spec::Trojan(s) => &s.tag,
             Spec::Shadowsocks(s) => &s.tag,
             Spec::Vmess(s) => &s.tag,
+            Spec::Socks(s) => &s.tag,
         }
     }
 
@@ -60,6 +64,7 @@ impl Spec {
             Spec::Trojan(_) => "Trojan",
             Spec::Shadowsocks(_) => "Shadowsocks",
             Spec::Vmess(_) => "Vmess",
+            Spec::Socks(_) => "Socks",
         }
     }
 
@@ -72,6 +77,7 @@ impl Spec {
             Spec::Trojan(s) => s.host = address.to_string(),
             Spec::Shadowsocks(s) => s.host = address.to_string(),
             Spec::Vmess(s) => s.host = address.to_string(),
+            Spec::Socks(s) => s.host = address.to_string(),
         }
         out
     }
@@ -194,6 +200,17 @@ pub struct Vmess {
     /// Null for no TLS.
     pub tls: Option<Tls>,
     pub transport: Transport,
+    pub tag: String,
+}
+
+/// A plain SOCKS5 proxy, reached over TCP with no TLS.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Socks {
+    /// Null for none.
+    pub login: Option<SocksLogin>,
+    pub host: String,
+    pub port: i32,
     pub tag: String,
 }
 

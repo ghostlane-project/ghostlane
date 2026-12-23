@@ -552,6 +552,7 @@
     <string name="wire_https">HTTPS معمولی</string>
     <string name="wire_hysteria2">QUIC پوشیده روی UDP</string>
     <string name="wire_olcrtc">یک نشست رسانه‌ای %1$s</string>
+    <string name="wire_open">یک پروکسی بدون رمزگذاری</string>
     <string name="wire_reality">دست‌دهی TLS با یک وب‌سایت واقعی</string>
     <string name="wire_stream">یک جریان رمزگذاری‌شده</string>
     <string name="wire_stream_no_handshake">جریان رمزگذاری‌شده بدون دست‌دهی</string>

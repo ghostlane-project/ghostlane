@@ -552,6 +552,7 @@
     <string name="wire_https">обычный HTTPS</string>
     <string name="wire_hysteria2">замаскированный QUIC поверх UDP</string>
     <string name="wire_olcrtc">медиасессия %1$s</string>
+    <string name="wire_open">прокси без шифрования</string>
     <string name="wire_reality">TLS-рукопожатие с настоящим сайтом</string>
     <string name="wire_stream">зашифрованный поток</string>
     <string name="wire_stream_no_handshake">зашифрованный поток без рукопожатия</string>

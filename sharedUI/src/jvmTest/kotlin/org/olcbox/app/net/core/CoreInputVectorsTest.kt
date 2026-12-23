@@ -113,6 +113,11 @@ class CoreInputVectorsTest {
                 put("tls", spec.tls?.let { encode(it) } ?: JsonNull)
                 put("transport", encode(spec.transport)); put("tag", spec.tag)
             }
+            is OutboundSpec.Socks -> {
+                put("kind", "socks")
+                put("login", spec.login?.let { buildJsonObject { put("username", it.username); put("password", it.password) } } ?: JsonNull)
+                put("host", spec.host); put("port", spec.port); put("tag", spec.tag)
+            }
         }
     }
 
@@ -151,6 +156,10 @@ class CoreInputVectorsTest {
             uuid = o.text("uuid"), host = o.text("host"), port = o.number("port"), alterId = o.number("alterId"),
             security = o.text("security"), tls = o.getValue("tls").let { if (it is JsonNull) null else tls(it.jsonObject) },
             transport = transport(o.getValue("transport").jsonObject), tag = o.text("tag"),
+        )
+        "socks" -> OutboundSpec.Socks(
+            login = o.getValue("login").let { if (it is JsonNull) null else login(it) },
+            host = o.text("host"), port = o.number("port"), tag = o.text("tag"),
         )
         else -> error("no kind $kind")
     }

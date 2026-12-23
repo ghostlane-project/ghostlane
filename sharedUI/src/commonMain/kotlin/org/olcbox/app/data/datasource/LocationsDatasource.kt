@@ -1485,6 +1485,7 @@ class LocationsRepositoryImpl(
             is OutboundSpec.Trojan -> LocationKind.Trojan
             is OutboundSpec.Shadowsocks -> LocationKind.Shadowsocks
             is OutboundSpec.Vmess -> LocationKind.Vmess
+            is OutboundSpec.Socks -> LocationKind.Socks
         }
         return LocationConfig(
             name = spec.tag,

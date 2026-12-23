@@ -11,11 +11,18 @@ Which protocols Ghostlane connects over, which engine carries each, and how the 
 | Trojan | the Rust core |
 | Shadowsocks, AEAD and 2022 | the Rust core |
 | VMess | the Rust core |
+| SOCKS5, with a login or without; the app does not encrypt it | the Rust core |
 | XHTTP | the Rust core |
 
 A link that asks for something the app cannot carry is left out at import
 rather than added as a server that can never connect: a Shadowsocks plugin or
-stream cipher, Trojan over Reality, VMess over mKCP or QUIC.
+stream cipher, Trojan over Reality, VMess over mKCP or QUIC, SOCKS5 over TLS.
+
+A **SOCKS5** proxy (`socks5://user:password@host:port`, or `socks://` as v2rayN writes
+it) is for a program that does the encryption itself, such as one that listens on this
+device, or for a proxy on a network you trust. What the app sends to it is not
+encrypted, the login included, and the server's card says so. It is connected when you
+pick it; smart connect and the lowest-latency choice do not move you to one.
 
 The table is the set the apps start. The iPhone runs the same core behind its
 packet tunnel, and the lines it refuses are named under [On iPhone](#on-iphone);

@@ -143,6 +143,7 @@ class LocalizationTest {
             "wire_https" to board.wireHttps,
             "wire_stream" to board.wireStream,
             "wire_stream_no_handshake" to board.wireStreamNoHandshake,
+            "wire_open" to board.wireOpen,
             "ping_ms" to board.pingMs,
             "no_ping" to board.noPing,
             "seats_full" to board.seatsFull,

@@ -26,6 +26,10 @@ The first launch says whose servers the app uses, what it takes and that it need
 
 A provider can now answer that a list has ended, has used up its traffic, is paused or is suspended, and the app says so, on the iPhone too, instead of showing servers that do not connect. A list that was bought a moment ago and is not ready yet is asked for again by itself. For providers: `sub-closed` and `Retry-After` in docs/providers.md.
 
+### SOCKS5 servers
+
+A `socks5://` or `socks://` link now adds a server, with a login or without one, for a proxy that does its own encryption (#306). The app does not encrypt what it sends to a SOCKS5 proxy, says so on the server's card, and never switches to one by itself.
+
 ### Fixed
 
 A Hysteria2 password with characters escaped in the link (`%2F`, `%3A`) was sent to the server as written, so the connection was refused. It is now decoded. A `+` in a Trojan, Shadowsocks or Hysteria2 password stays a `+`.
