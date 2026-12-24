@@ -27,6 +27,7 @@ object RustCarriers {
         LocationConfig.PROVIDER_DION,
         LocationConfig.PROVIDER_KTALK,
         LocationConfig.PROVIDER_VKTEAMS,
+        LocationConfig.PROVIDER_BITRIX24,
         LocationConfig.PROVIDER_JITSI
     )
 

@@ -37,6 +37,12 @@ object OlcrtcFailure {
     const val NO_PEER = "Nobody is serving this room right now."
 
     /**
+     * The line came up and nothing came back through it: what a server the network filters looks
+     * like. The log keeps the engine's own words; the person needs the next step.
+     */
+    const val NOTHING_BACK = "This line does not carry traffic from your network. Try another one."
+
+    /**
      * Only what the engine actually classified as a version problem: an
      * explicit version error, a rejection giving that reason, or records whose
      * magic belongs to another protocol. A silent peer is not one of these.
@@ -52,6 +58,7 @@ object OlcrtcFailure {
         raw.contains("peer did not answer the handshake", ignoreCase = true) -> SILENT
         raw.contains("key does not match the peer", ignoreCase = true) -> KEY
         raw.contains("no peer in room", ignoreCase = true) -> NO_PEER
+        raw.contains("no traffic reached the internet through", ignoreCase = true) -> NOTHING_BACK
         else -> raw
     }
 }

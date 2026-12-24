@@ -242,6 +242,7 @@
     <string name="olcrtc_failure_key">Ключ не подходит к этому серверу. Импортируйте ссылку заново.</string>
     <string name="olcrtc_failure_key_gone">Ваш ключ для этой комнаты больше не действует. Обновите список серверов и попробуйте снова.</string>
     <string name="olcrtc_failure_no_peer">Сейчас эту комнату никто не обслуживает.</string>
+    <string name="line_carries_nothing">Эта линия не работает в вашей сети. Выберите другую.</string>
     <string name="olcrtc_failure_protocol">Сервер этой комнаты работает на другой версии протокола olcRTC. Обновите приложение или попросите оператора обновить сервер.</string>
     <string name="olcrtc_failure_silent">Сервер этой комнаты не ответил. Возможно, он выключен, устарел или больше не знает ваш ключ. Попробуйте другую комнату или обновите список серверов.</string>
     <string name="onboarding_account_note">Регистрироваться не нужно. Ни аналитики, ни рекламы.</string>

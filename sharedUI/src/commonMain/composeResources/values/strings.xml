@@ -242,6 +242,7 @@
     <string name="olcrtc_failure_key">The key does not match this server. Import the link again.</string>
     <string name="olcrtc_failure_key_gone">Your key for this room is no longer valid. Refresh the server list, then try again.</string>
     <string name="olcrtc_failure_no_peer">Nobody is serving this room right now.</string>
+    <string name="line_carries_nothing">This line does not carry traffic from your network. Try another one.</string>
     <string name="olcrtc_failure_protocol">This room's server runs a different olcRTC protocol version. Update the app, or ask the operator to update the server.</string>
     <string name="olcrtc_failure_silent">This room's server did not answer. It may be offline, out of date, or no longer hold your key. Try another room, or refresh the server list.</string>
     <string name="onboarding_account_note">Nothing to sign up for, no analytics and no ads.</string>

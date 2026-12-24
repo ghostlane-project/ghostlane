@@ -242,6 +242,7 @@
     <string name="olcrtc_failure_key">密钥与此服务器不匹配。请重新导入链接。</string>
     <string name="olcrtc_failure_key_gone">你在这个房间的密钥已失效。请刷新服务器列表后重试。</string>
     <string name="olcrtc_failure_no_peer">目前没有人在服务这个房间。</string>
+    <string name="line_carries_nothing">此线路在您的网络中无法使用。请换一条线路。</string>
     <string name="olcrtc_failure_protocol">这个房间的服务器运行的是不同版本的 olcRTC 协议。请更新应用，或请运营者更新服务器。</string>
     <string name="olcrtc_failure_silent">这个房间的服务器没有响应。它可能已离线、版本过旧，或不再持有你的密钥。请尝试其他房间，或刷新服务器列表。</string>
     <string name="onboarding_account_note">不用注册，没有统计分析，也没有广告。</string>

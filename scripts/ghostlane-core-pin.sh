@@ -5,7 +5,14 @@
 # build-ghostlane-core-ios.sh. Moving the core is a change of this one line
 # (the UniFFI Swift is generated from the library at each build).
 #
-# Now: ghostlane-project/xray-rust eaf5b844 (the fork's ghostlane): cd74689d + a geosite
+# Now: ghostlane-project/xray-rust d2fb71b8 (the fork's ghostlane): eaf5b844 + serde
+# 1.0.230 and pin-project-lite 0.2.19 (#22, else tests only), and the Bitrix24 carrier for
+# the Rust client (crates olc-bitrix24 and olc-lkdata, the second taken out of
+# olc-salutejazz; wired into olc-client, olc-ffi and ghostlane-engine; #23). iOS closure:
+# changed (both crates join it), the library is 5170200 bytes larger (254856960; Core build
+# 51656673430), over the step's limit, raised for this one move
+# (IOS_SIZE_MAX_GROWTH=5242880): a whole carrier crate.
+# Before it: ghostlane-project/xray-rust eaf5b844 (the fork's ghostlane): cd74689d + a geosite
 # list held at the length of its names, in a table of five bytes a slot, and read from
 # its file record by record: about a third of the memory it took. A geosite entry may
 # hold 400,000 names and a configuration 500,000 name matchers, twice what they were
@@ -189,5 +196,5 @@
 # end logged at info + ghostlane-core's `boring` feature (1.0.476: VK Calls'
 # SFU refused str0m's own DTLS hello with handshake_failure) + the VK, MTS and DTLS diagnostics at info (1.0.477: VK's hello unanswered; 1.0.478: no data channel opened, audio only; 1.0.479: none still) + sctp-proto vendored, reading the INIT ACK's Unrecognized Parameter VK's SFU sends (the channels open) + a VK signalling socket silent for 30 s is ended and the call rejoined; the debugging diagnostics back at debug (store build).
 GHOSTLANE_CORE_REPO="${GHOSTLANE_CORE_REPO:-ghostlane-project/xray-rust}"
-GHOSTLANE_CORE_COMMIT=eaf5b844b4eedad485ad59f2e5336cb030be7180
+GHOSTLANE_CORE_COMMIT=d2fb71b8ed3fc2cae8409dfe52ca9f1ff36f5c35
 GHOSTLANE_CORE_TOOLCHAIN="${GHOSTLANE_CORE_TOOLCHAIN:-1.96.0}"

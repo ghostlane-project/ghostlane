@@ -91,6 +91,11 @@ enum RoomListTests {
               "a Kontur Talk line carries the room's link as its room")
         check(RoomList.parse("olcrtc://ktalk?datachannel@acme.ktalk.ru/abcdefghijkl#\(key)", keyHex: key, carrier: "jitsi") == nil,
               "a Kontur Talk line is not Jitsi's")
+        check(RoomList.normalizedCarrier("Bitrix24") == "bitrix24", "Bitrix24 is its own carrier")
+        check(RoomList.parse("olcrtc://bitrix24?datachannel@acme.bitrix24.ru/abcd1234#\(key)", keyHex: key, carrier: "bitrix24")?.primary == "acme.bitrix24.ru/abcd1234",
+              "a Bitrix24 line carries the portal and the alias as its room")
+        check(RoomList.parse("olcrtc://bitrix24?datachannel@acme.bitrix24.ru/abcd1234#\(key)", keyHex: key, carrier: "ktalk") == nil,
+              "a Bitrix24 line is not Kontur Talk's")
 
         // A carrier this file does not know joins no known carrier's group,
         // where Kotlin's picker would have called it WB Stream.

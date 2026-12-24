@@ -67,6 +67,7 @@ import org.olcbox.app.vpn.desktop.FailedEngine
 import org.olcbox.app.vpn.desktop.LineChange
 import org.olcbox.app.vpn.desktop.LineConfigs
 import org.olcbox.app.vpn.desktop.LineSupervision
+import org.olcbox.app.vpn.desktop.LoopbackPorts
 import org.olcbox.app.vpn.desktop.LinuxKillSwitch
 import org.olcbox.app.vpn.desktop.MacKillSwitch
 import org.olcbox.app.vpn.desktop.TunnelSettle
@@ -183,6 +184,10 @@ class DesktopVpnManager private constructor(
      */
     private val _proxySocksPort = MutableStateFlow<Int?>(null)
     val proxySocksPort: StateFlow<Int?> = _proxySocksPort.asStateFlow()
+
+    /** Where the system was told to ask for the PAC; null while no system proxy of ours is set. */
+    private val _proxyPacUrl = MutableStateFlow<String?>(null)
+    val proxyPacUrl: StateFlow<String?> = _proxyPacUrl.asStateFlow()
 
     private val _lanProxyEndpoint = MutableStateFlow<String?>(null)
     val lanProxyEndpoint: StateFlow<String?> = _lanProxyEndpoint.asStateFlow()
@@ -866,7 +871,7 @@ class DesktopVpnManager private constructor(
             HostExternal.proxyRefusal(OlcSession.external(location), desktopMode == DesktopMode.SystemProxy)?.let { error(it) }
             // The login a line of the module's port asks for is made here, for this start, and carried to
             // the tunnel's consumers by these settings; it is never stored, and no proxy mode is left to read it.
-            val socksSettings = _socksProxySettings.value.normalized().let {
+            val writtenSettings = _socksProxySettings.value.normalized().let {
                 if (OlcSession.external(location)) it.withModuleLogin() else it
             }
 
@@ -877,6 +882,17 @@ class DesktopVpnManager private constructor(
             val routingSettings = saved.tunnelRouting(active, desktopRoutingModes(), providerSets::ready)
             val verboseLogs = routingSettings.verboseDebugLogs
             val isOlcrtc = location.kind == org.olcbox.app.net.LocationKind.Olcrtc
+            // A room listens on the port of the settings. Held by another program, that port would
+            // answer in the room's place, so this session takes a free one.
+            val socksSettings = if (isOlcrtc) {
+                writtenSettings.copy(
+                    port = LoopbackPorts.orFree(writtenSettings.port) { free ->
+                        addLog("port ${writtenSettings.port} is held by another program, so this session uses $free")
+                    }
+                )
+            } else {
+                writtenSettings
+            }
             // Where the rules apply, if anywhere (desktopRulesHome). Global with
             // no rules of the user's keeps every core and tunnel as it was.
             val rulesHome = desktopRulesHome(routingSettings.needsRules)
@@ -1227,7 +1243,8 @@ class DesktopVpnManager private constructor(
                     built = SessionBuild(
                         mode = desktopMode,
                         routing = routingSettings,
-                        socks = socksSettings,
+                        // As they are written: what a later look compares with the settings.
+                        socks = writtenSettings,
                         letsEveryLineOut = letsEveryLineOut,
                         outsideApps = outsideApps
                     ),
@@ -1488,6 +1505,7 @@ class DesktopVpnManager private constructor(
             socksPassword = socksSettings.password
         )
         _proxySocksPort.value = socksSettings.port
+        _proxyPacUrl.value = pacServer.url
         proxyController.enable(
             org.olcbox.app.vpn.desktop.DesktopProxyTarget(
                 pacUrl = pacServer.url,
@@ -2132,6 +2150,7 @@ class DesktopVpnManager private constructor(
 
         pacServer.stop()
         _proxySocksPort.value = null
+        _proxyPacUrl.value = null
 
         stopDesktopCores()
         stopProcess(process)

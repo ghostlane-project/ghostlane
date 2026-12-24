@@ -186,6 +186,14 @@ data class LocationConfig(
          */
         const val PROVIDER_VKTEAMS = "vkteams"
         /**
+         * The tenth carrier (Bitrix24, joined as a guest), in the engine's
+         * `ghostlane` line. Forwarded verbatim like the others; the room is
+         * `<portal>/<alias>` or the conference's link,
+         * `https://<portal>.bitrix24.ru/video/<alias>`, which the engine takes
+         * whole. The lane is `datachannel`.
+         */
+        const val PROVIDER_BITRIX24 = "bitrix24"
+        /**
          * The carrier a room with no carrier name (a blank one) lands on. A
          * live one: Telemost and WB Stream are refused by the Rust core
          * (vpn/olc/RustCarriers), and so is a name the app does not know.
@@ -211,7 +219,8 @@ data class LocationConfig(
             PROVIDER_MTSLINK,
             PROVIDER_DION,
             PROVIDER_KTALK,
-            PROVIDER_VKTEAMS
+            PROVIDER_VKTEAMS,
+            PROVIDER_BITRIX24
         )
 
         val supportedTransports = listOf(
@@ -238,6 +247,8 @@ data class LocationConfig(
                 PROVIDER_KTALK -> listOf(TRANSPORT_DATACHANNEL)
                 // VK Teams relays a guest's camera: vp8channel alone.
                 PROVIDER_VKTEAMS -> listOf(TRANSPORT_VP8CHANNEL)
+                // Bitrix24 carries data channels between guests: datachannel alone.
+                PROVIDER_BITRIX24 -> listOf(TRANSPORT_DATACHANNEL)
                 else -> supportedTransports
             }
         }
@@ -254,6 +265,7 @@ data class LocationConfig(
                 PROVIDER_DION -> PROVIDER_DION
                 PROVIDER_KTALK -> PROVIDER_KTALK
                 PROVIDER_VKTEAMS, "myteam" -> PROVIDER_VKTEAMS
+                PROVIDER_BITRIX24 -> PROVIDER_BITRIX24
                 // A name the app does not know stays itself: never another
                 // carrier's room (RustCarriers.refusal says "update the app").
                 "" -> DEFAULT_BYPASS_PROVIDER
@@ -297,6 +309,7 @@ data class LocationConfig(
                 PROVIDER_DION -> "DION"
                 PROVIDER_KTALK -> "Kontur Talk"
                 PROVIDER_VKTEAMS -> "VK Teams"
+                PROVIDER_BITRIX24 -> "Bitrix24"
                 else -> provider.trim()
             }
         }

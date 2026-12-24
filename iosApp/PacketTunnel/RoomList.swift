@@ -141,6 +141,7 @@ enum RoomList {
         case "dion": return "dion"
         case "ktalk": return "ktalk"
         case "vkteams", "myteam": return "vkteams"
+        case "bitrix24": return "bitrix24"
         default: return value
         }
     }

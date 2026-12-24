@@ -250,7 +250,9 @@ class DesktopProxyModeTest {
         for (url in listOf(
             "http://127.0.0.1:10809/proxy.pac", "http://localhost:10809/proxy.pac",
             "  http://127.0.0.1:10809/proxy.pac\n",
-            "HTTP://LOCALHOST:10809/proxy.pac", "Http://127.0.0.1:10809/proxy.pac"
+            "HTTP://LOCALHOST:10809/proxy.pac", "Http://127.0.0.1:10809/proxy.pac",
+            // Where the server goes while another program holds 10809.
+            "http://127.0.0.1:${PacServer.PAC_PORT_SPARE}/proxy.pac"
         )) assertTrue(OwnPacUrl.isOurs(url), url)
     }
 

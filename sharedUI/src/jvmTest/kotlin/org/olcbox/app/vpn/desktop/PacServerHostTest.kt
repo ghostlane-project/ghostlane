@@ -1,10 +1,13 @@
 package org.olcbox.app.vpn.desktop
 
+import java.net.BindException
+import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -33,6 +36,33 @@ class PacServerHostTest {
             val text = socket.getInputStream().readBytes().toString(Charsets.UTF_8)
             val status = text.lineSequence().first().split(" ")[1].toInt()
             return Answer(status, text.substringAfter("\r\n\r\n", ""))
+        }
+    }
+
+    /** A Mac in the field: another proxy program held 10809, and the connect died with "Address already in use". */
+    @Test
+    fun aPortHeldByAnotherProgramMovesTheServerAndItsUrl() {
+        ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { other ->
+            val spare = freePort()
+            val pac = PacServer(port = other.localPort, sparePort = spare).also { server = it }
+            pac.start(socksPort = 45678)
+            assertEquals("http://127.0.0.1:$spare/proxy.pac", pac.url)
+            val answer = ask(spare, "127.0.0.1:$spare")
+            assertEquals(200, answer.status)
+            assertTrue("45678" in answer.body, answer.body)
+        }
+    }
+
+    @Test
+    fun bothPortsHeldIsSaidInWords() {
+        val here = InetAddress.getByName("127.0.0.1")
+        ServerSocket(0, 1, here).use { one ->
+            ServerSocket(0, 1, here).use { two ->
+                val refused = assertFailsWith<BindException> {
+                    PacServer(port = one.localPort, sparePort = two.localPort).start()
+                }
+                assertTrue("held by other programs" in refused.message.orEmpty(), refused.message)
+            }
         }
     }
 

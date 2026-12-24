@@ -38,6 +38,16 @@ class OlcrtcFailureTest {
         assertEquals(OlcrtcFailure.NO_PEER, OlcrtcFailure.describe("failed: handshake: no peer in room: read welcome"))
     }
 
+    /** The desktop's and Android's words for a line that came up and carried nothing. */
+    @Test
+    fun aLineThatCarriedNothingSaysWhatToDo() {
+        for (raw in listOf(
+            "Desktop proxy is up but no traffic reached the internet through it",
+            "Desktop macOS TUN is up but no traffic reached the internet through it",
+            "No traffic reached the internet through the tunnel"
+        )) assertEquals(OlcrtcFailure.NOTHING_BACK, OlcrtcFailure.describe(raw))
+    }
+
     @Test
     fun anythingElsePassesThrough() {
         assertEquals("carrier auth failed", OlcrtcFailure.describe("carrier auth failed"))

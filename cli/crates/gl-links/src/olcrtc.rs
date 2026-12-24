@@ -59,6 +59,7 @@ pub fn normalize_provider(s: &str) -> Option<&'static str> {
         "dion" => Some("dion"),
         "ktalk" => Some("ktalk"),
         "vkteams" | "myteam" => Some("vkteams"),
+        "bitrix24" => Some("bitrix24"),
         _ => None,
     }
 }
@@ -238,6 +239,35 @@ mod vkteams_tests {
             assert_eq!(parsed.transport, "vp8channel");
             assert_eq!(parsed.room, room);
             assert_eq!(parsed.label, "DE · olcRTC · Teams");
+        }
+    }
+}
+
+#[cfg(test)]
+mod bitrix24_tests {
+    use super::*;
+
+    const KEY: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+    #[test]
+    fn bitrix24_is_a_carrier_and_a_near_name_is_not() {
+        assert_eq!(normalize_provider("bitrix24"), Some("bitrix24"));
+        assert_eq!(normalize_provider(" Bitrix24 "), Some("bitrix24"));
+        assert_eq!(normalize_provider("bitrix"), None);
+    }
+
+    #[test]
+    fn a_bitrix24_room_is_kept_as_written_id_or_link() {
+        for room in [
+            "acme.bitrix24.ru/abcd1234",
+            "https://acme.bitrix24.ru/video/abcd1234",
+        ] {
+            let line = format!("olcrtc://bitrix24?datachannel@{room}#{KEY}$DE · olcRTC · Bitrix24");
+            let parsed = parse_olcrtc(&line).expect("a Bitrix24 line");
+            assert_eq!(parsed.provider, "bitrix24");
+            assert_eq!(parsed.transport, "datachannel");
+            assert_eq!(parsed.room, room);
+            assert_eq!(parsed.label, "DE · olcRTC · Bitrix24");
         }
     }
 }
