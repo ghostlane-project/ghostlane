@@ -507,6 +507,7 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
             val routingSettings by dependencies.homeViewModel.routingSettings.collectAsState()
             val socksProxySettings by dependencies.vpnManager.socksProxySettings.collectAsState()
             val proxySocksPort by dependencies.vpnManager.proxySocksPort.collectAsState()
+            val proxyPacUrl by dependencies.vpnManager.proxyPacUrl.collectAsState()
             val vpnStatus by dependencies.vpnManager.status.collectAsState()
             val lanProxyEndpoint by dependencies.vpnManager.lanProxyEndpoint.collectAsState()
             val lanProxyHealth by dependencies.vpnManager.lanProxyHealth.collectAsState()
@@ -682,7 +683,7 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
                         // a component that is not in the path.
                         connectionDetails = if (effectiveConnectionMode?.mode == DesktopConnectionMode.Proxy) {
                             listOf(
-                                "PAC URL" to "http://127.0.0.1:10809/proxy.pac",
+                                "PAC URL" to (proxyPacUrl ?: "http://127.0.0.1:10809/proxy.pac"),
                                 "PAC Target" to "SOCKS5 ${socksProxySettings.host}:${proxySocksPort ?: socksProxySettings.port}"
                             )
                         } else {

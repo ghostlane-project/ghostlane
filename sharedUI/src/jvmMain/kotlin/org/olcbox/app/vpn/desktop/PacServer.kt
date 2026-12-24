@@ -2,13 +2,15 @@ package org.olcbox.app.vpn.desktop
 
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
+import java.net.BindException
 import java.net.InetSocketAddress
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.Executors
 
 class PacServer(
     private val host: String = PAC_HOST,
-    private val port: Int = PAC_PORT
+    private val port: Int = PAC_PORT,
+    private val sparePort: Int = PAC_PORT_SPARE
 ) {
     private var server: HttpServer? = null
     @Volatile
@@ -18,7 +20,7 @@ class PacServer(
     }
 
     val url: String
-        get() = "http://$host:$port/proxy.pac"
+        get() = "http://$host:${server?.address?.port ?: port}/proxy.pac"
 
     fun start(
         socksHost: String = LOCAL_SOCKS_HOST,
@@ -31,7 +33,7 @@ class PacServer(
         executor = Executors.newSingleThreadExecutor { runnable ->
             Thread(runnable, "OlcboxPacServer").apply { isDaemon = true }
         }
-        server = HttpServer.create(InetSocketAddress(host, port), 0).also { httpServer ->
+        server = listen().also { httpServer ->
             // Answered only to a request that names this server by its own address: a page that reaches
             // the port through a name it controls (a rebound one) sends that name, and gets nothing.
             val bound = httpServer.address.port
@@ -45,6 +47,19 @@ class PacServer(
             }
             httpServer.executor = executor
             httpServer.start()
+        }
+    }
+
+    /** On [port], or on [sparePort] while another program holds it. */
+    private fun listen(): HttpServer = try {
+        HttpServer.create(InetSocketAddress(host, port), 0)
+    } catch (taken: BindException) {
+        try {
+            HttpServer.create(InetSocketAddress(host, sparePort), 0)
+        } catch (alsoTaken: BindException) {
+            throw BindException(
+                "ports $port and $sparePort are held by other programs; quit the other VPN or proxy and connect again"
+            ).apply { initCause(alsoTaken) }
         }
     }
 
@@ -96,6 +111,9 @@ class PacServer(
     companion object {
         const val PAC_HOST = "127.0.0.1"
         const val PAC_PORT = 10809
+
+        /** Where the server goes while another program holds [PAC_PORT]; ours too when it is found left behind. */
+        const val PAC_PORT_SPARE = 20809
         const val LOCAL_SOCKS_HOST = "127.0.0.1"
         const val LOCAL_SOCKS_PORT = 10808
 

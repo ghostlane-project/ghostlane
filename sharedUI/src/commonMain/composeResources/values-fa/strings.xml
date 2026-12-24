@@ -242,6 +242,7 @@
     <string name="olcrtc_failure_key">کلید با این سرور هم‌خوانی ندارد. پیوند را دوباره وارد کنید.</string>
     <string name="olcrtc_failure_key_gone">کلید شما برای این اتاق دیگر معتبر نیست. فهرست سرورها را به‌روز کنید و دوباره تلاش کنید.</string>
     <string name="olcrtc_failure_no_peer">در حال حاضر کسی به این اتاق خدمت نمی‌دهد.</string>
+    <string name="line_carries_nothing">این خط در شبکهٔ شما کار نمی‌کند. خط دیگری را امتحان کنید.</string>
     <string name="olcrtc_failure_protocol">سرور این اتاق نسخهٔ دیگری از پروتکل olcRTC را اجرا می‌کند. برنامه را به‌روز کنید یا از گردانندهٔ سرور بخواهید آن را به‌روز کند.</string>
     <string name="olcrtc_failure_silent">سرور این اتاق پاسخ نداد. شاید خاموش یا قدیمی باشد یا دیگر کلید شما را نداشته باشد. اتاق دیگری را امتحان کنید یا فهرست سرورها را به‌روز کنید.</string>
     <string name="onboarding_account_note">نیازی به ثبت‌نام نیست؛ بدون تحلیل رفتار و بدون تبلیغات.</string>

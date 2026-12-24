@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import multiplatform_app.sharedui.generated.resources.Res
 import multiplatform_app.sharedui.generated.resources.kill_switch_blocked
 import multiplatform_app.sharedui.generated.resources.kill_switch_blocked_mac
+import multiplatform_app.sharedui.generated.resources.line_carries_nothing
 import multiplatform_app.sharedui.generated.resources.olcrtc_failure_key
 import multiplatform_app.sharedui.generated.resources.olcrtc_failure_key_gone
 import multiplatform_app.sharedui.generated.resources.olcrtc_failure_no_peer
@@ -32,6 +33,7 @@ internal val NOTICES: Map<String, StringResource> = mapOf(
     OlcrtcFailure.SILENT to Res.string.olcrtc_failure_silent,
     OlcrtcFailure.KEY_GONE to Res.string.olcrtc_failure_key_gone,
     OlcrtcFailure.NO_PEER to Res.string.olcrtc_failure_no_peer,
+    OlcrtcFailure.NOTHING_BACK to Res.string.line_carries_nothing,
     // A desktop's kill switch, holding traffic with no tunnel up: Linux's, and the Mac's.
     KILL_SWITCH_HOLDS_TRAFFIC to Res.string.kill_switch_blocked,
     KILL_SWITCH_HOLDS_TRAFFIC_MAC to Res.string.kill_switch_blocked_mac
