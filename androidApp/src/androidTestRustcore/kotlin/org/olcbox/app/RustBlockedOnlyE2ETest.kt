@@ -21,8 +21,9 @@ import org.olcbox.app.vpn.service.RustCore
  * core routes by the list. Asked through the core's SOCKS port, as hev hands it what the phone's
  * apps open: a listed name (under a listed domain) and a listed address go by the line, to a
  * VLESS far end on loopback that answers them itself and never dials them; an unlisted name goes
- * straight out, so its own server answers and the far end never hears of it. The app's own check
- * of the tunnel (1.1.1.1, unlisted) goes straight out too.
+ * straight out, so its own server answers and the far end never hears of it. What the app asks to
+ * learn whether the server is there (1.1.1.1, unlisted) goes by the line all the same: straight
+ * out it would be answered whatever became of the server.
  */
 @RunWith(AndroidJUnit4::class)
 class RustBlockedOnlyE2ETest {
@@ -40,7 +41,8 @@ class RustBlockedOnlyE2ETest {
         val nonce = "LISTED-${System.nanoTime()}"
         val listedName = "www.rutracker.org"
         val listedAddress = "104.16.0.1"
-        val unlisted = "one.one.one.one"
+        // Neither the name nor an address of it is in the list, and none is one the app asks itself.
+        val unlisted = "www.wikipedia.org"
         FarEnd(VlessFar(id), nonce, answered = setOf("$listedName:80", "$listedAddress:80")).use { far ->
             e2e.consent()
             e2e.save(
@@ -70,10 +72,9 @@ class RustBlockedOnlyE2ETest {
                 e2e.say("RESULT blocked-only, an unlisted name: ${direct.lineSequence().firstOrNull()}; ${far.report()}")
                 assertTrue("an unlisted name is answered by its own server: '$direct'", direct.startsWith("HTTP/"))
                 assertFalse("and not by the far end: '$direct'", direct.contains(nonce))
-                assertTrue(
-                    "the far end never heard of the unlisted name: ${far.report()}",
-                    far.seen.none { it.startsWith("$unlisted:") || it == "1.1.1.1:80" || it == "1.0.0.1:80" }
-                )
+                assertTrue("the far end never heard of the unlisted name: ${far.report()}", far.seen.none { it.startsWith("$unlisted:") })
+
+                assertTrue("the app's own check goes by the line: ${far.report()}", far.seen.any { it.startsWith("1.1.1.1:") })
             } finally {
                 e2e.stop()
             }

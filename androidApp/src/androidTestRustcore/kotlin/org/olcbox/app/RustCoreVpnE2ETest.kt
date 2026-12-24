@@ -332,9 +332,11 @@ class RustCoreVpnE2ETest {
         consent()
         // A Reality line named by a hostname (a resolver answers `localhost` on any network), under
         // Bypass Russia: the service resolves the name, writes the config with the lists inline,
-        // and the core starts and opens its SOCKS port. Nothing answers on the other end: only
-        // the start is asserted, not a connection.
-        val link = "vless://11111111-1111-1111-1111-111111111111@localhost:44321" +
+        // and the core starts and opens its SOCKS port. The other end takes the connection and says
+        // nothing: only the start is asserted, not a connection. A port nobody listens on refused
+        // at once, and the session was over before this test asked whether the core runs.
+        val silent = java.net.ServerSocket(0)
+        val link = "vless://11111111-1111-1111-1111-111111111111@localhost:${silent.localPort}" +
             "?security=reality&encryption=none&pbk=jNXHt1yRo0vDuchQlIP6Z0ZvjT3KtzVI-T4E7RoLJS0" +
             "&sid=ab12cd34&fp=chrome&sni=www.microsoft.com&flow=xtls-rprx-vision&type=tcp#h"
         saveProfile(link, RoutingSettings(mode = RoutingMode.BypassRussia))
@@ -349,7 +351,11 @@ class RustCoreVpnE2ETest {
             assertFalse("the core is running", !RustCoreEngine.isCoreRunning())
             say("RESULT hostname + Bypass Russia: the core started")
         } finally {
-            stopAndWait()
+            try {
+                stopAndWait()
+            } finally {
+                silent.close()
+            }
         }
     }
 
