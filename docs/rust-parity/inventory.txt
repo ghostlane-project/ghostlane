@@ -97,6 +97,7 @@ carrier.mtslink                      | a,i,m,l,w,c | sharedUI/src/commonMain/kot
 carrier.dion                         | a,i,m,l,w,c | sharedUI/src/commonMain/kotlin/org/olcbox/app/data/model/LocationConfig.kt::PROVIDER_DION | olcRTC over DION, a room is the event's link, over vp8channel
 carrier.ktalk                        | a,i,m,l,w,c | sharedUI/src/commonMain/kotlin/org/olcbox/app/data/model/LocationConfig.kt::PROVIDER_KTALK | olcRTC over Kontur Talk, a room is the room's link, over datachannel
 carrier.vkteams                      | a,i,m,l,w,c | sharedUI/src/commonMain/kotlin/org/olcbox/app/data/model/LocationConfig.kt::PROVIDER_VKTEAMS | olcRTC over VK Teams, a room is the call's join link, over vp8channel
+carrier.bitrix24                     | a,i,m,l,w,c | sharedUI/src/commonMain/kotlin/org/olcbox/app/data/model/LocationConfig.kt::PROVIDER_BITRIX24 | olcRTC over Bitrix24, a room is the portal and the conference alias, over datachannel
 transport.datachannel                | a,i,m,l,w,c | sharedUI/src/commonMain/kotlin/org/olcbox/app/data/model/LocationConfig.kt::TRANSPORT_DATACHANNEL | olcRTC over the carrier's data channel
 transport.vp8channel                 | a,i,m,l,w,c | sharedUI/src/commonMain/kotlin/org/olcbox/app/data/model/LocationConfig.kt::TRANSPORT_VP8CHANNEL | olcRTC inside the carrier's video (vp8channel)
 transport.seichannel                 | a,m,l,w,c | sharedUI/src/commonMain/kotlin/org/olcbox/app/data/model/LocationConfig.kt::TRANSPORT_SEICHANNEL | olcRTC over SEI frames (seichannel)

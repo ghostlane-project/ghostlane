@@ -506,6 +506,20 @@
     {
       "expect": {
         "key": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+        "label": "DE · olcRTC · Bitrix24",
+        "provider": "bitrix24",
+        "room": "acme.bitrix24.ru/abcd1234",
+        "transport": "datachannel",
+        "vp8Batch": 0,
+        "vp8FPS": 0
+      },
+      "group": "olcrtc",
+      "line": "olcrtc://bitrix24?datachannel@acme.bitrix24.ru/abcd1234#0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef$DE · olcRTC · Bitrix24",
+      "name": "partner-bitrix24"
+    },
+    {
+      "expect": {
+        "key": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
         "label": "DE · olcRTC · Talk",
         "provider": "ktalk",
         "room": "acme.ktalk.ru/abcdefghijkl",
@@ -769,6 +783,14 @@
           [
             "MyTeam",
             "vkteams"
+          ],
+          [
+            "bitrix24",
+            "bitrix24"
+          ],
+          [
+            "Bitrix24",
+            "bitrix24"
           ],
           [
             "zoom",

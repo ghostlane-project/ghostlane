@@ -35,6 +35,7 @@ class OlcRtcUdpRelayTest {
             LocationConfig.PROVIDER_WB_STREAM to LocationConfig.TRANSPORT_DATACHANNEL,
             LocationConfig.PROVIDER_WB_STREAM to LocationConfig.TRANSPORT_VP8CHANNEL,
             LocationConfig.PROVIDER_SALUTEJAZZ to LocationConfig.TRANSPORT_DATACHANNEL,
+            LocationConfig.PROVIDER_BITRIX24 to LocationConfig.TRANSPORT_DATACHANNEL,
             LocationConfig.PROVIDER_TELEMOST to LocationConfig.TRANSPORT_VP8CHANNEL
         )
         for ((provider, transport) in withLane) {

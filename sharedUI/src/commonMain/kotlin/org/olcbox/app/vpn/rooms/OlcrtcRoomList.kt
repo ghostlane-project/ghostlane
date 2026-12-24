@@ -122,6 +122,7 @@ object OlcrtcRoomList {
         "dion" -> "dion"
         "ktalk" -> "ktalk"
         "vkteams", "myteam" -> "vkteams"
+        "bitrix24" -> "bitrix24"
         else -> v
     }
 

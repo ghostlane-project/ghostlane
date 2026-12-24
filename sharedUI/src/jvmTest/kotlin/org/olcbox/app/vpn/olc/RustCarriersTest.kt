@@ -209,6 +209,28 @@ class RustCarriersTest {
         )
     }
 
+    @Test
+    fun bitrix24IsCarriedAndRunsDatachannelAlone() {
+        assertNull(RustCarriers.refusal("bitrix24", "datachannel"))
+        assertEquals(LocationConfig.PROVIDER_BITRIX24, LocationConfig.normalizeProvider(" Bitrix24 "))
+        assertEquals(
+            listOf(LocationConfig.TRANSPORT_DATACHANNEL),
+            LocationConfig.supportedTransportsForProvider("bitrix24")
+        )
+        assertEquals("Bitrix24", LocationConfig.providerDisplayName("bitrix24"))
+        assertEquals(
+            LocationConfig.TRANSPORT_DATACHANNEL,
+            LocationConfig.normalizeTransport(LocationConfig.TRANSPORT_VP8CHANNEL, "bitrix24")
+        )
+        assertEquals(1, LocationConfig.supportedBypassProviders.count { it == LocationConfig.PROVIDER_BITRIX24 })
+        // No alias: a name near it is a carrier this app does not know.
+        assertEquals("bitrix", LocationConfig.normalizeProvider("bitrix"))
+        assertEquals(
+            "This version of the app does not carry \"bitrix\" rooms. Update the app.",
+            RustCarriers.refusal("bitrix", "datachannel")
+        )
+    }
+
     /**
      * A name this table does not know used to be read as SaluteJazz over
      * datachannel. It keeps its own name now, and is refused before any tunnel.

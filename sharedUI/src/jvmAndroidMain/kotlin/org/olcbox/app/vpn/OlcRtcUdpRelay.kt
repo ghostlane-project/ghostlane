@@ -8,8 +8,8 @@ import org.olcbox.app.data.model.LocationConfig
  * with no lane otherwise.
  *
  * hev asks the engine for an association for every UDP socket off the tun
- * (full-cone). Only livekit (WB Stream) and SaluteJazz have a lane behind
- * datachannel; the jitsi engine, whose only transport it is, does not.
+ * (full-cone). Only livekit (WB Stream), SaluteJazz and Bitrix24 have a lane
+ * behind datachannel; the jitsi engine, whose only transport it is, does not.
  * Off, the engine answers each association at once with host unreachable, so
  * UDP fails fast there. On, the engine (7b78fd4a753c, olcrtc#49) takes the
  * association on a link without the lane for what it carries off the lane —
@@ -27,7 +27,8 @@ import org.olcbox.app.data.model.LocationConfig
 object OlcRtcUdpRelay {
     private val DATACHANNEL_LANE_PROVIDERS = setOf(
         LocationConfig.PROVIDER_WB_STREAM,
-        LocationConfig.PROVIDER_SALUTEJAZZ
+        LocationConfig.PROVIDER_SALUTEJAZZ,
+        LocationConfig.PROVIDER_BITRIX24
     )
 
     fun enabled(provider: String, transport: String, directRules: Boolean = false): Boolean {

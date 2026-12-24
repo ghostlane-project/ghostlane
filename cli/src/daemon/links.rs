@@ -381,6 +381,7 @@ fn carried_provider(value: &str) -> Option<String> {
         "dion" => "dion",
         "ktalk" => "ktalk",
         "vkteams" | "myteam" => "vkteams",
+        "bitrix24" => "bitrix24",
         _ => return None,
     };
     Some(name.to_string())
@@ -763,5 +764,31 @@ mod module_tests {
         assert!(!module_accepts("../example"));
         assert!(!module_accepts(""));
         install_module_probe(None);
+    }
+}
+
+#[cfg(test)]
+mod bitrix24_tests {
+    use super::*;
+
+    #[test]
+    fn a_bitrix24_line_keeps_its_room() {
+        let key = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+        for room in [
+            "acme.bitrix24.ru/abcd1234",
+            "https://acme.bitrix24.ru/video/abcd1234",
+        ] {
+            let raw = format!("olcrtc://bitrix24?datachannel@{room}#{key}$DE · olcRTC · Bitrix24");
+            let line = parse_olcrtc(&raw).expect("a Bitrix24 line");
+            assert_eq!(line.provider, "bitrix24");
+            assert_eq!(line.transport, "datachannel");
+            assert_eq!(line.room, room);
+        }
+        assert_eq!(normalize_provider("bitrix24").as_deref(), Some("bitrix24"));
+        assert_eq!(
+            normalize_provider(" Bitrix24 ").as_deref(),
+            Some("bitrix24")
+        );
+        assert!(normalize_provider("bitrix").is_none());
     }
 }

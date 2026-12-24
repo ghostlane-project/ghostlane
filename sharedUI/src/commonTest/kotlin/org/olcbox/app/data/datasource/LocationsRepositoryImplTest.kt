@@ -412,6 +412,28 @@ class LocationsRepositoryImplTest {
         }
     }
 
+    // The tenth carrier (Bitrix24). A room is <portal>/<alias> or the
+    // conference's link; the lane is datachannel. The room is kept as written.
+    @Test
+    fun importsBitrix24OlcRtcUri() = runTest {
+        val key = "f".repeat(64)
+        for (room in listOf("acme.bitrix24.ru/abcd1234", "https://acme.bitrix24.ru/video/abcd1234")) {
+            val source = FakeLocationsDataSource()
+            val input = "olcrtc://bitrix24?datachannel@$room#$key${'$'}DE · olcRTC · Bitrix24"
+
+            LocationsRepositoryImpl(source).importText(input)
+
+            val imported = source.stored
+            assertNotNull(imported, room)
+            val location = imported.locations.single().location
+            assertEquals(LocationConfig.PROVIDER_BITRIX24, location.bypassProvider, room)
+            assertEquals(LocationConfig.TRANSPORT_DATACHANNEL, location.transport, room)
+            assertEquals(room, location.id)
+            assertEquals(key, location.key, room)
+            assertEquals("DE · olcRTC · Bitrix24", location.name, room)
+        }
+    }
+
     // The engine carries a Jitsi room over DataChannel only, so the app runs
     // one over DataChannel whatever the link says - and used to say nothing
     // about it. A server set up for vp8channel then waited for a peer that

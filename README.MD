@@ -137,8 +137,8 @@ fork of xray-rust that also holds the olcRTC client in Rust. The app names one c
 and `scripts/check-no-go.sh` reads every shipped file for a Go core. How the work moves to it
 is in [docs/rust-core.md](docs/rust-core.md).
 
-olcRTC rides nine meeting services: Yandex Telemost, WB Stream, Sber SaluteJazz, VK Calls,
-MTS Link, DION, Kontur Talk, VK Teams and Jitsi. Which of them let a guest in, and what
+olcRTC rides ten meeting services: Yandex Telemost, WB Stream, Sber SaluteJazz, VK Calls,
+MTS Link, DION, Kontur Talk, VK Teams, Bitrix24 and Jitsi. Which of them let a guest in, and what
 the iPhone carries: [docs/protocols.md](docs/protocols.md).
 
 ## Download
