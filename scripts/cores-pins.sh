@@ -14,4 +14,4 @@
 # every checkout of it then fails). The pin must carry internal/gate; the gate
 # refuses an engine that predates it.
 GO_VERSION="${GO_VERSION:-1.26.5}"
-OLCRTC_VERSION="${OLCRTC_VERSION:-v0.0.0-20261203213225-00189effcb03}"
+OLCRTC_VERSION="${OLCRTC_VERSION:-v0.0.0-20261224074051-41e5de0913b9}"
