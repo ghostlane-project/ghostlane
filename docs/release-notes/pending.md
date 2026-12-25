@@ -5,3 +5,7 @@ Removing Ghostlane now also takes away what it had set up outside its own folder
 ### The app icon
 
 The lanes of the icon can now be seen, also at small sizes and on a dark taskbar. On a Mac it is no longer larger than its neighbours, on round Android icons it is no longer cut, and it follows themed icons on Android and the dark and tinted styles on iPhone.
+
+### The tray and menu bar icon
+
+On a Mac the menu bar icon is no longer faint while the VPN is off: it is at full strength, with an open front dot when off and a filled one when connected. On Linux the tray shows the mark large on a dark square with a rim, which turns green when connected, and it is no longer cut off on GNOME.
