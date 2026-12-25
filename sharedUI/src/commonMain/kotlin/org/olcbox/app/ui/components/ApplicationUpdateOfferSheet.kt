@@ -33,6 +33,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.olcbox.app.ui.components.kit.pkTvFocus
+import org.olcbox.app.ui.components.kit.PK_COLUMN_WIDTH
 import org.olcbox.app.ui.components.kit.PkEvenRow
 import org.olcbox.app.update.AppUpdateInfo
 
@@ -55,6 +56,7 @@ fun ApplicationUpdateOfferSheet(
     ModalBottomSheet(
         onDismissRequest = onLater,
         sheetState = sheetState,
+        sheetMaxWidth = PK_COLUMN_WIDTH,
         dragHandle = { BottomSheetDefaults.DragHandle() }
     ) {
         Column(

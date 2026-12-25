@@ -144,6 +144,7 @@ import org.olcbox.app.data.model.RoutingSettings
 import org.olcbox.app.ui.components.kit.PkScreenHeader
 import org.olcbox.app.ui.components.kit.PkNameLine
 import org.olcbox.app.ui.components.kit.PkSwitch
+import org.olcbox.app.ui.components.kit.pkPageMargins
 import org.olcbox.app.ui.icons.PkIcons
 import org.olcbox.app.ui.theme.LocalPkPalette
 
@@ -207,7 +208,7 @@ fun RoutingSettingsScreen(
         modifier = Modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp)
+            .pkPageMargins(24.dp)
             .padding(bottom = 32.dp)
     ) {
         PkScreenHeader(title = stringResource(Res.string.settings_routing), onBack = onBack)

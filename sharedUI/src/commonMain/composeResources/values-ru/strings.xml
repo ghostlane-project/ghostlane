@@ -351,16 +351,9 @@
     <string name="remove_server_list">Удалить этот список серверов</string>
     <string name="remove_server_list_question">Удалить список серверов?</string>
     <string name="remove_server_list_text">%1$s и его локации (%2$s) будут удалены с этого устройства. Список серверов можно добавить снова позже.</string>
-    <string name="room_free">Свободно</string>
-    <string name="room_last_minutes">ПОСЛЕДНИЕ МИНУТЫ</string>
-    <string name="room_latency">Задержка</string>
     <string name="room_measure_caps">ИЗМЕРИТЬ</string>
-    <string name="room_pick_hint">Выберите комнату слева</string>
     <string name="room_pin">Закрепить вверху</string>
-    <string name="room_seats">Места</string>
-    <string name="room_selected">Выбрано</string>
     <string name="room_unpin">Открепить</string>
-    <string name="room_your_seat">Ваше место</string>
     <string name="room_your_seat_caps">ВАШЕ МЕСТО</string>
     <string name="router_copy_link">Ссылка</string>
     <string name="router_export">Роутер</string>

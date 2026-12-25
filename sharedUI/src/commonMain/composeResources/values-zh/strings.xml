@@ -351,16 +351,9 @@
     <string name="remove_server_list">移除此服务器列表</string>
     <string name="remove_server_list_question">移除服务器列表？</string>
     <string name="remove_server_list_text">%1$s 及其 %2$s 个节点将从此设备中移除。你以后可以再次添加该服务器列表。</string>
-    <string name="room_free">空闲</string>
-    <string name="room_last_minutes">最近几分钟</string>
-    <string name="room_latency">延迟</string>
     <string name="room_measure_caps">测量</string>
-    <string name="room_pick_hint">在左侧选择一个房间</string>
     <string name="room_pin">置顶</string>
-    <string name="room_seats">座位</string>
-    <string name="room_selected">已选择</string>
     <string name="room_unpin">取消置顶</string>
-    <string name="room_your_seat">你的座位</string>
     <string name="room_your_seat_caps">你的座位</string>
     <string name="router_copy_link">链接</string>
     <string name="router_export">路由器</string>

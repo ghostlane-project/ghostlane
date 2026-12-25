@@ -6,6 +6,8 @@ import multiplatform_app.sharedui.generated.resources.action_copy
 import multiplatform_app.sharedui.generated.resources.action_share
 import multiplatform_app.sharedui.generated.resources.copied
 import multiplatform_app.sharedui.generated.resources.qr_code
+import org.olcbox.app.ui.components.kit.PK_COLUMN_WIDTH
+import org.olcbox.app.ui.icons.PkIcons
 import org.olcbox.app.data.importer.sensitiveClip
 import org.olcbox.app.ui.features.home.components.PkSheetButton
 import android.content.ClipboardManager
@@ -57,6 +59,7 @@ internal fun AndroidConfigShareSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        sheetMaxWidth = PK_COLUMN_WIDTH,
         dragHandle = { BottomSheetDefaults.DragHandle() }
     ) {
         Column(

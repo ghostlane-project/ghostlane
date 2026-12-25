@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -52,6 +51,7 @@ import org.jetbrains.compose.resources.stringResource
 import org.olcbox.app.ui.components.kit.PkBalancedText
 import org.olcbox.app.ui.components.kit.pkDisplaySp
 import org.olcbox.app.ui.components.kit.pkMono
+import org.olcbox.app.ui.components.kit.pkPageMargins
 import org.olcbox.app.ui.components.kit.pkScreenBackground
 import org.olcbox.app.ui.components.kit.pkTopBarsPadding
 import org.olcbox.app.ui.icons.PkIcons
@@ -89,17 +89,16 @@ fun OnboardingScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .pkTopBarsPadding()
-                .navigationBarsPadding()
-                .padding(horizontal = 24.dp),
+                .navigationBarsPadding(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Column(
                 // Centred while it fits, scrolled when it does not.
                 modifier = Modifier
                     .weight(1f)
-                    .widthIn(max = CONTENT_WIDTH)
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
+                    .pkPageMargins(24.dp, widest = WORDS_WIDTH)
                     .padding(vertical = 24.dp),
                 verticalArrangement = Arrangement.Center
             ) {
@@ -146,7 +145,7 @@ fun OnboardingScreen(
             val add = stringResource(Res.string.onboarding_add_list_caps)
             Box(
                 modifier = Modifier
-                    .widthIn(max = CONTENT_WIDTH)
+                    .pkPageMargins(24.dp, widest = WORDS_WIDTH)
                     .fillMaxWidth()
                     .heightIn(min = 56.dp)
                     .clip(RoundedCornerShape(16.dp))
@@ -214,5 +213,5 @@ private fun Point(icon: ImageVector, title: String, note: String) {
     }
 }
 
-/** A line of text stays readable on a tablet and a desktop window. */
-private val CONTENT_WIDTH = 440.dp
+/** A line of text stays readable on a tablet and a desktop window: 440 points of it, and the margins. */
+private val WORDS_WIDTH = 488.dp

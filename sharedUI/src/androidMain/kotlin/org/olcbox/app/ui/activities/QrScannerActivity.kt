@@ -75,6 +75,7 @@ import com.google.zxing.MultiFormatReader
 import com.google.zxing.NotFoundException
 import com.google.zxing.PlanarYUVLuminanceSource
 import com.google.zxing.common.HybridBinarizer
+import org.olcbox.app.ui.components.kit.pkPageMargins
 import org.olcbox.app.ui.icons.PkIcons
 import org.olcbox.app.ui.theme.AppTheme
 import java.nio.ByteBuffer
@@ -316,13 +317,16 @@ private fun QrScannerScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
-                    .padding(horizontal = 32.dp, vertical = 16.dp),
+                    .pkPageMargins(32.dp)
+                    .padding(vertical = 16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 QrScannerPreview(
                     onPreviewReady = onPreviewReady,
+                    // A square as wide as the column, or as tall as the words
+                    // under it leave of a phone held sideways.
                     modifier = Modifier
-                        .fillMaxWidth()
+                        .weight(1f, fill = false)
                         .aspectRatio(1f)
                 )
                 Spacer(modifier = Modifier.height(16.dp))

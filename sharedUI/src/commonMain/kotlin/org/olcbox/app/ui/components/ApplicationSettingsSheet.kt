@@ -183,6 +183,7 @@ import org.olcbox.app.ui.components.kit.PkSectionEyebrow
 import org.olcbox.app.ui.components.kit.PkSectionLabel
 import org.olcbox.app.ui.components.kit.pkMono
 import org.olcbox.app.ui.components.kit.pkTied
+import org.olcbox.app.ui.components.kit.pkPageMargins
 import org.olcbox.app.ui.components.kit.pkScreenBackground
 import org.olcbox.app.ui.components.kit.pkTopBarsPadding
 import org.olcbox.app.ui.components.kit.pkVersionLine
@@ -383,7 +384,11 @@ fun ApplicationSettingsSheet(
             // back destination — a second one above them would be two arrows
             // pointing at two different places.
             if (route == SharedSettingsRoute.Hub) {
-                PkScreenHeader(title = stringResource(Res.string.settings_title), onBack = onDismiss)
+                PkScreenHeader(
+                    modifier = Modifier.pkPageMargins(0.dp),
+                    title = stringResource(Res.string.settings_title),
+                    onBack = onDismiss
+                )
             }
 
         AnimatedContent(
@@ -574,7 +579,7 @@ private fun SharedSettingsHubContent(
             // with the text enlarged. Unscrolled, the rows took the height and the
             // footer under them was squeezed to a sliver.
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp)
+            .pkPageMargins(20.dp)
             .padding(bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
@@ -691,7 +696,7 @@ private fun SharedConnectionSettingsContent(
         modifier = Modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp)
+            .pkPageMargins(24.dp)
             .padding(top = 16.dp, bottom = 32.dp)
     ) {
         SharedDetailHeader(
@@ -786,7 +791,7 @@ private fun SharedConnectionModeSettingsContent(
         modifier = Modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp)
+            .pkPageMargins(24.dp)
             .padding(bottom = 32.dp)
     ) {
         SharedDetailHeader(
@@ -842,7 +847,7 @@ private fun SharedRoutingSettingsContent(
         modifier = Modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp)
+            .pkPageMargins(24.dp)
             .padding(bottom = 32.dp)
     ) {
         SharedDetailHeader(
@@ -919,7 +924,7 @@ private fun SharedSocksProxySettingsContent(
         modifier = Modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp)
+            .pkPageMargins(24.dp)
             .padding(bottom = 32.dp)
     ) {
         SharedDetailHeader(
@@ -1151,7 +1156,7 @@ private fun SharedUpdatesSettingsContent(
             .fillMaxWidth()
             .heightIn(max = 520.dp)
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp)
+            .pkPageMargins(24.dp)
             .padding(top = 16.dp, bottom = 12.dp)
     ) {
         SharedDetailHeader(
@@ -1239,10 +1244,10 @@ private fun SharedSubscriptionsSettingsContent(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(max = 620.dp)
-            .padding(horizontal = 24.dp)
             .padding(top = 16.dp, bottom = 12.dp)
     ) {
         SharedDetailHeader(
+            modifier = Modifier.pkPageMargins(24.dp),
             title = stringResource(Res.string.server_lists_sharing_title),
             subtitle = subscriptions.size.subscriptionSummary(),
             onBack = onBack
@@ -1254,7 +1259,8 @@ private fun SharedSubscriptionsSettingsContent(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(max = 500.dp)
-                .verticalScroll(rememberScrollState()),
+                .verticalScroll(rememberScrollState())
+                .pkPageMargins(24.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             SharedSectionLabel(stringResource(Res.string.settings_server_lists))
@@ -1294,7 +1300,7 @@ private fun SharedLogsSettingsContent(
         modifier = Modifier
             .fillMaxWidth()
             .fillMaxHeight(0.8f)
-            .padding(horizontal = 24.dp)
+            .pkPageMargins(24.dp)
             .padding(top = 16.dp, bottom = 24.dp)
     ) {
         // The page's name first; its two buttons beside it only while the name

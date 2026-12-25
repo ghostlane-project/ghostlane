@@ -54,3 +54,7 @@ Adding a list from a file or a QR code now says whether it worked, and if it did
 ### The tray icon on Linux
 
 The icon by the clock on Linux now opens the window on a click, and its menu looks like the rest of your desktop.
+
+### One column in every window
+
+The app is now a single column on every screen. On a tablet, a phone held sideways or a wide window on a computer it stays an easy width in the middle, and the list still scrolls from the empty sides. The settings keep the same width as the list.

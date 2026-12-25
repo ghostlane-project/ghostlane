@@ -168,7 +168,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -230,9 +229,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.olcbox.app.ui.components.kit.PkNameLine
+import org.olcbox.app.ui.components.kit.PkPageList
 import org.olcbox.app.ui.components.kit.PkScreenHeader
 import org.olcbox.app.ui.components.kit.PkSwitch
 import org.olcbox.app.ui.components.kit.pkMono
+import org.olcbox.app.ui.components.kit.pkPageMargins
 import org.olcbox.app.ui.components.kit.pkScreenBackground
 import org.olcbox.app.ui.icons.PkIcons
 import org.olcbox.app.ui.theme.LocalPkPalette
@@ -360,7 +361,11 @@ internal fun AppSettingsSheet(
                 .navigationBarsPadding()
         ) {
             if (route == AppSettingsRoute.Hub) {
-                PkScreenHeader(title = stringResource(Res.string.settings_title), onBack = { closeSheet() })
+                PkScreenHeader(
+                    modifier = Modifier.pkPageMargins(0.dp),
+                    title = stringResource(Res.string.settings_title),
+                    onBack = { closeSheet() }
+                )
             }
             AnimatedContent(
                 targetState = route,
@@ -532,7 +537,7 @@ private fun AppSettingsHubContent(
             // Scrolls: these rows are taller than a small phone once the text is
             // enlarged, and unscrolled the last of them were squeezed out of sight.
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp)
+            .pkPageMargins(24.dp)
             .padding(bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
@@ -613,7 +618,7 @@ private fun ConnectionSettingsContent(
         modifier = Modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp)
+            .pkPageMargins(24.dp)
             .padding(top = 16.dp, bottom = 32.dp)
     ) {
         SettingsDetailHeader(
@@ -736,7 +741,7 @@ private fun ConnectionModeSettingsContent(
         modifier = Modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp)
+            .pkPageMargins(24.dp)
             .padding(bottom = 32.dp)
     ) {
         SettingsDetailHeader(
@@ -792,7 +797,7 @@ private fun SocksProxySettingsContent(
         modifier = Modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp)
+            .pkPageMargins(24.dp)
             .padding(bottom = 32.dp)
     ) {
         SettingsDetailHeader(
@@ -855,7 +860,7 @@ private fun SplitTunnelingSettingsContent(
         modifier = Modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp)
+            .pkPageMargins(24.dp)
             .padding(bottom = 32.dp)
     ) {
         SettingsDetailHeader(
@@ -1049,10 +1054,10 @@ private fun SplitTunnelingAppListContent(
         modifier = Modifier
             .fillMaxWidth()
             .fillMaxHeight(0.92f)
-            .padding(horizontal = 24.dp)
             .padding(top = 16.dp, bottom = 12.dp)
     ) {
         SettingsDetailHeader(
+            modifier = Modifier.pkPageMargins(24.dp),
             title = list.title(),
             subtitle = if (list == AndroidSplitTunnelList.Bypass && russianBypassActive) {
                 stringResource(Res.string.ru_bypass_accuracy)
@@ -1072,7 +1077,7 @@ private fun SplitTunnelingAppListContent(
                     query = value
                 }
             },
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.pkPageMargins(24.dp).fillMaxWidth(),
             enabled = enabled,
             singleLine = true,
             leadingIcon = {
@@ -1089,6 +1094,7 @@ private fun SplitTunnelingAppListContent(
             Spacer(Modifier.height(10.dp))
 
             SettingsSwitchRow(
+                modifier = Modifier.pkPageMargins(24.dp),
                 title = stringResource(Res.string.show_system_apps),
                 value = showSystemAppsValue(),
                 icon = Icons.Outlined.Settings,
@@ -1106,6 +1112,7 @@ private fun SplitTunnelingAppListContent(
             Spacer(Modifier.height(10.dp))
 
             RussianBypassPresetChips(
+                modifier = Modifier.pkPageMargins(24.dp),
                 active = russianBypassActive,
                 enabled = enabled && russianBypassPackages.isNotEmpty(),
                 value = russianBypassPackages.russianBypassPresetValue(
@@ -1148,16 +1155,18 @@ private fun SplitTunnelingAppListContent(
 
         if (filteredApps.isEmpty()) {
             EmptyAppsState(
+                modifier = Modifier.pkPageMargins(24.dp),
                 title = stringResource(if (installedApps.isEmpty()) Res.string.apps_none_found else Res.string.apps_no_match),
                 subtitle = stringResource(
                     if (installedApps.isEmpty()) Res.string.apps_none_found_hint else Res.string.apps_no_match_hint
                 )
             )
         } else {
-            LazyColumn(
+            PkPageList(
+                margin = 24.dp,
                 modifier = Modifier.weight(1f),
                 state = listScrollState,
-                contentPadding = PaddingValues(bottom = 8.dp),
+                below = 8.dp,
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 items(
@@ -1242,7 +1251,7 @@ private fun ApplicationLogsSettingsContent(
         modifier = Modifier
             .fillMaxWidth()
             .fillMaxHeight(0.8f)
-            .padding(horizontal = 24.dp)
+            .pkPageMargins(24.dp)
             .padding(top = 16.dp, bottom = 24.dp)
     ) {
         // The page's name first; its two buttons beside it only while the name
@@ -1314,7 +1323,7 @@ private fun UpdatesSettingsContent(
             .fillMaxWidth()
             .heightIn(max = 520.dp)
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp)
+            .pkPageMargins(24.dp)
             .padding(top = 16.dp, bottom = 12.dp)
     ) {
         SettingsDetailHeader(
@@ -1404,10 +1413,10 @@ private fun SubscriptionsSharingSettingsContent(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(max = 620.dp)
-            .padding(horizontal = 24.dp)
             .padding(top = 16.dp, bottom = 12.dp)
     ) {
         SettingsDetailHeader(
+            modifier = Modifier.pkPageMargins(24.dp),
             title = stringResource(Res.string.server_lists_sharing_title),
             subtitle = subscriptions.size.subscriptionSummary(),
             onBack = onBack
@@ -1419,7 +1428,8 @@ private fun SubscriptionsSharingSettingsContent(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(max = 500.dp)
-                .verticalScroll(rememberScrollState()),
+                .verticalScroll(rememberScrollState())
+                .pkPageMargins(24.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             SettingsSectionLabel(stringResource(Res.string.settings_server_lists))
@@ -1623,10 +1633,11 @@ private fun SettingsSwitchRow(
     icon: ImageVector,
     checked: Boolean,
     enabled: Boolean,
+    modifier: Modifier = Modifier,
     onCheckedChange: (Boolean) -> Unit
 ) {
     Surface(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             // At least this: a row as tall as its text, not a text cut to its row.
             .heightIn(min = 72.dp)
@@ -2206,10 +2217,11 @@ private fun RussianBypassPresetChips(
     active: Boolean,
     enabled: Boolean,
     value: String,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -2391,10 +2403,11 @@ private fun SplitTunnelAppRow(
 @Composable
 private fun EmptyAppsState(
     title: String,
-    subtitle: String
+    subtitle: String,
+    modifier: Modifier = Modifier
 ) {
     Surface(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 128.dp),
         shape = RoundedCornerShape(20.dp),

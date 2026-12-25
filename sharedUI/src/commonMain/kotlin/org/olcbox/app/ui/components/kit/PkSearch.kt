@@ -47,8 +47,8 @@ import org.olcbox.app.ui.icons.PkIcons
 import org.olcbox.app.ui.theme.LocalPkPalette
 
 /**
- * The round magnifier that opens a phone's search: first in the chip row, the
- * size of a chip, so the row stays as tall as it was.
+ * The round magnifier that opens the search: first in the chip row, the size of
+ * a chip, so the row stays as tall as it was.
  */
 @Composable
 fun PkSearchButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
@@ -76,8 +76,7 @@ fun PkSearchButton(label: String, onClick: () -> Unit, modifier: Modifier = Modi
  * button once there is text. The border is the accent while the field is in use.
  *
  * [onEscape] is the Esc key of a hardware keyboard; where it leaves the field is
- * the caller's to say. [hint] is a shortcut shown inside an empty field, on the
- * desktop only.
+ * the caller's to say.
  */
 @Composable
 fun PkSearchField(
@@ -90,7 +89,6 @@ fun PkSearchField(
     onEscape: () -> Unit,
     modifier: Modifier = Modifier,
     autoFocus: Boolean = false,
-    hint: String? = null,
     onFocusedChange: (Boolean) -> Unit = {}
 ) {
     val palette = LocalPkPalette.current
@@ -177,15 +175,6 @@ fun PkSearchField(
                             modifier = Modifier.size(15.dp)
                         )
                     }
-                } else if (hint != null) {
-                    Text(
-                        text = hint,
-                        style = pkMono(10, 0.6),
-                        color = palette.textMuted,
-                        maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier.padding(end = 8.dp)
-                    )
                 }
             }
         }

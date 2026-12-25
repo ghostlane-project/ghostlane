@@ -78,6 +78,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -87,6 +89,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -94,6 +97,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -298,6 +302,8 @@ fun PkRoomCard(
         targetValue = if (selected) palette.accent else MaterialTheme.colorScheme.outlineVariant,
         label = "roomBorder"
     )
+    val action = LocalPkActionFocus.current
+    val rightToLeft = LocalLayoutDirection.current == LayoutDirection.Rtl
 
     Column(
         modifier = modifier
@@ -308,6 +314,13 @@ fun PkRoomCard(
             // A full room is dimmed rather than hidden: it is still information,
             // and it comes back the moment somebody leaves.
             .alpha(if (blocked && !selected) 0.5f else 1f)
+            // By the side and not as `end`: which side ends a line is asked of the
+            // window there, and here of the language the board is drawn in.
+            .focusProperties {
+                if (action != null) {
+                    if (rightToLeft) left = action else right = action
+                }
+            }
             .combinedClickable(
                 onClick = { if (!blocked) onClick() },
                 onLongClick = onLongClick
@@ -582,6 +595,14 @@ private val PIN_PRESS = 40.dp
  */
 @Immutable
 data class PkBoardColumns(val ping: Dp = Dp.Unspecified, val free: Dp = Dp.Unspecified)
+
+/**
+ * The button under the list, for a remote control and a keyboard's arrows: they go
+ * to it from any room, towards the end of the line. Down is the next room, and the
+ * button stands after the last of them, which in a long list is thirty presses.
+ * Null for a card outside the board.
+ */
+val LocalPkActionFocus = staticCompositionLocalOf<FocusRequester?> { null }
 
 /** Unspecified outside a board: a card on its own takes each text at its own width. */
 val LocalPkBoardColumns = staticCompositionLocalOf { PkBoardColumns() }

@@ -412,8 +412,8 @@ fun BoardFilterChips(
     onFilterSelected: (String?) -> Unit,
     modifier: Modifier = Modifier,
     /**
-     * Where a phone's search begins: a round button first in the row, which adds
-     * no height. Null where the field is always shown (two panes).
+     * Where the search begins: a round button first in the row, which adds no
+     * height. Null while the field itself is shown.
      */
     onSearchClick: (() -> Unit)? = null,
     searchFocus: FocusRequester? = null

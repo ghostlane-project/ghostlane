@@ -122,8 +122,8 @@ internal fun SemanticsNode.place(): Rect = Rect(positionInRoot, Size(size.width.
  * sheet that does not scroll is a sheet with no way out.
  */
 @OptIn(ExperimentalTestApi::class)
-internal fun DesktopComposeUiTest.outOfReach(phone: Phone): List<String> {
-    val height = phone.heightDp * RENDER_DENSITY
+internal fun DesktopComposeUiTest.outOfReach(phone: Phone, density: Float = RENDER_DENSITY): List<String> {
+    val height = phone.heightDp * density
     return onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick), useUnmergedTree = true)
         .fetchSemanticsNodes()
         .filter { it.layoutInfo.isPlaced }
@@ -141,7 +141,7 @@ internal fun DesktopComposeUiTest.outOfReach(phone: Phone): List<String> {
                 ?: node.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString()
                 ?: node.config.getOrNull(SemanticsProperties.Text)?.joinToString { it.text }
                 ?: "a control"
-            "\"$name\" at ${place.top / RENDER_DENSITY}..${place.bottom / RENDER_DENSITY} of ${phone.heightDp}"
+            "\"$name\" at ${place.top / density}..${place.bottom / density} of ${phone.heightDp}"
         }
 }
 
