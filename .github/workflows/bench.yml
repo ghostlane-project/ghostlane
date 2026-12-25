@@ -1,0 +1,205 @@
+name: Benchmark, the Go core against the Rust core
+# The CLI of the last release that shipped the Go core and the CLI of a release
+# that ships the Rust core (the published ghostlane-cli-<version>-linux-amd64
+# tarballs, each held to its release's SHA256SUMS), run back to back on ONE
+# runner in ONE job, the order alternating between repeats, against the same
+# neutral servers (an official Xray-core and an official Hysteria 2 build, on
+# 127.0.0.1). Each client runs in a cgroup of its own on its own CPU.
+# It measures: sizes, start time, memory, CPU seconds per GiB, and throughput
+# with the client's CPU as the limit. See scripts/bench/run.sh for the knobs.
+#
+# It builds nothing and publishes nothing; no secret. A pull request that
+# changes the workflow or scripts/bench runs it with the default repeats; by hand
+# (Actions, Run workflow) the inputs below apply.
+on:
+  workflow_dispatch:
+    inputs:
+      old_tag:
+        description: The release with the Go core
+        type: string
+        default: v1.0.472
+      new_tag:
+        description: The release with the Rust core (empty takes the newest)
+        type: string
+        default: ''
+      candidate_ref:
+        description: A branch, tag or commit of this repository to build and measure as a third client (empty takes scripts/bench/pr-run.env)
+        type: string
+        default: ''
+      pin:
+        description: Build the candidate's engine from this commit of the core (40 hex) instead of the pin of its ref
+        type: string
+        default: ''
+      clients:
+        description: A subset of old,new,candidate (empty takes the file)
+        type: string
+        default: ''
+      lines:
+        description: A subset of reality,hysteria2,xhttp (empty takes the file)
+        type: string
+        default: ''
+      phases:
+        description: A subset of down1,up1,down8,up8 (empty takes the file)
+        type: string
+        default: ''
+      repeats:
+        description: Repeats of every measurement (empty takes the file)
+        type: string
+        default: ''
+      idle_seconds:
+        description: Seconds of the idle wait (empty takes the file)
+        type: string
+        default: ''
+      evidence:
+        description: 1 adds the passes that show where the time goes (empty takes the file)
+        type: string
+        default: ''
+      stock:
+        description: 'true adds stock engines as client columns; the results then go out only as an encrypted file'
+        type: string
+        default: ''
+      smoke:
+        description: 'true: one repeat, 16 MiB, short idle'
+        type: string
+        default: ''
+      runner:
+        description: The runner image (empty takes ubuntu-24.04)
+        type: string
+        default: ''
+      evidence_parts:
+        description: A subset of all,syscalls,idle,perf,start,hy2,mem,buffers (empty takes the file)
+        type: string
+        default: ''
+  pull_request:
+    branches:
+      - rust/all
+    paths:
+      - .github/workflows/bench.yml
+      - scripts/bench/**
+      - scripts/ghostlane-core-pin.sh
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bench-${{ github.event.pull_request.number || format('{0}-{1}-{2}', github.ref, inputs.pin, inputs.runner) }}
+  cancel-in-progress: true
+
+jobs:
+  bench:
+    name: Go core against Rust core
+    runs-on: ${{ inputs.runner || 'ubuntu-24.04' }}
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Parameters
+        env:
+          INPUT_CANDIDATE_REF: ${{ inputs.candidate_ref }}
+          INPUT_CANDIDATE_CORE_COMMIT: ${{ inputs.pin }}
+          INPUT_CLIENTS: ${{ inputs.clients }}
+          INPUT_LINES: ${{ inputs.lines }}
+          INPUT_PHASES: ${{ inputs.phases }}
+          INPUT_REPEATS: ${{ inputs.repeats }}
+          INPUT_IDLE_SECONDS: ${{ inputs.idle_seconds }}
+          INPUT_EVIDENCE: ${{ inputs.evidence }}
+          INPUT_EVIDENCE_PARTS: ${{ inputs.evidence_parts }}
+          INPUT_STOCK: ${{ inputs.stock }}
+          INPUT_SMOKE: ${{ inputs.smoke }}
+        run: bash scripts/bench/params.sh
+      - name: The candidate's source
+        if: env.CAND_REF != ''
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ env.CAND_REF }}
+          path: cand-src
+          persist-credentials: false
+      - name: The candidate's keys
+        if: env.CAND_REF != ''
+        env:
+          SCRIPTS_HASH: ${{ hashFiles('cand-src/scripts/build-ghostlane-core-host.sh', 'cand-src/scripts/build-hev-linux.sh') }}
+          HEV_SCRIPT_HASH: ${{ hashFiles('cand-src/scripts/build-hev-linux.sh') }}
+        run: bash scripts/bench/candidate.sh keys
+      - name: The candidate, built before
+        if: env.CAND_REF != ''
+        id: cand_cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: cand-pkg
+          key: ${{ env.KEY_PKG }}
+      - name: The Core build's engine, if the release's cache holds it
+        if: env.CAND_REF != '' && steps.cand_cache.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: cand-src/out/linux
+          key: ${{ env.KEY_X86 }}
+      - name: The Core build's hev, if the release's cache holds it
+        if: env.CAND_REF != '' && steps.cand_cache.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: cand-src/out/hev-linux
+          key: ${{ env.KEY_HEV }}
+      - name: Build the candidate
+        if: env.CAND_REF != '' && steps.cand_cache.outputs.cache-hit != 'true'
+        run: |
+          bash scripts/bench/candidate.sh build
+          bash scripts/bench/candidate.sh assemble
+      - name: Keep the candidate
+        if: env.CAND_REF != '' && steps.cand_cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: cand-pkg
+          key: ${{ env.KEY_PKG }}
+      - name: Tools for the evidence passes
+        if: env.EVIDENCE == '1'
+        run: |
+          sudo apt-get update -q || echo "apt-get update reported errors (a source that could not be fetched); going on with the package lists that were"
+          sudo apt-get install -y -q --no-install-recommends strace linux-tools-common "linux-tools-$(uname -r)" \
+            || sudo apt-get install -y -q --no-install-recommends strace linux-tools-common linux-tools-generic
+      - name: Measure
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OLD_TAG: ${{ inputs.old_tag || 'v1.0.472' }}
+          NEW_TAG: ${{ inputs.new_tag }}
+          GIB: '2'
+          STOCK: ${{ inputs.stock }}
+          SMOKE: ${{ inputs.smoke }}
+        run: |
+          if [ -n "$CAND_REF" ]; then
+            export CANDIDATE_DIR="$GITHUB_WORKSPACE/cand-pkg/pkg"
+            export CANDIDATE_ENGINE_SYMBOLS="$GITHUB_WORKSPACE/cand-pkg/symbols/ghostlane-engine"
+            export CANDIDATE_REF="$CAND_REF" CANDIDATE_COMMIT="$CANDIDATE_COMMIT" CANDIDATE_CORE="$CANDIDATE_CORE"
+          fi
+          bash scripts/bench/run.sh "$RUNNER_TEMP/bench-out"
+      - name: Summary
+        if: always() && inputs.stock != 'true'
+        run: |
+          if [ -f "$RUNNER_TEMP/bench-out/bench-results.md" ]; then
+            cat "$RUNNER_TEMP/bench-out/bench-results.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Keep the results
+        if: always() && inputs.stock != 'true'
+        run: |
+          mkdir -p bench-artifact
+          cp "$RUNNER_TEMP"/bench-out/bench-results.* bench-artifact/ 2> /dev/null || true
+          cp "$RUNNER_TEMP"/bench-out/bench-evidence.md bench-artifact/ 2> /dev/null || true
+          cp "$RUNNER_TEMP"/bench-out/sizes.json bench-artifact/ 2> /dev/null || true
+          cp -r "$RUNNER_TEMP"/bench-out/logs bench-artifact/logs 2> /dev/null || true
+          cp -r "$RUNNER_TEMP"/bench-out/evidence bench-artifact/evidence 2> /dev/null || true
+          cp "$RUNNER_TEMP"/bench-out/raw-runs.json bench-artifact/ 2> /dev/null || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always() && inputs.stock != 'true'
+        with:
+          name: bench-results
+          path: bench-artifact
+          if-no-files-found: warn
+      - name: Pack the results, encrypted
+        if: always() && inputs.stock == 'true'
+        run: bash scripts/bench/pack-private.sh "$RUNNER_TEMP/bench-out" "$RUNNER_TEMP/bench-private"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always() && inputs.stock == 'true'
+        with:
+          name: bench-private
+          path: ${{ runner.temp }}/bench-private
+          if-no-files-found: warn
