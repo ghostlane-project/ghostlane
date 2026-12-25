@@ -46,6 +46,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -297,6 +299,8 @@ fun PkSheetButton(
                 }
             )
             .clickable(enabled = enabled, onClickLabel = label, role = Role.Button) { onClick() }
+            // The label drawn below is not read out (PkBalancedText).
+            .semantics { contentDescription = label }
             .padding(horizontal = 14.dp, vertical = 17.dp),
         contentAlignment = Alignment.Center
     ) {

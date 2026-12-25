@@ -19,15 +19,21 @@ How it is written, because two rejections were about this text:
 
 ---
 
-Rooms
-• Rooms work over one more meeting service.
+A clearer app
+• One calm column and one button: Connect, Connected, Disconnect.
+• With no server yet, the screen says what to add. Adding a list says whether it worked, and if not, why.
+• A connection that fails says in your language what happened and what to try.
+• Settings are in four plain groups: General, Connection, Server lists, Help.
+• The app stays dark in Light mode too, and the camera screen speaks your language.
+• VoiceOver reads the buttons of every question by name.
+• A new icon you can see at small sizes.
 
 Connecting
 • When the server you tap does not answer, the app connects through another one from the same list, of the same country first, and says so.
 • A server's country is also read from the flag in its name.
+• Rooms work over one more meeting service.
 
-Server lists
-• A list with no end date no longer says that its traffic resets in thousands of days.
-
-Settings
+Fixes
+• The app no longer freezes when you dismiss the explanation before your first connection.
 • A VPN profile that still had the app's first name in Settings is renamed at the next connection.
+• A list with no end date no longer says that its traffic resets in thousands of days.

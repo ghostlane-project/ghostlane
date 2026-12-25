@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -163,7 +164,9 @@ fun OnboardingScreen(
                         // and does not leave the person on an empty board.
                         onFinished()
                         onAddServerList()
-                    },
+                    }
+                    // The label drawn below is not read out (PkBalancedText).
+                    .semantics { contentDescription = add },
                 contentAlignment = Alignment.Center
             ) {
                 PkBalancedText(

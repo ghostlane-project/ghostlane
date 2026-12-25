@@ -5,6 +5,7 @@
 - Settings are the same everywhere: General, Connection, Server lists, Help.
 - The app no longer freezes when you dismiss the explanation before your first connection.
 - Words are plainer in all four languages: "server" for what you pick, "server list" for what your provider gives.
+- Screen readers name every button, also in questions such as "Add server list?".
 - With no server yet, the screen says what to add. Adding a list says whether it worked, and if not, why.
 - A dark app icon you can see, also at small sizes. Updates and "Remove?" questions look like the rest of the app.
 
@@ -22,6 +23,7 @@
 - The tray menu says what is connected and can connect, disconnect and quit. On Linux a click on the icon opens the window (a double click on GNOME).
 - Linux: the window is dark like the app, and the AppImage starts without installing anything.
 - Windows and Linux: server flags are shown as flags.
+- Windows: removing Ghostlane also removes the network driver, rules and link handler it had set up. Your lists stay.
 - Saying No to the administrator question shows one plain sentence. Linux asks for the password once per connection.
 
 ### Command line
