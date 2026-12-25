@@ -148,5 +148,26 @@ object TransportGroup {
         }
     }
 
+    /**
+     * The exits of [entry]'s list other than [entry]'s own, each as its core
+     * lines, in the list's order. Of any country: where smart connect looks
+     * when the tapped exit is silent. Nothing for a line that is in no list.
+     */
+    fun otherExits(entry: LocationEntry, all: List<LocationEntry>): Map<Key, List<LocationEntry>> {
+        val url = entry.subscriptionUrl?.trim()?.takeIf { it.isNotBlank() } ?: return emptyMap()
+        val own = keyOf(entry)
+        return groupByExit(all.filter { it.subscriptionUrl?.trim() == url }) - own
+    }
+
+    /** Every olcRTC line of [entry]'s list this app can join, of any country, in the list's order. */
+    fun listRooms(entry: LocationEntry, all: List<LocationEntry>): List<LocationEntry> {
+        val url = entry.subscriptionUrl?.trim()?.takeIf { it.isNotBlank() } ?: return emptyList()
+        return all.filter { candidate ->
+            candidate.location.kind == LocationKind.Olcrtc &&
+                candidate.subscriptionUrl?.trim() == url &&
+                joinable(candidate)
+        }
+    }
+
     private fun joinable(room: LocationEntry): Boolean = OlcSession.refusal(room.location.normalized()) == null
 }

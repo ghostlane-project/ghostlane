@@ -183,9 +183,95 @@ class SmartConnectTest {
         )
     }
 
+    // ---- beyond the tapped exit ----------------------------------------------
+
+    /** A core line on an address of its own. */
+    private fun at(host: String, name: String, id: String, url: String = sub) = entry(
+        id, name, LocationKind.Vless, url,
+        "vless://d67b1637-4fee-4e0d-bc96-000000000000@$host:443?type=tcp&security=reality&sni=www.zoom.us" +
+            "&fp=chrome&pbk=abc&sid=14090023&flow=xtls-rprx-vision#line"
+    )
+
+    /** The shape, with the steps outside the tapped exit marked. */
+    private fun List<SmartConnect.Step>.marked() = map {
+        val far = if (it.beyond) "far " else ""
+        far + (if (it is SmartConnect.Step.Probe) "probe " else "connect ") + it.entry.storageId
+    }
+
+    private val de1 = at("10.0.0.1", "DE one", "de1")
+    private val nl1 = at("10.0.0.2", "NL one", "nl1")
+    private val de2 = at("10.0.0.3", "DE two", "de2")
+    private val de2Hy = hy2("DE two · Hysteria2", "de2-hy")
+    private val fr1 = at("10.0.0.4", "FR one", "fr1")
+    private val frRoom = room("FR · olcRTC", "fr-room")
+    private val nlRoom = room("NL · olcRTC", "nl-room")
+
+    @Test fun theCountrysOtherExitsFollowTheTappedOnesAndThenItsRoom() {
+        val list = listOf(nl1, de2Hy, de1, de2, frRoom, deRoom)
+        // One line per exit, its best transport, and no other country while this one has a room.
+        assertEquals(
+            listOf("probe de1", "far probe de2", "connect de-room"),
+            SmartConnect.plan(de1, list).marked()
+        )
+        assertEquals(
+            listOf("connect de-room", "probe de1", "far probe de2"),
+            SmartConnect.plan(de1, list, whitelist = true).marked()
+        )
+    }
+
+    @Test fun aCountryWithNoRoomGoesOnToTheRestOfTheListAndThenAnyRoom() {
+        val list = listOf(nl1, frRoom, de1, fr1, de2, nlRoom)
+        assertEquals(
+            listOf("probe de1", "far probe de2", "far probe nl1", "far probe fr1", "far connect fr-room", "far connect nl-room"),
+            SmartConnect.plan(de1, list).marked()
+        )
+        assertEquals(
+            listOf("far connect fr-room", "far connect nl-room", "probe de1", "far probe de2", "far probe nl1", "far probe fr1"),
+            SmartConnect.plan(de1, list, whitelist = true).marked()
+        )
+    }
+
+    @Test fun aLineThatSaysNoCountryGoesOnToTheRestOfItsList() {
+        val mine = at("10.0.0.9", "Fast one", "fast")
+        assertEquals(
+            listOf("probe fast", "far probe nl1", "far probe de1", "far connect de-room"),
+            SmartConnect.plan(mine, listOf(nl1, mine, deRoom, de1)).marked()
+        )
+    }
+
+    // One dead address carries many lines: an exit on another one is the better question.
+    @Test fun linesOnAddressesNotAskedYetGoFirst() {
+        val same = at("10.0.0.1", "DE same", "same")
+        val twin = at("10.0.0.3", "DE twin", "twin")
+        assertEquals(
+            listOf("probe de1", "far probe de2", "far probe same", "far probe twin"),
+            SmartConnect.plan(de1, listOf(de1, same, de2, twin, deRoom)).marked().dropLast(1)
+        )
+    }
+
+    @Test fun atMostEightExitsAreAskedOutsideTheTappedOne() {
+        val others = (1..12).map { at("10.1.0.$it", "DE $it", "x$it") }
+        val plan = SmartConnect.plan(de1, listOf(de1) + others)
+        assertEquals((1..SmartConnect.MAX_BEYOND).map { "x$it" }, plan.filter { it.beyond }.map { it.entry.storageId })
+        assertEquals(8, SmartConnect.MAX_BEYOND)
+    }
+
+    @Test fun whatIsNeverAsked() {
+        val elsewhere = at("10.0.0.5", "DE elsewhere", "elsewhere", url = "https://other.example/sub")
+        val proxy = socks("DE proxy", "proxy")
+        val texts = listOf("127.0.0.1", "127.8.8.8", "localhost", "0.0.0.0", "[::1]", "[::]")
+            .mapIndexed { i, host -> at(host, "DE text $i", "text$i") }
+        val empty = entry("empty", "DE empty", LocationKind.Vless, sub, "vless://nobody")
+        val list = listOf(de1, elsewhere, proxy, empty, otherSubRoom) + texts
+        assertEquals(emptyList(), SmartConnect.plan(de1, list))
+        // A line added by hand is in no list: nothing to go on with.
+        val byHand = LocationEntry.from("hand", de1.location, subscriptionUrl = null)
+        assertEquals(emptyList(), SmartConnect.plan(byHand, listOf(byHand, LocationEntry.from("hand2", de2.location, null))))
+    }
+
     @Test fun nothingToChooseBetweenIsNoPlan() {
         assertEquals(emptyList(), SmartConnect.plan(usRoom, all), "a room the user picked is connected as it is")
-        assertEquals(emptyList(), SmartConnect.plan(jpReality, all), "one transport and no room for its country")
+        assertEquals(emptyList(), SmartConnect.plan(jpReality, listOf(jpReality)), "a list of one line")
         assertEquals(listOf("probe de-reality", "connect de-room"), SmartConnect.plan(deReality, all).shape())
     }
 
