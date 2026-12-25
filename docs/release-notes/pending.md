@@ -83,3 +83,7 @@ A server's flag is now a flag on Windows, where it was two dark letters, and on 
 `ghostlane` on its own now opens a simple menu: paste your provider's link, pick a country or a server by its number, and it connects while telling you what it tries. Servers named only with a flag, like "🇩🇪 Germany", can be connected by country. Messages say what is wrong and what to type next, for example when a command needs `sudo`. A link is not shown while you paste it, and `ghostlane add -` asks for one, so that it stays out of the shell's history. The packages for servers also bring completions for bash, zsh and fish and a man page.
 
 For scripts, `--json`, the exit codes and the commands keep their meaning. The text for people has changed, so a script that reads it should use `--json`. On a terminal, and that includes `ssh -t` and `docker exec -t`, `ghostlane connect DE` now stays until a server is connected and fails when none is; anywhere else it returns at once, as before.
+
+### Search keys and long settings pages
+
+On a computer, Ctrl+F (Cmd+F on a Mac) and / now open the search whenever the list is in front of you, also after you have been in the settings. A long set of server lists in the settings uses the whole height of the window, where it used to stop halfway down.

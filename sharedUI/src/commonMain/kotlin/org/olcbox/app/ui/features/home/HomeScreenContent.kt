@@ -53,9 +53,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusTarget
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
@@ -76,6 +79,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.olcbox.app.data.model.LocationConfig
@@ -238,37 +242,34 @@ fun HomeScreenContent(
     callbacks: HomeCallbacks,
     scrollState: ScrollState,
     snackbarHostState: SnackbarHostState,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** Another page of the app is drawn over this one, so what is typed is not for the board. */
+    covered: Boolean = false,
+    /** The system the app runs on, by its name in [currentUpdatePlatform]: a test names another. */
+    system: String = remember { currentUpdatePlatform().os }
 ) {
     val search = remember { HomeSearch() }
-    val desktopSystem = remember { currentUpdatePlatform().os }
-    val onDesktop = desktopSystem in DESKTOP_SYSTEMS
+    val onDesktop = system in DESKTOP_SYSTEMS
     val searchAvailable = !board.model.isEmpty
-    // A window hears its keys through what has the focus, and a window just opened
-    // has given it to nothing: without this its first Ctrl+F went nowhere.
-    val screen = remember { FocusRequester() }
     val action = remember { FocusRequester() }
-    if (onDesktop) LaunchedEffect(Unit) { screen.requestFocus() }
-    BoxWithConstraints(
-        modifier = modifier
-            .fillMaxSize()
-            .then(pkScreenBackground())
-            .onPreviewKeyEvent { event ->
-                // Ctrl+F (Cmd+F on a Mac) and `/` go to the search, on the desktop.
-                if (!onDesktop || !searchAvailable || event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                val find = event.key == Key.F &&
-                    if (desktopSystem == "macos") event.isMetaPressed else event.isCtrlPressed
-                val slash = event.key == Key.Slash && !search.focused &&
-                    !event.isCtrlPressed && !event.isMetaPressed && !event.isAltPressed
-                if (!find && !slash) return@onPreviewKeyEvent false
-                search.open = true
-                search.asked++
-                runCatching { search.field.requestFocus() }
-                true
-            }
-            .focusRequester(screen)
-            .focusTarget()
-    ) {
+    // Ctrl+F (Cmd+F on a Mac) and `/` go to the search.
+    val keys = if (onDesktop) {
+        Modifier.hearsKeys(covered) { event ->
+            if (!searchAvailable || event.type != KeyEventType.KeyDown) return@hearsKeys false
+            val find = event.key == Key.F &&
+                if (system == "macos") event.isMetaPressed else event.isCtrlPressed
+            val slash = event.key == Key.Slash && !search.focused &&
+                !event.isCtrlPressed && !event.isMetaPressed && !event.isAltPressed
+            if (!find && !slash) return@hearsKeys false
+            search.open = true
+            search.asked++
+            runCatching { search.field.requestFocus() }
+            true
+        }
+    } else {
+        Modifier
+    }
+    BoxWithConstraints(modifier = modifier.fillMaxSize().then(pkScreenBackground()).then(keys)) {
         // The status strip and the board's head stay over the list where the
         // screen has the height for them and a list besides. Where it does not —
         // a small phone, or any phone with the text set large — they scroll away
@@ -334,6 +335,54 @@ fun HomeScreenContent(
                 )
             }
         }
+    }
+}
+
+/**
+ * Hands [onKey] the keys pressed over a page of the desktop's window, before anything
+ * on the page has them. A page that is [covered] by another hears none.
+ *
+ * A window hears its keys through what has the focus, and often nothing has it: the
+ * window has just been opened, a page over this one has closed with the control that
+ * was clicked on it, a search was ended with Enter. The page takes it then.
+ *
+ * For the desktop alone. On a television and on a phone a page that can hold the focus
+ * is a trap for it: the arrows of a remote end there, and a press of Back goes there.
+ */
+@Composable
+private fun Modifier.hearsKeys(covered: Boolean, onKey: (KeyEvent) -> Boolean): Modifier {
+    val hold = remember { FocusHold() }
+    var focusInside by remember { mutableStateOf(false) }
+    // One of the reasons to ask again: a window that is not in front gives nothing the focus.
+    val windowFocused = LocalWindowInfo.current.isWindowFocused
+    LaunchedEffect(covered, focusInside, windowFocused) {
+        // As it is now, not as it was composed: what took the place of a control that
+        // had the focus may have taken the focus as well.
+        if (!covered && !focusInside) hold.take()
+    }
+    return this
+        .onFocusChanged {
+            focusInside = it.hasFocus
+            hold.held = it.isFocused
+        }
+        .onPreviewKeyEvent { event -> !covered && onKey(event) }
+        .focusRequester(hold.requester)
+        // Nothing is drawn for it, so Tab is not to stop here on its way round.
+        .focusProperties { canFocus = hold.asking || hold.held }
+        .focusTarget()
+}
+
+/** The focus of a page itself, which it has only when it asks. */
+private class FocusHold {
+    val requester = FocusRequester()
+    var asking = false
+        private set
+    var held = false
+
+    fun take() {
+        asking = true
+        requester.requestFocus()
+        asking = false
     }
 }
 

@@ -52,7 +52,9 @@ fun OlcboxAppContent(
     onSplitTunnelingClick: () -> Unit = {},
     /** A desktop's: the connection mode, from the line that says a proxy session leaves programs out. */
     onProxyModeClick: (() -> Unit)? = null,
-    onOpenExternalUrl: (String) -> Unit = {}
+    onOpenExternalUrl: (String) -> Unit = {},
+    /** The platform has a page of its own up over the board, as the desktop has its settings: see [HomeScreen]. */
+    covered: Boolean = false
 ) {
     // Where the board was scrolled to is the model's to keep, like the transport
     // chosen and the lists folded away: on a phone this screen is built again on
@@ -122,7 +124,8 @@ fun OlcboxAppContent(
                         locationViewModel.startEditing(null)
                         onNavigate(AppScreen.LocationSettings(null))
                     },
-                    onOpenExternalUrl = onOpenExternalUrl
+                    onOpenExternalUrl = onOpenExternalUrl,
+                    covered = covered
                 )
             }
 

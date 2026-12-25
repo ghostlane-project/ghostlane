@@ -670,7 +670,9 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
                     onProxyModeClick = {
                         settingsAtConnectionMode = true
                         showDesktopSettings = true
-                    }
+                    },
+                    // The two pages below, which are drawn over the board and leave it in place.
+                    covered = showDesktopSettings || (showOutsideApps && outsideAppsOffered)
                 )
 
                 if (showDesktopSettings) {

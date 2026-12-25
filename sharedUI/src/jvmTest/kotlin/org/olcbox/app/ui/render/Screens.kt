@@ -105,6 +105,43 @@ internal object Screens {
         "12:0${line % 10}:1$line olcrtc: room de-wb joined, link up in 0.4 s, relay answers, stream $line opened to 203.0.113.$line:443"
     }
 
+    /** The settings, with their way out and their server lists for a test to say. */
+    @Composable
+    fun Settings(subscriptions: List<SubscriptionShareItem> = lists, onDismiss: () -> Unit = {}) {
+        ApplicationSettingsSheet(
+            updateSettings = AppUpdateSettings(),
+            updateStatusText = "Up to date",
+            updateDownloadProgress = null,
+            updateOffer = null,
+            subscriptions = subscriptions,
+            logs = MutableStateFlow(log),
+            connectionSummary = "Connected · DE · olcRTC · WB",
+            connectionDetails = listOf("Room" to "de-wb", "Carrier" to "WB Stream", "Transport" to "VP8"),
+            socksProxySettings = ApplicationSocksProxySettings(username = "ghost", password = "0123456789abcdef"),
+            isConnectionActive = true,
+            connectionModeOptions = listOf(
+                ApplicationConnectionModeOption(id = "vpn", title = "VPN", summary = "The whole device goes through the tunnel"),
+                ApplicationConnectionModeOption(id = "proxy", title = "Proxy", summary = "Only apps pointed at the local SOCKS5 port")
+            ),
+            selectedConnectionModeId = "vpn",
+            killSwitch = true,
+            onDismiss = onDismiss,
+            onSaveLogsClick = {},
+            onShareLogsClick = {},
+            onUpdateIntervalSelected = {},
+            onCheckUpdatesClick = {},
+            onDownloadUpdateClick = {},
+            onLaterUpdateClick = {},
+            onSubscriptionShareClick = {},
+            onSubscriptionRouterClick = {},
+            onSubscriptionRefreshClick = {}
+        )
+    }
+
+    /** More server lists than any window has room for. */
+    val manyLists: List<SubscriptionShareItem> =
+        List(20) { SubscriptionShareItem(url = "https://lists.example.org/sub/$it", name = "List $it", updateIntervalHours = 24, lastRefreshAtEpochMs = nowMillis(), locationCount = 3) }
+
     val all: Map<String, @Composable () -> Unit> = linkedMapOf(
         "onboarding" to { OnboardingScreen(onFinished = {}, onAddServerList = {}) },
         "onboarding-iphone" to { OnboardingScreen(onFinished = {}, onAddServerList = {}, picksProtocol = false) },
@@ -172,36 +209,7 @@ internal object Screens {
                 onDismiss = {}
             )
         },
-        "settings" to {
-            ApplicationSettingsSheet(
-                updateSettings = AppUpdateSettings(),
-                updateStatusText = "Up to date",
-                updateDownloadProgress = null,
-                updateOffer = null,
-                subscriptions = lists,
-                logs = MutableStateFlow(log),
-                connectionSummary = "Connected · DE · olcRTC · WB",
-                connectionDetails = listOf("Room" to "de-wb", "Carrier" to "WB Stream", "Transport" to "VP8"),
-                socksProxySettings = ApplicationSocksProxySettings(username = "ghost", password = "0123456789abcdef"),
-                isConnectionActive = true,
-                connectionModeOptions = listOf(
-                    ApplicationConnectionModeOption(id = "vpn", title = "VPN", summary = "The whole device goes through the tunnel"),
-                    ApplicationConnectionModeOption(id = "proxy", title = "Proxy", summary = "Only apps pointed at the local SOCKS5 port")
-                ),
-                selectedConnectionModeId = "vpn",
-                killSwitch = true,
-                onDismiss = {},
-                onSaveLogsClick = {},
-                onShareLogsClick = {},
-                onUpdateIntervalSelected = {},
-                onCheckUpdatesClick = {},
-                onDownloadUpdateClick = {},
-                onLaterUpdateClick = {},
-                onSubscriptionShareClick = {},
-                onSubscriptionRouterClick = {},
-                onSubscriptionRefreshClick = {}
-            )
-        },
+        "settings" to { Settings() },
         "update" to { ApplicationUpdateOfferSheet(info = update, downloadProgress = 0.4f, onLater = {}, onDownload = {}) },
         "update-replaced" to { ApplicationUpdateDoneDialog(savedFile = null, onClose = {}) },
         "update-saved" to {
