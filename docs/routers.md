@@ -50,6 +50,9 @@ ghostlane connect DE               # a country, a label or a number from the lis
 ghostlane status                   # the connected line, and the proxy address
 ```
 
+Or type `ghostlane` alone: a menu of numbered lines asks for the link and the
+server and connects.
+
 The package installs `/opt/bin/ghostlane` and `/opt/bin/ghostlane-engine` (and
 `/opt/bin/ghostlane-ext` in a release that carries the external module's
 program; see [the CLI](cli.md)), the

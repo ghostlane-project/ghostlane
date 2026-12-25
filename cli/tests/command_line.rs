@@ -1,6 +1,6 @@
-//! The command line: the commands, the flags, the words and the exit codes
-//! of the Go program (`cmd/ghostlane/main_test.go` is ported here test by
-//! test, with the whole output where the Go test looks for a part of it).
+//! The command line as a script runs it, without a terminal: the commands, the
+//! flags, the words and the exit codes. What a person at a terminal is asked
+//! and told is in `menu.rs`.
 
 mod common;
 
@@ -41,6 +41,7 @@ fn rendering_daemon() -> FakeDaemon {
                 proxy: Some(ProxyView {
                     socks: "127.0.0.1:1080".to_string(),
                     http: "127.0.0.1:1080".to_string(),
+                    login: false,
                 }),
                 ..Status::default()
             }),
@@ -107,18 +108,19 @@ fn usage_and_exit_codes() {
     );
     assert_eq!(nothing.stdout, "");
 
+    // the message stays on the screen: the whole help came after it once
     let unknown = ghostlane(&["frobnicate"]);
-    assert_eq!(unknown.code, 2);
+    assert_eq!((unknown.code, unknown.stdout.as_str()), (2, ""));
     assert_eq!(
         unknown.stderr,
-        format!("unknown command \"frobnicate\"\n{}", nothing.stderr)
+        "unknown command \"frobnicate\"\nSee 'ghostlane help' for the commands.\n"
     );
 
     let scratch = Scratch::create();
     let down = ghostlane(&["status", "--socket", &scratch.arg("none.sock")]);
     assert_eq!(down.code, 3);
     let want = format!(
-        "the ghostlane daemon is not running (systemctl start ghostlane, or run `ghostlane run` where there is no systemd): dial unix {}: connect: no such file or directory\n",
+        "the ghostlane service is not running\n  (dial unix {}: connect: no such file or directory)\n",
         scratch.arg("none.sock")
     );
     assert_eq!(
@@ -127,11 +129,83 @@ fn usage_and_exit_codes() {
     );
 }
 
+/// A word that is near a command, or that other programs use for it, names it.
+#[test]
+fn a_mistyped_command_is_answered_with_the_one_that_was_meant() {
+    for (typed, meant) in [
+        ("lst", "list"),
+        ("lsit", "list"),
+        ("list-servers", ""),
+        ("statsu", "status"),
+        ("conect", "connect"),
+        ("disconect", "disconnect"),
+        ("conn", "connect"),
+        ("Status", "status"),
+        ("ls", "list"),
+        ("rm", "remove"),
+        ("stop", "disconnect"),
+        ("start", "connect"),
+        ("update", "refresh"),
+        ("x", ""),
+        ("", ""),
+    ] {
+        let refused = ghostlane(&[typed]);
+        assert_eq!(refused.code, 2, "{typed}");
+        let first = refused.stderr.lines().next().expect("a message");
+        let want = if meant.is_empty() {
+            format!("unknown command {typed:?}")
+        } else {
+            format!("unknown command {typed:?}; did you mean 'ghostlane {meant}'?")
+        };
+        assert_eq!(first, want);
+        // the message, and where the help is
+        assert_eq!(refused.stderr.lines().count(), 2, "{}", refused.stderr);
+    }
+    // a link is a credential, and is not printed back
+    let link = ghostlane(&["vless://secret@203.0.113.9:443"]);
+    assert_eq!(
+        (link.code, link.stderr.as_str()),
+        (
+            2,
+            "this is a link; add it with:\n  ghostlane add '<the link>'\n"
+        )
+    );
+    let flag = ghostlane(&["--json", "status"]);
+    assert_eq!(flag.code, 2);
+    assert!(
+        flag.stderr
+            .starts_with("unknown flag \"--json\": a flag follows its command"),
+        "{}",
+        flag.stderr
+    );
+}
+
+/// The commands of the table are the ones the parity ledger reads.
+#[test]
+fn the_table_of_the_commands_holds_all_of_them() {
+    let mut names: Vec<&str> = commands::VERBS.iter().map(|verb| verb.name).collect();
+    let mut known = commands::COMMANDS.to_vec();
+    names.sort_unstable();
+    known.sort_unstable();
+    assert_eq!(names, known);
+}
+
 #[test]
 fn version_names_the_build_and_the_release_key() {
     let version = ghostlane(&["version"]);
+    // a test run has no engine beside it, or the one its job built
+    let engine = match ghostlane_cli::engine::locate_here() {
+        Ok(_) => version
+            .stdout
+            .lines()
+            .skip(1)
+            .take(2)
+            .collect::<Vec<_>>()
+            .join("\n"),
+        Err(why) => format!("engine not usable: {why}"),
+    };
     let want = format!(
-        "ghostlane {}\nengine unknown\ncrypt1 lists unavailable (no key in this build)\nrelease signing key sha256 4a6b2c2eda5bfd6c56a5d031f4e4be9cd5fe9c67a02e168dbe192c7caa0eec6a\n",
+        "ghostlane {}\n{engine}\ncrypt1 lists unavailable (no key in this build)\nrelease signing key sha256 4a6b2c2eda5bfd6c56a5d031f4e4be9cd5fe9c67a02e168dbe192c7caa0eec6a\n",
         commands::VERSION
     );
     assert_eq!(
@@ -142,6 +216,11 @@ fn version_names_the_build_and_the_release_key() {
         ),
         (0, want.as_str(), "")
     );
+    assert!(!version.stdout.contains("engine unknown"));
+    for flag in ["--version", "-V"] {
+        let same = ghostlane(&[flag]);
+        assert_eq!((same.code, &same.stdout), (0, &version.stdout), "{flag}");
+    }
 
     let json = ghostlane(&["version", "--json"]);
     let want = format!("{{\n  \"version\": \"{}\",\n  \"engine\": \"unknown\",\n  \"singbox\": \"\",\n  \"xray\": \"\",\n  \"crypt1\": false\n}}\n", commands::VERSION);
@@ -149,7 +228,10 @@ fn version_names_the_build_and_the_release_key() {
 
     let wrong = ghostlane(&["version", "--yaml"]);
     assert_eq!(wrong.code, 2);
-    assert_eq!(wrong.stderr, "flag provided but not defined: -yaml\nUsage of version:\n  -json\n    \tmachine-readable output\n");
+    assert_eq!(
+        wrong.stderr,
+        "version has no flag --yaml\nSee 'ghostlane help version'.\n"
+    );
 }
 
 #[test]
@@ -222,7 +304,8 @@ fn status_shows_a_refused_list() {
     });
     let status = ghostlane(&["status", "--socket", &daemon.socket()]);
     let want = "State:     idle\nList:      https://sub.example/sub/a/\u{2026}  (Acme)  ERROR: device refused: This list has no place for this device. Ask your provider.\n";
-    assert_eq!((status.code, status.stdout.as_str()), (0, want));
+    assert_eq!(status.code, 0);
+    assert!(status.stdout.starts_with(want), "{}", status.stdout);
 
     let nothing = FakeDaemon::start(|_| Response {
         ok: true,
@@ -233,11 +316,11 @@ fn status_shows_a_refused_list() {
 }
 
 #[test]
-fn the_list_is_a_table_as_the_go_program_lays_it_out() {
+fn the_list_is_a_table() {
     let daemon = rendering_daemon();
     let list = ghostlane(&["list", "--socket", &daemon.socket()]);
     let want = format!(
-        "#    COUNTRY  KIND    CARRIER   LABEL        NOTE\n 1   DE       olcrtc  telemost  {FLAG} DE \u{b7} VP8  \n 2            vless             x            VLESS lines come in the next version\n"
+        "#  COUNTRY  KIND    CARRIER   LABEL        NOTE\n1  DE       olcrtc  telemost  {FLAG} DE \u{b7} VP8\n2           vless             x            VLESS lines come in the next version\n"
     );
     assert_eq!(
         (list.code, list.stdout.as_str(), list.stderr.as_str()),
@@ -261,7 +344,11 @@ fn the_list_is_a_table_as_the_go_program_lays_it_out() {
     let extra = ghostlane(&["list", "DE", "--socket", &daemon.socket()]);
     assert_eq!(
         (extra.code, extra.stdout.as_str(), extra.stderr.as_str()),
-        (2, "", "list takes no argument\n")
+        (
+            2,
+            "",
+            "list takes no argument\nSee 'ghostlane help list'.\n"
+        )
     );
 }
 
@@ -285,10 +372,8 @@ fn a_list_says_why_it_is_empty() {
     let list = ghostlane(&["list", "--socket", &refused.socket()]);
     assert_eq!(
         (list.code, list.stdout.as_str()),
-        (
-            0,
-            format!("#  COUNTRY  KIND  CARRIER  LABEL  NOTE\n{why}\n").as_str()
-        )
+        // no heading over a table that has no rows
+        (0, format!("{why}\n").as_str())
     );
     let empty = listing("");
     let list = ghostlane(&["list", "--socket", &empty.socket()]);
@@ -296,7 +381,7 @@ fn a_list_says_why_it_is_empty() {
         (list.code, list.stdout.as_str()),
         (
             0,
-            "#  COUNTRY  KIND  CARRIER  LABEL  NOTE\n(no lines; ghostlane add <url>)\n"
+            "No servers yet. Add the link your provider gave you:\n  ghostlane add '<the link>'\n"
         )
     );
 }
@@ -347,23 +432,24 @@ fn a_command_line_that_says_too_little_or_too_much_is_refused() {
     let daemon = rendering_daemon();
     let socket = daemon.socket();
     let socket = socket.as_str();
-    let usage = ghostlane(&["help"]).stdout;
+    let help = ghostlane(&["help", "add"]).stdout;
     let cases: Vec<(Vec<&str>, String)> = vec![
+        // without a terminal nothing is asked
         (
             vec!["connect", "--socket", socket],
-            format!("connect needs exactly one argument\n{usage}"),
+            "connect needs a country (DE), or a name or a number from 'ghostlane list'\nSee 'ghostlane help connect'.\n".to_string(),
         ),
         (
             vec!["connect", "DE", "FR", "--socket", socket],
-            format!("connect needs exactly one argument\n{usage}"),
+            "connect takes one argument and got 2: put one with spaces in quotes\nSee 'ghostlane help connect'.\n".to_string(),
         ),
         (
             vec!["add", "--socket", socket],
-            format!("add needs exactly one argument\n{usage}"),
+            format!("add needs the link your provider gave you, in quotes\n\n{help}"),
         ),
         (
             vec!["remove", "--socket", socket],
-            format!("remove needs exactly one argument\n{usage}"),
+            "remove needs the title or the address of a list, as 'ghostlane status' shows them\nSee 'ghostlane help remove'.\n".to_string(),
         ),
         (
             vec!["connect", "DE", "--tun", "--proxy", "--socket", socket],
@@ -388,8 +474,9 @@ fn a_command_line_that_says_too_little_or_too_much_is_refused() {
     }
 }
 
+/// A person reads the sentence; a program, which asks with `--json`, the code.
 #[test]
-fn a_refusal_of_the_daemon_is_an_error_with_its_code() {
+fn a_refusal_of_the_daemon_is_said_in_words() {
     let daemon = transcript_daemon("connect-refused");
     let refused = ghostlane(&["connect", "DE", "--socket", &daemon.socket()]);
     assert_eq!(
@@ -401,46 +488,200 @@ fn a_refusal_of_the_daemon_is_an_error_with_its_code() {
         (
             1,
             "",
-            "no_subscription: add a list first: ghostlane add <url>\n"
+            "nothing is added yet; add the link your provider gave you:\n  ghostlane add '<the link>'\n"
         )
     );
     let json = ghostlane(&["connect", "DE", "--json", "--socket", &daemon.socket()]);
-    assert_eq!((json.code, json.stdout.as_str()), (1, ""));
+    assert_eq!(
+        (json.code, json.stdout.as_str(), json.stderr.as_str()),
+        (
+            1,
+            "",
+            "no_subscription: add a list first: ghostlane add <url>\n"
+        )
+    );
+
+    let daemon = FakeDaemon::start(|_| ipc::fail("no_match", "no such location: \"XX\""));
+    let refused = ghostlane(&["connect", "XX", "--socket", &daemon.socket()]);
+    assert_eq!(
+        (refused.code, refused.stderr.as_str()),
+        (1, "no such location: \"XX\"\n")
+    );
+}
+
+/// What stands in the way of the next step is said with the step.
+#[test]
+fn an_idle_status_says_what_to_do_next() {
+    let status = |status: Status| {
+        let daemon = FakeDaemon::start(move |_| Response {
+            ok: true,
+            status: Some(status.clone()),
+            ..Response::default()
+        });
+        ghostlane(&["status", "--socket", &daemon.socket()]).stdout
+    };
+    let idle = Status {
+        state: "idle".to_string(),
+        ..Status::default()
+    };
+    assert_eq!(
+        status(idle.clone()),
+        "State:     idle\nNothing is added yet. Add the link your provider gave you:\n  ghostlane add '<the link>'\n"
+    );
+    let added = Status {
+        subscriptions: vec![ipc::SubscriptionView {
+            url: ipc::INLINE_VIEW.to_string(),
+            title: format!("{FLAG} Germany"),
+            interval_hours: 24,
+            ..ipc::SubscriptionView::default()
+        }],
+        ..idle
+    };
+    // a single server is a server, not a list called "inline line"
+    let printed = status(added);
+    assert!(
+        printed.starts_with(&format!(
+            "State:     idle\nServer:    {FLAG} Germany\nNothing is connected."
+        )),
+        "{printed}"
+    );
+    assert!(printed.contains("\n  ghostlane connect\n"), "{printed}");
+    assert!(!printed.contains("inline"), "{printed}");
+}
+
+/// The proxy may ask for a login, which the lines to paste must carry.
+#[test]
+fn the_lines_to_paste_say_that_the_proxy_asks_for_a_login() {
+    let daemon = FakeDaemon::start(|_| Response {
+        ok: true,
+        status: Some(Status {
+            state: "up".to_string(),
+            proxy: Some(ProxyView {
+                socks: "0.0.0.0:1080".to_string(),
+                http: "0.0.0.0:1080".to_string(),
+                login: true,
+            }),
+            ..Status::default()
+        }),
+        ..Response::default()
+    });
+    let status = ghostlane(&["status", "--socket", &daemon.socket()]);
+    assert!(
+        status
+            .stdout
+            .contains("  export ALL_PROXY=socks5h://USER:PASSWORD@0.0.0.0:1080\n"),
+        "{}",
+        status.stdout
+    );
+}
+
+/// The socket belongs to the service's user and group. Another user was told
+/// that the daemon does not run, and went to start what ran.
+#[test]
+fn a_socket_of_somebody_else_is_not_a_daemon_that_is_down() {
+    // SAFETY: geteuid cannot fail.
+    if unsafe { libc::geteuid() } == 0 {
+        // root may open every socket: ask as a user who may not
+        let Some(refused) = as_nobody(&["add", "vless://secret@203.0.113.9:443"]) else {
+            return;
+        };
+        check_not_allowed(&refused, " add '<the link>'");
+        let refused = as_nobody(&["status", "--json"]).expect("it ran before");
+        check_not_allowed(&refused, " status --json");
+        let list = "--subscription=https://sub.example/secret";
+        let refused = as_nobody(&["connect", "DE x", list]).expect("it ran before");
+        check_not_allowed(&refused, " connect 'DE x' --subscription='<the link>'");
+        return;
+    }
+    let daemon = rendering_daemon();
+    fs::set_permissions(daemon.socket_path(), fs::Permissions::from_mode(0o000)).expect("its mode");
+    let output = program()
+        .args(["status", "--json"])
+        .env("GHOSTLANE_SOCKET", daemon.socket())
+        .output()
+        .expect("the program runs");
+    check_not_allowed(&output, " status --json");
+}
+
+fn check_not_allowed(output: &Output, again: &str) {
+    let (code, said) = ended(output);
+    assert_eq!(code, Some(3), "{said}");
+    assert!(
+        said.starts_with(
+            "the ghostlane service does not take commands from this user\n  run it as root:  "
+        ),
+        "{said}"
+    );
+    assert!(said.contains(&format!("ghostlane{again}\n")), "{said}");
+    assert!(
+        !said.contains("not running") && !said.contains("secret"),
+        "{said}"
+    );
+}
+
+/// Runs the program as uid 65534 on a socket of root's; none where the
+/// program cannot be reached by that user.
+fn as_nobody(args: &[&str]) -> Option<Output> {
+    use std::os::unix::process::CommandExt as _;
+    let daemon = rendering_daemon();
+    let place = Scratch::create();
+    let copy = place.join("ghostlane");
+    fs::copy(env!("CARGO_BIN_EXE_ghostlane"), &copy).expect("a copy of the program");
+    let open = fs::Permissions::from_mode(0o755);
+    fs::set_permissions(place.path(), open.clone()).expect("its directory's mode");
+    fs::set_permissions(&copy, open).expect("its mode");
+    let mut command = Command::new(&copy);
+    command
+        .args(args)
+        .env("GHOSTLANE_SOCKET", daemon.socket())
+        .stdin(Stdio::null())
+        .uid(65534)
+        .gid(65534);
+    command.output().ok()
 }
 
 #[test]
-fn the_flags_are_gos() {
-    let listed = "Usage of status:\n  -json\n    \tmachine-readable output\n  -kill-switch\n    \twith --tun: refuse traffic outside the tunnel while no line is up\n  -proxy\n    \tlocal SOCKS5/HTTP proxy only\n  -socket string\n    \tcontrol socket (default \"/run/ghostlane/ghostlane.sock\")\n  -subscription string\n    \trestrict to one subscription\n  -tun\n    \troute the whole machine (needs the service's CAP_NET_ADMIN)\n";
+fn a_wrong_flag_is_answered_with_one_sentence() {
     let cases: Vec<(Vec<&str>, &str)> = vec![
+        (vec!["status", "--nope"], "status has no flag --nope"),
         (
-            vec!["status", "--nope"],
-            "flag provided but not defined: -nope\n",
+            vec!["status", "--jsno"],
+            "status has no flag --jsno; did you mean '--json'?",
+        ),
+        (
+            vec!["connect", "DE", "--killswitch"],
+            "connect has no flag --killswitch; did you mean '--kill-switch'?",
         ),
         (
             vec!["status", "--socket"],
-            "flag needs an argument: -socket\n",
+            "--socket needs a value after it",
         ),
         (
             vec!["status", "--json=maybe"],
-            "invalid boolean value \"maybe\" for -json: parse error\n",
+            "--json is on or off (--json=false), not \"maybe\"",
         ),
-        (vec!["status", "---json"], "bad flag syntax: ---json\n"),
-        (vec!["status", "--=x"], "bad flag syntax: --=x\n"),
-        // a call for help that is not the first argument: the flags, and no complaint
-        (vec!["status", "--json", "-h"], ""),
+        (vec!["status", "---json"], "\"---json\" is not a flag"),
+        (vec!["status", "--=x"], "\"--=x\" is not a flag"),
     ];
     for (args, complaint) in cases {
         let refused = ghostlane(&args);
+        let want = format!("{complaint}\nSee 'ghostlane help {}'.\n", args[0]);
         assert_eq!(
             (
                 refused.code,
                 refused.stdout.as_str(),
                 refused.stderr.as_str()
             ),
-            (2, "", format!("{complaint}{listed}").as_str()),
+            (2, "", want.as_str()),
             "{args:?}"
         );
     }
+    // a call for help that is not the first argument is a call for help
+    let help = ghostlane(&["status", "--json", "-h"]);
+    assert_eq!(
+        (help.code, help.stdout),
+        (0, ghostlane(&["help", "status"]).stdout)
+    );
 }
 
 /// `TestHelpIsUsable`.
@@ -500,7 +741,7 @@ fn help_is_usable() {
     assert_eq!((unknown.code, unknown.stdout.as_str()), (2, ""));
     assert_eq!(
         unknown.stderr,
-        format!("no help for \"frobnicate\"\n{}", help.stdout)
+        "no help for \"frobnicate\"\nSee 'ghostlane help' for the commands.\n"
     );
 }
 
@@ -599,12 +840,9 @@ fn the_daemon_checks_its_flags_before_it_touches_anything() {
     );
     let flag = ghostlane(&["run", "--state-dir", &state, "--sideways"]);
     assert_eq!(flag.code, 2);
-    assert!(flag.stderr.starts_with("flag provided but not defined: -sideways\nUsage of run:\n  -connect string\n    \tconnect this selector at start (containers)\n  -kill-switch\n"), "{}", flag.stderr);
-    assert!(
-        flag.stderr
-            .contains("  -mode string\n    \ttun | proxy, with --connect (default \"proxy\")\n"),
-        "{}",
-        flag.stderr
+    assert_eq!(
+        flag.stderr,
+        "run has no flag --sideways\nSee 'ghostlane help run'.\n"
     );
     assert!(
         !Path::new(&state).exists(),
@@ -822,7 +1060,10 @@ fn version_names_the_core_the_engine_beside_it_says() {
         .output()
         .expect("the program runs");
     let text = String::from_utf8(text.stdout).expect("text");
-    assert!(text.contains(&format!("core {pin}\n")), "{text}");
+    assert!(
+        text.contains(&format!("\nengine 0.1.0\ncore {pin}\n")),
+        "{text}"
+    );
 
     // no engine: the line is not made up
     let none = program()
@@ -839,7 +1080,15 @@ fn the_program_prints_its_version() {
     let output = program().arg("version").output().expect("the program runs");
     let text = String::from_utf8(output.stdout).expect("text");
     assert_eq!(output.status.code(), Some(0));
-    assert_eq!(text, ghostlane(&["version"]).stdout);
+    // each names the engine beside itself: the rest is the same
+    let rest = |text: &str| -> Vec<String> {
+        let lines = text
+            .lines()
+            .filter(|line| !line.starts_with("engine ") && !line.starts_with("core "));
+        lines.map(str::to_string).collect()
+    };
+    assert_eq!(rest(&text), rest(&ghostlane(&["version"]).stdout));
+    assert_eq!(rest(&text).len(), 3, "{text}");
     let output = program().output().expect("the program runs");
     assert_eq!(output.status.code(), Some(2));
     assert_eq!(

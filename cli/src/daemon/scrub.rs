@@ -20,8 +20,11 @@ fn hide_hex(text: &str) -> String {
     let mut at = 0;
     while at < bytes.len() {
         if !is_hex(bytes[at]) {
-            out.push(bytes[at] as char);
-            at += 1;
+            // a whole character: a byte of a longer one is no character, and
+            // a name in Cyrillic or a flag came out as noise
+            let ch = text[at..].chars().next().expect("a byte at the cursor");
+            out.push(ch);
+            at += ch.len_utf8();
             continue;
         }
         let start = at;
@@ -162,4 +165,25 @@ fn replace_matches(text: &str, find: impl Fn(&[u8], usize) -> Option<(usize, Str
         at += ch.len_utf8();
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_name_that_is_not_ascii_comes_out_as_it_went_in() {
+        for text in [
+            "no connectable line matches \u{1f1e9}\u{1f1ea} Germany",
+            "device refused: \u{42d}\u{442}\u{430} \u{441}\u{441}\u{44b}\u{43b}\u{43a}\u{430}",
+            "Telemost \u{b7} DE",
+        ] {
+            assert_eq!(scrub(text), text);
+        }
+        let key = "ab".repeat(32);
+        assert_eq!(
+            scrub(&format!("\u{1f1e9}\u{1f1ea} {key}")),
+            "\u{1f1e9}\u{1f1ea} <key>"
+        );
+    }
 }

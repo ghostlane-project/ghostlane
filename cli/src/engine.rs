@@ -997,13 +997,31 @@ fn split_url(url: &str) -> Result<(String, u16, String), String> {
     Ok((host.to_owned(), port, path.to_owned()))
 }
 
+const CLOSED: &str = "the connection was closed without an answer";
+
+/// How long a probe waits for the other side.
+const PROBE_LIMIT: Duration = Duration::from_secs(10);
+
+/// Why a probe got no answer, for the person who reads it in `status`: the
+/// system calls a limit that passed "Resource temporarily unavailable".
+fn probe_fault(e: std::io::Error) -> String {
+    use std::io::ErrorKind::{
+        BrokenPipe, ConnectionAborted, ConnectionReset, TimedOut, UnexpectedEof, WouldBlock,
+    };
+    match e.kind() {
+        WouldBlock | TimedOut => format!("no answer in {} s", PROBE_LIMIT.as_secs()),
+        UnexpectedEof | ConnectionReset | ConnectionAborted | BrokenPipe => CLOSED.to_string(),
+        _ => e.to_string(),
+    }
+}
+
 fn socks_connect(
     stream: &mut TcpStream,
     host: &str,
     port: u16,
     login: Option<(&str, &str)>,
 ) -> Result<(), String> {
-    let io = |e: std::io::Error| e.to_string();
+    let io = probe_fault;
     let offer: &[u8] = if login.is_some() {
         &[5, 1, 2]
     } else {
@@ -1041,7 +1059,10 @@ fn socks_connect(
     let mut head = [0u8; 4];
     stream.read_exact(&mut head).map_err(io)?;
     if head[1] != 0 {
-        return Err(format!("the SOCKS port answered {}", head[1]));
+        return Err(format!(
+            "the line did not carry the request (SOCKS answer {})",
+            head[1]
+        ));
     }
     let rest = match head[3] {
         1 => 4 + 2,
@@ -1069,22 +1090,23 @@ pub fn socks_probe(address: &str, user: &str, pass: &str, url: &str) -> Result<(
         .ok_or("the SOCKS address names nothing")?;
     let mut stream = TcpStream::connect_timeout(&target, Duration::from_secs(5))
         .map_err(|e| format!("the SOCKS port: {e}"))?;
-    let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
-    let _ = stream.set_write_timeout(Some(Duration::from_secs(10)));
+    let _ = stream.set_read_timeout(Some(PROBE_LIMIT));
+    let _ = stream.set_write_timeout(Some(PROBE_LIMIT));
     let login = (!user.is_empty()).then_some((user, pass));
     socks_connect(&mut stream, &host, port, login)?;
     let request = format!("GET {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n");
-    stream
-        .write_all(request.as_bytes())
-        .map_err(|e| e.to_string())?;
+    stream.write_all(request.as_bytes()).map_err(probe_fault)?;
     let mut head = Vec::new();
     let mut byte = [0u8; 1];
     while head.len() < 8192 && !head.ends_with(b"\r\n") {
         match stream.read(&mut byte) {
             Ok(0) => break,
             Ok(_) => head.push(byte[0]),
-            Err(e) => return Err(format!("the answer: {e}")),
+            Err(e) => return Err(probe_fault(e)),
         }
+    }
+    if head.is_empty() {
+        return Err(CLOSED.to_string());
     }
     let line = String::from_utf8_lossy(&head);
     let status = line
@@ -1102,6 +1124,20 @@ pub fn socks_probe(address: &str, user: &str, pass: &str, url: &str) -> Result<(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_dead_line_is_said_in_words() {
+        let system = |kind: std::io::ErrorKind| probe_fault(kind.into());
+        assert_eq!(system(std::io::ErrorKind::WouldBlock), "no answer in 10 s");
+        assert_eq!(system(std::io::ErrorKind::UnexpectedEof), CLOSED);
+        // a port that takes the connection and hangs up
+        let port = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
+        let address = port.local_addr().expect("its address").to_string();
+        let peer = std::thread::spawn(move || drop(port.accept()));
+        let why = socks_probe(&address, "", "", "http://cp.test/").expect_err("no answer");
+        peer.join().expect("the peer");
+        assert_eq!(why, CLOSED);
+    }
 
     #[test]
     fn events_are_read_and_unknown_kinds_pass() {

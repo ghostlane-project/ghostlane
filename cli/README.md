@@ -10,11 +10,19 @@ without a screen.
 
 ```sh
 curl -fsSL https://github.com/ghostlane-project/ghostlane/releases/latest/download/install.sh | sh
-ghostlane add 'https://…/sub/…'      # the subscription URL your provider gave you, or one vless:// / hy2:// / olcrtc:// line
-ghostlane connect DE --proxy         # SOCKS5 + HTTP on 127.0.0.1:1080, no privileges
-ghostlane connect DE --tun           # the whole machine; SSH and your services keep working
-ghostlane status
+sudo ghostlane                            # a menu: paste your provider's link, pick a server, connect
 ```
+
+The same by commands:
+
+```sh
+sudo ghostlane add 'https://…/sub/…'      # the subscription URL your provider gave you, or one vless:// / hy2:// / olcrtc:// line
+sudo ghostlane connect DE --proxy         # SOCKS5 + HTTP on 127.0.0.1:1080
+sudo ghostlane connect DE --tun           # the whole machine; SSH and your services keep working
+sudo ghostlane status
+```
+
+`sudo` can be left out by root and by members of the group `ghostlane`.
 
 Packages: deb, rpm, apk, Arch and tarballs for amd64, arm64 and armv7, on the
 [Releases](https://github.com/ghostlane-project/ghostlane/releases) page, each
@@ -22,7 +30,8 @@ release signed (`install.sh` verifies the signature and the checksum before it
 installs anything); signed apt and dnf repositories at
 `https://ghostlane-project.github.io/ghostlane/` for updates with the package
 manager; a Docker image, `ghcr.io/ghostlane-project/ghostlane-cli`. `ghostlane help`
-and `ghostlane help <command>` explain every command with examples; the full
+and `ghostlane help <command>` explain every command with examples, `man ghostlane` holds
+the same, and bash, zsh and fish complete them; the full
 guide is [docs/cli.md](../docs/cli.md).
 
 Routers (Keenetic and Merlin with Entware, OpenWrt): mipsel and aarch64
@@ -35,7 +44,8 @@ over tun (with an optional kill switch) or a local proxy; systemd and OpenRC.
 Not yet: VLESS over grpc/ws, trojan, shadowsocks, vmess.
 
 Built from `cli/` in this repository: a Rust program (`make build`, `make test`, `make lint`;
-`rust-toolchain.toml` names the toolchain). `ghostlane-engine` is the core's program at the pin in
+`rust-toolchain.toml` names the toolchain; after a change of a command or its help, `make shell-files`
+writes the completions and the man page in `packaging/shell` again, and a test fails until it is done). `ghostlane-engine` is the core's program at the pin in
 `../scripts/ghostlane-core-pin.sh` and `ghostlane-hev` is hev-socks5-tunnel; the Core build makes
 both (`packaging/build-arch.sh` stages them with the program). Licence:
 MIT, as the Ghostlane app (GPL-3.0-or-later up to 1.0.521). The engine

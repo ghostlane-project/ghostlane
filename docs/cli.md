@@ -23,7 +23,9 @@ Packages and tarballs are also on the release page as
 `ghostlane-cli-<version>-linux-<amd64|arm64|arm7>.<deb|rpm|apk|pkg.tar.zst|tar.gz>`.
 `ghostlane version` prints the version, the engine, the commit of the core the
 engine beside it reports, whether this build reads encrypted (crypt1) lists,
-and the sha256 of the public key every release is signed with.
+and the sha256 of the public key every release is signed with. Completions for
+bash, zsh and fish and a man page (`man ghostlane`) come with every package and
+tarball but the routers'.
 
 **Package repositories** (updates with the system's package manager; signed
 with the key in `cli/packaging/repo/ghostlane-repo.gpg.asc`, fingerprint
@@ -51,19 +53,52 @@ distroless, the released binary and nothing else), see [Containers](#containers)
 
 ## First connection
 
-    ghostlane add 'https://…/sub/…'      # a subscription URL, a ghostlane:// link or another app's (happ://add/…, clash://install-config?url=…), or one olcrtc://, vless:// or hysteria2:// line
-    ghostlane list                       # every line with its country and carrier
-    ghostlane connect DE --proxy         # or --tun
-    ghostlane status
+    sudo ghostlane
+
+On a terminal that is a menu: paste the link your provider gave you, pick a
+country or a server by its number, and choose how it should work, as a proxy on
+the machine or for the whole machine. Its other items are the commands below.
+It is plain numbered lines, so it works over a slow session, on a serial console
+and with busybox. An empty line goes back one step, and out at the top; Ctrl+C
+leaves. After a connect it leaves by itself, so that the proxy's lines can be
+pasted into the shell.
+
+The same by commands:
+
+    sudo ghostlane add 'https://…/sub/…'      # a subscription URL, a ghostlane:// link or another app's (happ://add/…, clash://install-config?url=…), or one olcrtc://, vless:// or hysteria2:// line
+    sudo ghostlane list                       # every line with its country and carrier
+    sudo ghostlane connect DE --proxy         # or --tun
+    sudo ghostlane status
+
+The service takes commands from root and from members of the group `ghostlane`,
+which the packages make. To do without `sudo`, join the group once and sign in
+again: `sudo usermod -aG ghostlane "$USER"` (Alpine: `addgroup "$USER"
+ghostlane`). A member can read and change what the service connects, so add only
+people who may. The commands in the rest of this page leave `sudo` out.
 
 `connect` takes a country (`DE`: all of that country's lines, rooms and
 servers alike, tried in the list's order with failover between them), an
 exact label from `list` (`"🇩🇪 DE · SJ"`: that one line), or an index (`6`;
-`list` numbers the lines of every subscription continuously). Lists whose
-labels carry no country code (a partner's `🇷🇺 EKB · Hy2 → 🇪🇺`) are selected
-by label or index. The selection is stored: the service reconnects it after a
+`list` numbers the lines of every subscription continuously). A line's country
+is the code its label begins with, or else the flag in it (`🇩🇪 Germany`). Lines
+with neither, or with two different flags (a partner's `🇷🇺 EKB · Hy2 → 🇪🇺`),
+are selected by label or index. The selection is stored: the service reconnects it after a
 reboot; `disconnect` clears it. A selector that matches nothing today (the
 country is not in the list yet) is retried when a refresh changes the list.
+
+On a terminal `connect` without a selector asks for one, and `connect` stays
+until a line is up: it says which line is tried and why one did not work, and
+ends with the proxy's lines to paste and a command that checks them. It returns
+0 when a line is up and 1 when none worked (the service goes on trying);
+Ctrl+C, or three minutes, leave the rest to the service. In a script, a pipe or
+a cron job nothing is asked and `connect` returns at once, as before; `status`
+tells the outcome.
+
+**For programs.** `--json` prints what the service answered; a refusal is then
+`code: message` on stderr. The exit codes are 0 done, 1 refused or failed, 2 a
+command line that says nothing usable, 3 the service is not running or does not
+take commands from this user. The text without `--json` is for people and may
+change. `NO_COLOR` turns colour off; there is none outside a terminal.
 
 `add` takes an `https://` list (an `http://` list is refused: its token would
 travel in plaintext), a `ghostlane://add?url=…` link, one `olcrtc://`,
@@ -205,6 +240,7 @@ lives on `/data`. A local proxy for the host:
       run --connect DE --mode proxy
     curl -x socks5h://u:p@127.0.0.1:1080 https://api.ipify.org
     docker exec ghostlane ghostlane status
+    docker exec -it ghostlane ghostlane      # the menu
 
 The list's address is a credential, and a command line is shown to every user
 of the machine. Give it in the environment (`GHOSTLANE_SUBSCRIPTION`) or in a
@@ -249,6 +285,11 @@ keeps the state in `/etc/ghostlane` and the socket at
 
 ## Troubleshooting
 
+- `the ghostlane service does not take commands from this user`: it runs, and
+  its socket is for root and the group `ghostlane`. Use `sudo`, or join the
+  group ([First connection](#first-connection)).
+- `the ghostlane service is not running`: the message says how it is started on
+  this machine.
 - `status` says `failed` with a last error: the list could not be fetched, or
   no room of the selection answered. The daemon keeps retrying with backoff
   (10 s to 5 min) while the selection stands.
@@ -261,7 +302,7 @@ keeps the state in `/etc/ghostlane` and the socket at
   `status` shows the error against the list.
 - A partner's plain list (VLESS XHTTP + Hysteria2 on relays) and its
   `?c=olcbox` variant (rooms) can both be added; `connect` picks by label or
-  index when the labels carry no country code.
+  index when the labels carry neither a country code nor one flag.
 
 ## Not in this version
 

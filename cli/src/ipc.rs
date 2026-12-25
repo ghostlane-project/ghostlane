@@ -25,8 +25,19 @@ use crate::store::UserInfo;
 
 pub const DEFAULT_SOCKET_PATH: &str = "/run/ghostlane/ghostlane.sock";
 
-/// What a subcommand says when nobody listens on the socket.
-pub const DAEMON_DOWN: &str = "the ghostlane daemon is not running (systemctl start ghostlane, or run `ghostlane run` where there is no systemd)";
+/// What a subcommand says when nobody listens on the socket. How the service
+/// is started is the machine's (`commands` knows it), so it is not said here.
+pub const DAEMON_DOWN: &str = "the ghostlane service is not running";
+
+/// What a subcommand says when the socket is there and is not for this user.
+pub const NOT_ALLOWED: &str = "the ghostlane service does not take commands from this user";
+
+/// The `url` of a server that was added by its own link: it has no list, and
+/// its link is a credential.
+pub const INLINE_VIEW: &str = "inline line";
+
+/// The message of `no_subscription` when nothing is added at all.
+pub const NOTHING_ADDED: &str = "add a list first: ghostlane add <url>";
 
 /// How long a dial may take.
 const DIAL_LIMIT: Duration = Duration::from_secs(3);
@@ -75,6 +86,10 @@ pub struct EntryView {
 pub struct ProxyView {
     pub socks: String,
     pub http: String,
+    /// The proxy asks for the user and password of the config: the addresses
+    /// alone do not open it. Left out when it asks for nothing.
+    #[serde(skip_serializing_if = "is_false")]
+    pub login: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -168,6 +183,9 @@ pub fn fail(code: &str, message: &str) -> Response {
 pub enum CallError {
     /// Nobody listens on the socket.
     DaemonDown(String),
+    /// The socket is there, and it is not for this user: it belongs to the
+    /// daemon's user and group.
+    NotAllowed(String),
     /// The daemon was reached and the exchange failed.
     Exchange(String),
 }
@@ -176,6 +194,7 @@ impl fmt::Display for CallError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             CallError::DaemonDown(detail) => write!(f, "{DAEMON_DOWN}: {detail}"),
+            CallError::NotAllowed(detail) => write!(f, "{NOT_ALLOWED}: {detail}"),
             CallError::Exchange(detail) => f.write_str(detail),
         }
     }
@@ -185,8 +204,16 @@ impl std::error::Error for CallError {}
 
 /// Asks the daemon on the socket at `path` and waits for its answer.
 pub fn call(path: &Path, request: &Request) -> Result<Response, CallError> {
-    let stream = dial(path)
-        .map_err(|why| CallError::DaemonDown(format!("dial unix {}: {why}", path.display())))?;
+    let stream = dial(path).map_err(|err| {
+        let detail = format!("dial unix {}: {}", path.display(), err.why);
+        // a socket this user may not open says nothing about the daemon
+        // behind it: "not running" sent people to start what already ran
+        if err.denied {
+            CallError::NotAllowed(detail)
+        } else {
+            CallError::DaemonDown(detail)
+        }
+    })?;
     let mut conn = Deadline::new(&stream);
     let line =
         gocompat::json::encode_line(request).map_err(|err| CallError::Exchange(err.to_string()))?;
@@ -201,10 +228,17 @@ pub fn call(path: &Path, request: &Request) -> Result<Response, CallError> {
         .map_err(|why| CallError::Exchange(format!("daemon answered nothing: {why}")))
 }
 
+/// Why a dial got nowhere.
+struct DialError {
+    why: String,
+    /// The system refused this user, not the connection.
+    denied: bool,
+}
+
 /// Connects within the dial limit. A unix socket answers at once or not at
 /// all, but for a daemon whose queue is full: the connect runs aside, and is
 /// left behind when it takes too long.
-fn dial(path: &Path) -> Result<UnixStream, String> {
+fn dial(path: &Path) -> Result<UnixStream, DialError> {
     let (sender, receiver) = mpsc::channel();
     let target = path.to_path_buf();
     thread::spawn(move || {
@@ -212,8 +246,14 @@ fn dial(path: &Path) -> Result<UnixStream, String> {
     });
     match receiver.recv_timeout(DIAL_LIMIT) {
         Ok(Ok(stream)) => Ok(stream),
-        Ok(Err(err)) => Err(format!("connect: {}", errno_text(&err))),
-        Err(_) => Err("i/o timeout".to_string()),
+        Ok(Err(err)) => Err(DialError {
+            why: format!("connect: {}", errno_text(&err)),
+            denied: err.kind() == io::ErrorKind::PermissionDenied,
+        }),
+        Err(_) => Err(DialError {
+            why: "i/o timeout".to_string(),
+            denied: false,
+        }),
     }
 }
 
