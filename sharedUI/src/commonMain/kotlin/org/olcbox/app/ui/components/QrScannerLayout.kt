@@ -63,12 +63,13 @@ fun QrScannerLayout(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.surface)
             .safeDrawingPadding()
+            // The header too: the arrow stands in the one column with the rest.
+            .pkPageMargins(24.dp)
     ) {
         PkScreenHeader(title = stringResource(Res.string.qr_scan_title), onBack = onBack)
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .pkPageMargins(32.dp)
                 .padding(bottom = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp)
