@@ -1,0 +1,88 @@
+#compdef ghostlane
+# Made from the program's own commands by cli/src/shell_files.rs.
+_ghostlane() {
+    local -a verbs
+    verbs=(
+        'add:Add the link your provider gave you\: a list, or one server'
+        'list:Every line with its number, country and carrier'
+        'connect:Connect a country (DE), a name or a number from the list'
+        'status:What is connected, since when, and the proxy lines to paste'
+        'disconnect:Stop the tunnel and forget the selection'
+        'refresh:Fetch every list again now'
+        'remove:Remove a list or a server by its title or its address'
+        'version:The version, its engine and the release signing key'
+        'run:The daemon itself (the service runs it; use it in containers)'
+        'help:The help, or the details of one command'
+    )
+    if (( CURRENT == 2 )); then
+        _describe -t commands 'ghostlane command' verbs
+        return
+    fi
+    local verb=${words[2]}
+    shift words
+    (( CURRENT-- ))
+    case $verb in
+        add)
+            _arguments \
+                '--socket[control socket]:file:_files' \
+                '--json[machine-readable output]' \
+                '1:source: '
+            ;;
+        list)
+            _arguments \
+                '--json[machine-readable output]' \
+                '--subscription[restrict to one subscription]:url-prefix: ' \
+                '--socket[control socket]:file:_files'
+            ;;
+        connect)
+            _arguments \
+                '--proxy[local SOCKS5/HTTP proxy only]' \
+                '--tun[route the whole machine (needs the service'\''s CAP_NET_ADMIN)]' \
+                '--kill-switch[with --tun: refuse traffic outside the tunnel while no line is up]' \
+                '--subscription[restrict to one subscription]:url-prefix: ' \
+                '--socket[control socket]:file:_files' \
+                '--json[machine-readable output]' \
+                '1:selector: '
+            ;;
+        status)
+            _arguments \
+                '--json[machine-readable output]' \
+                '--socket[control socket]:file:_files'
+            ;;
+        disconnect)
+            _arguments \
+                '--socket[control socket]:file:_files' \
+                '--json[machine-readable output]'
+            ;;
+        refresh)
+            _arguments \
+                '--socket[control socket]:file:_files' \
+                '--json[machine-readable output]'
+            ;;
+        remove)
+            _arguments \
+                '--socket[control socket]:file:_files' \
+                '--json[machine-readable output]' \
+                '1:sub: '
+            ;;
+        version)
+            _arguments \
+                '--json[machine-readable output]'
+            ;;
+        run)
+            _arguments \
+                '--state-dir[state directory (config.yaml lives here; GHOSTLANE_STATE_DIR)]:directory:_files -/' \
+                '--socket[control socket path]:file:_files' \
+                '--subscription[add this list at start (containers)]:url: ' \
+                '--subscription-file[read the list'\''s address from this file (it stays out of the process list)]:file:_files' \
+                '--connect[connect this selector at start (containers)]:selector: ' \
+                '--mode[tun | proxy, with --connect]:mode:(tun proxy)' \
+                '--kill-switch[with --mode tun: refuse traffic outside the tunnel while no line is up]' \
+                '--probe-url[liveness probe through the tunnel]:url: '
+            ;;
+        help)
+            _describe -t commands 'ghostlane command' verbs
+            ;;
+    esac
+}
+_ghostlane "$@"

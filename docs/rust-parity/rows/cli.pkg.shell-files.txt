@@ -1,0 +1,1 @@
+cli | proven | cli/tests/shell_files.rs::the_packaged_shell_files_are_these | -

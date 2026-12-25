@@ -25,12 +25,19 @@ ARCHES  ?= amd64 arm64 arm7
 FORMATS := deb rpm apk archlinux
 NFPM    ?= nfpm
 
+# The completions and the man page in packaging/shell, written again from the
+# program's commands (src/shell_files.rs). A test fails while they differ.
+.PHONY: shell-files
+shell-files:
+	GHOSTLANE_WRITE_SHELL_FILES=1 cargo test --locked --test shell_files
+
 .PHONY: build-all package tarballs sums dist docker-stage docker-image clean
 build-all:
 	@for a in $(ARCHES); do bash packaging/build-arch.sh $$a || exit 1; done
 
 # nfpm expands no variables inside contents[].src, so the spec is templated per arch.
 package: build-all
+	gzip -9nc packaging/shell/ghostlane.1 > dist/ghostlane.1.gz
 	@for a in $(ARCHES); do \
 	  sed "s/\$${ARCH}/$$a/g; s/\$${VERSION}/$(VERSION)/g" packaging/nfpm.yaml > dist/nfpm-$$a.yaml; \
 	  if [ -f dist/linux-$$a/ghostlane-ext ]; then \
@@ -50,6 +57,7 @@ tarballs: build-all
 	  command cp -f dist/linux-$$a/ghostlane dist/linux-$$a/ghostlane-engine dist/linux-$$a/ghostlane-hev packaging/ghostlane.service packaging/README.md LICENSE COPYRIGHT $$stage/; \
 	  if [ -f dist/linux-$$a/ghostlane-ext ]; then command cp -f dist/linux-$$a/ghostlane-ext $$stage/; fi; \
 	  command cp -f packaging/openrc/ghostlane $$stage/ghostlane.openrc; \
+	  mkdir $$stage/shell && command cp -f packaging/shell/* $$stage/shell/; \
 	  tar -C $$stage -czf dist/ghostlane-cli-$(VERSION)-linux-$$a.tar.gz .; rm -rf $$stage; \
 	done
 

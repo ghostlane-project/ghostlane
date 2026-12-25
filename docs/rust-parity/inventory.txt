@@ -237,6 +237,8 @@ cli.cmd.disconnect                   | c | docs/cli.md::`disconnect` clears it |
 cli.cmd.status                       | c | docs/cli.md::ghostlane status | status: state, line, mode, the proxy lines to paste, errors
 cli.cmd.refresh                      | c | docs/cli.md::ghostlane refresh | refresh: ask the lists again now
 cli.cmd.remove                       | c | cli/src/commands.rs::remove | remove: drop a list
+cli.menu                             | c | docs/cli.md::On a terminal that is a menu | ghostlane alone on a terminal: a numbered menu of plain lines; in a script the usage, as before
+cli.connect.progress                 | c | docs/cli.md::says which line is tried | connect on a terminal says what is tried and why it did not work, and ends with what to do; in a script it returns at once
 cli.flag.json                        | c | cli/src/commands.rs::machine-readable output | --json: machine-readable output
 cli.flag.socket                      | c | cli/src/commands.rs::control socket | --socket: the control socket
 cli.flag.tun                         | c | docs/cli.md::--tun | --tun: route the whole machine
@@ -258,6 +260,7 @@ cli.env.ghostlane_state_dir          | c | docs/cli.md::GHOSTLANE_STATE_DIR | GH
 cli.env.ghostlane_socket             | c | docs/cli.md::GHOSTLANE_SOCKET | GHOSTLANE_SOCKET: the control socket, for the daemon and the commands
 cli.env.ghostlane_profile            | c | docs/cli.md::GHOSTLANE_PROFILE=router | GHOSTLANE_PROFILE=router: state in /etc/ghostlane, socket /var/run/ghostlane.sock (the router packages are built with it)
 cli.select.country                   | c | docs/cli.md::takes a country | connect DE: all of a country's lines, in the list's order, with failover between them
+cli.select.country-flag              | c | docs/cli.md::or else the flag in it | A line named by one flag and no code is of the flag's country
 cli.select.label-index               | c | docs/cli.md::exact label from | connect by an exact label or an index, for lists whose labels carry no country
 cli.select.stored                    | c | docs/cli.md::The selection is stored | The selection is stored, reconnected after a reboot, and retried when a refresh changes the list
 cli.mode.proxy                       | c | docs/cli.md::**proxy** (default) | Proxy mode: SOCKS5 and HTTP on 127.0.0.1:1080, no privileges
@@ -272,6 +275,8 @@ cli.tun.nothing-else                 | c | docs/cli.md::Nothing else is touched 
 cli.service.systemd                  | c | docs/cli.md::`ghostlane.service` runs | The systemd service as an unprivileged user with the two capabilities
 cli.service.openrc                   | c | docs/cli.md::Alpine / OpenRC | The OpenRC service on Alpine
 cli.control-socket                   | c | docs/cli.md::The control socket | The control socket, for root and the ghostlane group
+cli.add.asked                        | c | docs/cli.md::asks for the link, and does not show it | add - asks for the link and does not show it, or reads it from the input, so that it is in no history and no log
+cli.control-socket.refused           | c | docs/cli.md::does not take commands from this user | A user who may not use the socket is told so, with the command that works
 cli.state-files                      | c | docs/cli.md::Its files live in | config.yaml, the cached lists, the device id and the last working room
 cli.device-id                        | c | docs/cli.md::**The device id.** | A device id of its own that a provider's device limit counts
 cli.no-secrets-in-logs               | c | docs/cli.md::list tokens never appear in logs | Keys and list tokens never appear in logs or in status
@@ -286,6 +291,7 @@ cli.pkg.rpm                          | c | docs/cli.md::rpm | An rpm package
 cli.pkg.apk                          | c | docs/cli.md::apk | An apk package
 cli.pkg.pacman                       | c | docs/cli.md::pkg.tar.zst | An Arch package
 cli.pkg.tarball                      | c | docs/cli.md::tar.gz | A tarball
+cli.pkg.shell-files                  | c | docs/cli.md::Completions for | Completions for bash, zsh and fish and a man page, made from the program's commands
 cli.repo.apt                         | c | docs/cli.md::Debian, Ubuntu and derivatives | The signed apt repository
 cli.repo.dnf                         | c | docs/cli.md::Fedora, RHEL, Rocky, Alma | The signed dnf repository
 cli.docker.image                     | c | docs/cli.md::ghcr.io/ghostlane-project/ghostlane-cli | The Docker image (distroless, amd64, arm64, arm/v7)
