@@ -1,10 +1,12 @@
 package org.olcbox.app.desktop
 
+import java.awt.image.BufferedImage
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.Path
+import javax.imageio.ImageIO
 import kotlin.test.Test
-import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
@@ -211,42 +213,63 @@ class DesktopLinkRegistrationTest {
         assertTrue(main.none { it.startsWith("package ") }, "a package would be part of the class")
     }
 
-    /** The entry a dock joins the window to is also where it takes the icon from, and "olcbox" is a name nothing installs. */
-    @Test fun theIconIsPutBesideTheEntryAndTheEntryNamesIt() {
+    /** A menu that hid the entry left the app findable only in the folder it was downloaded to. */
+    @Test fun theEntryShowsInTheMenuAndHidesItselfWithItsFile() {
+        val lines = LinuxLinkRegistration.desktopEntry(appImage).lines()
+        assertTrue("Name=Ghostlane" in lines)
+        assertTrue("Icon=ghostlane" in lines)
+        assertTrue("TryExec=$appImage" in lines)
+        assertTrue(lines.none { it.startsWith("NoDisplay") || it.startsWith("Hidden") })
+        assertTrue("Categories=Network;" in lines)
+    }
+
+    @Test fun thePathInTryExecIsNotQuotedOnlyEscaped() {
+        val lines = LinuxLinkRegistration.desktopEntry("/a b/c\\d").lines()
+        assertTrue("TryExec=/a b/c\\\\d" in lines)
+    }
+
+    private fun picture(side: Int, rgb: Int): ByteArray {
+        val image = BufferedImage(side, side, BufferedImage.TYPE_INT_ARGB)
+        for (y in 0 until side) for (x in 0 until side) image.setRGB(x, y, rgb)
+        return ByteArrayOutputStream().also { ImageIO.write(image, "png", it) }.toByteArray()
+    }
+
+    private fun iconAt(home: Path, size: Int): Path =
+        home.resolve("icons/hicolor/${size}x$size/apps/ghostlane.png")
+
+    @Test fun theIconIsInstalledInTheSizesAMenuAndADockAskFor() {
         withTempDir { home ->
-            val picture = byteArrayOf(1, 2, 3)
-            assertTrue(LinuxLinkRegistration.register(appImage, home, { true }, { }, picture))
-            val icon = home.resolve("icons").resolve("org.olcbox.app.desktopApp.png")
-            assertContentEquals(picture, Files.readAllBytes(icon))
-            val entry = home.resolve("applications").resolve(LinuxLinkRegistration.DESKTOP_FILE)
-            assertTrue("Icon=$icon" in Files.readAllLines(entry))
-            assertFalse(LinuxLinkRegistration.register(appImage, home, { true }, { }, picture))
+            Files.createDirectories(home.resolve("icons"))
+            Files.write(home.resolve("icons/org.olcbox.app.desktopApp.png"), byteArrayOf(1))
+            assertTrue(LinuxLinkRegistration.register(appImage, home, { true }, { }, picture(512, 0xFF07080D.toInt())))
+            for (size in listOf(48, 128, 256)) {
+                val image = ImageIO.read(iconAt(home, size).toFile())
+                assertEquals(size, image.width)
+                assertEquals(size, image.height)
+                assertEquals(0xFF07080D.toInt(), image.getRGB(size / 2, size / 2))
+            }
+            // The one an earlier version left is taken away.
+            assertFalse(Files.exists(home.resolve("icons/org.olcbox.app.desktopApp.png")))
+            assertFalse(LinuxLinkRegistration.register(appImage, home, { true }, { }, picture(512, 0xFF07080D.toInt())))
         }
     }
 
     /** A new version may carry new art, and an entry that already says the right thing is not a reason to keep the old. */
     @Test fun aNewPictureReplacesTheOldOne() {
         withTempDir { home ->
-            LinuxLinkRegistration.register(appImage, home, { true }, { }, byteArrayOf(1, 2, 3))
-            LinuxLinkRegistration.register(appImage, home, { true }, { }, byteArrayOf(1, 2, 4))
-            val icon = home.resolve("icons").resolve("org.olcbox.app.desktopApp.png")
-            assertContentEquals(byteArrayOf(1, 2, 4), Files.readAllBytes(icon))
+            LinuxLinkRegistration.register(appImage, home, { true }, { }, picture(64, 0xFF000000.toInt()))
+            LinuxLinkRegistration.register(appImage, home, { true }, { }, picture(64, 0xFFFFFFFF.toInt()))
+            assertEquals(0xFFFFFFFF.toInt(), ImageIO.read(iconAt(home, 48).toFile()).getRGB(20, 20))
         }
     }
 
     /** The links are what the entry is for, and they do not wait on a picture. */
-    @Test fun anIconThatCannotBeWrittenLeavesTheNameInItsPlace() {
+    @Test fun anIconThatCannotBeWrittenDoesNotStopTheEntry() {
         withTempDir { home ->
             Files.writeString(home.resolve("icons"), "a file where the folder should be")
-            assertTrue(LinuxLinkRegistration.register(appImage, home, { true }, { }, byteArrayOf(1)))
-            val entry = home.resolve("applications").resolve(LinuxLinkRegistration.DESKTOP_FILE)
-            assertTrue("Icon=olcbox" in Files.readAllLines(entry))
+            assertTrue(LinuxLinkRegistration.register(appImage, home, { true }, { }, picture(64, -1)))
+            assertTrue(Files.exists(home.resolve("applications").resolve(LinuxLinkRegistration.DESKTOP_FILE)))
         }
-    }
-
-    @Test fun aBackslashInTheIconsPathIsDoubledByTheFileFormat() {
-        val line = LinuxLinkRegistration.desktopEntry(appImage, icon = "/home/a\\b/icon.png").lines().first { it.startsWith("Icon=") }
-        assertEquals("Icon=/home/a\\\\b/icon.png", line)
     }
 
     @Test fun noAppImageMeansNoRegistration() {
