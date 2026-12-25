@@ -210,11 +210,12 @@ class OneColumnTest {
         for (window in windows) {
             laidOutOn(window, { BoardFixture.Home(boards.getValue("idle")) }) {
                 val pressable = onAllNodes(hasClickAction()).fetchSemanticsNodes().map { it.place() }
-                val button = pressable.maxBy { if (it.bottom <= window.heightDp * DENSITY) it.bottom else 0f }
+                // By its word: a card's own small buttons can end lower, where the list runs on under the bar.
+                val button = onAllNodes(hasClickAction() and hasText("CONNECT", substring = true)).fetchSemanticsNodes().single().place()
                 val column = columnOf(window)
                 assertEquals((column.start + MARGIN) * DENSITY, button.left, 1f, "the button on ${window.label}")
                 assertEquals((column.endInclusive - MARGIN) * DENSITY, button.right, 1f, "the button on ${window.label}")
-                val card = pressable.filter { it.width >= button.width - 1f && it !== button }
+                val card = pressable.filter { it.width >= button.width - 1f && it != button }
                 assertTrue(
                     card.isNotEmpty() && card.all { abs(it.left - button.left) <= 1f && abs(it.right - button.right) <= 1f },
                     "the cards on ${window.label} are $card, the button is $button"
