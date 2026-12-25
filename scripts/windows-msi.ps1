@@ -8,7 +8,8 @@
 #   - a removal takes away what the app made outside its own folder, in two
 #     steps: `sweep` as the system, for what is the machine's, and `leave` as the
 #     person, for what is theirs. Neither starts a program of the app: at that
-#     point one would run with rights its settings were not written with;
+#     point one would run with rights its settings were not written with. Neither
+#     can hold the removal up: a failure is not fatal, and a hang has a limit;
 #   - the library of jpackage's own steps gets our signature: it is the one
 #     program of the package that reaches it unsigned and that no earlier step
 #     can sign, because jpackage takes it out of itself.
@@ -31,23 +32,35 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 
-# Both scripts travel as a property of the package and are pasted into a command
+# The scripts travel as a property of the package and are pasted into a command
 # line by Windows Installer, which reads square brackets as its own: they hold
 # none, and no double quote. Each line ends its statement, since the lines are
 # joined into one.
+
+# How both begin. Windows Installer waits for a step until nothing holds the pipe
+# its output goes to, with no limit of its own, so one question Windows never
+# answers would hold the removal for ever. A second PowerShell ends the step after
+# five minutes, and with it the two programs `sweep` waits for, which hold that
+# pipe as well. It watches the step and not the clock alone, so it is gone as soon
+# as the step is; and Start-Process without -NoNewWindow hands it no pipe.
+$beginScript = @'
+$ErrorActionPreference = 'SilentlyContinue';
+$env:PSModulePath = $PSHOME + '\Modules';
+Start-Process -FilePath ($PSHOME + '\powershell.exe') -WindowStyle Hidden -ArgumentList ('-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command $p = Get-Process -Name powershell | Where-Object { $_.Id -eq ' + $PID + ' }; if (-not $p.WaitForExit(300000)) { $t = $p.StartTime; $p.Kill(); Get-Process -Name pnputil, sc | Where-Object { $_.StartTime -gt $t } | Stop-Process -Force }');
+'@
 
 # As the system. $r is the folder of the elevated app (WindowsSecureDir), which
 # only administrators can write; the command line sets it.
 #
 # Wintun's own library removes its driver, and only while no other program uses
-# it. rundll32 calls it because PowerShell would need a compiler for that. What
-# Windows keeps of the driver after that is removed only when no package of
-# that name is left and the driver has stopped: deleting the service of a running
-# driver would only mark it, and no program could set Wintun up again until the
-# computer is restarted.
+# it. rundll32 calls it because PowerShell would need a compiler for that, and gets
+# no pipe either: one stuck in the driver cannot be ended. What Windows keeps of
+# the driver after that is removed only when no package of that name is left and
+# the driver has stopped: deleting the service of a running driver would only mark
+# it, and no program could set Wintun up again until the computer is restarted.
+# Windows always has drivers, so an empty list of them is no answer and not a
+# driver that has stopped.
 $sweepScript = @'
-$ErrorActionPreference = 'SilentlyContinue';
-$env:PSModulePath = $PSHOME + '\Modules';
 $running = @(Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith($r + '\', 'OrdinalIgnoreCase') });
 $running | Stop-Process -Force;
 $running | Wait-Process -Timeout 20;
@@ -58,20 +71,24 @@ Clear-DnsClientCache;
 $s = $env:SystemRoot + '\System32\';
 $q = (34 -as 'char') -as 'string';
 $driver = { $list = & ($s + 'pnputil.exe') /enum-drivers | Out-String; ($LASTEXITCODE -ne 0) -or ($list -like '*wintun.inf*') };
+$state = {
+  $all = @(Get-CimInstance Win32_SystemDriver);
+  $started = @($all | Where-Object { ($_.Name -eq 'wintun') -and $_.Started });
+  if ($all.Count -eq 0) { 'unknown' } elseif ($started.Count -gt 0) { 'running' } else { 'stopped' };
+};
 if (Test-Path -LiteralPath ($r + '\wintun.dll')) {
   foreach ($i in 1..5) {
     if (-not (& $driver)) { break };
     if ($i -gt 1) { Start-Sleep -Seconds 2 };
-    $p = Start-Process -FilePath ($s + 'rundll32.exe') -ArgumentList ($q + $r + '\wintun.dll' + $q + ',WintunDeleteDriver') -WorkingDirectory $s -NoNewWindow -PassThru;
+    $p = Start-Process -FilePath ($s + 'rundll32.exe') -ArgumentList ($q + $r + '\wintun.dll' + $q + ',WintunDeleteDriver') -WorkingDirectory $s -WindowStyle Hidden -PassThru;
     if (-not $p.WaitForExit(20000)) { $p.Kill(); $p.WaitForExit(5000) | Out-Null };
   };
   if (-not (& $driver)) {
     foreach ($i in 1..15) {
-      $x = Get-CimInstance Win32_SystemDriver | Where-Object { $_.Name -eq 'wintun' };
-      if (-not $x.Started) { break };
+      if ((& $state) -ne 'running') { break };
       Start-Sleep -Seconds 1;
     };
-    if (-not $x.Started) {
+    if ((& $state) -eq 'stopped') {
       & ($s + 'sc.exe') delete wintun | Out-Null;
       Remove-Item -LiteralPath ($s + 'drivers\wintun.sys') -Force;
       Remove-Item -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Services\EventLog\System\wintun' -Recurse -Force;
@@ -100,9 +117,13 @@ exit 0
 # the names it gives them. Never recursive and never through a link: the folder
 # is the person's and may hold anything. The lists and the settings stay, so that
 # an app installed again finds them.
+#
+# The session: the engine reads the line it carries from a folder of its own in the
+# temporary folder (HostProcess), which only a living app deletes. The folder is
+# named by the person's profile and not by TEMP: for the system that is one
+# everybody can write, where a link put in at the right moment would lead the
+# deletion elsewhere.
 $leaveScript = @'
-$ErrorActionPreference = 'SilentlyContinue';
-$env:PSModulePath = $PSHOME + '\Modules';
 $q = (34 -as 'char') -as 'string';
 $d = $env:APPDATA + '\Olcbox';
 $k = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings';
@@ -136,19 +157,24 @@ foreach ($n in 'ghostlane', 'proofkit') {
 };
 $real = { param($f) $i = Get-Item -LiteralPath $f -Force; $i -and $i.PSIsContainer -and ((($i.Attributes -as 'int') -band 1024) -eq 0) };
 $clear = { param($f, $names)
-  if ((& $real $d) -and (& $real $f)) {
+  if (& $real $f) {
     Get-ChildItem -LiteralPath $f -Force -File | Where-Object { $n = $_.Name; @($names | Where-Object { $n -like $_ }).Count -gt 0 } | Remove-Item -Force;
     if (@(Get-ChildItem -LiteralPath $f -Force).Count -eq 0) { Remove-Item -LiteralPath $f -Force };
   };
 };
 $b = $d + '\bin';
-if (& $real $b) {
-  $running = @(Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith($b + '\', 'OrdinalIgnoreCase') });
-  $running | Stop-Process -Force;
-  $running | Wait-Process -Timeout 20;
+if (& $real $d) {
+  if (& $real $b) {
+    $running = @(Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith($b + '\', 'OrdinalIgnoreCase') });
+    $running | Stop-Process -Force;
+    $running | Wait-Process -Timeout 20;
+  };
+  & $clear $b ('hev.exe', 'wintun.dll', 'ghostlane-engine.exe', 'ghostlane-ext.exe', 'native-*.tmp', 'engine-*.tmp', 'sing-box', 'sing-box.exe', 'xray', 'xray.exe', 'olcrtc', 'olcrtc.exe', 'libolcrtc.so', 'windows-tun-cache.db', 'olcrtc-linux-*', 'libolcrtc-linux-*', 'olcrtc-darwin-*', 'libolcrtc-darwin-*', 'olcrtc-windows-*');
+  & $clear ($d + '\updates') ('Ghostlane-*.msi', 'Ghostlane-*.exe', 'Ghostlane-*.zip', 'Ghostlane-*.part');
 };
-& $clear $b ('hev.exe', 'wintun.dll', 'ghostlane-engine.exe', 'ghostlane-ext.exe', 'native-*.tmp', 'engine-*.tmp', 'sing-box', 'sing-box.exe', 'xray', 'xray.exe', 'olcrtc', 'olcrtc.exe', 'libolcrtc.so', 'windows-tun-cache.db', 'olcrtc-linux-*', 'libolcrtc-linux-*', 'olcrtc-darwin-*', 'libolcrtc-darwin-*', 'olcrtc-windows-*');
-& $clear ($d + '\updates') ('Ghostlane-*.msi', 'Ghostlane-*.exe', 'Ghostlane-*.zip', 'Ghostlane-*.part');
+if ($env:LOCALAPPDATA) {
+  foreach ($x in @(Get-ChildItem -LiteralPath ($env:LOCALAPPDATA + '\Temp') -Filter 'ghostlane-engine-*' -Directory -Force)) { & $clear $x.FullName 'session.json' };
+};
 exit 0
 '@
 
@@ -160,8 +186,8 @@ function Join-Lines([string]$text) {
     if ($errors.Count) { throw "a script of the package is no PowerShell: $($errors[0].Message)" }
     return $line
 }
-$sweepScript = Join-Lines $sweepScript
-$leaveScript = Join-Lines $leaveScript
+$sweepScript = Join-Lines "$beginScript`n$sweepScript"
+$leaveScript = Join-Lines "$beginScript`n$leaveScript"
 
 # One condition for all four: the program is being removed, and not by the
 # installer of a newer one, which removes the old version first at every update.
@@ -251,13 +277,14 @@ try {
         if ($null -eq $wix) { $missing += "no WixCA, the library of WiX's steps" }
         else {
             # Before 3.14.1 the step that empties the program's folder, which runs as the system,
-            # follows a link somebody put there (CVE-2024-29188).
+            # follows a link somebody put there (CVE-2024-29188). The version is read from its text:
+            # the numbers beside it leave out the third part, so 3.14.0 reads 3.14.8606 there.
             $wixFile = Join-Path $work 'wixca.dll'
             [IO.File]::WriteAllBytes($wixFile, $wix)
-            $info = [Diagnostics.FileVersionInfo]::GetVersionInfo($wixFile)
-            $version = [version]::new($info.FileMajorPart, $info.FileMinorPart, $info.FileBuildPart, $info.FilePrivatePart)
-            Write-Host "WiX's library: $version"
-            if ($version -lt [version]'3.14.1') { $missing += "WiX's library is $version, and it must be 3.14.1 or later (WIX_PATH names the WiX to pack with)" }
+            $text = [Diagnostics.FileVersionInfo]::GetVersionInfo($wixFile).FileVersion
+            $version = $text -as [version]
+            Write-Host "WiX's library: $text"
+            if ($null -eq $version -or $version -lt [version]'3.14.1') { $missing += "WiX's library is $text, and it must be 3.14.1 or later (WIX_PATH names the WiX to pack with)" }
         }
     } finally { $db.Dispose() }
     $carried = [Text.Encoding]::ASCII.GetString([GhostlaneInstaller.Resources]::Read($exeFile, 'PRODUCT_CODE')).Trim([char]0)

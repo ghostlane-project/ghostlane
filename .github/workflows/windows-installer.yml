@@ -14,10 +14,12 @@ name: Windows installers
 # without building again.
 #
 # On a pull request that touches the scripts it only reads them with PowerShell's
-# own parser and holds the published release against parts 1 and 2: minutes.
+# own parser, holds the published release against parts 1 and 2, and finishes a
+# copy of it that names a later WiX: minutes.
 #
 # No secret, nothing signed or published. release.yml runs the same check on
-# the installers it built.
+# the installers it built, parts 1 and 2 without the published release: this is
+# where they meet it.
 on:
   workflow_dispatch:
     inputs:

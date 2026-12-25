@@ -183,17 +183,27 @@ from the job's summary first; the job log is for what the summary does not say.
   (never at an update, which removes the old version first). One runs as the system and takes the
   `Ghostlane Runtime` folder, the Wintun driver and the firewall and name rules; one runs as the
   person and takes the proxy back to what it was, the two link registrations when their program is
-  gone, and the programs and downloads in `%APPDATA%\Olcbox`. Lists and settings stay. The EXE then
+  gone, the programs and downloads in `%APPDATA%\Olcbox`, and the session file of an engine whose app
+  was ended by force. Lists and settings stay. A step that Windows leaves without an answer is ended
+  after five minutes, and the removal goes on. The EXE then
   carries that same MSI. It must be packed with WiX 3.14.1 or later (`WIX_PATH`); the script refuses an
-  older one and any package laid out in another way. `scripts/windows-installer/check.ps1` proves it
-  in four parts (tables, signatures, removal, update), and each part also meets packages that must
-  fail, the published 1.0.544 or a copy with a step taken out: parts 1 and 2 in `build-windows`, 3 and 4 in `check-windows-installer`, all of
-  them by hand in `windows-installer.yml`. `publish-nightly` does not wait for
+  older one and any package laid out in another way. It reads WiX's version from the text of the file
+  version: the numbers beside it leave out the third part, and by them 3.14.0 is later than 3.14.1.
+  `scripts/windows-installer/check.ps1` proves it
+  in four parts (tables, signatures, removal, update), and each part also meets what must fail: the
+  published 1.0.544, a copy with a step taken out, or signatures made up by hand. Parts 1 and 2 run in
+  `build-windows`, where they do not ask for the published release, 3 and 4 in `check-windows-installer`,
+  all of them by hand in `windows-installer.yml`. `publish-nightly` does not wait for
   `check-windows-installer` yet; add it once it was green in a dry run and in a signed one.
-  What a removal does not reach: the links and the proxy of the other accounts of the computer, and
-  those of the person when another administrator or the system removes the program. A portable copy
-  uses the same runtime folder, rules and proxy, and loses them with the installed one until its next
-  connect. A program that is already running may read the restored proxy only after its own restart.
+  What a removal does not reach: the links, the proxy and the session file of the other accounts of the
+  computer, and those of the person when another administrator or the system removes the program; a
+  session file in a temporary folder the person moved out of their profile; and the routes to single
+  servers that a tunnel ended by force leaves on the network card (`sparedRouteLine` in
+  `WindowsTunController.kt`), which Windows forgets at its next restart. A portable copy uses the same
+  runtime folder, rules and proxy, and without administrator rights the same programs in
+  `%APPDATA%\Olcbox\bin`: the removal ends those that run from there and deletes them, so a connected
+  copy loses its connection, and puts all of it back at its next connect. A program that is already
+  running may read the restored proxy only after its own restart.
   Going from 1.0.544 or older, the old version is removed by its own steps. For the Store's
   certification notes: "Uninstalling removes the program, its service files, link registrations,
   driver and network rules. The person's own server lists and settings in %APPDATA%\Olcbox are kept
@@ -263,7 +273,8 @@ Every file under `.github/workflows/` is named here, with what it is for.
 - `link-click.yml` (by dispatch with a release's tag; also when the check itself changes): a click on `ghostlane://add/<list URL>` on a real Windows and a real Linux, with the portable zip and the AppImage a release published (`scripts/link-click/`). The app must register itself as the opener, a click while it runs must reach the running app, and a click with none running must start it with the link. From 1.0.537 the app asks the person before it adds a list from a link, so the check holds the list unasked for 15 s after the click, answers the question in the real window (Tab to Add, then Enter) and then expects the list; a release before 1.0.537 has no question and is let through. Screenshots of both steps are uploaded as artifacts of the run. It builds nothing, so run it after a release.
 - `rust-windows-tun.yml` (on `rust/all` and by dispatch): K9's tunnel: hev's Wintun adapter and the split routes, the engine's way out, the DNS guard and the sweep after a kill, as an administrator on windows-2025.
 - `windows-installer.yml` (by hand; on a pull request that touches its scripts, only its first job,
-  which holds the published 1.0.544 against the check and builds nothing): builds the MSI and the EXE
+  which holds the published 1.0.544 against the check, finishes a copy of it that names a later WiX,
+  and builds nothing): builds the MSI and the EXE
   unsigned around the engine, hev and Wintun of the published 1.0.544, finishes them with
   `scripts/windows-msi.ps1` and runs the four parts of `scripts/windows-installer/check.ps1`. With
   `from_run=<id>` it takes the installers of an earlier run, to try a change to the scripts alone.

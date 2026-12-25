@@ -13,6 +13,8 @@
 #     sign the three programs of the app folder or check what the installers
 #     hold; no job installs, updates and removes them; or the build leaves JNA's
 #     library in its jar (where they stand is scripts/test-release-dry.sh's);
+#   - a script of the installers judges WiX by the numbers of its file version,
+#     by which 3.14.0, with the hole the check is there for, is later than 3.14.1;
 #   - the Windows resource list stages a Go core, or lacks the engine, hev.exe
 #     or wintun.dll;
 #   - an allow-list file of a Windows artefact is still in scripts/no-go-allow.d;
@@ -65,6 +67,9 @@ grep -q 'scripts/windows-installer/check.ps1' <<<"$trial" || bad "no job of rele
 for script in windows-msi.ps1 windows-installer/check.ps1 windows-installer/native.cs; do
   [ -s "$root/scripts/$script" ] || bad "scripts/$script is missing"
 done
+if grep -nE 'File(Major|Minor|Build|Private)Part' "$root/scripts/windows-msi.ps1" "$root/scripts/windows-installer/check.ps1"; then
+  bad "the installers' scripts read WiX's version from the numbers, which leave out its third part"
+fi
 app="$root/desktopApp/build.gradle.kts"
 grep -q 'com/sun/jna/win32-x86-64/jnidispatch.dll' "$app" || bad "the Windows build leaves JNA's library in its jar, where nothing signs it"
 grep -qF -- '-Djna.boot.library.path=\$APPDIR' "$app" || bad "the Windows app does not look for JNA's library in its own folder"

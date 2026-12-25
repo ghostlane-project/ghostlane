@@ -819,6 +819,7 @@ jobs:
       # Every program at any depth of the package, and not only the ones named above:
       # in a run that signs, each has a signature; in one that does not, those without
       # are exactly the ones a signed run signs. And what the finishing step wrote.
+      # Nothing of an older release is downloaded for it: these files stand by themselves.
       # What the installers do on a machine is the job check-windows-installer.
       - name: The installers hold what the Store and an update need
         shell: pwsh

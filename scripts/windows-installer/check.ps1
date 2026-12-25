@@ -9,23 +9,27 @@
 #   Part 3  a silent removal takes away everything the app put on the machine and
 #           leaves the person's lists and settings: with the app running, hung or
 #           half deleted, with somebody else's proxy, with links planted in the
-#           person's folder, and started by the system
+#           person's folder, and started by the system; and it ends when Windows
+#           never answers one of its questions
 #   Part 4  a silent update, from the last release without these steps and from
 #           this one, takes away nothing of that, from the MSI and from the EXE,
 #           with the app running
 #
 # Each part also meets the fault it is there for: the published 1.0.544, which has
-# none of these steps, and copies of the new package with one step taken out. A
-# fault that is not reported fails the run like a real one.
+# none of these steps, copies of the new package with one step taken out, and
+# signatures made up by hand. A fault that is not reported fails the run like a
+# real one.
 #
 # Parts 3 and 4 install, remove and delete, so nothing runs outside a machine
 # GitHub throws away.
 #
 #   ./scripts/windows-installer/check.ps1 -Part 1, 2 -Msi <file> -Exe <file> [-Signed -Publisher <name>]
 #
-# Without -Msi and -Exe, parts 1 and 2 only meet the published release: whether
+# Without -Msi and -Exe, parts 1 and 2 meet the published release instead: whether
 # they still find what is wrong with it, and whether scripts/windows-msi.ps1
-# refuses it.
+# refuses it, and finishes it once its WiX is a later one. With them they do not
+# ask for it: a release that is being built must not fail over the files of an
+# old one. Parts 3 and 4 always do, since they install it.
 param(
     [ValidateSet('1', '2', '3', '4')][string[]]$Part = @('1', '2', '3', '4'),
     [string]$Msi,
@@ -86,12 +90,18 @@ function Get-Published([string]$given, [string]$name, [string]$hash) {
     if ($got -ne $hash) { throw "$file has SHA-256 $got, not the $hash of the release" }
     return (Resolve-Path -LiteralPath $file).ProviderPath
 }
-$Previous = Get-Published $Previous 'Ghostlane-1.0.544-windows-amd64.msi' '73a7cb8f592dcc2f31383e15d1a72f2c830ba740c75ad25a0b6b9f353f41f74a'
-$PreviousExe = Get-Published $PreviousExe 'Ghostlane-1.0.544-windows-amd64.exe' '36c153b00bcee874172bfa93899c4cb0f5b47d7eb557cea713123bcdd2b7dbdb'
+if (-not $Msi -or $Part -contains '3' -or $Part -contains '4') {
+    $Previous = Get-Published $Previous 'Ghostlane-1.0.544-windows-amd64.msi' '73a7cb8f592dcc2f31383e15d1a72f2c830ba740c75ad25a0b6b9f353f41f74a'
+    $PreviousExe = Get-Published $PreviousExe 'Ghostlane-1.0.544-windows-amd64.exe' '36c153b00bcee874172bfa93899c4cb0f5b47d7eb557cea713123bcdd2b7dbdb'
+}
 
 function Get-Property([string]$file, [string]$name) {
     $db = [GhostlaneInstaller.Database]::new($file, $false)
     try { foreach ($row in $db.Rows('SELECT `Value` FROM `Property` WHERE `Property` = ?', $name)) { $row[0] } } finally { $db.Dispose() }
+}
+function Get-Binary([string]$file, [string]$name) {
+    $db = [GhostlaneInstaller.Database]::new($file, $false)
+    try { return , $db.Stream('SELECT `Data` FROM `Binary` WHERE `Name` = ?', $name) } finally { $db.Dispose() }
 }
 # A copy of a package with something changed in it, and a package code of its own.
 function New-Variant([string]$from, [string]$name, [scriptblock]$edit) {
@@ -161,9 +171,10 @@ function Get-TableProblems([string]$msiFile, [string]$exeFile) {
         else {
             $file = Join-Path $work "wixca-$([Guid]::NewGuid()).dll"
             [IO.File]::WriteAllBytes($file, $wix)
-            $info = [Diagnostics.FileVersionInfo]::GetVersionInfo($file)
-            $version = [version]::new($info.FileMajorPart, $info.FileMinorPart, $info.FileBuildPart, $info.FilePrivatePart)
-            if ($version -lt [version]'3.14.1') { $problems.Add("WixCA: $version, older than 3.14.1") }
+            # The text, whose third part the numbers beside it leave out: by them 3.14.0 is 3.14.8606.
+            $text = [Diagnostics.FileVersionInfo]::GetVersionInfo($file).FileVersion
+            $version = $text -as [version]
+            if ($null -eq $version -or $version -lt [version]'3.14.1') { $problems.Add("WixCA: $text, older than 3.14.1") }
         }
     } finally { $db.Dispose() }
     $carried = [GhostlaneInstaller.Resources]::Read($exeFile, 'MSI')
@@ -173,29 +184,87 @@ function Get-TableProblems([string]$msiFile, [string]$exeFile) {
     return $problems.ToArray()
 }
 
+# What the step of the system makes of Windows' answer about the driver. The question is taken
+# out of the script and asked where Get-CimInstance answers what it is told to: a machine whose
+# drivers cannot be asked is not to be had here.
+function Get-AnswerProblems([string]$script) {
+    $tree = [Management.Automation.Language.Parser]::ParseInput($script, [ref]$null, [ref]$null)
+    $found = $tree.Find({ param($node) $node -is [Management.Automation.Language.AssignmentStatementAst] -and $node.Left.Extent.Text -eq '$state' }, $true)
+    if (-not $found) { return 'the script never asks whether the driver runs' }
+    $question = & ([scriptblock]::Create($found.Right.Extent.Text))
+    $other = [pscustomobject]@{ Name = 'another'; Started = $true }
+    $answers = @(
+        @('unknown', 'nothing at all', @()),
+        @('running', 'the driver, started', @($other, [pscustomobject]@{ Name = 'Wintun'; Started = $true })),
+        @('stopped', 'the driver, stopped', @($other, [pscustomobject]@{ Name = 'Wintun'; Started = $false })),
+        @('stopped', 'other drivers alone', @($other))
+    )
+    foreach ($answer in $answers) {
+        function Get-CimInstance { $answer[2] }
+        $got = & $question
+        if ($got -cne $answer[0]) { "the answer '$($answer[1])' is read as '$got', not '$($answer[0])'" }
+    }
+}
+# WixCA as another WiX would have it: its version as a text, and as the numbers beside it, which
+# leave out the third part.
+function New-WixLibrary([byte[]]$library, [string]$version) {
+    $latin = [Text.Encoding]::Latin1
+    $all = $latin.GetString($library)
+    $was = $latin.GetString([Text.Encoding]::Unicode.GetBytes('3.11.2.4516'))
+    $now = $latin.GetString([Text.Encoding]::Unicode.GetBytes($version))
+    $numbers = $all.IndexOf($latin.GetString([byte[]](0xBD, 0x04, 0xEF, 0xFE)), [StringComparison]::Ordinal)
+    if ($now.Length -ne $was.Length -or -not $all.Contains($was) -or $numbers -lt 0) { throw 'the WixCA of 1.0.544 is not the one this check knows' }
+    $bytes = $latin.GetBytes($all.Replace($was, $now))
+    $place = $numbers + 8
+    foreach ($number in ([version]$version).Minor, ([version]$version).Major, 0, ([version]$version).Revision) {
+        [BitConverter]::GetBytes([uint16]$number).CopyTo($bytes, $place)
+        $place += 2
+    }
+    return , $bytes
+}
+
 if ($Part -contains '1') {
     Say '== part 1: the tables'
-    $absent = @('property REBOOT*', 'property MSIRMSHUTDOWN*', 'property GhostlaneSweepScript*', 'property GhostlaneLeaveScript*', 'WixCA: 3.11.2*', 'EXE: carries another MSI')
-    foreach ($name in $steps.Keys) { $absent += "action ${name}: not there", "place of ${name}: not there" }
-    Expect 'the published 1.0.544' (Get-TableProblems $Previous $PreviousExe) $absent
+    # The question as it was first written: silence was read as a driver that has stopped.
+    $careless = '$state = { $x = Get-CimInstance Win32_SystemDriver | Where-Object { $_.Name -eq ''wintun'' }; if ($x.Started) { ''running'' } else { ''stopped'' } }'
+    Expect 'a question about the driver that takes silence for an answer' @(Get-AnswerProblems $careless) @("*'nothing at all' is read as 'stopped'*")
 
-    # The script refuses a package it does not know, and leaves the files as they were.
-    $refusedMsi = Join-Path $work 'refused.msi'
-    $refusedExe = Join-Path $work 'refused.exe'
-    Copy-Item -LiteralPath $Previous $refusedMsi
-    Copy-Item -LiteralPath $PreviousExe $refusedExe
-    $said = @(try { & (Join-Path $PSScriptRoot '../windows-msi.ps1') -Msi $refusedMsi -Exe $refusedExe | Out-Null } catch { $_.Exception.Message })
-    Expect 'windows-msi.ps1 on 1.0.544, packed with an older WiX' $said @("*WiX's library is 3.11.2*")
-    if ($said -match 'no step|not come before|is taken|there already|upgrade code|for the product|signed already') {
-        Fail "windows-msi.ps1 finds more wrong with 1.0.544 than its WiX: $said"
+    if (-not $Msi) {
+        $absent = @('property REBOOT*', 'property MSIRMSHUTDOWN*', 'property GhostlaneSweepScript*', 'property GhostlaneLeaveScript*', 'WixCA: 3.11.2*', 'EXE: carries another MSI')
+        foreach ($name in $steps.Keys) { $absent += "action ${name}: not there", "place of ${name}: not there" }
+        Expect 'the published 1.0.544' (Get-TableProblems $Previous $PreviousExe) $absent
+
+        # The script refuses a package it does not know, and leaves the files as they were. Of this one it
+        # knows all but the WiX, so it meets it with its own, with the last one that has the hole, and with
+        # the first without it, which it has to finish.
+        $library = Get-Binary $Previous 'WixCA'
+        foreach ($wixVersion in '3.11.2.4516', '3.14.0.8606', '3.14.1.8722') {
+            $wixFile = Join-Path $work "wixca-$wixVersion.dll"
+            [IO.File]::WriteAllBytes($wixFile, (New-WixLibrary $library $wixVersion))
+            $packed = New-Variant $Previous "wix-$wixVersion.msi" { param($db) $db.ReplaceBinary('WixCA', $wixFile) }
+            $packedExe = Join-Path $work "wix-$wixVersion.exe"
+            Copy-Item -LiteralPath $PreviousExe $packedExe
+            $before = @(Get-FileHash $packed, $packedExe).Hash -join ' '
+            $said = @(try { & (Join-Path $PSScriptRoot '../windows-msi.ps1') -Msi $packed -Exe $packedExe | Out-Null } catch { $_.Exception.Message })
+            if ($wixVersion -eq '3.14.1.8722') {
+                Report "windows-msi.ps1 finishes 1.0.544 with WiX $wixVersion" $said
+                Report 'the tables it wrote' (Get-TableProblems $packed $packedExe)
+                Report 'the question about the driver it wrote' @(Get-AnswerProblems (Get-Property $packed 'GhostlaneSweepScript'))
+            } else {
+                Expect "windows-msi.ps1 on 1.0.544 with WiX $wixVersion" $said @("*WiX's library is $wixVersion*")
+                Expect "the tables of 1.0.544 with WiX $wixVersion" (Get-TableProblems $packed $packedExe) @("WixCA: $wixVersion*")
+                if ($said -match 'no step|not come before|is taken|there already|upgrade code|for the product|signed already') {
+                    Fail "windows-msi.ps1 finds more wrong with 1.0.544 than its WiX: $said"
+                }
+                if ((@(Get-FileHash $packed, $packedExe).Hash -join ' ') -ne $before) { Fail "windows-msi.ps1 refused 1.0.544 with WiX $wixVersion and changed it" }
+            }
+            Remove-Item -LiteralPath $packed, $packedExe, $wixFile -Force
+        }
     }
-    if ((Get-FileHash $refusedMsi).Hash -ne (Get-FileHash $Previous).Hash -or (Get-FileHash $refusedExe).Hash -ne (Get-FileHash $PreviousExe).Hash) {
-        Fail 'windows-msi.ps1 refused 1.0.544 and changed it'
-    }
-    Remove-Item $refusedMsi, $refusedExe -Force
 
     if ($Msi) {
         Report 'the tables of the installers' (Get-TableProblems $Msi $Exe)
+        Report 'the question about the driver' @(Get-AnswerProblems (Get-Property $Msi 'GhostlaneSweepScript'))
 
         $variant = New-Variant $Msi 'names-the-folder.msi' {
             param($db)
@@ -318,29 +387,84 @@ function Compare-Unsigned($signatures, [string[]]$expected) {
     }
 }
 
+# What a run that signs has to find: nothing without a signature, and on each of $names our own,
+# with a time stamp. The publisher is compared as release.yml does, without case.
+function Get-SignedProblems($signatures, [string[]]$names, [string]$publisher) {
+    Compare-Unsigned $signatures @()
+    foreach ($name in $names) {
+        $found = @($signatures | Where-Object Name -CEQ $name)
+        if ($found.Count -ne 1) { "there are $($found.Count) of $name"; continue }
+        if ($found[0].Type -ne 'Authenticode') { "Windows reads the signature of $name from $($found[0].Type)" }
+        if ($found[0].Publisher -ne $publisher) { "$name is signed by another publisher" }
+        if (-not $found[0].Stamped) { "the signature of $name has no time stamp" }
+    }
+}
+# For the log, which is public. Our name stays out of it, also when the one to expect is spelled
+# in another way than the certificate's: a file we sign is called ours whatever is on it, and
+# Get-SignedProblems says when that is not true.
+function Get-SignatureLine($signature, [string[]]$names, [string]$publisher) {
+    if (-not $signature.Carried) { return "$($signature.Name): unsigned" }
+    $signer = $signature.Publisher
+    if ($names -ccontains $signature.Name -or $signer -eq $publisher) { $signer = 'ours' }
+    return "$($signature.Name): $($signature.Status), $signer"
+}
+function New-Signature([string]$name, [hashtable]$but = @{}) {
+    $made = @{ Name = $name; Carried = $true; Status = 'Valid'; Type = 'Authenticode'; Publisher = 'The Right Name'; Stamped = $true }
+    foreach ($key in $but.Keys) { $made[$key] = $but[$key] }
+    return [pscustomobject]$made
+}
+# The same program without its signature: the header no longer says where one is.
+function Clear-Signature([byte[]]$program) {
+    $header = [BitConverter]::ToInt32($program, 60) + 24
+    $directories = $header + $(if ([BitConverter]::ToUInt16($program, $header) -eq 0x20b) { 112 } else { 96 })
+    [Array]::Clear($program, $directories + 4 * 8, 8)
+    return , $program
+}
+
 if ($Part -contains '2') {
     Say '== part 2: the signatures'
-    $jna = 'app\jna-5.19.1.jar!com/sun/jna'
-    $known = @(
-        'Ghostlane.exe', 'app\skiko-windows-x64.dll', 'app\desktopApp.jar!native/ghostlane-engine.exe', 'app\desktopApp.jar!native/ghostlane-ext.exe',
-        'app\desktopApp.jar!native/hev.exe', "$jna/win32-x86/jnidispatch.dll", "$jna/win32-x86-64/jnidispatch.dll", "$jna/win32-aarch64/jnidispatch.dll",
-        'Binary.JpCaDll', 'Icon.JpARPPRODUCTICON', 'the MSI', 'the EXE'
+    # Signatures made up by hand, since no run that signs nothing meets a wrong one of ours.
+    $made = @(
+        New-Signature 'good.dll'
+        New-Signature 'other.dll' @{ Publisher = 'Somebody Else' }
+        New-Signature 'unstamped.dll' @{ Stamped = $false }
+        New-Signature 'catalogue.dll' @{ Type = 'Catalog' }
+        New-Signature 'broken.dll' @{ Status = 'HashMismatch' }
+        New-Signature 'bare.dll' @{ Carried = $false; Status = 'NotSigned'; Type = 'None'; Publisher = ''; Stamped = $false }
     )
-    $signatures = @(Get-AllSignatures $Previous $PreviousExe)
-    Report 'the unsigned programs of 1.0.544 are the known ones' @(Compare-Unsigned $signatures $known)
+    Expect 'programs of ours with a wrong signature' @(Get-SignedProblems $made (@($made.Name) + 'absent.dll') 'the right name') @(
+        'other.dll is signed by another publisher', 'the signature of unstamped.dll has no time stamp', 'Windows reads the signature of catalogue.dll from Catalog',
+        'the signature of broken.dll is HashMismatch', 'unsigned and not known to be: bare.dll', 'there are 0 of absent.dll'
+    )
+    Report 'a right signature is let through, however the name to expect is spelled' @(Get-SignedProblems @($made[0]) @('good.dll') 'the right name')
+    $lines = @(
+        Get-SignatureLine $made[0] @('good.dll') 'The Right Name, spelled otherwise'
+        Get-SignatureLine $made[0] @() 'the right name'
+        Get-SignatureLine $made[1] @() 'the right name'
+    )
+    Expect "another vendor's signature" $lines @('other.dll: Valid, Somebody Else')
+    if ($lines -like '*The Right Name*') { Fail 'the log names our publisher' }
 
     # By what it is, not by its name, and two archives deep.
     $jar = Join-Path $work 'planted.jar'
     $inner = Join-Path $work 'inner.jar'
-    $db = [GhostlaneInstaller.Database]::new($Previous, $false)
-    try { $library = $db.Stream('SELECT `Data` FROM `Binary` WHERE `Name` = ?', 'JpCaDll') } finally { $db.Dispose() }
-    New-Jar $inner 'data/table.bin' $library
+    $holder = if ($Msi) { $Msi } else { $Previous }
+    New-Jar $inner 'data/table.bin' (Clear-Signature (Get-Binary $holder 'JpCaDll'))
     New-Jar $jar 'lib/inner.jar' ([IO.File]::ReadAllBytes($inner))
     $found = [Collections.Generic.List[GhostlaneInstaller.Program]]::new()
     [GhostlaneInstaller.Program]::Find('app\planted.jar', [IO.File]::ReadAllBytes($jar), $found)
     Expect 'an unsigned program with another name in a jar of a jar' @(Compare-Unsigned @(Get-Signatures $found) @()) @('unsigned and not known to be: app\planted.jar!lib/inner.jar!data/table.bin')
 
-    if ($Msi) {
+    if (-not $Msi) {
+        $jna = 'app\jna-5.19.1.jar!com/sun/jna'
+        $known = @(
+            'Ghostlane.exe', 'app\skiko-windows-x64.dll', 'app\desktopApp.jar!native/ghostlane-engine.exe', 'app\desktopApp.jar!native/ghostlane-ext.exe',
+            'app\desktopApp.jar!native/hev.exe', "$jna/win32-x86/jnidispatch.dll", "$jna/win32-x86-64/jnidispatch.dll", "$jna/win32-aarch64/jnidispatch.dll",
+            'Binary.JpCaDll', 'Icon.JpARPPRODUCTICON', 'the MSI', 'the EXE'
+        )
+        $signatures = @(Get-AllSignatures $Previous $PreviousExe)
+        Report 'the unsigned programs of 1.0.544 are the known ones' @(Compare-Unsigned $signatures $known)
+    } else {
         $signatures = @(Get-AllSignatures $Msi $Exe)
         # Every program that comes to the package without a signature. A run that signs has
         # put ours on each of them.
@@ -350,20 +474,9 @@ if ($Part -contains '2') {
         )
         $module = 'app\desktopApp.jar!native/ghostlane-ext.exe'
         if ($signatures.Name -ccontains $module) { $ours += $module }
-        foreach ($signature in $signatures) { Say "     $($signature.Name): $(if ($signature.Carried) { "$($signature.Status), $($signature.Publisher)" } else { 'unsigned' })" }
-        if ($Signed) {
-            $problems = @(Compare-Unsigned $signatures @())
-            foreach ($name in $ours) {
-                $signature = @($signatures | Where-Object Name -CEQ $name)
-                if ($signature.Count -ne 1) { $problems += "there are $($signature.Count) of $name"; continue }
-                if ($signature[0].Type -ne 'Authenticode') { $problems += "Windows reads the signature of $name from $($signature[0].Type)" }
-                if ($signature[0].Publisher -cne $Publisher) { $problems += "$name is signed by another publisher" }
-                if (-not $signature[0].Stamped) { $problems += "the signature of $name has no time stamp" }
-            }
-            Report 'every program is signed' $problems
-        } else {
-            Report 'the unsigned programs are the ones a signed run signs' @(Compare-Unsigned $signatures $ours)
-        }
+        foreach ($signature in $signatures) { Say "     $(Get-SignatureLine $signature $ours $Publisher)" }
+        if ($Signed) { Report 'every program is signed' @(Get-SignedProblems $signatures $ours $Publisher) }
+        else { Report 'the unsigned programs are the ones a signed run signs' @(Compare-Unsigned $signatures $ours) }
     }
 }
 
@@ -377,6 +490,7 @@ $foreignPac = 'http://corp.example/wpad.pac'
 $folder = Join-Path $env:SystemDrive 'Installer Check'
 $chosen = Join-Path $folder 'Ghostlane App'
 $standard = Join-Path $env:ProgramFiles 'Ghostlane'
+$temporary = Join-Path $env:LOCALAPPDATA 'Temp'
 $schemes = 'ghostlane', 'proofkit'
 
 # The code of a product as Windows Installer writes it into the registry: the
@@ -526,6 +640,10 @@ function Reset-Machine {
     if (Test-Path -LiteralPath $data) {
         Get-ChildItem -LiteralPath $data -Recurse -Force -Attributes ReparsePoint | ForEach-Object { [IO.Directory]::Delete($_.FullName) }
     }
+    foreach ($entry in @(Get-ChildItem -LiteralPath $temporary -Filter 'ghostlane-engine-*' -Directory -Force)) {
+        if ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint) { [IO.Directory]::Delete($entry.FullName) }
+        else { Remove-Item -LiteralPath $entry.FullName -Recurse -Force }
+    }
     foreach ($path in @($runtime, $data, $folder, "$system\drivers\wintun.sys", 'HKLM:\SYSTEM\CurrentControlSet\Services\EventLog\System\wintun') + @($schemes | ForEach-Object { "HKCU:\Software\Classes\$_" })) {
         if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Recurse -Force -ErrorAction SilentlyContinue }
     }
@@ -615,6 +733,10 @@ misc:
     New-Item -ItemType Directory -Force $bin, $updates | Out-Null
     foreach ($name in 'sing-box.exe', 'olcrtc-windows-amd64.dll', 'native-1.tmp') { Set-Content -LiteralPath (Join-Path $bin $name) -Value 'planted' }
     foreach ($name in 'Ghostlane-1.0.1-windows-amd64.msi', 'Ghostlane-1.0.2-windows-amd64.exe.part') { Set-Content -LiteralPath (Join-Path $updates $name) -Value 'planted' }
+    # Where the engine reads its session from: only an app that lives deletes it.
+    $session = Join-Path $temporary 'ghostlane-engine-1234567890'
+    New-Item -ItemType Directory -Force $session | Out-Null
+    Set-Content -LiteralPath (Join-Path $session 'session.json') -Value '{"planted":true}'
     if ($proxy -eq 'ours') {
         Write-Journal $foreignPac 1
         Set-Proxy 0 $ourPac
@@ -652,20 +774,23 @@ function Test-Removal([string]$package, [string]$app = 'running', [string]$proxy
     if (-not $Links) { Start-Engine }
 
     $outside = Join-Path $work 'outside'
+    $behindLinks = 'bin\hev.exe', 'bin\sing-box.exe', 'updates\Ghostlane-1.0.3-windows-amd64.msi', 'session\session.json'
     if ($Links) {
         # Files with the app's own names that are not in the app's folder.
         Remove-Item -LiteralPath $outside -Recurse -Force -ErrorAction SilentlyContinue
-        New-Item -ItemType Directory (Join-Path $outside 'bin'), (Join-Path $outside 'updates') | Out-Null
-        foreach ($name in 'bin\hev.exe', 'bin\sing-box.exe', 'updates\Ghostlane-1.0.3-windows-amd64.msi') { Set-Content -LiteralPath (Join-Path $outside $name) -Value 'not the app''s' }
+        New-Item -ItemType Directory (Join-Path $outside 'bin'), (Join-Path $outside 'updates'), (Join-Path $outside 'session') | Out-Null
+        foreach ($name in $behindLinks) { Set-Content -LiteralPath (Join-Path $outside $name) -Value 'not the app''s' }
         Remove-Item -LiteralPath (Join-Path $data 'bin') -Recurse -Force
         New-Item -ItemType Junction -Path (Join-Path $data 'bin') -Target (Join-Path $outside 'bin') | Out-Null
         New-Item -ItemType Junction -Path (Join-Path $data 'updates\Ghostlane-1.0.4-windows-amd64.msi') -Target (Join-Path $outside 'updates') | Out-Null
+        New-Item -ItemType Junction -Path (Join-Path $temporary 'ghostlane-engine-link') -Target (Join-Path $outside 'session') | Out-Null
     }
     if ($Show) {
         # A check that compares two lists shows here that it sees each thing it is about.
         Expect 'the traces of a connected app' @(Get-Changes $before (Get-Snapshot @($code))) @(
             "*$runtime", '*Classes\ghostlane', '*Classes\proofkit', '*driver package wintun.inf*', '*\drivers\wintun.sys', '*\Services\wintun',
-            '*firewall rule Ghostlane-DNS-*', '*firewall rule Ghostlane-LAN-*', '*name rule Ghostlane-DNS', "*and now: *$ourPac*", "*$chosen", '*Start Menu*Ghostlane*', '*\Uninstall\*'
+            '*firewall rule Ghostlane-DNS-*', '*firewall rule Ghostlane-LAN-*', '*name rule Ghostlane-DNS', "*and now: *$ourPac*", "*$chosen", '*Start Menu*Ghostlane*', '*\Uninstall\*',
+            '*\ghostlane-engine-*\session.json'
         )
     }
     if ($app -eq 'hung') { foreach ($process in Get-Running $chosen) { [GhostlaneInstaller.Processes]::Suspend($process.Id) } }
@@ -705,7 +830,7 @@ function Test-Removal([string]$package, [string]$app = 'running', [string]$proxy
     # Without the folder there is no library to take the driver away with.
     if ($app -eq 'gone') { $changes = @($changes | Where-Object { $_ -notmatch 'wintun|\\oem\d+\.(inf|pnf)$' }) }
     # Started by the system, the step of the person is the system's own: it finds nothing of theirs.
-    if ($AsSystem) { $changes = @($changes | Where-Object { $_ -notmatch 'HKEY_CURRENT_USER|proxy: ' }) }
+    if ($AsSystem) { $changes = @($changes | Where-Object { $_ -notmatch 'HKEY_CURRENT_USER|proxy: |\\Temp\\ghostlane-engine-' }) }
     foreach ($change in $changes) { $problems.Add($change) }
     if (-not (Test-Path -LiteralPath (Join-Path $data 'list-of-the-check.json'))) { $problems.Add("the person's list is gone") }
     if (-not $AsSystem) {
@@ -716,7 +841,7 @@ function Test-Removal([string]$package, [string]$app = 'running', [string]$proxy
         }
     }
     if ($Links) {
-        foreach ($name in 'bin\hev.exe', 'bin\sing-box.exe', 'updates\Ghostlane-1.0.3-windows-amd64.msi') {
+        foreach ($name in $behindLinks) {
             if (-not (Test-Path -LiteralPath (Join-Path $outside $name))) { $problems.Add("a file behind a link is gone: $name") }
         }
         if (Test-Path -LiteralPath (Join-Path $data 'updates\Ghostlane-1.0.1-windows-amd64.msi')) { $problems.Add('an update beside the link is still there') }
@@ -769,13 +894,34 @@ if ($Part -contains '3' -or $Part -contains '4') {
 
             Expect 'the published 1.0.544, removed' @(Test-Removal $Previous) @(
                 "*left behind: $runtime", '*left behind: *Classes\ghostlane', '*left behind: *Classes\proofkit', '*driver package wintun.inf*',
-                '*firewall rule Ghostlane-DNS-*', '*firewall rule Ghostlane-LAN-*', '*name rule Ghostlane-DNS', "*and now: *$ourPac*", 'the journal of the proxy is still there'
+                '*firewall rule Ghostlane-DNS-*', '*firewall rule Ghostlane-LAN-*', '*name rule Ghostlane-DNS', "*and now: *$ourPac*", 'the journal of the proxy is still there',
+                '*left behind: *\ghostlane-engine-*\session.json'
             )
             $variant = New-Variant $Msi 'without-leave.msi' { param($db) $db.Run('DELETE FROM `InstallExecuteSequence` WHERE `Action` = ?', 'GhostlaneLeave') }
-            Expect 'no step of the person' @(Test-Removal $variant) @('*Classes\ghostlane', '*Classes\proofkit', "*and now: *$ourPac*", "bin of the person's folder is still there")
+            Expect 'no step of the person' @(Test-Removal $variant) @('*Classes\ghostlane', '*Classes\proofkit', "*and now: *$ourPac*", "bin of the person's folder is still there", '*left behind: *\ghostlane-engine-*\session.json')
             Expect "no step of the person, somebody else's proxy" @(Test-Removal $variant -app 'stopped' -proxy 'foreign') @('the journal of the proxy is still there')
             $variant = New-Variant $Msi 'without-sweep.msi' { param($db) $db.Run('DELETE FROM `InstallExecuteSequence` WHERE `Action` = ?', 'GhostlaneSweep') }
             Expect 'no step of the system' @(Test-Removal $variant) @("*left behind: $runtime", '*driver package wintun.inf*', '*firewall rule Ghostlane-LAN-*')
+            # A question Windows never answers. A shell that turns for ever stands where pnputil is asked, under its
+            # name; it holds the step and the pipe of its output. The step has to be ended, and the removal with it.
+            $never = Join-Path $work 'pnputil.exe'
+            Copy-Item -LiteralPath "$system\cmd.exe" -Destination $never -Force
+            $variant = New-Variant $Msi 'never-answers.msi' {
+                param($db)
+                $text = $db.Rows('SELECT `Value` FROM `Property` WHERE `Property` = ?', 'GhostlaneSweepScript')[0][0]
+                foreach ($change in @(@('WaitForExit(300000)', 'WaitForExit(90000)'), @('($s + ''pnputil.exe'') /enum-drivers', "'$never' /d /c 'for /l %x in (1,0,2) do @rem'"))) {
+                    if (-not $text.Contains($change[0])) { throw "the script of the system no longer holds $($change[0])" }
+                    $text = $text.Replace($change[0], $change[1])
+                }
+                $db.Run('UPDATE `Property` SET `Value` = ? WHERE `Property` = ?', $text, 'GhostlaneSweepScript')
+            }
+            $found = @(Test-Removal $variant)
+            Expect 'a question Windows never answers' $found @("*left behind: $runtime", '*driver package wintun.inf*')
+            Report 'the removal ends all the same, and what comes before and after the question is done' @(
+                $found | Where-Object { $_ -like 'the removal ended with*' -or $_ -like '*firewall rule*' -or $_ -like '*Classes\*' }
+                foreach ($process in Get-Running $work) { "still running: $($process.Path)" }
+            )
+            Stop-Running @($work)
             # Shown and not judged: how long the Restart Manager waits for a hung program without being
             # told to end it is for Windows to say. Last, since it may leave work for a restart.
             $variant = New-Variant $Msi 'without-force.msi' { param($db) $db.Run('DELETE FROM `Property` WHERE `Property` = ?', 'MSIRMSHUTDOWN') }

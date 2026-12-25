@@ -2,6 +2,7 @@ package org.olcbox.app.vpn.desktop
 
 import org.olcbox.app.desktop.WindowsLinkRegistration
 import org.olcbox.app.net.ImportLink
+import org.olcbox.app.vpn.desktop.engine.host.HostProcess
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -9,12 +10,13 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
- * The installer removes by name what the app made: the two scripts in scripts/windows-msi.ps1
+ * The installer removes by name what the app made: the scripts in scripts/windows-msi.ps1
  * and the code that makes the rules, the links, the proxy and the files name the same things.
  * A name changed on one side alone would leave its leftover on every machine.
  */
 class WindowsInstallerScriptTest {
     private val source = File("../scripts/windows-msi.ps1").readText().replace("\r\n", "\n")
+    private val begin = script("beginScript")
     private val sweep = script("sweepScript")
     private val leave = script("leaveScript")
 
@@ -32,9 +34,25 @@ class WindowsInstallerScriptTest {
 
     @Test
     fun neitherHoldsWhatItsCommandLineCannotCarry() {
-        for (script in listOf(sweep, leave)) {
+        for (script in listOf(begin, sweep, leave)) {
             for (char in "[]\"#") assertFalse(char in script, "a script of the installer holds $char")
         }
+    }
+
+    /** Windows Installer has no limit of its own: a question Windows never answers would hold the removal for ever. */
+    @Test
+    fun bothBeginWithTheLimitAndNothingTheyStartHoldsTheRemoval() {
+        for (name in listOf("sweepScript", "leaveScript")) {
+            assertTrue("\$$name = Join-Lines \"\$beginScript`n\$$name\"\n" in source, "$name begins without the limit")
+        }
+        assertTrue(".WaitForExit(300000)) { " in begin && "\$p.Kill();" in begin)
+        for (script in listOf(begin, sweep, leave)) {
+            assertFalse("-NoNewWindow" in script, "a program started this way keeps the removal waiting for as long as it lives")
+        }
+        // What `sweep` waits for without a limit of its own ends with it.
+        val waited = Regex("& \\(\\\$s \\+ '([^']+)\\.exe'\\)").findAll(sweep).map { it.groupValues[1] }.toSet()
+        assertEquals(setOf("pnputil", "sc"), waited)
+        assertTrue("Get-Process -Name ${waited.joinToString(", ")} |" in begin)
     }
 
     @Test
@@ -86,8 +104,19 @@ class WindowsInstallerScriptTest {
     }
 
     @Test
+    fun theSessionOfAnEngineIsFoundWhereTheAppLeavesIt() {
+        val process = File("src/jvmMain/kotlin/org/olcbox/app/vpn/desktop/engine/host/HostProcess.kt").readText()
+        val prefix = Regex("val prefix = \"([^\"]+)\"").find(process)!!.groupValues[1]
+        val line = leave.lines().map { it.trim() }.single { it.startsWith("foreach (\$x in ") }
+        assertTrue("-LiteralPath (\$env:LOCALAPPDATA + '\\Temp') -Filter '$prefix*' -Directory " in line)
+        assertTrue("& \$clear \$x.FullName '${HostProcess.SESSION_FILE}' }" in line)
+        // The temporary folder of the system is one everybody can write.
+        assertFalse(Regex("\\\$env:(TEMP|TMP)\\b", RegexOption.IGNORE_CASE).containsMatchIn(leave))
+    }
+
+    @Test
     fun theFilesAreTheOnesTheAppPutsThere() {
-        val bin = quoted(leave.lines().single { it.startsWith("& \$clear \$b ") })
+        val bin = quoted(leave.lines().map { it.trim() }.single { it.startsWith("& \$clear \$b ") })
         val now = listOf("hev.exe", "wintun.dll", "ghostlane-engine.exe", "ghostlane-ext.exe", "native-123.tmp", "engine-123.tmp")
         val sweeper = File("src/jvmMain/kotlin/org/olcbox/app/vpn/desktop/StaleBinarySweep.kt").readText()
         fun names(after: String) = Regex("\"([^\"]+)\"").findAll(sweeper.substringAfter(after).substringBefore("\n\n"))
@@ -98,7 +127,7 @@ class WindowsInstallerScriptTest {
         // Nothing beyond those: the folder is the person's.
         for (pattern in bin) assertTrue((now + before).any { matches(pattern, it) }, "$pattern is no file of the app")
 
-        val updates = quoted(leave.lines().single { it.startsWith("& \$clear (\$d + '\\updates') ") }).drop(1)
+        val updates = quoted(leave.lines().map { it.trim() }.single { it.startsWith("& \$clear (\$d + '\\updates') ") }).drop(1)
         for (name in listOf("Ghostlane-1.0.1-windows-amd64.msi", "Ghostlane-1.0.1-windows-amd64.exe", "Ghostlane-1.0.1-windows-amd64.msi.part")) {
             assertTrue(updates.any { matches(it, name) }, "$name stays in the person's folder")
         }
