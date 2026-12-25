@@ -17,41 +17,25 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.DisposableEffect
@@ -71,15 +55,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Tray
 import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.WindowState
 import androidx.compose.ui.window.application
-import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.rememberTrayState
 import androidx.compose.ui.window.rememberWindowState
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -109,6 +89,10 @@ import org.olcbox.app.data.sets.DesktopProviderSets
 import org.olcbox.app.data.share.ConfigShareService
 import org.olcbox.app.desktop.DesktopDock
 import org.olcbox.app.desktop.DesktopLinkRegistration
+import org.olcbox.app.desktop.DesktopMessage
+import org.olcbox.app.desktop.DesktopNotice
+import org.olcbox.app.desktop.DesktopShareCard
+import org.olcbox.app.desktop.noticeMillis
 import org.olcbox.app.desktop.DesktopStartArguments
 import org.olcbox.app.desktop.DesktopWindowChrome
 import org.olcbox.app.desktop.LinkHandoff
@@ -262,7 +246,7 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
     var updateDone by remember { mutableStateOf<UpdateOutcome?>(null) }
     var sharePayload by remember { mutableStateOf<Pair<String, String>?>(null) }
     var routerExportUrl by remember { mutableStateOf<String?>(null) }
-    var desktopNotice by remember { mutableStateOf<String?>(null) }
+    var desktopNotice by remember { mutableStateOf<DesktopMessage?>(null) }
     // Null on every platform but macOS, and the settings row is then absent.
     var tunnelDaemonSummary by remember { mutableStateOf(MacOsTunnelDaemon.settingsSummary()) }
     // Asked again whenever the helper's state is: on a Mac the switch is the
@@ -443,8 +427,8 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
     }
 
     LaunchedEffect(desktopNotice) {
-        if (desktopNotice != null) {
-            delay(1_800)
+        desktopNotice?.let {
+            delay(noticeMillis(it))
             desktopNotice = null
         }
     }
@@ -552,8 +536,8 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
                     pendingImportLink.value = null
                     dependencies.homeViewModel.onImportLink(
                         uri = link,
-                        onComplete = { reloadLocationsAfterImport { scope.launch { desktopNotice = DesktopText.ServerListAdded.load() } } },
-                        onError = { message -> desktopNotice = message }
+                        onComplete = { reloadLocationsAfterImport { scope.launch { desktopNotice = DesktopMessage(DesktopText.ServerListAdded.load()) } } },
+                        onError = { message -> desktopNotice = DesktopMessage(message, isError = true) }
                     )
                 }
             }
@@ -595,10 +579,10 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
                                 fileSource = file,
                                 onComplete = {
                                     reloadLocationsAfterImport {
-                                        scope.launch { desktopNotice = DesktopText.ServersAddedFromFile.load() }
+                                        scope.launch { desktopNotice = DesktopMessage(DesktopText.ServersAddedFromFile.load()) }
                                     }
                                 },
-                                onError = { message -> desktopNotice = message }
+                                onError = { message -> desktopNotice = DesktopMessage(message, isError = true) }
                             )
                         }
                     },
@@ -641,7 +625,7 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
                                     error("browser unavailable")
                                 }
                             }.onFailure {
-                                scope.launch { desktopNotice = DesktopText.OpenInBrowser.load(link) }
+                                scope.launch { desktopNotice = DesktopMessage(DesktopText.OpenInBrowser.load(link), isError = true) }
                             }
                         }
                     },
@@ -662,7 +646,7 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
                                 error("browser unavailable")
                             }
                         }.onFailure {
-                            scope.launch { desktopNotice = DesktopText.OpenInBrowser.load(PkBrand.siteUrl) }
+                            scope.launch { desktopNotice = DesktopMessage(DesktopText.OpenInBrowser.load(PkBrand.siteUrl), isError = true) }
                         }
                     },
                     showSplitTunnelingButton = outsideAppsOffered,
@@ -759,6 +743,7 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
                             // nothing happened, and only Apple's own text says
                             // which of them it was.
                             desktopNotice = MacOsTunnelDaemon.message().ifBlank { null }
+                                ?.let { DesktopMessage(it, isError = true) }
                         },
                         // Linux, and a Mac whose tunnel helper is installed.
                         // It reads on while its block is what holds the
@@ -868,7 +853,7 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
                             scope.launch {
                                 dependencies.socksProxySettingsStore.save(settings)
                             }
-                            scope.launch { desktopNotice = DesktopText.SocksSaved.load() }
+                            scope.launch { desktopNotice = DesktopMessage(DesktopText.SocksSaved.load()) }
                             if (homeState.isVpnConnected) {
                                 dependencies.homeViewModel.restartVpnIfRunning()
                             }
@@ -890,7 +875,7 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
                                 enabled -> DesktopText.LanSelectInterfaceFirst
                                 else -> DesktopText.LanDisabled
                             }
-                            scope.launch { desktopNotice = notice.load() }
+                            scope.launch { desktopNotice = DesktopMessage(notice.load(), isError = notice == DesktopText.LanSelectInterfaceFirst) }
                         },
                         onLanAddressSelected = { address ->
                             val settings = dependencies.vpnManager.withTrustedLanAddress(
@@ -903,7 +888,7 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
                             val settings = socksProxySettings.withGeneratedLanCredentials().normalized()
                             dependencies.vpnManager.applyLanSharingSettings(settings)
                             scope.launch { dependencies.socksProxySettingsStore.save(settings) }
-                            scope.launch { desktopNotice = DesktopText.LanCredentialsRegenerated.load() }
+                            scope.launch { desktopNotice = DesktopMessage(DesktopText.LanCredentialsRegenerated.load()) }
                         },
                         onSocksProxyPasswordRegenerated = {
                             val settings = socksProxySettings.copy(
@@ -913,7 +898,7 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
                             scope.launch {
                                 dependencies.socksProxySettingsStore.save(settings)
                             }
-                            scope.launch { desktopNotice = DesktopText.PasswordRegenerated.load() }
+                            scope.launch { desktopNotice = DesktopMessage(DesktopText.PasswordRegenerated.load()) }
                             if (homeState.isVpnConnected) {
                                 dependencies.homeViewModel.restartVpnIfRunning()
                             }
@@ -966,7 +951,7 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
                         payload = payload,
                         onCopy = {
                             dependencies.configImporter.copyToClipboard(payload)
-                            scope.launch { desktopNotice = DesktopText.Copied.load() }
+                            scope.launch { desktopNotice = DesktopMessage(DesktopText.Copied.load()) }
                         },
                         onDismiss = {
                             sharePayload = null
@@ -983,10 +968,9 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
 
                 desktopNotice?.let { notice ->
                     DesktopNotice(
-                        text = notice,
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(bottom = 24.dp)
+                        message = notice,
+                        onClose = { desktopNotice = null },
+                        modifier = Modifier.align(Alignment.BottomCenter)
                     )
                 }
             }
@@ -1022,114 +1006,20 @@ private fun DesktopConfigShareOverlay(
     onCopy: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    var copied by remember(payload) { mutableStateOf(false) }
     val qrMatrix = remember(payload) {
         runCatching {
             MultiFormatWriter().encode(payload, BarcodeFormat.QR_CODE, 128, 128)
         }.getOrNull()
     }
-
-    Popup(
-        alignment = Alignment.Center,
-        onDismissRequest = onDismiss
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.28f))
-                .clickable(onClick = onDismiss),
-            contentAlignment = Alignment.Center
-        ) {
-            val noOpInteraction = remember { MutableInteractionSource() }
-
-            Surface(
-                modifier = Modifier
-                    .padding(24.dp)
-                    .widthIn(max = 440.dp)
-                    .clickable(
-                        interactionSource = noOpInteraction,
-                        indication = null,
-                        onClick = {}
-                    ),
-                shape = RoundedCornerShape(24.dp),
-                color = MaterialTheme.colorScheme.surface,
-                tonalElevation = 6.dp,
-                shadowElevation = 12.dp,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-            ) {
-                Column(
-                    modifier = Modifier.padding(24.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            text = title,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Text(
-                            text = (if (copied) DesktopText.CopiedToClipboard else DesktopText.ScanOrCopy).text(),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontSize = 13.sp
-                        )
-                    }
-
-                    if (qrMatrix != null) {
-                        Surface(
-                            modifier = Modifier
-                                .align(Alignment.CenterHorizontally)
-                                .size(240.dp),
-                            shape = RoundedCornerShape(20.dp),
-                            color = Color.White,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                        ) {
-                            DesktopQrCode(
-                                matrix = qrMatrix,
-                                modifier = Modifier.padding(8.dp)
-                            )
-                        }
-                    }
-
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainer,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                    ) {
-                        SelectionContainer {
-                            Text(
-                                text = payload,
-                                modifier = Modifier.padding(14.dp),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontSize = 12.sp,
-                                maxLines = 5,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End
-                    ) {
-                        TextButton(onClick = onDismiss) {
-                            Text(DesktopText.Close.text())
-                        }
-                        Spacer(Modifier.width(8.dp))
-                        Button(
-                            onClick = {
-                                onCopy()
-                                copied = true
-                            }
-                        ) {
-                            Text(DesktopText.Copy.text())
-                        }
-                    }
-                }
-            }
-        }
-    }
+    DesktopShareCard(
+        title = title,
+        payload = payload,
+        code = qrMatrix?.let { matrix ->
+            { DesktopQrCode(matrix = matrix, modifier = Modifier.padding(8.dp)) }
+        },
+        onCopy = onCopy,
+        onDismiss = onDismiss
+    )
 }
 
 @Composable
@@ -1156,28 +1046,6 @@ private fun DesktopQrCode(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun DesktopNotice(
-    text: String,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.inverseSurface,
-        tonalElevation = 6.dp,
-        shadowElevation = 8.dp
-    ) {
-        Text(
-            text = text,
-            modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
-            color = MaterialTheme.colorScheme.inverseOnSurface,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Medium
-        )
     }
 }
 
