@@ -16,6 +16,7 @@ import multiplatform_app.sharedui.generated.resources.qr_imported
 import multiplatform_app.sharedui.generated.resources.server_list_added
 import multiplatform_app.sharedui.generated.resources.server_list_not_found
 import multiplatform_app.sharedui.generated.resources.server_list_qr
+import multiplatform_app.sharedui.generated.resources.servers_added_from_file
 import multiplatform_app.sharedui.generated.resources.server_list_removed
 import multiplatform_app.sharedui.generated.resources.share_no_server_list
 import multiplatform_app.sharedui.generated.resources.unknown_error
@@ -252,6 +253,7 @@ private fun AndroidMainScreenContent(
     // Said from callbacks, which cannot read a resource themselves.
     val serverListAddedText = stringResource(Res.string.server_list_added)
     val qrImportedText = stringResource(Res.string.qr_imported)
+    val addedFromFileText = stringResource(Res.string.servers_added_from_file)
     val noBrowserText = stringResource(Res.string.no_browser)
     val serverListRemovedText = stringResource(Res.string.server_list_removed)
     val serverListNotFoundText = stringResource(Res.string.server_list_not_found)
@@ -432,9 +434,15 @@ private fun AndroidMainScreenContent(
         ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
         uri?.let {
-            viewModel.onFileSelected(it) {
-                reloadLocationsAfterImport()
-            }
+            viewModel.onFileSelected(
+                fileSource = it,
+                onComplete = {
+                    reloadLocationsAfterImport {
+                        Toast.makeText(context, addedFromFileText, Toast.LENGTH_SHORT).show()
+                    }
+                },
+                onError = { message -> Toast.makeText(context, message, Toast.LENGTH_LONG).show() }
+            )
         }
     }
 
@@ -450,11 +458,15 @@ private fun AndroidMainScreenContent(
         if (rawText.isBlank()) return@rememberLauncherForActivityResult
 
         // A code seen by the camera is outside the person's own typing: it asks first.
-        viewModel.askBeforeImport(rawText, onComplete = {
-            reloadLocationsAfterImport {
-                Toast.makeText(context, qrImportedText, Toast.LENGTH_SHORT).show()
-            }
-        })
+        viewModel.askBeforeImport(
+            rawText = rawText,
+            onComplete = {
+                reloadLocationsAfterImport {
+                    Toast.makeText(context, qrImportedText, Toast.LENGTH_SHORT).show()
+                }
+            },
+            onError = { message -> Toast.makeText(context, message, Toast.LENGTH_LONG).show() }
+        )
     }
 
     val logSaveLauncher = rememberLauncherForActivityResult(

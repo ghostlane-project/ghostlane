@@ -5,6 +5,7 @@ import org.olcbox.app.net.Routing
 import org.olcbox.app.net.XrayGeodata
 import org.olcbox.app.net.core.CoreInbound
 import org.olcbox.app.vpn.AndroidSocksProxySettings
+import org.olcbox.app.vpn.OlcrtcFailure
 
 /**
  * Proxy mode (a SOCKS port for the other apps on the phone) on the Rust core.
@@ -23,9 +24,7 @@ internal object RustProxyMode {
      * whatever the setting said, so a line that only looked listening on the
      * network would be a quiet change; the core's LAN sharing is the way to share.
      */
-    const val NOT_LOOPBACK_REFUSAL =
-        "the Rust core engine does not run proxy mode on an address other devices reach; " +
-            "listen on 127.0.0.1 (the other apps on this phone use it) or share the tunnel with the local network"
+    const val NOT_LOOPBACK_REFUSAL = OlcrtcFailure.PROXY_ADDRESS
 
     /**
      * Why this start cannot run, or null when it can. [tun]: tun mode; [isOlc]: an olcRTC

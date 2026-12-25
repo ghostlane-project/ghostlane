@@ -15,7 +15,6 @@ import multiplatform_app.sharedui.generated.resources.command_connecting
 import multiplatform_app.sharedui.generated.resources.command_disconnected
 import multiplatform_app.sharedui.generated.resources.command_open_first
 import multiplatform_app.sharedui.generated.resources.command_unlock_first
-import multiplatform_app.sharedui.generated.resources.config_imported
 import multiplatform_app.sharedui.generated.resources.connection_not_connected
 import multiplatform_app.sharedui.generated.resources.detail_all_traffic
 import multiplatform_app.sharedui.generated.resources.detail_exit
@@ -23,6 +22,7 @@ import multiplatform_app.sharedui.generated.resources.detail_not_routed
 import multiplatform_app.sharedui.generated.resources.imported_from_qr
 import multiplatform_app.sharedui.generated.resources.label_transport
 import multiplatform_app.sharedui.generated.resources.plan_traffic
+import multiplatform_app.sharedui.generated.resources.servers_added_from_file
 import multiplatform_app.sharedui.generated.resources.server_list_added
 import multiplatform_app.sharedui.generated.resources.server_list_not_found
 import multiplatform_app.sharedui.generated.resources.server_list_removed
@@ -285,7 +285,7 @@ private fun IosApp(
             else -> stringResource(Res.string.connection_not_connected)
         }
         // Said from callbacks, which cannot read a resource themselves.
-        val configImportedText = stringResource(Res.string.config_imported)
+        val addedFromFileText = stringResource(Res.string.servers_added_from_file)
         val importedFromQrText = stringResource(Res.string.imported_from_qr)
         val serverListRemovedText = stringResource(Res.string.server_list_removed)
         val serverListNotFoundText = stringResource(Res.string.server_list_not_found)
@@ -320,11 +320,15 @@ private fun IosApp(
                 onImportFileRequested = {
                     platformBridge.pickConfigText(object : IosTextCallback {
                         override fun onSuccess(text: String) {
-                            dependencies.homeViewModel.onImportFullConfig(text) {
-                                reloadLocationsAfterImport {
-                                    platformBridge.showMessage(configImportedText)
-                                }
-                            }
+                            dependencies.homeViewModel.onImportFullConfig(
+                                rawText = text,
+                                onComplete = {
+                                    reloadLocationsAfterImport {
+                                        platformBridge.showMessage(addedFromFileText)
+                                    }
+                                },
+                                onError = platformBridge::showMessage
+                            )
                         }
 
                         override fun onError(problem: IosTextProblem) = sayProblem(problem)

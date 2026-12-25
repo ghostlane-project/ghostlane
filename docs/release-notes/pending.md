@@ -36,3 +36,11 @@ The Quick Settings tile speaks your language, and a tap while it is connecting s
 A server or a server list can be shared to Ghostlane from a chat or a browser. The app's language can be chosen in the phone's settings.
 
 Folding the phone, split screen or the switch to dark mode no longer closes what you had open. On a TV the highlight stays visible.
+
+### When something goes wrong
+
+A failed connection now says in your language what happened and what to try, instead of an engineer's sentence in English. The details are still in Diagnostics.
+
+### Adding a server list
+
+Adding a list from a file or a QR code now says whether it worked, and if it did not, why. A link that cannot be reached says so instead of calling the link wrong, and the screen says while a list is loading.
