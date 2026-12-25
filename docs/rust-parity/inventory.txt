@@ -301,15 +301,15 @@ cli.docker.tun                       | c | docs/cli.md::--cap-add NET_ADMIN | Tu
 cli.arch.amd64                       | c | docs/cli.md::amd64 | Linux amd64
 cli.arch.arm64                       | c | docs/cli.md::arm64 | Linux arm64
 cli.arch.arm7                        | c | docs/cli.md::arm7 | Linux armv7
-dist.android.apk-universal           | a | README.MD::universal and `armeabi-v7a` APKs | The universal APK
-dist.android.apk-armv7               | a | README.MD::universal and `armeabi-v7a` APKs | The armeabi-v7a APK
+dist.android.apk-universal           | a | README.MD::Ghostlane-universal.apk | The universal APK
+dist.android.apk-armv7               | a | README.MD::`armeabi-v7a` alone | The armeabi-v7a APK
 dist.android.aab                     | a | docs/building.md::Android App Bundle for Play | The Android App Bundle for Play
 dist.ios.ipa                         | i | README.MD::The [App Store](https | The iOS app (App Store and TestFlight)
-dist.macos.dmg-arm64                 | m | README.MD::a signed and notarised DMG, one per architecture | The signed and notarised DMG for Apple silicon
-dist.macos.dmg-amd64                 | m | README.MD::a signed and notarised DMG, one per architecture | The signed and notarised DMG for Intel
-dist.windows.exe                     | w | README.MD::EXE, MSI and a portable zip | The Windows installer (EXE)
-dist.windows.msi                     | w | README.MD::EXE, MSI and a portable zip | The Windows MSI
-dist.windows.portable                | w | README.MD::EXE, MSI and a portable zip | The Windows portable zip
+dist.macos.dmg-arm64                 | m | README.MD::Ghostlane-mac-arm64.dmg | The signed and notarised DMG for Apple silicon
+dist.macos.dmg-amd64                 | m | README.MD::Ghostlane-mac-x64.dmg | The signed and notarised DMG for Intel
+dist.windows.exe                     | w | README.MD::Ghostlane-win-x64.exe | The Windows installer (EXE)
+dist.windows.msi                     | w | README.MD::Ghostlane-win-x64.msi | The Windows MSI
+dist.windows.portable                | w | README.MD::a portable zip | The Windows portable zip
 dist.linux.appimage                  | l | README.MD::AppImage | The Linux AppImage
 
 # The cells of the link parser's accept matrix (protocol, security, transport) that a build writes,
