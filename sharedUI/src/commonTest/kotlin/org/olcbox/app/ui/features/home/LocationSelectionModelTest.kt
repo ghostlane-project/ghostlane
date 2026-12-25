@@ -14,6 +14,7 @@ import org.olcbox.app.net.LocationKind
 import org.olcbox.app.net.TransportKind
 import org.olcbox.app.ui.features.home.components.buildBoardModel
 import org.olcbox.app.ui.features.home.components.headMarksSelection
+import org.olcbox.app.ui.features.home.components.externalLineLabel
 import org.olcbox.app.ui.features.home.components.locationDisplayParts
 import org.olcbox.app.ui.features.home.components.pin
 import org.olcbox.app.ui.features.home.components.refusalNote
@@ -271,6 +272,14 @@ class LocationSelectionModelTest {
         assertEquals("" to "DE Direct", locationDisplayParts(room("a", "DE Direct"), drawFlags = false))
         // What a name brings is still shown as it came.
         assertEquals("\uD83C\uDDE8\uD83C\uDDE6" to "CA · VP8", locationDisplayParts(room("b", "\uD83C\uDDE8\uD83C\uDDE6 CA · VP8"), drawFlags = false))
+    }
+
+    // The picture is the name's own flag; reading it as the line's country must
+    // not draw it a second time, nor cut the name where two letters would be.
+    @Test fun aFlagInsideANameIsNotDrawnASecondTime() {
+        val name = "Frankfurt \uD83C\uDDE9\uD83C\uDDEA"
+        assertEquals("" to name, locationDisplayParts(room("a", name), drawFlags = true))
+        assertEquals(name, externalLineLabel(name))
     }
 
     // ── a list whose host refused this device ──────────────────────────────

@@ -28,6 +28,8 @@ import kotlin.time.TimeSource
  */
 class SmartConnectTest {
     private val sub = "https://proofkit.org/sub/aaa"
+    private val flagDe = "\uD83C\uDDE9\uD83C\uDDEA"
+    private val flagNl = "\uD83C\uDDF3\uD83C\uDDF1"
 
     private fun reality(name: String, id: String, url: String = sub) = entry(
         id, name, LocationKind.Vless, url,
@@ -98,6 +100,27 @@ class SmartConnectTest {
         assertNull(TransportGroup.countryOf("Germany"))
         assertNull(TransportGroup.countryOf("us via RU"))
         assertNull(TransportGroup.countryOf(""))
+    }
+
+    // Most lists say the country with a flag and no letters.
+    @Test fun theCountryIsAlsoReadFromAFlagAnywhereInTheName() {
+        assertEquals("DE", TransportGroup.countryOf("$flagDe Frankfurt"))
+        assertEquals("DE", TransportGroup.countryOf("Frankfurt $flagDe | 3x"))
+        assertEquals("NL", TransportGroup.countryOf("\u26A1$flagNl$flagDe"), "the first flag of several")
+        assertEquals("US", TransportGroup.countryOf("US via $flagDe"), "the letters win")
+        assertNull(TransportGroup.countryOf("\uD83D\uDE80 Fast"))
+        assertNull(TransportGroup.countryOf("\uD83C\uDDE9 half a flag \uD83C\uDDEA"))
+    }
+
+    // A list named with flags gets what one named with letters gets.
+    @Test fun aListNamedWithFlagsHasItsCountrysRoomsAndExits() {
+        val first = reality("$flagDe Frankfurt", "a")
+        val second = reality("$flagDe Berlin", "b")
+        val other = reality("$flagNl Amsterdam", "c")
+        val de = room("$flagDe Room", "d")
+        val list = listOf(first, second, other, de)
+        assertEquals(listOf("d"), TransportGroup.olcrtcFallbacks(first, list).map { it.storageId })
+        assertEquals(listOf("b"), TransportGroup.sameCountryExits(first, list).map { it.storageId })
     }
 
     // The same country, the same subscription, in the order it lists them.

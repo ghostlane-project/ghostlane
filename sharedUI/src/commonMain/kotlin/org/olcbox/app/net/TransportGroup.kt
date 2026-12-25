@@ -56,14 +56,41 @@ object TransportGroup {
         all.filter { it.location.kind != LocationKind.Olcrtc }.groupBy { keyOf(it) }
 
     /**
-     * The country a line serves, from its name: a core line's base name leads with
-     * it (`US via RU | 0.13TON/GB`, `DE Direct | …`) and an olcRTC line is named by
-     * it (`DE · olcRTC`, `DE · olcRTC · WB`). Two capital letters and nothing else,
-     * or null: a name that does not say its country gets no olcRTC step.
+     * The country a line serves, from its name: the two capital letters it
+     * opens with ([leadingCodeOf]), or else the first flag anywhere in it, as
+     * most lists write it. Null when it has neither: names of countries in
+     * words are not guessed at, and such a line gets no country step.
      */
-    fun countryOf(name: String): String? {
+    fun countryOf(name: String): String? = leadingCodeOf(name) ?: flagCodeOf(name)
+
+    /**
+     * The code a name leads with: a core line's base name (`US via RU | 0.13TON/GB`,
+     * `DE Direct | …`) and an olcRTC line's (`DE · olcRTC`, `DE · olcRTC · WB`).
+     * Two capital letters and nothing else, or null. What draws a name asks this
+     * one: a flag in a name is already on the screen, and there is no text to cut.
+     */
+    fun leadingCodeOf(name: String): String? {
         val first = name.trim().substringBefore(' ').substringBefore('|').trim()
         return first.takeIf { it.length == 2 && it.all { c -> c in 'A'..'Z' } }
+    }
+
+    /** The code of the first flag in [name]: a pair of regional indicators, one letter each. */
+    private fun flagCodeOf(name: String): String? {
+        var i = 0
+        while (i + 3 < name.length) {
+            val first = indicatorAt(name, i)
+            val second = if (first != null) indicatorAt(name, i + 2) else null
+            if (first != null && second != null) return "$first$second"
+            i++
+        }
+        return null
+    }
+
+    /** The letter of the regional indicator whose surrogate pair starts at [i], or null. */
+    private fun indicatorAt(text: String, i: Int): Char? {
+        // U+1F1E6 (A) to U+1F1FF (Z) are D83C DDE6 to D83C DDFF.
+        if (text[i] != '\uD83C' || text[i + 1] !in '\uDDE6'..'\uDDFF') return null
+        return 'A' + (text[i + 1] - '\uDDE6')
     }
 
     /**
@@ -71,7 +98,7 @@ object TransportGroup {
      * only, in the list's order, [entry]'s own exit left out. Where a session
      * may go when its exit stops answering (SessionFailover). For an olcRTC
      * [entry] these are all the country's core lines. Nothing for a list whose
-     * names do not lead with a country code, as for [olcrtcFallbacks].
+     * names say no country ([countryOf]), as for [olcrtcFallbacks].
      */
     fun sameCountryExits(entry: LocationEntry, all: List<LocationEntry>): List<LocationEntry> {
         val url = entry.subscriptionUrl?.trim()?.takeIf { it.isNotBlank() } ?: return emptyList()

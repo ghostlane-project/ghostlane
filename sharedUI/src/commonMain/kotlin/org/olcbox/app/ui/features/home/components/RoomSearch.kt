@@ -52,7 +52,7 @@ internal fun matchesQuery(query: String, words: List<String>): Boolean {
  */
 internal fun LocationItem.searchableWords(languageTag: String, words: ListWords = ListWords()): List<String> {
     val name = locationDisplayParts(this).second
-    val code = TransportGroup.countryOf(name)
+    val code = TransportGroup.leadingCodeOf(name)
     val config = config
     return buildList {
         addAll(searchWords(name))
