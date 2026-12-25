@@ -32,6 +32,7 @@ Connecting
 • When the server you tap does not answer, the app connects through another one from the same list, of the same country first, and says so.
 • A server's country is also read from the flag in its name.
 • Rooms work over one more meeting service.
+• Sites open in a room whichever country its server is in: the app finds a DNS server that works there by itself.
 
 Fixes
 • The app no longer freezes when you dismiss the explanation before your first connection.

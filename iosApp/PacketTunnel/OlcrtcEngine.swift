@@ -190,6 +190,10 @@ enum OlcrtcEngine {
         logWriter.writeLog(line)
     }
 
+    /// Asked when the network's own servers fail: `UpstreamDns.PUBLIC_OPERATORS`
+    /// of the shared Kotlin, which says why these two and in this order.
+    private static let publicResolvers = ["77.88.8.8:53", "9.9.9.9:53"]
+
     private static func launch(
         _ parameters: Parameters,
         resolvers: [String],
@@ -205,11 +209,10 @@ enum OlcrtcEngine {
         // list through it.
         runtime.setSessionListener(RoomKeeper.shared)
         try runtime.setTransport(parameters.transportName)
-        // The network's own resolvers first, a public operator behind them; the
-        // engine adds that operator's IPv6 twin and the other operators after.
-        // Some mobile networks answer only their own servers (olcbox#16).
-        let publicResolver = ["1.1.1.1:53"]
-        try runtime.setDns((publicResolverFirst ? publicResolver + resolvers : resolvers + publicResolver).joined(separator: ","))
+        // The network's own resolvers first, the public ones behind them; the
+        // engine adds IPv6 twins and the other operators (1.1.1.1, 8.8.8.8)
+        // after. Some mobile networks answer only their own servers (olcbox#16).
+        try runtime.setDns((publicResolverFirst ? publicResolvers + resolvers : resolvers + publicResolvers).joined(separator: ","))
         log.info("resolvers from the network: \(resolvers.count, privacy: .public)")
         // Bypass Russia lives in the engine on this platform: hev fronts it
         // and routes nothing. A matching name or address is dialed by the

@@ -33,8 +33,13 @@ enum TunPlatform {
         // through the line; core.json), and the olcRTC client answers a
         // port-53 datagram over a smux stream. OpenDNS rather than 1.1.1.1
         // or 8.8.8.8, which iOS knows as encrypted-DNS providers and quietly
-        // upgrades to DoT/DoH past port 53. (172.19.0.2, which only sing-box
-        // answered, went with sing-box in step C.)
+        // upgrades to DoT/DoH past port 53. OpenDNS refuses whole countries
+        // (France: a room whose exit stands there opened no site, #314), so
+        // in a room the client asks whichever operator works from there in
+        // place of these two: olc-client's TUN_RESOLVERS names them and
+        // changes with this line.
+        // (172.19.0.2, which only sing-box answered, went with sing-box in
+        // step C.)
         static let dnsThroughSocks = ["208.67.222.222", "208.67.220.220"]
     }
 
