@@ -100,6 +100,7 @@
     <string name="custom_locations">Свои локации</string>
     <string name="default_interval">интервал по умолчанию</string>
     <string name="desktop_mode_install_first">Сначала установите системный туннель ниже</string>
+    <string name="desktop_mode_needs_macos13">Для туннеля на всю систему нужна macOS 13 или новее</string>
     <string name="desktop_mode_proxy">Локальный прокси SOCKS5 — только для приложений, которые используют системный прокси</string>
     <string name="desktop_mode_tunnel_linux">Все приложения на этом компьютере, через устройство TUN</string>
     <string name="desktop_mode_tunnel_mac">Все приложения на этом Mac, через utun</string>
@@ -537,6 +538,10 @@
     <string name="update_downloading">Скачиваю %1$s…</string>
     <string name="update_found_version">Найдено обновление %1$s: %2$s</string>
     <string name="update_installing">Устанавливаю %1$s</string>
+    <string name="update_replaced">Закройте Ghostlane и откройте снова, чтобы запустить новую версию.</string>
+    <string name="update_replaced_title">Установлено</string>
+    <string name="update_saved">Закройте Ghostlane, затем откройте этот файл:\n%1$s</string>
+    <string name="update_saved_title">Скачано</string>
     <string name="update_service_unavailable">Сервис обновлений недоступен</string>
     <string name="update_settings">Настройки обновлений</string>
     <string name="update_size_unknown">Размер неизвестен</string>

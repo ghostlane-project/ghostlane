@@ -20,6 +20,7 @@ import org.olcbox.app.ui.components.AdminPasswordDialog
 import org.olcbox.app.ui.components.ApplicationConnectionModeOption
 import org.olcbox.app.ui.components.ApplicationSettingsSheet
 import org.olcbox.app.ui.components.ApplicationSocksProxySettings
+import org.olcbox.app.ui.components.ApplicationUpdateDoneDialog
 import org.olcbox.app.ui.components.ApplicationUpdateOfferSheet
 import org.olcbox.app.ui.components.CameraRationaleSheet
 import org.olcbox.app.ui.components.CustomRulesCard
@@ -201,6 +202,13 @@ internal object Screens {
             )
         },
         "update" to { ApplicationUpdateOfferSheet(info = update, downloadProgress = 0.4f, onLater = {}, onDownload = {}) },
+        "update-replaced" to { ApplicationUpdateDoneDialog(savedFile = null, onClose = {}) },
+        "update-saved" to {
+            ApplicationUpdateDoneDialog(
+                savedFile = "/home/anna/.olcbox/updates/Ghostlane-1.0.560-linux-amd64.AppImage",
+                onClose = {}
+            )
+        },
         "router" to {
             RouterExportSheet(
                 entries = listOf(

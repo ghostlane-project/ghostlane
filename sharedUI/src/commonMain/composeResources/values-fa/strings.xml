@@ -100,6 +100,7 @@
     <string name="custom_locations">مکان‌های سفارشی</string>
     <string name="default_interval">فاصلهٔ پیش‌فرض</string>
     <string name="desktop_mode_install_first">ابتدا تونل سراسری را در پایین نصب کنید</string>
+    <string name="desktop_mode_needs_macos13">تونل سراسری به macOS 13 یا جدیدتر نیاز دارد</string>
     <string name="desktop_mode_proxy">پراکسی محلی SOCKS5 — فقط برای برنامه‌هایی که از پراکسی سیستم پیروی می‌کنند</string>
     <string name="desktop_mode_tunnel_linux">همهٔ برنامه‌های این دستگاه، از طریق دستگاه TUN</string>
     <string name="desktop_mode_tunnel_mac">همهٔ برنامه‌های این Mac، از طریق utun</string>
@@ -537,6 +538,10 @@
     <string name="update_downloading">در حال دانلود %1$s…</string>
     <string name="update_found_version">به‌روزرسانی %1$s پیدا شد: %2$s</string>
     <string name="update_installing">در حال نصب %1$s</string>
+    <string name="update_replaced">برای اجرای نسخهٔ جدید، Ghostlane را ببندید و دوباره باز کنید.</string>
+    <string name="update_replaced_title">به‌روزرسانی نصب شد</string>
+    <string name="update_saved">Ghostlane را ببندید و سپس این فایل را باز کنید:\n%1$s</string>
+    <string name="update_saved_title">به‌روزرسانی دانلود شد</string>
     <string name="update_service_unavailable">سرویس به‌روزرسانی در دسترس نیست</string>
     <string name="update_settings">تنظیمات به‌روزرسانی</string>
     <string name="update_size_unknown">اندازه نامعلوم</string>

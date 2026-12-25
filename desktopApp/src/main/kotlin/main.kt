@@ -1,3 +1,4 @@
+import org.olcbox.app.ui.components.ApplicationUpdateDoneDialog
 import org.olcbox.app.ui.components.RouterExportSheet
 import org.olcbox.app.ui.components.selectedServerProviderRoutingCard
 import org.olcbox.app.ui.components.routerEntries
@@ -127,6 +128,7 @@ import org.olcbox.app.update.AppUpdateSettings
 import org.olcbox.app.update.AppUpdateService
 import org.olcbox.app.update.JvmUpdateInstaller
 import org.olcbox.app.update.JvmUpdateSettingsStore
+import org.olcbox.app.update.UpdateOutcome
 import org.olcbox.app.update.identity
 import org.olcbox.app.update.isDownloaded
 import org.olcbox.app.update.isUpdateCheckDue
@@ -249,6 +251,7 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
     var updateSettings by remember { mutableStateOf(AppUpdateSettings()) }
     var updateProgress by remember { mutableStateOf<Float?>(null) }
     var updateOffer by remember { mutableStateOf<AppUpdateInfo?>(null) }
+    var updateDone by remember { mutableStateOf<UpdateOutcome?>(null) }
     var sharePayload by remember { mutableStateOf<Pair<String, String>?>(null) }
     var routerExportUrl by remember { mutableStateOf<String?>(null) }
     var desktopNotice by remember { mutableStateOf<String?>(null) }
@@ -349,9 +352,19 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
             val result = dependencies.updateInstaller.downloadAndOpen(info) { progress ->
                 updateProgress = progress
             }
-            updateMessage = result.getOrElse { error ->
-                DesktopText.DownloadFailed.load(error.message ?: DesktopText.UnknownError.load())
-            }
+            updateMessage = result.fold(
+                onSuccess = { outcome ->
+                    updateDone = outcome.takeIf { it !is UpdateOutcome.Opened }
+                    when (outcome) {
+                        is UpdateOutcome.Opened -> DesktopText.UpdateOpening.load(outcome.name)
+                        UpdateOutcome.Replaced -> DesktopText.UpdateReplaced.load()
+                        is UpdateOutcome.Saved -> DesktopText.UpdateSaved.load(outcome.file.toString())
+                    }
+                },
+                onFailure = { error ->
+                    DesktopText.DownloadFailed.load(error.message ?: DesktopText.UnknownError.load())
+                }
+            )
             if (result.isSuccess) {
                 saveUpdateSettings(
                     updateSettings.copy(
@@ -921,6 +934,13 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
                         onDismiss = {
                             sharePayload = null
                         }
+                    )
+                }
+
+                updateDone?.let { done ->
+                    ApplicationUpdateDoneDialog(
+                        savedFile = (done as? UpdateOutcome.Saved)?.file?.toString(),
+                        onClose = { updateDone = null }
                     )
                 }
 

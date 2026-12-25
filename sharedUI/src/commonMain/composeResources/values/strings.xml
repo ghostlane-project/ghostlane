@@ -100,6 +100,7 @@
     <string name="custom_locations">Custom locations</string>
     <string name="default_interval">default interval</string>
     <string name="desktop_mode_install_first">Install the system-wide tunnel below first</string>
+    <string name="desktop_mode_needs_macos13">The system-wide tunnel needs macOS 13 or newer</string>
     <string name="desktop_mode_proxy">Local SOCKS5 proxy — only apps that follow the system proxy</string>
     <string name="desktop_mode_tunnel_linux">Every app on this machine, through a TUN device</string>
     <string name="desktop_mode_tunnel_mac">Every app on this Mac, through a utun</string>
@@ -537,6 +538,10 @@
     <string name="update_downloading">Downloading %1$s...</string>
     <string name="update_found_version">%1$s update found: %2$s</string>
     <string name="update_installing">Installing %1$s</string>
+    <string name="update_replaced">Quit Ghostlane and open it again to start the new version.</string>
+    <string name="update_replaced_title">Update installed</string>
+    <string name="update_saved">Quit Ghostlane, then open this file:\n%1$s</string>
+    <string name="update_saved_title">Update downloaded</string>
     <string name="update_service_unavailable">Update service unavailable</string>
     <string name="update_settings">Update Settings</string>
     <string name="update_size_unknown">Size unknown</string>
