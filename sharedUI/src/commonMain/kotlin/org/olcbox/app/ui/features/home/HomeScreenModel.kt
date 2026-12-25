@@ -368,35 +368,28 @@ class HomeScreenViewModel(
         else TransportGroup.keyOf(entry).baseName
 
     /**
-     * Asks [plan]'s core lines: the tapped exit's own transports first and, only
-     * when none of them got through, the lines beyond it, for no longer than
-     * [SmartConnect.BEYOND_LIMIT_MS] together. Not those where rooms go first
-     * ([roomsFirst]), nor without a network.
+     * Asks [plan]'s core lines, saying on the screen which one is being asked:
+     * the tapped exit's own transports and, once it has had its turn, the lines
+     * beyond it ([SmartConnect.firstThroughBeyond]). Not those where rooms go
+     * first ([roomsFirst]), nor without a network.
      */
     private suspend fun askPlan(plan: List<SmartConnect.Step>, roomsFirst: suspend () -> Boolean): SmartConnect.Asked {
         val (beyond, own) = plan.filterIsInstance<SmartConnect.Step.Probe>().partition { it.beyond }
-        val first = askLines(own.map { it.entry }) { it.location.transportKind().label() }
-        if (first !is SmartConnect.Asked.NoneThrough || beyond.isEmpty()) return first
-        if (roomsFirst() || !vpnManager.networkPresent()) return first
-        return withTimeoutOrNull(SmartConnect.BEYOND_LIMIT_MS) {
-            askLines(beyond.map { it.entry }) { lineName(it) }
-        } ?: first
+        val far = beyond.map { it.entry }
+        fun called(entry: LocationEntry) = if (entry in far) lineName(entry) else entry.location.transportKind().label()
+        return SmartConnect.firstThroughBeyond(
+            own = own.map { it.entry },
+            beyond = far,
+            mayGoBeyond = { !roomsFirst() && vpnManager.networkPresent() },
+            asking = { entry, failed ->
+                val name = called(entry)
+                val progress = failed?.let { getString(Res.string.smart_blocked_checking, called(it), name) }
+                    ?: getString(Res.string.smart_checking, name)
+                _state.update { it.copy(progress = progress) }
+            },
+            ask = { vpnManager.probeTransport(it.location) }
+        )
     }
-
-    /** Asks [lines], saying on the screen which one is being asked, by [called]. */
-    private suspend fun askLines(
-        lines: List<LocationEntry>,
-        called: (LocationEntry) -> String
-    ): SmartConnect.Asked = SmartConnect.firstThrough(
-        transports = lines,
-        asking = { entry, failed ->
-            val name = called(entry)
-            val progress = failed?.let { getString(Res.string.smart_blocked_checking, called(it), name) }
-                ?: getString(Res.string.smart_checking, name)
-            _state.update { it.copy(progress = progress) }
-        },
-        ask = { vpnManager.probeTransport(it.location) }
-    )
 
     /** Asked before a plan that has an olcRTC room to go to; a test puts its own answer here. */
     internal var whitelistCheck: suspend () -> Boolean = { whitelistMode() }

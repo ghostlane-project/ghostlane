@@ -361,6 +361,97 @@ class SmartConnectTest {
         assertEquals(22_500L, run.tookMs)
     }
 
+    // ---- beside the tapped exit, the lines beyond it ------------------------
+
+    private fun line(id: String) = entry(id, id, LocationKind.Vless, sub, usReality.location.rawLink!!)
+
+    private fun silent(id: String) = line(id) to Answer(10_000, false)
+
+    private suspend fun TestScope.askedBeyond(
+        own: List<Pair<LocationEntry, Answer>>,
+        beyond: List<Pair<LocationEntry, Answer>>,
+        mayGoBeyond: Boolean = true
+    ): Run {
+        val starts = mutableListOf<Pair<String, Long>>()
+        val cancelled = mutableListOf<String>()
+        val from = currentTime
+        val asked = SmartConnect.firstThroughBeyond(
+            own = own.map { it.first },
+            beyond = beyond.map { it.first },
+            mayGoBeyond = { mayGoBeyond },
+            asking = { entry, _ -> starts += entry.storageId to currentTime - from },
+            ask = { entry ->
+                val answer = (own + beyond).first { it.first == entry }.second
+                try {
+                    delay(answer.afterMs)
+                } catch (e: CancellationException) {
+                    cancelled += entry.storageId
+                    throw e
+                }
+                answer.through
+            }
+        )
+        return Run(asked, starts, cancelled, currentTime - from)
+    }
+
+    private fun through(run: Run) = (run.asked as SmartConnect.Asked.Through).entry.storageId
+
+    // The tapped exit keeps its right of way; the app does not sit idle for its whole timeout.
+    @Test fun theLinesBeyondStartOnceTheLastOfTheExitsOwnHasHadFiveSeconds() = runTest {
+        val run = askedBeyond(listOf(silent("own")), listOf(line("far") to Answer(100, true)))
+        assertEquals(listOf("own" to 0L, "far" to 5_000L), run.starts)
+        assertEquals("far", through(run))
+        assertEquals(6_600L, run.tookMs, "the tapped exit is given a moment more")
+        assertEquals(listOf("own"), run.cancelled)
+    }
+
+    @Test fun theTappedExitWinsWhenItAnswersBeforeALineBeyond() = runTest {
+        val run = askedBeyond(listOf(line("own") to Answer(5_500, true)), listOf(line("far") to Answer(1_000, true)))
+        assertEquals("own", through(run))
+        assertEquals(5_500L, run.tookMs)
+        assertEquals(listOf("far"), run.cancelled)
+    }
+
+    @Test fun andWithinTheMomentAfterALineBeyondAnswered() = runTest {
+        val run = askedBeyond(listOf(line("own") to Answer(6_000, true)), listOf(line("far") to Answer(100, true)))
+        assertEquals("own", through(run))
+        assertEquals(6_000L, run.tookMs)
+    }
+
+    @Test fun butNotAfterThatMoment() = runTest {
+        val run = askedBeyond(listOf(line("own") to Answer(7_000, true)), listOf(line("far") to Answer(100, true)))
+        assertEquals("far", through(run))
+        assertEquals(6_600L, run.tookMs)
+    }
+
+    @Test fun whenTheExitsOwnHaveAllFailedNothingIsWaitedFor() = runTest {
+        val run = askedBeyond(listOf(line("own") to Answer(200, false)), listOf(line("far") to Answer(100, true)))
+        assertEquals(listOf("own" to 0L, "far" to 200L), run.starts)
+        assertEquals("far", through(run))
+        assertEquals(300L, run.tookMs)
+    }
+
+    @Test fun theLinesBeyondShareTheThreePlacesWithTheExitsOwn() = runTest {
+        val run = askedBeyond(listOf(silent("a"), silent("b")), listOf(silent("x"), silent("y"), silent("z")))
+        assertEquals(listOf("a" to 0L, "b" to 2_500L, "x" to 7_500L, "y" to 10_000L, "z" to 12_500L), run.starts)
+        assertEquals(22_500L, run.tookMs)
+    }
+
+    @Test fun theLinesBeyondHaveALimitTogether() = runTest {
+        val forever = (1..3).map { line("x$it") to Answer(3_600_000, true) }
+        val run = askedBeyond(listOf(line("own") to Answer(200, false)), forever)
+        assertEquals(200 + SmartConnect.BEYOND_LIMIT_MS, run.tookMs)
+        assertTrue(run.asked is SmartConnect.Asked.NoneThrough)
+        assertEquals(listOf("x1", "x2", "x3"), run.cancelled)
+    }
+
+    @Test fun whereTheyMayNotBeAskedOnlyTheExitsOwnAre() = runTest {
+        val run = askedBeyond(listOf(silent("own")), listOf(line("far") to Answer(100, true)), mayGoBeyond = false)
+        assertEquals(listOf("own" to 0L), run.starts)
+        assertEquals(10_000L, run.tookMs)
+        assertTrue(run.asked is SmartConnect.Asked.NoneThrough)
+    }
+
     // ---- the checks ------------------------------------------------------
     // In real time, as ChannelLatencyTest runs: under runTest's virtual clock the
     // checks' own deadlines would pass before MockEngine answers on its thread.

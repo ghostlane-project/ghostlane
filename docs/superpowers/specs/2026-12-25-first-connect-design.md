@@ -25,7 +25,12 @@ a connected session never moves to the country's next exit.
    On a network where only domestic addresses answer, rooms go first as now: the country's, then any.
 3. **Bounds.** Outside the tapped exit one line per exit is asked, its best transport, at most 8 in
    all, lines on addresses not asked yet before the others, and no longer than 25 s together. The
-   racing rule stays: 2.5 s of head start, three at a time. The first that gets through wins.
+   racing rule stays: 2.5 s of head start, three at a time, the tapped exit's and the others
+   together. The first that gets through wins, but the tapped exit keeps its right of way:
+   the other lines are asked beside it only once the last of its transports has run for 5 s without
+   an answer (or all have failed), and after one of them gets through, what is still running of the
+   tapped exit has 1.5 s more. A tapped transport that gets through first wins and nothing is said
+   of moving. Waiting out every 10 s check first would leave the app idle for 10 to 20 s.
 4. **Never asked**: another list's lines, SOCKS5 lines, a line on a loopback, unspecified or empty
    address (lists use such lines to show a text).
 5. **No network at all**: the wider search does not start; what happens now stays.

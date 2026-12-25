@@ -6,10 +6,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.selects.onTimeout
-import kotlinx.coroutines.selects.select
 import org.olcbox.app.data.model.LocationEntry
 
 /**
@@ -123,20 +122,61 @@ object SmartConnect {
      * [asking] is told of each before it is asked, with the last one that
      * failed; [ask] answers null where the platform cannot.
      */
-    @OptIn(ExperimentalCoroutinesApi::class)
     suspend fun firstThrough(
         transports: List<LocationEntry>,
         asking: suspend (entry: LocationEntry, failed: LocationEntry?) -> Unit,
         ask: suspend (LocationEntry) -> Boolean?
+    ): Asked = firstThroughBeyond(transports, emptyList(), { false }, asking, ask)
+
+    /**
+     * [firstThrough] of the tapped exit's [own] transports, with the lines
+     * [beyond] it asked beside them once it has had its turn: when the last of
+     * its own has run [OWN_ALONE_MS] without an answer, or all have failed, and
+     * [mayGoBeyond] says so then. A check lasts ten seconds, and waiting every
+     * one of them out before looking elsewhere is twenty seconds of nothing.
+     *
+     * The tapped exit keeps its right of way: it wins whenever it answers before
+     * a line beyond, and after one has, what is still running of its own has
+     * [OWN_GRACE_MS] more. The lines beyond race by the same rule, share the
+     * [MAX_AT_ONCE] places, and are given up together after [BEYOND_LIMIT_MS].
+     * [asking] names as failed only a line of the same side as the one asked.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    suspend fun firstThroughBeyond(
+        own: List<LocationEntry>,
+        beyond: List<LocationEntry>,
+        mayGoBeyond: suspend () -> Boolean,
+        asking: suspend (entry: LocationEntry, failed: LocationEntry?) -> Unit,
+        ask: suspend (LocationEntry) -> Boolean?
     ): Asked = coroutineScope {
-        val answers = Channel<Pair<LocationEntry, Boolean?>>(Channel.UNLIMITED)
-        val waiting = ArrayDeque(transports)
+        val events = Channel<Event>(Channel.UNLIMITED)
+        val timers = mutableListOf<Job>()
+        fun after(ms: Long, event: Event) {
+            timers += launch {
+                delay(ms)
+                events.send(event)
+            }
+        }
+
+        val far = beyond.toSet()
+        val waiting = ArrayDeque(own)
         val running = mutableMapOf<LocationEntry, Job>()
+        var starts = 0
+        var limited = false
+        var ownFailed = 0
+        var failedOwn: LocationEntry? = null
+        var failedFar: LocationEntry? = null
         var failed: LocationEntry? = null
+        // A line beyond that got through while the tapped exit was still being asked.
+        var found: LocationEntry? = null
+        var looked = far.isEmpty()
+        var deciding = false
+        var outcome: Asked? = null
 
         suspend fun askNext() {
+            if (running.size >= MAX_AT_ONCE) return
             val entry = waiting.removeFirstOrNull() ?: return
-            asking(entry, failed)
+            asking(entry, if (entry in far) failedFar else failedOwn)
             running[entry] = launch {
                 val through = try {
                     ask(entry)
@@ -146,34 +186,88 @@ object SmartConnect {
                     currentCoroutineContext().ensureActive()
                     false
                 }
-                answers.send(entry to through)
+                events.send(Event.Answer(entry, through))
+            }
+            after(HEAD_START_MS, Event.HeadStartOver(++starts))
+            if (entry === own.lastOrNull() && !looked) after(OWN_ALONE_MS, Event.OwnHadItsTurn)
+            if (entry in far && !limited) {
+                limited = true
+                after(BEYOND_LIMIT_MS, Event.BeyondOver)
             }
         }
 
+        fun lookBeyond() {
+            if (looked) return
+            looked = true
+            deciding = true
+            timers += launch { events.send(Event.MayGoBeyond(mayGoBeyond())) }
+        }
+
+        fun giveUpBeyond() {
+            waiting.removeAll { it in far }
+            running.keys.filter { it in far }.forEach { running.remove(it)?.cancel() }
+        }
+
+        fun ownStillRunning() = running.keys.any { it !in far }
+
         askNext()
-        var outcome: Asked? = null
-        while (outcome == null && running.isNotEmpty()) {
-            val answer = select<Pair<LocationEntry, Boolean?>?> {
-                answers.onReceive { it }
-                if (waiting.isNotEmpty() && running.size < MAX_AT_ONCE) onTimeout(HEAD_START_MS) { null }
-            }
-            if (answer == null) {
-                askNext()
-                continue
-            }
-            val (entry, through) = answer
-            running.remove(entry)
-            when (through) {
-                true -> outcome = Asked.Through(entry)
-                null -> outcome = Asked.CannotAsk
-                false -> {
-                    failed = entry
-                    askNext()
+        while (outcome == null && (running.isNotEmpty() || deciding)) {
+            when (val event = events.receive()) {
+                is Event.Answer -> {
+                    val (entry, through) = event
+                    // One given up already may have answered all the same.
+                    if (running.remove(entry) == null) continue
+                    when (through) {
+                        true -> if (entry in far && ownStillRunning()) {
+                            found = entry
+                            giveUpBeyond()
+                            after(OWN_GRACE_MS, Event.GraceOver)
+                        } else {
+                            outcome = Asked.Through(entry)
+                        }
+                        null -> outcome = found?.let { Asked.Through(it) } ?: Asked.CannotAsk
+                        false -> {
+                            failed = entry
+                            if (entry in far) {
+                                failedFar = entry
+                            } else {
+                                failedOwn = entry
+                                if (++ownFailed == own.size) lookBeyond()
+                            }
+                            val winner = found
+                            if (winner != null && !ownStillRunning()) outcome = Asked.Through(winner)
+                            else askNext()
+                        }
+                    }
                 }
+                is Event.HeadStartOver -> if (event.start == starts) askNext()
+                Event.OwnHadItsTurn -> lookBeyond()
+                is Event.MayGoBeyond -> {
+                    deciding = false
+                    if (event.allowed) {
+                        waiting.addAll(beyond)
+                        askNext()
+                    }
+                }
+                Event.BeyondOver -> giveUpBeyond()
+                Event.GraceOver -> outcome = found?.let { Asked.Through(it) }
             }
         }
         running.values.forEach { it.cancel() }
+        timers.forEach { it.cancel() }
         outcome ?: Asked.NoneThrough(failed)
+    }
+
+    /** What the race above waits for. */
+    private sealed interface Event {
+        data class Answer(val entry: LocationEntry, val through: Boolean?) : Event
+
+        /** The [start]th one asked has had its head start. */
+        data class HeadStartOver(val start: Int) : Event
+        data object OwnHadItsTurn : Event
+        data class MayGoBeyond(val allowed: Boolean) : Event
+        data object BeyondOver : Event
+        data object GraceOver : Event
     }
 
     /** How long a transport is asked alone. One that works has answered by then on most networks. */
@@ -181,6 +275,12 @@ object SmartConnect {
 
     /** The most transports asked at once: each runs a core of its own. */
     const val MAX_AT_ONCE = 3
+
+    /** How long the last of the tapped exit's transports runs before the lines beyond are asked beside it. */
+    const val OWN_ALONE_MS = 5_000L
+
+    /** How much longer the tapped exit's checks have once a line beyond got through. */
+    const val OWN_GRACE_MS = 1_500L
 
     /** The most lines asked outside the tapped exit. */
     const val MAX_BEYOND = 8
