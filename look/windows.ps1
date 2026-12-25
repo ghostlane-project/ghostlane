@@ -71,6 +71,19 @@ $t = Named 'Ghostlane*'; if ($t) { Say "tray button '$($t.Current.Name)'"; $m = 
 } else { Say 'no tray button named Ghostlane' }
 # a second start brings the window back
 Start-Process $exe; Start-Sleep 12; Say "after a second start: visible $([L.W]::IsWindowVisible($h)), processes $((Get-Process Ghostlane -ErrorAction SilentlyContinue).Count)"; Shot 'win-11-second-start'
+# minimised, and started again; a link; the settings; killed and started anew
+Add-Type -Namespace L -Name R -MemberDefinition @'
+public struct RECT { public int l, t, r, b; }
+[DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+[DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
+'@
+function Rect($w) { $r = New-Object L.R+RECT; [void][L.R]::GetWindowRect($w, [ref]$r); "$($r.r - $r.l)x$($r.b - $r.t) at $($r.l),$($r.t)" }
+[void][L.W]::ShowWindow($h, 6); Start-Sleep 2; Say "minimised: iconic $([L.R]::IsIconic($h))"
+Start-Process $exe; Start-Sleep 10; Say "a second start of a minimised one: iconic $([L.R]::IsIconic($h)), $(Rect $h)"; Shot 'win-11a-second-start-minimised'
+Start-Process 'ghostlane://add?url=https%3A%2F%2Fexample.invalid%2Fsub'; Start-Sleep 12; Shot 'win-11b-link'
+[void][L.W]::MoveWindow($h, 200, 40, 516, 760, $true); Start-Sleep 3; Say "moved: $(Rect $h)"
+Get-Process Ghostlane | Stop-Process -Force; Start-Sleep 4; Start-Process $exe
+$h = $null; foreach ($i in 1..60) { $h = Window; if ($h) { break }; Start-Sleep 1 }; Start-Sleep 12; Say "started anew: $(Rect $h)"; Shot 'win-11c-anew'
 # the light taskbar
 Set-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize SystemUsesLightTheme 1
 Set-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize AppsUseLightTheme 1

@@ -97,11 +97,12 @@ jobs:
           .\gradlew.bat "-Polcbox.version=$env:OLCBOX_VERSION" :desktopApp:createReleaseDistributable --stacktrace
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           ./scripts/windows-version.ps1 -File desktopApp/build/compose/binaries/main-release/app/Ghostlane/Ghostlane.exe -Description Ghostlane -Version $env:OLCBOX_VERSION -Copyright 'Copyright (C) 2026 Ghostlane contributors'
-          .\gradlew.bat "-Polcbox.version=$env:OLCBOX_VERSION" :desktopApp:packageReleaseMsi -x :desktopApp:createReleaseDistributable --stacktrace
+          .\gradlew.bat "-Polcbox.version=$env:OLCBOX_VERSION" :desktopApp:packageReleaseMsi :desktopApp:packageReleaseExe -x :desktopApp:createReleaseDistributable --stacktrace
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           New-Item -ItemType Directory -Force pkg | Out-Null
           Copy-Item (Get-ChildItem desktopApp/build/compose/binaries/main-release/msi/*.msi)[0].FullName pkg/Ghostlane.msi
-          ./scripts/windows-msi.ps1 -Msi pkg/Ghostlane.msi
+          Copy-Item (Get-ChildItem desktopApp/build/compose/binaries/main-release/exe/*.exe)[0].FullName pkg/Ghostlane-setup.exe
+          ./scripts/windows-msi.ps1 -Msi pkg/Ghostlane.msi -Exe pkg/Ghostlane-setup.exe
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with: { name: app-windows, path: pkg, retention-days: 3 }
   windows:
