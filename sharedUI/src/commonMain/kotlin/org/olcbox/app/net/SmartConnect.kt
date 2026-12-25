@@ -41,7 +41,8 @@ object SmartConnect {
     /**
      * The steps for connecting [active], best first; empty when there is nothing to
      * choose between (a lone line, or an olcRTC room or a SOCKS5 proxy the user
-     * picked: that one is connected as it is).
+     * picked: that one is connected as it is), and when [active] is the only
+     * transport of its exit and is [lastKnownGood].
      *
      * Normal order: the group's last winner, then the row the user picked, then the
      * other transports Reality → Hysteria2 → gRPC → XHTTP → TLS; then, beyond the
@@ -64,6 +65,10 @@ object SmartConnect {
         if (active.location.kind == LocationKind.Olcrtc || active.location.kind == LocationKind.Socks) return emptyList()
         val cores = TransportSelector.orderCandidates(TransportGroup.siblings(active, all))
         val rooms = TransportGroup.olcrtcFallbacks(active, all)
+        // Alone in its exit and working last time: there is no other way to it to
+        // compare, and a check would only hold the connect up. Forgotten when a
+        // session on it fails, and then the next connect looks around.
+        if (cores.size == 1 && lastKnownGood == active.storageId) return emptyList()
         val others = otherLines(active, all, withRest = rooms.isEmpty())
         val anyRooms = if (rooms.isEmpty()) TransportGroup.listRooms(active, all) else emptyList()
         if (cores.size + rooms.size + others.size + anyRooms.size <= 1) return emptyList()
@@ -84,8 +89,9 @@ object SmartConnect {
     /**
      * The lines asked outside [active]'s exit: one per exit of the same list, its
      * best transport, at most [MAX_BEYOND]. The country's exits first and, [withRest],
-     * the other countries' after them; within each, lines on an address not asked
-     * yet go first, because one dead or blocked address often carries many lines.
+     * the other countries' after them. Lines on an address not asked yet go before
+     * all the others, the country's and then the rest's, because one dead or
+     * blocked address often carries many lines and could take every place.
      */
     private fun otherLines(active: LocationEntry, all: List<LocationEntry>, withRest: Boolean): List<LocationEntry> {
         val country = TransportGroup.countryOf(TransportGroup.keyOf(active).baseName)
@@ -97,7 +103,9 @@ object SmartConnect {
         val rest = if (withRest) exits.filterNot { it.first }.map { it.second } else emptyList()
 
         val asked = TransportGroup.siblings(active, all).mapNotNullTo(mutableSetOf()) { TransportGroup.dialledHost(it) }
-        return (TransportGroup.newAddressesFirst(own, asked) + TransportGroup.newAddressesFirst(rest, asked)).take(MAX_BEYOND)
+        val (newOwn, seenOwn) = TransportGroup.byNewAddress(own, asked)
+        val (newRest, seenRest) = TransportGroup.byNewAddress(rest, asked)
+        return (newOwn + newRest + seenOwn + seenRest).take(MAX_BEYOND)
     }
 
     /** What came of asking a server's transports. */
@@ -200,7 +208,18 @@ object SmartConnect {
             if (looked) return
             looked = true
             deciding = true
-            timers += launch { events.send(Event.MayGoBeyond(mayGoBeyond())) }
+            timers += launch {
+                // A question that ends without a word would be waited for.
+                val allowed = try {
+                    mayGoBeyond()
+                } catch (e: CancellationException) {
+                    currentCoroutineContext().ensureActive()
+                    false
+                } catch (_: Exception) {
+                    false
+                }
+                events.send(Event.MayGoBeyond(allowed))
+            }
         }
 
         fun giveUpBeyond() {
@@ -217,7 +236,9 @@ object SmartConnect {
                     val (entry, through) = event
                     // One given up already may have answered all the same.
                     if (running.remove(entry) == null) continue
-                    when (through) {
+                    // A line beyond that cannot be asked says nothing of the
+                    // others; for the tapped exit's own, no answer stands.
+                    when (if (entry in far) through == true else through) {
                         true -> if (entry in far && ownStillRunning()) {
                             found = entry
                             giveUpBeyond()

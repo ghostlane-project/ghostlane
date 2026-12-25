@@ -92,8 +92,11 @@ object TransportGroup {
             code = flag
             i += 4
         }
-        return code
+        return code?.takeIf { it !in NOT_COUNTRIES }
     }
+
+    /** Flags of no one country: a session could not stay inside them. */
+    private val NOT_COUNTRIES = setOf("EU", "UN")
 
     /** The letter of the regional indicator whose surrogate pair starts at [i], or null. */
     private fun indicatorAt(text: String, i: Int): Char? {
@@ -202,9 +205,13 @@ object TransportGroup {
      * once, and added to it: one dead or blocked address often carries many lines.
      */
     fun newAddressesFirst(lines: List<LocationEntry>, asked: MutableSet<String>): List<LocationEntry> {
-        val (fresh, seen) = lines.partition { asked.add(dialledHost(it).orEmpty()) }
+        val (fresh, seen) = byNewAddress(lines, asked)
         return fresh + seen
     }
+
+    /** [newAddressesFirst] in its two parts. */
+    fun byNewAddress(lines: List<LocationEntry>, asked: MutableSet<String>): Pair<List<LocationEntry>, List<LocationEntry>> =
+        lines.partition { asked.add(dialledHost(it).orEmpty()) }
 
     private fun joinable(room: LocationEntry): Boolean = OlcSession.refusal(room.location.normalized()) == null
 }

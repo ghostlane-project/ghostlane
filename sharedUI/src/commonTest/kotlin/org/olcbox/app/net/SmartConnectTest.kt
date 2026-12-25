@@ -120,6 +120,14 @@ class SmartConnectTest {
         assertEquals("DE", TransportGroup.countryOf("$flagDe Frankfurt $flagDe"), "one flag twice is that country")
     }
 
+    // Neither is a country a session could stay inside.
+    @Test fun theFlagsOfTheEuropeanUnionAndTheUnitedNationsAreNoCountry() {
+        assertNull(TransportGroup.countryOf("\uD83C\uDDEA\uD83C\uDDFA Fast"))
+        assertNull(TransportGroup.countryOf("\uD83C\uDDFA\uD83C\uDDF3 Fast"))
+        assertNull(TransportGroup.countryOf("$flagDe \u2192 \uD83C\uDDEA\uD83C\uDDFA"), "still a route")
+        assertEquals("EU", TransportGroup.countryOf("EU Direct"), "the letters stay as they are")
+    }
+
     // A list named with flags gets what one named with letters gets.
     @Test fun aListNamedWithFlagsHasItsCountrysRoomsAndExits() {
         val first = reality("$flagDe Frankfurt", "a")
@@ -255,6 +263,27 @@ class SmartConnectTest {
             listOf("probe de1", "far probe de2", "far probe same", "far probe twin"),
             SmartConnect.plan(de1, listOf(de1, same, de2, twin, deRoom)).marked().dropLast(1)
         )
+    }
+
+    // Many lists name each protocol of a server as a line of its own: the places
+    // go to addresses not asked yet, whatever their country, before a dead one again.
+    @Test fun anotherCountrysAddressComesBeforeTheDeadOneAgain() {
+        val sameServer = (1..9).map { at("10.0.0.1", "DE $it", "same$it") }
+        val deElsewhere = at("10.0.0.7", "DE elsewhere", "de7")
+        val plan = SmartConnect.plan(de1, listOf(de1) + sameServer + deElsewhere + nl1)
+        assertEquals(
+            listOf("de7", "nl1") + (1..6).map { "same$it" },
+            plan.filter { it.beyond }.map { it.entry.storageId }
+        )
+    }
+
+    // A check each connect would pay for a line that has no other way to it anyway.
+    @Test fun aLineAloneInItsExitThatWorkedLastTimeIsConnectedAtOnce() {
+        val list = listOf(de1, de2, nl1)
+        assertEquals(emptyList(), SmartConnect.plan(de1, list, lastKnownGood = "de1"))
+        assertTrue(SmartConnect.plan(de1, list, lastKnownGood = "de2").isNotEmpty())
+        assertTrue(SmartConnect.plan(de1, list).isNotEmpty())
+        assertTrue(SmartConnect.plan(usReality, all, lastKnownGood = "us-reality").isNotEmpty(), "it has other transports")
     }
 
     @Test fun atMostEightExitsAreAskedOutsideTheTappedOne() {
@@ -443,6 +472,26 @@ class SmartConnectTest {
         assertEquals(200 + SmartConnect.BEYOND_LIMIT_MS, run.tookMs)
         assertTrue(run.asked is SmartConnect.Asked.NoneThrough)
         assertEquals(listOf("x1", "x2", "x3"), run.cancelled)
+    }
+
+    // One line that cannot be asked says nothing of the others.
+    @Test fun aLineBeyondThatCannotBeAskedCountsAsFailed() = runTest {
+        val run = askedBeyond(
+            listOf(line("own") to Answer(200, false)),
+            listOf(line("x") to Answer(100, null), line("y") to Answer(100, true))
+        )
+        assertEquals("y", through(run))
+    }
+
+    @Test fun aQuestionWhetherToGoBeyondThatIsCutShortMeansNo() = runTest {
+        val asked = SmartConnect.firstThroughBeyond(
+            own = listOf(line("own")),
+            beyond = listOf(line("far")),
+            mayGoBeyond = { throw CancellationException("the client was closed") },
+            asking = { _, _ -> },
+            ask = { false }
+        )
+        assertEquals(SmartConnect.Asked.NoneThrough(line("own")), asked)
     }
 
     @Test fun whereTheyMayNotBeAskedOnlyTheExitsOwnAre() = runTest {

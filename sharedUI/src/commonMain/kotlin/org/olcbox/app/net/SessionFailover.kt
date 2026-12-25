@@ -7,10 +7,10 @@ import org.olcbox.app.data.model.LocationEntry
  * time to look (docs/superpowers/specs/2026-10-04-kill-switch-failover-design.md).
  * Pure: the probing and the connecting are the caller's, as in [SmartConnect].
  *
- * The country never changes and neither does the server list. Inside those two,
- * a session is wider than a connect: smart connect stays on the exit the user
- * tapped, because a tap is a choice; a session whose exit has died has nothing
- * left of that choice but the country.
+ * The country never changes and neither does the server list. A connect is
+ * wider than that when the tapped exit is silent ([SmartConnect.plan] goes on
+ * to the rest of the list): nothing has started yet, and the person is at the
+ * screen to be told. A session moves by itself, so it keeps the country.
  */
 object SessionFailover {
     /** A line is given up on after this many failed reconnects... */
