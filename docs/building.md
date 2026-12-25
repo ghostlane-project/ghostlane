@@ -102,7 +102,9 @@ tunnel simply does not appear, and nothing anywhere says why.
   bundle. A local `packageReleaseDmg` is neither unless `MACOS_SIGN_IDENTITY`
   and the notary credentials are set.
 - Windows installers must be built on Windows with `jpackage` and WiX available.
-- Linux TUN interface: `olcbox0`; the kill switch's dummy device: `olcboxks0`.
+- Linux TUN interface: `ghostlane0`; the kill switch's dummy device: `ghostlaneks0`.
+  Older versions called them `olcbox0` and `olcboxks0`; a leftover under either
+  name is still found and removed.
 - Linux stop removes policy routes and reverts `systemd-resolved` settings when
   `resolvectl` is available. With the kill switch on, that is so for a running
   tunnel you disconnect. When the tunnel's process stops by itself they stay in
@@ -117,6 +119,11 @@ storePassword=...
 keyAlias=...
 keyPassword=...
 ```
+
+On Linux one root program lasts as long as a connection: it starts hev, waits on
+its standard input, and takes the tunnel down itself on a stop, on hev's death or
+when the app is gone (the kill switch's block stays), so a connection asks for
+the password once.
 
 Linux privilege override. The supported way to get root is the system prompt (`pkexec`). Every root step runs through the shell (`/bin/sh -c <program>` with the program text as arguments), so a `sudo` rule that let the app run without a password would have to allow the shell with any arguments, which is root for every process of that user: that is not recommended, and `sudo` is meant for development only.
 

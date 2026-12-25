@@ -85,7 +85,9 @@ import org.olcbox.app.vpn.OlcrtcFailure
 import org.olcbox.app.vpn.CommandOutcome
 import org.olcbox.app.vpn.OutsideCommand
 import org.olcbox.app.vpn.VpnManager
+import org.olcbox.app.vpn.ADMIN_PASSWORD_AHEAD
 import org.olcbox.app.vpn.VpnStatus
+import org.olcbox.app.vpn.isAdminRefusal
 import org.olcbox.app.vpn.TunnelHold
 import org.olcbox.app.vpn.failureKeptAcrossAttempts
 
@@ -394,7 +396,8 @@ class HomeScreenViewModel(
     private suspend fun noteWhetherTheLineCarries(status: VpnStatus) {
         val carries = when (status) {
             VpnStatus.Connected -> if (vpnManager.connectedMeansTraffic) true else return
-            is VpnStatus.Error -> false
+            // A refused password says nothing about the line.
+            is VpnStatus.Error -> if (status.isAdminRefusal()) return else false
             VpnStatus.Reconnecting -> if (vpnManager.networkPresent()) false else return
             else -> return
         }
@@ -639,6 +642,9 @@ class HomeScreenViewModel(
             _onboardingSeen.value = locationsRepository.isOnboardingSeen()
         }
         viewModelScope.launch { vpnManager.status.collect { noteWhetherTheLineCarries(it) } }
+        viewModelScope.launch {
+            vpnManager.askingForAdminPassword.collect { asks -> _state.update { it.copy(asksPassword = asks) } }
+        }
         startSubscriptionAutoRefresh()
         startProviderSets()
 
@@ -797,6 +803,17 @@ class HomeScreenViewModel(
     /** The user has read the last failure and waved it away. */
     fun dismissFailure() {
         _state.update { it.copy(failure = keptFailure()) }
+    }
+
+    /**
+     * A connect nobody pressed for: "connect on launch", and the Windows app
+     * reopened with administrator rights to finish the connect that asked for
+     * them. Both can be true of one start, and a second press would cancel
+     * what the first began.
+     */
+    fun connectUnasked() {
+        if (_state.value.isVpnLoading || _state.value.isVpnConnected) return
+        ToggleVpn()
     }
 
     fun ToggleVpn() {
@@ -1375,7 +1392,9 @@ data class HomeScreenState(
      */
     val heldForPick: Boolean = false,
     /** A server list is being fetched or read: said in the strip, calmly, until the answer comes. */
-    val importing: Boolean = false
+    val importing: Boolean = false,
+    /** The system is about to ask for the administrator's password, on a connect. */
+    val asksPassword: Boolean = false
 ) {
     /** Nothing to connect and no session on its way: the screen asks for a list, or for a pick. */
     val requiresSetup: Boolean
@@ -1407,7 +1426,8 @@ data class HomeScreenState(
      * server without our key stays silent, which the engine cannot tell from an
      * older server, so the protocol text is replaced by the one remedy that works.
      */
-    fun notice(keyGone: Boolean = false): String? = progress ?: failure
+    fun notice(keyGone: Boolean = false): String? = ADMIN_PASSWORD_AHEAD.takeIf { asksPassword && isVpnLoading }
+        ?: progress ?: failure
         ?.let {
             val revocable = it == OlcrtcFailure.PROTOCOL ||
                 it == OlcrtcFailure.KEY ||

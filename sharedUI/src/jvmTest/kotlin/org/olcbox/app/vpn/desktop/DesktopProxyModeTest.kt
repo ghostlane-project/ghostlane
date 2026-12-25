@@ -2,6 +2,8 @@ package org.olcbox.app.vpn.desktop
 
 import org.olcbox.app.vpn.preferredVerifyPort
 import java.nio.file.Path
+import org.olcbox.app.vpn.ADMIN_RIGHTS_REFUSED
+import org.olcbox.app.vpn.AdminRightsRefused
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
@@ -90,7 +92,7 @@ class DesktopProxyModeTest {
         assertEquals("#!/bin/sh", lines.first())
         // Only when the app runs it: hev hands its scripts the tun's name.
         assertEquals("if [ \"\$#\" -eq 0 ]; then", lines[1])
-        assertContains(script, "grep -rls '^iff:[[:space:]]*olcbox0\$' /proc/[0-9]*/fdinfo")
+        assertContains(script, "grep -rlsE '^iff:[[:space:]]*(ghostlane0|olcbox0)\$' /proc/[0-9]*/fdinfo")
         // Asked once, left alone for two seconds, then killed: hev wedges on
         // a second SIGINT, and the pre-down it runs holds the tun as well.
         assertContains(script, "0) sig=INT ;;")
@@ -157,6 +159,21 @@ class DesktopProxyModeTest {
     fun aNameWithAQuoteIsOneWordToTheShell() {
         val script = LinuxTunController.engineEndLines("/home/o'neil/.olcbox/runtime/olcrtc-client-")
         assertContains(script, "naming='/home/o'\"'\"'neil/.olcbox/runtime/olcrtc-client-'")
+    }
+
+    // Root's program is handed the script as an argument, the words in it: it
+    // must not end itself, or the script that is doing the ending.
+    @Test
+    fun theEndingOfEnginesLeavesItsOwnShellsAlone() {
+        org.junit.Assume.assumeTrue(System.getProperty("os.name").lowercase().contains("linux"))
+        val naming = "/tmp/ghostlane-test-${System.nanoTime()}/olcrtc-client-"
+        val script = "#!/bin/sh\n" + LinuxTunController.engineEndLines(naming) + "\necho survived"
+        val process = ProcessBuilder("/bin/sh", "-c", "/bin/sh -c \"\$1\"; echo parent survived", "outer", script)
+            .redirectErrorStream(true)
+            .start()
+        val said = process.inputStream.bufferedReader().readText()
+        assertEquals(listOf("survived", "parent survived"), said.trim().lines(), said)
+        assertEquals(0, process.waitFor())
     }
 
     @Test
@@ -400,7 +417,7 @@ class DesktopProxyModeTest {
     fun linuxTunConfigUsesLocalSocksAndIpv4MapDns() {
         val config = LinuxTunController.configContent()
 
-        assertContains(config, "name: olcbox0")
+        assertContains(config, "name: ghostlane0")
         assertContains(config, "ipv4: 10.0.88.88")
         assertContains(config, "address: 127.0.0.1")
         assertContains(config, "port: 10808")
@@ -424,7 +441,7 @@ class DesktopProxyModeTest {
                 LinuxTunController.configContent(socksPort = 10808, postUpScript = "/a/up.sh", preDownScript = "/a/down.sh")
             )
         )
-        assertNull(LinuxTunController.socksPortOf("tunnel:\n  name: olcbox0\n\nmapdns:\n  port: 53\n"))
+        assertNull(LinuxTunController.socksPortOf("tunnel:\n  name: ghostlane0\n\nmapdns:\n  port: 53\n"))
         assertNull(LinuxTunController.socksPortOf(""))
     }
 
@@ -436,11 +453,25 @@ class DesktopProxyModeTest {
             workingDirectory = "C:/Olcbox Data"
         )
 
-        assertContains(script, "FilePath = 'C:/Olc''s/Olcbox.exe'")
-        assertContains(script, "Verb = 'RunAs'")
-        assertContains(script, "ArgumentList = '--flag \"C:/Path With Space/data\"'")
-        assertContains(script, "WorkingDirectory = 'C:/Olcbox Data'")
-        assertContains(script, "Start-Process @startArgs")
+        assertContains(script, "\$start.FileName = 'C:/Olc''s/Olcbox.exe'")
+        assertContains(script, "\$start.Verb = 'runas'")
+        assertContains(script, "\$start.Arguments = '--flag \"C:/Path With Space/data\"'")
+        assertContains(script, "\$start.WorkingDirectory = 'C:/Olcbox Data'")
+        // The system's number for a No, whatever language its words are in.
+        assertContains(script, "\$e.NativeErrorCode -eq 1223) { exit 1223 }")
+    }
+
+    @Test
+    fun aNoToTheWindowsQuestionIsARefusalAndItsWordsAreForTheLog() {
+        val refused = WindowsTunController.elevationFailure(1223, "The operation was canceled by the user.\n")
+        assertTrue(refused is AdminRightsRefused)
+        assertEquals(ADMIN_RIGHTS_REFUSED, refused.message)
+        assertEquals("The operation was canceled by the user.", refused.said)
+
+        assertNull(WindowsTunController.elevationFailure(0, ""))
+        val broken = WindowsTunController.elevationFailure(1, "no such file")
+        assertTrue(broken !is AdminRightsRefused)
+        assertContains(broken?.message.orEmpty(), "no such file")
     }
 
     // sing-box does not start a tun whose filters the system refused, and
@@ -490,14 +521,14 @@ class DesktopProxyModeTest {
         val down = LinuxTunController.downScriptContent()
 
         assertContains(up, "ip rule add uidrange 0-0 lookup main pref 10")
-        assertContains(up, "ip route add default dev olcbox0 table 51820")
+        assertContains(up, "ip route add default dev ghostlane0 table 51820")
         assertContains(up, "ip rule add lookup 51820 pref 20")
-        assertContains(up, "resolvectl dns olcbox0 1.1.1.1")
+        assertContains(up, "resolvectl dns ghostlane0 1.1.1.1")
         assertContains(up, "for setting in /proc/sys/net/ipv4/conf/*/rp_filter")
         assertContains(up, "printf '0\\n' > \"${'$'}setting\"")
         assertContains(down, "ip rule del uidrange 0-0 lookup main pref 10")
         assertContains(down, "ip route flush table 51820")
-        assertContains(down, "resolvectl revert olcbox0")
+        assertContains(down, "resolvectl revert ghostlane0")
         assertContains(down, "done < \"${'$'}rp_filter_state\"")
     }
 
@@ -545,9 +576,9 @@ class DesktopProxyModeTest {
                 printf '0\n' > "${'$'}setting" 2>/dev/null || true
               fi
             done
-            ip link set olcbox0 up
+            ip link set ghostlane0 up
             ip rule add uidrange 0-0 lookup main pref 10
-            ip route add default dev olcbox0 table 51820
+            ip route add default dev ghostlane0 table 51820
             ip rule add lookup 51820 pref 20
             ip -6 rule del uidrange 0-0 lookup main pref 10 2>/dev/null || true
             ip -6 rule del lookup 51820 pref 20 2>/dev/null || true
@@ -556,9 +587,9 @@ class DesktopProxyModeTest {
             ip -6 route add blackhole default table 51820 2>/dev/null || true
             ip -6 rule add lookup 51820 pref 20 2>/dev/null || true
             if command -v resolvectl >/dev/null 2>&1; then
-              resolvectl dns olcbox0 1.1.1.1 >/dev/null 2>&1 || true
-              resolvectl domain olcbox0 '~.' >/dev/null 2>&1 || true
-              resolvectl default-route olcbox0 yes >/dev/null 2>&1 || true
+              resolvectl dns ghostlane0 1.1.1.1 >/dev/null 2>&1 || true
+              resolvectl domain ghostlane0 '~.' >/dev/null 2>&1 || true
+              resolvectl default-route ghostlane0 yes >/dev/null 2>&1 || true
             fi
             """.trimIndent(),
             LinuxTunController.upScriptContent()
@@ -574,7 +605,7 @@ class DesktopProxyModeTest {
             ip -6 rule del lookup 51820 pref 20 2>/dev/null || true
             ip -6 route flush table 51820 2>/dev/null || true
             if command -v resolvectl >/dev/null 2>&1; then
-              resolvectl revert olcbox0 >/dev/null 2>&1 || true
+              resolvectl revert ghostlane0 >/dev/null 2>&1 || true
             fi
             if [ -r "${'$'}rp_filter_state" ]; then
               while IFS='=' read -r setting value; do
@@ -607,17 +638,17 @@ class DesktopProxyModeTest {
         // `set -eu` ends the script at the first command that fails, so each
         // of the three forgives its own failure: a kernel with no dummy module
         // gets no block, and still gets its tunnel.
-        val device = lines.indexOf("ip link add olcboxks0 type dummy 2>/dev/null || true")
-        val deviceUp = lines.indexOf("ip link set olcboxks0 up 2>/dev/null || true")
+        val device = lines.indexOf("ip link add ghostlaneks0 type dummy 2>/dev/null || true")
+        val deviceUp = lines.indexOf("ip link set ghostlaneks0 up 2>/dev/null || true")
         val block = lines.indexOf(
-            "ip route replace default dev olcboxks0 metric 4294967295 table 51820 2>/dev/null || true"
+            "ip route replace default dev ghostlaneks0 metric 4294967295 table 51820 2>/dev/null || true"
         )
         assertTrue(device >= 0, up)
         assertTrue(deviceUp > device, up)
         assertTrue(block > deviceUp, up)
         // The block is in the table before the tun's route, and before the rule
         // that sends anyone there.
-        val tunRoute = lines.indexOf("ip route replace default dev olcbox0 table 51820")
+        val tunRoute = lines.indexOf("ip route replace default dev ghostlane0 table 51820")
         val rule = lines.indexOf("ip rule add lookup 51820 pref 20 2>/dev/null || true")
         assertTrue(tunRoute > block, up)
         assertTrue(rule > tunRoute, up)
@@ -636,9 +667,9 @@ class DesktopProxyModeTest {
         assertContains(up, "if ! grep -qF -- \"${'$'}setting=\" \"${'$'}rp_filter_state\"; then")
         assertTrue(lines.none { it == ": > \"${'$'}rp_filter_state\"" }, up)
         // The rest is the tunnel's own, as without the switch.
-        assertContains(lines, "ip link set olcbox0 up")
+        assertContains(lines, "ip link set ghostlane0 up")
         assertContains(lines, "ip rule add uidrange 0-0 lookup main pref 10 2>/dev/null || true")
-        assertContains(up, "resolvectl dns olcbox0 1.1.1.1")
+        assertContains(up, "resolvectl dns ghostlane0 1.1.1.1")
     }
 
     // hev runs its pre-down whenever it stops in an orderly way, also when
@@ -684,6 +715,8 @@ class DesktopProxyModeTest {
             "ip -6 rule del uidrange 0-0 lookup main pref 10 2>/dev/null || true",
             "ip -6 rule del lookup 51820 pref 20 2>/dev/null || true",
             "ip -6 route flush table 51820 2>/dev/null || true",
+            "ip link del ghostlaneks0 2>/dev/null || true",
+            // what an earlier version's block was on
             "ip link del olcboxks0 2>/dev/null || true"
         )) {
             assertContains(lines, line)
@@ -691,10 +724,10 @@ class DesktopProxyModeTest {
         // Whatever the switch says now, and with no condition: a block
         // outlives the setting that asked for it.
         assertTrue(lines.none { "exit" in it || "stop_asked" in it }, cleanup)
-        // It is the plain down script and that one line more.
+        // It is the plain down script and those two lines more.
         assertEquals(
             LinuxTunController.downScriptContent().lines(),
-            lines - "ip link del olcboxks0 2>/dev/null || true"
+            lines - "ip link del ghostlaneks0 2>/dev/null || true" - "ip link del olcboxks0 2>/dev/null || true"
         )
     }
 
@@ -742,7 +775,7 @@ class DesktopProxyModeTest {
     fun linuxDnsResolverFindsPhysicalDefaultRoute() {
         val interfaceName = DesktopDnsResolver.defaultRouteInterface(
             """
-            default dev olcbox0 metric 5
+            default dev ghostlane0 metric 5
             default via 192.168.43.1 dev wlan0 proto dhcp metric 600
             """.trimIndent()
         )

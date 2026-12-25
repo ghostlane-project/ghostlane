@@ -501,7 +501,7 @@ fi
 
 # The runner's own namespace was not touched.
 host_left=""
-ip link show olcbox0 > /dev/null 2>&1 && host_left="$host_left olcbox0"
+ip link show ghostlane0 > /dev/null 2>&1 && host_left="$host_left ghostlane0"
 case "$(ip rule show; ip -6 rule show 2> /dev/null)" in
   *"lookup 51820"*) host_left="$host_left a rule of table 51820" ;;
 esac

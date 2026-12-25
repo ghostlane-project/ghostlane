@@ -44,3 +44,9 @@ A failed connection now says in your language what happened and what to try, ins
 ### Adding a server list
 
 Adding a list from a file or a QR code now says whether it worked, and if it did not, why. A link that cannot be reached says so instead of calling the link wrong, and the screen says while a list is loading.
+
+### Administrator rights on computers
+
+- Answering No to the administrator question now shows one plain sentence about what to do, instead of the system's error.
+- On Linux the password is asked once per connection: disconnecting asks nothing, and the app says what the question is for.
+- On Linux the network list now shows Ghostlane's own name (ghostlane0).

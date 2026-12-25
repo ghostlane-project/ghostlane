@@ -77,6 +77,7 @@ import org.olcbox.app.vpn.desktop.LinuxPrivilege
 import org.olcbox.app.vpn.desktop.LinuxRoot
 import org.olcbox.app.vpn.desktop.LinuxTunController
 import org.olcbox.app.vpn.desktop.LinuxTunTraffic
+import org.olcbox.app.vpn.desktop.refusalOf
 import org.olcbox.app.vpn.desktop.MacOsTunController
 import org.olcbox.app.vpn.desktop.MacOsTunnelDaemon
 import org.olcbox.app.vpn.desktop.PacServer
@@ -266,7 +267,17 @@ class DesktopVpnManager private constructor(
     private var lineGeneration = 0L
     /** Separates adapter names from adapters retained by an earlier app process. */
     private val windowsTunSessionId = UUID.randomUUID().toString().take(8)
-    private val linuxTunController = LinuxTunController(::addLog) { olcRtcConfigNaming() }
+    private val _askingForAdminPassword = MutableStateFlow(false)
+    override val askingForAdminPassword: StateFlow<Boolean> = _askingForAdminPassword.asStateFlow()
+
+    private val linuxTunController = LinuxTunController(
+        ::addLog,
+        // Only an engine that runs as root is for root's cleanup to end: the
+        // app stops one of its own, and asking for a password to do it would
+        // be asking for nothing.
+        enginesNaming = { olcRtcConfigNaming().takeIf { engine.room.rootBesideLinuxTun } },
+        askingForPassword = { _askingForAdminPassword.value = it }
+    )
     private val windowsTunController = WindowsTunController(
         ::addLog,
         WindowsTunJournal(DesktopPaths.appDataDir().resolve("windows-tun.json"))
@@ -1026,7 +1037,8 @@ class DesktopVpnManager private constructor(
                         ready = ready,
                         startupFailure = startupFailure,
                         socksPort = socksSettings.port,
-                        requestGeneration = requestGeneration
+                        requestGeneration = requestGeneration,
+                        privileged = desktopMode == DesktopMode.LinuxTun && engine.room.rootBesideLinuxTun
                     )
                     if (frontInRoom) {
                         // The room's own process runs the front: it said it was
@@ -1297,6 +1309,9 @@ class DesktopVpnManager private constructor(
         } catch (e: Exception) {
             if (e is CancellationException) {
                 addLog("Desktop start cancelled")
+            } else if (e is AdminRightsRefused) {
+                // The system's own words are for the log; the screen says what to do.
+                addLog("Administrator rights were refused: ${e.said}")
             } else {
                 addLog("Desktop start failed: ${e.message}")
             }
@@ -1327,7 +1342,8 @@ class DesktopVpnManager private constructor(
             socksPort,
             killSwitch = _socksProxySettings.value.killSwitch,
             username = login?.username.orEmpty(),
-            password = login?.password.orEmpty()
+            password = login?.password.orEmpty(),
+            abandoned = { requestGeneration != generation }
         )
 
         if (requestGeneration != generation) {
@@ -3912,7 +3928,8 @@ class DesktopVpnManager private constructor(
                 ready = ready,
                 startupFailure = startupFailure,
                 socksPort = line.socksSettings.port,
-                requestGeneration = requestGeneration
+                requestGeneration = requestGeneration,
+                privileged = line.desktopMode == DesktopMode.LinuxTun && engine.room.rootBesideLinuxTun
             )
         } catch (e: CancellationException) {
             // Superseded: whoever did it stops the session, this process included.
@@ -3968,7 +3985,8 @@ class DesktopVpnManager private constructor(
         ready: CompletableDeferred<Unit>,
         startupFailure: CompletableDeferred<String>,
         socksPort: Int,
-        requestGeneration: Long? = null
+        requestGeneration: Long? = null,
+        privileged: Boolean = false
     ) {
         val deadline = System.currentTimeMillis() + OLC_READY_TIMEOUT_MS
 
@@ -3987,6 +4005,8 @@ class DesktopVpnManager private constructor(
             }
 
             if (!process.isAlive) {
+                // Run through pkexec, 126 and 127 are its answer to a No. The log has its words.
+                if (privileged) refusalOf(process.exitValue(), "")?.let { throw it }
                 error("olcRTC exited before SOCKS5 was ready")
             }
 

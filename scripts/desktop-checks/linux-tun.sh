@@ -21,8 +21,8 @@
 #   - a room on the `none` carrier behind its front, in one engine process:
 #     TCP and a datagram by the room, a name the front's rules send direct
 #     leaving by the way out;
-#   - kill -9 of the engine and of hev: nothing leaves outside the tunnel, and
-#     the app's stop leaves no rule, route, device or changed rp_filter;
+#   - kill -9 of the engine: nothing leaves outside the tunnel; then of hev: no
+#     rule, route, device or changed rp_filter is left;
 #   - the kill switch: after kill -9 of hev nothing leaves until the hold is
 #     released, and then nothing is left.
 #
@@ -638,7 +638,7 @@ fi
 
 # The runner's own namespace was not touched.
 host_left=""
-ip link show olcbox0 > /dev/null 2>&1 && host_left="$host_left olcbox0"
+ip link show ghostlane0 > /dev/null 2>&1 && host_left="$host_left ghostlane0"
 case "$(ip rule show; ip -6 rule show 2> /dev/null)" in
   *"lookup 51820"*) host_left="$host_left a rule of table 51820" ;;
 esac

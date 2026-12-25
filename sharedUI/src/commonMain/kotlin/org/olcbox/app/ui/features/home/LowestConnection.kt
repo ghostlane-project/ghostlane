@@ -6,6 +6,7 @@ import multiplatform_app.sharedui.generated.resources.lowest_previous_stopping
 import org.jetbrains.compose.resources.getString
 import org.olcbox.app.vpn.VpnManager
 import org.olcbox.app.vpn.VpnStatus
+import org.olcbox.app.vpn.isAdminRefusal
 import org.olcbox.app.vpn.isKillSwitchHold
 
 import kotlinx.coroutines.CancellationException
@@ -115,6 +116,8 @@ internal class LowestConnection(
                 }
             }
             if (established is VpnStatus.Disconnected || established is VpnStatus.Stopping) return
+            // Another server would only put the same question to the person again.
+            if (established?.isAdminRefusal() == true) return
             if (established is VpnStatus.Connected) {
                 // Let platform reconnect logic handle migrations. Only a terminal
                 // Error moves to another exit; Stop/Disconnected respect the user.

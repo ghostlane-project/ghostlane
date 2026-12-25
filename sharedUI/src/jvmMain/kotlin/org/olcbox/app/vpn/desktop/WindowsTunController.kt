@@ -2,6 +2,8 @@ package org.olcbox.app.vpn.desktop
 
 import kotlinx.coroutines.Dispatchers
 import org.olcbox.app.desktop.DesktopStartArguments
+import org.olcbox.app.vpn.ADMIN_RIGHTS_REFUSED
+import org.olcbox.app.vpn.AdminRightsRefused
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.nio.file.Path
@@ -219,16 +221,26 @@ internal class WindowsTunController(
             currentArguments + ELEVATED_START_ARGUMENT
         }
 
-        runPowerShell(
+        val (exit, said) = powerShell(
             restartAsAdministratorScript(
                 command = currentCommand,
                 arguments = restartArguments,
                 workingDirectory = System.getProperty("user.dir").orEmpty()
             )
         )
+        elevationFailure(exit, said)?.let { throw it }
     }
 
-    private suspend fun runPowerShell(script: String): String = withContext(Dispatchers.IO) {
+    private suspend fun runPowerShell(script: String): String {
+        val (exitCode, output) = powerShell(script)
+        if (exitCode != 0) {
+            error("PowerShell failed with code $exitCode: $output")
+        }
+        return output
+    }
+
+    /** What [script] exited with and printed. */
+    private suspend fun powerShell(script: String): Pair<Int, String> = withContext(Dispatchers.IO) {
         val process = ProcessBuilder(
             "powershell.exe",
             "-NoProfile",
@@ -239,12 +251,8 @@ internal class WindowsTunController(
         )
             .redirectErrorStream(true)
             .start()
-        val output = process.inputStream.bufferedReader().use { it.readText() }
-        val exitCode = process.waitFor()
-        if (exitCode != 0) {
-            error("PowerShell failed with code $exitCode: $output")
-        }
-        output
+        val output = process.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+        process.waitFor() to output
     }
 
     internal companion object {
@@ -472,6 +480,15 @@ internal class WindowsTunController(
             return listOf("$windows\\System32\\ipconfig.exe", "/flushdns")
         }
 
+        /** Windows' ERROR_CANCELLED: what a No to the administrator question is. */
+        const val ELEVATION_CANCELLED = 1223
+
+        /**
+         * Starts the app again as administrator. Through .NET and not
+         * `Start-Process`, which keeps the system's sentence and loses its
+         * number: the number is what says the person answered No, in any
+         * language. It is the exit code then.
+         */
         fun restartAsAdministratorScript(
             command: String,
             arguments: List<String>,
@@ -480,21 +497,40 @@ internal class WindowsTunController(
             val quotedArguments = arguments
                 .joinToString(separator = " ") { it.windowsCommandLineArgument() }
                 .powershellLiteral()
-            val workingDirectoryLine = workingDirectory
-                .takeIf { it.isNotBlank() }
-                ?.let { "  WorkingDirectory = ${it.powershellLiteral()}" }
-                .orEmpty()
-
-            return """
-                ${'$'}ErrorActionPreference = 'Stop'
-                ${'$'}startArgs = @{
-                  FilePath = ${command.powershellLiteral()}
-                  Verb = 'RunAs'
-                  ArgumentList = $quotedArguments
-                $workingDirectoryLine
+            val lines = buildList {
+                add("\$ErrorActionPreference = 'Stop'")
+                add("[Console]::OutputEncoding = [System.Text.Encoding]::UTF8")
+                add("\$start = New-Object System.Diagnostics.ProcessStartInfo")
+                add("\$start.FileName = " + command.powershellLiteral())
+                add("\$start.Arguments = " + quotedArguments)
+                if (workingDirectory.isNotBlank()) {
+                    add("\$start.WorkingDirectory = " + workingDirectory.powershellLiteral())
                 }
-                Start-Process @startArgs | Out-Null
-            """.trimIndent()
+                add("\$start.Verb = 'runas'")
+                add("\$start.UseShellExecute = \$true")
+                add("try { [System.Diagnostics.Process]::Start(\$start) | Out-Null } catch {")
+                add("  \$e = \$_.Exception")
+                add("  while (\$null -ne \$e) {")
+                add(
+                    "    if (\$e -is [System.ComponentModel.Win32Exception] -and \$e.NativeErrorCode -eq " +
+                        "$ELEVATION_CANCELLED) { exit $ELEVATION_CANCELLED }"
+                )
+                add("    \$e = \$e.InnerException")
+                add("  }")
+                add("  throw")
+                add("}")
+            }
+            return lines.joinToString("\n")
+        }
+
+        /** What a restart that did not happen is thrown as; null when it did. */
+        fun elevationFailure(exit: Int, output: String): Exception? = when (exit) {
+            0 -> null
+            ELEVATION_CANCELLED -> AdminRightsRefused(
+                ADMIN_RIGHTS_REFUSED,
+                output.trim().ifEmpty { "the administrator question was answered No" }
+            )
+            else -> IllegalStateException("PowerShell failed with code $exit: $output")
         }
 
         /**
