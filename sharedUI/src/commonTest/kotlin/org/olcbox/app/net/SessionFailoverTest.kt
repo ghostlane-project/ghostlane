@@ -93,7 +93,8 @@ class SessionFailoverTest {
     @Test fun aRoomMovesToTheCountrysOtherRoomsThenToItsCores() {
         val steps = SessionFailover.candidates(deRoom, all)
         assertEquals(
-            listOf("de-wb", "de-via-reality", "de-via-hy2", "de-via-xhttp", "de-direct-reality", "de-direct-hy2"),
+            // Every exit's best transport before any exit's second one.
+            listOf("de-wb", "de-via-reality", "de-direct-reality", "de-via-hy2", "de-direct-hy2", "de-via-xhttp"),
             ids(steps)
         )
         assertTrue(steps.first() is SmartConnect.Step.Connect)
@@ -110,6 +111,46 @@ class SessionFailoverTest {
 
     @Test fun aLoneLineHasNowhereToGo() {
         assertEquals(emptyList(), SessionFailover.candidates(usReality, listOf(usReality)))
+    }
+
+    private fun at(host: String, name: String, id: String, kind: LocationKind = LocationKind.Vless) = entry(
+        id, name, kind, sub,
+        "vless://d67b1637-4fee-4e0d-bc96-000000000000@$host:443?type=tcp&security=reality&sni=www.zoom.us" +
+            "&fp=chrome&pbk=abc&sid=14090023&flow=xtls-rprx-vision#line"
+    )
+
+    // A list of a hundred lines of one country is not a hundred cores to start in one look.
+    @Test fun atMostTwelveCoreLinesAreTriedTheExitsOwnFirstThenEachExitsBest() {
+        val exits = (1..20).flatMap {
+            listOf(at("10.0.$it.1", "DE $it", "r$it"), hy2("DE $it · Hysteria2", "h$it"))
+        }
+        val steps = SessionFailover.candidates(viaReality, listOf(viaReality, viaHy2, deRoom) + exits)
+        assertEquals(listOf("de-via-hy2") + (1..11).map { "r$it" } + "de-room", ids(steps))
+    }
+
+    @Test fun aSecondTransportComesAfterEveryExitsFirst() {
+        val exits = listOf(
+            at("10.0.1.1", "DE 1", "r1"), hy2("DE 1 · Hysteria2", "h1"), at("10.0.2.1", "DE 2", "r2")
+        )
+        assertEquals(listOf("r1", "r2", "h1"), ids(SessionFailover.candidates(viaReality, listOf(viaReality) + exits)))
+    }
+
+    @Test fun addressesNotTriedYetGoFirst() {
+        val mine = at("10.0.0.1", "DE mine", "mine")
+        val same = at("10.0.0.1", "DE same", "same")
+        val other = at("10.0.0.2", "DE other", "other")
+        val twin = at("10.0.0.2", "DE twin", "twin")
+        assertEquals(listOf("other", "same", "twin"), ids(SessionFailover.candidates(mine, listOf(mine, same, other, twin))))
+    }
+
+    @Test fun aSessionNeverTriesALineThatGoesNowhere() {
+        val text = at("127.0.0.1", "DE read me", "text")
+        val blank = at("0.0.0.0", "DE 10 days left", "blank")
+        val broken = entry("broken", "DE broken", LocationKind.Vless, sub, "vless://nobody")
+        val proxy = entry("proxy", "DE proxy", LocationKind.Socks, sub, "socks5://10.0.0.7:1080#proxy")
+        val list = listOf(viaReality, text, blank, broken, proxy)
+        assertEquals(emptyList(), SessionFailover.candidates(viaReality, list))
+        assertEquals(emptyList(), TransportGroup.sameCountryExits(viaReality, list))
     }
 
     private val t0 = 1_000_000L

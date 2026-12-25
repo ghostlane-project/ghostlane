@@ -398,7 +398,7 @@ fun locationDisplayParts(item: LocationItem, drawFlags: Boolean = drawsFlags): P
     val (emoji, parsed) = parseEmojiAndName(raw, fallbackIcon)
     val name = parsed.ifBlank { item.config?.displayName().orEmpty() }
     val picture = emoji.ifBlank {
-        if (drawFlags) TransportGroup.countryOf(name)?.let(::flagOf).orEmpty() else ""
+        if (drawFlags) TransportGroup.leadingCodeOf(name)?.let(::flagOf).orEmpty() else ""
     }
     return picture to name
 }
@@ -1086,7 +1086,7 @@ internal fun LocationItem.transportFilterOption(
  */
 internal fun externalLineLabel(name: String): String {
     val trimmed = name.trim()
-    if (TransportGroup.countryOf(trimmed) == null) return trimmed
+    if (TransportGroup.leadingCodeOf(trimmed) == null) return trimmed
     return trimmed.substring(2).trimStart { it.isWhitespace() || it in "·-|/,:" }.trim()
 }
 

@@ -444,6 +444,7 @@
     <string name="smart_blocked_checking">%1$s اینجا مسدود است، در حال بررسی %2$s…</string>
     <string name="smart_checking">در حال بررسی %1$s…</string>
     <string name="smart_last_resort_through">هیچ راه دیگری جواب نداد: اتصال از طریق %1$s</string>
+    <string name="smart_moved">%1$s پاسخ نمی‌دهد: اتصال از طریق %2$s برقرار شد</string>
     <string name="smart_through">در حال اتصال از طریق %1$s</string>
     <string name="smart_unchecked">بررسی انتقال ممکن نشد: اتصال همان‌طور که انتخاب شده</string>
     <string name="smart_whitelist_through">اینجا فقط سایت‌های داخلی پاسخ می‌دهند: اتصال از طریق %1$s</string>
@@ -509,7 +510,7 @@
     <string name="sub_prevent_duplicates_note">وارد کردن نشانی فهرست سرورهایی که از قبل اینجاست، همان را به‌روز می‌کند و نسخهٔ دوم نمی‌سازد.</string>
     <string name="sub_server_list">فهرست سرورها</string>
     <string name="sub_smart_connect">اتصال هوشمند</string>
-    <string name="sub_smart_connect_note">وقتی سروری با چند روش انتقال منتشر شده، پیش از اتصال بررسی می‌شوند و نخستین روشی که جواب بدهد به کار می‌رود؛ آخر از همه olcRTC همان کشور امتحان می‌شود.</string>
+    <string name="sub_smart_connect_note">وقتی سروری با چند روش انتقال منتشر شده، پیش از اتصال بررسی می‌شوند و نخستین روشی که جواب بدهد به کار می‌رود؛ آخر از همه olcRTC همان کشور امتحان می‌شود. اگر سرور انتخاب‌شده پاسخ ندهد، ممکن است سرور دیگری از همان فهرست به کار برود.</string>
     <string name="sub_smart_connect_session_note">در حین اتصال، اگر سرور دیگر پاسخ ندهد، برنامه به سرور دیگری از همان کشور در همان فهرست می‌رود و این را اعلام می‌کند.</string>
     <string name="sub_update_interval">فاصلهٔ به‌روزرسانی (ساعت)</string>
     <string name="sub_update_on_open">به‌روزرسانی هنگام باز شدن</string>
