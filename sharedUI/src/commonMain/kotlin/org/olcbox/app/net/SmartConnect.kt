@@ -91,34 +91,14 @@ object SmartConnect {
     private fun otherLines(active: LocationEntry, all: List<LocationEntry>, withRest: Boolean): List<LocationEntry> {
         val country = TransportGroup.countryOf(TransportGroup.keyOf(active).baseName)
         val exits = TransportGroup.otherExits(active, all).mapNotNull { (key, lines) ->
-            val best = TransportSelector.orderCandidates(lines.filter { hostOf(it) != null }).firstOrNull()
+            val best = TransportSelector.orderCandidates(lines.filter { TransportGroup.dialledHost(it) != null }).firstOrNull()
             best?.let { (country != null && TransportGroup.countryOf(key.baseName) == country) to it }
         }
         val own = exits.filter { it.first }.map { it.second }
         val rest = if (withRest) exits.filterNot { it.first }.map { it.second } else emptyList()
 
-        val asked = TransportGroup.siblings(active, all).mapNotNullTo(mutableSetOf()) { hostOf(it) }
-        fun newAddressesFirst(lines: List<LocationEntry>): List<LocationEntry> {
-            val (fresh, seen) = lines.partition { asked.add(hostOf(it).orEmpty()) }
-            return fresh + seen
-        }
-        return (newAddressesFirst(own) + newAddressesFirst(rest)).take(MAX_BEYOND)
-    }
-
-    /**
-     * The server a line dials, or null where there is none to ask: a link that
-     * does not parse, or a loopback, unspecified or empty address, which lists
-     * use for a line that only shows a text.
-     */
-    private fun hostOf(line: LocationEntry): String? {
-        val host = line.location.rawLink?.let { LinkParser.parse(it) }?.host
-            ?.trim()?.removePrefix("[")?.removeSuffix("]")?.removeSuffix(".")?.lowercase()
-            ?: return null
-        val nowhere = host.isEmpty() || host == "localhost" || host == "0.0.0.0" ||
-            (host.startsWith("127.") && host.all { it.isDigit() || it == '.' }) ||
-            // `::` and `::1`, however many of their zeros are written out.
-            (':' in host && host.filterNot { it == ':' || it == '0' }.let { it == "" || it == "1" })
-        return host.takeUnless { nowhere }
+        val asked = TransportGroup.siblings(active, all).mapNotNullTo(mutableSetOf()) { TransportGroup.dialledHost(it) }
+        return (TransportGroup.newAddressesFirst(own, asked) + TransportGroup.newAddressesFirst(rest, asked)).take(MAX_BEYOND)
     }
 
     /** What came of asking a server's transports. */

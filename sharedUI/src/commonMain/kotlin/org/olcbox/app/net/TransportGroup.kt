@@ -104,7 +104,8 @@ object TransportGroup {
 
     /**
      * The other exits of [entry]'s country in the same server list: core lines
-     * only, in the list's order, [entry]'s own exit left out. Where a session
+     * only, in the list's order, [entry]'s own exit left out, and so are SOCKS5
+     * proxies and lines that go nowhere ([dialledHost]). Where a session
      * may go when its exit stops answering (SessionFailover). For an olcRTC
      * [entry] these are all the country's core lines. Nothing for a list whose
      * names say no country ([countryOf]), as for [olcrtcFallbacks].
@@ -115,7 +116,9 @@ object TransportGroup {
         val country = countryOf(own.baseName) ?: return emptyList()
         return all.filter { candidate ->
             candidate.location.kind != LocationKind.Olcrtc &&
+                candidate.location.kind != LocationKind.Socks &&
                 candidate.subscriptionUrl?.trim() == url &&
+                dialledHost(candidate) != null &&
                 keyOf(candidate).let { it != own && countryOf(it.baseName) == country }
         }
     }
@@ -176,6 +179,31 @@ object TransportGroup {
                 candidate.subscriptionUrl?.trim() == url &&
                 joinable(candidate)
         }
+    }
+
+    /**
+     * The server a core line dials, or null where there is none to ask: a link
+     * that does not parse, or a loopback, unspecified or empty address, which
+     * lists use for a line that only shows a text. Nobody is moved to such a line.
+     */
+    fun dialledHost(line: LocationEntry): String? {
+        val host = line.location.rawLink?.let { LinkParser.parse(it) }?.host
+            ?.trim()?.removePrefix("[")?.removeSuffix("]")?.removeSuffix(".")?.lowercase()
+            ?: return null
+        val nowhere = host.isEmpty() || host == "localhost" || host == "0.0.0.0" ||
+            (host.startsWith("127.") && host.all { it.isDigit() || it == '.' }) ||
+            // `::` and `::1`, however many of their zeros are written out.
+            (':' in host && host.filterNot { it == ':' || it == '0' }.let { it == "" || it == "1" })
+        return host.takeUnless { nowhere }
+    }
+
+    /**
+     * [lines] with those on an address not in [asked] first, each such address
+     * once, and added to it: one dead or blocked address often carries many lines.
+     */
+    fun newAddressesFirst(lines: List<LocationEntry>, asked: MutableSet<String>): List<LocationEntry> {
+        val (fresh, seen) = lines.partition { asked.add(dialledHost(it).orEmpty()) }
+        return fresh + seen
     }
 
     private fun joinable(room: LocationEntry): Boolean = OlcSession.refusal(room.location.normalized()) == null

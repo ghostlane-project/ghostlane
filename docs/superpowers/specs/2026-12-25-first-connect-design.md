@@ -35,14 +35,18 @@ a connected session never moves to the country's next exit.
    exit's transports (`lastKnownGoodTransport`) is written only for a line of that exit.
 7. **The switch** is the one that exists (Smart connect, on by default); off is the old behaviour. Its
    note says that another server may be taken when the chosen one is silent.
-8. A connected session's move (`SessionFailover`) keeps its rule, the country never changes; it only
-   learns to read flags.
+8. A connected session's move (`SessionFailover`) keeps its rule, the country never changes. It
+   learns to read flags, and since that puts long lists within its reach one look tries at most 12
+   core lines: the exit's own transports first, then the other exits of the country in turns (every
+   exit's best transport before any exit's second one), addresses not tried yet first. It never tries
+   a SOCKS5 line or a line on a loopback, unspecified or empty address.
 
 ## Not in this change
 A new setting, a server test in the background, a rating of servers, moving between lists.
 
 ## Tests
-Pure ones for the country, the plan's order in both modes, the bounds and the lines never asked; the
+Pure ones for the country, the plan's order in both modes, the bounds (connect's and the session's)
+and the lines never asked; the
 flow in `SmartConnectFlowTest`: a dead exit in a list with flags connects through the country's next
 exit, then through another country, says so, and leaves `lastKnownGoodTransport` alone; the switch
 off; no network; a tap on Stop during the search.
