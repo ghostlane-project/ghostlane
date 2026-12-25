@@ -4,20 +4,28 @@
 The mark: a lane — two parallel edges on a 32° diagonal — with three dots
 running along it, the front one lime and the two behind it fading into the
 tile, a trail. Drawn in a 32-unit box centred at (16, 16) like the old favicon
-mesh was, so the density and safe-zone arithmetic below is unchanged.
+mesh was. Pictures of 32 px and less get a drawing of their own (SMALL), since
+the full one melts into the tile there.
 
 Outputs:
   androidApp/src/main/res/mipmap-*/ic_launcher.png          legacy launcher
   androidApp/src/main/res/mipmap-*/ic_launcher_{background,foreground}.png
                                                             adaptive layers (108dp)
   androidApp/src/main/res/mipmap-*/ic_qs_tile.png           monochrome QS tile
+  androidApp/src/main/res/drawable/ic_launcher_monochrome.xml
+                                                            themed-icon layer
+  androidApp/src/main/res/drawable-xhdpi/tv_banner.png      the mark only; the
+                                                            wordmark is kept
   androidApp/src/main/res/playstore_icon.png                512 store icon
   desktopApp/appIcons/{LinuxIcon.png,WindowsIcon.ico,MacosIcon.icns}
+  iosApp/iosApp/Assets.xcassets/AppIcon.appiconset          light, dark, tinted
 
 Usage: python3 tools/render-appicons.py [repo-root]
 """
+from dataclasses import dataclass
 from PIL import Image, ImageDraw
 import json
+import math
 import os
 import sys
 
@@ -26,7 +34,9 @@ SS = 8  # supersampling factor
 BG = "#07080D"
 LIME = "#B5F23D"
 INDIGO = "#6675FF"
-EDGE = "#2A2D42"
+# The rails: 4:1 against BG. The darker colour they had (1.5:1) left nothing of
+# the lane but the lime dot at small sizes.
+EDGE = "#6B6E8C"
 
 # Density buckets: legacy launcher px, adaptive layer px (108dp), QS tile px.
 DENSITIES = {
@@ -36,10 +46,15 @@ DENSITIES = {
     "xxxhdpi": (192, 432, 96),
 }
 
+ICO_SIZES = (16, 20, 24, 32, 40, 48, 64, 128, 256)
+# The sizes Pillow writes into an .icns; 32 is the Retina picture of 16 pt.
+ICNS_SIZES = (32, 64, 128, 256, 512, 1024)
+
 ADAPTIVE_XML = """<?xml version="1.0" encoding="utf-8"?>
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
     <background android:drawable="@mipmap/ic_launcher_background" />
     <foreground android:drawable="@mipmap/ic_launcher_foreground" />
+    <monochrome android:drawable="@drawable/ic_launcher_monochrome" />
 </adaptive-icon>
 """
 
@@ -53,58 +68,112 @@ def _blend(colour: str, alpha: float) -> str:
     return "#%02X%02X%02X" % tuple(round(b[i] + (c[i] - b[i]) * alpha) for i in range(3))
 
 
-# The lane axis: 32° up and to the right, half-length LANE_HALF; the two edges
-# sit ±LANE_OFFSET from it. Dots along the axis at LANE_DOTS (position in units
-# of LANE_HALF, radius in favicon units, opacity).
+# The lane axis: 32° up and to the right, half-length `half`; the two edges sit
+# ±`offset` from it. Dots along the axis (position in units of `half`, radius in
+# favicon units, opacity). The dimmest dot is still 3:1 against BG.
 #
 # The desktop tray draws the same mark in code (LaneMarkPainter in
 # sharedUI/src/jvmMain/.../desktop/DesktopTrayIcon.kt): change the two together.
 LANE_ANGLE_DEG = 32.0
-LANE_HALF = 11.0
-LANE_OFFSET = 4.2
-LANE_STROKE = 1.5
-LANE_DOTS = ((-0.78, 1.6, 0.30), (-0.22, 2.0, 0.62), (0.50, 2.6, 1.0))
 
 
-def _mesh(d: ImageDraw.ImageDraw, u: float, cx: float, cy: float, mono: bool) -> None:
-    """Draw the lane glyph. `u` = one favicon viewBox unit; (cx, cy) = glyph centre."""
-    import math
+@dataclass(frozen=True)
+class Lane:
+    half: float
+    offset: float
+    stroke: float
+    dots: tuple
 
+
+FULL = Lane(half=11.0, offset=4.2, stroke=1.5,
+            dots=((-0.78, 1.6, 0.70), (-0.22, 2.0, 0.85), (0.50, 2.6, 1.0)))
+
+# For 32 px and below: heavier edges further apart, bigger dots, and two of them,
+# because a third is a smudge at 16 px. Desktop tray: LinuxTilePainter.
+SMALL = Lane(half=10.6, offset=5.6, stroke=2.6,
+             dots=((-0.42, 2.8, 0.85), (0.48, 3.9, 1.0)))
+SMALL_UPTO = 32
+
+# The opacities of a one-colour mark, which the system tints: the trail has to
+# show in one colour too.
+MONO_ALPHAS = (0.60, 0.80, 1.0)
+
+
+def _axis() -> tuple:
     ang = math.radians(LANE_ANGLE_DEG)
-    dx, dy = math.cos(ang), -math.sin(ang)
+    return math.cos(ang), -math.sin(ang)
+
+
+def _mesh(d: ImageDraw.ImageDraw, u: float, cx: float, cy: float, mono: bool,
+          lane: Lane = FULL, grey: bool = False) -> None:
+    """Draw the lane glyph. `u` = one favicon viewBox unit; (cx, cy) = glyph centre.
+
+    `mono` is one colour told apart by alpha, for the system to tint; `grey` is
+    the opaque greyscale picture iOS asks for on its tinted home screen.
+    """
+    dx, dy = _axis()
     px, py = -dy, dx
-    width = max(1, round(LANE_STROKE * u))
-    edge = "#FFFFFF" if mono else EDGE
+    width = max(1, round(lane.stroke * u))
+    edge = "#FFFFFF" if mono else "#808080" if grey else EDGE
 
     for side in (-1, 1):
-        ox, oy = side * px * LANE_OFFSET * u, side * py * LANE_OFFSET * u
-        p0 = (cx - dx * LANE_HALF * u + ox, cy - dy * LANE_HALF * u + oy)
-        p1 = (cx + dx * LANE_HALF * u + ox, cy + dy * LANE_HALF * u + oy)
+        ox, oy = side * px * lane.offset * u, side * py * lane.offset * u
+        p0 = (cx - dx * lane.half * u + ox, cy - dy * lane.half * u + oy)
+        p1 = (cx + dx * lane.half * u + ox, cy + dy * lane.half * u + oy)
         d.line([p0, p1], fill=edge, width=width)
         r = width / 2
         for (x, y) in (p0, p1):
             d.ellipse([x - r, y - r, x + r, y + r], fill=edge)
 
-    for index, (t, radius, alpha) in enumerate(LANE_DOTS):
-        x = cx + dx * LANE_HALF * u * t
-        y = cy + dy * LANE_HALF * u * t
-        front = index == len(LANE_DOTS) - 1
+    for index, (t, radius, alpha) in enumerate(lane.dots):
+        x = cx + dx * lane.half * u * t
+        y = cy + dy * lane.half * u * t
+        front = index == len(lane.dots) - 1
         if mono:
-            colour = (255, 255, 255, round(255 * alpha))
+            colour = (255, 255, 255, round(255 * MONO_ALPHAS[index - len(lane.dots)]))
+        elif grey:
+            v = round(255 * alpha)
+            colour = (v, v, v)
         else:
             colour = LIME if front else _blend(INDIGO, alpha)
         r = radius * u
         d.ellipse([x - r, y - r, x + r, y + r], fill=colour)
 
 
-def tile(size: int) -> Image.Image:
-    """Legacy/store icon: dark rounded tile with the mesh glyph."""
+def tile(size: int, outline: bool = False) -> Image.Image:
+    """Legacy/store icon: dark rounded tile with the mesh glyph.
+
+    Small pictures take the SMALL drawing; `outline` adds a one-pixel rim in the
+    rail colour to those, so that the tile does not vanish into a dark taskbar.
+    """
     s = size * SS
     img = Image.new("RGBA", (s, s), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
     u = s / 32.0
-    d.rounded_rectangle([0, 0, s - 1, s - 1], radius=7 * u, fill=BG)
-    _mesh(d, u, s / 2, s / 2, mono=False)
+    small = size <= SMALL_UPTO
+    d.rounded_rectangle([0, 0, s - 1, s - 1], radius=7 * u, fill=BG,
+                        outline=EDGE if small and outline else None,
+                        width=SS)
+    _mesh(d, u, s / 2, s / 2, mono=False, lane=SMALL if small else FULL)
+    return img.resize((size, size), Image.LANCZOS)
+
+
+# Apple's grid for a Mac icon: an 824 px tile with corners of 185 px, centred in
+# a 1024 canvas. A tile that fills the canvas stands a quarter larger in the Dock
+# than the icons beside it on the systems that do not reshape it.
+MAC_CANVAS, MAC_TILE, MAC_RADIUS = 1024, 824, 185
+
+
+def mac_tile(size: int) -> Image.Image:
+    s = size * SS
+    side = s * MAC_TILE / MAC_CANVAS
+    edge = (s - side) / 2
+    img = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    d.rounded_rectangle([edge, edge, s - edge - 1, s - edge - 1],
+                        radius=side * MAC_RADIUS / MAC_TILE, fill=BG)
+    _mesh(d, side / 32.0, s / 2, s / 2, mono=False,
+          lane=SMALL if size <= SMALL_UPTO else FULL)
     return img.resize((size, size), Image.LANCZOS)
 
 
@@ -122,9 +191,10 @@ INK_HEIGHT = 20.3
 INK_CENTRE_Y = 16.0
 INK_RADIUS = 12.5
 
-# Adaptive icons are masked to a circle inscribed in the inner 72dp of the 108dp
-# canvas, so the ink must fit that circle by its farthest point, not its width.
-ADAPTIVE_SAFE_DIAMETER = (72.0 / 108.0) * 0.98
+# An adaptive icon is a 108dp canvas, of which a mask shows a 72dp circle at
+# most and Android promises only a 66dp one; launchers also zoom and shift the
+# layer. So the ink's farthest point stays inside the 66dp circle, with air.
+ADAPTIVE_SAFE_DIAMETER = (66.0 / 108.0) * 0.9
 ADAPTIVE_INK_FRACTION = ADAPTIVE_SAFE_DIAMETER * INK_SPAN / (2 * INK_RADIUS)
 
 
@@ -149,17 +219,85 @@ def qs_tile(size: int) -> Image.Image:
     return _glyph_only(size, fraction=0.90, mono=True)
 
 
-def ios_icon(size: int) -> Image.Image:
-    """iOS app icon: square, fully opaque, no rounded corners.
+def monochrome_vector() -> str:
+    """The themed-icon layer: the mark in one colour, as a vector on the 108dp canvas."""
+    u = 108 * ADAPTIVE_INK_FRACTION / INK_SPAN
+    centre = 54.0
+    dx, dy = _axis()
+    px, py = -dy, dx
+
+    def n(v: float) -> str:
+        return f"{v:.2f}".rstrip("0").rstrip(".")
+
+    paths = []
+    for side in (-1, 1):
+        ox, oy = side * px * FULL.offset * u, side * py * FULL.offset * u
+        paths.append(
+            f'    <path\n'
+            f'        android:pathData="M{n(centre - dx * FULL.half * u + ox)},{n(centre - dy * FULL.half * u + oy)}'
+            f' L{n(centre + dx * FULL.half * u + ox)},{n(centre + dy * FULL.half * u + oy)}"\n'
+            f'        android:strokeColor="#FFFFFFFF"\n'
+            f'        android:strokeLineCap="round"\n'
+            f'        android:strokeWidth="{n(FULL.stroke * u)}" />\n'
+        )
+    for (t, radius, _), alpha in zip(FULL.dots, MONO_ALPHAS):
+        x = centre + dx * FULL.half * u * t
+        y = centre + dy * FULL.half * u * t
+        r = radius * u
+        paths.append(
+            f'    <path\n'
+            f'        android:fillAlpha="{n(alpha)}"\n'
+            f'        android:fillColor="#FFFFFFFF"\n'
+            f'        android:pathData="M{n(x - r)},{n(y)} a{n(r)},{n(r)} 0 1,0 {n(2 * r)},0'
+            f' a{n(r)},{n(r)} 0 1,0 -{n(2 * r)},0 Z" />\n'
+        )
+    return (
+        '<?xml version="1.0" encoding="utf-8"?>\n'
+        '<!-- Written by tools/render-appicons.py. -->\n'
+        '<vector xmlns:android="http://schemas.android.com/apk/res/android"\n'
+        '    android:width="108dp"\n'
+        '    android:height="108dp"\n'
+        '    android:viewportWidth="108"\n'
+        '    android:viewportHeight="108">\n' + "".join(paths) + '</vector>\n'
+    )
+
+
+# The mark on the Android TV banner: the centre and the width of its ink, in the
+# banner's own 320 x 180 pixels, left of the wordmark.
+TV_MARK_CENTRE, TV_MARK_WIDTH, TV_MARK_BOX = (64, 90), 70, (0, 40, 112, 140)
+
+
+def tv_banner(banner: Image.Image) -> Image.Image:
+    """`banner` with the mark drawn anew; the wordmark beside it is left alone."""
+    s = Image.new("RGB", (banner.width * SS, banner.height * SS), BG)
+    cx, cy = TV_MARK_CENTRE
+    _mesh(ImageDraw.Draw(s), TV_MARK_WIDTH * SS / INK_SPAN, cx * SS, cy * SS, mono=False)
+    drawn = s.resize(banner.size, Image.LANCZOS)
+    out = banner.convert("RGB")
+    out.paste(drawn.crop(TV_MARK_BOX), TV_MARK_BOX[:2])
+    return out
+
+
+def ios_icon(size: int, look: str = "light") -> Image.Image:
+    """iOS app icon: square, no rounded corners, in one of its three looks.
+
+    "light" is the icon; "dark" is the mark alone, over the system's own dark
+    ground; "tinted" is greyscale on black, which the system colours.
 
     iOS applies its own superellipse mask, and an alpha channel gets an App Store
-    submission rejected — so this is RGB with the corners left square.
+    submission rejected — so the light and tinted ones are RGB with the corners
+    left square.
     """
     s = size * SS
-    img = Image.new("RGB", (s, s), BG)
+    mode, ground = {
+        "light": ("RGB", BG),
+        "dark": ("RGBA", (0, 0, 0, 0)),
+        "tinted": ("RGB", "#000000"),
+    }[look]
+    img = Image.new(mode, (s, s), ground)
     d = ImageDraw.Draw(img)
     u = (s * 0.72) / INK_SPAN
-    _mesh(d, u, s / 2, s / 2 + (16.0 - INK_CENTRE_Y) * u, mono=False)
+    _mesh(d, u, s / 2, s / 2 + (16.0 - INK_CENTRE_Y) * u, mono=False, grey=look == "tinted")
     return img.resize((size, size), Image.LANCZOS)
 
 
@@ -187,46 +325,49 @@ def main(root: str) -> None:
         fh.write(ADAPTIVE_XML)
     print(f"wrote {xml_path}")
 
+    vector_path = os.path.join(res, "drawable/ic_launcher_monochrome.xml")
+    os.makedirs(os.path.dirname(vector_path), exist_ok=True)
+    with open(vector_path, "w") as fh:
+        fh.write(monochrome_vector())
+    print(f"wrote {vector_path}")
+
+    banner_path = os.path.join(res, "drawable-xhdpi/tv_banner.png")
+    with Image.open(banner_path) as banner:
+        redrawn = tv_banner(banner)
+    save(redrawn, banner_path)
+
     save(tile(512), os.path.join(res, "playstore_icon.png"))
 
     icons = os.path.join(root, "desktopApp/appIcons")
     save(tile(512), os.path.join(icons, "LinuxIcon.png"))
 
-    master = tile(1024)
+    # Every frame drawn at its own size: Windows resizes a missing one, softly.
     ico_path = os.path.join(icons, "WindowsIcon.ico")
-    master.save(
-        ico_path,
-        sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)],
-    )
+    frames = [tile(px, outline=True) for px in ICO_SIZES]
+    frames[-1].save(ico_path, sizes=[f.size for f in frames], append_images=frames[:-1])
     print(f"wrote {ico_path}")
 
     icns_path = os.path.join(icons, "MacosIcon.icns")
-    master.save(icns_path)
+    mac = [mac_tile(px) for px in ICNS_SIZES]
+    mac[-1].save(icns_path, append_images=mac[:-1])
     print(f"wrote {icns_path}")
 
-    # iOS: single 1024 icon in the asset catalog (Xcode 14+ single-size form).
+    # iOS: single 1024 icons in the asset catalog (Xcode 14+ single-size form).
     appiconset = os.path.join(root, "iosApp/iosApp/Assets.xcassets/AppIcon.appiconset")
-    save(ios_icon(1024), os.path.join(appiconset, "AppIcon1024.png"))
+    images = []
+    for look, suffix in (("light", ""), ("dark", "Dark"), ("tinted", "Tinted")):
+        name = f"AppIcon1024{suffix}.png"
+        save(ios_icon(1024, look), os.path.join(appiconset, name))
+        entry = {"filename": name, "idiom": "universal", "platform": "ios", "size": "1024x1024"}
+        if look != "light":
+            entry["appearances"] = [{"appearance": "luminosity", "value": look}]
+        images.append(entry)
 
     with open(os.path.join(root, "iosApp/iosApp/Assets.xcassets/Contents.json"), "w") as fh:
         json.dump({"info": {"author": "xcode", "version": 1}}, fh, indent=2)
         fh.write("\n")
     with open(os.path.join(appiconset, "Contents.json"), "w") as fh:
-        json.dump(
-            {
-                "images": [
-                    {
-                        "filename": "AppIcon1024.png",
-                        "idiom": "universal",
-                        "platform": "ios",
-                        "size": "1024x1024",
-                    }
-                ],
-                "info": {"author": "xcode", "version": 1},
-            },
-            fh,
-            indent=2,
-        )
+        json.dump({"images": images, "info": {"author": "xcode", "version": 1}}, fh, indent=2)
         fh.write("\n")
     print("wrote iOS asset catalog")
 
