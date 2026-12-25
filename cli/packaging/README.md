@@ -5,13 +5,18 @@ olcRTC room (a tunnel inside a video call: Telemost, WB Stream, SaluteJazz, VK
 Calls, MTS Link, DION, Kontur Talk, VK Teams, Bitrix24), VLESS Reality, Hysteria2 or XHTTP — with failover between
 them, and routes the machine through the tunnel.
 
-    ghostlane add <list-url>            # your subscription (plain or encrypted), or one olcrtc:// / vless:// / hy2:// line
+    ghostlane                           # a menu: paste your provider's link, pick a server, connect
+    ghostlane add '<the link>'          # your subscription (plain or encrypted), or one olcrtc:// / vless:// / hy2:// line
     ghostlane list                      # every line, with its country and carrier
     ghostlane connect DE --proxy        # SOCKS5 + HTTP on 127.0.0.1:1080, no privileges
     ghostlane connect DE --tun          # the whole machine through the tunnel
     ghostlane connect DE --tun --kill-switch   # …and refuse traffic outside it while no line is up
     ghostlane status                    # state, line, proxy lines to paste
     ghostlane disconnect
+
+The service takes commands from root and the group `ghostlane`: as another user
+write `sudo` in front, or join the group (`sudo usermod -aG ghostlane "$USER"`)
+and sign in again. `man ghostlane` holds every command.
 
 Modes. `--proxy` serves a local proxy only; `status` prints the `http_proxy` /
 `ALL_PROXY` lines. `--tun` creates `ghostlane0` and routes everything through

@@ -137,7 +137,8 @@ echo "/opt/etc/ghostlane/ghostlane.conf" > "$work/control/conffiles"
 cat > "$work/control/postinst" <<'EOF'
 #!/bin/sh
 /opt/etc/init.d/S99ghostlane restart >/dev/null 2>&1 || true
-echo "Ghostlane: add your list with  ghostlane add '<subscription URL>'  then  ghostlane connect <country>"
+echo "Ghostlane: type  ghostlane  for a menu to paste your provider's link into and pick a server from"
+echo "Ghostlane: or  ghostlane add '<the link>'  and then  ghostlane connect"
 echo "Ghostlane: the proxy is on 127.0.0.1:1080 (settings: /opt/etc/ghostlane/ghostlane.conf)"
 exit 0
 EOF

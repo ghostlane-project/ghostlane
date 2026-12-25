@@ -5,7 +5,8 @@
 # a tampered sums file or tarball; --help works from a pipe; a mirror needs
 # --version; the package scripts leave the service alone on an upgrade and
 # stop it on a removal (systemd and OpenRC); the tarball path installs the
-# OpenRC script where openrc-run exists.
+# OpenRC script where openrc-run exists; the completions and the man page are
+# in every package and work; the next steps that are printed can be typed.
 #
 #   scripts/p6-tests/cli-install.sh [root]     root defaults to the repository
 # Needs bash, openssl, python3, tar and sh.
@@ -31,6 +32,7 @@ done
 printf '[Unit]\nExecStart=/usr/bin/ghostlane run\n' > "$stage/ghostlane.service"
 printf '#!/sbin/openrc-run\ncommand=/usr/bin/ghostlane\n' > "$stage/ghostlane.openrc"
 for f in README.md LICENSE COPYRIGHT; do echo x > "$stage/$f"; done
+cp -r "$pk/shell" "$stage/shell"
 site="$work/site"; mkdir -p "$site"
 tar -C "$stage" -czf "$site/ghostlane-cli-0.0.1-linux-amd64.tar.gz" .
 ( cd "$site" && sha256sum ghostlane-cli-0.0.1-linux-amd64.tar.gz > ghostlane-cli-0.0.1-SHA256SUMS )
@@ -61,6 +63,27 @@ for f in ghostlane ghostlane-engine ghostlane-hev; do
   grep -q "echo $f" "$r/usr/local/bin/$f" 2>/dev/null || bad "$f not installed in /usr/local/bin"
 done
 grep -q '/usr/local/bin/ghostlane run' "$r/etc/systemd/system/ghostlane.service" 2>/dev/null || bad "the unit does not point at the installed program"
+for pair in ghostlane.bash:bash-completion/completions/ghostlane _ghostlane:zsh/site-functions/_ghostlane \
+  ghostlane.fish:fish/vendor_completions.d/ghostlane.fish ghostlane.1:man/man1/ghostlane.1; do
+  cmp -s "$pk/shell/${pair%%:*}" "$r/usr/local/share/${pair#*:}" || bad "${pair%%:*} not installed as ${pair#*:}"
+done
+
+# A next step is typed as it is printed: every one is a command of the program
+# a shell reads without a redirect in it, with sudo for whoever installed so.
+steps() { # what printed them, "sudo " or "", its output
+  local lines
+  lines="$(sed -n 's/^  //p' <<<"$3")"
+  [ -n "$lines" ] || { bad "$1 prints no next step: $3"; return; }
+  while IFS= read -r line; do
+    [[ "$line" == "$2"* && "${line#"$2"}" =~ ^(/usr/local/bin/)?ghostlane( |$) ]] || bad "$1 prints a step nobody can type here: $line"
+    # what stands outside quotes
+    if sed "s/'[^']*'//g" <<<"$line" | grep -q '[<>]'; then bad "$1 prints a step with a redirect in it: $line"; fi
+  done <<<"$lines"
+  grep -q "ghostlane add '" <<<"$lines" || bad "$1 does not say how a link is added: $lines"
+}
+unset SUDO_USER DOAS_USER
+if [ "$(id -u)" -eq 0 ]; then steps install.sh "" "$(install_into "$work/root6")"; fi
+steps install.sh "sudo " "$(SUDO_USER=alice install_into "$work/root7")"
 
 # a tampered sums file, then a tampered tarball
 sed 's/0/1/' "$work/sums.good" > "$site/ghostlane-cli-0.0.1-SHA256SUMS"
@@ -97,10 +120,20 @@ fi
 
 # the package scripts
 calls="$fake/calls.log"
-run_script() { : > "$calls"; GHOSTLANE_SYSTEMD_DIR="$SYSTEMD" GHOSTLANE_OPENRC_DIR="$OPENRC" GHOSTLANE_INIT_SCRIPT="$pk/openrc/ghostlane" PATH="$fake:$PATH" sh "$pk/scripts/$1" "${@:2}" >/dev/null 2>&1; cat "$calls"; }
+run_script() { : > "$calls"; GHOSTLANE_SYSTEMD_DIR="$SYSTEMD" GHOSTLANE_OPENRC_DIR="$OPENRC" GHOSTLANE_INIT_SCRIPT="$pk/openrc/ghostlane" PATH="$fake:$PATH" sh "$pk/scripts/$1" "${@:2}" >"$work/said" 2>&1; cat "$calls"; }
 mkdir -p "$work/systemd" "$work/openrc"
 # systemd host
 SYSTEMD="$work/systemd" OPENRC="/nonexistent/openrc"
+run_script postinstall.sh >/dev/null
+steps "postinstall on systemd" "" "$(cat "$work/said")"
+SUDO_USER=alice run_script postinstall.sh >/dev/null
+steps "postinstall by sudo" "sudo " "$(cat "$work/said")"
+# a service that did not start is not said to run
+mv "$fake/systemctl" "$work/systemctl"
+printf '#!/bin/sh\n[ "$1" != is-active ]\n' > "$fake/systemctl"; chmod 0755 "$fake/systemctl"
+run_script postinstall.sh >/dev/null
+{ grep -q 'did not start' "$work/said" && ! grep -q 'running' "$work/said"; } || bad "postinstall over a service that did not start: $(cat "$work/said")"
+mv "$work/systemctl" "$fake/systemctl"
 for arg in 1 upgrade; do
   [ -z "$(run_script preremove.sh "$arg")" ] || bad "preremove on an upgrade ($arg) touched the service"
 done
@@ -117,6 +150,42 @@ for arg in 1 upgrade; do
 done
 c="$(run_script preremove.sh 0)"
 { grep -q 'rc-service ghostlane stop' <<<"$c" && grep -q 'rc-update del ghostlane default' <<<"$c"; } || bad "preremove on OpenRC removal: $c"
+
+# neither: the service is run by hand
+SYSTEMD="/nonexistent/systemd" OPENRC="/nonexistent/openrc"
+run_script postinstall.sh >/dev/null
+steps "postinstall without an init system" "" "$(cat "$work/said")"
+# the routers' words: no redirect in what is typed
+for f in "$pk/router/openwrt-postinst.sh" "$pk/router/make-ipk.sh"; do
+  if grep 'echo "Ghostlane:' "$f" | sed "s/'[^']*'//g" | grep -q '<'; then bad "$f prints a step with a redirect in it"; fi
+done
+
+# The completions and the man page: in every package of nfpm and in the
+# tarball, read by their shells, and offering the program's commands. That they
+# are the program's is cli/tests/shell_files.rs.
+for f in "$pk"/shell/*; do
+  n="$(basename "$f")"
+  grep -q -e "src: packaging/shell/$n\$" -e "src: dist/$n.gz\$" "$pk/nfpm.yaml" || bad "nfpm.yaml does not install $n"
+done
+for p in deb rpm archlinux apk; do
+  grep -A 2 'src: packaging/shell/_ghostlane$' "$pk/nfpm.yaml" | grep -q "packager: $p\$" || bad "the zsh completion is not in the $p package"
+done
+grep -q 'packaging/shell/ghostlane.1 > dist/ghostlane.1.gz' "$root/cli/Makefile" || bad "the Makefile does not make the page nfpm installs"
+grep -q 'packaging/shell/\* $$stage/shell/' "$root/cli/Makefile" || bad "the Makefile does not put the shell files into the tarball"
+offered() { # the words before the cursor, the last one being typed
+  bash -c 'source "$1"; shift; COMP_WORDS=("$@"); COMP_CWORD=$(($# - 1)); _ghostlane; echo "${COMPREPLY[*]}"' - "$pk/shell/ghostlane.bash" "$@"
+}
+[ "$(offered ghostlane re)" = "refresh remove" ] || bad "bash offers for 're': $(offered ghostlane re)"
+[ "$(offered ghostlane connect DE --t)" = "--tun" ] || bad "bash offers for 'connect DE --t': $(offered ghostlane connect DE --t)"
+[ "$(offered ghostlane run --mode "")" = "tun proxy" ] || bad "bash offers for 'run --mode': $(offered ghostlane run --mode "")"
+[ -z "$(offered ghostlane run --connect "")" ] || bad "bash offers something for a selector it cannot know"
+[ "$(offered ghostlane status --socket "$work/said")" = "$work/said" ] || bad "bash offers no file for --socket"
+if command -v zsh >/dev/null 2>&1; then zsh -n "$pk/shell/_ghostlane" || bad "zsh does not read its completion"; fi
+if command -v fish >/dev/null 2>&1; then fish --no-execute "$pk/shell/ghostlane.fish" || bad "fish does not read its completion"; fi
+if command -v groff >/dev/null 2>&1; then
+  said="$(groff -man -Tutf8 -ww -z "$pk/shell/ghostlane.1" 2>&1)" || bad "groff does not read the man page"
+  [ -z "$said" ] || bad "the man page has faults: $said"
+fi
 
 sh -n "$pk/openrc/ghostlane" || bad "the OpenRC script does not parse"
 for want in '#!/sbin/openrc-run' 'supervisor=supervise-daemon' 'command=/usr/bin/ghostlane' 'command_args="run"' 'command_user="ghostlane:ghostlane"'; do

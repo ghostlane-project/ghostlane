@@ -140,6 +140,16 @@ case "$FAMILY" in
     for f in README.md LICENSE COPYRIGHT; do
       [ -f "$stage/$f" ] && as_root install -m 0644 "$stage/$f" "$ROOT/usr/local/share/doc/ghostlane-cli/$f"
     done
+    # the completions and the man page, where the shells and man look for what
+    # is installed by hand; the tarball of an earlier release has none
+    if [ -d "$stage/shell" ]; then
+      share="$ROOT/usr/local/share"
+      as_root install -d "$share/bash-completion/completions" "$share/zsh/site-functions" "$share/fish/vendor_completions.d" "$share/man/man1"
+      as_root install -m 0644 "$stage/shell/ghostlane.bash" "$share/bash-completion/completions/ghostlane"
+      as_root install -m 0644 "$stage/shell/_ghostlane" "$share/zsh/site-functions/_ghostlane"
+      as_root install -m 0644 "$stage/shell/ghostlane.fish" "$share/fish/vendor_completions.d/ghostlane.fish"
+      as_root install -m 0644 "$stage/shell/ghostlane.1" "$share/man/man1/ghostlane.1"
+    fi
     # an OpenRC host (Alpine) gets the init script, pointed at the installed binary
     if command -v openrc-run >/dev/null 2>&1 && [ -f "$stage/ghostlane.openrc" ]; then
       sed 's#command=/usr/bin/ghostlane#command=/usr/local/bin/ghostlane#' "$stage/ghostlane.openrc" > "$tmp/openrc"
@@ -158,4 +168,15 @@ case "$FAMILY" in
     fi
     ;;
 esac
-echo "done. Next: ghostlane add <list-url>; ghostlane connect DE --tun (or --proxy)"
+# The next step, as it is typed here: the service takes commands from root and
+# the group ghostlane, so whoever used sudo to install needs it again.
+again=""
+if [ "$(id -u)" -ne 0 ] || [ -n "${SUDO_USER:-}" ]; then again="sudo "; elif [ -n "${DOAS_USER:-}" ]; then again="doas "; fi
+run=ghostlane
+# sudo has a PATH of its own, on some systems without /usr/local/bin
+if [ "$FAMILY" = tar ] && ! as_root sh -c 'command -v ghostlane' >/dev/null 2>&1; then run=/usr/local/bin/ghostlane; fi
+echo "done. Next, a menu to paste your provider's link into and pick a server from:"
+echo "  $again$run"
+echo "or the same by commands:"
+echo "  $again$run add '<the link>'"
+echo "  $again$run connect"
