@@ -37,7 +37,7 @@ while IFS= read -r f; do
 done < <(find "$pkg" -name '*.kt' | sort)
 
 # ---- the proxy-mode refusal sits behind its hook -----------------------------
-refusal='does not run proxy mode'
+refusal='OlcrtcFailure\.PROXY_ADDRESS'
 hook="$pkg/engine/RustProxyMode.kt"
 if [ -f "$hook" ] && grep -q "$refusal" "$hook"; then
   while IFS= read -r f; do
