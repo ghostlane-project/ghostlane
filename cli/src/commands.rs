@@ -14,7 +14,7 @@
 //! control socket from the daemon's thread (`daemon::program`).
 
 use std::fmt::Write as _;
-use std::io::{self, Write};
+use std::io::{self, Read as _, Write};
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -41,6 +41,13 @@ pub const VERSION: &str = match option_env!("GHOSTLANE_VERSION") {
     None => "dev",
 };
 
+/// How a link is added, as a next step names it: typed into the command, the
+/// link stays in the shell's history, and in the log sudo keeps.
+const ADD: &str = "ghostlane add -";
+
+/// The most `add -` reads: a list's body handed over by hand is far smaller.
+const LONGEST_INPUT: u64 = 1 << 20;
+
 /// What `version --json` says of an engine that is not there to ask.
 const NO_ENGINE: &str = "unknown";
 
@@ -63,7 +70,7 @@ Commands:
 
 const USAGE_TAIL: &str = r#"
 Quick start:
-  ghostlane add 'https://…/sub/…'      # the link your provider gave you
+  ghostlane add -                      # asks for the link your provider gave you
   ghostlane connect                    # asks where to and how
   ghostlane connect DE --proxy         # SOCKS5 + HTTP on 127.0.0.1:1080, no privileges
   ghostlane connect DE --tun           # the whole machine; SSH and your services keep working
@@ -82,6 +89,8 @@ Docs: https://github.com/ghostlane-project/ghostlane/blob/main/docs/cli.md
 const HELP_ADD: &str = r#"ghostlane add <source>
 
 Adds a subscription and fetches it at once. <source> is one of:
+  -                   asks for the link, and does not show it; in a script, or
+                      with < link.txt, the link is read from the input
   a list URL          https://provider.example/sub/…  (the ?c=olcbox variant of a partner list)
   a ghostlane:// link ghostlane://add?url=…  or  ghostlane://add/<url>
   one line            'olcrtc://telemost?vp8channel@…#<key>$DE · olcRTC', a vless:// or a
@@ -89,9 +98,13 @@ Adds a subscription and fetches it at once. <source> is one of:
 
 The list is refreshed on the interval the provider announces (default every
 24 h) and on 'ghostlane refresh'. The URL is a credential: it is stored
-root-only under /var/lib/ghostlane and never printed in full.
+root-only under /var/lib/ghostlane and never printed in full. Typed into the
+command it stays in the shell's history, and with sudo in the system's log:
+'ghostlane add -' and the menu keep it out of both.
 
 Examples:
+  ghostlane add -
+  ghostlane add - < link.txt
   ghostlane add 'https://sub.example/sub/a1b2c3/token?c=olcbox'
   ghostlane add 'olcrtc://wbstream?vp8channel@room_x#<64 hex>$DE · VP8 · WB'
   ghostlane add 'vless://<uuid>@203.0.113.9:443?type=tcp&security=reality&sni=…&pbk=…&sid=…&flow=xtls-rprx-vision#DE'
@@ -141,6 +154,9 @@ proven through a local proxy first, so a dead server never gets the tun.
             inbound services keep working; 'disconnect' or stopping the service
             opens the box again. Connections opened before the switch keep
             their path.
+  A service that runs as root (a container, 'ghostlane run' by hand) leaves
+  what root runs outside the tunnel and the kill switch: they let past the
+  service's own user. The packages give it a user of its own.
 
 The selection is remembered: the service reconnects it after a reboot.
 A line that does not answer within a minute, or three failed liveness probes
@@ -420,7 +436,7 @@ fn unknown_command(command: &str, shell: &mut Shell<'_>) -> u8 {
     if command.contains("://") {
         sayln!(
             shell.err,
-            "this is a link; add it with:\n  {}ghostlane add '<the link>'",
+            "this is a link; add it with this, which asks for it:\n  {}{ADD}",
             shell.machine.again()
         );
         return 2;
@@ -685,6 +701,10 @@ fn client(verb: &'static Verb, args: &[String], shell: &mut Shell<'_>) -> u8 {
         }
     }
     match (command, positional.as_slice()) {
+        ("add", [from]) if from == "-" => match read_link(shell) {
+            Ok(link) => request.source = link,
+            Err(code) => return code,
+        },
         ("add", [link]) => request.source.clone_from(link),
         ("remove", [list]) => request.subscription.clone_from(list),
         ("connect", [place]) => request.selector.clone_from(place),
@@ -699,7 +719,13 @@ fn client(verb: &'static Verb, args: &[String], shell: &mut Shell<'_>) -> u8 {
             return 2;
         }
     }
-    let response = match ipc::call(&socket, &request) {
+    // a program that reads JSON off a terminal gets nothing else
+    let answer = if json {
+        ipc::call(&socket, &request)
+    } else {
+        progress::ask(shell, &socket, &request)
+    };
+    let response = match answer {
         Ok(response) => response,
         Err(err) => return no_answer(shell, &err, &socket, command, args),
     };
@@ -728,15 +754,73 @@ fn client(verb: &'static Verb, args: &[String], shell: &mut Shell<'_>) -> u8 {
                 sayln!(shell.out, "{}", plain(&response.message));
             }
             if command == "add" && shell.asks {
-                sayln!(
-                    shell.out,
-                    "To connect:  {}ghostlane connect",
-                    shell.machine.again()
-                );
+                print_step_after_add(shell, &socket, &response.message);
             }
         }
     }
     0
+}
+
+/// The link `add -` is given: asked for at a terminal, else read from the
+/// input. The exit code when none came.
+fn read_link(shell: &mut Shell<'_>) -> Result<String, u8> {
+    if shell.asks {
+        let Some(link) = menu::ask_link(shell) else {
+            return Err(0);
+        };
+        return if menu::was_cut(shell, &link) {
+            Err(1)
+        } else {
+            Ok(link)
+        };
+    }
+    let mut text = Vec::new();
+    let read = (&mut *shell.input)
+        .take(LONGEST_INPUT)
+        .read_to_end(&mut text);
+    if let Err(err) = read {
+        sayln!(shell.err, "the link could not be read: {err}");
+        return Err(1);
+    }
+    let link = menu::unwrapped(&String::from_utf8_lossy(&text));
+    if link.is_empty() {
+        sayln!(
+            shell.err,
+            "add - reads the link from the input, and nothing came"
+        );
+        sayln!(shell.err, "See 'ghostlane help add'.");
+        return Err(2);
+    }
+    Ok(link)
+}
+
+/// What to do after an `add`: connect, when there is something to connect.
+/// The service keeps a list whose host turned this device away, without lines.
+fn print_step_after_add(shell: &mut Shell<'_>, socket: &Path, said: &str) {
+    let list = Request {
+        verb: "list".to_string(),
+        ..Request::default()
+    };
+    let entries = progress::ask(shell, socket, &list).map_or(Vec::new(), |answer| answer.entries);
+    if entries.iter().any(|entry| entry.problem.is_empty()) {
+        sayln!(
+            shell.out,
+            "To connect:  {}ghostlane connect",
+            shell.machine.again()
+        );
+    } else if said.contains(ipc::DEVICE_REFUSED) {
+        print_refused_step(shell);
+    }
+}
+
+/// What to do about lists that have no lines because their hosts turned this
+/// device away: the reason stands above, and only the provider can lift it.
+fn print_refused_step(shell: &mut Shell<'_>) {
+    sayln!(
+        shell.out,
+        "There is nothing to connect until your provider lets this device in. Then:\n  {}ghostlane refresh",
+        shell.machine.again()
+    );
 }
 
 /// A command that takes one argument and got none, or several.
@@ -754,7 +838,7 @@ fn wrong_count(verb: &Verb, given: usize, shell: &mut Shell<'_>) -> u8 {
         "add" => {
             sayln!(
                 shell.err,
-                "add needs the link your provider gave you, in quotes\n"
+                "add needs the link your provider gave you: '{ADD}' asks for it\n"
             );
             say!(shell.err, "{}", verb.help);
             return 2;
@@ -800,7 +884,7 @@ pub(crate) fn no_answer(
             // a link in the arguments is a credential: it is not repeated
             let again = match command {
                 "" => String::new(),
-                "add" => " add '<the link>'".to_string(),
+                "add" => " add -".to_string(),
                 "remove" => " remove '<title>'".to_string(),
                 _ => {
                     let word = |arg: &String| match arg.split_once('=') {
@@ -814,11 +898,11 @@ pub(crate) fn no_answer(
                     format!(" {command} {}", words.join(" "))
                 }
             };
+            let again = format!("ghostlane{}", again.trim_end());
             sayln!(
                 shell.err,
-                "  run it as root:  {}ghostlane{}",
-                shell.machine.as_root(),
-                again.trim_end()
+                "  run it as root:  {}",
+                shell.machine.as_root(&again)
             );
             if packaged {
                 // the unit's socket is the group's: mode 0660, and its
@@ -842,7 +926,7 @@ pub(crate) fn refusal(shell: &Shell<'_>, response: &Response) -> String {
     let message = plain(&response.message);
     match response.error.as_str() {
         "no_subscription" if response.message == ipc::NOTHING_ADDED => format!(
-            "nothing is added yet; add the link your provider gave you:\n  {}ghostlane add '<the link>'",
+            "nothing is added yet; add the link your provider gave you:\n  {}{ADD}",
             shell.machine.again()
         ),
         "fetch" => format!(
@@ -919,6 +1003,12 @@ pub(crate) fn print_status(shell: &mut Shell<'_>, status: Option<&Status>) {
             status.mode
         );
     }
+    if status.runs_as_root && status.mode == "tun" {
+        sayln!(
+            shell.out,
+            "Outside:   what root runs (the service runs as root here)"
+        );
+    }
     if let Some(line) = &status.line {
         sayln!(shell.out, "Line:      {}", line_name(line));
     }
@@ -967,6 +1057,11 @@ pub(crate) fn print_status(shell: &mut Shell<'_>, status: Option<&Status>) {
     print_next_step(shell, status);
 }
 
+/// A list with no lines, since its host turned this device away.
+fn refused(list: &ipc::SubscriptionView) -> bool {
+    list.error.starts_with(ipc::DEVICE_REFUSED)
+}
+
 /// What to do when nothing is connected.
 fn print_next_step(shell: &mut Shell<'_>, status: &Status) {
     let again = shell.machine.again();
@@ -974,9 +1069,10 @@ fn print_next_step(shell: &mut Shell<'_>, status: &Status) {
         "idle" if status.subscriptions.is_empty() => {
             sayln!(
                 shell.out,
-                "Nothing is added yet. Add the link your provider gave you:\n  {again}ghostlane add '<the link>'"
+                "Nothing is added yet. Add the link your provider gave you:\n  {again}{ADD}"
             );
         }
+        "idle" if status.subscriptions.iter().all(refused) => print_refused_step(shell),
         "idle" => sayln!(
             shell.out,
             "Nothing is connected. Pick a server from a menu, or name a country or a number:\n  {again}ghostlane connect\n  {again}ghostlane connect 1"
@@ -1016,7 +1112,7 @@ pub(crate) fn print_list(shell: &mut Shell<'_>, entries: &[EntryView], note: &st
         if note.is_empty() {
             sayln!(
                 shell.out,
-                "No servers yet. Add the link your provider gave you:\n  {}ghostlane add '<the link>'",
+                "No servers yet. Add the link your provider gave you:\n  {}{ADD}",
                 shell.machine.again()
             );
         }

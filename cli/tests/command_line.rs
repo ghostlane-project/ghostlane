@@ -6,6 +6,7 @@ mod common;
 
 use std::collections::HashMap;
 use std::fs;
+use std::io::Write as _;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
 use std::process::{Child, Command, Output, Stdio};
@@ -18,6 +19,7 @@ use ghostlane_cli::commands::{
 };
 use ghostlane_cli::ipc::{self, CallError, EntryView, ProxyView, Request, Response, Status};
 use ghostlane_cli::store::{self, Config, Proxy, Selection};
+use ghostlane_cli::terminal::Machine;
 
 const FLAG: &str = "\u{1f1e9}\u{1f1ea}";
 const LIST: &str = "https://sub.example/sub/a/b?c=olcbox";
@@ -167,7 +169,7 @@ fn a_mistyped_command_is_answered_with_the_one_that_was_meant() {
         (link.code, link.stderr.as_str()),
         (
             2,
-            "this is a link; add it with:\n  ghostlane add '<the link>'\n"
+            "this is a link; add it with this, which asks for it:\n  ghostlane add -\n"
         )
     );
     let flag = ghostlane(&["--json", "status"]);
@@ -305,7 +307,15 @@ fn status_shows_a_refused_list() {
     let status = ghostlane(&["status", "--socket", &daemon.socket()]);
     let want = "State:     idle\nList:      https://sub.example/sub/a/\u{2026}  (Acme)  ERROR: device refused: This list has no place for this device. Ask your provider.\n";
     assert_eq!(status.code, 0);
-    assert!(status.stdout.starts_with(want), "{}", status.stdout);
+    // there is nothing to connect: "ghostlane connect" only said this again
+    let step = "There is nothing to connect until your provider lets this device in. Then:\n  ";
+    let step = format!("{want}{step}");
+    assert!(status.stdout.starts_with(&step), "{}", status.stdout);
+    assert!(
+        status.stdout.ends_with("ghostlane refresh\n"),
+        "{}",
+        status.stdout
+    );
 
     let nothing = FakeDaemon::start(|_| Response {
         ok: true,
@@ -381,7 +391,7 @@ fn a_list_says_why_it_is_empty() {
         (list.code, list.stdout.as_str()),
         (
             0,
-            "No servers yet. Add the link your provider gave you:\n  ghostlane add '<the link>'\n"
+            "No servers yet. Add the link your provider gave you:\n  ghostlane add -\n"
         )
     );
 }
@@ -445,7 +455,7 @@ fn a_command_line_that_says_too_little_or_too_much_is_refused() {
         ),
         (
             vec!["add", "--socket", socket],
-            format!("add needs the link your provider gave you, in quotes\n\n{help}"),
+            format!("add needs the link your provider gave you: 'ghostlane add -' asks for it\n\n{help}"),
         ),
         (
             vec!["remove", "--socket", socket],
@@ -488,7 +498,7 @@ fn a_refusal_of_the_daemon_is_said_in_words() {
         (
             1,
             "",
-            "nothing is added yet; add the link your provider gave you:\n  ghostlane add '<the link>'\n"
+            "nothing is added yet; add the link your provider gave you:\n  ghostlane add -\n"
         )
     );
     let json = ghostlane(&["connect", "DE", "--json", "--socket", &daemon.socket()]);
@@ -526,7 +536,7 @@ fn an_idle_status_says_what_to_do_next() {
     };
     assert_eq!(
         status(idle.clone()),
-        "State:     idle\nNothing is added yet. Add the link your provider gave you:\n  ghostlane add '<the link>'\n"
+        "State:     idle\nNothing is added yet. Add the link your provider gave you:\n  ghostlane add -\n"
     );
     let added = Status {
         subscriptions: vec![ipc::SubscriptionView {
@@ -585,7 +595,7 @@ fn a_socket_of_somebody_else_is_not_a_daemon_that_is_down() {
         let Some(refused) = as_nobody(&["add", "vless://secret@203.0.113.9:443"]) else {
             return;
         };
-        check_not_allowed(&refused, " add '<the link>'");
+        check_not_allowed(&refused, " add -");
         let refused = as_nobody(&["status", "--json"]).expect("it ran before");
         check_not_allowed(&refused, " status --json");
         let list = "--subscription=https://sub.example/secret";
@@ -612,7 +622,10 @@ fn check_not_allowed(output: &Output, again: &str) {
         ),
         "{said}"
     );
-    assert!(said.contains(&format!("ghostlane{again}\n")), "{said}");
+    // with what this machine becomes root by: it may have no sudo
+    let nobody = Machine::new(65534, &|_| String::new(), |path| Path::new(path).exists());
+    let again = nobody.as_root(&format!("ghostlane{again}"));
+    assert!(said.contains(&format!("  {again}\n")), "{said}");
     assert!(
         !said.contains("not running") && !said.contains("secret"),
         "{said}"
@@ -638,6 +651,41 @@ fn as_nobody(args: &[&str]) -> Option<Output> {
         .uid(65534)
         .gid(65534);
     command.output().ok()
+}
+
+/// `add -`: a link that is in no command line, so in no shell's history and in
+/// no log of sudo's.
+#[test]
+fn a_link_can_come_from_the_input() {
+    let link = "vless://secret@203.0.113.9:443?type=tcp#Home";
+    let daemon = FakeDaemon::start(|request| Response {
+        ok: true,
+        message: gocompat_line(&request),
+        ..Response::default()
+    });
+    let add = |input: &str| {
+        let mut child = program()
+            .args(["add", "-"])
+            .env("GHOSTLANE_SOCKET", daemon.socket())
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("the program starts");
+        let mut stdin = child.stdin.take().expect("its input");
+        stdin.write_all(input.as_bytes()).expect("the link");
+        drop(stdin);
+        child.wait_with_output().expect("the program ends")
+    };
+    let added = add(&format!("{link}\n"));
+    assert_eq!(ended(&added), (Some(0), String::new()));
+    assert_eq!(
+        String::from_utf8_lossy(&added.stdout),
+        format!("{{\"verb\":\"add\",\"source\":\"{link}\"}}\n")
+    );
+    let nothing =
+        "add - reads the link from the input, and nothing came\nSee 'ghostlane help add'.\n";
+    assert_eq!(ended(&add("\n")), (Some(2), nothing.to_string()));
 }
 
 #[test]

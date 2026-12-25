@@ -1,14 +1,17 @@
 //! Who is at the other end of a command line, and what this machine calls
-//! things: whether questions may be asked, the few colours, the table of the
-//! servers, and the commands of this machine's init system, so that a next
-//! step works as it is printed.
+//! things: whether questions may be asked, the few colours, a link that is
+//! not to be seen, the table of the servers, and the commands of this
+//! machine's init system, so that a next step works as it is printed.
 
 use std::io::{self, BufRead, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::thread;
 
 use signal_hook::consts::SIGINT;
 use signal_hook::iterator::Signals;
+
+use crate::commands;
 
 /// What a command line reads from and writes to.
 pub struct Shell<'a> {
@@ -66,6 +69,61 @@ impl Drop for Following {
     }
 }
 
+/// The terminal's settings from before what is typed was hidden, for as long as
+/// it is: whoever ends the program then has to put them back.
+static HIDDEN: Mutex<Option<libc::termios>> = Mutex::new(None);
+
+fn hidden() -> MutexGuard<'static, Option<libc::termios>> {
+    HIDDEN.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Keeps what is typed off the screen for as long as it lives. The terminal
+/// itself writes back what is typed, so a pasted link, which is a credential,
+/// would stay on the screen and in every record of the session. The terminal
+/// goes on reading whole lines, as for a password: nothing else of it changes.
+pub struct Unseen(());
+
+impl Unseen {
+    pub fn start() -> Unseen {
+        let mut before = hidden();
+        if before.is_none() {
+            // SAFETY: tcgetattr writes into the zeroed struct it is given, and
+            // refuses what is not a terminal; tcsetattr only reads it.
+            unsafe {
+                let mut now: libc::termios = std::mem::zeroed();
+                if libc::tcgetattr(libc::STDIN_FILENO, &mut now) == 0 {
+                    let mut quiet = now;
+                    quiet.c_lflag &= !libc::ECHO;
+                    // Enter still begins a new line
+                    quiet.c_lflag |= libc::ECHONL;
+                    if libc::tcsetattr(libc::STDIN_FILENO, libc::TCSANOW, &quiet) == 0 {
+                        *before = Some(now);
+                    }
+                }
+            }
+        }
+        Unseen(())
+    }
+
+    /// Whether the terminal took it: the question says so.
+    pub fn holds(&self) -> bool {
+        hidden().is_some()
+    }
+}
+
+impl Drop for Unseen {
+    fn drop(&mut self) {
+        show_typing();
+    }
+}
+
+fn show_typing() {
+    if let Some(before) = hidden().take() {
+        // SAFETY: tcsetattr reads the settings tcgetattr gave.
+        unsafe { libc::tcsetattr(libc::STDIN_FILENO, libc::TCSANOW, &before) };
+    }
+}
+
 /// Makes Ctrl+C end the program on a line of its own, and say what goes on
 /// without it: it stops the watching, not the service. For the program on a
 /// terminal, not for `run`, whose signals are the daemon's.
@@ -78,6 +136,8 @@ pub fn leave_on_interrupt() {
         if signals.forever().next().is_none() {
             return;
         }
+        // the shell after this one would get a terminal that shows nothing
+        show_typing();
         let words = if FOLLOWING.load(Ordering::SeqCst) {
             format!(
                 "\nThe service goes on without you. See it with:\n  {}ghostlane status\n",
@@ -156,8 +216,19 @@ pub struct Machine {
     uid: u32,
     /// The command that made this run root's (`sudo`, `doas`), if one did.
     raised: &'static str,
+    router: bool,
     exists: fn(&str) -> bool,
 }
+
+/// Where the programs a next step names are looked for; the last is Entware's.
+const PROGRAM_DIRS: &[&str] = &[
+    "/usr/bin",
+    "/bin",
+    "/usr/sbin",
+    "/sbin",
+    "/usr/local/bin",
+    "/opt/bin",
+];
 
 impl Machine {
     pub fn new(uid: u32, getenv: &dyn Fn(&str) -> String, exists: fn(&str) -> bool) -> Machine {
@@ -173,6 +244,7 @@ impl Machine {
         Machine {
             uid,
             raised,
+            router: commands::is_router(getenv),
             exists,
         }
     }
@@ -193,14 +265,36 @@ impl Machine {
         self.raised
     }
 
-    /// What stands before a command that only root may run.
-    pub fn as_root(&self) -> &'static str {
+    /// Whether this is a router: its proxy is for the router's own tools, not
+    /// for a shell on it.
+    pub fn router(&self) -> bool {
+        self.router
+    }
+
+    /// Whether a program is installed here.
+    pub fn has(&self, program: &str) -> bool {
+        PROGRAM_DIRS
+            .iter()
+            .any(|dir| (self.exists)(&format!("{dir}/{program}")))
+    }
+
+    /// The program this user becomes root with, for one command. A system set
+    /// up with a password for root may have neither sudo nor doas.
+    fn raises(&self) -> Option<&'static str> {
+        ["sudo", "doas"]
+            .into_iter()
+            .find(|program| self.has(program))
+    }
+
+    /// A command that only root may run, as this user types it.
+    pub fn as_root(&self, command: &str) -> String {
         if self.uid == 0 {
-            self.raised
-        } else if !(self.exists)("/usr/bin/sudo") && (self.exists)("/usr/bin/doas") {
-            "doas "
-        } else {
-            "sudo "
+            return format!("{}{command}", self.raised);
+        }
+        match self.raises() {
+            Some(raise) => format!("{raise} {command}"),
+            // the "-" gives root's own PATH: usermod is not on a user's
+            None => format!("su - root -c {}", quoted(command)),
         }
     }
 
@@ -218,7 +312,7 @@ impl Machine {
         } else {
             "ghostlane run"
         };
-        format!("{}{start}", self.as_root())
+        self.as_root(start)
     }
 
     /// Where the service's log is read here; none where it is run by hand.
@@ -234,18 +328,24 @@ impl Machine {
         } else {
             return None;
         };
-        Some(format!("{}{log}", self.as_root()))
+        Some(self.as_root(log))
     }
 
     /// How this user joins the group the control socket belongs to: busybox
     /// (Alpine) has no usermod.
     pub fn join_group(&self) -> String {
-        let join = if (self.exists)("/usr/sbin/usermod") || (self.exists)("/usr/bin/usermod") {
-            "usermod -aG ghostlane \"$USER\""
-        } else {
-            "addgroup \"$USER\" ghostlane"
+        let join = |user: &str| {
+            if self.has("usermod") {
+                format!("usermod -aG ghostlane {user}")
+            } else {
+                format!("addgroup {user} ghostlane")
+            }
         };
-        format!("{}{join}", self.as_root())
+        if self.uid != 0 && self.raises().is_none() {
+            // this shell writes the name in: in the one su starts it is root's
+            return format!("su - root -c \"{}\"", join("$USER"));
+        }
+        self.as_root(&join("\"$USER\""))
     }
 }
 
@@ -319,16 +419,27 @@ mod tests {
             "SUDO_USER" => "alice".to_string(),
             _ => String::new(),
         };
-        let systemd = |path: &str| path == "/run/systemd/system" || path == "/usr/sbin/usermod";
+        let systemd = |path: &str| {
+            [
+                "/run/systemd/system",
+                "/usr/sbin/usermod",
+                "/usr/bin/sudo",
+                "/usr/bin/doas",
+            ]
+            .contains(&path)
+        };
         let user = Machine::new(1000, &none, systemd);
-        assert_eq!((user.again(), user.as_root()), ("", "sudo "));
+        assert_eq!((user.again(), user.as_root("x").as_str()), ("", "sudo x"));
         assert_eq!(user.start(), "sudo systemctl start ghostlane");
         assert_eq!(user.join_group(), "sudo usermod -aG ghostlane \"$USER\"");
         let raised = Machine::new(0, &by_sudo, systemd);
-        assert_eq!((raised.again(), raised.as_root()), ("sudo ", "sudo "));
+        assert_eq!(
+            (raised.again(), raised.as_root("x").as_str()),
+            ("sudo ", "sudo x")
+        );
         // a root shell has no sudo to offer, and may not have the program
         let root = Machine::new(0, &none, systemd);
-        assert_eq!((root.again(), root.as_root()), ("", ""));
+        assert_eq!((root.again(), root.as_root("x").as_str()), ("", "x"));
         assert_eq!(root.log().as_deref(), Some("journalctl -u ghostlane -n 50"));
 
         let alpine = |path: &str| path == "/run/openrc" || path == "/usr/bin/doas";
@@ -342,6 +453,44 @@ mod tests {
         let container = Machine::new(0, &none, |_| false);
         assert_eq!(container.start(), "ghostlane run");
         assert_eq!(container.log(), None);
+    }
+
+    /// Neither sudo nor doas: a Debian set up with a password for root, a base
+    /// Arch. "sudo ..." answered "command not found" there.
+    #[test]
+    fn without_sudo_the_next_step_is_sus() {
+        let bare = |path: &str| path == "/run/systemd/system" || path == "/usr/sbin/usermod";
+        let user = Machine::new(1000, &|_| String::new(), bare);
+        assert_eq!(user.start(), "su - root -c 'systemctl start ghostlane'");
+        // what su runs is one argument, whatever is quoted in it
+        assert_eq!(
+            user.as_root("ghostlane connect 'DE x'"),
+            r"su - root -c 'ghostlane connect '\''DE x'\'''"
+        );
+        assert_eq!(
+            user.join_group(),
+            "su - root -c \"usermod -aG ghostlane $USER\""
+        );
+        assert_eq!(
+            user.log().as_deref(),
+            Some("su - root -c 'journalctl -u ghostlane -n 50'")
+        );
+        // who is root needs none of it
+        let root = Machine::new(0, &|_| String::new(), bare);
+        assert_eq!(root.start(), "systemctl start ghostlane");
+    }
+
+    #[test]
+    fn a_router_is_known_by_its_profile() {
+        let machine = |profile: &'static str| {
+            let env = move |name: &str| match name {
+                "GHOSTLANE_PROFILE" => profile.to_string(),
+                _ => String::new(),
+            };
+            Machine::new(0, &env, |path| path == "/opt/bin/curl")
+        };
+        assert!(machine("router").router() && !machine("server").router());
+        assert!(machine("router").has("curl") && !machine("router").has("sudo"));
     }
 
     #[test]

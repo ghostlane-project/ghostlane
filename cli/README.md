@@ -16,7 +16,7 @@ sudo ghostlane                            # a menu: paste your provider's link, 
 The same by commands:
 
 ```sh
-sudo ghostlane add 'https://…/sub/…'      # the subscription URL your provider gave you, or one vless:// / hy2:// / olcrtc:// line
+sudo ghostlane add -                      # asks for the link your provider gave you: a list, or one vless:// / hy2:// / olcrtc:// line
 sudo ghostlane connect DE --proxy         # SOCKS5 + HTTP on 127.0.0.1:1080
 sudo ghostlane connect DE --tun           # the whole machine; SSH and your services keep working
 sudo ghostlane status

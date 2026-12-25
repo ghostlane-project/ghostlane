@@ -36,6 +36,10 @@ pub const NOT_ALLOWED: &str = "the ghostlane service does not take commands from
 /// its link is a credential.
 pub const INLINE_VIEW: &str = "inline line";
 
+/// How the error of a list begins whose host turned this device away: there is
+/// no line in it to connect until the host lets the device in.
+pub const DEVICE_REFUSED: &str = "device refused: ";
+
 /// The message of `no_subscription` when nothing is added at all.
 pub const NOTHING_ADDED: &str = "add a list first: ghostlane add <url>";
 
@@ -125,6 +129,11 @@ pub struct Status {
     pub since: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub last_error: String,
+    /// The service runs as root. In tun mode it leaves its own user's traffic
+    /// outside the tunnel and the kill switch, and here that is all root runs.
+    /// Left out where it has a user of its own, as the packages make it.
+    #[serde(skip_serializing_if = "is_false")]
+    pub runs_as_root: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub line: Option<EntryView>,
     #[serde(skip_serializing_if = "Option::is_none")]

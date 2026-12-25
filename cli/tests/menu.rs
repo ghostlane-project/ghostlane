@@ -20,7 +20,7 @@ use common::{FakeDaemon, Outcome, Scratch};
 use ghostlane_cli::commands;
 use ghostlane_cli::ipc::{self, EntryView, ProxyView, Request, Response, Status, SubscriptionView};
 use ghostlane_cli::menu;
-use ghostlane_cli::progress::{follow_at, Pace};
+use ghostlane_cli::progress::{ask_at, follow_at, Pace};
 use ghostlane_cli::terminal::{Machine, Shell};
 
 const FLAG: &str = "\u{1f1e9}\u{1f1ea}";
@@ -168,6 +168,11 @@ fn serve(service: Service) -> (Arc<Mutex<Service>>, FakeDaemon) {
 /// Runs something with the lines a person types; the terminal is one of a
 /// root shell on a systemd machine.
 fn typed(input: &str, run: impl FnOnce(&mut Shell<'_>) -> u8) -> Outcome {
+    let server = |path: &str| path == "/run/systemd/system" || path == "/usr/bin/curl";
+    typed_on(Machine::new(0, &|_| String::new(), server), input, run)
+}
+
+fn typed_on(machine: Machine, input: &str, run: impl FnOnce(&mut Shell<'_>) -> u8) -> Outcome {
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let code = run(&mut Shell {
         input: &mut input.as_bytes(),
@@ -175,7 +180,7 @@ fn typed(input: &str, run: impl FnOnce(&mut Shell<'_>) -> u8) -> Outcome {
         err: &mut err,
         asks: true,
         colour: false,
-        machine: Machine::new(0, &|_| String::new(), |path| path == "/run/systemd/system"),
+        machine,
     });
     Outcome {
         code,
@@ -392,10 +397,7 @@ fn a_link_pasted_at_the_menu_is_added_and_the_end_of_the_input_leaves() {
     let done = typed(&long, |shell| menu::run(shell, &daemon.socket_path()));
     has(
         &done,
-        &[
-            "longer than a terminal takes",
-            "ghostlane add \"$(cat link.txt)\"",
-        ],
+        &["longer than a terminal takes", "ghostlane add - < link.txt"],
     );
     assert_eq!(verbs(&service), ["add"]);
 }
@@ -531,6 +533,153 @@ fn the_whole_machine_has_nothing_to_paste() {
         ],
     );
     assert!(!done.stdout.contains("export"), "{}", done.stdout);
+    assert!(!done.stdout.contains("root"), "{}", done.stdout);
+}
+
+/// The service of a container, or one started by hand: the tunnel lets past
+/// what its own user sends, and that is root. "Everything" was not true there,
+/// and the check, typed into the same shell, showed the machine's own address.
+#[test]
+fn a_service_of_roots_does_not_promise_the_whole_machine() {
+    let one = entry(1, "DE one", "DE");
+    let whole = Status {
+        proxy: None,
+        mode: "tun".to_string(),
+        kill_switch: true,
+        runs_as_root: true,
+        ..up(&one)
+    };
+    let (_, daemon) = serve(Service {
+        entries: vec![one],
+        now: whole,
+        ..Service::default()
+    });
+    let socket = daemon.socket();
+    let args = ["connect", "--socket", &socket].map(str::to_string);
+    let done = typed("3\n", |shell| commands::run_on(&args, shell));
+    has(
+        &done,
+        &[
+            "   2  The whole machine, except what root runs",
+            "   3  The same, and only root's traffic outside",
+            "This machine goes through the tunnel now, except what root runs",
+            "(kill switch), but not root's.",
+            "Check it as another user than root",
+        ],
+    );
+    assert!(!done.stdout.contains("verything"), "{}", done.stdout);
+    let menu = typed("", |shell| menu::run(shell, &daemon.socket_path()));
+    has(&menu, &["goes through it, except what root runs"]);
+    let status = common::ghostlane(&["status", "--socket", &socket]);
+    has(
+        &status,
+        &["(tun mode, kill switch on)\nOutside:   what root runs"],
+    );
+}
+
+/// Nobody pastes export lines on a router, and its shell has no curl.
+#[test]
+fn a_router_is_told_what_its_proxy_is_for() {
+    let one = entry(1, "DE one", "DE");
+    let (_, daemon) = serve(Service {
+        now: up(&one),
+        ..Service::default()
+    });
+    let env = |name: &str| match name {
+        "GHOSTLANE_PROFILE" => "router".to_string(),
+        _ => String::new(),
+    };
+    let router = Machine::new(0, &env, |path| path == "/etc/rc.common");
+    let done = typed_on(router, "", |shell| {
+        follow_at(shell, &daemon.socket_path(), &quick())
+    });
+    has(
+        &done,
+        &[
+            "127.0.0.1:1080",
+            "XKeen or Podkop",
+            "docs/routers.md",
+            "To stop it:",
+        ],
+    );
+    for not_here in ["export", "curl", "paste"] {
+        assert!(!done.stdout.contains(not_here), "{}", done.stdout);
+    }
+    // a server without curl is not told to use it either
+    let bare = Machine::new(0, &|_| String::new(), |_| false);
+    let done = typed_on(bare, "", |shell| {
+        follow_at(shell, &daemon.socket_path(), &quick())
+    });
+    has(&done, &["export ALL_PROXY=", "To stop it:"]);
+    assert!(!done.stdout.contains("curl"), "{}", done.stdout);
+}
+
+/// The service does one thing at a time: a request may wait for the end of a
+/// line that does not answer.
+#[test]
+fn a_request_that_takes_long_gives_a_sign_of_life() {
+    let daemon = FakeDaemon::start(|_| {
+        thread::sleep(Duration::from_millis(300));
+        Response {
+            ok: true,
+            ..Response::default()
+        }
+    });
+    let ask = |shell: &mut Shell<'_>| {
+        let answer = ask_at(
+            shell,
+            &daemon.socket_path(),
+            &Request::default(),
+            Duration::from_millis(50),
+        );
+        u8::from(!answer.expect("an answer").ok)
+    };
+    let done = typed("", ask);
+    assert_eq!(done.code, 0);
+    has(&done, &["  still waiting for the service (0 s)\n"]);
+    // a script is told nothing
+    let done = typed("", |shell| {
+        shell.asks = false;
+        ask(shell)
+    });
+    assert_eq!((done.code, done.stdout.as_str()), (0, ""));
+}
+
+/// "ghostlane connect" after an add that brought nothing to connect only said
+/// the refusal again.
+#[test]
+fn the_step_after_an_add_is_one_that_works() {
+    let add = |entries: Vec<EntryView>, said: &'static str| {
+        let daemon = FakeDaemon::start(move |request| Response {
+            ok: true,
+            message: if request.verb == "add" { said } else { "" }.to_string(),
+            entries: if request.verb == "list" {
+                entries.clone()
+            } else {
+                Vec::new()
+            },
+            ..Response::default()
+        });
+        let args = ["add", LINK, "--socket", &daemon.socket()].map(str::to_string);
+        typed("", |shell| commands::run_on(&args, shell)).stdout
+    };
+    assert_eq!(
+        add(vec![entry(1, "Home", "")], "added Home"),
+        "added Home\nTo connect:  ghostlane connect\n"
+    );
+    let refused = "Acme: device refused: it is in use on 2 devices";
+    assert_eq!(
+        add(Vec::new(), refused),
+        format!(
+            "{refused}\nThere is nothing to connect until your provider lets this device in. Then:\n  ghostlane refresh\n"
+        )
+    );
+    let unusable = EntryView {
+        problem: "trojan:// is not supported".to_string(),
+        ..entry(1, "FR one", "FR")
+    };
+    let said = "Acme: 1 entries (0 usable now)";
+    assert_eq!(add(vec![unusable], said), format!("{said}\n"));
 }
 
 // ---------------------------------------------------------------------------
@@ -619,6 +768,16 @@ impl OnTerminal {
         }
     }
 
+    /// Whether the terminal shows what is typed.
+    fn echoes(&self) -> bool {
+        // SAFETY: tcgetattr writes into the zeroed struct it is given.
+        unsafe {
+            let mut now: libc::termios = std::mem::zeroed();
+            assert_eq!(libc::tcgetattr(self.keys.as_raw_fd(), &mut now), 0);
+            now.c_lflag & libc::ECHO != 0
+        }
+    }
+
     fn press(&mut self, keys: &str) {
         self.keys.write_all(keys.as_bytes()).expect("the keys");
     }
@@ -681,6 +840,48 @@ fn on_a_terminal_the_program_alone_is_the_menu() {
         "{}",
         connect.screen()
     );
+}
+
+/// The terminal itself writes back what is typed: a link would stay on the
+/// screen, in its scrollback and in a recording of the session.
+#[test]
+fn a_pasted_link_is_not_seen_on_the_terminal() {
+    let (service, daemon) = serve(Service {
+        now: state("idle"),
+        ..Service::default()
+    });
+    let socket = daemon.socket_path();
+    let mut menu = OnTerminal::start(&[], &socket, &[]);
+    menu.wait_for("Number (Enter to quit): ");
+    menu.press("3\n");
+    menu.wait_for("it is not shown here (Enter to go back): ");
+    menu.press(&format!("{LINK}\n"));
+    menu.wait_for("added Home");
+    assert!(!menu.screen().contains("secret"), "{}", menu.screen());
+    // the other questions show what is typed, as before
+    menu.press("9\n");
+    menu.wait_for("Number (Enter to quit): 9");
+    menu.press("\n");
+    assert_eq!(menu.code(), Some(0));
+
+    let mut add = OnTerminal::start(&["add", "-"], &socket, &[]);
+    add.wait_for("it is not shown here");
+    add.press(&format!("{LINK}\n"));
+    add.wait_for("To connect:  ");
+    assert_eq!(add.code(), Some(0));
+    assert!(!add.screen().contains("secret"), "{}", add.screen());
+    let asked = service.lock().expect("the service").asked.clone();
+    let sources: Vec<&str> = asked.iter().map(|r| r.source.as_str()).collect();
+    assert_eq!(sources, [LINK, LINK]);
+
+    // Ctrl+C at the question: the shell gets a terminal that shows what is typed
+    let mut left = OnTerminal::start(&["add", "-"], &socket, &[]);
+    left.wait_for("it is not shown here");
+    assert!(!left.echoes());
+    left.press("\u{3}");
+    assert_eq!(left.code(), Some(130));
+    assert!(left.echoes());
+    assert_eq!(verbs(&service), ["add", "add"]);
 }
 
 #[test]

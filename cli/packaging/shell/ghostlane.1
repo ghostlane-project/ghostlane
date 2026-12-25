@@ -34,7 +34,7 @@ Commands:
   help [command]       This text, or one command\(aqs details and examples
 
 Quick start:
-  ghostlane add \(aqhttps://\[u2026]/sub/\[u2026]\(aq      # the link your provider gave you
+  ghostlane add \-                      # asks for the link your provider gave you
   ghostlane connect                    # asks where to and how
   ghostlane connect DE \-\-proxy         # SOCKS5 + HTTP on 127.0.0.1:1080, no privileges
   ghostlane connect DE \-\-tun           # the whole machine; SSH and your services keep working
@@ -55,6 +55,8 @@ Docs: https://github.com/ghostlane\-project/ghostlane/blob/main/docs/cli.md
 ghostlane add <source>
 
 Adds a subscription and fetches it at once. <source> is one of:
+  \-                   asks for the link, and does not show it; in a script, or
+                      with < link.txt, the link is read from the input
   a list URL          https://provider.example/sub/\[u2026]  (the ?c=olcbox variant of a partner list)
   a ghostlane:// link ghostlane://add?url=\[u2026]  or  ghostlane://add/<url>
   one line            \(aqolcrtc://telemost?vp8channel@\[u2026]#<key>$DE \[u00B7] olcRTC\(aq, a vless:// or a
@@ -62,9 +64,13 @@ Adds a subscription and fetches it at once. <source> is one of:
 
 The list is refreshed on the interval the provider announces (default every
 24 h) and on \(aqghostlane refresh\(aq. The URL is a credential: it is stored
-root\-only under /var/lib/ghostlane and never printed in full.
+root\-only under /var/lib/ghostlane and never printed in full. Typed into the
+command it stays in the shell\(aqs history, and with sudo in the system\(aqs log:
+\&\(aqghostlane add \-\(aq and the menu keep it out of both.
 
 Examples:
+  ghostlane add \-
+  ghostlane add \- < link.txt
   ghostlane add \(aqhttps://sub.example/sub/a1b2c3/token?c=olcbox\(aq
   ghostlane add \(aqolcrtc://wbstream?vp8channel@room_x#<64 hex>$DE \[u00B7] VP8 \[u00B7] WB\(aq
   ghostlane add \(aqvless://<uuid>@203.0.113.9:443?type=tcp&security=reality&sni=\[u2026]&pbk=\[u2026]&sid=\[u2026]&flow=xtls\-rprx\-vision#DE\(aq
@@ -131,6 +137,9 @@ proven through a local proxy first, so a dead server never gets the tun.
             inbound services keep working; \(aqdisconnect\(aq or stopping the service
             opens the box again. Connections opened before the switch keep
             their path.
+  A service that runs as root (a container, \(aqghostlane run\(aq by hand) leaves
+  what root runs outside the tunnel and the kill switch: they let past the
+  service\(aqs own user. The packages give it a user of its own.
 
 The selection is remembered: the service reconnects it after a reboot.
 A line that does not answer within a minute, or three failed liveness probes

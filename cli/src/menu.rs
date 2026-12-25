@@ -4,20 +4,21 @@
 //! busybox. Every item asks the service what its command asks it.
 //!
 //! An empty line, or the end of the input, goes back one step and out of the
-//! menu at its top. What is typed is never printed back: a pasted link is a
-//! credential, also where it was pasted at the wrong question.
+//! menu at its top. A link is a credential: the program never prints one back,
+//! and where it asks for one it has the terminal not show it either. At the
+//! other questions the terminal shows what is typed, a link pasted there too.
 
 use std::path::Path;
 
-use crate::commands::{self, line_name, no_answer, print_list, refusal, usage};
+use crate::commands::{line_name, no_answer, print_list, refusal, usage};
 use crate::ipc::{self, EntryView, Request, Response, Status, SubscriptionView};
 use crate::progress;
-use crate::terminal::{plain, width, Shell, Tone};
+use crate::terminal::{plain, width, Shell, Tone, Unseen};
 
 const ITEMS: &[&str] = &[
     "Connect",
     "Disconnect",
-    "Add a list or a server (paste a link)",
+    "Add a list or a server (it asks for the link)",
     "Show the servers",
     "Refresh the lists",
     "Remove a list or a server",
@@ -149,8 +150,12 @@ fn place_and_connect(
         return Ok(None);
     };
     request.selector = place;
-    if request.mode.is_empty() && !pick_mode(shell, &mut request) {
-        return Ok(None);
+    // a router has one answer, its proxy, and is not asked
+    if request.mode.is_empty() && !shell.machine.router() {
+        let root = status(shell, socket)?.runs_as_root;
+        if !pick_mode(shell, &mut request, root) {
+            return Ok(None);
+        }
     }
     sayln!(shell.out);
     let Some(answer) = ask_service(shell, socket, &request)? else {
@@ -262,24 +267,26 @@ fn selector_of(entry: &EntryView, entries: &[EntryView]) -> String {
 }
 
 /// How the tunnel is used, in plain words. False when the question was left.
-/// A router has one answer: its proxy.
-fn pick_mode(shell: &mut Shell<'_>, request: &mut Request) -> bool {
-    if commands::is_router(&|name| std::env::var(name).unwrap_or_default()) {
-        return true;
-    }
+/// `root`: the service runs as root, and the tunnel leaves out what root runs.
+fn pick_mode(shell: &mut Shell<'_>, request: &mut Request, root: bool) -> bool {
+    let (tun, kill_switch) = if root {
+        (
+            "The whole machine, except what root runs (the service runs as root here)",
+            "The same, and only root's traffic outside the tunnel while it is down (kill switch)",
+        )
+    } else {
+        (
+            "The whole machine: everything goes through the tunnel, SSH keeps working",
+            "The whole machine, and nothing outside the tunnel while it is down (kill switch)",
+        )
+    };
     sayln!(shell.out, "\nHow should it work?");
     sayln!(
         shell.out,
         "   1  A proxy on this machine: only the programs you point at it use the tunnel"
     );
-    sayln!(
-        shell.out,
-        "   2  The whole machine: everything goes through the tunnel, SSH keeps working"
-    );
-    sayln!(
-        shell.out,
-        "   3  The whole machine, and nothing outside the tunnel while it is down (kill switch)"
-    );
+    sayln!(shell.out, "   2  {tun}");
+    sayln!(shell.out, "   3  {kill_switch}");
     let mode = choose(
         shell,
         "Number (Enter to go back): ",
@@ -295,10 +302,7 @@ fn pick_mode(shell: &mut Shell<'_>, request: &mut Request) -> bool {
 /// Asks for a link until one is added; false when the question was left.
 fn add(shell: &mut Shell<'_>, socket: &Path) -> Result<bool, Leave> {
     loop {
-        let Some(link) = ask(
-            shell,
-            "Paste the link your provider gave you (Enter to go back): ",
-        ) else {
+        let Some(link) = ask_link(shell) else {
             return Ok(false);
         };
         if add_link(shell, socket, link)? {
@@ -307,13 +311,36 @@ fn add(shell: &mut Shell<'_>, socket: &Path) -> Result<bool, Leave> {
     }
 }
 
-fn add_link(shell: &mut Shell<'_>, socket: &Path, link: String) -> Result<bool, Leave> {
-    if link.len() >= LONGEST_LINE {
+/// Asks for a link, out of sight where the terminal can do that. None when the
+/// question was left.
+pub(crate) fn ask_link(shell: &mut Shell<'_>) -> Option<String> {
+    let unseen = Unseen::start();
+    let shown = if unseen.holds() {
+        "; it is not shown here"
+    } else {
+        ""
+    };
+    ask(
+        shell,
+        &format!("Paste the link your provider gave you{shown} (Enter to go back): "),
+    )
+}
+
+/// Whether a link that was typed is not whole; says so when it is not.
+pub(crate) fn was_cut(shell: &mut Shell<'_>, link: &str) -> bool {
+    let cut = link.len() >= LONGEST_LINE;
+    if cut {
         sayln!(
             shell.out,
-            "This link is longer than a terminal takes in one line ({LONGEST_LINE} characters), so it is\nnot whole. Save it to a file and add it from there:\n  {}ghostlane add \"$(cat link.txt)\"",
+            "This link is longer than a terminal takes in one line ({LONGEST_LINE} characters), so it is\nnot whole. Save it to a file and add it from there:\n  {}ghostlane add - < link.txt",
             shell.machine.again()
         );
+    }
+    cut
+}
+
+fn add_link(shell: &mut Shell<'_>, socket: &Path, link: String) -> Result<bool, Leave> {
+    if was_cut(shell, &link) {
         return Ok(false);
     }
     sayln!(shell.out, "Adding it...");
@@ -413,6 +440,9 @@ fn print_head(shell: &mut Shell<'_>, status: &Status) {
         "up" => {
             let how = match &status.proxy {
                 Some(proxy) => format!("proxy at {} (SOCKS5 and HTTP)", proxy.socks),
+                None if status.runs_as_root => {
+                    "the whole machine goes through it, except what root runs".to_string()
+                }
                 None => "the whole machine goes through it".to_string(),
             };
             (Tone::Good, "Connected", format!(": {line}\n{how}"))
@@ -454,7 +484,7 @@ fn ask_service(
     socket: &Path,
     request: &Request,
 ) -> Result<Option<Response>, Leave> {
-    match ipc::call(socket, request) {
+    match progress::ask(shell, socket, request) {
         Ok(response) if response.ok => Ok(Some(response)),
         Ok(response) => {
             let why = refusal(shell, &response);
@@ -516,7 +546,7 @@ fn ask(shell: &mut Shell<'_>, question: &str) -> Option<String> {
 
 /// What was typed, without what a paste brings along: the marks some
 /// terminals put around it, and the quotes the help writes around a link.
-fn unwrapped(line: &str) -> String {
+pub(crate) fn unwrapped(line: &str) -> String {
     let text = line.replace("\u{1b}[200~", "").replace("\u{1b}[201~", "");
     let mut text = text.trim();
     for quote in ['\'', '"'] {

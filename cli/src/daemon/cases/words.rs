@@ -88,7 +88,7 @@ pub fn an_empty_name_removes_nothing() {
     assert!(!refused.message.contains("secret"), "{refused:?}");
 }
 
-/// "refreshed" over a list that could not be fetched.
+/// "refreshed" over a list that was not.
 #[test]
 pub fn a_refresh_names_the_list_it_could_not_fetch() {
     let mut rig = Rig::partner();
@@ -100,11 +100,36 @@ pub fn a_refresh_names_the_list_it_could_not_fetch() {
     engine::set_error(&rig.world, Some("list: HTTP 404".to_string()));
     let answer = rig.call("refresh");
     assert!(answer.ok, "the lines it had stay");
-    assert!(
-        answer.message.starts_with("refreshed\n")
-            && answer.message.contains("not refreshed (list: HTTP 404)"),
-        "{answer:?}"
+    let failed = "Partner: not refreshed (list: HTTP 404); the lines it had stay";
+    assert_eq!(answer.message, failed);
+
+    // one of two
+    engine::set_error(&rig.world, None);
+    rig.add("https://b.example/sub/2/y");
+    rig.world
+        .lock()
+        .expect("world")
+        .fetch_errs
+        .insert(LIST_URL.to_string(), "list: HTTP 404".to_string());
+    assert_eq!(
+        rig.call("refresh").message,
+        format!("refreshed 1 of 2 lists\n{failed}")
     );
+}
+
+/// The tun and the kill switch let past what the service's own user sends:
+/// where that is root, whoever is told that all goes through has to know.
+#[test]
+pub fn a_service_that_runs_as_root_says_so() {
+    for (uid, root) in [(977, false), (0, true)] {
+        let mut rig = Rig::partner();
+        rig.d.deps.uid = uid;
+        let status = rig.status();
+        assert_eq!(status.runs_as_root, root);
+        let json =
+            String::from_utf8(gocompat::json::marshal(&status).expect("JSON")).expect("text");
+        assert_eq!(json.contains("runs_as_root"), root, "{json}");
+    }
 }
 
 /// The proxy's address alone does not open one that asks for a login.

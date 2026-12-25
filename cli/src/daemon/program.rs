@@ -22,7 +22,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use coreconfig::spec::{Hysteria2, Vless};
 use coreconfig::{
@@ -36,9 +36,9 @@ use ureq::ResponseExt as _;
 use super::clock::Clock;
 use super::links::{self, Device, FetchError};
 use super::routes::RulesRoutes;
-use super::{scrub, Daemon, Deps, Engine, Front, FrontParams, OlcrtcParams};
+use super::{scrub, Daemon, Deps, Engine, Front, FrontParams, Glance, OlcrtcParams};
 use crate::engine::{self as engine_child, Options};
-use crate::ipc::{self, Request, Response};
+use crate::ipc::{self, Request, Response, Status};
 use crate::store::{Headers, UserInfo};
 
 /// The tag of the proxy's own inbound beside the probe's (`in`).
@@ -695,6 +695,45 @@ enum Message {
 /// state with no deadline is not woken at all.
 const LONGEST_WAIT: Duration = Duration::from_secs(10);
 
+/// What `status` is answered with while the daemon's thread is inside a step or
+/// another request. Bringing a room up holds that thread for up to a minute, a
+/// list that does not answer for half of one, and whoever asks in that time
+/// asks because it takes long. Empty while the thread can answer itself.
+#[derive(Default)]
+struct Board(Mutex<Option<Glance>>);
+
+impl Board {
+    fn put(&self, glance: Option<Glance>) {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = glance;
+    }
+
+    /// The daemon as it was when its thread went to work.
+    fn status(&self) -> Option<Status> {
+        let glance = self
+            .0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        glance.map(Glance::status)
+    }
+
+    /// Does what may hold the thread, with the daemon as it is now on the
+    /// board. The board is empty again before this returns, so that whoever
+    /// gets a request's answer next reads a status that has it in it.
+    fn during<T>(&self, daemon: &mut Daemon, work: impl FnOnce(&mut Daemon) -> T) -> T {
+        /// Also on the way out of a panic: a dead thread leaves no status.
+        struct Wiped<'a>(&'a Board);
+        impl Drop for Wiped<'_> {
+            fn drop(&mut self) {
+                self.0.put(None);
+            }
+        }
+        self.put(Some(daemon.glance()));
+        let _wiped = Wiped(self);
+        work(daemon)
+    }
+}
+
 /// What the loop does before its next pass.
 #[derive(Debug, PartialEq, Eq)]
 enum Wait {
@@ -721,8 +760,8 @@ fn wait_for(next: Option<i64>, now: i64) -> Wait {
 /// poll: a list is fetched and a line is started only by a request, so the
 /// thread blocks until one comes. A running line carries its own deadline,
 /// the probe interval. `passes` counts the loop's
-/// turns, for the tests.
-fn serve(daemon: &mut Daemon, rx: &Receiver<Message>, passes: &AtomicUsize) {
+/// turns, for the tests; `board` holds the status while a step runs.
+fn serve(daemon: &mut Daemon, rx: &Receiver<Message>, board: &Board, passes: &AtomicUsize) {
     loop {
         passes.fetch_add(1, Ordering::Relaxed);
         let gone = |_: mpsc::RecvError| mpsc::RecvTimeoutError::Disconnected;
@@ -736,7 +775,8 @@ fn serve(daemon: &mut Daemon, rx: &Receiver<Message>, passes: &AtomicUsize) {
         };
         match got {
             Ok(Message::Call(request, reply)) => {
-                let _ = reply.send(daemon.handle(request));
+                let answer = board.during(daemon, |daemon| daemon.handle(request));
+                let _ = reply.send(answer);
             }
             Ok(Message::Stop) | Err(mpsc::RecvTimeoutError::Disconnected) => {
                 daemon.stop();
@@ -748,15 +788,23 @@ fn serve(daemon: &mut Daemon, rx: &Receiver<Message>, passes: &AtomicUsize) {
             .next_deadline()
             .is_some_and(|at| at <= daemon.now_ms())
         {
-            daemon.tick();
+            board.during(daemon, Daemon::tick);
         }
     }
 }
+
+/// The longest a request waits for its answer.
+const CALL_LIMIT: Duration = Duration::from_secs(120);
+
+/// How often a `status` that waits for the daemon's thread looks whether the
+/// thread went into a step first.
+const LOOK_AGAIN: Duration = Duration::from_millis(50);
 
 /// The daemon's thread and the way to ask it.
 pub struct Running {
     tx: Sender<Message>,
     thread: Mutex<Option<JoinHandle<()>>>,
+    board: Arc<Board>,
 }
 
 impl Running {
@@ -764,26 +812,56 @@ impl Running {
     /// the state and the clock until `stop`.
     pub fn start(make: impl FnOnce() -> Deps + Send + 'static) -> Running {
         let (tx, rx): (Sender<Message>, Receiver<Message>) = mpsc::channel();
+        let board = Arc::new(Board::default());
+        let shown = Arc::clone(&board);
         let thread = thread::spawn(move || {
             let mut daemon = Daemon::new(make());
             daemon.run();
-            serve(&mut daemon, &rx, &AtomicUsize::new(0));
+            serve(&mut daemon, &rx, &shown, &AtomicUsize::new(0));
         });
         Running {
             tx,
             thread: Mutex::new(Some(thread)),
+            board,
         }
     }
 
-    /// One request, answered by the daemon's thread.
+    /// One request, answered by the daemon's thread; a `status` by the board
+    /// while that thread is at work.
     pub fn call(&self, request: Request) -> Response {
+        let on_board = |asks: bool| {
+            let status = asks.then(|| self.board.status()).flatten()?;
+            Some(Response {
+                ok: true,
+                status: Some(status),
+                ..Response::default()
+            })
+        };
+        let asks_status = request.verb == "status";
+        if let Some(answer) = on_board(asks_status) {
+            return answer;
+        }
         let (reply, answer) = mpsc::channel();
         if self.tx.send(Message::Call(request, reply)).is_err() {
             return ipc::fail("stopping", "the daemon is stopping");
         }
-        answer
-            .recv_timeout(Duration::from_secs(120))
-            .unwrap_or_else(|_| ipc::fail("timeout", "the daemon did not answer in time"))
+        let until = Instant::now() + CALL_LIMIT;
+        loop {
+            let left = until.saturating_duration_since(Instant::now());
+            let wait = if asks_status {
+                left.min(LOOK_AGAIN)
+            } else {
+                left
+            };
+            match answer.recv_timeout(wait) {
+                Ok(answer) => return answer,
+                Err(mpsc::RecvTimeoutError::Timeout) if !left.is_zero() => {}
+                Err(_) => return ipc::fail("timeout", "the daemon did not answer in time"),
+            }
+            if let Some(answer) = on_board(asks_status) {
+                return answer;
+            }
+        }
     }
 
     /// A clean stop: the line is closed, the rules are taken out.
@@ -930,7 +1008,9 @@ mod loop_tests {
     use crate::daemon::cases::LIST_URL;
     use crate::daemon::clock::FakeClock;
     use crate::daemon::engine;
-    use std::time::Instant;
+    use crate::progress::{follow_at, Pace};
+    use crate::terminal::{Machine, Shell};
+    use std::io::Write;
 
     fn rig_dir() -> PathBuf {
         std::env::temp_dir().join(format!(
@@ -1040,7 +1120,7 @@ mod loop_tests {
             deps.probe_interval_ms = 600_000;
             let mut daemon = Daemon::new(deps);
             daemon.run();
-            serve(&mut daemon, &rx, &counted);
+            serve(&mut daemon, &rx, &Board::default(), &counted);
         });
         thread::sleep(Duration::from_millis(300));
         let idle = passes.load(Ordering::Relaxed);
@@ -1106,7 +1186,7 @@ mod loop_tests {
             let deps = engine::deps(&world, d, &clock, Box::new(|_| {}));
             let mut daemon = Daemon::new(deps);
             daemon.run();
-            serve(&mut daemon, &rx, &counted);
+            serve(&mut daemon, &rx, &Board::default(), &counted);
         });
         thread::sleep(Duration::from_millis(300));
         assert_eq!(passes.load(Ordering::Relaxed), 1);
@@ -1132,6 +1212,115 @@ mod loop_tests {
             "{:?}",
             at.elapsed()
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// What a program prints, readable while it goes on.
+    #[derive(Clone, Default)]
+    struct Screen(Arc<Mutex<Vec<u8>>>);
+
+    impl Screen {
+        fn text(&self) -> String {
+            String::from_utf8_lossy(&self.0.lock().expect("the screen")).into_owned()
+        }
+    }
+
+    impl Write for Screen {
+        fn write(&mut self, part: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().expect("the screen").extend(part);
+            Ok(part.len())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    /// A room holds the daemon's one thread for up to a minute. Whoever asked
+    /// for it sees meanwhile what is tried and that it goes on: the status is
+    /// answered in that time too, over the real socket.
+    #[test]
+    fn a_connect_is_told_while_the_line_is_brought_up() {
+        let dir = rig_dir();
+        let world = engine::world(engine::fixture("partner-olcbox.txt"));
+        let (up, room) = mpsc::channel::<()>();
+        let (w, d) = (Arc::clone(&world), dir.clone());
+        let running = Arc::new(Running::start(move || {
+            let clock = FakeClock::new();
+            let mut deps = engine::deps(&w, d, &clock, Box::new(|_| {}));
+            let start = std::mem::replace(
+                &mut deps.start_engine,
+                Box::new(|_| Err("replaced below".to_string())),
+            );
+            deps.start_engine = Box::new(move |params| {
+                // until the test lets the room come up
+                let _ = room.recv();
+                start(params)
+            });
+            deps
+        }));
+        let socket = dir.join("s.sock");
+        let server = ipc::Server::bind(&socket, 0o600).expect("the control socket");
+        let stopper = server.stopper();
+        let answering = Arc::clone(&running);
+        let served = thread::spawn(move || server.serve(move |request| answering.call(request)));
+
+        assert!(ask(&running, "add", "", LIST_URL).ok);
+        assert!(ask(&running, "connect", "DE", "").ok);
+        let at = Instant::now();
+        let line = loop {
+            let status = ask(&running, "status", "", "").status.expect("a status");
+            // what the connect did is in the first answer after it
+            assert_eq!(status.state, "connecting");
+            if let Some(line) = status.line {
+                break line.label;
+            }
+            assert!(at.elapsed() < Duration::from_secs(10), "no line is named");
+            thread::sleep(Duration::from_millis(1));
+        };
+        assert!(at.elapsed() < Duration::from_secs(10), "{:?}", at.elapsed());
+
+        let screen = Screen::default();
+        let mut out = screen.clone();
+        let following = thread::spawn(move || {
+            let pace = Pace {
+                ask: Duration::from_millis(5),
+                still: Duration::from_millis(20),
+                limit: Duration::from_secs(60),
+            };
+            let mut shell = Shell {
+                input: &mut std::io::empty(),
+                out: &mut out,
+                err: &mut std::io::sink(),
+                asks: true,
+                colour: false,
+                machine: Machine::new(0, &|_| String::new(), |_| false),
+            };
+            follow_at(&mut shell, &socket, &pace)
+        });
+        let wait_for = |text: &str| {
+            let at = Instant::now();
+            while !screen.text().contains(text) {
+                assert!(
+                    at.elapsed() < Duration::from_secs(20),
+                    "no {text:?} in:\n{}",
+                    screen.text()
+                );
+                thread::sleep(Duration::from_millis(5));
+            }
+        };
+        wait_for(&format!("  trying {line}"));
+        wait_for("  still trying (");
+        up.send(()).expect("the room comes up");
+        assert_eq!(following.join().expect("the progress"), 0);
+        wait_for(&format!("Connected: {line}"));
+
+        drop(up);
+        running.stop();
+        // the status of a daemon that has stopped is not a memory of it
+        assert!(!ask(&running, "status", "", "").ok);
+        stopper.stop();
+        served.join().expect("the server").expect("its socket");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

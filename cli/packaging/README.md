@@ -6,7 +6,7 @@ Calls, MTS Link, DION, Kontur Talk, VK Teams, Bitrix24), VLESS Reality, Hysteria
 them, and routes the machine through the tunnel.
 
     ghostlane                           # a menu: paste your provider's link, pick a server, connect
-    ghostlane add '<the link>'          # your subscription (plain or encrypted), or one olcrtc:// / vless:// / hy2:// line
+    ghostlane add -                     # asks for the link: your subscription (plain or encrypted), or one olcrtc:// / vless:// / hy2:// line
     ghostlane list                      # every line, with its country and carrier
     ghostlane connect DE --proxy        # SOCKS5 + HTTP on 127.0.0.1:1080, no privileges
     ghostlane connect DE --tun          # the whole machine through the tunnel

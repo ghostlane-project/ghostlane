@@ -6,7 +6,8 @@
 # --version; the package scripts leave the service alone on an upgrade and
 # stop it on a removal (systemd and OpenRC); the tarball path installs the
 # OpenRC script where openrc-run exists; the completions and the man page are
-# in every package and work; the next steps that are printed can be typed.
+# in every package and work; the next steps that are printed can be typed, once,
+# and only where there is a service to take them.
 #
 #   scripts/p6-tests/cli-install.sh [root]     root defaults to the repository
 # Needs bash, openssl, python3, tar and sh.
@@ -35,7 +36,9 @@ for f in README.md LICENSE COPYRIGHT; do echo x > "$stage/$f"; done
 cp -r "$pk/shell" "$stage/shell"
 site="$work/site"; mkdir -p "$site"
 tar -C "$stage" -czf "$site/ghostlane-cli-0.0.1-linux-amd64.tar.gz" .
-( cd "$site" && sha256sum ghostlane-cli-0.0.1-linux-amd64.tar.gz > ghostlane-cli-0.0.1-SHA256SUMS )
+# and a package, for a package manager that only runs its script (below)
+echo x > "$site/ghostlane-cli-0.0.1-linux-amd64.deb"
+( cd "$site" && sha256sum ghostlane-cli-0.0.1-linux-amd64.* > ghostlane-cli-0.0.1-SHA256SUMS )
 openssl pkeyutl -sign -inkey "$work/key.pem" -rawin -in "$site/ghostlane-cli-0.0.1-SHA256SUMS" -out "$site/ghostlane-cli-0.0.1-SHA256SUMS.sig"
 cp "$site/ghostlane-cli-0.0.1-SHA256SUMS" "$work/sums.good"
 cp "$site/ghostlane-cli-0.0.1-linux-amd64.tar.gz" "$work/tgz.good"
@@ -51,9 +54,11 @@ done
 [ -n "$port" ] || { echo "FAIL the asset server did not start"; cat "$work/server.log"; exit 1; }
 base="http://127.0.0.1:$port"
 
-install_into() { # root dir, extra PATH dir
+install_into() { # root dir, extra PATH dir, flags in place of --no-service
+  local flags=("${@:3}")
+  [ $# -gt 2 ] || flags=(--no-service)
   GHOSTLANE_INSTALL_ROOT="$1" GHOSTLANE_PUBKEY_FILE="$work/pub.pem" GHOSTLANE_ARCH=amd64 PATH="${2:+$2:}$PATH" \
-    sh "$pk/install.sh" --version 0.0.1 --base-url "$base" --family tar --no-service 2>&1
+    sh "$pk/install.sh" --version 0.0.1 --base-url "$base" --family tar "${flags[@]}" 2>&1
 }
 
 # the tarball path
@@ -79,11 +84,27 @@ steps() { # what printed them, "sudo " or "", its output
     # what stands outside quotes
     if sed "s/'[^']*'//g" <<<"$line" | grep -q '[<>]'; then bad "$1 prints a step with a redirect in it: $line"; fi
   done <<<"$lines"
-  grep -q "ghostlane add '" <<<"$lines" || bad "$1 does not say how a link is added: $lines"
+  # the link itself is not put into a command: it would stay in the history and
+  # in sudo's log
+  grep -q "ghostlane add -\$" <<<"$lines" || bad "$1 does not say how a link is added: $lines"
+  [ "$(grep -c '^Next, ' <<<"$3")" -eq 1 ] || bad "$1 does not print the next steps once: $3"
+}
+# A service that does not run yet is started first.
+starts_first() { # what printed it, its output
+  sed -n '/^Next, /q;p' <<<"$2" | grep -q '^  .*ghostlane run$' || bad "$1 does not say first how the service is started: $2"
 }
 unset SUDO_USER DOAS_USER
-if [ "$(id -u)" -eq 0 ]; then steps install.sh "" "$(install_into "$work/root6")"; fi
+out="$(install_into "$work/root6")"
+steps install.sh "" "$out"
+starts_first install.sh "$out"
 steps install.sh "sudo " "$(SUDO_USER=alice install_into "$work/root7")"
+# a user who can become root neither way is told so before anything is fetched
+mkdir "$work/bare"; printf '#!/bin/sh\necho 1000\n' > "$work/bare/id"; chmod 0755 "$work/bare/id"
+if out="$(PATH="$work/bare" /bin/sh "$pk/install.sh" --version 0.0.1 --base-url "$base" --family tar 2>&1)"; then
+  bad "an install without root, sudo and doas went on"
+else
+  grep -q 'su -' <<<"$out" || bad "an install without root, sudo and doas does not say what to do: $out"
+fi
 
 # a tampered sums file, then a tampered tarball
 sed 's/0/1/' "$work/sums.good" > "$site/ghostlane-cli-0.0.1-SHA256SUMS"
@@ -109,6 +130,29 @@ out="$(install_into "$r" "$fake")" || bad "install on an OpenRC host failed: $ou
 [ -x "$r/etc/init.d/ghostlane" ] || bad "no init script installed"
 grep -q 'command=/usr/local/bin/ghostlane' "$r/etc/init.d/ghostlane" 2>/dev/null || bad "the init script does not point at the installed program"
 
+# Where the service runs, the steps; where it did not start, its log and no
+# step that nobody would answer.
+r="$work/root8"; mkdir -p "$r/run/systemd/system"
+out="$(install_into "$r" "$fake" --family tar)" || bad "install on a systemd host failed: $out"
+steps "install.sh over a running service" "" "$out"
+grep -q 'installed and running' <<<"$out" || bad "install.sh does not say that the service runs: $out"
+grep -q 'enable --now ghostlane.service' "$fake/calls.log" || bad "install.sh did not start the service"
+sick="$work/sick"; mkdir "$sick"
+printf '#!/bin/sh\ncase "$1" in is-active|start|enable) exit 1 ;; esac\n' > "$sick/systemctl"; chmod 0755 "$sick/systemctl"
+if out="$(install_into "$r" "$sick" --family tar)"; then bad "install.sh is content with a service that did not start"; fi
+{ grep -q 'did not start' <<<"$out" && grep -q '^  journalctl' <<<"$out" && ! grep -q '^Next, ' <<<"$out"; } || bad "install.sh over a service that did not start: $out"
+
+# A package's own script speaks for it: install.sh adds no second list of
+# steps, and none to a service that did not start.
+for d in "$fake" "$sick"; do
+  printf '#!/bin/sh\nGHOSTLANE_SYSTEMD_DIR="%s" exec sh "%s/scripts/postinstall.sh"\n' "$r/run/systemd/system" "$pk" > "$d/dpkg"
+  chmod 0755 "$d/dpkg"
+done
+out="$(install_into "$r" "$fake" --family deb)" || bad "install of a package failed: $out"
+steps "install.sh with a package" "" "$out"
+out="$(install_into "$r" "$sick" --family deb)" || bad "install of a package whose service did not start failed: $out"
+{ grep -q 'did not start' <<<"$out" && ! grep -q '^Next, ' <<<"$out" && ! grep -q 'menu' <<<"$out"; } || bad "install.sh with a package whose service did not start: $out"
+
 # --help from a pipe; a mirror needs --version
 help="$(sh -s -- --help < "$pk/install.sh" 2>&1)" || bad "--help from a pipe failed"
 grep -q -- '--base-url' <<<"$help" && grep -q -- '--version' <<<"$help" || bad "--help from a pipe prints no usage"
@@ -120,7 +164,16 @@ fi
 
 # the package scripts
 calls="$fake/calls.log"
-run_script() { : > "$calls"; GHOSTLANE_SYSTEMD_DIR="$SYSTEMD" GHOSTLANE_OPENRC_DIR="$OPENRC" GHOSTLANE_INIT_SCRIPT="$pk/openrc/ghostlane" PATH="$fake:$PATH" sh "$pk/scripts/$1" "${@:2}" >"$work/said" 2>&1; cat "$calls"; }
+# The scripts are run as a package manager runs them: by a process of its own
+# (the inner bash), whose environment says who called it.
+run_script() {
+  : > "$calls"
+  env GHOSTLANE_SYSTEMD_DIR="$SYSTEMD" GHOSTLANE_OPENRC_DIR="$OPENRC" GHOSTLANE_INIT_SCRIPT="$pk/openrc/ghostlane" PATH="$fake:$PATH" \
+    CLEARED="${CLEARED:-}" bash -c '
+      if [ -n "$CLEARED" ]; then env -i PATH="$PATH" GHOSTLANE_SYSTEMD_DIR="$GHOSTLANE_SYSTEMD_DIR" sh "$@"; else sh "$@"; fi
+      exit $?' - "$pk/scripts/$1" "${@:2}" >"$work/said" 2>&1
+  cat "$calls"
+}
 mkdir -p "$work/systemd" "$work/openrc"
 # systemd host
 SYSTEMD="$work/systemd" OPENRC="/nonexistent/openrc"
@@ -128,6 +181,9 @@ run_script postinstall.sh >/dev/null
 steps "postinstall on systemd" "" "$(cat "$work/said")"
 SUDO_USER=alice run_script postinstall.sh >/dev/null
 steps "postinstall by sudo" "sudo " "$(cat "$work/said")"
+# apk clears the environment of its scripts, and has the name in its own
+DOAS_USER=alice CLEARED=1 run_script postinstall.sh >/dev/null
+steps "postinstall by doas and apk" "doas " "$(cat "$work/said")"
 # a service that did not start is not said to run
 mv "$fake/systemctl" "$work/systemctl"
 printf '#!/bin/sh\n[ "$1" != is-active ]\n' > "$fake/systemctl"; chmod 0755 "$fake/systemctl"
@@ -155,6 +211,7 @@ c="$(run_script preremove.sh 0)"
 SYSTEMD="/nonexistent/systemd" OPENRC="/nonexistent/openrc"
 run_script postinstall.sh >/dev/null
 steps "postinstall without an init system" "" "$(cat "$work/said")"
+starts_first "postinstall without an init system" "$(cat "$work/said")"
 # the routers' words: no redirect in what is typed
 for f in "$pk/router/openwrt-postinst.sh" "$pk/router/make-ipk.sh"; do
   if grep 'echo "Ghostlane:' "$f" | sed "s/'[^']*'//g" | grep -q '<'; then bad "$f prints a step with a redirect in it"; fi

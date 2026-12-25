@@ -275,6 +275,7 @@ cli.tun.nothing-else                 | c | docs/cli.md::Nothing else is touched 
 cli.service.systemd                  | c | docs/cli.md::`ghostlane.service` runs | The systemd service as an unprivileged user with the two capabilities
 cli.service.openrc                   | c | docs/cli.md::Alpine / OpenRC | The OpenRC service on Alpine
 cli.control-socket                   | c | docs/cli.md::The control socket | The control socket, for root and the ghostlane group
+cli.add.asked                        | c | docs/cli.md::asks for the link, and does not show it | add - asks for the link and does not show it, or reads it from the input, so that it is in no history and no log
 cli.control-socket.refused           | c | docs/cli.md::does not take commands from this user | A user who may not use the socket is told so, with the command that works
 cli.state-files                      | c | docs/cli.md::Its files live in | config.yaml, the cached lists, the device id and the last working room
 cli.device-id                        | c | docs/cli.md::**The device id.** | A device id of its own that a provider's device limit counts

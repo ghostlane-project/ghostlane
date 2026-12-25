@@ -10,6 +10,10 @@ VERSION="${GHOSTLANE_VERSION:-__VERSION__}"
 BASE_URL="${GHOSTLANE_BASE_URL:-}"
 FAMILY="${GHOSTLANE_FAMILY:-}"
 ROOT="${GHOSTLANE_INSTALL_ROOT:-}"
+# The init system that runs here, by its runtime directory; an install into
+# another root has none.
+systemd_dir="$ROOT/run/systemd/system"
+openrc_dir="$ROOT/run/openrc"
 NO_SERVICE=0
 REPO="ghostlane-project/ghostlane"
 
@@ -25,7 +29,8 @@ Flags:
   --version V      the release to install (default: this script's release)
   --base-url URL   a mirror serving that release's assets (needs --version)
   --family F       deb | rpm | apk | pacman | tar (default: from /etc/os-release)
-  --no-service     do not enable or start the service
+  --no-service     do not enable or start the service (the tarball only: a
+                   package starts it itself)
 Every download is checked against SHA256SUMS, and SHA256SUMS against the
 release signing key embedded in the script; a mismatch stops the install.
 USAGE
@@ -50,6 +55,16 @@ while [ $# -gt 0 ]; do
     *) echo "unknown flag $1" >&2; exit 2 ;;
   esac
 done
+
+# What becomes root for one command here. Asked before anything is fetched: a
+# system set up with a password for root may have neither.
+raise=""
+if [ "$(id -u)" -ne 0 ] && [ -z "$ROOT" ]; then
+  if command -v sudo >/dev/null 2>&1; then raise=sudo
+  elif command -v doas >/dev/null 2>&1; then raise=doas
+  else die "this needs root, and there is no sudo or doas here: become root first (su -), then run it again"; fi
+fi
+as_root() { ${raise:+"$raise"} "$@"; }
 
 arch="${GHOSTLANE_ARCH:-}"
 if [ -z "$arch" ]; then
@@ -116,8 +131,6 @@ actual=$(sha256sum "$tmp/$asset" | awk '{print $1}')
 [ "$expected" = "$actual" ] || die "checksum mismatch for $asset; refusing to install"
 echo "signature and checksum verified"
 
-as_root() { if [ "$(id -u)" -eq 0 ] || [ -n "$ROOT" ]; then "$@"; else sudo "$@"; fi; }
-
 case "$FAMILY" in
   deb) as_root dpkg -i "$tmp/$asset" ;;
   rpm) as_root rpm -U --replacepkgs "$tmp/$asset" ;;
@@ -160,23 +173,63 @@ case "$FAMILY" in
       getent group ghostlane >/dev/null 2>&1 || as_root groupadd -r ghostlane 2>/dev/null || as_root addgroup -S ghostlane
       getent passwd ghostlane >/dev/null 2>&1 || as_root useradd -r -g ghostlane -d /var/lib/ghostlane -s /sbin/nologin ghostlane 2>/dev/null \
         || as_root adduser -S -G ghostlane -h /var/lib/ghostlane -s /sbin/nologin ghostlane
-      if [ "$NO_SERVICE" -eq 0 ] && [ -d /run/systemd/system ]; then
-        as_root systemctl daemon-reload; as_root systemctl enable --now ghostlane.service
-      elif [ "$NO_SERVICE" -eq 0 ] && [ -d /run/openrc ] && [ -f /etc/init.d/ghostlane ]; then
-        as_root rc-update add ghostlane default; as_root rc-service ghostlane start
-      fi
+    fi
+    if [ "$NO_SERVICE" -eq 0 ] && [ -d "$systemd_dir" ]; then
+      as_root systemctl daemon-reload; as_root systemctl enable --now ghostlane.service || true
+    elif [ "$NO_SERVICE" -eq 0 ] && [ -d "$openrc_dir" ] && [ -f "$ROOT/etc/init.d/ghostlane" ]; then
+      as_root rc-update add ghostlane default || true; as_root rc-service ghostlane start || true
     fi
     ;;
 esac
+
+if [ "$FAMILY" != tar ]; then
+  # The package's own script has said whether the service runs, and what to type
+  # next or where its log is: a second word from here could only contradict it.
+  echo "ghostlane-cli $VERSION is installed."
+  exit 0
+fi
+
 # The next step, as it is typed here: the service takes commands from root and
 # the group ghostlane, so whoever used sudo to install needs it again.
-again=""
-if [ "$(id -u)" -ne 0 ] || [ -n "${SUDO_USER:-}" ]; then again="sudo "; elif [ -n "${DOAS_USER:-}" ]; then again="doas "; fi
+again="${raise:+$raise }"
+if [ -z "$again" ]; then
+  if [ -n "${SUDO_USER:-}" ]; then again="sudo "; elif [ -n "${DOAS_USER:-}" ]; then again="doas "; fi
+fi
 run=ghostlane
 # sudo has a PATH of its own, on some systems without /usr/local/bin
-if [ "$FAMILY" = tar ] && ! as_root sh -c 'command -v ghostlane' >/dev/null 2>&1; then run=/usr/local/bin/ghostlane; fi
-echo "done. Next, a menu to paste your provider's link into and pick a server from:"
+if ! as_root sh -c 'command -v ghostlane' >/dev/null 2>&1; then run=/usr/local/bin/ghostlane; fi
+
+# How the service does: how it is started here, whether it runs, and its log.
+if [ -d "$systemd_dir" ]; then
+  start="systemctl enable --now ghostlane.service"
+  log="journalctl -u ghostlane -n 50"
+  running() { systemctl is-active --quiet ghostlane.service; }
+elif [ -d "$openrc_dir" ] && [ -f "$ROOT/etc/init.d/ghostlane" ]; then
+  start="rc-service ghostlane start"
+  log="tail -n 50 /var/log/ghostlane.log"
+  running() { as_root rc-service ghostlane status >/dev/null 2>&1; }
+else
+  start="$run run"
+  log=""
+  running() { false; }
+fi
+if running; then
+  echo "ghostlane is installed and running."
+elif [ "$NO_SERVICE" -eq 0 ] && [ -n "$log" ]; then
+  echo "ghostlane is installed, and its service did not start. Its log says why:"
+  echo "  $again$log"
+  exit 1
+else
+  echo "ghostlane is installed, and its service does not run yet. Start it first:"
+  echo "  $again$start"
+  if [ -z "$log" ]; then
+    echo "This system has no systemd or OpenRC: leave that open and go on in another terminal,"
+    echo "or have your init system run it. Run by root, it leaves root's own programs out of --tun."
+  fi
+fi
+echo "Next, a menu that asks for your provider's link and connects:"
 echo "  $again$run"
-echo "or the same by commands:"
-echo "  $again$run add '<the link>'"
+echo "or the same by commands (the first asks for the link, so that it stays out of the"
+echo "shell's history and the system's log):"
+echo "  $again$run add -"
 echo "  $again$run connect"
