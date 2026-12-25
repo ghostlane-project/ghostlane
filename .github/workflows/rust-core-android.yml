@@ -177,10 +177,7 @@ jobs:
           name: ghostlane-core-android
           path: out/core
 
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
-        with:
-          distribution: temurin
-          java-version: '21'
+      - uses: ./.github/actions/setup-jdk
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
@@ -270,10 +267,9 @@ jobs:
           name: ghostlane-core-android
           path: olcbox/out/core
 
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+      - uses: ./olcbox/.github/actions/setup-jdk
         with:
-          distribution: temurin
-          java-version: '21'
+          root: olcbox
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
@@ -426,10 +422,7 @@ jobs:
           name: rust-core-app-apks
           path: out/apks
 
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
-        with:
-          distribution: temurin
-          java-version: '21'
+      - uses: ./.github/actions/setup-jdk
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
@@ -608,10 +601,7 @@ jobs:
           name: rust-core-app-apks
           path: out/apks
 
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
-        with:
-          distribution: temurin
-          java-version: '21'
+      - uses: ./.github/actions/setup-jdk
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
