@@ -764,6 +764,24 @@ jobs:
             "dist/Ghostlane-${OLCBOX_VERSION}-windows-amd64.msi" \
             "dist/Ghostlane-${OLCBOX_VERSION}-windows-amd64-portable.zip"
 
+      # Windows shows the MSI's Manufacturer as the program's publisher, and the
+      # winget catalogue compares its files with it (winget.yml sends them once the
+      # release is marked stable). Written here too, so an installer the catalogue
+      # would not match fails the build and not the release after it.
+      - name: The installer matches its winget files
+        shell: pwsh
+        working-directory: olcbox
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP 'winget'
+          ./scripts/winget-manifest.ps1 -Version $env:OLCBOX_VERSION -Msi "dist/Ghostlane-$env:OLCBOX_VERSION-windows-amd64.msi" -Out $out
+          if (Get-Command winget -ErrorAction SilentlyContinue) {
+            winget validate --manifest $out
+            # -1978335192 (0x8A150028) is "valid, with warnings": the winget of this image does not know the
+            # schema line that Microsoft's own packages start with. Anything else is a refusal.
+            if ($LASTEXITCODE -notin 0, -1978335192) { throw "winget refuses the files: $LASTEXITCODE" }
+            $global:LASTEXITCODE = 0
+          } else { Write-Host 'no winget on this image: the files were not validated by it' }
+
       - name: Upload artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:

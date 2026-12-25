@@ -282,13 +282,16 @@ compose.desktop {
             targetFormats(*currentBuildTargetFormats)
             packageName = desktopPackageName
             packageVersion = desktopPackageVersion
+            // What Windows shows as the publisher of an installed program:
+            // without it the installers say "Unknown".
+            vendor = desktopPackageName
 
             linux {
                 iconFile.set(project.file("appIcons/LinuxIcon.png"))
             }
             windows {
                 iconFile.set(project.file("appIcons/WindowsIcon.ico"))
-                menuGroup = "Olcbox"
+                menuGroup = desktopPackageName
                 shortcut = true
                 dirChooser = true
                 upgradeUuid = "6f0aaf78-dbed-4745-9d95-9e63f10a30de"

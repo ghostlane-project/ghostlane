@@ -236,6 +236,9 @@ Every file under `.github/workflows/` is named here, with what it is for.
 - `rust-windows-sys.yml` (on `rust/all` and by dispatch): K9's system pieces.
 - `link-click.yml` (by dispatch with a release's tag; also when the check itself changes): a click on `ghostlane://add/<list URL>` on a real Windows and a real Linux, with the portable zip and the AppImage a release published (`scripts/link-click/`). The app must register itself as the opener, a click while it runs must reach the running app, and a click with none running must start it with the link. From 1.0.537 the app asks the person before it adds a list from a link, so the check holds the list unasked for 15 s after the click, answers the question in the real window (Tab to Add, then Enter) and then expects the list; a release before 1.0.537 has no question and is let through. Screenshots of both steps are uploaded as artifacts of the run. It builds nothing, so run it after a release.
 - `rust-windows-tun.yml` (on `rust/all` and by dispatch): K9's tunnel: hev's Wintun adapter and the split routes, the engine's way out, the DNS guard and the sweep after a kill, as an administrator on windows-2025.
+- `winget.yml`: when a prerelease is made a full release, sends the version to the Windows Package
+  Manager's catalogue; without `WINGET_TOKEN` it only writes the files and keeps them as an artifact.
+  By dispatch for a published version.
 - `rust-windows-lab.yml`: the Windows spike, by hand, evidence only (also on a push to `rust/all`,
   `main` and `ghostlane` that touches its own files).
 - `no-go.yml`: K1 (on `rust/all`, `main`, `ghostlane` and by dispatch): its self-test on ubuntu and macOS, and by hand the scan of a published
