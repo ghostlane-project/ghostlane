@@ -259,7 +259,7 @@
     <string name="failure_vpn_mode_only">此服务器仅支持 VPN 模式。请在设置中切换到 VPN 模式。</string>
     <string name="failure_ios_not_allowed">iOS 未允许 Ghostlane 添加 VPN。请再次点击连接，然后选择“允许”。</string>
     <string name="failure_ios_stopped">连接刚建立就中断了。请重新连接，或换一台服务器。</string>
-    <string name="failure_ios_not_started">iOS 未启动 VPN。请重新连接。如果仍然如此，请在 iPhone 设置中删除 Ghostlane 的 VPN 后再连接。</string>
+    <string name="failure_ios_not_started">iOS 未启动 VPN。请重新连接。如果仍然如此，请在 iPhone 设置中删除 Ghostlane 的 VPN。</string>
     <string name="failure_not_prepared">无法准备连接。请刷新服务器列表，或换一台服务器。</string>
     <string name="olcrtc_failure_protocol">这个房间的服务器运行的是不同版本的 olcRTC 协议。请更新应用，或请运营者更新服务器。</string>
     <string name="olcrtc_failure_silent">这个房间的服务器没有响应。它可能已离线、版本过旧，或不再持有你的密钥。请尝试其他房间，或刷新服务器列表。</string>

@@ -259,7 +259,7 @@
     <string name="failure_vpn_mode_only">این سرور فقط در حالت VPN کار می‌کند. در تنظیمات حالت VPN را روشن کنید.</string>
     <string name="failure_ios_not_allowed">iOS اجازه نداد Ghostlane یک VPN اضافه کند. دوباره «اتصال» را بزنید و «اجازه» را انتخاب کنید.</string>
     <string name="failure_ios_stopped">اتصال بلافاصله پس از شروع قطع شد. دوباره وصل شوید یا سرور دیگری را امتحان کنید.</string>
-    <string name="failure_ios_not_started">iOS وی‌پی‌ان را راه‌اندازی نکرد. دوباره وصل شوید. اگر تکرار شد، VPN مربوط به Ghostlane را از تنظیمات آیفون حذف کنید و دوباره وصل شوید.</string>
+    <string name="failure_ios_not_started">iOS وی‌پی‌ان را راه‌اندازی نکرد. دوباره وصل شوید. اگر تکرار شد، VPN مربوط به Ghostlane را از تنظیمات آیفون حذف کنید.</string>
     <string name="failure_not_prepared">آماده‌سازی اتصال ممکن نشد. فهرست سرورها را تازه کنید یا سرور دیگری را امتحان کنید.</string>
     <string name="olcrtc_failure_protocol">سرور این اتاق نسخهٔ دیگری از پروتکل olcRTC را اجرا می‌کند. برنامه را به‌روز کنید یا از گردانندهٔ سرور بخواهید آن را به‌روز کند.</string>
     <string name="olcrtc_failure_silent">سرور این اتاق پاسخ نداد. شاید خاموش یا قدیمی باشد یا دیگر کلید شما را نداشته باشد. اتاق دیگری را امتحان کنید یا فهرست سرورها را به‌روز کنید.</string>

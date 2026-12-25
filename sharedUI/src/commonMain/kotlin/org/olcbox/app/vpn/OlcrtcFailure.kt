@@ -74,8 +74,7 @@ object OlcrtcFailure {
     const val IOS_STOPPED =
         "The connection stopped right after it started. Connect again, or try another server."
     const val IOS_NOT_STARTED =
-        "iOS did not start the VPN. Connect again. If it repeats, delete the Ghostlane VPN " +
-            "in the iPhone Settings and connect again."
+        "iOS did not start the VPN. Connect again. If it repeats, delete the Ghostlane VPN in iPhone Settings."
     const val NOT_PREPARED =
         "Could not prepare the connection. Refresh the server list, or try another server."
 

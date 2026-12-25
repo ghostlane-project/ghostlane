@@ -259,7 +259,7 @@
     <string name="failure_vpn_mode_only">Этот сервер работает только в режиме VPN. Включите режим VPN в настройках.</string>
     <string name="failure_ios_not_allowed">iOS не позволил Ghostlane добавить VPN. Нажмите «Подключиться» ещё раз и выберите «Разрешить».</string>
     <string name="failure_ios_stopped">Подключение оборвалось сразу после запуска. Подключитесь ещё раз или выберите другой сервер.</string>
-    <string name="failure_ios_not_started">iOS не запустил VPN. Подключитесь ещё раз. Если повторится, удалите VPN Ghostlane в настройках iPhone и подключитесь снова.</string>
+    <string name="failure_ios_not_started">iOS не запустил VPN. Подключитесь ещё раз. Если не поможет, удалите VPN Ghostlane в настройках iPhone.</string>
     <string name="failure_not_prepared">Не удалось подготовить подключение. Обновите список серверов или выберите другой сервер.</string>
     <string name="olcrtc_failure_protocol">Сервер этой комнаты работает на другой версии протокола olcRTC. Обновите приложение или попросите оператора обновить сервер.</string>
     <string name="olcrtc_failure_silent">Сервер этой комнаты не ответил. Возможно, он выключен, устарел или больше не знает ваш ключ. Попробуйте другую комнату или обновите список серверов.</string>
