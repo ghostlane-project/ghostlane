@@ -165,5 +165,5 @@ internal val DESKTOP_MODE_TEXTS: Map<String, StringResource> = mapOf(
     "Not installed. Click to install" to Res.string.helper_not_installed,
     "Approve in System Settings › General › Login Items" to Res.string.helper_needs_approval,
     "Installed" to Res.string.helper_installed,
-    "Missing from this build — reinstall Ghostlane" to Res.string.helper_missing
+    "Missing from this build. Install Ghostlane again." to Res.string.helper_missing
 )

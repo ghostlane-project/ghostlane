@@ -804,7 +804,7 @@ class IosVpnManager(
         val transport = alternative.location.transportKind().label()
         addLog("hy2 carried nothing for ${silence}s (udp likely blocked); switching to $transport")
         _notices.emit(
-            "Hysteria2 is not carrying traffic on this network — switched to $transport"
+            "Hysteria2 does not work on this network. Switched to $transport."
         )
         locationsRepository.setActiveLocationId(alternative.storageId)
         startVpn()

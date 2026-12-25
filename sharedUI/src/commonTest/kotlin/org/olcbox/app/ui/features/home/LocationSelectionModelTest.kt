@@ -51,6 +51,16 @@ class LocationSelectionModelTest {
         assertEquals(listOf("two-first", "two-second"), board.subscriptionGroups[1].locations.map { it.storageId })
     }
 
+    @Test
+    fun onlyAListOfNothingButRoomsIsHeadedRooms() {
+        val rooms = listOf(room("a", "DE one"), room("b", "DE two"))
+        assertTrue(buildBoardModel(rooms, null, SubscriptionSort.None) { null }.allRooms)
+        // One ordinary server among them and the heading would call it a room.
+        val mixed = rooms + item("c", ours)
+        assertFalse(buildBoardModel(mixed, null, SubscriptionSort.None) { null }.allRooms)
+        assertFalse(buildBoardModel(emptyList(), null, SubscriptionSort.None) { null }.allRooms)
+    }
+
     // ── rooms pinned to the top of their lists ─────────────────────────────
 
     private val ours = "https://one.example/sub"

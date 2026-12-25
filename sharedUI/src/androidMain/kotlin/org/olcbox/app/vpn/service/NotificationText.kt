@@ -28,12 +28,12 @@ import org.jetbrains.compose.resources.StringResource
 internal enum class NotificationText(val resource: StringResource, val english: String) {
     Connecting(Res.string.notification_connecting, "Connecting…"),
     Reconnecting(Res.string.notification_reconnecting, "Reconnecting…"),
-    Holding(Res.string.notification_holding, "Reconnecting. Apps on the VPN wait; Stop goes without it."),
+    Holding(Res.string.notification_holding, "Reconnecting. Apps on the VPN wait. Press Stop to use them without it."),
     WaitingForNetwork(Res.string.notification_waiting_network, "Waiting for network…"),
     LookingForRoute(Res.string.notification_waiting_transport, "Looking for a working route…"),
     Checking(Res.string.notification_verifying, "Checking the connection…"),
-    VpnConnected(Res.string.notification_vpn_connected, "VPN Connected"),
-    ProxyConnected(Res.string.notification_proxy_connected, "Proxy Connected"),
+    VpnConnected(Res.string.notification_vpn_connected, "VPN connected"),
+    ProxyConnected(Res.string.notification_proxy_connected, "Proxy connected"),
     ConnectedTo(Res.string.notification_connected_to, "Connected to %1\$s"),
     ListsNotApplied(
         Res.string.notification_lists_not_applied,
@@ -41,9 +41,9 @@ internal enum class NotificationText(val resource: StringResource, val english: 
     ),
     ConnectionFailed(Res.string.notification_connection_failed, "Could not connect. Open Ghostlane."),
     AppListFailed(Res.string.notification_split_error, "Could not use your app list. Open Ghostlane."),
-    NoLocation(Res.string.blocked_no_location, "Add a location first"),
+    NoLocation(Res.string.blocked_no_location, "Add a server first"),
     NoServerPicked(Res.string.blocked_no_server_picked, "Pick a server"),
-    ProxyTitle(Res.string.notification_title_proxy, "Ghostlane Proxy"),
+    ProxyTitle(Res.string.notification_title_proxy, "Ghostlane proxy"),
     Stop(Res.string.notification_stop, "Stop"),
     ChannelDescription(
         Res.string.notification_channel_description,

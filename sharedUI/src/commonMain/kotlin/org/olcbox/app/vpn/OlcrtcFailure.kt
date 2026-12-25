@@ -10,8 +10,8 @@ import org.olcbox.app.ui.features.home.NOTICES
  */
 object OlcrtcFailure {
     const val PROTOCOL =
-        "This room's server runs a different olcRTC protocol version. " +
-            "Update the app, or ask the operator to update the server."
+        "This room's server runs a different olcRTC version. " +
+            "Update the app, or ask your provider to update the server."
     const val KEY = "The key does not match this server. Import the link again."
 
     /**
@@ -42,7 +42,7 @@ object OlcrtcFailure {
      * The line came up and nothing came back through it: what a server the network filters looks
      * like. The log keeps the engine's own words; the person needs the next step.
      */
-    const val NOTHING_BACK = "This line does not carry traffic from your network. Try another one."
+    const val NOTHING_BACK = "This server does not work on your network. Try another one."
 
     /**
      * What is said of a failure nobody classified. The raw words are in the log, where each

@@ -61,7 +61,6 @@ import multiplatform_app.sharedui.generated.resources.field_username
 import multiplatform_app.sharedui.generated.resources.hide_password
 import multiplatform_app.sharedui.generated.resources.hours_short
 import multiplatform_app.sharedui.generated.resources.https_sources
-import multiplatform_app.sharedui.generated.resources.https_sources_none
 import multiplatform_app.sharedui.generated.resources.kill_switch
 import multiplatform_app.sharedui.generated.resources.kill_switch_note
 import multiplatform_app.sharedui.generated.resources.kill_switch_note_ios
@@ -89,7 +88,8 @@ import multiplatform_app.sharedui.generated.resources.proxy_credentials
 import multiplatform_app.sharedui.generated.resources.proxy_endpoint
 import multiplatform_app.sharedui.generated.resources.regenerate_password
 import multiplatform_app.sharedui.generated.resources.remove_server_list_question
-import multiplatform_app.sharedui.generated.resources.remove_server_list_text
+import multiplatform_app.sharedui.generated.resources.remove_list_body
+import multiplatform_app.sharedui.generated.resources.remove_server_list_body
 import multiplatform_app.sharedui.generated.resources.saving_restarts_connection
 import multiplatform_app.sharedui.generated.resources.server_lists_sharing_title
 import multiplatform_app.sharedui.generated.resources.settings_app_log
@@ -102,7 +102,6 @@ import multiplatform_app.sharedui.generated.resources.settings_replay_first_run
 import multiplatform_app.sharedui.generated.resources.settings_routing
 import multiplatform_app.sharedui.generated.resources.settings_server_list_updates
 import multiplatform_app.sharedui.generated.resources.settings_server_lists
-import multiplatform_app.sharedui.generated.resources.settings_server_lists_sharing
 import multiplatform_app.sharedui.generated.resources.outside_apps_title
 import multiplatform_app.sharedui.generated.resources.settings_title
 import multiplatform_app.sharedui.generated.resources.settings_quit_note
@@ -115,7 +114,6 @@ import multiplatform_app.sharedui.generated.resources.updates_check_interval
 import multiplatform_app.sharedui.generated.resources.updates_current_version
 import multiplatform_app.sharedui.generated.resources.updates_last_check
 import multiplatform_app.sharedui.generated.resources.updates_not_checked
-import multiplatform_app.sharedui.generated.resources.updates_title
 import multiplatform_app.sharedui.generated.resources.username_required
 import org.jetbrains.compose.resources.pluralStringResource
 import androidx.compose.animation.AnimatedContent
@@ -731,7 +729,7 @@ internal fun SettingsHub(
         Spacer(Modifier.height(8.dp))
         PkSectionEyebrow(stringResource(Res.string.settings_server_lists))
         SharedNavigationRow(
-            title = stringResource(Res.string.settings_server_lists_sharing),
+            title = stringResource(Res.string.server_lists_sharing_title),
             value = listsCount.subscriptionSummary(),
             icon = Icons.Outlined.Share,
             onClick = onListsClick
@@ -1279,7 +1277,13 @@ private fun SharedSubscriptionRow(
             },
             dismissLabel = stringResource(Res.string.action_cancel)
         ) {
-            PkDialogText(stringResource(Res.string.remove_server_list_text, item.name, item.locationCount))
+            PkDialogText(
+                if (item.locationCount == 0) {
+                    stringResource(Res.string.remove_list_body, item.name)
+                } else {
+                    pluralStringResource(Res.plurals.remove_server_list_body, item.locationCount, item.name, item.locationCount)
+                }
+            )
         }
     }
 
@@ -1617,7 +1621,7 @@ private fun LanHealth.text(): String = when (this) {
 
 @Composable
 internal fun Int.subscriptionSummary(): String =
-    if (this == 0) stringResource(Res.string.https_sources_none) else pluralStringResource(Res.plurals.https_sources, this, this)
+    if (this == 0) stringResource(Res.string.no_server_lists) else pluralStringResource(Res.plurals.https_sources, this, this)
 
 @Composable
 private fun SubscriptionShareItem.subscriptionSummary(): String {

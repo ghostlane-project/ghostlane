@@ -106,7 +106,7 @@ object MacOsTunnelDaemon {
         Registration.NotRegistered -> "Not installed. Click to install"
         Registration.RequiresApproval -> "Approve in System Settings › General › Login Items"
         Registration.Enabled -> "Installed"
-        Registration.NotFound -> "Missing from this build — reinstall Ghostlane"
+        Registration.NotFound -> "Missing from this build. Install Ghostlane again."
     }
 
     /** The last thing the native side had to say — an Apple error, verbatim. */

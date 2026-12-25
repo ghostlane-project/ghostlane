@@ -329,7 +329,7 @@ class OneColumnTest {
         // and shorter than the window: there is nothing of it left to scroll to.
         laidOutOn(Phone("phone", 360, 1200, fontScale = 2f, language = "ru"), { Screens.Settings() }) {
             open("Обновления приложения")
-            onNode(hasText("Проверить сейчас") and hasClickAction()).assertIsDisplayed()
+            onNode(hasText("Проверить сейчас", ignoreCase = true) and hasClickAction()).assertIsDisplayed()
             assertEquals(0f, scrollable(), "the page of the updates is cut short of the window")
         }
     }
@@ -424,7 +424,7 @@ class OneColumnTest {
             onRoot().performKeyInput { pressKey(Key.Escape) }
             waitForIdle()
             assertEquals(0, fields(), "Escape leaves the field open")
-            onNode(isFocused()).assert(hasContentDescription("Search rooms"))
+            onNode(isFocused()).assert(hasContentDescription("Search servers"))
         }
     }
 
@@ -501,7 +501,7 @@ class OneColumnTest {
             }) {
                 onNodeWithContentDescription("Application settings").requestFocus()
                 assertTrue(!runOnIdle { focus!!.moveFocus(FocusDirection.Exit) }, "a control of the board gives its focus up on $system")
-                onNodeWithContentDescription("Search rooms").performClick()
+                onNodeWithContentDescription("Search servers").performClick()
                 waitForIdle()
                 assertSearching("the magnifier on $system")
                 assertTrue(!runOnIdle { focus!!.moveFocus(FocusDirection.Exit) }, "the search field gives its focus up on $system")

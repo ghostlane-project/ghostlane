@@ -120,7 +120,7 @@ class HomeScreenViewModel(
             configData = LocationConfig(),
             shouldShowConfigInvalidReminder = false,
             canStartVpn = false,
-            startBlockedReason = "Add a location first"
+            startBlockedReason = "Add a server first"
         )
     )
     val state get() = _state.asStateFlow()
