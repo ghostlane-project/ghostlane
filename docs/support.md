@@ -82,9 +82,7 @@ joining it and taking a seat. So a room is measured only while you are in it:
 the strip at the top shows the delay, such as `245 ms` (a small HTTPS request
 through the tunnel, every 30 s while the home screen is open), and **Measure** on the connected card
 measures it on demand. The sort button next to the heading (provider's order, by latency,
-by name) only orders the list. Annotated screenshots (captions in Russian):
-[connected](screenshots/help/latency-connected.ru.png),
-[not connected](screenshots/help/latency-disconnected.ru.png).
+by name) only orders the list.
 
 ## When something does not work
 
