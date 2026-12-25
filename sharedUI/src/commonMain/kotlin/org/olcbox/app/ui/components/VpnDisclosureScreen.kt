@@ -49,9 +49,9 @@ import org.olcbox.app.ui.theme.LocalPkPalette
  * the same everywhere and a screen that exists on one platform only is a screen
  * that stops matching the others the first time either is touched.
  *
- * Declining is a real outcome, not a dismissal: `dismissible = false` removes the
- * drag handle and refuses a tap outside, because "carry on without answering" is
- * exactly what the policy forbids and what a reviewer looks for.
+ * Declining is a real outcome, and every way of closing the sheet without
+ * accepting (a tap beside it, a drag down, Back, Escape) is that outcome. Only
+ * the accept button lets a connection start.
  */
 @Composable
 fun VpnDisclosureScreen(
@@ -61,8 +61,9 @@ fun VpnDisclosureScreen(
     PkBottomSheet(
         title = stringResource(Res.string.vpn_disclosure_title),
         subtitle = stringResource(Res.string.vpn_disclosure_subtitle),
-        onDismiss = onDecline,
-        dismissible = false
+        // Waving it away is "Not now": Play forbids counting that as consent,
+        // not as a refusal.
+        onDismiss = onDecline
     ) {
         VpnDisclosureBody(onAccept = onAccept, onDecline = onDecline)
     }

@@ -78,3 +78,7 @@ On Linux the window's title bar and border are now the app's own dark ones, what
 ### Flags on Windows and Linux
 
 A server's flag is now a flag on Windows, where it was two dark letters, and on a Linux desktop with no emoji font, where it was an empty box. A list that names its servers by country code alone gets its flags there too, as it already did on the phones and the Mac.
+
+### Sheets and questions
+
+The app no longer freezes when you tap beside the first Connect explanation, or swipe it away, or press Back. That now means "Not now".
