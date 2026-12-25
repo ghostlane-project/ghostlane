@@ -36,6 +36,12 @@ jobs:
           grep -E '^(ghostlane-core|BUILD|SYMBOLS) ' out-core.log || true
           ls -l sharedUI/build/generated/rust-core/ios/GhostlaneCore.xcframework/ios-arm64-simulator/libghostlane_core.a
 
+      - name: The app this script was already built for
+        id: app
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: iosApp/build/Debug-iphonesimulator/iosApp.app
+          key: look-ios-app-${{ hashFiles('sharedUI/src/**', 'iosApp/iosApp/**', 'iosApp/PacketTunnel/**') }}
       # As PR Checks' Apple Kotlin compilation sets Gradle up.
       - uses: ./.github/actions/setup-jdk
       - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
@@ -61,7 +67,7 @@ jobs:
           cat "$dir/rust-ios-no-go.gradle"
 
       - name: Build the app for the simulator, with no Go
-        if: ${{ !cancelled() }}
+        if: steps.app.outputs.cache-hit != 'true'
         run: |
           set +e -uo pipefail
           xcodebuild -project iosApp/iosApp.xcodeproj -target iosApp -sdk iphonesimulator -configuration Debug \

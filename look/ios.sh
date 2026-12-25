@@ -46,11 +46,16 @@ look() { # device type, name
   find ~/Library/Logs/DiagnosticReports -name 'iosApp*' -newer "$out/seed.json" -exec cp {} "$out/" \; 2>/dev/null
   xcrun simctl shutdown "$udid"
 }
-type_of() { xcrun simctl list devicetypes -j | python3 -c '
+type_of() { xcrun simctl list runtimes -j | python3 -c '
 import json,sys
-want=sys.argv[1]
-print([d["identifier"] for d in json.load(sys.stdin)["devicetypes"] if want in d["name"]][-1])' "$1"; }
-
+r=[r for r in json.load(sys.stdin)["runtimes"] if r["isAvailable"] and "iOS" in r["identifier"]][-1]["supportedDeviceTypes"]
+for want in sys.argv[1:]:
+    for d in r:
+        if want in d["name"]: print(d["identifier"]); sys.exit()
+' "$@"; }
+xcrun simctl list runtimes -j | python3 -c '
+import json,sys
+print(" | ".join(d["name"] for d in [r for r in json.load(sys.stdin)["runtimes"] if r["isAvailable"] and "iOS" in r["identifier"]][-1]["supportedDeviceTypes"]))'
 swiftc -O look/ocr.swift -o "$RUNNER_TEMP/ocr"
 command -v cliclick > /dev/null || brew install cliclick > /dev/null 2>&1
 defaults write com.apple.iphonesimulator ShowChrome -bool false
@@ -89,9 +94,9 @@ print(f'{x+w*fx:.0f},{y+top+(h-top)*fy:.0f}')")
   find ~/Library/Logs/DiagnosticReports -name 'iosApp*' -newer "$out/seed.json" -exec cp {} "$out/" \; 2>/dev/null
   xcrun simctl shutdown "$udid"
 }
-walk "$(type_of 'iPhone 17 Pro')" iphone en en_US light
-walk "$(type_of 'iPhone 17e')" iphone-ru ru ru_RU dark
-look "$(type_of 'iPad Pro 13-inch')" ipad13
-look "$(type_of 'iPad mini')" ipadmini
+walk "$(type_of 'iPhone 18 Pro' 'iPhone 17 Pro' Pro)" iphone en en_US light
+walk "$(type_of 'iPhone SE' 'iPhone 13 mini' 'iPhone 17e' 'iPhone 16e' iPhone)" iphone-ru ru ru_RU dark
+look "$(type_of 'iPad Pro 13-inch' 'iPad Pro')" ipad13
+look "$(type_of 'iPad mini' iPad)" ipadmini
 ls -l "$out"
 [ -s "$out/iphone-02-board.png" ]
