@@ -228,6 +228,16 @@ def wide(permissions):
     return any(v not in ("read", "none") for v in permissions.values())
 
 
+def without_login(job):
+    """A job's permissions but for the login by GitHub's token (id-token: write), when every run that
+    signs nothing enters no environment: Microsoft signs for a token of `windows-signing` alone."""
+    p = job.get("permissions")
+    if ("plan" in needs_of(job) and isinstance(p, dict)
+            and job.get("environment") == "${{ %s && 'windows-signing' || '' }}" % SIGNED):
+        return {k: v for k, v in p.items() if k != "id-token"}
+    return p
+
+
 def secret_refusal(doc, name, expr, path, text):
     """Why a dry run could read this secret here; None when it cannot."""
     if name in HARMLESS:
@@ -349,7 +359,7 @@ def check_release(doc):
             bad.append("%s, job %s: names plan's outputs without needing plan, so they are empty" % (label, name))
         if "secrets" in job and not isinstance(job["secrets"], dict):
             bad.append("%s, job %s: hands every secret to another workflow (secrets: %s)" % (label, name, job["secrets"]))
-        if wide(job.get("permissions")) and not signed_job(job):
+        if wide(without_login(job)) and not signed_job(job):
             bad.append("%s, job %s: has more than read permissions and is reached in a dry run (ask for %s in its if)" % (label, name, SIGNED))
         for step in steps_of(job):
             w = step.get("with") or {}
@@ -758,6 +768,13 @@ def selftest(release, gate, scripts):
         ("a guarded job that does not need plan",
          lambda d: j(d).update({"tag": {"runs-on": "ubuntu-latest", "if": SIGNED, "permissions": {"contents": "write"}, "steps": [{"run": "true"}]}}),
          "job tag: names plan's outputs without needing plan"),
+        ("a login by GitHub's token in a build that enters no environment",
+         lambda d: j(d)["build-linux"].update({"permissions": {"contents": "read", "id-token": "write"}}),
+         "job build-linux: has more than read permissions"),
+        ("a dry run that enters the signing environment",
+         lambda d: j(d)["build-windows"].update({"environment": "windows-signing"}), "job build-windows: has more than read permissions"),
+        ("a signing build that may write to the repository",
+         lambda d: j(d)["build-windows"]["permissions"].update({"contents": "write"}), "job build-windows: has more than read permissions"),
         ("wider permissions for the whole workflow",
          lambda d: d.update({"permissions": {"contents": "write"}}), "the workflow's own permissions"),
         ("a gate that is not told the run is dry",

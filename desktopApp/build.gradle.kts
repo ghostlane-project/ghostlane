@@ -8,6 +8,7 @@ import org.gradle.api.tasks.TaskAction
 import org.gradle.api.tasks.TaskProvider
 import org.gradle.internal.os.OperatingSystem
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
+import org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask
 
 plugins {
     alias(libs.plugins.compose.compiler)
@@ -265,6 +266,19 @@ listOf(
     tasks.matching { it.name == taskName }.configureEach {
         dependsOn(verifyDesktopNativeResources)
     }
+}
+
+// Windows installers are packed from the app folder the portable zip is made of,
+// not from a second one jpackage makes for itself: the release job signs the
+// program in that folder, and Windows names its publisher when the app asks for
+// administrator rights. `-x createReleaseDistributable` keeps the signed folder.
+if (hostDesktopOs == "windows") {
+    tasks.withType<AbstractJPackageTask>()
+        .matching { it.name == "packageReleaseMsi" || it.name == "packageReleaseExe" }
+        .configureEach {
+            dependsOn("createReleaseDistributable")
+            appImage.set(layout.buildDirectory.dir("compose/binaries/main-release/app/$desktopPackageName"))
+        }
 }
 
 compose.desktop {
