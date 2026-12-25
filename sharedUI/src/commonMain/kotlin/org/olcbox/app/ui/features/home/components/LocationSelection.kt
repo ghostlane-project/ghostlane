@@ -129,7 +129,6 @@ import org.olcbox.app.ui.features.locations.components.LatencyButton
 import org.olcbox.app.ui.features.locations.components.SubscriptionRefreshButton
 import org.olcbox.app.ui.icons.PkIcons
 import org.olcbox.app.ui.theme.LocalPkPalette
-import org.olcbox.app.util.drawsFlags
 import org.olcbox.app.util.flagOf
 import org.olcbox.app.util.formatDate
 import org.olcbox.app.util.nowMillis
@@ -385,11 +384,11 @@ internal fun headMarksSelection(
  *
  * The picture is the one the name opens with, or the line's own icon, or its
  * list's. A line that brings none of them and is named by its country's code
- * (`DE Direct`, `GB · olcRTC · VK`) gets the country's flag, where this
- * system draws flags ([drawFlags]): a list whose server puts no flag into its
- * names stood beside one whose server does, as letters beside pictures.
+ * (`DE Direct`, `GB · olcRTC · VK`) gets the country's flag: a list whose
+ * server puts no flag into its names stood beside one whose server does, as
+ * letters beside pictures.
  */
-fun locationDisplayParts(item: LocationItem, drawFlags: Boolean = drawsFlags): Pair<String, String> {
+fun locationDisplayParts(item: LocationItem): Pair<String, String> {
     val metadata = item.metadata
     val raw = metadata?.name?.takeIf { it.isNotBlank() } ?: item.fullName
     val fallbackIcon = metadata?.icon?.takeIf { it.isNotBlank() }
@@ -397,9 +396,7 @@ fun locationDisplayParts(item: LocationItem, drawFlags: Boolean = drawsFlags): P
         ?: ""
     val (emoji, parsed) = parseEmojiAndName(raw, fallbackIcon)
     val name = parsed.ifBlank { item.config?.displayName().orEmpty() }
-    val picture = emoji.ifBlank {
-        if (drawFlags) TransportGroup.leadingCodeOf(name)?.let(::flagOf).orEmpty() else ""
-    }
+    val picture = emoji.ifBlank { TransportGroup.leadingCodeOf(name)?.let(::flagOf).orEmpty() }
     return picture to name
 }
 

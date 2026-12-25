@@ -519,6 +519,8 @@ tasks.withType<org.gradle.api.tasks.testing.Test>().matching { it.name == "jvmTe
     outputs.dir(layout.buildDirectory.dir("xray-configs"))
     dependsOn(stageCheckNative)
     classpath += files(checkNativeResources)
+    // The fonts of flags the Windows and Linux packages carry; see desktopApp/build.gradle.kts.
+    classpath += files(rootProject.layout.projectDirectory.dir("desktopApp/carried"))
     // OlcboxVpnServiceNativeRunTest reads the Android service's source, which
     // nothing these tests are compiled from or run with is built from. Named as
     // an input, a change to that file alone runs them again; otherwise they are

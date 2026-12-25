@@ -21,6 +21,8 @@ val generatedNativeResourcePathsByOs =
     extra["generatedNativeResourcePathsByOs"] as MutableMap<String, (String) -> List<String>>
 @Suppress("UNCHECKED_CAST")
 val bundledCorePathsByOs = extra["bundledCorePathsByOs"] as MutableMap<String, List<String>>
+@Suppress("UNCHECKED_CAST")
+val carriedFontPathsByOs = extra["carriedFontPathsByOs"] as MutableMap<String, List<String>>
 val hostDesktopOs = extra["hostDesktopOs"] as String
 val hostDesktopArch = extra["hostDesktopArch"] as String
 val desktopPackageName = extra["desktopPackageName"] as String
@@ -65,6 +67,10 @@ generatedNativeResourcePathsByOs["linux"] = { arch: String ->
 // program at scripts/ghostlane-core-pin.sh. Its `version` event carries the
 // pin, and no Go core is delivered beside it.
 bundledCorePathsByOs["linux"] = listOf("native/ghostlane-engine")
+
+// Fonts of pictures for a desktop that has none, kept in ../carried: the owner
+// of a Linux desktop may have installed no emoji font at all.
+carriedFontPathsByOs["linux"] = listOf("fonts/ghostlane-flags.ttf", "fonts/ghostlane-marks.ttf")
 
 if (hostDesktopOs == "linux") {
     val appImageTool = providers.environmentVariable("APPIMAGETOOL").orElse("appimagetool")
