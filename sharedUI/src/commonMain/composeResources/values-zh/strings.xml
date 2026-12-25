@@ -21,6 +21,7 @@
     <string name="action_export">导出</string>
     <string name="action_hide_details">收起详情</string>
     <string name="action_later">稍后</string>
+    <string name="action_hide">隐藏</string>
     <string name="action_pick_server_caps">选择服务器</string>
     <string name="action_qr_share">二维码/分享</string>
     <string name="action_refresh">刷新</string>
@@ -546,6 +547,8 @@
     <string name="update_allow_install">请允许 Ghostlane 安装更新，然后再次点按“下载”</string>
     <string name="update_already_downloaded">最新的 %1$s 版本已下载</string>
     <string name="update_available">有可用更新</string>
+    <string name="update_version">版本 %1$s</string>
+    <string name="update_downloading_percent">正在下载 %1$d%</string>
     <string name="update_available_version">%1$s 有可用更新：%2$s</string>
     <string name="update_check_failed">检查更新失败</string>
     <string name="update_checking">正在检查 %1$s…</string>

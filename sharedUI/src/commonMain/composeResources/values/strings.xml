@@ -21,6 +21,7 @@
     <string name="action_export">Export</string>
     <string name="action_hide_details">Hide details</string>
     <string name="action_later">Later</string>
+    <string name="action_hide">Hide</string>
     <string name="action_pick_server_caps">PICK A SERVER</string>
     <string name="action_qr_share">QR/share</string>
     <string name="action_refresh">Refresh</string>
@@ -546,6 +547,8 @@
     <string name="update_allow_install">Allow Ghostlane to install updates, then tap Download again</string>
     <string name="update_already_downloaded">Latest %1$s is already downloaded</string>
     <string name="update_available">Update available</string>
+    <string name="update_version">Version %1$s</string>
+    <string name="update_downloading_percent">Downloading %1$d%</string>
     <string name="update_available_version">%1$s update available: %2$s</string>
     <string name="update_check_failed">Update check failed</string>
     <string name="update_checking">Checking %1$s...</string>

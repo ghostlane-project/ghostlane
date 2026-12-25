@@ -21,6 +21,7 @@
     <string name="action_export">Экспорт</string>
     <string name="action_hide_details">Скрыть подробности</string>
     <string name="action_later">Позже</string>
+    <string name="action_hide">Скрыть</string>
     <string name="action_pick_server_caps">ВЫБРАТЬ СЕРВЕР</string>
     <string name="action_qr_share">QR / поделиться</string>
     <string name="action_refresh">Обновить</string>
@@ -546,6 +547,8 @@
     <string name="update_allow_install">Разрешите Ghostlane устанавливать обновления и снова нажмите «Скачать»</string>
     <string name="update_already_downloaded">Последняя версия (%1$s) уже скачана</string>
     <string name="update_available">Доступно обновление</string>
+    <string name="update_version">Версия %1$s</string>
+    <string name="update_downloading_percent">Скачивание: %1$d %</string>
     <string name="update_available_version">Доступно обновление %1$s: %2$s</string>
     <string name="update_check_failed">Не удалось проверить обновления</string>
     <string name="update_checking">Проверка (%1$s)…</string>

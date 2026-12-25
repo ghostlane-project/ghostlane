@@ -21,6 +21,7 @@
     <string name="action_export">خروجی گرفتن</string>
     <string name="action_hide_details">پنهان کردن جزئیات</string>
     <string name="action_later">بعداً</string>
+    <string name="action_hide">پنهان کردن</string>
     <string name="action_pick_server_caps">انتخاب سرور</string>
     <string name="action_qr_share">QR / اشتراک‌گذاری</string>
     <string name="action_refresh">به‌روزرسانی</string>
@@ -546,6 +547,8 @@
     <string name="update_allow_install">به Ghostlane اجازهٔ نصب به‌روزرسانی بدهید و دوباره «دانلود» را بزنید</string>
     <string name="update_already_downloaded">آخرین نسخهٔ %1$s از قبل دانلود شده</string>
     <string name="update_available">به‌روزرسانی موجود است</string>
+    <string name="update_version">نسخهٔ %1$s</string>
+    <string name="update_downloading_percent">در حال دانلود: %1$d٪</string>
     <string name="update_available_version">به‌روزرسانی %1$s موجود است: %2$s</string>
     <string name="update_check_failed">بررسی به‌روزرسانی ناموفق بود</string>
     <string name="update_checking">در حال بررسی %1$s…</string>

@@ -90,3 +90,7 @@ On a computer the explanation before the first Connect is a few short lines abou
 On a computer, messages stay long enough to read (a press closes them), and the QR window fits the smallest window and closes with Escape.
 
 Plainer words where you add a server, choose a connection mode and check a connection. The experimental olcRTC switch moved to Diagnostics, beside Debug.
+
+The offer of a new version and every "Remove?" or "Add?" question now look like the rest of the app. The offer names the version and its size, shows how far the download is, and can be hidden while it downloads.
+
+With very large text the two choices in your own routing rules stand one under the other instead of breaking their words.

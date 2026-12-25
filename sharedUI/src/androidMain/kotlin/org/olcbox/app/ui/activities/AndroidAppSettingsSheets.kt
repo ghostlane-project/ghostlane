@@ -1,5 +1,7 @@
 package org.olcbox.app.ui.activities
 
+import org.olcbox.app.ui.components.kit.PkDialogText
+import org.olcbox.app.ui.components.kit.PkDialog
 import androidx.compose.foundation.layout.FlowRow
 import multiplatform_app.sharedui.generated.resources.router_export
 import org.olcbox.app.ui.components.offersRouterExport
@@ -181,7 +183,6 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -1460,24 +1461,18 @@ private fun SubscriptionShareRow(
     var confirmDelete by remember { mutableStateOf(false) }
 
     if (confirmDelete) {
-        AlertDialog(
-            onDismissRequest = { confirmDelete = false },
-            title = { Text(stringResource(Res.string.remove_server_list_question)) },
-            text = {
-                Text(stringResource(Res.string.remove_server_list_text, item.name, item.locationCount))
+        PkDialog(
+            title = stringResource(Res.string.remove_server_list_question),
+            onDismiss = { confirmDelete = false },
+            confirmLabel = stringResource(Res.string.action_remove),
+            onConfirm = {
+                confirmDelete = false
+                onDeleteClick()
             },
-            confirmButton = {
-                TextButton(modifier = Modifier.pkTvFocus(), onClick = {
-                    confirmDelete = false
-                    onDeleteClick()
-                }) {
-                    Text(stringResource(Res.string.action_remove), color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmDelete = false }, modifier = Modifier.pkTvFocus()) { Text(stringResource(Res.string.action_cancel)) }
-            }
-        )
+            dismissLabel = stringResource(Res.string.action_cancel)
+        ) {
+            PkDialogText(stringResource(Res.string.remove_server_list_text, item.name, item.locationCount))
+        }
     }
 
     Surface(
