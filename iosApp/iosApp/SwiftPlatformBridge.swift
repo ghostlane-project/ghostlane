@@ -282,6 +282,10 @@ final class QrScannerViewController: UIViewController,
     /// so the opt-out is narrow and true rather than a way to quiet the compiler.
     private let session = AVCaptureSession()
     private var preview: AVCaptureVideoPreviewLayer?
+    /// From iOS 17 the system says how far the picture has to be turned; the
+    /// coordinator says it and the observation hears it. Both are kept only to
+    /// stay alive as long as the screen.
+    private var rotation: (coordinator: Any, observation: NSKeyValueObservation)?
     /// A capture session keeps delivering after the first match; without this
     /// the callback fires once per frame and Kotlin sees a burst of imports.
     private var answered = false
@@ -321,6 +325,7 @@ final class QrScannerViewController: UIViewController,
         layer.frame = view.bounds
         view.layer.addSublayer(layer)
         preview = layer
+        followRotation(of: device, in: layer)
 
         let hint = UILabel()
         hint.text = "Point the camera at a server-list QR code"
@@ -353,6 +358,40 @@ final class QrScannerViewController: UIViewController,
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         preview?.frame = view.bounds
+        if rotation == nil { turnWithTheWindow() }
+    }
+
+    /// The camera's picture does not turn with the screen by itself: a device
+    /// held sideways, which is how an iPad mostly is, showed the room lying on
+    /// its side.
+    private func followRotation(of device: AVCaptureDevice, in layer: AVCaptureVideoPreviewLayer) {
+        guard #available(iOS 17.0, *) else { return }
+        let coordinator = AVCaptureDevice.RotationCoordinator(device: device, previewLayer: layer)
+        let observation = coordinator.observe(
+            \.videoRotationAngleForHorizonLevelPreview, options: [.initial, .new]
+        ) { [weak self] coordinator, _ in
+            let angle = coordinator.videoRotationAngleForHorizonLevelPreview
+            // The coordinator changes its angles on the main thread.
+            MainActor.assumeIsolated {
+                guard let connection = self?.preview?.connection,
+                      connection.isVideoRotationAngleSupported(angle) else { return }
+                connection.videoRotationAngle = angle
+            }
+        }
+        rotation = (coordinator, observation)
+    }
+
+    /// Before iOS 17: the picture stands as the window does.
+    private func turnWithTheWindow() {
+        guard let connection = preview?.connection, connection.isVideoOrientationSupported,
+              let side = view.window?.windowScene?.interfaceOrientation else { return }
+        switch side {
+        case .portrait: connection.videoOrientation = .portrait
+        case .portraitUpsideDown: connection.videoOrientation = .portraitUpsideDown
+        case .landscapeLeft: connection.videoOrientation = .landscapeLeft
+        case .landscapeRight: connection.videoOrientation = .landscapeRight
+        default: break
+        }
     }
 
     override func viewWillAppear(_ animated: Bool) {

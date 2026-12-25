@@ -62,6 +62,7 @@ import org.olcbox.app.data.model.SubscriptionSettings
 import org.olcbox.app.data.model.SubscriptionSort
 import org.olcbox.app.ui.components.kit.PkGroup
 import org.olcbox.app.ui.components.kit.PkSectionLabel
+import org.olcbox.app.ui.components.kit.pkPageMargins
 import org.olcbox.app.ui.icons.PkIcons
 
 /**
@@ -84,7 +85,7 @@ fun SubscriptionSettingsScreen(
         modifier = Modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp)
+            .pkPageMargins(24.dp)
             .padding(top = 16.dp, bottom = 32.dp)
     ) {
         SubscriptionSettingsHeader(

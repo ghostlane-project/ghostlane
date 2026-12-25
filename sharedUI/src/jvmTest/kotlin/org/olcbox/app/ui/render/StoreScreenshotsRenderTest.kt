@@ -104,6 +104,9 @@ class StoreScreenshotsRenderTest {
         Slot("appstore-6.9in-1320x2868", 1320, 2868),
         Slot("appstore-6.5in-1284x2778", 1284, 2778),
         Slot("appstore-6.3in-1206x2622", 1206, 2622),
+        // The 13" iPad, the one tablet size the App Store asks for. Its screen is as
+        // wide as one pane gets, for the reason given at Google Play's tablet below.
+        Slot("appstore-ipad-13in-2064x2752", 2064, 2752, screenDp = 690, units = 640),
         // 9:16, the shape Google Play takes for the places it recommends apps in.
         // Shorter than an iPhone's, so its screen is a wider phone's: as many rooms.
         Slot("play-phone-1440x2560", 1440, 2560, screenDp = 440),

@@ -248,6 +248,8 @@ fun HomeScreenContent(
         // is "is there room for two panes", the answer is a number, and the
         // desktop gets the same layout for free without a new dependency.
         val twoPane = maxWidth >= TWO_PANE_BREAKPOINT
+        val boardWidth = maxWidth * (BOARD_PANE_WEIGHT / (BOARD_PANE_WEIGHT + DETAIL_PANE_WEIGHT))
+        val searchBelow = twoPane && boardWidth < SEARCH_BESIDE_HEADING * LocalDensity.current.fontScale
         // The status strip and the board's head stay over the list where the
         // screen has the height for them and a list besides. Where it does not —
         // a small phone, or any phone with the text set large — they scroll away
@@ -268,7 +270,16 @@ fun HomeScreenContent(
                     HomeHeader(chrome, callbacks)
                     if (headPinned) {
                         HomeStatus(chrome, callbacks)
-                        HomeBoardHead(chrome, board, callbacks, search, twoPane = twoPane, onDesktop = onDesktop, desktopSystem = desktopSystem)
+                        HomeBoardHead(
+                            chrome,
+                            board,
+                            callbacks,
+                            search,
+                            twoPane = twoPane,
+                            searchBelow = searchBelow,
+                            onDesktop = onDesktop,
+                            desktopSystem = desktopSystem
+                        )
                     } else {
                         // What went wrong stays in sight wherever the list has
                         // been scrolled to; a failure nobody sees is one nobody
@@ -328,7 +339,7 @@ fun HomeScreenContent(
                         {
                             Spacer(Modifier.height(12.dp))
                             HomeStatus(chrome, callbacks, withNotice = false)
-                            HomeBoardHead(chrome, board, callbacks, search, twoPane = false, onDesktop = onDesktop, desktopSystem = desktopSystem)
+                            HomeBoardHead(chrome, board, callbacks, search, twoPane = false, searchBelow = false, onDesktop = onDesktop, desktopSystem = desktopSystem)
                         }
                     }
                 )
@@ -401,6 +412,12 @@ private fun HomeBoardColumn(
 
 /** Wide enough for a board and a room side by side. An iPad in either rotation. */
 private val TWO_PANE_BREAKPOINT = 720.dp
+
+/**
+ * The narrowest board that holds the heading, a search field whose words can be
+ * read and the sort button in one row, at the default text size.
+ */
+private val SEARCH_BESIDE_HEADING = 540.dp
 
 /** The board earns the larger share: it is the thing being read. */
 private const val BOARD_PANE_WEIGHT = 1.25f
@@ -505,6 +522,7 @@ private fun HomeBoardHead(
     callbacks: HomeCallbacks,
     search: HomeSearch,
     twoPane: Boolean,
+    searchBelow: Boolean,
     onDesktop: Boolean,
     desktopSystem: String
 ) {
@@ -525,8 +543,10 @@ private fun HomeBoardHead(
     // The magnifier stands first among the chips, and beside the sort button
     // over a list that has none.
     val magnifierInHead = !twoPane && canSearch && !showField && !board.model.showChips
-    // The desktop's hint names the key the platform uses.
-    val hint = if (onDesktop) (if (desktopSystem == "macos") "\u2318F" else "Ctrl F") else null
+    // The desktop's hint names the key the platform uses. Where the board is too
+    // narrow for the heading and the field in one row, the field's own words need
+    // the hint's room.
+    val hint = if (onDesktop && !searchBelow) (if (desktopSystem == "macos") "\u2318F" else "Ctrl F") else null
     // The head sits over the board, so on two panes it is only as wide as the
     // board is — a heading centred over a room detail it does not describe is
     // the stretched-phone problem in miniature.
@@ -535,6 +555,7 @@ private fun HomeBoardHead(
         sortLabel = chrome.sortLabel,
         onSortClick = callbacks.onSortClick,
         showSort = !board.model.isEmpty,
+        searchBelow = searchBelow,
         search = if (twoPane && canSearch) {
             {
                 PkSearchField(

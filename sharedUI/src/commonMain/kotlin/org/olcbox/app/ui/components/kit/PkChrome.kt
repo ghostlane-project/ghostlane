@@ -656,6 +656,8 @@ fun PkBoardHead(
      * [SEARCH_FIELD_MAX_WIDTH].
      */
     search: (@Composable () -> Unit)? = null,
+    /** True where that room would not hold the field's own words: it takes a row of its own. */
+    searchBelow: Boolean = false,
     /**
      * A phone's search button where there are no chips to stand beside: next to
      * the sort button, since a row of its own would be a row for one icon.
@@ -696,14 +698,20 @@ fun PkBoardHead(
         )
     }
     Column(modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-        if (search != null) {
+        if (search != null && searchBelow) {
+            PkNameLine(modifier = Modifier.fillMaxWidth(), name = title, end = controls)
+            Spacer(Modifier.height(9.dp))
+            search()
+        } else if (search != null) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Box(modifier = Modifier.weight(1f, fill = false)) { title() }
-                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                // Twice the heading's share: a heading is one short word, and what
+                // it leaves of its own share goes to nobody.
+                Box(modifier = Modifier.weight(2f), contentAlignment = Alignment.CenterEnd) {
                     Box(modifier = Modifier.widthIn(max = SEARCH_FIELD_MAX_WIDTH)) { search() }
                 }
                 sort?.invoke()

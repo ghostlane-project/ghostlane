@@ -20,7 +20,8 @@ DIR="${1:?usage: check-screenshots.sh <directory of .png>}"
 # slots and rejects a drop into the wrong one with a message about sizes, which
 # reads as the file being wrong when it is the slot.
 #
-# Apple derives every smaller size from 6.9", so that is the only one to fill.
+# Apple derives every smaller size from 6.9" on an iPhone and from 13" on an iPad,
+# so those are the only two to fill.
 declare -a SIZES=(
     "1320x2868"
     "2868x1320"
@@ -30,6 +31,10 @@ declare -a SIZES=(
     "2688x1242"
     "1284x2778"
     "2778x1284"
+    "2064x2752"
+    "2752x2064"
+    "2048x2732"
+    "2732x2048"
 )
 declare -a SLOTS=(
     '6.9" Display'
@@ -40,6 +45,10 @@ declare -a SLOTS=(
     '6.5" Display (landscape)'
     '6.5" Display'
     '6.5" Display (landscape)'
+    'iPad 13" Display'
+    'iPad 13" Display (landscape)'
+    'iPad 13" Display'
+    'iPad 13" Display (landscape)'
 )
 
 slot_for() {
