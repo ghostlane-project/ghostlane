@@ -17,7 +17,7 @@ import multiplatform_app.sharedui.generated.resources.import_confirm_unknown_bod
 import multiplatform_app.sharedui.generated.resources.imported_from_clipboard
 import multiplatform_app.sharedui.generated.resources.latency_nothing_measurable
 import multiplatform_app.sharedui.generated.resources.latency_on_connected
-import multiplatform_app.sharedui.generated.resources.lowest_selected
+import multiplatform_app.sharedui.generated.resources.lowest_latency
 import multiplatform_app.sharedui.generated.resources.pinned_named
 import multiplatform_app.sharedui.generated.resources.reconnecting_lowest
 import multiplatform_app.sharedui.generated.resources.reconnecting_new_location
@@ -31,11 +31,10 @@ import multiplatform_app.sharedui.generated.resources.server_list_removed
 import multiplatform_app.sharedui.generated.resources.status_add_list_to_start
 import multiplatform_app.sharedui.generated.resources.status_connected
 import multiplatform_app.sharedui.generated.resources.status_connecting
-import multiplatform_app.sharedui.generated.resources.status_in_room
-import multiplatform_app.sharedui.generated.resources.status_joining_room
 import multiplatform_app.sharedui.generated.resources.status_no_server_list
 import multiplatform_app.sharedui.generated.resources.status_not_connected
 import multiplatform_app.sharedui.generated.resources.status_pick_server
+import multiplatform_app.sharedui.generated.resources.status_proxy_only
 import multiplatform_app.sharedui.generated.resources.status_room_full
 import multiplatform_app.sharedui.generated.resources.this_server_list
 import multiplatform_app.sharedui.generated.resources.unpinned_named
@@ -67,17 +66,16 @@ import kotlinx.coroutines.launch
 import org.olcbox.app.admin.AdminState
 import org.olcbox.app.data.repository.SubscriptionRefreshReport
 import org.olcbox.app.net.ImportPreview
-import org.olcbox.app.net.TransportKind
 import org.olcbox.app.net.transportKind
 import org.olcbox.app.ui.components.AdminPasswordDialog
 import org.olcbox.app.ui.components.CameraRationaleSheet
 import org.olcbox.app.ui.components.VpnDisclosureScreen
 import org.olcbox.app.ui.components.kit.boardAction
+import org.olcbox.app.ui.components.kit.fill
 import org.olcbox.app.ui.components.kit.boardSecondaryAction
 import org.olcbox.app.ui.components.kit.boardHeading
 import org.olcbox.app.ui.components.kit.nextSort
 import org.olcbox.app.ui.components.kit.roomIsBlocked
-import org.olcbox.app.ui.components.kit.shortenExitName
 import org.olcbox.app.ui.components.kit.sortLabel
 import org.olcbox.app.ui.features.home.components.AddConfigurationSheet
 import org.olcbox.app.ui.features.home.components.LogsSheet
@@ -89,6 +87,7 @@ import org.olcbox.app.ui.features.home.components.pingFor
 import org.olcbox.app.ui.features.home.components.rememberBoardModel
 import org.olcbox.app.ui.features.locations.LocationViewModel
 import org.olcbox.app.ui.features.onboarding.OnboardingScreen
+import org.olcbox.app.update.currentUpdatePlatform
 import org.olcbox.app.util.formatByteSize
 import org.olcbox.app.util.nowMillis
 
@@ -117,6 +116,11 @@ fun HomeScreen(
     showAppSettingsButton: Boolean = false,
     canScanQr: Boolean = false,
     onAppSettingsClick: () -> Unit = {},
+    /**
+     * Where the line that says a proxy session leaves programs out goes: a
+     * desktop's connection mode. Null on a platform that does not say it.
+     */
+    onProxyModeClick: (() -> Unit)? = null,
     showSplitTunnelingButton: Boolean = false,
     onSplitTunnelingClick: () -> Unit = {},
     onOpenLocationSettings: (String?) -> Unit,
@@ -517,8 +521,10 @@ fun HomeScreen(
     )
     val lowestActive = selectedItem?.subscriptionUrl?.trim()?.let { it in lowestSubscriptionUrls } == true
     val actualSelectedName = selectedItem?.let { locationDisplayParts(it).second }
+    // "Lowest latency" is the choice before a session; the server it stands
+    // for is said in the line below, and is the name once there is one.
     val selectedName = if (lowestActive) {
-        stringResource(Res.string.lowest_selected, actualSelectedName.orEmpty())
+        stringResource(Res.string.lowest_latency)
     } else {
         actualSelectedName
     }
@@ -591,30 +597,32 @@ fun HomeScreen(
     val thisServerList = stringResource(Res.string.this_server_list)
     HomeScreenContent(
         chrome = HomeChrome(
-            tag = HEADER_TAG,
+            tag = remember { headerTag(currentUpdatePlatform().os) },
             statusLabel = statusLabel(
                 isConnected = state.isVpnConnected,
                 isConnecting = state.isVpnLoading,
                 requiresSetup = requiresSetup,
-                hasSeats = selectedSlots != null,
-                transportLabel = selectedConfig?.transportKind()?.label(),
+                serverName = actualSelectedName,
                 pickServer = pickServer,
                 words = statusWords
             ),
             statusMeta = {
                 statusMeta(
                     isConnected = state.isVpnConnected,
+                    isConnecting = state.isVpnLoading,
+                    progress = state.progress,
+                    transportLabel = selectedConfig?.transportKind()?.label(),
                     bytesLine = sessionTraffic.totals
                         ?.let { "↓ ${formatByteSize(it.bytesIn)}   ↑ ${formatByteSize(it.bytesOut)}" }
                         .orEmpty(),
+                    pingLine = channelLatency?.millis?.let { boardWords.pingMs.fill(it) },
                     requiresSetup = requiresSetup,
                     isFull = roomIsBlocked(selectedSlots, mine = state.isVpnConnected),
                     protocolLine = selectedConfig?.protocolLabels()?.joinToString(" · "),
+                    lowestServer = actualSelectedName.takeIf { lowestActive },
                     pickServer = pickServer,
                     words = statusWords
-                ) + if (state.isVpnConnected) {
-                    " · " + (channelLatency?.label() ?: "HTTP …")
-                } else ""
+                )
             },
             statusValue = {
                 statusValue(
@@ -633,17 +641,20 @@ fun HomeScreen(
             notice = state.notice(keyGone = selectedId != null && selectedId in locationViewModel.olcrtcRevoked)
                 ?.let { localizedNotice(it) },
             noticeDismissible = state.noticeDismissible,
+            // The session's own answer: a proxy session is the one nothing
+            // counts, since only the programs that use the proxy pass through it.
+            modeNote = stringResource(Res.string.status_proxy_only)
+                .takeIf { onProxyModeClick != null && state.isVpnConnected && !countsTraffic },
             heading = boardHeading(model.hasRooms, boardWords),
             sortLabel = sortLabel(subscriptionSettings.sort, boardWords),
             action = boardAction(
                 requiresSetup = requiresSetup,
                 isConnected = state.isVpnConnected,
                 isConnecting = state.isVpnLoading,
-                selectedIsRoom = !lowestActive && selectedConfig?.transportKind() == TransportKind.Olcrtc,
                 selectedIsFull = roomIsBlocked(selectedSlots, mine = state.isVpnConnected),
                 exitName = selectedName,
                 pickServer = pickServer,
-                selectedIsServer = !lowestActive && selectedConfig != null && selectedConfig.transportKind() != TransportKind.Olcrtc,
+                lowest = lowestActive,
                 words = boardWords
             ),
             showAppSettingsButton = showAppSettingsButton,
@@ -699,6 +710,7 @@ fun HomeScreen(
                 }
             },
             onDismissNotice = { viewModel.dismissFailure() },
+            onModeNoteClick = { onProxyModeClick?.invoke() },
             onPullToRefresh = { refreshSubscriptions() },
             onLocationSelected = { id ->
                 viewModel.cancelAutomaticSelection()
@@ -909,15 +921,17 @@ fun HomeScreen(
     }
 }
 
-/**
- * The mono tag beside the brand.
- *
- * `OLCRTC CORE`, not the fork's name: olcRTC is the one thing in this app no
- * other App Store client implements, and the header is the first place a
- * reviewer's eye lands.
- */
 private const val IMPORT_HOSTS_SHOWN = 3
-private const val HEADER_TAG = "OLCRTC CORE"
+
+/**
+ * The mono tag beside the brand, on the iPhone only.
+ *
+ * `OLCRTC CORE` is there for App Review: olcRTC is the one thing in this app no
+ * other App Store client implements, and the header is the first place a
+ * reviewer's eye lands. Elsewhere it is an engine's name a person cannot use.
+ */
+internal fun headerTag(os: String): String = if (os == "ios") "OLCRTC CORE" else ""
+
 private const val LOWEST_CONNECT_BUDGET_MS = 6_000L
 
 /**
@@ -925,9 +939,7 @@ private const val LOWEST_CONNECT_BUDGET_MS = 6_000L
  * pure; the screen passes [statusWords], read from string resources.
  */
 internal data class StatusWords(
-    val inRoom: String = "in a room",
     val connected: String = "connected",
-    val joiningRoom: String = "joining room",
     val connecting: String = "connecting",
     val noServerList: String = "no server list",
     val notConnected: String = "not connected",
@@ -939,9 +951,7 @@ internal data class StatusWords(
 /** [StatusWords] in the user's language. */
 @Composable
 internal fun statusWords(): StatusWords = StatusWords(
-    inRoom = stringResource(Res.string.status_in_room),
     connected = stringResource(Res.string.status_connected),
-    joiningRoom = stringResource(Res.string.status_joining_room),
     connecting = stringResource(Res.string.status_connecting),
     noServerList = stringResource(Res.string.status_no_server_list),
     notConnected = stringResource(Res.string.status_not_connected),
@@ -951,30 +961,34 @@ internal fun statusWords(): StatusWords = StatusWords(
 )
 
 /**
- * What the status strip's first line says. [pickServer]: servers are on the
- * board and none is selected (a refusal took the selected one with its list),
- * which is no case of "no server list".
+ * What the status strip's first line says, and once there is a session, where
+ * it is to: the button says only DISCONNECT, and with the list scrolled no other
+ * text names the server. [pickServer]: servers are on the board and none is
+ * selected (a refusal took the selected one with its list), which is no case of
+ * "no server list".
  */
 internal fun statusLabel(
     isConnected: Boolean,
     isConnecting: Boolean,
     requiresSetup: Boolean,
-    hasSeats: Boolean,
-    transportLabel: String?,
+    serverName: String? = null,
     pickServer: Boolean = false,
     words: StatusWords = StatusWords()
 ): String = when {
-    isConnected -> listOfNotNull(
-        if (hasSeats) words.inRoom else words.connected,
-        transportLabel
-    ).joinToString(" · ")
-    isConnecting -> if (hasSeats) words.joiningRoom else words.connecting
+    isConnected -> listOfNotNull(words.connected, serverName?.takeIf { it.isNotBlank() })
+        .joinToString(" · ")
+    isConnecting -> words.connecting
     requiresSetup && pickServer -> words.notConnected
     requiresSetup -> words.noServerList
     else -> words.notConnected
 }
 
-/** The second line: traffic while connected, and what would be joined while not. */
+/**
+ * The second line. On the way up, what is being tried ([progress], a sentence of
+ * smart connect's); while connected, the transport, the traffic and the delay;
+ * before that, what would be joined, led by the server that "Lowest latency"
+ * stands for ([lowestServer]).
+ */
 internal fun statusMeta(
     isConnected: Boolean,
     bytesLine: String,
@@ -982,14 +996,23 @@ internal fun statusMeta(
     isFull: Boolean,
     protocolLine: String?,
     pickServer: Boolean = false,
-    words: StatusWords = StatusWords()
-): String = when {
-    isConnected && bytesLine.isNotBlank() -> bytesLine
-    isConnected -> protocolLine.orEmpty()
-    requiresSetup && pickServer -> words.pickServer
-    requiresSetup -> words.addServerListToStart
-    isFull -> words.roomFull
-    else -> protocolLine.orEmpty()
+    words: StatusWords = StatusWords(),
+    isConnecting: Boolean = false,
+    progress: String? = null,
+    transportLabel: String? = null,
+    pingLine: String? = null,
+    lowestServer: String? = null
+): String {
+    fun joined(vararg parts: String?) = parts.filterNot { it.isNullOrBlank() }.joinToString(" · ")
+    return when {
+        isConnecting && progress != null -> progress
+        isConnected && bytesLine.isNotBlank() -> joined(transportLabel, bytesLine, pingLine)
+        isConnected -> joined(protocolLine, pingLine)
+        requiresSetup && pickServer -> words.pickServer
+        requiresSetup -> words.addServerListToStart
+        isFull -> words.roomFull
+        else -> joined(lowestServer, protocolLine)
+    }
 }
 
 /** Where a press of the bar's one button goes. */
@@ -1039,9 +1062,10 @@ internal fun statusValue(
 ): String = when {
     isConnected && connectedSince != null -> formatSessionDuration(nowEpochMs - connectedSince)
     isConnected -> ""
-    // Cut at a separator, not at character twelve: "United State" is a
-    // typo where "United States" is a country.
-    else -> exitName?.let { shortenExitName(it, max = 14) }.orEmpty()
+    // Whole: the strip cuts it itself where there is truly no room, and says so
+    // with an ellipsis. Cut by a count of letters, "DE · olcRTC · WB" read as
+    // the server beside it in the list.
+    else -> exitName?.trim().orEmpty()
 }
 
 /**

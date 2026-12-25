@@ -27,6 +27,7 @@ import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.headersOf
+import org.olcbox.app.net.ChannelMeasurement
 import org.olcbox.app.data.datasource.LocationsDataSource
 import org.olcbox.app.data.datasource.LocationsRepositoryImpl
 import org.olcbox.app.data.exporter.LogExporter
@@ -228,7 +229,7 @@ class HomeScreenModelImportLinkTest {
             assertNull(vm.channelLatency.value)
             vpn.measure = { 17L }
             vm.measureActiveChannel()
-            assertEquals("HTTP 17ms", vm.channelLatency.value?.label())
+            assertEquals(17L, vm.channelLatency.value?.millis)
         } finally { vm.viewModelScope.cancel() }
     }
 
@@ -239,7 +240,7 @@ class HomeScreenModelImportLinkTest {
             vpn.status.value = VpnStatus.Connected
             assertNull(vm.channelLatency.value)
             vm.measureActiveChannel()
-            assertEquals("HTTP —", vm.channelLatency.value?.label())
+            assertEquals(ChannelMeasurement(null), vm.channelLatency.value)
             vpn.status.value = VpnStatus.Disconnected
             assertNull(vm.channelLatency.value)
         } finally { vm.viewModelScope.cancel() }

@@ -42,7 +42,7 @@ class StatusStripSteadyTest {
                 PkStatusStrip(
                     // The same words in every state: what is measured is the
                     // strip's own shape, not what a longer label does to it.
-                    label = "in a room · olcRTC",
+                    label = "connected · DE · olcRTC",
                     isActive = tunnel == Tunnel.Up,
                     isBusy = tunnel == Tunnel.ComingUp,
                     meta = { "VK Calls · VP8" },
@@ -104,7 +104,7 @@ class StatusStripSteadyTest {
         fun wordsStartAt(tunnel: Tunnel): Float {
             val height = mutableStateOf(0)
             return measuredOn(phone, { Strip(tunnel, ThroughputWindow(), height) }) {
-                laidTexts().first { it.text.startsWith("IN A ROOM") }.node.positionInRoot.x
+                laidTexts().first { it.text.startsWith("CONNECTED") }.node.positionInRoot.x
             }
         }
         val idle = wordsStartAt(Tunnel.Down)

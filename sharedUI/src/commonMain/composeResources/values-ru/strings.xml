@@ -7,6 +7,7 @@
     <string name="action_close">Закрыть</string>
     <string name="action_collapse">Свернуть</string>
     <string name="action_connect_caps">ПОДКЛЮЧИТЬСЯ</string>
+    <string name="action_connect_lowest_caps">ПОДКЛЮЧИТЬСЯ · МИН. ЗАДЕРЖКА</string>
     <string name="action_connect_via_caps">ПОДКЛЮЧИТЬСЯ: %1$s</string>
     <string name="action_continue">Продолжить</string>
     <string name="action_copy">Копировать</string>
@@ -19,7 +20,6 @@
     <string name="action_export">Экспорт</string>
     <string name="action_hide_details">Скрыть подробности</string>
     <string name="action_later">Позже</string>
-    <string name="action_leave_caps">ПОКИНУТЬ %1$s</string>
     <string name="action_pick_server_caps">ВЫБРАТЬ СЕРВЕР</string>
     <string name="action_qr_share">QR / поделиться</string>
     <string name="action_refresh">Обновить</string>
@@ -29,8 +29,6 @@
     <string name="action_share">Поделиться</string>
     <string name="action_start">Запустить</string>
     <string name="action_stop">Остановить</string>
-    <string name="action_take_seat_caps">ЗАНЯТЬ МЕСТО</string>
-    <string name="action_take_seat_in_caps">ЗАНЯТЬ МЕСТО: %1$s</string>
     <string name="add_connection">Добавить подключение</string>
     <string name="add_connection_subtitle">Из списка провайдера</string>
     <string name="add_custom">Создать свою локацию</string>
@@ -208,7 +206,6 @@
     <string name="lowest_fastest_caps">САМЫЙ БЫСТРЫЙ СЕРВЕР В ЭТОМ СПИСКЕ</string>
     <string name="lowest_latency">Наименьшая задержка</string>
     <string name="lowest_previous_stopping">Предыдущее VPN-подключение ещё останавливается. Повторите, когда оно отключится.</string>
-    <string name="lowest_selected">Мин. задержка / %1$s</string>
     <string name="lowest_tag_caps">АВТО</string>
     <string name="measure_latency">Измерить задержку</string>
     <string name="mismatch_caption_caps">ССЫЛКА ПРОСИТ %1$s · %2$s РАБОТАЕТ ЧЕРЕЗ %3$s</string>
@@ -491,8 +488,7 @@
     <string name="status_add_list_to_start">Добавьте список серверов, чтобы начать</string>
     <string name="status_connected">подключено</string>
     <string name="status_connecting">подключение</string>
-    <string name="status_in_room">в комнате</string>
-    <string name="status_joining_room">вход в комнату</string>
+    <string name="status_proxy_only">Через VPN идут только программы, которые используют системный прокси</string>
     <string name="status_no_server_list">нет списка серверов</string>
     <string name="status_not_connected">не подключено</string>
     <string name="status_pick_server">Выберите сервер</string>

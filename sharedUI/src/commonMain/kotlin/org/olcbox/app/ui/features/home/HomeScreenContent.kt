@@ -79,6 +79,7 @@ import org.olcbox.app.ui.components.kit.PkHairline
 import org.olcbox.app.ui.components.kit.PkHeaderAction
 import org.olcbox.app.ui.components.kit.PkHeaderRow
 import org.olcbox.app.ui.components.kit.PkStatusStrip
+import org.olcbox.app.ui.components.kit.PkModeNote
 import org.olcbox.app.ui.components.kit.PkVersionFooter
 import org.olcbox.app.ui.components.kit.ThroughputWindow
 import org.olcbox.app.ui.components.kit.pkScreenBackground
@@ -125,7 +126,9 @@ data class HomeChrome(
     val showSplitTunnelingButton: Boolean,
     val showLock: Boolean,
     /** A second button beside [action]: Disconnect, while the tunnel holds for a server to be picked. */
-    val secondaryAction: PkAction? = null
+    val secondaryAction: PkAction? = null,
+    /** A calm line under the strip about how this session covers the computer, or null. */
+    val modeNote: String? = null
 )
 
 /** Everything the scrolling list needs to draw itself. */
@@ -168,6 +171,7 @@ data class HomeCallbacks(
     val onFilterSelected: (String?) -> Unit,
     val onActionClick: () -> Unit,
     val onDismissNotice: () -> Unit,
+    val onModeNoteClick: () -> Unit = {},
     val onPullToRefresh: () -> Unit,
     val onLocationSelected: (String) -> Unit,
     val onLowestSelected: (subscriptionUrl: String, fallbackLocationId: String) -> Unit,
@@ -471,6 +475,7 @@ private fun HomeStatus(chrome: HomeChrome, callbacks: HomeCallbacks, withNotice:
             value = chrome.statusValue,
             traffic = chrome.traffic
         )
+        chrome.modeNote?.let { PkModeNote(it, callbacks.onModeNoteClick) }
         if (withNotice) {
             chrome.notice?.let { notice ->
                 Spacer(Modifier.height(11.dp))

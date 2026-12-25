@@ -35,6 +35,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -466,7 +468,10 @@ fun PkStatusStrip(
                     text = pkTied(label.uppercase()),
                     style = pkMono(10, 1.5),
                     color = stateColor,
-                    maxLines = 2,
+                    // With a session the server's name is in this line. It is one
+                    // line where there is room and as many as it takes where there
+                    // is not: half a name is the name of the server beside it.
+                    maxLines = 4,
                     overflow = TextOverflow.Ellipsis
                 )
             },
@@ -480,7 +485,9 @@ fun PkStatusStrip(
                         // the way that language does.
                         style = pkMono(10, 0.6).copy(textDirection = TextDirection.ContentOrLtr),
                         color = palette.textDim,
-                        maxLines = 3,
+                        // A sentence about what is being tried takes this many
+                        // lines on a small phone with the largest text.
+                        maxLines = 8,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
@@ -497,7 +504,10 @@ fun PkStatusStrip(
                             letterSpacing = 1.sp
                         ),
                         color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
+                        // A server's name, before there is a timer: on a narrow
+                        // phone at a large size a long one needs a second line,
+                        // and a third is a name nobody has.
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
@@ -632,6 +642,37 @@ private fun PkStatusLines(
 private val STATUS_DOT_GAP = 12.dp
 private val STATUS_VALUE_GAP = 10.dp
 private val STATUS_TEXT_GAP = 3.dp
+
+/**
+ * One quiet line under the strip, pressed to go where the thing it says can be
+ * changed. No colour of warning: nothing has gone wrong.
+ */
+@Composable
+fun PkModeNote(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val palette = LocalPkPalette.current
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClickLabel = text, role = Role.Button) { onClick() }
+            .heightIn(min = 40.dp)
+            .padding(horizontal = 15.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodySmall,
+            color = palette.textDim,
+            modifier = Modifier.weight(1f)
+        )
+        Icon(
+            Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+            contentDescription = null,
+            tint = palette.textDim,
+            modifier = Modifier.size(18.dp)
+        )
+    }
+}
 
 // ── board head ─────────────────────────────────────────────────────────────
 

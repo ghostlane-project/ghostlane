@@ -84,6 +84,4 @@ object ChannelLatency {
 }
 
 /** Null measurement state means pending; a completed null result means failure. */
-data class ChannelMeasurement(val millis: Long?) {
-    fun label(): String = millis?.let { "HTTP ${it}ms" } ?: "HTTP —"
-}
+data class ChannelMeasurement(val millis: Long?)

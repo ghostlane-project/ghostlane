@@ -43,10 +43,10 @@ class KitIntrinsicsTest {
             actions = List(3) { PkHeaderAction(PkIcons.History, "action $it", onClick = {}) }
         )
         PkStatusStrip(
-            label = "in a room · olcRTC",
+            label = "connected · DE · olcRTC",
             isActive = true,
             isBusy = false,
-            meta = { "↓ 2.6 GB   ↑ 516 MB · HTTP 143ms" },
+            meta = { "↓ 2.6 GB   ↑ 516 MB · 143 ms" },
             value = { "6:51:24" },
             traffic = BoardFixture.session()
         )
@@ -82,7 +82,7 @@ class KitIntrinsicsTest {
             onMeasure = {},
             notice = "LINK ASKS FOR VP8 · JITSI RUNS DATACHANNEL"
         )
-        PkActionBar(action = PkAction("LEAVE DE · OLCRTC · WB", PkActionKind.Stop), onClick = {})
+        PkActionBar(action = PkAction("CONNECT VIA DE · OLCRTC · WB", PkActionKind.Stop), onClick = {})
     }
 
     @Test fun askedForItsWidestItAnswersWithAWidthAScreenCouldHave() {

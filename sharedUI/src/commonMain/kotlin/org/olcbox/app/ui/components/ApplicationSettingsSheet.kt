@@ -356,9 +356,13 @@ fun ApplicationSettingsSheet(
      * wire it, and one that stops will show a button that does nothing, which is
      * the failure mode to watch for rather than a compile error.
      */
-    onReplayOnboarding: () -> Unit = {}
+    onReplayOnboarding: () -> Unit = {},
+    /** Opened from a line that is about the connection mode: straight to it, with Back going up as ever. */
+    startAtConnectionMode: Boolean = false
 ) {
-    var route by remember { mutableStateOf(SharedSettingsRoute.Hub) }
+    var route by remember {
+        mutableStateOf(if (startAtConnectionMode) SharedSettingsRoute.ConnectionMode else SharedSettingsRoute.Hub)
+    }
 
     // A screen, not a sheet. Settings behind a half-height sheet you can flick
     // away is the shape every client ships, and it left this app's longest

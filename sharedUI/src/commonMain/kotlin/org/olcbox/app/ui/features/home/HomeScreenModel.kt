@@ -1365,8 +1365,10 @@ data class HomeScreenState(
         get() = heldForPick
 
     /**
-     * The one line worth putting under the status pill: what went wrong, or
-     * failing that what is stopping the user from starting at all.
+     * The one line worth putting in the red band under the status strip: what
+     * went wrong, or failing that what is stopping the user from starting at
+     * all. Never [progress]: an ordinary connect is no failure and must not look
+     * like one, so the strip says it in its own calm second line.
      *
      * `startBlockedReason` is deliberately not shown while a location is merely
      * missing — the status pill already says "no location" and the button reads
@@ -1377,7 +1379,7 @@ data class HomeScreenState(
      * server without our key stays silent, which the engine cannot tell from an
      * older server, so the protocol text is replaced by the one remedy that works.
      */
-    fun notice(keyGone: Boolean = false): String? = progress ?: failure
+    fun notice(keyGone: Boolean = false): String? = failure
         ?.let {
             val revocable = it == OlcrtcFailure.PROTOCOL ||
                 it == OlcrtcFailure.KEY ||

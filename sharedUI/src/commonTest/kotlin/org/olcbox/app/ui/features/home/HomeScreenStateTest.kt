@@ -55,6 +55,14 @@ class HomeScreenStateTest {
         assertEquals("carrier auth failed", failed.notice(keyGone = true))
     }
 
+    // Smart connect says what it is trying on every ordinary connect. In the red
+    // band it read as a failure; the strip says it instead.
+    @Test
+    fun progressIsNotANotice() {
+        val trying = idle.copy(isVpnLoading = true, progress = "Checking Reality…")
+        assertNull(trying.notice())
+    }
+
     // ── what clears it ────────────────────────────────────────────────────
     //
     // The banner used to outlive everything but a relaunch: a stop went

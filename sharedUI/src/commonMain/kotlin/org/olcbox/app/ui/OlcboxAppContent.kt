@@ -50,6 +50,8 @@ fun OlcboxAppContent(
     canScanQr: Boolean = false,
     onAppSettingsClick: () -> Unit,
     onSplitTunnelingClick: () -> Unit = {},
+    /** A desktop's: the connection mode, from the line that says a proxy session leaves programs out. */
+    onProxyModeClick: (() -> Unit)? = null,
     onOpenExternalUrl: (String) -> Unit = {}
 ) {
     // Where the board was scrolled to is the model's to keep, like the transport
@@ -111,6 +113,7 @@ fun OlcboxAppContent(
                     canScanQr = canScanQr,
                     onAppSettingsClick = onAppSettingsClick,
                     onSplitTunnelingClick = onSplitTunnelingClick,
+                    onProxyModeClick = onProxyModeClick,
                     onOpenLocationSettings = { id ->
                         locationViewModel.startEditing(id)
                         onNavigate(AppScreen.LocationSettings(id))

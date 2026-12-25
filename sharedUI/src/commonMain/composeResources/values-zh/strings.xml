@@ -7,6 +7,7 @@
     <string name="action_close">关闭</string>
     <string name="action_collapse">收起</string>
     <string name="action_connect_caps">连接</string>
+    <string name="action_connect_lowest_caps">连接 · 最低延迟</string>
     <string name="action_connect_via_caps">连接：%1$s</string>
     <string name="action_continue">继续</string>
     <string name="action_copy">复制</string>
@@ -19,7 +20,6 @@
     <string name="action_export">导出</string>
     <string name="action_hide_details">收起详情</string>
     <string name="action_later">稍后</string>
-    <string name="action_leave_caps">离开 %1$s</string>
     <string name="action_pick_server_caps">选择服务器</string>
     <string name="action_qr_share">二维码/分享</string>
     <string name="action_refresh">刷新</string>
@@ -29,8 +29,6 @@
     <string name="action_share">分享</string>
     <string name="action_start">启动</string>
     <string name="action_stop">停止</string>
-    <string name="action_take_seat_caps">入座</string>
-    <string name="action_take_seat_in_caps">入座：%1$s</string>
     <string name="add_connection">添加连接</string>
     <string name="add_connection_subtitle">来自服务商的列表</string>
     <string name="add_custom">创建自定义节点</string>
@@ -208,7 +206,6 @@
     <string name="lowest_fastest_caps">此列表中最快的可用服务器</string>
     <string name="lowest_latency">最低延迟</string>
     <string name="lowest_previous_stopping">上一个 VPN 仍在停止中。断开后请重试。</string>
-    <string name="lowest_selected">最低延迟 / %1$s</string>
     <string name="lowest_tag_caps">自动</string>
     <string name="measure_latency">测量延迟</string>
     <string name="mismatch_caption_caps">链接要求 %1$s · %2$s 使用 %3$s</string>
@@ -491,8 +488,7 @@
     <string name="status_add_list_to_start">添加服务器列表即可开始</string>
     <string name="status_connected">已连接</string>
     <string name="status_connecting">连接中</string>
-    <string name="status_in_room">在房间中</string>
-    <string name="status_joining_room">正在进入房间</string>
+    <string name="status_proxy_only">只有使用系统代理的应用走 VPN</string>
     <string name="status_no_server_list">没有服务器列表</string>
     <string name="status_not_connected">未连接</string>
     <string name="status_pick_server">选择一台服务器</string>

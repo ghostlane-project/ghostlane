@@ -239,6 +239,8 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
     }
     var currentScreen by remember { mutableStateOf<AppScreen>(AppScreen.Home) }
     var showDesktopSettings by remember { mutableStateOf(false) }
+    // Set by the line on the home screen that is about the mode; the settings open there.
+    var settingsAtConnectionMode by remember { mutableStateOf(false) }
     // "Apps outside the VPN": Windows only, from the Home button and from Connection settings.
     val outsideAppsOffered = remember { OutsideAppsPreference.offered() }
     var showOutsideApps by remember { mutableStateOf(false) }
@@ -637,11 +639,16 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
                     showSplitTunnelingButton = outsideAppsOffered,
                     canScanQr = false,
                     onAppSettingsClick = { showDesktopSettings = true },
-                    onSplitTunnelingClick = { showOutsideApps = true }
+                    onSplitTunnelingClick = { showOutsideApps = true },
+                    onProxyModeClick = {
+                        settingsAtConnectionMode = true
+                        showDesktopSettings = true
+                    }
                 )
 
                 if (showDesktopSettings) {
                     ApplicationSettingsSheet(
+                        startAtConnectionMode = settingsAtConnectionMode,
                         onReplayOnboarding = { dependencies.homeViewModel.replayOnboarding() },
                         updateSettings = updateSettings,
                         updateStatusText = updateMessage,
@@ -759,7 +766,10 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
                                 ) { dependencies.homeViewModel.restartVpnIfRunning() }
                             }
                         },
-                        onDismiss = { showDesktopSettings = false },
+                        onDismiss = {
+                            showDesktopSettings = false
+                            settingsAtConnectionMode = false
+                        },
                         onSaveLogsClick = {
                             chooseSaveFile(
                                 owner = window,

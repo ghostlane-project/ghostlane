@@ -7,6 +7,7 @@
     <string name="action_close">بستن</string>
     <string name="action_collapse">جمع کردن</string>
     <string name="action_connect_caps">اتصال</string>
+    <string name="action_connect_lowest_caps">اتصال · کمترین تأخیر</string>
     <string name="action_connect_via_caps">اتصال: %1$s</string>
     <string name="action_continue">ادامه</string>
     <string name="action_copy">کپی</string>
@@ -19,7 +20,6 @@
     <string name="action_export">خروجی گرفتن</string>
     <string name="action_hide_details">پنهان کردن جزئیات</string>
     <string name="action_later">بعداً</string>
-    <string name="action_leave_caps">ترک %1$s</string>
     <string name="action_pick_server_caps">انتخاب سرور</string>
     <string name="action_qr_share">QR / اشتراک‌گذاری</string>
     <string name="action_refresh">به‌روزرسانی</string>
@@ -29,8 +29,6 @@
     <string name="action_share">اشتراک‌گذاری</string>
     <string name="action_start">شروع</string>
     <string name="action_stop">توقف</string>
-    <string name="action_take_seat_caps">نشستن</string>
-    <string name="action_take_seat_in_caps">نشستن در %1$s</string>
     <string name="add_connection">افزودن اتصال</string>
     <string name="add_connection_subtitle">از فهرست ارائه‌دهنده</string>
     <string name="add_custom">ساخت مکان سفارشی</string>
@@ -208,7 +206,6 @@
     <string name="lowest_fastest_caps">سریع‌ترین سرور در دسترس این فهرست</string>
     <string name="lowest_latency">کمترین تأخیر</string>
     <string name="lowest_previous_stopping">VPN قبلی هنوز در حال توقف است. پس از قطع شدن دوباره تلاش کنید.</string>
-    <string name="lowest_selected">کمترین تأخیر / %1$s</string>
     <string name="lowest_tag_caps">خودکار</string>
     <string name="measure_latency">اندازه‌گیری تأخیر</string>
     <string name="mismatch_caption_caps">پیوند %1$s می‌خواهد · %2$s با %3$s کار می‌کند</string>
@@ -491,8 +488,7 @@
     <string name="status_add_list_to_start">برای شروع یک فهرست سرورها اضافه کنید</string>
     <string name="status_connected">متصل</string>
     <string name="status_connecting">در حال اتصال</string>
-    <string name="status_in_room">در اتاق</string>
-    <string name="status_joining_room">در حال ورود به اتاق</string>
+    <string name="status_proxy_only">فقط برنامه‌هایی که از پراکسی سیستم استفاده می‌کنند از VPN می‌روند</string>
     <string name="status_no_server_list">فهرست سروری نیست</string>
     <string name="status_not_connected">متصل نیست</string>
     <string name="status_pick_server">یک سرور انتخاب کنید</string>
