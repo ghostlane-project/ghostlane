@@ -26,7 +26,7 @@ Tap **+** on the home screen, then one of:
 If your provider's page has a Ghostlane button, press it: the app opens and asks
 before it adds the list. On a TV choose **From your phone** and scan the code.
 
-The list appears grouped by where it came from. Pick a server and tap **Start**.
+The list appears grouped by where it came from. Pick a server and tap **Connect**.
 
 ## Transports
 
@@ -43,7 +43,7 @@ connect, try another one from the same list before changing servers.
 
 **Smart connect** does this for you: when a server is published over several
 protocols, the app checks them before it connects and takes the first that gets
-through. It is on unless you switch it off in the server-list settings.
+through. It is on unless you switch it off in Settings, under General.
 
 ## Which sites go through the tunnel
 
@@ -75,14 +75,14 @@ server only after a connection fails outright.
 ## Latency
 
 A server with an address (VLESS, XHTTP, TLS, Hysteria2) can be measured at any
-time: the bolt in the list header measures the whole list, **Measure** on the
+time: the dial button in the list header measures the whole list, **Measure** on the
 selected card measures one server, and the result shows at the right of the
 card's title. An olcRTC room has no address to probe; measuring one would mean
 joining it and taking a seat. So a room is measured only while you are in it:
-the status card shows `HTTP 245ms` (a small HTTPS request through the tunnel,
-every 30 s while the home screen is open), and **Measure** on the connected card
-measures it on demand. The chip next to the heading (AS SERVED, PING, A-Z) only
-orders the list. Annotated screenshots (captions in Russian):
+the strip at the top shows the delay, such as `245 ms` (a small HTTPS request
+through the tunnel, every 30 s while the home screen is open), and **Measure** on the connected card
+measures it on demand. The sort button next to the heading (provider's order, by latency,
+by name) only orders the list. Annotated screenshots (captions in Russian):
 [connected](screenshots/help/latency-connected.ru.png),
 [not connected](screenshots/help/latency-disconnected.ru.png).
 
