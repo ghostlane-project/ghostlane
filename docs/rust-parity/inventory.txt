@@ -200,12 +200,12 @@ setting.autoUpdate                   | a,i,m,l,w | sharedUI/src/commonMain/kotli
 setting.updateIntervalHours          | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/ui/components/SubscriptionSettingsScreen.kt::sub_update_interval | How often lists are refreshed
 setting.notifyOnUpdate               | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/ui/components/SubscriptionSettingsScreen.kt::sub_notify | Tell when a list changed
 setting.refreshOnOpen                | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/ui/components/SubscriptionSettingsScreen.kt::sub_update_on_open | Refresh lists when the app opens
-setting.pingOnLaunch                 | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/ui/components/SubscriptionSettingsScreen.kt::sub_ping_on_launch | Measure latency when the app opens
-setting.connectOnLaunch              | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/ui/components/SubscriptionSettingsScreen.kt::sub_connect_on_launch | Connect when the app opens
+setting.pingOnLaunch                 | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/ui/components/ApplicationSettingsSheet.kt::sub_ping_on_launch | Measure latency when the app opens
+setting.connectOnLaunch              | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/ui/components/ApplicationSettingsSheet.kt::sub_connect_on_launch | Connect when the app opens
 setting.sort                         | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/ui/components/SubscriptionSettingsScreen.kt::SubscriptionSort | Sort the board by ping or by name
 setting.preventDuplicates            | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/ui/components/SubscriptionSettingsScreen.kt::sub_prevent_duplicates | Refresh a duplicate list rather than add it twice
 setting.collapsible                  | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/ui/components/SubscriptionSettingsScreen.kt::sub_collapsible | Lists can be folded
-setting.smartConnect                 | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/ui/components/SubscriptionSettingsScreen.kt::sub_smart_connect | Smart connect on or off
+setting.smartConnect                 | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/ui/components/ApplicationSettingsSheet.kt::sub_smart_connect | Smart connect on or off
 setting.lastKnownGoodTransport       | a,m,l,w | docs/protocols.md::starting with the one that worked last time | The transport that worked last time is tried first
 setting.foldedSubscriptionUrls       | a,i,m,l,w | docs/features.md::the folds are still there | Folded lists stay folded the next time the app opens
 setting.providerRoutingOffUrls       | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/ui/components/RoutingSettingsScreen.kt::ProviderRoutingCardView | A list whose provider sent a routing profile: the customer's own switch, by the list's address; off, the profile is not part of any start.
