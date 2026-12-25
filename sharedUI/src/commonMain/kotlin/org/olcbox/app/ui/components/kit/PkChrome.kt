@@ -879,7 +879,8 @@ private fun PkActionButton(action: PkAction, onClick: () -> Unit, modifier: Modi
     }
     val enabled = action.kind != PkActionKind.Blocked
 
-    Box(
+    PkInkedBox(
+        ink = foreground,
         modifier = modifier
             // At least the height it always had, and more when its sentence
             // (which names the room it acts on) needs a second line.

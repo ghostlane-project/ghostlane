@@ -24,8 +24,9 @@ REGIONAL_INDICATORS = range(0x1F1E6, 0x1F200)
 TAGS = range(0xE0020, 0xE0080)
 BLACK_FLAG = 0x1F3F4  # what the flags of England, Scotland and Wales begin with
 
-# Only what is a picture by default (Emoji_Presentation). A sign that is a letter
-# of the text unless told otherwise stays with the font of the text.
+# The first lines are pictures by default (Emoji_Presentation). The last are letters
+# of a text unless the selector U+FE0F follows, and names do write them with it. A
+# text that means the letter keeps it: this file is asked after every other font.
 MARKS = (
     "⚡🔥🚀⭐🌟✨💎👑🏆🎯"
     "🌐🌍🌎🌏🌊🌈🌙🏠🏢🏁🚩"
@@ -35,6 +36,8 @@ MARKS = (
     "📢🔔💬📌🎁💰💳📅📊📈"
     "🆓🆕🆙🔝💯⏰⏳⌛🔄🔗"
     "🤖👤👥👍👋🐢🐇🦅🦊🐼🧪"
+    "🛡❤☁☀❄✈⚙⚠✔➡▶♾♻☢☣☠⚔⚜"
+    "🖥🛰🗝🎖🕊🏝🏖🏔"
 )
 
 # The blacks of Twemoji, made for a white page: on this app's near-black cards the

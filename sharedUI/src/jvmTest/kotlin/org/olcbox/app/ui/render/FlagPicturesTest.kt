@@ -8,6 +8,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toPixelMap
@@ -140,11 +141,25 @@ class FlagPicturesTest {
         assertTrue(stripes > 0.65f, "$stripes of the letter's height is flag")
     }
 
+    // A shield and a cloud are letters of a text until the selector follows them, and
+    // a name writes them with it. Some are grey, so it is not a colour that is looked
+    // for: each has to be something else than the empty box of a sign no font has.
+    @Test fun aSignThatIsALetterByDefaultIsAPictureWhereANameAsksForOne() {
+        val signs = LETTERS_BY_DEFAULT.map { "$it\uFE0F" }
+        val shapes = measuredOn(phone, { OnTheGround { (listOf(NO_FONT_HAS_IT) + signs).forEach { Text(it, fontSize = 20.sp) } } }) {
+            val picture = screen()
+            laidTexts().associate { it.text to it.shape(picture) }
+        }
+        assertEquals(signs.size + 1, shapes.size)
+        val emptyBox = shapes.getValue(NO_FONT_HAS_IT)
+        assertTrue(emptyBox.any { it }, "nothing at all where no font has a sign")
+        assertEquals(emptyList(), signs.filter { shapes[it] == emptyBox }, "signs that are an empty box")
+    }
+
     // No font here has this one. What is left is an empty box, and it can be seen.
     @Test fun aSignNoFontHasIsNotBlackOnBlack() {
-        val unknown = "\uD83E\uDDA9"
-        val faint = measuredOn(phone, { OnTheGround { Text(unknown) } }) {
-            assertEquals(listOf(unknown), laidTexts().map { it.text })
+        val faint = measuredOn(phone, { OnTheGround { Text(NO_FONT_HAS_IT) } }) {
+            assertEquals(listOf(NO_FONT_HAS_IT), laidTexts().map { it.text })
             faintTexts()
         }
         assertTrue(faint.isEmpty(), "$faint")
@@ -178,7 +193,7 @@ class FlagPicturesTest {
         val all = codes.map(::flagOf).filter { it.isNotEmpty() }.joinToString(" ")
         File(dir, "flag-pictures-all.png").writeBytes(renderPng(phone) { OnTheGround { Text(all, fontSize = 18.sp) } })
         val marks = "⚡🔥🚀⭐🌟✨💎👑🏆🎯🌐🌍🌎🌏🌊🌈🌙🏠🏢🏁🚩🔒🔐🔑🔰✅❌⛔🚫❗❓🟢🟡🟠🔴🔵🟣⚪💚💙💛💜🎮🎬🎵📺📱💻📡📶🔋🔌" +
-            "📢🔔💬📌🎁💰💳📅📊📈🆓🆕🆙🔝💯⏰⏳⌛🔄🔗🤖👤👥👍👋🐢🐇🦅🦊🐼🧪"
+            "📢🔔💬📌🎁💰💳📅📊📈🆓🆕🆙🔝💯⏰⏳⌛🔄🔗🤖👤👥👍👋🐢🐇🦅🦊🐼🧪" + LETTERS_BY_DEFAULT.joinToString("") { "$it\uFE0F" }
         File(dir, "flag-pictures-marks.png").writeBytes(renderPng(phone) { OnTheGround { Text(marks, fontSize = 22.sp) } })
     }
 
@@ -201,23 +216,40 @@ class FlagPicturesTest {
      * the theme writes a name in, both of which are greys.
      */
     private fun LaidText.colouredShare(picture: PixelMap): Float {
+        val coloured = pixels(picture).map { pixel ->
+            val strongest = max(pixel.red, max(pixel.green, pixel.blue))
+            val weakest = min(pixel.red, min(pixel.green, pixel.blue))
+            strongest - weakest > 0.3f
+        }
+        return if (coloured.isEmpty()) 0f else coloured.count { it }.toFloat() / coloured.size
+    }
+
+    /** Which pixels of a text's box are told from the ground, in a colour or in a grey. */
+    private fun LaidText.shape(picture: PixelMap): List<Boolean> {
+        val ground = picture[picture.width - 1, picture.height - 1].luminance()
+        return pixels(picture).map { (it.luminance() + 0.05f) / (ground + 0.05f) > LEAST_CONTRAST }
+    }
+
+    private fun LaidText.pixels(picture: PixelMap): List<Color> = buildList {
         val box = node.place()
-        var coloured = 0
-        var all = 0
         for (y in max(0, floor(box.top).toInt()) until min(picture.height, ceil(box.bottom).toInt())) {
             for (x in max(0, floor(box.left).toInt()) until min(picture.width, ceil(box.right).toInt())) {
-                val pixel = picture[x, y]
-                val strongest = max(pixel.red, max(pixel.green, pixel.blue))
-                val weakest = min(pixel.red, min(pixel.green, pixel.blue))
-                if (strongest - weakest > 0.3f) coloured++
-                all++
+                add(picture[x, y])
             }
         }
-        return if (all == 0) 0f else coloured.toFloat() / all
     }
 
     private companion object {
         /** The least of its box a flag colours. White is not a colour here, and half of some flags is white. */
         const val COLOURED = 0.12f
+
+        /** A sign that is in neither carried font, nor in the fonts the tests are shown. */
+        const val NO_FONT_HAS_IT = "\uD83E\uDDA9"
+
+        /** The carried signs that are letters of a text by default, without the selector that makes pictures of them. */
+        val LETTERS_BY_DEFAULT = listOf(
+            "\uD83D\uDEE1", "❤", "☁", "☀", "❄", "✈", "⚙", "⚠", "✔", "➡", "▶", "♾", "♻", "☢", "☣", "☠", "⚔", "⚜",
+            "\uD83D\uDDA5", "\uD83D\uDEF0", "\uD83D\uDDDD", "\uD83C\uDF96", "\uD83D\uDD4A", "\uD83C\uDFDD", "\uD83C\uDFD6", "\uD83C\uDFD4"
+        )
     }
 }

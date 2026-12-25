@@ -87,3 +87,8 @@ For scripts, `--json`, the exit codes and the commands keep their meaning. The t
 ### Search keys and long settings pages
 
 On a computer, Ctrl+F (Cmd+F on a Mac) and / now open the search whenever the list is in front of you, also after you have been in the settings. A long set of server lists in the settings uses the whole height of the window, where it used to stop halfway down.
+A server's flag is now a flag on Windows, where it was two dark letters, and on a Linux desktop with no emoji font, where it was an empty box. A list that names its servers by country code alone gets its flags there too, as it already did on the phones and the Mac. The other signs people put in front of a name, a shield or a bolt, are pictures on such a desktop as well.
+
+### The button you are on
+
+With a keyboard or a mouse, the card or button you are on now lights up. On the dark cards the mark was dark and could not be seen.

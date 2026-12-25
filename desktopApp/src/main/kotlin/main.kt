@@ -1026,7 +1026,9 @@ private fun DesktopConfigShareOverlay(
             modifier = Modifier
                 .fillMaxSize()
                 .background(Color.Black.copy(alpha = 0.28f))
-                .clickable(onClick = onDismiss),
+                // No mark of its own: the pointer is always over it, and a mark
+                // the size of the window is a veil that comes and goes.
+                .clickable(interactionSource = null, indication = null, onClick = onDismiss),
             contentAlignment = Alignment.Center
         ) {
             val noOpInteraction = remember { MutableInteractionSource() }

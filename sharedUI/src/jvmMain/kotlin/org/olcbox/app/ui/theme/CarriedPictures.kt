@@ -16,10 +16,16 @@ import androidx.compose.ui.text.font.createPlatformFontFamilyResolver
 import androidx.compose.ui.text.font.platformTypefacesLoader
 import androidx.compose.ui.text.platform.Font
 import androidx.compose.ui.text.platform.FontLoadResult
+import org.jetbrains.skia.Bitmap
+import org.jetbrains.skia.Canvas
 import org.jetbrains.skia.FontMgr
+import org.jetbrains.skia.Paint
 import org.jetbrains.skia.TextLine
+import org.jetbrains.skia.Typeface
 import org.olcbox.app.update.currentUpdatePlatform
 import org.olcbox.app.util.flagOf
+import kotlin.math.ceil
+import org.jetbrains.skia.Color as SkColor
 import org.jetbrains.skia.Font as SkFont
 import org.jetbrains.skia.FontStyle as SkFontStyle
 
@@ -48,19 +54,37 @@ internal object CarriedPictures {
     }
 
     /**
-     * Whether the font this system answers with for a flag draws one: the pair of
-     * letters joined into a single glyph, in a font that has colours. The question
+     * Whether the font this system answers with for a flag draws one. The question
      * is the one the text engine asks when it meets a flag, so the answer is the
      * font it would take.
      */
-    fun systemDrawsFlags(): Boolean {
-        val flag = flagOf("DE")
-        return FontMgr.default
-            .matchFamilyStyleCharacter(null, SkFontStyle.NORMAL, arrayOf(EMOJI_LOCALE), flag.codePointAt(0))
-            ?.use { typeface ->
-                typeface.tableTags.any { it in COLOUR_TABLES } &&
-                    SkFont(typeface, 16f).use { font -> TextLine.make(flag, font).use { it.glyphs.size == 1 } }
-            } ?: false
+    fun systemDrawsFlags(): Boolean = FontMgr.default
+        .matchFamilyStyleCharacter(null, SkFontStyle.NORMAL, arrayOf(EMOJI_LOCALE), FLAG.codePointAt(0))
+        ?.use(::drawsFlags) ?: false
+
+    /**
+     * Whether [typeface] draws a flag: the pair of letters joined into a single
+     * glyph, and a picture of it with a colour in it.
+     *
+     * Drawn and looked at, not read off the tables the font has. There are fonts
+     * that keep their pictures in a table this text engine does not draw (`SVG `
+     * is one), and a flag of theirs is an outline or nothing at all.
+     */
+    fun drawsFlags(typeface: Typeface): Boolean = SkFont(typeface, FLAG_SIZE).use { font ->
+        TextLine.make(FLAG, font).use { line -> line.glyphs.size == 1 && line.hasColour() }
+    }
+
+    private fun TextLine.hasColour(): Boolean = Bitmap().use { bitmap ->
+        bitmap.allocN32Pixels(ceil(width).toInt().coerceAtLeast(1), ceil(height).toInt().coerceAtLeast(1))
+        bitmap.erase(SkColor.WHITE)
+        Canvas(bitmap).use { canvas -> Paint().use { canvas.drawTextLine(this, 0f, -ascent, it) } }
+        (0 until bitmap.height).any { y ->
+            (0 until bitmap.width).any { x ->
+                val pixel = bitmap.getColor(x, y)
+                val parts = listOf(SkColor.getR(pixel), SkColor.getG(pixel), SkColor.getB(pixel))
+                parts.max() - parts.min() > COLOURED
+            }
+        }
     }
 
     /** The carried file at [path], or null in a package that has none. */
@@ -71,7 +95,12 @@ internal object CarriedPictures {
     /** "A script of pictures", as a language: what the text engine asks for an emoji in. */
     private const val EMOJI_LOCALE = "und-Zsye"
 
-    private val COLOUR_TABLES = setOf("COLR", "CBDT", "sbix", "SVG ")
+    /** The flag the question is asked about: two of its three stripes are in a colour. */
+    private val FLAG = flagOf("DE")
+    private const val FLAG_SIZE = 16f
+
+    /** How far apart the parts of a colour are in what is no grey, of 255. */
+    private const val COLOURED = 64
 }
 
 /**
