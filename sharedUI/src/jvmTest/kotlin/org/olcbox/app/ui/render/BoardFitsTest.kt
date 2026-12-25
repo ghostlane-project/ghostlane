@@ -7,6 +7,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import org.olcbox.app.data.model.LocationConfig
 import org.olcbox.app.net.LocationKind
 import org.olcbox.app.ui.components.kit.pkTied
+import org.olcbox.app.util.flagOf
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -129,7 +130,11 @@ class BoardFitsTest {
             val tags = onAllNodesWithText("VP8", useUnmergedTree = true).fetchSemanticsNodes().map { it.place() }
             val tag = tags.first { it.top >= name.top }
             assertTrue(tag.top >= name.bottom, "the tag is still beside a name it leaves no room for: name $name, tag $tag")
-            assertEquals(name.left, tag.left, 1f, "the tag does not start where the name does")
+            // The line begins with the country's flag, the name after it.
+            val flag = onAllNodesWithText(flagOf("CA"), useUnmergedTree = true).fetchSemanticsNodes().map { it.place() }
+                .first { it.top < name.bottom && it.bottom > name.top }
+            assertTrue(flag.right < name.left, "the flag is not in front of the name: flag $flag, name $name")
+            assertEquals(flag.left, tag.left, 1f, "the tag does not start where the line of the name does")
         }
     }
 

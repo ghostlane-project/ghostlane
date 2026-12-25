@@ -60,7 +60,8 @@ abstract class VerifyNativeResourcesTask : DefaultTask() {
 // build/generated/desktopNativeResources, "bundled" is supplied under
 // src/main/resources by whoever runs the build (see verifyBundledDesktopCores),
 // "optional" is supplied there only by a release that carries the external module
-// and is never required.
+// and is never required, "carried" is kept in this repository under carried/, for
+// the systems that need it and for no other.
 // The lists of all three systems are computed from what this build declares,
 // on any host, so a change to one system's resources shows on the Linux runner.
 abstract class CheckNativeResourceListsTask : DefaultTask() {
@@ -160,6 +161,7 @@ val hostDesktopOs = when {
 val desktopNativeArchs = mutableMapOf<String, List<String>>()
 val generatedNativeResourcePathsByOs = mutableMapOf<String, (String) -> List<String>>()
 val bundledCorePathsByOs = mutableMapOf<String, List<String>>()
+val carriedFontPathsByOs = mutableMapOf<String, List<String>>()
 
 extra["generatedNativeResources"] = generatedNativeResources
 extra["hostDesktopOs"] = hostDesktopOs
@@ -171,6 +173,7 @@ extra["hostDesktopNativeAssetTasks"] = hostDesktopNativeAssetTasks
 extra["desktopNativeArchs"] = desktopNativeArchs
 extra["generatedNativeResourcePathsByOs"] = generatedNativeResourcePathsByOs
 extra["bundledCorePathsByOs"] = bundledCorePathsByOs
+extra["carriedFontPathsByOs"] = carriedFontPathsByOs
 
 apply(from = "gradle/native-linux.gradle.kts")
 apply(from = "gradle/native-macos.gradle.kts")
@@ -180,6 +183,10 @@ fun generatedNativeResourcePaths(os: String, arch: String): List<String> =
     generatedNativeResourcePathsByOs[os]?.invoke(arch).orEmpty()
 
 fun bundledCorePaths(os: String): List<String> = bundledCorePathsByOs[os].orEmpty()
+
+// The fonts of pictures the app brings along where the system has none
+// (CarriedPictures.kt). A Mac has its own, and its package takes neither file.
+fun carriedFontPaths(os: String): List<String> = carriedFontPathsByOs[os].orEmpty()
 
 // The external module's program, which a signed release may carry beside the room
 // program (scripts/ext-module.sh, release.yml). It is recorded and never required:
@@ -194,6 +201,7 @@ fun stagedNativeResourceLines(os: String): List<String> =
     desktopNativeArchs.getValue(os).flatMap { arch ->
         generatedNativeResourcePaths(os, arch).map { "$arch generated $it" } +
                 bundledCorePaths(os).map { "$arch bundled $it" } +
+                carriedFontPaths(os).map { "$arch carried $it" } +
                 optionalBundledPaths(os).map { "$arch optional $it" }
     }
 
@@ -248,6 +256,9 @@ sourceSets {
     main {
         resources.srcDir(generatedNativeResources)
         resources.srcDir(layout.projectDirectory.dir("appIcons"))
+        if (carriedFontPaths(hostDesktopOs).isNotEmpty()) {
+            resources.srcDir(layout.projectDirectory.dir("carried"))
+        }
     }
 }
 

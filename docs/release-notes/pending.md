@@ -74,3 +74,7 @@ The small engine name beside Ghostlane is gone on Android and on computers.
 ### The window on Linux and Windows
 
 On Linux the window's title bar and border are now the app's own dark ones, whatever colours the desktop uses. It still snaps, tiles and resizes like any other window; starting the app with `OLCBOX_LINUX_FRAME=system` brings the desktop's frame back. On Windows and Linux the title bar, the taskbar and the window switcher show Ghostlane's icon in place of Java's.
+
+### Flags on Windows and Linux
+
+A server's flag is now a flag on Windows, where it was two dark letters, and on a Linux desktop with no emoji font, where it was an empty box. A list that names its servers by country code alone gets its flags there too, as it already did on the phones and the Mac.

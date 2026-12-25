@@ -17,6 +17,7 @@ these carry obligations the MIT licence does not.
 | [Re:filter](https://github.com/1andrevich/Re-filter-lists) | MIT, Copyright (c) 2024 Andrevich | The list of sites blocked in Russia behind "only blocked sites through the tunnel": its domains and IPv4 prefixes, bundled as one geodata file (`files/xray/refilter.dat`, made by `tools/xray-geodata/refilter.py` from the pinned release). |
 | [dbus-java](https://github.com/hypfvieh/dbus-java) 5.2.2 | MIT, Copyright (c) 2005-2006 Matthew Johnson, Copyright (c) 2017-2021 David M. | The D-Bus connection of the Linux tray icon (`dbus-java-core`, `dbus-java-transport-native-unixsocket`). |
 | [SLF4J API](https://www.slf4j.org/) | MIT, Copyright (c) 2004-2022 QOS.ch | The logging interface dbus-java is written against; no logger is shipped, so nothing is written. |
+| [Twemoji](https://github.com/twitter/twemoji), in the font build of [twemoji-colr](https://github.com/mozilla/twemoji-colr) 0.7.0 | Graphics [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/), Copyright 2020 Twitter, Inc and other contributors; font Apache-2.0, Copyright 2016-2018 Mozilla Foundation | In the Windows and Linux desktop packages only: the pictures of flags and of a few signs, for a system whose own fonts have none (`desktopApp/carried/fonts`). Changed: cut down to those pictures, and their black made lighter, by `tools/picture-fonts.sh` from the pinned release. |
 
 Their sources are the upstream repositories above, at the versions pinned in
 `scripts/ghostlane-core-pin.sh` and `scripts/hev-pins.sh`. xray-rust is our own
