@@ -17,14 +17,14 @@ class DesktopWindowIconTest {
 
     @Test fun theWindowsIconFileGivesEverySizeATitleBarATaskbarAndASwitcherAskFor() {
         val images = DesktopWindowIcon.images(art.readBytes())
-        assertEquals(listOf(16, 24, 32, 48, 64, 128, 256), images.map { it.width })
+        assertEquals(listOf(16, 20, 24, 32, 40, 48, 64, 128, 256), images.map { it.width })
         assertTrue(images.all { it.width == it.height })
     }
 
     /** Lime on a dark tile, and not an empty square that decoded without an error. */
     @Test fun everySizeIsThePictureOfTheApp() {
         val images = DesktopWindowIcon.images(art.readBytes())
-        assertEquals(7, images.size)
+        assertEquals(9, images.size)
         for (image in images) {
             val lime = image.pixels().count { (red, green, blue, alpha) -> alpha > 200 && green > 180 && green > red + 20 && blue < 140 }
             assertTrue(lime > 0, "no lime in the ${image.width} px icon")
