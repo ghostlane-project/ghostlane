@@ -776,7 +776,10 @@ jobs:
           ./scripts/winget-manifest.ps1 -Version $env:OLCBOX_VERSION -Msi "dist/Ghostlane-$env:OLCBOX_VERSION-windows-amd64.msi" -Out $out
           if (Get-Command winget -ErrorAction SilentlyContinue) {
             winget validate --manifest $out
-            if ($LASTEXITCODE -ne 0) { throw 'winget refuses the files' }
+            # -1978335192 (0x8A150028) is "valid, with warnings": the winget of this image does not know the
+            # schema line that Microsoft's own packages start with. Anything else is a refusal.
+            if ($LASTEXITCODE -notin 0, -1978335192) { throw "winget refuses the files: $LASTEXITCODE" }
+            $global:LASTEXITCODE = 0
           } else { Write-Host 'no winget on this image: the files were not validated by it' }
 
       - name: Upload artifact
