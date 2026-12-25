@@ -318,11 +318,21 @@ if (hostDesktopOs == "windows") {
 
 compose.desktop {
     application {
-        mainClass = "MainKt"
+        // The class main.kt compiles to, and the name X11 knows the window by.
+        mainClass = "Ghostlane"
 
         if (hostDesktopOs == "windows") {
             // The launcher puts the app folder in the place of $APPDIR.
             jvmArgs("-Djna.boot.library.path=\$APPDIR")
+        }
+        if (hostDesktopOs == "linux") {
+            // The window's frame is the app's own there, and handing its moves to
+            // the window manager takes AWT's connection to the X server
+            // (X11WindowManager). Without these the app moves the window itself.
+            jvmArgs(
+                "--add-exports=java.desktop/sun.awt=ALL-UNNAMED",
+                "--add-exports=java.desktop/sun.awt.X11=ALL-UNNAMED"
+            )
         }
 
         buildTypes.release.proguard {

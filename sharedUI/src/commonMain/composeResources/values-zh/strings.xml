@@ -552,6 +552,9 @@
     <string name="vpn_disclosure_decline">暂不</string>
     <string name="vpn_disclosure_subtitle">系统 VPN · 需要你的同意</string>
     <string name="vpn_disclosure_title">VPN 连接如何工作</string>
+    <string name="window_maximize">最大化</string>
+    <string name="window_minimize">最小化</string>
+    <string name="window_restore">还原</string>
     <string name="wire_grpc">HTTP/2 gRPC 请求</string>
     <string name="wire_https">普通 HTTPS</string>
     <string name="wire_hysteria2">基于 UDP 的混淆 QUIC</string>

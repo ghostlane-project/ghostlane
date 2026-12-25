@@ -552,6 +552,9 @@
     <string name="vpn_disclosure_decline">Not now</string>
     <string name="vpn_disclosure_subtitle">System VPN · your approval</string>
     <string name="vpn_disclosure_title">How the VPN connection works</string>
+    <string name="window_maximize">Maximize</string>
+    <string name="window_minimize">Minimize</string>
+    <string name="window_restore">Restore</string>
     <string name="wire_grpc">HTTP/2 gRPC requests</string>
     <string name="wire_https">ordinary HTTPS</string>
     <string name="wire_hysteria2">obfuscated QUIC over UDP</string>

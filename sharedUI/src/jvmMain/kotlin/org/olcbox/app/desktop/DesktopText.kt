@@ -53,6 +53,9 @@ import multiplatform_app.sharedui.generated.resources.update_download_failed
 import multiplatform_app.sharedui.generated.resources.update_downloading
 import multiplatform_app.sharedui.generated.resources.update_found_version
 import multiplatform_app.sharedui.generated.resources.update_up_to_date
+import multiplatform_app.sharedui.generated.resources.window_maximize
+import multiplatform_app.sharedui.generated.resources.window_minimize
+import multiplatform_app.sharedui.generated.resources.window_restore
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
@@ -98,6 +101,9 @@ enum class DesktopText(internal val resource: StringResource) {
     CopiedToClipboard(Res.string.copied_to_clipboard),
     ScanOrCopy(Res.string.scan_or_copy),
     Close(Res.string.action_close),
+    Minimize(Res.string.window_minimize),
+    Maximize(Res.string.window_maximize),
+    Restore(Res.string.window_restore),
     Copy(Res.string.action_copy),
     ImportConfigDialog(Res.string.dialog_import_config),
     SaveLogsDialog(Res.string.dialog_save_logs),

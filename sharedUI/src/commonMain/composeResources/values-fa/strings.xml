@@ -552,6 +552,9 @@
     <string name="vpn_disclosure_decline">الان نه</string>
     <string name="vpn_disclosure_subtitle">VPN سیستم · با اجازهٔ شما</string>
     <string name="vpn_disclosure_title">اتصال VPN چگونه کار می‌کند</string>
+    <string name="window_maximize">بزرگ کردن</string>
+    <string name="window_minimize">کوچک کردن</string>
+    <string name="window_restore">بازگرداندن اندازه</string>
     <string name="wire_grpc">درخواست‌های HTTP/2 gRPC</string>
     <string name="wire_https">HTTPS معمولی</string>
     <string name="wire_hysteria2">QUIC پوشیده روی UDP</string>

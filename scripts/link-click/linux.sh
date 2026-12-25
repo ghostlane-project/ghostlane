@@ -133,7 +133,7 @@ stop_ours() {
 clean() {
     stop_ours
     rm -rf "$data"
-    rm -f "$entry"
+    rm -f "$entry" "$data_home/icons/org.olcbox.app.desktopApp.png"
     if [ -f "$mimeapps" ]; then sed -i '\#^x-scheme-handler/\(ghostlane\|proofkit\)=#d' "$mimeapps"; fi
 }
 asked() { [ -f "$requests" ] && grep -qF "$1	" "$requests"; }

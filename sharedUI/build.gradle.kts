@@ -530,6 +530,18 @@ tasks.withType<org.gradle.api.tasks.testing.Test>().matching { it.name == "jvmTe
     inputs.file(rootProject.layout.projectDirectory.file("scripts/windows-msi.ps1"))
         .withPropertyName("windowsInstallerScript")
         .withPathSensitivity(PathSensitivity.RELATIVE)
+    // And for the tests of the window's icon and of the class a Linux desktop
+    // knows the window by: the art, and the three files that name the class.
+    inputs.files(
+        listOf(
+            "desktopApp/appIcons/WindowsIcon.ico",
+            "desktopApp/build.gradle.kts",
+            "desktopApp/gradle/native-linux.gradle.kts",
+            "desktopApp/src/main/kotlin/main.kt"
+        ).map { rootProject.layout.projectDirectory.file(it) }
+    )
+        .withPropertyName("desktopWindowFiles")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
     // What a failed test said, and not only the line it said it on: the checks
     // keep the log and no report.
     testLogging { exceptionFormat = TestExceptionFormat.FULL }
