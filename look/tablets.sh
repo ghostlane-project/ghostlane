@@ -5,16 +5,20 @@ n="$1"; mkdir -p shots; say() { echo "$*" | tee -a shots/facts.txt; }
 D=$(adb shell dumpsys SurfaceFlinger --display-id 2>/dev/null | grep -oE 'Display [0-9]+' | head -1 | cut -d' ' -f2)
 shot() { adb exec-out screencap -p ${D:+-d $D} > "shots/$n-$1.png"; say "shot $1"; }
 tap() {
-  adb shell uiautomator dump /sdcard/u.xml > /dev/null 2>&1; adb pull /sdcard/u.xml u.xml > /dev/null 2>&1
-  c=$(python3 - "$1" <<'E'
-import re,sys
-x=open('u.xml',encoding='utf-8').read()
+  adb shell rm -f /sdcard/u.xml; adb shell uiautomator dump /sdcard/u.xml 2>&1 | grep -i error; adb pull /sdcard/u.xml u.xml > /dev/null 2>&1 || echo '<none/>' > u.xml
+  c=$(python3 - "$1" 2> err.txt <<'E'
+import re,sys,html
+x=open('u.xml',encoding='utf-8').read(); want=re.compile(sys.argv[1].replace('"','$'),re.I); seen=[]
 for m in re.finditer(r'<node [^>]*>',x):
     t=m.group(0)
-    if re.search(r'(text|content-desc)="'+sys.argv[1],t,re.I):
-        b=list(map(int,re.findall(r'\d+',re.search(r'bounds="([^"]*)"',t).group(1)))); print((b[0]+b[2])//2,(b[1]+b[3])//2); break
+    for v in re.findall(r'(?:text|content-desc)="([^"]*)"',t):
+        v=re.sub(r'[^\w ().,:-]','',html.unescape(v)).strip()
+        if v: seen.append(v)
+        if v and want.match(v):
+            b=list(map(int,re.findall(r'\d+',re.search(r'bounds="([^"]*)"',t).group(1)))); print((b[0]+b[2])//2,(b[1]+b[3])//2); sys.exit()
+print('   seen: '+' | '.join(seen)[:700],file=sys.stderr)
 E
-); [ -n "$c" ] && { adb shell input tap $c; say "tap $1 at $c"; } || { say "no '$1' on screen"; return 1; }; }
+); [ -n "$c" ] && { adb shell input tap $c; say "tap $1 at $c"; } || { say "no '$1' on screen: $(cat err.txt)"; return 1; }; }
 turn() { adb shell settings put system accelerometer_rotation 0; adb shell settings put system user_rotation "$1"; sleep 5; }
 p=org.proofkit.app
 say "$(adb shell wm size) $(adb shell wm density)"
