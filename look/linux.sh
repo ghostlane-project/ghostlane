@@ -27,13 +27,29 @@ xprop -id "$w" _NET_WM_ICON 2>/dev/null | grep -aoE 'Icon \([0-9]+ x [0-9]+\)' |
 grep -rlE 'ghostlane|Ghostlane' "$HOME/.local/share/applications" 2>/dev/null | while read -r f; do say "$f"; cat "$f" | tee -a shots/facts.txt; done
 find "$HOME/.local/share/icons" -iname '*ghost*' -o -iname '*olcbox*' 2>/dev/null | tee -a shots/facts.txt
 shot 02-opened
-for s in "640 840" "980 840" "1500 900"; do set -- $s; xdotool windowsize "$w" "$1" "$2"; xdotool windowmove "$w" 40 40; sleep 3; shot "03-wide-$1"; done
-xdotool windowsize "$w" 430 780; xdotool windowmove "$w" 300 80; sleep 2
-wmctrl -i -r "$w" -b add,maximized_vert,maximized_horz; sleep 3; shot 04-maximised; wmctrl -i -r "$w" -b remove,maximized_vert,maximized_horz; sleep 2
+geo() { eval "$(xdotool getwindowgeometry --shell "$w" | sed 's/^WIDTH/GW/;s/^HEIGHT/GH/;s/^X=/GX=/;s/^Y=/GY=/')"; say "$1: ${GW}x${GH} at $GX,$GY"; }
+closeup() { geo "$1"; import -window root -crop "${2:-430x120}+$GX+$GY" +repage "shots/$de-$1.png"; }
+xdotool windowmove "$w" 300 80; sleep 2; closeup 03-bar
+# the three buttons under the mouse: from the right edge, close, maximise, minimise
+for i in 0 1 2; do xdotool mousemove $((GX + GW - 21 - i * 34)) $((GY + 19)); sleep 1; closeup "03-hover-$i"; done
+# drag by the bar, as a person does
+xdotool mousemove $((GX + 120)) $((GY + 19)) mousedown 1; for k in 1 2 3 4 5 6 7 8; do xdotool mousemove_relative -- 25 8; sleep 0.1; done; xdotool mouseup 1; sleep 2; geo "after dragging the bar by 200,64"
+# the right lower corner
+xdotool mousemove $((GX + GW - 3)) $((GY + GH - 3)); sleep 1; xdotool mousedown 1; for k in 1 2 3 4 5 6 7 8; do xdotool mousemove_relative -- 30 5; sleep 0.1; done; xdotool mouseup 1; sleep 2; geo "after pulling the corner by 240,40"; shot 04-pulled
+# double click, maximise button, back
+xdotool mousemove $((GX + 120)) $((GY + 19)) click --repeat 2 --delay 120 1; sleep 3; geo "after a double click on the bar"; shot 05-double-click
+xdotool mousemove $((GX + 120)) $((GY + 19)) click --repeat 2 --delay 120 1; sleep 3; geo "after a second double click"
+xdotool mousemove $((GX + GW - 55)) $((GY + 19)) click 1; sleep 3; geo "after the maximise button"; shot 05-maximised
+xdotool mousemove $((GX + GW - 55)) $((GY + 19)) click 1; sleep 3; geo "after the restore button"
+wmctrl -i -r "$w" -b add,fullscreen; sleep 3; geo "full screen"; shot 05-fullscreen; wmctrl -i -r "$w" -b remove,fullscreen; sleep 2
+xdotool mousemove $((GX + GW - 89)) $((GY + 19)); geo now; xdotool mousemove $((GX + GW - 89)) $((GY + 19)) click 1; sleep 3; say "after the minimise button: visible '$(win)', state $(xprop -id "$w" WM_STATE 2>/dev/null | grep -o 'state: .*' | head -1)"; shot 05-minimised
+xdotool windowmap "$w"; wmctrl -i -a "$w"; sleep 2; xdotool windowsize "$w" 430 780; xdotool windowmove "$w" 300 80; sleep 2
+# the screens a person opens first
+geo opened; xdotool mousemove $((GX + GW / 2)) $((GY + GH - 60)); sleep 1; shot 05-over-the-button
 # close, as the button does
-wmctrl -i -c "$w"; sleep 6
+geo closing; xdotool mousemove $((GX + GW - 21)) $((GY + 19)) click 1; sleep 6
 say "after closing: visible window '$(win)', processes $(pgrep -fc 'Ghostlane' || true)"
-shot 05-closed
+shot 06-closed
 say "tray owner: $(xprop -root _NET_SYSTEM_TRAY_S0 2>&1); $(gdbus call --session --dest org.kde.StatusNotifierWatcher --object-path /StatusNotifierWatcher --method org.freedesktop.DBus.Properties.Get org.kde.StatusNotifierWatcher RegisteredStatusNotifierItems 2>&1 | head -c 400)"
 # the icon: a small window of the app's own
 for i in $(xdotool search --class 'olcbox|ghostlane|MainKt' 2>/dev/null); do g="$(xdotool getwindowgeometry --shell "$i" 2>/dev/null)"; eval "$g"; say "w $i ${WIDTH}x${HEIGHT} at $X,$Y $(xdotool getwindowname "$i" 2>/dev/null)"

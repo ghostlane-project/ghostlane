@@ -1,16 +1,47 @@
-name: How the systems show the app
-# Throwaway: pictures of the published app in the systems' own places.
+name: How the systems show the branch
+# Throwaway: the branch's own app in the systems' own places.
 on:
   push:
-    branches: [rust/look/xfce]
+    branches: [rust/look/after]
 permissions:
   contents: read
   actions: read
 env:
   TAG: v1.0.552
+  SRC: rust/t/UX-everywhere
   GH_TOKEN: ${{ github.token }}
 jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false, ref: "rust/t/UX-everywhere" }
+      - uses: ./.github/actions/setup-jdk
+      - run: |
+          set -euo pipefail
+          git log -1 --format='%H %s'
+          mkdir -p /tmp/rel && cd /tmp/rel
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern 'Ghostlane-*-linux-amd64.AppImage'
+          sudo apt-get update -qq; sudo apt-get install -y -qq libfuse2t64 desktop-file-utils > /dev/null
+          chmod +x *.AppImage; ./*.AppImage --appimage-extract > /dev/null
+          jar="$(find squashfs-root -name 'desktopApp-*.jar' | head -1)"; unzip -o -q "$jar" 'native/*' -d .
+          ls -l native
+          mkdir -p "$GITHUB_WORKSPACE/desktopApp/src/main/resources/native"
+          install -m 0755 native/ghostlane-engine "$GITHUB_WORKSPACE/desktopApp/src/main/resources/native/ghostlane-engine"
+          curl -fsSL -o /tmp/appimagetool.AppImage https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage
+          echo "ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0  /tmp/appimagetool.AppImage" | sha256sum -c -
+          curl -fsSL -o /tmp/appimage-runtime https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64
+          echo "2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d  /tmp/appimage-runtime" | sha256sum -c -
+          chmod +x /tmp/appimagetool.AppImage
+      - run: |
+          export APPIMAGETOOL=/tmp/appimagetool.AppImage APPIMAGE_RUNTIME_FILE=/tmp/appimage-runtime
+          ./gradlew -Polcbox.version=1.0.9000 :desktopApp:packageReleaseLinuxAppImage --stacktrace
+          mkdir pkg; cp desktopApp/build/compose/binaries/main-release/appimage/*.AppImage pkg/Ghostlane-1.0.9000-linux-amd64.AppImage; ls -l pkg
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with: { name: app-linux, path: pkg, retention-days: 3 }
   linux:
+    needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     strategy:
@@ -18,14 +49,17 @@ jobs:
       matrix:
         include:
           - { de: xfce, pkgs: "xfwm4 xfce4-panel xfdesktop4 xfce4-settings xfce4-session" }
+          - { de: kde, pkgs: "plasma-workspace plasma-desktop kwin-x11 breeze kde-style-breeze" }
+          - { de: gnome, pkgs: "gnome-shell ubuntu-session gnome-shell-extension-appindicator gnome-shell-extension-ubuntu-dock yaru-theme-gnome-shell yaru-theme-icon" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with: { persist-credentials: false }
       - run: |
           sudo apt-get update -qq
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends xvfb x11-utils x11-xserver-utils xdotool wmctrl imagemagick dbus-x11 fonts-noto-color-emoji libfuse2t64 libgl1 libgl1-mesa-dri libxrender1 libxtst6 libxi6 adwaita-icon-theme ${{ matrix.pkgs }} > /dev/null
-      - run: gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir pkg --pattern 'Ghostlane-*-linux-amd64.AppImage'
-      - run: timeout 600 bash look/linux.sh ${{ matrix.de }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with: { name: app-linux, path: pkg }
+      - run: timeout 700 bash look/linux.sh ${{ matrix.de }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
-        with: { name: "sys-linux-${{ matrix.de }}", path: shots, retention-days: 5 }
+        with: { name: "after-linux-${{ matrix.de }}", path: shots, retention-days: 5 }
