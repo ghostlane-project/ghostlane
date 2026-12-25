@@ -19,6 +19,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -50,6 +51,7 @@ import multiplatform_app.sharedui.generated.resources.onboarding_protocols_title
 import multiplatform_app.sharedui.generated.resources.onboarding_title
 import org.jetbrains.compose.resources.stringResource
 import org.olcbox.app.ui.components.kit.PkBalancedText
+import org.olcbox.app.ui.components.kit.PkInkedBox
 import org.olcbox.app.ui.components.kit.pkDisplaySp
 import org.olcbox.app.ui.components.kit.pkMono
 import org.olcbox.app.ui.components.kit.pkScreenBackground
@@ -144,7 +146,8 @@ fun OnboardingScreen(
             }
 
             val add = stringResource(Res.string.onboarding_add_list_caps)
-            Box(
+            PkInkedBox(
+                ink = MaterialTheme.colorScheme.onTertiary,
                 modifier = Modifier
                     .widthIn(max = CONTENT_WIDTH)
                     .fillMaxWidth()
@@ -162,7 +165,7 @@ fun OnboardingScreen(
                 PkBalancedText(
                     text = add,
                     style = pkMono(13, 1.6).copy(fontWeight = FontWeight.SemiBold),
-                    color = MaterialTheme.colorScheme.onTertiary,
+                    color = LocalContentColor.current,
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
                 )
             }

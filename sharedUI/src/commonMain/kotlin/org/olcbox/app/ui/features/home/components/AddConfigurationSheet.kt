@@ -36,6 +36,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -51,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.olcbox.app.ui.components.kit.PkBottomSheet
 import org.olcbox.app.ui.components.kit.PkBalancedText
+import org.olcbox.app.ui.components.kit.PkInkedBox
 import org.olcbox.app.ui.components.kit.pkMono
 import org.olcbox.app.ui.icons.PkIcons
 import org.olcbox.app.ui.theme.LocalPkPalette
@@ -273,7 +275,12 @@ fun PkSheetButton(
     enabled: Boolean = true
 ) {
     val palette = LocalPkPalette.current
-    Box(
+    PkInkedBox(
+        ink = when {
+            !enabled -> palette.textMuted
+            primary -> MaterialTheme.colorScheme.onTertiary
+            else -> MaterialTheme.colorScheme.onSurface
+        },
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(15.dp))
@@ -296,11 +303,7 @@ fun PkSheetButton(
         PkBalancedText(
             text = label.uppercase(),
             style = pkMono(12, 1.5).copy(fontWeight = FontWeight.SemiBold),
-            color = when {
-                !enabled -> palette.textMuted
-                primary -> MaterialTheme.colorScheme.onTertiary
-                else -> MaterialTheme.colorScheme.onSurface
-            }
+            color = LocalContentColor.current
         )
     }
 }

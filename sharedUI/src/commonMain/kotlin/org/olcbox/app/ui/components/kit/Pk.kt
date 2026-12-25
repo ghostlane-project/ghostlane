@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,10 +16,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
@@ -217,6 +220,28 @@ fun PkCardSunken(
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         content = content
     )
+}
+
+/**
+ * A [Box] painted in a colour of its own, whose words are in [ink]: a button of
+ * the kind the lime one is.
+ *
+ * The mark of a press, of a pointer and of the keyboard is a thin layer of the
+ * content colour around the button, and around it that is the light one the dark
+ * cards are written in. Light over lime cannot be seen, so the mark is given the
+ * colour that is read on this ground: the one of the words. Handed down and not
+ * named to the click itself, which would take the place of a television's mark.
+ */
+@Composable
+internal fun PkInkedBox(
+    ink: Color,
+    modifier: Modifier = Modifier,
+    contentAlignment: Alignment = Alignment.TopStart,
+    content: @Composable BoxScope.() -> Unit
+) {
+    CompositionLocalProvider(LocalContentColor provides ink) {
+        Box(modifier = modifier, contentAlignment = contentAlignment, content = content)
+    }
 }
 
 /**

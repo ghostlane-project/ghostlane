@@ -49,6 +49,16 @@ class CarriedPicturesTest {
         assertFalse(CarriedPictures.systemDrawsFlags())
     }
 
+    @Test fun aFontDrawsFlagsWhenAColouredOneComesOutOfIt() {
+        assertTrue(CarriedPictures.drawsFlags(typeface(CarriedPictures.FLAGS)), "a font of flags")
+        assertFalse(CarriedPictures.drawsFlags(typeface(CarriedPictures.MARKS)), "a colour font with no flags in it")
+        // The same flags with the table of their colours under the name of one this text
+        // engine does not draw. The letters are joined and the font says it has colours;
+        // on the screen there are none.
+        val font = File(carried, CarriedPictures.FLAGS).readBytes()
+        assertFalse(CarriedPictures.drawsFlags(typeface(font.withTableRenamed("COLR", "SVG "))), "a font of pictures that are not drawn")
+    }
+
     @Test fun everyFlagTheAppPutsInFrontOfANameIsOnePicture() {
         val typeface = typeface(CarriedPictures.FLAGS)
         val codes = ('A'..'Z').flatMap { first -> ('A'..'Z').map { "$first$it" } }.filter { flagOf(it).isNotEmpty() }
@@ -108,8 +118,22 @@ class CarriedPicturesTest {
         assertEquals(emptyList(), everywhere.toList())
     }
 
-    private fun typeface(path: String): Typeface =
-        FontMgr.default.makeFromData(Data.makeFromBytes(File(carried, path).readBytes())) ?: fail("$path is not a font")
+    private fun typeface(path: String): Typeface = typeface(File(carried, path).readBytes())
+
+    private fun typeface(font: ByteArray): Typeface =
+        FontMgr.default.makeFromData(Data.makeFromBytes(font)) ?: fail("not a font")
+
+    /** A font's list of its tables is a tag and three numbers for each, in the order of the tags. */
+    private fun ByteArray.withTableRenamed(from: String, to: String): ByteArray {
+        val head = 12
+        val entry = 16
+        val count = (this[4].toInt() and 0xFF shl 8) or (this[5].toInt() and 0xFF)
+        val list = List(count) { copyOfRange(head + it * entry, head + (it + 1) * entry) }
+        val renamed = list.map { if (it.decodeToString(0, 4) == from) to.encodeToByteArray() + it.copyOfRange(4, entry) else it }
+        assertFalse(list.map { it.toList() } == renamed.map { it.toList() }, "no table $from")
+        return copyOfRange(0, head) + renamed.sortedBy { it.decodeToString(0, 4) }.reduce(ByteArray::plus) +
+            copyOfRange(head + count * entry, size)
+    }
 
     private fun glyphs(typeface: Typeface, text: String): ShortArray =
         Font(typeface, 16f).use { font -> TextLine.make(text, font).use { it.glyphs } }
