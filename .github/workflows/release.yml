@@ -648,7 +648,7 @@ jobs:
         shell: pwsh
         working-directory: olcbox
         run: |
-          ./scripts/windows-version.ps1 -File desktopApp/build/compose/binaries/main-release/app/Ghostlane/Ghostlane.exe -Description Ghostlane -Version $env:OLCBOX_VERSION -Copyright 'Copyright (C) 2026 ProofKit'
+          ./scripts/windows-version.ps1 -File desktopApp/build/compose/binaries/main-release/app/Ghostlane/Ghostlane.exe -Description Ghostlane -Version $env:OLCBOX_VERSION -Copyright 'Copyright (C) 2026 Ghostlane contributors'
 
       # And the two libraries that come to the app folder unsigned: Skiko's and
       # JNA's (desktopApp/build.gradle.kts takes it out of its jar). Named one by
