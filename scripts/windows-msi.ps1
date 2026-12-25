@@ -387,7 +387,7 @@ try {
     }
     $db = [GhostlaneInstaller.Database]::new($msiFile, $false)
     try { $productVersion = Get-Value $db 'ProductVersion' } finally { $db.Dispose() }
-    & (Join-Path $PSScriptRoot 'windows-version.ps1') -File $attempt -Description 'Ghostlane' -Version $productVersion -Copyright 'Copyright (C) 2026 ProofKit' | Out-Host
+    & (Join-Path $PSScriptRoot 'windows-version.ps1') -File $attempt -Description 'Ghostlane' -Version $productVersion -Copyright 'Copyright (C) 2026 Ghostlane contributors' | Out-Host
     if ((Get-Digest ([GhostlaneInstaller.Resources]::Read($attempt, 'MSI'))) -ne (Get-Digest $package)) { throw 'the EXE does not carry the finished MSI' }
     if ([Text.Encoding]::ASCII.GetString([GhostlaneInstaller.Resources]::Read($attempt, 'PRODUCT_CODE')).Trim([char]0) -ne $productCode) { throw 'the EXE lost its product code' }
     Copy-Item -LiteralPath $attempt -Destination $exeFile -Force

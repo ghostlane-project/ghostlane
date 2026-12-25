@@ -1230,7 +1230,7 @@ jobs:
           said() { /usr/libexec/PlistBuddy -c "Print :$1" "$app/Contents/Info.plist"; }
           [ "$(said LSMinimumSystemVersion)" = 11.0 ] || { echo "the app declares macOS $(said LSMinimumSystemVersion), not 11.0" >&2; exit 1; }
           [ "$(said LSApplicationCategoryType)" = public.app-category.utilities ] || { echo "the app's category is $(said LSApplicationCategoryType)" >&2; exit 1; }
-          said NSHumanReadableCopyright | grep -q ProofKit || { echo "the copyright names nobody: $(said NSHumanReadableCopyright)" >&2; exit 1; }
+          said NSHumanReadableCopyright | grep -q Ghostlane || { echo "the copyright names nobody: $(said NSHumanReadableCopyright)" >&2; exit 1; }
           echo "ok      Info.plist: macOS 11.0, utilities, a named copyright"
 
           for need in Contents/MacOS/ProofKitTunnelDaemon Contents/Resources/hev-socks5-tunnel \

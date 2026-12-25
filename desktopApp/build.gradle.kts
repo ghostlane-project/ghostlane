@@ -342,7 +342,7 @@ compose.desktop {
             // without it the installers say "Unknown".
             vendor = desktopPackageName
             // Without it About on a Mac ends in a copyright with no name.
-            copyright = "Copyright (C) 2026 ProofKit"
+            copyright = "Copyright (C) 2026 Ghostlane contributors"
 
             linux {
                 iconFile.set(project.file("appIcons/LinuxIcon.png"))
