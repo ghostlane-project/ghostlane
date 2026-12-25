@@ -1,0 +1,185 @@
+name: Windows installers
+
+# Whether the Windows MSI and EXE can be installed, updated and removed without a
+# word, as the Microsoft Store and a silent update do it
+# (scripts/windows-installer/check.ps1), and whether that check still finds what is
+# wrong with the last release before it.
+#
+# By hand it builds both installers unsigned, as release.yml does, finishes them
+# with scripts/windows-msi.ps1 and runs all four parts. That takes longer than a
+# pull request should wait. The engine, hev and Wintun are the ones of the
+# published 1.0.544: what is on trial is the package around them, and
+# building them takes longer than the rest. `from_run` takes the installers an
+# earlier run of this workflow built, so a change to the scripts alone is tried
+# without building again.
+#
+# On a pull request that touches the scripts it only reads them with PowerShell's
+# own parser and holds the published release against parts 1 and 2: minutes.
+#
+# No secret, nothing signed or published. release.yml runs the same check on
+# the installers it built.
+on:
+  workflow_dispatch:
+    inputs:
+      from_run:
+        description: The number (id) of an earlier run of this workflow whose installers are taken instead of building
+        type: string
+        default: ''
+  pull_request:
+    branches:
+      - main
+      - rust/all
+    paths:
+      - .github/workflows/windows-installer.yml
+      - scripts/windows-msi.ps1
+      - scripts/windows-installer/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-installer-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  faults:
+    name: The faults of the last release are found
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Every script is PowerShell
+        shell: pwsh
+        run: |
+          $bad = 0
+          foreach ($file in Get-ChildItem scripts -Recurse -Filter *.ps1) {
+            $errors = $null
+            [void][Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref]$null, [ref]$errors)
+            foreach ($problem in $errors) {
+              Write-Host "FAIL $($file.FullName):$($problem.Extent.StartLineNumber): $($problem.Message)"
+              $bad++
+            }
+          }
+          if ($bad) { exit 1 }
+
+      - name: The published 1.0.544 fails as it should
+        shell: pwsh
+        run: ./scripts/windows-installer/check.ps1 -Part 1, 2
+
+  package:
+    name: Build the installers
+    needs: faults
+    if: github.event_name == 'workflow_dispatch' && inputs.from_run == ''
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      # Later than every release, so that it is an update of each.
+      OLCBOX_VERSION: 1.0.9000
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-jdk
+
+      - name: Pack with the WiX of the image
+        shell: pwsh
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:WIX)) { throw 'the image names no WiX (WIX)' }
+          $bin = Join-Path $env:WIX 'bin'
+          foreach ($tool in 'candle.exe', 'light.exe') {
+            if (-not (Test-Path (Join-Path $bin $tool))) { throw "no $tool in $bin" }
+          }
+          Add-Content -Path $env:GITHUB_ENV -Value "WIX_PATH=$bin"
+
+      - name: The programs of the last release
+        shell: bash
+        env:
+          ZIP_SHA256: aa6378ef21d4b3a3fdf25fb4d53d51bb1819dd599fcc465808f71723262cd52a
+        run: |
+          set -euo pipefail
+          work="$(cygpath -u "$RUNNER_TEMP")/programs"
+          mkdir -p "$work" desktopApp/src/main/resources/native
+          curl -fsSL --retry 5 --retry-all-errors --connect-timeout 20 --max-time 900 -o "$work/portable.zip" \
+            https://github.com/ghostlane-project/ghostlane/releases/download/v1.0.544/Ghostlane-1.0.544-windows-amd64-portable.zip
+          echo "$ZIP_SHA256 *$work/portable.zip" | sha256sum -c -
+          python3 -I - "$(cygpath -w "$work")" <<'PY'
+          import io, os, sys, zipfile
+          work = sys.argv[1]
+          wanted = {"ghostlane-engine.exe", "hev.exe", "wintun.dll"}
+          with zipfile.ZipFile(os.path.join(work, "portable.zip")) as z:
+              jars = [n for n in z.namelist() if n.rsplit("/", 1)[-1].startswith("desktopApp-") and n.endswith(".jar")]
+              if len(jars) != 1:
+                  sys.exit("the zip holds %d desktopApp jars" % len(jars))
+              with zipfile.ZipFile(io.BytesIO(z.read(jars[0]))) as jar:
+                  for name in sorted(wanted):
+                      with open(os.path.join(work, name), "wb") as f:
+                          f.write(jar.read("native/" + name))
+          PY
+          cp "$work/ghostlane-engine.exe" desktopApp/src/main/resources/native/ghostlane-engine.exe
+          echo "GHOSTLANE_HEV_DIR=$(cygpath -w "$work")" >> "$GITHUB_ENV"
+
+      # In two steps, as release.yml does: the installers are packed from the folder
+      # the first one leaves.
+      - name: Build the app folder
+        shell: pwsh
+        run: .\gradlew.bat "-Polcbox.version=$env:OLCBOX_VERSION" :desktopApp:createReleaseDistributable --stacktrace
+
+      - name: Build the installers
+        shell: pwsh
+        run: |
+          .\gradlew.bat "-Polcbox.version=$env:OLCBOX_VERSION" :desktopApp:packageReleaseExe :desktopApp:packageReleaseMsi -x :desktopApp:createReleaseDistributable --stacktrace
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          New-Item -ItemType Directory -Force dist | Out-Null
+          foreach ($kind in 'exe', 'msi') {
+            $made = @(Get-ChildItem "desktopApp/build/compose/binaries/main-release/$kind/*.$kind")
+            if ($made.Count -ne 1) { throw "the build made $($made.Count) .$kind files" }
+            Copy-Item $made[0].FullName "dist/Ghostlane.$kind"
+          }
+
+      # As jpackage made them: each job below finishes its own, so a later run can
+      # try another windows-msi.ps1 on the same two files.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: windows-installers-unfinished
+          path: dist/Ghostlane.*
+          if-no-files-found: error
+          retention-days: 7
+
+  check:
+    name: Part ${{ matrix.part }}
+    needs: [faults, package]
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && needs.faults.result == 'success' && (needs.package.result == 'success' || inputs.from_run != '') }}
+    runs-on: windows-latest
+    timeout-minutes: 90
+    permissions:
+      actions: read
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ['1,2', '3', '4']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: windows-installers-unfinished
+          path: dist
+          run-id: ${{ inputs.from_run || github.run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Finish the installers
+        shell: pwsh
+        run: ./scripts/windows-msi.ps1 -Msi dist/Ghostlane.msi -Exe dist/Ghostlane.exe
+
+      - name: Check them
+        shell: pwsh
+        env:
+          PART: ${{ matrix.part }}
+        run: ./scripts/windows-installer/check.ps1 -Part ($env:PART -split ',') -Msi dist/Ghostlane.msi -Exe dist/Ghostlane.exe
