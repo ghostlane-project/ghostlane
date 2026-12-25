@@ -6,7 +6,7 @@ name: Windows installers
 # wrong with the last release before it.
 #
 # By hand it builds both installers unsigned, as release.yml does, finishes them
-# with scripts/windows-msi.ps1 and runs all four parts. That takes longer than a
+# with scripts/windows-msi.ps1 and runs every part. That takes longer than a
 # pull request should wait. The engine, hev and Wintun are the ones of the
 # published 1.0.544: what is on trial is the package around them, and
 # building them takes longer than the rest. `from_run` takes the installers an
@@ -163,7 +163,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ['1,2', '3', '4']
+        part: ['1,2', '3', '4', '5']
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:

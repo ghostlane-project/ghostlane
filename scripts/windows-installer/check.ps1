@@ -9,18 +9,19 @@
 #   Part 3  a silent removal takes away everything the app put on the machine and
 #           leaves the person's lists and settings: with the app running, hung or
 #           half deleted, with somebody else's proxy, with links planted in the
-#           person's folder, and started by the system; and it ends when Windows
-#           never answers one of its questions
+#           person's folder, and started by the system
 #   Part 4  a silent update, from the last release without these steps and from
 #           this one, takes away nothing of that, from the MSI and from the EXE,
 #           with the app running
+#   Part 5  part 3 finds what it is there for: it removes the published 1.0.544,
+#           which has none of these steps, and copies of the new package with one
+#           step taken out; and a removal ends when Windows never answers one of
+#           its questions
 #
-# Each part also meets the fault it is there for: the published 1.0.544, which has
-# none of these steps, copies of the new package with one step taken out, and
-# signatures made up by hand. A fault that is not reported fails the run like a
-# real one.
+# The other parts meet their own faults themselves. A fault that is not reported
+# fails the run like a real one.
 #
-# Parts 3 and 4 install, remove and delete, so nothing runs outside a machine
+# Parts 3 to 5 install, remove and delete, so nothing runs outside a machine
 # GitHub throws away.
 #
 #   ./scripts/windows-installer/check.ps1 -Part 1, 2 -Msi <file> -Exe <file> [-Signed -Publisher <name>]
@@ -29,9 +30,9 @@
 # they still find what is wrong with it, and whether scripts/windows-msi.ps1
 # refuses it, and finishes it once its WiX is a later one. With them they do not
 # ask for it: a release that is being built must not fail over the files of an
-# old one. Parts 3 and 4 always do, since they install it.
+# old one. Parts 4 and 5 always do, since they install it.
 param(
-    [ValidateSet('1', '2', '3', '4')][string[]]$Part = @('1', '2', '3', '4'),
+    [ValidateSet('1', '2', '3', '4', '5')][string[]]$Part = @('1', '2', '3', '4', '5'),
     [string]$Msi,
     [string]$Exe,
     [string]$Previous,
@@ -45,7 +46,8 @@ if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hoste
 }
 if ($Signed -and [string]::IsNullOrWhiteSpace($Publisher)) { throw 'the publisher to expect is not configured' }
 if ([bool]$Msi -ne [bool]$Exe) { throw 'the MSI and the EXE are checked together' }
-if (-not $Msi -and ($Part -contains '3' -or $Part -contains '4')) { throw 'parts 3 and 4 need the installers' }
+$onMachine = @($Part | Where-Object { $_ -in '3', '4', '5' }).Count -gt 0
+if (-not $Msi -and $onMachine) { throw 'parts 3 to 5 need the installers' }
 if ($Msi) {
     $Msi = (Resolve-Path -LiteralPath $Msi).ProviderPath
     $Exe = (Resolve-Path -LiteralPath $Exe).ProviderPath
@@ -90,7 +92,7 @@ function Get-Published([string]$given, [string]$name, [string]$hash) {
     if ($got -ne $hash) { throw "$file has SHA-256 $got, not the $hash of the release" }
     return (Resolve-Path -LiteralPath $file).ProviderPath
 }
-if (-not $Msi -or $Part -contains '3' -or $Part -contains '4') {
+if (-not $Msi -or $Part -contains '4' -or $Part -contains '5') {
     $Previous = Get-Published $Previous 'Ghostlane-1.0.544-windows-amd64.msi' '73a7cb8f592dcc2f31383e15d1a72f2c830ba740c75ad25a0b6b9f353f41f74a'
     $PreviousExe = Get-Published $PreviousExe 'Ghostlane-1.0.544-windows-amd64.exe' '36c153b00bcee874172bfa93899c4cb0f5b47d7eb557cea713123bcdd2b7dbdb'
 }
@@ -290,7 +292,9 @@ $number = 0
 function Invoke-Installer([string]$what, [string]$program, [string]$arguments, [int]$seconds = 900) {
     $script:number++
     $log = Join-Path $logs ('{0:d2}-{1}.log' -f $script:number, ($what -replace '[^A-Za-z0-9.]+', '-'))
-    $process = Start-Process -FilePath $program -ArgumentList "$arguments /qn /l*v `"$log`"" -PassThru
+    # Told not to restart, it answers 3010 instead: 1.0.544 has no word of its own on that, and a
+    # restart would take the machine and what the check said with it. Part 1 holds the new package to its.
+    $process = Start-Process -FilePath $program -ArgumentList "$arguments /qn /norestart /l*v `"$log`"" -PassThru
     # Without it the exit code is lost with the process.
     $null = $process.Handle
     if (-not $process.WaitForExit($seconds * 1000)) {
@@ -480,7 +484,7 @@ if ($Part -contains '2') {
     }
 }
 
-# ---------------------------------------------------------------- parts 3 and 4
+# ---------------------------------------------------------------- parts 3 to 5
 $runtime = Join-Path $env:ProgramFiles 'Ghostlane Runtime'
 $data = Join-Path $env:APPDATA 'Olcbox'
 $journal = Join-Path $data 'windows-proxy.json'
@@ -817,7 +821,7 @@ function Invoke-Removal([string]$package, [string]$app = 'running', [string]$pro
         Register-CimIndicationEvent -ClassName Win32_ProcessStartTrace -SourceIdentifier starts
         $task = 'Installer check removal'
         try {
-            Register-ScheduledTask -TaskName $task -User 'NT AUTHORITY\SYSTEM' -RunLevel Highest -Action (New-ScheduledTaskAction -Execute "$system\msiexec.exe" -Argument "/x $code /qn /l*v `"$log`"") | Out-Null
+            Register-ScheduledTask -TaskName $task -User 'NT AUTHORITY\SYSTEM' -RunLevel Highest -Action (New-ScheduledTaskAction -Execute "$system\msiexec.exe" -Argument "/x $code /qn /norestart /l*v `"$log`"") | Out-Null
             Start-ScheduledTask -TaskName $task
             Start-Sleep -Seconds 3
             Wait-For 'the removal by the system' 900 { (Get-ScheduledTask -TaskName $task).State -ne 'Running' }
@@ -894,7 +898,7 @@ function Test-Update([string]$what, [string]$program, [string]$arguments, [strin
     if (-not (Test-Path -LiteralPath (Join-Path $standard 'Ghostlane.exe'))) { 'the program is not in its folder' }
 }
 
-if ($Part -contains '3' -or $Part -contains '4') {
+if ($onMachine) {
     # The strictest machine a person may have: Windows PowerShell runs no script file at all.
     $policyKey = 'HKLM:\SOFTWARE\Microsoft\PowerShell\1\ShellIds\Microsoft.PowerShell'
     $policy = (Get-ItemProperty -LiteralPath $policyKey -ErrorAction SilentlyContinue).ExecutionPolicy
@@ -909,7 +913,10 @@ if ($Part -contains '3' -or $Part -contains '4') {
             Report "removed with somebody else's proxy and an old journal" @(Test-Removal $Msi -app 'stopped' -proxy 'foreign')
             Report "removed with links in the person's folder" @(Test-Removal $Msi -app 'stopped' -Links)
             Report 'removed by the system' @(Test-Removal $Msi -app 'stopped' -AsSystem)
+        }
 
+        if ($Part -contains '5') {
+            Say '== part 5: the faults of a removal are found'
             Expect 'the published 1.0.544, removed' @(Test-Removal $Previous) @(
                 "*left behind: $runtime", '*left behind: *Classes\ghostlane', '*left behind: *Classes\proofkit', '*driver package wintun.inf*',
                 '*firewall rule Ghostlane-DNS-*', '*firewall rule Ghostlane-LAN-*', '*name rule Ghostlane-DNS', "*and now: *$ourPac*", 'the journal of the proxy is still there',

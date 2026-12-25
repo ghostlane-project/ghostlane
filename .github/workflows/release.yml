@@ -873,7 +873,7 @@ jobs:
   # The finished installers on a machine of their own: a silent removal that leaves
   # nothing of the app but the person's lists and settings, and a silent update over
   # the running app, from the last release without those steps and from this one
-  # (scripts/windows-installer/check.ps1, parts 3 and 4). It installs a driver and
+  # (scripts/windows-installer/check.ps1, parts 3 to 5). It installs a driver and
   # removes programs, so it holds no secret and enters no environment.
   #
   # The release does not wait for it yet: it joins publish-nightly's needs once
@@ -888,7 +888,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [3, 4]
+        part: [3, 4, 5]
     env:
       OLCBOX_VERSION: ${{ needs.release_version.outputs.version }}
     steps:

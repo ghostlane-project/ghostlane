@@ -190,9 +190,10 @@ from the job's summary first; the job log is for what the summary does not say.
   older one and any package laid out in another way. It reads WiX's version from the text of the file
   version: the numbers beside it leave out the third part, and by them 3.14.0 is later than 3.14.1.
   `scripts/windows-installer/check.ps1` proves it
-  in four parts (tables, signatures, removal, update), and each part also meets what must fail: the
-  published 1.0.544, a copy with a step taken out, or signatures made up by hand. Parts 1 and 2 run in
-  `build-windows`, where they do not ask for the published release, 3 and 4 in `check-windows-installer`,
+  in five parts (tables, signatures, removal, update, the faults of a removal), and it also meets what
+  must fail: the published 1.0.544, a copy with a step taken out, or signatures made up by hand. Parts 1
+  and 2 run in `build-windows`, where they do not ask for the published release, 3 to 5 in
+  `check-windows-installer`, each on a machine of its own,
   all of them by hand in `windows-installer.yml`. `publish-nightly` does not wait for
   `check-windows-installer` yet; add it once it was green in a dry run and in a signed one.
   What a removal does not reach: the links, the proxy and the session file of the other accounts of the
@@ -276,7 +277,7 @@ Every file under `.github/workflows/` is named here, with what it is for.
   which holds the published 1.0.544 against the check, finishes a copy of it that names a later WiX,
   and builds nothing): builds the MSI and the EXE
   unsigned around the engine, hev and Wintun of the published 1.0.544, finishes them with
-  `scripts/windows-msi.ps1` and runs the four parts of `scripts/windows-installer/check.ps1`. With
+  `scripts/windows-msi.ps1` and runs the five parts of `scripts/windows-installer/check.ps1`. With
   `from_run=<id>` it takes the installers of an earlier run, to try a change to the scripts alone.
 - `winget.yml`: when a prerelease is made a full release, sends the version to the Windows Package
   Manager's catalogue; without `WINGET_TOKEN` it only writes the files and keeps them as an artifact.
