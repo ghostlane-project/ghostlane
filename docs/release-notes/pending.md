@@ -94,3 +94,5 @@ Plainer words where you add a server, choose a connection mode and check a conne
 The offer of a new version and every "Remove?" or "Add?" question now look like the rest of the app. The offer names the version and its size, shows how far the download is, and can be hidden while it downloads.
 
 With very large text the two choices in your own routing rules stand one under the other instead of breaking their words.
+
+The Android QR scanner shows where to put the code, and after a refused camera it stays, says what to do and opens the app's settings.

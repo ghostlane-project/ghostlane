@@ -1,25 +1,19 @@
 package org.olcbox.app.ui.activities
 
-import multiplatform_app.sharedui.generated.resources.Res
-import org.jetbrains.compose.resources.stringResource
-import multiplatform_app.sharedui.generated.resources.camera_permission_denied
-import multiplatform_app.sharedui.generated.resources.camera_unavailable
-import multiplatform_app.sharedui.generated.resources.qr_close
-import multiplatform_app.sharedui.generated.resources.qr_ready
-import multiplatform_app.sharedui.generated.resources.qr_ready_hint
-import multiplatform_app.sharedui.generated.resources.qr_scan_subtitle
-import multiplatform_app.sharedui.generated.resources.qr_scan_title
-import org.jetbrains.compose.resources.getString as resourceString
-import org.jetbrains.compose.resources.StringResource
-import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import android.Manifest
+import android.net.Uri
+import android.provider.Settings
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import org.olcbox.app.ui.components.CameraProblem
+import org.olcbox.app.ui.components.QrScannerLayout
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color as AndroidColor
 import android.os.Bundle
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.SystemBarStyle
@@ -31,40 +25,11 @@ import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material3.CenterAlignedTopAppBar
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import com.google.zxing.BarcodeFormat
@@ -75,8 +40,6 @@ import com.google.zxing.MultiFormatReader
 import com.google.zxing.NotFoundException
 import com.google.zxing.PlanarYUVLuminanceSource
 import com.google.zxing.common.HybridBinarizer
-import org.olcbox.app.ui.components.kit.pkPageMargins
-import org.olcbox.app.ui.icons.PkIcons
 import org.olcbox.app.ui.theme.AppTheme
 import java.nio.ByteBuffer
 import java.util.concurrent.ExecutorService
@@ -98,24 +61,45 @@ class QrScannerActivity : ComponentActivity() {
     private var previewView: PreviewView? = null
     private var hasCameraPermission = false
     private var cameraStarted = false
+    private var problem by mutableStateOf<CameraProblem?>(null)
 
     private val requestCameraPermission = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) {
             hasCameraPermission = true
+            problem = null
             maybeStartCamera()
         } else {
-            closeWith(Res.string.camera_permission_denied)
+            problem = CameraProblem.Refused
         }
     }
 
-    /** Says [message] and closes the scanner; the resource is read in a coroutine, so both happen there. */
-    private fun closeWith(message: StringResource) {
-        lifecycleScope.launch {
-            Toast.makeText(this@QrScannerActivity, resourceString(message), Toast.LENGTH_SHORT).show()
-            finish()
+    private fun cameraAllowed(): Boolean =
+        ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+
+    /** The app's own page in the system's settings, where a refused permission is given back. */
+    private fun openAppSettings() {
+        runCatching {
+            startActivity(
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))
+            )
         }
+    }
+
+    /** Back from the settings: the answer may be another now. */
+    override fun onResume() {
+        super.onResume()
+        if (problem == CameraProblem.Refused && cameraAllowed()) {
+            hasCameraPermission = true
+            problem = null
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        // A turned phone builds the screen again, which is no reason to ask again.
+        outState.putBoolean(STATE_REFUSED, problem == CameraProblem.Refused)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -128,23 +112,33 @@ class QrScannerActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT)
         )
 
+        if (savedInstanceState?.getBoolean(STATE_REFUSED) == true) problem = CameraProblem.Refused
+
         setContent {
-            QrScannerScreen(
-                onClose = { finish() },
-                onPreviewReady = { preview ->
-                    previewView = preview
-                    maybeStartCamera()
+            AppTheme {
+                QrScannerLayout(
+                    problem = problem,
+                    onBack = { finish() },
+                    onOpenSettings = { openAppSettings() }
+                ) {
+                    CameraPreview { preview ->
+                        previewView = preview
+                        // A new view after the refused page: the camera starts on it again.
+                        cameraStarted = false
+                        maybeStartCamera()
+                    }
                 }
-            )
+            }
         }
 
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) ==
-            PackageManager.PERMISSION_GRANTED
-        ) {
-            hasCameraPermission = true
-            maybeStartCamera()
-        } else {
-            requestCameraPermission.launch(Manifest.permission.CAMERA)
+        when {
+            !packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY) -> problem = CameraProblem.Unusable
+            cameraAllowed() -> {
+                hasCameraPermission = true
+                problem = null
+                maybeStartCamera()
+            }
+            problem == null -> requestCameraPermission.launch(Manifest.permission.CAMERA)
         }
     }
 
@@ -163,7 +157,7 @@ class QrScannerActivity : ComponentActivity() {
                 val provider = runCatching { cameraProviderFuture.get() }
                     .getOrElse {
                         cameraStarted = false
-                        closeWith(Res.string.camera_unavailable)
+                        problem = CameraProblem.Unusable
                         return@addListener
                     }
                 cameraProvider = provider
@@ -190,7 +184,7 @@ class QrScannerActivity : ComponentActivity() {
                     )
                 }.onFailure {
                     cameraStarted = false
-                    closeWith(Res.string.camera_unavailable)
+                    problem = CameraProblem.Unusable
                 }
             },
             ContextCompat.getMainExecutor(this)
@@ -297,171 +291,20 @@ class QrScannerActivity : ComponentActivity() {
     companion object {
         const val EXTRA_QR_TEXT = "org.proofkit.app.QR_TEXT"
         private const val QR_ROTATION_ATTEMPTS = 4
+        private const val STATE_REFUSED = "camera_refused"
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun QrScannerScreen(
-    onClose: () -> Unit,
-    onPreviewReady: (PreviewView) -> Unit
-) {
-    AppTheme {
-        Scaffold(
-            containerColor = MaterialTheme.colorScheme.surface,
-            topBar = {
-                QrScannerTopBar(onClose = onClose)
-            }
-        ) { innerPadding ->
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-                    .pkPageMargins(32.dp)
-                    .padding(vertical = 16.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                QrScannerPreview(
-                    onPreviewReady = onPreviewReady,
-                    // A square as wide as the column, or as tall as the words
-                    // under it leave of a phone held sideways.
-                    modifier = Modifier
-                        .weight(1f, fill = false)
-                        .aspectRatio(1f)
-                )
-                Spacer(modifier = Modifier.height(16.dp))
-                QrScannerStatusPanel(modifier = Modifier.fillMaxWidth())
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun QrScannerTopBar(onClose: () -> Unit) {
-    CenterAlignedTopAppBar(
-        title = {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    text = stringResource(Res.string.qr_scan_title),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = stringResource(Res.string.qr_scan_subtitle),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+private fun CameraPreview(onPreviewReady: (PreviewView) -> Unit) {
+    AndroidView(
+        factory = { context ->
+            PreviewView(context).apply {
+                scaleType = PreviewView.ScaleType.FILL_CENTER
+                implementationMode = PreviewView.ImplementationMode.PERFORMANCE
+                onPreviewReady(this)
             }
         },
-        navigationIcon = {
-            IconButton(onClick = onClose) {
-                Icon(
-                    imageVector = Icons.Outlined.Close,
-                    contentDescription = stringResource(Res.string.qr_close),
-                    tint = MaterialTheme.colorScheme.onSurface
-                )
-            }
-        }
+        modifier = Modifier.fillMaxSize()
     )
-}
-
-@Composable
-private fun QrScannerPreview(
-    onPreviewReady: (PreviewView) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val previewShape = RoundedCornerShape(16.dp)
-
-    Surface(
-        modifier = Modifier
-            .then(modifier),
-        shape = previewShape,
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .clip(previewShape)
-        ) {
-            AndroidView(
-                factory = { context ->
-                    PreviewView(context).apply {
-                        scaleType = PreviewView.ScaleType.FILL_CENTER
-                        implementationMode = PreviewView.ImplementationMode.PERFORMANCE
-                        onPreviewReady(this)
-                    }
-                },
-                modifier = Modifier.fillMaxSize()
-            )
-
-            QrScannerFrame(
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .padding(42.dp)
-                    .fillMaxWidth()
-                    .aspectRatio(1f)
-            )
-        }
-    }
-}
-
-@Composable
-private fun QrScannerFrame(modifier: Modifier = Modifier) {
-    val cornerRadius = 24.dp
-
-    Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(cornerRadius))
-    ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {}
-    }
-}
-
-@Composable
-private fun QrScannerStatusPanel(modifier: Modifier = Modifier) {
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp)
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Surface(
-                    modifier = Modifier.size(44.dp),
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.secondaryContainer
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = PkIcons.QrCodeScanner,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSecondaryContainer
-                        )
-                    }
-                }
-
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(Res.string.qr_ready),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        text = stringResource(Res.string.qr_ready_hint),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        }
-    }
 }

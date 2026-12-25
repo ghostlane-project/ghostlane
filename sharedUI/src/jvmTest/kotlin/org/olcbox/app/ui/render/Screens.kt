@@ -30,6 +30,8 @@ import org.olcbox.app.ui.components.RouterEntry
 import org.olcbox.app.ui.components.RouterExportSheet
 import org.olcbox.app.ui.components.RoutingSettingsScreen
 import org.olcbox.app.ui.components.SubscriptionSettingsScreen
+import org.olcbox.app.ui.components.CameraProblem
+import org.olcbox.app.ui.components.QrScannerLayout
 import org.olcbox.app.ui.components.ComputerConnect
 import org.olcbox.app.ui.components.ComputerFirstConnect
 import org.olcbox.app.ui.components.VpnDisclosureScreen
@@ -121,6 +123,8 @@ internal object Screens {
         "first-connect-proxy" to {
             VpnDisclosureScreen(onAccept = {}, onDecline = {}, computer = ComputerFirstConnect(ComputerConnect.Proxy))
         },
+        "scanner" to { QrScannerLayout(problem = null, onBack = {}, onOpenSettings = {}) {} },
+        "scanner-refused" to { QrScannerLayout(problem = CameraProblem.Refused, onBack = {}, onOpenSettings = {}) {} },
         "disclosure" to { VpnDisclosureScreen(onAccept = {}, onDecline = {}) },
         "add" to {
             AddConfigurationSheet(
