@@ -387,6 +387,14 @@ kotlin {
             kotlin.srcDir(generateCoreTestIndex)
         }
 
+        // The memory measurement's entry point (scripts/ios-app-memory), and
+        // only when asked for: no shipped framework holds it.
+        if (providers.gradleProperty("olcbox.memoryProbe").orNull == "true") {
+            iosMain {
+                kotlin.srcDir("src/iosMemoryProbe/kotlin")
+            }
+        }
+
         // The two JVM targets share one implementation of anything that is
         // plain java.* — path latency, so far. Written twice it would be two
         // measurements that drift, and the desktop one would be the one nobody

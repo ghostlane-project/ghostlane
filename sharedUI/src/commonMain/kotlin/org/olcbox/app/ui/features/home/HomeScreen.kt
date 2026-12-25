@@ -93,6 +93,12 @@ import org.olcbox.app.util.formatByteSize
 import org.olcbox.app.util.nowMillis
 
 /**
+ * True only in the memory measurement's build (src/iosMemoryProbe), which has
+ * nobody to press the button that opens the log.
+ */
+internal var logsSheetOpenAtStart = false
+
+/**
  * The board, and the two pinned things that frame it.
  *
  * What changed from the layout this replaces, and why: the 200dp circular power
@@ -127,7 +133,7 @@ fun HomeScreen(
     /** Opens a provider's support or web link. Platform-supplied. */
     onOpenExternalUrl: (String) -> Unit = {}
 ) {
-    var isLogsSheetOpen by remember { mutableStateOf(false) }
+    var isLogsSheetOpen by remember { mutableStateOf(logsSheetOpenAtStart) }
     var isAddSheetOpen by remember { mutableStateOf(false) }
     var isRefreshingSubscriptions by remember { mutableStateOf(false) }
     var refreshingSubscriptionUrl by remember { mutableStateOf<String?>(null) }

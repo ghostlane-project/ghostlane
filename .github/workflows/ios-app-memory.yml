@@ -1,0 +1,104 @@
+name: iOS app memory
+
+# The app's own memory in an iPhone simulator: the real home screen and log
+# sheet over a tunnel that is not there, built with Compose as the tree pins it
+# and with Compose 1.13.0, and nothing else different
+# (scripts/ios-app-memory). A CSV per leg as an artifact and one table in the
+# run's summary. No phone, no server, no secret. A measuring tool for one
+# question: it runs on its own branch and by hand, never for a pull request.
+on:
+  push:
+    branches:
+      - rust/t/F4-ios-app-memory
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-app-memory-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  measure:
+    name: Compose ${{ matrix.compose }}
+    runs-on: xcode-27
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        compose: ['base', '1.13.0']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Select the pinned Xcode
+        uses: ./.github/actions/select-xcode
+
+      - name: The sampler reads vmmap as it should
+        run: python3 -I scripts/ios-app-memory/memory.py selftest
+
+      - name: Compose 1.13.0 in place of the tree's
+        if: matrix.compose != 'base'
+        run: |
+          set -euo pipefail
+          bash scripts/ios-app-memory/use-compose-1.13.sh
+          git diff --stat
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with:
+          packages: platform-tools
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
+
+      # A release framework, as a shipped app has: a debug one's memory is another program's.
+      - name: The app's Kotlin with the probe, optimised
+        run: >-
+          ./gradlew :sharedUI:linkReleaseFrameworkIosSimulatorArm64 :sharedUI:iosSimulatorArm64AggregateResources
+          -Polcbox.memoryProbe=true --no-configuration-cache --stacktrace
+
+      - name: Measure
+        run: |
+          set -euo pipefail
+          bash scripts/ios-app-memory/run.sh \
+            sharedUI/build/bin/iosSimulatorArm64/releaseFramework \
+            sharedUI/build/kotlin-multiplatform-resources/aggregated-resources/iosSimulatorArm64 \
+            "$RUNNER_TEMP/memory"
+
+      - name: Keep the samples
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: ios-app-memory-compose-${{ matrix.compose }}
+          path: |
+            ${{ runner.temp }}/memory
+            !${{ runner.temp }}/memory/build/**
+
+  table:
+    name: One table of both
+    needs: measure
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: ios-app-memory-compose-*
+          path: samples
+
+      - name: The table
+        run: |
+          set -euo pipefail
+          {
+            echo "### The app's own memory in an iPhone simulator"
+            echo
+            python3 -I scripts/ios-app-memory/memory.py table samples/*
+          } >> "$GITHUB_STEP_SUMMARY"
