@@ -49,6 +49,7 @@ import org.olcbox.app.net.OlcrtcDtls
 import org.olcbox.app.net.Routing
 import org.olcbox.app.net.SessionFailover
 import org.olcbox.app.net.SilentLine
+import org.olcbox.app.net.abandonable
 import org.olcbox.app.net.SmartConnect
 import org.olcbox.app.net.SocksLogin
 import org.olcbox.app.data.repository.LocationsRepository
@@ -334,7 +335,7 @@ class DesktopVpnManager private constructor(
     // own SOCKS port).
     private var activeCorePort: Int? = null
 
-    /** The question [networkPresent] has open, while it has one. */
+    /** The question [physicalNetworkPresent] has open, while it has one. */
     @Volatile private var networkQuestion: Deferred<Boolean>? = null
 
     /**
@@ -2559,7 +2560,7 @@ class DesktopVpnManager private constructor(
                 delay(SilentLine.INTERVAL_MS)
                 if (requestGeneration != generation || sessionLine !== line) return@launch
                 val outage = silent.read(readTraffic(), System::currentTimeMillis) ?: continue
-                if (!networkPresent()) continue
+                if (!physicalNetworkPresent()) continue
 
                 // In a coroutine of its own: the restart cancels this job.
                 scope.launch {
@@ -3338,7 +3339,7 @@ class DesktopVpnManager private constructor(
         // Nor is an attempt the network left half way through. That is the
         // machine with its cable out, not a dead server, and it is asked after
         // the attempt because that is when it is known.
-        val present = networkPresent()
+        val present = physicalNetworkPresent()
         val now = System.currentTimeMillis()
         val counted = LineSupervision.afterFailedAttempt(outage.counted, now, present)
         outage.counted = counted
@@ -3359,10 +3360,22 @@ class DesktopVpnManager private constructor(
             System.currentTimeMillis(),
             ranToItsEnd = ranToItsEnd,
             // Asked only for a look that has something to put on record.
-            networkPresent = ranToItsEnd && networkPresent()
+            networkPresent = ranToItsEnd && physicalNetworkPresent()
         )
         return false
     }
+
+    /**
+     * For smart connect's look beyond the tapped server, which only asks whether
+     * anything could answer. On a Mac behind another VPN the default route is its
+     * utun, which [physicalNetworkPresent] rightly does not count for a move.
+     */
+    override suspend fun networkPresent(): Boolean =
+        if (DesktopPaths.os == DesktopOs.MacOS) {
+            withTimeoutOrNull(NETWORK_ASK_MS) { abandonable { MacOsTunController.hasDefaultRoute() } } ?: false
+        } else {
+            physicalNetworkPresent()
+        }
 
     /**
      * Whether the machine has a network of its own under the session.
@@ -3393,7 +3406,7 @@ class DesktopVpnManager private constructor(
      * every attempt, an hour of outage would leave no thread for anything
      * else this manager does.
      */
-    override suspend fun networkPresent(): Boolean {
+    private suspend fun physicalNetworkPresent(): Boolean {
         val asked = networkQuestion?.takeIf { it.isActive } ?: scope.async {
             when (DesktopPaths.os) {
                 DesktopOs.Linux -> DesktopDnsResolver.linuxDefaultInterface() != null
