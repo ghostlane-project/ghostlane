@@ -84,6 +84,7 @@ import org.olcbox.app.data.model.LocationConfig
 import org.olcbox.app.data.model.PinnedLocation
 import org.olcbox.app.data.model.RefusedList
 import org.olcbox.app.data.model.SubscriptionMetadata
+import org.olcbox.app.data.model.shownName
 import org.olcbox.app.ui.features.home.LocalSellerButtons
 import org.olcbox.app.ui.features.home.RenewalBlock
 import org.olcbox.app.ui.features.home.RenewalKind
@@ -132,6 +133,7 @@ import org.olcbox.app.ui.features.locations.PingsState
 import org.olcbox.app.ui.features.locations.offersServerDetail
 import org.olcbox.app.ui.features.locations.components.LatencyButton
 import org.olcbox.app.ui.features.locations.components.SubscriptionRefreshButton
+import org.olcbox.app.ui.features.locations.settingsHidden
 import org.olcbox.app.ui.icons.PkIcons
 import org.olcbox.app.ui.theme.LocalPkPalette
 import org.olcbox.app.util.flagOf
@@ -400,7 +402,7 @@ fun locationDisplayParts(item: LocationItem): Pair<String, String> {
         ?: metadata?.subscription?.icon?.takeIf { it.isNotBlank() }
         ?: ""
     val (emoji, parsed) = parseEmojiAndName(raw, fallbackIcon)
-    val name = parsed.ifBlank { item.config?.displayName().orEmpty() }
+    val name = parsed.ifBlank { item.config?.shownName(item.settingsHidden()).orEmpty() }
     val picture = emoji.ifBlank { TransportGroup.leadingCodeOf(name)?.let(::flagOf).orEmpty() }
     return picture to name
 }

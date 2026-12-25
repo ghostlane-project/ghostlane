@@ -406,7 +406,7 @@ private fun IosApp(
                     connectionSummary = connectionSummary,
                     connectionDetails = listOfNotNull(
                         activeLocation?.transportKind()?.label()?.let { stringResource(Res.string.label_transport) to it },
-                        activeLocation?.displayName()
+                        homeState.selectedLocation?.fullName
                             ?.let { TransportGroup.baseName(it) }
                             ?.takeIf { it.isNotBlank() }
                             ?.let { stringResource(Res.string.detail_exit) to it },

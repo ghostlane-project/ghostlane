@@ -75,6 +75,8 @@ import org.olcbox.app.data.model.RoutingSettings
 import org.olcbox.app.log.LogsExport
 import org.olcbox.app.net.ImportPreview
 import org.olcbox.app.data.model.SubscriptionSettings
+import org.olcbox.app.data.model.settingsHidden
+import org.olcbox.app.data.model.shownName
 import org.olcbox.app.util.nowMillis
 import org.olcbox.app.data.repository.LocationsRepository
 import org.olcbox.app.data.repository.SubscriptionRefreshReport
@@ -424,8 +426,7 @@ class HomeScreenViewModel(
 
     /** A line as the screen names it among others: its exit's name, a room's own. */
     private fun lineName(entry: LocationEntry): String =
-        if (entry.location.kind == LocationKind.Olcrtc) entry.name.ifBlank { entry.location.displayName() }
-        else TransportGroup.keyOf(entry).baseName
+        if (entry.location.kind == LocationKind.Olcrtc) entry.shownName() else TransportGroup.baseName(entry.shownName())
 
     /**
      * Asks [plan]'s core lines, saying on the screen which one is being asked:
@@ -763,7 +764,7 @@ class HomeScreenViewModel(
         val normalized = active.location
         val locationItem = LocationItem(
             storageId = active.storageId,
-            fullName = normalized.displayName(),
+            fullName = normalized.shownName(active.settingsHidden()),
             config = normalized,
             subscriptionUrl = active.subscriptionUrl,
             subscriptionOriginLink = active.subscriptionOriginLink,
