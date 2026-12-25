@@ -46,6 +46,7 @@ import org.olcbox.app.net.OlcrtcSlots
 import org.olcbox.app.ui.features.home.headerTag
 import org.olcbox.app.ui.components.RoutingSettingsScreen
 import org.olcbox.app.ui.components.VpnDisclosureScreen
+import org.olcbox.app.ui.components.kit.LocalPkComputer
 import org.olcbox.app.ui.components.kit.ThroughputWindow
 import org.olcbox.app.ui.components.kit.pkScreenBackground
 import org.olcbox.app.ui.features.home.components.AddConfigurationSheet
@@ -353,7 +354,10 @@ class StoreScreenshotsRenderTest {
     /** The ground and the clear space every card's screen has: see [CARD_TOP]. */
     @Composable
     private fun OnCard(content: @Composable () -> Unit) {
-        Box(Modifier.fillMaxSize().then(pkScreenBackground()).padding(top = CARD_TOP.dp, bottom = CARD_BOTTOM.dp)) { content() }
+        // A phone, whatever draws it: on a computer the kinds of server wrap on two lines.
+        CompositionLocalProvider(LocalPkComputer provides false) {
+            Box(Modifier.fillMaxSize().then(pkScreenBackground()).padding(top = CARD_TOP.dp, bottom = CARD_BOTTOM.dp)) { content() }
+        }
     }
 
     /**
