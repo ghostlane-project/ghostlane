@@ -1,6 +1,9 @@
 package org.olcbox.app.ui.render
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -316,6 +319,18 @@ class SettingsTest {
         }) {
             assertTrue(says("No program matches"))
             assertTrue(!says("3"), "the heading still counts the programs the search hid")
+        }
+    }
+
+    @Test fun aSmallPhoneWithLargeTextReachesTheLastRow() {
+        val heard = Heard()
+        onScreen(language = "ru", width = 360, height = 640, content = {
+            CompositionLocalProvider(LocalDensity provides Density(1f, 1.3f)) { Settings(heard) }
+        }) {
+            picture("hub-small")
+            press("Показать экран приветствия")
+            assertEquals(1, heard.replayed)
+            picture("hub-small-end")
         }
     }
 }
