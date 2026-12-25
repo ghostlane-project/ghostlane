@@ -8,6 +8,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
+import org.olcbox.app.net.abandonable
 import org.olcbox.app.net.DirectDns
 import org.olcbox.app.net.OutboundSpec
 import org.olcbox.app.net.TransportProbe
@@ -130,7 +131,7 @@ internal object RustProbe {
          * with an address the core does not look up. The system's resolver when
          * no resolver was named, or no network has it.
          */
-        override suspend fun serverAddress(host: String, resolver: DirectDns?): String? = withContext(Dispatchers.IO) {
+        override suspend fun serverAddress(host: String, resolver: DirectDns?): String? = abandonable {
             val network = resolver?.let { r -> context?.let { underneath(it, r) } }
             val all = runCatching { (network?.getAllByName(host) ?: InetAddress.getAllByName(host)).toList() }
                 .getOrDefault(emptyList())

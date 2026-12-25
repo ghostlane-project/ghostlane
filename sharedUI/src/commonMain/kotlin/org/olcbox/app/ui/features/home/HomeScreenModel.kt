@@ -23,6 +23,7 @@ import multiplatform_app.sharedui.generated.resources.mismatch_explanation
 import multiplatform_app.sharedui.generated.resources.smart_blocked_checking
 import multiplatform_app.sharedui.generated.resources.smart_checking
 import multiplatform_app.sharedui.generated.resources.smart_last_resort_through
+import multiplatform_app.sharedui.generated.resources.smart_moved
 import multiplatform_app.sharedui.generated.resources.smart_through
 import multiplatform_app.sharedui.generated.resources.smart_unchecked
 import multiplatform_app.sharedui.generated.resources.smart_whitelist_through
@@ -195,10 +196,22 @@ class HomeScreenViewModel(
     var launchActionsDone: Boolean = false
 
     private var selectionJob: Job? = null
+
+    /** Whether [selectionJob] picks the lowest ping, which only a list's setting asks for. */
+    private var selectionIsLowest = false
+
+    /** The line the person pressed Connect on, while smart connect searches for it. */
+    private var searchingFor: String? = null
+
+    /** That smart connect went to another server, to be said once the session is up. */
+    private var moveToTell: String? = null
     private var pendingLowestCandidates: List<String>? = null
 
     /** Manual choice/stop wins over a pending rank or failover cooldown. */
     fun cancelAutomaticSelection() {
+        moveToTell = null
+        searchingFor = null
+        selectionIsLowest = false
         pendingLowestCandidates = null
         selectionJob?.cancel()
         selectionJob = null
@@ -220,6 +233,7 @@ class HomeScreenViewModel(
     private fun startLowest(preferredLocationIds: List<String>? = null) {
         cancelAutomaticSelection()
         _state.update { it.copy(isVpnLoading = true, failure = keptFailure()) }
+        selectionIsLowest = true
         selectionJob = viewModelScope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
             try {
                 LowestConnection(vpnManager, locationsRepository) {
@@ -252,6 +266,7 @@ class HomeScreenViewModel(
     private fun startSmartConnect(active: LocationEntry) {
         cancelAutomaticSelection()
         _state.update { it.copy(isVpnLoading = true, failure = null, progress = null) }
+        searchingFor = active.storageId
         selectionJob = viewModelScope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
             try {
                 chooseTransport(active)
@@ -265,42 +280,59 @@ class HomeScreenViewModel(
                     it.copy(isVpnLoading = false, progress = null, failure = failure)
                 }
             } finally {
-                if (selectionJob === currentCoroutineContext()[Job]) selectionJob = null
+                if (selectionJob === currentCoroutineContext()[Job]) {
+                    selectionJob = null
+                    searchingFor = null
+                }
             }
         }
         selectionJob?.start()
     }
 
     /**
-     * Which of [active]'s transports to connect, made the active location before the
-     * VPN starts. Leaves [active] as it is when there is nothing to choose between or
-     * nothing got through: smart connect never refuses to connect.
+     * Which line to connect, made the active location before the VPN starts: one of
+     * [active]'s transports, another server when [active]'s exit is silent, or a
+     * room (see [SmartConnect.plan]). Leaves [active] as it is when there is nothing
+     * to choose between or nothing got through: smart connect never refuses to connect.
      */
     internal suspend fun chooseTransport(active: LocationEntry) {
         val settings = locationsRepository.getSubscriptionSettings()
         val all = locationsRepository.getAllLocations()
         val key = SmartConnect.groupKey(active)
         val lastWinner = settings.lastKnownGoodTransport[key]
-        if (SmartConnect.plan(active, all, lastWinner).isEmpty()) return
+        val plan = SmartConnect.plan(active, all, lastWinner)
+        if (plan.isEmpty()) return
 
-        val (entry, note) = coroutineScope {
+        val choice = coroutineScope {
             // Only worth asking when there is an olcRTC room to go to, and not
             // waited for: the first transport is asked meanwhile.
-            val whitelist = async { TransportGroup.olcrtcFallbacks(active, all).isNotEmpty() && whitelistCheck() }
-            val transports = async { askTransports(SmartConnect.plan(active, all, lastWinner)) }
+            val whitelist = async { plan.any { it is SmartConnect.Step.Connect } && whitelistCheck() }
+            val transports = async { askPlan(plan) { whitelist.await() } }
             try {
                 val answered = select<SmartConnect.Asked?> {
                     transports.onAwait { it }
                     whitelist.onAwait { null }
                 } ?: if (whitelist.await()) SmartConnect.Asked.NoneThrough(null) else transports.await()
                 when (answered) {
-                    is SmartConnect.Asked.Through -> Choice(answered.entry)
+                    is SmartConnect.Asked.Through -> Choice(
+                        answered.entry,
+                        moved = plan.any { it.beyond && it.entry.storageId == answered.entry.storageId }
+                    )
                     SmartConnect.Asked.CannotAsk -> null
                     is SmartConnect.Asked.NoneThrough -> {
                         val only = whitelist.await()
-                        SmartConnect.plan(active, all, lastWinner, only)
-                            .firstOrNull { it is SmartConnect.Step.Connect }
-                            ?.let { Choice(it.entry, if (only) Res.string.smart_whitelist_through else Res.string.smart_last_resort_through) }
+                        val rooms = SmartConnect.plan(active, all, lastWinner, only)
+                            .filterIsInstance<SmartConnect.Step.Connect>()
+                        // The country's room, or else one of any country, which
+                        // is part of the wider search and needs a network as it does.
+                        rooms.firstOrNull { !it.beyond || vpnManager.networkPresent() }
+                            ?.let {
+                                Choice(
+                                    it.entry,
+                                    note = if (only) Res.string.smart_whitelist_through else Res.string.smart_last_resort_through,
+                                    moved = it.beyond
+                                )
+                            }
                             ?: Choice(active, Res.string.smart_unchecked)
                     }
                 }
@@ -309,8 +341,18 @@ class HomeScreenViewModel(
                 transports.cancel()
             }
         } ?: return
-        if (note == Res.string.smart_unchecked) {
-            val unchecked = getString(note)
+        val (entry, note, moved) = choice
+        // A line picked meanwhile is the person's, and the start that follows connects it.
+        if (locationsRepository.getActiveLocationId() != active.storageId) {
+            _state.update { it.copy(progress = null) }
+            return
+        }
+        // A refresh may have dropped the winner: stored all the same, it would
+        // leave the first line of the whole store selected.
+        val gone = entry.storageId != active.storageId &&
+            locationsRepository.getAllLocations().none { it.storageId == entry.storageId }
+        if (note == Res.string.smart_unchecked || gone) {
+            val unchecked = getString(Res.string.smart_unchecked)
             _state.update { it.copy(progress = unchecked) }
             return
         }
@@ -318,11 +360,20 @@ class HomeScreenViewModel(
             locationsRepository.setActiveLocationId(entry.storageId)
             loadCurrentConfigNow()
         }
-        locationsRepository.saveSubscriptionSettings(
-            settings.copy(lastKnownGoodTransport = settings.lastKnownGoodTransport + (key to entry.storageId))
-        )
+        // The winner is remembered for its exit only, so not when the app went elsewhere.
+        if (!moved) {
+            // Read again: the search can take long enough for a setting to have changed.
+            val now = locationsRepository.getSubscriptionSettings()
+            locationsRepository.saveSubscriptionSettings(
+                now.copy(lastKnownGoodTransport = now.lastKnownGoodTransport + (key to entry.storageId))
+            )
+        }
         val label = entry.location.transportKind().label()
         val progress = when {
+            // A room taken where only domestic sites answer: the tapped server was not waited for.
+            moved && note == Res.string.smart_whitelist_through -> getString(note, lineName(entry))
+            moved -> getString(Res.string.smart_moved, lineName(active), lineName(entry))
+                .also { moveToTell = it }
             note != null -> getString(note, label)
             entry.storageId != active.storageId -> getString(Res.string.smart_through, label)
             else -> null
@@ -330,20 +381,69 @@ class HomeScreenViewModel(
         _state.update { it.copy(progress = progress) }
     }
 
-    /** The transport to connect, and what the screen says of it beside its name. */
-    private data class Choice(val entry: LocationEntry, val note: StringResource? = null)
+    /**
+     * Keeps the memory of a line that is alone in its exit honest, since such a
+     * line is connected unasked next time ([SmartConnect.plan]): kept when a
+     * session on it carries traffic, dropped when one does not come up or stops
+     * answering with a network there. Where "connected" does not say that much,
+     * the channel the screen measures does ([measureActiveChannel]).
+     */
+    private suspend fun noteWhetherTheLineCarries(status: VpnStatus) {
+        val carries = when (status) {
+            VpnStatus.Connected -> if (vpnManager.connectedMeansTraffic) true else return
+            is VpnStatus.Error -> false
+            VpnStatus.Reconnecting -> if (vpnManager.networkPresent()) false else return
+            else -> return
+        }
+        rememberWhetherTheLineCarries(carries)
+    }
 
-    /** Asks [plan]'s core transports, saying on the screen which one is being asked. */
-    private suspend fun askTransports(plan: List<SmartConnect.Step>): SmartConnect.Asked = SmartConnect.firstThrough(
-        transports = plan.filterIsInstance<SmartConnect.Step.Probe>().map { it.entry },
-        asking = { entry, failed ->
-            val label = entry.location.transportKind().label()
-            val progress = failed?.let { getString(Res.string.smart_blocked_checking, it.location.transportKind().label(), label) }
-                ?: getString(Res.string.smart_checking, label)
-            _state.update { it.copy(progress = progress) }
-        },
-        ask = { vpnManager.probeTransport(it.location) }
-    )
+    /** An exit with several transports is asked every time, and its memory is the check's alone. */
+    private suspend fun rememberWhetherTheLineCarries(carries: Boolean) {
+        val active = locationsRepository.getActiveLocation() ?: return
+        if (active.location.kind == LocationKind.Olcrtc || active.location.kind == LocationKind.Socks) return
+        if (TransportGroup.siblings(active, locationsRepository.getAllLocations()).size != 1) return
+        val key = SmartConnect.groupKey(active)
+        val known = locationsRepository.getSubscriptionSettings().lastKnownGoodTransport[key] == active.storageId
+        if (known == carries) return
+        subscriptionSettingsLoaded.first { it }
+        changeSubscriptionSettings {
+            val remembered = it.lastKnownGoodTransport
+            it.copy(lastKnownGoodTransport = if (carries) remembered + (key to active.storageId) else remembered - key)
+        }
+    }
+
+    /** The line to connect, what the screen says of it, and whether it is outside the tapped exit. */
+    private data class Choice(val entry: LocationEntry, val note: StringResource? = null, val moved: Boolean = false)
+
+    /** A line as the screen names it among others: its exit's name, a room's own. */
+    private fun lineName(entry: LocationEntry): String =
+        if (entry.location.kind == LocationKind.Olcrtc) entry.name.ifBlank { entry.location.displayName() }
+        else TransportGroup.keyOf(entry).baseName
+
+    /**
+     * Asks [plan]'s core lines, saying on the screen which one is being asked:
+     * the tapped exit's own transports and, once it has had its turn, the lines
+     * beyond it ([SmartConnect.firstThroughBeyond]). Not those where rooms go
+     * first ([roomsFirst]), nor without a network.
+     */
+    private suspend fun askPlan(plan: List<SmartConnect.Step>, roomsFirst: suspend () -> Boolean): SmartConnect.Asked {
+        val (beyond, own) = plan.filterIsInstance<SmartConnect.Step.Probe>().partition { it.beyond }
+        val far = beyond.map { it.entry }
+        fun called(entry: LocationEntry) = if (entry in far) lineName(entry) else entry.location.transportKind().label()
+        return SmartConnect.firstThroughBeyond(
+            own = own.map { it.entry },
+            beyond = far,
+            mayGoBeyond = { !roomsFirst() && vpnManager.networkPresent() },
+            asking = { entry, failed ->
+                val name = called(entry)
+                val progress = failed?.let { getString(Res.string.smart_blocked_checking, called(it), name) }
+                    ?: getString(Res.string.smart_checking, name)
+                _state.update { it.copy(progress = progress) }
+            },
+            ask = { vpnManager.probeTransport(it.location) }
+        )
+    }
 
     /** Asked before a plan that has an olcRTC room to go to; a test puts its own answer here. */
     internal var whitelistCheck: suspend () -> Boolean = { whitelistMode() }
@@ -390,6 +490,9 @@ class HomeScreenViewModel(
     private var measurementEpoch = 0L
     private var measurementRequest = 0L
 
+    /** The session last measured, by its start, and whether its channel answered. */
+    private var channelTold: Pair<Long?, Boolean>? = null
+
     suspend fun measureActiveChannel(): Long? {
         val epoch = measurementEpoch
         val request = ++measurementRequest
@@ -402,6 +505,12 @@ class HomeScreenViewModel(
             vpnManager.status.value is VpnStatus.Connected &&
             vpnManager.connectedSince.value == session && _state.value.configData == config) {
             _channelLatency.value = org.olcbox.app.net.ChannelMeasurement(result)
+            // The store is asked only when the answer is news for this session.
+            val told = session to (result != null)
+            if (!vpnManager.connectedMeansTraffic && told != channelTold) {
+                channelTold = told
+                rememberWhetherTheLineCarries(result != null)
+            }
         }
         return result
     }
@@ -505,7 +614,11 @@ class HomeScreenViewModel(
     init {
         viewModelScope.launch {
             subscriptionSettings.collect { settings ->
-                if (!settings.hasAnyLowest()) cancelAutomaticSelection()
+                // Only what the setting itself started. A connect the person pressed
+                // is not ended by a list folded, a filter chip or a pin.
+                if (!settings.hasAnyLowest() && (selectionIsLowest || pendingLowestCandidates != null)) {
+                    cancelAutomaticSelection()
+                }
             }
         }
         loadCurrentConfig()
@@ -522,6 +635,7 @@ class HomeScreenViewModel(
         viewModelScope.launch {
             _onboardingSeen.value = locationsRepository.isOnboardingSeen()
         }
+        viewModelScope.launch { vpnManager.status.collect { noteWhetherTheLineCarries(it) } }
         startSubscriptionAutoRefresh()
         startProviderSets()
 
@@ -530,6 +644,11 @@ class HomeScreenViewModel(
                 .drop(1)
                 .collect {
                     loadCurrentConfigNow()
+                    // A refresh ends a search only by taking the pressed line away.
+                    val tapped = searchingFor
+                    if (tapped != null && locationsRepository.getAllLocations().none { it.storageId == tapped }) {
+                        cancelAutomaticSelection()
+                    }
                 }
         }
 
@@ -575,6 +694,13 @@ class HomeScreenViewModel(
                     } else {
                         next
                     }
+                }
+                // Said where the app's other one-off messages are: what stood
+                // under the button is gone the moment the session is up.
+                if (status is VpnStatus.Connected) {
+                    moveToTell?.let { moveToTell = null; _autoRefreshNotice.emit(it) }
+                } else if (status is VpnStatus.Error) {
+                    moveToTell = null
                 }
                 if (status !is VpnStatus.Connected) {
                     measurementEpoch++
@@ -837,7 +963,8 @@ class HomeScreenViewModel(
      * Disconnect pressed meanwhile stands, and is not undone by a start.
      */
     fun restartVpnIfRunning() {
-        cancelAutomaticSelection()
+        // With no tunnel there is nothing to start again, and a search under way goes on.
+        if (searchingFor == null || vpnManager.status.value.isRunning()) cancelAutomaticSelection()
         when (vpnManager.status.value) {
             VpnStatus.Connected,
             VpnStatus.Connecting,

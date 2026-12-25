@@ -444,6 +444,7 @@
     <string name="smart_blocked_checking">%1$s is blocked here, checking %2$s…</string>
     <string name="smart_checking">Checking %1$s…</string>
     <string name="smart_last_resort_through">Nothing else got through: connecting through %1$s</string>
+    <string name="smart_moved">%1$s does not answer: connected through %2$s</string>
     <string name="smart_through">Connecting through %1$s</string>
     <string name="smart_unchecked">Could not check a transport: connecting as chosen</string>
     <string name="smart_whitelist_through">Only domestic sites answer here: connecting through %1$s</string>
@@ -509,7 +510,7 @@
     <string name="sub_prevent_duplicates_note">Importing a server list URL that is already here refreshes the one you have instead of adding a second copy of it.</string>
     <string name="sub_server_list">Server list</string>
     <string name="sub_smart_connect">Smart connect</string>
-    <string name="sub_smart_connect_note">When a server is published over several transports, they are checked before connecting and the first that gets through is used, ending on olcRTC of the same country.</string>
+    <string name="sub_smart_connect_note">When a server is published over several transports, they are checked before connecting and the first that gets through is used, ending on olcRTC of the same country. When the chosen server is silent, another server from the same list may be taken.</string>
     <string name="sub_smart_connect_session_note">While connected, when the server stops answering, the app moves to another server of the same country from the same list, and says so.</string>
     <string name="sub_update_interval">Update interval (h)</string>
     <string name="sub_update_on_open">Update on open</string>
