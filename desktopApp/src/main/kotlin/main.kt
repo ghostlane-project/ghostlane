@@ -81,6 +81,7 @@ import com.google.zxing.BarcodeFormat
 import com.google.zxing.MultiFormatWriter
 import com.google.zxing.common.BitMatrix
 import org.olcbox.app.CurrentAppInfo
+import org.olcbox.app.admin.AdminState
 import org.olcbox.app.data.datasource.JvmLocationsDataSourceImpl
 import org.olcbox.app.data.datasource.LocationsRepositoryImpl
 import org.olcbox.app.data.exporter.JvmLogExporter
@@ -712,7 +713,11 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
                         // has nothing to do with a tun. Listing its URL under a
                         // system-wide tunnel invites someone to point a browser at
                         // a component that is not in the path.
-                        connectionDetails = if (effectiveConnectionMode?.mode == DesktopConnectionMode.Proxy) {
+                        // Addresses for somebody setting a program up by hand, and nobody
+                        // else: they stand behind the access code with the rest.
+                        connectionDetails = if (AdminState.plumbingVisible &&
+                            effectiveConnectionMode?.mode == DesktopConnectionMode.Proxy
+                        ) {
                             listOf(
                                 "PAC URL" to (proxyPacUrl ?: "http://127.0.0.1:10809/proxy.pac"),
                                 "PAC Target" to "SOCKS5 ${socksProxySettings.host}:${proxySocksPort ?: socksProxySettings.port}"

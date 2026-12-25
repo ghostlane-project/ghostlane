@@ -180,6 +180,8 @@ internal object Screens {
                 logs = log,
                 verboseDebugLogs = false,
                 onVerboseDebugLogsChanged = {},
+                chromeDtls = false,
+                onChromeDtlsChanged = {},
                 onSaveClick = {},
                 onShareClick = {},
                 onDismiss = {}

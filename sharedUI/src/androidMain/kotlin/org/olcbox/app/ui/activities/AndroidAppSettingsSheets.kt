@@ -253,7 +253,6 @@ import org.olcbox.app.vpn.AndroidSplitTunnelList
 import org.olcbox.app.data.model.RoutingSettings
 import org.olcbox.app.data.model.SubscriptionSettings
 import org.olcbox.app.ui.components.SubscriptionSettingsScreen
-import org.olcbox.app.ui.components.OlcrtcHandshakeRow
 import org.olcbox.app.ui.components.RoutingSettingsScreen
 import org.olcbox.app.ui.components.hubSummary
 import org.olcbox.app.vpn.AndroidSplitTunnelMode
@@ -429,8 +428,7 @@ internal fun AppSettingsSheet(
                         routingSettings = routingSettings,
                         routingSummary = providerRoutingCard.summaryInForce(routingSettings.mode),
                         onRoutingClick = { route = AppSettingsRoute.Routing },
-                        onSplitTunnelingClick = { route = AppSettingsRoute.SplitTunneling },
-                        onChromeDtlsChanged = { onRoutingSettingsChanged(routingSettings.copy(olcrtcChromeDtls = it)) }
+                        onSplitTunnelingClick = { route = AppSettingsRoute.SplitTunneling }
                     )
 
                     AppSettingsRoute.ConnectionMode -> ConnectionModeSettingsContent(
@@ -611,8 +609,7 @@ private fun ConnectionSettingsContent(
     /** The mode in force: the list's while its provider's routing applies, else the user's own. Shown, never saved. */
     routingSummary: String,
     onRoutingClick: () -> Unit,
-    onSplitTunnelingClick: () -> Unit,
-    onChromeDtlsChanged: (Boolean) -> Unit
+    onSplitTunnelingClick: () -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -703,11 +700,6 @@ private fun ConnectionSettingsContent(
                 icon = PkIcons.Apps,
                 enabled = enabled,
                 onClick = onSplitTunnelingClick
-            )
-            OlcrtcHandshakeRow(
-                checked = routingSettings.olcrtcChromeDtls,
-                enabled = enabled,
-                onCheckedChange = onChromeDtlsChanged
             )
             // Start, stop and toggle by intent for automation apps. Android only,
             // off until turned on; the receiver reads the same small store.

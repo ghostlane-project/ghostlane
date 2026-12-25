@@ -456,7 +456,6 @@ fun ApplicationSettingsSheet(
                     // profile's and lives in the routing settings.
                     killSwitch = killSwitch
                         ?: routingSettings.killSwitch.takeIf { currentUpdatePlatform().os == "ios" },
-                    chromeDtls = routingSettings.olcrtcChromeDtls,
                     onConnectionModeClick = { route = SharedSettingsRoute.ConnectionMode },
                     outsideAppsSummary = outsideAppsSummary,
                     onOutsideAppsClick = onOutsideAppsClick,
@@ -469,7 +468,6 @@ fun ApplicationSettingsSheet(
                             onRoutingSettingsChanged(routingSettings.copy(killSwitch = enabled))
                         }
                     },
-                    onChromeDtlsChanged = { onRoutingSettingsChanged(routingSettings.copy(olcrtcChromeDtls = it)) },
                     onBack = { route = SharedSettingsRoute.Hub }
                 )
 
@@ -686,14 +684,12 @@ private fun SharedConnectionSettingsContent(
     socksProxySettings: ApplicationSocksProxySettings?,
     tunnelDaemonSummary: String?,
     killSwitch: Boolean?,
-    chromeDtls: Boolean,
     outsideAppsSummary: String?,
     onOutsideAppsClick: () -> Unit,
     onConnectionModeClick: () -> Unit,
     onSocksProxyClick: () -> Unit,
     onTunnelDaemonClick: () -> Unit,
     onKillSwitchChanged: (Boolean) -> Unit,
-    onChromeDtlsChanged: (Boolean) -> Unit,
     onBack: () -> Unit
 ) {
     Column(
@@ -770,8 +766,6 @@ private fun SharedConnectionSettingsContent(
                     onCheckedChange = onKillSwitchChanged
                 )
             }
-
-            OlcrtcHandshakeRow(checked = chromeDtls, enabled = true, onCheckedChange = onChromeDtlsChanged)
 
             details
                 .filterNot { (title, _) -> title.equals("Mode", ignoreCase = true) }

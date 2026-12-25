@@ -851,6 +851,10 @@ fun HomeScreen(
             onVerboseDebugLogsChanged = { enabled ->
                 viewModel.updateRoutingSettings(routingSettings.copy(verboseDebugLogs = enabled))
             },
+            chromeDtls = routingSettings.olcrtcChromeDtls,
+            onChromeDtlsChanged = { enabled ->
+                viewModel.updateRoutingSettings(routingSettings.copy(olcrtcChromeDtls = enabled))
+            },
             onSaveClick = {
                 onSaveLogsRequested(
                     { message -> scope.launch { snackbarHostState.showSnackbar(message) } },

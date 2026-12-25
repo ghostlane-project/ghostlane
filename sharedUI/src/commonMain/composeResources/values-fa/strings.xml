@@ -34,14 +34,14 @@
     <string name="add_connection_subtitle">از فهرست ارائه‌دهنده</string>
     <string name="add_custom">ساخت مکان سفارشی</string>
     <string name="add_custom_subtitle">اتاق، کلید، ارائه‌دهنده و انتقال را وارد کنید</string>
-    <string name="add_file">وارد کردن از فایل</string>
-    <string name="add_file_subtitle">خواندن فهرست سرورها یا فایل پیکربندی</string>
+    <string name="add_file">باز کردن فایل</string>
+    <string name="add_file_subtitle">فهرست سرورها یا تنظیماتی که در فایل ذخیره شده</string>
     <string name="add_from_phone">از گوشی</string>
     <string name="add_from_phone_subtitle">کد را با گوشی اسکن کنید و پیوند را آنجا بچسبانید</string>
-    <string name="add_paste">چسباندن پیوند یا URI</string>
-    <string name="add_paste_subtitle">HTTP، HTTPS یا URI از نوع olcrtc</string>
+    <string name="add_paste">چسباندن پیوند</string>
+    <string name="add_paste_subtitle">از ارائه‌دهنده‌تان، از هر نوعی</string>
     <string name="add_scan_qr">اسکن کد QR</string>
-    <string name="add_scan_qr_subtitle">فهرست سرورها یا URI از نوع olcrtc</string>
+    <string name="add_scan_qr_subtitle">کدی که ارائه‌دهنده‌تان نشان می‌دهد</string>
     <string name="add_server_list">افزودن فهرست سرورها</string>
     <string name="add_update_lists">به‌روزرسانی فهرست سرورها</string>
     <string name="add_update_lists_subtitle">به‌روزرسانی مکان‌های واردشده</string>
@@ -77,7 +77,7 @@
     <string name="board_servers">سرورها</string>
     <string name="camera_permission_denied">اجازهٔ دوربین رد شد</string>
     <string name="camera_off">دسترسی به دوربین خاموش است. برای اسکن کد، آن را در تنظیمات روشن کنید.</string>
-    <string name="camera_reason_decide">تصمیم با شماست، در پیام سیستمی بعدی. اگر رد کنید، همهٔ راه‌های دیگر افزودن فهرست باز می‌ماند: پیوند، URI یا فایل.</string>
+    <string name="camera_reason_decide">تصمیم با شماست، در پیام سیستمی بعدی. اگر رد کنید، همهٔ راه‌های دیگر افزودن فهرست باز می‌ماند: پیوند یا فایل.</string>
     <string name="camera_reason_nothing_kept">هیچ عکس یا ویدیویی ضبط، ذخیره یا بارگذاری نمی‌شود. تصویر رمزگشایی و بلافاصله دور ریخته می‌شود.</string>
     <string name="camera_reason_use">دوربین فقط برای خواندن کد QR فهرست سرورها به کار می‌رود و برای هیچ کار دیگری نه.</string>
     <string name="camera_subtitle">فقط برای کدهای QR</string>
@@ -89,10 +89,10 @@
     <string name="connect_select_failed">انتخاب سرور ممکن نشد</string>
     <string name="connect_start_failed">شروع اتصال ممکن نشد</string>
     <string name="connection_mode">حالت اتصال</string>
-    <string name="connection_mode_local_socks">پراکسی محلی SOCKS5</string>
+    <string name="connection_mode_local_socks">پراکسی روی این دستگاه</string>
     <string name="connection_mode_proxy">پراکسی</string>
     <string name="connection_not_connected">متصل نیست</string>
-    <string name="connection_settings_android_value">حالت، پراکسی SOCKS5 و مسیریابی برنامه‌ها</string>
+    <string name="connection_settings_android_value">حالت و برنامه‌هایی که از VPN می‌روند</string>
     <string name="connection_settings_title">تنظیمات اتصال</string>
     <string name="connection_system_tunnel">تونل سراسری سیستم</string>
     <string name="copied">کپی شد</string>
@@ -101,10 +101,10 @@
     <string name="default_interval">فاصلهٔ پیش‌فرض</string>
     <string name="desktop_mode_install_first">ابتدا تونل سراسری را در پایین نصب کنید</string>
     <string name="desktop_mode_needs_macos13">تونل سراسری به macOS 13 یا جدیدتر نیاز دارد</string>
-    <string name="desktop_mode_proxy">پراکسی محلی SOCKS5 — فقط برای برنامه‌هایی که از پراکسی سیستم پیروی می‌کنند</string>
-    <string name="desktop_mode_tunnel_linux">همهٔ برنامه‌های این دستگاه، از طریق دستگاه TUN</string>
-    <string name="desktop_mode_tunnel_mac">همهٔ برنامه‌های این Mac، از طریق utun</string>
-    <string name="desktop_mode_tunnel_windows">همهٔ برنامه‌های این رایانه — Ghostlane با دسترسی مدیر دوباره اجرا می‌شود</string>
+    <string name="desktop_mode_proxy">فقط برنامه‌هایی که از پراکسی سیستم استفاده می‌کنند</string>
+    <string name="desktop_mode_tunnel_linux">همهٔ برنامه‌های این رایانه</string>
+    <string name="desktop_mode_tunnel_mac">همهٔ برنامه‌های این Mac</string>
+    <string name="desktop_mode_tunnel_windows">همهٔ برنامه‌های این رایانه. Ghostlane با دسترسی مدیر دوباره باز می‌شود.</string>
     <string name="desktop_routing_linux_rooms">در تونل Linux، مسیریابی برای اتاق‌های olcRTC اعمال می‌شود. با سرورهای دیگر، همهٔ ترافیک از تونل می‌رود.</string>
     <string name="desktop_routing_unavailable">تونل Windows همهٔ ترافیک را منتقل می‌کند. مسیریابی در حالت پراکسی کار می‌کند.</string>
     <string name="detail_all_traffic">همهٔ برنامه‌ها و ترافیک سیستم</string>
@@ -132,7 +132,7 @@
     <string name="helper_not_installed">نصب نشده — برای نصب ضربه بزنید</string>
     <string name="hide_password">پنهان کردن گذرواژه</string>
     <string name="hours_short">%1$s ساعت</string>
-    <string name="https_sources_none">منبع HTTPS وجود ندارد</string>
+    <string name="https_sources_none">فهرست سروری نیست</string>
     <string name="import_empty">متن پیکربندی پیدا نشد</string>
     <string name="import_failed">وارد کردن ناموفق بود</string>
     <string name="import_needs_released_build">این نسخه از Ghostlane پیوندهای رمزگذاری‌شده را باز نمی‌کند. نسخه‌های GitHub، Google Play و App Store باز می‌کنند.</string>
@@ -295,7 +295,7 @@
     <string name="ping_failed">پینگ HTTP ناموفق بود</string>
     <string name="ping_ms">%1$d میلی‌ثانیه</string>
     <string name="ping_offline">آفلاین</string>
-    <string name="ping_tap_to_check">برای بررسی دسترسی‌پذیری بزنید</string>
+    <string name="ping_tap_to_check">بررسی اتصال</string>
     <string name="ping_title">بررسی اتصال</string>
     <string name="pings_stale">اندازه‌گیری‌های قبلی شبکه · برای به‌روزرسانی «اندازه‌گیری» را بزنید</string>
     <string name="pinned_named">در بالای فهرست سنجاق شد: %1$s</string>
@@ -314,8 +314,8 @@
     <string name="qr_imported">کد QR وارد شد</string>
     <string name="qr_scan_hint">دوربین را روی کد ارائه‌دهنده بگیرید</string>
     <string name="qr_ready">آمادهٔ اسکن</string>
-    <string name="qr_ready_hint">فهرست سرورها یا URI مکان</string>
-    <string name="qr_scan_subtitle">فهرست سرورها یا URI مکان</string>
+    <string name="qr_ready_hint">سرور یا فهرست سرورها</string>
+    <string name="qr_scan_subtitle">سرور یا فهرست سرورها</string>
     <string name="qr_scan_title">اسکن QR</string>
     <string name="quota_available">%1$s در دسترس</string>
     <string name="quota_used">%1$s مصرف‌شده</string>
@@ -596,8 +596,8 @@
         <item quantity="other">%1$d برنامه</item>
     </plurals>
     <plurals name="https_sources">
-        <item quantity="one">%1$d منبع HTTPS</item>
-        <item quantity="other">%1$d منبع HTTPS</item>
+        <item quantity="one">%1$d فهرست سرور</item>
+        <item quantity="other">%1$d فهرست سرور</item>
     </plurals>
     <plurals name="locations_count">
         <item quantity="one">%1$d مکان</item>

@@ -88,3 +88,5 @@ On a computer the welcome screen no longer promises a QR code that cannot be sca
 On a computer the explanation before the first Connect is a few short lines about what will really happen, with a button to use the proxy instead where that is possible.
 
 On a computer, messages stay long enough to read (a press closes them), and the QR window fits the smallest window and closes with Escape.
+
+Plainer words where you add a server, choose a connection mode and check a connection. The experimental olcRTC switch moved to Diagnostics, beside Debug.

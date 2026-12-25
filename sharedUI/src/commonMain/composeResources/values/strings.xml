@@ -34,14 +34,14 @@
     <string name="add_connection_subtitle">From a provider's list</string>
     <string name="add_custom">Create custom location</string>
     <string name="add_custom_subtitle">Enter room, key, provider, and transport</string>
-    <string name="add_file">Import from file</string>
-    <string name="add_file_subtitle">Read server list or config file</string>
+    <string name="add_file">Open a file</string>
+    <string name="add_file_subtitle">A server list or settings saved in a file</string>
     <string name="add_from_phone">From your phone</string>
     <string name="add_from_phone_subtitle">Scan a code with your phone and paste the link there</string>
-    <string name="add_paste">Paste link or URI</string>
-    <string name="add_paste_subtitle">HTTP, HTTPS, or olcrtc URI</string>
-    <string name="add_scan_qr">Scan QR code</string>
-    <string name="add_scan_qr_subtitle">Server list or olcrtc URI</string>
+    <string name="add_paste">Paste a link</string>
+    <string name="add_paste_subtitle">From your provider, any kind</string>
+    <string name="add_scan_qr">Scan a QR code</string>
+    <string name="add_scan_qr_subtitle">The code your provider shows you</string>
     <string name="add_server_list">Add server list</string>
     <string name="add_update_lists">Update server lists</string>
     <string name="add_update_lists_subtitle">Refresh imported server locations</string>
@@ -77,7 +77,7 @@
     <string name="board_servers">Servers</string>
     <string name="camera_permission_denied">Camera permission denied</string>
     <string name="camera_off">Camera access is off. Turn it on in Settings to scan a code.</string>
-    <string name="camera_reason_decide">You decide in the system prompt that follows. Declining leaves every other way of adding a list open — a link, a URI or a file.</string>
+    <string name="camera_reason_decide">You decide in the system prompt that follows. Declining leaves every other way of adding a list open: a link or a file.</string>
     <string name="camera_reason_nothing_kept">No photo or video is recorded, stored or uploaded. The frame is decoded and thrown away.</string>
     <string name="camera_reason_use">The camera is used to read a server-list QR code, and for nothing else.</string>
     <string name="camera_subtitle">QR codes only</string>
@@ -89,10 +89,10 @@
     <string name="connect_select_failed">Could not select a server</string>
     <string name="connect_start_failed">Could not start the connection</string>
     <string name="connection_mode">Connection Mode</string>
-    <string name="connection_mode_local_socks">Local SOCKS5 proxy</string>
+    <string name="connection_mode_local_socks">A proxy on this device</string>
     <string name="connection_mode_proxy">Proxy</string>
     <string name="connection_not_connected">Not connected</string>
-    <string name="connection_settings_android_value">Mode, SOCKS5 proxy, and app routing</string>
+    <string name="connection_settings_android_value">Mode and which apps use the VPN</string>
     <string name="connection_settings_title">Connection Settings</string>
     <string name="connection_system_tunnel">System-wide tunnel</string>
     <string name="copied">Copied</string>
@@ -101,10 +101,10 @@
     <string name="default_interval">default interval</string>
     <string name="desktop_mode_install_first">Install the system-wide tunnel below first</string>
     <string name="desktop_mode_needs_macos13">The system-wide tunnel needs macOS 13 or newer</string>
-    <string name="desktop_mode_proxy">Local SOCKS5 proxy — only apps that follow the system proxy</string>
-    <string name="desktop_mode_tunnel_linux">Every app on this machine, through a TUN device</string>
-    <string name="desktop_mode_tunnel_mac">Every app on this Mac, through a utun</string>
-    <string name="desktop_mode_tunnel_windows">Every app on this PC — Ghostlane restarts as administrator</string>
+    <string name="desktop_mode_proxy">Only programs that follow the system proxy</string>
+    <string name="desktop_mode_tunnel_linux">All programs on this computer</string>
+    <string name="desktop_mode_tunnel_mac">All programs on this Mac</string>
+    <string name="desktop_mode_tunnel_windows">All programs on this PC. Ghostlane restarts as administrator.</string>
     <string name="desktop_routing_linux_rooms">In the Linux tunnel, routing applies to olcRTC rooms. With other servers, all traffic goes through the tunnel.</string>
     <string name="desktop_routing_unavailable">The Windows tunnel carries all traffic. Routing works in proxy mode.</string>
     <string name="detail_all_traffic">All apps and system traffic</string>
@@ -132,7 +132,7 @@
     <string name="helper_not_installed">Not installed — tap to install</string>
     <string name="hide_password">Hide password</string>
     <string name="hours_short">%1$sh</string>
-    <string name="https_sources_none">No HTTPS sources</string>
+    <string name="https_sources_none">No server lists</string>
     <string name="import_empty">No config text found</string>
     <string name="import_failed">Import failed</string>
     <string name="import_needs_released_build">This build of Ghostlane cannot open encrypted links. The builds from GitHub, Google Play and the App Store can.</string>
@@ -295,7 +295,7 @@
     <string name="ping_failed">HTTP ping failed</string>
     <string name="ping_ms">%1$d ms</string>
     <string name="ping_offline">Offline</string>
-    <string name="ping_tap_to_check">Click To Verify Reachability</string>
+    <string name="ping_tap_to_check">Check the connection</string>
     <string name="ping_title">Connectivity Check</string>
     <string name="pings_stale">Previous network measurements · tap Measure to refresh</string>
     <string name="pinned_named">Pinned to the top of its list: %1$s</string>
@@ -314,8 +314,8 @@
     <string name="qr_imported">QR imported</string>
     <string name="qr_scan_hint">Point the camera at the code from your provider</string>
     <string name="qr_ready">Ready to scan</string>
-    <string name="qr_ready_hint">Server list or location URI</string>
-    <string name="qr_scan_subtitle">server list or location URI</string>
+    <string name="qr_ready_hint">A server or a server list</string>
+    <string name="qr_scan_subtitle">server or server list</string>
     <string name="qr_scan_title">Scan QR</string>
     <string name="quota_available">%1$s available</string>
     <string name="quota_used">%1$s used</string>
@@ -596,8 +596,8 @@
         <item quantity="other">%1$d apps</item>
     </plurals>
     <plurals name="https_sources">
-        <item quantity="one">%1$d HTTPS source</item>
-        <item quantity="other">%1$d HTTPS sources</item>
+        <item quantity="one">%1$d server list</item>
+        <item quantity="other">%1$d server lists</item>
     </plurals>
     <plurals name="locations_count">
         <item quantity="one">%1$d location</item>

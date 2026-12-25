@@ -140,13 +140,13 @@ fun localizedDesktopText(text: String): String = DESKTOP_MODE_TEXTS[text]?.let {
 
 internal val DESKTOP_MODE_TEXTS: Map<String, StringResource> = mapOf(
     "System-wide tunnel" to Res.string.connection_system_tunnel,
-    "Every app on this Mac, through a utun" to Res.string.desktop_mode_tunnel_mac,
+    "All programs on this Mac" to Res.string.desktop_mode_tunnel_mac,
     "Install the system-wide tunnel below first" to Res.string.desktop_mode_install_first,
     MAC_TUNNEL_NEEDS_13 to Res.string.desktop_mode_needs_macos13,
     "Proxy" to Res.string.connection_mode_proxy,
-    "Local SOCKS5 proxy — only apps that follow the system proxy" to Res.string.desktop_mode_proxy,
-    "Every app on this PC — Ghostlane restarts as administrator" to Res.string.desktop_mode_tunnel_windows,
-    "Every app on this machine, through a TUN device" to Res.string.desktop_mode_tunnel_linux,
+    "Only programs that follow the system proxy" to Res.string.desktop_mode_proxy,
+    "All programs on this PC. Ghostlane restarts as administrator." to Res.string.desktop_mode_tunnel_windows,
+    "All programs on this computer" to Res.string.desktop_mode_tunnel_linux,
     WINDOWS_TUNNEL_CARRIES_ALL to Res.string.desktop_routing_unavailable,
     LINUX_TUNNEL_ROOMS_ONLY to Res.string.desktop_routing_linux_rooms,
     "Not installed — tap to install" to Res.string.helper_not_installed,

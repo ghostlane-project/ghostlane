@@ -34,14 +34,14 @@
     <string name="add_connection_subtitle">Из списка провайдера</string>
     <string name="add_custom">Создать свою локацию</string>
     <string name="add_custom_subtitle">Комната, ключ, провайдер и транспорт</string>
-    <string name="add_file">Импорт из файла</string>
-    <string name="add_file_subtitle">Список серверов или файл конфигурации</string>
+    <string name="add_file">Открыть файл</string>
+    <string name="add_file_subtitle">Список серверов или настройки из файла</string>
     <string name="add_from_phone">С телефона</string>
     <string name="add_from_phone_subtitle">Отсканируйте код телефоном и вставьте ссылку там</string>
-    <string name="add_paste">Вставить ссылку или URI</string>
-    <string name="add_paste_subtitle">HTTP, HTTPS или URI olcrtc</string>
+    <string name="add_paste">Вставить ссылку</string>
+    <string name="add_paste_subtitle">От вашего провайдера, любая</string>
     <string name="add_scan_qr">Сканировать QR-код</string>
-    <string name="add_scan_qr_subtitle">Список серверов или URI olcrtc</string>
+    <string name="add_scan_qr_subtitle">Код, который дал провайдер</string>
     <string name="add_server_list">Добавить список серверов</string>
     <string name="add_update_lists">Обновить списки серверов</string>
     <string name="add_update_lists_subtitle">Обновить импортированные локации</string>
@@ -77,7 +77,7 @@
     <string name="board_servers">Серверы</string>
     <string name="camera_permission_denied">Нет доступа к камере</string>
     <string name="camera_off">Доступ к камере выключен. Включите его в настройках, чтобы отсканировать код.</string>
-    <string name="camera_reason_decide">Решение вы принимаете в следующем системном запросе. Если отказаться, останутся все другие способы добавить список — ссылка, URI или файл.</string>
+    <string name="camera_reason_decide">Решение вы принимаете в следующем системном запросе. Если отказаться, останутся все другие способы добавить список: ссылка или файл.</string>
     <string name="camera_reason_nothing_kept">Фото и видео не записываются, не сохраняются и никуда не загружаются. Кадр распознаётся и сразу удаляется.</string>
     <string name="camera_reason_use">Камера нужна только для того, чтобы прочитать QR-код списка серверов, и больше ни для чего.</string>
     <string name="camera_subtitle">Только для QR-кодов</string>
@@ -89,10 +89,10 @@
     <string name="connect_select_failed">Не удалось выбрать сервер</string>
     <string name="connect_start_failed">Не удалось запустить подключение</string>
     <string name="connection_mode">Режим подключения</string>
-    <string name="connection_mode_local_socks">Локальный SOCKS5-прокси</string>
+    <string name="connection_mode_local_socks">Прокси на этом устройстве</string>
     <string name="connection_mode_proxy">Прокси</string>
     <string name="connection_not_connected">Не подключено</string>
-    <string name="connection_settings_android_value">Режим, прокси SOCKS5 и маршрутизация приложений</string>
+    <string name="connection_settings_android_value">Режим и какие приложения идут через VPN</string>
     <string name="connection_settings_title">Настройки подключения</string>
     <string name="connection_system_tunnel">Туннель для всей системы</string>
     <string name="copied">Скопировано</string>
@@ -101,10 +101,10 @@
     <string name="default_interval">интервал по умолчанию</string>
     <string name="desktop_mode_install_first">Сначала установите системный туннель ниже</string>
     <string name="desktop_mode_needs_macos13">Для туннеля на всю систему нужна macOS 13 или новее</string>
-    <string name="desktop_mode_proxy">Локальный прокси SOCKS5 — только для приложений, которые используют системный прокси</string>
-    <string name="desktop_mode_tunnel_linux">Все приложения на этом компьютере, через устройство TUN</string>
-    <string name="desktop_mode_tunnel_mac">Все приложения на этом Mac, через utun</string>
-    <string name="desktop_mode_tunnel_windows">Все приложения на этом ПК — Ghostlane перезапустится от имени администратора</string>
+    <string name="desktop_mode_proxy">Только программы, которые используют системный прокси</string>
+    <string name="desktop_mode_tunnel_linux">Все программы на этом компьютере</string>
+    <string name="desktop_mode_tunnel_mac">Все программы на этом Mac</string>
+    <string name="desktop_mode_tunnel_windows">Все программы на этом ПК. Ghostlane перезапустится от имени администратора.</string>
     <string name="desktop_routing_linux_rooms">В туннеле Linux маршрутизация работает для комнат olcRTC. С другими серверами весь трафик идёт через туннель.</string>
     <string name="desktop_routing_unavailable">Туннель Windows пропускает весь трафик. Маршрутизация работает в режиме прокси.</string>
     <string name="detail_all_traffic">Все приложения и системный трафик</string>
@@ -132,7 +132,7 @@
     <string name="helper_not_installed">Не установлен — нажмите, чтобы установить</string>
     <string name="hide_password">Скрыть пароль</string>
     <string name="hours_short">%1$s ч</string>
-    <string name="https_sources_none">Нет источников HTTPS</string>
+    <string name="https_sources_none">Нет списков серверов</string>
     <string name="import_empty">Текст конфигурации не найден</string>
     <string name="import_failed">Не удалось импортировать</string>
     <string name="import_needs_released_build">Эта сборка Ghostlane не открывает зашифрованные ссылки. Сборки с GitHub, из Google Play и App Store открывают.</string>
@@ -295,7 +295,7 @@
     <string name="ping_failed">HTTP-пинг не удался</string>
     <string name="ping_ms">%1$d мс</string>
     <string name="ping_offline">Недоступен</string>
-    <string name="ping_tap_to_check">Нажмите, чтобы проверить доступность</string>
+    <string name="ping_tap_to_check">Проверить соединение</string>
     <string name="ping_title">Проверка связи</string>
     <string name="pings_stale">Прошлые замеры сети · нажмите «Измерить», чтобы обновить</string>
     <string name="pinned_named">Закреплено вверху списка: %1$s</string>
@@ -314,8 +314,8 @@
     <string name="qr_imported">QR-код импортирован</string>
     <string name="qr_scan_hint">Наведите камеру на код от провайдера</string>
     <string name="qr_ready">Готов к сканированию</string>
-    <string name="qr_ready_hint">Список серверов или URI локации</string>
-    <string name="qr_scan_subtitle">список серверов или URI локации</string>
+    <string name="qr_ready_hint">Сервер или список серверов</string>
+    <string name="qr_scan_subtitle">сервер или список серверов</string>
     <string name="qr_scan_title">Сканировать QR</string>
     <string name="quota_available">доступно %1$s</string>
     <string name="quota_used">использовано %1$s</string>
@@ -598,10 +598,10 @@
         <item quantity="other">%1$d приложения</item>
     </plurals>
     <plurals name="https_sources">
-        <item quantity="one">%1$d источник HTTPS</item>
-        <item quantity="few">%1$d источника HTTPS</item>
-        <item quantity="many">%1$d источников HTTPS</item>
-        <item quantity="other">%1$d источника HTTPS</item>
+        <item quantity="one">%1$d список серверов</item>
+        <item quantity="few">%1$d списка серверов</item>
+        <item quantity="many">%1$d списков серверов</item>
+        <item quantity="other">%1$d списка серверов</item>
     </plurals>
     <plurals name="locations_count">
         <item quantity="one">%1$d локация</item>

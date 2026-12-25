@@ -32,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import org.olcbox.app.ui.components.OlcrtcHandshakeRow
 import org.olcbox.app.ui.components.kit.PkBottomSheet
 import org.olcbox.app.ui.components.kit.PkCardSunken
 import org.olcbox.app.ui.components.kit.PkEvenRow
@@ -43,6 +44,8 @@ fun LogsSheet(
     logs: List<String>,
     verboseDebugLogs: Boolean,
     onVerboseDebugLogsChanged: (Boolean) -> Unit,
+    chromeDtls: Boolean,
+    onChromeDtlsChanged: (Boolean) -> Unit,
     onSaveClick: () -> Unit,
     onShareClick: () -> Unit,
     onDismiss: () -> Unit
@@ -80,6 +83,10 @@ fun LogsSheet(
                     PkSwitch(checked = verboseDebugLogs)
                 }
             }
+
+            // An experiment, so it stands with the other switch of somebody who
+            // is looking for why it does not connect, not among the settings.
+            OlcrtcHandshakeRow(checked = chromeDtls, enabled = true, onCheckedChange = onChromeDtlsChanged)
 
             PkCardSunken(modifier = Modifier.fillMaxWidth().heightIn(min = 180.dp, max = 420.dp)) {
                 LogLines(
