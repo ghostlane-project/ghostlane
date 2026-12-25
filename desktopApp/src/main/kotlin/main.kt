@@ -139,7 +139,7 @@ import org.olcbox.app.desktop.desktopIsMac
 import org.olcbox.app.desktop.desktopIsWindows
 import org.olcbox.app.desktop.failureSentence
 import org.olcbox.app.desktop.noticeMillis
-import org.olcbox.app.desktop.trayIcons
+import org.olcbox.app.desktop.linuxTrayIcons
 import org.olcbox.app.desktop.DesktopLinkRegistration
 import org.olcbox.app.desktop.DesktopStartArguments
 import org.olcbox.app.desktop.DesktopWindowChrome
@@ -673,7 +673,7 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
     )
 
     if (desktopIsLinux) {
-        val icons = remember(trayPicture) { trayIcons(trayPicture) }
+        val icons = remember(trayConnected) { linuxTrayIcons(trayPicture, trayConnected) }
         val model = TrayState(
             title = "Ghostlane",
             tooltip = trayLine,

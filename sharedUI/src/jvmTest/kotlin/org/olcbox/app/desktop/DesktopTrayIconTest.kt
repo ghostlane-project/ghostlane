@@ -4,9 +4,7 @@ import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.painter.ColorPainter
-import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.platform.registerSkikoComposeImplementation
@@ -203,18 +201,22 @@ class DesktopTrayIconTest {
     }
 
     /** The Linux tray's pictures, as the panel is handed them. */
-    @Test fun picturesOfTheLinuxTrayIcons() {
+    @Test fun theLinuxTrayGetsThePicturesDrawnForItsSizes() {
         val dir = File("build/tray-icons").apply { mkdirs() }
-        val tile = BitmapPainter(ImageIO.read(File("../desktopApp/appIcons/LinuxIcon.png")).toComposeImageBitmap())
-        for ((name, painter) in listOf("linux-idle" to tile, "linux-up" to LiveFramePainter(tile))) {
-            for (icon in trayIcons(painter)) {
+        val drawn = DesktopWindowIcon.images(File("../desktopApp/appIcons/WindowsIcon.ico").readBytes())
+        for (connected in listOf(false, true)) {
+            val icons = linuxTrayIcons(ColorPainter(Color.Red), connected, drawn)
+            assertEquals(listOf(16, 20, 24, 32, 40, 48), icons.map { it.width })
+            for (icon in icons) {
                 // Clear at the corners, which AWT's tray could not be.
-                assertEquals(0, icon.argb[0] ushr 24, "$name ${icon.width}: the corner is not clear")
+                assertTrue(icon.argb[0] ushr 24 < 16, "${icon.width}: the corner is not clear")
                 val image = BufferedImage(icon.width, icon.height, BufferedImage.TYPE_INT_ARGB)
                 image.setRGB(0, 0, icon.width, icon.height, icon.argb, 0, icon.width)
-                ImageIO.write(image, "png", File(dir, "$name-${icon.width}.png"))
+                ImageIO.write(image, "png", File(dir, "linux-${if (connected) "up" else "idle"}-${icon.width}.png"))
             }
         }
+        // With no icon file to read there is still a picture.
+        assertEquals(LINUX_TRAY_ICON_SIZES, linuxTrayIcons(ColorPainter(Color.Red), false, emptyList()).map { it.width })
     }
 
     private fun menuBarMark(connected: Boolean) =

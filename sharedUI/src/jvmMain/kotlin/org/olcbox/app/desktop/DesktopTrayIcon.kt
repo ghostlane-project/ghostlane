@@ -9,6 +9,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.graphics.toComposeImageBitmap
+import java.awt.image.BufferedImage
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -106,6 +110,24 @@ internal object DesktopTrayIcon {
             null -> TrayIconLook.AppIcon(live = connected)
         }
         DesktopOs.Linux, DesktopOs.Other -> TrayIconLook.AppIcon(live = connected)
+    }
+}
+
+/**
+ * The Linux tray's pictures. A panel shows 16 to 48 px, where the large art
+ * scaled down is a few faint lines, so these are the ones the icon file has drawn
+ * for each size, in the same lime frame while [connected]. [fallback] is for a
+ * build whose icon file cannot be read.
+ */
+fun linuxTrayIcons(fallback: Painter, connected: Boolean): List<TrayIcon> =
+    linuxTrayIcons(fallback, connected, DesktopWindowIcon.images)
+
+internal fun linuxTrayIcons(fallback: Painter, connected: Boolean, drawn: List<BufferedImage>): List<TrayIcon> {
+    val small = drawn.filter { it.width <= LINUX_TRAY_ICON_SIZES.last() }
+    if (small.isEmpty()) return trayIcons(fallback)
+    return small.flatMap { picture ->
+        val tile = BitmapPainter(picture.toComposeImageBitmap(), filterQuality = FilterQuality.None)
+        trayIcons(if (connected) LiveFramePainter(tile) else tile, listOf(picture.width))
     }
 }
 
