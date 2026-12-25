@@ -1,7 +1,3 @@
-# The recipe for F-Droid: metadata/org.proofkit.app.yml in gitlab.com/fdroid/fdroiddata.
-# See README.md beside this file. Before the first merge request, put the first
-# release tag that holds the fdroid flavor into versionName, versionCode, commit,
-# CurrentVersion and CurrentVersionCode, and delete this comment.
 Categories:
   - VPN & Proxy
 License: MIT
@@ -20,9 +16,9 @@ RepoType: git
 Repo: https://github.com/ghostlane-project/ghostlane.git
 
 Builds:
-  - versionName: 1.0.545
-    versionCode: 545
-    commit: v1.0.545
+  - versionName: 1.0.552
+    versionCode: 552
+    commit: v1.0.552
     subdir: androidApp
     sudo:
       - apt-get update
@@ -57,5 +53,5 @@ Builds:
 AutoUpdateMode: Version
 UpdateCheckMode: Tags ^v1\.0\.\d+$
 UpdateCheckData: '|^v1\.0\.(\d+)$||^v(.+)$'
-CurrentVersion: 1.0.545
-CurrentVersionCode: 545
+CurrentVersion: 1.0.552
+CurrentVersionCode: 552

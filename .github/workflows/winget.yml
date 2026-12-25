@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: A published version, such as 1.0.545
+        description: A published version, such as 1.0.552
         required: true
       send:
         description: Open the pull request in the catalogue
