@@ -89,7 +89,8 @@ fun pingReading(
     // a dp the name loses on every card — "no answer" cost the title ten of them to
     // say a thing that appears rarely. It still reads as the probe, not the node.
     failed && !connectedHere -> PkPing(words.noPing, PkPingState.NoAnswer)
-    else -> PkPing("—", PkPingState.Unmeasured)
+    // Nothing until there is a figure: a column of dashes read as missing data.
+    else -> PkPing("", PkPingState.Unmeasured)
 }
 
 // ── seats ──────────────────────────────────────────────────────────────────
@@ -378,12 +379,6 @@ fun sortLabel(sort: SubscriptionSort, words: BoardWords = BoardWords()): String 
     SubscriptionSort.Alphabetical -> words.sortAlphabetical
 }
 
-fun nextSort(sort: SubscriptionSort): SubscriptionSort = when (sort) {
-    SubscriptionSort.None -> SubscriptionSort.Ping
-    SubscriptionSort.Ping -> SubscriptionSort.Alphabetical
-    SubscriptionSort.Alphabetical -> SubscriptionSort.None
-}
-
 // ── the plan bar ───────────────────────────────────────────────────────────
 
 private val QUOTA_UNITS = listOf(
@@ -440,12 +435,12 @@ fun planFraction(used: String?, available: String?): Float? {
  */
 data class BoardWords(
     val wireUnknown: String = "an encrypted tunnel",
-    val wireOlcrtc: String = "a %1\$s media session",
+    val wireOlcrtc: String = "Looks like a %1\$s media session",
     val wireHysteria2: String = "obfuscated QUIC over UDP",
-    val wireXhttp: String = "ordinary HTTP requests",
-    val wireGrpc: String = "HTTP/2 gRPC requests",
-    val wireReality: String = "a TLS handshake to a real website",
-    val wireHttps: String = "ordinary HTTPS",
+    val wireXhttp: String = "Looks like ordinary HTTP requests",
+    val wireGrpc: String = "Looks like HTTP/2 gRPC requests",
+    val wireReality: String = "Looks like a TLS handshake to a real website",
+    val wireHttps: String = "Looks like ordinary HTTPS",
     val wireStream: String = "an encrypted stream",
     val wireStreamNoHandshake: String = "an encrypted stream with no handshake",
     val wireOpen: String = "a proxy with no encryption",
@@ -463,9 +458,9 @@ data class BoardWords(
     val connectLowest: String = "CONNECT · LOWEST LATENCY",
     val rooms: String = "Rooms",
     val servers: String = "Servers",
-    val sortAsServed: String = "AS SERVED",
-    val sortPing: String = "PING",
-    val sortAlphabetical: String = "A–Z"
+    val sortAsServed: String = "PROVIDER'S ORDER",
+    val sortPing: String = "BY LATENCY",
+    val sortAlphabetical: String = "BY NAME"
 )
 
 /** A resource pattern with its values in place of `%1$s` / `%1$d`, `%2$s`, … */

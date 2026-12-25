@@ -357,6 +357,7 @@ internal object BoardFixture {
                 noticeDismissible = scene.notice != null,
                 modeNote = scene.modeNote,
                 heading = boardHeading(model.hasRooms, boardWords),
+                sort = SubscriptionSort.None,
                 sortLabel = sortLabel(SubscriptionSort.None, boardWords),
                 action = boardAction(
                     requiresSetup = scene.empty,
@@ -397,7 +398,7 @@ internal object BoardFixture {
                 onSplitTunnelingClick = {},
                 onAddClick = {},
                 onSettingsClick = {},
-                onSortClick = {},
+                onSortSelected = {},
                 onFilterSelected = {},
                 onActionClick = {},
                 onDismissNotice = {},
