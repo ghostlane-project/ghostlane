@@ -336,6 +336,11 @@ class AndroidVpnManager(private val context: Context) : VpnManager {
             starter = RustProbe.appStarter(appContext)
         )
 
+    /** Asked before the VPN is up, so the active network is the physical one; unknown counts as present. */
+    override suspend fun networkPresent(): Boolean = runCatching {
+        (appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager).activeNetwork != null
+    }.getOrDefault(true)
+
     /**
      * The resolvers of the network the phone is on, for a probe whose server is
      * named by hostname: a core on Android has no system resolver to fall back

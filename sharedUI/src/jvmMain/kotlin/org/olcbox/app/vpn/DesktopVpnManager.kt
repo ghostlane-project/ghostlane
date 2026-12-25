@@ -3393,7 +3393,7 @@ class DesktopVpnManager private constructor(
      * every attempt, an hour of outage would leave no thread for anything
      * else this manager does.
      */
-    private suspend fun networkPresent(): Boolean {
+    override suspend fun networkPresent(): Boolean {
         val asked = networkQuestion?.takeIf { it.isActive } ?: scope.async {
             when (DesktopPaths.os) {
                 DesktopOs.Linux -> DesktopDnsResolver.linuxDefaultInterface() != null

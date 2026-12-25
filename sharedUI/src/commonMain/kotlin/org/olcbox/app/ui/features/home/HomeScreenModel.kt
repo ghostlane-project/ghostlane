@@ -23,6 +23,7 @@ import multiplatform_app.sharedui.generated.resources.mismatch_explanation
 import multiplatform_app.sharedui.generated.resources.smart_blocked_checking
 import multiplatform_app.sharedui.generated.resources.smart_checking
 import multiplatform_app.sharedui.generated.resources.smart_last_resort_through
+import multiplatform_app.sharedui.generated.resources.smart_moved
 import multiplatform_app.sharedui.generated.resources.smart_through
 import multiplatform_app.sharedui.generated.resources.smart_unchecked
 import multiplatform_app.sharedui.generated.resources.smart_whitelist_through
@@ -195,10 +196,14 @@ class HomeScreenViewModel(
     var launchActionsDone: Boolean = false
 
     private var selectionJob: Job? = null
+
+    /** That smart connect went to another server, to be said once the session is up. */
+    private var moveToTell: String? = null
     private var pendingLowestCandidates: List<String>? = null
 
     /** Manual choice/stop wins over a pending rank or failover cooldown. */
     fun cancelAutomaticSelection() {
+        moveToTell = null
         pendingLowestCandidates = null
         selectionJob?.cancel()
         selectionJob = null
@@ -272,35 +277,49 @@ class HomeScreenViewModel(
     }
 
     /**
-     * Which of [active]'s transports to connect, made the active location before the
-     * VPN starts. Leaves [active] as it is when there is nothing to choose between or
-     * nothing got through: smart connect never refuses to connect.
+     * Which line to connect, made the active location before the VPN starts: one of
+     * [active]'s transports, another server when [active]'s exit is silent, or a
+     * room (see [SmartConnect.plan]). Leaves [active] as it is when there is nothing
+     * to choose between or nothing got through: smart connect never refuses to connect.
      */
     internal suspend fun chooseTransport(active: LocationEntry) {
         val settings = locationsRepository.getSubscriptionSettings()
         val all = locationsRepository.getAllLocations()
         val key = SmartConnect.groupKey(active)
         val lastWinner = settings.lastKnownGoodTransport[key]
-        if (SmartConnect.plan(active, all, lastWinner).isEmpty()) return
+        val plan = SmartConnect.plan(active, all, lastWinner)
+        if (plan.isEmpty()) return
 
-        val (entry, note) = coroutineScope {
+        val choice = coroutineScope {
             // Only worth asking when there is an olcRTC room to go to, and not
             // waited for: the first transport is asked meanwhile.
-            val whitelist = async { TransportGroup.olcrtcFallbacks(active, all).isNotEmpty() && whitelistCheck() }
-            val transports = async { askTransports(SmartConnect.plan(active, all, lastWinner)) }
+            val whitelist = async { plan.any { it is SmartConnect.Step.Connect } && whitelistCheck() }
+            val transports = async { askPlan(plan) { whitelist.await() } }
             try {
                 val answered = select<SmartConnect.Asked?> {
                     transports.onAwait { it }
                     whitelist.onAwait { null }
                 } ?: if (whitelist.await()) SmartConnect.Asked.NoneThrough(null) else transports.await()
                 when (answered) {
-                    is SmartConnect.Asked.Through -> Choice(answered.entry)
+                    is SmartConnect.Asked.Through -> Choice(
+                        answered.entry,
+                        moved = plan.any { it.beyond && it.entry.storageId == answered.entry.storageId }
+                    )
                     SmartConnect.Asked.CannotAsk -> null
                     is SmartConnect.Asked.NoneThrough -> {
                         val only = whitelist.await()
-                        SmartConnect.plan(active, all, lastWinner, only)
-                            .firstOrNull { it is SmartConnect.Step.Connect }
-                            ?.let { Choice(it.entry, if (only) Res.string.smart_whitelist_through else Res.string.smart_last_resort_through) }
+                        val rooms = SmartConnect.plan(active, all, lastWinner, only)
+                            .filterIsInstance<SmartConnect.Step.Connect>()
+                        // The country's room, or else one of any country, which
+                        // is part of the wider search and needs a network as it does.
+                        rooms.firstOrNull { !it.beyond || vpnManager.networkPresent() }
+                            ?.let {
+                                Choice(
+                                    it.entry,
+                                    note = if (only) Res.string.smart_whitelist_through else Res.string.smart_last_resort_through,
+                                    moved = it.beyond
+                                )
+                            }
                             ?: Choice(active, Res.string.smart_unchecked)
                     }
                 }
@@ -309,6 +328,7 @@ class HomeScreenViewModel(
                 transports.cancel()
             }
         } ?: return
+        val (entry, note, moved) = choice
         if (note == Res.string.smart_unchecked) {
             val unchecked = getString(note)
             _state.update { it.copy(progress = unchecked) }
@@ -318,11 +338,20 @@ class HomeScreenViewModel(
             locationsRepository.setActiveLocationId(entry.storageId)
             loadCurrentConfigNow()
         }
-        locationsRepository.saveSubscriptionSettings(
-            settings.copy(lastKnownGoodTransport = settings.lastKnownGoodTransport + (key to entry.storageId))
-        )
+        // The winner is remembered for its exit only, so not when the app went elsewhere.
+        if (!moved) {
+            // Read again: the search can take long enough for a setting to have changed.
+            val now = locationsRepository.getSubscriptionSettings()
+            locationsRepository.saveSubscriptionSettings(
+                now.copy(lastKnownGoodTransport = now.lastKnownGoodTransport + (key to entry.storageId))
+            )
+        }
         val label = entry.location.transportKind().label()
         val progress = when {
+            // A room taken where only domestic sites answer: the tapped server was not waited for.
+            moved && note == Res.string.smart_whitelist_through -> getString(note, lineName(entry))
+            moved -> getString(Res.string.smart_moved, lineName(active), lineName(entry))
+                .also { moveToTell = it }
             note != null -> getString(note, label)
             entry.storageId != active.storageId -> getString(Res.string.smart_through, label)
             else -> null
@@ -330,16 +359,40 @@ class HomeScreenViewModel(
         _state.update { it.copy(progress = progress) }
     }
 
-    /** The transport to connect, and what the screen says of it beside its name. */
-    private data class Choice(val entry: LocationEntry, val note: StringResource? = null)
+    /** The line to connect, what the screen says of it, and whether it is outside the tapped exit. */
+    private data class Choice(val entry: LocationEntry, val note: StringResource? = null, val moved: Boolean = false)
 
-    /** Asks [plan]'s core transports, saying on the screen which one is being asked. */
-    private suspend fun askTransports(plan: List<SmartConnect.Step>): SmartConnect.Asked = SmartConnect.firstThrough(
-        transports = plan.filterIsInstance<SmartConnect.Step.Probe>().map { it.entry },
+    /** A line as the screen names it among others: its exit's name, a room's own. */
+    private fun lineName(entry: LocationEntry): String =
+        if (entry.location.kind == LocationKind.Olcrtc) entry.name.ifBlank { entry.location.displayName() }
+        else TransportGroup.keyOf(entry).baseName
+
+    /**
+     * Asks [plan]'s core lines: the tapped exit's own transports first and, only
+     * when none of them got through, the lines beyond it, for no longer than
+     * [SmartConnect.BEYOND_LIMIT_MS] together. Not those where rooms go first
+     * ([roomsFirst]), nor without a network.
+     */
+    private suspend fun askPlan(plan: List<SmartConnect.Step>, roomsFirst: suspend () -> Boolean): SmartConnect.Asked {
+        val (beyond, own) = plan.filterIsInstance<SmartConnect.Step.Probe>().partition { it.beyond }
+        val first = askLines(own.map { it.entry }) { it.location.transportKind().label() }
+        if (first !is SmartConnect.Asked.NoneThrough || beyond.isEmpty()) return first
+        if (roomsFirst() || !vpnManager.networkPresent()) return first
+        return withTimeoutOrNull(SmartConnect.BEYOND_LIMIT_MS) {
+            askLines(beyond.map { it.entry }) { lineName(it) }
+        } ?: first
+    }
+
+    /** Asks [lines], saying on the screen which one is being asked, by [called]. */
+    private suspend fun askLines(
+        lines: List<LocationEntry>,
+        called: (LocationEntry) -> String
+    ): SmartConnect.Asked = SmartConnect.firstThrough(
+        transports = lines,
         asking = { entry, failed ->
-            val label = entry.location.transportKind().label()
-            val progress = failed?.let { getString(Res.string.smart_blocked_checking, it.location.transportKind().label(), label) }
-                ?: getString(Res.string.smart_checking, label)
+            val name = called(entry)
+            val progress = failed?.let { getString(Res.string.smart_blocked_checking, called(it), name) }
+                ?: getString(Res.string.smart_checking, name)
             _state.update { it.copy(progress = progress) }
         },
         ask = { vpnManager.probeTransport(it.location) }
@@ -575,6 +628,13 @@ class HomeScreenViewModel(
                     } else {
                         next
                     }
+                }
+                // Said where the app's other one-off messages are: what stood
+                // under the button is gone the moment the session is up.
+                if (status is VpnStatus.Connected) {
+                    moveToTell?.let { moveToTell = null; _autoRefreshNotice.emit(it) }
+                } else if (status is VpnStatus.Error) {
+                    moveToTell = null
                 }
                 if (status !is VpnStatus.Connected) {
                     measurementEpoch++
