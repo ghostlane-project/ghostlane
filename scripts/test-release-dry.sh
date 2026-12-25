@@ -20,6 +20,12 @@
 #     that join no room: a leg needs no secret. A push to a branch under
 #     rust/ starts no gate at all.
 #
+#   - release.yml again, for the Windows installers. Their finishing step
+#     (scripts/windows-msi.ps1) runs in every run and before anything reads,
+#     hashes or uploads them; the programs of the app folder are signed before
+#     they are packed; the checks of scripts/windows-installer/check.ps1 run in a
+#     dry run as in a signed one, those that install on a job with no secret.
+#
 # Then it proves itself: each violation is planted in a copy and must be found.
 #
 #   scripts/test-release-dry.sh [root]     root defaults to the repository
@@ -284,6 +290,76 @@ def triggers(doc):
     return on if isinstance(on, dict) else {}
 
 
+def check_windows_installers(doc):
+    """The MSI has to be fit for a store that installs, updates and removes it without a word, and jpackage's
+    is not: what finishes it, what signs the rest and what proves both stand where they work."""
+    bad = []
+    label = "release.yml, job build-windows"
+    jobs = doc.get("jobs") if isinstance(doc.get("jobs"), dict) else {}
+    steps = steps_of(jobs.get("build-windows") if isinstance(jobs.get("build-windows"), dict) else {})
+
+    def at(*texts):
+        return [i for i, s in enumerate(steps) if all(t in str(s.get("run")) for t in texts)]
+
+    def always(step):
+        return "if" not in step and not step.get("continue-on-error")
+
+    when_signing = "($env:SIGN_READY -eq '1')"
+    pack = at(":desktopApp:packageReleaseMsi", "-x :desktopApp:createReleaseDistributable")
+    folder = [i for i in at(":desktopApp:createReleaseDistributable") if i not in pack]
+    if len(folder) != 1 or len(pack) != 1:
+        return bad + ["%s: one step builds the app folder and one packs the installers from it (found %d and %d)" % (label, len(folder), len(pack))]
+    wix = at("WIX_PATH=", "GITHUB_ENV")
+    if len(wix) != 1 or not always(steps[wix[0]]) or wix[0] > folder[0]:
+        bad.append("%s: a step before Gradle must name the image's WiX (WIX_PATH), or Compose packs with the one it downloads" % label)
+    program = at("scripts/windows-sign.ps1", "compose/binaries/main-release/app/Ghostlane")
+    if len(program) != 1 or not folder[0] < program[0] < pack[0]:
+        bad.append("%s: the programs of the app folder are signed in one step between building it and packing it" % label)
+    else:
+        for name in ("Ghostlane.exe", "app/skiko-windows-x64.dll", "app/jnidispatch.dll"):
+            if "'%s'" % name not in str(steps[program[0]].get("run")):
+                bad.append("%s: the step that signs the app folder leaves out %s" % (label, name))
+
+    asset, finish = at("Copy-Item $msi.FullName"), at("scripts/windows-msi.ps1")
+    if len(asset) != 1 or len(finish) != 1 or finish[0] < asset[0]:
+        return bad + ["%s: exactly one step after the assets are laid out must finish the installers (scripts/windows-msi.ps1)" % label]
+    if not always(steps[finish[0]]):
+        bad.append("%s: the finishing step must run in a dry run too, and must be able to fail the run" % label)
+    if "-Sign:" + when_signing not in str(steps[finish[0]].get("run")):
+        bad.append("%s: the finishing step signs exactly when the run is ready to (-Sign:%s)" % (label, when_signing))
+    for i, step in enumerate(steps):
+        reads = any("dist/" in text for _, text in walk(step))
+        if reads and i != asset[0] and i < finish[0]:
+            bad.append("%s, step '%s': reads the installers before they are finished" % (label, step.get("name")))
+        if i > finish[0] and "scripts/windows-sign.ps1" in str(step.get("run")):
+            bad.append("%s, step '%s': signs after the finishing step, and the EXE carries the MSI as it was" % (label, step.get("name")))
+
+    check = "scripts/windows-installer/check.ps1"
+    tables = at(check + " -Part 1, 2 ")
+    upload = [i for i, s in enumerate(steps) if str(s.get("uses", "")).startswith("actions/upload-artifact@")]
+    if len(tables) != 1 or not always(steps[tables[0]]) or not upload or not finish[0] < tables[0] < upload[0]:
+        bad.append("%s: parts 1 and 2 of %s must run in every run, between the finishing step and the upload" % (label, check))
+    elif "-Signed:" + when_signing not in str(steps[tables[0]].get("run")):
+        bad.append("%s: %s must ask for signatures exactly when the run signs (-Signed:%s)" % (label, check, when_signing))
+
+    label = "release.yml, job check-windows-installer"
+    job = jobs.get("check-windows-installer")
+    if not isinstance(job, dict):
+        return bad + ["%s: is missing, so nobody installs, updates and removes the finished installers" % label]
+    if not {"plan", "build-windows"} <= set(needs_of(job)) or norm(job.get("if")) != "needs.plan.outputs.windows == 'true'" or job.get("continue-on-error"):
+        bad.append("%s: must need plan and build-windows and run whenever Windows is built, a dry run included" % label)
+    if job.get("permissions") != {"contents": "read"} or "environment" in job or any(True for path, text in walk(job) for _ in secret_reads(path, text)):
+        bad.append("%s: runs the packages it is handed as an administrator, so it reads the repository and nothing else: no environment, no secret" % label)
+    own = [s for s in steps_of(job) if check + " -Part $env:PART " in str(s.get("run"))]
+    parts = ((job.get("strategy") or {}).get("matrix") or {}).get("part")
+    if len(own) != 1 or not always(own[0]) or (own[0].get("env") or {}).get("PART") != "${{ matrix.part }}" or parts != [3, 4, 5]:
+        bad.append("%s: must run parts 3, 4 and 5 of %s" % (label, check))
+    if not any(str(s.get("uses", "")).startswith("actions/download-artifact@") and (s.get("with") or {}).get("name") == "Ghostlane-windows-amd64"
+               for s in steps_of(job)):
+        bad.append("%s: must take the installers this run built (Ghostlane-windows-amd64)" % label)
+    return bad
+
+
 def check_release(doc):
     bad = []
     label = "release.yml"
@@ -392,7 +468,7 @@ def check_release(doc):
             bad.append("%s, job %s: must call the gate dry whenever the run does not sign (dry: ${{ needs.plan.outputs.signed != 'true' }})" % (label, name))
         if w.get("mode") != "release" or "if" in job:
             bad.append("%s, job %s: the gate is called as a release and in every run, a dry one for its skipped report" % (label, name))
-    return bad + secret_scan(doc, label)
+    return bad + check_windows_installers(doc) + secret_scan(doc, label)
 
 
 def room_calls(job):
@@ -710,10 +786,72 @@ def step_named(job, name):
     return next(s for s in job["steps"] if s.get("name") == name)
 
 
+def step_moved(job, name, before):
+    """Puts the step `name` in front of the step `before`."""
+    step = step_named(job, name)
+    job["steps"].remove(step)
+    job["steps"].insert(job["steps"].index(step_named(job, before)), step)
+
+
+def step_edited(job, name, old, new):
+    step = step_named(job, name)
+    if old not in step["run"]:
+        raise KeyError(old)
+    step["run"] = step["run"].replace(old, new)
+
+
 def selftest(release, gate, scripts):
     j = lambda d: d["jobs"]  # noqa: E731
+    win = lambda d: d["jobs"]["build-windows"]  # noqa: E731
+    trial = lambda d: d["jobs"]["check-windows-installer"]  # noqa: E731
+    finish, tables = "Finish and sign the installers", "The installers hold what the Store and an update need"
     leak = {"name": "A new step", "env": {"KEY": "${{ secrets.NEW_SIGNING_KEY }}"}, "run": "true"}
     release_plants = (
+        ("the WiX that Compose downloads",
+         lambda d: win(d)["steps"].remove(step_named(win(d), "Pack with the WiX of the image")), "must name the image's WiX"),
+        ("the WiX named after the folder is built",
+         lambda d: step_moved(win(d), "Pack with the WiX of the image", "Build Windows installers and portable zip"), "must name the image's WiX"),
+        ("Skiko's library left unsigned",
+         lambda d: step_edited(win(d), "Sign the program", "'app/skiko-windows-x64.dll', ", ""), "leaves out app/skiko-windows-x64.dll"),
+        ("JNA's library left unsigned",
+         lambda d: step_edited(win(d), "Sign the program", ", 'app/jnidispatch.dll'", ""), "leaves out app/jnidispatch.dll"),
+        ("the app folder signed after it is packed",
+         lambda d: step_moved(win(d), "Sign the program", "Prepare asset"), "signed in one step between building it and packing it"),
+        ("installers nobody finishes",
+         lambda d: win(d)["steps"].remove(step_named(win(d), finish)), "must finish the installers"),
+        ("installers finished in a signed run alone",
+         lambda d: step_named(win(d), finish).update({"if": SIGNED + " && env.SIGN_READY == '1'"}), "must run in a dry run too"),
+        ("a finishing step that may fail",
+         lambda d: step_named(win(d), finish).update({"continue-on-error": True}), "must be able to fail the run"),
+        ("installers that stay unsigned in a signed run",
+         lambda d: step_edited(win(d), finish, " -Sign:($env:SIGN_READY -eq '1')", ""), "signs exactly when the run is ready to"),
+        ("a check that reads the installers before they are finished",
+         lambda d: step_moved(win(d), "No Go in the Windows assets", finish), "step 'No Go in the Windows assets': reads the installers before they are finished"),
+        ("installers uploaded before they are finished",
+         lambda d: step_moved(win(d), "Upload artifact", finish), "step 'Upload artifact': reads the installers before they are finished"),
+        ("an installer signed again after the EXE took the MSI",
+         lambda d: win(d)["steps"].append({"name": "Sign once more", "run": "./scripts/windows-sign.ps1 dist/Ghostlane-1.0.1-windows-amd64.msi"}),
+         "step 'Sign once more': signs after the finishing step"),
+        ("no look at what the installers hold",
+         lambda d: win(d)["steps"].remove(step_named(win(d), tables)), "parts 1 and 2 of scripts/windows-installer/check.ps1 must run"),
+        ("a look at what the installers hold in a signed run alone",
+         lambda d: step_named(win(d), tables).update({"if": SIGNED}), "parts 1 and 2 of scripts/windows-installer/check.ps1 must run"),
+        ("a signed run whose missing signatures nobody asks for",
+         lambda d: step_edited(win(d), tables, " -Signed:($env:SIGN_READY -eq '1')", ""), "must ask for signatures exactly when the run signs"),
+        ("no removal and no update on a machine",
+         lambda d: j(d).pop("check-windows-installer"), "nobody installs, updates and removes"),
+        ("the removal and the update in a signed run alone",
+         lambda d: trial(d).update({"if": SIGNED}), "whenever Windows is built, a dry run included"),
+        ("the removal and the update without the update",
+         lambda d: trial(d)["strategy"]["matrix"].update({"part": [3, 5]}), "must run parts 3, 4 and 5"),
+        ("the removal and the update without the planted faults of a removal",
+         lambda d: trial(d)["strategy"]["matrix"].update({"part": [3, 4]}), "must run parts 3, 4 and 5"),
+        ("the machine that installs in the signing environment",
+         lambda d: trial(d).update({"environment": "windows-signing"}), "no environment, no secret"),
+        ("a secret on the machine that installs",
+         lambda d: trial(d)["env"].update({"K": "${{ %s && secrets.NEW || '' }}" % SIGNED}), "no environment, no secret"),
+        ("another run's installers",
+         lambda d: next(s for s in trial(d)["steps"] if "download-artifact" in str(s.get("uses")))["with"].update({"name": "other"}), "must take the installers this run built"),
         ("an unguarded secret in a new step of a build job",
          lambda d: j(d)["build-linux"]["steps"].append(dict(leak)), "secrets.NEW_SIGNING_KEY is read where a dry run reaches"),
         ("an unguarded secret in a new job",
@@ -1074,5 +1212,6 @@ if bad:
 print("ok   a dry run reads no signing, store or publish secret, has no write permission, uploads to no Play track and calls the gate dry")
 print("ok   the gate walks no leg in a dry run or on a branch under rust/, and a push there starts none")
 print("ok   off main a run is dry unless signed_head is its commit; a run that signs refuses a core pin off `ghostlane`")
+print("ok   the Windows installers are finished before anything reads them, their programs are signed before they are packed, and both are checked in a dry run too")
 print("ok   every planted violation was found")
 PY

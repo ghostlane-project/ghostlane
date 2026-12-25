@@ -526,6 +526,10 @@ tasks.withType<org.gradle.api.tasks.testing.Test>().matching { it.name == "jvmTe
     inputs.file(layout.projectDirectory.file("src/androidMain/kotlin/org/olcbox/app/vpn/service/OlcboxVpnService.kt"))
         .withPropertyName("androidVpnServiceSource")
         .withPathSensitivity(PathSensitivity.RELATIVE)
+    // The same for WindowsInstallerScriptTest and the script of the Windows installers.
+    inputs.file(rootProject.layout.projectDirectory.file("scripts/windows-msi.ps1"))
+        .withPropertyName("windowsInstallerScript")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
     // What a failed test said, and not only the line it said it on: the checks
     // keep the log and no report.
     testLogging { exceptionFormat = TestExceptionFormat.FULL }

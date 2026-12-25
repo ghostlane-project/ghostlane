@@ -9,6 +9,12 @@
 #     read the engine's version, does not name the PEs we build in a signing
 #     list, does not check what the finished jar holds against that list, or
 #     does not run K1 on the exe, the msi and the portable zip;
+#   - that job does not finish jpackage's installers (scripts/windows-msi.ps1),
+#     sign the three programs of the app folder or check what the installers
+#     hold; no job installs, updates and removes them; or the build leaves JNA's
+#     library in its jar (where they stand is scripts/test-release-dry.sh's);
+#   - a script of the installers judges WiX by the numbers of its file version,
+#     by which 3.14.0, with the hole the check is there for, is later than 3.14.1;
 #   - the Windows resource list stages a Go core, or lacks the engine, hev.exe
 #     or wintun.dll;
 #   - an allow-list file of a Windows artefact is still in scripts/no-go-allow.d;
@@ -49,6 +55,24 @@ for pe in ghostlane-engine.exe hev.exe; do
 done
 grep -q 'Every PE we build is on the signing list' <<<"$job" || bad "build-windows has no step that holds the finished jar to the signing list"
 grep -q 'Sign the PEs we build' <<<"$job" || bad "build-windows does not sign the PEs before they are packed"
+
+grep -q 'scripts/windows-msi.ps1' <<<"$job" || bad "build-windows does not finish the installers (scripts/windows-msi.ps1)"
+grep -q 'WIX_PATH=' <<<"$job" || bad "build-windows packs with the WiX that Compose downloads (WIX_PATH)"
+grep -q 'scripts/windows-installer/check.ps1 -Part 1, 2 ' <<<"$job" || bad "build-windows does not check what the installers hold"
+for program in "'Ghostlane.exe'" "'app/skiko-windows-x64.dll'" "'app/jnidispatch.dll'"; do
+  grep -qF "$program" <<<"$job" || bad "build-windows does not sign $program of the app folder"
+done
+trial=$(awk '/^  check-windows-installer:/{p=1;print;next} /^  [a-z][a-z0-9_-]*:/{if(p)exit} p' "$release")
+grep -q 'scripts/windows-installer/check.ps1' <<<"$trial" || bad "no job of release.yml installs, updates and removes the Windows installers"
+for script in windows-msi.ps1 windows-installer/check.ps1 windows-installer/native.cs; do
+  [ -s "$root/scripts/$script" ] || bad "scripts/$script is missing"
+done
+if grep -nE 'File(Major|Minor|Build|Private)Part' "$root/scripts/windows-msi.ps1" "$root/scripts/windows-installer/check.ps1"; then
+  bad "the installers' scripts read WiX's version from the numbers, which leave out its third part"
+fi
+app="$root/desktopApp/build.gradle.kts"
+grep -q 'com/sun/jna/win32-x86-64/jnidispatch.dll' "$app" || bad "the Windows build leaves JNA's library in its jar, where nothing signs it"
+grep -qF -- '-Djna.boot.library.path=\$APPDIR' "$app" || bad "the Windows app does not look for JNA's library in its own folder"
 
 res="$root/desktopApp/gradle/native-windows.resources.txt"
 grep -qx 'amd64 bundled native/ghostlane-engine.exe' "$res" || bad "native-windows.resources.txt does not bundle the engine"

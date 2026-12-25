@@ -388,8 +388,10 @@ jobs:
   # BEFORE it is packed, since the installer, the msi and the zip carry them
   # inside a jar where signtool does not reach; the finished jar is held to the
   # same list and, in a signed run, to valid signatures. Wintun is the
-  # WireGuard project's own signed file and is not rebuilt. K1 reads the exe,
-  # the msi and the zip.
+  # WireGuard project's own signed file and is not rebuilt. jpackage's installers
+  # are finished by scripts/windows-msi.ps1 before anything reads them, in a dry
+  # run too, so every check below reads the files a person gets. K1 reads the
+  # exe, the msi and the zip.
   build-windows:
     needs: [release_version, plan, gate]
     if: needs.plan.outputs.windows == 'true'
@@ -598,6 +600,19 @@ jobs:
               v["engine"], v["pin"][:12], v["target"], v.get("rooms"), v["boringssl"]))
           PY
 
+      # Compose would download WiX 3.11, whose step that empties the program's folder
+      # as the system follows a link somebody put there (CVE-2024-29188). The image has
+      # 3.14.1; scripts/windows-msi.ps1 reads the version off the finished installer.
+      - name: Pack with the WiX of the image
+        shell: pwsh
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:WIX)) { throw 'the image names no WiX (WIX)' }
+          $bin = Join-Path $env:WIX 'bin'
+          foreach ($tool in 'candle.exe', 'light.exe') {
+            if (-not (Test-Path (Join-Path $bin $tool))) { throw "no $tool in $bin" }
+          }
+          Add-Content -Path $env:GITHUB_ENV -Value "WIX_PATH=$bin"
+
       # The folder first, so that the program itself is signed before the
       # installers are packed from it: Windows names its publisher when the app
       # asks for administrator rights.
@@ -607,6 +622,10 @@ jobs:
         run: |
           .\gradlew.bat "-Polcbox.version=$env:OLCBOX_VERSION" :desktopApp:createReleaseDistributable --stacktrace
 
+      # And the two libraries that come to the app folder unsigned: Skiko's and
+      # JNA's (desktopApp/build.gradle.kts takes it out of its jar). Named one by
+      # one: signing whatever has no signature would put ours on a file nobody
+      # looked at. One this list misses is found below.
       - name: Sign the program
         if: needs.plan.outputs.signed == 'true' && env.SIGN_READY == '1'
         shell: pwsh
@@ -615,10 +634,14 @@ jobs:
           AZURE_TENANT_ID: ${{ needs.plan.outputs.signed == 'true' && secrets.WINDOWS_SIGN_TENANT_ID || '' }}
           AZURE_CLIENT_ID: ${{ needs.plan.outputs.signed == 'true' && secrets.WINDOWS_SIGN_CLIENT_ID || '' }}
         run: |
-          $program = Get-Item "desktopApp/build/compose/binaries/main-release/app/Ghostlane/Ghostlane.exe"
-          # jpackage leaves it read-only.
-          $program.IsReadOnly = $false
-          ./scripts/windows-sign.ps1 $program.FullName
+          $folder = "desktopApp/build/compose/binaries/main-release/app/Ghostlane"
+          $files = foreach ($name in 'Ghostlane.exe', 'app/skiko-windows-x64.dll', 'app/jnidispatch.dll') {
+            $file = Get-Item (Join-Path $folder $name)
+            # jpackage leaves the program read-only.
+            $file.IsReadOnly = $false
+            $file.FullName
+          }
+          ./scripts/windows-sign.ps1 @files
 
       - name: Build Windows installers and portable zip
         shell: pwsh
@@ -649,6 +672,21 @@ jobs:
           Copy-Item $exe.FullName "dist/Ghostlane-${env:OLCBOX_VERSION}-windows-amd64.exe"
           Copy-Item $msi.FullName "dist/Ghostlane-${env:OLCBOX_VERSION}-windows-amd64.msi"
           Copy-Item $zip.FullName "dist/Ghostlane-${env:OLCBOX_VERSION}-windows-amd64-portable.zip"
+
+      # What jpackage has no setting for: a silent run that never restarts the
+      # computer, a removal that leaves nothing, a signed library of its own steps, and
+      # the same MSI inside the EXE. In every run: a dry one signs nothing and
+      # still proves the edit and the package it makes.
+      - name: Finish and sign the installers
+        shell: pwsh
+        working-directory: olcbox
+        env:
+          AZURE_TENANT_ID: ${{ needs.plan.outputs.signed == 'true' && secrets.WINDOWS_SIGN_TENANT_ID || '' }}
+          AZURE_CLIENT_ID: ${{ needs.plan.outputs.signed == 'true' && secrets.WINDOWS_SIGN_CLIENT_ID || '' }}
+        run: |
+          $msi = "dist/Ghostlane-$env:OLCBOX_VERSION-windows-amd64.msi"
+          $exe = "dist/Ghostlane-$env:OLCBOX_VERSION-windows-amd64.exe"
+          ./scripts/windows-msi.ps1 -Msi $msi -Exe $exe -Sign:($env:SIGN_READY -eq '1')
 
       # Against the finished zip, not the staging directory: Compose packs
       # `resources.srcDir` into the app jar. Every PE under native/ is either
@@ -735,18 +773,6 @@ jobs:
           }
           Write-Host "the installer and the zip carry the program of the app folder"
 
-      - name: Sign Windows release assets
-        if: needs.plan.outputs.signed == 'true' && env.SIGN_READY == '1'
-        shell: pwsh
-        working-directory: olcbox
-        env:
-          AZURE_TENANT_ID: ${{ needs.plan.outputs.signed == 'true' && secrets.WINDOWS_SIGN_TENANT_ID || '' }}
-          AZURE_CLIENT_ID: ${{ needs.plan.outputs.signed == 'true' && secrets.WINDOWS_SIGN_CLIENT_ID || '' }}
-        run: |
-          $exeAsset = Get-ChildItem "dist/Ghostlane-*-windows-amd64.exe" | Select-Object -First 1
-          $msiAsset = Get-ChildItem "dist/Ghostlane-*-windows-amd64.msi" | Select-Object -First 1
-          ./scripts/windows-sign.ps1 $exeAsset.FullName $msiAsset.FullName
-
       # What was signed is what is in the asset: the two PEs we build come out
       # of the finished jar and are read by Windows, as are the installers. The
       # signer is ours, and the time stamp is there: the certificate itself
@@ -790,6 +816,21 @@ jobs:
             if ($null -eq $sig.TimeStamperCertificate) { throw "the signature of $file has no time stamp" }
           }
 
+      # Every program at any depth of the package, and not only the ones named above:
+      # in a run that signs, each has a signature; in one that does not, those without
+      # are exactly the ones a signed run signs. And what the finishing step wrote.
+      # Nothing of an older release is downloaded for it: these files stand by themselves.
+      # What the installers do on a machine is the job check-windows-installer.
+      - name: The installers hold what the Store and an update need
+        shell: pwsh
+        working-directory: olcbox
+        env:
+          SIGN_PUBLISHER: ${{ needs.plan.outputs.signed == 'true' && secrets.WINDOWS_SIGN_PUBLISHER || '' }}
+        run: |
+          $msi = "dist/Ghostlane-$env:OLCBOX_VERSION-windows-amd64.msi"
+          $exe = "dist/Ghostlane-$env:OLCBOX_VERSION-windows-amd64.exe"
+          ./scripts/windows-installer/check.ps1 -Part 1, 2 -Msi $msi -Exe $exe -Signed:($env:SIGN_READY -eq '1') -Publisher "$env:SIGN_PUBLISHER"
+
       # K1 against the three finished assets. The Windows entries are gone from
       # the allow list: Go anywhere in them, at any nesting, fails the job.
       - name: No Go in the Windows assets
@@ -828,6 +869,46 @@ jobs:
             olcbox/dist/Ghostlane-*-windows-amd64.exe
             olcbox/dist/Ghostlane-*-windows-amd64.msi
             olcbox/dist/Ghostlane-*-windows-amd64-portable.zip
+
+  # The finished installers on a machine of their own: a silent removal that leaves
+  # nothing of the app but the person's lists and settings, and a silent update over
+  # the running app, from the last release without those steps and from this one
+  # (scripts/windows-installer/check.ps1, parts 3 to 5). It installs a driver and
+  # removes programs, so it holds no secret and enters no environment.
+  #
+  # The release does not wait for it yet: it joins publish-nightly's needs once
+  # it has been green in a dry run and in a signed one.
+  check-windows-installer:
+    needs: [release_version, plan, build-windows]
+    if: needs.plan.outputs.windows == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [3, 4, 5]
+    env:
+      OLCBOX_VERSION: ${{ needs.release_version.outputs.version }}
+    steps:
+      - name: Checkout olcbox
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: The installers of this run
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: Ghostlane-windows-amd64
+          path: dist
+
+      - name: Install, update and remove
+        shell: pwsh
+        env:
+          PART: ${{ matrix.part }}
+        run: |
+          $msi = "dist/Ghostlane-$env:OLCBOX_VERSION-windows-amd64.msi"
+          $exe = "dist/Ghostlane-$env:OLCBOX_VERSION-windows-amd64.exe"
+          ./scripts/windows-installer/check.ps1 -Part $env:PART -Msi $msi -Exe $exe
 
   build-macos:
     needs: [release_version, plan, gate]

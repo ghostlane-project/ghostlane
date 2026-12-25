@@ -170,11 +170,45 @@ from the job's summary first; the job log is for what the summary does not say.
   engine; that leg and the two K9 workflows are required. The Windows job of `release.yml`
   builds the engine at the pin, hev and Wintun, signs the PEs it builds (`WINDOWS_PES_WE_BUILD`,
   `scripts/windows-sign.ps1`) before they are packed, holds the finished jar to that list, signs
-  `Ghostlane.exe` in the app folder, packs the installers and the zip from that folder, signs the
-  installers, and runs K1 on the exe, the msi and the zip. Signing is Microsoft Artifact Signing:
+  `Ghostlane.exe`, Skiko's library and JNA's in the app folder, packs the installers and the zip
+  from that folder, finishes and signs the installers (next point), and runs K1 on the exe, the msi
+  and the zip. Signing is Microsoft Artifact Signing:
   no key and no password, a login by GitHub's token for the environment `windows-signing`, which
   only `main` and `rust/all` may enter; a dry run enters none and signs nothing. `rust-windows-lab.yml` is the earlier spike (hev under MSYS2 with Wintun); it is
   evidence and ships nothing.
+- **K9, the Windows installers.** jpackage has no setting for what the Microsoft Store asks of an
+  MSI it installs, updates and removes without a word, so `scripts/windows-msi.ps1` edits the
+  finished one, dry runs included: no restart of the computer, a hung app is closed too, a signed
+  library of jpackage's own steps, and two steps that run only when the program is really removed
+  (never at an update, which removes the old version first). One runs as the system and takes the
+  `Ghostlane Runtime` folder, the Wintun driver and the firewall and name rules; one runs as the
+  person and takes the proxy back to what it was, the two link registrations when their program is
+  gone, the programs and downloads in `%APPDATA%\Olcbox`, and the session file of an engine whose app
+  was ended by force. Lists and settings stay. A step that Windows leaves without an answer is ended
+  after five minutes, and the removal goes on. The EXE then
+  carries that same MSI. It must be packed with WiX 3.14.1 or later (`WIX_PATH`); the script refuses an
+  older one and any package laid out in another way. It reads WiX's version from the text of the file
+  version: the numbers beside it leave out the third part, and by them 3.14.0 is later than 3.14.1.
+  `scripts/windows-installer/check.ps1` proves it
+  in five parts (tables, signatures, removal, update, the faults of a removal), and it also meets what
+  must fail: the published 1.0.544, a copy with a step taken out, or signatures made up by hand. Parts 1
+  and 2 run in `build-windows`, where they do not ask for the published release, 3 to 5 in
+  `check-windows-installer`, each on a machine of its own,
+  all of them by hand in `windows-installer.yml`. `publish-nightly` does not wait for
+  `check-windows-installer` yet; add it once it was green in a dry run and in a signed one.
+  What a removal does not reach: the links, the proxy and the session file of the other accounts of the
+  computer, and those of the person when another administrator or the system removes the program; a
+  session file in a temporary folder the person moved out of their profile; and the routes to single
+  servers that a tunnel ended by force leaves on the network card (`sparedRouteLine` in
+  `WindowsTunController.kt`), which Windows forgets at its next restart. A portable copy uses the same
+  runtime folder, rules and proxy, and without administrator rights the same programs in
+  `%APPDATA%\Olcbox\bin`: the removal ends those that run from there and deletes them, so a connected
+  copy loses its connection, and puts all of it back at its next connect. A program that is already
+  running may read the restored proxy only after its own restart.
+  Going from 1.0.544 or older, the old version is removed by its own steps. For the Store's
+  certification notes: "Uninstalling removes the program, its service files, link registrations,
+  driver and network rules. The person's own server lists and settings in %APPDATA%\Olcbox are kept
+  on purpose, so that a reinstall finds them; delete that folder to remove them."
 - **K10, notices.** `notices.yml`: `THIRD_PARTY_NOTICES.md` must equal what
   `scripts/notices.py` generates from the app's `Cargo.lock` files and the core's at the pin,
   and every crate must have a licence in `scripts/notices-licences.json`. After a pin move the
@@ -190,8 +224,8 @@ from the job's summary first; the job log is for what the summary does not say.
 ### When CI runs
 
 A topic branch (`rust/t/*`) runs the light checks only: `pr-checks.yml`, `parity.yml`,
-`notices.yml`, `rust-cli.yml` and `release-dry.yml`, each once, on the pull request into
-`rust/all` (their push triggers name `rust/all`, `main` and `ghostlane`, so a topic push and its
+`notices.yml`, `rust-cli.yml`, `release-dry.yml` and, when it touches the installers' scripts,
+the first job of `windows-installer.yml`, each once, on the pull request into `rust/all` (their push triggers name `rust/all`, `main` and `ghostlane`, so a topic push and its
 pull request do not both run them).
 
 The heavy suites run on a push to `rust/all`, that is after the lead's batch merge, and by
@@ -239,6 +273,12 @@ Every file under `.github/workflows/` is named here, with what it is for.
 - `rust-windows-sys.yml` (on `rust/all` and by dispatch): K9's system pieces.
 - `link-click.yml` (by dispatch with a release's tag; also when the check itself changes): a click on `ghostlane://add/<list URL>` on a real Windows and a real Linux, with the portable zip and the AppImage a release published (`scripts/link-click/`). The app must register itself as the opener, a click while it runs must reach the running app, and a click with none running must start it with the link. From 1.0.537 the app asks the person before it adds a list from a link, so the check holds the list unasked for 15 s after the click, answers the question in the real window (Tab to Add, then Enter) and then expects the list; a release before 1.0.537 has no question and is let through. Screenshots of both steps are uploaded as artifacts of the run. It builds nothing, so run it after a release.
 - `rust-windows-tun.yml` (on `rust/all` and by dispatch): K9's tunnel: hev's Wintun adapter and the split routes, the engine's way out, the DNS guard and the sweep after a kill, as an administrator on windows-2025.
+- `windows-installer.yml` (by hand; on a pull request that touches its scripts, only its first job,
+  which holds the published 1.0.544 against the check, finishes a copy of it that names a later WiX,
+  and builds nothing): builds the MSI and the EXE
+  unsigned around the engine, hev and Wintun of the published 1.0.544, finishes them with
+  `scripts/windows-msi.ps1` and runs the five parts of `scripts/windows-installer/check.ps1`. With
+  `from_run=<id>` it takes the installers of an earlier run, to try a change to the scripts alone.
 - `winget.yml`: when a prerelease is made a full release, sends the version to the Windows Package
   Manager's catalogue; without `WINGET_TOKEN` it only writes the files and keeps them as an artifact.
   By dispatch for a published version.
