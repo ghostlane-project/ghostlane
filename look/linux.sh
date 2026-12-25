@@ -9,7 +9,7 @@ say() { echo "$*" | tee -a shots/facts.txt; }
 shot() { import -window root "shots/$de-$1.png"; say "shot $1"; }
 eval "$(dbus-launch --sh-syntax)"
 case "$de" in
-  xfce) export XDG_CURRENT_DESKTOP=XFCE; (xfsettingsd; xfwm4 --compositor=on & xfdesktop & sleep 2; xfce4-panel --disable-wm-check &) > shots/de.log 2>&1 ;;
+  xfce) export XDG_CURRENT_DESKTOP=XFCE; (xfsettingsd & xfwm4 --compositor=on & sleep 2; xfdesktop & xfce4-panel --disable-wm-check &) > shots/de.log 2>&1 ;;
   kde) export XDG_CURRENT_DESKTOP=KDE KDE_FULL_SESSION=true KDE_SESSION_VERSION=5; (kded5 & kwin_x11 & sleep 4; xembedsniproxy & plasmashell &) > shots/de.log 2>&1 ;;
   gnome) export XDG_CURRENT_DESKTOP=ubuntu:GNOME GNOME_SHELL_SESSION_MODE=ubuntu DESKTOP_SESSION=ubuntu
          gsettings set org.gnome.desktop.interface enable-animations false
