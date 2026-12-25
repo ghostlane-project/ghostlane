@@ -571,6 +571,9 @@
     <string name="vpn_disclosure_decline">Не сейчас</string>
     <string name="vpn_disclosure_subtitle">Системный VPN · с вашего согласия</string>
     <string name="vpn_disclosure_title">Как работает VPN-подключение</string>
+    <string name="window_maximize">Развернуть</string>
+    <string name="window_minimize">Свернуть</string>
+    <string name="window_restore">Восстановить</string>
     <string name="wire_grpc">запросы HTTP/2 gRPC</string>
     <string name="wire_https">обычный HTTPS</string>
     <string name="wire_hysteria2">замаскированный QUIC поверх UDP</string>

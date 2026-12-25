@@ -122,6 +122,7 @@ if (hostDesktopOs == "linux") {
             Name=$desktopPackageName
             Exec=$desktopPackageName %u
             Icon=olcbox
+            StartupWMClass=Ghostlane
             Categories=Network;Utility;
             MimeType=x-scheme-handler/ghostlane;x-scheme-handler/proofkit;
             Terminal=false

@@ -1,3 +1,7 @@
+// The name the window's X11 class is taken from: a Linux dock joins the window
+// to the app by it (LinuxLinkRegistration.WINDOW_CLASS).
+@file:JvmName("Ghostlane")
+
 import org.olcbox.app.ui.components.ApplicationUpdateDoneDialog
 import org.olcbox.app.ui.components.RouterExportSheet
 import org.olcbox.app.ui.components.selectedServerProviderRoutingCard
@@ -502,11 +506,14 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
                 exitApplication()
             }
         },
+        // On Linux the frame is the app's own; everywhere else the system's.
+        decoration = DesktopWindowChrome.decoration(),
         // Runs before the window has a native peer: AppKit takes the title bar's
         // style from these client properties when AWT creates the NSWindow.
         init = { window -> DesktopWindowChrome.prepare(window) },
     ) {
         window.minimumSize = Dimension(350, 600)
+        DesktopWindowChrome.NameTitleBarButtons(window)
 
         DisposableEffect(Unit) {
             onDispose {

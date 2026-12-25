@@ -70,3 +70,7 @@ While connected through the system proxy, a line under the strip says that only 
 ### The name beside the logo
 
 The small engine name beside Ghostlane is gone on Android and on computers.
+
+### The window on Linux and Windows
+
+On Linux the window's title bar and border are now the app's own dark ones, whatever colours the desktop uses. It still snaps, tiles and resizes like any other window; starting the app with `OLCBOX_LINUX_FRAME=system` brings the desktop's frame back. On Windows and Linux the title bar, the taskbar and the window switcher show Ghostlane's icon in place of Java's.

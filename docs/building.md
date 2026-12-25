@@ -131,3 +131,9 @@ Linux privilege override. The supported way to get root is the system prompt (`p
 OLCBOX_LINUX_PRIVILEGE=pkexec ./gradlew :desktopApp:run
 OLCBOX_LINUX_PRIVILEGE=sudo ./gradlew :desktopApp:run   # development only
 ```
+
+Linux window frame. The app draws its own title bar and border on Linux, in its own colours, and hands moving and resizing to the window manager. To have the window manager's frame around the window instead, start the app (the AppImage as well) with:
+
+```bash
+OLCBOX_LINUX_FRAME=system ./gradlew :desktopApp:run
+```
