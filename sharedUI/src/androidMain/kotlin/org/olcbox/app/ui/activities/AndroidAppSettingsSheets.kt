@@ -1,5 +1,7 @@
 package org.olcbox.app.ui.activities
 
+import org.olcbox.app.ui.components.kit.PkDialogText
+import org.olcbox.app.ui.components.kit.PkDialog
 import androidx.compose.foundation.layout.FlowRow
 import multiplatform_app.sharedui.generated.resources.router_export
 import org.olcbox.app.ui.components.offersRouterExport
@@ -181,7 +183,6 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -253,7 +254,6 @@ import org.olcbox.app.vpn.AndroidSplitTunnelList
 import org.olcbox.app.data.model.RoutingSettings
 import org.olcbox.app.data.model.SubscriptionSettings
 import org.olcbox.app.ui.components.SubscriptionSettingsScreen
-import org.olcbox.app.ui.components.OlcrtcHandshakeRow
 import org.olcbox.app.ui.components.RoutingSettingsScreen
 import org.olcbox.app.ui.components.hubSummary
 import org.olcbox.app.vpn.AndroidSplitTunnelMode
@@ -429,8 +429,7 @@ internal fun AppSettingsSheet(
                         routingSettings = routingSettings,
                         routingSummary = providerRoutingCard.summaryInForce(routingSettings.mode),
                         onRoutingClick = { route = AppSettingsRoute.Routing },
-                        onSplitTunnelingClick = { route = AppSettingsRoute.SplitTunneling },
-                        onChromeDtlsChanged = { onRoutingSettingsChanged(routingSettings.copy(olcrtcChromeDtls = it)) }
+                        onSplitTunnelingClick = { route = AppSettingsRoute.SplitTunneling }
                     )
 
                     AppSettingsRoute.ConnectionMode -> ConnectionModeSettingsContent(
@@ -611,8 +610,7 @@ private fun ConnectionSettingsContent(
     /** The mode in force: the list's while its provider's routing applies, else the user's own. Shown, never saved. */
     routingSummary: String,
     onRoutingClick: () -> Unit,
-    onSplitTunnelingClick: () -> Unit,
-    onChromeDtlsChanged: (Boolean) -> Unit
+    onSplitTunnelingClick: () -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -703,11 +701,6 @@ private fun ConnectionSettingsContent(
                 icon = PkIcons.Apps,
                 enabled = enabled,
                 onClick = onSplitTunnelingClick
-            )
-            OlcrtcHandshakeRow(
-                checked = routingSettings.olcrtcChromeDtls,
-                enabled = enabled,
-                onCheckedChange = onChromeDtlsChanged
             )
             // Start, stop and toggle by intent for automation apps. Android only,
             // off until turned on; the receiver reads the same small store.
@@ -1465,24 +1458,18 @@ private fun SubscriptionShareRow(
     var confirmDelete by remember { mutableStateOf(false) }
 
     if (confirmDelete) {
-        AlertDialog(
-            onDismissRequest = { confirmDelete = false },
-            title = { Text(stringResource(Res.string.remove_server_list_question)) },
-            text = {
-                Text(stringResource(Res.string.remove_server_list_text, item.name, item.locationCount))
+        PkDialog(
+            title = stringResource(Res.string.remove_server_list_question),
+            onDismiss = { confirmDelete = false },
+            confirmLabel = stringResource(Res.string.action_remove),
+            onConfirm = {
+                confirmDelete = false
+                onDeleteClick()
             },
-            confirmButton = {
-                TextButton(modifier = Modifier.pkTvFocus(), onClick = {
-                    confirmDelete = false
-                    onDeleteClick()
-                }) {
-                    Text(stringResource(Res.string.action_remove), color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmDelete = false }, modifier = Modifier.pkTvFocus()) { Text(stringResource(Res.string.action_cancel)) }
-            }
-        )
+            dismissLabel = stringResource(Res.string.action_cancel)
+        ) {
+            PkDialogText(stringResource(Res.string.remove_server_list_text, item.name, item.locationCount))
+        }
     }
 
     Surface(

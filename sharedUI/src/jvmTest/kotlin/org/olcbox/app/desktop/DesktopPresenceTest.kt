@@ -73,10 +73,4 @@ class DesktopPresenceTest {
         assertNull(TrayRow.serverName("   ", os = "Linux"))
         assertNull(TrayRow.serverName(null, os = "Linux"))
     }
-
-    @Test fun aNoticeStaysLongEnoughToBeRead() {
-        assertEquals(4_000L, noticeMillis("Copied", isError = false))
-        assertEquals(9_000L, noticeMillis("a".repeat(150), isError = false))
-        assertEquals(10_000L, noticeMillis("No", isError = true))
-    }
 }

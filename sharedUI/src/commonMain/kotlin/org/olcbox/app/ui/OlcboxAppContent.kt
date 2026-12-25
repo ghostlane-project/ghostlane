@@ -14,6 +14,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.snapshotFlow
 import org.olcbox.app.admin.AdminState
 import org.olcbox.app.data.model.LocationConfig
+import org.olcbox.app.ui.components.ComputerFirstConnect
 import org.olcbox.app.ui.features.home.HomeScreen
 import org.olcbox.app.ui.features.home.HomeScreenViewModel
 import org.olcbox.app.ui.features.locations.LocationSettingsScreen
@@ -52,6 +53,8 @@ fun OlcboxAppContent(
     onSplitTunnelingClick: () -> Unit = {},
     /** A desktop's: the connection mode, from the line that says a proxy session leaves programs out. */
     onProxyModeClick: (() -> Unit)? = null,
+    /** A desktop's: what it says before the first connect. */
+    computerFirstConnect: ComputerFirstConnect? = null,
     onOpenExternalUrl: (String) -> Unit = {},
     /** The platform has a page of its own up over the board, as the desktop has its settings: see [HomeScreen]. */
     covered: Boolean = false
@@ -116,6 +119,7 @@ fun OlcboxAppContent(
                     onAppSettingsClick = onAppSettingsClick,
                     onSplitTunnelingClick = onSplitTunnelingClick,
                     onProxyModeClick = onProxyModeClick,
+                    computerFirstConnect = computerFirstConnect,
                     onOpenLocationSettings = { id ->
                         locationViewModel.startEditing(id)
                         onNavigate(AppScreen.LocationSettings(id))

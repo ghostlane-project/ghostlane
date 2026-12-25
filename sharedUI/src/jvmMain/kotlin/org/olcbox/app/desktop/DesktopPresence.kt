@@ -129,7 +129,3 @@ object TrayRow {
         text.codePoints().filter { it !in 0x1F1E6..0x1F1FF }.forEach { appendCodePoint(it) }
     }
 }
-
-/** How long a passing notice stays: long enough to read, and a failure long enough to act on. */
-fun noticeMillis(text: String, isError: Boolean): Long =
-    if (isError) 10_000L else maxOf(4_000L, text.length * 60L)

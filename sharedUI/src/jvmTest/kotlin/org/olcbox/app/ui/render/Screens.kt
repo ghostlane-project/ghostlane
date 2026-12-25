@@ -30,6 +30,10 @@ import org.olcbox.app.ui.components.RouterEntry
 import org.olcbox.app.ui.components.RouterExportSheet
 import org.olcbox.app.ui.components.RoutingSettingsScreen
 import org.olcbox.app.ui.components.SubscriptionSettingsScreen
+import org.olcbox.app.ui.components.CameraProblem
+import org.olcbox.app.ui.components.QrScannerLayout
+import org.olcbox.app.ui.components.ComputerConnect
+import org.olcbox.app.ui.components.ComputerFirstConnect
 import org.olcbox.app.ui.components.VpnDisclosureScreen
 import org.olcbox.app.ui.components.kit.pkPageMargins
 import org.olcbox.app.ui.features.home.components.AddConfigurationSheet
@@ -145,6 +149,19 @@ internal object Screens {
     val all: Map<String, @Composable () -> Unit> = linkedMapOf(
         "onboarding" to { OnboardingScreen(onFinished = {}, onAddServerList = {}) },
         "onboarding-iphone" to { OnboardingScreen(onFinished = {}, onAddServerList = {}, picksProtocol = false) },
+        "onboarding-no-scan" to { OnboardingScreen(onFinished = {}, onAddServerList = {}, canScanQr = false) },
+        "first-connect-windows" to {
+            VpnDisclosureScreen(
+                onAccept = {},
+                onDecline = {},
+                computer = ComputerFirstConnect(ComputerConnect.WholeWindows, onUseProxy = {})
+            )
+        },
+        "first-connect-proxy" to {
+            VpnDisclosureScreen(onAccept = {}, onDecline = {}, computer = ComputerFirstConnect(ComputerConnect.Proxy))
+        },
+        "scanner" to { QrScannerLayout(problem = null, onBack = {}, onOpenSettings = {}) {} },
+        "scanner-refused" to { QrScannerLayout(problem = CameraProblem.Refused, onBack = {}, onOpenSettings = {}) {} },
         "disclosure" to { VpnDisclosureScreen(onAccept = {}, onDecline = {}) },
         "add" to {
             AddConfigurationSheet(
@@ -204,6 +221,8 @@ internal object Screens {
                 logs = log,
                 verboseDebugLogs = false,
                 onVerboseDebugLogsChanged = {},
+                chromeDtls = false,
+                onChromeDtlsChanged = {},
                 onSaveClick = {},
                 onShareClick = {},
                 onDismiss = {}

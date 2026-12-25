@@ -105,3 +105,21 @@ With a keyboard or a mouse, the card or button you are on now lights up. On the 
 - macOS: the Dock icon brings the window back, a server list link shows the window, and Settings (Cmd+comma), Close (Cmd+W) and Minimize (Cmd+M) work.
 - Linux: the AppImage puts Ghostlane in the applications menu, with its icon.
 - Windows: the first connection in the system-wide mode no longer leaves the old window behind.
+
+### Sheets and questions
+
+The app no longer freezes when you tap beside the first Connect explanation, or swipe it away, or press Back. That now means "Not now".
+
+On a computer the welcome screen no longer promises a QR code that cannot be scanned there.
+
+On a computer the explanation before the first Connect is a few short lines about what will really happen, with a button to use the proxy instead where that is possible.
+
+On a computer, messages stay long enough to read (a press closes them), and the QR window fits the smallest window and closes with Escape.
+
+Plainer words where you add a server, choose a connection mode and check a connection. The experimental olcRTC switch moved to Diagnostics, beside Debug.
+
+The offer of a new version and every "Remove?" or "Add?" question now look like the rest of the app. The offer names the version and its size, shows how far the download is, and can be hidden while it downloads.
+
+With very large text the two choices in your own routing rules stand one under the other instead of breaking their words.
+
+The Android QR scanner shows where to put the code, and after a refused camera it stays, says what to do and opens the app's settings.

@@ -1,5 +1,7 @@
 package org.olcbox.app.ui.components
 
+import org.olcbox.app.ui.components.kit.PkDialogText
+import org.olcbox.app.ui.components.kit.PkDialog
 import androidx.compose.foundation.layout.FlowRow
 import multiplatform_app.sharedui.generated.resources.router_export
 import multiplatform_app.sharedui.generated.resources.encrypted_link
@@ -137,7 +139,6 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -465,7 +466,6 @@ fun ApplicationSettingsSheet(
                     // profile's and lives in the routing settings.
                     killSwitch = killSwitch
                         ?: routingSettings.killSwitch.takeIf { currentUpdatePlatform().os == "ios" },
-                    chromeDtls = routingSettings.olcrtcChromeDtls,
                     onConnectionModeClick = { route = SharedSettingsRoute.ConnectionMode },
                     outsideAppsSummary = outsideAppsSummary,
                     onOutsideAppsClick = onOutsideAppsClick,
@@ -478,7 +478,6 @@ fun ApplicationSettingsSheet(
                             onRoutingSettingsChanged(routingSettings.copy(killSwitch = enabled))
                         }
                     },
-                    onChromeDtlsChanged = { onRoutingSettingsChanged(routingSettings.copy(olcrtcChromeDtls = it)) },
                     onBack = { route = SharedSettingsRoute.Hub }
                 )
 
@@ -706,14 +705,12 @@ private fun SharedConnectionSettingsContent(
     socksProxySettings: ApplicationSocksProxySettings?,
     tunnelDaemonSummary: String?,
     killSwitch: Boolean?,
-    chromeDtls: Boolean,
     outsideAppsSummary: String?,
     onOutsideAppsClick: () -> Unit,
     onConnectionModeClick: () -> Unit,
     onSocksProxyClick: () -> Unit,
     onTunnelDaemonClick: () -> Unit,
     onKillSwitchChanged: (Boolean) -> Unit,
-    onChromeDtlsChanged: (Boolean) -> Unit,
     onBack: () -> Unit
 ) {
     Column(
@@ -790,8 +787,6 @@ private fun SharedConnectionSettingsContent(
                     onCheckedChange = onKillSwitchChanged
                 )
             }
-
-            OlcrtcHandshakeRow(checked = chromeDtls, enabled = true, onCheckedChange = onChromeDtlsChanged)
 
             details
                 .filterNot { (title, _) -> title.equals("Mode", ignoreCase = true) }
@@ -1428,26 +1423,18 @@ private fun SharedSubscriptionRow(
     var confirmDelete by remember { mutableStateOf(false) }
 
     if (confirmDelete) {
-        AlertDialog(
-            onDismissRequest = { confirmDelete = false },
-            title = { Text(stringResource(Res.string.remove_server_list_question)) },
-            text = {
-                Text(
-                    stringResource(Res.string.remove_server_list_text, item.name, item.locationCount)
-                )
+        PkDialog(
+            title = stringResource(Res.string.remove_server_list_question),
+            onDismiss = { confirmDelete = false },
+            confirmLabel = stringResource(Res.string.action_remove),
+            onConfirm = {
+                confirmDelete = false
+                onDeleteClick()
             },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmDelete = false
-                    onDeleteClick()
-                }) {
-                    Text(stringResource(Res.string.action_remove), color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmDelete = false }) { Text(stringResource(Res.string.action_cancel)) }
-            }
-        )
+            dismissLabel = stringResource(Res.string.action_cancel)
+        ) {
+            PkDialogText(stringResource(Res.string.remove_server_list_text, item.name, item.locationCount))
+        }
     }
 
     Surface(

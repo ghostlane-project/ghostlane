@@ -17,41 +17,25 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.DisposableEffect
@@ -71,10 +55,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Tray
 import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.WindowPosition
@@ -86,7 +67,6 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.window.WindowState
 import androidx.compose.ui.window.application
-import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.rememberTrayState
 import androidx.compose.ui.window.rememberWindowState
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -114,6 +94,7 @@ import com.google.zxing.BarcodeFormat
 import com.google.zxing.MultiFormatWriter
 import com.google.zxing.common.BitMatrix
 import org.olcbox.app.CurrentAppInfo
+import org.olcbox.app.admin.AdminState
 import org.olcbox.app.data.datasource.JvmLocationsDataSourceImpl
 import org.olcbox.app.data.datasource.LocationsRepositoryImpl
 import org.olcbox.app.data.exporter.JvmLogExporter
@@ -141,6 +122,8 @@ import org.olcbox.app.desktop.failureSentence
 import org.olcbox.app.desktop.noticeMillis
 import org.olcbox.app.desktop.linuxTrayIcons
 import org.olcbox.app.desktop.DesktopLinkRegistration
+import org.olcbox.app.desktop.DesktopMessage
+import org.olcbox.app.desktop.DesktopShareCard
 import org.olcbox.app.desktop.DesktopStartArguments
 import org.olcbox.app.desktop.DesktopWindowChrome
 import org.olcbox.app.desktop.LinkHandoff
@@ -153,6 +136,8 @@ import org.olcbox.app.ui.components.ApplicationConnectionModeOption
 import org.olcbox.app.ui.components.ApplicationSocksProxySettings
 import org.olcbox.app.ui.components.ApplicationSettingsSheet
 import org.olcbox.app.ui.components.ApplicationUpdateOfferSheet
+import org.olcbox.app.ui.components.ComputerFirstConnect
+import org.olcbox.app.vpn.computerConnect
 import org.olcbox.app.ui.features.home.HomeScreenViewModel
 import org.olcbox.app.ui.features.home.browsableLink
 import org.olcbox.app.ui.features.locations.LocationViewModel
@@ -294,12 +279,12 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
     var updateDone by remember { mutableStateOf<UpdateOutcome?>(null) }
     var sharePayload by remember { mutableStateOf<Pair<String, String>?>(null) }
     var routerExportUrl by remember { mutableStateOf<String?>(null) }
-    var desktopNotice by remember { mutableStateOf<Notice?>(null) }
+    var desktopNotice by remember { mutableStateOf<DesktopMessage?>(null) }
     fun say(text: String) {
-        desktopNotice = Notice(text, isError = false)
+        desktopNotice = DesktopMessage(text, isError = false)
     }
     fun complain(text: String) {
-        desktopNotice = Notice(text, isError = true)
+        desktopNotice = DesktopMessage(text, isError = true)
     }
     // Null on every platform but macOS, and the settings row is then absent.
     var tunnelDaemonSummary by remember { mutableStateOf(MacOsTunnelDaemon.settingsSummary()) }
@@ -481,8 +466,8 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
     }
 
     LaunchedEffect(desktopNotice) {
-        desktopNotice?.let { notice ->
-            delay(noticeMillis(notice.text, notice.isError))
+        desktopNotice?.let {
+            delay(noticeMillis(it))
             desktopNotice = null
         }
     }
@@ -909,7 +894,18 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
                         showDesktopSettings = true
                     },
                     // The two pages below, which are drawn over the board and leave it in place.
-                    covered = showDesktopSettings || (showOutsideApps && outsideAppsOffered)
+                    covered = showDesktopSettings || (showOutsideApps && outsideAppsOffered),
+                    computerFirstConnect = ComputerFirstConnect(
+                        connect = computerConnect(effectiveConnectionMode?.mode),
+                        // Only where the whole computer is chosen and the proxy can be had.
+                        onUseProxy = {
+                            DesktopConnectionModePreference.select(DesktopConnectionMode.Proxy)
+                            selectedConnectionMode = DesktopConnectionMode.Proxy
+                        }.takeIf {
+                            effectiveConnectionMode?.mode != DesktopConnectionMode.Proxy &&
+                                connectionModeOptions.any { it.mode == DesktopConnectionMode.Proxy && it.enabled }
+                        }
+                    )
                 )
 
                 if (showDesktopSettings) {
@@ -955,7 +951,11 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
                         // has nothing to do with a tun. Listing its URL under a
                         // system-wide tunnel invites someone to point a browser at
                         // a component that is not in the path.
-                        connectionDetails = if (effectiveConnectionMode?.mode == DesktopConnectionMode.Proxy) {
+                        // Addresses for somebody setting a program up by hand, and nobody
+                        // else: they stand behind the access code with the rest.
+                        connectionDetails = if (AdminState.plumbingVisible &&
+                            effectiveConnectionMode?.mode == DesktopConnectionMode.Proxy
+                        ) {
                             listOf(
                                 "PAC URL" to (proxyPacUrl ?: "http://127.0.0.1:10809/proxy.pac"),
                                 "PAC Target" to "SOCKS5 ${socksProxySettings.host}:${proxySocksPort ?: socksProxySettings.port}"
@@ -1117,7 +1117,9 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
                                 enabled -> DesktopText.LanSelectInterfaceFirst
                                 else -> DesktopText.LanDisabled
                             }
-                            scope.launch { say(notice.load()) }
+                            scope.launch {
+                                if (notice == DesktopText.LanSelectInterfaceFirst) complain(notice.load()) else say(notice.load())
+                            }
                         },
                         onLanAddressSelected = { address ->
                             val settings = dependencies.vpnManager.withTrustedLanAddress(
@@ -1221,11 +1223,9 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
 
                 desktopNotice?.let { notice ->
                     DesktopNotice(
-                        text = notice.text,
+                        message = notice,
                         onClose = { desktopNotice = null },
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(bottom = 24.dp)
+                        modifier = Modifier.align(Alignment.BottomCenter)
                     )
                 }
             }
@@ -1233,9 +1233,6 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
         }
     }
 }
-
-/** One passing word at the foot of the window. Not a data class: the same words said again count anew. */
-private class Notice(val text: String, val isError: Boolean)
 
 /**
  * [AppTheme], plus the room the window's own title bar takes over the content —
@@ -1264,116 +1261,20 @@ private fun DesktopConfigShareOverlay(
     onCopy: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    var copied by remember(payload) { mutableStateOf(false) }
     val qrMatrix = remember(payload) {
         runCatching {
             MultiFormatWriter().encode(payload, BarcodeFormat.QR_CODE, 128, 128)
         }.getOrNull()
     }
-
-    Popup(
-        alignment = Alignment.Center,
-        onDismissRequest = onDismiss
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.28f))
-                // No mark of its own: the pointer is always over it, and a mark
-                // the size of the window is a veil that comes and goes.
-                .clickable(interactionSource = null, indication = null, onClick = onDismiss),
-            contentAlignment = Alignment.Center
-        ) {
-            val noOpInteraction = remember { MutableInteractionSource() }
-
-            Surface(
-                modifier = Modifier
-                    .padding(24.dp)
-                    .widthIn(max = 440.dp)
-                    .clickable(
-                        interactionSource = noOpInteraction,
-                        indication = null,
-                        onClick = {}
-                    ),
-                shape = RoundedCornerShape(24.dp),
-                color = MaterialTheme.colorScheme.surface,
-                tonalElevation = 6.dp,
-                shadowElevation = 12.dp,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-            ) {
-                Column(
-                    modifier = Modifier.padding(24.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            text = title,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Text(
-                            text = (if (copied) DesktopText.CopiedToClipboard else DesktopText.ScanOrCopy).text(),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontSize = 13.sp
-                        )
-                    }
-
-                    if (qrMatrix != null) {
-                        Surface(
-                            modifier = Modifier
-                                .align(Alignment.CenterHorizontally)
-                                .size(240.dp),
-                            shape = RoundedCornerShape(20.dp),
-                            color = Color.White,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                        ) {
-                            DesktopQrCode(
-                                matrix = qrMatrix,
-                                modifier = Modifier.padding(8.dp)
-                            )
-                        }
-                    }
-
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainer,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                    ) {
-                        SelectionContainer {
-                            Text(
-                                text = payload,
-                                modifier = Modifier.padding(14.dp),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontSize = 12.sp,
-                                maxLines = 5,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End
-                    ) {
-                        TextButton(onClick = onDismiss) {
-                            Text(DesktopText.Close.text())
-                        }
-                        Spacer(Modifier.width(8.dp))
-                        Button(
-                            onClick = {
-                                onCopy()
-                                copied = true
-                            }
-                        ) {
-                            Text(DesktopText.Copy.text())
-                        }
-                    }
-                }
-            }
-        }
-    }
+    DesktopShareCard(
+        title = title,
+        payload = payload,
+        code = qrMatrix?.let { matrix ->
+            { DesktopQrCode(matrix = matrix, modifier = Modifier.padding(8.dp)) }
+        },
+        onCopy = onCopy,
+        onDismiss = onDismiss
+    )
 }
 
 @Composable

@@ -436,6 +436,10 @@ kotlin {
             implementation(libs.ktor.client.mock)
         }
 
+        jvmTest.dependencies {
+            implementation(libs.navigationevent.compose)
+        }
+
         androidMain.dependencies {
             implementation(libs.androidx.activityCompose)
             implementation(libs.androidx.core)

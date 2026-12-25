@@ -16,6 +16,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import org.olcbox.app.desktop.CloseQuestion
+import org.olcbox.app.desktop.DesktopMessage
 import org.olcbox.app.desktop.DesktopNotice
 import org.olcbox.app.ui.components.ApplicationSettingsSheet
 import org.olcbox.app.ui.components.kit.pkTied
@@ -76,7 +77,7 @@ class DesktopWindowRenderTest {
             shot(phone, File(folder, "question-${phone.label}.png")) { CloseQuestion({}, {}, {}) }
             shot(phone, File(folder, "notice-${phone.label}.png")) {
                 Box(Modifier.fillMaxSize()) {
-                    DesktopNotice(words, {}, Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp))
+                    DesktopNotice(DesktopMessage(words), {}, Modifier.align(Alignment.BottomCenter))
                 }
             }
         }

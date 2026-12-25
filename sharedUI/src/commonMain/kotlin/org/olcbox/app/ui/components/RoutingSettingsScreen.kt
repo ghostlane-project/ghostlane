@@ -1,5 +1,8 @@
 package org.olcbox.app.ui.components
 
+import org.olcbox.app.ui.components.kit.PkEvenRow
+import org.olcbox.app.ui.components.kit.PkDialogText
+import org.olcbox.app.ui.components.kit.PkDialog
 import org.olcbox.app.ui.components.kit.pkTvFocus
 import org.olcbox.app.ui.components.kit.PkGroup
 import androidx.compose.ui.draw.rotate
@@ -117,7 +120,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -171,37 +173,32 @@ fun RoutingSettingsScreen(
     // What is in force is what the row says; the person's own choice is behind it.
     val providersMode = providerCard?.on == true && (providerCard.mode != null || providerCard.onlyListed)
     if (selectingRegion) {
-        AlertDialog(
-            onDismissRequest = { selectingRegion = false },
-            title = { Text(stringResource(Res.string.routing_region)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (providersMode) {
-                        Text(
-                            stringResource(Res.string.routing_provider_mode_waits),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = LocalPkPalette.current.textDim
-                        )
-                    }
-                    PkGroup(availableModes.map { mode ->
-                        @Composable {
-                            RoutingChoiceRow(
-                                selected = settings.mode == mode,
-                                icon = if (mode == RoutingMode.Global) PkIcons.Public else PkIcons.SwapVert,
-                                title = mode.localizedTitle(),
-                                subtitle = mode.localizedSummary(),
-                                enabled = enabled,
-                                onClick = {
-                                    onChanged(settings.copy(mode = mode))
-                                    selectingRegion = false
-                                }
-                            )
+        PkDialog(
+            title = stringResource(Res.string.routing_region),
+            onDismiss = { selectingRegion = false },
+            confirmLabel = stringResource(Res.string.action_close),
+            onConfirm = { selectingRegion = false },
+            confirmPrimary = false
+        ) {
+            if (providersMode) {
+                PkDialogText(stringResource(Res.string.routing_provider_mode_waits))
+            }
+            PkGroup(availableModes.map { mode ->
+                @Composable {
+                    RoutingChoiceRow(
+                        selected = settings.mode == mode,
+                        icon = if (mode == RoutingMode.Global) PkIcons.Public else PkIcons.SwapVert,
+                        title = mode.localizedTitle(),
+                        subtitle = mode.localizedSummary(),
+                        enabled = enabled,
+                        onClick = {
+                            onChanged(settings.copy(mode = mode))
+                            selectingRegion = false
                         }
-                    })
+                    )
                 }
-            },
-            confirmButton = { TextButton(onClick = { selectingRegion = false }, modifier = Modifier.pkTvFocus()) { Text(stringResource(Res.string.action_close)) } }
-        )
+            })
+        }
     }
 
     Column(
@@ -474,6 +471,13 @@ internal fun CustomRulesCard(
             }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 RuleSideChoice(selected = side, enabled = enabled, onSelected = { sideName = it.name })
+                // The field's name stands above it as a line of its own: as a
+                // floating label it wrapped through the border with large text.
+                Text(
+                    stringResource(Res.string.routing_rules_add_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = pk.textDim
+                )
                 OutlinedTextField(
                     value = input,
                     onValueChange = {
@@ -486,7 +490,6 @@ internal fun CustomRulesCard(
                     maxLines = 5,
                     shape = RoundedCornerShape(12.dp),
                     isError = report?.unclear?.isNotEmpty() == true && input.isNotEmpty(),
-                    label = { Text(stringResource(Res.string.routing_rules_add_hint)) },
                     placeholder = { Text(stringResource(Res.string.routing_rules_add_placeholder)) },
                     trailingIcon = {
                         PkIconButton(
@@ -552,7 +555,10 @@ private fun RuleSideChoice(selected: RuleSide, enabled: Boolean, onSelected: (Ru
         RuleSide.Tunnel to stringResource(Res.string.routing_rules_add_tunnel)
     )
     val alpha = if (enabled) 1f else 0.42f
-    Row(
+    // Side by side while each name is whole on one line in its half, else one
+    // under the other: a word broken in two is worst where it picks what is protected.
+    PkEvenRow(
+        gap = 3.dp,
         modifier = Modifier
             .fillMaxWidth()
             .clip(shape)
@@ -560,15 +566,13 @@ private fun RuleSideChoice(selected: RuleSide, enabled: Boolean, onSelected: (Ru
             .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
             .padding(3.dp)
             .selectableGroup()
-            .semantics { contentDescription = group },
-        horizontalArrangement = Arrangement.spacedBy(3.dp)
+            .semantics { contentDescription = group }
     ) {
         choices.forEach { (side, label) ->
             val on = side == selected
             val inner = RoundedCornerShape(9.dp)
             Box(
                 modifier = Modifier
-                    .weight(1f)
                     .heightIn(min = 44.dp)
                     .clip(inner)
                     .background(if (on) pk.accentSoft else Color.Transparent)
@@ -638,15 +642,12 @@ private fun RuleListBlock(
     var confirming by remember { mutableStateOf(false) }
     val shown = RulesInput.filter(entries, query)
     if (confirming) {
-        AlertDialog(
-            onDismissRequest = { confirming = false },
-            title = { Text(stringResource(Res.string.routing_rules_clear_confirm, title)) },
-            confirmButton = {
-                TextButton(onClick = { confirming = false; onClear() }, modifier = Modifier.pkTvFocus()) { Text(stringResource(Res.string.routing_rules_clear)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirming = false }, modifier = Modifier.pkTvFocus()) { Text(stringResource(Res.string.action_cancel)) }
-            }
+        PkDialog(
+            title = stringResource(Res.string.routing_rules_clear_confirm, title),
+            onDismiss = { confirming = false },
+            confirmLabel = stringResource(Res.string.routing_rules_clear),
+            onConfirm = { confirming = false; onClear() },
+            dismissLabel = stringResource(Res.string.action_cancel)
         )
     }
     val shape = RoundedCornerShape(14.dp)

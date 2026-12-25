@@ -71,7 +71,7 @@ object DesktopConnectionModePreference {
             DesktopConnectionModeOption(
                 mode = DesktopConnectionMode.Tun,
                 title = "System-wide tunnel",
-                summary = "Every app on this Mac, through a utun",
+                summary = "All programs on this Mac",
                 enabled = MacOsTunnelDaemon.status() == MacOsTunnelDaemon.Registration.Enabled,
                 disabledReason = macTunnelDisabledReason(
                     MacOsTunnelDaemon.status(),
@@ -81,19 +81,19 @@ object DesktopConnectionModePreference {
             DesktopConnectionModeOption(
                 mode = DesktopConnectionMode.Proxy,
                 title = "Proxy",
-                summary = "Local SOCKS5 proxy — only apps that follow the system proxy"
+                summary = "Only programs that follow the system proxy"
             )
         )
         DesktopOs.Windows -> listOf(
             DesktopConnectionModeOption(
                 mode = DesktopConnectionMode.Tun,
                 title = "System-wide tunnel",
-                summary = "Every app on this PC — Ghostlane restarts as administrator"
+                summary = "All programs on this PC. Ghostlane restarts as administrator."
             ),
             DesktopConnectionModeOption(
                 mode = DesktopConnectionMode.Proxy,
                 title = "Proxy",
-                summary = "Local SOCKS5 proxy — only apps that follow the system proxy"
+                summary = "Only programs that follow the system proxy"
             )
         )
         // One option, and it is not a choice: there is no system-proxy
@@ -102,7 +102,7 @@ object DesktopConnectionModePreference {
             DesktopConnectionModeOption(
                 mode = DesktopConnectionMode.Tun,
                 title = "System-wide tunnel",
-                summary = "Every app on this machine, through a TUN device"
+                summary = "All programs on this computer"
             )
         )
         DesktopOs.Other -> emptyList()

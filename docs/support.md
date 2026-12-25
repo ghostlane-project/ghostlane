@@ -17,11 +17,11 @@ provider; the app connects to it. It has no account and nothing to buy.
 
 Tap **+** on the home screen, then one of:
 
-- **Paste link or URI**: a server-list URL, a single server link (`vless://`,
+- **Paste a link**: a server-list URL, a single server link (`vless://`,
   `hysteria2://`, `trojan://` and others), or an olcRTC room link. A link made
   for another client works too: paste it as it is.
-- **Scan QR code**: the camera opens only while you are on that screen.
-- **Import file**: a server list saved as a file.
+- **Scan a QR code**: the camera opens only while you are on that screen.
+- **Open a file**: a server list saved as a file.
 
 If your provider's page has a Ghostlane button, press it: the app opens and asks
 before it adds the list. On a TV choose **From your phone** and scan the code.

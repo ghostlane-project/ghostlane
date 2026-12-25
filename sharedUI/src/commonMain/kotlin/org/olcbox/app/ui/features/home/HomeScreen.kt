@@ -1,5 +1,7 @@
 package org.olcbox.app.ui.features.home
 
+import org.olcbox.app.ui.components.kit.PkDialogText
+import org.olcbox.app.ui.components.kit.PkDialog
 import org.olcbox.app.ui.components.kit.pkTvFocus
 import org.olcbox.app.ui.components.kit.boardWords
 import multiplatform_app.sharedui.generated.resources.Res
@@ -49,10 +51,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.foundation.ScrollState
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import org.olcbox.app.ui.features.home.components.subscriptionTitle
 import androidx.compose.ui.Modifier
 import androidx.compose.runtime.Composable
@@ -72,6 +72,7 @@ import org.olcbox.app.net.ImportPreview
 import org.olcbox.app.net.transportKind
 import org.olcbox.app.ui.components.AdminPasswordDialog
 import org.olcbox.app.ui.components.CameraRationaleSheet
+import org.olcbox.app.ui.components.ComputerFirstConnect
 import org.olcbox.app.ui.components.VpnDisclosureScreen
 import org.olcbox.app.ui.components.kit.boardAction
 import org.olcbox.app.ui.components.kit.fill
@@ -124,6 +125,8 @@ fun HomeScreen(
      * desktop's connection mode. Null on a platform that does not say it.
      */
     onProxyModeClick: (() -> Unit)? = null,
+    /** A computer's note before the first connect. Null on a phone, which keeps its disclosure. */
+    computerFirstConnect: ComputerFirstConnect? = null,
     showSplitTunnelingButton: Boolean = false,
     onSplitTunnelingClick: () -> Unit = {},
     onOpenLocationSettings: (String?) -> Unit,
@@ -239,46 +242,34 @@ fun HomeScreen(
     val pendingImport by viewModel.pendingImport.collectAsState()
     pendingImport?.let { pending ->
         val host = pending.preview.host.orEmpty()
-        AlertDialog(
-            onDismissRequest = { viewModel.cancelPendingImport() },
-            title = {
-                Text(
-                    stringResource(
-                        if (pending.preview.kind == ImportPreview.Kind.Server) Res.string.import_confirm_server_title
-                        else Res.string.import_confirm_list_title
-                    )
-                )
-            },
-            text = {
-                Text(
-                    when {
-                        pending.preview.kind == ImportPreview.Kind.Hidden ->
-                            stringResource(Res.string.import_confirm_hidden_body)
-                        host.isEmpty() -> stringResource(Res.string.import_confirm_unknown_body)
-                        pending.preview.count > 1 -> {
-                            val shown = pending.preview.hosts.take(IMPORT_HOSTS_SHOWN)
-                            val more = pending.preview.hosts.size - shown.size
-                            val names = shown.joinToString("\n") +
-                                if (more > 0) "\n" + stringResource(Res.string.import_confirm_more, more) else ""
-                            stringResource(Res.string.import_confirm_many_body, pending.preview.count, names)
-                        }
-                        pending.preview.kind == ImportPreview.Kind.Server ->
-                            stringResource(Res.string.import_confirm_server_body, host)
-                        else -> stringResource(Res.string.import_confirm_list_body, host)
+        PkDialog(
+            title = stringResource(
+                if (pending.preview.kind == ImportPreview.Kind.Server) Res.string.import_confirm_server_title
+                else Res.string.import_confirm_list_title
+            ),
+            onDismiss = { viewModel.cancelPendingImport() },
+            confirmLabel = stringResource(Res.string.import_confirm_add),
+            onConfirm = { viewModel.confirmPendingImport() },
+            dismissLabel = stringResource(Res.string.action_cancel)
+        ) {
+            PkDialogText(
+                when {
+                    pending.preview.kind == ImportPreview.Kind.Hidden ->
+                        stringResource(Res.string.import_confirm_hidden_body)
+                    host.isEmpty() -> stringResource(Res.string.import_confirm_unknown_body)
+                    pending.preview.count > 1 -> {
+                        val shown = pending.preview.hosts.take(IMPORT_HOSTS_SHOWN)
+                        val more = pending.preview.hosts.size - shown.size
+                        val names = shown.joinToString("\n") +
+                            if (more > 0) "\n" + stringResource(Res.string.import_confirm_more, more) else ""
+                        stringResource(Res.string.import_confirm_many_body, pending.preview.count, names)
                     }
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = { viewModel.confirmPendingImport() }, modifier = Modifier.pkTvFocus()) {
-                    Text(stringResource(Res.string.import_confirm_add))
+                    pending.preview.kind == ImportPreview.Kind.Server ->
+                        stringResource(Res.string.import_confirm_server_body, host)
+                    else -> stringResource(Res.string.import_confirm_list_body, host)
                 }
-            },
-            dismissButton = {
-                TextButton(onClick = { viewModel.cancelPendingImport() }, modifier = Modifier.pkTvFocus()) {
-                    Text(stringResource(Res.string.action_cancel))
-                }
-            }
-        )
+            )
+        }
     }
 
     // Null while the stored answer is still arriving, so a returning user does
@@ -287,7 +278,8 @@ fun HomeScreen(
     if (onboardingSeen == false) {
         OnboardingScreen(
             onFinished = { viewModel.markOnboardingSeen() },
-            onAddServerList = { isAddSheetOpen = true }
+            onAddServerList = { isAddSheetOpen = true },
+            canScanQr = canScanQr
         )
         return
     }
@@ -300,48 +292,44 @@ fun HomeScreen(
     var confirmRemove by remember { mutableStateOf<PendingRemoval?>(null) }
     confirmRemove?.let { pending ->
         val isList = pending is PendingRemoval.ServerList
-        AlertDialog(
-            onDismissRequest = { confirmRemove = null },
-            title = { Text(stringResource(if (isList) Res.string.remove_server_list_question else Res.string.remove_location_question)) },
-            text = {
-                Text(
-                    when (pending) {
-                        // A list its host refused brought no locations in: "and
-                        // the 0 locations it brought in" would be a sentence
-                        // about nothing. It goes as one thing does.
-                        is PendingRemoval.ServerList -> if (pending.count == 0) {
-                            stringResource(Res.string.remove_location_body, pending.title)
-                        } else {
-                            pluralStringResource(Res.plurals.remove_server_list_body, pending.count, pending.title, pending.count)
+        PkDialog(
+            title = stringResource(if (isList) Res.string.remove_server_list_question else Res.string.remove_location_question),
+            onDismiss = { confirmRemove = null },
+            confirmLabel = stringResource(Res.string.action_remove),
+            onConfirm = {
+                when (pending) {
+                    is PendingRemoval.ServerList -> viewModel.deleteSubscription(pending.url) { removed ->
+                        scope.launch {
+                            snackbarHostState.showSnackbar(
+                                if (removed == 0) getString(Res.string.server_list_removed)
+                                else getPluralString(Res.plurals.removed_locations, removed, removed)
+                            )
                         }
-                        is PendingRemoval.Location ->
-                            stringResource(Res.string.remove_location_body, pending.title)
+                        locationViewModel.loadLocations()
                     }
-                )
-            },
-            confirmButton = {
-                TextButton(modifier = Modifier.pkTvFocus(), onClick = {
-                    when (pending) {
-                        is PendingRemoval.ServerList -> viewModel.deleteSubscription(pending.url) { removed ->
-                            scope.launch {
-                                snackbarHostState.showSnackbar(
-                                    if (removed == 0) getString(Res.string.server_list_removed)
-                                    else getPluralString(Res.plurals.removed_locations, removed, removed)
-                                )
-                            }
-                            locationViewModel.loadLocations()
-                        }
-                        is PendingRemoval.Location -> locationViewModel.deleteLocation(pending.id) {
-                            viewModel.loadCurrentConfig()
-                        }
+                    is PendingRemoval.Location -> locationViewModel.deleteLocation(pending.id) {
+                        viewModel.loadCurrentConfig()
                     }
-                    confirmRemove = null
-                }) {
-                    Text(stringResource(Res.string.action_remove), color = MaterialTheme.colorScheme.error)
                 }
+                confirmRemove = null
             },
-            dismissButton = { TextButton(onClick = { confirmRemove = null }, modifier = Modifier.pkTvFocus()) { Text(stringResource(Res.string.action_cancel)) } }
-        )
+            dismissLabel = stringResource(Res.string.action_cancel)
+        ) {
+            PkDialogText(
+                when (pending) {
+                    // A list its host refused brought no locations in: "and
+                    // the 0 locations it brought in" would be a sentence
+                    // about nothing. It goes as one thing does.
+                    is PendingRemoval.ServerList -> if (pending.count == 0) {
+                        stringResource(Res.string.remove_location_body, pending.title)
+                    } else {
+                        pluralStringResource(Res.plurals.remove_server_list_body, pending.count, pending.title, pending.count)
+                    }
+                    is PendingRemoval.Location ->
+                        stringResource(Res.string.remove_location_body, pending.title)
+                }
+            )
+        }
     }
 
     /**
@@ -596,7 +584,8 @@ fun HomeScreen(
                 viewModel.acceptVpnDisclosure()
                 startSelectedConnection()
             },
-            onDecline = { showVpnDisclosure = false }
+            onDecline = { showVpnDisclosure = false },
+            computer = computerFirstConnect
         )
     }
 
@@ -848,6 +837,10 @@ fun HomeScreen(
             verboseDebugLogs = routingSettings.verboseDebugLogs,
             onVerboseDebugLogsChanged = { enabled ->
                 viewModel.updateRoutingSettings(routingSettings.copy(verboseDebugLogs = enabled))
+            },
+            chromeDtls = routingSettings.olcrtcChromeDtls,
+            onChromeDtlsChanged = { enabled ->
+                viewModel.updateRoutingSettings(routingSettings.copy(olcrtcChromeDtls = enabled))
             },
             onSaveClick = {
                 onSaveLogsRequested(
