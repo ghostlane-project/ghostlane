@@ -1,12 +1,13 @@
-name: The app on tablets
+name: The branch's app on Android
 # Throwaway: pictures of the published app on Android screens of many sizes.
 on:
   push:
-    branches: [rust/look/tablets]
+    branches: [rust/look/after-android]
 permissions:
   contents: read
+  actions: read
 env:
-  TAG: v1.0.552
+  RUN: "51815314956"
   GH_TOKEN: ${{ github.token }}
 jobs:
   tablet:
@@ -20,11 +21,19 @@ jobs:
           - { n: tablet-11, profile: pixel_tablet, api: 35, target: google_apis }
           - { n: tablet-7, profile: "Nexus 7 2013", api: 34, target: google_apis }
           - { n: fold, profile: pixel_fold, api: 35, target: google_apis }
+          - { n: phone, profile: pixel_7, api: 35, target: google_apis }
+          - { n: small-phone, profile: "Nexus 4", api: 30, target: google_apis }
           - { n: tv, profile: tv_1080p, api: 34, target: android-tv }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with: { persist-credentials: false }
-      - run: gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir pkg --pattern 'Ghostlane-*-android-release.apk'
+      - run: |
+          set -euo pipefail
+          gh run download "$RUN" --repo "$GITHUB_REPOSITORY" --dir dl; find dl -name '*.apk' -exec ls -l {} +
+          apk="$(find dl -name '*.apk' | grep -v play | head -1)"; mkdir -p pkg
+          keytool -genkeypair -keystore k.jks -storepass android -keypass android -alias k -keyalg RSA -validity 30 -dname CN=look
+          tools="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          "$tools/zipalign" -f -p 4 "$apk" pkg/aligned.apk; "$tools/apksigner" sign --ks k.jks --ks-pass pass:android --out pkg/app.apk pkg/aligned.apk
       - run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
