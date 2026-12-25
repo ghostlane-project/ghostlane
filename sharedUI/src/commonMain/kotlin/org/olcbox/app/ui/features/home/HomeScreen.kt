@@ -72,6 +72,7 @@ import org.olcbox.app.net.ImportPreview
 import org.olcbox.app.net.transportKind
 import org.olcbox.app.ui.components.AdminPasswordDialog
 import org.olcbox.app.ui.components.CameraRationaleSheet
+import org.olcbox.app.ui.components.ComputerFirstConnect
 import org.olcbox.app.ui.components.VpnDisclosureScreen
 import org.olcbox.app.ui.components.kit.boardAction
 import org.olcbox.app.ui.components.kit.fill
@@ -124,6 +125,8 @@ fun HomeScreen(
      * desktop's connection mode. Null on a platform that does not say it.
      */
     onProxyModeClick: (() -> Unit)? = null,
+    /** A computer's note before the first connect. Null on a phone, which keeps its disclosure. */
+    computerFirstConnect: ComputerFirstConnect? = null,
     showSplitTunnelingButton: Boolean = false,
     onSplitTunnelingClick: () -> Unit = {},
     onOpenLocationSettings: (String?) -> Unit,
@@ -595,7 +598,8 @@ fun HomeScreen(
                 viewModel.acceptVpnDisclosure()
                 startSelectedConnection()
             },
-            onDecline = { showVpnDisclosure = false }
+            onDecline = { showVpnDisclosure = false },
+            computer = computerFirstConnect
         )
     }
 

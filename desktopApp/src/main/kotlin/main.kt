@@ -121,6 +121,8 @@ import org.olcbox.app.ui.components.ApplicationConnectionModeOption
 import org.olcbox.app.ui.components.ApplicationSocksProxySettings
 import org.olcbox.app.ui.components.ApplicationSettingsSheet
 import org.olcbox.app.ui.components.ApplicationUpdateOfferSheet
+import org.olcbox.app.ui.components.ComputerFirstConnect
+import org.olcbox.app.vpn.computerConnect
 import org.olcbox.app.ui.features.home.HomeScreenViewModel
 import org.olcbox.app.ui.features.home.browsableLink
 import org.olcbox.app.ui.features.locations.LocationViewModel
@@ -670,7 +672,18 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
                     onProxyModeClick = {
                         settingsAtConnectionMode = true
                         showDesktopSettings = true
-                    }
+                    },
+                    computerFirstConnect = ComputerFirstConnect(
+                        connect = computerConnect(effectiveConnectionMode?.mode),
+                        // Only where the whole computer is chosen and the proxy can be had.
+                        onUseProxy = {
+                            DesktopConnectionModePreference.select(DesktopConnectionMode.Proxy)
+                            selectedConnectionMode = DesktopConnectionMode.Proxy
+                        }.takeIf {
+                            effectiveConnectionMode?.mode != DesktopConnectionMode.Proxy &&
+                                connectionModeOptions.any { it.mode == DesktopConnectionMode.Proxy && it.enabled }
+                        }
+                    )
                 )
 
                 if (showDesktopSettings) {

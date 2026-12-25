@@ -1,6 +1,13 @@
 package org.olcbox.app.ui.components
 
 import multiplatform_app.sharedui.generated.resources.Res
+import multiplatform_app.sharedui.generated.resources.action_continue
+import multiplatform_app.sharedui.generated.resources.first_connect_linux
+import multiplatform_app.sharedui.generated.resources.first_connect_mac
+import multiplatform_app.sharedui.generated.resources.first_connect_proxy
+import multiplatform_app.sharedui.generated.resources.first_connect_subtitle
+import multiplatform_app.sharedui.generated.resources.first_connect_use_proxy
+import multiplatform_app.sharedui.generated.resources.first_connect_windows
 import org.jetbrains.compose.resources.stringResource
 import multiplatform_app.sharedui.generated.resources.vpn_disclosure_accept
 import multiplatform_app.sharedui.generated.resources.vpn_disclosure_body
@@ -45,9 +52,9 @@ import org.olcbox.app.ui.theme.LocalPkPalette
  * It also may not be combined with any other consent — this screen is about the
  * tunnel and nothing else, which is why it is not part of onboarding.
  *
- * Shown on every platform, not only the one that demands it. The behaviour is
- * the same everywhere and a screen that exists on one platform only is a screen
- * that stops matching the others the first time either is touched.
+ * The phones' text rests on that rule and is theirs. A computer gets a short one
+ * of its own ([ComputerFirstConnect]), because what happens there is different:
+ * an administrator question, a password, or nothing but the system proxy.
  *
  * Declining is a real outcome, and every way of closing the sheet without
  * accepting (a tap beside it, a drag down, Back, Escape) is that outcome. Only
@@ -57,21 +64,28 @@ import org.olcbox.app.ui.theme.LocalPkPalette
 fun VpnDisclosureScreen(
     onAccept: () -> Unit,
     onDecline: () -> Unit,
+    computer: ComputerFirstConnect? = null,
 ) {
     PkBottomSheet(
         title = stringResource(Res.string.vpn_disclosure_title),
-        subtitle = stringResource(Res.string.vpn_disclosure_subtitle),
+        subtitle = stringResource(
+            if (computer == null) Res.string.vpn_disclosure_subtitle else Res.string.first_connect_subtitle
+        ),
         // Waving it away is "Not now": Play forbids counting that as consent,
         // not as a refusal.
         onDismiss = onDecline
     ) {
-        VpnDisclosureBody(onAccept = onAccept, onDecline = onDecline)
+        VpnDisclosureBody(onAccept = onAccept, onDecline = onDecline, computer = computer)
     }
 }
 
 /** The sheet's contents, separately so a test can render them. */
 @Composable
-internal fun VpnDisclosureBody(onAccept: () -> Unit, onDecline: () -> Unit) {
+internal fun VpnDisclosureBody(
+    onAccept: () -> Unit,
+    onDecline: () -> Unit,
+    computer: ComputerFirstConnect? = null
+) {
     val palette = LocalPkPalette.current
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Column(
@@ -94,7 +108,17 @@ internal fun VpnDisclosureBody(onAccept: () -> Unit, onDecline: () -> Unit) {
                 .padding(15.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            disclosureBlocks(stringResource(Res.string.vpn_disclosure_body)).forEach { block ->
+            disclosureBlocks(
+                stringResource(
+                    when (computer?.connect) {
+                        null -> Res.string.vpn_disclosure_body
+                        ComputerConnect.WholeWindows -> Res.string.first_connect_windows
+                        ComputerConnect.WholeLinux -> Res.string.first_connect_linux
+                        ComputerConnect.WholeMac -> Res.string.first_connect_mac
+                        ComputerConnect.Proxy -> Res.string.first_connect_proxy
+                    }
+                )
+            ).forEach { block ->
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     block.heading?.let { heading ->
                         Text(
@@ -124,8 +148,22 @@ internal fun VpnDisclosureBody(onAccept: () -> Unit, onDecline: () -> Unit) {
             }
         }
 
-        PkSheetButton(label = stringResource(Res.string.vpn_disclosure_accept), onClick = onAccept, primary = true)
-        PkSheetButton(label = stringResource(Res.string.vpn_disclosure_decline), onClick = onDecline)
+        if (computer == null) {
+            PkSheetButton(label = stringResource(Res.string.vpn_disclosure_accept), onClick = onAccept, primary = true)
+            PkSheetButton(label = stringResource(Res.string.vpn_disclosure_decline), onClick = onDecline)
+        } else {
+            PkSheetButton(label = stringResource(Res.string.action_continue), onClick = onAccept, primary = true)
+            // Taking the other way is going on too: it connects, without the question.
+            computer.onUseProxy?.let { useProxy ->
+                PkSheetButton(
+                    label = stringResource(Res.string.first_connect_use_proxy),
+                    onClick = {
+                        useProxy()
+                        onAccept()
+                    }
+                )
+            }
+        }
     }
 }
 

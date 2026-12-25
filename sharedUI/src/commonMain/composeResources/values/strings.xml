@@ -569,8 +569,14 @@
     <string name="username_required">Username is required</string>
     <string name="vpn_disclosure_accept">I understand</string>
     <string name="vpn_disclosure_body">Ghostlane connects using your device's system VPN.\n\nWHAT IT DOES\n\nWhile connected, network traffic from this device is routed through the server you selected from your own server list. This is what a VPN is, and it is the only reason this app asks for VPN permission.\n\nYour device will ask you to allow this separately, in its own dialog, the first time you connect. You can end the connection at any time from this app or from system settings.\n\nWHAT THIS APP DOES WITH IT\n\nThe app does not read, record or transmit the contents of your traffic or the addresses you visit. When a server list is refreshed, its provider is told a random identifier the app made for this device, the device model and the system version, so it can count the devices on one list; an olcRTC server of that list is told the same identifier when you connect. Nothing else about you or this device is sent. There is no account here, no analytics, and no advertising identifier.\n\nYour server lists and the app's own log stay on this device.\n\nWHERE YOUR TRAFFIC GOES\n\nTo the server you selected, and nowhere else. That server is operated by whoever gave you the server list, and what it does with your traffic is governed by them. Ghostlane does not run it and does not sell one.\n\nTraffic is encrypted between this device and that server.\n\nTraffic is never redirected for advertising, and never routed anywhere for any purpose other than the connection you asked for.</string>
+    <string name="first_connect_windows">All programs on this computer will go through the server you picked.\n\nWindows will ask for administrator rights and Ghostlane will open again.\n\nTo stop, press Disconnect.</string>
+    <string name="first_connect_proxy">Only the programs that use the system proxy will go through the server you picked.\n\nOther programs connect as they did before.\n\nTo stop, press Disconnect.</string>
+    <string name="first_connect_mac">All programs on this Mac will go through the server you picked.\n\nTo stop, press Disconnect.</string>
+    <string name="first_connect_linux">All programs on this computer will go through the server you picked.\n\nYour system will ask for your password.\n\nTo stop, press Disconnect.</string>
     <string name="vpn_disclosure_decline">Not now</string>
     <string name="vpn_disclosure_subtitle">System VPN · your approval</string>
+    <string name="first_connect_use_proxy">Use proxy instead</string>
+    <string name="first_connect_subtitle">Before the first connection</string>
     <string name="vpn_disclosure_title">How the VPN connection works</string>
     <string name="window_maximize">Maximize</string>
     <string name="window_minimize">Minimize</string>

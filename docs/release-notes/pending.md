@@ -84,3 +84,5 @@ A server's flag is now a flag on Windows, where it was two dark letters, and on 
 The app no longer freezes when you tap beside the first Connect explanation, or swipe it away, or press Back. That now means "Not now".
 
 On a computer the welcome screen no longer promises a QR code that cannot be scanned there.
+
+On a computer the explanation before the first Connect is a few short lines about what will really happen, with a button to use the proxy instead where that is possible.

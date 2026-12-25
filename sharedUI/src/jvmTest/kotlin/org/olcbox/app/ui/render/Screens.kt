@@ -30,6 +30,8 @@ import org.olcbox.app.ui.components.RouterEntry
 import org.olcbox.app.ui.components.RouterExportSheet
 import org.olcbox.app.ui.components.RoutingSettingsScreen
 import org.olcbox.app.ui.components.SubscriptionSettingsScreen
+import org.olcbox.app.ui.components.ComputerConnect
+import org.olcbox.app.ui.components.ComputerFirstConnect
 import org.olcbox.app.ui.components.VpnDisclosureScreen
 import org.olcbox.app.ui.components.kit.pkPageMargins
 import org.olcbox.app.ui.features.home.components.AddConfigurationSheet
@@ -109,6 +111,16 @@ internal object Screens {
         "onboarding" to { OnboardingScreen(onFinished = {}, onAddServerList = {}) },
         "onboarding-iphone" to { OnboardingScreen(onFinished = {}, onAddServerList = {}, picksProtocol = false) },
         "onboarding-no-scan" to { OnboardingScreen(onFinished = {}, onAddServerList = {}, canScanQr = false) },
+        "first-connect-windows" to {
+            VpnDisclosureScreen(
+                onAccept = {},
+                onDecline = {},
+                computer = ComputerFirstConnect(ComputerConnect.WholeWindows, onUseProxy = {})
+            )
+        },
+        "first-connect-proxy" to {
+            VpnDisclosureScreen(onAccept = {}, onDecline = {}, computer = ComputerFirstConnect(ComputerConnect.Proxy))
+        },
         "disclosure" to { VpnDisclosureScreen(onAccept = {}, onDecline = {}) },
         "add" to {
             AddConfigurationSheet(

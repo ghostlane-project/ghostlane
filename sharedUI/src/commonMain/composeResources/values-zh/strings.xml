@@ -569,8 +569,14 @@
     <string name="username_required">必须填写用户名</string>
     <string name="vpn_disclosure_accept">我知道了</string>
     <string name="vpn_disclosure_body">Ghostlane 通过你设备的系统 VPN 进行连接。\n\n它的作用\n\n连接期间，此设备的网络流量会经由你从自己的服务器列表中选择的服务器传输。这就是 VPN 的本质，也是本应用请求 VPN 权限的唯一原因。\n\n第一次连接时，你的设备会在它自己的对话框中单独请求你的允许。你可以随时在本应用或系统设置中结束连接。\n\n本应用如何对待你的流量\n\n本应用不会读取、记录或传输你的流量内容和你访问的地址。刷新服务器列表时，列表的服务商会收到本应用为此设备生成的随机标识符、设备型号和系统版本，以便统计同一列表上的设备数量；该列表的 olcRTC 服务器会在你连接时收到同一个标识符。除此之外，不会发送任何关于你或此设备的信息。这里没有账号、没有分析统计，也没有广告标识符。\n\n你的服务器列表和应用自身的日志都只保存在此设备上。\n\n你的流量去往何处\n\n只去往你选择的服务器，不会去往其他地方。该服务器由向你提供服务器列表的一方运营，它如何处理你的流量由他们决定。Ghostlane 不运营该服务器，也不出售服务器。\n\n流量在此设备与该服务器之间是加密的。\n\n流量绝不会因广告而被重定向，也绝不会为了你所请求的连接之外的任何目的被转发到任何地方。</string>
+    <string name="first_connect_windows">这台电脑上的所有程序都会经由你选择的服务器。\n\nWindows 将请求管理员权限，Ghostlane 会重新打开。\n\n要停止，请点击“断开连接”。</string>
+    <string name="first_connect_proxy">只有使用系统代理的程序会经由你选择的服务器。\n\n其他程序照常连接。\n\n要停止，请点击“断开连接”。</string>
+    <string name="first_connect_mac">这台 Mac 上的所有程序都会经由你选择的服务器。\n\n要停止，请点击“断开连接”。</string>
+    <string name="first_connect_linux">这台电脑上的所有程序都会经由你选择的服务器。\n\n系统将要求输入密码。\n\n要停止，请点击“断开连接”。</string>
     <string name="vpn_disclosure_decline">暂不</string>
     <string name="vpn_disclosure_subtitle">系统 VPN · 需要你的同意</string>
+    <string name="first_connect_use_proxy">改用代理</string>
+    <string name="first_connect_subtitle">首次连接之前</string>
     <string name="vpn_disclosure_title">VPN 连接如何工作</string>
     <string name="window_maximize">最大化</string>
     <string name="window_minimize">最小化</string>
