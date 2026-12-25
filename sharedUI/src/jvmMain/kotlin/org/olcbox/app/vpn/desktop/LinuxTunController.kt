@@ -1,9 +1,14 @@
 package org.olcbox.app.vpn.desktop
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.olcbox.app.desktop.DesktopPaths
+import org.olcbox.app.vpn.ADMIN_RIGHTS_REFUSED_NO_PROXY
+import org.olcbox.app.vpn.AdminRightsRefused
+import java.io.ByteArrayOutputStream
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.TimeUnit
@@ -22,7 +27,16 @@ internal class LinuxTunController(
      * physical interface, rooms too: the app stops it, and no session file of
      * it is named here.
      */
-    private val enginesNaming: () -> String? = { null }
+    private val enginesNaming: () -> String? = { null },
+    /** Told while root's program is waited for, which is while the system asks for the password. */
+    private val askingForPassword: (Boolean) -> Unit = {},
+    /** How a command is run as root. */
+    private val privilege: (List<String>) -> List<String> = LinuxPrivilege::command,
+    /** `ip` with these arguments: what it printed, or null when it failed. */
+    private val ip: (List<String>) -> String? = ::runIp,
+    private val appDir: () -> Path = { DesktopPaths.appDataDir() },
+    /** How long hev is given to put the tunnel up, once it has been started. */
+    private val readyTimeoutMs: Long = TUN_READY_TIMEOUT_MS
 ) {
     /**
      * How hev hands the tun's datagrams to the SOCKS server behind it, which
@@ -47,6 +61,16 @@ internal class LinuxTunController(
 
 
     @Volatile private var routesInstalled = false
+
+    /** The root program that has said it is running hev: it takes the tunnel down itself when told. */
+    @Volatile private var supervisor: Process? = null
+
+    /**
+     * The start that just failed was refused the password. The teardowns that
+     * follow must not ask for it again, until something new is asked for: a
+     * connect, or the kill switch turned off.
+     */
+    @Volatile private var refused = false
 
     /**
      * hev was last started with the kill switch's scripts, so its pre-down
@@ -94,8 +118,11 @@ internal class LinuxTunController(
         username: String = "",
         password: String = "",
         /** How that server takes datagrams: [Udp.Associate] for a Go engine, [Udp.InTcp] for ghostlane-engine. */
-        udp: Udp = Udp.Associate
+        udp: Udp = Udp.Associate,
+        /** True once the person has given this start up, which may be while the password is asked for. */
+        abandoned: () -> Boolean = { false }
     ): Process {
+        refused = false
         // Over a block that is being held the scripts are the kill switch's,
         // whatever the setting says by now (it may have been switched off and
         // the cleanup refused): the plain up script deletes and flushes before
@@ -111,8 +138,8 @@ internal class LinuxTunController(
         // taken ("Device or resource busy"), so no connect gets through until
         // it is gone. Ending it needs root, which here is one more password,
         // in the one case where nothing else would do.
-        if (interfaceExists(TUN_NAME)) {
-            addLog("Linux TUN: a tunnel process from before still holds $TUN_NAME; ending it first")
+        if (tunExists()) {
+            addLog("Linux TUN: a tunnel process from before still holds the tun; ending it first")
             // What follows decides. Before the kill switch's scripts, the
             // switch being on or its block held, only the process is ended
             // and every rule stays as it is: a block that stands under that
@@ -132,23 +159,31 @@ internal class LinuxTunController(
             } else {
                 LinuxRoot.cleanup(
                     cleanupScriptText(
-                        removeBlockDevice = interfaceExists(KILL_SWITCH_DEVICE),
+                        removeBlockDevice = blockDeviceExists(),
                         endTunnel = true,
                         endEngines = false
                     ),
                     LinuxRoot.Then.Remove
                 )
             }
+            var denied: AdminRightsRefused? = null
             runCatching { runPrivileged(ending) }
-                .onFailure { addLog("Linux TUN: it could not be ended: ${it.message}") }
+                .onFailure {
+                    denied = it as? AdminRightsRefused
+                    addLog("Linux TUN: it could not be ended: ${denied?.said ?: it.message}")
+                }
             // Still there: the password was not given. A new hev started now
             // would exit on finding the device taken, and until it did the
             // old tun, with its rule and route in place, would pass for the
             // new one being ready: Connected, said over a dialog that is
             // still open.
-            if (interfaceExists(TUN_NAME)) {
+            if (tunExists()) {
+                denied?.let {
+                    refused = true
+                    throw it
+                }
                 error(
-                    "A tunnel from before still holds $TUN_NAME and could not be ended: that needs the " +
+                    "A tunnel from before still holds the tun and could not be ended: that needs the " +
                         "administrator's password. Connect again and give it"
                 )
             }
@@ -166,24 +201,36 @@ internal class LinuxTunController(
         Files.writeString(portNotePath(), socksPort.toString())
         // The scripts and the config are text handed to root, which writes
         // them in its own directory: nothing of root's is read from ours.
-        val process = startPrivilegedProcess(
-            LinuxRoot.hev(
-                hevSource = hevBinary.toString(),
-                hevSha256 = hevSha256,
-                upScript = upScriptContent(LinuxRoot.RP_FILTER_STATE, withSwitch),
-                downScript = downScriptContent(
-                    LinuxRoot.RP_FILTER_STATE,
-                    stopAskedPath = if (withSwitch) stopAskedPath().toString() else null,
-                    endsRunDir = LinuxRoot.RUN_DIR
-                )
+        val stopAsked = if (withSwitch) stopAskedPath().toString() else null
+        val naming = enginesNaming()
+        val gone = downScriptContent(LinuxRoot.RP_FILTER_STATE, stopAskedPath = stopAsked)
+        val command = LinuxRoot.hev(
+            hevSource = hevBinary.toString(),
+            hevSha256 = hevSha256,
+            upScript = upScriptContent(LinuxRoot.RP_FILTER_STATE, withSwitch),
+            downScript = downScriptContent(
+                LinuxRoot.RP_FILTER_STATE,
+                stopAskedPath = stopAsked,
+                endsRunDir = LinuxRoot.RUN_DIR
             ),
-            stdin = config
+            goneScript = if (naming != null) withEnginesEnded(gone, naming) else gone,
+            stopScript = cleanupScriptText(
+                removeBlockDevice = withSwitch || blockDeviceExists(),
+                endTunnel = false,
+                endEngines = true
+            )
         )
+        val asRoot = privilege(command)
+        // Nothing is asked of an app that is root already.
+        val asks = asRoot != command
+        val process = startPrivilegedProcess(asRoot, stdin = config + "\n" + LinuxRoot.CONFIG_END + "\n")
         // Not over one that is still alive: a hev that could not be ended holds
         // the tun, the new one exits on finding it taken, and the one to
         // remember is the one that holds it.
         if (ownTunnel?.isAlive != true) ownTunnel = process
         try {
+            waitForRoot(process, asks, abandoned)
+            supervisor = process
             waitForTunReady(process)
             routesInstalled = true
             addLog("Linux TUN connected on $TUN_NAME")
@@ -202,7 +249,8 @@ internal class LinuxTunController(
             }
             return process
         } catch (e: Exception) {
-            stop(process)
+            if (e is AdminRightsRefused) refused = true
+            withContext(NonCancellable) { stop(process) }
             throw e
         }
     }
@@ -211,22 +259,22 @@ internal class LinuxTunController(
      * Stops the tunnel's process and, unless the kill switch holds, removes
      * everything the tunnel put in.
      *
-     * The removal is the app's own cleanup, as root, and in practice it is
-     * that at every stop. hev's pre-down would do it on an orderly stop, and
-     * the hev built here stops in an orderly way on SIGINT only, while what
-     * [stopProcess] sends ends it at once. Whether it arrives at all when the
-     * app is not root itself has not been tried on a desktop: a hev started
-     * through pkexec or sudo runs as root, and by kill(2) only root may
-     * signal a root process. The marker is written all the same, for the
-     * stop that does reach the pre-down: a Ctrl-C in the terminal the app was
-     * started from goes to hev as well.
+     * The process is the root program that runs hev ([LinuxRoot]): told to
+     * stop, it ends hev and removes everything itself, with no second
+     * password. A cleanup of the app's own, which asks again, is for what
+     * that cannot reach: a tunnel left by an earlier run, or a program that
+     * did not answer.
      *
-     * Held, the process goes and the block stays, and no marker is written:
-     * a pre-down that runs now has not been asked.
+     * The marker is written first, for hev's pre-down, which also runs on a
+     * Ctrl-C in the terminal the app was started from.
+     *
+     * Held, the program is not told to stop: its input is closed, it ends hev
+     * and the block stays. No marker is written: a pre-down that runs now has
+     * not been asked.
      */
     suspend fun stop(process: Process?) {
         if (held) {
-            stopProcess(process)
+            stopProcess(process, ask = false)
             routesInstalled = false
             return
         }
@@ -236,7 +284,17 @@ internal class LinuxTunController(
             // and the cleanup below removes it.
             runCatching { Files.writeString(stopAskedPath(), "") }
         }
-        stopProcess(process)
+        stopProcess(process, ask = true)
+
+        // Refused at the start: nothing of this run is there to remove, and
+        // what an earlier one left needs the answer that was just given.
+        if (refused) {
+            routesInstalled = false
+            startedWithKillSwitch = false
+            runCatching { Files.deleteIfExists(stopAskedPath()) }
+            held = blockLeftStanding()
+            return
+        }
 
         if (routesInstalled) {
             waitForRoutesRemoved()
@@ -248,8 +306,8 @@ internal class LinuxTunController(
         // would exit on finding the device taken. The cleanup runs as root,
         // so the cleanup ends it. The tun exists exactly as long as a process
         // holds it, which is what is asked here.
-        val tunnelStillUp = interfaceExists(TUN_NAME)
-        val blockDevice = interfaceExists(KILL_SWITCH_DEVICE)
+        val tunnelStillUp = tunExists()
+        val blockDevice = blockDeviceExists()
         // A room's engine is root's as well. One that is still there is
         // reason enough for the cleanup by itself: a connect given up at the
         // tunnel's password dialog has an engine joined to its room and
@@ -300,6 +358,7 @@ internal class LinuxTunController(
      */
     fun endHold() {
         held = false
+        refused = false
     }
 
     /**
@@ -370,11 +429,56 @@ internal class LinuxTunController(
      * the user; the script, which runs as root, only asks whether it exists.
      */
     private fun stopAskedPath(): Path {
-        return DesktopPaths.appDataDir().resolve("linux-tun-stop.asked")
+        return appDir().resolve("linux-tun-stop.asked")
+    }
+
+    /**
+     * Waits for root's program to say it is about to start hev. Until then the
+     * system may be asking the person for the password, so the tunnel's own
+     * time limit does not run yet. Read a byte at a time and only what is
+     * there: what follows the line is the log reader's, and the wait can be
+     * given up.
+     */
+    private suspend fun waitForRoot(process: Process, asks: Boolean, abandoned: () -> Boolean) {
+        val said = ByteArrayOutputStream()
+        val output = process.inputStream
+        val deadline = System.currentTimeMillis() + PASSWORD_TIMEOUT_MS
+        fun ready() = said.toString(Charsets.UTF_8).contains(LinuxRoot.READY + "\n")
+        if (asks) askingForPassword(true)
+        try {
+            while (!ready()) {
+                if (abandoned()) throw CancellationException("Desktop start superseded")
+                if (output.available() > 0) {
+                    val next = output.read()
+                    if (next >= 0) said.write(next)
+                    continue
+                }
+                if (!process.isAlive) {
+                    said.write(output.readBytes())
+                    if (ready()) return
+                    failedBeforeTheTunnel(process.exitValue(), said.toString(Charsets.UTF_8))
+                }
+                if (System.currentTimeMillis() > deadline) error("the password was not given in time")
+                delay(TUN_READY_POLL_MS)
+            }
+        } finally {
+            if (asks) askingForPassword(false)
+        }
+    }
+
+    private fun failedBeforeTheTunnel(exit: Int, output: String): Nothing {
+        val words = output.lineSequence().filterNot { it == LinuxRoot.ROOT }.joinToString("\n").trim()
+        refusalOf(exit, output)?.let { throw it }
+        error(
+            buildString {
+                append("hev-socks5-tunnel exited before $TUN_NAME was ready")
+                if (words.isNotBlank()) append(": ").append(words)
+            }
+        )
     }
 
     private suspend fun waitForTunReady(process: Process) {
-        val deadline = System.currentTimeMillis() + TUN_READY_TIMEOUT_MS
+        val deadline = System.currentTimeMillis() + readyTimeoutMs
         while (System.currentTimeMillis() < deadline) {
             if (!process.isAlive) {
                 val output = process.inputStream.bufferedReader().use { it.readText() }.trim()
@@ -385,65 +489,38 @@ internal class LinuxTunController(
                     }
                 )
             }
-            if (interfaceExists() && routeRuleExists() && routeTableExists()) return
+            if (interfaceExists(TUN_NAME) && routeRuleExists() && routeTableExists()) return
             delay(TUN_READY_POLL_MS)
         }
         error("$TUN_NAME routes were not installed")
     }
 
-    private suspend fun interfaceExists(name: String = TUN_NAME): Boolean = withContext(Dispatchers.IO) {
-        runCatching {
-            val process = ProcessBuilder("ip", "link", "show", name)
-                .redirectErrorStream(true)
-                .start()
-            process.waitFor(1, TimeUnit.SECONDS) && process.exitValue() == 0
-        }.getOrDefault(false)
+    private suspend fun interfaceExists(name: String): Boolean = withContext(Dispatchers.IO) {
+        ip(listOf("link", "show", name)) != null
     }
 
+    /** The tun under its name or under the one an earlier version gave it. */
+    private suspend fun tunExists(): Boolean = TUN_NAMES.any { interfaceExists(it) }
+
+    private suspend fun blockDeviceExists(): Boolean = KILL_SWITCH_DEVICES.any { interfaceExists(it) }
+
     private suspend fun routeRuleExists(): Boolean = withContext(Dispatchers.IO) {
-        runCatching {
-            val process = ProcessBuilder("ip", "rule", "show")
-                .redirectErrorStream(true)
-                .start()
-            val output = process.inputStream.bufferedReader().use { it.readText() }
-            process.waitFor(1, TimeUnit.SECONDS) &&
-                    process.exitValue() == 0 &&
-                    output.lineSequence().any { line ->
-                        val trimmed = line.trim()
-                        (
-                            trimmed.startsWith("$TUN_RULE_PREF:") ||
-                                trimmed.contains("pref $TUN_RULE_PREF")
-                            ) &&
-                            trimmed.contains("lookup $ROUTE_TABLE")
-                    }
-        }.getOrDefault(false)
+        ip(listOf("rule", "show")).orEmpty().lineSequence().any { line ->
+            val trimmed = line.trim()
+            (trimmed.startsWith("$TUN_RULE_PREF:") || trimmed.contains("pref $TUN_RULE_PREF")) &&
+                trimmed.contains("lookup $ROUTE_TABLE")
+        }
     }
 
     private suspend fun routeTableExists(): Boolean = withContext(Dispatchers.IO) {
-        runCatching {
-            val process = ProcessBuilder("ip", "route", "show", "table", ROUTE_TABLE)
-                .redirectErrorStream(true)
-                .start()
-            val output = process.inputStream.bufferedReader().use { it.readText() }
-            process.waitFor(1, TimeUnit.SECONDS) &&
-                    process.exitValue() == 0 &&
-                    output.lineSequence().any { line ->
-                        line.trim().startsWith("default dev $TUN_NAME")
-                    }
-        }.getOrDefault(false)
+        ip(listOf("route", "show", "table", ROUTE_TABLE)).orEmpty().lineSequence().any { line ->
+            TUN_NAMES.any { line.trim().startsWith("default dev $it ") || line.trim() == "default dev $it" }
+        }
     }
 
     /** Whether the kill switch's own route is in the tun's table, with or without the tun's beside it. */
     private suspend fun killSwitchRouteExists(): Boolean = withContext(Dispatchers.IO) {
-        runCatching {
-            val process = ProcessBuilder("ip", "route", "show", "table", ROUTE_TABLE)
-                .redirectErrorStream(true)
-                .start()
-            val output = process.inputStream.bufferedReader().use { it.readText() }
-            process.waitFor(1, TimeUnit.SECONDS) &&
-                    process.exitValue() == 0 &&
-                    LinuxKillSwitch.routeStands(output)
-        }.getOrDefault(false)
+        LinuxKillSwitch.routeStands(ip(listOf("route", "show", "table", ROUTE_TABLE)).orEmpty())
     }
 
     /**
@@ -468,7 +545,7 @@ internal class LinuxTunController(
      * the app saying "disconnected" over a machine that was still blocked.
      */
     private suspend fun blockLeftStanding(): Boolean =
-        blockStands() && (ownTunnel?.isAlive == true || !interfaceExists() || tunnelLeadsNowhere())
+        blockStands() && (ownTunnel?.isAlive == true || !tunExists() || tunnelLeadsNowhere())
 
     /**
      * Whether the tun that is there hands what it takes to nobody. hev runs
@@ -480,7 +557,7 @@ internal class LinuxTunController(
      * cores that outlived a killed one, and is left alone.
      */
     private suspend fun tunnelLeadsNowhere(): Boolean = withContext(Dispatchers.IO) {
-        if (!interfaceExists()) return@withContext false
+        if (!tunExists()) return@withContext false
         val port = runCatching { Files.readString(portNotePath()).trim().toInt() }.getOrNull()
             ?: return@withContext false
         runCatching {
@@ -495,12 +572,12 @@ internal class LinuxTunController(
      * The port hev was started for, in the app's own file: hev's config is
      * root's now, in root's directory, and holds the login as well.
      */
-    private fun portNotePath(): Path = DesktopPaths.appDataDir().resolve("linux-tun.port")
+    private fun portNotePath(): Path = appDir().resolve("linux-tun.port")
 
     /** What an earlier version of the app left in its own directory, which root no longer reads. */
     private fun removeOldRootFiles() {
         for (name in listOf("linux-tun.yml", "linux-tun-up.sh", "linux-tun-down.sh", "linux-rp-filter.state")) {
-            runCatching { Files.deleteIfExists(DesktopPaths.appDataDir().resolve(name)) }
+            runCatching { Files.deleteIfExists(appDir().resolve(name)) }
         }
     }
 
@@ -535,29 +612,54 @@ internal class LinuxTunController(
     }
 
     private suspend fun runPrivilegedCommand(command: List<String>): String = withContext(Dispatchers.IO) {
-        val process = ProcessBuilder(LinuxPrivilege.command(command))
+        val process = ProcessBuilder(privilege(command))
             .redirectErrorStream(true)
             .start()
         val output = process.inputStream.bufferedReader().use { it.readText() }
         val exitCode = process.waitFor()
         if (exitCode != 0) {
+            refusalOf(exitCode, output)?.let { throw it }
             error("the privileged step failed with code $exitCode: $output")
         }
         output
     }
 
+    /** Starts [command], which is already the one that runs it as root. */
     private fun startPrivilegedProcess(command: List<String>, stdin: String): Process {
-        val process = ProcessBuilder(LinuxPrivilege.command(command))
+        val process = ProcessBuilder(command)
             .redirectErrorStream(true)
             .start()
         // hev's config, which may carry the SOCKS login: on standard input and
-        // not on a command line, where every user's ps would show it.
-        runCatching { process.outputStream.use { it.write(stdin.toByteArray(Charsets.UTF_8)) } }
+        // not on a command line, where every user's ps would show it. The pipe
+        // stays open: it is how the program is told to stop, and how it learns
+        // that the app is gone.
+        runCatching {
+            process.outputStream.write(stdin.toByteArray(Charsets.UTF_8))
+            process.outputStream.flush()
+        }
         return process
     }
 
-    private fun stopProcess(process: Process?) {
-        if (process == null || !process.isAlive) return
+    /**
+     * Ends the root program. One that is running is told ([ask]: take the
+     * tunnel down, block and all) or just has its input closed, and is given
+     * the time to do it. One that never got that far is pkexec still asking,
+     * which the user's own signal can end.
+     */
+    private fun stopProcess(process: Process?, ask: Boolean) {
+        if (process == null) return
+        if (ask) {
+            runCatching {
+                process.outputStream.write((LinuxRoot.STOP_WORD + "\n").toByteArray())
+                process.outputStream.flush()
+            }
+        }
+        runCatching { process.outputStream.close() }
+        if (process === supervisor) {
+            supervisor = null
+            if (process.waitFor(SUPERVISOR_STOP_TIMEOUT_MS, TimeUnit.MILLISECONDS)) return
+        }
+        if (!process.isAlive) return
         process.toHandle().descendants().forEach { it.destroy() }
         process.destroy()
         if (!process.waitFor(PROCESS_STOP_TIMEOUT_MS, TimeUnit.MILLISECONDS)) {
@@ -568,7 +670,11 @@ internal class LinuxTunController(
     }
 
     internal companion object {
-        const val TUN_NAME = "olcbox0"
+        const val TUN_NAME = "ghostlane0"
+
+        /** What earlier versions called the tun: one can still stand after an update. */
+        const val OLD_TUN_NAME = "olcbox0"
+        val TUN_NAMES = listOf(TUN_NAME, OLD_TUN_NAME)
         const val TUN_MTU = 1500
         const val TUN_IPV4_ADDRESS = "10.0.88.88"
         const val MAPDNS_ADDRESS = "1.1.1.1"
@@ -579,7 +685,9 @@ internal class LinuxTunController(
         const val TUN_RULE_PREF = "20"
 
         /** The kill switch's dummy device ([LinuxKillSwitch]). */
-        const val KILL_SWITCH_DEVICE = "olcboxks0"
+        const val KILL_SWITCH_DEVICE = "ghostlaneks0"
+        const val OLD_KILL_SWITCH_DEVICE = "olcboxks0"
+        val KILL_SWITCH_DEVICES = listOf(KILL_SWITCH_DEVICE, OLD_KILL_SWITCH_DEVICE)
 
         /** The last metric there is: the tun's own default, at 0, wins for as long as the tun exists. */
         const val KILL_SWITCH_METRIC = "4294967295"
@@ -588,6 +696,12 @@ internal class LinuxTunController(
         const val ROUTE_CLEANUP_TIMEOUT_MS = 2_000L
         const val PROCESS_STOP_TIMEOUT_MS = 3_000L
         const val PROCESS_KILL_TIMEOUT_MS = 1_000L
+
+        /** The longest the system's password question is waited on. */
+        const val PASSWORD_TIMEOUT_MS = 5 * 60_000L
+
+        /** hev's four seconds, the scripts, and the engines' three. */
+        const val SUPERVISOR_STOP_TIMEOUT_MS = 15_000L
 
         /** How long a leftover tunnel's port is given to answer; it is on this machine. */
         const val PORT_ASK_MS = 500
@@ -899,6 +1013,7 @@ internal class LinuxTunController(
                 ip -6 rule del lookup $ROUTE_TABLE pref $TUN_RULE_PREF 2>/dev/null || true
                 ip -6 route flush table $ROUTE_TABLE 2>/dev/null || true
                 ip link del $KILL_SWITCH_DEVICE 2>/dev/null || true
+                ip link del $OLD_KILL_SWITCH_DEVICE 2>/dev/null || true
                 if command -v resolvectl >/dev/null 2>&1; then
                   resolvectl revert $TUN_NAME >/dev/null 2>&1 || true
                 fi
@@ -944,7 +1059,7 @@ internal class LinuxTunController(
             if [ "${'$'}#" -eq 0 ]; then
               attempt=0
               while [ "${'$'}attempt" -lt 5 ]; do
-                holders=${'$'}(grep -rls '^iff:[[:space:]]*$TUN_NAME${'$'}' /proc/[0-9]*/fdinfo 2>/dev/null | cut -d/ -f3 | sort -u)
+                holders=${'$'}(grep -rlsE '^iff:[[:space:]]*($TUN_NAME|$OLD_TUN_NAME)${'$'}' /proc/[0-9]*/fdinfo 2>/dev/null | cut -d/ -f3 | sort -u)
                 [ -n "${'$'}holders" ] || break
                 case "${'$'}attempt" in
                   0) sig=INT ;;
@@ -988,13 +1103,16 @@ internal class LinuxTunController(
          *
          * Asked to end, then killed after three seconds, and only when the
          * app runs the script, as [tunnelEndLines].
+         *
+         * The script and the program that runs it carry these words too, in
+         * the text they were handed, and are left out.
          */
         internal fun engineEndLines(naming: String): String = """
             if [ "${'$'}#" -eq 0 ]; then
               naming=NAMING
               attempt=0
               while [ "${'$'}attempt" -lt 5 ]; do
-                engines=${'$'}(printf '%s\n' "${'$'}naming" | grep -lasF -f - /proc/[0-9]*/cmdline 2>/dev/null | cut -d/ -f3 | sort -u)
+                engines=${'$'}(printf '%s\n' "${'$'}naming" | grep -lasF -f - /proc/[0-9]*/cmdline 2>/dev/null | cut -d/ -f3 | sort -u | grep -vxF -e "${'$'}${'$'}" -e "${'$'}PPID" || true)
                 [ -n "${'$'}engines" ] || break
                 if [ "${'$'}attempt" -lt 3 ]; then sig=TERM; else sig=KILL; fi
                 for pid in ${'$'}engines; do kill -"${'$'}sig" "${'$'}pid" 2>/dev/null || true; done
@@ -1029,6 +1147,24 @@ internal class LinuxTunController(
         }
     }
 }
+
+private fun runIp(args: List<String>): String? = runCatching {
+    val process = ProcessBuilder(listOf("ip") + args).redirectErrorStream(true).start()
+    val output = process.inputStream.bufferedReader().use { it.readText() }
+    output.takeIf { process.waitFor(1, TimeUnit.SECONDS) && process.exitValue() == 0 }
+}.getOrNull()
+
+/**
+ * pkexec answers 126 when its question was closed and 127 when the person was
+ * not authorised. The same numbers out of a program that did start as root are
+ * a fault of that program, which [LinuxRoot.ROOT] tells apart.
+ */
+internal fun refusalOf(exit: Int, output: String): AdminRightsRefused? =
+    if ((exit == 126 || exit == 127) && LinuxRoot.ROOT !in output) {
+        AdminRightsRefused(ADMIN_RIGHTS_REFUSED_NO_PROXY, output.trim().ifEmpty { "pkexec exited with $exit" })
+    } else {
+        null
+    }
 
 internal object LinuxPrivilege {
     fun command(command: List<String>): List<String> {

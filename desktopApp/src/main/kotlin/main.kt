@@ -400,8 +400,9 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
         }
         checkUpdate(manual = false)
         if (start.has(WINDOWS_ELEVATED_START_ARGUMENT)) {
+            // Back where the person was: the same server, and the connect they pressed.
             dependencies.homeViewModel.loadCurrentConfig {
-                dependencies.homeViewModel.ToggleVpn()
+                dependencies.homeViewModel.connectUnasked()
             }
         }
     }

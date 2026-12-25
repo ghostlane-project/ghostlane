@@ -192,7 +192,7 @@ internal object DesktopDnsResolver {
             .mapNotNull { line ->
                 DEFAULT_ROUTE_DEVICE.find(line)?.groupValues?.getOrNull(1)
             }
-            .firstOrNull { it != LinuxTunController.TUN_NAME }
+            .firstOrNull { it !in LinuxTunController.TUN_NAMES }
     }
 
     internal fun selectLinuxDnsServer(
