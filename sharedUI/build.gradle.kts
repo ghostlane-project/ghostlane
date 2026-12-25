@@ -467,6 +467,12 @@ kotlin {
             implementation(libs.dbus.java.transport.unix)
         }
 
+        jvmTest.dependencies {
+            // Already in the app, under Compose's back handling; named here so a
+            // test can send the step back that a window sends for Escape.
+            implementation("org.jetbrains.androidx.navigationevent:navigationevent-compose:1.1.0")
+        }
+
         iosMain.dependencies {
             implementation(libs.ktor.client.darwin)
             implementation(libs.kstore.file)

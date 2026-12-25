@@ -1,5 +1,6 @@
 package org.olcbox.app.ui.components
 
+import multiplatform_app.sharedui.generated.resources.version_named
 import multiplatform_app.sharedui.generated.resources.Res
 import org.jetbrains.compose.resources.stringResource
 import multiplatform_app.sharedui.generated.resources.action_download
@@ -7,7 +8,6 @@ import multiplatform_app.sharedui.generated.resources.action_hide
 import multiplatform_app.sharedui.generated.resources.action_later
 import multiplatform_app.sharedui.generated.resources.update_available
 import multiplatform_app.sharedui.generated.resources.update_downloading_percent
-import multiplatform_app.sharedui.generated.resources.update_version
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -38,14 +38,16 @@ fun ApplicationUpdateOfferSheet(
     info: AppUpdateInfo,
     downloadProgress: Float?,
     onLater: () -> Unit,
-    onDownload: () -> Unit
+    onDownload: () -> Unit,
+    /** Why the download did not happen, said where the person pressed for it. */
+    problem: String? = null
 ) {
     PkBottomSheet(
         title = stringResource(Res.string.update_available),
         subtitle = null,
         onDismiss = onLater
     ) {
-        ApplicationUpdateOfferBody(info, downloadProgress, onLater, onDownload)
+        ApplicationUpdateOfferBody(info, downloadProgress, onLater, onDownload, problem)
     }
 }
 
@@ -55,14 +57,15 @@ internal fun ApplicationUpdateOfferBody(
     info: AppUpdateInfo,
     downloadProgress: Float?,
     onLater: () -> Unit,
-    onDownload: () -> Unit
+    onDownload: () -> Unit,
+    problem: String? = null
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Column(
             modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            val version = stringResource(Res.string.update_version, info.version)
+            val version = stringResource(Res.string.version_named, info.version)
             Text(
                 text = listOfNotNull(version, info.asset.sizeBytes?.formatBytes()).joinToString(" · "),
                 style = MaterialTheme.typography.bodyLarge,
@@ -79,6 +82,12 @@ internal fun ApplicationUpdateOfferBody(
                     progress = { done },
                     color = LocalPkPalette.current.accent,
                     modifier = Modifier.fillMaxWidth()
+                )
+            } else if (problem != null) {
+                Text(
+                    text = problem,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error
                 )
             }
         }

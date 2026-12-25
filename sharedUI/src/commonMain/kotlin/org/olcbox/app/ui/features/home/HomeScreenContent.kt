@@ -9,8 +9,8 @@ import org.jetbrains.compose.resources.stringResource
 import multiplatform_app.sharedui.generated.resources.add_connection
 import multiplatform_app.sharedui.generated.resources.app_settings
 import multiplatform_app.sharedui.generated.resources.lock_admin
-import multiplatform_app.sharedui.generated.resources.settings_diagnostics
-import multiplatform_app.sharedui.generated.resources.split_tunneling
+import multiplatform_app.sharedui.generated.resources.settings_app_log
+import multiplatform_app.sharedui.generated.resources.outside_apps_title
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -468,7 +468,7 @@ private fun HomeHeader(chrome: HomeChrome, callbacks: HomeCallbacks) {
             add(
                 PkHeaderAction(
                     icon = PkIcons.History,
-                    label = stringResource(Res.string.settings_diagnostics),
+                    label = stringResource(Res.string.settings_app_log),
                     onClick = callbacks.onDiagnosticsClick
                 )
             )
@@ -485,7 +485,7 @@ private fun HomeHeader(chrome: HomeChrome, callbacks: HomeCallbacks) {
                 add(
                     PkHeaderAction(
                         icon = PkIcons.Shield,
-                        label = stringResource(Res.string.split_tunneling),
+                        label = stringResource(Res.string.outside_apps_title),
                         onClick = callbacks.onSplitTunnelingClick
                     )
                 )

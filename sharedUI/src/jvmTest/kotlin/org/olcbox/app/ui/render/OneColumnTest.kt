@@ -316,7 +316,7 @@ class OneColumnTest {
         val tall = Phone("tablet", 1024, 1366)
         for (window in listOf(tall, wide)) {
             laidOutOn(window, { Screens.Settings(subscriptions = Screens.manyLists) }) {
-                open("Server lists and sharing")
+                open("My server lists")
                 onRoot().performMouseInput {
                     moveTo(Offset(20f * DENSITY, window.heightDp * DENSITY * 0.9f))
                     scroll(3f)
@@ -387,7 +387,7 @@ class OneColumnTest {
             slash()
             waitForIdle()
             assertEquals(0, fields(), "a key pressed over the settings opened the search under them")
-            open("Application log")
+            open("Log")
             repeat(2) {
                 onNode(hasContentDescription("Back") and hasClickAction()).performClick()
                 mainClock.advanceTimeBy(600)

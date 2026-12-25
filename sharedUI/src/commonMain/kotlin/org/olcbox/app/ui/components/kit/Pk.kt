@@ -56,6 +56,10 @@ object PkBrand {
 
     /** Where a user with no subscription is sent to get one. */
     const val siteUrl = "https://proofkit.org"
+
+    /** The app's own repository: its source, and the pages the settings open. */
+    const val sourceUrl = "https://github.com/ghostlane-project/ghostlane"
+    const val privacyUrl = "$sourceUrl/blob/main/docs/privacy.md"
 }
 
 /**

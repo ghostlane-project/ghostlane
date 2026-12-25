@@ -1,16 +1,24 @@
 package org.olcbox.app.ui.features.home.components
 
+import multiplatform_app.sharedui.generated.resources.action_save
+import multiplatform_app.sharedui.generated.resources.settings_app_log
+import multiplatform_app.sharedui.generated.resources.logs_no_entries
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
+import org.olcbox.app.ui.components.kit.pkTvFocus
 import multiplatform_app.sharedui.generated.resources.Res
 import org.jetbrains.compose.resources.stringResource
-import multiplatform_app.sharedui.generated.resources.action_export
 import multiplatform_app.sharedui.generated.resources.action_share
 import multiplatform_app.sharedui.generated.resources.logs_debug
 import multiplatform_app.sharedui.generated.resources.logs_debug_note
 import multiplatform_app.sharedui.generated.resources.logs_scrub_note
 import multiplatform_app.sharedui.generated.resources.logs_scrubbed
-import multiplatform_app.sharedui.generated.resources.settings_diagnostics
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -48,26 +56,62 @@ fun LogsSheet(
     onChromeDtlsChanged: (Boolean) -> Unit,
     onSaveClick: () -> Unit,
     onShareClick: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    /** What the last Save or Share said. Said here: the sheet covers the board's own messages. */
+    result: String? = null
 ) {
     PkBottomSheet(
-        title = stringResource(Res.string.settings_diagnostics),
+        title = stringResource(Res.string.settings_app_log),
         subtitle = stringResource(Res.string.logs_scrubbed),
         onDismiss = onDismiss
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            // Everything above the buttons scrolls in the height they leave. The
-            // log is four hundred points of it on its own; on a small phone the
-            // note and the two buttons under it were what paid for that.
-            Column(
-                modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
+        LogsContent(
+            logs = logs,
+            verboseDebugLogs = verboseDebugLogs,
+            onVerboseDebugLogsChanged = onVerboseDebugLogsChanged,
+            chromeDtls = chromeDtls,
+            onChromeDtlsChanged = onChromeDtlsChanged,
+            onSaveClick = onSaveClick,
+            onShareClick = onShareClick,
+            result = result
+        )
+    }
+}
+
+/**
+ * The log, the same under the board's button and as a page of the settings, so
+ * that whatever a person was told to press is there in both.
+ *
+ * [logHeight] is set by a page, which knows how much room it has; a sheet leaves
+ * it null and the box takes what its lines need, within limits.
+ */
+@Composable
+fun LogsContent(
+    logs: List<String>,
+    verboseDebugLogs: Boolean,
+    onVerboseDebugLogsChanged: (Boolean) -> Unit,
+    chromeDtls: Boolean,
+    onChromeDtlsChanged: (Boolean) -> Unit,
+    onSaveClick: () -> Unit,
+    onShareClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    logHeight: Dp? = null,
+    result: String? = null
+) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        // Everything above the buttons scrolls in the height they leave. The
+        // log is four hundred points of it on its own; on a small phone the
+        // note and the two buttons under it were what paid for that.
+        Column(
+            modifier = Modifier.weight(1f, fill = logHeight != null).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
             PkCardSunken(modifier = Modifier.fillMaxWidth()) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { onVerboseDebugLogsChanged(!verboseDebugLogs) }
+                        .pkTvFocus()
+                        .toggleable(value = verboseDebugLogs, role = Role.Switch, onValueChange = onVerboseDebugLogsChanged)
                         .padding(13.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -88,12 +132,26 @@ fun LogsSheet(
             // is looking for why it does not connect, not among the settings.
             OlcrtcHandshakeRow(checked = chromeDtls, enabled = true, onCheckedChange = onChromeDtlsChanged)
 
-            PkCardSunken(modifier = Modifier.fillMaxWidth().heightIn(min = 180.dp, max = 420.dp)) {
-                LogLines(
-                    logs = logs,
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(13.dp)
-                )
+            val height = if (logHeight != null) {
+                Modifier.height(logHeight)
+            } else {
+                Modifier.heightIn(min = 180.dp, max = 420.dp)
+            }
+            PkCardSunken(modifier = Modifier.fillMaxWidth().then(height)) {
+                if (logs.isEmpty()) {
+                    Text(
+                        text = stringResource(Res.string.logs_no_entries),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = LocalPkPalette.current.textMuted,
+                        modifier = Modifier.padding(13.dp)
+                    )
+                } else {
+                    LogLines(
+                        logs = logs,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(13.dp)
+                    )
+                }
             }
 
             // Says what the scrubber does, where a user decides whether to send
@@ -103,21 +161,28 @@ fun LogsSheet(
                 style = MaterialTheme.typography.bodySmall,
                 color = LocalPkPalette.current.textMuted
             )
+        }
 
-            }
+        if (result != null) {
+            Text(
+                text = result,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+            )
+        }
 
-            PkEvenRow(gap = 9.dp) {
-                PkSheetButton(
-                    label = stringResource(Res.string.action_export),
-                    onClick = onSaveClick,
-                    enabled = logs.isNotEmpty()
-                )
-                PkSheetButton(
-                    label = stringResource(Res.string.action_share),
-                    onClick = onShareClick,
-                    enabled = logs.isNotEmpty()
-                )
-            }
+        PkEvenRow(gap = 9.dp) {
+            PkSheetButton(
+                label = stringResource(Res.string.action_save),
+                onClick = onSaveClick,
+                enabled = logs.isNotEmpty()
+            )
+            PkSheetButton(
+                label = stringResource(Res.string.action_share),
+                onClick = onShareClick,
+                enabled = logs.isNotEmpty()
+            )
         }
     }
 }

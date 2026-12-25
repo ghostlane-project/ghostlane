@@ -167,7 +167,9 @@ fun RoutingSettingsScreen(
      * the user's own [settings]: the provider's plan is only added at a start.
      */
     providerCard: ProviderRoutingCard? = null,
-    onProviderRoutingChanged: (Boolean) -> Unit = {}
+    onProviderRoutingChanged: (Boolean) -> Unit = {},
+    /** False inside the settings, whose own header stands over every page. */
+    showHeader: Boolean = true
 ) {
     var selectingRegion by remember { mutableStateOf(false) }
     // What is in force is what the row says; the person's own choice is behind it.
@@ -205,11 +207,13 @@ fun RoutingSettingsScreen(
         modifier = Modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .pkPageMargins(24.dp)
-            .padding(bottom = 32.dp)
+            .pkPageMargins(20.dp)
+            .padding(top = 4.dp, bottom = 32.dp)
     ) {
-        PkScreenHeader(title = stringResource(Res.string.settings_routing), onBack = onBack)
-        Spacer(Modifier.height(12.dp))
+        if (showHeader) {
+            PkScreenHeader(title = stringResource(Res.string.settings_routing), onBack = onBack)
+            Spacer(Modifier.height(12.dp))
+        }
         PkGroup({
             RoutingValueRow(
                 icon = PkIcons.SwapVert,
@@ -376,13 +380,13 @@ private fun RoutingChoiceRow(selected: Boolean, icon: ImageVector, title: String
             .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 14.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(icon, null, tint = (if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant).copy(alpha = alpha), modifier = Modifier.size(22.dp))
+        Icon(icon, null, tint = (if (selected) LocalPkPalette.current.accent else MaterialTheme.colorScheme.onSurfaceVariant).copy(alpha = alpha), modifier = Modifier.size(22.dp))
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(title, color = MaterialTheme.colorScheme.onSurface.copy(alpha = alpha), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha), fontSize = 12.sp, maxLines = 6, overflow = TextOverflow.Ellipsis)
         }
-        if (selected) Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.primary.copy(alpha = alpha), modifier = Modifier.size(20.dp))
+        if (selected) Icon(Icons.Rounded.Check, null, tint = LocalPkPalette.current.accent.copy(alpha = alpha), modifier = Modifier.size(20.dp))
     }
 }
 
@@ -408,7 +412,7 @@ private fun RoutingValueRow(icon: ImageVector, title: String, subtitle: String?,
                     Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface.copy(alpha = alpha))
                 },
                 end = {
-                    Text(value, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary.copy(alpha = alpha))
+                    Text(value, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = LocalPkPalette.current.accent.copy(alpha = alpha))
                 }
             )
             if (subtitle != null) {
@@ -713,7 +717,7 @@ private fun RuleListBlock(
                 )
             }
             // One entry has its own button for it.
-            if (entries.size > 1) TextButton(onClick = { confirming = true }, enabled = enabled, modifier = Modifier.pkTvFocus()) {
+            if (entries.size > 1) TextButton(colors = limeTextButton(), onClick = { confirming = true }, enabled = enabled, modifier = Modifier.pkTvFocus()) {
                 Text(stringResource(Res.string.routing_rules_clear), color = pk.danger.copy(alpha = if (enabled) 1f else 0.42f))
             }
         }

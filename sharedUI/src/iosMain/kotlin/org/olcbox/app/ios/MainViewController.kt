@@ -467,7 +467,13 @@ private fun IosApp(
                             }
                         }
                     },
-                    onReplayOnboarding = { dependencies.homeViewModel.replayOnboarding() },
+                    onOpenUrl = { url -> platformBridge.openUrl(url) },
+                    onReplayOnboarding = {
+                        // The welcome is drawn under the settings: leave them, or
+                        // nothing seems to happen.
+                        isAppSettingsOpen = false
+                        dependencies.homeViewModel.replayOnboarding()
+                    },
                     onSubscriptionDeleteClick = { url ->
                         dependencies.homeViewModel.deleteSubscription(url) { removed ->
                             reloadLocationsAfterImport {

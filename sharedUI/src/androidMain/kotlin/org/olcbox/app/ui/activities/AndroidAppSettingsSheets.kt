@@ -1,17 +1,26 @@
 package org.olcbox.app.ui.activities
 
-import org.olcbox.app.ui.components.kit.PkDialogText
-import org.olcbox.app.ui.components.kit.PkDialog
-import androidx.compose.foundation.layout.FlowRow
-import multiplatform_app.sharedui.generated.resources.router_export
-import org.olcbox.app.ui.components.offersRouterExport
-import multiplatform_app.sharedui.generated.resources.action_cancel
-import multiplatform_app.sharedui.generated.resources.action_check_now
-import multiplatform_app.sharedui.generated.resources.action_qr_share
-import multiplatform_app.sharedui.generated.resources.action_refresh
-import multiplatform_app.sharedui.generated.resources.action_remove
+import org.olcbox.app.ui.components.limeTextButton
+import multiplatform_app.sharedui.generated.resources.logs_scrubbed
+import multiplatform_app.sharedui.generated.resources.settings_app_updates
+import multiplatform_app.sharedui.generated.resources.settings_app_log
+import org.olcbox.app.ui.components.ConnectionSwitchRow
+import org.olcbox.app.ui.components.SettingsFrame
+import org.olcbox.app.ui.components.SettingsHub
+import org.olcbox.app.ui.components.SettingsPage
+import org.olcbox.app.ui.components.SettingsPages
+import org.olcbox.app.ui.components.SETTINGS_MARGIN
+import org.olcbox.app.ui.components.SharedEmptyState
+import org.olcbox.app.ui.components.SharedLogsSettingsContent
+import org.olcbox.app.ui.components.SharedNavigationRow
+import org.olcbox.app.ui.components.SharedSectionLabel
+import org.olcbox.app.ui.components.SharedSelectableSettingsCard
+import org.olcbox.app.ui.components.SharedSubscriptionsSettingsContent
+import org.olcbox.app.ui.components.SharedUpdatesSettingsContent
+import org.olcbox.app.ui.components.everyHoursText
+import org.olcbox.app.ui.components.subscriptionSummary
+import org.olcbox.app.ui.features.home.components.PkSheetButton
 import multiplatform_app.sharedui.generated.resources.action_save
-import multiplatform_app.sharedui.generated.resources.action_share
 import multiplatform_app.sharedui.generated.resources.always_on_vpn
 import multiplatform_app.sharedui.generated.resources.automation_control
 import multiplatform_app.sharedui.generated.resources.automation_control_note
@@ -21,7 +30,6 @@ import multiplatform_app.sharedui.generated.resources.always_on_vpn_value_off
 import multiplatform_app.sharedui.generated.resources.always_on_vpn_value_on
 import multiplatform_app.sharedui.generated.resources.lockdown_bypass_note
 import multiplatform_app.sharedui.generated.resources.lockdown_unselected_note
-import multiplatform_app.sharedui.generated.resources.app_logs_title
 import multiplatform_app.sharedui.generated.resources.apps_count
 import multiplatform_app.sharedui.generated.resources.apps_no_match
 import multiplatform_app.sharedui.generated.resources.apps_no_match_hint
@@ -30,39 +38,24 @@ import multiplatform_app.sharedui.generated.resources.apps_none_found_hint
 import multiplatform_app.sharedui.generated.resources.connection_mode
 import multiplatform_app.sharedui.generated.resources.connection_mode_local_socks
 import multiplatform_app.sharedui.generated.resources.connection_mode_proxy
-import multiplatform_app.sharedui.generated.resources.connection_settings_android_value
 import multiplatform_app.sharedui.generated.resources.connection_settings_title
-import multiplatform_app.sharedui.generated.resources.default_interval
-import multiplatform_app.sharedui.generated.resources.every_hours
 import multiplatform_app.sharedui.generated.resources.field_generated_password
 import multiplatform_app.sharedui.generated.resources.field_listen_address
 import multiplatform_app.sharedui.generated.resources.field_password
 import multiplatform_app.sharedui.generated.resources.field_port
 import multiplatform_app.sharedui.generated.resources.field_username
-import multiplatform_app.sharedui.generated.resources.hours_short
-import multiplatform_app.sharedui.generated.resources.https_sources
-import multiplatform_app.sharedui.generated.resources.https_sources_none
 import multiplatform_app.sharedui.generated.resources.lan_endpoint
-import multiplatform_app.sharedui.generated.resources.last_refresh_at
 import multiplatform_app.sharedui.generated.resources.listen_address_required
-import multiplatform_app.sharedui.generated.resources.locations_count
-import multiplatform_app.sharedui.generated.resources.logs_entries
-import multiplatform_app.sharedui.generated.resources.logs_no_entries
 import multiplatform_app.sharedui.generated.resources.mode_full_tunnel
 import multiplatform_app.sharedui.generated.resources.mode_proxy_description
 import multiplatform_app.sharedui.generated.resources.mode_proxy_summary
 import multiplatform_app.sharedui.generated.resources.mode_tun_description
 import multiplatform_app.sharedui.generated.resources.mode_tun_summary
-import multiplatform_app.sharedui.generated.resources.no_server_lists
-import multiplatform_app.sharedui.generated.resources.no_server_lists_hint
-import multiplatform_app.sharedui.generated.resources.not_refreshed_yet
 import multiplatform_app.sharedui.generated.resources.password_required
 import multiplatform_app.sharedui.generated.resources.port_range_hint
 import multiplatform_app.sharedui.generated.resources.port_required
 import multiplatform_app.sharedui.generated.resources.proxy_credentials_section
 import multiplatform_app.sharedui.generated.resources.regenerate_password
-import multiplatform_app.sharedui.generated.resources.remove_server_list_question
-import multiplatform_app.sharedui.generated.resources.remove_server_list_text
 import multiplatform_app.sharedui.generated.resources.ru_bypass_accuracy
 import multiplatform_app.sharedui.generated.resources.ru_bypass_already
 import multiplatform_app.sharedui.generated.resources.ru_bypass_apps
@@ -75,11 +68,8 @@ import multiplatform_app.sharedui.generated.resources.ru_bypass_on
 import multiplatform_app.sharedui.generated.resources.saving_restarts_connection
 import multiplatform_app.sharedui.generated.resources.search_apps
 import multiplatform_app.sharedui.generated.resources.server_lists_sharing_title
-import multiplatform_app.sharedui.generated.resources.settings_app_log_value
-import multiplatform_app.sharedui.generated.resources.settings_app_updates_value
 import multiplatform_app.sharedui.generated.resources.settings_routing
 import multiplatform_app.sharedui.generated.resources.settings_server_list_updates
-import multiplatform_app.sharedui.generated.resources.settings_server_lists
 import multiplatform_app.sharedui.generated.resources.settings_title
 import multiplatform_app.sharedui.generated.resources.show_system_apps
 import multiplatform_app.sharedui.generated.resources.socks_proxy
@@ -116,57 +106,32 @@ import multiplatform_app.sharedui.generated.resources.system_apps_hidden
 import multiplatform_app.sharedui.generated.resources.system_apps_included
 import multiplatform_app.sharedui.generated.resources.system_apps_none
 import multiplatform_app.sharedui.generated.resources.unsaved_change
-import multiplatform_app.sharedui.generated.resources.update_settings
-import multiplatform_app.sharedui.generated.resources.updates_check_interval
 import multiplatform_app.sharedui.generated.resources.updates_current_version
-import multiplatform_app.sharedui.generated.resources.updates_last_check
-import multiplatform_app.sharedui.generated.resources.updates_not_checked
-import multiplatform_app.sharedui.generated.resources.updates_title
 import multiplatform_app.sharedui.generated.resources.username_required
 import org.jetbrains.compose.resources.pluralStringResource
 import org.olcbox.app.ui.components.ProviderRoutingCard
 import org.olcbox.app.ui.components.summaryInForce
 import org.jetbrains.compose.resources.stringResource
-import multiplatform_app.sharedui.generated.resources.encrypted_link
-import multiplatform_app.sharedui.generated.resources.list_hidden_by_provider
 import multiplatform_app.sharedui.generated.resources.Res
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.Drawable
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.FastOutLinearInEasing
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearOutSlowInEasing
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.ui.semantics.Role
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -176,26 +141,17 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -215,7 +171,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -229,24 +184,13 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.olcbox.app.ui.components.kit.PkNameLine
 import org.olcbox.app.ui.components.kit.PkPageList
-import org.olcbox.app.ui.components.kit.PkScreenHeader
-import org.olcbox.app.ui.components.kit.PkSwitch
-import org.olcbox.app.ui.components.kit.pkMono
-import org.olcbox.app.ui.components.kit.pkPageMargins
-import org.olcbox.app.ui.components.kit.pkScreenBackground
 import org.olcbox.app.ui.icons.PkIcons
 import org.olcbox.app.ui.theme.LocalPkPalette
 import org.olcbox.app.CurrentAppInfo
 import org.olcbox.app.admin.AdminState
 import org.olcbox.app.data.share.SubscriptionShareItem
 import org.olcbox.app.update.AppUpdateSettings
-import org.olcbox.app.ui.components.kit.pkSubscriptionSourceLine
-import org.olcbox.app.ui.components.kit.PkSectionLabel
-import org.olcbox.app.ui.components.kit.pkVersionLine
-import org.olcbox.app.ui.features.home.components.LogLines
-import org.olcbox.app.ui.theme.LocalPkPalette
 import org.olcbox.app.vpn.AndroidConnectionMode
 import org.olcbox.app.vpn.AndroidInstalledApp
 import org.olcbox.app.vpn.AndroidSocksProxySettings
@@ -265,8 +209,6 @@ import org.olcbox.app.vpn.killSwitch
 import org.olcbox.app.vpn.lockdownNote
 import org.olcbox.app.vpn.service.OlcboxVpnState
 import org.olcbox.app.ui.components.kit.pkTvFocus
-import java.text.DateFormat
-import java.util.Date
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -310,7 +252,9 @@ internal fun AppSettingsSheet(
     onProxyPasswordRegenerated: () -> Unit,
     onSplitTunnelModeSelected: (AndroidSplitTunnelMode) -> Unit,
     onSplitTunnelAppToggled: (AndroidSplitTunnelList, String) -> Unit,
-    onSplitTunnelAppsSelected: (AndroidSplitTunnelList, Set<String>) -> Unit
+    onSplitTunnelAppsSelected: (AndroidSplitTunnelList, Set<String>) -> Unit,
+    onOpenUrl: (String) -> Unit,
+    onReplayOnboarding: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
     var route by rememberSaveable(initialRoute, stateSaver = AppSettingsRouteSaver) { mutableStateOf(initialRoute.toRoute()) }
@@ -327,185 +271,186 @@ internal fun AppSettingsSheet(
         }
     }
 
-    BackHandler {
-        route = when (route) {
-            AppSettingsRoute.Hub -> {
-                closeSheet()
-                AppSettingsRoute.Hub
-            }
+    // The hub's place in its list is kept here, above the pages, so that coming
+    // back from one does not start the list from the top again.
+    val hubScroll = rememberScrollState()
 
-            is AppSettingsRoute.AppList -> AppSettingsRoute.SplitTunneling
-            AppSettingsRoute.ConnectionMode,
-            AppSettingsRoute.SocksProxy,
-            AppSettingsRoute.Routing,
-            AppSettingsRoute.SplitTunneling -> AppSettingsRoute.ConnectionSettings
-
-            else -> AppSettingsRoute.Hub
-        }
+    val back: () -> Unit = {
+        val up = route.parent
+        if (up == null) closeSheet() else route = up
     }
+    BackHandler(onBack = back)
 
-    // A screen, not a sheet — the same move the shared settings screen made, for
-    // the same reason: this is the longest content in the app and its natural
-    // gesture was "flick away". Android's settings are their own file because
-    // split tunnelling, the app list and the connection modes exist only here.
-    Surface(
-        modifier = Modifier.fillMaxSize().then(pkScreenBackground()),
-        color = Color.Transparent
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                // The 32dp every route pads its own bottom with is not the home
-                // indicator, and on an iPhone it is four points short of it.
-                .navigationBarsPadding()
-        ) {
-            if (route == AppSettingsRoute.Hub) {
-                PkScreenHeader(
-                    modifier = Modifier.pkPageMargins(0.dp),
-                    title = stringResource(Res.string.settings_title),
-                    onBack = { closeSheet() }
-                )
+    val presetInForce = russianBypassPresetEnabled &&
+        installedApps.any { it.packageName.matchesRussianBypassPackage() }
+
+    // Android's settings are their own file because split tunnelling, the app
+    // list and the connection modes exist only here; the hub and every page the
+    // other platforms have too are theirs.
+    SettingsFrame(
+        title = when (val page = route) {
+            AppSettingsRoute.Hub -> stringResource(Res.string.settings_title)
+            AppSettingsRoute.ConnectionSettings -> stringResource(Res.string.connection_settings_title)
+            AppSettingsRoute.ConnectionMode -> stringResource(Res.string.connection_mode)
+            AppSettingsRoute.SocksProxy -> stringResource(Res.string.socks_proxy)
+            AppSettingsRoute.Routing -> stringResource(Res.string.settings_routing)
+            AppSettingsRoute.SplitTunneling -> stringResource(Res.string.split_tunneling_title)
+            AppSettingsRoute.SubscriptionsSharing -> stringResource(Res.string.server_lists_sharing_title)
+            AppSettingsRoute.SubscriptionOptions -> stringResource(Res.string.settings_server_list_updates)
+            AppSettingsRoute.Updates -> stringResource(Res.string.settings_app_updates)
+            AppSettingsRoute.ApplicationLogs -> stringResource(Res.string.settings_app_log)
+            is AppSettingsRoute.AppList -> page.list.title()
+        },
+        subtitle = when (val page = route) {
+            AppSettingsRoute.Hub, AppSettingsRoute.Routing -> null
+            AppSettingsRoute.ConnectionSettings -> selectedMode.settingsSummary()
+            AppSettingsRoute.ConnectionMode -> selectedMode.subtitle()
+            AppSettingsRoute.SocksProxy -> proxySettings.host
+            AppSettingsRoute.SplitTunneling -> splitTunnelSettings.mode.statusTitle(splitTunnelSettings)
+            AppSettingsRoute.SubscriptionsSharing -> subscriptions.size.subscriptionSummary()
+            AppSettingsRoute.SubscriptionOptions -> subscriptionSettings.hubSummary()
+            AppSettingsRoute.Updates -> stringResource(Res.string.updates_current_version, CurrentAppInfo.value.version)
+            AppSettingsRoute.ApplicationLogs -> stringResource(Res.string.logs_scrubbed)
+            is AppSettingsRoute.AppList -> if (page.list == AndroidSplitTunnelList.Bypass && presetInForce) {
+                stringResource(Res.string.ru_bypass_accuracy)
+            } else {
+                page.list.selectionSubtitle(splitTunnelSettings.packagesFor(page.list).size)
             }
-            AnimatedContent(
-                targetState = route,
-                transitionSpec = {
-                    fadeIn(
-                        animationSpec = tween(
-                            durationMillis = 180,
-                            delayMillis = 60,
-                            easing = LinearOutSlowInEasing
+        },
+        onBack = back
+    ) {
+        SettingsPages(route) { currentRoute ->
+            when (currentRoute) {
+                AppSettingsRoute.Hub -> SettingsHub(
+                    scrollState = hubScroll,
+                    subscriptionSettings = subscriptionSettings,
+                    onSubscriptionSettingsChanged = onSubscriptionSettingsChanged,
+                    appUpdatesSummary = if (showUpdates) everyHoursText(updateSettings.intervalHours) else null,
+                    onUpdatesClick = { route = AppSettingsRoute.Updates },
+                    hideDockWhenClosed = null,
+                    onHideDockWhenClosedChanged = {},
+                    connectionRows = {
+                        SharedNavigationRow(
+                            title = stringResource(Res.string.connection_mode),
+                            value = selectedMode.settingsSummary(),
+                            icon = selectedMode.icon(),
+                            enabled = enabled,
+                            onClick = { route = AppSettingsRoute.ConnectionMode }
                         )
-                    ).togetherWith(
-                        fadeOut(
-                            animationSpec = tween(
-                                durationMillis = 90,
-                                easing = FastOutLinearInEasing
-                            )
+                        SharedNavigationRow(
+                            title = stringResource(Res.string.settings_routing),
+                            value = providerRoutingCard.summaryInForce(routingSettings.mode),
+                            icon = PkIcons.SwapVert,
+                            enabled = enabled,
+                            onClick = { route = AppSettingsRoute.Routing }
                         )
-                    ).using(
-                        SizeTransform(
-                            clip = false,
-                            sizeAnimationSpec = { _, _ ->
-                                tween(
-                                    durationMillis = 320,
-                                    easing = FastOutSlowInEasing
-                                )
-                            }
+                        SharedNavigationRow(
+                            title = stringResource(Res.string.split_tunneling_title),
+                            value = splitTunnelSettings.settingsSummary(),
+                            icon = PkIcons.Apps,
+                            enabled = enabled,
+                            onClick = { route = AppSettingsRoute.SplitTunneling }
                         )
-                    )
-                },
-                label = "appSettingsRoute"
-            ) { currentRoute ->
-                when (currentRoute) {
-                    AppSettingsRoute.SubscriptionOptions -> SubscriptionSettingsScreen(
-                        settings = subscriptionSettings,
-                        onChanged = onSubscriptionSettingsChanged,
-                        onBack = { route = AppSettingsRoute.Hub }
-                    )
+                        SharedNavigationRow(
+                            title = stringResource(Res.string.connection_settings_title),
+                            value = null,
+                            icon = Icons.Outlined.Settings,
+                            onClick = { route = AppSettingsRoute.ConnectionSettings }
+                        )
+                    },
+                    listsCount = subscriptions.size,
+                    onListsClick = { route = AppSettingsRoute.SubscriptionsSharing },
+                    onListUpdatesClick = { route = AppSettingsRoute.SubscriptionOptions },
+                    onLogClick = { route = AppSettingsRoute.ApplicationLogs },
+                    onOpenUrl = onOpenUrl,
+                    onReplayOnboarding = onReplayOnboarding
+                )
 
-                    AppSettingsRoute.Hub -> AppSettingsHubContent(
-                        selectedMode = selectedMode,
-                        updateSettings = updateSettings,
-                        showUpdates = showUpdates,
-                        subscriptionsCount = subscriptions.size,
-                        enabled = enabled,
-                        onConnectionSettingsClick = { route = AppSettingsRoute.ConnectionSettings },
-                        onSubscriptionsSharingClick = { route = AppSettingsRoute.SubscriptionsSharing },
-                        onSubscriptionOptionsClick = { route = AppSettingsRoute.SubscriptionOptions },
-                        subscriptionSettings = subscriptionSettings,
-                        onUpdatesClick = { route = AppSettingsRoute.Updates },
-                        onApplicationLogsClick = { route = AppSettingsRoute.ApplicationLogs }
-                    )
+                AppSettingsRoute.SubscriptionOptions -> SubscriptionSettingsScreen(
+                    settings = subscriptionSettings,
+                    onChanged = onSubscriptionSettingsChanged
+                )
 
-                    AppSettingsRoute.ConnectionSettings -> ConnectionSettingsContent(
-                        selectedMode = selectedMode,
-                        proxySettings = proxySettings,
-                        splitTunnelSettings = splitTunnelSettings,
-                        enabled = enabled,
-                        onBack = { route = AppSettingsRoute.Hub },
-                        onConnectionModeClick = { route = AppSettingsRoute.ConnectionMode },
-                        onProxySettingsClick = { route = AppSettingsRoute.SocksProxy },
-                        routingSettings = routingSettings,
-                        routingSummary = providerRoutingCard.summaryInForce(routingSettings.mode),
-                        onRoutingClick = { route = AppSettingsRoute.Routing },
-                        onSplitTunnelingClick = { route = AppSettingsRoute.SplitTunneling }
-                    )
+                AppSettingsRoute.ConnectionSettings -> ConnectionSettingsContent(
+                    proxySettings = proxySettings,
+                    splitTunnelSettings = splitTunnelSettings,
+                    enabled = enabled,
+                    onProxySettingsClick = { route = AppSettingsRoute.SocksProxy }
+                )
 
-                    AppSettingsRoute.ConnectionMode -> ConnectionModeSettingsContent(
-                        selectedMode = selectedMode,
-                        enabled = enabled,
-                        onBack = { route = AppSettingsRoute.ConnectionSettings },
-                        onModeSelected = onModeSelected
-                    )
+                AppSettingsRoute.ConnectionMode -> ConnectionModeSettingsContent(
+                    selectedMode = selectedMode,
+                    enabled = enabled,
+                    onModeSelected = onModeSelected
+                )
 
-                    AppSettingsRoute.SocksProxy -> SocksProxySettingsContent(
-                        proxySettings = proxySettings,
-                        enabled = enabled,
-                        isConnectionActive = isConnectionActive,
-                        onBack = { route = AppSettingsRoute.ConnectionSettings },
-                        onProxySettingsSaved = onProxySettingsSaved,
-                        onProxyPasswordRegenerated = onProxyPasswordRegenerated
-                    )
+                AppSettingsRoute.SocksProxy -> SocksProxySettingsContent(
+                    proxySettings = proxySettings,
+                    enabled = enabled,
+                    isConnectionActive = isConnectionActive,
+                    onProxySettingsSaved = onProxySettingsSaved,
+                    onProxyPasswordRegenerated = onProxyPasswordRegenerated
+                )
 
-                    AppSettingsRoute.Routing -> RoutingSettingsScreen(
-                        settings = routingSettings,
-                        enabled = enabled,
-                        onBack = { route = AppSettingsRoute.ConnectionSettings },
-                        onChanged = onRoutingSettingsChanged,
-                        providerCard = providerRoutingCard,
-                        onProviderRoutingChanged = onProviderRoutingChanged
-                    )
+                AppSettingsRoute.Routing -> RoutingSettingsScreen(
+                    settings = routingSettings,
+                    enabled = enabled,
+                    onBack = back,
+                    onChanged = onRoutingSettingsChanged,
+                    providerCard = providerRoutingCard,
+                    onProviderRoutingChanged = onProviderRoutingChanged,
+                    showHeader = false
+                )
 
-                    AppSettingsRoute.SplitTunneling -> SplitTunnelingSettingsContent(
-                        settings = splitTunnelSettings,
-                        enabled = enabled,
-                        isConnectionActive = isConnectionActive,
-                        selectedMode = selectedMode,
-                        onBack = { route = AppSettingsRoute.ConnectionSettings },
-                        onModeSelected = onSplitTunnelModeSelected,
-                        onAppListClick = { list -> route = AppSettingsRoute.AppList(list) }
-                    )
+                AppSettingsRoute.SplitTunneling -> SplitTunnelingSettingsContent(
+                    settings = splitTunnelSettings,
+                    enabled = enabled,
+                    isConnectionActive = isConnectionActive,
+                    selectedMode = selectedMode,
+                    onModeSelected = onSplitTunnelModeSelected,
+                    onAppListClick = { list -> route = AppSettingsRoute.AppList(list) }
+                )
 
-                    is AppSettingsRoute.AppList -> SplitTunnelingAppListContent(
-                        list = currentRoute.list,
-                        settings = splitTunnelSettings,
-                        installedApps = installedApps,
-                        enabled = enabled,
-                        onBack = { route = AppSettingsRoute.SplitTunneling },
-                        onAppToggled = onSplitTunnelAppToggled,
-                        onAppsSelected = onSplitTunnelAppsSelected,
-                        autoBypassPackages = autoBypassPackages,
-                        onAutoBypassPackagesChanged = { autoBypassPackages = it },
-                        russianBypassPresetEnabled = russianBypassPresetEnabled,
-                        onRussianBypassPresetEnabledChanged = { russianBypassPresetEnabled = it }
-                    )
+                is AppSettingsRoute.AppList -> SplitTunnelingAppListContent(
+                    list = currentRoute.list,
+                    settings = splitTunnelSettings,
+                    installedApps = installedApps,
+                    enabled = enabled,
+                    onAppToggled = onSplitTunnelAppToggled,
+                    onAppsSelected = onSplitTunnelAppsSelected,
+                    autoBypassPackages = autoBypassPackages,
+                    onAutoBypassPackagesChanged = { autoBypassPackages = it },
+                    russianBypassPresetEnabled = russianBypassPresetEnabled,
+                    onRussianBypassPresetEnabledChanged = { russianBypassPresetEnabled = it }
+                )
 
-                    AppSettingsRoute.ApplicationLogs -> ApplicationLogsSettingsContent(
-                        logs = logs,
-                        onBack = { route = AppSettingsRoute.Hub },
-                        onSaveClick = onSaveLogsClick,
-                        onShareClick = onShareLogsClick
-                    )
+                AppSettingsRoute.ApplicationLogs -> SharedLogsSettingsContent(
+                    logs = logs,
+                    verboseDebugLogs = routingSettings.verboseDebugLogs,
+                    onVerboseDebugLogsChanged = {
+                        onRoutingSettingsChanged(routingSettings.copy(verboseDebugLogs = it))
+                    },
+                    chromeDtls = routingSettings.olcrtcChromeDtls,
+                    onChromeDtlsChanged = { onRoutingSettingsChanged(routingSettings.copy(olcrtcChromeDtls = it)) },
+                    onSaveClick = onSaveLogsClick,
+                    onShareClick = onShareLogsClick
+                )
 
-                    AppSettingsRoute.SubscriptionsSharing -> SubscriptionsSharingSettingsContent(
-                        subscriptions = subscriptions,
-                        onBack = { route = AppSettingsRoute.Hub },
-                        onShareClick = onSubscriptionShareClick,
-                        onRouterClick = onSubscriptionRouterClick,
-                        onRefreshClick = onSubscriptionRefreshClick,
-                        onDeleteClick = onSubscriptionDeleteClick
-                    )
+                AppSettingsRoute.SubscriptionsSharing -> SharedSubscriptionsSettingsContent(
+                    subscriptions = subscriptions,
+                    onShareClick = onSubscriptionShareClick,
+                    onRouterClick = onSubscriptionRouterClick,
+                    onRefreshClick = onSubscriptionRefreshClick,
+                    onDeleteClick = onSubscriptionDeleteClick
+                )
 
-                    AppSettingsRoute.Updates -> UpdatesSettingsContent(
-                        settings = updateSettings,
-                        statusText = updateStatusText,
-                        downloadProgress = updateDownloadProgress,
-                        onBack = { route = AppSettingsRoute.Hub },
-                        onIntervalSelected = onUpdateIntervalSelected,
-                        onCheckUpdatesClick = onCheckUpdatesClick
-                    )
-                }
+                AppSettingsRoute.Updates -> SharedUpdatesSettingsContent(
+                    settings = updateSettings,
+                    statusText = updateStatusText,
+                    downloadProgress = updateDownloadProgress,
+                    onIntervalSelected = onUpdateIntervalSelected,
+                    onCheckUpdatesClick = onCheckUpdatesClick
+                )
             }
         }
     }
@@ -517,207 +462,79 @@ internal enum class AppSettingsInitialRoute {
 }
 
 @Composable
-private fun AppSettingsHubContent(
-    selectedMode: AndroidConnectionMode,
-    updateSettings: AppUpdateSettings,
-    showUpdates: Boolean,
-    subscriptionsCount: Int,
-    subscriptionSettings: SubscriptionSettings,
-    enabled: Boolean,
-    onConnectionSettingsClick: () -> Unit,
-    onSubscriptionsSharingClick: () -> Unit,
-    onSubscriptionOptionsClick: () -> Unit,
-    onUpdatesClick: () -> Unit,
-    onApplicationLogsClick: () -> Unit
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            // Scrolls: these rows are taller than a small phone once the text is
-            // enlarged, and unscrolled the last of them were squeezed out of sight.
-            .verticalScroll(rememberScrollState())
-            .pkPageMargins(24.dp)
-            .padding(bottom = 32.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        SettingsNavigationRow(
-            title = stringResource(Res.string.connection_settings_title),
-            value = stringResource(Res.string.connection_settings_android_value),
-            icon = selectedMode.icon(),
-            enabled = enabled,
-            onClick = onConnectionSettingsClick
-        )
-
-        SettingsNavigationRow(
-            title = stringResource(Res.string.settings_server_list_updates),
-            value = subscriptionSettings.hubSummary(),
-            icon = Icons.Outlined.Refresh,
-            enabled = enabled,
-            onClick = onSubscriptionOptionsClick
-        )
-
-        SettingsNavigationRow(
-            title = stringResource(Res.string.server_lists_sharing_title),
-            value = subscriptionsCount.subscriptionSummary(),
-            icon = Icons.Outlined.Share,
-            enabled = true,
-            onClick = onSubscriptionsSharingClick
-        )
-
-        if (showUpdates) {
-            SettingsNavigationRow(
-                title = stringResource(Res.string.update_settings),
-                value = stringResource(Res.string.settings_app_updates_value, updateSettings.intervalHours),
-                icon = Icons.Outlined.Refresh,
-                enabled = true,
-                onClick = onUpdatesClick
-            )
-        }
-
-        SettingsNavigationRow(
-            title = stringResource(Res.string.app_logs_title),
-            value = stringResource(Res.string.settings_app_log_value),
-            icon = PkIcons.History,
-            enabled = true,
-            onClick = onApplicationLogsClick
-        )
-
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 4.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = pkVersionLine(CurrentAppInfo.value),
-                style = MaterialTheme.typography.labelSmall,
-                color = LocalPkPalette.current.textMuted
-            )
-        }
-    }
-}
-
-@Composable
 private fun ConnectionSettingsContent(
-    selectedMode: AndroidConnectionMode,
     proxySettings: AndroidSocksProxySettings,
     splitTunnelSettings: AndroidSplitTunnelSettings,
     enabled: Boolean,
-    onBack: () -> Unit,
-    onConnectionModeClick: () -> Unit,
-    onProxySettingsClick: () -> Unit,
-    routingSettings: RoutingSettings,
-    /** The mode in force: the list's while its provider's routing applies, else the user's own. Shown, never saved. */
-    routingSummary: String,
-    onRoutingClick: () -> Unit,
-    onSplitTunnelingClick: () -> Unit
+    onProxySettingsClick: () -> Unit
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
-            .pkPageMargins(24.dp)
-            .padding(top = 16.dp, bottom = 32.dp)
-    ) {
-        SettingsDetailHeader(
-            title = stringResource(Res.string.connection_settings_title),
-            subtitle = selectedMode.settingsSummary(),
-            onBack = onBack
+    SettingsPage {
+        // Android's own always-on: the system starts the VPN at boot and
+        // brings it back when it drops, and "Block connections without VPN"
+        // sits beside it. Both are the system's to set, on its VPN screen;
+        // what the row can do is say what a running service read there.
+        val context = LocalContext.current
+        val systemVpnMode by OlcboxVpnState.systemVpnMode.collectAsState()
+        SharedNavigationRow(
+            title = stringResource(Res.string.always_on_vpn),
+            value = stringResource(
+                when (systemVpnMode.killSwitch()) {
+                    SystemKillSwitch.Unknown -> Res.string.always_on_vpn_value
+                    SystemKillSwitch.Off -> Res.string.always_on_vpn_value_off
+                    SystemKillSwitch.On -> Res.string.always_on_vpn_value_on
+                    SystemKillSwitch.Blocking -> Res.string.always_on_vpn_value_blocking
+                }
+            ),
+            icon = PkIcons.PowerSettingsNew,
+            enabled = enabled,
+            onClick = { openSystemVpnSettings(context) }
         )
-
-        Spacer(Modifier.height(20.dp))
-
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            SettingsNavigationRow(
-                title = stringResource(Res.string.connection_mode),
-                value = selectedMode.settingsSummary(),
-                icon = selectedMode.icon(),
-                enabled = enabled,
-                onClick = onConnectionModeClick
-            )
-            // Android's own always-on: the system starts the VPN at boot and
-            // brings it back when it drops, and "Block connections without VPN"
-            // sits beside it. Both are the system's to set, on its VPN screen;
-            // what the row can do is say what a running service read there.
-            val context = LocalContext.current
-            val systemVpnMode by OlcboxVpnState.systemVpnMode.collectAsState()
-            SettingsNavigationRow(
-                title = stringResource(Res.string.always_on_vpn),
-                value = stringResource(
-                    when (systemVpnMode.killSwitch()) {
-                        SystemKillSwitch.Unknown -> Res.string.always_on_vpn_value
-                        SystemKillSwitch.Off -> Res.string.always_on_vpn_value_off
-                        SystemKillSwitch.On -> Res.string.always_on_vpn_value_on
-                        SystemKillSwitch.Blocking -> Res.string.always_on_vpn_value_blocking
+        val offlineNote = lockdownNote(
+            mode = systemVpnMode,
+            proxySelected = splitTunnelSettings.mode == AndroidSplitTunnelMode.ProxySelected,
+            bypassedApps = if (splitTunnelSettings.mode == AndroidSplitTunnelMode.BypassSelected) {
+                splitTunnelSettings.bypassPackages.size
+            } else {
+                0
+            }
+        )
+        if (offlineNote != LockdownNote.None) {
+            Text(
+                text = stringResource(
+                    if (offlineNote == LockdownNote.UnselectedAppsOffline) {
+                        Res.string.lockdown_unselected_note
+                    } else {
+                        Res.string.lockdown_bypass_note
                     }
                 ),
-                icon = PkIcons.PowerSettingsNew,
-                enabled = enabled,
-                onClick = { openSystemVpnSettings(context) }
-            )
-            val offlineNote = lockdownNote(
-                mode = systemVpnMode,
-                proxySelected = splitTunnelSettings.mode == AndroidSplitTunnelMode.ProxySelected,
-                bypassedApps = if (splitTunnelSettings.mode == AndroidSplitTunnelMode.BypassSelected) {
-                    splitTunnelSettings.bypassPackages.size
-                } else {
-                    0
-                }
-            )
-            if (offlineNote != LockdownNote.None) {
-                Text(
-                    text = stringResource(
-                        if (offlineNote == LockdownNote.UnselectedAppsOffline) {
-                            Res.string.lockdown_unselected_note
-                        } else {
-                            Res.string.lockdown_bypass_note
-                        }
-                    ),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 12.sp,
-                    modifier = Modifier.padding(horizontal = 4.dp)
-                )
-            }
-            // Editing the local proxy credentials/port is plumbing: admin-only.
-            if (AdminState.configuratorVisible) {
-                SettingsNavigationRow(
-                    title = stringResource(Res.string.socks_proxy),
-                    value = "${proxySettings.host}:${proxySettings.port}",
-                    icon = PkIcons.Public,
-                    enabled = enabled,
-                    onClick = onProxySettingsClick
-                )
-            }
-            SettingsNavigationRow(
-                title = stringResource(Res.string.settings_routing),
-                value = routingSummary,
-                icon = PkIcons.SwapVert,
-                enabled = enabled,
-                onClick = onRoutingClick
-            )
-            SettingsNavigationRow(
-                title = stringResource(Res.string.split_tunneling_title),
-                value = splitTunnelSettings.settingsSummary(),
-                icon = PkIcons.Apps,
-                enabled = enabled,
-                onClick = onSplitTunnelingClick
-            )
-            // Start, stop and toggle by intent for automation apps. Android only,
-            // off until turned on; the receiver reads the same small store.
-            val automationSettings = remember { AutomationSettings(context) }
-            var controlFromOtherApps by remember { mutableStateOf(automationSettings.isEnabled()) }
-            SettingsSwitchRow(
-                title = stringResource(Res.string.automation_control),
-                value = stringResource(Res.string.automation_control_note),
-                icon = PkIcons.Apps,
-                checked = controlFromOtherApps,
-                enabled = true,
-                onCheckedChange = { checked ->
-                    controlFromOtherApps = checked
-                    automationSettings.setEnabled(checked)
-                }
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(horizontal = 4.dp)
             )
         }
+        // Editing the local proxy credentials/port is plumbing: admin-only.
+        if (AdminState.configuratorVisible) {
+            SharedNavigationRow(
+                title = stringResource(Res.string.socks_proxy),
+                value = "${proxySettings.host}:${proxySettings.port}",
+                icon = PkIcons.Public,
+                enabled = enabled,
+                onClick = onProxySettingsClick
+            )
+        }
+        // Start, stop and toggle by intent for automation apps. Android only,
+        // off until turned on; the receiver reads the same small store.
+        val automationSettings = remember { AutomationSettings(context) }
+        var controlFromOtherApps by remember { mutableStateOf(automationSettings.isEnabled()) }
+        ConnectionSwitchRow(
+            title = stringResource(Res.string.automation_control),
+            note = stringResource(Res.string.automation_control_note),
+            checked = controlFromOtherApps,
+            onCheckedChange = { checked ->
+                controlFromOtherApps = checked
+                automationSettings.setEnabled(checked)
+            }
+        )
     }
 }
 
@@ -725,35 +542,18 @@ private fun ConnectionSettingsContent(
 private fun ConnectionModeSettingsContent(
     selectedMode: AndroidConnectionMode,
     enabled: Boolean,
-    onBack: () -> Unit,
     onModeSelected: (AndroidConnectionMode) -> Unit
 ) {
-    val options = listOf(AndroidConnectionMode.Tun, AndroidConnectionMode.Proxy)
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
-            .pkPageMargins(24.dp)
-            .padding(bottom = 32.dp)
-    ) {
-        SettingsDetailHeader(
-            title = stringResource(Res.string.connection_mode),
-            subtitle = selectedMode.subtitle(),
-            onBack = onBack
-        )
-
-        Spacer(Modifier.height(20.dp))
-
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            options.forEach { mode ->
-                ConnectionModeOption(
-                    mode = mode,
-                    selected = selectedMode == mode,
-                    enabled = enabled,
-                    onClick = { onModeSelected(mode) }
-                )
-            }
+    SettingsPage {
+        listOf(AndroidConnectionMode.Tun, AndroidConnectionMode.Proxy).forEach { mode ->
+            SharedSelectableSettingsCard(
+                selected = selectedMode == mode,
+                enabled = enabled,
+                icon = mode.icon(),
+                title = mode.label(),
+                subtitle = mode.description(),
+                onClick = { onModeSelected(mode) }
+            )
         }
     }
 }
@@ -763,7 +563,6 @@ private fun SocksProxySettingsContent(
     proxySettings: AndroidSocksProxySettings,
     enabled: Boolean,
     isConnectionActive: Boolean,
-    onBack: () -> Unit,
     onProxySettingsSaved: (String, String, String, Int) -> Unit,
     onProxyPasswordRegenerated: () -> Unit
 ) {
@@ -786,21 +585,7 @@ private fun SocksProxySettingsContent(
             settingsChanged &&
             enabled
 
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
-            .pkPageMargins(24.dp)
-            .padding(bottom = 32.dp)
-    ) {
-        SettingsDetailHeader(
-            title = stringResource(Res.string.socks_proxy),
-            subtitle = proxySettings.host,
-            onBack = onBack
-        )
-
-        Spacer(Modifier.height(20.dp))
-
+    SettingsPage {
         SocksProxySettingsForm(
             host = editedHost,
             port = editedPort,
@@ -845,25 +630,10 @@ private fun SplitTunnelingSettingsContent(
     enabled: Boolean,
     isConnectionActive: Boolean,
     selectedMode: AndroidConnectionMode,
-    onBack: () -> Unit,
     onModeSelected: (AndroidSplitTunnelMode) -> Unit,
     onAppListClick: (AndroidSplitTunnelList) -> Unit
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
-            .pkPageMargins(24.dp)
-            .padding(bottom = 32.dp)
-    ) {
-        SettingsDetailHeader(
-            title = stringResource(Res.string.split_tunneling_title),
-            subtitle = settings.mode.statusTitle(settings),
-            onBack = onBack
-        )
-
-        Spacer(Modifier.height(18.dp))
-
+    SettingsPage(gap = 0.dp) {
         SplitTunnelStatusCard(
             settings = settings,
             selectedMode = selectedMode,
@@ -872,17 +642,18 @@ private fun SplitTunnelingSettingsContent(
 
         Spacer(Modifier.height(18.dp))
 
-        SettingsSectionLabel(stringResource(Res.string.split_routing_behavior))
+        SharedSectionLabel(stringResource(Res.string.split_routing_behavior))
 
         Spacer(Modifier.height(8.dp))
 
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             AndroidSplitTunnelMode.entries.forEach { mode ->
-                SplitTunnelModeOption(
-                    mode = mode,
-                    settings = settings,
+                SharedSelectableSettingsCard(
                     selected = settings.mode == mode,
                     enabled = enabled,
+                    icon = mode.icon(),
+                    title = mode.title(),
+                    subtitle = mode.subtitle(settings),
                     onClick = { onModeSelected(mode) }
                 )
             }
@@ -919,7 +690,6 @@ private fun SplitTunnelingAppListContent(
     settings: AndroidSplitTunnelSettings,
     installedApps: List<AndroidInstalledApp>,
     enabled: Boolean,
-    onBack: () -> Unit,
     onAppToggled: (AndroidSplitTunnelList, String) -> Unit,
     onAppsSelected: (AndroidSplitTunnelList, Set<String>) -> Unit,
     autoBypassPackages: Set<String>,
@@ -930,15 +700,13 @@ private fun SplitTunnelingAppListContent(
     var query by remember(list) { mutableStateOf("") }
     var showSystemApps by remember(list) { mutableStateOf(false) }
 
-    // Не просто scrollToItem(0): keyed LazyColumn может успеть сохранить старый visible key
-    // и слегка увести список к элементу, который переехал. Для bulk/search-сценариев
-    // пересоздаём LazyListState, чтобы список гарантированно начинался сверху.
-    var listStateResetVersion by remember(list) { mutableStateOf(0) }
-    val listScrollState = key(listStateResetVersion) { rememberLazyListState() }
+    val listScrollState = key(list) { rememberLazyListState() }
     val focusManager = LocalFocusManager.current
 
+    // Asked of the next layout rather than scrolled to: a keyed list would
+    // otherwise follow the row it showed first to wherever that row moved.
     fun resetListScrollToTop() {
-        listStateResetVersion += 1
+        listScrollState.requestScrollToItem(0)
     }
 
     val selectedPackages = settings.packagesFor(list)
@@ -1043,25 +811,17 @@ private fun SplitTunnelingAppListContent(
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .fillMaxHeight(0.92f)
-            .padding(top = 16.dp, bottom = 12.dp)
+    // One scroll for the page: on a phone on its side the search, the switch and
+    // the chip alone are taller than the window, and nothing may be out of reach.
+    PkPageList(
+        margin = SETTINGS_MARGIN,
+        modifier = Modifier.fillMaxSize(),
+        state = listScrollState,
+        above = 4.dp,
+        below = 16.dp,
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        SettingsDetailHeader(
-            modifier = Modifier.pkPageMargins(24.dp),
-            title = list.title(),
-            subtitle = if (list == AndroidSplitTunnelList.Bypass && russianBypassActive) {
-                stringResource(Res.string.ru_bypass_accuracy)
-            } else {
-                list.selectionSubtitle(selectedPackages.size)
-            },
-            onBack = onBack
-        )
-
-        Spacer(Modifier.height(16.dp))
-
+        item(key = "search") {
         OutlinedTextField(
             value = query,
             onValueChange = { value ->
@@ -1070,7 +830,7 @@ private fun SplitTunnelingAppListContent(
                     query = value
                 }
             },
-            modifier = Modifier.pkPageMargins(24.dp).fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth(),
             enabled = enabled,
             singleLine = true,
             leadingIcon = {
@@ -1082,15 +842,13 @@ private fun SplitTunnelingAppListContent(
             label = { Text(stringResource(Res.string.search_apps)) },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search)
         )
+        }
 
         if (systemAppsCount > 0) {
-            Spacer(Modifier.height(10.dp))
-
-            SettingsSwitchRow(
-                modifier = Modifier.pkPageMargins(24.dp),
+            item(key = "system") {
+            ConnectionSwitchRow(
                 title = stringResource(Res.string.show_system_apps),
-                value = showSystemAppsValue(),
-                icon = Icons.Outlined.Settings,
+                note = showSystemAppsValue(),
                 checked = showSystemApps,
                 enabled = enabled,
                 onCheckedChange = { checked ->
@@ -1099,13 +857,12 @@ private fun SplitTunnelingAppListContent(
                     resetListScrollToTop()
                 }
             )
+            }
         }
 
         if (list == AndroidSplitTunnelList.Bypass) {
-            Spacer(Modifier.height(10.dp))
-
+            item(key = "preset") {
             RussianBypassPresetChips(
-                modifier = Modifier.pkPageMargins(24.dp),
                 active = russianBypassActive,
                 enabled = enabled && russianBypassPackages.isNotEmpty(),
                 value = russianBypassPackages.russianBypassPresetValue(
@@ -1142,26 +899,19 @@ private fun SplitTunnelingAppListContent(
                     onAppsSelected(list, nextPackages)
                 }
             )
+            }
         }
 
-        Spacer(Modifier.height(12.dp))
-
         if (filteredApps.isEmpty()) {
-            EmptyAppsState(
-                modifier = Modifier.pkPageMargins(24.dp),
+            item(key = "empty") {
+            SharedEmptyState(
                 title = stringResource(if (installedApps.isEmpty()) Res.string.apps_none_found else Res.string.apps_no_match),
                 subtitle = stringResource(
                     if (installedApps.isEmpty()) Res.string.apps_none_found_hint else Res.string.apps_no_match_hint
                 )
             )
+            }
         } else {
-            PkPageList(
-                margin = 24.dp,
-                modifier = Modifier.weight(1f),
-                state = listScrollState,
-                below = 8.dp,
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
                 items(
                     items = filteredApps,
                     key = { app -> app.packageName }
@@ -1228,687 +978,7 @@ private fun SplitTunnelingAppListContent(
                         }
                     )
                 }
-            }
         }
-    }
-}
-
-@Composable
-private fun ApplicationLogsSettingsContent(
-    logs: List<String>,
-    onBack: () -> Unit,
-    onSaveClick: () -> Unit,
-    onShareClick: () -> Unit
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .fillMaxHeight(0.8f)
-            .pkPageMargins(24.dp)
-            .padding(top = 16.dp, bottom = 24.dp)
-    ) {
-        // The page's name first; its two buttons beside it only while the name
-        // is whole there, and under it otherwise.
-        PkNameLine(
-            modifier = Modifier.fillMaxWidth(),
-            gap = 4.dp,
-            lineGap = 0.dp,
-            name = {
-                SettingsDetailHeader(
-                    title = stringResource(Res.string.app_logs_title),
-                    subtitle = if (logs.isEmpty()) stringResource(Res.string.logs_no_entries) else pluralStringResource(Res.plurals.logs_entries, logs.size, logs.size),
-                    onBack = onBack
-                )
-            },
-            end = {
-                // Wraps: at a large text size the two do not fit a narrow line even
-                // with the line to themselves.
-                FlowRow(horizontalArrangement = Arrangement.End) {
-                    TextButton(
-                        modifier = Modifier.pkTvFocus(),
-                        enabled = logs.isNotEmpty(),
-                        onClick = onSaveClick
-                    ) {
-                        Text(stringResource(Res.string.action_save), maxLines = 1, softWrap = false)
-                    }
-                    TextButton(
-                        modifier = Modifier.pkTvFocus(),
-                        enabled = logs.isNotEmpty(),
-                        onClick = onShareClick
-                    ) {
-                        Text(stringResource(Res.string.action_share), maxLines = 1, softWrap = false)
-                    }
-                }
-            }
-        )
-
-        Spacer(Modifier.height(16.dp))
-
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f),
-            shape = RoundedCornerShape(20.dp),
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-        ) {
-            LogLines(
-                logs = logs,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(14.dp)
-            )
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun UpdatesSettingsContent(
-    settings: AppUpdateSettings,
-    statusText: String?,
-    downloadProgress: Float?,
-    onBack: () -> Unit,
-    onIntervalSelected: (Int) -> Unit,
-    onCheckUpdatesClick: () -> Unit
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
-            .pkPageMargins(24.dp)
-            .padding(top = 16.dp, bottom = 12.dp)
-    ) {
-        SettingsDetailHeader(
-            title = stringResource(Res.string.updates_title),
-            subtitle = stringResource(Res.string.updates_current_version, CurrentAppInfo.value.version),
-            onBack = onBack
-        )
-
-        Spacer(Modifier.height(18.dp))
-
-        SettingsSectionLabel(stringResource(Res.string.updates_check_interval))
-        Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            AppUpdateSettings.INTERVAL_PRESETS.forEach { hours ->
-                FilterChip(
-                    modifier = Modifier.pkTvFocus(),
-                    selected = settings.intervalHours == hours,
-                    onClick = { onIntervalSelected(hours) },
-                    label = { Text(stringResource(Res.string.hours_short, hours)) }
-                )
-            }
-        }
-
-        Spacer(Modifier.height(18.dp))
-
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(18.dp),
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-        ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Text(
-                    text = stringResource(Res.string.updates_last_check),
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = settings.lastCheckAtEpochMs?.formatDateTime() ?: stringResource(Res.string.updates_not_checked),
-                    fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                if (!statusText.isNullOrBlank()) {
-                    Text(
-                        text = statusText,
-                        fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                if (downloadProgress != null) {
-                    LinearProgressIndicator(
-                        progress = { downloadProgress.coerceIn(0f, 1f) },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            }
-        }
-
-        Spacer(Modifier.height(18.dp))
-
-        Button(
-            onClick = onCheckUpdatesClick,
-            modifier = Modifier
-                .pkTvFocus()
-                .fillMaxWidth()
-                .heightIn(min = 52.dp)
-        ) {
-            Text(stringResource(Res.string.action_check_now))
-        }
-    }
-}
-
-@Composable
-private fun SubscriptionsSharingSettingsContent(
-    subscriptions: List<SubscriptionShareItem>,
-    onBack: () -> Unit,
-    onShareClick: (String) -> Unit,
-    onRouterClick: ((String) -> Unit)?,
-    onRefreshClick: (String) -> Unit,
-    onDeleteClick: (String) -> Unit
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 16.dp, bottom = 12.dp)
-    ) {
-        SettingsDetailHeader(
-            modifier = Modifier.pkPageMargins(24.dp),
-            title = stringResource(Res.string.server_lists_sharing_title),
-            subtitle = subscriptions.size.subscriptionSummary(),
-            onBack = onBack
-        )
-
-        Spacer(Modifier.height(16.dp))
-
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .pkPageMargins(24.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            SettingsSectionLabel(stringResource(Res.string.settings_server_lists))
-
-            if (subscriptions.isEmpty()) {
-                EmptyAppsState(
-                    title = stringResource(Res.string.no_server_lists),
-                    subtitle = stringResource(Res.string.no_server_lists_hint)
-                )
-            } else {
-                subscriptions.forEach { item ->
-                    SubscriptionShareRow(
-                        item = item,
-                        // The encrypted link when there is one; url stays the key
-                        // Refresh and Remove use.
-                        // Null for a hidden list: no share, no QR (sharePayload).
-                        onShareClick = item.sharePayload()?.let { text -> { onShareClick(text) } },
-                        onRouterClick = onRouterClick?.takeIf { offersRouterExport(item) }?.let { open -> { open(item.url) } },
-                        onRefreshClick = { onRefreshClick(item.url) },
-                        onDeleteClick = { onDeleteClick(item.url) }
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SubscriptionShareRow(
-    item: SubscriptionShareItem,
-    onShareClick: (() -> Unit)?,
-    onRouterClick: (() -> Unit)?,
-    onRefreshClick: () -> Unit,
-    onDeleteClick: () -> Unit
-) {
-    var confirmDelete by remember { mutableStateOf(false) }
-
-    if (confirmDelete) {
-        PkDialog(
-            title = stringResource(Res.string.remove_server_list_question),
-            onDismiss = { confirmDelete = false },
-            confirmLabel = stringResource(Res.string.action_remove),
-            onConfirm = {
-                confirmDelete = false
-                onDeleteClick()
-            },
-            dismissLabel = stringResource(Res.string.action_cancel)
-        ) {
-            PkDialogText(stringResource(Res.string.remove_server_list_text, item.name, item.locationCount))
-        }
-    }
-
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = item.name,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = pkSubscriptionSourceLine(
-                            url = item.url,
-                            originLink = item.originLink,
-                            // Fails closed: a build with no admin hash must not
-                            // start printing credentials again.
-                            revealed = AdminState.plumbingVisible,
-                            encrypted = stringResource(Res.string.encrypted_link),
-                            hidden = item.hidden,
-                            hiddenText = stringResource(Res.string.list_hidden_by_provider)
-                        ),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 12.sp,
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-
-            Text(
-                text = item.subscriptionSummary(),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 12.sp,
-                maxLines = 6,
-                overflow = TextOverflow.Ellipsis
-            )
-
-            // Wraps: four buttons in a language with long words do not fit one line.
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                onShareClick?.let { onClick ->
-                    TextButton(onClick = onClick, modifier = Modifier.pkTvFocus()) {
-                        Text(stringResource(Res.string.action_qr_share))
-                    }
-                }
-                onRouterClick?.let { onClick ->
-                    TextButton(onClick = onClick, modifier = Modifier.pkTvFocus()) {
-                        Text(stringResource(Res.string.router_export))
-                    }
-                }
-                TextButton(onClick = onRefreshClick, modifier = Modifier.pkTvFocus()) {
-                    Text(stringResource(Res.string.action_refresh))
-                }
-                TextButton(onClick = { confirmDelete = true }, modifier = Modifier.pkTvFocus()) {
-                    Text(stringResource(Res.string.action_remove), color = MaterialTheme.colorScheme.error)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SettingsNavigationRow(
-    title: String,
-    value: String,
-    icon: ImageVector,
-    enabled: Boolean,
-    showChevron: Boolean = true,
-    onClick: () -> Unit
-) {
-    // No round icon chip, for the reason given on the shared screen: a column of
-    // filled circles is the Material settings signature this redesign is not
-    // wearing. The icon stays, small and plain.
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .clickable(enabled = enabled, onClick = onClick),
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-    ) {
-        Row(
-            modifier = Modifier
-                .defaultMinSize(minHeight = 60.dp)
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = LocalPkPalette.current.textDim,
-                modifier = Modifier.size(18.dp)
-            )
-
-            Spacer(Modifier.width(13.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(Modifier.height(3.dp))
-                Text(
-                    text = value,
-                    style = pkMono(10, 0.5),
-                    color = LocalPkPalette.current.textDim,
-                    maxLines = 5,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            if (showChevron) {
-                Spacer(Modifier.width(10.dp))
-                Icon(
-                    imageVector = PkIcons.ChevronRight,
-                    contentDescription = null,
-                    tint = LocalPkPalette.current.textMuted,
-                    modifier = Modifier.size(17.dp)
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun SettingsSwitchRow(
-    title: String,
-    value: String,
-    icon: ImageVector,
-    checked: Boolean,
-    enabled: Boolean,
-    modifier: Modifier = Modifier,
-    onCheckedChange: (Boolean) -> Unit
-) {
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            // At least this: a row as tall as its text, not a text cut to its row.
-            .heightIn(min = 72.dp)
-            .clip(RoundedCornerShape(18.dp))
-            .clickable(enabled = enabled) { onCheckedChange(!checked) },
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Surface(
-                modifier = Modifier.size(40.dp),
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                contentColor = MaterialTheme.colorScheme.onSurfaceVariant
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    modifier = Modifier.padding(10.dp)
-                )
-            }
-
-            Spacer(Modifier.width(14.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = value,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 13.sp,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            PkSwitch(checked = checked, enabled = enabled)
-        }
-    }
-}
-
-@Composable
-private fun SettingsDetailHeader(
-    title: String,
-    subtitle: String,
-    onBack: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    PkScreenHeader(title = title, subtitle = subtitle, onBack = onBack, modifier = modifier)
-}
-
-@Composable
-private fun ConnectionModeOption(
-    mode: AndroidConnectionMode,
-    selected: Boolean,
-    enabled: Boolean,
-    onClick: () -> Unit
-) {
-    SelectableSettingsCard(
-        selected = selected,
-        enabled = enabled,
-        icon = mode.icon(),
-        title = mode.label(),
-        subtitle = mode.description(),
-        onClick = onClick
-    )
-}
-
-@Composable
-private fun SplitTunnelModeOption(
-    mode: AndroidSplitTunnelMode,
-    settings: AndroidSplitTunnelSettings,
-    selected: Boolean,
-    enabled: Boolean,
-    onClick: () -> Unit
-) {
-    SplitTunnelRoutingOption(
-        selected = selected,
-        enabled = enabled,
-        icon = mode.icon(),
-        title = mode.title(),
-        subtitle = mode.subtitle(settings),
-        onClick = onClick
-    )
-}
-
-@Composable
-private fun SplitTunnelRoutingOption(
-    selected: Boolean,
-    enabled: Boolean,
-    icon: ImageVector,
-    title: String,
-    subtitle: String,
-    onClick: () -> Unit
-) {
-    val containerColor by animateColorAsState(
-        targetValue = if (selected) {
-            MaterialTheme.colorScheme.secondaryContainer
-        } else {
-            MaterialTheme.colorScheme.surfaceContainer
-        },
-        label = "splitTunnelRoutingOptionContainer"
-    )
-    val borderColor by animateColorAsState(
-        targetValue = if (selected) {
-            MaterialTheme.colorScheme.primary
-        } else {
-            MaterialTheme.colorScheme.outlineVariant
-        },
-        label = "splitTunnelRoutingOptionBorder"
-    )
-
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            // At least this: a row as tall as its text, not a text cut to its row.
-            .heightIn(min = 74.dp)
-            .clip(RoundedCornerShape(18.dp))
-            // One stop for a remote: the row is the radio button.
-            .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onClick),
-        shape = RoundedCornerShape(18.dp),
-        color = containerColor,
-        border = BorderStroke(1.dp, borderColor)
-    ) {
-        Row(
-            modifier = Modifier.padding(start = 16.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Surface(
-                modifier = Modifier.size(38.dp),
-                shape = CircleShape,
-                color = if (selected) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.surfaceVariant
-                },
-                contentColor = if (selected) {
-                    MaterialTheme.colorScheme.onPrimary
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                }
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    modifier = Modifier.padding(9.dp)
-                )
-            }
-
-            Spacer(Modifier.width(14.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = subtitle,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 12.sp,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            RadioButton(
-                selected = selected,
-                enabled = enabled,
-                onClick = null,
-                modifier = Modifier.padding(12.dp)
-            )
-        }
-    }
-}
-
-@Composable
-private fun SelectableSettingsCard(
-    selected: Boolean,
-    enabled: Boolean,
-    icon: ImageVector,
-    title: String,
-    subtitle: String,
-    onClick: () -> Unit
-) {
-    val containerColor by animateColorAsState(
-        targetValue = if (selected) {
-            MaterialTheme.colorScheme.secondaryContainer
-        } else {
-            MaterialTheme.colorScheme.surfaceContainer
-        },
-        label = "selectableSettingsCardContainer"
-    )
-    val borderColor by animateColorAsState(
-        targetValue = if (selected) {
-            MaterialTheme.colorScheme.primary
-        } else {
-            MaterialTheme.colorScheme.outlineVariant
-        },
-        label = "selectableSettingsCardBorder"
-    )
-
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            // At least this: a row as tall as its text, not a text cut to its row.
-            .heightIn(min = 82.dp)
-            .clip(RoundedCornerShape(18.dp))
-            .clickable(enabled = enabled, onClick = onClick),
-        shape = RoundedCornerShape(18.dp),
-        color = containerColor,
-        border = BorderStroke(1.dp, borderColor)
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Surface(
-                modifier = Modifier.size(40.dp),
-                shape = CircleShape,
-                color = if (selected) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.surfaceVariant
-                },
-                contentColor = if (selected) {
-                    MaterialTheme.colorScheme.onPrimary
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                }
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    modifier = Modifier.padding(10.dp)
-                )
-            }
-
-            Spacer(Modifier.width(14.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = subtitle,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 13.sp,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            if (selected) {
-                Icon(
-                    imageVector = Icons.Rounded.Check,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(24.dp)
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun SettingsSectionLabel(text: String) {
-    Box(modifier = Modifier.padding(start = 2.dp)) {
-        PkSectionLabel(text)
     }
 }
 
@@ -1929,18 +999,12 @@ private fun SplitTunnelStatusCard(
             modifier = Modifier.padding(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Surface(
-                modifier = Modifier.size(42.dp),
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                contentColor = MaterialTheme.colorScheme.onSurfaceVariant
-            ) {
-                Icon(
-                    imageVector = settings.mode.icon(),
-                    contentDescription = null,
-                    modifier = Modifier.padding(10.dp)
-                )
-            }
+            Icon(
+                imageVector = settings.mode.icon(),
+                contentDescription = null,
+                tint = LocalPkPalette.current.textDim,
+                modifier = Modifier.size(20.dp)
+            )
 
             Spacer(Modifier.width(14.dp))
 
@@ -1976,20 +1040,12 @@ private fun SplitTunnelNoListCard() {
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Check,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
+            Icon(
+                imageVector = Icons.Rounded.Check,
+                contentDescription = null,
+                tint = LocalPkPalette.current.accent,
+                modifier = Modifier.size(20.dp)
+            )
 
             Spacer(Modifier.width(14.dp))
 
@@ -2022,11 +1078,11 @@ private fun SplitTunnelAppListAction(
     enabled: Boolean,
     onClick: () -> Unit
 ) {
-    SettingsSectionLabel(stringResource(Res.string.split_app_list))
+    SharedSectionLabel(stringResource(Res.string.split_app_list))
 
     Spacer(Modifier.height(8.dp))
 
-    SettingsNavigationRow(
+    SharedNavigationRow(
         title = title,
         value = value,
         icon = icon,
@@ -2062,7 +1118,7 @@ private fun SocksProxySettingsForm(
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            SettingsSectionLabel(stringResource(Res.string.lan_endpoint))
+            SharedSectionLabel(stringResource(Res.string.lan_endpoint))
 
             SocksProxyTextField(
                 value = host,
@@ -2104,7 +1160,7 @@ private fun SocksProxySettingsForm(
         }
 
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            SettingsSectionLabel(stringResource(Res.string.proxy_credentials_section))
+            SharedSectionLabel(stringResource(Res.string.proxy_credentials_section))
 
             SocksProxyTextField(
                 value = username,
@@ -2147,6 +1203,7 @@ private fun SocksProxySettingsForm(
             verticalAlignment = Alignment.CenterVertically
         ) {
             TextButton(
+                colors = limeTextButton(),
                 modifier = Modifier.pkTvFocus(),
                 enabled = enabled,
                 onClick = onRegeneratePassword
@@ -2156,15 +1213,13 @@ private fun SocksProxySettingsForm(
 
             Spacer(Modifier.width(8.dp))
 
-            Button(
-                modifier = Modifier.pkTvFocus(),
-                enabled = canSave,
-                onClick = onSaveSettings
-            ) {
-                Icon(Icons.Rounded.Check, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(Res.string.action_save))
-            }
+            PkSheetButton(
+                label = stringResource(Res.string.action_save),
+                onClick = onSaveSettings,
+                modifier = Modifier.weight(1f).pkTvFocus(),
+                primary = canSave,
+                enabled = canSave
+            )
         }
     }
 }
@@ -2258,6 +1313,7 @@ private fun SplitTunnelAppRow(
 ) {
     val iconBitmap = rememberAppIcon(app.packageName)
     val colors = MaterialTheme.colorScheme
+    val accent = LocalPkPalette.current.accent
 
     val containerColor by animateColorAsState(
         targetValue = when {
@@ -2270,7 +1326,7 @@ private fun SplitTunnelAppRow(
     val borderColor by animateColorAsState(
         targetValue = when {
             autoSelected -> colors.tertiary.copy(alpha = 0.72f)
-            selected -> colors.primary
+            selected -> accent
             else -> colors.outlineVariant
         },
         label = "splitTunnelAppRowBorder"
@@ -2278,7 +1334,7 @@ private fun SplitTunnelAppRow(
     val iconContainerColor by animateColorAsState(
         targetValue = when {
             autoSelected -> colors.surfaceContainerHighest
-            selected -> colors.primary
+            selected -> accent
             else -> colors.surfaceVariant
         },
         label = "splitTunnelAppRowIconContainer"
@@ -2286,7 +1342,7 @@ private fun SplitTunnelAppRow(
     val iconContentColor by animateColorAsState(
         targetValue = when {
             autoSelected -> colors.tertiary
-            selected -> colors.onPrimary
+            selected -> colors.onTertiary
             else -> colors.onSurfaceVariant
         },
         label = "splitTunnelAppRowIconContent"
@@ -2374,46 +1430,12 @@ private fun SplitTunnelAppRow(
 
             Spacer(Modifier.width(8.dp))
 
-            Checkbox(
-                checked = selected,
-                enabled = enabled,
-                onCheckedChange = null,
-                modifier = Modifier.padding(12.dp)
-            )
-        }
-    }
-}
-
-@Composable
-private fun EmptyAppsState(
-    title: String,
-    subtitle: String,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .heightIn(min = 128.dp),
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-    ) {
-        Column(
-            modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.Center
-        ) {
-            Text(
-                text = title,
-                color = MaterialTheme.colorScheme.onSurface,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = subtitle,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 13.sp
-            )
+            // The row is the checkbox; this is only its mark.
+            Box(Modifier.padding(12.dp).size(24.dp)) {
+                if (selected) {
+                    Icon(imageVector = Icons.Rounded.Check, contentDescription = null, tint = accent)
+                }
+            }
         }
     }
 }
@@ -2455,6 +1477,15 @@ private sealed class AppSettingsRoute(val depth: Int) {
     object Updates : AppSettingsRoute(1)
     object ApplicationLogs : AppSettingsRoute(1)
     data class AppList(val list: AndroidSplitTunnelList) : AppSettingsRoute(2)
+
+    /** Where Back goes from here; null closes the settings. */
+    val parent: AppSettingsRoute?
+        get() = when (this) {
+            Hub -> null
+            is AppList -> SplitTunneling
+            SocksProxy -> ConnectionSettings
+            else -> Hub
+        }
 }
 
 /** The open page by name, so that a screen built again opens on it. */
@@ -2492,24 +1523,6 @@ private fun AndroidConnectionMode.label(): String {
         AndroidConnectionMode.Tun -> "TUN"
         AndroidConnectionMode.Proxy -> stringResource(Res.string.connection_mode_proxy)
     }
-}
-
-@Composable
-private fun Int.subscriptionSummary(): String =
-    if (this == 0) stringResource(Res.string.https_sources_none) else pluralStringResource(Res.plurals.https_sources, this, this)
-
-@Composable
-private fun SubscriptionShareItem.subscriptionSummary(): String {
-    val interval = updateIntervalHours?.let { stringResource(Res.string.every_hours, it) }
-        ?: stringResource(Res.string.default_interval)
-    val count = pluralStringResource(Res.plurals.locations_count, locationCount, locationCount)
-    val refresh = lastRefreshAtEpochMs?.let { stringResource(Res.string.last_refresh_at, it.formatDateTime()) }
-        ?: stringResource(Res.string.not_refreshed_yet)
-    return "$interval · $count · $refresh"
-}
-
-private fun Long.formatDateTime(): String {
-    return DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(this))
 }
 
 private fun AndroidConnectionMode.shortLabel(): String {

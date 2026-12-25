@@ -2,6 +2,37 @@ package org.olcbox.app.ui.components
 
 import org.olcbox.app.ui.components.kit.PkDialogText
 import org.olcbox.app.ui.components.kit.PkDialog
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
+import multiplatform_app.sharedui.generated.resources.settings_general
+import multiplatform_app.sharedui.generated.resources.settings_help
+import multiplatform_app.sharedui.generated.resources.help_feedback
+import multiplatform_app.sharedui.generated.resources.help_url
+import multiplatform_app.sharedui.generated.resources.privacy_policy
+import multiplatform_app.sharedui.generated.resources.source_code
+import multiplatform_app.sharedui.generated.resources.sub_connect_on_launch
+import multiplatform_app.sharedui.generated.resources.sub_ping_on_launch
+import multiplatform_app.sharedui.generated.resources.sub_smart_connect
+import multiplatform_app.sharedui.generated.resources.sub_smart_connect_note
+import multiplatform_app.sharedui.generated.resources.sub_smart_connect_session_note
+import multiplatform_app.sharedui.generated.resources.logs_scrubbed
+import multiplatform_app.sharedui.generated.resources.lan_health_checking
+import multiplatform_app.sharedui.generated.resources.lan_health_healthy
+import multiplatform_app.sharedui.generated.resources.lan_health_stopped
+import multiplatform_app.sharedui.generated.resources.lan_health_unavailable
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.backhandler.BackHandler
+import androidx.compose.ui.unit.Dp
+import org.olcbox.app.ui.components.kit.pkTvFocus
+import org.olcbox.app.ui.features.home.components.LogsContent
+import org.olcbox.app.ui.features.home.components.PkSheetButton
+import org.olcbox.app.util.formatDateTime
+import org.olcbox.app.vpn.LanHealth
 import androidx.compose.foundation.layout.FlowRow
 import multiplatform_app.sharedui.generated.resources.router_export
 import multiplatform_app.sharedui.generated.resources.encrypted_link
@@ -11,21 +42,17 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import multiplatform_app.sharedui.generated.resources.action_cancel
 import multiplatform_app.sharedui.generated.resources.action_check_now
-import multiplatform_app.sharedui.generated.resources.action_download
-import multiplatform_app.sharedui.generated.resources.action_later
 import multiplatform_app.sharedui.generated.resources.action_qr_share
 import multiplatform_app.sharedui.generated.resources.action_refresh
 import multiplatform_app.sharedui.generated.resources.action_remove
 import multiplatform_app.sharedui.generated.resources.action_save
 import multiplatform_app.sharedui.generated.resources.action_share
-import multiplatform_app.sharedui.generated.resources.app_logs_title
 import multiplatform_app.sharedui.generated.resources.connection_mode
 import multiplatform_app.sharedui.generated.resources.connection_mode_local_socks
 import multiplatform_app.sharedui.generated.resources.connection_mode_proxy
 import multiplatform_app.sharedui.generated.resources.connection_settings_title
 import multiplatform_app.sharedui.generated.resources.connection_system_tunnel
 import multiplatform_app.sharedui.generated.resources.default_interval
-import multiplatform_app.sharedui.generated.resources.every_hours
 import multiplatform_app.sharedui.generated.resources.field_generated_password
 import multiplatform_app.sharedui.generated.resources.field_listen_address
 import multiplatform_app.sharedui.generated.resources.field_password
@@ -52,8 +79,6 @@ import multiplatform_app.sharedui.generated.resources.lan_use_interface
 import multiplatform_app.sharedui.generated.resources.last_refresh_at
 import multiplatform_app.sharedui.generated.resources.listen_address_required
 import multiplatform_app.sharedui.generated.resources.locations_count
-import multiplatform_app.sharedui.generated.resources.logs_entries
-import multiplatform_app.sharedui.generated.resources.logs_no_entries
 import multiplatform_app.sharedui.generated.resources.no_server_lists
 import multiplatform_app.sharedui.generated.resources.no_server_lists_hint
 import multiplatform_app.sharedui.generated.resources.not_refreshed_yet
@@ -65,32 +90,27 @@ import multiplatform_app.sharedui.generated.resources.proxy_endpoint
 import multiplatform_app.sharedui.generated.resources.regenerate_password
 import multiplatform_app.sharedui.generated.resources.remove_server_list_question
 import multiplatform_app.sharedui.generated.resources.remove_server_list_text
-import multiplatform_app.sharedui.generated.resources.routing_bypass_russia_note
 import multiplatform_app.sharedui.generated.resources.saving_restarts_connection
 import multiplatform_app.sharedui.generated.resources.server_lists_sharing_title
 import multiplatform_app.sharedui.generated.resources.settings_app_log
 import multiplatform_app.sharedui.generated.resources.settings_app_log_value
 import multiplatform_app.sharedui.generated.resources.settings_app_updates
-import multiplatform_app.sharedui.generated.resources.settings_app_updates_value
 import multiplatform_app.sharedui.generated.resources.settings_connection
-import multiplatform_app.sharedui.generated.resources.settings_diagnostics
 import multiplatform_app.sharedui.generated.resources.settings_hide_dock
 import multiplatform_app.sharedui.generated.resources.settings_hide_dock_note
 import multiplatform_app.sharedui.generated.resources.settings_replay_first_run
-import multiplatform_app.sharedui.generated.resources.settings_quit_note
-import multiplatform_app.sharedui.generated.resources.settings_replay_first_run_caps
 import multiplatform_app.sharedui.generated.resources.settings_routing
 import multiplatform_app.sharedui.generated.resources.settings_server_list_updates
 import multiplatform_app.sharedui.generated.resources.settings_server_lists
 import multiplatform_app.sharedui.generated.resources.settings_server_lists_sharing
 import multiplatform_app.sharedui.generated.resources.outside_apps_title
 import multiplatform_app.sharedui.generated.resources.settings_title
+import multiplatform_app.sharedui.generated.resources.settings_quit_note
 import multiplatform_app.sharedui.generated.resources.tray_quit
 import multiplatform_app.sharedui.generated.resources.show_password
 import multiplatform_app.sharedui.generated.resources.socks_lan_sharing
 import multiplatform_app.sharedui.generated.resources.socks_proxy
 import multiplatform_app.sharedui.generated.resources.unsaved_change
-import multiplatform_app.sharedui.generated.resources.update_available
 import multiplatform_app.sharedui.generated.resources.updates_check_interval
 import multiplatform_app.sharedui.generated.resources.updates_current_version
 import multiplatform_app.sharedui.generated.resources.updates_last_check
@@ -108,7 +128,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -116,7 +135,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.defaultMinSize
@@ -132,28 +150,22 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material3.BottomSheetDefaults
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import kotlinx.coroutines.flow.StateFlow
@@ -181,7 +193,6 @@ import org.olcbox.app.data.model.SubscriptionSettings
 import org.olcbox.app.data.share.SubscriptionShareItem
 import org.olcbox.app.ui.components.kit.pkSubscriptionSourceLine
 import org.olcbox.app.ui.components.kit.PkBrand
-import org.olcbox.app.ui.components.kit.PkNameLine
 import org.olcbox.app.ui.components.kit.PkScreenHeader
 import org.olcbox.app.ui.components.kit.PkSectionEyebrow
 import org.olcbox.app.ui.components.kit.PkSectionLabel
@@ -191,12 +202,10 @@ import org.olcbox.app.ui.components.kit.pkPageMargins
 import org.olcbox.app.ui.components.kit.pkScreenBackground
 import org.olcbox.app.ui.components.kit.pkTopBarsPadding
 import org.olcbox.app.ui.components.kit.pkVersionLine
-import org.olcbox.app.ui.features.home.components.LogLines
 import org.olcbox.app.ui.theme.LocalPkPalette
 import org.olcbox.app.update.AppUpdateInfo
 import org.olcbox.app.update.currentUpdatePlatform
 import org.olcbox.app.update.AppUpdateSettings
-import kotlin.time.Instant
 
 /**
  * One way this platform can carry traffic, for the Connection Mode chooser.
@@ -212,7 +221,13 @@ data class ApplicationConnectionModeOption(
     val summary: String,
     val enabled: Boolean = true,
     /** Shown in place of [summary] when the option cannot be picked yet. */
-    val disabledReason: String? = null
+    val disabledReason: String? = null,
+    /**
+     * Set where pressing the disabled card does what makes it pickable (the
+     * Mac's tunnel helper): the card says this and starts it, so nobody is sent
+     * to look for the row that does.
+     */
+    val installSummary: String? = null
 )
 
 data class ApplicationSocksProxySettings(
@@ -228,7 +243,7 @@ data class ApplicationSocksProxySettings(
     val lanPassword: String = "",
     val lanAddresses: List<String> = emptyList(),
     val lanEndpoint: String? = null,
-    val lanHealth: String? = null,
+    val lanHealth: LanHealth? = null,
     val lanSecurityNotice: String? = null,
     /**
      * The port local programs reach the line on right now, where that is not
@@ -246,7 +261,7 @@ data class ApplicationSocksProxySettings(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
 fun ApplicationSettingsSheet(
     updateSettings: AppUpdateSettings,
@@ -317,7 +332,6 @@ fun ApplicationSettingsSheet(
     routingSettings: RoutingSettings = RoutingSettings(),
     onRoutingSettingsChanged: (RoutingSettings) -> Unit = {},
     routingModes: List<RoutingMode> = RoutingMode.entries,
-    compactRouting: Boolean = true,
     /**
      * Why the choice cannot be made on this platform, when it cannot. Shown
      * under the cards, which are then not selectable. Null where it applies.
@@ -364,6 +378,8 @@ fun ApplicationSettingsSheet(
     onReplayOnboarding: () -> Unit = {},
     /** Opened from a line that is about the connection mode: straight to it, with Back going up as ever. */
     startAtConnectionMode: Boolean = false,
+    /** Opens a web page in the system's browser: the help, the privacy policy, the source. */
+    onOpenUrl: (String) -> Unit = {},
     /**
      * Ends the app: given by a desktop session with no tray, where nothing else
      * does. Null everywhere else, and the row is then absent.
@@ -374,90 +390,101 @@ fun ApplicationSettingsSheet(
         mutableStateOf(if (startAtConnectionMode) SharedSettingsRoute.ConnectionMode else SharedSettingsRoute.Hub)
     }
 
-    // A screen, not a sheet. Settings behind a half-height sheet you can flick
-    // away is the shape every client ships, and it left this app's longest
-    // content — a server list's options, the log, the connection detail — living
-    // inside something whose natural gesture is "dismiss".
-    //
-    // The name and the parameter list do not change, so no platform call site
-    // moves: only what this function draws around them.
-    Surface(
-        modifier = Modifier.fillMaxSize().then(pkScreenBackground()),
-        color = Color.Transparent
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .pkTopBarsPadding()
-                // The 32dp every route pads its own bottom with is not the home
-                // indicator, and on an iPhone it is four points short of it.
-                .navigationBarsPadding()
-        ) {
-            // Only the hub. Every sub-route draws its own header, with its own
-            // back destination — a second one above them would be two arrows
-            // pointing at two different places.
-            if (route == SharedSettingsRoute.Hub) {
-                PkScreenHeader(
-                    modifier = Modifier.pkPageMargins(0.dp),
-                    title = stringResource(Res.string.settings_title),
-                    onBack = onDismiss
-                )
-            }
+    // The hub's place in its list is kept here, above the pages, so that coming
+    // back from one does not start the list from the top again.
+    val hubScroll = rememberScrollState()
 
-        AnimatedContent(
-            targetState = route,
-            transitionSpec = {
-                fadeIn(
-                    animationSpec = tween(
-                        durationMillis = 180,
-                        delayMillis = 60,
-                        easing = LinearOutSlowInEasing
-                    )
-                ).togetherWith(
-                    fadeOut(
-                        animationSpec = tween(
-                            durationMillis = 90,
-                            easing = FastOutLinearInEasing
-                        )
-                    )
-                ).using(
-                    SizeTransform(
-                        clip = false,
-                        sizeAnimationSpec = { _, _ ->
-                            tween(
-                                durationMillis = 320,
-                                easing = FastOutSlowInEasing
-                            )
-                        }
-                    )
-                )
-            },
-            label = "sharedApplicationSettingsRoute"
-        ) { currentRoute ->
+    val back: () -> Unit = {
+        val up = route.parent
+        if (up == null) onDismiss() else route = up
+    }
+    // Escape on a computer, the swipe from the edge on an iPhone.
+    BackHandler(onBack = back)
+
+    SettingsFrame(
+        title = when (route) {
+            SharedSettingsRoute.Hub -> stringResource(Res.string.settings_title)
+            SharedSettingsRoute.Connection -> stringResource(Res.string.connection_settings_title)
+            SharedSettingsRoute.ConnectionMode -> stringResource(Res.string.connection_mode)
+            SharedSettingsRoute.Routing -> stringResource(Res.string.settings_routing)
+            SharedSettingsRoute.Subscriptions -> stringResource(Res.string.server_lists_sharing_title)
+            SharedSettingsRoute.SubscriptionOptions -> stringResource(Res.string.settings_server_list_updates)
+            SharedSettingsRoute.Updates -> stringResource(Res.string.settings_app_updates)
+            SharedSettingsRoute.Logs -> stringResource(Res.string.settings_app_log)
+            SharedSettingsRoute.SocksProxy -> if (socksProxySettings?.lanSharingSupported == true) {
+                stringResource(Res.string.lan_sharing)
+            } else {
+                stringResource(Res.string.socks_proxy)
+            }
+        },
+        subtitle = when (route) {
+            SharedSettingsRoute.Hub, SharedSettingsRoute.Routing -> null
+            SharedSettingsRoute.Connection -> connectionSummary
+            SharedSettingsRoute.ConnectionMode -> connectionModeSummary
+            SharedSettingsRoute.Subscriptions -> subscriptions.size.subscriptionSummary()
+            SharedSettingsRoute.SubscriptionOptions -> subscriptionSettings.hubSummary()
+            SharedSettingsRoute.Updates -> stringResource(Res.string.updates_current_version, CurrentAppInfo.value.version)
+            SharedSettingsRoute.Logs -> stringResource(Res.string.logs_scrubbed)
+            SharedSettingsRoute.SocksProxy -> socksProxySettings?.let { it.lanEndpoint ?: it.lanAddress.ifBlank { it.host } }
+        },
+        onBack = back
+    ) {
+        SettingsPages(route) { currentRoute ->
             when (currentRoute) {
-                SharedSettingsRoute.Hub -> SharedSettingsHubContent(
-                    updateSettings = updateSettings,
-                    onReplayOnboarding = onReplayOnboarding,
+                SharedSettingsRoute.Hub -> SettingsHub(
+                    scrollState = hubScroll,
                     subscriptionSettings = subscriptionSettings,
-                    onSubscriptionOptionsClick = { route = SharedSettingsRoute.SubscriptionOptions },
-                    showUpdates = showUpdates,
-                    connectionSummary = connectionModeSummary,
-                    routingSummary = providerRoutingCard.summaryInForce(routingSettings.mode),
-                    subscriptionsCount = subscriptions.size,
-                    onConnectionClick = { route = SharedSettingsRoute.Connection },
-                    onRoutingClick = { route = SharedSettingsRoute.Routing },
-                    onSubscriptionsClick = { route = SharedSettingsRoute.Subscriptions },
+                    onSubscriptionSettingsChanged = onSubscriptionSettingsChanged,
+                    appUpdatesSummary = if (showUpdates) everyHoursText(updateSettings.intervalHours) else null,
                     onUpdatesClick = { route = SharedSettingsRoute.Updates },
-                    onLogsClick = { route = SharedSettingsRoute.Logs },
                     hideDockWhenClosed = hideDockWhenClosed,
                     onHideDockWhenClosedChanged = onHideDockWhenClosedChanged,
+                    connectionRows = {
+                        // With one way to carry traffic there is nothing to open.
+                        if (connectionModeOptions.size < 2) {
+                            SharedInfoRow(stringResource(Res.string.connection_mode), connectionModeSummary)
+                        } else {
+                            SharedNavigationRow(
+                                title = stringResource(Res.string.connection_mode),
+                                value = connectionModeSummary,
+                                icon = PkIcons.Public,
+                                onClick = { route = SharedSettingsRoute.ConnectionMode }
+                            )
+                        }
+                        SharedNavigationRow(
+                            title = stringResource(Res.string.settings_routing),
+                            value = providerRoutingCard.summaryInForce(routingSettings.mode),
+                            icon = PkIcons.SwapVert,
+                            onClick = { route = SharedSettingsRoute.Routing }
+                        )
+                        // The list works in the Windows tunnel. Where the platform has no
+                        // such list the caller hands in nothing and the row is absent.
+                        if (outsideAppsSummary != null) {
+                            SharedNavigationRow(
+                                title = stringResource(Res.string.outside_apps_title),
+                                value = outsideAppsSummary,
+                                icon = PkIcons.Apps,
+                                onClick = onOutsideAppsClick
+                            )
+                        }
+                        SharedNavigationRow(
+                            title = stringResource(Res.string.connection_settings_title),
+                            value = null,
+                            icon = Icons.Outlined.Settings,
+                            onClick = { route = SharedSettingsRoute.Connection }
+                        )
+                    },
+                    listsCount = subscriptions.size,
+                    onListsClick = { route = SharedSettingsRoute.Subscriptions },
+                    onListUpdatesClick = { route = SharedSettingsRoute.SubscriptionOptions },
+                    onLogClick = { route = SharedSettingsRoute.Logs },
+                    onOpenUrl = onOpenUrl,
+                    onReplayOnboarding = onReplayOnboarding,
                     onQuit = onQuit
                 )
 
                 SharedSettingsRoute.Connection -> SharedConnectionSettingsContent(
-                    summary = connectionSummary,
                     details = connectionDetails,
-                    modeSummary = connectionModeSummary,
                     socksProxySettings = socksProxySettings,
                     tunnelDaemonSummary = tunnelDaemonSummary,
                     // One row, and two platforms that have a kill switch to
@@ -466,9 +493,6 @@ fun ApplicationSettingsSheet(
                     // profile's and lives in the routing settings.
                     killSwitch = killSwitch
                         ?: routingSettings.killSwitch.takeIf { currentUpdatePlatform().os == "ios" },
-                    onConnectionModeClick = { route = SharedSettingsRoute.ConnectionMode },
-                    outsideAppsSummary = outsideAppsSummary,
-                    onOutsideAppsClick = onOutsideAppsClick,
                     onSocksProxyClick = { route = SharedSettingsRoute.SocksProxy },
                     onTunnelDaemonClick = onTunnelDaemonClick,
                     onKillSwitchChanged = { enabled ->
@@ -477,8 +501,7 @@ fun ApplicationSettingsSheet(
                         } else {
                             onRoutingSettingsChanged(routingSettings.copy(killSwitch = enabled))
                         }
-                    },
-                    onBack = { route = SharedSettingsRoute.Hub }
+                    }
                 )
 
                 SharedSettingsRoute.ConnectionMode -> SharedConnectionModeSettingsContent(
@@ -487,37 +510,26 @@ fun ApplicationSettingsSheet(
                     options = connectionModeOptions,
                     selectedId = selectedConnectionModeId,
                     onSelected = onConnectionModeSelected,
-                    onBack = { route = SharedSettingsRoute.Connection }
+                    onInstall = onTunnelDaemonClick
                 )
 
-                SharedSettingsRoute.Routing -> if (compactRouting) {
-                    RoutingSettingsScreen(
-                        settings = routingSettings,
-                        enabled = routingUnavailableReason == null,
-                        availableModes = routingModes,
-                        unavailableReason = routingUnavailableReason,
-                        note = routingNote,
-                        onChanged = onRoutingSettingsChanged,
-                        onBack = { route = SharedSettingsRoute.Hub },
-                        providerCard = providerRoutingCard,
-                        onProviderRoutingChanged = onProviderRoutingChanged
-                    )
-                } else {
-                    SharedRoutingSettingsContent(
-                        settings = routingSettings,
-                        availableModes = routingModes,
-                        unavailableReason = routingUnavailableReason,
-                        note = routingNote,
-                        onChanged = onRoutingSettingsChanged,
-                        onBack = { route = SharedSettingsRoute.Hub }
-                    )
-                }
+                SharedSettingsRoute.Routing -> RoutingSettingsScreen(
+                    settings = routingSettings,
+                    enabled = routingUnavailableReason == null,
+                    availableModes = routingModes,
+                    unavailableReason = routingUnavailableReason,
+                    note = routingNote,
+                    onChanged = onRoutingSettingsChanged,
+                    onBack = back,
+                    providerCard = providerRoutingCard,
+                    onProviderRoutingChanged = onProviderRoutingChanged,
+                    showHeader = false
+                )
 
                 SharedSettingsRoute.SocksProxy -> if (socksProxySettings != null) {
                     SharedSocksProxySettingsContent(
                         settings = socksProxySettings,
                         isConnectionActive = isConnectionActive,
-                        onBack = { route = SharedSettingsRoute.Connection },
                         onProxySettingsSaved = onSocksProxySettingsSaved,
                         onProxyPasswordRegenerated = onSocksProxyPasswordRegenerated,
                         onLanSharingChanged = onLanSharingChanged,
@@ -528,7 +540,6 @@ fun ApplicationSettingsSheet(
 
                 SharedSettingsRoute.Subscriptions -> SharedSubscriptionsSettingsContent(
                     subscriptions = subscriptions,
-                    onBack = { route = SharedSettingsRoute.Hub },
                     onShareClick = onSubscriptionShareClick,
                     onRouterClick = onSubscriptionRouterClick,
                     onRefreshClick = onSubscriptionRefreshClick,
@@ -537,117 +548,173 @@ fun ApplicationSettingsSheet(
 
                 SharedSettingsRoute.SubscriptionOptions -> SubscriptionSettingsScreen(
                     settings = subscriptionSettings,
-                    onChanged = onSubscriptionSettingsChanged,
-                    onBack = { route = SharedSettingsRoute.Hub }
+                    onChanged = onSubscriptionSettingsChanged
                 )
 
                 SharedSettingsRoute.Updates -> SharedUpdatesSettingsContent(
                     settings = updateSettings,
                     statusText = updateStatusText,
                     downloadProgress = updateDownloadProgress,
-                    onBack = { route = SharedSettingsRoute.Hub },
                     onIntervalSelected = onUpdateIntervalSelected,
                     onCheckUpdatesClick = onCheckUpdatesClick
                 )
 
+                // Collected here: this page is the only reader, so a line arriving
+                // does not redraw the caller's whole screen.
                 SharedSettingsRoute.Logs -> SharedLogsSettingsContent(
-                    logsFlow = logs,
-                    onBack = { route = SharedSettingsRoute.Hub },
+                    logs = logs.collectAsState().value,
+                    verboseDebugLogs = routingSettings.verboseDebugLogs,
+                    onVerboseDebugLogsChanged = {
+                        onRoutingSettingsChanged(routingSettings.copy(verboseDebugLogs = it))
+                    },
+                    chromeDtls = routingSettings.olcrtcChromeDtls,
+                    onChromeDtlsChanged = { onRoutingSettingsChanged(routingSettings.copy(olcrtcChromeDtls = it)) },
                     onSaveClick = onSaveLogsClick,
                     onShareClick = onShareLogsClick
                 )
-            }
             }
         }
     }
 }
 
+/**
+ * A settings screen: its one header over its pages. A screen, not a sheet, so
+ * that the longest content in the app does not live inside something whose
+ * natural gesture is "dismiss".
+ */
 @Composable
-private fun SharedSettingsHubContent(
-    updateSettings: AppUpdateSettings,
-    onReplayOnboarding: () -> Unit,
-    subscriptionSettings: SubscriptionSettings,
-    onSubscriptionOptionsClick: () -> Unit,
-    showUpdates: Boolean,
-    connectionSummary: String,
-    routingSummary: String,
-    subscriptionsCount: Int,
-    onConnectionClick: () -> Unit,
-    onRoutingClick: () -> Unit,
-    onSubscriptionsClick: () -> Unit,
-    onUpdatesClick: () -> Unit,
-    onLogsClick: () -> Unit,
-    hideDockWhenClosed: Boolean?,
-    onHideDockWhenClosedChanged: (Boolean) -> Unit,
-    onQuit: (() -> Unit)?
+internal fun SettingsFrame(
+    title: String,
+    subtitle: String?,
+    onBack: () -> Unit,
+    content: @Composable () -> Unit
 ) {
-    // Grouped under eyebrows rather than run together as one list of five. Three
-    // of these rows are about the tunnel, two about where servers come from, and
-    // reading which is which off five identical cards is a small task the screen
-    // can do for the user.
+    Surface(
+        modifier = Modifier.fillMaxSize().then(pkScreenBackground()),
+        color = Color.Transparent
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .pkTopBarsPadding()
+                // The room a page leaves at its own bottom is not the home
+                // indicator, and on an iPhone it is a few points short of it.
+                .navigationBarsPadding()
+        ) {
+            // Drawn once, here: the arrow stays under the thumb from one page to
+            // the next.
+            PkScreenHeader(
+                modifier = Modifier.pkPageMargins(0.dp),
+                title = title,
+                subtitle = subtitle,
+                onBack = onBack
+            )
+            Box(Modifier.fillMaxWidth().weight(1f)) { content() }
+        }
+    }
+}
+
+/** The change from one page of the settings to the next. */
+@Composable
+internal fun <T> SettingsPages(route: T, page: @Composable (T) -> Unit) {
+    AnimatedContent(
+        targetState = route,
+        modifier = Modifier.fillMaxSize(),
+        transitionSpec = {
+            fadeIn(
+                animationSpec = tween(durationMillis = 180, delayMillis = 60, easing = LinearOutSlowInEasing)
+            ).togetherWith(
+                fadeOut(animationSpec = tween(durationMillis = 90, easing = FastOutLinearInEasing))
+            ).using(
+                SizeTransform(
+                    clip = false,
+                    sizeAnimationSpec = { _, _ -> tween(durationMillis = 320, easing = FastOutSlowInEasing) }
+                )
+            )
+        },
+        label = "settingsRoute"
+    ) { page(it) }
+}
+
+/** A page of the settings: one scroll over the whole height, one margin, the app's column. */
+@Composable
+internal fun SettingsPage(
+    scrollState: ScrollState = rememberScrollState(),
+    gap: Dp = 12.dp,
+    content: @Composable ColumnScope.() -> Unit
+) {
     Column(
         modifier = Modifier
-            .fillMaxWidth()
-            // Seven rows and a footer are a screen and a half on a small phone
-            // with the text enlarged. Unscrolled, the rows took the height and the
-            // footer under them was squeezed to a sliver.
-            .verticalScroll(rememberScrollState())
-            .pkPageMargins(20.dp)
-            .padding(bottom = 32.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        PkSectionEyebrow(stringResource(Res.string.settings_connection))
+            .fillMaxSize()
+            .verticalScroll(scrollState)
+            .pkPageMargins(SETTINGS_MARGIN)
+            .padding(top = 4.dp, bottom = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(gap),
+        content = content
+    )
+}
 
-        SharedNavigationRow(
-            title = stringResource(Res.string.settings_connection),
-            value = connectionSummary,
-            icon = PkIcons.Public,
-            onClick = onConnectionClick
+internal val SETTINGS_MARGIN = 20.dp
+
+/**
+ * The first page of the settings, the same on every platform and grouped by what
+ * a person looks for. [connectionRows] are the platform's own.
+ */
+@Composable
+internal fun SettingsHub(
+    scrollState: ScrollState,
+    subscriptionSettings: SubscriptionSettings,
+    onSubscriptionSettingsChanged: (SubscriptionSettings) -> Unit,
+    /** Null where the store owns updates: the row is then absent. */
+    appUpdatesSummary: String?,
+    onUpdatesClick: () -> Unit,
+    hideDockWhenClosed: Boolean?,
+    onHideDockWhenClosedChanged: (Boolean) -> Unit,
+    connectionRows: @Composable ColumnScope.() -> Unit,
+    listsCount: Int,
+    onListsClick: () -> Unit,
+    onListUpdatesClick: () -> Unit,
+    onLogClick: () -> Unit,
+    onOpenUrl: (String) -> Unit,
+    onReplayOnboarding: () -> Unit,
+    onQuit: (() -> Unit)? = null
+) {
+    SettingsPage(scrollState = scrollState, gap = 10.dp) {
+        PkSectionEyebrow(stringResource(Res.string.settings_general))
+        ConnectionSwitchRow(
+            title = stringResource(Res.string.sub_connect_on_launch),
+            note = null,
+            checked = subscriptionSettings.connectOnLaunch,
+            onCheckedChange = { onSubscriptionSettingsChanged(subscriptionSettings.copy(connectOnLaunch = it)) }
         )
-
-        SharedNavigationRow(
-            title = stringResource(Res.string.settings_routing),
-            value = routingSummary,
-            icon = PkIcons.SwapVert,
-            onClick = onRoutingClick
+        ConnectionSwitchRow(
+            title = stringResource(Res.string.sub_ping_on_launch),
+            note = null,
+            checked = subscriptionSettings.pingOnLaunch,
+            onCheckedChange = { onSubscriptionSettingsChanged(subscriptionSettings.copy(pingOnLaunch = it)) }
         )
-
-        Spacer(Modifier.height(8.dp))
-        PkSectionEyebrow(stringResource(Res.string.settings_server_lists))
-
-        SharedNavigationRow(
-            title = stringResource(Res.string.settings_server_list_updates),
-            value = subscriptionSettings.hubSummary(),
-            icon = Icons.Outlined.Refresh,
-            onClick = onSubscriptionOptionsClick
+        // The second sentence says the app moves when the server stops answering,
+        // and only Android can keep that word: its service watches the tunnel's
+        // traffic and notices a server that has gone quiet. A desktop session
+        // moves too, but only from a line the app is already retrying; a server
+        // that goes quiet under a running core it does not notice. iOS makes no
+        // move at all.
+        val moves = currentUpdatePlatform().os == "android"
+        ConnectionSwitchRow(
+            title = stringResource(Res.string.sub_smart_connect),
+            note = stringResource(Res.string.sub_smart_connect_note) +
+                if (moves) " " + stringResource(Res.string.sub_smart_connect_session_note) else "",
+            checked = subscriptionSettings.smartConnect,
+            onCheckedChange = { onSubscriptionSettingsChanged(subscriptionSettings.copy(smartConnect = it)) }
         )
-
-        SharedNavigationRow(
-            title = stringResource(Res.string.settings_server_lists_sharing),
-            value = subscriptionsCount.subscriptionSummary(),
-            icon = Icons.Outlined.Share,
-            onClick = onSubscriptionsClick
-        )
-
-        Spacer(Modifier.height(8.dp))
-        PkSectionEyebrow(stringResource(Res.string.settings_diagnostics))
-
-        if (showUpdates) {
+        if (appUpdatesSummary != null) {
             SharedNavigationRow(
                 title = stringResource(Res.string.settings_app_updates),
-                value = stringResource(Res.string.settings_app_updates_value, updateSettings.intervalHours),
-                icon = Icons.Outlined.Refresh,
+                value = appUpdatesSummary,
+                icon = PkIcons.Bolt,
                 onClick = onUpdatesClick
             )
         }
-
-        SharedNavigationRow(
-            title = stringResource(Res.string.settings_app_log),
-            value = stringResource(Res.string.settings_app_log_value),
-            icon = PkIcons.History,
-            onClick = onLogsClick
-        )
-
         if (hideDockWhenClosed != null) {
             ConnectionSwitchRow(
                 title = stringResource(Res.string.settings_hide_dock),
@@ -657,6 +724,61 @@ private fun SharedSettingsHubContent(
             )
         }
 
+        Spacer(Modifier.height(8.dp))
+        PkSectionEyebrow(stringResource(Res.string.settings_connection))
+        connectionRows()
+
+        Spacer(Modifier.height(8.dp))
+        PkSectionEyebrow(stringResource(Res.string.settings_server_lists))
+        SharedNavigationRow(
+            title = stringResource(Res.string.settings_server_lists_sharing),
+            value = listsCount.subscriptionSummary(),
+            icon = Icons.Outlined.Share,
+            onClick = onListsClick
+        )
+        SharedNavigationRow(
+            title = stringResource(Res.string.settings_server_list_updates),
+            value = subscriptionSettings.hubSummary(),
+            icon = Icons.Outlined.Refresh,
+            onClick = onListUpdatesClick
+        )
+
+        Spacer(Modifier.height(8.dp))
+        PkSectionEyebrow(stringResource(Res.string.settings_help))
+        SharedNavigationRow(
+            title = stringResource(Res.string.settings_app_log),
+            value = stringResource(Res.string.settings_app_log_value),
+            icon = PkIcons.History,
+            onClick = onLogClick
+        )
+        // In the app's language: the Russian page for Russian, the English one
+        // for every other.
+        val helpUrl = stringResource(Res.string.help_url)
+        SharedNavigationRow(
+            title = stringResource(Res.string.help_feedback),
+            value = null,
+            icon = PkIcons.Info,
+            onClick = { onOpenUrl(helpUrl) }
+        )
+        SharedNavigationRow(
+            title = stringResource(Res.string.privacy_policy),
+            value = null,
+            icon = PkIcons.Shield,
+            onClick = { onOpenUrl(PkBrand.privacyUrl) }
+        )
+        SharedNavigationRow(
+            title = stringResource(Res.string.source_code),
+            value = null,
+            icon = PkIcons.OpenInNew,
+            onClick = { onOpenUrl(PkBrand.sourceUrl) }
+        )
+        SharedNavigationRow(
+            title = stringResource(Res.string.settings_replay_first_run),
+            value = null,
+            icon = Icons.Outlined.Home,
+            showChevron = false,
+            onClick = onReplayOnboarding
+        )
         if (onQuit != null) {
             SharedNavigationRow(
                 title = stringResource(Res.string.tray_quit),
@@ -667,133 +789,72 @@ private fun SharedSettingsHubContent(
             )
         }
 
-        Spacer(Modifier.height(12.dp))
-
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Text(
-                text = stringResource(Res.string.settings_replay_first_run_caps),
-                style = pkMono(10, 1.2),
-                color = LocalPkPalette.current.textDim,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
-                    .border(
-                        1.dp,
-                        MaterialTheme.colorScheme.outlineVariant,
-                        RoundedCornerShape(10.dp)
-                    )
-                    .clickable(onClickLabel = stringResource(Res.string.settings_replay_first_run)) { onReplayOnboarding() }
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
-            )
-            Text(
-                text = pkVersionLine(CurrentAppInfo.value),
-                style = MaterialTheme.typography.labelSmall,
-                color = LocalPkPalette.current.textMuted
-            )
-        }
+        Text(
+            text = pkVersionLine(CurrentAppInfo.value),
+            style = MaterialTheme.typography.labelSmall,
+            color = LocalPkPalette.current.textMuted,
+            modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 6.dp)
+        )
     }
 }
 
 @Composable
 private fun SharedConnectionSettingsContent(
-    summary: String,
     details: List<Pair<String, String>>,
-    modeSummary: String,
     socksProxySettings: ApplicationSocksProxySettings?,
     tunnelDaemonSummary: String?,
     killSwitch: Boolean?,
-    outsideAppsSummary: String?,
-    onOutsideAppsClick: () -> Unit,
-    onConnectionModeClick: () -> Unit,
     onSocksProxyClick: () -> Unit,
     onTunnelDaemonClick: () -> Unit,
-    onKillSwitchChanged: (Boolean) -> Unit,
-    onBack: () -> Unit
+    onKillSwitchChanged: (Boolean) -> Unit
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
-            .pkPageMargins(24.dp)
-            .padding(top = 16.dp, bottom = 32.dp)
-    ) {
-        SharedDetailHeader(
-            title = stringResource(Res.string.connection_settings_title),
-            subtitle = summary,
-            onBack = onBack
-        )
-
-        Spacer(Modifier.height(20.dp))
-
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    SettingsPage {
+        // Not behind the admin gate. macOS asks *the user* to approve this in
+        // System Settings, so hiding the only way to start that behind seven
+        // taps would hide the app's own instructions from the one person who
+        // can follow them.
+        if (tunnelDaemonSummary != null) {
             SharedNavigationRow(
-                title = stringResource(Res.string.connection_mode),
-                value = modeSummary,
+                title = stringResource(Res.string.connection_system_tunnel),
+                value = tunnelDaemonSummary,
                 icon = PkIcons.Public,
-                onClick = onConnectionModeClick
+                onClick = onTunnelDaemonClick
             )
-
-            // Beside the mode it depends on: the list works in the Windows tunnel. Where the
-            // platform has no such list the caller hands in nothing and the row is absent.
-            if (outsideAppsSummary != null) {
-                SharedNavigationRow(
-                    title = stringResource(Res.string.outside_apps_title),
-                    value = outsideAppsSummary,
-                    icon = PkIcons.Apps,
-                    onClick = onOutsideAppsClick
-                )
-            }
-
-            // Not behind the admin gate. macOS asks *the user* to approve this in
-            // System Settings, so hiding the only way to start that behind seven
-            // taps would hide the app's own instructions from the one person who
-            // can follow them.
-            if (tunnelDaemonSummary != null) {
-                SharedNavigationRow(
-                    title = stringResource(Res.string.connection_system_tunnel),
-                    value = tunnelDaemonSummary,
-                    icon = PkIcons.Public,
-                    onClick = onTunnelDaemonClick
-                )
-            }
-
-            // LAN sharing is a user-facing connection feature. The old local
-            // proxy editor remains on the same page, but hiding the whole route
-            // behind the configurator gate would make sharing impossible to use.
-            if (socksProxySettings != null &&
-                (AdminState.configuratorVisible || socksProxySettings.lanSharingSupported)
-            ) {
-                SharedNavigationRow(
-                    title = if (socksProxySettings.lanSharingSupported) stringResource(Res.string.socks_lan_sharing) else stringResource(Res.string.socks_proxy),
-                    value = "${socksProxySettings.host}:${socksProxySettings.livePort ?: socksProxySettings.port}",
-                    icon = PkIcons.Public,
-                    onClick = onSocksProxyClick
-                )
-            }
-
-            // Here, beside the other things that decide how traffic leaves, and
-            // not behind the admin gate: it is the user's own choice, and its
-            // note is where they learn what the choice costs. The cost is the
-            // platform's: what iOS does with a tunnel that cannot come back is
-            // not what the Linux tunnel's block does, nor the Mac's.
-            if (killSwitch != null) {
-                ConnectionSwitchRow(
-                    title = stringResource(Res.string.kill_switch),
-                    note = stringResource(killSwitchNote(currentUpdatePlatform().os)),
-                    checked = killSwitch,
-                    onCheckedChange = onKillSwitchChanged
-                )
-            }
-
-            details
-                .filterNot { (title, _) -> title.equals("Mode", ignoreCase = true) }
-                .forEach { (title, value) ->
-                    SharedInfoRow(title = title, value = value)
-                }
         }
+
+        // LAN sharing is a user-facing connection feature. The old local
+        // proxy editor remains on the same page, but hiding the whole route
+        // behind the configurator gate would make sharing impossible to use.
+        if (socksProxySettings != null &&
+            (AdminState.configuratorVisible || socksProxySettings.lanSharingSupported)
+        ) {
+            SharedNavigationRow(
+                title = if (socksProxySettings.lanSharingSupported) stringResource(Res.string.socks_lan_sharing) else stringResource(Res.string.socks_proxy),
+                value = "${socksProxySettings.host}:${socksProxySettings.livePort ?: socksProxySettings.port}",
+                icon = PkIcons.Public,
+                onClick = onSocksProxyClick
+            )
+        }
+
+        // Here, beside the other things that decide how traffic leaves, and
+        // not behind the admin gate: it is the user's own choice, and its
+        // note is where they learn what the choice costs. The cost is the
+        // platform's: what iOS does with a tunnel that cannot come back is
+        // not what the Linux tunnel's block does, nor the Mac's.
+        if (killSwitch != null) {
+            ConnectionSwitchRow(
+                title = stringResource(Res.string.kill_switch),
+                note = stringResource(killSwitchNote(currentUpdatePlatform().os)),
+                checked = killSwitch,
+                onCheckedChange = onKillSwitchChanged
+            )
+        }
+
+        details
+            .filterNot { (title, _) -> title.equals("Mode", ignoreCase = true) }
+            .forEach { (title, value) ->
+                SharedInfoRow(title = title, value = value)
+            }
     }
 }
 
@@ -804,23 +865,9 @@ private fun SharedConnectionModeSettingsContent(
     options: List<ApplicationConnectionModeOption>,
     selectedId: String?,
     onSelected: (String) -> Unit,
-    onBack: () -> Unit
+    onInstall: () -> Unit
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
-            .pkPageMargins(24.dp)
-            .padding(bottom = 32.dp)
-    ) {
-        SharedDetailHeader(
-            title = stringResource(Res.string.connection_mode),
-            subtitle = summary,
-            onBack = onBack
-        )
-
-        Spacer(Modifier.height(20.dp))
-
+    SettingsPage {
         if (options.isEmpty()) {
             // One mode, so nothing to choose. Shown selected because it is what is
             // in force, not because it won a comparison.
@@ -831,82 +878,24 @@ private fun SharedConnectionModeSettingsContent(
                 subtitle = summary
             )
         } else {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                options.forEach { option ->
-                    SharedSelectableSettingsCard(
-                        selected = option.id == selectedId,
-                        icon = PkIcons.Public,
-                        title = option.title,
-                        // An option that cannot be picked says why instead of
-                        // describing a thing the person cannot have.
-                        subtitle = if (option.enabled) {
-                            option.summary
-                        } else {
-                            option.disabledReason ?: option.summary
-                        },
-                        enabled = option.enabled,
-                        onClick = { onSelected(option.id) }
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SharedRoutingSettingsContent(
-    settings: RoutingSettings,
-    availableModes: List<RoutingMode>,
-    unavailableReason: String?,
-    note: String?,
-    onChanged: (RoutingSettings) -> Unit,
-    onBack: () -> Unit
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
-            .pkPageMargins(24.dp)
-            .padding(bottom = 32.dp)
-    ) {
-        SharedDetailHeader(
-            title = stringResource(Res.string.settings_routing),
-            subtitle = settings.mode.localizedHubSummary(),
-            onBack = onBack
-        )
-
-        Spacer(Modifier.height(20.dp))
-
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            availableModes.forEach { mode ->
+            options.forEach { option ->
+                val install = option.installSummary.takeIf { !option.enabled }
                 SharedSelectableSettingsCard(
-                    selected = settings.mode == mode,
-                    icon = if (mode == RoutingMode.Global) PkIcons.Public else PkIcons.SwapVert,
-                    title = mode.localizedTitle(),
-                    subtitle = mode.localizedSummary(),
-                    enabled = unavailableReason == null,
-                    onClick = { onChanged(settings.copy(mode = mode)) }
+                    selected = option.id == selectedId,
+                    icon = PkIcons.Public,
+                    title = option.title,
+                    // An option that cannot be picked says why instead of
+                    // describing a thing the person cannot have.
+                    subtitle = when {
+                        option.enabled -> option.summary
+                        install != null -> install
+                        else -> option.disabledReason ?: option.summary
+                    },
+                    enabled = option.enabled || install != null,
+                    onClick = { if (install != null) onInstall() else onSelected(option.id) }
                 )
             }
         }
-
-        Spacer(Modifier.height(16.dp))
-
-        if (unavailableReason == null && note != null) {
-            Text(
-                text = note,
-                style = MaterialTheme.typography.bodySmall,
-                color = LocalPkPalette.current.textDim
-            )
-            Spacer(Modifier.height(8.dp))
-        }
-
-        Text(
-            text = unavailableReason
-                ?: stringResource(Res.string.routing_bypass_russia_note),
-            style = MaterialTheme.typography.bodySmall,
-            color = LocalPkPalette.current.textDim
-        )
     }
 }
 
@@ -914,7 +903,6 @@ private fun SharedRoutingSettingsContent(
 private fun SharedSocksProxySettingsContent(
     settings: ApplicationSocksProxySettings,
     isConnectionActive: Boolean,
-    onBack: () -> Unit,
     onProxySettingsSaved: (String, String, Int) -> Unit,
     onProxyPasswordRegenerated: () -> Unit,
     onLanSharingChanged: (Boolean) -> Unit,
@@ -939,35 +927,19 @@ private fun SharedSocksProxySettingsContent(
             editedPassword.isNotBlank() &&
             settingsChanged
 
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
-            .pkPageMargins(24.dp)
-            .padding(bottom = 32.dp)
-    ) {
-        SharedDetailHeader(
-            title = if (settings.lanSharingSupported) stringResource(Res.string.lan_sharing) else stringResource(Res.string.socks_proxy),
-            subtitle = settings.lanEndpoint ?: settings.lanAddress.ifBlank { settings.host },
-            onBack = onBack
-        )
-
-        Spacer(Modifier.height(20.dp))
-
+    SettingsPage {
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
             if (settings.lanSharingSupported) {
                 SharedSectionLabel(stringResource(Res.string.lan_sharing))
-                SharedSelectableSettingsCard(
-                    selected = settings.shareOnLan,
-                    icon = PkIcons.Public,
+                ConnectionSwitchRow(
                     title = stringResource(Res.string.lan_share_title),
-                    subtitle = settings.lanHealth
-                        ?: stringResource(Res.string.lan_share_off_by_default),
+                    note = settings.lanHealth?.text() ?: stringResource(Res.string.lan_share_off_by_default),
+                    checked = settings.shareOnLan,
                     enabled = settings.lanAddresses.isNotEmpty(),
-                    onClick = { onLanSharingChanged(!settings.shareOnLan) }
+                    onCheckedChange = onLanSharingChanged
                 )
 
                 if (settings.lanAddresses.isEmpty()) {
@@ -1002,10 +974,10 @@ private fun SharedSocksProxySettingsContent(
                         if (revealLanPassword) settings.lanPassword else "•".repeat(settings.lanPassword.length)
                     )
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        TextButton(onClick = { revealLanPassword = !revealLanPassword }) {
+                        TextButton(colors = limeTextButton(), onClick = { revealLanPassword = !revealLanPassword }) {
                             Text(if (revealLanPassword) stringResource(Res.string.hide_password) else stringResource(Res.string.show_password))
                         }
-                        TextButton(onClick = onLanCredentialsRegenerated) {
+                        TextButton(colors = limeTextButton(), onClick = onLanCredentialsRegenerated) {
                             Text(stringResource(Res.string.lan_regenerate))
                         }
                     }
@@ -1109,24 +1081,23 @@ private fun SharedSocksProxySettingsContent(
                     horizontalArrangement = Arrangement.End,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    TextButton(onClick = onProxyPasswordRegenerated) {
+                    TextButton(colors = limeTextButton(), onClick = onProxyPasswordRegenerated) {
                         Text(stringResource(Res.string.regenerate_password))
                     }
                     Spacer(Modifier.width(8.dp))
-                    Button(
-                        enabled = canSave,
+                    PkSheetButton(
+                        label = stringResource(Res.string.action_save),
                         onClick = {
                             onProxySettingsSaved(
                                 editedUsername,
                                 editedPassword,
                                 parsedPort ?: settings.port
                             )
-                        }
-                    ) {
-                        Icon(Icons.Rounded.Check, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text(stringResource(Res.string.action_save))
-                    }
+                        },
+                        modifier = Modifier.weight(1f),
+                        primary = canSave,
+                        enabled = canSave
+                    )
                 }
             }
         }
@@ -1160,44 +1131,26 @@ private fun SharedSocksProxyTextField(
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SharedUpdatesSettingsContent(
+internal fun SharedUpdatesSettingsContent(
     settings: AppUpdateSettings,
     statusText: String?,
     downloadProgress: Float?,
-    onBack: () -> Unit,
     onIntervalSelected: (Int) -> Unit,
     onCheckUpdatesClick: () -> Unit
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
-            .pkPageMargins(24.dp)
-            .padding(top = 16.dp, bottom = 12.dp)
-    ) {
-        SharedDetailHeader(
-            title = stringResource(Res.string.updates_title),
-            subtitle = stringResource(Res.string.updates_current_version, CurrentAppInfo.value.version),
-            onBack = onBack
-        )
-
-        Spacer(Modifier.height(18.dp))
-
+    SettingsPage {
         SharedSectionLabel(stringResource(Res.string.updates_check_interval))
-        Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             AppUpdateSettings.INTERVAL_PRESETS.forEach { hours ->
                 FilterChip(
+                    modifier = Modifier.pkTvFocus(),
                     selected = settings.intervalHours == hours,
                     onClick = { onIntervalSelected(hours) },
                     label = { Text(stringResource(Res.string.hours_short, hours)) }
                 )
             }
         }
-
-        Spacer(Modifier.height(18.dp))
 
         Surface(
             modifier = Modifier.fillMaxWidth(),
@@ -1216,7 +1169,7 @@ private fun SharedUpdatesSettingsContent(
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    text = settings.lastCheckAtEpochMs?.formatEpochMs() ?: stringResource(Res.string.updates_not_checked),
+                    text = settings.lastCheckAtEpochMs?.let(::formatDateTime) ?: stringResource(Res.string.updates_not_checked),
                     fontSize = 13.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1236,181 +1189,74 @@ private fun SharedUpdatesSettingsContent(
             }
         }
 
-        Spacer(Modifier.height(18.dp))
-
-        Button(
+        PkSheetButton(
+            label = stringResource(Res.string.action_check_now),
             onClick = onCheckUpdatesClick,
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 52.dp)
-        ) {
-            Text(stringResource(Res.string.action_check_now))
-        }
+            primary = true
+        )
     }
 }
 
 @Composable
-private fun SharedSubscriptionsSettingsContent(
+internal fun SharedSubscriptionsSettingsContent(
     subscriptions: List<SubscriptionShareItem>,
-    onBack: () -> Unit,
     onShareClick: (String) -> Unit,
     onRouterClick: ((String) -> Unit)?,
     onRefreshClick: (String) -> Unit,
     onDeleteClick: (String) -> Unit
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 16.dp, bottom = 12.dp)
-    ) {
-        SharedDetailHeader(
-            modifier = Modifier.pkPageMargins(24.dp),
-            title = stringResource(Res.string.server_lists_sharing_title),
-            subtitle = subscriptions.size.subscriptionSummary(),
-            onBack = onBack
-        )
-
-        Spacer(Modifier.height(16.dp))
-
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .pkPageMargins(24.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            SharedSectionLabel(stringResource(Res.string.settings_server_lists))
-
-            if (subscriptions.isEmpty()) {
-                SharedEmptyState(
-                    title = stringResource(Res.string.no_server_lists),
-                    subtitle = stringResource(Res.string.no_server_lists_hint)
+    SettingsPage(gap = 10.dp) {
+        if (subscriptions.isEmpty()) {
+            SharedEmptyState(
+                title = stringResource(Res.string.no_server_lists),
+                subtitle = stringResource(Res.string.no_server_lists_hint)
+            )
+        } else {
+            subscriptions.forEach { item ->
+                SharedSubscriptionRow(
+                    item = item,
+                    // The encrypted link when there is one; url stays the key
+                    // Refresh and Remove use.
+                    // Null for a hidden list: no share, no QR (sharePayload).
+                    onShareClick = item.sharePayload()?.let { text -> { onShareClick(text) } },
+                    onRouterClick = onRouterClick?.takeIf { offersRouterExport(item) }?.let { open -> { open(item.url) } },
+                    onRefreshClick = { onRefreshClick(item.url) },
+                    onDeleteClick = { onDeleteClick(item.url) }
                 )
-            } else {
-                subscriptions.forEach { item ->
-                    SharedSubscriptionRow(
-                        item = item,
-                        // The encrypted link when there is one; url stays the key
-                        // Refresh and Remove use.
-                        // Null for a hidden list: no share, no QR (sharePayload).
-                        onShareClick = item.sharePayload()?.let { text -> { onShareClick(text) } },
-                        onRouterClick = onRouterClick?.takeIf { offersRouterExport(item) }?.let { open -> { open(item.url) } },
-                        onRefreshClick = { onRefreshClick(item.url) },
-                        onDeleteClick = { onDeleteClick(item.url) }
-                    )
-                }
             }
         }
     }
 }
 
+/** The log as a page of the settings: the same content the Diagnostics button of the board opens. */
 @Composable
-private fun SharedLogsSettingsContent(
-    logsFlow: StateFlow<List<String>>,
-    onBack: () -> Unit,
+internal fun SharedLogsSettingsContent(
+    logs: List<String>,
+    verboseDebugLogs: Boolean,
+    onVerboseDebugLogsChanged: (Boolean) -> Unit,
+    chromeDtls: Boolean,
+    onChromeDtlsChanged: (Boolean) -> Unit,
     onSaveClick: () -> Unit,
     onShareClick: () -> Unit
 ) {
-    val logs by logsFlow.collectAsState()
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .fillMaxHeight(0.8f)
-            .pkPageMargins(24.dp)
-            .padding(top = 16.dp, bottom = 24.dp)
-    ) {
-        // The page's name first; its two buttons beside it only while the name
-        // is whole there, and under it otherwise.
-        PkNameLine(
-            modifier = Modifier.fillMaxWidth(),
-            gap = 4.dp,
-            lineGap = 0.dp,
-            name = {
-                SharedDetailHeader(
-                    title = stringResource(Res.string.app_logs_title),
-                    subtitle = if (logs.isEmpty()) stringResource(Res.string.logs_no_entries) else pluralStringResource(Res.plurals.logs_entries, logs.size, logs.size),
-                    onBack = onBack
-                )
-            },
-            end = {
-                // Wraps: at a large text size the two do not fit a narrow line even
-                // with the line to themselves.
-                FlowRow(horizontalArrangement = Arrangement.End) {
-                    TextButton(
-                        enabled = logs.isNotEmpty(),
-                        onClick = onSaveClick
-                    ) {
-                        Text(stringResource(Res.string.action_save), maxLines = 1, softWrap = false)
-                    }
-                    TextButton(
-                        enabled = logs.isNotEmpty(),
-                        onClick = onShareClick
-                    ) {
-                        Text(stringResource(Res.string.action_share), maxLines = 1, softWrap = false)
-                    }
-                }
-            }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        LogsContent(
+            logs = logs,
+            verboseDebugLogs = verboseDebugLogs,
+            onVerboseDebugLogsChanged = onVerboseDebugLogsChanged,
+            chromeDtls = chromeDtls,
+            onChromeDtlsChanged = onChromeDtlsChanged,
+            onSaveClick = onSaveClick,
+            onShareClick = onShareClick,
+            // What the page leaves under the two switches, the note and the buttons,
+            // and never less than a few lines.
+            logHeight = (maxHeight - LOG_PAGE_REST).coerceAtLeast(180.dp),
+            modifier = Modifier.fillMaxSize().pkPageMargins(SETTINGS_MARGIN).padding(top = 4.dp, bottom = 16.dp)
         )
-
-        Spacer(Modifier.height(16.dp))
-
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f),
-            shape = RoundedCornerShape(20.dp),
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-        ) {
-            LogLines(
-                logs = logs,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(14.dp)
-            )
-        }
     }
 }
 
-@Composable
-private fun SharedUpdateOfferCard(
-    offer: AppUpdateInfo,
-    onDownload: () -> Unit,
-    onLater: () -> Unit
-) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.primaryContainer,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Text(
-                text = stringResource(Res.string.update_available),
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-            Text(
-                text = "${offer.version} · ${offer.asset.name}",
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                fontSize = 13.sp,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = onLater) {
-                    Text(stringResource(Res.string.action_later))
-                }
-                Button(onClick = onDownload) {
-                    Text(stringResource(Res.string.action_download))
-                }
-            }
-        }
-    }
-}
+private val LOG_PAGE_REST = 372.dp
 
 @Composable
 private fun SharedSubscriptionRow(
@@ -1481,19 +1327,19 @@ private fun SharedSubscriptionRow(
             // Wraps: four buttons in a language with long words do not fit one line.
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 onShareClick?.let { onClick ->
-                    TextButton(onClick = onClick) {
+                    TextButton(colors = limeTextButton(), onClick = onClick, modifier = Modifier.pkTvFocus()) {
                         Text(stringResource(Res.string.action_qr_share))
                     }
                 }
                 onRouterClick?.let { onClick ->
-                    TextButton(onClick = onClick) {
+                    TextButton(colors = limeTextButton(), onClick = onClick, modifier = Modifier.pkTvFocus()) {
                         Text(stringResource(Res.string.router_export))
                     }
                 }
-                TextButton(onClick = onRefreshClick) {
+                TextButton(colors = limeTextButton(), onClick = onRefreshClick, modifier = Modifier.pkTvFocus()) {
                     Text(stringResource(Res.string.action_refresh))
                 }
-                TextButton(onClick = { confirmDelete = true }) {
+                TextButton(colors = limeTextButton(), onClick = { confirmDelete = true }, modifier = Modifier.pkTvFocus()) {
                     Text(stringResource(Res.string.action_remove), color = MaterialTheme.colorScheme.error)
                 }
             }
@@ -1502,9 +1348,9 @@ private fun SharedSubscriptionRow(
 }
 
 @Composable
-private fun SharedNavigationRow(
+internal fun SharedNavigationRow(
     title: String,
-    value: String,
+    value: String?,
     icon: ImageVector,
     enabled: Boolean = true,
     showChevron: Boolean = true,
@@ -1516,6 +1362,7 @@ private fun SharedNavigationRow(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
+            .pkTvFocus()
             .clip(RoundedCornerShape(16.dp))
             .clickable(enabled = enabled, onClick = onClick),
         shape = RoundedCornerShape(16.dp),
@@ -1547,14 +1394,16 @@ private fun SharedNavigationRow(
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis
                 )
-                Spacer(Modifier.height(3.dp))
-                Text(
-                    text = pkTied(value),
-                    style = pkMono(10, 0.5),
-                    color = LocalPkPalette.current.textDim,
-                    maxLines = 4,
-                    overflow = TextOverflow.Ellipsis
-                )
+                if (!value.isNullOrBlank()) {
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        text = pkTied(value),
+                        style = pkMono(10, 0.5),
+                        color = LocalPkPalette.current.textDim,
+                        maxLines = 5,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
             if (showChevron) {
                 Spacer(Modifier.width(10.dp))
@@ -1570,7 +1419,7 @@ private fun SharedNavigationRow(
 }
 
 @Composable
-private fun SharedInfoRow(
+internal fun SharedInfoRow(
     title: String,
     value: String
 ) {
@@ -1600,7 +1449,7 @@ private fun SharedInfoRow(
 }
 
 @Composable
-private fun SharedSelectableSettingsCard(
+internal fun SharedSelectableSettingsCard(
     selected: Boolean,
     icon: ImageVector,
     title: String,
@@ -1608,13 +1457,18 @@ private fun SharedSelectableSettingsCard(
     enabled: Boolean = true,
     onClick: (() -> Unit)? = null
 ) {
+    val palette = LocalPkPalette.current
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 82.dp)
+            .pkTvFocus()
+            // Before the press, or its highlight is a square on a rounded card.
+            .clip(RoundedCornerShape(18.dp))
             .then(
-                if (onClick != null && enabled) {
-                    Modifier.clickable(onClick = onClick)
+                if (onClick != null) {
+                    // One of a set, and one stop for a remote: the card is the choice.
+                    Modifier.selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onClick)
                 } else {
                     Modifier
                 }
@@ -1627,7 +1481,7 @@ private fun SharedSelectableSettingsCard(
         },
         border = BorderStroke(
             1.dp,
-            if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+            if (selected) palette.accent else MaterialTheme.colorScheme.outlineVariant
         )
     ) {
         Row(
@@ -1638,12 +1492,12 @@ private fun SharedSelectableSettingsCard(
                 modifier = Modifier.size(40.dp),
                 shape = CircleShape,
                 color = if (selected) {
-                    MaterialTheme.colorScheme.primary
+                    palette.accent
                 } else {
                     MaterialTheme.colorScheme.surfaceVariant
                 },
                 contentColor = if (selected) {
-                    MaterialTheme.colorScheme.onPrimary
+                    MaterialTheme.colorScheme.onTertiary
                 } else {
                     MaterialTheme.colorScheme.onSurfaceVariant
                 }
@@ -1682,7 +1536,7 @@ private fun SharedSelectableSettingsCard(
                 Icon(
                     imageVector = Icons.Rounded.Check,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = palette.accent,
                     modifier = Modifier.size(24.dp)
                 )
             }
@@ -1691,36 +1545,20 @@ private fun SharedSelectableSettingsCard(
 }
 
 @Composable
-private fun SharedDetailHeader(
-    title: String,
-    subtitle: String,
-    onBack: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    // The one header shape the app has, so a sub-screen of settings and the
-    // settings screen itself do not arrive looking like two different apps.
-    PkScreenHeader(
-        title = title,
-        subtitle = subtitle,
-        onBack = onBack,
-        modifier = modifier
-    )
-}
-
-@Composable
-private fun SharedSectionLabel(text: String) {
+internal fun SharedSectionLabel(text: String) {
     Box(modifier = Modifier.padding(start = 2.dp)) {
         PkSectionLabel(text)
     }
 }
 
 @Composable
-private fun SharedEmptyState(
+internal fun SharedEmptyState(
     title: String,
-    subtitle: String
+    subtitle: String,
+    modifier: Modifier = Modifier
 ) {
     Surface(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             // At least this; a fixed height held two lines of text at one size.
             .heightIn(min = 128.dp),
@@ -1757,31 +1595,38 @@ private enum class SharedSettingsRoute {
     SubscriptionOptions,
     Updates,
     Logs,
-    SocksProxy
+    SocksProxy;
+
+    /** Where Back goes from here; null closes the settings. */
+    val parent: SharedSettingsRoute?
+        get() = when (this) {
+            Hub -> null
+            SocksProxy -> Connection
+            else -> Hub
+        }
+}
+
+/** How LAN sharing is doing, in the person's language. */
+@Composable
+private fun LanHealth.text(): String = when (this) {
+    LanHealth.Checking -> stringResource(Res.string.lan_health_checking)
+    is LanHealth.Healthy -> stringResource(Res.string.lan_health_healthy, exit)
+    LanHealth.Stopped -> stringResource(Res.string.lan_health_stopped)
+    LanHealth.Unavailable -> stringResource(Res.string.lan_health_unavailable)
 }
 
 @Composable
-private fun Int.subscriptionSummary(): String =
+internal fun Int.subscriptionSummary(): String =
     if (this == 0) stringResource(Res.string.https_sources_none) else pluralStringResource(Res.plurals.https_sources, this, this)
 
 @Composable
 private fun SubscriptionShareItem.subscriptionSummary(): String {
-    val interval = updateIntervalHours?.let { stringResource(Res.string.every_hours, it) }
+    val interval = updateIntervalHours?.let { everyHoursText(it) }
         ?: stringResource(Res.string.default_interval)
     val count = pluralStringResource(Res.plurals.locations_count, locationCount, locationCount)
-    val refresh = lastRefreshAtEpochMs?.let { stringResource(Res.string.last_refresh_at, it.formatEpochMs()) }
+    val refresh = lastRefreshAtEpochMs?.let { stringResource(Res.string.last_refresh_at, formatDateTime(it)) }
         ?: stringResource(Res.string.not_refreshed_yet)
     return "$interval · $count · $refresh"
-}
-
-private fun Long.formatEpochMs(): String {
-    return runCatching {
-        Instant.fromEpochMilliseconds(this).toString()
-            .substringBefore('.')
-            .replace('T', ' ')
-    }.getOrElse {
-        toString()
-    }
 }
 
 /**
@@ -1794,3 +1639,7 @@ internal fun killSwitchNote(os: String): StringResource = when (os) {
     "macos" -> Res.string.kill_switch_note_mac
     else -> Res.string.kill_switch_note
 }
+
+/** A button of words alone in the app's lime, not the theme's indigo. */
+@Composable
+internal fun limeTextButton() = ButtonDefaults.textButtonColors(contentColor = LocalPkPalette.current.accent)

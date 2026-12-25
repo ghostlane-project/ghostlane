@@ -64,16 +64,16 @@ class ButtonMarksTest {
                 assertEquals(buttons, all.fetchSemanticsNodes().size)
                 (0 until buttons).mapNotNull { index ->
                     val button = all[index]
-                    val resting = fill(button)
+                    val resting = side(button)
                     when (mark) {
                         Mark.Pointer -> button.performMouseInput { moveTo(center) }
                         Mark.Keyboard -> button.requestFocus()
                         Mark.Press -> button.performTouchInput { down(center) }
                     }
                     waitForIdle()
-                    val marked = fill(button)
+                    val marked = side(button)
                     if (mark == Mark.Press) button.performTouchInput { up() }
-                    val step = (max(resting, marked) + 0.05f) / (min(resting, marked) + 0.05f)
+                    val step = resting.zip(marked) { a, b -> (max(a, b) + 0.05f) / (min(a, b) + 0.05f) }.max()
                     if (step < LEAST_STEP) "$mark on button $index: ${(step * 1000).roundToInt() / 1000f} to 1" else null
                 }
             }
@@ -81,10 +81,14 @@ class ButtonMarksTest {
         assertTrue(unseen.isEmpty(), "marks nobody can see: $unseen")
     }
 
-    /** The light of the button's own colour, read where it has no words: near the start of its middle. */
-    private fun DesktopComposeUiTest.fill(button: SemanticsNodeInteraction): Float {
+    /**
+     * The light of the button along its middle from its edge to where its words may
+     * begin. A mark is a veil over all of it, or a ring near the edge.
+     */
+    private fun DesktopComposeUiTest.side(button: SemanticsNodeInteraction): List<Float> {
         val place = button.fetchSemanticsNode().place()
-        return captureToImage().toPixelMap()[(place.left + 8 * RENDER_DENSITY).toInt(), place.center.y.toInt()].luminance()
+        val picture = captureToImage().toPixelMap()
+        return (1..(8 * RENDER_DENSITY).toInt()).map { picture[place.left.toInt() + it, place.center.y.toInt()].luminance() }
     }
 
     private enum class Mark { Pointer, Keyboard, Press }
