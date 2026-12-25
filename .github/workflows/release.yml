@@ -395,14 +395,18 @@ jobs:
     if: needs.plan.outputs.windows == 'true'
     runs-on: windows-latest
     timeout-minutes: 150
+    # Microsoft signs for a token of this environment and no other, and only
+    # the release branches may enter it. A dry run enters none, so the token it
+    # could ask for opens nothing.
+    environment: ${{ needs.plan.outputs.signed == 'true' && 'windows-signing' || '' }}
     permissions:
       contents: read
+      id-token: write
     env:
       OLCBOX_VERSION: ${{ needs.release_version.outputs.version }}
       OLCBOX_VERSION_CODE: ${{ needs.release_version.outputs.version_code }}
       # The PEs this job builds and signs; a PE of ours in the jar that is not here fails the job.
       WINDOWS_PES_WE_BUILD: ghostlane-engine.exe hev.exe
-      WINDOWS_CODESIGN_TIMESTAMP_URL: ${{ vars.WINDOWS_CODESIGN_TIMESTAMP_URL || 'http://timestamp.digicert.com' }}
 
     steps:
       - name: Checkout olcbox
@@ -512,33 +516,22 @@ jobs:
           { echo '```'; cat "$RUNNER_TEMP/hev-windows/report.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           echo "GHOSTLANE_HEV_DIR=$(cygpath -w "$RUNNER_TEMP/hev-windows")" >> "$GITHUB_ENV"
 
-      - name: Find signtool and the certificate
+      # Unsigned when the environment holds no account (a fork): said, not failed.
+      - name: Get ready to sign
         if: needs.plan.outputs.signed == 'true'
         shell: pwsh
+        working-directory: olcbox
         env:
-          WINDOWS_CODESIGN_CERTIFICATE_BASE64: ${{ needs.plan.outputs.signed == 'true' && secrets.WINDOWS_CODESIGN_CERTIFICATE_BASE64 || '' }}
-          WINDOWS_CODESIGN_CERTIFICATE_PASSWORD: ${{ needs.plan.outputs.signed == 'true' && secrets.WINDOWS_CODESIGN_CERTIFICATE_PASSWORD || '' }}
+          AZURE_CLIENT_ID: ${{ needs.plan.outputs.signed == 'true' && secrets.WINDOWS_SIGN_CLIENT_ID || '' }}
+          SIGN_ENDPOINT: https://eus.codesigning.azure.net
+          SIGN_ACCOUNT: ghostlane
+          SIGN_PROFILE: ghostlane
         run: |
-          if ([string]::IsNullOrWhiteSpace($env:WINDOWS_CODESIGN_CERTIFICATE_BASE64) -or
-              [string]::IsNullOrWhiteSpace($env:WINDOWS_CODESIGN_CERTIFICATE_PASSWORD)) {
-            Write-Host "Windows code signing secrets are not configured; publishing unsigned assets."
+          if ([string]::IsNullOrWhiteSpace($env:AZURE_CLIENT_ID)) {
+            Write-Host "::warning::Windows code signing is not configured; publishing unsigned assets."
             exit 0
           }
-          $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter signtool.exe |
-            Where-Object { $_.FullName -match "\\x64\\signtool\.exe$" } |
-            Sort-Object FullName -Descending |
-            Select-Object -First 1
-          if ($null -eq $signtool) {
-            throw "signtool.exe was not found on the Windows runner"
-          }
-          $certPath = Join-Path $env:RUNNER_TEMP "olcbox-windows-codesign.pfx"
-          [IO.File]::WriteAllBytes(
-            $certPath,
-            [Convert]::FromBase64String(($env:WINDOWS_CODESIGN_CERTIFICATE_BASE64 -replace '\s', ''))
-          )
-          "SIGNTOOL=$($signtool.FullName)" | Add-Content $env:GITHUB_ENV
-          "SIGN_PFX=$certPath" | Add-Content $env:GITHUB_ENV
-          "SIGN_READY=1" | Add-Content $env:GITHUB_ENV
+          ./scripts/windows-sign-setup.ps1 (Join-Path $env:RUNNER_TEMP 'windows-sign')
 
       # Before they are packed: inside the jar nothing reaches them.
       - name: Sign the PEs we build
@@ -546,7 +539,8 @@ jobs:
         shell: pwsh
         working-directory: olcbox
         env:
-          WINDOWS_CODESIGN_CERTIFICATE_PASSWORD: ${{ needs.plan.outputs.signed == 'true' && secrets.WINDOWS_CODESIGN_CERTIFICATE_PASSWORD || '' }}
+          AZURE_TENANT_ID: ${{ needs.plan.outputs.signed == 'true' && secrets.WINDOWS_SIGN_TENANT_ID || '' }}
+          AZURE_CLIENT_ID: ${{ needs.plan.outputs.signed == 'true' && secrets.WINDOWS_SIGN_CLIENT_ID || '' }}
         run: |
           $engine = "out/windows/bin/x86_64-pc-windows-msvc/ghostlane-engine.exe"
           $hev = Join-Path $env:RUNNER_TEMP "hev-windows/hev.exe"
@@ -604,11 +598,33 @@ jobs:
               v["engine"], v["pin"][:12], v["target"], v.get("rooms"), v["boringssl"]))
           PY
 
+      # The folder first, so that the program itself is signed before the
+      # installers are packed from it: Windows names its publisher when the app
+      # asks for administrator rights.
+      - name: Build the app folder
+        shell: pwsh
+        working-directory: olcbox
+        run: |
+          .\gradlew.bat "-Polcbox.version=$env:OLCBOX_VERSION" :desktopApp:createReleaseDistributable --stacktrace
+
+      - name: Sign the program
+        if: needs.plan.outputs.signed == 'true' && env.SIGN_READY == '1'
+        shell: pwsh
+        working-directory: olcbox
+        env:
+          AZURE_TENANT_ID: ${{ needs.plan.outputs.signed == 'true' && secrets.WINDOWS_SIGN_TENANT_ID || '' }}
+          AZURE_CLIENT_ID: ${{ needs.plan.outputs.signed == 'true' && secrets.WINDOWS_SIGN_CLIENT_ID || '' }}
+        run: |
+          $program = Get-Item "desktopApp/build/compose/binaries/main-release/app/Ghostlane/Ghostlane.exe"
+          # jpackage leaves it read-only.
+          $program.IsReadOnly = $false
+          ./scripts/windows-sign.ps1 $program.FullName
+
       - name: Build Windows installers and portable zip
         shell: pwsh
         working-directory: olcbox
         run: |
-          .\gradlew.bat "-Polcbox.version=$env:OLCBOX_VERSION" :desktopApp:packageReleaseExe :desktopApp:packageReleaseMsi :desktopApp:packageReleasePortableZip --stacktrace
+          .\gradlew.bat "-Polcbox.version=$env:OLCBOX_VERSION" :desktopApp:packageReleaseExe :desktopApp:packageReleaseMsi :desktopApp:packageReleasePortableZip -x :desktopApp:createReleaseDistributable --stacktrace
 
       - name: Prepare asset
         shell: pwsh
@@ -697,39 +713,59 @@ jobs:
           print("inside the portable zip: ghostlane-engine %s at %s" % (v["engine"], v["pin"][:12]))
           PY
 
+      # The installer is unpacked as Windows unpacks it: the program in it and the
+      # one in the zip are the one in the app folder, which a signed run signed.
+      - name: The installer and the zip carry the program of the app folder
+        shell: pwsh
+        working-directory: olcbox
+        run: |
+          $built = (Get-FileHash "desktopApp/build/compose/binaries/main-release/app/Ghostlane/Ghostlane.exe").Hash
+          $msi = (Get-ChildItem "dist/Ghostlane-*-windows-amd64.msi" | Select-Object -First 1).FullName
+          $zip = (Get-ChildItem "dist/Ghostlane-*-windows-amd64-portable.zip" | Select-Object -First 1).FullName
+          $unpacked = Join-Path $env:RUNNER_TEMP "program-check"
+          Remove-Item $unpacked -Recurse -Force -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force "$unpacked\msi", "$unpacked\zip" | Out-Null
+          $run = Start-Process msiexec.exe -Wait -PassThru -ArgumentList '/a', "`"$msi`"", '/qn', "TARGETDIR=`"$unpacked\msi`""
+          if ($run.ExitCode -ne 0) { throw "msiexec could not unpack the installer: $($run.ExitCode)" }
+          Expand-Archive -Path $zip -DestinationPath "$unpacked\zip"
+          foreach ($where in 'msi', 'zip') {
+            $program = @(Get-ChildItem "$unpacked\$where" -Recurse -Filter Ghostlane.exe)
+            if ($program.Count -ne 1) { throw "the $where holds $($program.Count) Ghostlane.exe" }
+            if ((Get-FileHash $program[0].FullName).Hash -ne $built) { throw "the $where carries another Ghostlane.exe than the app folder's" }
+          }
+          Write-Host "the installer and the zip carry the program of the app folder"
+
       - name: Sign Windows release assets
         if: needs.plan.outputs.signed == 'true' && env.SIGN_READY == '1'
         shell: pwsh
         working-directory: olcbox
         env:
-          WINDOWS_CODESIGN_CERTIFICATE_PASSWORD: ${{ needs.plan.outputs.signed == 'true' && secrets.WINDOWS_CODESIGN_CERTIFICATE_PASSWORD || '' }}
+          AZURE_TENANT_ID: ${{ needs.plan.outputs.signed == 'true' && secrets.WINDOWS_SIGN_TENANT_ID || '' }}
+          AZURE_CLIENT_ID: ${{ needs.plan.outputs.signed == 'true' && secrets.WINDOWS_SIGN_CLIENT_ID || '' }}
         run: |
           $exeAsset = Get-ChildItem "dist/Ghostlane-*-windows-amd64.exe" | Select-Object -First 1
           $msiAsset = Get-ChildItem "dist/Ghostlane-*-windows-amd64.msi" | Select-Object -First 1
           ./scripts/windows-sign.ps1 $exeAsset.FullName $msiAsset.FullName
 
-          $portableZip = (Get-ChildItem "dist/Ghostlane-*-windows-amd64-portable.zip" | Select-Object -First 1).FullName
-          $portableDir = Join-Path $env:RUNNER_TEMP "olcbox-portable-sign"
-          Remove-Item $portableDir -Recurse -Force -ErrorAction SilentlyContinue
-          Expand-Archive -Path $portableZip -DestinationPath $portableDir
-          $inside = Get-ChildItem $portableDir -Recurse -Filter *.exe | ForEach-Object { $_.FullName }
-          ./scripts/windows-sign.ps1 @inside
-          Remove-Item $portableZip -Force
-          Compress-Archive -Path (Join-Path $portableDir '*') -DestinationPath $portableZip
-
       # What was signed is what is in the asset: the two PEs we build come out
-      # of the finished jar and are read by Windows, as are the installers.
+      # of the finished jar and are read by Windows, as are the installers. The
+      # signer is ours, and the time stamp is there: the certificate itself
+      # lives three days.
       - name: The signatures are valid
         if: needs.plan.outputs.signed == 'true' && env.SIGN_READY == '1'
         shell: pwsh
         working-directory: olcbox
+        env:
+          SIGN_PUBLISHER: ${{ needs.plan.outputs.signed == 'true' && secrets.WINDOWS_SIGN_PUBLISHER || '' }}
         run: |
+          if ([string]::IsNullOrWhiteSpace($env:SIGN_PUBLISHER)) { throw 'the publisher to expect is not configured' }
           Add-Type -AssemblyName System.IO.Compression.FileSystem
           $zip = (Get-ChildItem "dist/Ghostlane-*-windows-amd64-portable.zip" | Select-Object -First 1).FullName
           $work = Join-Path $env:RUNNER_TEMP "sig-check"
           Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue
           Expand-Archive -Path $zip -DestinationPath $work
           $files = @(Get-ChildItem "dist/Ghostlane-*-windows-amd64.exe", "dist/Ghostlane-*-windows-amd64.msi" | ForEach-Object { $_.FullName })
+          $files += (Get-ChildItem $work -Recurse -Filter Ghostlane.exe).FullName
           foreach ($jar in Get-ChildItem $work -Recurse -Filter *.jar) {
             $archive = [IO.Compression.ZipFile]::OpenRead($jar.FullName)
             try {
@@ -750,6 +786,8 @@ jobs:
             $sig = Get-AuthenticodeSignature $file
             Write-Host "$($sig.Status) $file"
             if ($sig.Status -ne 'Valid') { throw "the signature of $file is $($sig.Status)" }
+            if ($sig.SignerCertificate.GetNameInfo('SimpleName', $false) -ne $env:SIGN_PUBLISHER) { throw "$file is signed by another publisher" }
+            if ($null -eq $sig.TimeStamperCertificate) { throw "the signature of $file has no time stamp" }
           }
 
       # K1 against the three finished assets. The Windows entries are gone from

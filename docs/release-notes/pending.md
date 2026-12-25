@@ -25,3 +25,7 @@ A VPN profile made before the app was called Ghostlane kept its first name in Se
 ### A list without an end date
 
 A list whose provider sends a date many years away no longer says "Traffic · resets in 2862d". It says "Traffic".
+
+### Signed on Windows
+
+The Windows installers and the program in them are signed now. Windows names the publisher when it asks for administrator rights, where it said that the publisher is unknown.
