@@ -18,7 +18,7 @@ E
 turn() { adb shell settings put system accelerometer_rotation 0; adb shell settings put system user_rotation "$1"; sleep 5; }
 p=org.proofkit.app
 say "$(adb shell wm size) $(adb shell wm density)"
-adb shell settings put global window_animation_scale 0; adb install -g pkg/app.apk
+adb shell settings put global window_animation_scale 0; adb install -g pkg/app.apk || exit 1
 a=$(adb shell cmd package resolve-activity --brief -c android.intent.category.LAUNCHER $p | tail -1)
 [ "$a" = "No activity found" ] && a=$(adb shell cmd package resolve-activity --brief -c android.intent.category.LEANBACK_LAUNCHER $p | tail -1)
 adb shell input keyevent HOME; sleep 4; shot 00-home

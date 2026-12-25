@@ -30,7 +30,7 @@ jobs:
       - run: |
           set -euo pipefail
           gh run download "$RUN" --repo "$GITHUB_REPOSITORY" --dir dl; find dl -name '*.apk' -exec ls -l {} +
-          apk="$(find dl -name '*.apk' | grep -v play | head -1)"; mkdir -p pkg
+          apk="$(find dl -name 'Ghostlane-*-android-release.apk' | head -1)"; mkdir -p pkg
           keytool -genkeypair -keystore k.jks -storepass android -keypass android -alias k -keyalg RSA -validity 30 -dname CN=look
           tools="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
           "$tools/zipalign" -f -p 4 "$apk" pkg/aligned.apk; "$tools/apksigner" sign --ks k.jks --ks-pass pass:android --out pkg/app.apk pkg/aligned.apk
