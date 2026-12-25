@@ -66,14 +66,14 @@ class LinuxTunSessionTest {
         when {
             args.take(2) == listOf("link", "show") -> "found".takeIf { args[2] in names }
             args.first() == "rule" -> if (Files.exists(up)) "20:\tfrom all lookup 51820" else ""
-            else -> if (Files.exists(up)) "default dev ghostlane0 scope link" else ""
+            else -> if (Files.exists(up)) "default dev ghostlane-app0 scope link" else ""
         }
     }
 
     private fun controller(
         privilege: (List<String>) -> List<String>,
         readyTimeoutMs: Long = 10_000,
-        present: () -> Set<String> = { if (Files.exists(up)) setOf("ghostlane0") else emptySet() }
+        present: () -> Set<String> = { if (Files.exists(up)) setOf("ghostlane-app0") else emptySet() }
     ) = LinuxTunController(
         addLog = { log += it },
         askingForPassword = { asking += it },
@@ -155,13 +155,13 @@ class LinuxTunSessionTest {
         val controller = controller({ command ->
             if (command[4] == "cleanup") {
                 old = false
-                assertTrue("(ghostlane0|olcbox0)" in command.last() && "ip link del olcboxks0" in command.last())
+                assertTrue("(ghostlane-app0|olcbox0)" in command.last() && "ip link del olcboxks0" in command.last())
             }
             privilege(command)
         }, present = {
             buildSet {
                 if (old) addAll(listOf("olcbox0", "olcboxks0"))
-                if (Files.exists(up)) add("ghostlane0")
+                if (Files.exists(up)) add("ghostlane-app0")
             }
         })
         val process = controller.start(hev, sha)

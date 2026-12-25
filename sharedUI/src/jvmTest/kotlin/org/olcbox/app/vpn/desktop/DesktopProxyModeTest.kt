@@ -92,7 +92,7 @@ class DesktopProxyModeTest {
         assertEquals("#!/bin/sh", lines.first())
         // Only when the app runs it: hev hands its scripts the tun's name.
         assertEquals("if [ \"\$#\" -eq 0 ]; then", lines[1])
-        assertContains(script, "grep -rlsE '^iff:[[:space:]]*(ghostlane0|olcbox0)\$' /proc/[0-9]*/fdinfo")
+        assertContains(script, "grep -rlsE '^iff:[[:space:]]*(ghostlane-app0|olcbox0)\$' /proc/[0-9]*/fdinfo")
         // Asked once, left alone for two seconds, then killed: hev wedges on
         // a second SIGINT, and the pre-down it runs holds the tun as well.
         assertContains(script, "0) sig=INT ;;")
@@ -417,7 +417,7 @@ class DesktopProxyModeTest {
     fun linuxTunConfigUsesLocalSocksAndIpv4MapDns() {
         val config = LinuxTunController.configContent()
 
-        assertContains(config, "name: ghostlane0")
+        assertContains(config, "name: ghostlane-app0")
         assertContains(config, "ipv4: 10.0.88.88")
         assertContains(config, "address: 127.0.0.1")
         assertContains(config, "port: 10808")
@@ -441,7 +441,7 @@ class DesktopProxyModeTest {
                 LinuxTunController.configContent(socksPort = 10808, postUpScript = "/a/up.sh", preDownScript = "/a/down.sh")
             )
         )
-        assertNull(LinuxTunController.socksPortOf("tunnel:\n  name: ghostlane0\n\nmapdns:\n  port: 53\n"))
+        assertNull(LinuxTunController.socksPortOf("tunnel:\n  name: ghostlane-app0\n\nmapdns:\n  port: 53\n"))
         assertNull(LinuxTunController.socksPortOf(""))
     }
 
@@ -521,14 +521,14 @@ class DesktopProxyModeTest {
         val down = LinuxTunController.downScriptContent()
 
         assertContains(up, "ip rule add uidrange 0-0 lookup main pref 10")
-        assertContains(up, "ip route add default dev ghostlane0 table 51820")
+        assertContains(up, "ip route add default dev ghostlane-app0 table 51820")
         assertContains(up, "ip rule add lookup 51820 pref 20")
-        assertContains(up, "resolvectl dns ghostlane0 1.1.1.1")
+        assertContains(up, "resolvectl dns ghostlane-app0 1.1.1.1")
         assertContains(up, "for setting in /proc/sys/net/ipv4/conf/*/rp_filter")
         assertContains(up, "printf '0\\n' > \"${'$'}setting\"")
         assertContains(down, "ip rule del uidrange 0-0 lookup main pref 10")
         assertContains(down, "ip route flush table 51820")
-        assertContains(down, "resolvectl revert ghostlane0")
+        assertContains(down, "resolvectl revert ghostlane-app0")
         assertContains(down, "done < \"${'$'}rp_filter_state\"")
     }
 
@@ -576,9 +576,9 @@ class DesktopProxyModeTest {
                 printf '0\n' > "${'$'}setting" 2>/dev/null || true
               fi
             done
-            ip link set ghostlane0 up
+            ip link set ghostlane-app0 up
             ip rule add uidrange 0-0 lookup main pref 10
-            ip route add default dev ghostlane0 table 51820
+            ip route add default dev ghostlane-app0 table 51820
             ip rule add lookup 51820 pref 20
             ip -6 rule del uidrange 0-0 lookup main pref 10 2>/dev/null || true
             ip -6 rule del lookup 51820 pref 20 2>/dev/null || true
@@ -587,9 +587,9 @@ class DesktopProxyModeTest {
             ip -6 route add blackhole default table 51820 2>/dev/null || true
             ip -6 rule add lookup 51820 pref 20 2>/dev/null || true
             if command -v resolvectl >/dev/null 2>&1; then
-              resolvectl dns ghostlane0 1.1.1.1 >/dev/null 2>&1 || true
-              resolvectl domain ghostlane0 '~.' >/dev/null 2>&1 || true
-              resolvectl default-route ghostlane0 yes >/dev/null 2>&1 || true
+              resolvectl dns ghostlane-app0 1.1.1.1 >/dev/null 2>&1 || true
+              resolvectl domain ghostlane-app0 '~.' >/dev/null 2>&1 || true
+              resolvectl default-route ghostlane-app0 yes >/dev/null 2>&1 || true
             fi
             """.trimIndent(),
             LinuxTunController.upScriptContent()
@@ -605,7 +605,7 @@ class DesktopProxyModeTest {
             ip -6 rule del lookup 51820 pref 20 2>/dev/null || true
             ip -6 route flush table 51820 2>/dev/null || true
             if command -v resolvectl >/dev/null 2>&1; then
-              resolvectl revert ghostlane0 >/dev/null 2>&1 || true
+              resolvectl revert ghostlane-app0 >/dev/null 2>&1 || true
             fi
             if [ -r "${'$'}rp_filter_state" ]; then
               while IFS='=' read -r setting value; do
@@ -638,17 +638,17 @@ class DesktopProxyModeTest {
         // `set -eu` ends the script at the first command that fails, so each
         // of the three forgives its own failure: a kernel with no dummy module
         // gets no block, and still gets its tunnel.
-        val device = lines.indexOf("ip link add ghostlaneks0 type dummy 2>/dev/null || true")
-        val deviceUp = lines.indexOf("ip link set ghostlaneks0 up 2>/dev/null || true")
+        val device = lines.indexOf("ip link add ghostlane-ks0 type dummy 2>/dev/null || true")
+        val deviceUp = lines.indexOf("ip link set ghostlane-ks0 up 2>/dev/null || true")
         val block = lines.indexOf(
-            "ip route replace default dev ghostlaneks0 metric 4294967295 table 51820 2>/dev/null || true"
+            "ip route replace default dev ghostlane-ks0 metric 4294967295 table 51820 2>/dev/null || true"
         )
         assertTrue(device >= 0, up)
         assertTrue(deviceUp > device, up)
         assertTrue(block > deviceUp, up)
         // The block is in the table before the tun's route, and before the rule
         // that sends anyone there.
-        val tunRoute = lines.indexOf("ip route replace default dev ghostlane0 table 51820")
+        val tunRoute = lines.indexOf("ip route replace default dev ghostlane-app0 table 51820")
         val rule = lines.indexOf("ip rule add lookup 51820 pref 20 2>/dev/null || true")
         assertTrue(tunRoute > block, up)
         assertTrue(rule > tunRoute, up)
@@ -667,9 +667,9 @@ class DesktopProxyModeTest {
         assertContains(up, "if ! grep -qF -- \"${'$'}setting=\" \"${'$'}rp_filter_state\"; then")
         assertTrue(lines.none { it == ": > \"${'$'}rp_filter_state\"" }, up)
         // The rest is the tunnel's own, as without the switch.
-        assertContains(lines, "ip link set ghostlane0 up")
+        assertContains(lines, "ip link set ghostlane-app0 up")
         assertContains(lines, "ip rule add uidrange 0-0 lookup main pref 10 2>/dev/null || true")
-        assertContains(up, "resolvectl dns ghostlane0 1.1.1.1")
+        assertContains(up, "resolvectl dns ghostlane-app0 1.1.1.1")
     }
 
     // hev runs its pre-down whenever it stops in an orderly way, also when
@@ -715,7 +715,7 @@ class DesktopProxyModeTest {
             "ip -6 rule del uidrange 0-0 lookup main pref 10 2>/dev/null || true",
             "ip -6 rule del lookup 51820 pref 20 2>/dev/null || true",
             "ip -6 route flush table 51820 2>/dev/null || true",
-            "ip link del ghostlaneks0 2>/dev/null || true",
+            "ip link del ghostlane-ks0 2>/dev/null || true",
             // what an earlier version's block was on
             "ip link del olcboxks0 2>/dev/null || true"
         )) {
@@ -727,7 +727,7 @@ class DesktopProxyModeTest {
         // It is the plain down script and those two lines more.
         assertEquals(
             LinuxTunController.downScriptContent().lines(),
-            lines - "ip link del ghostlaneks0 2>/dev/null || true" - "ip link del olcboxks0 2>/dev/null || true"
+            lines - "ip link del ghostlane-ks0 2>/dev/null || true" - "ip link del olcboxks0 2>/dev/null || true"
         )
     }
 
@@ -775,7 +775,7 @@ class DesktopProxyModeTest {
     fun linuxDnsResolverFindsPhysicalDefaultRoute() {
         val interfaceName = DesktopDnsResolver.defaultRouteInterface(
             """
-            default dev ghostlane0 metric 5
+            default dev ghostlane-app0 metric 5
             default via 192.168.43.1 dev wlan0 proto dhcp metric 600
             """.trimIndent()
         )

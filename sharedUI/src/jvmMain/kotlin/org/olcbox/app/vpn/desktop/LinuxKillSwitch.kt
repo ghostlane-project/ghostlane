@@ -10,7 +10,7 @@ import org.olcbox.app.vpn.shownUnderKillSwitch
  * controller so they can be read and tested without a desktop.
  *
  * The leak. The tun's rule sends every lookup to table 51820, whose only IPv4
- * route is `default dev ghostlane0`. hev's death takes the device and its route,
+ * route is `default dev ghostlane-app0`. hev's death takes the device and its route,
  * the lookup finds an empty table and falls through to the main one, and the
  * machine's traffic leaves directly, at its own address, while the app is still
  * deciding what to say. A core or an engine that dies does not do this
@@ -56,8 +56,8 @@ internal object LinuxKillSwitch {
 
     /**
      * Whether [routes], as `ip route show table 51820` prints them, has the
-     * block's route. Compared word by word: the tun is `ghostlane0`, the dummy is
-     * `ghostlaneks0`, and a test on how the line begins is one renamed device away
+     * block's route. Compared word by word: the tun is `ghostlane-app0`, the dummy is
+     * `ghostlane-ks0`, and a test on how the line begins is one renamed device away
      * from taking one for the other.
      */
     fun routeStands(routes: String): Boolean = routes.lineSequence().any { line ->

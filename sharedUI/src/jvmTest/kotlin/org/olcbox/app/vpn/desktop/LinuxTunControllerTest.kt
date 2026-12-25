@@ -27,7 +27,7 @@ class LinuxTunControllerTest {
         assertEquals(
             """
             tunnel:
-              name: ghostlane0
+              name: ghostlane-app0
               mtu: 1500
               multi-queue: false
               ipv4: 10.0.88.88

@@ -670,7 +670,7 @@ internal class LinuxTunController(
     }
 
     internal companion object {
-        const val TUN_NAME = "ghostlane0"
+        const val TUN_NAME = "ghostlane-app0"
 
         /** What earlier versions called the tun: one can still stand after an update. */
         const val OLD_TUN_NAME = "olcbox0"
@@ -685,7 +685,7 @@ internal class LinuxTunController(
         const val TUN_RULE_PREF = "20"
 
         /** The kill switch's dummy device ([LinuxKillSwitch]). */
-        const val KILL_SWITCH_DEVICE = "ghostlaneks0"
+        const val KILL_SWITCH_DEVICE = "ghostlane-ks0"
         const val OLD_KILL_SWITCH_DEVICE = "olcboxks0"
         val KILL_SWITCH_DEVICES = listOf(KILL_SWITCH_DEVICE, OLD_KILL_SWITCH_DEVICE)
 

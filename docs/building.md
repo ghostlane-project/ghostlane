@@ -102,7 +102,7 @@ tunnel simply does not appear, and nothing anywhere says why.
   bundle. A local `packageReleaseDmg` is neither unless `MACOS_SIGN_IDENTITY`
   and the notary credentials are set.
 - Windows installers must be built on Windows with `jpackage` and WiX available.
-- Linux TUN interface: `ghostlane0`; the kill switch's dummy device: `ghostlaneks0`.
+- Linux TUN interface: `ghostlane-app0`; the kill switch's dummy device: `ghostlane-ks0`.
   Older versions called them `olcbox0` and `olcboxks0`; a leftover under either
   name is still found and removed.
 - Linux stop removes policy routes and reverts `systemd-resolved` settings when

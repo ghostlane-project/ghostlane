@@ -49,7 +49,7 @@ Adding a list from a file or a QR code now says whether it worked, and if it did
 
 - Answering No to the administrator question now shows one plain sentence about what to do, instead of the system's error.
 - On Linux the password is asked once per connection: disconnecting asks nothing, and the app says what the question is for.
-- On Linux the network list now shows Ghostlane's own name (ghostlane0).
+- On Linux the network list now shows Ghostlane's own name (ghostlane-app0).
 
 ### The tray icon on Linux
 

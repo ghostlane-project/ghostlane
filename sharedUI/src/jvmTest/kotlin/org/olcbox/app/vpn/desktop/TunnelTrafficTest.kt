@@ -34,18 +34,18 @@ class TunnelTrafficTest {
     @Test fun onLinuxTheCountIsTheTunDevicesOwn() = runTest {
         // As the kernel writes them: a number and a line end. What the device
         // received is on its way to the user; what was transmitted to it, away.
-        val interfaces = interfacesWith("ghostlane0", received = "2600000000\n", sent = "516000000\n")
+        val interfaces = interfacesWith("ghostlane-app0", received = "2600000000\n", sent = "516000000\n")
         assertEquals(
             TrafficCounters(bytesIn = 2_600_000_000L, bytesOut = 516_000_000L),
-            LinuxTunTraffic("ghostlane0", interfaces).read()
+            LinuxTunTraffic("ghostlane-app0", interfaces).read()
         )
     }
 
     @Test fun aTunThatIsNotThereIsNoReadingAndNotAZero() = runTest {
-        assertNull(LinuxTunTraffic("ghostlane0", interfacesWith("ghostlane0", received = null, sent = null)).read())
+        assertNull(LinuxTunTraffic("ghostlane-app0", interfacesWith("ghostlane-app0", received = null, sent = null)).read())
         // Half a reading is none: a direction read as nothing would be a count that dropped.
-        assertNull(LinuxTunTraffic("ghostlane0", interfacesWith("ghostlane0", received = "100\n", sent = null)).read())
-        assertNull(LinuxTunTraffic("ghostlane0", interfacesWith("ghostlane0", received = "100\n", sent = "not a number")).read())
+        assertNull(LinuxTunTraffic("ghostlane-app0", interfacesWith("ghostlane-app0", received = "100\n", sent = null)).read())
+        assertNull(LinuxTunTraffic("ghostlane-app0", interfacesWith("ghostlane-app0", received = "100\n", sent = "not a number")).read())
     }
 
     // ── macOS: the engine's tun, counted by the kernel ──────────────────────
