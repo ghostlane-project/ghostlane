@@ -332,7 +332,9 @@ compose.desktop {
         nativeDistributions {
             // java.naming + jdk.naming.dns: the system's DNS servers on macOS and Windows
             // (DesktopDnsResolver.systemServers).
-            modules("jdk.httpserver", "java.naming", "jdk.naming.dns")
+            // java.xml, jdk.net, jdk.security.auth: the D-Bus library of the Linux tray
+            // (the user id it signs in to the session bus with is in jdk.security.auth).
+            modules("jdk.httpserver", "java.naming", "jdk.naming.dns", "java.xml", "jdk.net", "jdk.security.auth")
             targetFormats(*currentBuildTargetFormats)
             packageName = desktopPackageName
             packageVersion = desktopPackageVersion

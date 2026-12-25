@@ -458,6 +458,9 @@ kotlin {
             implementation(libs.ktor.client.okhttp)
             implementation(libs.kstore.file)
             implementation(libs.jna)
+            // The Linux tray icon (LinuxTray).
+            implementation(libs.dbus.java.core)
+            implementation(libs.dbus.java.transport.unix)
         }
 
         iosMain.dependencies {
