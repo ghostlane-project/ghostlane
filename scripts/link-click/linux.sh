@@ -26,7 +26,8 @@
 # only on a throwaway machine: GitHub's runner, or LINK_CLICK_THROWAWAY=1.
 #   scripts/link-click/linux.sh
 # with LINK_CLICK_PACKAGE (the AppImage) and LINK_CLICK_WORK (a directory of
-# its own). Needs Xvfb, xdg-utils, python3 and what an AppImage needs (FUSE 2).
+# its own). Needs Xvfb, xdg-utils, python3 and fusermount3 (a release up to
+# 1.0.552 needs libfuse2 as well).
 set -uo pipefail
 
 say() { echo "link-click: $*"; }

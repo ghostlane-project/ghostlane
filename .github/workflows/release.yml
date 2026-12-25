@@ -1434,14 +1434,20 @@ jobs:
         with:
           root: olcbox
 
+      # The packer and the runtime that goes in front of every AppImage it packs,
+      # both pinned by SHA-256: a replaced asset fails the job. The runtime is the
+      # static one. The old one needed libfuse2, which current distributions do
+      # not install, so a double click did nothing. Named with --runtime-file,
+      # or the tool downloads a runtime of its own choosing.
       - name: Setup appimagetool
         run: |
-          # The build the `continuous` release has carried since 2023-03-08, kept
-          # as it is and now checked: a replaced asset fails the job.
           curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors -o /tmp/appimagetool.AppImage \
-            https://github.com/AppImage/AppImageKit/releases/download/continuous/appimagetool-x86_64.AppImage
-          echo "b90f4a8b18967545fda78a445b27680a1642f1ef9488ced28b65398f2be7add2  /tmp/appimagetool.AppImage" | sha256sum -c -
+            https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage
+          echo "ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0  /tmp/appimagetool.AppImage" | sha256sum -c -
           chmod +x /tmp/appimagetool.AppImage
+          curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors -o /tmp/appimage-runtime \
+            https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64
+          echo "2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d  /tmp/appimage-runtime" | sha256sum -c -
 
       # One program, at the app's one pin. The build script writes every
       # target it can to out/core and reports what it proved; the Core build
@@ -1511,6 +1517,7 @@ jobs:
         working-directory: olcbox
         run: |
           export APPIMAGETOOL=/tmp/appimagetool.AppImage
+          export APPIMAGE_RUNTIME_FILE=/tmp/appimage-runtime
           export APPIMAGE_EXTRACT_AND_RUN=1
           ./gradlew -Polcbox.version="${OLCBOX_VERSION}" :desktopApp:packageReleaseLinuxAppImage --stacktrace
 
@@ -1532,6 +1539,15 @@ jobs:
           set -euo pipefail
           img="dist/Ghostlane-${OLCBOX_VERSION}-linux-amd64.AppImage"
           chmod +x "$img"
+          # The runtime in front is the pinned static one: it names no program
+          # interpreter, so it needs no library of the machine it starts on, and
+          # the files begin where the pinned file ends.
+          if readelf -lW "$img" | grep -q INTERP; then
+            echo "the AppImage's runtime needs a dynamic loader: it is not the static one" >&2; exit 1
+          fi
+          [ "$("./$img" --appimage-offset)" = "$(stat -c %s /tmp/appimage-runtime)" ] || {
+            echo "the AppImage does not start with the pinned runtime" >&2; exit 1;
+          }
           rm -rf squashfs-root && "./$img" --appimage-extract >/dev/null
 
           entries=$(mktemp)
