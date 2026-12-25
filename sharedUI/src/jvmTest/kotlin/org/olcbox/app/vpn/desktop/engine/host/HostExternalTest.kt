@@ -105,7 +105,7 @@ class HostExternalTest {
 
     @Test
     fun aLineOfTheModuleIsRefusedInSystemProxyModeInTheSentenceAndroidGives() {
-        assertEquals("this line runs in VPN mode only: use VPN mode", ExternalModule.PROXY_REFUSAL)
+        assertEquals(org.olcbox.app.vpn.OlcrtcFailure.VPN_MODE_ONLY, ExternalModule.PROXY_REFUSAL)
         assertEquals(ExternalModule.PROXY_REFUSAL, HostExternal.proxyRefusal(isModuleLine = true, systemProxy = true))
         assertEquals(null, HostExternal.proxyRefusal(isModuleLine = true, systemProxy = false))
         assertEquals(null, HostExternal.proxyRefusal(isModuleLine = false, systemProxy = true))

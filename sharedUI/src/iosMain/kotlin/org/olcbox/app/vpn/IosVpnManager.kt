@@ -499,12 +499,13 @@ class IosVpnManager(
         } catch (e: IllegalArgumentException) {
             desiredConnected = false
             setStatus(VpnStatus.Error(e.message ?: "Invalid connection configuration"))
-            addLog("Packet tunnel configuration rejected")
+            addLog("Packet tunnel configuration rejected: ${e.message}")
             null
-        } catch (_: Exception) {
+        } catch (e: Exception) {
             desiredConnected = false
             setStatus(VpnStatus.Error("Could not prepare the packet tunnel configuration"))
-            addLog("Packet tunnel configuration could not be prepared")
+            // The kind and no message: an exception from writing the config may quote it, keys and all.
+            addLog("Packet tunnel configuration could not be prepared (${e::class.simpleName})")
             null
         } ?: run {
             if (isRestart || packetTunnelBridge.restartsByItself()) stopWhatCannotBeReplaced()

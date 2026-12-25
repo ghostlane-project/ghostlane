@@ -86,7 +86,7 @@ class HomeScreenStateTest {
 
     @Test
     fun aReconnectAttemptKeepsTheFailureItIsRetryingFrom() {
-        assertEquals("carrier auth failed", failed.applying(VpnStatus.Reconnecting).failure)
+        assertEquals(OlcrtcFailure.GENERIC, failed.applying(VpnStatus.Reconnecting).failure)
     }
 
     // ── what cannot be waved away ─────────────────────────────────────────

@@ -1,6 +1,7 @@
 package org.olcbox.app.vpn
 
 
+import org.olcbox.app.ui.features.home.noticeText
 import org.olcbox.app.net.toRules
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CancellationException
@@ -1308,7 +1309,8 @@ class DesktopVpnManager private constructor(
                 // Behind a kill switch's block the screen shows the block's own
                 // sentence, the one that stood there before this attempt.
                 failureHiddenByHold(requested = failed, shown = _status.value)?.let { reason ->
-                    _notices.tryEmit(getString(Res.string.connect_failed_because, reason))
+                    val said = noticeText(OlcrtcFailure.describe(reason))
+                    _notices.tryEmit(getString(Res.string.connect_failed_because, said))
                 }
             }
         }

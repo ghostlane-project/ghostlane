@@ -921,7 +921,10 @@ class HomeScreenViewModel(
         return if (ended.isVpnConnected) {
             CommandOutcome.Connected
         } else {
-            CommandOutcome.Refused(ended.failure ?: ended.startBlockedReason ?: getString(Res.string.connect_start_failed))
+            CommandOutcome.Refused(
+                ended.failure?.let { noticeText(it) } ?: ended.startBlockedReason
+                    ?: getString(Res.string.connect_start_failed)
+            )
         }
     }
 

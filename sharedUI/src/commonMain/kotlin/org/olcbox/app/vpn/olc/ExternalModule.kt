@@ -1,5 +1,7 @@
 package org.olcbox.app.vpn.olc
 
+import org.olcbox.app.vpn.OlcrtcFailure
+
 import kotlin.concurrent.Volatile
 
 /**
@@ -37,7 +39,7 @@ object ExternalModule {
      * proxy port could carry it: the port always asks for a login, which a
      * browser's SOCKS setting cannot give. One sentence for every platform.
      */
-    const val PROXY_REFUSAL = "this line runs in VPN mode only: use VPN mode"
+    const val PROXY_REFUSAL = OlcrtcFailure.VPN_MODE_ONLY
 
     /** Logged once per start when the user's routing rules are set aside for a line of the module, which carries no core. */
     const val RULES_NOT_APPLIED = "Routing rules do not apply to this line"

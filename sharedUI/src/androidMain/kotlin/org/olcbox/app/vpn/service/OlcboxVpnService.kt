@@ -100,6 +100,7 @@ import org.olcbox.app.vpn.TrafficCounters
 import org.olcbox.app.vpn.UpstreamCandidate
 import org.olcbox.app.vpn.UpstreamNetworkSelector
 import org.olcbox.app.vpn.UpstreamTransport
+import org.olcbox.app.vpn.OlcrtcFailure
 import org.olcbox.app.vpn.VpnStatus
 import org.olcbox.app.vpn.TunnelHold
 import org.olcbox.app.vpn.service.engine.EngineHost
@@ -649,6 +650,7 @@ class OlcboxVpnService : VpnService() {
                             updateNotification(missing.notificationText)
                             return@withLock
                         }
+                        addLog("No active location")
                         setStatus(VpnStatus.Error("No active location"))
                         updateNotification(missing.notificationText)
                         stopTransportProcesses(closeTun = true, waitForSocksPort = false)
@@ -1394,13 +1396,13 @@ class OlcboxVpnService : VpnService() {
 
                 if (packages.isEmpty()) {
                     addLog("Split tunneling proxy list is empty")
-                    return "Select apps for split tunneling"
+                    return OlcrtcFailure.APPS_NOT_PICKED
                 }
 
                 val applied = packages.count { addAllowedApp(builder, it) }
                 if (applied == 0) {
                     addLog("Split tunneling has no valid proxy apps")
-                    "Selected apps are unavailable"
+                    OlcrtcFailure.APPS_GONE
                 } else {
                     addLog("Split tunneling: $applied selected apps use TUN")
                     null
