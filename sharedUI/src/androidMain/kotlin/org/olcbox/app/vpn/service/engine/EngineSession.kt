@@ -10,6 +10,7 @@ import org.olcbox.app.data.model.RoutingSettings
 import org.olcbox.app.net.Routing
 import org.olcbox.app.net.SocksLogin
 import org.olcbox.app.net.TransportProbe
+import org.olcbox.app.vpn.service.NotificationText
 import org.olcbox.app.vpn.AndroidConnectionMode
 import org.olcbox.app.vpn.SessionPort
 import org.olcbox.app.vpn.VpnStatus
@@ -108,7 +109,7 @@ internal interface EngineHost {
     fun resetRtcHealthState()
     fun markRtcConnected()
     fun setStatus(status: VpnStatus)
-    fun updateNotification(status: String)
+    fun updateNotification(text: NotificationText)
     suspend fun routingFor(upstream: Network?): Routing
     fun upstreamDnsList(network: Network?): String
     fun upstreamDnsAddresses(network: Network?): List<String>

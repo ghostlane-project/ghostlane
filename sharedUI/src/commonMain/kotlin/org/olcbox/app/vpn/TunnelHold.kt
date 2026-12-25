@@ -19,13 +19,6 @@ enum class TunnelHold {
      */
     NonePicked;
 
-    /** What the notification says while the tunnel holds, in English: the key of its translation. */
-    val notificationText: String
-        get() = when (this) {
-            NoLocation -> "Add a location first"
-            NonePicked -> "Pick a server"
-        }
-
     companion object {
         /** Why [stored] gives no server to connect. */
         fun of(stored: LocationBundleV4): TunnelHold =

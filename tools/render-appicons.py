@@ -12,6 +12,8 @@ Outputs:
                                                             adaptive layers (108dp)
   androidApp/src/main/res/mipmap-*/ic_qs_tile.png           monochrome QS tile
   androidApp/src/main/res/playstore_icon.png                512 store icon
+  androidApp/src/main/res/drawable/ic_splash.xml            Android 12+ start window
+  sharedUI/src/androidMain/res/drawable/ic_stat_ghostlane.xml   notification small icon
   desktopApp/appIcons/{LinuxIcon.png,WindowsIcon.ico,MacosIcon.icns}
 
 Usage: python3 tools/render-appicons.py [repo-root]
@@ -163,6 +165,83 @@ def ios_icon(size: int) -> Image.Image:
     return img.resize((size, size), Image.LANCZOS)
 
 
+def _vector_mark(u: float, cx: float, cy: float, mono: bool, stroke: float, dots) -> list:
+    """The lane glyph as vector-drawable paths, the same geometry as `_mesh`."""
+    import math
+
+    ang = math.radians(LANE_ANGLE_DEG)
+    dx, dy = math.cos(ang), -math.sin(ang)
+    px, py = -dy, dx
+    paths = []
+    for side in (-1, 1):
+        ox, oy = side * px * LANE_OFFSET * u, side * py * LANE_OFFSET * u
+        x0, y0 = cx - dx * LANE_HALF * u + ox, cy - dy * LANE_HALF * u + oy
+        x1, y1 = cx + dx * LANE_HALF * u + ox, cy + dy * LANE_HALF * u + oy
+        colour = "#FFFFFFFF" if mono else EDGE
+        paths.append(
+            f'    <path android:pathData="M{x0:.2f},{y0:.2f} L{x1:.2f},{y1:.2f}"\n'
+            f'        android:strokeColor="{colour}" android:strokeWidth="{stroke * u:.2f}"\n'
+            f'        android:strokeLineCap="round" />'
+        )
+    for index, (t, radius, alpha) in enumerate(dots):
+        x, y, r = cx + dx * LANE_HALF * u * t, cy + dy * LANE_HALF * u * t, radius * u
+        if mono:
+            colour = "#%02XFFFFFF" % round(255 * alpha)
+        else:
+            colour = LIME if index == len(dots) - 1 else _blend(INDIGO, alpha)
+        paths.append(
+            f'    <path android:pathData="M{x - r:.2f},{y:.2f} a{r:.2f},{r:.2f} 0 1,0 {2 * r:.2f},0 '
+            f'a{r:.2f},{r:.2f} 0 1,0 {-2 * r:.2f},0 Z"\n        android:fillColor="{colour}" />'
+        )
+    return paths
+
+
+def _vector(size_dp: int, paths: list) -> str:
+    head = (
+        '<?xml version="1.0" encoding="utf-8"?>\n'
+        "<!-- Written by tools/render-appicons.py. -->\n"
+        '<vector xmlns:android="http://schemas.android.com/apk/res/android"\n'
+        f'    android:width="{size_dp}dp"\n    android:height="{size_dp}dp"\n'
+        f'    android:viewportWidth="{size_dp}"\n    android:viewportHeight="{size_dp}">\n'
+    )
+    return head + "\n".join(paths) + "\n</vector>\n"
+
+
+# Android 12+ draws the splash icon on a 288dp square and shows the inner circle
+# of 192dp of it (no icon background), so the ink has to fit that circle.
+SPLASH_DP = 288
+SPLASH_RADIUS_DP = 96 * 0.86
+
+
+def splash_vector() -> str:
+    u = SPLASH_RADIUS_DP / INK_RADIUS
+    c = SPLASH_DP / 2
+    return _vector(SPLASH_DP, _vector_mark(u, c, c, False, LANE_STROKE, LANE_DOTS))
+
+
+# The status bar draws the small icon at 24dp, one colour. The launcher's thin
+# edges and faint tail vanish there, so the same mark is drawn heavier.
+STATUS_STROKE = 2.3
+STATUS_DOTS = ((-0.78, 1.7, 0.55), (-0.2, 2.2, 0.75), (0.52, 3.0, 1.0))
+
+
+def status_vector() -> str:
+    u = 23.0 / INK_SPAN
+    return _vector(24, _vector_mark(u, 12.0, 12.0, True, STATUS_STROKE, STATUS_DOTS))
+
+
+def write_vectors(root: str) -> None:
+    for path, text in (
+        ("androidApp/src/main/res/drawable/ic_splash.xml", splash_vector()),
+        ("sharedUI/src/androidMain/res/drawable/ic_stat_ghostlane.xml", status_vector()),
+    ):
+        full = os.path.join(root, path)
+        os.makedirs(os.path.dirname(full), exist_ok=True)
+        with open(full, "w") as fh:
+            fh.write(text)
+        print(f"wrote {full}")
+
+
 def save(img: Image.Image, path: str) -> None:
     os.makedirs(os.path.dirname(path), exist_ok=True)
     img.save(path)
@@ -188,6 +267,7 @@ def main(root: str) -> None:
     print(f"wrote {xml_path}")
 
     save(tile(512), os.path.join(res, "playstore_icon.png"))
+    write_vectors(root)
 
     icons = os.path.join(root, "desktopApp/appIcons")
     save(tile(512), os.path.join(icons, "LinuxIcon.png"))
