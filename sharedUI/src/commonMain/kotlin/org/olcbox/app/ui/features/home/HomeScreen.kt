@@ -474,7 +474,11 @@ fun HomeScreen(
         viewModel.launchActionsDone = true
         if (settings.refreshOnOpen && hasSubscriptions) refreshSubscriptions()
         if (settings.pingOnLaunch) refreshHttpPings()
-        if (settings.connectOnLaunch && state.canStartVpn && !state.isVpnConnected) {
+        // Not over a connect already on its way (connectUnasked): the press
+        // would cancel it.
+        if (settings.connectOnLaunch && state.canStartVpn && !state.isVpnConnected &&
+            !viewModel.state.value.isVpnLoading
+        ) {
             onToggleClick()
         }
     }

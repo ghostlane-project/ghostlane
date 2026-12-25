@@ -146,6 +146,19 @@ class LowestConnectionTest {
         assertEquals(1, vpn.starts)
     }
 
+    // Another server would only put the administrator question to the person again.
+    @Test fun aRefusedPasswordTriesNoOtherServer() = runTest {
+        for (sentence in listOf(ADMIN_RIGHTS_REFUSED, ADMIN_RIGHTS_REFUSED_NO_PROXY)) {
+            val repo = repository(listOf(entry("a"), entry("b"), entry("c")))
+            val vpn = Vpn().apply { onStart = { status.value = VpnStatus.Error(sentence) } }
+            val task = launch { LowestConnection(vpn, repo) {}.run() }
+            advanceUntilIdle()
+            task.join()
+            assertEquals(1, vpn.starts)
+            assertEquals(VpnStatus.Error(sentence), vpn.status.value)
+        }
+    }
+
     @Test fun failedStartsHaveAFiniteAttemptBudget() = runTest {
         val repo = repository(listOf(entry("a"), entry("b"), entry("c"), entry("d")))
         val vpn = Vpn().apply { onStart = { status.value = VpnStatus.Error("refused") } }
