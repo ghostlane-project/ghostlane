@@ -1120,8 +1120,15 @@ jobs:
           codesign --verify --deep --strict --verbose=2 "$app"
           codesign --verify --strict "$app/Contents/Resources/hev-socks5-tunnel"
           signed_as="$(codesign -dv "$app/Contents/Resources/hev-socks5-tunnel" 2>&1)"
-          grep -qx 'Identifier=org.olcbox.app.hev' <<< "$signed_as" \
-            || { echo "hev is not signed as org.olcbox.app.hev: the helper would refuse it" >&2; exit 1; }
+          # Asked of a signed run alone. The step that makes the DMG signs an ad hoc
+          # bundle over again, under names of its own, and the helper takes no
+          # ad hoc program anyway: such a package is never published.
+          if [ "$SIGNED_RUN" = true ]; then
+            grep -qx 'Identifier=org.olcbox.app.hev' <<< "$signed_as" \
+              || { echo "hev is not signed as org.olcbox.app.hev: the helper would refuse it" >&2; exit 1; }
+          else
+            echo "ad hoc: hev is signed as $(sed -n 's/^Identifier=//p' <<< "$signed_as")"
+          fi
           codesign --verify --strict "$app/Contents/MacOS/ProofKitTunnelDaemon"
           echo "ok      codesign --verify --deep --strict holds for the app, hev and the helper"
 
