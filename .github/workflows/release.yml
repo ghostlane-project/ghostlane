@@ -535,6 +535,25 @@ jobs:
           }
           ./scripts/windows-sign-setup.ps1 (Join-Path $env:RUNNER_TEMP 'windows-sign')
 
+      # The helpers have no version record and no icon of their own: Task Manager
+      # would list a bare file name with a blank icon, running as administrator.
+      # Written before they are signed and bundled, so what the app compares and
+      # what Windows verifies is the finished file. In every run.
+      - name: Name the programs we build
+        shell: pwsh
+        working-directory: olcbox
+        run: |
+          $icon = 'desktopApp/appIcons/WindowsIcon.ico'
+          $programs = [ordered]@{
+            'out/windows/bin/x86_64-pc-windows-msvc/ghostlane-engine.exe' = 'Ghostlane engine'
+            (Join-Path $env:RUNNER_TEMP 'hev-windows/hev.exe')           = 'Ghostlane tunnel'
+          }
+          $ext = Join-Path $env:RUNNER_TEMP "ext-module/x86_64-pc-windows-msvc/ghostlane-ext.exe"
+          if (Test-Path $ext) { $programs[$ext] = 'Ghostlane module' }
+          foreach ($program in $programs.Keys) {
+            ./scripts/windows-version.ps1 -File $program -Description $programs[$program] -Version $env:OLCBOX_VERSION -Icon $icon
+          }
+
       # Before they are packed: inside the jar nothing reaches them.
       - name: Sign the PEs we build
         if: needs.plan.outputs.signed == 'true' && env.SIGN_READY == '1'
@@ -621,6 +640,15 @@ jobs:
         working-directory: olcbox
         run: |
           .\gradlew.bat "-Polcbox.version=$env:OLCBOX_VERSION" :desktopApp:createReleaseDistributable --stacktrace
+
+      # jpackage gives the program a second version record that names its Java,
+      # and Task Manager or the question before administrator rights may show that
+      # one. Ours takes its place before the program is signed. In every run.
+      - name: Name the program
+        shell: pwsh
+        working-directory: olcbox
+        run: |
+          ./scripts/windows-version.ps1 -File desktopApp/build/compose/binaries/main-release/app/Ghostlane/Ghostlane.exe -Description Ghostlane -Version $env:OLCBOX_VERSION -Copyright 'Copyright (C) 2026 ProofKit'
 
       # And the two libraries that come to the app folder unsigned: Skiko's and
       # JNA's (desktopApp/build.gradle.kts takes it out of its jar). Named one by

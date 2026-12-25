@@ -5,7 +5,8 @@
 #   Part 1  the package holds what scripts/windows-msi.ps1 writes, and the EXE
 #           carries that same package
 #   Part 2  every program in the package, at any depth, is signed; in a run that
-#           signs nothing, the unsigned ones are exactly the ones a signed run signs
+#           signs nothing, the unsigned ones are exactly the ones a signed run signs;
+#           and every program of ours says it is Ghostlane, in every language
 #   Part 3  a silent removal takes away everything the app put on the machine and
 #           leaves the person's lists and settings: with the app running, hung or
 #           half deleted, with somebody else's proxy, with links planted in the
@@ -137,7 +138,14 @@ function Get-TableProblems([string]$msiFile, [string]$exeFile) {
     try {
         $property = @{}
         foreach ($row in $db.Rows('SELECT `Property`, `Value` FROM `Property`')) { $property[$row[0]] = $row[1] }
-        $wanted = @{ REBOOT = 'ReallySuppress'; MSIRMSHUTDOWN = '1' }
+        $wanted = @{
+            REBOOT = 'ReallySuppress'; MSIRMSHUTDOWN = '1'
+            ARPHELPLINK = 'https://github.com/ghostlane-project/ghostlane/blob/main/docs/support.md'
+            ARPURLINFOABOUT = 'https://github.com/ghostlane-project/ghostlane'
+            ARPURLUPDATEINFO = 'https://github.com/ghostlane-project/ghostlane/releases/latest'
+            WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT = 'Open Ghostlane'; WIXUI_EXITDIALOGOPTIONALCHECKBOX = '1'
+            WixShellExecTarget = '[INSTALLDIR]Ghostlane.exe'
+        }
         foreach ($name in $wanted.Keys) {
             if ($property[$name] -cne $wanted[$name]) { $problems.Add("property ${name}: '$($property[$name])', not '$($wanted[$name])'") }
         }
@@ -164,7 +172,19 @@ function Get-TableProblems([string]$msiFile, [string]$exeFile) {
             if (-not $places.ContainsKey($name)) { $problems.Add("place of ${name}: not there") }
             elseif (($places[$name][1..2] -join '|') -cne "$removal|$sequence") { $problems.Add("place of ${name}: is $($places[$name][1..2] -join '|')") }
         }
-        foreach ($name in @($actions.Keys | Where-Object { $_ -like 'Ghostlane*' })) {
+        # The tick of the last page: the button runs it, and no sequence does.
+        if (-not $actions.ContainsKey('GhostlaneOpen')) { $problems.Add('action GhostlaneOpen: not there') }
+        elseif (($actions['GhostlaneOpen'][1..3] -join '|') -cne '65|WixCA|WixShellExec') { $problems.Add("action GhostlaneOpen: is $($actions['GhostlaneOpen'][1..3] -join '|')") }
+        if ($places.ContainsKey('GhostlaneOpen')) { $problems.Add('action GhostlaneOpen: a sequence runs it') }
+        $tick = @($db.Rows('SELECT `Argument`, `Condition` FROM `ControlEvent` WHERE `Dialog_` = ? AND `Control_` = ? AND `Event` = ?', 'ExitDialog', 'Finish', 'DoAction'))
+        if ($tick.Count -ne 1 -or ($tick[0] -join '|') -cne 'GhostlaneOpen|WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 AND NOT Installed') { $problems.Add("tick: the Finish button does '$($tick | ForEach-Object { $_ -join '|' })'") }
+        foreach ($picture in @(@('WixUI_Bmp_Dialog', 'dialog.bmp'), @('WixUI_Bmp_Banner', 'banner.bmp'))) {
+            $held = $db.Stream('SELECT `Data` FROM `Binary` WHERE `Name` = ?', $picture[0])
+            if ($null -eq $held -or [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($held)) -ne (Get-FileHash -LiteralPath (Join-Path $PSScriptRoot $picture[1]) -Algorithm SHA256).Hash) {
+                $problems.Add("picture $($picture[0]): not ours")
+            }
+        }
+        foreach ($name in @($actions.Keys | Where-Object { $_ -like 'Ghostlane*' -and $_ -ne 'GhostlaneOpen' })) {
             if (-not $steps.Contains($name)) { $problems.Add("action ${name}: nobody knows it") }
             if ($actions[$name][3] -match 'INSTALLDIR|RM_RF|AppData|Ghostlane\.exe|hev\.exe|ghostlane-e') { $problems.Add("names: $name names $($Matches[0])") }
         }
@@ -233,6 +253,8 @@ if ($Part -contains '1') {
 
     if (-not $Msi) {
         $absent = @('property REBOOT*', 'property MSIRMSHUTDOWN*', 'property GhostlaneSweepScript*', 'property GhostlaneLeaveScript*', 'WixCA: 3.11.2*', 'EXE: carries another MSI')
+        $absent += 'property ARPHELPLINK*', 'property ARPURLINFOABOUT*', 'property ARPURLUPDATEINFO*', 'property WixShellExecTarget*'
+        $absent += 'action GhostlaneOpen: not there', 'tick: *', 'picture WixUI_Bmp_Dialog: not ours', 'picture WixUI_Bmp_Banner: not ours'
         foreach ($name in $steps.Keys) { $absent += "action ${name}: not there", "place of ${name}: not there" }
         Expect 'the published 1.0.544' (Get-TableProblems $Previous $PreviousExe) $absent
 
@@ -367,8 +389,31 @@ function Get-Signatures($programs) {
         Remove-Item -LiteralPath $file -Force
     }
 }
-function Get-AllSignatures([string]$msiFile, [string]$exeFile) {
-    Get-Signatures (Get-Programs $msiFile)
+# Every program of ours, and what its version records have to say it is, asked of
+# scripts/windows-version.py. Wintun and the Java runtime keep their makers' names.
+function Get-NameProblems($programs, [string]$exeFile) {
+    $ours = [ordered]@{
+        'Ghostlane.exe'                                = 'Ghostlane'
+        'app\desktopApp.jar!native/ghostlane-engine.exe' = 'Ghostlane engine'
+        'app\desktopApp.jar!native/hev.exe'              = 'Ghostlane tunnel'
+        'app\desktopApp.jar!native/ghostlane-ext.exe'    = 'Ghostlane module'
+    }
+    $tool = Join-Path $PSScriptRoot '../windows-version.py'
+    $folder = Join-Path $work "named-$([Guid]::NewGuid())"
+    foreach ($program in $programs) {
+        if (-not $ours.Contains($program.Name)) { continue }
+        $into = Join-Path $folder ([Guid]::NewGuid().ToString())
+        New-Item -ItemType Directory $into | Out-Null
+        $file = Join-Path $into ($program.Name -split '[\\/]')[-1]
+        [IO.File]::WriteAllBytes($file, $program.Bytes)
+        & python3 -I $tool check --file $file --description $ours[$program.Name]
+    }
+    & python3 -I $tool check --file $exeFile --description 'Ghostlane'
+    Remove-Item -LiteralPath $folder -Recurse -Force -ErrorAction SilentlyContinue
+    $global:LASTEXITCODE = 0
+}
+function Get-AllSignatures($programs, [string]$msiFile, [string]$exeFile) {
+    Get-Signatures $programs
     Get-Signature 'the EXE' $exeFile ([GhostlaneInstaller.Program]::SignatureSize([IO.File]::ReadAllBytes($exeFile)))
     # An MSI has no header to ask; Windows reads its signature from a stream of its own.
     $signature = Get-Signature 'the MSI' $msiFile 1
@@ -466,10 +511,16 @@ if ($Part -contains '2') {
             'app\desktopApp.jar!native/hev.exe', "$jna/win32-x86/jnidispatch.dll", "$jna/win32-x86-64/jnidispatch.dll", "$jna/win32-aarch64/jnidispatch.dll",
             'Binary.JpCaDll', 'Icon.JpARPPRODUCTICON', 'the MSI', 'the EXE'
         )
-        $signatures = @(Get-AllSignatures $Previous $PreviousExe)
+        $programs = @(Get-Programs $Previous)
+        Expect "the names of 1.0.544's programs" @(Get-NameProblems $programs $PreviousExe) @(
+            'Ghostlane.exe, language *: names openjdk', '*.exe, language *: names eclipse', 'ghostlane-engine.exe has no version record', 'hev.exe has no version record'
+        )
+        $signatures = @(Get-AllSignatures $programs $Previous $PreviousExe)
         Report 'the unsigned programs of 1.0.544 are the known ones' @(Compare-Unsigned $signatures $known)
     } else {
-        $signatures = @(Get-AllSignatures $Msi $Exe)
+        $programs = @(Get-Programs $Msi)
+        Report 'every program of ours says it is Ghostlane' @(Get-NameProblems $programs $Exe)
+        $signatures = @(Get-AllSignatures $programs $Msi $Exe)
         # Every program that comes to the package without a signature. A run that signs has
         # put ours on each of them.
         $ours = @(

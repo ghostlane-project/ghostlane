@@ -320,6 +320,15 @@ def check_windows_installers(doc):
             if "'%s'" % name not in str(steps[program[0]].get("run")):
                 bad.append("%s: the step that signs the app folder leaves out %s" % (label, name))
 
+    # The version records: a change after a signature breaks it, so before; in a dry run too.
+    helpers = at("scripts/windows-version.ps1", "ghostlane-engine.exe", "hev.exe")
+    signing = at("scripts/windows-sign.ps1", "ghostlane-engine.exe", "hev-windows/hev.exe")
+    if len(helpers) != 1 or not always(steps[helpers[0]]) or len(signing) != 1 or not helpers[0] < signing[0]:
+        bad.append("%s: the helpers get their version records in one step of every run, before they are signed" % label)
+    named = at("scripts/windows-version.ps1", "compose/binaries/main-release/app/Ghostlane/Ghostlane.exe")
+    if len(named) != 1 or not always(steps[named[0]]) or len(program) != 1 or not folder[0] < named[0] < program[0]:
+        bad.append("%s: the program gets our version record in one step of every run, between building the folder and signing it" % label)
+
     asset, finish = at("Copy-Item $msi.FullName"), at("scripts/windows-msi.ps1")
     if len(asset) != 1 or len(finish) != 1 or finish[0] < asset[0]:
         return bad + ["%s: exactly one step after the assets are laid out must finish the installers (scripts/windows-msi.ps1)" % label]
