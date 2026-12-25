@@ -5,7 +5,12 @@
 # build-ghostlane-core-ios.sh. Moving the core is a change of this one line
 # (the UniFFI Swift is generated from the library at each build).
 #
-# Now: ghostlane-project/xray-rust cb3d77b4 (the fork's ghostlane): d2fb71b8 + a Bitrix24
+# Now: ghostlane-project/xray-rust 1764d66e (the fork's ghostlane): cb3d77b4 + names are
+# asked of a DNS server that works: in a room every operator at once and then the one that
+# answered, outside the tunnel the others when the network's own refuses or says nothing
+# for 400 ms (#25). iOS closure: changed (olc-client, olc-net); its size is in
+# scripts/pin-move.d/ios-size.record.
+# Before it: ghostlane-project/xray-rust cb3d77b4 (the fork's ghostlane): d2fb71b8 + a Bitrix24
 # guest page whose address is silent for a second is asked at another address beside it,
 # three at once at most, so a room starts in seconds where one of the service's
 # addresses does not answer (#24). iOS closure: changed (olc-bitrix24), the library is
@@ -201,5 +206,5 @@
 # end logged at info + ghostlane-core's `boring` feature (1.0.476: VK Calls'
 # SFU refused str0m's own DTLS hello with handshake_failure) + the VK, MTS and DTLS diagnostics at info (1.0.477: VK's hello unanswered; 1.0.478: no data channel opened, audio only; 1.0.479: none still) + sctp-proto vendored, reading the INIT ACK's Unrecognized Parameter VK's SFU sends (the channels open) + a VK signalling socket silent for 30 s is ended and the call rejoined; the debugging diagnostics back at debug (store build).
 GHOSTLANE_CORE_REPO="${GHOSTLANE_CORE_REPO:-ghostlane-project/xray-rust}"
-GHOSTLANE_CORE_COMMIT=cb3d77b4e6f3617725d234568cac0d799b33510d
+GHOSTLANE_CORE_COMMIT=1764d66eca7fb8b773fdd4fe050d550a5683f931
 GHOSTLANE_CORE_TOOLCHAIN="${GHOSTLANE_CORE_TOOLCHAIN:-1.96.0}"
