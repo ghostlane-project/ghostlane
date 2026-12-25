@@ -37,7 +37,7 @@ internal object DesktopWindowIcon {
         }
     }
 
-    private val images: List<BufferedImage> by lazy {
+    internal val images: List<BufferedImage> by lazy {
         val file = runCatching { DesktopWindowIcon::class.java.getResourceAsStream("/$RESOURCE")?.use { it.readBytes() } }
         file.getOrNull()?.let(::images).orEmpty()
     }

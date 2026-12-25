@@ -9,6 +9,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.graphics.toComposeImageBitmap
+import java.awt.image.BufferedImage
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -40,9 +44,8 @@ import kotlin.math.sin
  *   itself follows. White alone would vanish on Windows 11's default light
  *   taskbar. When that setting cannot be read, the coloured tile, which shows
  *   on both.
- * - Linux: a square dark tile with the mark drawn bold and a light rim. Not the
- *   mark alone: the AWT tray has no transparency there, it paints whatever the
- *   icon leaves clear in a light grey of its own, on a dark bar too.
+ * - Linux: the app's rounded tile, clear at the corners. The panel is given the
+ *   pixels over D-Bus ([LinuxTray]), so what is clear stays clear.
  *
  * It also says whether the VPN is up, which is what a tray icon is looked at
  * for, and says it the way each of those places can:
@@ -52,7 +55,7 @@ import kotlin.math.sin
  *   menu bar's own. It says it by shape: the front dot is a ring while the VPN
  *   is down and filled while it is up. Full strength in both: a faint icon in
  *   the menu bar reads as one that is switched off.
- * - Linux, and the coloured tile: a green rim.
+ * - Linux, and the coloured tile: a green frame.
  */
 internal sealed interface TrayIconLook {
     /**
@@ -66,9 +69,6 @@ internal sealed interface TrayIconLook {
         val template: Boolean = false,
         val hollow: Boolean = false
     ) : TrayIconLook
-
-    /** The square tile of a Linux tray, drawn in the top left [reach] of the canvas. */
-    data class Tile(val live: Boolean, val reach: Float) : TrayIconLook
 
     /** The coloured launcher tile, in the frame that says the VPN is up when [live]. */
     data class AppIcon(val live: Boolean) : TrayIconLook
@@ -89,13 +89,6 @@ internal object DesktopTrayIcon {
     const val WINDOWS_INK_FRACTION = 0.94f
 
     /**
-     * How much of its image GNOME shows. AWT draws every X11 tray icon at
-     * 24 px whatever the slot, and GNOME's slot is 16: the rest is cut off at
-     * the right and at the bottom.
-     */
-    const val GNOME_REACH = 16f / 24f
-
-    /**
      * The colour of a VPN that is up: the lime of the dot that leads the lane
      * in the app's own icon.
      */
@@ -107,16 +100,8 @@ internal object DesktopTrayIcon {
      */
     val LIVE_ON_LIGHT = Color(0xFF4F7F00)
 
-    /**
-     * [connected] is a tunnel that is up, not one on its way up. [desktop] is
-     * `XDG_CURRENT_DESKTOP`, read on Linux.
-     */
-    fun look(
-        os: DesktopOs,
-        windowsTaskbarIsLight: Boolean?,
-        connected: Boolean,
-        desktop: String? = null
-    ): TrayIconLook = when (os) {
+    /** [connected] is a tunnel that is up, not one on its way up. */
+    fun look(os: DesktopOs, windowsTaskbarIsLight: Boolean?, connected: Boolean): TrayIconLook = when (os) {
         // Black by convention: a template image is judged by its alpha alone.
         DesktopOs.MacOS -> TrayIconLook.Mark(Color.Black, MAC_INK_FRACTION, template = true, hollow = !connected)
         DesktopOs.Windows -> when (windowsTaskbarIsLight) {
@@ -124,11 +109,25 @@ internal object DesktopTrayIcon {
             false -> TrayIconLook.Mark(if (connected) LIVE else Color.White, WINDOWS_INK_FRACTION)
             null -> TrayIconLook.AppIcon(live = connected)
         }
-        DesktopOs.Linux, DesktopOs.Other -> TrayIconLook.Tile(
-            live = connected,
-            // "GNOME", "ubuntu:GNOME", "GNOME-Classic:GNOME".
-            reach = if (desktop.orEmpty().split(':').any { it.equals("GNOME", ignoreCase = true) }) GNOME_REACH else 1f
-        )
+        DesktopOs.Linux, DesktopOs.Other -> TrayIconLook.AppIcon(live = connected)
+    }
+}
+
+/**
+ * The Linux tray's pictures. A panel shows 16 to 48 px, where the large art
+ * scaled down is a few faint lines, so these are the ones the icon file has drawn
+ * for each size, in the same lime frame while [connected]. [fallback] is for a
+ * build whose icon file cannot be read.
+ */
+fun linuxTrayIcons(fallback: Painter, connected: Boolean): List<TrayIcon> =
+    linuxTrayIcons(fallback, connected, DesktopWindowIcon.images)
+
+internal fun linuxTrayIcons(fallback: Painter, connected: Boolean, drawn: List<BufferedImage>): List<TrayIcon> {
+    val small = drawn.filter { it.width <= LINUX_TRAY_ICON_SIZES.last() }
+    if (small.isEmpty()) return trayIcons(fallback)
+    return small.flatMap { picture ->
+        val tile = BitmapPainter(picture.toComposeImageBitmap(), filterQuality = FilterQuality.None)
+        trayIcons(if (connected) LiveFramePainter(tile) else tile, listOf(picture.width))
     }
 }
 
@@ -155,15 +154,13 @@ fun rememberDesktopTrayIcon(appIcon: Painter, connected: Boolean): Painter {
             }
         }
     }
-    val desktop = remember { System.getenv("XDG_CURRENT_DESKTOP") }
     val appIconLive = remember(appIcon) { LiveFramePainter(appIcon) }
-    return when (val look = DesktopTrayIcon.look(os, windowsTaskbarIsLight, connected, desktop)) {
+    return when (val look = DesktopTrayIcon.look(os, windowsTaskbarIsLight, connected)) {
         // Remembered per look: Compose's Tray rebuilds the native image only
         // when it is handed a different painter.
         is TrayIconLook.Mark -> remember(look) {
             LaneMarkPainter(look.color, look.inkFraction, look.template, look.hollow)
         }
-        is TrayIconLook.Tile -> remember(look) { LinuxTilePainter(look.live, look.reach) }
         is TrayIconLook.AppIcon -> if (look.live) appIconLive else appIcon
     }
 }
@@ -234,12 +231,6 @@ internal class Lane(
             half = 11f, offset = 5.2f, stroke = 2.4f,
             dots = listOf(Dot(-0.78f, 1.6f, 0.60f), Dot(-0.22f, 2.0f, 0.80f), Dot(0.50f, 3.0f, 1f))
         )
-
-        /** The icon's drawing for 32 px and below, `SMALL` in the generator. */
-        val SMALL = Lane(
-            half = 10.6f, offset = 5.6f, stroke = 2.6f,
-            dots = listOf(Dot(-0.42f, 2.8f, 0.85f), Dot(0.48f, 3.9f, 1f))
-        )
     }
 }
 
@@ -309,43 +300,6 @@ internal class LaneMarkPainter(
         drawLane(lane, Offset(size.width / 2f, size.height / 2f), unit, color, hollow) { _, dot ->
             if (template) color else color.copy(alpha = color.alpha * dot.opacity)
         }
-    }
-}
-
-/**
- * The Linux tray's icon: the dark tile with the mark drawn bold, square and
- * opaque all over, since AWT shows anything clear as light grey. The rim keeps
- * it apart from a dark bar, and turns green while the VPN is up.
- */
-internal class LinuxTilePainter(private val live: Boolean, private val reach: Float) : Painter() {
-
-    override val intrinsicSize: Size get() = Size.Unspecified
-
-    override fun DrawScope.onDraw() {
-        drawRect(TILE)
-        val side = min(size.width, size.height) * reach
-        val unit = side / 32f
-        val rim = unit * if (live) LIVE_RIM else IDLE_RIM
-        drawRect(
-            color = if (live) DesktopTrayIcon.LIVE else EDGE,
-            topLeft = Offset(rim / 2f, rim / 2f),
-            size = Size(side - rim, side - rim),
-            style = Stroke(rim)
-        )
-        drawLane(Lane.SMALL, Offset(side / 2f, side / 2f), unit, EDGE) { index, dot ->
-            if (index == Lane.SMALL.dots.lastIndex) DesktopTrayIcon.LIVE else TRAIL.copy(alpha = dot.opacity)
-        }
-    }
-
-    internal companion object {
-        /** `BG`, `EDGE` and `INDIGO` of `tools/render-appicons.py`. */
-        val TILE = Color(0xFF07080D)
-        val EDGE = Color(0xFF6B6E8C)
-        val TRAIL = Color(0xFF6675FF)
-
-        /** The rim's width, of 32: about one pixel and two in a 22 px slot. */
-        const val IDLE_RIM = 1.6f
-        const val LIVE_RIM = 2.8f
     }
 }
 

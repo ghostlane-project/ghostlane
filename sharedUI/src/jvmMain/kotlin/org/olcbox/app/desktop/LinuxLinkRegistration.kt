@@ -1,15 +1,22 @@
 package org.olcbox.app.desktop
 
+import java.awt.RenderingHints
+import java.awt.image.BufferedImage
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
+import javax.imageio.ImageIO
 
 /**
- * What lets a Linux desktop open `ghostlane://` and `proofkit://` links in an
- * AppImage. The AppImage carries a desktop entry, but nothing installs it into
- * the user's applications folder, so the system never learns of it. The app does
- * that itself at start, from the AppImage it runs in (the `APPIMAGE`
- * environment variable names the file).
+ * What puts an AppImage in the desktop's applications menu and lets it open
+ * `ghostlane://` and `proofkit://` links. The AppImage carries a desktop entry,
+ * but nothing installs it into the user's applications folder, so the system
+ * never learns of it. The app does that itself at start, from the AppImage it
+ * runs in (the `APPIMAGE` environment variable names the file). It cannot clean
+ * up after it has been deleted, so the entry names the file in `TryExec`, and
+ * the menu hides it by itself then.
  */
 internal object LinuxLinkRegistration {
 
@@ -27,10 +34,13 @@ internal object LinuxLinkRegistration {
 
     /** The art the packaged app carries (desktopApp/appIcons). */
     private const val ICON_RESOURCE = "/LinuxIcon.png"
-    private const val ICON_FILE = "org.olcbox.app.desktopApp.png"
 
-    /** The name the art has inside the AppImage; outside it, nothing answers to it. */
-    private const val ICON_NAME = "olcbox"
+    /** The name the icon is installed under in the user's icon theme. */
+    const val ICON_NAME = "ghostlane"
+    private val ICON_SIZES = listOf(48, 128, 256)
+
+    /** Where an earlier version left its one picture. */
+    private const val OLD_ICON_FILE = "org.olcbox.app.desktopApp.png"
 
     private val SCHEME_TYPES = listOf("x-scheme-handler/ghostlane", "x-scheme-handler/proofkit")
 
@@ -52,21 +62,26 @@ internal object LinuxLinkRegistration {
 
     /**
      * The entry's text. A backslash in a value is written doubled by the file
-     * format itself, on top of the quoting of the Exec argument. [icon] is the
-     * path of a picture, or the name of one.
+     * format itself, on top of the quoting of the Exec argument.
      */
-    fun desktopEntry(appImage: String, icon: String = ICON_NAME): String {
+    fun desktopEntry(appImage: String): String {
         val exec = execArgument(appImage).replace("\\", "\\\\")
         return listOf(
             "[Desktop Entry]",
             "Type=Application",
             "Name=Ghostlane",
+            "GenericName=VPN",
+            "Comment=Private connection through your own servers",
+            "Comment[ru]=Защищённое подключение через ваши серверы",
+            "Comment[fa]=اتصال خصوصی از راه سرورهای خودتان",
+            "Comment[zh_CN]=通过您的服务器建立私密连接",
+            "Keywords=VPN;proxy;",
             "Exec=$exec %u",
-            "Icon=${icon.replace("\\", "\\\\")}",
+            "TryExec=${appImage.replace("\\", "\\\\")}",
+            "Icon=$ICON_NAME",
             "StartupWMClass=$WINDOW_CLASS",
-            "Categories=Network;Utility;",
+            "Categories=Network;",
             "MimeType=${SCHEME_TYPES.joinToString(";")};",
-            "NoDisplay=true",
             "Terminal=false",
             ""
         ).joinToString("\n")
@@ -83,10 +98,10 @@ internal object LinuxLinkRegistration {
      * Writes the entry when it differs, then tells the system about it. Returns
      * true when it wrote the file. A missing tool or a failing one is not an error:
      * the file alone is enough for most desktops once they read the folder again.
+     * An AppImage that has moved makes a different entry, so it is written again.
      *
-     * [icon] is the app's picture. It is written out too: a dock that joins the
-     * window to the entry shows the entry's icon in place of the window's own,
-     * and the AppImage's is out of its reach.
+     * [icon] is the app's picture, installed under [ICON_NAME] in the sizes a
+     * menu and a dock ask for: the AppImage's own is out of their reach.
      */
     fun register(
         appImage: String?,
@@ -98,7 +113,8 @@ internal object LinuxLinkRegistration {
         if (appImage.isNullOrBlank() || !appImage.startsWith("/") || '\n' in appImage || '\r' in appImage) return false
         val applications = dataHome.resolve("applications")
         val file = applications.resolve(DESKTOP_FILE)
-        val text = desktopEntry(appImage, icon?.let { writeIcon(it, dataHome) } ?: ICON_NAME)
+        if (icon != null) installIcons(icon, dataHome)
+        val text = desktopEntry(appImage)
         val current = runCatching { Files.readString(file) }.getOrNull()
         if (current == text) return false
         replace(file, text.encodeToByteArray())
@@ -111,13 +127,35 @@ internal object LinuxLinkRegistration {
         return true
     }
 
-    /** The path of the picture once it is there, or null when it cannot be: the links do not wait on it. */
-    private fun writeIcon(icon: ByteArray, dataHome: Path): String? = runCatching {
-        val file = dataHome.resolve("icons").resolve(ICON_FILE)
-        val current = runCatching { Files.readAllBytes(file) }.getOrNull()
-        if (current == null || !current.contentEquals(icon)) replace(file, icon)
-        file.toString().takeIf { '\n' !in it && '\r' !in it }
-    }.getOrNull()
+    /** The picture at each size, under the theme every desktop looks in. The links do not wait on it. */
+    private fun installIcons(icon: ByteArray, dataHome: Path) {
+        runCatching {
+            val art = ImageIO.read(ByteArrayInputStream(icon)) ?: return
+            for (size in ICON_SIZES) {
+                val file = dataHome.resolve("icons").resolve("hicolor").resolve("${size}x$size")
+                    .resolve("apps").resolve("$ICON_NAME.png")
+                val picture = ByteArrayOutputStream().also { ImageIO.write(scaled(art, size), "png", it) }.toByteArray()
+                val current = runCatching { Files.readAllBytes(file) }.getOrNull()
+                if (current == null || !current.contentEquals(picture)) replace(file, picture)
+            }
+            Files.deleteIfExists(dataHome.resolve("icons").resolve(OLD_ICON_FILE))
+        }
+    }
+
+    /** [art] as a [size] square, halved step by step: one long step would drop most of its pixels. */
+    private fun scaled(art: BufferedImage, size: Int): BufferedImage {
+        var picture = art
+        do {
+            val side = maxOf(size, picture.width / 2)
+            val next = BufferedImage(side, side, BufferedImage.TYPE_INT_ARGB)
+            val graphics = next.createGraphics()
+            graphics.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR)
+            graphics.drawImage(picture, 0, 0, side, side, null)
+            graphics.dispose()
+            picture = next
+        } while (picture.width > size)
+        return picture
+    }
 
     /** Whole or not at all: a reader never finds half of a file. */
     private fun replace(file: Path, content: ByteArray) {

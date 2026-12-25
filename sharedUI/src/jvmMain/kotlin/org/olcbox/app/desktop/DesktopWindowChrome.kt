@@ -77,11 +77,14 @@ object DesktopWindowChrome {
             // bar, black on a light one. Read once, when the first tray icon's
             // peer class loads (JDK-8252015, JDK 17+).
             "apple.awt.enableTemplateImages" to "true",
+            // The window's menu goes to the menu bar at the top of the screen,
+            // not into the window.
+            "apple.laf.useScreenMenuBar" to "true",
             // Follow the system appearance instead of the forced light Aqua
             // (JDK-8231438, JDK 14+): the tray's menu, the file dialogs and the
             // traffic lights then match the rest of the Mac. Safe here because
             // nothing on screen is a Swing component — the window is Compose,
-            // the dialogs and menus are native. Read when AWT launches
+            // the dialogs are native and so is the menu bar above the screen. Read when AWT launches
             // NSApplication.
             "apple.awt.application.appearance" to "system"
         )

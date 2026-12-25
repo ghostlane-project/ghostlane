@@ -5,6 +5,7 @@
     <string name="action_check_now">Check now</string>
     <string name="action_clear">Clear</string>
     <string name="action_close">Close</string>
+    <string name="action_connect">Connect</string>
     <string name="action_collapse">Collapse</string>
     <string name="action_connect_caps">CONNECT</string>
     <string name="action_connect_lowest_caps">CONNECT · LOWEST LATENCY</string>
@@ -14,6 +15,7 @@
     <string name="action_open_settings">Open Settings</string>
     <string name="action_delete">Delete</string>
     <string name="action_details">Details</string>
+    <string name="action_disconnect">Disconnect</string>
     <string name="action_disconnect_caps">DISCONNECT</string>
     <string name="action_dismiss">Dismiss</string>
     <string name="action_download">Download</string>
@@ -539,6 +541,13 @@
     <string name="this_server_list">This server list</string>
     <string name="tray_open">Open</string>
     <string name="tray_quit">Quit</string>
+    <string name="tray_state_server">%1$s: %2$s</string>
+    <string name="tray_keeps_running">Ghostlane keeps running here. Quit it from this icon's menu.</string>
+    <string name="close_ask_title">Ghostlane is connected</string>
+    <string name="close_ask_body">Quitting also disconnects the VPN.</string>
+    <string name="close_ask_quit">Disconnect and quit</string>
+    <string name="close_ask_keep">Keep running</string>
+    <string name="settings_quit_note">Disconnects the VPN and closes Ghostlane</string>
     <string name="unknown_error">unknown error</string>
     <string name="unpinned_named">Unpinned: %1$s</string>
     <string name="unsaved_change">Unsaved change</string>
@@ -574,6 +583,7 @@
     <string name="window_maximize">Maximize</string>
     <string name="window_minimize">Minimize</string>
     <string name="window_restore">Restore</string>
+    <string name="window_menu">Window</string>
     <string name="wire_grpc">HTTP/2 gRPC requests</string>
     <string name="wire_https">ordinary HTTPS</string>
     <string name="wire_hysteria2">obfuscated QUIC over UDP</string>

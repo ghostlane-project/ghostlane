@@ -14,6 +14,7 @@ class DesktopWindowChromeTest {
         assertEquals(
             mapOf(
                 "apple.awt.enableTemplateImages" to "true",
+                "apple.laf.useScreenMenuBar" to "true",
                 "apple.awt.application.appearance" to "system"
             ),
             DesktopWindowChrome.processProperties(DesktopOs.MacOS)

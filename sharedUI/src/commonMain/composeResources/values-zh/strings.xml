@@ -5,6 +5,7 @@
     <string name="action_check_now">立即检查</string>
     <string name="action_clear">清除</string>
     <string name="action_close">关闭</string>
+    <string name="action_connect">连接</string>
     <string name="action_collapse">收起</string>
     <string name="action_connect_caps">连接</string>
     <string name="action_connect_lowest_caps">连接 · 最低延迟</string>
@@ -14,6 +15,7 @@
     <string name="action_open_settings">打开设置</string>
     <string name="action_delete">删除</string>
     <string name="action_details">详情</string>
+    <string name="action_disconnect">断开连接</string>
     <string name="action_disconnect_caps">断开连接</string>
     <string name="action_dismiss">关闭</string>
     <string name="action_download">下载</string>
@@ -539,6 +541,13 @@
     <string name="this_server_list">此服务器列表</string>
     <string name="tray_open">打开</string>
     <string name="tray_quit">退出</string>
+    <string name="tray_state_server">%1$s：%2$s</string>
+    <string name="tray_keeps_running">Ghostlane 仍在这里运行。要退出，请使用此图标的菜单。</string>
+    <string name="close_ask_title">Ghostlane 已连接</string>
+    <string name="close_ask_body">退出也会断开 VPN。</string>
+    <string name="close_ask_quit">断开并退出</string>
+    <string name="close_ask_keep">继续运行</string>
+    <string name="settings_quit_note">断开 VPN 并关闭 Ghostlane</string>
     <string name="unknown_error">未知错误</string>
     <string name="unpinned_named">已取消置顶：%1$s</string>
     <string name="unsaved_change">有未保存的更改</string>
@@ -574,6 +583,7 @@
     <string name="window_maximize">最大化</string>
     <string name="window_minimize">最小化</string>
     <string name="window_restore">还原</string>
+    <string name="window_menu">窗口</string>
     <string name="wire_grpc">HTTP/2 gRPC 请求</string>
     <string name="wire_https">普通 HTTPS</string>
     <string name="wire_hysteria2">基于 UDP 的混淆 QUIC</string>

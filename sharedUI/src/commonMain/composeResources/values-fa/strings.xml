@@ -5,6 +5,7 @@
     <string name="action_check_now">اکنون بررسی کن</string>
     <string name="action_clear">پاک کردن</string>
     <string name="action_close">بستن</string>
+    <string name="action_connect">اتصال</string>
     <string name="action_collapse">جمع کردن</string>
     <string name="action_connect_caps">اتصال</string>
     <string name="action_connect_lowest_caps">اتصال · کمترین تأخیر</string>
@@ -14,6 +15,7 @@
     <string name="action_open_settings">باز کردن تنظیمات</string>
     <string name="action_delete">حذف</string>
     <string name="action_details">جزئیات</string>
+    <string name="action_disconnect">قطع اتصال</string>
     <string name="action_disconnect_caps">قطع اتصال</string>
     <string name="action_dismiss">بستن</string>
     <string name="action_download">دانلود</string>
@@ -539,6 +541,13 @@
     <string name="this_server_list">این فهرست سرورها</string>
     <string name="tray_open">باز کردن</string>
     <string name="tray_quit">خروج</string>
+    <string name="tray_state_server">%1$s: %2$s</string>
+    <string name="tray_keeps_running">Ghostlane همچنان اینجا اجرا می‌شود. برای خروج از منوی این نماد استفاده کنید.</string>
+    <string name="close_ask_title">Ghostlane متصل است</string>
+    <string name="close_ask_body">با خروج، VPN هم قطع می‌شود.</string>
+    <string name="close_ask_quit">قطع اتصال و خروج</string>
+    <string name="close_ask_keep">ادامهٔ اجرا</string>
+    <string name="settings_quit_note">VPN را قطع می‌کند و Ghostlane را می‌بندد</string>
     <string name="unknown_error">خطای ناشناخته</string>
     <string name="unpinned_named">سنجاق برداشته شد: %1$s</string>
     <string name="unsaved_change">تغییر ذخیره‌نشده</string>
@@ -574,6 +583,7 @@
     <string name="window_maximize">بزرگ کردن</string>
     <string name="window_minimize">کوچک کردن</string>
     <string name="window_restore">بازگرداندن اندازه</string>
+    <string name="window_menu">پنجره</string>
     <string name="wire_grpc">درخواست‌های HTTP/2 gRPC</string>
     <string name="wire_https">HTTPS معمولی</string>
     <string name="wire_hysteria2">QUIC پوشیده روی UDP</string>

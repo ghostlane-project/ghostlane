@@ -1,13 +1,14 @@
 package org.olcbox.app.vpn.desktop
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import org.olcbox.app.desktop.DesktopStartArguments
 import org.olcbox.app.vpn.ADMIN_RIGHTS_REFUSED
 import org.olcbox.app.vpn.AdminRightsRefused
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import java.nio.file.Path
 import kotlin.system.exitProcess
+import java.nio.file.Path
 
 /** How the machine leaves now: the interface of its default route and the next hop. */
 internal data class PhysicalRoute(val alias: String, val index: Int, val gateway: String)
@@ -147,7 +148,7 @@ internal class WindowsTunController(
 
         addLog("Requesting Windows administrator privileges for TUN mode")
         requestAdministratorRestart()
-        exitProcess(0)
+        leaveForAnotherCopy()
     }
 
     suspend fun physicalInterface(): String = runPowerShell("""
@@ -608,4 +609,16 @@ internal class WindowsTunController(
             return quoted.append('"').toString()
         }
     }
+}
+
+/**
+ * Ends this program from inside a start. The shutdown hook takes the session
+ * down under the same lock the start holds, and `exit` does not return until
+ * the hook has: called from here it would wait for itself for ever, and the
+ * copy taking over would find this one still running. So the exit gets a thread
+ * of its own, and the start is cancelled to let the lock go.
+ */
+internal fun leaveForAnotherCopy(exit: () -> Unit = { exitProcess(0) }): Nothing {
+    Thread({ exit() }, "ghostlane-leave").start()
+    throw CancellationException("Restarting as administrator")
 }

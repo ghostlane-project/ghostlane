@@ -3,9 +3,9 @@ package org.olcbox.app.desktop
 import androidx.compose.runtime.Composable
 import multiplatform_app.sharedui.generated.resources.Res
 import multiplatform_app.sharedui.generated.resources.action_close
+import multiplatform_app.sharedui.generated.resources.action_connect
 import multiplatform_app.sharedui.generated.resources.action_copy
-import multiplatform_app.sharedui.generated.resources.action_start
-import multiplatform_app.sharedui.generated.resources.action_stop
+import multiplatform_app.sharedui.generated.resources.action_disconnect
 import multiplatform_app.sharedui.generated.resources.connection_mode_proxy
 import multiplatform_app.sharedui.generated.resources.connection_system_tunnel
 import multiplatform_app.sharedui.generated.resources.copied
@@ -45,8 +45,10 @@ import multiplatform_app.sharedui.generated.resources.status_connected
 import multiplatform_app.sharedui.generated.resources.status_connecting
 import multiplatform_app.sharedui.generated.resources.status_not_connected
 import multiplatform_app.sharedui.generated.resources.status_pick_server
+import multiplatform_app.sharedui.generated.resources.tray_keeps_running
 import multiplatform_app.sharedui.generated.resources.tray_open
 import multiplatform_app.sharedui.generated.resources.tray_quit
+import multiplatform_app.sharedui.generated.resources.tray_state_server
 import multiplatform_app.sharedui.generated.resources.unknown_error
 import multiplatform_app.sharedui.generated.resources.update_already_downloaded
 import multiplatform_app.sharedui.generated.resources.update_check_failed
@@ -59,11 +61,14 @@ import multiplatform_app.sharedui.generated.resources.update_replaced
 import multiplatform_app.sharedui.generated.resources.update_saved
 import multiplatform_app.sharedui.generated.resources.update_up_to_date
 import multiplatform_app.sharedui.generated.resources.window_maximize
+import multiplatform_app.sharedui.generated.resources.window_menu
 import multiplatform_app.sharedui.generated.resources.window_minimize
 import multiplatform_app.sharedui.generated.resources.window_restore
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
+import org.olcbox.app.ui.features.home.noticeText
+import org.olcbox.app.vpn.OlcrtcFailure
 import org.olcbox.app.vpn.LINUX_TUNNEL_ROOMS_ONLY
 import org.olcbox.app.vpn.MAC_TUNNEL_NEEDS_13
 import org.olcbox.app.vpn.WINDOWS_TUNNEL_CARRIES_ALL
@@ -86,8 +91,11 @@ enum class DesktopText(internal val resource: StringResource) {
     UpdateSaved(Res.string.update_saved),
     UnknownError(Res.string.unknown_error),
     Open(Res.string.tray_open),
-    Start(Res.string.action_start),
-    Stop(Res.string.action_stop),
+    Connect(Res.string.action_connect),
+    Disconnect(Res.string.action_disconnect),
+    KeepsRunning(Res.string.tray_keeps_running),
+    WindowMenu(Res.string.window_menu),
+    StateWithServer(Res.string.tray_state_server),
     Settings(Res.string.settings_title),
     Quit(Res.string.tray_quit),
     Connected(Res.string.status_connected),
@@ -127,6 +135,9 @@ fun DesktopText.text(vararg args: Any): String = stringResource(resource, *args)
 
 /** The same, from a coroutine. */
 suspend fun DesktopText.load(vararg args: Any): String = getString(resource, *args)
+
+/** A failure in the words the window's red card has for it. */
+suspend fun failureSentence(message: String): String = noticeText(OlcrtcFailure.describe(message))
 
 /**
  * A connection-mode option's text, a routing note, or the state of the Mac's

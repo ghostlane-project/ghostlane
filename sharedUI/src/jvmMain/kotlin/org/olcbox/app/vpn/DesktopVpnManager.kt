@@ -119,13 +119,20 @@ class DesktopVpnManager private constructor(
     private val locationsRepository: LocationsRepository,
     private val proxyController: DesktopProxyController = DesktopProxyController.current(),
     private val pacServer: PacServer = PacServer(),
-    private val providerSets: ProviderSetsKeeper = DesktopProviderSets.keeper()
+    private val providerSets: ProviderSetsKeeper = DesktopProviderSets.keeper(),
+    /**
+     * False when another copy of the app is running beside this one: a proxy, a
+     * tunnel or a firewall rule found at start is then that copy's, at work,
+     * and not what a crash left behind.
+     */
+    private val ownsMachine: Boolean = true
 ) : VpnManager {
 
-    constructor(locationsRepository: LocationsRepository) : this(
+    constructor(locationsRepository: LocationsRepository, ownsMachine: Boolean = true) : this(
         locationsRepository = locationsRepository,
         proxyController = DesktopProxyController.current(),
-        pacServer = PacServer()
+        pacServer = PacServer(),
+        ownsMachine = ownsMachine
     )
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -768,7 +775,7 @@ class DesktopVpnManager private constructor(
 
     init {
         Runtime.getRuntime().addShutdownHook(lanShutdownHook)
-        runCatching { lanProxy.cleanupStaleFirewallRules() }
+        if (ownsMachine) runCatching { lanProxy.cleanupStaleFirewallRules() }
             .onFailure { addLog("LAN sharing: stale firewall cleanup failed: ${it.message}") }
         // The cores an earlier version staged in the app's bin directory are
         // taken away here, on every system: the Linux launcher script does the
@@ -781,6 +788,10 @@ class DesktopVpnManager private constructor(
         // A build that carries the external module's program puts its probe in the slot, as the
         // other platforms do at their start; a build without it leaves the slot empty.
         HostExternal.install()
+        if (ownsMachine) clearWhatAKilledRunLeft()
+    }
+
+    private fun clearWhatAKilledRunLeft() {
         if (DesktopPaths.os == DesktopOs.Windows) {
             scope.launch {
                 // A run that was killed left the system's proxy pointing at a PAC
