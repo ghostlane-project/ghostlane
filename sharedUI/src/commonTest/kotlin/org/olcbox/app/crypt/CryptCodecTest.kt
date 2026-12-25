@@ -4,6 +4,7 @@ import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -29,6 +30,23 @@ class CryptCodecTest {
     fun decryptsWrappedLink() {
         val link = "olcrtc://crypt1/$fixtureBlob"
         assertEquals(expectedUrl, codec().decryptLink(link))
+    }
+
+    /** A build made from the repository alone has no keys, and says so instead of calling the link broken. */
+    @Test
+    fun aBuildWithoutTheKeySaysWhichLinksItCannotOpen() {
+        val crypt1 = "olcrtc://crypt1/$fixtureBlob"
+        val crypt2 = " ghostlane://crypt2/AAAA"
+        val list = "https://example.org/sub/t/unified?crypt=1"
+        for (text in listOf(crypt1, crypt2, list)) {
+            assertTrue(CryptCodec.lacksKeyFor(text, bakedV1 = "", bakedV2 = ""), text)
+        }
+        assertFalse(CryptCodec.lacksKeyFor(crypt1, bakedV1 = fixtureKeyB64, bakedV2 = ""))
+        assertFalse(CryptCodec.lacksKeyFor(list, bakedV1 = fixtureKeyB64, bakedV2 = ""))
+        assertTrue(CryptCodec.lacksKeyFor(crypt2, bakedV1 = fixtureKeyB64, bakedV2 = ""), "each kind has its own key")
+        for (text in listOf("vless://u@example.org:443", "https://example.org/sub/t", "nonsense")) {
+            assertFalse(CryptCodec.lacksKeyFor(text, bakedV1 = "", bakedV2 = ""), text)
+        }
     }
 
     @Test

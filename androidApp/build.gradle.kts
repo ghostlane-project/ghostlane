@@ -50,6 +50,11 @@ val androidAbiFilters = providers.gradleProperty("olcbox.android.abiFilters")
     }
     .getOrElse(defaultAndroidAbiFilters)
 
+// -Polcbox.store=fdroid adds the `fdroid` flavor, for the build F-Droid makes from
+// source (docs/fdroid/). Declared only when asked for: every other build keeps the
+// two channels below and the task names CI calls.
+val fdroidStore = providers.gradleProperty("olcbox.store").orNull == "fdroid"
+
 require(androidAbiFilters.isNotEmpty()) {
     "olcbox.android.abiFilters must contain at least one Android ABI"
 }
@@ -81,11 +86,18 @@ composeCompiler {
 
 android {
     namespace = "org.olcbox.app"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
     ndkVersion = "28.2.13676358"
 
     defaultConfig {
-        minSdk = 23
+        // Android 7. Compose Material 3 1.13 asks for it, and so does Google Play
+        // while "automatic protection" is on for the app in its console: a bundle
+        // below API 24 is refused at upload ("Play automatic protection requires a
+        // minimum SDK version of 24 or higher"), in a step that may fail without
+        // failing the release.
+        minSdk = 24
         targetSdk = 37
 
         // org.proofkit.app, as on iOS: the olcbox id collided with every other
@@ -117,22 +129,22 @@ android {
         }
         create("play") {
             dimension = "store"
-            // Android 7, for the bundle Google Play takes; the build on the
-            // releases page stays at Android 6 with the rest of the app.
-            //
-            // Play's "automatic protection" is on for this app in the console
-            // (it is on by default for a new app), and since some day between
-            // 5 and 13 October 2026 Play refuses a bundle for it below API 24:
-            // "Play automatic protection requires a minimum SDK version of 24
-            // or higher". 1.0.456 went up at 23; 1.0.458 was refused at upload,
-            // in a step that may fail without failing the release, so the
-            // release was green and the internal track kept 1.0.456.
-            //
-            // The other way out is the console's: turn automatic protection
-            // off, and this line can go. It is the same key and the same
-            // version code either way, so a phone moves between the two builds
-            // as before.
-            minSdk = 24
+        }
+        // F-Droid owns updates: src/fdroid removes REQUEST_INSTALL_PACKAGES and
+        // turns the self-updater off, as src/play does.
+        if (fdroidStore) {
+            create("fdroid") {
+                dimension = "store"
+            }
+        }
+    }
+
+    // The list of dependencies AGP encrypts into a signed package for Google, which
+    // nobody else can read; F-Droid asks for packages without it.
+    if (fdroidStore) {
+        dependenciesInfo {
+            includeInApk = false
+            includeInBundle = false
         }
     }
 
@@ -211,8 +223,8 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
-        // JNA 5.19.1's UniFFI bindings use Java 8 library classes that Android 6
-        // (minSdk 23) does not have: every call failed with
+        // JNA 5.19.1's UniFFI bindings use Java 8 library classes that not every
+        // supported Android has: on Android 6 every call failed with
         // NoClassDefFoundError: com.sun.jna.Structure$$ExternalSyntheticLambda1.
         isCoreLibraryDesugaringEnabled = true
     }

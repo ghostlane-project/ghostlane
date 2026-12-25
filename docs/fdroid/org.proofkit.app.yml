@@ -1,0 +1,61 @@
+# The recipe for F-Droid: metadata/org.proofkit.app.yml in gitlab.com/fdroid/fdroiddata.
+# See README.md beside this file. Before the first merge request, put the first
+# release tag that holds the fdroid flavor into versionName, versionCode, commit,
+# CurrentVersion and CurrentVersionCode, and delete this comment.
+Categories:
+  - VPN & Proxy
+License: MIT
+SourceCode: https://github.com/ghostlane-project/ghostlane
+IssueTracker: https://github.com/ghostlane-project/ghostlane/issues
+Changelog: https://github.com/ghostlane-project/ghostlane/releases
+
+AutoName: Ghostlane
+
+AntiFeatures:
+  NonFreeNet:
+    en-US: One of its transports sends traffic through video meeting services that
+      are not free software. The other protocols work with servers that are.
+
+RepoType: git
+Repo: https://github.com/ghostlane-project/ghostlane.git
+
+Builds:
+  - versionName: 1.0.545
+    versionCode: 545
+    commit: v1.0.545
+    subdir: androidApp
+    sudo:
+      - apt-get update
+      - apt-get install -y build-essential cmake clang libclang-dev
+    gradle:
+      - fdroid
+    srclibs:
+      - rustup@1.28.2
+    rm:
+      # A lab harness, not part of the app; its settings name a development repository.
+      - lab
+    prebuild:
+      # The Rust core's source, at the one commit scripts/ghostlane-core-pin.sh
+      # names, fetched here so that the scanner reads it.
+      - bash ../scripts/rust-core-checkout.sh ../out/core/src
+      # Not built: its reports are archives, its fuzz corpora are binary files, its
+      # Android harness and web site are separate programs.
+      - rm -rf ../out/core/src/docs ../out/core/src/website ../out/core/src/platform
+        ../out/core/src/fuzz/corpus
+      - printf '\n%s\n' 'olcbox.store=fdroid' 'olcbox.version=$$VERSION$$' 'olcbox.versionCode=$$VERCODE$$'
+        'olcbox.buildId=fdroid' 'ghostlaneCoreDir=../out/core' >> ../gradle.properties
+    build:
+      # The toolchain and its targets are the ones the pin names; the script below
+      # installs them.
+      - $$rustup$$/rustup-init.sh -y --default-toolchain none --profile minimal
+      - source $HOME/.cargo/env
+      - export ANDROID_HOME=$$SDK$$
+      - export ANDROID_NDK_VERSION=28.2.13676358
+      - bash ../scripts/build-ghostlane-core-android.sh ../out/core
+    ndk: 28.2.13676358
+
+AutoUpdateMode: Version
+UpdateCheckMode: Tags ^v1\.0\.\d+$
+UpdateCheckData: '|^v1\.0\.(\d+)$||^v(.+)$'
+CurrentVersion: 1.0.545
+CurrentVersionCode: 545

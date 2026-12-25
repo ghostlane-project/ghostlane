@@ -134,6 +134,7 @@
     <string name="https_sources_none">没有 HTTPS 来源</string>
     <string name="import_empty">未找到配置文本</string>
     <string name="import_failed">导入失败</string>
+    <string name="import_needs_released_build">此版本的 Ghostlane 无法打开加密链接。GitHub、Google Play 和 App Store 的版本可以打开。</string>
     <string name="import_not_a_link">这不是 Ghostlane 导入链接</string>
     <string name="import_nothing_valid">未找到有效的 Ghostlane 配置</string>
     <string name="import_partner_unresolved">无法识别链接。请打开服务商的机器人，重新复制服务器列表链接。</string>
@@ -444,6 +445,7 @@
     <string name="smart_blocked_checking">%1$s 在这里被封锁，正在检查 %2$s…</string>
     <string name="smart_checking">正在检查 %1$s…</string>
     <string name="smart_last_resort_through">其他方式都不通：正在通过 %1$s 连接</string>
+    <string name="smart_moved">%1$s 没有响应：已通过 %2$s 连接</string>
     <string name="smart_through">正在通过 %1$s 连接</string>
     <string name="smart_unchecked">无法检查传输方式：按所选方式连接</string>
     <string name="smart_whitelist_through">这里只有境内网站可以访问：正在通过 %1$s 连接</string>
@@ -509,7 +511,7 @@
     <string name="sub_prevent_duplicates_note">导入已存在的服务器列表 URL 时，会刷新现有列表，而不是再添加一份。</string>
     <string name="sub_server_list">服务器列表</string>
     <string name="sub_smart_connect">智能连接</string>
-    <string name="sub_smart_connect_note">当一台服务器以多种传输方式发布时，会在连接前逐一检查，并使用第一个能连通的方式，最后才尝试同一国家的 olcRTC。</string>
+    <string name="sub_smart_connect_note">当一台服务器以多种传输方式发布时，会在连接前逐一检查，并使用第一个能连通的方式，最后才尝试同一国家的 olcRTC。如果所选服务器没有响应，可能会改用同一列表中的另一台服务器。</string>
     <string name="sub_smart_connect_session_note">连接期间如果服务器不再响应，应用会切换到同一列表中同一国家的另一台服务器，并给出提示。</string>
     <string name="sub_update_interval">更新间隔（小时）</string>
     <string name="sub_update_on_open">打开时更新</string>

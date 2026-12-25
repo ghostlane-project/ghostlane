@@ -56,22 +56,62 @@ object TransportGroup {
         all.filter { it.location.kind != LocationKind.Olcrtc }.groupBy { keyOf(it) }
 
     /**
-     * The country a line serves, from its name: a core line's base name leads with
-     * it (`US via RU | 0.13TON/GB`, `DE Direct | …`) and an olcRTC line is named by
-     * it (`DE · olcRTC`, `DE · olcRTC · WB`). Two capital letters and nothing else,
-     * or null: a name that does not say its country gets no olcRTC step.
+     * The country a line serves, from its name: the two capital letters it
+     * opens with ([leadingCodeOf]), or else the flag in it, as most lists write
+     * it. Null when it has neither: names of countries in words are not guessed
+     * at, and such a line gets no country step. Null too for two different
+     * flags: that is a route, which end of it is the country cannot be told,
+     * and a session must not move between countries on a guess.
      */
-    fun countryOf(name: String): String? {
+    fun countryOf(name: String): String? = leadingCodeOf(name) ?: flagCodeOf(name)
+
+    /**
+     * The code a name leads with: a core line's base name (`US via RU | 0.13TON/GB`,
+     * `DE Direct | …`) and an olcRTC line's (`DE · olcRTC`, `DE · olcRTC · WB`).
+     * Two capital letters and nothing else, or null. What draws a name asks this
+     * one: a flag in a name is already on the screen, and there is no text to cut.
+     */
+    fun leadingCodeOf(name: String): String? {
         val first = name.trim().substringBefore(' ').substringBefore('|').trim()
         return first.takeIf { it.length == 2 && it.all { c -> c in 'A'..'Z' } }
     }
 
+    /** The code of [name]'s flag, or null with none or with two different ones: each a pair of regional indicators. */
+    private fun flagCodeOf(name: String): String? {
+        var code: String? = null
+        var i = 0
+        while (i + 3 < name.length) {
+            val first = indicatorAt(name, i)
+            val second = if (first != null) indicatorAt(name, i + 2) else null
+            if (first == null || second == null) {
+                i++
+                continue
+            }
+            val flag = "$first$second"
+            if (code != null && code != flag) return null
+            code = flag
+            i += 4
+        }
+        return code?.takeIf { it !in NOT_COUNTRIES }
+    }
+
+    /** Flags of no one country: a session could not stay inside them. */
+    private val NOT_COUNTRIES = setOf("EU", "UN")
+
+    /** The letter of the regional indicator whose surrogate pair starts at [i], or null. */
+    private fun indicatorAt(text: String, i: Int): Char? {
+        // U+1F1E6 (A) to U+1F1FF (Z) are D83C DDE6 to D83C DDFF.
+        if (text[i] != '\uD83C' || text[i + 1] !in '\uDDE6'..'\uDDFF') return null
+        return 'A' + (text[i + 1] - '\uDDE6')
+    }
+
     /**
      * The other exits of [entry]'s country in the same server list: core lines
-     * only, in the list's order, [entry]'s own exit left out. Where a session
+     * only, in the list's order, [entry]'s own exit left out, and so are SOCKS5
+     * proxies and lines that go nowhere ([dialledHost]). Where a session
      * may go when its exit stops answering (SessionFailover). For an olcRTC
      * [entry] these are all the country's core lines. Nothing for a list whose
-     * names do not lead with a country code, as for [olcrtcFallbacks].
+     * names say no country ([countryOf]), as for [olcrtcFallbacks].
      */
     fun sameCountryExits(entry: LocationEntry, all: List<LocationEntry>): List<LocationEntry> {
         val url = entry.subscriptionUrl?.trim()?.takeIf { it.isNotBlank() } ?: return emptyList()
@@ -79,7 +119,9 @@ object TransportGroup {
         val country = countryOf(own.baseName) ?: return emptyList()
         return all.filter { candidate ->
             candidate.location.kind != LocationKind.Olcrtc &&
+                candidate.location.kind != LocationKind.Socks &&
                 candidate.subscriptionUrl?.trim() == url &&
+                dialledHost(candidate) != null &&
                 keyOf(candidate).let { it != own && countryOf(it.baseName) == country }
         }
     }
@@ -120,6 +162,56 @@ object TransportGroup {
                 joinable(candidate)
         }
     }
+
+    /**
+     * The exits of [entry]'s list other than [entry]'s own, each as its core
+     * lines, in the list's order. Of any country: where smart connect looks
+     * when the tapped exit is silent. Nothing for a line that is in no list.
+     */
+    fun otherExits(entry: LocationEntry, all: List<LocationEntry>): Map<Key, List<LocationEntry>> {
+        val url = entry.subscriptionUrl?.trim()?.takeIf { it.isNotBlank() } ?: return emptyMap()
+        val own = keyOf(entry)
+        return groupByExit(all.filter { it.subscriptionUrl?.trim() == url }) - own
+    }
+
+    /** Every olcRTC line of [entry]'s list this app can join, of any country, in the list's order. */
+    fun listRooms(entry: LocationEntry, all: List<LocationEntry>): List<LocationEntry> {
+        val url = entry.subscriptionUrl?.trim()?.takeIf { it.isNotBlank() } ?: return emptyList()
+        return all.filter { candidate ->
+            candidate.location.kind == LocationKind.Olcrtc &&
+                candidate.subscriptionUrl?.trim() == url &&
+                joinable(candidate)
+        }
+    }
+
+    /**
+     * The server a core line dials, or null where there is none to ask: a link
+     * that does not parse, or a loopback, unspecified or empty address, which
+     * lists use for a line that only shows a text. Nobody is moved to such a line.
+     */
+    fun dialledHost(line: LocationEntry): String? {
+        val host = line.location.rawLink?.let { LinkParser.parse(it) }?.host
+            ?.trim()?.removePrefix("[")?.removeSuffix("]")?.removeSuffix(".")?.lowercase()
+            ?: return null
+        val nowhere = host.isEmpty() || host == "localhost" || host == "0.0.0.0" ||
+            (host.startsWith("127.") && host.all { it.isDigit() || it == '.' }) ||
+            // `::` and `::1`, however many of their zeros are written out.
+            (':' in host && host.filterNot { it == ':' || it == '0' }.let { it == "" || it == "1" })
+        return host.takeUnless { nowhere }
+    }
+
+    /**
+     * [lines] with those on an address not in [asked] first, each such address
+     * once, and added to it: one dead or blocked address often carries many lines.
+     */
+    fun newAddressesFirst(lines: List<LocationEntry>, asked: MutableSet<String>): List<LocationEntry> {
+        val (fresh, seen) = byNewAddress(lines, asked)
+        return fresh + seen
+    }
+
+    /** [newAddressesFirst] in its two parts. */
+    fun byNewAddress(lines: List<LocationEntry>, asked: MutableSet<String>): Pair<List<LocationEntry>, List<LocationEntry>> =
+        lines.partition { asked.add(dialledHost(it).orEmpty()) }
 
     private fun joinable(room: LocationEntry): Boolean = OlcSession.refusal(room.location.normalized()) == null
 }

@@ -345,8 +345,10 @@ kotlin {
 
     android {
         namespace = "org.olcbox.app.sharedui"
-        compileSdk = 37
-        minSdk = 23
+        compileSdk {
+            version = release(37) { minorApiLevel = 1 }
+        }
+        minSdk = 24
 
         // AGP's Kotlin Multiplatform library plugin does not package Compose
         // resources unless Android resource processing is enabled explicitly.

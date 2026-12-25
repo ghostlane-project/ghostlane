@@ -24,8 +24,7 @@ import org.olcbox.app.vpn.service.OlcboxVpnState
  * Appears in the notification shade. Tap it to start or stop the VPN.
  * If VPN permission hasn't been granted yet, opens the main app instead.
  *
- * Requires Android 7.0+ (API 24). Works correctly with minSdk = 23 because
- * the system only binds this service on devices that support Quick Settings tiles.
+ * Requires Android 7.0 (API 24), which is the oldest the app installs on.
  */
 @RequiresApi(Build.VERSION_CODES.N)
 class QuickSettingsTileService : TileService() {
