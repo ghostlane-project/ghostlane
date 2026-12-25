@@ -61,6 +61,7 @@ class LogScrubberTest {
             "olcbox 1.0.270 (270) starting",
             "build 1.2.3.400 is not an address",
             "Packet tunnel up",
+            "2026-12-23T11:01:43Z    104.2s  app footprint  130.2 MB  tick",
         )) {
             assertEquals(line, s.scrub(line), "nothing sensitive here — leave it alone")
         }

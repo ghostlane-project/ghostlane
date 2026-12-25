@@ -98,6 +98,8 @@ class LogScrubber(private val salt: Long) {
         val value = match.value
         if (value.substringAfterLast('.').lowercase() in NON_HOST_SUFFIXES) return false
         if (value.split('.').all { label -> label.all(Char::isDigit) }) return false
+        // "104.2s" is a time, not a host: the extension's memory log counts so.
+        if (NUMBER_WITH_UNIT.matches(value)) return false
         // Java/Kotlin exception and class names conventionally capitalize the
         // final label. Mixed-case DNS labels are valid and must still be scrubbed.
         val lastLabel = value.substringAfterLast('.')
@@ -194,6 +196,8 @@ class LogScrubber(private val salt: Long) {
                 """[\p{L}\p{N}](?:[\p{L}\p{N}-]{0,61}[\p{L}\p{N}])?)""" +
                 """(?::(\d+))?([/?#][^\s]*)?"""
         )
+
+        private val NUMBER_WITH_UNIT = Regex("""\d+\.\d+[a-zA-Z]{1,2}""")
 
         private val HOSTNAME = Regex(
             """(?<![\p{L}\p{N}_-])(?:[\p{L}\p{N}](?:[\p{L}\p{N}-]{0,61}[\p{L}\p{N}])?\.)+""" +
