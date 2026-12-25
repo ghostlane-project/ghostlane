@@ -230,10 +230,11 @@ internal object Screens {
         },
         "settings" to { Settings() },
         "update" to { ApplicationUpdateOfferSheet(info = update, downloadProgress = 0.4f, onLater = {}, onDownload = {}) },
-        "update-replaced" to { ApplicationUpdateDoneDialog(savedFile = null, onClose = {}) },
+        "update-replaced" to { ApplicationUpdateDoneDialog(savedFile = null, onQuit = {}, onClose = {}) },
         "update-saved" to {
             ApplicationUpdateDoneDialog(
                 savedFile = "/home/anna/.olcbox/updates/Ghostlane-1.0.560-linux-amd64.AppImage",
+                onQuit = {},
                 onClose = {}
             )
         },

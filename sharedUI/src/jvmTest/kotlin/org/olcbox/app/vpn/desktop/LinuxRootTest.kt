@@ -261,6 +261,12 @@ class LinuxRootTest {
         val ran = run(testProgram(dir), "half a config\n", "hev", source.toString(), hash, "UP", "DOWN", "G", "S")
         assertNotEquals(0, ran.code)
         assertTrue("hev ran" !in ran.out && LinuxRoot.READY !in ran.out, ran.out)
+        // Left behind, it would make the stop ask for the password once more.
+        assertFalse(Files.exists(dir))
+        // One that was there before is another program's, or a kept block's.
+        Files.createDirectories(dir)
+        assertNotEquals(0, run(testProgram(dir), "half\n", "hev", source.toString(), hash, "UP", "DOWN", "G", "S").code)
+        assertTrue(Files.isDirectory(dir))
     }
 
     @Test

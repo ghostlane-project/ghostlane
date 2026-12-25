@@ -399,8 +399,10 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
                 onFailure = { error ->
                     // Said in the offer, under the bar that just went: that is
                     // where the person pressed.
-                    downloadProblem = DesktopText.DownloadFailed.load(error.message ?: DesktopText.UnknownError.load())
-                    null
+                    val problem = DesktopText.DownloadFailed.load(error.message ?: DesktopText.UnknownError.load())
+                    // An offer hidden during the download is gone: the settings say it.
+                    downloadProblem = problem.takeIf { updateOffer != null }
+                    problem
                 }
             )
             if (result.isSuccess) {
@@ -611,8 +613,13 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
     // A second start leaves its link, or the wish to see the window, in the
     // hand-off folder. Read here, so that it works while the window is hidden.
     LaunchedEffect(Unit) {
-        if (!handoff.holdsLock) return@LaunchedEffect
         while (true) {
+            // Started beside a copy that hung or knew no hand-off: once that one
+            // is gone, this is the one the next start and a pressed link reach.
+            if (!withContext(Dispatchers.IO) { handoff.takeOver() }) {
+                delay(2_000)
+                continue
+            }
             val (links, asked) = withContext(Dispatchers.IO) { handoff.take() to handoff.takeShowRequest() }
             links.lastOrNull()?.let { pendingImportLink.value = it }
             if (asked || links.isNotEmpty()) showWindow()
@@ -1237,6 +1244,7 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
                 updateDone?.let { done ->
                     ApplicationUpdateDoneDialog(
                         savedFile = (done as? UpdateOutcome.Saved)?.file?.toString(),
+                        onQuit = ::quit,
                         onClose = { updateDone = null }
                     )
                 }

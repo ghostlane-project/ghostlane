@@ -103,6 +103,28 @@ class LinkHandoffTest {
         }
     }
 
+    @Test fun aCopyThatRanBesideAHungOneTakesItsPlaceOnceItIsGone() {
+        withTempDir { dir ->
+            val first = LinkHandoff(dir)
+            val second = LinkHandoff(dir, showWaitMillis = 200)
+            val third = LinkHandoff(dir)
+            try {
+                assertTrue(first.enter(null))
+                assertTrue(second.enter(null))
+                assertFalse(second.takeOver())
+                first.release()
+                assertTrue(second.takeOver())
+                assertTrue(second.holdsLock)
+                // The next pressed link reaches it instead of opening a third app.
+                assertFalse(third.enter(link))
+                assertEquals(listOf(link), second.take())
+            } finally {
+                first.release()
+                second.release()
+            }
+        }
+    }
+
     @Test fun aStartWhileTheFirstIsLeavingTakesItsPlace() {
         withTempDir { dir ->
             val first = LinkHandoff(dir)
