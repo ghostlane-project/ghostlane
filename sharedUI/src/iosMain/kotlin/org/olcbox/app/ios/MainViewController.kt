@@ -301,10 +301,10 @@ private fun IosApp(
         fun sayProblem(problem: IosTextProblem) {
             when (problem) {
                 // Only the person can turn it on again, and only in Settings.
-                IosTextProblem.CameraOff ->
+                IosTextProblem.CAMERA_OFF ->
                     platformBridge.showSettingsMessage(cameraOffText, openSettingsText, closeText)
-                IosTextProblem.CameraUnavailable -> platformBridge.showMessage(cameraUnavailableText)
-                IosTextProblem.FileUnreadable -> platformBridge.showMessage(fileUnreadableText)
+                IosTextProblem.CAMERA_UNAVAILABLE -> platformBridge.showMessage(cameraUnavailableText)
+                IosTextProblem.FILE_UNREADABLE -> platformBridge.showMessage(fileUnreadableText)
             }
         }
 
