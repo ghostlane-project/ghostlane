@@ -67,7 +67,7 @@ class DesktopConnectionModePreferenceTest {
         val unsupported = MacOsTunnelDaemon.Registration.Unsupported
         assertEquals(MAC_TUNNEL_NEEDS_13, macTunnelDisabledReason(unsupported, "12.7.4"))
         assertEquals(MAC_TUNNEL_NEEDS_13, macTunnelDisabledReason(unsupported, "11.0"))
-        val install = "Install the system-wide tunnel below first"
+        val install = "Install the system-wide tunnel first"
         assertEquals(install, macTunnelDisabledReason(MacOsTunnelDaemon.Registration.NotRegistered, "14.1"))
         // A build without the helper's bridge says Unsupported too, on any macOS.
         assertEquals(install, macTunnelDisabledReason(unsupported, "14.1"))

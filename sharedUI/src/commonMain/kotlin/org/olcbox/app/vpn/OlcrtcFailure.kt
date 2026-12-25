@@ -49,7 +49,7 @@ object OlcrtcFailure {
      * platform writes them before it reports the failure; a person who reads no programmer's
      * English needs a next step and not the sentence.
      */
-    const val GENERIC = "Could not connect. Try another server, or open Diagnostics for details."
+    const val GENERIC = "Could not connect. Try another server, or open the log for details."
     const val NO_NETWORK = "No internet connection. Check your network and connect again."
     const val TOO_SLOW = "The server took too long to answer. Connect again, or try another server."
     const val PORT_TAKEN =

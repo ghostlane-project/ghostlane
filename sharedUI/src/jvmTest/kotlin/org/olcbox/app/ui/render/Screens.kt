@@ -126,7 +126,7 @@ internal object Screens {
             )
         },
         "camera" to { CameraRationaleSheet(onContinue = {}) },
-        "lists" to { SubscriptionSettingsScreen(settings = SubscriptionSettings(), onChanged = {}, onBack = {}) },
+        "lists" to { SubscriptionSettingsScreen(settings = SubscriptionSettings(), onChanged = {}) },
         // The sentence about rooms is drawn on every one: whether it is there is the system's, not the picture's.
         "routing" to { RoutingSettingsScreen(settings = RoutingSettings(), enabled = true, onChanged = {}, onBack = {}) },
         "routing-rules-filled" to {

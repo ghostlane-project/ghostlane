@@ -1,5 +1,7 @@
 package org.olcbox.app.desktop
 
+import multiplatform_app.sharedui.generated.resources.tunnel_install_failed
+import multiplatform_app.sharedui.generated.resources.update_available_version
 import androidx.compose.runtime.Composable
 import multiplatform_app.sharedui.generated.resources.Res
 import multiplatform_app.sharedui.generated.resources.action_close
@@ -53,7 +55,6 @@ import multiplatform_app.sharedui.generated.resources.update_check_failed
 import multiplatform_app.sharedui.generated.resources.update_checking
 import multiplatform_app.sharedui.generated.resources.update_download_failed
 import multiplatform_app.sharedui.generated.resources.update_downloading
-import multiplatform_app.sharedui.generated.resources.update_found_version
 import multiplatform_app.sharedui.generated.resources.update_installing
 import multiplatform_app.sharedui.generated.resources.update_replaced
 import multiplatform_app.sharedui.generated.resources.update_saved
@@ -75,8 +76,9 @@ import org.olcbox.app.vpn.WINDOWS_TUNNEL_CARRIES_ALL
  */
 enum class DesktopText(internal val resource: StringResource) {
     UpdateChecking(Res.string.update_checking),
+    TunnelNotInstalled(Res.string.tunnel_install_failed),
     UpdateAlreadyDownloaded(Res.string.update_already_downloaded),
-    UpdateFound(Res.string.update_found_version),
+    UpdateFound(Res.string.update_available_version),
     UpToDate(Res.string.update_up_to_date),
     UpdateCheckFailed(Res.string.update_check_failed),
     Downloading(Res.string.update_downloading),
@@ -140,16 +142,16 @@ fun localizedDesktopText(text: String): String = DESKTOP_MODE_TEXTS[text]?.let {
 
 internal val DESKTOP_MODE_TEXTS: Map<String, StringResource> = mapOf(
     "System-wide tunnel" to Res.string.connection_system_tunnel,
-    "Every app on this Mac, through a utun" to Res.string.desktop_mode_tunnel_mac,
-    "Install the system-wide tunnel below first" to Res.string.desktop_mode_install_first,
+    "Every app on this Mac" to Res.string.desktop_mode_tunnel_mac,
+    "Install the system-wide tunnel first" to Res.string.desktop_mode_install_first,
     MAC_TUNNEL_NEEDS_13 to Res.string.desktop_mode_needs_macos13,
     "Proxy" to Res.string.connection_mode_proxy,
     "Local SOCKS5 proxy — only apps that follow the system proxy" to Res.string.desktop_mode_proxy,
     "Every app on this PC — Ghostlane restarts as administrator" to Res.string.desktop_mode_tunnel_windows,
-    "Every app on this machine, through a TUN device" to Res.string.desktop_mode_tunnel_linux,
+    "Every app on this computer" to Res.string.desktop_mode_tunnel_linux,
     WINDOWS_TUNNEL_CARRIES_ALL to Res.string.desktop_routing_unavailable,
     LINUX_TUNNEL_ROOMS_ONLY to Res.string.desktop_routing_linux_rooms,
-    "Not installed — tap to install" to Res.string.helper_not_installed,
+    "Not installed. Click to install" to Res.string.helper_not_installed,
     "Approve in System Settings › General › Login Items" to Res.string.helper_needs_approval,
     "Installed" to Res.string.helper_installed,
     "Missing from this build — reinstall Ghostlane" to Res.string.helper_missing

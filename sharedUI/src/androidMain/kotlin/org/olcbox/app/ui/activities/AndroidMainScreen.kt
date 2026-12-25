@@ -214,6 +214,7 @@ private fun AndroidMainScreenContent(
     var updateSettings by remember { mutableStateOf(AppUpdateSettings()) }
     var updateStatusText by remember { mutableStateOf<String?>(null) }
     var updateDownloadProgress by remember { mutableStateOf<Float?>(null) }
+    var downloadProblem by remember { mutableStateOf<String?>(null) }
     var updateOffer by remember { mutableStateOf<AppUpdateInfo?>(null) }
     var relaunchAfterInstall by remember { mutableStateOf(false) }
     val subscriptionRows = subscriptionShareItems(locationViewModel.locations.toList())
@@ -260,13 +261,27 @@ private fun AndroidMainScreenContent(
     val locationQrTitle = stringResource(Res.string.location_qr)
     val serverListQrTitle = stringResource(Res.string.server_list_qr)
 
+    // A web address to the system browser, and nothing else.
+    val openWebPage: (String) -> Unit = { url ->
+        browsableLink(url)?.let { link ->
+            runCatching {
+                context.startActivity(
+                    Intent(Intent.ACTION_VIEW, Uri.parse(link))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            }.onFailure {
+                Toast.makeText(context, noBrowserText, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
     suspend fun showUpdateResult(info: AppUpdateInfo) {
         if (info.isDownloaded(updateSettings)) {
             updateOffer = null
-            updateStatusText = getString(Res.string.update_already_downloaded, info.channel.name.lowercase())
+            updateStatusText = getString(Res.string.update_already_downloaded)
         } else if (info.isUpdateAvailable) {
             updateOffer = info
-            updateStatusText = getString(Res.string.update_available_version, info.channel.name, info.version)
+            updateStatusText = getString(Res.string.update_available_version, info.version)
         } else {
             updateOffer = null
             updateStatusText = getString(Res.string.update_up_to_date)
@@ -284,7 +299,7 @@ private fun AndroidMainScreenContent(
             val checkStartedAt = kotlin.time.Clock.System.now().toEpochMilliseconds()
             if (!manual && !previousSettings.isUpdateCheckDue(checkStartedAt)) return@launch
 
-            updateStatusText = getString(Res.string.update_checking, previousSettings.channel.name.lowercase())
+            updateStatusText = getString(Res.string.update_checking)
             val result = service.check(
                 previousSettings.channel,
                 vpnManager.subscriptionFetchProxy()
@@ -310,6 +325,7 @@ private fun AndroidMainScreenContent(
 
     fun downloadUpdate(info: AppUpdateInfo) {
         scope.launch {
+            downloadProblem = null
             if (!updateInstaller.canRequestPackageInstalls()) {
                 updateInstaller.openUnknownSourcesSettings()
                 updateStatusText = getString(Res.string.update_allow_install)
@@ -325,7 +341,7 @@ private fun AndroidMainScreenContent(
             val file = result.getOrElse { error ->
                 updateStatusText = getString(Res.string.update_download_failed, error.message ?: getString(Res.string.unknown_error))
                 updateDownloadProgress = null
-                Toast.makeText(context, updateStatusText, Toast.LENGTH_LONG).show()
+                downloadProblem = updateStatusText
                 return@launch
             }
             updateStatusText = getString(Res.string.update_installing, info.asset.name)
@@ -345,6 +361,7 @@ private fun AndroidMainScreenContent(
     fun postponeUpdate(info: AppUpdateInfo) {
         scope.launch {
             saveUpdateSettings(updateSettings.copy(lastSeenUpdateVersion = info.identity()))
+            downloadProblem = null
             updateOffer = null
         }
     }
@@ -536,18 +553,7 @@ private fun AndroidMainScreenContent(
         showAppSettingsButton = true,
         // A list's own buttons (its provider's page and support, a seller's
         // button): a web address to the system browser, and nothing else.
-        onOpenExternalUrl = { url ->
-            browsableLink(url)?.let { link ->
-                runCatching {
-                    context.startActivity(
-                        Intent(Intent.ACTION_VIEW, Uri.parse(link))
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    )
-                }.onFailure {
-                    Toast.makeText(context, noBrowserText, Toast.LENGTH_SHORT).show()
-                }
-            }
-        },
+        onOpenExternalUrl = openWebPage,
         onGetSubscriptionClick = {
             runCatching {
                 context.startActivity(
@@ -617,7 +623,8 @@ private fun AndroidMainScreenContent(
             info = info,
             downloadProgress = updateDownloadProgress,
             onLater = { postponeUpdate(info) },
-            onDownload = { downloadUpdate(info) }
+            onDownload = { downloadUpdate(info) },
+            problem = downloadProblem
         )
     }
 
@@ -695,6 +702,14 @@ private fun AndroidMainScreenContent(
             },
             onCheckUpdatesClick = {
                 checkUpdate(manual = true)
+            },
+            onOpenUrl = openWebPage,
+            onReplayOnboarding = {
+                // The welcome is drawn under the settings: leave them, or
+                // nothing seems to happen.
+                isAppSettingsOpen = false
+                applyPendingSplitTunnelRestart()
+                viewModel.replayOnboarding()
             },
             onSubscriptionRouterClick = { url -> routerExportUrl = url },
             onSubscriptionShareClick = { url ->

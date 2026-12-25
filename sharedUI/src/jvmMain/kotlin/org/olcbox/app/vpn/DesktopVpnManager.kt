@@ -194,8 +194,8 @@ class DesktopVpnManager private constructor(
 
     private val _lanProxyEndpoint = MutableStateFlow<String?>(null)
     val lanProxyEndpoint: StateFlow<String?> = _lanProxyEndpoint.asStateFlow()
-    private val _lanProxyHealth = MutableStateFlow<String?>(null)
-    val lanProxyHealth: StateFlow<String?> = _lanProxyHealth.asStateFlow()
+    private val _lanProxyHealth = MutableStateFlow<LanHealth?>(null)
+    val lanProxyHealth: StateFlow<LanHealth?> = _lanProxyHealth.asStateFlow()
     private val _lanAddresses = MutableStateFlow(
         runCatching { DesktopLanProxy.privateAddresses() }.getOrDefault(emptyList())
     )
@@ -1952,7 +1952,7 @@ class DesktopVpnManager private constructor(
         requestGeneration: Long
     ) {
         try {
-            _lanProxyHealth.value = "Checking"
+            _lanProxyHealth.value = LanHealth.Checking
             val endpoint = lanProxy.start(settings, upstream)
             val exit = org.olcbox.app.net.TunnelVerifier.verify(
                 socksHost = settings.lanAddress,
@@ -1962,7 +1962,7 @@ class DesktopVpnManager private constructor(
             ) ?: error("the LAN listener did not carry traffic through the VPN")
             if (requestGeneration != generation) throw CancellationException("Desktop start superseded")
             _lanProxyEndpoint.value = endpoint
-            _lanProxyHealth.value = "Healthy · ${exit.label()}"
+            _lanProxyHealth.value = LanHealth.Healthy(exit.label())
             addLog("LAN sharing ready on the selected private interface; authenticated tunnel check passed")
             lanWatchJob?.cancel()
             lanWatchJob = scope.launch {
@@ -1978,7 +1978,7 @@ class DesktopVpnManager private constructor(
                     if (!healthy) {
                         lanProxy.stop()
                         _lanProxyEndpoint.value = null
-                        _lanProxyHealth.value = "Stopped · tunnel health check failed"
+                        _lanProxyHealth.value = LanHealth.Stopped
                         addLog("LAN sharing stopped because its tunnel health check failed")
                         break
                     }
@@ -1990,7 +1990,7 @@ class DesktopVpnManager private constructor(
         } catch (e: Exception) {
             lanProxy.stop()
             _lanProxyEndpoint.value = null
-            _lanProxyHealth.value = "Unavailable · ${e.message ?: "startup failed"}"
+            _lanProxyHealth.value = LanHealth.Unavailable
             addLog("LAN sharing could not start: ${e.message}")
         }
     }
@@ -4100,6 +4100,9 @@ class DesktopVpnManager private constructor(
             else -> null
         }
     }
+
+    /** A line of the log from the window itself: what a system call it made had to say. */
+    fun noteInLog(message: String) = addLog(message)
 
     private fun addLog(message: String) {
         // Here and not one line earlier: the raw core output is matched for transport

@@ -840,28 +840,18 @@ fun HomeScreen(
 
     if (isLogsSheetOpen) {
         val logs by viewModel.logs.collectAsState()
+        // Gone with the sheet: the next opening says nothing of the last one.
+        var logsResult by remember { mutableStateOf<String?>(null) }
+        val say: (String) -> Unit = { logsResult = it }
         LogsSheet(
             logs = logs,
             verboseDebugLogs = routingSettings.verboseDebugLogs,
             onVerboseDebugLogsChanged = { enabled ->
                 viewModel.updateRoutingSettings(routingSettings.copy(verboseDebugLogs = enabled))
             },
-            onSaveClick = {
-                onSaveLogsRequested(
-                    { message -> scope.launch { snackbarHostState.showSnackbar(message) } },
-                    { message -> scope.launch { snackbarHostState.showSnackbar(message) } }
-                )
-            },
-            onShareClick = {
-                viewModel.onShareLogs(
-                    onShared = { message ->
-                        scope.launch { snackbarHostState.showSnackbar(message) }
-                    },
-                    onError = { message ->
-                        scope.launch { snackbarHostState.showSnackbar(message) }
-                    }
-                )
-            },
+            onSaveClick = { onSaveLogsRequested(say, say) },
+            onShareClick = { viewModel.onShareLogs(onShared = say, onError = say) },
+            result = logsResult,
             onDismiss = { isLogsSheetOpen = false }
         )
     }

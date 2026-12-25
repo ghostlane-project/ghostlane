@@ -364,7 +364,7 @@ fun PkScreenHeader(
 ) {
     val palette = LocalPkPalette.current
     Row(
-        modifier = modifier.fillMaxWidth().padding(start = 10.dp, end = 16.dp, bottom = 12.dp),
+        modifier = modifier.fillMaxWidth().padding(start = 10.dp, top = 10.dp, end = 16.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(

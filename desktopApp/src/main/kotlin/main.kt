@@ -2,6 +2,9 @@
 // to the app by it (LinuxLinkRegistration.WINDOW_CLASS).
 @file:JvmName("Ghostlane")
 
+import org.olcbox.app.desktop.CloseOnBack
+import org.olcbox.app.vpn.LanHealth
+import org.olcbox.app.admin.AdminState
 import org.olcbox.app.ui.components.ApplicationUpdateDoneDialog
 import org.olcbox.app.ui.components.RouterExportSheet
 import org.olcbox.app.ui.components.selectedServerProviderRoutingCard
@@ -254,6 +257,7 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
     var outsideAppsTotal by remember { mutableStateOf(if (outsideAppsOffered) OutsideAppsPreference.load().size else 0) }
     var isWindowVisible by remember { mutableStateOf(true) }
     var updateMessage by remember { mutableStateOf<String?>(null) }
+    var downloadProblem by remember { mutableStateOf<String?>(null) }
     var updateSettings by remember { mutableStateOf(AppUpdateSettings()) }
     var updateProgress by remember { mutableStateOf<Float?>(null) }
     var updateOffer by remember { mutableStateOf<AppUpdateInfo?>(null) }
@@ -321,7 +325,7 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
             val checkStartedAt = kotlin.time.Clock.System.now().toEpochMilliseconds()
             if (!manual && !previousSettings.isUpdateCheckDue(checkStartedAt)) return@launch
 
-            updateMessage = DesktopText.UpdateChecking.load(previousSettings.channel.name.lowercase())
+            updateMessage = DesktopText.UpdateChecking.load()
             val result = dependencies.updateService.check(previousSettings.channel)
             val checkedAt = kotlin.time.Clock.System.now().toEpochMilliseconds()
             val checkedSettings = previousSettings.copy(lastCheckAtEpochMs = checkedAt).normalized()
@@ -331,10 +335,10 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
                     if (manual || info.shouldShowOffer(previousSettings, checkedAt)) {
                         if (info.isDownloaded(checkedSettings)) {
                             updateOffer = null
-                            updateMessage = DesktopText.UpdateAlreadyDownloaded.load(info.channel.name.lowercase())
+                            updateMessage = DesktopText.UpdateAlreadyDownloaded.load()
                         } else if (info.isUpdateAvailable) {
                             updateOffer = info
-                            updateMessage = DesktopText.UpdateFound.load(info.channel.name, info.version)
+                            updateMessage = DesktopText.UpdateFound.load(info.version)
                         } else {
                             updateOffer = null
                             updateMessage = DesktopText.UpToDate.load()
@@ -354,6 +358,7 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
     fun downloadUpdate(info: AppUpdateInfo) {
         scope.launch {
             updateProgress = 0f
+            downloadProblem = null
             updateMessage = DesktopText.Downloading.load(info.asset.name)
             val result = dependencies.updateInstaller.downloadAndOpen(info) { progress ->
                 updateProgress = progress
@@ -368,7 +373,10 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
                     }
                 },
                 onFailure = { error ->
-                    DesktopText.DownloadFailed.load(error.message ?: DesktopText.UnknownError.load())
+                    // Said in the offer, under the bar that just went: that is
+                    // where the person pressed.
+                    downloadProblem = DesktopText.DownloadFailed.load(error.message ?: DesktopText.UnknownError.load())
+                    null
                 }
             )
             if (result.isSuccess) {
@@ -387,6 +395,7 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
     fun postponeUpdate(info: AppUpdateInfo) {
         scope.launch {
             saveUpdateSettings(updateSettings.copy(lastSeenUpdateVersion = info.identity()))
+            downloadProblem = null
             updateOffer = null
         }
     }
@@ -444,6 +453,21 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
         if (desktopNotice != null) {
             delay(1_800)
             desktopNotice = null
+        }
+    }
+
+    // Web addresses to the system browser, and nothing else.
+    fun openWebPage(url: String) {
+        browsableLink(url)?.let { link ->
+            runCatching {
+                if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {
+                    Desktop.getDesktop().browse(URI(link))
+                } else {
+                    error("browser unavailable")
+                }
+            }.onFailure {
+                scope.launch { desktopNotice = DesktopText.OpenInBrowser.load(link) }
+            }
         }
     }
 
@@ -628,21 +652,7 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
                     showAppSettingsButton = true,
                     // A list's own buttons (its provider's page and support, a seller's
                     // button): a web address to the system browser, and nothing else.
-                    onOpenExternalUrl = { url ->
-                        browsableLink(url)?.let { link ->
-                            runCatching {
-                                if (Desktop.isDesktopSupported() &&
-                                    Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)
-                                ) {
-                                    Desktop.getDesktop().browse(URI(link))
-                                } else {
-                                    error("browser unavailable")
-                                }
-                            }.onFailure {
-                                scope.launch { desktopNotice = DesktopText.OpenInBrowser.load(link) }
-                            }
-                        }
-                    },
+                    onOpenExternalUrl = ::openWebPage,
                     // The call to action to go and buy a subscription is gone from
                     // every platform, not only the one that was made to remove it.
                     // It went first on iOS because App Review 3.1.1 required it
@@ -676,7 +686,14 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
                 if (showDesktopSettings) {
                     ApplicationSettingsSheet(
                         startAtConnectionMode = settingsAtConnectionMode,
-                        onReplayOnboarding = { dependencies.homeViewModel.replayOnboarding() },
+                        onOpenUrl = ::openWebPage,
+                        onReplayOnboarding = {
+                            // The welcome is drawn under the settings: leave them, or
+                            // nothing seems to happen.
+                            showDesktopSettings = false
+                            settingsAtConnectionMode = false
+                            dependencies.homeViewModel.replayOnboarding()
+                        },
                         updateSettings = updateSettings,
                         updateStatusText = updateMessage,
                         updateDownloadProgress = updateProgress,
@@ -692,7 +709,12 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
                                 title = localizedDesktopText(option.title),
                                 summary = localizedDesktopText(option.summary),
                                 enabled = option.enabled,
-                                disabledReason = option.disabledReason?.let { localizedDesktopText(it) }
+                                disabledReason = option.disabledReason?.let { localizedDesktopText(it) },
+                                // The Mac's tunnel before its helper is installed: the
+                                // card itself installs it.
+                                installSummary = tunnelDaemonSummary
+                                    ?.takeIf { option.mode == DesktopConnectionMode.Tun && !option.enabled }
+                                    ?.let { localizedDesktopText(it) }
                             )
                         },
                         selectedConnectionModeId = effectiveConnectionMode?.mode?.id,
@@ -715,7 +737,9 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
                         // has nothing to do with a tun. Listing its URL under a
                         // system-wide tunnel invites someone to point a browser at
                         // a component that is not in the path.
-                        connectionDetails = if (effectiveConnectionMode?.mode == DesktopConnectionMode.Proxy) {
+                        connectionDetails = if (effectiveConnectionMode?.mode == DesktopConnectionMode.Proxy &&
+                            AdminState.plumbingVisible
+                        ) {
                             listOf(
                                 "PAC URL" to (proxyPacUrl ?: "http://127.0.0.1:10809/proxy.pac"),
                                 "PAC Target" to "SOCKS5 ${socksProxySettings.host}:${proxySocksPort ?: socksProxySettings.port}"
@@ -741,11 +765,18 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
                                 MacOsTunnelDaemon.register()
                             }
                             tunnelDaemonSummary = MacOsTunnelDaemon.settingsSummary()
-                            // Verbatim, not a paraphrase: "Operation not
-                            // permitted" and "already registered" both mean
-                            // nothing happened, and only Apple's own text says
-                            // which of them it was.
-                            desktopNotice = MacOsTunnelDaemon.message().ifBlank { null }
+                            // Apple's own text says why, and only it does: it goes to
+                            // the log, and the person is told in their language.
+                            val said = MacOsTunnelDaemon.message()
+                            if (said.isNotBlank()) {
+                                dependencies.vpnManager.noteInLog("System-wide tunnel: $said")
+                                val status = MacOsTunnelDaemon.status()
+                                if (status != MacOsTunnelDaemon.Registration.Enabled &&
+                                    status != MacOsTunnelDaemon.Registration.RequiresApproval
+                                ) {
+                                    scope.launch { desktopNotice = DesktopText.TunnelNotInstalled.load() }
+                                }
+                            }
                         },
                         // Linux, and a Mac whose tunnel helper is installed.
                         // It reads on while its block is what holds the
@@ -805,15 +836,15 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
                             )?.let { file ->
                                 dependencies.homeViewModel.onSaveLogsToFile(
                                     target = file,
-                                    onSaved = { message -> updateMessage = message },
-                                    onError = { message -> updateMessage = message }
+                                    onSaved = { message -> desktopNotice = message },
+                                    onError = { message -> desktopNotice = message }
                                 )
                             }
                         },
                         onShareLogsClick = {
                             dependencies.homeViewModel.onShareLogs(
-                                onShared = { message -> updateMessage = message },
-                                onError = { message -> updateMessage = message }
+                                onShared = { message -> desktopNotice = message },
+                                onError = { message -> desktopNotice = message }
                             )
                         },
                         onUpdateIntervalSelected = { hours ->
@@ -832,7 +863,7 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
                             dependencies.homeViewModel.refreshSubscription(url) { report ->
                                 reloadLocationsAfterImport {
                                     dependencies.homeViewModel.restartVpnAfterRefresh(report)
-                                    scope.launch { updateMessage = report.localizedSingleMessage() }
+                                    scope.launch { desktopNotice = report.localizedSingleMessage() }
                                 }
                             }
                         },
@@ -840,7 +871,7 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
                             dependencies.homeViewModel.deleteSubscription(url) { removed ->
                                 reloadLocationsAfterImport {
                                     scope.launch {
-                                        updateMessage = (if (removed > 0) DesktopText.ServerListRemoved else DesktopText.ServerListNotFound).load()
+                                        desktopNotice = (if (removed > 0) DesktopText.ServerListRemoved else DesktopText.ServerListNotFound).load()
                                     }
                                 }
                             }
@@ -913,7 +944,8 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
                         info = info,
                         downloadProgress = updateProgress,
                         onLater = { postponeUpdate(info) },
-                        onDownload = { downloadUpdate(info) }
+                        onDownload = { downloadUpdate(info) },
+                        problem = downloadProblem
                     )
                 }
 
@@ -948,6 +980,8 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
                 }
 
                 sharePayload?.let { (title, payload) ->
+                    // Escape closes this, not the settings page under it.
+                    CloseOnBack { sharePayload = null }
                     DesktopConfigShareOverlay(
                         title = title,
                         payload = payload,
@@ -1171,7 +1205,7 @@ private fun DesktopNotice(
 private fun DesktopSocksProxySettings.toApplicationSocksProxySettings(
     lanAddresses: List<String>,
     lanEndpoint: String?,
-    lanHealth: String?,
+    lanHealth: LanHealth?,
     lanSecurityNotice: String?
 ): ApplicationSocksProxySettings {
     return ApplicationSocksProxySettings(

@@ -1,5 +1,8 @@
 package org.olcbox.app.ui.components
 
+import org.olcbox.app.ui.theme.LocalPkPalette
+import org.olcbox.app.ui.features.home.components.PkSheetButton
+import multiplatform_app.sharedui.generated.resources.version_named
 import multiplatform_app.sharedui.generated.resources.Res
 import org.jetbrains.compose.resources.stringResource
 import multiplatform_app.sharedui.generated.resources.action_download
@@ -17,19 +20,16 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.BottomSheetDefaults
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.olcbox.app.ui.components.kit.pkTvFocus
@@ -43,7 +43,9 @@ fun ApplicationUpdateOfferSheet(
     info: AppUpdateInfo,
     downloadProgress: Float?,
     onLater: () -> Unit,
-    onDownload: () -> Unit
+    onDownload: () -> Unit,
+    /** Why the download did not happen, said where the person pressed for it. */
+    problem: String? = null
 ) {
     // rememberModalBottomSheetState is deprecated in favour of
     // rememberBottomSheetState, which is itself alpha in the material3 this
@@ -74,7 +76,7 @@ fun ApplicationUpdateOfferSheet(
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    text = "${info.channel.name} ${info.version}",
+                    text = stringResource(Res.string.version_named, info.version),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -105,27 +107,35 @@ fun ApplicationUpdateOfferSheet(
                         Spacer(Modifier.height(4.dp))
                         LinearProgressIndicator(
                             progress = { downloadProgress.coerceIn(0f, 1f) },
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier.fillMaxWidth(),
+                            color = LocalPkPalette.current.accent
                         )
                     }
                 }
             }
 
+            if (problem != null) {
+                Text(
+                    text = problem,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
+
             PkEvenRow(gap = 12.dp) {
-                OutlinedButton(
-                    modifier = Modifier.pkTvFocus(),
+                PkSheetButton(
+                    label = stringResource(Res.string.action_later),
                     onClick = onLater,
-                    enabled = downloadProgress == null
-                ) {
-                    Text(stringResource(Res.string.action_later), textAlign = TextAlign.Center)
-                }
-                Button(
                     modifier = Modifier.pkTvFocus(),
-                    onClick = onDownload,
                     enabled = downloadProgress == null
-                ) {
-                    Text(stringResource(Res.string.action_download), textAlign = TextAlign.Center)
-                }
+                )
+                PkSheetButton(
+                    label = stringResource(Res.string.action_download),
+                    onClick = onDownload,
+                    modifier = Modifier.pkTvFocus(),
+                    primary = downloadProgress == null,
+                    enabled = downloadProgress == null
+                )
             }
         }
     }

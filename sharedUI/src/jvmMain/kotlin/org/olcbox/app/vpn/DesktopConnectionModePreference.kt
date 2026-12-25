@@ -71,7 +71,7 @@ object DesktopConnectionModePreference {
             DesktopConnectionModeOption(
                 mode = DesktopConnectionMode.Tun,
                 title = "System-wide tunnel",
-                summary = "Every app on this Mac, through a utun",
+                summary = "Every app on this Mac",
                 enabled = MacOsTunnelDaemon.status() == MacOsTunnelDaemon.Registration.Enabled,
                 disabledReason = macTunnelDisabledReason(
                     MacOsTunnelDaemon.status(),
@@ -102,7 +102,7 @@ object DesktopConnectionModePreference {
             DesktopConnectionModeOption(
                 mode = DesktopConnectionMode.Tun,
                 title = "System-wide tunnel",
-                summary = "Every app on this machine, through a TUN device"
+                summary = "Every app on this computer"
             )
         )
         DesktopOs.Other -> emptyList()
@@ -137,7 +137,7 @@ internal fun macTunnelDisabledReason(status: MacOsTunnelDaemon.Registration, osV
     return if (status == MacOsTunnelDaemon.Registration.Unsupported && major != null && major < 13) {
         MAC_TUNNEL_NEEDS_13
     } else {
-        "Install the system-wide tunnel below first"
+        "Install the system-wide tunnel first"
     }
 }
 
