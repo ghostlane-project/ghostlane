@@ -134,6 +134,7 @@
     <string name="https_sources_none">没有 HTTPS 来源</string>
     <string name="import_empty">未找到配置文本</string>
     <string name="import_failed">导入失败</string>
+    <string name="import_needs_released_build">此版本的 Ghostlane 无法打开加密链接。GitHub、Google Play 和 App Store 的版本可以打开。</string>
     <string name="import_not_a_link">这不是 Ghostlane 导入链接</string>
     <string name="import_nothing_valid">未找到有效的 Ghostlane 配置</string>
     <string name="import_partner_unresolved">无法识别链接。请打开服务商的机器人，重新复制服务器列表链接。</string>

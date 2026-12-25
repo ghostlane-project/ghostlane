@@ -134,6 +134,7 @@
     <string name="https_sources_none">منبع HTTPS وجود ندارد</string>
     <string name="import_empty">متن پیکربندی پیدا نشد</string>
     <string name="import_failed">وارد کردن ناموفق بود</string>
+    <string name="import_needs_released_build">این نسخه از Ghostlane پیوندهای رمزگذاری‌شده را باز نمی‌کند. نسخه‌های GitHub، Google Play و App Store باز می‌کنند.</string>
     <string name="import_not_a_link">این پیوند وارد کردن Ghostlane نیست</string>
     <string name="import_nothing_valid">پیکربندی معتبری از Ghostlane پیدا نشد</string>
     <string name="import_partner_unresolved">پیوند شناخته نشد. ربات ارائه‌دهنده را باز کنید و پیوند فهرست سرورها را دوباره کپی کنید.</string>

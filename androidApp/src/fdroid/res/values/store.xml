@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- F-Droid owns updates on its channel; see src/main/res/values/store.xml.
+     A seller's button stays. -->
+<resources>
+    <bool name="store_self_update">false</bool>
+</resources>

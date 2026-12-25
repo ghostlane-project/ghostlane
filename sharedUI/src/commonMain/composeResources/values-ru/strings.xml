@@ -134,6 +134,7 @@
     <string name="https_sources_none">Нет источников HTTPS</string>
     <string name="import_empty">Текст конфигурации не найден</string>
     <string name="import_failed">Не удалось импортировать</string>
+    <string name="import_needs_released_build">Эта сборка Ghostlane не открывает зашифрованные ссылки. Сборки с GitHub, из Google Play и App Store открывают.</string>
     <string name="import_not_a_link">Это не ссылка для импорта в Ghostlane</string>
     <string name="import_nothing_valid">Не найдено подходящей конфигурации Ghostlane</string>
     <string name="import_partner_unresolved">Ссылка не распознана. Откройте бота провайдера и скопируйте ссылку на список серверов ещё раз.</string>
