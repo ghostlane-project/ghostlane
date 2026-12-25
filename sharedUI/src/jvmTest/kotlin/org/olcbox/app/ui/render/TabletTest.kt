@@ -1,8 +1,15 @@
 package org.olcbox.app.ui.render
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.InternalComposeUiApi
+import androidx.compose.ui.platform.LocalPlatformWindowInsets
+import androidx.compose.ui.platform.PlatformInsets
+import androidx.compose.ui.platform.PlatformWindowInsets
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.hasClickAction
 import java.io.File
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
@@ -56,6 +63,30 @@ class TabletTest {
             }
         }
         assertTrue(wrong.isEmpty(), wrong.joinToString("\n"))
+    }
+
+    /**
+     * The bar's button keeps one home indicator's height off the screen's edge, not
+     * two, and the list beside it scrolls to that edge with its last line above it.
+     */
+    @OptIn(InternalComposeUiApi::class)
+    @Test fun theHomeIndicatorIsKeptClearOnce() {
+        val window = Phone("ipad-13", 1024, 1366)
+        val indicator = 20
+        val insets = object : PlatformWindowInsets {
+            override val navigationBars = PlatformInsets(bottom = indicator)
+            override val systemBars = navigationBars
+        }
+        val scene = BoardFixture.Scene(connected = false, selectedId = BoardFixture.FLAGGED, seats = false)
+        measuredOn(window, {
+            CompositionLocalProvider(LocalPlatformWindowInsets provides insets) { BoardFixture.Home(scene) }
+        }, density = 1f) {
+            val pressable = onAllNodes(hasClickAction()).fetchSemanticsNodes()
+            val button = pressable.filter { it.boundsInRoot.left > window.widthDp / 2f }.maxBy { it.boundsInRoot.bottom }
+            assertEquals(window.heightDp - indicator - 12f, button.boundsInRoot.bottom, 1f)
+            val list = pressable.filter { it.boundsInRoot.right < window.widthDp * 0.6f }
+            assertTrue(list.any { it.boundsInRoot.bottom > window.heightDp - indicator }, "the list stops short of the screen's edge")
+        }
     }
 
     /** Written only when `OLCBOX_RENDER_DIR` names a directory. */

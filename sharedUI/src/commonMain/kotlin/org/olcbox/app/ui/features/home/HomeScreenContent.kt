@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -68,6 +70,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.olcbox.app.data.model.LocationConfig
@@ -303,12 +306,22 @@ fun HomeScreenContent(
             }
         ) { innerPadding ->
             if (twoPane) {
-                Row(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+                // The edge under them is each pane's own: the bar paints down to it
+                // and keeps its button off the home indicator, the list scrolls to it.
+                val direction = LocalLayoutDirection.current
+                Row(
+                    modifier = Modifier.fillMaxSize().padding(
+                        start = innerPadding.calculateStartPadding(direction),
+                        top = innerPadding.calculateTopPadding(),
+                        end = innerPadding.calculateEndPadding(direction)
+                    )
+                ) {
                     HomeBoardColumn(
                         board = board,
                         callbacks = callbacks,
                         scrollState = scrollState,
-                        modifier = Modifier.weight(BOARD_PANE_WEIGHT)
+                        modifier = Modifier.weight(BOARD_PANE_WEIGHT),
+                        below = innerPadding.calculateBottomPadding()
                     )
                     Column(modifier = Modifier.weight(DETAIL_PANE_WEIGHT).fillMaxHeight()) {
                         Column(
@@ -381,6 +394,8 @@ private fun HomeBoardColumn(
     callbacks: HomeCallbacks,
     scrollState: ScrollState,
     modifier: Modifier = Modifier,
+    /** Room under the last line, where the column runs to the screen's own edge. */
+    below: Dp = 0.dp,
     /** The status strip and the board's head, where they scroll with the list rather than over it. */
     head: (@Composable () -> Unit)? = null
 ) {
@@ -404,7 +419,7 @@ private fun HomeBoardColumn(
                 HomeRoomBoard(board, callbacks)
                 Spacer(Modifier.height(20.dp))
                 PkVersionFooter()
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(16.dp + below))
             }
         }
     }
