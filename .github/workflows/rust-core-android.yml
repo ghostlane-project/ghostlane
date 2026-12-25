@@ -14,8 +14,8 @@ name: Rust core for Android
 # bindings packed in (-PghostlaneCoreDir) plus its androidTest APK, and reports
 # the core's size inside the APK per ABI.
 #
-# K3, the emulator matrix: job `e2e` runs on x86_64 emulators of API 23, 24,
-# 29, 34 and 35, and 35 with 16 KiB pages, one leg each:
+# K3, the emulator matrix: job `e2e` runs on x86_64 emulators of API 24, 29,
+# 34 and 35, and 35 with 16 KiB pages, one leg each:
 #   - scripts/rust-core-android-e2e.sh: every test class of the app's
 #     androidTestRustcore package, found in the package itself (a class added
 #     there runs with no edit here), with the Rust switch on; a class that
@@ -408,11 +408,9 @@ jobs:
       fail-fast: false
       matrix:
         # K3's legs. A leg is one emulator: every class of the e2e package, then the kill.
-        # API 23 and 24 boot with 2 GiB of RAM: with 4 GiB their app_process commands
-        # (am, pm, input) aborted (SIGABRT, 23) or hung (24). API 23's own data partition
-        # is too small for the app (INSTALL_FAILED_INSUFFICIENT_STORAGE): 2 GiB.
+        # API 24 boots with 2 GiB of RAM: with 4 GiB its app_process commands (am, pm,
+        # input) hung.
         leg:
-          - { api: 23, target: google_apis, pages: 4k, ram: 2048M, disk: 2048M }
           - { api: 24, target: google_apis, pages: 4k, ram: 2048M, disk: '' }
           - { api: 29, target: google_apis, pages: 4k, ram: 4096M, disk: 4096M }
           - { api: 34, target: google_apis, pages: 4k, ram: 4096M, disk: 4096M }
@@ -471,7 +469,7 @@ jobs:
           emulator-boot-timeout: 900
           ram-size: ${{ matrix.leg.ram }}
           disk-size: ${{ matrix.leg.disk }}
-          # adbd as the shell (uid 2000) where the image starts it as root (API 23): the
+          # adbd as the shell (uid 2000) where the image starts it as root: the
           # app lists name the shell's package, and root is in none of them.
           script: adb unroot > /dev/null 2>&1; sleep 5; adb wait-for-device; adb shell id; bash scripts/rust-core-android-e2e.sh out/apks out/leg/e2e; e=$?; bash scripts/rust-core-android-kill.sh out/apks out/leg/kill; k=$?; echo "e2e=$e kill=$k" | tee out/leg/exit.txt; [ "$e" -eq 0 ] && [ "$k" -eq 0 ]
 

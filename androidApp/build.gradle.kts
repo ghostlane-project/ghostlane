@@ -87,7 +87,12 @@ android {
     ndkVersion = "28.2.13676358"
 
     defaultConfig {
-        minSdk = 23
+        // Android 7. Compose Material 3 1.13 asks for it, and so does Google Play
+        // while "automatic protection" is on for the app in its console: a bundle
+        // below API 24 is refused at upload ("Play automatic protection requires a
+        // minimum SDK version of 24 or higher"), in a step that may fail without
+        // failing the release.
+        minSdk = 24
         targetSdk = 37
 
         // org.proofkit.app, as on iOS: the olcbox id collided with every other
@@ -119,22 +124,6 @@ android {
         }
         create("play") {
             dimension = "store"
-            // Android 7, for the bundle Google Play takes; the build on the
-            // releases page stays at Android 6 with the rest of the app.
-            //
-            // Play's "automatic protection" is on for this app in the console
-            // (it is on by default for a new app), and since some day between
-            // 5 and 13 October 2026 Play refuses a bundle for it below API 24:
-            // "Play automatic protection requires a minimum SDK version of 24
-            // or higher". 1.0.456 went up at 23; 1.0.458 was refused at upload,
-            // in a step that may fail without failing the release, so the
-            // release was green and the internal track kept 1.0.456.
-            //
-            // The other way out is the console's: turn automatic protection
-            // off, and this line can go. It is the same key and the same
-            // version code either way, so a phone moves between the two builds
-            // as before.
-            minSdk = 24
         }
     }
 
@@ -213,8 +202,8 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
-        // JNA 5.19.1's UniFFI bindings use Java 8 library classes that Android 6
-        // (minSdk 23) does not have: every call failed with
+        // JNA 5.19.1's UniFFI bindings use Java 8 library classes that not every
+        // supported Android has: on Android 6 every call failed with
         // NoClassDefFoundError: com.sun.jna.Structure$$ExternalSyntheticLambda1.
         isCoreLibraryDesugaringEnabled = true
     }

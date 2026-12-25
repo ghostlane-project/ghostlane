@@ -348,7 +348,7 @@ kotlin {
         compileSdk {
             version = release(37) { minorApiLevel = 1 }
         }
-        minSdk = 23
+        minSdk = 24
 
         // AGP's Kotlin Multiplatform library plugin does not package Compose
         // resources unless Android resource processing is enabled explicitly.
