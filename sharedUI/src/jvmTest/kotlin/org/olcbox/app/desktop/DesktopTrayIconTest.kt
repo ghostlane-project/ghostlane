@@ -1,22 +1,29 @@
 package org.olcbox.app.desktop
 
+import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.toAwtImage
+import androidx.compose.ui.platform.registerSkikoComposeImplementation
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import java.awt.image.BufferedImage
 import java.awt.image.MultiResolutionImage
 import kotlin.math.abs
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class DesktopTrayIconTest {
+
+    /** The app draws inside `application {}`, which starts Compose's graphics; a test has no such thing around it. */
+    @OptIn(InternalComposeUiApi::class)
+    @BeforeTest fun startTheGraphics() = registerSkikoComposeImplementation()
 
     @Test fun theMacMenuBarGetsTheMarkInBlackForATemplateImage() {
         assertEquals(
