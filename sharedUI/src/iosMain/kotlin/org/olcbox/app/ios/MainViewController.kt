@@ -2,6 +2,13 @@ package org.olcbox.app.ios
 
 import org.olcbox.app.ui.features.home.localizedSingleMessage
 import multiplatform_app.sharedui.generated.resources.Res
+import multiplatform_app.sharedui.generated.resources.action_cancel
+import multiplatform_app.sharedui.generated.resources.action_close
+import multiplatform_app.sharedui.generated.resources.action_open_settings
+import multiplatform_app.sharedui.generated.resources.camera_off
+import multiplatform_app.sharedui.generated.resources.camera_unavailable
+import multiplatform_app.sharedui.generated.resources.import_read_failed
+import multiplatform_app.sharedui.generated.resources.qr_scan_hint
 import org.jetbrains.compose.resources.stringResource
 import multiplatform_app.sharedui.generated.resources.command_connected
 import multiplatform_app.sharedui.generated.resources.command_connecting
@@ -284,6 +291,22 @@ private fun IosApp(
         val serverListNotFoundText = stringResource(Res.string.server_list_not_found)
         val locationShareTitle = stringResource(Res.string.share_location_title)
         val serverListShareTitle = stringResource(Res.string.share_server_list_title)
+        val scanHint = stringResource(Res.string.qr_scan_hint)
+        val cancelText = stringResource(Res.string.action_cancel)
+        val closeText = stringResource(Res.string.action_close)
+        val openSettingsText = stringResource(Res.string.action_open_settings)
+        val cameraOffText = stringResource(Res.string.camera_off)
+        val cameraUnavailableText = stringResource(Res.string.camera_unavailable)
+        val fileUnreadableText = stringResource(Res.string.import_read_failed)
+        fun sayProblem(problem: IosTextProblem) {
+            when (problem) {
+                // Only the person can turn it on again, and only in Settings.
+                IosTextProblem.CameraOff ->
+                    platformBridge.showSettingsMessage(cameraOffText, openSettingsText, closeText)
+                IosTextProblem.CameraUnavailable -> platformBridge.showMessage(cameraUnavailableText)
+                IosTextProblem.FileUnreadable -> platformBridge.showMessage(fileUnreadableText)
+            }
+        }
 
         Box(modifier = Modifier.fillMaxSize()) {
             OlcboxAppContent(
@@ -304,9 +327,9 @@ private fun IosApp(
                             }
                         }
 
-                        override fun onError(message: String) {
-                            platformBridge.showMessage(message)
-                        }
+                        override fun onError(problem: IosTextProblem) = sayProblem(problem)
+
+                        override fun onCancelled() = Unit
                     })
                 },
                 onImportFromClipboardRequested = { onImported, onError ->
@@ -318,7 +341,7 @@ private fun IosApp(
                     )
                 },
                 onScanQrRequested = {
-                    platformBridge.scanQrCode(object : IosTextCallback {
+                    platformBridge.scanQrCode(scanHint, cancelText, object : IosTextCallback {
                         override fun onSuccess(text: String) {
                             dependencies.homeViewModel.askBeforeImport(
                                 rawText = text,
@@ -331,10 +354,9 @@ private fun IosApp(
                             )
                         }
 
-                        override fun onError(message: String) {
-                            // Cancelling is not a failure worth an alert.
-                            if (message != "Scan cancelled") platformBridge.showMessage(message)
-                        }
+                        override fun onError(problem: IosTextProblem) = sayProblem(problem)
+
+                        override fun onCancelled() = Unit
                     })
                 },
                 onShareLocationRequested = { config: LocationConfig ->

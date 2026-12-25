@@ -10,6 +10,7 @@
     <string name="action_connect_via_caps">ПОДКЛЮЧИТЬСЯ: %1$s</string>
     <string name="action_continue">Продолжить</string>
     <string name="action_copy">Копировать</string>
+    <string name="action_open_settings">Открыть настройки</string>
     <string name="action_delete">Удалить</string>
     <string name="action_details">Подробнее</string>
     <string name="action_disconnect_caps">ОТКЛЮЧИТЬСЯ</string>
@@ -77,6 +78,7 @@
     <string name="board_rooms_with_seats">Комнаты с местами</string>
     <string name="board_servers">Серверы</string>
     <string name="camera_permission_denied">Нет доступа к камере</string>
+    <string name="camera_off">Доступ к камере выключен. Включите его в настройках, чтобы отсканировать код.</string>
     <string name="camera_reason_decide">Решение вы принимаете в следующем системном запросе. Если отказаться, останутся все другие способы добавить список — ссылка, URI или файл.</string>
     <string name="camera_reason_nothing_kept">Фото и видео не записываются, не сохраняются и никуда не загружаются. Кадр распознаётся и сразу удаляется.</string>
     <string name="camera_reason_use">Камера нужна только для того, чтобы прочитать QR-код списка серверов, и больше ни для чего.</string>
@@ -291,6 +293,7 @@
     <string name="qr_close">Закрыть сканер</string>
     <string name="qr_code">QR-код</string>
     <string name="qr_imported">QR-код импортирован</string>
+    <string name="qr_scan_hint">Наведите камеру на код от провайдера</string>
     <string name="qr_ready">Готов к сканированию</string>
     <string name="qr_ready_hint">Список серверов или URI локации</string>
     <string name="qr_scan_subtitle">список серверов или URI локации</string>
