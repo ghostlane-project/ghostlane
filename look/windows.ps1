@@ -69,8 +69,10 @@ if ($chev) {
   $x = $m[0] - 41; $y = $m[1] - 61
   [void][L.W]::SetCursorPos($x, $y); Start-Sleep 3; Shot 'win-08-tray-tooltip'
   Click $x $y -Right; Start-Sleep 2; Shot 'win-09-tray-menu'; [Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 2
-  $chev = Named '*idden*'; $m = Middle $chev; Shot 'win-09a-after-escape'
-  if (-not ([L.W]::IsWindowVisible($h))) { Click $m[0] $m[1]; Start-Sleep 3; Click ($m[0] - 41) ($m[1] - 61); Start-Sleep 3 }
+  Shot 'win-09a-after-escape'
+  # The flyout stays open under the menu; where it has gone, it is opened again.
+  Click $x $y; Start-Sleep 3
+  if (-not ([L.W]::IsWindowVisible($h))) { Say 'the flyout had closed'; $chev = Named '*idden*'; $m = Middle $chev; Click $m[0] $m[1]; Start-Sleep 3; Click $x $y; Start-Sleep 3 }
   Say "after a left click on the tray icon: visible $([L.W]::IsWindowVisible($h))"; Shot 'win-10-tray-left-click'
   [void][L.W]::PostMessage($h, 0x10, [IntPtr]::Zero, [IntPtr]::Zero); Start-Sleep 3
 }
