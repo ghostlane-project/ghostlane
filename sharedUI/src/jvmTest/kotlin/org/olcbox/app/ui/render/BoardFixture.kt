@@ -101,7 +101,7 @@ internal object BoardFixture {
 
     private fun partner(now: Long): List<LocationItem> {
         val subscription = SubscriptionMetadata(
-            name = "@Xrayvless_bot",
+            name = "@provider-list",
             used = "44 GB",
             available = "976 GB",
             expiresAtEpochMs = now + 12 * DAY,

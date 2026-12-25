@@ -704,13 +704,13 @@ func TestSelect(t *testing.T) {
 
 func TestParseHeaders(t *testing.T) {
 	h := http.Header{}
-	h.Set("Profile-Title", "base64:QFhyYXl2bGVzc3BheW1lbnRib3Q=")
+	h.Set("Profile-Title", "base64:QHByb3ZpZGVyLWxpc3Q=")
 	h.Set("Profile-Update-Interval", "1")
 	h.Set("Subscription-Userinfo", "upload=0; download=12; total=107373108658176; expire=1854106383")
 	h.Set("Support-Url", "https://t.me/x")
 	h.Set("Announce", "base64:aGVsbG8=")
 	got := ParseHeaders(h)
-	if got.Title != "@Xrayvlesspaymentbot" || got.UpdateIntervalHours != 1 || got.SupportURL != "https://t.me/x" || got.Announce != "hello" {
+	if got.Title != "@provider-list" || got.UpdateIntervalHours != 1 || got.SupportURL != "https://t.me/x" || got.Announce != "hello" {
 		t.Fatalf("%+v", got)
 	}
 	if got.UserInfo == nil || got.UserInfo.Download != 12 || got.UserInfo.Total != 107373108658176 || got.UserInfo.Expire != 1854106383 {

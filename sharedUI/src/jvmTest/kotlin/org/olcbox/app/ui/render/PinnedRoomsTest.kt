@@ -97,10 +97,12 @@ class PinnedRoomsTest {
         // the board somebody with one list and a few rooms wants to open.
         val mine = rooms.first { it.storageId == "ours-ES-VK" }
         val scene = BoardFixture.Scene(connected = false, lowest = true, folded = setOf(BoardFixture.OUR_LIST), pinned = listOf(mine.storageId))
-        val texts = measuredOn(phone, { BoardFixture.Home(scene) }) { laidTexts().map { it.text }.toSet() }
+        val laid = measuredOn(phone, { BoardFixture.Home(scene) }) { laidTexts().map { it.text } }
+        val texts = laid.toSet()
         assertTrue(pkTied(BoardFixture.nameOf(mine)) in texts, "the pinned room went with its list: $texts")
         assertTrue(pkTied("CA · olcRTC") !in texts, "a room that is not pinned stayed: $texts")
-        assertTrue("Lowest latency" !in texts, "the row that picks the fastest stayed on a folded list: $texts")
+        // Once: the strip says what is chosen. A second one would be the row in the list.
+        assertEquals(1, laid.count { it == "Lowest latency" }, "the row that picks the fastest stayed on a folded list: $laid")
     }
 
     @Test fun aCardIsNoTallerForHavingAPin() {

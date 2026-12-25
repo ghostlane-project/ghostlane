@@ -71,7 +71,7 @@ internal object Screens {
         ),
         SubscriptionShareItem(
             url = "https://lists.example.org/sub/partner-with-a-long-address",
-            name = "@Xrayvless_bot",
+            name = "@provider-list",
             updateIntervalHours = 24,
             lastRefreshAtEpochMs = nowMillis(),
             locationCount = 3
