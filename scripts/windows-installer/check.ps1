@@ -579,6 +579,8 @@ $windowsOwn = [ordered]@{
     '\\PnpLockdownFiles'                    = 'the drivers Windows guards'
     '\\Windows\\WER\\'                      = 'error reports'
     '\\CapabilityAccessManager\\'           = 'what a program asked for'
+    '\\CurrentVersion\\UFH\\SHC\b'          = 'the shortcuts the Start menu showed'
+    '\\CloudStore\\Store\\Cache\\.*\$\$windows\.data\.unifiedtile\.' = 'the tiles the Start menu showed'
 }
 function Get-Changes($before, $after) {
     foreach ($entry in $after) {
@@ -765,7 +767,7 @@ function Start-Engine {
 # One removal, from a clean machine to a clean machine. Returns what is wrong after it.
 #   $app    running, hung (its programs are suspended), stopped, or gone (it and the runtime folder deleted by hand)
 #   $proxy  ours or foreign
-function Test-Removal([string]$package, [string]$app = 'running', [string]$proxy = 'ours', [switch]$Links, [switch]$AsSystem, [switch]$Show) {
+function Invoke-Removal([string]$package, [string]$app = 'running', [string]$proxy = 'ours', [switch]$Links, [switch]$AsSystem, [switch]$Show) {
     Reset-Machine
     $code = Get-Property $package 'ProductCode'
     $before = Get-Snapshot @($code)
@@ -801,7 +803,11 @@ function Test-Removal([string]$package, [string]$app = 'running', [string]$proxy
     if ($app -eq 'hung') { foreach ($process in Get-Running $chosen) { [GhostlaneInstaller.Processes]::Suspend($process.Id) } }
     if ($app -eq 'gone') {
         Stop-Running @($runtime)
-        Remove-Item -LiteralPath $runtime -Recurse -Force
+        # Windows holds the file of a program for a moment after its end.
+        Wait-For 'the runtime folder to be deleted' 30 {
+            Remove-Item -LiteralPath $runtime -Recurse -Force -ErrorAction SilentlyContinue
+            -not (Test-Path -LiteralPath $runtime)
+        }
         Remove-Item -LiteralPath (Join-Path $chosen 'Ghostlane.exe') -Force
     }
 
@@ -853,6 +859,12 @@ function Test-Removal([string]$package, [string]$app = 'running', [string]$proxy
     }
     if ($problems.Count) { Show-Log $log }
     return $problems.ToArray()
+}
+
+# A removal that breaks off is a problem of its own case: the cases after it still run.
+function Test-Removal([string]$package, [string]$app = 'running', [string]$proxy = 'ours', [switch]$Links, [switch]$AsSystem, [switch]$Show) {
+    try { Invoke-Removal @PSBoundParameters }
+    catch { "the case broke off at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" }
 }
 
 # One update over a running app that is connected. Returns what is wrong after it, before the
