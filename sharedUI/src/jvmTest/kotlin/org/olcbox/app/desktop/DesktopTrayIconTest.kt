@@ -4,7 +4,9 @@ import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.painter.ColorPainter
+import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.platform.registerSkikoComposeImplementation
@@ -82,52 +84,16 @@ class DesktopTrayIconTest {
         )
     }
 
-    @Test fun linuxGetsItsOwnTileAndGnomeGetsItInThePartItShows() {
-        for (desktop in listOf(null, "KDE", "XFCE", "X-Cinnamon")) {
-            assertEquals(
-                TrayIconLook.Tile(live = false, reach = 1f),
-                DesktopTrayIcon.look(DesktopOs.Linux, windowsTaskbarIsLight = null, connected = false, desktop = desktop)
-            )
-        }
-        for (desktop in listOf("GNOME", "ubuntu:GNOME")) {
-            assertEquals(
-                TrayIconLook.Tile(live = true, reach = DesktopTrayIcon.GNOME_REACH),
-                DesktopTrayIcon.look(DesktopOs.Linux, windowsTaskbarIsLight = null, connected = true, desktop = desktop)
-            )
-        }
-        assertEquals(
-            TrayIconLook.Tile(live = false, reach = 1f),
-            DesktopTrayIcon.look(DesktopOs.Other, windowsTaskbarIsLight = true, connected = false)
-        )
-    }
-
-    /** AWT paints what an X11 tray icon leaves clear in light grey: nothing may be clear. */
-    @Test fun theLinuxTileIsOpaqueAllOverWithARimThatTellsTheState() {
-        for (live in listOf(false, true)) {
-            val image = renderAsTheTrayDoes(LinuxTilePainter(live, reach = 1f))
-            image.forEachPixel { argb -> assertEquals(0xFF, argb ushr 24, "a pixel that is not opaque") }
-            val middle = image.width / 2
-            val last = image.width - 1
-            val rim = if (live) 0xB5F23D else 0x6B6E8C
-            for ((x, y) in listOf(middle to 0, middle to last, 0 to middle, last to middle)) {
-                assertNear(rim, image.getRGB(x, y) and 0xFFFFFF, "the rim at $x,$y, live=$live")
+    /** The panel is handed the pixels over D-Bus, so the rounded tile keeps its clear corners. */
+    @Test fun linuxGetsTheAppsOwnTileAndTheFrameWhileTheVpnIsUp() {
+        for (os in listOf(DesktopOs.Linux, DesktopOs.Other)) {
+            for (connected in listOf(false, true)) {
+                assertEquals(
+                    TrayIconLook.AppIcon(live = connected),
+                    DesktopTrayIcon.look(os, windowsTaskbarIsLight = null, connected = connected)
+                )
             }
         }
-    }
-
-    @Test fun onGnomeTheWholeTileIsInsideTheTopLeftTwoThirds() {
-        val image = renderAsTheTrayDoes(LinuxTilePainter(live = true, reach = DesktopTrayIcon.GNOME_REACH))
-        val shown = (image.width * DesktopTrayIcon.GNOME_REACH).toInt()
-        assertNear(0xB5F23D, image.getRGB(shown / 2, shown - 2) and 0xFFFFFF, "the rim's lower side")
-        assertNear(0xB5F23D, image.getRGB(shown - 2, shown / 2) and 0xFFFFFF, "the rim's right side")
-        image.forEachPixel { argb -> assertEquals(0xFF, argb ushr 24, "a pixel that is not opaque") }
-        for (y in 0 until image.height) for (x in 0 until image.width) {
-            if (x > shown || y > shown) assertNear(0x07080D, image.getRGB(x, y) and 0xFFFFFF, "ink that GNOME cuts off, at $x,$y")
-        }
-    }
-
-    @Test fun theLinuxRimStandsOutOnADarkBar() {
-        assertTrue(contrast(LinuxTilePainter.EDGE, Color(0xFF131313)) >= 3f)
     }
 
     @Test fun offWindowsTheTaskbarIsUnknownRatherThanACrash() {
@@ -224,11 +190,7 @@ class DesktopTrayIconTest {
             "mac-idle" to menuBarMark(connected = false),
             "mac-up" to menuBarMark(connected = true),
             "windows-idle" to LaneMarkPainter(Color.White, DesktopTrayIcon.WINDOWS_INK_FRACTION),
-            "windows-up" to LaneMarkPainter(DesktopTrayIcon.LIVE, DesktopTrayIcon.WINDOWS_INK_FRACTION),
-            "linux-idle" to LinuxTilePainter(live = false, reach = 1f),
-            "linux-up" to LinuxTilePainter(live = true, reach = 1f),
-            "gnome-idle" to LinuxTilePainter(live = false, reach = DesktopTrayIcon.GNOME_REACH),
-            "gnome-up" to LinuxTilePainter(live = true, reach = DesktopTrayIcon.GNOME_REACH)
+            "windows-up" to LaneMarkPainter(DesktopTrayIcon.LIVE, DesktopTrayIcon.WINDOWS_INK_FRACTION)
         )
         for ((name, painter) in looks) {
             for ((side, density) in listOf(16f to 1f, 22f to 1f, 22f to 2f)) {
@@ -236,6 +198,21 @@ class DesktopTrayIconTest {
                 val px = (side * density).toDouble()
                 val variant = (image as MultiResolutionImage).getResolutionVariant(px, px) as BufferedImage
                 ImageIO.write(variant, "png", File(dir, "$name-${px.toInt()}.png"))
+            }
+        }
+    }
+
+    /** The Linux tray's pictures, as the panel is handed them. */
+    @Test fun picturesOfTheLinuxTrayIcons() {
+        val dir = File("build/tray-icons").apply { mkdirs() }
+        val tile = BitmapPainter(ImageIO.read(File("../desktopApp/appIcons/LinuxIcon.png")).toComposeImageBitmap())
+        for ((name, painter) in listOf("linux-idle" to tile, "linux-up" to LiveFramePainter(tile))) {
+            for (icon in trayIcons(painter)) {
+                // Clear at the corners, which AWT's tray could not be.
+                assertEquals(0, icon.argb[0] ushr 24, "$name ${icon.width}: the corner is not clear")
+                val image = BufferedImage(icon.width, icon.height, BufferedImage.TYPE_INT_ARGB)
+                image.setRGB(0, 0, icon.width, icon.height, icon.argb, 0, icon.width)
+                ImageIO.write(image, "png", File(dir, "$name-${icon.width}.png"))
             }
         }
     }

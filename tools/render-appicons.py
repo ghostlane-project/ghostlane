@@ -91,7 +91,7 @@ FULL = Lane(half=11.0, offset=4.2, stroke=1.5,
             dots=((-0.78, 1.6, 0.70), (-0.22, 2.0, 0.85), (0.50, 2.6, 1.0)))
 
 # For 32 px and below: heavier edges further apart, bigger dots, and two of them,
-# because a third is a smudge at 16 px. Desktop tray: LinuxTilePainter.
+# because a third is a smudge at 16 px. Desktop tray: LaneMarkPainter.
 SMALL = Lane(half=10.6, offset=5.6, stroke=2.6,
              dots=((-0.42, 2.8, 0.85), (0.48, 3.9, 1.0)))
 SMALL_UPTO = 32

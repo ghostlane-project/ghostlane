@@ -75,6 +75,7 @@ import multiplatform_app.sharedui.generated.resources.settings_diagnostics
 import multiplatform_app.sharedui.generated.resources.settings_hide_dock
 import multiplatform_app.sharedui.generated.resources.settings_hide_dock_note
 import multiplatform_app.sharedui.generated.resources.settings_replay_first_run
+import multiplatform_app.sharedui.generated.resources.settings_quit_note
 import multiplatform_app.sharedui.generated.resources.settings_replay_first_run_caps
 import multiplatform_app.sharedui.generated.resources.settings_routing
 import multiplatform_app.sharedui.generated.resources.settings_server_list_updates
@@ -82,6 +83,7 @@ import multiplatform_app.sharedui.generated.resources.settings_server_lists
 import multiplatform_app.sharedui.generated.resources.settings_server_lists_sharing
 import multiplatform_app.sharedui.generated.resources.outside_apps_title
 import multiplatform_app.sharedui.generated.resources.settings_title
+import multiplatform_app.sharedui.generated.resources.tray_quit
 import multiplatform_app.sharedui.generated.resources.show_password
 import multiplatform_app.sharedui.generated.resources.socks_lan_sharing
 import multiplatform_app.sharedui.generated.resources.socks_proxy
@@ -129,6 +131,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Share
@@ -359,7 +362,12 @@ fun ApplicationSettingsSheet(
      */
     onReplayOnboarding: () -> Unit = {},
     /** Opened from a line that is about the connection mode: straight to it, with Back going up as ever. */
-    startAtConnectionMode: Boolean = false
+    startAtConnectionMode: Boolean = false,
+    /**
+     * Ends the app: given by a desktop session with no tray, where nothing else
+     * does. Null everywhere else, and the row is then absent.
+     */
+    onQuit: (() -> Unit)? = null
 ) {
     var route by remember {
         mutableStateOf(if (startAtConnectionMode) SharedSettingsRoute.ConnectionMode else SharedSettingsRoute.Hub)
@@ -441,7 +449,8 @@ fun ApplicationSettingsSheet(
                     onUpdatesClick = { route = SharedSettingsRoute.Updates },
                     onLogsClick = { route = SharedSettingsRoute.Logs },
                     hideDockWhenClosed = hideDockWhenClosed,
-                    onHideDockWhenClosedChanged = onHideDockWhenClosedChanged
+                    onHideDockWhenClosedChanged = onHideDockWhenClosedChanged,
+                    onQuit = onQuit
                 )
 
                 SharedSettingsRoute.Connection -> SharedConnectionSettingsContent(
@@ -570,7 +579,8 @@ private fun SharedSettingsHubContent(
     onUpdatesClick: () -> Unit,
     onLogsClick: () -> Unit,
     hideDockWhenClosed: Boolean?,
-    onHideDockWhenClosedChanged: (Boolean) -> Unit
+    onHideDockWhenClosedChanged: (Boolean) -> Unit,
+    onQuit: (() -> Unit)?
 ) {
     // Grouped under eyebrows rather than run together as one list of five. Three
     // of these rows are about the tunnel, two about where servers come from, and
@@ -645,6 +655,16 @@ private fun SharedSettingsHubContent(
                 note = stringResource(Res.string.settings_hide_dock_note),
                 checked = hideDockWhenClosed,
                 onCheckedChange = onHideDockWhenClosedChanged
+            )
+        }
+
+        if (onQuit != null) {
+            SharedNavigationRow(
+                title = stringResource(Res.string.tray_quit),
+                value = stringResource(Res.string.settings_quit_note),
+                icon = Icons.Outlined.Close,
+                showChevron = false,
+                onClick = onQuit
             )
         }
 

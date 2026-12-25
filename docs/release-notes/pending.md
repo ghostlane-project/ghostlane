@@ -8,7 +8,7 @@ The lanes of the icon can now be seen, also at small sizes and on a dark taskbar
 
 ### The tray and menu bar icon
 
-On a Mac the menu bar icon is no longer faint while the VPN is off: it is at full strength, with an open front dot when off and a filled one when connected. On Linux the tray shows the mark large on a dark square with a rim, which turns green when connected, and it is no longer cut off on GNOME.
+On a Mac the menu bar icon is no longer faint while the VPN is off: it is at full strength, with an open front dot when off and a filled one when connected. On Linux the tray shows the app's own rounded icon, framed in green while connected.
 
 ### iPhone and iPad
 
@@ -53,7 +53,7 @@ Adding a list from a file or a QR code now says whether it worked, and if it did
 
 ### The tray icon on Linux
 
-The icon by the clock on Linux now opens the window on a click, and its menu looks like the rest of your desktop.
+The icon by the clock on Linux now opens the window on a click (a double click on GNOME), and its menu looks like the rest of your desktop.
 
 ### One column in every window
 
@@ -78,3 +78,16 @@ On Linux the window's title bar and border are now the app's own dark ones, what
 ### Flags on Windows and Linux
 
 A server's flag is now a flag on Windows, where it was two dark letters, and on a Linux desktop with no emoji font, where it was an empty box. A list that names its servers by country code alone gets its flags there too, as it already did on the phones and the Mac.
+
+### The app on a computer
+
+- Opening Ghostlane again brings back the window of the one that is running, instead of starting a second copy.
+- The tray menu says what is connected, and offers Open, Connect or Disconnect, Settings and Quit. On Windows a click on the icon opens the window.
+- The first time the window goes to the tray, a notification says that Ghostlane keeps running there.
+- On Windows and Linux a notification says so when the VPN drops while the window is away.
+- Without a tray (GNOME), closing the window while connected asks first, and Settings has a Quit row.
+- The window fits the screen it opens on, and comes back where you left it.
+- Messages at the foot of the window stay long enough to be read, and a click sends them away.
+- macOS: the Dock icon brings the window back, a server list link shows the window, and Settings (Cmd+comma), Close (Cmd+W) and Minimize (Cmd+M) work.
+- Linux: the AppImage puts Ghostlane in the applications menu, with its icon.
+- Windows: the first connection in the system-wide mode no longer leaves the old window behind.

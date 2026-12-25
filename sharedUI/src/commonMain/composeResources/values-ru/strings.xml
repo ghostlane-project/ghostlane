@@ -5,6 +5,7 @@
     <string name="action_check_now">Проверить сейчас</string>
     <string name="action_clear">Очистить</string>
     <string name="action_close">Закрыть</string>
+    <string name="action_connect">Подключиться</string>
     <string name="action_collapse">Свернуть</string>
     <string name="action_connect_caps">ПОДКЛЮЧИТЬСЯ</string>
     <string name="action_connect_lowest_caps">ПОДКЛЮЧИТЬСЯ · МИН. ЗАДЕРЖКА</string>
@@ -14,6 +15,7 @@
     <string name="action_open_settings">Открыть настройки</string>
     <string name="action_delete">Удалить</string>
     <string name="action_details">Подробнее</string>
+    <string name="action_disconnect">Отключиться</string>
     <string name="action_disconnect_caps">ОТКЛЮЧИТЬСЯ</string>
     <string name="action_dismiss">Скрыть</string>
     <string name="action_download">Скачать</string>
@@ -539,6 +541,13 @@
     <string name="this_server_list">Этот список серверов</string>
     <string name="tray_open">Открыть</string>
     <string name="tray_quit">Выйти</string>
+    <string name="tray_state_server">%1$s: %2$s</string>
+    <string name="tray_keeps_running">Ghostlane продолжает работать здесь. Чтобы выйти, откройте меню этого значка.</string>
+    <string name="close_ask_title">Ghostlane подключён</string>
+    <string name="close_ask_body">Выход также отключит VPN.</string>
+    <string name="close_ask_quit">Отключиться и выйти</string>
+    <string name="close_ask_keep">Продолжать работу</string>
+    <string name="settings_quit_note">Отключает VPN и закрывает Ghostlane</string>
     <string name="unknown_error">неизвестная ошибка</string>
     <string name="unpinned_named">Откреплено: %1$s</string>
     <string name="unsaved_change">Изменение не сохранено</string>
@@ -574,6 +583,7 @@
     <string name="window_maximize">Развернуть</string>
     <string name="window_minimize">Свернуть</string>
     <string name="window_restore">Восстановить</string>
+    <string name="window_menu">Окно</string>
     <string name="wire_grpc">запросы HTTP/2 gRPC</string>
     <string name="wire_https">обычный HTTPS</string>
     <string name="wire_hysteria2">замаскированный QUIC поверх UDP</string>
