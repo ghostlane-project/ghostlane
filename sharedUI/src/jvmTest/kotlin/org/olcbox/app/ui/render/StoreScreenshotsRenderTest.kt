@@ -371,7 +371,7 @@ class StoreScreenshotsRenderTest {
                     // its texts and the room around them.
                     val texts = laidTexts().map { it.text to it.node.place() }
                     val time = texts.first { (text, _) -> TIME.matches(text) }.second
-                    val label = texts.first { (text, _) -> text == "CONNECTED" }.second
+                    val label = texts.first { (text, _) -> text.startsWith("CONNECTED") }.second
                     val speed = texts.last { (text, _) -> text.endsWith("KB/s") }.second
                     Rect(
                         left = widthDp * density - time.right,
