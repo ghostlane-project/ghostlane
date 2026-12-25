@@ -366,7 +366,7 @@ internal object BoardFixture {
                 notice = scene.notice,
                 noticeDismissible = scene.notice != null,
                 modeNote = scene.modeNote,
-                heading = boardHeading(model.hasRooms, boardWords),
+                heading = boardHeading(model.allRooms, boardWords),
                 sort = SubscriptionSort.None,
                 sortLabel = sortLabel(SubscriptionSort.None, boardWords),
                 action = boardAction(

@@ -364,14 +364,14 @@ private const val NAME_SEPARATORS = " -·,/"
 // ── board head ─────────────────────────────────────────────────────────────
 
 /**
- * `Rooms` where any of them is one, `Servers` where none is.
+ * `Rooms` where every row is one, `Servers` over any other list.
  *
  * The seat vocabulary is the app's own and it is worth using, but it is only true
- * of olcRTC. A list of nothing but Reality endpoints calling itself Rooms would
- * be the app describing itself as something it is not on that screen.
+ * of olcRTC. A list with Reality or Hysteria2 endpoints in it calling itself Rooms
+ * would name those rows something they are not.
  */
-fun boardHeading(hasRooms: Boolean, words: BoardWords = BoardWords()): String =
-    if (hasRooms) words.rooms else words.servers
+fun boardHeading(allRooms: Boolean, words: BoardWords = BoardWords()): String =
+    if (allRooms) words.rooms else words.servers
 
 fun sortLabel(sort: SubscriptionSort, words: BoardWords = BoardWords()): String = when (sort) {
     SubscriptionSort.None -> words.sortAsServed
@@ -434,7 +434,7 @@ fun planFraction(used: String?, available: String?): Float? {
  * `%1$d` is its one value, filled in by [fill].
  */
 data class BoardWords(
-    val wireUnknown: String = "an encrypted tunnel",
+    val wireUnknown: String = "an encrypted connection",
     val wireOlcrtc: String = "Looks like a %1\$s media session",
     val wireHysteria2: String = "obfuscated QUIC over UDP",
     val wireXhttp: String = "Looks like ordinary HTTP requests",

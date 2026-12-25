@@ -181,7 +181,7 @@ data class BoardModel(
     val subscriptionGroups: List<BoardGroup>,
     val customLocations: List<LocationItem>,
     /** Whether anything on the board has seats, which decides what it is called. */
-    val hasRooms: Boolean,
+    val allRooms: Boolean,
     val isEmpty: Boolean,
     /**
      * The storage ids of the rows that are pinned. They stand first in their
@@ -356,7 +356,7 @@ fun buildBoardModel(
         totalCount = searched.size,
         subscriptionGroups = groups + refusedGroups,
         customLocations = visible.filter { it.subscriptionUrl.isNullOrBlank() }.sorted().pinnedFirst(),
-        hasRooms = locations.any { it.config?.transportKind() == TransportKind.Olcrtc },
+        allRooms = locations.isNotEmpty() && locations.all { it.config?.transportKind() == TransportKind.Olcrtc },
         isEmpty = locations.isEmpty() && refused.isEmpty(),
         pinnedIds = pinPlace.keys,
         kindCount = allOptions.size,

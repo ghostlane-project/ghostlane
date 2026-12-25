@@ -233,7 +233,7 @@ stopped by the system (switched off in Login Items, the app deleted), because a
 helper that is being removed must not leave a Mac with no network and nobody to
 ask; and a restart of the Mac. Nothing else. A tunnel that died, a reconnect
 that fails, a quit from a held state: the block stays, the status says "The
-tunnel is down and the kill switch is blocking traffic", and Connect or the
+VPN is down and the kill switch is blocking traffic", and Connect or the
 switch are the two ways out.
 
 **A session restarted in full keeps it.** Another routing mode is a new

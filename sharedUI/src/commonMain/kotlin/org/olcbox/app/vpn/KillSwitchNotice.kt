@@ -15,7 +15,7 @@ package org.olcbox.app.vpn
  * with a tunnel without opening it, and the switch itself takes it away.
  */
 internal const val KILL_SWITCH_HOLDS_TRAFFIC =
-    "The tunnel is down and the kill switch is blocking traffic. Connect again, or turn the kill switch off " +
+    "The VPN is down and the kill switch is blocking traffic. Connect again, or turn the kill switch off " +
         "in the connection settings to unblock it. Either one asks for the administrator password."
 
 /**
@@ -24,7 +24,7 @@ internal const val KILL_SWITCH_HOLDS_TRAFFIC =
  * helper was approved once, when it was installed.
  */
 internal const val KILL_SWITCH_HOLDS_TRAFFIC_MAC =
-    "The tunnel is down and the kill switch is blocking traffic. Connect again, or turn the kill switch off " +
+    "The VPN is down and the kill switch is blocking traffic. Connect again, or turn the kill switch off " +
         "in the connection settings to unblock it."
 
 /**

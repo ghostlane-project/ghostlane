@@ -57,7 +57,7 @@ class PkBoardModelTest {
 
     @Test
     fun nothingSelectedStillReadsAsASentence() {
-        assertEquals("an encrypted tunnel", wireShape(null))
+        assertEquals("an encrypted connection", wireShape(null))
     }
 
     // ── latency ────────────────────────────────────────────────────────────
@@ -408,8 +408,8 @@ class PkBoardModelTest {
 
     @Test
     fun theHeadingOnlySaysRoomsWhereThereAreSeats() {
-        assertEquals("Rooms", boardHeading(hasRooms = true))
-        assertEquals("Servers", boardHeading(hasRooms = false))
+        assertEquals("Rooms", boardHeading(allRooms = true))
+        assertEquals("Servers", boardHeading(allRooms = false))
     }
 
     @Test

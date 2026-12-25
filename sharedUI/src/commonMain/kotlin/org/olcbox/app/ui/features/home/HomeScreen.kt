@@ -27,6 +27,7 @@ import multiplatform_app.sharedui.generated.resources.pinned_named
 import multiplatform_app.sharedui.generated.resources.reconnecting_lowest
 import multiplatform_app.sharedui.generated.resources.reconnecting_new_location
 import multiplatform_app.sharedui.generated.resources.reconnecting_through
+import multiplatform_app.sharedui.generated.resources.remove_list_body
 import multiplatform_app.sharedui.generated.resources.remove_location_body
 import multiplatform_app.sharedui.generated.resources.remove_location_question
 import multiplatform_app.sharedui.generated.resources.remove_server_list_body
@@ -321,7 +322,7 @@ fun HomeScreen(
                     // the 0 locations it brought in" would be a sentence
                     // about nothing. It goes as one thing does.
                     is PendingRemoval.ServerList -> if (pending.count == 0) {
-                        stringResource(Res.string.remove_location_body, pending.title)
+                        stringResource(Res.string.remove_list_body, pending.title)
                     } else {
                         pluralStringResource(Res.plurals.remove_server_list_body, pending.count, pending.title, pending.count)
                     }
@@ -646,7 +647,7 @@ fun HomeScreen(
             // counts, since only the programs that use the proxy pass through it.
             modeNote = stringResource(Res.string.status_proxy_only)
                 .takeIf { onProxyModeClick != null && state.isVpnConnected && !countsTraffic },
-            heading = boardHeading(model.hasRooms, boardWords),
+            heading = boardHeading(model.allRooms, boardWords),
             sort = subscriptionSettings.sort,
             sortLabel = sortLabel(subscriptionSettings.sort, boardWords),
             action = boardAction(

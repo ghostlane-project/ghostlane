@@ -66,7 +66,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import multiplatform_app.sharedui.generated.resources.Res
-import multiplatform_app.sharedui.generated.resources.outside_apps_add
 import multiplatform_app.sharedui.generated.resources.outside_apps_apply_note
 import multiplatform_app.sharedui.generated.resources.outside_apps_choose_file
 import multiplatform_app.sharedui.generated.resources.outside_apps_choose_folder

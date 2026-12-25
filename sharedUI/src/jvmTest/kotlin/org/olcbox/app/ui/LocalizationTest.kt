@@ -71,7 +71,7 @@ class LocalizationTest {
         val forms = inLocale("ru") {
             listOf(1, 2, 5, 11, 21, 22).map { getPluralString(Res.plurals.locations_count, it, it) }
         }
-        assertEquals(listOf("1 локация", "2 локации", "5 локаций", "11 локаций", "21 локация", "22 локации"), forms)
+        assertEquals(listOf("1 сервер", "2 сервера", "5 серверов", "11 серверов", "21 сервер", "22 сервера"), forms)
     }
 
     // The notice Play requires is tested as DISCLOSURE_BODY and the sheet shows the
@@ -114,7 +114,7 @@ class LocalizationTest {
     // reason's English text, which is the key of its translation there: each
     // text is its resource's English, and the pick is said in every language.
     @Test fun aHoldsNotificationTextIsItsResource() {
-        assertEquals("Add a location first", inLocale("en") { getString(Res.string.blocked_no_location) })
+        assertEquals("Add a server first", inLocale("en") { getString(Res.string.blocked_no_location) })
         assertEquals("Pick a server", inLocale("en") { getString(Res.string.blocked_no_server_picked) })
         assertEquals("Выберите сервер", inLocale("ru") { getString(Res.string.blocked_no_server_picked) })
     }
@@ -123,8 +123,8 @@ class LocalizationTest {
         assertEquals("设置", inLocale("zh-CN") { getString(Res.string.settings_title) })
         assertEquals("设置", inLocale("zh-TW") { getString(Res.string.settings_title) })
         assertEquals("تنظیمات", inLocale("fa") { getString(Res.string.settings_title) })
-        assertEquals("5 个节点", inLocale("zh") { getPluralString(Res.plurals.locations_count, 5, 5) })
-        assertEquals("1 مکان", inLocale("fa") { getPluralString(Res.plurals.locations_count, 1, 1) })
+        assertEquals("5 台服务器", inLocale("zh") { getPluralString(Res.plurals.locations_count, 5, 5) })
+        assertEquals("1 سرور", inLocale("fa") { getPluralString(Res.plurals.locations_count, 1, 1) })
     }
 
     // The pure helpers are tested with their English defaults and the screens show
