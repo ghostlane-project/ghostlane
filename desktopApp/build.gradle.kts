@@ -339,6 +339,8 @@ compose.desktop {
             // What Windows shows as the publisher of an installed program:
             // without it the installers say "Unknown".
             vendor = desktopPackageName
+            // Without it About on a Mac ends in a copyright with no name.
+            copyright = "Copyright (C) 2026 ProofKit"
 
             linux {
                 iconFile.set(project.file("appIcons/LinuxIcon.png"))
@@ -353,6 +355,10 @@ compose.desktop {
             macOS {
                 iconFile.set(project.file("appIcons/MacosIcon.icns"))
                 bundleID = "org.olcbox.app.desktopApp"
+                // The Java runtime inside needs macOS 11: declared, an older
+                // system says so instead of starting an app that then fails.
+                minimumSystemVersion = "11.0"
+                appCategory = "public.app-category.utilities"
                 // The one-tap import link, ghostlane:// or proofkit://add?url=…; the app
                 // receives it through Desktop.setOpenURIHandler.
                 infoPlist {

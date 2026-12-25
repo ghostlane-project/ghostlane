@@ -1225,6 +1225,14 @@ jobs:
           ditto "$app" "$RUNNER_TEMP/app/$(basename "$app")"
           app="$RUNNER_TEMP/app/$(basename "$app")"
 
+          # What Finder and About read: an older macOS is refused in words and
+          # not left to start an app that fails, and the copyright has a name.
+          said() { /usr/libexec/PlistBuddy -c "Print :$1" "$app/Contents/Info.plist"; }
+          [ "$(said LSMinimumSystemVersion)" = 11.0 ] || { echo "the app declares macOS $(said LSMinimumSystemVersion), not 11.0" >&2; exit 1; }
+          [ "$(said LSApplicationCategoryType)" = public.app-category.utilities ] || { echo "the app's category is $(said LSApplicationCategoryType)" >&2; exit 1; }
+          said NSHumanReadableCopyright | grep -q ProofKit || { echo "the copyright names nobody: $(said NSHumanReadableCopyright)" >&2; exit 1; }
+          echo "ok      Info.plist: macOS 11.0, utilities, a named copyright"
+
           for need in Contents/MacOS/ProofKitTunnelDaemon Contents/Resources/hev-socks5-tunnel \
                       Contents/Library/LaunchDaemons/org.olcbox.app.desktopApp.tunneld.plist; do
             [ -e "$app/$need" ] || { echo "$need is missing from the app" >&2; exit 1; }
