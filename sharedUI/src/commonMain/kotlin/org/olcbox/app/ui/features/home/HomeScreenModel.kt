@@ -197,6 +197,12 @@ class HomeScreenViewModel(
 
     private var selectionJob: Job? = null
 
+    /** Whether [selectionJob] picks the lowest ping, which only a list's setting asks for. */
+    private var selectionIsLowest = false
+
+    /** The line the person pressed Connect on, while smart connect searches for it. */
+    private var searchingFor: String? = null
+
     /** That smart connect went to another server, to be said once the session is up. */
     private var moveToTell: String? = null
     private var pendingLowestCandidates: List<String>? = null
@@ -204,6 +210,8 @@ class HomeScreenViewModel(
     /** Manual choice/stop wins over a pending rank or failover cooldown. */
     fun cancelAutomaticSelection() {
         moveToTell = null
+        searchingFor = null
+        selectionIsLowest = false
         pendingLowestCandidates = null
         selectionJob?.cancel()
         selectionJob = null
@@ -225,6 +233,7 @@ class HomeScreenViewModel(
     private fun startLowest(preferredLocationIds: List<String>? = null) {
         cancelAutomaticSelection()
         _state.update { it.copy(isVpnLoading = true, failure = keptFailure()) }
+        selectionIsLowest = true
         selectionJob = viewModelScope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
             try {
                 LowestConnection(vpnManager, locationsRepository) {
@@ -257,6 +266,7 @@ class HomeScreenViewModel(
     private fun startSmartConnect(active: LocationEntry) {
         cancelAutomaticSelection()
         _state.update { it.copy(isVpnLoading = true, failure = null, progress = null) }
+        searchingFor = active.storageId
         selectionJob = viewModelScope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
             try {
                 chooseTransport(active)
@@ -270,7 +280,10 @@ class HomeScreenViewModel(
                     it.copy(isVpnLoading = false, progress = null, failure = failure)
                 }
             } finally {
-                if (selectionJob === currentCoroutineContext()[Job]) selectionJob = null
+                if (selectionJob === currentCoroutineContext()[Job]) {
+                    selectionJob = null
+                    searchingFor = null
+                }
             }
         }
         selectionJob?.start()
@@ -329,8 +342,17 @@ class HomeScreenViewModel(
             }
         } ?: return
         val (entry, note, moved) = choice
-        if (note == Res.string.smart_unchecked) {
-            val unchecked = getString(note)
+        // A line picked meanwhile is the person's, and the start that follows connects it.
+        if (locationsRepository.getActiveLocationId() != active.storageId) {
+            _state.update { it.copy(progress = null) }
+            return
+        }
+        // A refresh may have dropped the winner: stored all the same, it would
+        // leave the first line of the whole store selected.
+        val gone = entry.storageId != active.storageId &&
+            locationsRepository.getAllLocations().none { it.storageId == entry.storageId }
+        if (note == Res.string.smart_unchecked || gone) {
+            val unchecked = getString(Res.string.smart_unchecked)
             _state.update { it.copy(progress = unchecked) }
             return
         }
@@ -357,6 +379,33 @@ class HomeScreenViewModel(
             else -> null
         }
         _state.update { it.copy(progress = progress) }
+    }
+
+    /**
+     * Keeps the memory of a line that is alone in its exit honest, since such a
+     * line is connected unasked next time ([SmartConnect.plan]): kept when a
+     * session on it carries traffic, dropped when one does not come up or stops
+     * answering with a network there. An exit with several transports is asked
+     * every time, and its memory is the check's alone.
+     */
+    private suspend fun noteWhetherTheLineCarries(status: VpnStatus) {
+        val carries = when (status) {
+            VpnStatus.Connected -> if (vpnManager.connectedMeansTraffic) true else return
+            is VpnStatus.Error -> false
+            VpnStatus.Reconnecting -> if (vpnManager.networkPresent()) false else return
+            else -> return
+        }
+        val active = locationsRepository.getActiveLocation() ?: return
+        if (active.location.kind == LocationKind.Olcrtc || active.location.kind == LocationKind.Socks) return
+        if (TransportGroup.siblings(active, locationsRepository.getAllLocations()).size != 1) return
+        val key = SmartConnect.groupKey(active)
+        val known = locationsRepository.getSubscriptionSettings().lastKnownGoodTransport[key] == active.storageId
+        if (known == carries) return
+        subscriptionSettingsLoaded.first { it }
+        changeSubscriptionSettings {
+            val remembered = it.lastKnownGoodTransport
+            it.copy(lastKnownGoodTransport = if (carries) remembered + (key to active.storageId) else remembered - key)
+        }
     }
 
     /** The line to connect, what the screen says of it, and whether it is outside the tapped exit. */
@@ -551,7 +600,11 @@ class HomeScreenViewModel(
     init {
         viewModelScope.launch {
             subscriptionSettings.collect { settings ->
-                if (!settings.hasAnyLowest()) cancelAutomaticSelection()
+                // Only what the setting itself started. A connect the person pressed
+                // is not ended by a list folded, a filter chip or a pin.
+                if (!settings.hasAnyLowest() && (selectionIsLowest || pendingLowestCandidates != null)) {
+                    cancelAutomaticSelection()
+                }
             }
         }
         loadCurrentConfig()
@@ -568,6 +621,7 @@ class HomeScreenViewModel(
         viewModelScope.launch {
             _onboardingSeen.value = locationsRepository.isOnboardingSeen()
         }
+        viewModelScope.launch { vpnManager.status.collect { noteWhetherTheLineCarries(it) } }
         startSubscriptionAutoRefresh()
         startProviderSets()
 
@@ -576,6 +630,11 @@ class HomeScreenViewModel(
                 .drop(1)
                 .collect {
                     loadCurrentConfigNow()
+                    // A refresh ends a search only by taking the pressed line away.
+                    val tapped = searchingFor
+                    if (tapped != null && locationsRepository.getAllLocations().none { it.storageId == tapped }) {
+                        cancelAutomaticSelection()
+                    }
                 }
         }
 
@@ -890,7 +949,8 @@ class HomeScreenViewModel(
      * Disconnect pressed meanwhile stands, and is not undone by a start.
      */
     fun restartVpnIfRunning() {
-        cancelAutomaticSelection()
+        // With no tunnel there is nothing to start again, and a search under way goes on.
+        if (searchingFor == null || vpnManager.status.value.isRunning()) cancelAutomaticSelection()
         when (vpnManager.status.value) {
             VpnStatus.Connected,
             VpnStatus.Connecting,

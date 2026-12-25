@@ -230,6 +230,9 @@ class IosVpnManager(
         }
     }
 
+    /** The extension says it started; nothing here has asked anything through it. */
+    override val connectedMeansTraffic: Boolean get() = false
+
     /**
      * Smart connect asks a line with a core of its own in this process, whose
      * sockets take whatever way the phone's traffic takes: with a tunnel up,

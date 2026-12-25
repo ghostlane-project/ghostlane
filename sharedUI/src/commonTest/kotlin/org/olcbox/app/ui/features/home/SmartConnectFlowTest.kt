@@ -1,6 +1,7 @@
 package org.olcbox.app.ui.features.home
 
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -14,6 +15,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -304,6 +306,116 @@ class SmartConnectFlowTest {
         assertEquals(null, vm.state.value.progress)
     }
 
+    /** Presses Connect on [dead] and holds [next]'s check until [meanwhile] has run; its answer is yes. */
+    private suspend fun TestScope.searching(
+        meanwhile: suspend (HomeScreenViewModel, LocationsRepositoryImpl) -> Unit
+    ): Triple<HomeScreenViewModel, LocationsRepositoryImpl, ProbingVpn> {
+        val repo = repository(dead, abroad, next)
+        val vpn = ProbingVpn(mapOf(dead.name to false, next.name to true))
+        val answer = CompletableDeferred<Unit>()
+        vpn.duringProbe = { if (it == next.name) answer.await() }
+        val vm = viewModel(repo, vpn)
+        vm.ToggleVpn()
+        until { next.name in vpn.probed }
+        meanwhile(vm, repo)
+        answer.complete(Unit)
+        return Triple(vm, repo, vpn)
+    }
+
+    // A connect the person started is not ended by a list folded or a filter chip.
+    @Test fun aTouchOnTheBoardDoesNotEndTheSearch() = runTest {
+        val (_, repo, vpn) = searching { vm, _ -> vm.changeSubscriptionSettings { it.withFolded(sub, folded = true) } }
+        until { vpn.starts == 1 }
+        assertEquals(next.storageId, repo.getActiveLocationId())
+    }
+
+    @Test fun norByARefreshThatKeptTheTappedLine() = runTest {
+        val (_, repo, vpn) = searching { vm, _ -> vm.restartVpnIfRunning() }
+        until { vpn.starts == 1 }
+        assertEquals(next.storageId, repo.getActiveLocationId())
+    }
+
+    @Test fun aRefreshThatDroppedTheTappedLineEndsIt() = runTest {
+        val repo = repository(dead, abroad, next)
+        val vpn = ProbingVpn(mapOf(dead.name to false), silentFor = setOf(next.name, abroad.name))
+        val vm = viewModel(repo, vpn)
+        vm.ToggleVpn()
+        until { next.name in vpn.probed }
+
+        repo.deleteLocation(dead.storageId)
+        until { next.name in vpn.givenUp }
+
+        assertEquals(0, vpn.starts)
+        assertEquals(false, vm.state.value.isVpnLoading)
+    }
+
+    @Test fun aLinePickedElsewhereMeanwhileStaysPicked() = runTest {
+        val (_, repo, vpn) = searching { _, repo -> repo.setActiveLocationId(abroad.storageId) }
+        until { vpn.starts == 1 }
+        assertEquals(abroad.storageId, repo.getActiveLocationId())
+    }
+
+    // Stored as the active line, a line the list no longer has would select the first of the whole store.
+    @Test fun aWinnerTheListHasDroppedIsNotTaken() = runTest {
+        val repo = repository(abroad, dead, next)
+        repo.setActiveLocationId(dead.storageId)
+        val vpn = ProbingVpn(mapOf(dead.name to false, next.name to true))
+        vpn.duringProbe = { if (it == next.name) repo.deleteLocation(next.storageId) }
+        val vm = viewModel(repo, vpn)
+
+        vm.chooseTransport(dead)
+
+        assertEquals(dead.storageId, repo.getActiveLocationId())
+        assertEquals("Could not check a transport: connecting as chosen", vm.state.value.progress)
+    }
+
+    @Test fun aLineThatWorkedLastTimeIsNotAskedAgain() = runTest {
+        val repo = repository(dead, next)
+        val vpn = ProbingVpn(mapOf(dead.name to true))
+        val vm = viewModel(repo, vpn)
+
+        vm.chooseTransport(dead)
+        vm.chooseTransport(dead)
+
+        assertEquals(listOf(dead.name), vpn.probed)
+    }
+
+    private suspend fun remembered(repo: LocationsRepositoryImpl) =
+        repo.getSubscriptionSettings().lastKnownGoodTransport[SmartConnect.groupKey(dead)]
+
+    @Test fun aSessionThatCarriesIsRememberedAndOneThatDoesNotIsForgotten() = runTest {
+        val repo = repository(dead, next)
+        val vpn = ProbingVpn(emptyMap())
+        viewModel(repo, vpn)
+
+        vpn.status.value = VpnStatus.Connected
+        until { remembered(repo) == dead.storageId }
+
+        vpn.status.value = VpnStatus.Error("nothing came back")
+        until { remembered(repo) == null }
+
+        vpn.status.value = VpnStatus.Connected
+        until { remembered(repo) == dead.storageId }
+        vpn.status.value = VpnStatus.Reconnecting
+        until { remembered(repo) == null }
+    }
+
+    // Where "connected" only says that the tunnel started, the check alone is believed.
+    @Test fun aPlatformThatCannotTellIsNotBelievedOnConnected() = runTest {
+        val repo = repository(dead, next)
+        val vpn = ProbingVpn(mapOf(dead.name to true), connectedMeansTraffic = false)
+        val vm = viewModel(repo, vpn)
+
+        vpn.status.value = VpnStatus.Connected
+        withContext(Dispatchers.Default) { delay(200) }
+        assertEquals(null, remembered(repo))
+
+        vm.chooseTransport(dead)
+        assertEquals(dead.storageId, remembered(repo))
+        vpn.status.value = VpnStatus.Error("the start failed")
+        until { remembered(repo) == null }
+    }
+
     @Test fun theUsersRowThatGetsThroughIsKeptWithoutANote() = runTest {
         val repo = repository(reality, hy2, room)
         val vpn = ProbingVpn(mapOf("us-reality" to true))
@@ -324,8 +436,10 @@ private class ProbingVpn(
     private val silent: Boolean = false,
     /** These alone say nothing. */
     private val silentFor: Set<String> = emptySet(),
-    private val network: Boolean = true
+    private val network: Boolean = true,
+    override val connectedMeansTraffic: Boolean = true
 ) : VpnManager {
+    var duringProbe: suspend (String) -> Unit = {}
     var starts = 0
     var stops = 0
     override suspend fun networkPresent() = network
@@ -343,6 +457,7 @@ private class ProbingVpn(
             else -> locationConfig.name
         }
         probed += id
+        duringProbe(id)
         if (silent || id in silentFor) try {
             awaitCancellation()
         } finally {

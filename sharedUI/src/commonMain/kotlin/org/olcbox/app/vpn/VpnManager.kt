@@ -115,6 +115,13 @@ interface VpnManager {
      * that says nothing about the server. True where the platform cannot say.
      */
     suspend fun networkPresent(): Boolean = true
+
+    /**
+     * Whether [VpnStatus.Connected] here says that traffic went through, and not
+     * only that the tunnel started. Where it does, smart connect remembers the
+     * line a session came up on.
+     */
+    val connectedMeansTraffic: Boolean get() = true
     fun subscriptionFetchProxy(): SubscriptionFetchProxy? = null
 
     /**
