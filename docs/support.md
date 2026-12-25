@@ -91,9 +91,9 @@ orders the list. Annotated screenshots (captions in Russian):
 1. Check that the server list is current: pull to refresh, or open the list's
    settings and refresh it.
 2. Try a different transport or server from the same list.
-3. Export the diagnostics: the first button at the top of the home screen (a
-   clock with an arrow) opens **Diagnostics**; **Export** saves a file, **Share**
-   sends it. The export is scrubbed of addresses and credentials. On iOS it also contains the packet tunnel's own
+3. Save the log: the first button at the top of the home screen (a clock with
+   an arrow) opens **Log**; **Save** saves a file, **Share** sends it. The same
+   page is in Settings, under Help. The log is scrubbed of addresses and credentials. On iOS it also contains the packet tunnel's own
    trace, which is the part that explains a dropped tunnel.
 4. Open an issue in this repository and attach the export. Say which platform,
    which transport, and what the network was (Wi-Fi or cellular, which country).

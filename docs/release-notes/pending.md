@@ -39,7 +39,7 @@ Folding the phone, split screen or the switch to dark mode no longer closes what
 
 ### When something goes wrong
 
-A failed connection now says in your language what happened and what to try, instead of an engineer's sentence in English. The details are still in Diagnostics.
+A failed connection now says in your language what happened and what to try, instead of an engineer's sentence in English. The details are still in the log.
 
 ### Adding a server list
 
@@ -78,3 +78,13 @@ On Linux the window's title bar and border are now the app's own dark ones, what
 ### Flags on Windows and Linux
 
 A server's flag is now a flag on Windows, where it was two dark letters, and on a Linux desktop with no emoji font, where it was an empty box. A list that names its servers by country code alone gets its flags there too, as it already did on the phones and the Mac.
+
+### Settings
+
+- The settings are the same on every platform, in four groups: General, Connection, Server lists and Help. Connect on launch and checking servers on launch are on the first page now.
+- Help has the log, help and feedback, the privacy policy, the source code and the welcome screen.
+- Escape, and on iPhone a swipe from the edge, goes back one page. Pages are no longer cut short on a phone held sideways or on a tablet.
+- The log has Save and Share, and says whether it worked without closing.
+- How often server lists are updated is chosen from a list: every hour, every day, every week and so on. Times are shown in your own time zone.
+- On a Mac, pressing the system-wide tunnel card installs it. Showing the welcome screen again now works from the settings.
+- A failed update download is shown in the update window.
