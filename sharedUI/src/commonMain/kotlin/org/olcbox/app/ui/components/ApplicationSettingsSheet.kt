@@ -1154,7 +1154,6 @@ private fun SharedUpdatesSettingsContent(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(max = 520.dp)
             .verticalScroll(rememberScrollState())
             .pkPageMargins(24.dp)
             .padding(top = 16.dp, bottom = 12.dp)
@@ -1243,7 +1242,6 @@ private fun SharedSubscriptionsSettingsContent(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(max = 620.dp)
             .padding(top = 16.dp, bottom = 12.dp)
     ) {
         SharedDetailHeader(
@@ -1258,7 +1256,6 @@ private fun SharedSubscriptionsSettingsContent(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(max = 500.dp)
                 .verticalScroll(rememberScrollState())
                 .pkPageMargins(24.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)

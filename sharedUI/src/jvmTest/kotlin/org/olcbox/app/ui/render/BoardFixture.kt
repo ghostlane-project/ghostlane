@@ -34,6 +34,7 @@ import org.olcbox.app.ui.features.home.statusValue
 import org.olcbox.app.ui.features.home.statusWords
 import org.olcbox.app.ui.features.locations.LocationItem
 import org.olcbox.app.ui.features.locations.PingsState
+import org.olcbox.app.update.currentUpdatePlatform
 import org.olcbox.app.util.nowMillis
 
 /**
@@ -238,7 +239,12 @@ internal object BoardFixture {
         onFold: (String) -> Unit = {},
         onPin: (String) -> Unit = {},
         onSelect: (String) -> Unit = {},
-        shop: Shop? = null
+        shop: Shop? = null,
+        onSettings: () -> Unit = {},
+        /** Another page is drawn over the board. */
+        covered: Boolean = false,
+        /** The system the board is told it runs on. */
+        system: String = currentUpdatePlatform().os
     ) {
         val now = remember { nowMillis() }
         val locations = remember { if (scene.empty) emptyList() else shop?.rows?.invoke(now) ?: locations(now) }
@@ -380,7 +386,7 @@ internal object BoardFixture {
                 onLockClick = {},
                 onSplitTunnelingClick = {},
                 onAddClick = {},
-                onSettingsClick = {},
+                onSettingsClick = onSettings,
                 onSortClick = {},
                 onFilterSelected = {},
                 onActionClick = {},
@@ -401,7 +407,9 @@ internal object BoardFixture {
                 canPing = { if (shop != null) scene.connected && it == selectedConfig else it.kind == LocationKind.Olcrtc }
             ),
             scrollState = rememberScrollState(initial = with(LocalDensity.current) { scene.scrolledBy.dp.roundToPx() }),
-            snackbarHostState = remember { SnackbarHostState() }
+            snackbarHostState = remember { SnackbarHostState() },
+            covered = covered,
+            system = system
         )
     }
 }

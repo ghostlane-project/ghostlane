@@ -125,7 +125,9 @@ fun HomeScreen(
     showGetSubscription: Boolean = true,
     showCustomLocation: Boolean = true,
     /** Opens a provider's support or web link. Platform-supplied. */
-    onOpenExternalUrl: (String) -> Unit = {}
+    onOpenExternalUrl: (String) -> Unit = {},
+    /** The platform has drawn another page over this one: see [HomeScreenContent]. */
+    covered: Boolean = false
 ) {
     var isLogsSheetOpen by remember { mutableStateOf(false) }
     var isAddSheetOpen by remember { mutableStateOf(false) }
@@ -814,7 +816,8 @@ fun HomeScreen(
             onSecondaryActionClick = { onToggleClick() }
         ),
         scrollState = scrollState,
-        snackbarHostState = snackbarHostState
+        snackbarHostState = snackbarHostState,
+        covered = covered
     )
 
     if (isLogsSheetOpen) {

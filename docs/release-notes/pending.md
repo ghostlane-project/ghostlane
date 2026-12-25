@@ -5,3 +5,7 @@ Removing Ghostlane now also takes away what it had set up outside its own folder
 ### One column in every window
 
 The app is now a single column on every screen. On a tablet, a phone held sideways or a wide window on a computer it stays an easy width in the middle, and the list still scrolls from the empty sides. The settings keep the same width as the list.
+
+### Search keys and long settings pages
+
+On a computer, Ctrl+F (Cmd+F on a Mac) and / now open the search whenever the list is in front of you, also after you have been in the settings. A long set of server lists in the settings uses the whole height of the window, where it used to stop halfway down.

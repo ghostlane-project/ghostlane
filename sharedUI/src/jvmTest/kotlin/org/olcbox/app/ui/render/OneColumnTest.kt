@@ -23,10 +23,15 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
@@ -34,6 +39,7 @@ import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.withKeyDown
 import org.olcbox.app.ui.features.locations.LocationSettingsScreen
 import org.olcbox.app.ui.outsideapps.Load
@@ -252,6 +258,12 @@ class OneColumnTest {
             .fetchSemanticsNodes()
             .maxOf { it.config[SemanticsProperties.VerticalScrollAxisRange].value() }
 
+    /** How much of the longest page is out of sight, in pixels. */
+    private fun DesktopComposeUiTest.scrollable(): Float =
+        onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange), useUnmergedTree = true)
+            .fetchSemanticsNodes()
+            .maxOf { it.config[SemanticsProperties.VerticalScrollAxisRange].maxValue() }
+
     @Test fun theEmptySidesScrollTheListToo() {
         val scrolling = listOf(
             Triple("board", wide, screens.getValue("board-in-room")),
@@ -285,29 +297,143 @@ class OneColumnTest {
         }
     }
 
+    /**
+     * The two pages of the settings that were made for a sheet of half the screen, and
+     * scrolled in the height of one: over an empty lower half of a tall window.
+     */
+    @Test fun theSettingsPagesUseTheHeightOfTheWindow() {
+        val tall = Phone("tablet", 1024, 1366)
+        for (window in listOf(tall, wide)) {
+            laidOutOn(window, { Screens.Settings(subscriptions = Screens.manyLists) }) {
+                open("Server lists and sharing")
+                onRoot().performMouseInput {
+                    moveTo(Offset(20f * DENSITY, window.heightDp * DENSITY * 0.9f))
+                    scroll(3f)
+                }
+                waitForIdle()
+                assertTrue(scrolled() > 0f, "on ${window.label} the wheel under the lists scrolls nothing")
+            }
+        }
+        // Read at twice the size, the page of the updates is longer than the sheet was
+        // and shorter than the window: there is nothing of it left to scroll to.
+        laidOutOn(Phone("phone", 360, 1200, fontScale = 2f, language = "ru"), { Screens.Settings() }) {
+            open("Обновления приложения")
+            onNode(hasText("Проверить сейчас") and hasClickAction()).assertIsDisplayed()
+            assertEquals(0f, scrollable(), "the page of the updates is cut short of the window")
+        }
+    }
+
+    /** Presses the row of the settings called [name], and waits until its page has come. */
+    private fun DesktopComposeUiTest.open(name: String) {
+        onNode(hasText(name) and hasClickAction()).performScrollTo().performClick()
+        mainClock.advanceTimeBy(600)
+        waitForIdle()
+    }
+
     // ── the search ─────────────────────────────────────────────────────────
 
+    private val slash: DesktopComposeUiTest.() -> Unit = { onRoot().performKeyInput { pressKey(Key.Slash) } }
+    private val ctrlF: DesktopComposeUiTest.() -> Unit = { onRoot().performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.F) } } }
+    private val cmdF: DesktopComposeUiTest.() -> Unit = { onRoot().performKeyInput { withKeyDown(Key.MetaLeft) { pressKey(Key.F) } } }
+
+    private fun DesktopComposeUiTest.fields(): Int = onAllNodes(hasSetTextAction()).fetchSemanticsNodes().size
+
+    /** Holds the board to having its search open, and the keyboard in it, after [what]. */
+    private fun DesktopComposeUiTest.assertSearching(what: String) {
+        assertEquals(1, fields(), "$what opens no search")
+        assertEquals(1, onAllNodes(hasSetTextAction() and isFocused()).fetchSemanticsNodes().size, "the field after $what has no focus")
+    }
+
     @Test fun theDesktopsKeysOpenTheSearch() {
-        val keys = mapOf<String, DesktopComposeUiTest.() -> Unit>(
-            "Ctrl+F" to { onRoot().performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.F) } } },
-            "/" to { onRoot().performKeyInput { pressKey(Key.Slash) } }
+        val keys = listOf(
+            Triple("Ctrl+F", "windows", ctrlF),
+            Triple("Ctrl+F", "linux", ctrlF),
+            Triple("Cmd+F", "macos", cmdF),
+            Triple("/", "linux", slash)
         )
-        for (window in windows) for ((name, press) in keys) {
-            laidOutOn(window, { BoardFixture.Home(boards.getValue("idle")) }) {
-                assertEquals(0, onAllNodes(hasSetTextAction()).fetchSemanticsNodes().size, "a field before $name on ${window.label}")
+        for (window in windows) for ((name, system, press) in keys) {
+            laidOutOn(window, { BoardFixture.Home(boards.getValue("idle"), system = system) }) {
+                assertEquals(0, fields(), "a field before $name on ${window.label}")
                 press()
                 waitForIdle()
-                val field = onAllNodes(hasSetTextAction()).fetchSemanticsNodes().singleOrNull()
-                assertTrue(field != null, "$name on ${window.label} opens no search")
-                assertEquals(1, onAllNodes(hasSetTextAction() and isFocused()).fetchSemanticsNodes().size, "the field $name opened has no focus")
+                assertSearching("$name on ${window.label}")
+            }
+        }
+    }
+
+    /**
+     * A page drawn over the board takes the focus with a click and is gone with it.
+     * The board hears the keys again, and hears none that are typed over that page.
+     */
+    @Test fun theKeysAreTheBoardsAgainOnceTheSettingsClose() {
+        var settings by mutableStateOf(false)
+        laidOutOn(windows[1], {
+            BoardFixture.Home(boards.getValue("idle"), onSettings = { settings = true }, covered = settings, system = "linux")
+            if (settings) Screens.Settings(onDismiss = { settings = false })
+        }) {
+            onNodeWithContentDescription("Application settings").performClick()
+            waitForIdle()
+            slash()
+            waitForIdle()
+            assertEquals(0, fields(), "a key pressed over the settings opened the search under them")
+            open("Application log")
+            repeat(2) {
+                onNode(hasContentDescription("Back") and hasClickAction()).performClick()
+                mainClock.advanceTimeBy(600)
+                waitForIdle()
+            }
+            assertTrue(!settings, "the settings are still up")
+            ctrlF()
+            waitForIdle()
+            assertSearching("Ctrl+F after the settings")
+        }
+    }
+
+    /** Enter ends the typing and leaves the field; the keys go back to it. */
+    @Test fun theKeysReturnToTheSearchAfterEnter() {
+        for ((name, press) in listOf("Ctrl+F" to ctrlF, "/" to slash)) {
+            laidOutOn(windows[1], { BoardFixture.Home(boards.getValue("idle"), system = "linux") }) {
+                press()
+                waitForIdle()
+                onRoot().performKeyInput { pressKey(Key.Enter) }
+                waitForIdle()
+                assertEquals(0, onAllNodes(hasSetTextAction() and isFocused()).fetchSemanticsNodes().size, "Enter leaves the field")
+                press()
+                waitForIdle()
+                assertSearching("$name after Enter")
+            }
+        }
+    }
+
+    /** Escape closes the search and gives the focus to the magnifier, not to the board behind it. */
+    @Test fun theMagnifierTakesTheFocusOfTheFieldThatCloses() {
+        laidOutOn(windows[1], { BoardFixture.Home(boards.getValue("idle"), system = "linux") }) {
+            ctrlF()
+            waitForIdle()
+            onRoot().performKeyInput { pressKey(Key.Escape) }
+            waitForIdle()
+            assertEquals(0, fields(), "Escape leaves the field open")
+            onNode(isFocused()).assert(hasContentDescription("Search rooms"))
+        }
+    }
+
+    /** Tab goes from one control to the next, all the way round, and stands on nothing in between. */
+    @Test fun everyStopOfTabIsAControl() {
+        laidOutOn(windows[1], { BoardFixture.Home(boards.getValue("new"), system = "linux") }) {
+            for (back in listOf(false, true)) repeat(12) { press ->
+                onRoot().performKeyInput {
+                    if (back) withKeyDown(Key.ShiftLeft) { pressKey(Key.Tab) } else pressKey(Key.Tab)
+                }
+                waitForIdle()
+                assertEquals(1, onAllNodes(isFocused()).fetchSemanticsNodes().size, "press ${press + 1} of Tab${if (back) " backwards" else ""} is on nothing")
             }
         }
     }
 
     /** On a low window the head scrolls away with the list; the key brings the field back into sight. */
     @Test fun theKeyFindsTheSearchThatWasScrolledAway() {
-        laidOutOn(low, { BoardFixture.Home(BoardFixture.Scene(connected = true, scrolledBy = 900)) }) {
-            onRoot().performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.F) } }
+        laidOutOn(low, { BoardFixture.Home(BoardFixture.Scene(connected = true, scrolledBy = 900), system = "linux") }) {
+            ctrlF()
             mainClock.advanceTimeBy(1_000)
             waitForIdle()
             val field = onAllNodes(hasSetTextAction()).onFirst().fetchSemanticsNode()
@@ -320,6 +446,9 @@ class OneColumnTest {
     /**
      * On a television the button is not a press of Down away: thirty rooms are
      * before it. It is one press towards the end of the line, from any of them.
+     *
+     * With the four arrows and nothing else, since a remote has no Tab. Where nothing
+     * has the focus yet, Down is also how the system gives it to a window just opened.
      */
     @Test fun aRemoteReachesTheButtonFromAnyRoom() {
         for ((language, towardsTheEnd) in listOf("en" to FocusDirection.Right, "fa" to FocusDirection.Left)) {
@@ -327,20 +456,45 @@ class OneColumnTest {
             val television = Phone("television", 960, 540, language = language)
             laidOutOn(television, {
                 focus = LocalFocusManager.current
-                BoardFixture.Home(boards.getValue("idle"))
+                BoardFixture.Home(boards.getValue("idle"), system = "android")
             }) {
-                fun focused(): Rect = onNode(isFocused()).fetchSemanticsNode().place()
+                fun press(arrow: FocusDirection) = runOnIdle { focus!!.moveFocus(arrow) }
+                fun focused(): Rect = onNode(isFocused() and hasClickAction()).fetchSemanticsNode().place()
                 val button = onAllNodes(hasClickAction()).fetchSemanticsNodes().map { it.place() }
                     .filter { it.bottom <= television.heightDp * DENSITY }.maxBy { it.bottom }
-                runOnIdle { focus!!.moveFocus(FocusDirection.Next) }
-                repeat(6) { runOnIdle { focus!!.moveFocus(FocusDirection.Down) } }
+                press(FocusDirection.Down)
+                onNode(isFocused() and hasClickAction()).assertIsDisplayed()
+                repeat(6) { press(FocusDirection.Down) }
                 val room = focused()
                 assertEquals(button.width, room.width, 1f, "six presses down is not a room in $language")
                 assertTrue(room.bottom < button.top, "six presses down is past the rooms in $language")
-                runOnIdle { focus!!.moveFocus(towardsTheEnd) }
+                press(towardsTheEnd)
                 assertEquals(button, focused(), "one press towards the end of the line in $language")
-                runOnIdle { focus!!.moveFocus(FocusDirection.Up) }
+                press(FocusDirection.Up)
                 assertTrue(focused().bottom < button.top, "there is no way back to the rooms in $language")
+            }
+        }
+    }
+
+    /**
+     * Android asks what holds the focus to give it up before it takes a press of Back
+     * for a press of Back. Nothing around the board's controls takes it from them, or
+     * the search would close a press late and a remote would be left on nothing.
+     */
+    @Test fun backIsNotSpentOnTheFocus() {
+        for (system in listOf("android", "ios")) {
+            var focus: FocusManager? = null
+            laidOutOn(windows[0], {
+                focus = LocalFocusManager.current
+                BoardFixture.Home(boards.getValue("idle"), system = system)
+            }) {
+                onNodeWithContentDescription("Application settings").requestFocus()
+                assertTrue(!runOnIdle { focus!!.moveFocus(FocusDirection.Exit) }, "a control of the board gives its focus up on $system")
+                onNodeWithContentDescription("Search rooms").performClick()
+                waitForIdle()
+                assertSearching("the magnifier on $system")
+                assertTrue(!runOnIdle { focus!!.moveFocus(FocusDirection.Exit) }, "the search field gives its focus up on $system")
+                assertSearching("Back on $system")
             }
         }
     }

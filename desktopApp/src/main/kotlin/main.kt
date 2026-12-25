@@ -637,7 +637,9 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
                     showSplitTunnelingButton = outsideAppsOffered,
                     canScanQr = false,
                     onAppSettingsClick = { showDesktopSettings = true },
-                    onSplitTunnelingClick = { showOutsideApps = true }
+                    onSplitTunnelingClick = { showOutsideApps = true },
+                    // The two pages below, which are drawn over the board and leave it in place.
+                    covered = showDesktopSettings || (showOutsideApps && outsideAppsOffered)
                 )
 
                 if (showDesktopSettings) {
