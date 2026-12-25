@@ -585,13 +585,15 @@ $windowsOwn = [ordered]@{
     '\\CapabilityAccessManager\\'           = 'what a program asked for'
     '\\CurrentVersion\\UFH\\SHC\b'          = 'the shortcuts the Start menu showed'
     '\\CloudStore\\Store\\Cache\\.*\$\$windows\.data\.unifiedtile\.' = 'the tiles the Start menu showed'
+    # The app never names this folder: the Firefox of GitHub's image starts its own tasks.
+    '\\AppData\\Roaming\\Mozilla(\\|$)'     = 'the Firefox of this machine'
 }
 function Get-Changes($before, $after) {
     foreach ($entry in $after) {
         if ($before.Contains($entry) -or $entry.StartsWith('proxy: ')) { continue }
         if ($entry -ieq $data) { continue }
         $reason = $windowsOwn.Keys | Where-Object { $entry -match $_ } | Select-Object -First 1
-        if ($reason) { Say "     left by Windows, $($windowsOwn[$reason]): $entry" } else { "left behind: $entry" }
+        if ($reason) { Say "     not ours, $($windowsOwn[$reason]): $entry" } else { "left behind: $entry" }
     }
     foreach ($entry in $before) {
         if ($entry.StartsWith('proxy: ') -and -not $after.Contains($entry)) { "the person had '$entry' and now: $(@($after | Where-Object { $_.StartsWith('proxy: ') }) -join ', ')" }
