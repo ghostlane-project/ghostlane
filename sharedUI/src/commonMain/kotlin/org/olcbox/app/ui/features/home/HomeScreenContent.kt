@@ -1,5 +1,9 @@
 package org.olcbox.app.ui.features.home
 
+import org.olcbox.app.ui.components.kit.LocalPkComputer
+import androidx.compose.foundation.layout.fillMaxHeight
+import org.olcbox.app.ui.components.kit.PkVerticalScrollbar
+import org.olcbox.app.data.model.SubscriptionSort
 import multiplatform_app.sharedui.generated.resources.Res
 import org.jetbrains.compose.resources.stringResource
 import multiplatform_app.sharedui.generated.resources.add_connection
@@ -138,6 +142,8 @@ data class HomeChrome(
     /** Whether [notice] is a failure the user may wave away, rather than a block. */
     val noticeDismissible: Boolean,
     val heading: String,
+    /** The order of the lists, and its name as the sort button says it. */
+    val sort: SubscriptionSort,
     val sortLabel: String,
     val action: PkAction,
     val showAppSettingsButton: Boolean,
@@ -173,7 +179,9 @@ data class HomeBoard(
     val showCustomLocation: Boolean,
     val showGetSubscription: Boolean,
     /** What the search field holds. Not kept across launches. */
-    val query: String = ""
+    val query: String = "",
+    /** Whether this device can read a QR code. */
+    val canScanQr: Boolean = false
 )
 
 /** One place for every callback, so the signature below stays readable. */
@@ -185,7 +193,7 @@ data class HomeCallbacks(
     val onSplitTunnelingClick: () -> Unit,
     val onAddClick: () -> Unit,
     val onSettingsClick: () -> Unit,
-    val onSortClick: () -> Unit,
+    val onSortSelected: (SubscriptionSort) -> Unit,
     val onFilterSelected: (String?) -> Unit,
     val onActionClick: () -> Unit,
     val onDismissNotice: () -> Unit,
@@ -209,7 +217,9 @@ data class HomeCallbacks(
     /** The search field's text changed; an empty one is no search. */
     val onQueryChange: (String) -> Unit = {},
     /** Clears the search and the chip, for a board they leave empty. */
-    val onShowAll: () -> Unit = {}
+    val onShowAll: () -> Unit = {},
+    /** A press on a full room, which does not choose it. */
+    val onFullRoom: () -> Unit = {}
 )
 
 /**
@@ -440,6 +450,10 @@ private fun HomeBoardColumn(
                 Spacer(Modifier.height(16.dp))
             }
         }
+        // At the edge of the window, not of the column: where one looks for it.
+        if (LocalPkComputer.current) {
+            PkVerticalScrollbar(scrollState, Modifier.align(Alignment.CenterEnd).fillMaxHeight())
+        }
     }
 }
 
@@ -563,8 +577,9 @@ private fun HomeBoardHead(
     PkBoardHead(
         modifier = Modifier.pkPageMargins(0.dp),
         heading = chrome.heading,
+        sort = chrome.sort,
         sortLabel = chrome.sortLabel,
-        onSortClick = callbacks.onSortClick,
+        onSortSelected = callbacks.onSortSelected,
         showSort = !board.model.isEmpty,
         searchButton = if (magnifierInHead) {
             {
@@ -590,7 +605,10 @@ private fun HomeBoardHead(
                             }
                         }
                         Row(
-                            modifier = Modifier.fillMaxWidth().bringIntoViewRequester(search.place),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp)
+                                .bringIntoViewRequester(search.place),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Box(modifier = Modifier.weight(1f)) {
@@ -676,6 +694,8 @@ private fun HomeRoomBoard(board: HomeBoard, callbacks: HomeCallbacks) {
         onAddSubscriptionClick = callbacks.onAddClick,
         onAddLocationClick = callbacks.onAddLocationClick,
         onGetSubscriptionClick = callbacks.onGetSubscriptionClick,
-        onShowAll = callbacks.onShowAll
+        onShowAll = callbacks.onShowAll,
+        onFullRoom = callbacks.onFullRoom,
+        canScanQr = board.canScanQr
     )
 }

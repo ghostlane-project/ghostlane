@@ -123,3 +123,12 @@ The offer of a new version and every "Remove?" or "Add?" question now look like 
 With very large text the two choices in your own routing rules stand one under the other instead of breaking their words.
 
 The Android QR scanner shows where to put the code, and after a refused camera it stays, says what to do and opens the app's settings.
+
+### The main screen
+
+- With no server yet, the screen now says what to add: the link, QR code or file from your provider.
+- The small grey text is brighter and can be read, and the error mark has its dot.
+- What the mouse, the Tab key or a TV remote is on is now plain to see. On a computer, resting the mouse on an icon shows its name, the list has a scrollbar and all the filters are in sight.
+- The sort button opens the three orders by name: the provider's order, by latency, by name. Measuring has a dial icon.
+- Pressing a full room says that it is full. Holding your own server no longer flashes an empty screen.
+- Your own servers are under "My servers", and a selected server says "Looks like" before how its traffic looks.

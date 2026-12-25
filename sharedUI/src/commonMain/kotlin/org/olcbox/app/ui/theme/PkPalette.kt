@@ -13,8 +13,11 @@ data class PkPalette(
     val successSoft: Color = Color(0x1F4ADE80),
     val warning: Color = Color(0xFFF59E0B),
     val danger: Color = Color(0xFFF43F5E),
-    val textDim: Color = Color(0xFF8B93A8),
-    val textMuted: Color = Color(0xFF555A72),
+    val textDim: Color = Color(0xFF969EB4),
+    /**
+     * The faintest text. Still 4.5 to 1 on a card, and a step under [textDim].
+     */
+    val textMuted: Color = Color(0xFF7A8099),
     val gridLine: Color = Color(0x06FFFFFF),
     val tonBlue: Color = Color(0xFF0098EA),
     /**

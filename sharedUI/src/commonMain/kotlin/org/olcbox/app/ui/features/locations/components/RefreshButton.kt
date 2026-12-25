@@ -72,7 +72,7 @@ fun SubscriptionRefreshButton(
 }
 
 /**
- * Measure latency. A bolt, because what it reports is speed.
+ * Measure latency. A dial: the bolt is what picks the fastest server.
  *
  * Always offered on a group that has anything measurable in it, including where
  * nothing can be measured this instant: a control that appears and disappears is
@@ -102,7 +102,7 @@ fun LatencyButton(
     }
 
     PkIconButton(
-        icon = PkIcons.Bolt,
+        icon = PkIcons.Speed,
         contentDescription = stringResource(Res.string.measure_latency),
         onClick = onClick,
         modifier = modifier,

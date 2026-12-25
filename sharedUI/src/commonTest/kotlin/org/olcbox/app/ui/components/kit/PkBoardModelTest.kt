@@ -23,7 +23,7 @@ class PkBoardModelTest {
             bypassProvider = "telemost",
             transport = "vp8channel"
         )
-        assertEquals("a Telemost media session", wireShape(config))
+        assertEquals("Looks like a Telemost media session", wireShape(config))
     }
 
     @Test
@@ -33,7 +33,7 @@ class PkBoardModelTest {
             rawLink = "vless://11111111-1111-1111-1111-111111111111@example.com:443" +
                 "?security=reality&pbk=abcdef&sni=www.microsoft.com&fp=chrome#NL"
         )
-        assertEquals("a TLS handshake to a real website", wireShape(config))
+        assertEquals("Looks like a TLS handshake to a real website", wireShape(config))
     }
 
     @Test
@@ -52,7 +52,7 @@ class PkBoardModelTest {
             rawLink = "vless://11111111-1111-1111-1111-111111111111@example.com:443" +
                 "?security=tls&sni=example.com#DE"
         )
-        assertEquals("ordinary HTTPS", wireShape(config))
+        assertEquals("Looks like ordinary HTTPS", wireShape(config))
     }
 
     @Test
@@ -75,7 +75,7 @@ class PkBoardModelTest {
             connectedHere = true
         )
         assertEquals(PkPingState.Unmeasured, reading.state)
-        assertEquals("—", reading.label)
+        assertEquals("", reading.label)
     }
 
     @Test
@@ -101,7 +101,7 @@ class PkBoardModelTest {
     fun nothingMeasuredYetIsADashRatherThanAVerdict() {
         val reading = pingReading(null, isMeasuring = false, failed = false, connectedHere = false)
         assertEquals(PkPingState.Unmeasured, reading.state)
-        assertEquals("—", reading.label)
+        assertEquals("", reading.label)
     }
 
     // ── seats ──────────────────────────────────────────────────────────────
@@ -413,14 +413,10 @@ class PkBoardModelTest {
     }
 
     @Test
-    fun sortCyclesBackToWhereItStarted() {
-        var sort = SubscriptionSort.None
-        assertEquals("AS SERVED", sortLabel(sort))
-        sort = nextSort(sort)
-        assertEquals("PING", sortLabel(sort))
-        sort = nextSort(sort)
-        assertEquals("A–Z", sortLabel(sort))
-        assertEquals(SubscriptionSort.None, nextSort(sort))
+    fun everyOrderSaysWhatItIs() {
+        assertEquals("PROVIDER'S ORDER", sortLabel(SubscriptionSort.None))
+        assertEquals("BY LATENCY", sortLabel(SubscriptionSort.Ping))
+        assertEquals("BY NAME", sortLabel(SubscriptionSort.Alphabetical))
     }
 
     // ── the plan bar ───────────────────────────────────────────────────────

@@ -170,7 +170,7 @@ class BoardFitsTest {
         val phone = Phone("iphone", 393, 852, language = "en")
         measuredOn(phone, { BoardFixture.Home(BoardFixture.Scene(connected = false), shop = oneKind()) }) {
             val search = onNodeWithContentDescription("Search rooms", useUnmergedTree = true).fetchSemanticsNode().place()
-            val sort = onNodeWithText("AS SERVED", useUnmergedTree = true).fetchSemanticsNode().place()
+            val sort = onNodeWithText("PROVIDER'S ORDER", useUnmergedTree = true).fetchSemanticsNode().place()
             assertTrue(search.top < sort.bottom && search.bottom > sort.top, "the search has a row of its own: search $search, sort $sort")
             assertTrue(search.right < sort.left, "the search is not before the sort: search $search, sort $sort")
         }

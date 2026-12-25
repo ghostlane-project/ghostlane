@@ -2,6 +2,7 @@ package org.olcbox.app.ui.features.home
 
 import org.olcbox.app.ui.components.kit.PkDialogText
 import org.olcbox.app.ui.components.kit.PkDialog
+import multiplatform_app.sharedui.generated.resources.room_full_choose_another
 import org.olcbox.app.ui.components.kit.pkTvFocus
 import org.olcbox.app.ui.components.kit.boardWords
 import multiplatform_app.sharedui.generated.resources.Res
@@ -78,7 +79,6 @@ import org.olcbox.app.ui.components.kit.boardAction
 import org.olcbox.app.ui.components.kit.fill
 import org.olcbox.app.ui.components.kit.boardSecondaryAction
 import org.olcbox.app.ui.components.kit.boardHeading
-import org.olcbox.app.ui.components.kit.nextSort
 import org.olcbox.app.ui.components.kit.roomIsBlocked
 import org.olcbox.app.ui.components.kit.sortLabel
 import org.olcbox.app.ui.features.home.components.AddConfigurationSheet
@@ -613,9 +613,10 @@ fun HomeScreen(
                     progress = underWay,
                     transportLabel = selectedConfig?.transportKind()?.label(),
                     bytesLine = sessionTraffic.totals
-                        ?.let { "↓ ${formatByteSize(it.bytesIn)}   ↑ ${formatByteSize(it.bytesOut)}" }
+                        // Arrow, figure and unit hold together when the line wraps.
+                        ?.let { "↓ ${formatByteSize(it.bytesIn)}".tied() + "   " + "↑ ${formatByteSize(it.bytesOut)}".tied() }
                         .orEmpty(),
-                    pingLine = channelLatency?.millis?.let { boardWords.pingMs.fill(it) },
+                    pingLine = channelLatency?.millis?.let { boardWords.pingMs.fill(it).tied() },
                     requiresSetup = requiresSetup,
                     isFull = roomIsBlocked(selectedSlots, mine = state.isVpnConnected),
                     protocolLine = selectedConfig?.protocolLabels()?.joinToString(" · "),
@@ -646,6 +647,7 @@ fun HomeScreen(
             modeNote = stringResource(Res.string.status_proxy_only)
                 .takeIf { onProxyModeClick != null && state.isVpnConnected && !countsTraffic },
             heading = boardHeading(model.hasRooms, boardWords),
+            sort = subscriptionSettings.sort,
             sortLabel = sortLabel(subscriptionSettings.sort, boardWords),
             action = boardAction(
                 requiresSetup = requiresSetup,
@@ -673,6 +675,7 @@ fun HomeScreen(
             revokedKeys = locationViewModel.olcrtcRevoked,
             transportFilter = transportFilter,
             query = searchQuery,
+            canScanQr = canScanQr,
             isRefreshingSubscriptions = isRefreshingSubscriptions,
             refreshingSubscriptionUrl = refreshingSubscriptionUrl,
             lowestSubscriptionUrls = lowestSubscriptionUrls,
@@ -690,10 +693,15 @@ fun HomeScreen(
             onSplitTunnelingClick = onSplitTunnelingClick,
             onAddClick = { isAddSheetOpen = true },
             onSettingsClick = onAppSettingsClick,
-            onSortClick = {
-                viewModel.updateSubscriptionSettings(
-                    subscriptionSettings.copy(sort = nextSort(subscriptionSettings.sort))
-                )
+            onSortSelected = { sort ->
+                viewModel.updateSubscriptionSettings(subscriptionSettings.copy(sort = sort))
+            },
+            onFullRoom = {
+                scope.launch {
+                    // One line, however many times the room is pressed.
+                    snackbarHostState.currentSnackbarData?.dismiss()
+                    snackbarHostState.showSnackbar(getString(Res.string.room_full_choose_another))
+                }
             },
             onFilterSelected = { key -> viewModel.changeSubscriptionSettings { it.copy(transportFilter = key) } },
             onQueryChange = { searchQuery = it },
@@ -1072,6 +1080,9 @@ internal fun statusValue(
     // the server beside it in the list.
     else -> exitName?.trim().orEmpty()
 }
+
+/** With every space one that a line cannot be broken at. */
+private fun String.tied(): String = replace(' ', '\u00A0')
 
 /**
  * How often the server is re-asked how full each olcRTC node is.
