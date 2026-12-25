@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What the system draws before the first frame of ours, and behind it: the
+     app's own near-black. With the system's theme that window was mid grey, a
+     jump on every start. The app is always dark, so the bars are too. -->
+<resources>
+    <color name="ghostlane_background">#07080D</color>
+
+    <style name="Theme.Ghostlane" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/ghostlane_background</item>
+        <item name="android:statusBarColor">@color/ghostlane_background</item>
+        <item name="android:navigationBarColor">@color/ghostlane_background</item>
+    </style>
+</resources>

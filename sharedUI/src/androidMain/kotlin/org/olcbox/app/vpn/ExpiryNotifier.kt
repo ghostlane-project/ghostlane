@@ -27,6 +27,7 @@ import org.olcbox.app.data.model.decodeExpiryMark
 import org.olcbox.app.data.model.encode
 import org.olcbox.app.data.model.expiryNoticesDue
 import org.olcbox.app.data.repository.LocationsRepository
+import org.olcbox.app.sharedui.R
 import org.olcbox.app.ui.components.kit.PkBrand
 import org.olcbox.app.ui.tv.isTelevision
 import org.olcbox.app.vpn.data.KEY_EXPIRY_NOTICE_MARKS
@@ -129,7 +130,7 @@ internal object ExpiryNotifier {
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
             .setContentTitle(notice.title ?: PkBrand.name)
             .setContentText(text)
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setSmallIcon(R.drawable.ic_stat_ghostlane)
             .setAutoCancel(true)
             .setOngoing(false)
         context.packageManager.getLaunchIntentForPackage(context.packageName)?.let { launch ->

@@ -17,6 +17,7 @@ import multiplatform_app.sharedui.generated.resources.server_list_added
 import multiplatform_app.sharedui.generated.resources.server_list_not_found
 import multiplatform_app.sharedui.generated.resources.server_list_qr
 import multiplatform_app.sharedui.generated.resources.server_list_removed
+import multiplatform_app.sharedui.generated.resources.share_no_server_list
 import multiplatform_app.sharedui.generated.resources.unknown_error
 import multiplatform_app.sharedui.generated.resources.update_allow_install
 import multiplatform_app.sharedui.generated.resources.update_already_downloaded
@@ -29,7 +30,10 @@ import multiplatform_app.sharedui.generated.resources.update_installing
 import multiplatform_app.sharedui.generated.resources.update_service_unavailable
 import multiplatform_app.sharedui.generated.resources.update_up_to_date
 import org.jetbrains.compose.resources.getString
+import android.Manifest
 import android.app.Activity
+import android.content.pm.PackageManager
+import android.os.Build
 import android.content.Intent
 import android.net.Uri
 import android.net.VpnService
@@ -42,6 +46,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import androidx.datastore.preferences.core.edit
+import org.olcbox.app.net.SharedText
+import org.olcbox.app.ui.components.NotificationAskDialog
+import org.olcbox.app.vpn.NotificationAsk
+import org.olcbox.app.vpn.data.KEY_NOTIFICATION_ASKED
+import org.olcbox.app.vpn.data.vpnPrefDataStore
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -86,6 +97,8 @@ fun AndroidMainScreen(
     appUpdateService: AppUpdateService? = null,
     /** An import link the activity received; taken once, then cleared. */
     pendingImportLink: MutableStateFlow<String?>? = null,
+    /** Plain text another app shared to us; anyone's, taken once, then cleared. */
+    pendingSharedText: MutableStateFlow<String?>? = null,
     /**
      * Whether a seller's block under its list carries its button. False in the
      * build Google Play distributes ([LocalSellerButtons] says why).
@@ -98,7 +111,8 @@ fun AndroidMainScreen(
             locationViewModel = locationViewModel,
             vpnManager = vpnManager,
             appUpdateService = appUpdateService,
-            pendingImportLink = pendingImportLink
+            pendingImportLink = pendingImportLink,
+            pendingSharedText = pendingSharedText
         )
     }
 }
@@ -109,7 +123,8 @@ private fun AndroidMainScreenContent(
     locationViewModel: LocationViewModel,
     vpnManager: AndroidVpnManager,
     appUpdateService: AppUpdateService?,
-    pendingImportLink: MutableStateFlow<String?>?
+    pendingImportLink: MutableStateFlow<String?>?,
+    pendingSharedText: MutableStateFlow<String?>?
 ) {
 
     var currentScreenRoute by rememberSaveable { mutableStateOf("home") }
@@ -139,9 +154,27 @@ private fun AndroidMainScreenContent(
     // server list from a phone on the same network instead.
     val television = remember(context) { context.isTelevision() }
     val camera = remember(context) { context.hasCamera() }
-    var phoneImportOpen by remember { mutableStateOf(false) }
+    var phoneImportOpen by rememberSaveable { mutableStateOf(false) }
     var routerExportUrl by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+
+    // Android's permission to notify, asked for after a first Connect with one
+    // line of our own before it. The connection goes on whatever the answer.
+    var askNotifications by rememberSaveable { mutableStateOf(false) }
+    val notificationRequest = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { }
+    fun askForNotificationsOnce() {
+        scope.launch {
+            val asked = context.vpnPrefDataStore.data.first()[KEY_NOTIFICATION_ASKED] == true
+            val granted = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+            if (NotificationAsk.due(Build.VERSION.SDK_INT, granted, television, asked)) {
+                context.vpnPrefDataStore.edit { it[KEY_NOTIFICATION_ASKED] = true }
+                askNotifications = true
+            }
+        }
+    }
 
     // A list's last days are told when the screen opens and after every saved change
     // of the lists (a refresh brings the provider's newest date); the notifier decides
@@ -165,10 +198,10 @@ private fun AndroidMainScreenContent(
     val pendingVpnAction = remember {
         mutableStateOf<PendingVpnPermissionAction?>(null)
     }
-    var isAppSettingsOpen by remember { mutableStateOf(false) }
-    var appSettingsInitialRoute by remember { mutableStateOf(AppSettingsInitialRoute.Hub) }
+    var isAppSettingsOpen by rememberSaveable { mutableStateOf(false) }
+    var appSettingsInitialRoute by rememberSaveable { mutableStateOf(AppSettingsInitialRoute.Hub) }
     var shareSheetPayload by remember { mutableStateOf<Pair<String, String>?>(null) }
-    var splitTunnelRestartPending by remember { mutableStateOf(false) }
+    var splitTunnelRestartPending by rememberSaveable { mutableStateOf(false) }
     val updateSettingsStore = remember(context) {
         AndroidUpdateSettingsStore(context)
     }
@@ -348,12 +381,41 @@ private fun AndroidMainScreenContent(
         }
     }
 
+    // Text shared from a chat or a browser goes through the same question as a
+    // pressed link, when there is a server list in it at all.
+    if (pendingSharedText != null) {
+        val noServerListText = stringResource(Res.string.share_no_server_list)
+        LaunchedEffect(pendingSharedText) {
+            pendingSharedText.collect { text ->
+                if (text == null) return@collect
+                pendingSharedText.value = null
+                val payload = SharedText.importPayload(text)
+                if (payload == null) {
+                    Toast.makeText(context, noServerListText, Toast.LENGTH_LONG).show()
+                    return@collect
+                }
+                viewModel.askBeforeImport(
+                    rawText = payload,
+                    onComplete = {
+                        reloadLocationsAfterImport {
+                            Toast.makeText(context, serverListAddedText, Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    onError = { message -> Toast.makeText(context, message, Toast.LENGTH_LONG).show() }
+                )
+            }
+        }
+    }
+
     val vpnRequestLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result: ActivityResult ->
         if (result.resultCode == Activity.RESULT_OK) {
             when (val action = pendingVpnAction.value) {
-                PendingVpnPermissionAction.Toggle -> viewModel.ToggleVpn()
+                PendingVpnPermissionAction.Toggle -> {
+                    viewModel.ToggleVpn()
+                    askForNotificationsOnce()
+                }
                 is PendingVpnPermissionAction.RestartWithMode -> {
                     vpnManager.selectConnectionMode(action.mode)
                     viewModel.restartVpnIfRunning()
@@ -433,7 +495,9 @@ private fun AndroidMainScreenContent(
                 pendingVpnAction.value = PendingVpnPermissionAction.Toggle
                 vpnRequestLauncher.launch(prepIntent)
             } else {
+                val connects = !homeState.isVpnConnected && !homeState.isVpnLoading
                 viewModel.ToggleVpn()
+                if (connects) askForNotificationsOnce()
             }
         },
         onImportFileRequested = {
@@ -493,12 +557,10 @@ private fun AndroidMainScreenContent(
         onImportFromPhoneRequested = if (television || !camera) ({ phoneImportOpen = true }) else null,
         onAppSettingsClick = {
             appSettingsInitialRoute = AppSettingsInitialRoute.Hub
-            vpnManager.refreshInstalledApps()
             isAppSettingsOpen = true
         },
         onSplitTunnelingClick = {
             appSettingsInitialRoute = AppSettingsInitialRoute.SplitTunneling
-            vpnManager.refreshInstalledApps()
             isAppSettingsOpen = true
         }
     )
@@ -547,7 +609,21 @@ private fun AndroidMainScreenContent(
         )
     }
 
+    if (askNotifications) {
+        NotificationAskDialog(
+            onContinue = {
+                askNotifications = false
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    notificationRequest.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+            },
+            onLater = { askNotifications = false }
+        )
+    }
+
     if (isAppSettingsOpen) {
+        // Also after the screen was built again, which opens without the Settings button.
+        LaunchedEffect(Unit) { vpnManager.refreshInstalledApps() }
         AppSettingsSheet(
             initialRoute = appSettingsInitialRoute,
             selectedMode = connectionMode,

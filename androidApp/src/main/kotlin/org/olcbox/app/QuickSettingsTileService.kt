@@ -14,12 +14,14 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
+import org.olcbox.app.vpn.AutomationControl
+import org.olcbox.app.vpn.AutomationRule
 import org.olcbox.app.vpn.VpnStatus
 import org.olcbox.app.vpn.service.OlcboxVpnActions
 import org.olcbox.app.vpn.service.OlcboxVpnState
 
 /**
- * Android Quick Settings tile that toggles the Olcbox VPN on/off.
+ * Android Quick Settings tile that toggles the VPN on/off.
  *
  * Appears in the notification shade. Tap it to start or stop the VPN.
  * If VPN permission hasn't been granted yet, opens the main app instead.
@@ -58,9 +60,10 @@ class QuickSettingsTileService : TileService() {
     override fun onClick() {
         super.onClick()
 
-        val isConnected = OlcboxVpnState.isConnected.value
-
-        if (isConnected) {
+        // A lit tile means on, and a tap on it means off: connecting and
+        // reconnecting are on. A stop that is under way is left alone.
+        if (OlcboxVpnState.status.value is VpnStatus.Stopping) return
+        if (AutomationControl.tunnelUpOrComingUp()) {
             stopVpn()
         } else {
             // VpnService.prepare() returns null when permission is already held.
@@ -122,32 +125,19 @@ class QuickSettingsTileService : TileService() {
 
     private fun updateTile(status: VpnStatus) {
         val tile = qsTile ?: return
-        when (status) {
-            is VpnStatus.Connected -> {
-                tile.state = Tile.STATE_ACTIVE
-                tile.label = getString(R.string.qs_tile_label)
-                tile.contentDescription = getString(R.string.qs_tile_connected)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    tile.subtitle = getString(R.string.qs_tile_connected)
-                }
+        val words = getString(
+            when (status) {
+                is VpnStatus.Connected -> R.string.qs_tile_connected
+                is VpnStatus.Connecting, is VpnStatus.Reconnecting -> R.string.qs_tile_connecting
+                else -> R.string.qs_tile_disconnected
             }
-            is VpnStatus.Connecting, is VpnStatus.Reconnecting -> {
-                tile.state = Tile.STATE_ACTIVE
-                tile.label = getString(R.string.qs_tile_label)
-                tile.contentDescription = getString(R.string.qs_tile_connecting)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    tile.subtitle = getString(R.string.qs_tile_connecting)
-                }
-            }
-            else -> {
-                tile.state = Tile.STATE_INACTIVE
-                tile.label = getString(R.string.qs_tile_label)
-                tile.contentDescription = getString(R.string.qs_tile_disconnected)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    tile.subtitle = getString(R.string.qs_tile_disconnected)
-                }
-            }
-        }
+        )
+        tile.state = if (AutomationRule.isUpOrComingUp(status)) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
+        tile.label = getString(R.string.qs_tile_label)
+        // A screen reader says the description in place of the label, so it names the app too.
+        tile.contentDescription = "${getString(R.string.qs_tile_label)}, $words"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) tile.subtitle = words
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) tile.stateDescription = words
         tile.updateTile()
     }
 }

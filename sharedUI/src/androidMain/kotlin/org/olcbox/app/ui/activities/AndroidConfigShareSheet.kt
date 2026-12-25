@@ -6,8 +6,8 @@ import multiplatform_app.sharedui.generated.resources.action_copy
 import multiplatform_app.sharedui.generated.resources.action_share
 import multiplatform_app.sharedui.generated.resources.copied
 import multiplatform_app.sharedui.generated.resources.qr_code
-import org.olcbox.app.ui.icons.PkIcons
 import org.olcbox.app.data.importer.sensitiveClip
+import org.olcbox.app.ui.features.home.components.PkSheetButton
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
@@ -23,15 +23,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.BottomSheetDefaults
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -112,26 +107,21 @@ internal fun AndroidConfigShareSheet(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                OutlinedButton(
+                // The kit's buttons take the television's focus ring; Material's only tint.
+                PkSheetButton(
+                    label = stringResource(Res.string.action_copy),
                     onClick = {
                         context.copySharePayload(payload)
                         Toast.makeText(context, copiedText, Toast.LENGTH_SHORT).show()
                     },
                     modifier = Modifier.weight(1f)
-                ) {
-                    Icon(PkIcons.ContentCopy, contentDescription = null)
-                    Spacer(Modifier.size(8.dp))
-                    Text(stringResource(Res.string.action_copy))
-                }
-
-                Button(
+                )
+                PkSheetButton(
+                    label = stringResource(Res.string.action_share),
                     onClick = { context.sharePayload(payload, title) },
+                    primary = true,
                     modifier = Modifier.weight(1f)
-                ) {
-                    Icon(Icons.Outlined.Share, contentDescription = null)
-                    Spacer(Modifier.size(8.dp))
-                    Text(stringResource(Res.string.action_share))
-                }
+                )
             }
         }
     }

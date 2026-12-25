@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Quick Settings tile -->
+    <string name="qs_tile_label">Ghostlane</string>
+    <string name="qs_tile_connected">متصل</string>
+    <string name="qs_tile_connecting">در حال اتصال…</string>
+    <string name="qs_tile_disconnected">قطع</string>
+</resources>

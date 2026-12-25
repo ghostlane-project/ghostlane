@@ -32,6 +32,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import org.olcbox.app.ui.components.kit.pkTvFocus
 import org.olcbox.app.ui.components.kit.PkEvenRow
 import org.olcbox.app.update.AppUpdateInfo
 
@@ -110,12 +111,14 @@ fun ApplicationUpdateOfferSheet(
 
             PkEvenRow(gap = 12.dp) {
                 OutlinedButton(
+                    modifier = Modifier.pkTvFocus(),
                     onClick = onLater,
                     enabled = downloadProgress == null
                 ) {
                     Text(stringResource(Res.string.action_later), textAlign = TextAlign.Center)
                 }
                 Button(
+                    modifier = Modifier.pkTvFocus(),
                     onClick = onDownload,
                     enabled = downloadProgress == null
                 ) {

@@ -146,6 +146,9 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -203,6 +206,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -258,6 +263,7 @@ import org.olcbox.app.vpn.SystemKillSwitch
 import org.olcbox.app.vpn.killSwitch
 import org.olcbox.app.vpn.lockdownNote
 import org.olcbox.app.vpn.service.OlcboxVpnState
+import org.olcbox.app.ui.components.kit.pkTvFocus
 import java.text.DateFormat
 import java.util.Date
 
@@ -306,7 +312,7 @@ internal fun AppSettingsSheet(
     onSplitTunnelAppsSelected: (AndroidSplitTunnelList, Set<String>) -> Unit
 ) {
     val scope = rememberCoroutineScope()
-    var route by remember(initialRoute) { mutableStateOf(initialRoute.toRoute()) }
+    var route by rememberSaveable(initialRoute, stateSaver = AppSettingsRouteSaver) { mutableStateOf(initialRoute.toRoute()) }
     var autoBypassPackages by remember { mutableStateOf<Set<String>>(emptySet()) }
     var russianBypassPresetEnabled by remember { mutableStateOf(false) }
 
@@ -1257,12 +1263,14 @@ private fun ApplicationLogsSettingsContent(
                 // with the line to themselves.
                 FlowRow(horizontalArrangement = Arrangement.End) {
                     TextButton(
+                        modifier = Modifier.pkTvFocus(),
                         enabled = logs.isNotEmpty(),
                         onClick = onSaveClick
                     ) {
                         Text(stringResource(Res.string.action_save), maxLines = 1, softWrap = false)
                     }
                     TextButton(
+                        modifier = Modifier.pkTvFocus(),
                         enabled = logs.isNotEmpty(),
                         onClick = onShareClick
                     ) {
@@ -1322,6 +1330,7 @@ private fun UpdatesSettingsContent(
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             AppUpdateSettings.INTERVAL_PRESETS.forEach { hours ->
                 FilterChip(
+                    modifier = Modifier.pkTvFocus(),
                     selected = settings.intervalHours == hours,
                     onClick = { onIntervalSelected(hours) },
                     label = { Text(stringResource(Res.string.hours_short, hours)) }
@@ -1373,6 +1382,7 @@ private fun UpdatesSettingsContent(
         Button(
             onClick = onCheckUpdatesClick,
             modifier = Modifier
+                .pkTvFocus()
                 .fillMaxWidth()
                 .heightIn(min = 52.dp)
         ) {
@@ -1455,7 +1465,7 @@ private fun SubscriptionShareRow(
                 Text(stringResource(Res.string.remove_server_list_text, item.name, item.locationCount))
             },
             confirmButton = {
-                TextButton(onClick = {
+                TextButton(modifier = Modifier.pkTvFocus(), onClick = {
                     confirmDelete = false
                     onDeleteClick()
                 }) {
@@ -1463,7 +1473,7 @@ private fun SubscriptionShareRow(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { confirmDelete = false }) { Text(stringResource(Res.string.action_cancel)) }
+                TextButton(onClick = { confirmDelete = false }, modifier = Modifier.pkTvFocus()) { Text(stringResource(Res.string.action_cancel)) }
             }
         )
     }
@@ -1518,19 +1528,19 @@ private fun SubscriptionShareRow(
             // Wraps: four buttons in a language with long words do not fit one line.
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 onShareClick?.let { onClick ->
-                    TextButton(onClick = onClick) {
+                    TextButton(onClick = onClick, modifier = Modifier.pkTvFocus()) {
                         Text(stringResource(Res.string.action_qr_share))
                     }
                 }
                 onRouterClick?.let { onClick ->
-                    TextButton(onClick = onClick) {
+                    TextButton(onClick = onClick, modifier = Modifier.pkTvFocus()) {
                         Text(stringResource(Res.string.router_export))
                     }
                 }
-                TextButton(onClick = onRefreshClick) {
+                TextButton(onClick = onRefreshClick, modifier = Modifier.pkTvFocus()) {
                     Text(stringResource(Res.string.action_refresh))
                 }
-                TextButton(onClick = { confirmDelete = true }) {
+                TextButton(onClick = { confirmDelete = true }, modifier = Modifier.pkTvFocus()) {
                     Text(stringResource(Res.string.action_remove), color = MaterialTheme.colorScheme.error)
                 }
             }
@@ -1745,7 +1755,8 @@ private fun SplitTunnelRoutingOption(
             // At least this: a row as tall as its text, not a text cut to its row.
             .heightIn(min = 74.dp)
             .clip(RoundedCornerShape(18.dp))
-            .clickable(enabled = enabled, onClick = onClick),
+            // One stop for a remote: the row is the radio button.
+            .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onClick),
         shape = RoundedCornerShape(18.dp),
         color = containerColor,
         border = BorderStroke(1.dp, borderColor)
@@ -1798,7 +1809,8 @@ private fun SplitTunnelRoutingOption(
             RadioButton(
                 selected = selected,
                 enabled = enabled,
-                onClick = onClick
+                onClick = null,
+                modifier = Modifier.padding(12.dp)
             )
         }
     }
@@ -2140,6 +2152,7 @@ private fun SocksProxySettingsForm(
             verticalAlignment = Alignment.CenterVertically
         ) {
             TextButton(
+                modifier = Modifier.pkTvFocus(),
                 enabled = enabled,
                 onClick = onRegeneratePassword
             ) {
@@ -2149,6 +2162,7 @@ private fun SocksProxySettingsForm(
             Spacer(Modifier.width(8.dp))
 
             Button(
+                modifier = Modifier.pkTvFocus(),
                 enabled = canSave,
                 onClick = onSaveSettings
             ) {
@@ -2200,6 +2214,7 @@ private fun RussianBypassPresetChips(
         verticalAlignment = Alignment.CenterVertically
     ) {
         FilterChip(
+            modifier = Modifier.pkTvFocus(),
             selected = active,
             enabled = enabled,
             onClick = onClick,
@@ -2287,7 +2302,8 @@ private fun SplitTunnelAppRow(
             // At least this: a row as tall as its text, not a text cut to its row.
             .heightIn(min = 76.dp)
             .clip(RoundedCornerShape(18.dp))
-            .clickable(enabled = enabled, onClick = onClick),
+            // One stop for a remote: the row is the checkbox.
+            .toggleable(value = selected, enabled = enabled, role = Role.Checkbox, onValueChange = { onClick() }),
         shape = RoundedCornerShape(18.dp),
         color = containerColor,
         border = BorderStroke(1.dp, borderColor)
@@ -2365,7 +2381,8 @@ private fun SplitTunnelAppRow(
             Checkbox(
                 checked = selected,
                 enabled = enabled,
-                onCheckedChange = { onClick() }
+                onCheckedChange = null,
+                modifier = Modifier.padding(12.dp)
             )
         }
     }
@@ -2442,6 +2459,28 @@ private sealed class AppSettingsRoute(val depth: Int) {
     object ApplicationLogs : AppSettingsRoute(1)
     data class AppList(val list: AndroidSplitTunnelList) : AppSettingsRoute(2)
 }
+
+/** The open page by name, so that a screen built again opens on it. */
+private val AppSettingsRouteSaver: Saver<AppSettingsRoute, String> = Saver(
+    save = { route ->
+        when (route) {
+            is AppSettingsRoute.AppList -> "AppList:${route.list.name}"
+            else -> route::class.simpleName
+        }
+    },
+    restore = { saved ->
+        if (saved.startsWith("AppList:")) {
+            AppSettingsRoute.AppList(AndroidSplitTunnelList.valueOf(saved.removePrefix("AppList:")))
+        } else {
+            listOf(
+                AppSettingsRoute.Hub, AppSettingsRoute.ConnectionSettings, AppSettingsRoute.ConnectionMode,
+                AppSettingsRoute.SocksProxy, AppSettingsRoute.Routing, AppSettingsRoute.SplitTunneling,
+                AppSettingsRoute.SubscriptionsSharing, AppSettingsRoute.SubscriptionOptions,
+                AppSettingsRoute.Updates, AppSettingsRoute.ApplicationLogs
+            ).firstOrNull { it::class.simpleName == saved }
+        }
+    }
+)
 
 private fun AppSettingsInitialRoute.toRoute(): AppSettingsRoute {
     return when (this) {

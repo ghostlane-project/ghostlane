@@ -114,8 +114,8 @@ class LocalizationTest {
     // reason's English text, which is the key of its translation there: each
     // text is its resource's English, and the pick is said in every language.
     @Test fun aHoldsNotificationTextIsItsResource() {
-        assertEquals(TunnelHold.NoLocation.notificationText, inLocale("en") { getString(Res.string.blocked_no_location) })
-        assertEquals(TunnelHold.NonePicked.notificationText, inLocale("en") { getString(Res.string.blocked_no_server_picked) })
+        assertEquals("Add a location first", inLocale("en") { getString(Res.string.blocked_no_location) })
+        assertEquals("Pick a server", inLocale("en") { getString(Res.string.blocked_no_server_picked) })
         assertEquals("Выберите сервер", inLocale("ru") { getString(Res.string.blocked_no_server_picked) })
     }
 

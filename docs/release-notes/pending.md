@@ -22,3 +22,17 @@ The app stays dark in Light mode too: no white flash at launch, a readable clock
 - Windows: the installer has its own pictures, can open Ghostlane when it is done, and the list of installed programs links to help.
 - macOS: About names who made the app, and macOS older than 11 now says it cannot run it.
 - Macs older than macOS 13: the app says that the system-wide tunnel needs a newer macOS.
+
+### Android
+
+The clock and battery can be read when the phone is in light mode, and the app no longer starts on a grey screen.
+
+Permission for notifications is asked after your first Connect, with one line that says what it is for.
+
+The notification names the server you are on, says nothing about being protected before you are, and can be swiped away after a connection that failed. On Wi-Fi, the VPN no longer makes the phone behave as if on mobile data.
+
+The Quick Settings tile speaks your language, and a tap while it is connecting stops the connection.
+
+A server or a server list can be shared to Ghostlane from a chat or a browser. The app's language can be chosen in the phone's settings.
+
+Folding the phone, split screen or the switch to dark mode no longer closes what you had open. On a TV the highlight stays visible.

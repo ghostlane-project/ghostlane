@@ -34,6 +34,7 @@ import org.olcbox.app.net.core.CoreBlockedOnly
 import org.olcbox.app.net.core.CoreConfig
 import org.olcbox.app.net.core.CoreSupport
 import org.olcbox.app.net.core.lines.Reality
+import org.olcbox.app.vpn.service.NotificationText
 import org.olcbox.app.vpn.AndroidConnectionMode
 import org.olcbox.app.vpn.AndroidSocksProxySettings
 import org.olcbox.app.vpn.OlcRtcUdpRelay
@@ -160,7 +161,7 @@ internal class RustEngineSession(
             if ((!isOlc || isExternal) && tun) sessionCorePort.release()
             if (setErrorOnFailure && requestedGeneration == generation) {
                 setStatus(VpnStatus.Error(msg))
-                updateNotification("Connection failed")
+                updateNotification(NotificationText.ConnectionFailed)
             }
             false
         }

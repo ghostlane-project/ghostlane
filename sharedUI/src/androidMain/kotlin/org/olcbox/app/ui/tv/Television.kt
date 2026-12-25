@@ -25,6 +25,7 @@ import androidx.compose.ui.node.invalidateDraw
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
+import org.olcbox.app.ui.components.kit.LocalTelevision
 import org.olcbox.app.ui.theme.LocalPkPalette
 
 /** A television: the UI mode says so, or the device runs the TV launcher. */
@@ -52,7 +53,11 @@ fun TelevisionAware(content: @Composable () -> Unit) {
     }
     val accent = LocalPkPalette.current.accent
     val indication = remember(accent) { TvFocusIndication(accent) }
-    CompositionLocalProvider(LocalIndication provides indication, content = content)
+    CompositionLocalProvider(
+        LocalIndication provides indication,
+        LocalTelevision provides true,
+        content = content
+    )
 }
 
 private class TvFocusIndication(private val color: Color) : IndicationNodeFactory {

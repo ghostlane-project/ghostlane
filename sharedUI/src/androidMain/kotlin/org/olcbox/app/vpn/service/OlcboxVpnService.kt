@@ -4,32 +4,15 @@ package org.olcbox.app.vpn.service
 import org.olcbox.app.net.toRules
 import org.olcbox.app.data.model.RoutingSettings
 import multiplatform_app.sharedui.generated.resources.Res
-import multiplatform_app.sharedui.generated.resources.blocked_no_location
-import multiplatform_app.sharedui.generated.resources.blocked_no_server_picked
-import multiplatform_app.sharedui.generated.resources.notification_connecting
-import multiplatform_app.sharedui.generated.resources.notification_connection_failed
-import multiplatform_app.sharedui.generated.resources.notification_holding
-import multiplatform_app.sharedui.generated.resources.notification_lists_not_applied
-import multiplatform_app.sharedui.generated.resources.notification_protecting
-import multiplatform_app.sharedui.generated.resources.notification_proxy_connected
-import multiplatform_app.sharedui.generated.resources.notification_reconnecting
-import multiplatform_app.sharedui.generated.resources.notification_split_error
-import multiplatform_app.sharedui.generated.resources.notification_stop
-import multiplatform_app.sharedui.generated.resources.notification_title_proxy
-import multiplatform_app.sharedui.generated.resources.notification_tunnel_error
-import multiplatform_app.sharedui.generated.resources.notification_tunnel_failed
-import multiplatform_app.sharedui.generated.resources.notification_verifying
-import multiplatform_app.sharedui.generated.resources.notification_vpn_connected
-import multiplatform_app.sharedui.generated.resources.notification_waiting_network
-import multiplatform_app.sharedui.generated.resources.notification_waiting_transport
 import multiplatform_app.sharedui.generated.resources.session_moved_to
 import org.jetbrains.compose.resources.getString as resourceString
-import org.jetbrains.compose.resources.StringResource
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.content.pm.ServiceInfo
 import android.net.ConnectivityManager
 import android.net.Network
@@ -84,6 +67,7 @@ import org.olcbox.app.net.TransportProbe
 import org.olcbox.app.net.TunnelExit
 import org.olcbox.app.net.TunnelVerifier
 import org.olcbox.app.net.WhitelistCheck
+import org.olcbox.app.sharedui.R
 import org.olcbox.app.vpn.AndroidConnectionMode
 import org.olcbox.app.vpn.AndroidSocksProxySettings
 import org.olcbox.app.vpn.AndroidSplitTunnelMode
@@ -163,6 +147,14 @@ class OlcboxVpnService : VpnService() {
 
     private var vpnInterface: ParcelFileDescriptor? = null
 
+    /** The name of the server this session connects, as its list calls it. */
+    @Volatile
+    private var serverName = ""
+    private var lastStartId = 0
+
+    /** True once a failed connect has taken the service down, see [endFailedSession]. */
+    private var endedOnFailure = false
+
     /**
      * The thread of the native tunnel run in progress, null when there is
      * none. It is the process's and not this instance's: hev and its lwIP are
@@ -238,7 +230,7 @@ class OlcboxVpnService : VpnService() {
         override fun resetRtcHealthState() = this@OlcboxVpnService.resetRtcHealthState()
         override fun markRtcConnected() = this@OlcboxVpnService.markRtcConnected()
         override fun setStatus(status: VpnStatus) = this@OlcboxVpnService.setStatus(status)
-        override fun updateNotification(status: String) = this@OlcboxVpnService.updateNotification(status)
+        override fun updateNotification(text: NotificationText) = this@OlcboxVpnService.updateNotification(text)
         override suspend fun routingFor(upstream: Network?): Routing = this@OlcboxVpnService.routingFor(upstream)
         override fun upstreamDnsList(network: Network?): String = this@OlcboxVpnService.upstreamDnsList(network)
         override fun upstreamDnsAddresses(network: Network?): List<String> =
@@ -341,7 +333,7 @@ class OlcboxVpnService : VpnService() {
                     updateUnderlyingNetwork(null)
                     unbindProcessFromNetwork()
                     setStatus(VpnStatus.Reconnecting)
-                    updateNotification("Waiting for network...")
+                    updateNotification(NotificationText.WaitingForNetwork)
                     addLog("Waiting for upstream network")
                 }
             }
@@ -400,7 +392,7 @@ class OlcboxVpnService : VpnService() {
                         canReconnectTransportInPlace()
                     ) {
                         setStatus(VpnStatus.Connected)
-                        updateNotification(connectedNotificationText())
+                        showConnected()
                         startWatchdog()
                     } else {
                         requestTransportRecovery(
@@ -418,7 +410,7 @@ class OlcboxVpnService : VpnService() {
 
     override fun onCreate() {
         super.onCreate()
-        scope.launch { notificationWords = NOTIFICATION_TEXTS.mapValues { resourceString(it.value) } }
+        loadNotificationWords()
         connectivityManager = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         wakeLock = (getSystemService(Context.POWER_SERVICE) as PowerManager)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Olcbox::VpnWakeLock")
@@ -428,7 +420,14 @@ class OlcboxVpnService : VpnService() {
         OlcboxVpnState.trafficReader = ::currentTraffic
     }
 
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        // The language chosen for the app can change while the service runs.
+        loadNotificationWords()
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        lastStartId = startId
         val startIntent = intent ?: run {
             cleanup()
             stopSelf()
@@ -468,13 +467,8 @@ class OlcboxVpnService : VpnService() {
         if (isRestart) {
             addLog("Restarting ${activeModeLabel()} for selected location")
         }
-        startForeground(
-            if (connectionMode == AndroidConnectionMode.Proxy) {
-                "Starting proxy..."
-            } else {
-                "Protecting your connection"
-            }
-        )
+        endedOnFailure = false
+        startForeground()
         startTunnel(isMigration = false, isRestart = isRestart)
         return START_REDELIVER_INTENT
     }
@@ -487,7 +481,9 @@ class OlcboxVpnService : VpnService() {
     override fun onDestroy() {
         super.onDestroy()
         OlcboxVpnState.trafficReader = null
-        cleanup(stopService = false)
+        // A failed connect has been taken down already, and its error stays on
+        // the app's screen: a cleanup would say "Disconnected" over it.
+        if (!endedOnFailure) cleanup(stopService = false)
     }
 
     override fun onRevoke() {
@@ -646,15 +642,16 @@ class OlcboxVpnService : VpnService() {
                             stopMobileAndWait()
                             stopBridgeForHold()
                             setStatus(VpnStatus.Reconnecting, hold = missing)
-                            updateNotification(missing.notificationText)
+                            updateNotification(missing.notification())
                             return@withLock
                         }
                         setStatus(VpnStatus.Error("No active location"))
-                        updateNotification(missing.notificationText)
+                        updateNotification(missing.notification())
                         stopTransportProcesses(closeTun = true, waitForSocksPort = false)
                         return@withLock
                     }
                     OlcboxVpnState.activeLocation = location.normalized()
+                    serverName = active.name
                     // The user's own routing with the plan of the server's
                     // list laid under it. What is built is this; what the
                     // screens show and save stays the user's own.
@@ -699,7 +696,43 @@ class OlcboxVpnService : VpnService() {
                     releaseWakeLock()
                 }
             }
+            endFailedSession(requestedGeneration)
         }
+    }
+
+    /**
+     * A connect that ended in an error with nothing behind it leaves no service
+     * behind: its notification stays as an ordinary one that can be swiped away,
+     * where an ongoing one said a VPN was running that was not. A session that
+     * holds its interface, and a VPN Android itself runs (always-on), stay.
+     */
+    private suspend fun endFailedSession(requestedGeneration: Long) = withContext(Dispatchers.Main) {
+        // On the main thread, where starts and stops arrive: none can come in between.
+        if (requestedGeneration != generation) return@withContext
+        val ends = TunnelSession.endsFailedSession(
+            failed = OlcboxVpnState.status.value is VpnStatus.Error,
+            interfaceUp = vpnInterface != null,
+            alwaysOn = startedBySystem || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && isAlwaysOn)
+        )
+        if (!ends) return@withContext
+        endedOnFailure = true
+        watchdogJob?.cancel()
+        networkLossJob?.cancel()
+        recoveryJob?.cancel()
+        unregisterNetworkMonitor()
+        stopAuthenticatedSocksProxy()
+        updateUnderlyingNetwork(null)
+        unbindProcessFromNetwork()
+        ServiceCompat.stopForeground(this@OlcboxVpnService, ServiceCompat.STOP_FOREGROUND_DETACH)
+        notify(buildNotification(shown, over = true))
+        // Not stopSelf: a newer start that is already queued must keep the service.
+        stopSelfResult(lastStartId)
+    }
+
+    private fun unregisterNetworkMonitor() {
+        if (!isCallbackRegistered) return
+        runCatching { connectivityManager.unregisterNetworkCallback(networkCallback) }
+        isCallbackRegistered = false
     }
 
     /**
@@ -733,7 +766,7 @@ class OlcboxVpnService : VpnService() {
         } else {
             stopTransportProcesses(closeTun = true, waitForSocksPort = false)
             setStatus(VpnStatus.Error(error.message ?: "Connection failed"))
-            updateNotification("Connection failed")
+            updateNotification(NotificationText.ConnectionFailed)
         }
     }
 
@@ -764,7 +797,7 @@ class OlcboxVpnService : VpnService() {
             outage = null
             updateUnderlyingNetwork(null)
             unbindProcessFromNetwork()
-            updateNotification("Waiting for network...")
+            updateNotification(NotificationText.WaitingForNetwork)
             addLog("No upstream network; keeping tunnel alive")
             // Offline with the transport gone as well (a core that died):
             // nothing listens where tun2socks points for as long as that lasts.
@@ -817,17 +850,17 @@ class OlcboxVpnService : VpnService() {
                 if (requestedGeneration != generation) return
                 updateUnderlyingNetwork(null)
                 setStatus(VpnStatus.Reconnecting)
-                updateNotification("Waiting for transport...")
+                updateNotification(NotificationText.LookingForRoute)
                 scheduleTransportRetry(requestedGeneration, "tunnel carried no traffic")
                 return
             }
             setStatus(VpnStatus.Connected)
             resetRecoveryState()
             if (listsNotApplied != null) {
-                updateNotification(LISTS_NOT_APPLIED_TEXT)
+                updateNotification(NotificationText.ListsNotApplied)
                 addLog("The new app lists were not applied, the VPN keeps the previous ones: $listsNotApplied")
             } else {
-                updateNotification(connectedNotificationText())
+                showConnected()
             }
             addLog("${activeModeLabel()} transport reconnected — exit ${exit.label()}")
             startWatchdog()
@@ -841,7 +874,7 @@ class OlcboxVpnService : VpnService() {
             if (requestedGeneration != generation) return
             updateUnderlyingNetwork(null)
             setStatus(VpnStatus.Reconnecting)
-            updateNotification("Waiting for transport...")
+            updateNotification(NotificationText.LookingForRoute)
             scheduleTransportRetry(requestedGeneration, "transport reconnect failed")
         }
     }
@@ -921,6 +954,7 @@ class OlcboxVpnService : VpnService() {
         addLog("The line is not answering; trying ${steps.size} other line(s) of the same country")
         val resolver = DirectDns.Servers(upstreamDnsAddresses(upstream))
         val original = OlcboxVpnState.activeLocation
+        val originalName = serverName
 
         for (step in steps) {
             coroutineContext.ensureActive()
@@ -933,6 +967,7 @@ class OlcboxVpnService : VpnService() {
             }
             if (requestedGeneration != generation) return false
             OlcboxVpnState.activeLocation = candidate
+            serverName = step.entry.name
             stopMobileAndWait()
             // A room listens on another port than a core and takes half a
             // minute to join: tun2socks is not left pointing at the port that
@@ -986,7 +1021,7 @@ class OlcboxVpnService : VpnService() {
             resetRecoveryState()
             // Named where it is seen without opening the app: the session is on
             // another server than the one the user chose.
-            updateNotification(notice)
+            show(Shown(literal = notice))
             addLog("Moved to another line of the same country — exit ${exit.label()}")
             startWatchdog()
             return true
@@ -997,6 +1032,7 @@ class OlcboxVpnService : VpnService() {
         stopMobileAndWait()
         stopBridgeForHold()
         OlcboxVpnState.activeLocation = original
+        serverName = originalName
         return false
     }
 
@@ -1030,7 +1066,7 @@ class OlcboxVpnService : VpnService() {
         // migration, and when Android itself asked for the VPN.
         val retries = !TunnelSession.mayFailOpen(behindTunnel = false, isMigration = isMigration, startedBySystem = startedBySystem)
         setStatus(if (isMigration || isRestart) VpnStatus.Reconnecting else VpnStatus.Connecting)
-        updateNotification("Connecting...")
+        updateNotification(NotificationText.Connecting)
         stopTransportProcesses(closeTun = true, waitForSocksPort = true)
         coroutineContext.ensureActive()
         if (requestedGeneration != generation) return
@@ -1042,7 +1078,7 @@ class OlcboxVpnService : VpnService() {
             unbindProcessFromNetwork()
             addLog("No upstream network")
             setStatus(VpnStatus.Reconnecting)
-            updateNotification("Waiting for network...")
+            updateNotification(NotificationText.WaitingForNetwork)
             if (retries) {
                 scheduleTransportRetry(requestedGeneration, "no upstream network", NETWORK_RETRY_BASE_DELAY_MS)
             }
@@ -1056,7 +1092,7 @@ class OlcboxVpnService : VpnService() {
             if (retries && requestedGeneration == generation) {
                 updateUnderlyingNetwork(null)
                 setStatus(VpnStatus.Reconnecting)
-                updateNotification("Waiting for transport...")
+                updateNotification(NotificationText.LookingForRoute)
                 scheduleTransportRetry(requestedGeneration, "transport start failed")
             }
             return
@@ -1078,7 +1114,7 @@ class OlcboxVpnService : VpnService() {
             }
             setStatus(VpnStatus.Connected)
             resetRecoveryState()
-            updateNotification(connectedNotificationText())
+            showConnected()
             addLog(
                 "Proxy mode connected on SOCKS $socksListenHost:" +
                     "${activeCorePort ?: socksListenPort} — exit ${proxyExit.label()}"
@@ -1108,7 +1144,7 @@ class OlcboxVpnService : VpnService() {
                 stopMobileAndWait()
                 if (requestedGeneration == generation) {
                     setStatus(VpnStatus.Error(established.message))
-                    updateNotification("Split tunneling error")
+                    updateNotification(NotificationText.AppListFailed)
                 }
                 return
             }
@@ -1118,11 +1154,11 @@ class OlcboxVpnService : VpnService() {
                 if (requestedGeneration == generation) {
                     if (retries) {
                         setStatus(VpnStatus.Reconnecting)
-                        updateNotification("Waiting for transport...")
+                        updateNotification(NotificationText.LookingForRoute)
                         scheduleTransportRetry(requestedGeneration, "VPN interface not established")
                     } else {
                         setStatus(VpnStatus.Error(established.message))
-                        updateNotification("VPN tunnel error")
+                        updateNotification(NotificationText.ConnectionFailed)
                     }
                 }
                 return
@@ -1134,7 +1170,7 @@ class OlcboxVpnService : VpnService() {
             stopTransportProcesses(closeTun = true)
             if (retries && requestedGeneration == generation) {
                 setStatus(VpnStatus.Reconnecting)
-                updateNotification("Waiting for transport...")
+                updateNotification(NotificationText.LookingForRoute)
                 scheduleTransportRetry(requestedGeneration, "tun2socks did not start")
             }
             return
@@ -1152,7 +1188,7 @@ class OlcboxVpnService : VpnService() {
 
         setStatus(VpnStatus.Connected)
         resetRecoveryState()
-        updateNotification(connectedNotificationText())
+        showConnected()
         addLog("VPN tunnel established — exit ${exit.label()}")
         startWatchdog()
     }
@@ -1173,7 +1209,7 @@ class OlcboxVpnService : VpnService() {
      * traffic cannot travel that path.
      */
     private suspend fun verifyTunnel(): TunnelExit? {
-        updateNotification("Verifying tunnel...")
+        updateNotification(NotificationText.Checking)
         val (username, password) = upstreamLogin()
         return TunnelVerifier.verify(
             socksHost = AndroidSocksProxySettings.connectHost(socksListenHost),
@@ -1205,12 +1241,12 @@ class OlcboxVpnService : VpnService() {
         if (isMigration) {
             updateUnderlyingNetwork(null)
             setStatus(VpnStatus.Reconnecting)
-            updateNotification("Waiting for transport...")
+            updateNotification(NotificationText.LookingForRoute)
             scheduleTransportRetry(requestedGeneration, "tunnel carried no traffic")
         } else {
             stopTransportProcesses(closeTun = true, waitForSocksPort = false)
             setStatus(VpnStatus.Error("No traffic reached the internet through the tunnel"))
-            updateNotification("Connection failed")
+            updateNotification(NotificationText.ConnectionFailed)
         }
     }
 
@@ -1273,7 +1309,7 @@ class OlcboxVpnService : VpnService() {
                 addLog("tun2socks native libraries are unavailable")
                 if (reportError) {
                     setStatus(VpnStatus.Error("tun2socks native libraries are unavailable"))
-                    updateNotification("Tunnel failed")
+                    updateNotification(NotificationText.ConnectionFailed)
                 }
                 return false
             }
@@ -1288,7 +1324,7 @@ class OlcboxVpnService : VpnService() {
                 addLog("tun2socks did not start: the previous run has not ended")
                 if (reportError) {
                     setStatus(VpnStatus.Error("The previous tunnel has not stopped yet"))
-                    updateNotification("Tunnel failed")
+                    updateNotification(NotificationText.ConnectionFailed)
                 }
                 return false
             }
@@ -1326,7 +1362,7 @@ class OlcboxVpnService : VpnService() {
             addLog("tun2socks start failed: ${e.message}")
             if (reportError) {
                 setStatus(VpnStatus.Error(e.message ?: "tun2socks failed"))
-                updateNotification("Tunnel failed")
+                updateNotification(NotificationText.ConnectionFailed)
             }
             false
         }
@@ -1342,12 +1378,18 @@ class OlcboxVpnService : VpnService() {
     private fun establishSystemVpnTunnel(spec: TunSpec): Established {
         return try {
             val builder = Builder()
-                .setSession("Olcbox VPN")
+                // What the phone's own VPN settings and dialog show, with a way back to the app.
+                .setSession("Ghostlane")
+                .setConfigureIntent(getAppPendingIntent())
                 .setMtu(TUN_MTU)
                 .addAddress(TUN_IPV4_ADDRESS, IPV4_PREFIX_LENGTH)
                 .addRoute("0.0.0.0", 0)
                 .addDnsServer(HevTunnelConfig.MAPDNS_ADDRESS)
                 .setBlocking(true)
+
+            // A VPN counts as metered unless it says otherwise, and updates and
+            // backups then wait on Wi-Fi. This follows the network underneath.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) builder.setMetered(false)
 
             applySplitTunneling(builder, spec)?.let { return Established.BadLists(it) }
 
@@ -1568,8 +1610,12 @@ class OlcboxVpnService : VpnService() {
         TunSpec(splitTunnelMode.value, splitTunnelProxyApps.toSet(), splitTunnelBypassApps.toSet())
 
     /** In a tun session a reconnect is a pause for the apps on the VPN, and the notification says so. */
-    private fun reconnectingText(): String =
-        if (connectionMode == AndroidConnectionMode.Tun && vpnInterface != null) HOLDING_TEXT else "Reconnecting..."
+    private fun reconnectingText(): NotificationText =
+        if (connectionMode == AndroidConnectionMode.Tun && vpnInterface != null) {
+            NotificationText.Holding
+        } else {
+            NotificationText.Reconnecting
+        }
 
     /**
      * The notice of a list's last days, once when the tunnel comes up and then at
@@ -1705,10 +1751,7 @@ class OlcboxVpnService : VpnService() {
         recoveryJob = null
         releaseWakeLock()
 
-        if (isCallbackRegistered) {
-            runCatching { connectivityManager.unregisterNetworkCallback(networkCallback) }
-            isCallbackRegistered = false
-        }
+        unregisterNetworkMonitor()
         stopAuthenticatedSocksProxy()
         updateUnderlyingNetwork(null)
         unbindProcessFromNetwork()
@@ -1991,7 +2034,7 @@ class OlcboxVpnService : VpnService() {
         recoveryJob?.cancel()
         if (setReconnectingImmediately && status is VpnStatus.Connected) {
             setStatus(VpnStatus.Reconnecting)
-            updateNotification("Reconnecting...")
+            updateNotification(NotificationText.Reconnecting)
         }
 
         recoveryJob = scope.launch {
@@ -2005,7 +2048,7 @@ class OlcboxVpnService : VpnService() {
             recoveryRequestedForGeneration = recoveryGeneration
             if (setReconnectingImmediately && currentStatus is VpnStatus.Connected) {
                 setStatus(VpnStatus.Reconnecting)
-                updateNotification("Reconnecting...")
+                updateNotification(NotificationText.Reconnecting)
             }
 
             addLog("$reason; reconnecting transport")
@@ -2279,21 +2322,13 @@ class OlcboxVpnService : VpnService() {
         return caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)
     }
 
-    private fun startForeground(statusText: String = "Protecting your connection") {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                NOTIFICATION_CHANNEL_ID,
-                "Ghostlane VPN",
-                NotificationManager.IMPORTANCE_LOW
-            )
-            (getSystemService(NOTIFICATION_SERVICE) as NotificationManager)
-                .createNotificationChannel(channel)
-        }
-
+    private fun startForeground() {
+        createChannel()
+        shown = Shown(NotificationText.Connecting)
         ServiceCompat.startForeground(
             this,
             NOTIFICATION_ID,
-            buildNotification(statusText),
+            buildNotification(shown),
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
             } else {
@@ -2302,31 +2337,89 @@ class OlcboxVpnService : VpnService() {
         )
     }
 
-    private fun updateNotification(status: String) {
-        (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
-            .notify(NOTIFICATION_ID, buildNotification(status))
+    private fun createChannel() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val channel = NotificationChannel(
+            NOTIFICATION_CHANNEL_ID,
+            "Ghostlane VPN",
+            NotificationManager.IMPORTANCE_LOW
+        )
+        channel.description = words(NotificationText.ChannelDescription)
+        (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).createNotificationChannel(channel)
     }
 
-    /**
-     * The notification in the user's language. Its texts are the English strings the
-     * service passes around; their translations are read once when the service is
-     * created, and until they are the notification says the English one.
-     */
+    private fun updateNotification(text: NotificationText) = show(Shown(text))
+
+    private fun showConnected() {
+        val name = serverName.trim()
+        show(
+            when {
+                name.isNotEmpty() -> Shown(NotificationText.ConnectedTo, name)
+                connectionMode == AndroidConnectionMode.Proxy -> Shown(NotificationText.ProxyConnected)
+                else -> Shown(NotificationText.VpnConnected)
+            }
+        )
+    }
+
+    private fun show(content: Shown) {
+        shown = content
+        notify(buildNotification(content))
+    }
+
+    private fun notify(notification: Notification) {
+        (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
+            .notify(NOTIFICATION_ID, notification)
+    }
+
+    /** What the notification says: a sentence of ours, with a name in it, or a text already translated. */
+    private data class Shown(
+        val text: NotificationText? = null,
+        val name: String = "",
+        val literal: String = ""
+    )
+
     @Volatile
-    private var notificationWords: Map<String, String> = emptyMap()
+    private var shown = Shown(NotificationText.Connecting)
 
-    private fun localized(text: String): String = notificationWords[text] ?: text
+    /** Read once when the service is created; until then the notification says the English ones. */
+    @Volatile
+    private var notificationWords: Map<NotificationText, String> = emptyMap()
 
-    private fun buildNotification(status: String) =
-        NotificationCompat.Builder(this, NOTIFICATION_CHANNEL_ID)
-            .setContentTitle(localized("Ghostlane ${activeModeLabel()}"))
-            .setContentText(localized(status))
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setOngoing(true)
+    private fun words(text: NotificationText): String = notificationWords[text] ?: text.english
+
+    private fun loadNotificationWords() {
+        scope.launch {
+            notificationWords = NotificationText.entries.associateWith { resourceString(it.resource) }
+            // What is on the shade already was said in English.
+            withContext(Dispatchers.Main) {
+                if (OlcboxVpnState.status.value.let { it !is VpnStatus.Disconnected && it !is VpnStatus.Error }) {
+                    createChannel()
+                    show(shown)
+                }
+            }
+        }
+    }
+
+    /** [over]: the connect has failed and nothing runs, so the notice can be swiped away. */
+    private fun buildNotification(content: Shown, over: Boolean = false): Notification {
+        val body = content.text?.let { words(it).replace("%1\$s", content.name) } ?: content.literal
+        val builder = NotificationCompat.Builder(this, NOTIFICATION_CHANNEL_ID)
+            .setContentTitle(
+                if (connectionMode == AndroidConnectionMode.Proxy) words(NotificationText.ProxyTitle) else "Ghostlane VPN"
+            )
+            .setContentText(body)
+            // The longer sentences are cut to one line without it.
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setSmallIcon(R.drawable.ic_stat_ghostlane)
+            .setColor(NOTIFICATION_COLOR)
+            .setOngoing(!over)
+            .setAutoCancel(over)
             .setContentIntent(getAppPendingIntent())
-            .addAction(
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+        if (!over) {
+            builder.addAction(
                 android.R.drawable.ic_menu_close_clear_cancel,
-                localized("Stop"),
+                words(NotificationText.Stop),
                 PendingIntent.getService(
                     this,
                     0,
@@ -2334,8 +2427,9 @@ class OlcboxVpnService : VpnService() {
                     PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
                 )
             )
-            .setPriority(NotificationCompat.PRIORITY_LOW)
-            .build()
+        }
+        return builder.build()
+    }
 
     private fun getAppPendingIntent(): PendingIntent {
         return PendingIntent.getActivity(
@@ -2398,8 +2492,6 @@ class OlcboxVpnService : VpnService() {
             AndroidConnectionMode.Proxy -> "Proxy"
         }
     }
-
-    private fun connectedNotificationText(): String = "${activeModeLabel()} Connected"
 
     private class AuthenticatedSocksProxy(
         private val listenPort: Int,
@@ -2602,9 +2694,6 @@ class OlcboxVpnService : VpnService() {
         private const val TUN2SOCKS_RESTART_WAIT_MS = 5_000L
         private const val CANCELLED_START_WAIT_MS = 3_000L
 
-        /** The notification of a reconnect behind a held interface; a key of [NOTIFICATION_TEXTS]. */
-        private const val HOLDING_TEXT = "Reconnecting, VPN apps wait"
-        private const val LISTS_NOT_APPLIED_TEXT = "Connected, app list not applied"
         private const val TUNNEL_HANDOFF_DELAY_MS = 300L
         private const val NETWORK_LOSS_GRACE_MS = 2_500L
         private const val NETWORK_STABILITY_GRACE_MS = 1_500L
@@ -2636,6 +2725,7 @@ class OlcboxVpnService : VpnService() {
         private const val IPV4_PREFIX_LENGTH = 24
         private const val NOTIFICATION_CHANNEL_ID = "olcbox_vpn"
         private const val NOTIFICATION_ID = 100
+        private const val NOTIFICATION_COLOR = 0xFFB5F23D.toInt()
         private const val TAG = "OlcboxVpnService"
 
         private fun addLog(msg: String) {
@@ -2644,24 +2734,7 @@ class OlcboxVpnService : VpnService() {
     }
 }
 
-/** Each English text the notification can show, and the resource that says it. */
-private val NOTIFICATION_TEXTS: Map<String, StringResource> = mapOf(
-    "Protecting your connection" to Res.string.notification_protecting,
-    "Waiting for network..." to Res.string.notification_waiting_network,
-    "Waiting for transport..." to Res.string.notification_waiting_transport,
-    "Connecting..." to Res.string.notification_connecting,
-    "Reconnecting..." to Res.string.notification_reconnecting,
-    "Reconnecting, VPN apps wait" to Res.string.notification_holding,
-    "Connected, app list not applied" to Res.string.notification_lists_not_applied,
-    "Verifying tunnel..." to Res.string.notification_verifying,
-    "VPN Connected" to Res.string.notification_vpn_connected,
-    "Proxy Connected" to Res.string.notification_proxy_connected,
-    "Connection failed" to Res.string.notification_connection_failed,
-    "Tunnel failed" to Res.string.notification_tunnel_failed,
-    "VPN tunnel error" to Res.string.notification_tunnel_error,
-    "Split tunneling error" to Res.string.notification_split_error,
-    "Add a location first" to Res.string.blocked_no_location,
-    "Pick a server" to Res.string.blocked_no_server_picked,
-    "Ghostlane Proxy" to Res.string.notification_title_proxy,
-    "Stop" to Res.string.notification_stop
-)
+private fun TunnelHold.notification(): NotificationText = when (this) {
+    TunnelHold.NoLocation -> NotificationText.NoLocation
+    TunnelHold.NonePicked -> NotificationText.NoServerPicked
+}

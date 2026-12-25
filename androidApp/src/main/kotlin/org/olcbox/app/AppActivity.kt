@@ -1,14 +1,13 @@
 package org.olcbox.app
 
 import org.olcbox.app.ui.tv.TelevisionAware
-import android.Manifest
 import android.content.Intent
-import android.os.Build
+import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.contract.ActivityResultContracts
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.olcbox.app.data.datasource.AndroidLocations
 import org.olcbox.app.data.exporter.AndroidLogExporter
@@ -20,26 +19,18 @@ import org.olcbox.app.ui.features.locations.LocationViewModel
 import org.olcbox.app.ui.theme.AppTheme
 import org.olcbox.app.update.AppUpdateService
 import org.olcbox.app.vpn.AndroidVpnManager
+import org.olcbox.app.vpn.LaunchLink
 
 class AppActivity : ComponentActivity() {
 
-    // The import link the system handed us, until the screen takes it. Launch
-    // mode is singleInstance, so a link while running arrives in onNewIntent.
+    // The import link or shared text the system handed us, until the screen takes
+    // it. Launch mode is singleTask, so what arrives while running comes through
+    // onNewIntent.
     private val pendingImportLink = MutableStateFlow<String?>(null)
-
-    private val requestPermissionLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { _ ->
-        // Permission handled
-    }
+    private val pendingSharedText = MutableStateFlow<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
-        // Request notification permission for Android 13+
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            requestPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-        }
 
         val vpnManager = AndroidVpnManager(this)
         // The process's one repository: the VPN service writes through it too.
@@ -70,7 +61,12 @@ class AppActivity : ComponentActivity() {
             locationsRepository = locationsRepository
         )
 
-        enableEdgeToEdge()
+        // The app is always dark: light icons on the bars whatever the phone's
+        // theme is, and no pale strip behind the navigation buttons.
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
+        )
         setContent {
             AppTheme {
                 TelevisionAware {
@@ -80,17 +76,32 @@ class AppActivity : ComponentActivity() {
                         vpnManager = vpnManager,
                         appUpdateService = updateService,
                         pendingImportLink = pendingImportLink,
+                        pendingSharedText = pendingSharedText,
                         sellerButtons = sellerButtons
                     )
                 }
             }
         }
-        intent?.dataString?.let { pendingImportLink.value = it }
+        val fresh = LaunchLink.isFresh(
+            restored = savedInstanceState != null,
+            fromRecents = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        )
+        if (fresh) takeImport(intent)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        intent.dataString?.let { pendingImportLink.value = it }
+        takeImport(intent)
+    }
+
+    /** Takes what [intent] asks to add, once: the intent is left without it. */
+    private fun takeImport(intent: Intent) {
+        if (intent.action == Intent.ACTION_SEND) {
+            intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.let { pendingSharedText.value = it.toString() }
+        } else {
+            intent.dataString?.let { pendingImportLink.value = it }
+        }
+        setIntent(Intent(intent).setData(null).apply { removeExtra(Intent.EXTRA_TEXT) })
     }
 }

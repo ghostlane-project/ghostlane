@@ -41,13 +41,14 @@
         android:networkSecurityConfig="@xml/network_security_config"
         android:banner="@drawable/tv_banner"
         android:supportsRtl="true"
-        android:theme="@android:style/Theme.Material.NoActionBar"
+        android:theme="@style/Theme.Ghostlane"
+        android:localeConfig="@xml/locales_config"
         android:usesCleartextTraffic="true">
 
         <activity
             android:name=".AppActivity"
-            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
-            android:launchMode="singleInstance"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|layoutDirection"
+            android:launchMode="singleTask"
             android:windowSoftInputMode="adjustPan"
             android:exported="true">
             <intent-filter>
@@ -86,6 +87,16 @@
                 <data android:host="proofkit.org" />
                 <data android:host="www.proofkit.org" />
                 <data android:pathPrefix="/add" />
+            </intent-filter>
+            <!--
+                A server or a list shared from a chat or a browser. The text is
+                anyone's: it is taken only when it is a link the app knows, and
+                the person is asked before anything is added.
+            -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
 
