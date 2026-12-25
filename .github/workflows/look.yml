@@ -1,63 +1,26 @@
-name: How the systems show the app
-# Throwaway: pictures of the published app in the systems' own places.
+name: The app on tablets
+# Throwaway: pictures of the published app on Android screens of many sizes.
 on:
   push:
-    branches: [rust/look/system]
+    branches: [rust/look/tablets]
 permissions:
   contents: read
-  actions: read
 env:
   TAG: v1.0.552
   GH_TOKEN: ${{ github.token }}
 jobs:
-  windows:
-    runs-on: windows-2025
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with: { persist-credentials: false }
-      - shell: bash
-        run: gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir pkg --pattern 'Ghostlane-*-windows-amd64.msi'
-      - shell: pwsh
-        run: ./look/windows.ps1
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        if: always()
-        with: { name: sys-windows, path: shots, retention-days: 5 }
-  macos:
-    runs-on: macos-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with: { persist-credentials: false }
-      - run: gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir pkg --pattern 'Ghostlane-*-macos-arm64.dmg'
-      - run: bash look/macos.sh
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        if: always()
-        with: { name: sys-macos, path: shots, retention-days: 5 }
-  linux:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 25
+  tablet:
+    name: ${{ matrix.n }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { de: xfce, pkgs: "xfwm4 xfce4-panel xfdesktop4 xfce4-settings xfce4-session" }
-          - { de: kde, pkgs: "plasma-workspace plasma-desktop kwin-x11 breeze kde-style-breeze" }
-          - { de: gnome, pkgs: "gnome-shell ubuntu-session gnome-shell-extension-appindicator gnome-shell-extension-ubuntu-dock yaru-theme-gnome-shell yaru-theme-icon" }
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with: { persist-credentials: false }
-      - run: |
-          sudo apt-get update -qq
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends xvfb x11-utils x11-xserver-utils xdotool wmctrl imagemagick dbus-x11 fonts-noto-color-emoji libfuse2t64 libgl1 libgl1-mesa-dri libxrender1 libxtst6 libxi6 adwaita-icon-theme ${{ matrix.pkgs }} > /dev/null
-      - run: gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir pkg --pattern 'Ghostlane-*-linux-amd64.AppImage'
-      - run: timeout 600 bash look/linux.sh ${{ matrix.de }}
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        if: always()
-        with: { name: "sys-linux-${{ matrix.de }}", path: shots, retention-days: 5 }
-  android:
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
+          - { n: tablet-11, profile: pixel_tablet, api: 35, target: google_apis }
+          - { n: tablet-7, profile: "Nexus 7 2013", api: 34, target: google_apis }
+          - { n: fold, profile: pixel_fold, api: 35, target: google_apis }
+          - { n: tv, profile: tv_1080p, api: 34, target: android-tv }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with: { persist-credentials: false }
@@ -67,13 +30,13 @@ jobs:
           sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
       - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         with:
-          api-level: 35
-          arch: x86_64
-          target: google_apis
-          profile: pixel_7
+          api-level: ${{ matrix.api }}
+          arch: ${{ matrix.target == 'android-tv' && 'x86' || 'x86_64' }}
+          target: ${{ matrix.target }}
+          profile: ${{ matrix.profile }}
           emulator-boot-timeout: 900
           ram-size: 4096M
-          script: bash look/android.sh phone
+          script: bash look/tablets.sh ${{ matrix.n }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
-        with: { name: sys-android, path: shots, retention-days: 5 }
+        with: { name: "tab-${{ matrix.n }}", path: shots, retention-days: 5 }
