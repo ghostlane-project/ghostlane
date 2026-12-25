@@ -585,6 +585,7 @@ $windowsOwn = [ordered]@{
     '\\CapabilityAccessManager\\'           = 'what a program asked for'
     '\\CurrentVersion\\UFH\\SHC\b'          = 'the shortcuts the Start menu showed'
     '\\CloudStore\\Store\\Cache\\.*\$\$windows\.data\.unifiedtile\.' = 'the tiles the Start menu showed'
+    '\\Program Files\\WindowsApps\\'         = 'an app of the Store that Windows updated meanwhile'
     # The app never names this folder: the Firefox of GitHub's image starts its own tasks.
     '\\AppData\\Roaming\\Mozilla(\\|$)'     = 'the Firefox of this machine'
 }
