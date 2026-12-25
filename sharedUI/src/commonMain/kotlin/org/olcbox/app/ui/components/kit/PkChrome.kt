@@ -49,6 +49,8 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
@@ -651,14 +653,8 @@ fun PkBoardHead(
     /** False over an empty board: nothing to order is nothing to offer. */
     showSort: Boolean = true,
     /**
-     * The search field, for the layout that always shows it: it stands between
-     * the heading and the sort button and takes what room is left, up to
-     * [SEARCH_FIELD_MAX_WIDTH].
-     */
-    search: (@Composable () -> Unit)? = null,
-    /**
-     * A phone's search button where there are no chips to stand beside: next to
-     * the sort button, since a row of its own would be a row for one icon.
+     * The search button where there are no chips to stand beside: next to the
+     * sort button, since a row of its own would be a row for one icon.
      */
     searchButton: (@Composable () -> Unit)? = null,
     chips: (@Composable () -> Unit)? = null
@@ -696,27 +692,13 @@ fun PkBoardHead(
         )
     }
     Column(modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-        if (search != null) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Box(modifier = Modifier.weight(1f, fill = false)) { title() }
-                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
-                    Box(modifier = Modifier.widthIn(max = SEARCH_FIELD_MAX_WIDTH)) { search() }
-                }
-                sort?.invoke()
-            }
-        } else {
-            PkNameLine(
-                modifier = Modifier.fillMaxWidth(),
-                // The control that orders the list goes under the list's name before
-                // the name is cut, or wrapped, to make room for it.
-                name = title,
-                end = controls
-            )
-        }
+        PkNameLine(
+            modifier = Modifier.fillMaxWidth(),
+            // The control that orders the list goes under the list's name before
+            // the name is cut, or wrapped, to make room for it.
+            name = title,
+            end = controls
+        )
         if (chips != null) {
             Spacer(Modifier.height(9.dp))
             chips()
@@ -724,9 +706,6 @@ fun PkBoardHead(
         Spacer(Modifier.height(12.dp))
     }
 }
-
-/** The widest the always-shown search field grows. */
-val SEARCH_FIELD_MAX_WIDTH = 320.dp
 
 @Composable
 private fun PkSortButton(sortLabel: String, onSortClick: () -> Unit) {
@@ -795,7 +774,9 @@ fun PkActionBar(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     secondary: PkAction? = null,
-    onSecondaryClick: () -> Unit = {}
+    onSecondaryClick: () -> Unit = {},
+    /** Gives the first button the focus: see [LocalPkActionFocus]. */
+    focusRequester: FocusRequester = remember { FocusRequester() }
 ) {
     Column(
         modifier = modifier
@@ -804,21 +785,23 @@ fun PkActionBar(
     ) {
         PkHairline()
         // Inside the background, not around it: the bar's own surface has to
-        // reach the bottom edge of the screen, while the buttons it holds sit
-        // above the home indicator rather than under it.
+        // reach the edges of the screen, while the buttons it holds sit above
+        // the home indicator rather than under it, and under the column of the
+        // list they act on.
         val inset = Modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .pkPageMargins(16.dp)
+            .padding(vertical = 12.dp)
         if (secondary == null) {
-            PkActionButton(action, onClick, inset)
+            PkActionButton(action, onClick, inset.focusRequester(focusRequester))
         } else {
             Row(
                 modifier = inset,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                PkActionButton(action, onClick, Modifier.weight(1f))
+                PkActionButton(action, onClick, Modifier.weight(1f).focusRequester(focusRequester))
                 // Its own width, one short word, and never so wide that the
                 // first button is left without room.
                 PkActionButton(secondary, onSecondaryClick, Modifier.widthIn(max = 168.dp))

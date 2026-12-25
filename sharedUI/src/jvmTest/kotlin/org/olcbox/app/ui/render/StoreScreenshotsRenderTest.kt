@@ -107,8 +107,8 @@ class StoreScreenshotsRenderTest {
         // 9:16, the shape Google Play takes for the places it recommends apps in.
         // Shorter than an iPhone's, so its screen is a wider phone's: as many rooms.
         Slot("play-phone-1440x2560", 1440, 2560, screenDp = 440),
-        // Narrower than the 720 dp at which the board takes a second pane: there
-        // the room in use has a pane of its own, with its service's name in it.
+        // Narrower than the 640 dp the app's column grows to: the card is the
+        // column, with no empty sides beside it.
         Slot("play-tablet-1800x3200", 1800, 3200, screenDp = 600, units = 640)
     )
 

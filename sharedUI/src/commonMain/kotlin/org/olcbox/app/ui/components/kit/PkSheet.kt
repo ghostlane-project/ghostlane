@@ -152,6 +152,7 @@ fun PkBottomSheet(
         // log) stops under a macOS window's title bar instead of running up
         // behind the traffic lights. Zero on a phone.
         modifier = modifier.padding(top = LocalWindowTitleBarInset.current),
+        sheetMaxWidth = PK_COLUMN_WIDTH,
         shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
         contentWindowInsets = { WindowInsets(0, 0, 0, 0) },

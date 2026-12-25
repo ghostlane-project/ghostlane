@@ -51,9 +51,9 @@ class BoardRenderTest {
                 val shaped = phone.copy(fontScale = scale, language = language)
                 File(dir, "$sceneName-${shaped.label}.png").writeBytes(renderPng(shaped) { BoardFixture.Home(scene) })
             }
-            // Two panes — a tablet on its side, and the desktop window — and the
-            // two languages whose lines run differently: right to left, and with
-            // no spaces between words.
+            // Wider than the column, a tablet on its side and a desktop's window,
+            // and the two languages whose lines run differently: right to left,
+            // and with no spaces between words.
             val others = listOf(
                 Phone("tablet", 1024, 768),
                 Phone("tablet", 1024, 768, 1.6f, "ru"),

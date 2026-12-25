@@ -30,6 +30,7 @@ import org.olcbox.app.ui.components.RouterExportSheet
 import org.olcbox.app.ui.components.RoutingSettingsScreen
 import org.olcbox.app.ui.components.SubscriptionSettingsScreen
 import org.olcbox.app.ui.components.VpnDisclosureScreen
+import org.olcbox.app.ui.components.kit.pkPageMargins
 import org.olcbox.app.ui.features.home.components.AddConfigurationSheet
 import org.olcbox.app.ui.features.home.components.LogsSheet
 import org.olcbox.app.ui.features.onboarding.OnboardingScreen
@@ -96,7 +97,7 @@ internal object Screens {
 
     @Composable
     private fun RulesCardAlone(card: @Composable () -> Unit) {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 16.dp)) { card() }
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).pkPageMargins(24.dp).padding(vertical = 16.dp)) { card() }
     }
 
     private val log = List(40) { line ->
