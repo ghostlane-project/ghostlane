@@ -40,6 +40,7 @@ import multiplatform_app.sharedui.generated.resources.onboarding_account_title
 import multiplatform_app.sharedui.generated.resources.onboarding_add_list_caps
 import multiplatform_app.sharedui.generated.resources.onboarding_add_note
 import multiplatform_app.sharedui.generated.resources.onboarding_add_title
+import multiplatform_app.sharedui.generated.resources.onboarding_add_title_no_scan
 import multiplatform_app.sharedui.generated.resources.onboarding_body
 import multiplatform_app.sharedui.generated.resources.onboarding_later
 import multiplatform_app.sharedui.generated.resources.onboarding_pick_note
@@ -69,6 +70,9 @@ import org.olcbox.app.update.currentUpdatePlatform
  * (smart connect), which the iPhone's does not. There the row says which
  * protocols there are.
  *
+ * [canScanQr]: whether there is a way to read a QR code here, which a computer
+ * has not. The first promise of the app has to be one it keeps.
+ *
  * It is not the VPN disclosure and must never absorb it. Play requires that
  * consent stand alone, and a walkthrough that mentioned the tunnel permission in
  * passing would fail exactly the check the disclosure exists to pass.
@@ -78,7 +82,8 @@ fun OnboardingScreen(
     onFinished: () -> Unit,
     onAddServerList: () -> Unit,
     modifier: Modifier = Modifier,
-    picksProtocol: Boolean = currentUpdatePlatform().os != "ios"
+    picksProtocol: Boolean = currentUpdatePlatform().os != "ios",
+    canScanQr: Boolean = true
 ) {
     val palette = LocalPkPalette.current
     Surface(
@@ -125,8 +130,8 @@ fun OnboardingScreen(
                 Spacer(Modifier.height(36.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
                     Point(
-                        PkIcons.QrCodeScanner,
-                        stringResource(Res.string.onboarding_add_title),
+                        if (canScanQr) PkIcons.QrCodeScanner else PkIcons.ContentPaste,
+                        stringResource(if (canScanQr) Res.string.onboarding_add_title else Res.string.onboarding_add_title_no_scan),
                         stringResource(Res.string.onboarding_add_note)
                     )
                     Point(

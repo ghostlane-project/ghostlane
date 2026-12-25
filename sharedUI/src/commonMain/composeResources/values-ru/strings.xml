@@ -271,6 +271,7 @@
     <string name="onboarding_add_list_caps">ДОБАВИТЬ СПИСОК СЕРВЕРОВ</string>
     <string name="onboarding_add_note">Подойдут и ссылки, сделанные для других приложений.</string>
     <string name="onboarding_add_title">Ссылка, QR-код или файл</string>
+    <string name="onboarding_add_title_no_scan">Ссылка или файл</string>
     <string name="onboarding_body">У Ghostlane нет своих серверов. Вы добавляете те, что дал ваш провайдер.</string>
     <string name="onboarding_later">Позже</string>
     <string name="onboarding_pick_note">Если у сервера их несколько, подключится по тому, который работает.</string>

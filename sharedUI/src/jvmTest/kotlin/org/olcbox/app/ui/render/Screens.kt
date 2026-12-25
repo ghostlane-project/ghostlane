@@ -108,6 +108,7 @@ internal object Screens {
     val all: Map<String, @Composable () -> Unit> = linkedMapOf(
         "onboarding" to { OnboardingScreen(onFinished = {}, onAddServerList = {}) },
         "onboarding-iphone" to { OnboardingScreen(onFinished = {}, onAddServerList = {}, picksProtocol = false) },
+        "onboarding-no-scan" to { OnboardingScreen(onFinished = {}, onAddServerList = {}, canScanQr = false) },
         "disclosure" to { VpnDisclosureScreen(onAccept = {}, onDecline = {}) },
         "add" to {
             AddConfigurationSheet(

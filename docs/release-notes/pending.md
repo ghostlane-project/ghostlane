@@ -82,3 +82,5 @@ A server's flag is now a flag on Windows, where it was two dark letters, and on 
 ### Sheets and questions
 
 The app no longer freezes when you tap beside the first Connect explanation, or swipe it away, or press Back. That now means "Not now".
+
+On a computer the welcome screen no longer promises a QR code that cannot be scanned there.

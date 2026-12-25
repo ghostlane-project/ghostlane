@@ -285,7 +285,8 @@ fun HomeScreen(
     if (onboardingSeen == false) {
         OnboardingScreen(
             onFinished = { viewModel.markOnboardingSeen() },
-            onAddServerList = { isAddSheetOpen = true }
+            onAddServerList = { isAddSheetOpen = true },
+            canScanQr = canScanQr
         )
         return
     }

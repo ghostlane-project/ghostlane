@@ -271,6 +271,7 @@
     <string name="onboarding_add_list_caps">ADD SERVER LIST</string>
     <string name="onboarding_add_note">Links made for other apps work too.</string>
     <string name="onboarding_add_title">A link, a QR code or a file</string>
+    <string name="onboarding_add_title_no_scan">A link or a file</string>
     <string name="onboarding_body">Ghostlane has no servers of its own. You add the ones your provider gave you.</string>
     <string name="onboarding_later">Later</string>
     <string name="onboarding_pick_note">When a server has several, it connects by one that works.</string>

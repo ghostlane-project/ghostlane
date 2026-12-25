@@ -271,6 +271,7 @@
     <string name="onboarding_add_list_caps">添加服务器列表</string>
     <string name="onboarding_add_note">为其他应用生成的链接也可以使用。</string>
     <string name="onboarding_add_title">链接、二维码或文件</string>
+    <string name="onboarding_add_title_no_scan">链接或文件</string>
     <string name="onboarding_body">Ghostlane 不自带服务器，请添加服务商给你的服务器。</string>
     <string name="onboarding_later">以后再说</string>
     <string name="onboarding_pick_note">服务器有多种协议时，应用会用能连通的那种连接。</string>

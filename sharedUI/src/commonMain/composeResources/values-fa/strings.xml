@@ -271,6 +271,7 @@
     <string name="onboarding_add_list_caps">افزودن فهرست سرورها</string>
     <string name="onboarding_add_note">لینک‌هایی که برای برنامه‌های دیگر ساخته شده‌اند هم کار می‌کنند.</string>
     <string name="onboarding_add_title">لینک، کد QR یا فایل</string>
+    <string name="onboarding_add_title_no_scan">پیوند یا فایل</string>
     <string name="onboarding_body">Ghostlane سروری از خود ندارد. سرورهایی را اضافه می‌کنید که ارائه‌دهنده به شما داده است.</string>
     <string name="onboarding_later">بعداً</string>
     <string name="onboarding_pick_note">اگر سرور چند پروتکل داشته باشد، برنامه با آن که کار می‌کند وصل می‌شود.</string>
