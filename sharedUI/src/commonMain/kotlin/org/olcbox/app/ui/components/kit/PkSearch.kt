@@ -53,21 +53,29 @@ import org.olcbox.app.ui.theme.LocalPkPalette
 @Composable
 fun PkSearchButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val palette = LocalPkPalette.current
-    Box(
-        modifier = modifier
-            .size(36.dp)
-            .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.surfaceContainer)
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
-            .clickable(onClickLabel = label, role = Role.Button, onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(
-            imageVector = PkIcons.Search,
-            contentDescription = label,
-            tint = palette.textDim,
-            modifier = Modifier.size(17.dp)
-        )
+    PkTooltip(label, modifier) {
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surfaceContainer)
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
+                .clickable(
+                    interactionSource = null,
+                    indication = pkHighlight(CircleShape),
+                    onClickLabel = label,
+                    role = Role.Button,
+                    onClick = onClick
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = PkIcons.Search,
+                contentDescription = label,
+                tint = palette.textDim,
+                modifier = Modifier.size(17.dp)
+            )
+        }
     }
 }
 
@@ -158,22 +166,29 @@ fun PkSearchField(
                     inner()
                 }
                 if (query.isNotEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .size(32.dp)
-                            .clip(CircleShape)
-                            .clickable(onClickLabel = clearLabel, role = Role.Button) {
-                                onQueryChange("")
-                                focusRequester.requestFocus()
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = PkIcons.Close,
-                            contentDescription = clearLabel,
-                            tint = palette.textDim,
-                            modifier = Modifier.size(15.dp)
-                        )
+                    PkTooltip(clearLabel) {
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .clickable(
+                                    interactionSource = null,
+                                    indication = pkHighlight(CircleShape),
+                                    onClickLabel = clearLabel,
+                                    role = Role.Button
+                                ) {
+                                    onQueryChange("")
+                                    focusRequester.requestFocus()
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = PkIcons.Close,
+                                contentDescription = clearLabel,
+                                tint = palette.textDim,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        }
                     }
                 }
             }

@@ -1,9 +1,12 @@
 package org.olcbox.app.ui.components.kit
 
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.draw.clip
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -232,7 +235,17 @@ fun PkFilterChip(
 ) {
     val pk = LocalPkPalette.current
     Surface(
-        modifier = Modifier.clickable(onClick = onClick),
+        // Cut to the pill before the press is taken, so that the highlight is
+        // round, and said as a filter that is on or off.
+        modifier = Modifier
+            .clip(CircleShape)
+            .selectable(
+                selected = selected,
+                interactionSource = null,
+                indication = pkHighlight(CircleShape),
+                role = Role.Tab,
+                onClick = onClick
+            ),
         shape = RoundedCornerShape(999.dp),
         color = if (selected) pk.accentSoft else MaterialTheme.colorScheme.surfaceContainer,
         border = BorderStroke(
@@ -266,9 +279,11 @@ fun PkFilterChip(
 fun PkVersionFooter(modifier: Modifier = Modifier) {
     Column(modifier = modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
-            text = pkVersionLine(CurrentAppInfo.value),
+            text = pkTied(pkVersionLine(CurrentAppInfo.value)),
             style = MaterialTheme.typography.labelSmall,
-            color = LocalPkPalette.current.textMuted
+            color = LocalPkPalette.current.textMuted,
+            // Centred line by line too: on two lines it jumped to the side.
+            textAlign = TextAlign.Center
         )
     }
 }
