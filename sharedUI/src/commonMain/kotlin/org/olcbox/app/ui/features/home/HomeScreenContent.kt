@@ -1,6 +1,7 @@
 package org.olcbox.app.ui.features.home
 
 import org.olcbox.app.ui.components.kit.LocalPkComputer
+import org.olcbox.app.ui.components.kit.LocalTelevision
 import androidx.compose.foundation.layout.fillMaxHeight
 import org.olcbox.app.ui.components.kit.PkVerticalScrollbar
 import org.olcbox.app.data.model.SubscriptionSort
@@ -36,7 +37,9 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.pullToRefresh
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
@@ -430,10 +433,18 @@ private fun HomeBoardColumn(
     // Pull down on the list to fetch the server lists again. It was reachable
     // only from a menu item inside the "+" sheet, which is not where anyone
     // looks for it on a list of servers.
-    PullToRefreshBox(
-        isRefreshing = board.isRefreshingSubscriptions,
-        onRefresh = callbacks.onPullToRefresh,
-        modifier = modifier
+    //
+    // Not on a television: nobody pulls there, and its system keeps what a
+    // remote stands on a third of the way down, which near the top of the list
+    // pulled the circle half out and left it there.
+    val pull = rememberPullToRefreshState()
+    Box(
+        modifier = modifier.pullToRefresh(
+            isRefreshing = board.isRefreshingSubscriptions,
+            state = pull,
+            enabled = !LocalTelevision.current,
+            onRefresh = callbacks.onPullToRefresh
+        )
     ) {
         Column(modifier = Modifier.fillMaxSize().verticalScroll(scrollState)) {
             // Outside the board's own margins: the head carries its own, and its
@@ -454,6 +465,11 @@ private fun HomeBoardColumn(
         if (LocalPkComputer.current) {
             PkVerticalScrollbar(scrollState, Modifier.align(Alignment.CenterEnd).fillMaxHeight())
         }
+        PullToRefreshDefaults.Indicator(
+            state = pull,
+            isRefreshing = board.isRefreshingSubscriptions,
+            modifier = Modifier.align(Alignment.TopCenter)
+        )
     }
 }
 
