@@ -1,5 +1,6 @@
 package org.olcbox.app.ui.components
 
+import org.olcbox.app.ui.components.kit.pkTvFocus
 import org.olcbox.app.ui.components.kit.PkGroup
 import androidx.compose.ui.draw.rotate
 import androidx.compose.material.icons.rounded.Add
@@ -198,7 +199,7 @@ fun RoutingSettingsScreen(
                     })
                 }
             },
-            confirmButton = { TextButton(onClick = { selectingRegion = false }) { Text(stringResource(Res.string.action_close)) } }
+            confirmButton = { TextButton(onClick = { selectingRegion = false }, modifier = Modifier.pkTvFocus()) { Text(stringResource(Res.string.action_close)) } }
         )
     }
 
@@ -640,10 +641,10 @@ private fun RuleListBlock(
             onDismissRequest = { confirming = false },
             title = { Text(stringResource(Res.string.routing_rules_clear_confirm, title)) },
             confirmButton = {
-                TextButton(onClick = { confirming = false; onClear() }) { Text(stringResource(Res.string.routing_rules_clear)) }
+                TextButton(onClick = { confirming = false; onClear() }, modifier = Modifier.pkTvFocus()) { Text(stringResource(Res.string.routing_rules_clear)) }
             },
             dismissButton = {
-                TextButton(onClick = { confirming = false }) { Text(stringResource(Res.string.action_cancel)) }
+                TextButton(onClick = { confirming = false }, modifier = Modifier.pkTvFocus()) { Text(stringResource(Res.string.action_cancel)) }
             }
         )
     }
@@ -710,7 +711,7 @@ private fun RuleListBlock(
                 )
             }
             // One entry has its own button for it.
-            if (entries.size > 1) TextButton(onClick = { confirming = true }, enabled = enabled) {
+            if (entries.size > 1) TextButton(onClick = { confirming = true }, enabled = enabled, modifier = Modifier.pkTvFocus()) {
                 Text(stringResource(Res.string.routing_rules_clear), color = pk.danger.copy(alpha = if (enabled) 1f else 0.42f))
             }
         }

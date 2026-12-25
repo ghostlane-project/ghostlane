@@ -526,6 +526,17 @@ tasks.withType<org.gradle.api.tasks.testing.Test>().matching { it.name == "jvmTe
     inputs.file(layout.projectDirectory.file("src/androidMain/kotlin/org/olcbox/app/vpn/service/OlcboxVpnService.kt"))
         .withPropertyName("androidVpnServiceSource")
         .withPathSensitivity(PathSensitivity.RELATIVE)
+    // AndroidSystemSourceTest reads what Android reads of the app.
+    inputs.dir(rootProject.layout.projectDirectory.dir("androidApp/src/main/res"))
+        .withPropertyName("androidAppResources")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.files(
+        rootProject.layout.projectDirectory.file("androidApp/src/main/AndroidManifest.xml"),
+        rootProject.layout.projectDirectory.file("androidApp/src/main/kotlin/org/olcbox/app/AppActivity.kt"),
+        rootProject.layout.projectDirectory.file("androidApp/src/main/kotlin/org/olcbox/app/QuickSettingsTileService.kt"),
+        layout.projectDirectory.file("src/androidMain/kotlin/org/olcbox/app/vpn/ExpiryNotifier.kt"),
+        layout.projectDirectory.file("src/androidMain/kotlin/org/olcbox/app/ui/activities/QrScannerActivity.kt")
+    ).withPropertyName("androidSystemSources").withPathSensitivity(PathSensitivity.RELATIVE)
     // The same for WindowsInstallerScriptTest and the script of the Windows installers.
     inputs.file(rootProject.layout.projectDirectory.file("scripts/windows-msi.ps1"))
         .withPropertyName("windowsInstallerScript")

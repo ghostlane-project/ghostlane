@@ -43,6 +43,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -215,7 +216,12 @@ fun PkHeaderRow(
 ) {
     val palette = LocalPkPalette.current
     val tapInteraction = remember { MutableInteractionSource() }
-    val tap = Modifier.clickable(interactionSource = tapInteraction, indication = null) { onBrandTap() }
+    // Not for a remote: the name is no control there, and the ring would vanish
+    // on the way past it.
+    val television = LocalTelevision.current
+    val tap = Modifier
+        .focusProperties { canFocus = !television }
+        .clickable(interactionSource = tapInteraction, indication = null) { onBrandTap() }
     Layout(
         modifier = modifier
             .fillMaxWidth()

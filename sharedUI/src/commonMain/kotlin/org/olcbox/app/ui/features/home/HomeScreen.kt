@@ -1,5 +1,6 @@
 package org.olcbox.app.ui.features.home
 
+import org.olcbox.app.ui.components.kit.pkTvFocus
 import org.olcbox.app.ui.components.kit.boardWords
 import multiplatform_app.sharedui.generated.resources.Res
 import org.jetbrains.compose.resources.stringResource
@@ -53,6 +54,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import org.olcbox.app.ui.features.home.components.subscriptionTitle
+import androidx.compose.ui.Modifier
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -127,8 +129,8 @@ fun HomeScreen(
     /** Opens a provider's support or web link. Platform-supplied. */
     onOpenExternalUrl: (String) -> Unit = {}
 ) {
-    var isLogsSheetOpen by remember { mutableStateOf(false) }
-    var isAddSheetOpen by remember { mutableStateOf(false) }
+    var isLogsSheetOpen by rememberSaveable { mutableStateOf(false) }
+    var isAddSheetOpen by rememberSaveable { mutableStateOf(false) }
     var isRefreshingSubscriptions by remember { mutableStateOf(false) }
     var refreshingSubscriptionUrl by remember { mutableStateOf<String?>(null) }
     var showAdminDialog by remember { mutableStateOf(false) }
@@ -260,12 +262,12 @@ fun HomeScreen(
                 )
             },
             confirmButton = {
-                TextButton(onClick = { viewModel.confirmPendingImport() }) {
+                TextButton(onClick = { viewModel.confirmPendingImport() }, modifier = Modifier.pkTvFocus()) {
                     Text(stringResource(Res.string.import_confirm_add))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { viewModel.cancelPendingImport() }) {
+                TextButton(onClick = { viewModel.cancelPendingImport() }, modifier = Modifier.pkTvFocus()) {
                     Text(stringResource(Res.string.action_cancel))
                 }
             }
@@ -311,7 +313,7 @@ fun HomeScreen(
                 )
             },
             confirmButton = {
-                TextButton(onClick = {
+                TextButton(modifier = Modifier.pkTvFocus(), onClick = {
                     when (pending) {
                         is PendingRemoval.ServerList -> viewModel.deleteSubscription(pending.url) { removed ->
                             scope.launch {
@@ -331,7 +333,7 @@ fun HomeScreen(
                     Text(stringResource(Res.string.action_remove), color = MaterialTheme.colorScheme.error)
                 }
             },
-            dismissButton = { TextButton(onClick = { confirmRemove = null }) { Text(stringResource(Res.string.action_cancel)) } }
+            dismissButton = { TextButton(onClick = { confirmRemove = null }, modifier = Modifier.pkTvFocus()) { Text(stringResource(Res.string.action_cancel)) } }
         )
     }
 

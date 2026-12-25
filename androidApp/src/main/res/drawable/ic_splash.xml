@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Written by tools/render-appicons.py. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="288dp"
+    android:height="288dp"
+    android:viewportWidth="288"
+    android:viewportHeight="288">
+    <path android:pathData="M67.69,158.98 L190.91,81.97"
+        android:strokeColor="#2A2D42" android:strokeWidth="9.91"
+        android:strokeLineCap="round" />
+    <path android:pathData="M97.09,206.03 L220.31,129.02"
+        android:strokeColor="#2A2D42" android:strokeWidth="9.91"
+        android:strokeLineCap="round" />
+    <path android:pathData="M85.37,174.03 a10.57,10.57 0 1,0 21.14,0 a10.57,10.57 0 1,0 -21.14,0 Z"
+        android:fillColor="#242956" />
+    <path android:pathData="M117.24,152.47 a13.21,13.21 0 1,0 26.42,0 a13.21,13.21 0 1,0 -26.42,0 Z"
+        android:fillColor="#424CA3" />
+    <path android:pathData="M157.63,124.75 a17.17,17.17 0 1,0 34.34,0 a17.17,17.17 0 1,0 -34.34,0 Z"
+        android:fillColor="#B5F23D" />
+</vector>

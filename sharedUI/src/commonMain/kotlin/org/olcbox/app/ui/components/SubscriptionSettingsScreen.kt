@@ -26,6 +26,7 @@ import multiplatform_app.sharedui.generated.resources.sub_smart_connect_session_
 import multiplatform_app.sharedui.generated.resources.sub_update_interval
 import multiplatform_app.sharedui.generated.resources.sub_update_on_open
 import multiplatform_app.sharedui.generated.resources.sub_updating
+import org.olcbox.app.ui.components.kit.pkTvFocus
 import org.olcbox.app.update.currentUpdatePlatform
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -316,7 +317,7 @@ private fun SubscriptionSettingsHeader(
     onBack: () -> Unit
 ) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onBack, modifier = Modifier.size(40.dp)) {
+        IconButton(onClick = onBack, modifier = Modifier.pkTvFocus().size(40.dp)) {
             Icon(
                 imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                 contentDescription = stringResource(Res.string.action_back),
