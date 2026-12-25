@@ -1,5 +1,6 @@
 package org.olcbox.app.ui.outsideapps
 
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -317,7 +318,7 @@ private fun LazyListScope.programSection(
     onToggle: (Program) -> Unit
 ) {
     item(key = "$key-head") {
-        SectionHead(title(), if (load is Load.Ready) load.items.size else null, top = 14.dp)
+        SectionHead(title(), if (load is Load.Ready) (if (searching) shown.size else load.items.size) else null, top = 14.dp)
     }
     when (load) {
         Load.Loading -> item(key = "$key-loading") { SkeletonRows() }
@@ -576,7 +577,8 @@ private fun ProgramIcon(path: String, folder: Boolean, iconFor: suspend (String)
 @Composable
 private fun PathText(path: String) {
     val palette = LocalPkPalette.current
-    val style: TextStyle = pkMono(10, 0.2).copy(color = palette.textDim)
+    // A path reads left to right in a right-to-left language too.
+    val style: TextStyle = pkMono(10, 0.2).copy(color = palette.textDim, textDirection = TextDirection.Ltr)
     val measurer = rememberTextMeasurer()
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
         val widthPx = constraints.maxWidth

@@ -1,5 +1,7 @@
 package org.olcbox.app.ui.features.locations
 
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.backhandler.BackHandler
 import multiplatform_app.sharedui.generated.resources.field_key_empty
 import multiplatform_app.sharedui.generated.resources.field_key_not_hex
 import multiplatform_app.sharedui.generated.resources.field_name_empty
@@ -148,7 +150,7 @@ fun LocationSettingsTopBar(
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
 fun LocationSettingsScreen(
     viewModel: LocationViewModel,
@@ -165,6 +167,9 @@ fun LocationSettingsScreen(
     )
     val density = LocalDensity.current
     val isKeyboardVisible = WindowInsets.ime.getBottom(density) > 0
+
+    // Escape on a computer, the swipe from the edge on an iPhone: as the arrow.
+    BackHandler(onBack = onBack)
 
     Scaffold(
         topBar = {
