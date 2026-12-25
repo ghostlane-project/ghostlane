@@ -23,6 +23,7 @@ import org.olcbox.app.ui.components.kit.PkBottomSheet
 import org.olcbox.app.ui.components.kit.PkEvenRow
 import org.olcbox.app.ui.components.kit.pkTvFocus
 import org.olcbox.app.ui.features.home.components.PkSheetButton
+import org.olcbox.app.ui.theme.LocalPkPalette
 import org.olcbox.app.update.AppUpdateInfo
 
 /**
@@ -74,7 +75,11 @@ internal fun ApplicationUpdateOfferBody(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                LinearProgressIndicator(progress = { done }, modifier = Modifier.fillMaxWidth())
+                LinearProgressIndicator(
+                    progress = { done },
+                    color = LocalPkPalette.current.accent,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         }
 
