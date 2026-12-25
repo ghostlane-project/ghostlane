@@ -59,6 +59,7 @@ jobs:
       cli: ${{ steps.paths.outputs.cli }}
       mac_helper: ${{ steps.paths.outputs.mac_helper }}
       ios_extension: ${{ steps.paths.outputs.ios_extension }}
+      ios_app: ${{ steps.paths.outputs.ios_app }}
       android_tun2socks: ${{ steps.paths.outputs.android_tun2socks }}
       rust_core: ${{ steps.paths.outputs.rust_core }}
     steps:
@@ -109,6 +110,7 @@ jobs:
             echo 'cli=true' >> "$GITHUB_OUTPUT"
             echo 'mac_helper=true' >> "$GITHUB_OUTPUT"
             echo 'ios_extension=true' >> "$GITHUB_OUTPUT"
+            echo 'ios_app=true' >> "$GITHUB_OUTPUT"
             echo 'android_tun2socks=true' >> "$GITHUB_OUTPUT"
             echo 'rust_core=true' >> "$GITHUB_OUTPUT"
             exit 0
@@ -158,6 +160,15 @@ jobs:
             echo "The iPhone's tunnel extension is built and its tests run: this change touches it." >> "$GITHUB_STEP_SUMMARY"
           else
             echo 'ios_extension=false' >> "$GITHUB_OUTPUT"
+          fi
+          # The iPhone app itself: its Swift stands on the names Kotlin gives
+          # it, and only a build of the two together says whether they agree.
+          # Until 2026-12-25 that was the release's own build.
+          if grep -qE '^iosApp/(iosApp|iosApp\.xcodeproj)/|^sharedUI/src/iosMain/' <<< "$changed"; then
+            echo 'ios_app=true' >> "$GITHUB_OUTPUT"
+            echo 'The iPhone app is built for the simulator: this change touches it.' >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo 'ios_app=false' >> "$GITHUB_OUTPUT"
           fi
           # The Android tun's native code is compiled by every run and was run
           # by none: hev-socks5-tunnel with its lwIP, and the wrapper the
@@ -740,6 +751,77 @@ jobs:
             echo "::error::Go symbols in the extension"; exit 1
           fi
           echo "no Go symbols in $(wc -c < "$bin") bytes"
+
+  ios-app:
+    # The whole iPhone app, for the simulator: Kotlin linked into a framework,
+    # and the Swift that calls it compiled against the names it really has. A
+    # rename on one side alone compiles there and breaks here. About 12 minutes
+    # with the core from the cache.
+    #
+    # ai-generated: the whole job.
+    needs: scope
+    if: needs.scope.outputs.ios_app == 'true' && !cancelled()
+    name: iPhone app
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Select the pinned Xcode
+        uses: ./.github/actions/select-xcode
+
+      # The extension's ghostlane-core at the pin, both slices and the UniFFI
+      # bindings, under PR Checks' key for it; built here only when that is
+      # not there (about 20 minutes).
+      - name: Restore ghostlane-core
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: sharedUI/build/generated/rust-core/ios
+          key: ghostlane-core-ios-${{ hashFiles('scripts/ghostlane-core-pin.sh', 'scripts/build-ghostlane-core-ios.sh') }}-xc${{ hashFiles('scripts/xcode-pin.sh') }}
+
+      - name: ghostlane-core (kept when it came from the cache)
+        run: |
+          set -euo pipefail
+          bash scripts/build-ghostlane-core-ios.sh "$PWD/sharedUI/build/generated/rust-core/ios" > out-core.log 2>&1 ||
+            { tail -n 80 out-core.log; exit 1; }
+          grep -E '^(ghostlane-core|BUILD|SYMBOLS) ' out-core.log || true
+          ls -l sharedUI/build/generated/rust-core/ios/GhostlaneCore.xcframework/ios-arm64-simulator/libghostlane_core.a
+
+      # As PR Checks' Apple Kotlin compilation sets Gradle up.
+      - uses: ./.github/actions/setup-jdk
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with:
+          packages: platform-tools
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
+
+      # The app is to build with no Go: the Gradle tasks that fetch and build
+      # the Go frameworks are switched off for every Gradle run of this job,
+      # the one in the app's own first build phase included.
+      - name: No Go tasks in this job's Gradle
+        run: |
+          set -euo pipefail
+          dir="${GRADLE_USER_HOME:-$HOME/.gradle}/init.d"
+          mkdir -p "$dir"
+          cat > "$dir/rust-ios-no-go.gradle" << 'GRADLE'
+          allprojects {
+              tasks.matching { it.name in ['fetchCoresIosXcframework', 'buildOlcrtcIosXcframework'] }.configureEach {
+                  enabled = false
+              }
+          }
+          GRADLE
+          cat "$dir/rust-ios-no-go.gradle"
+
+      - name: Build the app for the simulator, with no Go
+        run: |
+          set +e -uo pipefail
+          xcodebuild -project iosApp/iosApp.xcodeproj -target iosApp -sdk iphonesimulator -configuration Debug \
+            ARCHS=arm64 ONLY_ACTIVE_ARCH=YES ENABLE_DEBUG_DYLIB=NO \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build > out-app-build.log 2>&1
+          rc=$?
+          grep -E '(error|fatal error): |\*\* BUILD (SUCCEEDED|FAILED) \*\*' out-app-build.log | head -n 40
+          [ "$rc" -eq 0 ] || { tail -n 60 out-app-build.log; exit "$rc"; }
 
   # The Rust core's own verdict on the core.json the app writes for it: the
   # parser of ghostlane-project/xray-rust at the pinned commit reads every
