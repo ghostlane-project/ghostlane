@@ -352,8 +352,8 @@ def check_windows_installers(doc):
         bad.append("%s: runs the packages it is handed as an administrator, so it reads the repository and nothing else: no environment, no secret" % label)
     own = [s for s in steps_of(job) if check + " -Part $env:PART " in str(s.get("run"))]
     parts = ((job.get("strategy") or {}).get("matrix") or {}).get("part")
-    if len(own) != 1 or not always(own[0]) or (own[0].get("env") or {}).get("PART") != "${{ matrix.part }}" or parts != [3, 4]:
-        bad.append("%s: must run parts 3 and 4 of %s" % (label, check))
+    if len(own) != 1 or not always(own[0]) or (own[0].get("env") or {}).get("PART") != "${{ matrix.part }}" or parts != [3, 4, 5]:
+        bad.append("%s: must run parts 3, 4 and 5 of %s" % (label, check))
     if not any(str(s.get("uses", "")).startswith("actions/download-artifact@") and (s.get("with") or {}).get("name") == "Ghostlane-windows-amd64"
                for s in steps_of(job)):
         bad.append("%s: must take the installers this run built (Ghostlane-windows-amd64)" % label)
@@ -843,7 +843,9 @@ def selftest(release, gate, scripts):
         ("the removal and the update in a signed run alone",
          lambda d: trial(d).update({"if": SIGNED}), "whenever Windows is built, a dry run included"),
         ("the removal and the update without the update",
-         lambda d: trial(d)["strategy"]["matrix"].update({"part": [3]}), "must run parts 3 and 4"),
+         lambda d: trial(d)["strategy"]["matrix"].update({"part": [3, 5]}), "must run parts 3, 4 and 5"),
+        ("the removal and the update without the planted faults of a removal",
+         lambda d: trial(d)["strategy"]["matrix"].update({"part": [3, 4]}), "must run parts 3, 4 and 5"),
         ("the machine that installs in the signing environment",
          lambda d: trial(d).update({"environment": "windows-signing"}), "no environment, no secret"),
         ("a secret on the machine that installs",
