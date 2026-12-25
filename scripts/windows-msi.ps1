@@ -1,0 +1,327 @@
+# Finishes the Windows installers jpackage made, before anybody signs or hashes
+# them, and signs them with -Sign. jpackage has no setting for any of this and
+# reads no override of its own templates once the app folder is given to it, so
+# the finished MSI is edited:
+#
+#   - a silent run never restarts the computer (REBOOT), and closes the running
+#     app also when it answers nobody (MSIRMSHUTDOWN);
+#   - a removal takes away what the app made outside its own folder, in two
+#     steps: `sweep` as the system, for what is the machine's, and `leave` as the
+#     person, for what is theirs. Neither starts a program of the app: at that
+#     point one would run with rights its settings were not written with;
+#   - the library of jpackage's own steps gets our signature: it is the one
+#     program of the package that reaches it unsigned and that no earlier step
+#     can sign, because jpackage takes it out of itself.
+#
+# The EXE is a small program that carries the MSI, so the same finished and
+# signed MSI is put into it: one package, whichever file a person downloads.
+#
+# Everything the edit relies on is asked for first and everything it wrote is
+# read back. A jpackage or WiX that lays the package out in another way stops
+# the job here.
+#
+#   pwsh -NoProfile -File scripts/windows-msi.ps1 -Msi <file> -Exe <file> [-Sign]
+#
+# -Sign needs what scripts/windows-sign.ps1 needs. Proven by
+# scripts/windows-installer/check.ps1.
+param(
+    [Parameter(Mandatory = $true)][string]$Msi,
+    [Parameter(Mandatory = $true)][string]$Exe,
+    [switch]$Sign
+)
+$ErrorActionPreference = 'Stop'
+
+# Both scripts travel as a property of the package and are pasted into a command
+# line by Windows Installer, which reads square brackets as its own: they hold
+# none, and no double quote. Each line ends its statement, since the lines are
+# joined into one.
+
+# As the system. $r is the folder of the elevated app (WindowsSecureDir), which
+# only administrators can write; the command line sets it.
+#
+# Wintun's own library removes its driver, and only while no other program uses
+# it. rundll32 calls it because PowerShell would need a compiler for that. What
+# Windows keeps of the driver after that is removed only when no package of
+# that name is left and the driver has stopped: deleting the service of a running
+# driver would only mark it, and no program could set Wintun up again until the
+# computer is restarted.
+$sweepScript = @'
+$ErrorActionPreference = 'SilentlyContinue';
+$env:PSModulePath = $PSHOME + '\Modules';
+$running = @(Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith($r + '\', 'OrdinalIgnoreCase') });
+$running | Stop-Process -Force;
+$running | Wait-Process -Timeout 20;
+foreach ($x in @(Get-NetFirewallRule -Name 'Ghostlane-DNS-*')) { Remove-NetFirewallRule -Name $x.Name };
+foreach ($x in @(Get-NetFirewallRule -Name 'Ghostlane-LAN-*')) { Remove-NetFirewallRule -Name $x.Name };
+foreach ($x in @(Get-DnsClientNrptRule | Where-Object { $_.DisplayName -eq 'Ghostlane-DNS' })) { Remove-DnsClientNrptRule -Name $x.Name -Force };
+Clear-DnsClientCache;
+$s = $env:SystemRoot + '\System32\';
+$q = (34 -as 'char') -as 'string';
+$driver = { $list = & ($s + 'pnputil.exe') /enum-drivers | Out-String; ($LASTEXITCODE -ne 0) -or ($list -like '*wintun.inf*') };
+if (Test-Path -LiteralPath ($r + '\wintun.dll')) {
+  foreach ($i in 1..5) {
+    if (-not (& $driver)) { break };
+    if ($i -gt 1) { Start-Sleep -Seconds 2 };
+    $p = Start-Process -FilePath ($s + 'rundll32.exe') -ArgumentList ($q + $r + '\wintun.dll' + $q + ',WintunDeleteDriver') -WorkingDirectory $s -NoNewWindow -PassThru;
+    if (-not $p.WaitForExit(20000)) { $p.Kill(); $p.WaitForExit(5000) | Out-Null };
+  };
+  if (-not (& $driver)) {
+    foreach ($i in 1..15) {
+      $x = Get-CimInstance Win32_SystemDriver | Where-Object { $_.Name -eq 'wintun' };
+      if (-not $x.Started) { break };
+      Start-Sleep -Seconds 1;
+    };
+    if (-not $x.Started) {
+      & ($s + 'sc.exe') delete wintun | Out-Null;
+      Remove-Item -LiteralPath ($s + 'drivers\wintun.sys') -Force;
+      Remove-Item -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Services\EventLog\System\wintun' -Recurse -Force;
+    };
+  };
+};
+foreach ($i in 1..10) {
+  Remove-Item -LiteralPath $r -Recurse -Force;
+  if (-not (Test-Path -LiteralPath $r)) { break };
+  Start-Sleep -Seconds 1;
+};
+'Ghostlane: the runtime folder is left: ' + (Test-Path -LiteralPath $r) + ', a Wintun driver is left: ' + (& $driver);
+exit 0
+'@
+
+# As the person who removes the app.
+#
+# The proxy: a PAC of ours is one the app writes (OwnPacUrl), and what was there
+# before it is in the app's journal (WindowsSystemProxy). Any other PAC is
+# somebody else's and stays, with a journal that then says nothing any more.
+#
+# The links: a portable copy registers the same two, so a registration goes only
+# when the program it names is gone.
+#
+# The files: programs the app put beside its lists and updates it downloaded, by
+# the names it gives them. Never recursive and never through a link: the folder
+# is the person's and may hold anything. The lists and the settings stay, so that
+# an app installed again finds them.
+$leaveScript = @'
+$ErrorActionPreference = 'SilentlyContinue';
+$env:PSModulePath = $PSHOME + '\Modules';
+$q = (34 -as 'char') -as 'string';
+$d = $env:APPDATA + '\Olcbox';
+$k = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings';
+$j = $d + '\windows-proxy.json';
+$ours = foreach ($h in '127.0.0.1', 'localhost') { foreach ($p in 10809, 20809) { 'http://' + $h + ':' + $p + '/proxy.pac' } };
+if ($ours -contains ('' + (Get-ItemProperty -LiteralPath $k).AutoConfigURL).Trim()) {
+  $before = $null;
+  if (Test-Path -LiteralPath $j) { $before = Get-Content -LiteralPath $j -Raw -Encoding UTF8 | ConvertFrom-Json };
+  if ($before) {
+    foreach ($n in 'ProxyEnable', 'AutoConfigURL') {
+      $v = $before.$n;
+      if ($v -and ($n -eq 'AutoConfigURL') -and ($ours -contains ('' + $v.data).Trim())) { $v = $null };
+      if ($v) {
+        $t = 'String'; $w = $v.data;
+        if ($v.type -eq 'REG_EXPAND_SZ') { $t = 'ExpandString' };
+        if ($v.type -eq 'REG_DWORD') { $t = 'DWord'; $w = $w -as 'int' };
+        New-ItemProperty -LiteralPath $k -Name $n -PropertyType $t -Value $w -Force | Out-Null;
+      } else {
+        Remove-ItemProperty -LiteralPath $k -Name $n;
+      };
+    };
+  } else {
+    Remove-ItemProperty -LiteralPath $k -Name AutoConfigURL;
+  };
+};
+Remove-Item -LiteralPath $j -Force;
+foreach ($n in 'ghostlane', 'proofkit') {
+  $c = 'HKCU:\Software\Classes\' + $n;
+  $e = ('' + (Get-ItemProperty -LiteralPath ($c + '\shell\open\command')).'(default)') -split $q | Select-Object -Index 1;
+  if ($e -and ((Get-ItemProperty -LiteralPath $c).'(default)' -eq 'URL:Ghostlane') -and -not (Test-Path -LiteralPath $e)) { Remove-Item -LiteralPath $c -Recurse -Force };
+};
+$real = { param($f) $i = Get-Item -LiteralPath $f -Force; $i -and $i.PSIsContainer -and ((($i.Attributes -as 'int') -band 1024) -eq 0) };
+$clear = { param($f, $names)
+  if ((& $real $d) -and (& $real $f)) {
+    Get-ChildItem -LiteralPath $f -Force -File | Where-Object { $n = $_.Name; @($names | Where-Object { $n -like $_ }).Count -gt 0 } | Remove-Item -Force;
+    if (@(Get-ChildItem -LiteralPath $f -Force).Count -eq 0) { Remove-Item -LiteralPath $f -Force };
+  };
+};
+$b = $d + '\bin';
+if (& $real $b) {
+  $running = @(Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith($b + '\', 'OrdinalIgnoreCase') });
+  $running | Stop-Process -Force;
+  $running | Wait-Process -Timeout 20;
+};
+& $clear $b ('hev.exe', 'wintun.dll', 'ghostlane-engine.exe', 'ghostlane-ext.exe', 'native-*.tmp', 'engine-*.tmp', 'sing-box', 'sing-box.exe', 'xray', 'xray.exe', 'olcrtc', 'olcrtc.exe', 'libolcrtc.so', 'windows-tun-cache.db', 'olcrtc-linux-*', 'libolcrtc-linux-*', 'olcrtc-darwin-*', 'libolcrtc-darwin-*', 'olcrtc-windows-*');
+& $clear ($d + '\updates') ('Ghostlane-*.msi', 'Ghostlane-*.exe', 'Ghostlane-*.zip', 'Ghostlane-*.part');
+exit 0
+'@
+
+function Join-Lines([string]$text) {
+    $line = (($text -split '\r?\n') | ForEach-Object { $_.Trim() } | Where-Object { $_ }) -join ' '
+    if ($line -match '[\[\]"#]') { throw "a script of the package holds '$($Matches[0])', which its command line cannot carry" }
+    $errors = $null
+    [void][System.Management.Automation.Language.Parser]::ParseInput($line, [ref]$null, [ref]$errors)
+    if ($errors.Count) { throw "a script of the package is no PowerShell: $($errors[0].Message)" }
+    return $line
+}
+$sweepScript = Join-Lines $sweepScript
+$leaveScript = Join-Lines $leaveScript
+
+# One condition for all four: the program is being removed, and not by the
+# installer of a newer one, which removes the old version first at every update.
+$removal = 'Installed AND REMOVE~="ALL" AND NOT UPGRADINGPRODUCTCODE'
+$powershell = '"[System64Folder]WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command'
+$properties = [ordered]@{
+    # The private spelling (not all capitals): a command line cannot set them.
+    GhostlaneSweepScript = $sweepScript
+    GhostlaneLeaveScript = $leaveScript
+    REBOOT               = 'ReallySuppress'
+    MSIRMSHUTDOWN        = '1'
+}
+# The types: 51 sets a property, which is how a step that runs inside the
+# installation gets its command line. 3137 runs such a step as the system and
+# 17473 as the person, and with both a failure is logged and not fatal: a removal
+# that stops half way leaves more behind than one that missed a file. The places:
+# `sweep` before the files go, `leave` after them and after the empty folders, since
+# it asks whether the program of a link is still there.
+$steps = @(
+    [pscustomobject]@{ Name = 'GhostlaneSetSweep'; Type = 51; Source = 'GhostlaneSweep'; Sequence = 1450
+        Target = "$powershell ""`$r='[ProgramFiles64Folder]Ghostlane Runtime'; [GhostlaneSweepScript]""" }
+    [pscustomobject]@{ Name = 'GhostlaneSetLeave'; Type = 51; Source = 'GhostlaneLeave'; Sequence = 1460
+        Target = "$powershell ""[GhostlaneLeaveScript]""" }
+    [pscustomobject]@{ Name = 'GhostlaneSweep'; Type = 3137; Source = 'WixCA'; Sequence = 3490; Target = 'WixQuietExec64' }
+    [pscustomobject]@{ Name = 'GhostlaneLeave'; Type = 17473; Source = 'WixCA'; Sequence = 3610; Target = 'WixQuietExec64' }
+)
+foreach ($step in $steps) {
+    if ($step.Target.Length -gt 255) { throw "the target of $($step.Name) is longer than its column" }
+}
+
+$msiFile = (Resolve-Path -LiteralPath $Msi).ProviderPath
+$exeFile = (Resolve-Path -LiteralPath $Exe).ProviderPath
+if (-not ('GhostlaneInstaller.Database' -as [type])) {
+    Add-Type -Path (Join-Path $PSScriptRoot 'windows-installer/native.cs') -IgnoreWarnings
+}
+$work = Join-Path ([IO.Path]::GetTempPath()) "windows-msi-$([Guid]::NewGuid())"
+New-Item -ItemType Directory $work | Out-Null
+
+function Get-Digest([byte[]]$bytes) { [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes)) }
+function Get-Value($db, [string]$property) {
+    $rows = $db.Rows('SELECT `Value` FROM `Property` WHERE `Property` = ?', $property)
+    if ($rows.Count -eq 0) { return $null }
+    return $rows[0][0]
+}
+
+try {
+    # What the edit relies on.
+    $missing = @()
+    $db = [GhostlaneInstaller.Database]::new($msiFile, $false)
+    try {
+        $productCode = Get-Value $db 'ProductCode'
+        $upgradeCode = Get-Value $db 'UpgradeCode'
+        if ($upgradeCode -ne '{6F0AAF78-DBED-4745-9D95-9E63F10A30DE}') { $missing += "the upgrade code is '$upgradeCode'" }
+        foreach ($name in $properties.Keys) {
+            if ($null -ne (Get-Value $db $name)) { $missing += "the property $name is there already" }
+        }
+        $order = @{}
+        foreach ($row in $db.Rows('SELECT `Action`, `Sequence` FROM `InstallExecuteSequence`')) {
+            if ($row[1]) { $order[$row[0]] = [int]$row[1] }
+        }
+        # Each step stands between two of Windows Installer's own.
+        $places = @(
+            'CostFinalize < InstallValidate', 'InstallValidate < GhostlaneSetSweep', 'GhostlaneSetSweep < GhostlaneSetLeave',
+            'GhostlaneSetLeave < InstallInitialize', 'RemoveExistingProducts < InstallValidate', 'InstallInitialize < GhostlaneSweep',
+            'GhostlaneSweep < RemoveFiles', 'RemoveFiles < RemoveFolders', 'RemoveFolders < GhostlaneLeave', 'GhostlaneLeave < InstallFinalize'
+        )
+        foreach ($step in $steps) {
+            if ($order.ContainsKey($step.Name)) { $missing += "the step $($step.Name) is there already" }
+            if ($order.Values -contains $step.Sequence) { $missing += "the place $($step.Sequence) of $($step.Name) is taken" }
+            $order[$step.Name] = $step.Sequence
+        }
+        foreach ($place in $places) {
+            $first, $second = $place -split ' < '
+            if (-not $order.ContainsKey($first)) { $missing += "no step $first" }
+            elseif (-not $order.ContainsKey($second)) { $missing += "no step $second" }
+            elseif ($order[$first] -ge $order[$second]) { $missing += "$first ($($order[$first])) does not come before $second ($($order[$second]))" }
+        }
+        foreach ($row in $db.Rows('SELECT `Action` FROM `CustomAction`')) {
+            if ($row[0] -like 'Ghostlane*') { $missing += "the action $($row[0]) is there already" }
+        }
+        if ($db.Rows('SELECT `Directory` FROM `Directory` WHERE `Directory` = ?', 'ProgramFiles64Folder').Count -ne 1) {
+            $missing += 'no ProgramFiles64Folder in the table Directory: the package is not a 64-bit one'
+        }
+        $library = $db.Stream('SELECT `Data` FROM `Binary` WHERE `Name` = ?', 'JpCaDll')
+        if ($null -eq $library) { $missing += "no JpCaDll, the library of jpackage's steps" }
+        $wix = $db.Stream('SELECT `Data` FROM `Binary` WHERE `Name` = ?', 'WixCA')
+        if ($null -eq $wix) { $missing += "no WixCA, the library of WiX's steps" }
+        else {
+            # Before 3.14.1 the step that empties the program's folder, which runs as the system,
+            # follows a link somebody put there (CVE-2024-29188).
+            $wixFile = Join-Path $work 'wixca.dll'
+            [IO.File]::WriteAllBytes($wixFile, $wix)
+            $info = [Diagnostics.FileVersionInfo]::GetVersionInfo($wixFile)
+            $version = [version]::new($info.FileMajorPart, $info.FileMinorPart, $info.FileBuildPart, $info.FilePrivatePart)
+            Write-Host "WiX's library: $version"
+            if ($version -lt [version]'3.14.1') { $missing += "WiX's library is $version, and it must be 3.14.1 or later (WIX_PATH names the WiX to pack with)" }
+        }
+    } finally { $db.Dispose() }
+    $carried = [Text.Encoding]::ASCII.GetString([GhostlaneInstaller.Resources]::Read($exeFile, 'PRODUCT_CODE')).Trim([char]0)
+    if ($carried -ne $productCode) { $missing += "the EXE is for the product $carried and the MSI is $productCode" }
+    if ([GhostlaneInstaller.Program]::SignatureSize([IO.File]::ReadAllBytes($exeFile)) -ne 0) { $missing += 'the EXE is signed already: its signature would not survive a new package inside' }
+    if ($missing.Count) { throw "the installer is not laid out as this script knows it:`n  $($missing -join "`n  ")" }
+
+    # The library, signed in a file of its own.
+    $libraryFile = Join-Path $work 'jpca.dll'
+    [IO.File]::WriteAllBytes($libraryFile, $library)
+    if ($Sign) { & (Join-Path $PSScriptRoot 'windows-sign.ps1') $libraryFile }
+    $libraryDigest = Get-Digest ([IO.File]::ReadAllBytes($libraryFile))
+
+    $db = [GhostlaneInstaller.Database]::new($msiFile, $true)
+    try {
+        if ($Sign) { $db.ReplaceBinary('JpCaDll', $libraryFile) }
+        foreach ($name in $properties.Keys) {
+            $db.Run('INSERT INTO `Property` (`Property`, `Value`) VALUES (?, ?)', $name, $properties[$name])
+        }
+        foreach ($step in $steps) {
+            $db.Run('INSERT INTO `CustomAction` (`Action`, `Type`, `Source`, `Target`) VALUES (?, ?, ?, ?)', $step.Name, [int]$step.Type, $step.Source, $step.Target)
+            $db.Run('INSERT INTO `InstallExecuteSequence` (`Action`, `Condition`, `Sequence`) VALUES (?, ?, ?)', $step.Name, $removal, [int]$step.Sequence)
+        }
+        $db.Commit()
+    } finally { $db.Dispose() }
+
+    # Read back from the file, not from what was meant.
+    $db = [GhostlaneInstaller.Database]::new($msiFile, $false)
+    try {
+        foreach ($name in $properties.Keys) {
+            if ((Get-Value $db $name) -cne $properties[$name]) { throw "the property $name was not written as meant" }
+        }
+        foreach ($step in $steps) {
+            $row = @($db.Rows('SELECT `Type`, `Source`, `Target` FROM `CustomAction` WHERE `Action` = ?', $step.Name))
+            if ($row.Count -ne 1 -or ($row[0] -join '|') -cne "$($step.Type)|$($step.Source)|$($step.Target)") { throw "the action $($step.Name) was not written as meant" }
+            $row = @($db.Rows('SELECT `Condition`, `Sequence` FROM `InstallExecuteSequence` WHERE `Action` = ?', $step.Name))
+            if ($row.Count -ne 1 -or ($row[0] -join '|') -cne "$removal|$($step.Sequence)") { throw "the place of $($step.Name) was not written as meant" }
+        }
+        if ((Get-Digest ($db.Stream('SELECT `Data` FROM `Binary` WHERE `Name` = ?', 'JpCaDll'))) -ne $libraryDigest) { throw 'the library of the steps was not written as meant' }
+    } finally { $db.Dispose() }
+    if ($Sign) { & (Join-Path $PSScriptRoot 'windows-sign.ps1') $msiFile }
+
+    # The EXE. Windows writes a program's resources by rewriting the file, and a scanner that
+    # holds it at that moment makes the last call fail with the file half done: every try starts
+    # from the EXE as it was.
+    $package = [IO.File]::ReadAllBytes($msiFile)
+    $attempt = Join-Path $work 'installer.exe'
+    for ($try = 1; ; $try++) {
+        Copy-Item -LiteralPath $exeFile -Destination $attempt -Force
+        (Get-Item -LiteralPath $attempt).IsReadOnly = $false
+        try {
+            [GhostlaneInstaller.Resources]::Replace($attempt, 'MSI', $package)
+            break
+        } catch {
+            if ($try -ge 5) { throw }
+            Write-Host "try ${try}: $($_.Exception.Message)"
+            Start-Sleep -Seconds (3 * $try)
+        }
+    }
+    if ((Get-Digest ([GhostlaneInstaller.Resources]::Read($attempt, 'MSI'))) -ne (Get-Digest $package)) { throw 'the EXE does not carry the finished MSI' }
+    if ([Text.Encoding]::ASCII.GetString([GhostlaneInstaller.Resources]::Read($attempt, 'PRODUCT_CODE')).Trim([char]0) -ne $productCode) { throw 'the EXE lost its product code' }
+    Copy-Item -LiteralPath $attempt -Destination $exeFile -Force
+    if ($Sign) { & (Join-Path $PSScriptRoot 'windows-sign.ps1') $exeFile }
+    Write-Host "finished$(if ($Sign) { ' and signed' }): $msiFile, and $exeFile carries it"
+} finally {
+    Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
+}
