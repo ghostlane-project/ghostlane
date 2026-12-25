@@ -276,7 +276,9 @@ internal class HostProbe(
         }
 
         override suspend fun serverAddress(host: String, resolver: DirectDns?): String? =
-            runCatching { this@HostProbe.serverAddress(host, resolver) }.getOrNull()
+            runCatching { this@HostProbe.serverAddress(host, resolver) }
+                .onFailure { if (it is CancellationException) throw it }
+                .getOrNull()
 
         override fun refused(spec: OutboundSpec, why: String) = log("$NAME does not probe this line: $why")
 
