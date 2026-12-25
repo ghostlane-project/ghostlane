@@ -1,5 +1,6 @@
 package org.olcbox.app.ui.render
 
+import org.olcbox.app.ui.components.kit.LocalPkComputer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.Rect
@@ -50,6 +51,7 @@ internal fun <T> measuredOn(
         ) {
             setContent {
                 CompositionLocalProvider(
+                    LocalPkComputer provides phone.isComputer,
                     LocalDensity provides Density(density, phone.fontScale),
                     LocalLayoutDirection provides if (phone.language in RIGHT_TO_LEFT) LayoutDirection.Rtl else LayoutDirection.Ltr
                 ) {

@@ -78,3 +78,12 @@ On Linux the window's title bar and border are now the app's own dark ones, what
 ### Flags on Windows and Linux
 
 A server's flag is now a flag on Windows, where it was two dark letters, and on a Linux desktop with no emoji font, where it was an empty box. A list that names its servers by country code alone gets its flags there too, as it already did on the phones and the Mac.
+
+### The main screen
+
+- With no server yet, the screen now says what to add: the link, QR code or file from your provider.
+- The small grey text is brighter and can be read, and the error mark has its dot.
+- What the mouse, the Tab key or a TV remote is on is now plain to see. On a computer, resting the mouse on an icon shows its name, the list has a scrollbar and all the filters are in sight.
+- The sort button opens the three orders by name: the provider's order, by latency, by name. Measuring has a dial icon.
+- Pressing a full room says that it is full. Holding your own server no longer flashes an empty screen.
+- Your own servers are under "My servers", and a selected server says "Looks like" before how its traffic looks.

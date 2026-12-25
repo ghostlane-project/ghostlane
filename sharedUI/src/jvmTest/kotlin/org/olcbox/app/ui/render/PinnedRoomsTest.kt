@@ -100,7 +100,8 @@ class PinnedRoomsTest {
         val texts = measuredOn(phone, { BoardFixture.Home(scene) }) { laidTexts().map { it.text }.toSet() }
         assertTrue(pkTied(BoardFixture.nameOf(mine)) in texts, "the pinned room went with its list: $texts")
         assertTrue(pkTied("CA · olcRTC") !in texts, "a room that is not pinned stayed: $texts")
-        assertTrue("Lowest latency" !in texts, "the row that picks the fastest stayed on a folded list: $texts")
+        // By its card's tag: the strip over the list says "Lowest latency" as well.
+        assertTrue("AUTO" !in texts, "the row that picks the fastest stayed on a folded list: $texts")
     }
 
     @Test fun aCardIsNoTallerForHavingAPin() {

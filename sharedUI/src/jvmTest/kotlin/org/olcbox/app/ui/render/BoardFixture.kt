@@ -204,6 +204,8 @@ internal object BoardFixture {
         val lowest: Boolean = false,
         /** No server list at all: the screen a new user opens. */
         val empty: Boolean = false,
+        /** A phone with a camera, which the empty board then speaks of. */
+        val canScanQr: Boolean = false,
         /** What smart connect is trying, said in the strip while the tunnel is asked for. */
         val progress: String? = null,
         /** A desktop's proxy session: the line under the strip that says so. */
@@ -248,6 +250,8 @@ internal object BoardFixture {
         onPin: (String) -> Unit = {},
         onSelect: (String) -> Unit = {},
         shop: Shop? = null,
+        onFullRoom: () -> Unit = {},
+        onOpenSettings: (String) -> Unit = {},
         /** The tag beside the brand, which the iPhone alone has ([headerTag]). */
         tag: String = "OLCRTC CORE"
     ) {
@@ -389,7 +393,8 @@ internal object BoardFixture {
                 collapsible = true,
                 showSettings = scene.admin,
                 showCustomLocation = scene.admin,
-                showGetSubscription = false
+                showGetSubscription = false,
+                canScanQr = scene.canScanQr
             ),
             callbacks = HomeCallbacks(
                 onBrandTap = {},
@@ -399,6 +404,7 @@ internal object BoardFixture {
                 onAddClick = {},
                 onSettingsClick = {},
                 onSortSelected = {},
+                onFullRoom = onFullRoom,
                 onFilterSelected = {},
                 onActionClick = {},
                 onDismissNotice = {},
@@ -407,7 +413,7 @@ internal object BoardFixture {
                 onLowestSelected = { _, _ -> },
                 onFoldToggle = onFold,
                 onPinToggle = onPin,
-                onLocationSettingsClick = {},
+                onLocationSettingsClick = onOpenSettings,
                 onMeasure = {},
                 onRefreshSubscriptionClick = {},
                 onDeleteLocationClick = {},

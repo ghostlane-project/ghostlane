@@ -1,5 +1,6 @@
 package org.olcbox.app.ui.features.home
 
+import org.olcbox.app.ui.components.kit.LocalPkComputer
 import androidx.compose.foundation.layout.fillMaxHeight
 import org.olcbox.app.ui.components.kit.PkVerticalScrollbar
 import org.olcbox.app.data.model.SubscriptionSort
@@ -401,7 +402,9 @@ private fun HomeBoardColumn(
             }
         }
         // At the edge of the window, not of the column: where one looks for it.
-        PkVerticalScrollbar(scrollState, Modifier.align(Alignment.CenterEnd).fillMaxHeight())
+        if (LocalPkComputer.current) {
+            PkVerticalScrollbar(scrollState, Modifier.align(Alignment.CenterEnd).fillMaxHeight())
+        }
     }
 }
 

@@ -197,14 +197,24 @@ class OneColumnTest {
         }
     }
 
+    /**
+     * The bar's button: what is in nothing that scrolls, lowest down the window.
+     * A card lying under the bar can end lower than the button does.
+     */
+    private fun barButton(nodes: List<SemanticsNode>): Rect = nodes.filterNot { node ->
+        generateSequence(node.parent) { it.parent }
+            .any { it.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange) != null }
+    }.map { it.place() }.maxBy { it.bottom }
+
     // ── the column's own edges ─────────────────────────────────────────────
 
     /** The bar's button, the strip over the list and the cards in it start and end on the same two lines. */
     @Test fun theButtonStandsUnderTheList() {
         for (window in windows) {
             laidOutOn(window, { BoardFixture.Home(boards.getValue("idle")) }) {
-                val pressable = onAllNodes(hasClickAction()).fetchSemanticsNodes().map { it.place() }
-                val button = pressable.maxBy { if (it.bottom <= window.heightDp * DENSITY) it.bottom else 0f }
+                val nodes = onAllNodes(hasClickAction()).fetchSemanticsNodes()
+                val pressable = nodes.map { it.place() }
+                val button = barButton(nodes)
                 val column = columnOf(window)
                 assertEquals((column.start + MARGIN) * DENSITY, button.left, 1f, "the button on ${window.label}")
                 assertEquals((column.endInclusive - MARGIN) * DENSITY, button.right, 1f, "the button on ${window.label}")
@@ -233,8 +243,9 @@ class OneColumnTest {
                 CompositionLocalProvider(LocalPlatformWindowInsets provides insets) { BoardFixture.Home(boards.getValue("idle")) }
             }) {
                 val middle = (window.widthDp - beside) / 2f * DENSITY
-                val pressable = onAllNodes(hasClickAction()).fetchSemanticsNodes().map { it.place() }
-                val button = pressable.maxBy { if (it.bottom <= window.heightDp * DENSITY) it.bottom else 0f }
+                val nodes = onAllNodes(hasClickAction()).fetchSemanticsNodes()
+                val pressable = nodes.map { it.place() }
+                val button = barButton(nodes)
                 assertEquals(middle, button.center.x, 1f, "the button on ${window.label}")
                 val card = pressable.first { abs(it.width - button.width) <= 1f && it !== button }
                 assertEquals(middle, card.center.x, 1f, "a card on ${window.label}")
