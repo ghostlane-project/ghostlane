@@ -1030,8 +1030,8 @@ class HomeScreenViewModel(
     }
 
     fun onPasteFromClipboard(
-        onComplete: () -> Unit = {},
-        onError: (String) -> Unit = {}
+        onComplete: () -> Unit,
+        onError: (String) -> Unit
     ) {
         val text = configImporter.getFromClipboard()
         if (text == null) {
@@ -1043,8 +1043,8 @@ class HomeScreenViewModel(
 
     fun onFileSelected(
         fileSource: Any,
-        onComplete: () -> Unit = {},
-        onError: (String) -> Unit = {}
+        onComplete: () -> Unit,
+        onError: (String) -> Unit
     ) {
         viewModelScope.launch {
             val text = configImporter.readTextFromSource(fileSource)
@@ -1065,8 +1065,8 @@ class HomeScreenViewModel(
      */
     fun onImportLink(
         uri: String,
-        onComplete: () -> Unit = {},
-        onError: (String) -> Unit = {}
+        onComplete: () -> Unit,
+        onError: (String) -> Unit
     ) {
         val payload = ImportLink.payloadOf(uri)
         if (payload == null) {
@@ -1084,8 +1084,8 @@ class HomeScreenViewModel(
      */
     fun askBeforeImport(
         rawText: String,
-        onComplete: () -> Unit = {},
-        onError: (String) -> Unit = {}
+        onComplete: () -> Unit,
+        onError: (String) -> Unit
     ) {
         if (rawText.isBlank()) {
             viewModelScope.launch { onError(getString(Res.string.import_empty)) }
@@ -1115,14 +1115,15 @@ class HomeScreenViewModel(
 
     fun onImportFullConfig(
         rawText: String,
-        onComplete: () -> Unit = {},
-        onError: (String) -> Unit = {}
+        onComplete: () -> Unit,
+        onError: (String) -> Unit
     ) {
         if (rawText.isBlank()) {
             viewModelScope.launch { onError(getString(Res.string.import_empty)) }
             return
         }
         viewModelScope.launch {
+            val telling = tellThatImporting()
             try {
                 val report = withContext(Dispatchers.IO) {
                     locationsRepository.importReport(
@@ -1145,14 +1146,14 @@ class HomeScreenViewModel(
                 if (!report.imported) {
                     // A partner link that did not resolve is not a malformed config
                     // — the user's next move is their provider's bot, not another paste.
+                    val failure = report.failure
                     onError(
-                        getString(
-                            when {
-                                isPartnerLink(rawText) -> Res.string.import_partner_unresolved
-                                CryptCodec.lacksKeyFor(rawText) -> Res.string.import_needs_released_build
-                                else -> Res.string.import_nothing_valid
-                            }
-                        )
+                        when {
+                            isPartnerLink(rawText) -> getString(Res.string.import_partner_unresolved)
+                            CryptCodec.lacksKeyFor(rawText) -> getString(Res.string.import_needs_released_build)
+                            failure != null -> failure.localizedMessage()
+                            else -> getString(Res.string.import_nothing_valid)
+                        }
                     )
                     return@launch
                 }
@@ -1167,8 +1168,26 @@ class HomeScreenViewModel(
                     )
                 }
                 onError(message)
+            } finally {
+                stopTellingThatImporting(telling)
             }
         }
+    }
+
+    /** Imports under way: the screen says so while there is one that takes longer than a blink. */
+    private var importsRunning = 0
+
+    private fun tellThatImporting(): Job {
+        importsRunning++
+        return viewModelScope.launch {
+            delay(IMPORT_NOTICE_AFTER_MILLIS)
+            _state.update { it.copy(importing = true) }
+        }
+    }
+
+    private fun stopTellingThatImporting(telling: Job) {
+        telling.cancel()
+        if (--importsRunning == 0) _state.update { it.copy(importing = false) }
     }
 
     fun refreshSubscriptions(
@@ -1348,7 +1367,9 @@ data class HomeScreenState(
      * ([TunnelHold.NonePicked]): traffic waits, and the screen is the pick,
      * with Disconnect beside it to end the hold.
      */
-    val heldForPick: Boolean = false
+    val heldForPick: Boolean = false,
+    /** A server list is being fetched or read: said in the strip, calmly, until the answer comes. */
+    val importing: Boolean = false
 ) {
     /** Nothing to connect and no session on its way: the screen asks for a list, or for a pick. */
     val requiresSetup: Boolean
@@ -1452,6 +1473,9 @@ private const val PRE_DISCONNECT_REFRESH_TIMEOUT_MS = 3_000L
 
 /** How long a command given outside the app waits for the connection: the system gives one half a minute in all. */
 private const val COMMAND_PATIENCE_MILLIS = 20_000L
+/** How long an import may take before the screen says it is loading. */
+internal const val IMPORT_NOTICE_AFTER_MILLIS = 400L
+
 private const val COMMAND_LOOK_MILLIS = 100L
 
 /** A tunnel that is up or on its way up: one [HomeScreenViewModel.restartVpnIfRunning] starts again. */

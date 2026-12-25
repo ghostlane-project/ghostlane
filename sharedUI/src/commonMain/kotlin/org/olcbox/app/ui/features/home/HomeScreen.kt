@@ -2,6 +2,7 @@ package org.olcbox.app.ui.features.home
 
 import org.olcbox.app.ui.components.kit.boardWords
 import multiplatform_app.sharedui.generated.resources.Res
+import multiplatform_app.sharedui.generated.resources.server_list_loading
 import org.jetbrains.compose.resources.stringResource
 import multiplatform_app.sharedui.generated.resources.action_cancel
 import multiplatform_app.sharedui.generated.resources.action_remove
@@ -589,6 +590,7 @@ fun HomeScreen(
     val statusWords = statusWords()
     val boardWords = boardWords()
     val thisServerList = stringResource(Res.string.this_server_list)
+    val loadingList = stringResource(Res.string.server_list_loading)
     HomeScreenContent(
         chrome = HomeChrome(
             tag = HEADER_TAG,
@@ -602,7 +604,7 @@ fun HomeScreen(
                 words = statusWords
             ),
             statusMeta = {
-                statusMeta(
+                if (state.importing) loadingList else statusMeta(
                     isConnected = state.isVpnConnected,
                     bytesLine = sessionTraffic.totals
                         ?.let { "↓ ${formatByteSize(it.bytesIn)}   ↑ ${formatByteSize(it.bytesOut)}" }

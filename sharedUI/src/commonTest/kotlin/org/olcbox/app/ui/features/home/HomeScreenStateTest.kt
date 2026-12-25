@@ -31,7 +31,7 @@ class HomeScreenStateTest {
 
     @Test
     fun anErrorIsTheNoticeOnScreen() {
-        assertEquals("carrier auth failed", failed.notice())
+        assertEquals(OlcrtcFailure.GENERIC, failed.notice())
         assertFalse(failed.isVpnLoading)
         assertFalse(failed.isVpnConnected)
     }
@@ -52,7 +52,7 @@ class HomeScreenStateTest {
         val state = idle.applying(VpnStatus.Error("handshake: peer did not answer the handshake"))
         assertEquals(OlcrtcFailure.SILENT, state.notice())
         assertEquals(OlcrtcFailure.KEY_GONE, state.notice(keyGone = true))
-        assertEquals("carrier auth failed", failed.notice(keyGone = true))
+        assertEquals(OlcrtcFailure.GENERIC, failed.notice(keyGone = true))
     }
 
     // ── what clears it ────────────────────────────────────────────────────

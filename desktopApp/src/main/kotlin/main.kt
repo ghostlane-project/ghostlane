@@ -566,9 +566,15 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
                     },
                     onImportFileRequested = {
                         chooseConfigFile(window, importDialogTitle)?.let { file ->
-                            dependencies.homeViewModel.onFileSelected(file) {
-                                reloadLocationsAfterImport()
-                            }
+                            dependencies.homeViewModel.onFileSelected(
+                                fileSource = file,
+                                onComplete = {
+                                    reloadLocationsAfterImport {
+                                        scope.launch { desktopNotice = DesktopText.ServersAddedFromFile.load() }
+                                    }
+                                },
+                                onError = { message -> desktopNotice = message }
+                            )
                         }
                     },
                     onImportFromClipboardRequested = { onImported, onError ->

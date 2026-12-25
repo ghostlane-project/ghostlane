@@ -192,5 +192,7 @@ data class SubscriptionRefreshReport(
  */
 data class ImportReport(
     val imported: Boolean,
-    val refused: SubscriptionRefreshError.DeviceRefused? = null
+    val refused: SubscriptionRefreshError.DeviceRefused? = null,
+    /** Why a link that was asked for gave no list, when the answer says. Null for a text that holds no link. */
+    val failure: SubscriptionRefreshFailure? = null
 )

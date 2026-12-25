@@ -34,6 +34,7 @@ import multiplatform_app.sharedui.generated.resources.outside_apps_pick_folder_t
 import multiplatform_app.sharedui.generated.resources.password_regenerated
 import multiplatform_app.sharedui.generated.resources.scan_or_copy
 import multiplatform_app.sharedui.generated.resources.server_list_added
+import multiplatform_app.sharedui.generated.resources.servers_added_from_file
 import multiplatform_app.sharedui.generated.resources.server_list_not_found
 import multiplatform_app.sharedui.generated.resources.server_list_qr
 import multiplatform_app.sharedui.generated.resources.server_list_removed
@@ -83,6 +84,7 @@ enum class DesktopText(internal val resource: StringResource) {
     NotConnected(Res.string.status_not_connected),
     PickServer(Res.string.status_pick_server),
     ServerListAdded(Res.string.server_list_added),
+    ServersAddedFromFile(Res.string.servers_added_from_file),
     LocationQr(Res.string.location_qr),
     ServerListQr(Res.string.server_list_qr),
     OpenInBrowser(Res.string.open_in_browser),

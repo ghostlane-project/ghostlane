@@ -3,6 +3,11 @@ package org.olcbox.app.ui.features.home
 import multiplatform_app.sharedui.generated.resources.Res
 import multiplatform_app.sharedui.generated.resources.mismatch_explanation
 import org.jetbrains.compose.resources.getString
+import multiplatform_app.sharedui.generated.resources.import_nothing_valid
+import multiplatform_app.sharedui.generated.resources.import_read_failed
+import io.ktor.http.HttpStatusCode
+import org.olcbox.app.data.repository.SubscriptionRefreshError
+import org.olcbox.app.data.repository.SubscriptionRefreshFailure
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
@@ -276,7 +281,7 @@ class HomeScreenModelImportLinkTest {
     @Test fun anOutsideLinkFetchesAndStoresNothingUntilConfirmed() = runTest {
         val requests = intArrayOf(0)
         val vm = viewModelOver(listRequestCounter(requests))
-        vm.onImportLink(uri = ImportLink.schemeLink("https://lists.example.test/sub"))
+        vm.onImportLink(uri = ImportLink.schemeLink("https://lists.example.test/sub"), onComplete = {}, onError = {})
         val pending = vm.pendingImport.value
         assertEquals("https://lists.example.test/sub", pending?.text)
         assertEquals("lists.example.test", pending?.preview?.host)
@@ -288,7 +293,7 @@ class HomeScreenModelImportLinkTest {
     @Test fun cancellingAnOutsideLinkLeavesNoTraceAndMakesNoRequest() = runTest {
         val requests = intArrayOf(0)
         val vm = viewModelOver(listRequestCounter(requests))
-        vm.onImportLink(uri = ImportLink.schemeLink("https://lists.example.test/sub"))
+        vm.onImportLink(uri = ImportLink.schemeLink("https://lists.example.test/sub"), onComplete = {}, onError = {})
         vm.cancelPendingImport()
         assertNull(vm.pendingImport.value)
         // A yes pressed after the No finds nothing to add.
@@ -301,7 +306,7 @@ class HomeScreenModelImportLinkTest {
     @Test fun aScannedCodeAsksBeforeItImports() = runTest {
         val requests = intArrayOf(0)
         val vm = viewModelOver(listRequestCounter(requests))
-        vm.askBeforeImport("https://lists.example.test/sub")
+        vm.askBeforeImport("https://lists.example.test/sub", {}, {})
         assertEquals(0, requests[0])
         assertNull(source.stored)
         assertEquals("lists.example.test", vm.pendingImport.value?.preview?.host)
@@ -311,7 +316,7 @@ class HomeScreenModelImportLinkTest {
         val requests = intArrayOf(0)
         val vm = viewModelOver(listRequestCounter(requests))
         val second = CompletableDeferred<String>()
-        vm.askBeforeImport("https://lists.example.test/sub")
+        vm.askBeforeImport("https://lists.example.test/sub", {}, {})
         vm.askBeforeImport(
             "https://other.example.test/sub",
             onComplete = { second.complete("added") },
@@ -324,7 +329,7 @@ class HomeScreenModelImportLinkTest {
         assertEquals(0, requests[0])
         // Once the first is answered, a new link is asked about as usual.
         vm.cancelPendingImport()
-        vm.askBeforeImport("https://other.example.test/sub")
+        vm.askBeforeImport("https://other.example.test/sub", {}, {})
         assertEquals("other.example.test", vm.pendingImport.value?.preview?.host)
     }
 
@@ -777,6 +782,72 @@ class HomeScreenModelImportLinkTest {
         assertEquals("error: No room for this device", awaitForReal(outcome))
         assertTrue(repo.getAllLocations().isEmpty())
         assertEquals(listOf(theirs), store.stored!!.refusedLists.map { it.subscriptionUrl })
+    }
+
+    private suspend fun whatIsSaidOf(text: String, engine: MockEngine): String {
+        val outcome = CompletableDeferred<String>()
+        viewModelOver(LocationsRepositoryImpl(MemoryLocationsDataSource(), HttpClient(engine))).onImportFullConfig(
+            rawText = text,
+            onComplete = { outcome.complete("added") },
+            onError = { outcome.complete(it) }
+        )
+        return awaitForReal(outcome)
+    }
+
+    /** A link that could not be fetched is not a bad link: each reason has the sentence a refresh says. */
+    @Test fun aLinkThatCouldNotBeFetchedSaysWhy() = runTest {
+        val url = "https://lists.example.test/sub"
+        suspend fun sentence(error: SubscriptionRefreshError, status: Int? = null) =
+            SubscriptionRefreshFailure(url, error, status).localizedMessage()
+
+        assertEquals(
+            sentence(SubscriptionRefreshError.Rejected, 404),
+            whatIsSaidOf(url, MockEngine { respond("", HttpStatusCode.NotFound) })
+        )
+        assertEquals(
+            sentence(SubscriptionRefreshError.ServerError, 500),
+            whatIsSaidOf(url, MockEngine { respond("", HttpStatusCode.InternalServerError) })
+        )
+        assertEquals(
+            sentence(SubscriptionRefreshError.Unreachable),
+            whatIsSaidOf(url, MockEngine { throw kotlinx.io.IOException("no network") })
+        )
+        assertEquals(
+            sentence(SubscriptionRefreshError.Empty),
+            whatIsSaidOf(url, MockEngine { respond("<html>a page, and no server in it</html>") })
+        )
+    }
+
+    /** Only a text that holds nothing to ask for is told that it holds no link. */
+    @Test fun aTextWithNoLinkIsToldSo() = runTest {
+        assertEquals(
+            getString(Res.string.import_nothing_valid),
+            whatIsSaidOf("neither a link nor a list", MockEngine { error("nothing to ask") })
+        )
+    }
+
+    @Test fun aListThatTakesLongerThanABlinkIsSaidToBeLoading() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val vm = viewModelOver(
+            LocationsRepositoryImpl(
+                MemoryLocationsDataSource(),
+                HttpClient(MockEngine { gate.await(); respond(realityLink) })
+            )
+        )
+        val outcome = CompletableDeferred<String>()
+        vm.onImportFullConfig("https://lists.example.test/sub", { outcome.complete("added") }, { outcome.complete(it) })
+        assertFalse(vm.state.value.importing, "a quick answer shows nothing")
+        testScheduler.advanceTimeBy(IMPORT_NOTICE_AFTER_MILLIS + 1)
+        assertTrue(vm.state.value.importing)
+        gate.complete(Unit)
+        assertEquals("added", awaitForReal(outcome))
+        withContext(Dispatchers.Default) { withTimeout(10_000) { vm.state.first { !it.importing } } }
+    }
+
+    @Test fun aFileThatCannotBeReadIsSaid() = runTest {
+        val outcome = CompletableDeferred<String>()
+        viewModel().onFileSelected("a file", { outcome.complete("added") }, { outcome.complete(it) })
+        assertEquals(getString(Res.string.import_read_failed), awaitForReal(outcome))
     }
 }
 
