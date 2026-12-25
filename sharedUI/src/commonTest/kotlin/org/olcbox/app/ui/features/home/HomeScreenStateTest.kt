@@ -31,7 +31,7 @@ class HomeScreenStateTest {
 
     @Test
     fun anErrorIsTheNoticeOnScreen() {
-        assertEquals("carrier auth failed", failed.notice())
+        assertEquals(OlcrtcFailure.GENERIC, failed.notice())
         assertFalse(failed.isVpnLoading)
         assertFalse(failed.isVpnConnected)
     }
@@ -52,7 +52,15 @@ class HomeScreenStateTest {
         val state = idle.applying(VpnStatus.Error("handshake: peer did not answer the handshake"))
         assertEquals(OlcrtcFailure.SILENT, state.notice())
         assertEquals(OlcrtcFailure.KEY_GONE, state.notice(keyGone = true))
-        assertEquals("carrier auth failed", failed.notice(keyGone = true))
+        assertEquals(OlcrtcFailure.GENERIC, failed.notice(keyGone = true))
+    }
+
+    // Smart connect says what it is trying on every ordinary connect. In the red
+    // band it read as a failure; the strip says it instead.
+    @Test
+    fun progressIsNotANotice() {
+        val trying = idle.copy(isVpnLoading = true, progress = "Checking Reality…")
+        assertNull(trying.notice())
     }
 
     // ── what clears it ────────────────────────────────────────────────────
@@ -86,7 +94,7 @@ class HomeScreenStateTest {
 
     @Test
     fun aReconnectAttemptKeepsTheFailureItIsRetryingFrom() {
-        assertEquals("carrier auth failed", failed.applying(VpnStatus.Reconnecting).failure)
+        assertEquals(OlcrtcFailure.GENERIC, failed.applying(VpnStatus.Reconnecting).failure)
     }
 
     // ── what cannot be waved away ─────────────────────────────────────────

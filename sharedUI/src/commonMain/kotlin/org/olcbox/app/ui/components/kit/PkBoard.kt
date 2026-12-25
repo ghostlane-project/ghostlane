@@ -2,13 +2,11 @@ package org.olcbox.app.ui.components.kit
 
 import multiplatform_app.sharedui.generated.resources.action_cancel_caps
 import multiplatform_app.sharedui.generated.resources.action_connect_caps
+import multiplatform_app.sharedui.generated.resources.action_connect_lowest_caps
 import multiplatform_app.sharedui.generated.resources.action_connect_via_caps
 import multiplatform_app.sharedui.generated.resources.action_disconnect_caps
-import multiplatform_app.sharedui.generated.resources.action_leave_caps
 import multiplatform_app.sharedui.generated.resources.action_pick_server_caps
 import multiplatform_app.sharedui.generated.resources.action_room_full_caps
-import multiplatform_app.sharedui.generated.resources.action_take_seat_caps
-import multiplatform_app.sharedui.generated.resources.action_take_seat_in_caps
 import multiplatform_app.sharedui.generated.resources.board_rooms
 import multiplatform_app.sharedui.generated.resources.board_servers
 import multiplatform_app.sharedui.generated.resources.no_ping
@@ -78,6 +76,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -87,6 +88,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -94,6 +96,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -260,6 +263,8 @@ fun PkRoomCard(
     wire: String,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null,
+    /** A press on a [blocked] card: it does not choose the room, and has to say why. */
+    onBlockedClick: () -> Unit = {},
     onMeasure: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     /** Whether this room is pinned to the top of its list. */
@@ -298,6 +303,19 @@ fun PkRoomCard(
         targetValue = if (selected) palette.accent else MaterialTheme.colorScheme.outlineVariant,
         label = "roomBorder"
     )
+    val card = remember { FocusRequester() }
+    val pin = remember { FocusRequester() }
+    val trail = remember { FocusRequester() }
+    val measure = remember { FocusRequester() }
+    // What a remote's arrow meets on its way to the end of the line. The arrows go
+    // from card to card and never into one, so each stop names the next.
+    val stops = listOfNotNull(
+        card,
+        pin.takeIf { onPinToggle != null },
+        trail.takeIf { trailing != null },
+        measure.takeIf { selected && onMeasure != null },
+        LocalPkActionFocus.current
+    )
 
     Column(
         modifier = modifier
@@ -305,11 +323,12 @@ fun PkRoomCard(
             .clip(RoundedCornerShape(14.dp))
             .background(background)
             .border(1.dp, border, RoundedCornerShape(14.dp))
-            // A full room is dimmed rather than hidden: it is still information,
-            // and it comes back the moment somebody leaves.
-            .alpha(if (blocked && !selected) 0.5f else 1f)
+            .stopOf(stops, card)
             .combinedClickable(
-                onClick = { if (!blocked) onClick() },
+                interactionSource = null,
+                indication = pkHighlight(RoundedCornerShape(14.dp)),
+                // Not chosen: with a session up, choosing would move it there.
+                onClick = { if (blocked) onBlockedClick() else onClick() },
                 onLongClick = onLongClick
             )
             // Twelve above and below a name set on a twenty-point line: the card a
@@ -320,6 +339,10 @@ fun PkRoomCard(
         verticalArrangement = Arrangement.spacedBy(7.dp)
     ) {
         val columns = LocalPkBoardColumns.current
+        // A full room is dimmed rather than hidden: it is still information, and
+        // it comes back the moment somebody leaves. Only its name and its seats:
+        // the word that says it is full is the one thing that must be read.
+        val dim = blocked && !selected
         val ping = pingReading(
             pingMs = pingMs,
             isMeasuring = isMeasuring,
@@ -339,7 +362,7 @@ fun PkRoomCard(
             nameLines = 2,
             lineGap = 5.dp,
             name = {
-                Row {
+                Row(Modifier.alpha(if (dim) 0.5f else 1f)) {
                     if (!emoji.isNullOrBlank()) {
                         // No tracking: a flag is two letters that the font joins
                         // into one glyph, and letter-spacing is what stops a
@@ -409,11 +432,11 @@ fun PkRoomCard(
             end = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (onPinToggle != null) {
-                        PkPinToggle(pinned = pinned, onToggle = onPinToggle)
+                        PkPinToggle(pinned = pinned, onToggle = onPinToggle, modifier = Modifier.stopOf(stops, pin))
                         Spacer(Modifier.width(if (trailing != null) 8.dp else 2.dp))
                     }
                     if (trailing != null) {
-                        trailing()
+                        Box(Modifier.stopOf(stops, trail)) { trailing() }
                         Spacer(Modifier.width(4.dp))
                     }
                     Text(
@@ -476,7 +499,8 @@ fun PkRoomCard(
                     freeIsTight -> palette.accent2
                     else -> palette.accent
                 },
-                freeColumn = columns.free
+                freeColumn = columns.free,
+                dim = dim
             )
         }
 
@@ -513,7 +537,10 @@ fun PkRoomCard(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                .stopOf(stops, measure)
                                 .clickable(
+                                    interactionSource = null,
+                                    indication = pkHighlight(RoundedCornerShape(10.dp)),
                                     onClickLabel = stringResource(Res.string.measure_latency),
                                     role = Role.Button
                                 ) { onMeasure() }
@@ -543,28 +570,58 @@ fun PkRoomCard(
  * marks; the app's own lime when it is.
  */
 @Composable
-private fun PkPinToggle(pinned: Boolean, onToggle: () -> Unit) {
+private fun PkPinToggle(pinned: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier) {
     val palette = LocalPkPalette.current
     val label = stringResource(if (pinned) Res.string.room_unpin else Res.string.room_pin)
-    Box(
-        modifier = Modifier
-            .layout { measurable, _ ->
-                val press = PIN_PRESS.roundToPx()
-                val placeable = measurable.measure(Constraints.fixed(press, press))
-                val width = PIN_PLACE_WIDTH.roundToPx()
-                val height = PIN_PLACE_HEIGHT.roundToPx()
-                layout(width, height) { placeable.place((width - press) / 2, (height - press) / 2) }
-            }
-            .clip(CircleShape)
-            .clickable(onClickLabel = label, role = Role.Button, onClick = onToggle),
-        contentAlignment = Alignment.Center
+    PkTooltip(
+        text = label,
+        modifier = Modifier.layout { measurable, _ ->
+            val press = PIN_PRESS.roundToPx()
+            val placeable = measurable.measure(Constraints.fixed(press, press))
+            val width = PIN_PLACE_WIDTH.roundToPx()
+            val height = PIN_PLACE_HEIGHT.roundToPx()
+            layout(width, height) { placeable.place((width - press) / 2, (height - press) / 2) }
+        }
     ) {
-        Icon(
-            imageVector = if (pinned) PkIcons.PushPinFilled else PkIcons.PushPin,
-            contentDescription = label,
-            tint = if (pinned) palette.accent else palette.textMuted.copy(alpha = 0.75f),
-            modifier = Modifier.size(15.dp)
-        )
+        Box(
+            modifier = modifier
+                .size(PIN_PRESS)
+                .clip(CircleShape)
+                .clickable(
+                    interactionSource = null,
+                    indication = pkHighlight(CircleShape),
+                    onClickLabel = label,
+                    role = Role.Button,
+                    onClick = onToggle
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = if (pinned) PkIcons.PushPinFilled else PkIcons.PushPin,
+                contentDescription = label,
+                tint = if (pinned) palette.accent else palette.textMuted,
+                modifier = Modifier.size(15.dp)
+            )
+        }
+    }
+}
+
+/**
+ * One of a card's [stops] for a remote's arrows: towards the end of the line is the
+ * next of them, towards its start the one before.
+ *
+ * By the side and not as `end`: which side ends a line is asked of the window
+ * there, and here of the language the board is drawn in.
+ */
+@Composable
+private fun Modifier.stopOf(stops: List<FocusRequester>, here: FocusRequester): Modifier {
+    val rightToLeft = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val at = stops.indexOf(here)
+    val next = stops.getOrNull(at + 1)
+    val before = stops.getOrNull(at - 1)
+    return focusRequester(here).focusProperties {
+        (if (rightToLeft) before else next)?.let { right = it }
+        (if (rightToLeft) next else before)?.let { left = it }
     }
 }
 
@@ -582,6 +639,14 @@ private val PIN_PRESS = 40.dp
  */
 @Immutable
 data class PkBoardColumns(val ping: Dp = Dp.Unspecified, val free: Dp = Dp.Unspecified)
+
+/**
+ * The button under the list, for a remote control and a keyboard's arrows: they go
+ * to it from any room, towards the end of the line, past the card's own buttons. Down is the next room, and the
+ * button stands after the last of them, which in a long list is thirty presses.
+ * Null for a card outside the board.
+ */
+val LocalPkActionFocus = staticCompositionLocalOf<FocusRequester?> { null }
 
 /** Unspecified outside a board: a card on its own takes each text at its own width. */
 val LocalPkBoardColumns = staticCompositionLocalOf { PkBoardColumns() }
@@ -620,14 +685,15 @@ private fun PkSeatsLine(
     mine: Boolean,
     free: String,
     freeColor: Color,
-    freeColumn: Dp
+    freeColumn: Dp,
+    dim: Boolean
 ) {
     val least = seatsLeastWidth(seats)
     Layout(
         modifier = Modifier.fillMaxWidth(),
         content = {
-            PkSeats(display = seats)
-            PkSparkline(history = history, mine = mine)
+            PkSeats(display = seats, modifier = Modifier.alpha(if (dim) 0.5f else 1f))
+            PkSparkline(history = history, mine = mine, modifier = Modifier.alpha(if (dim) 0.5f else 1f))
             Text(
                 text = free,
                 style = pkMono(10, 0.4),
@@ -748,6 +814,8 @@ fun PkGroupHeader(
                     .then(
                         if (collapsible) {
                             Modifier.clickable(
+                                interactionSource = null,
+                                indication = pkHighlight(RoundedCornerShape(10.dp)),
                                 onClickLabel = stringResource(if (collapsed) Res.string.action_expand else Res.string.action_collapse),
                                 role = Role.Button
                             ) { onToggle() }
@@ -906,7 +974,12 @@ fun PkSellerBlock(
                 modifier = Modifier
                     .clip(RoundedCornerShape(10.dp))
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                    .clickable(role = Role.Button, onClick = onButtonClick)
+                    .clickable(
+                        interactionSource = null,
+                        indication = pkHighlight(RoundedCornerShape(10.dp)),
+                        role = Role.Button,
+                        onClick = onButtonClick
+                    )
                     .padding(horizontal = 16.dp, vertical = 10.dp)
             )
         }
@@ -989,13 +1062,11 @@ fun boardWords(): BoardWords = BoardWords(
     addServerList = stringResource(Res.string.onboarding_add_list_caps),
     pickServer = stringResource(Res.string.action_pick_server_caps),
     cancel = stringResource(Res.string.action_cancel_caps),
-    leave = stringResource(Res.string.action_leave_caps),
     disconnect = stringResource(Res.string.action_disconnect_caps),
     roomFull = stringResource(Res.string.action_room_full_caps),
-    takeSeatIn = stringResource(Res.string.action_take_seat_in_caps),
-    takeSeat = stringResource(Res.string.action_take_seat_caps),
     connectVia = stringResource(Res.string.action_connect_via_caps),
     connect = stringResource(Res.string.action_connect_caps),
+    connectLowest = stringResource(Res.string.action_connect_lowest_caps),
     rooms = stringResource(Res.string.board_rooms),
     servers = stringResource(Res.string.board_servers),
     sortAsServed = stringResource(Res.string.sort_as_served_caps),

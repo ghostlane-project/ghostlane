@@ -305,10 +305,10 @@ class LinuxTunRealTest {
         assertTrue(hev.isNotEmpty(), "hev's process is found")
         hev.forEach { asRoot("kill", "-9", it.toString()) }
         assertTrue(waitUntil(5_000) { !device(LinuxTunController.TUN_NAME) }, "hev killed, the tun is gone")
-        val standing = leftovers()
+        // The program that ran hev takes the rules out by itself, with no second password.
         assertTrue(
-            standing.any { "lookup ${LinuxTunController.ROUTE_TABLE}" in it },
-            "the rules outlive a killed hev, which is what the app's stop is for: $standing"
+            waitUntil(10_000) { leftovers().isEmpty() },
+            "after a killed hev the machine is put back: ${leftovers()}"
         )
 
         tun!!.stop(process)
@@ -316,7 +316,7 @@ class LinuxTunRealTest {
         val after = fetchPage(ORIGIN, "/kill/after")
         assertTrue(page(after), "the machine's own way is back: $after")
         assertEquals(listOf(OUT4), requests("/kill/after").distinct(), "and it leaves by the way out")
-        outcome("kill -9: the engine killed, nothing leaves; hev killed, the app's stop leaves no rule, route, device or rp_filter change")
+        outcome("kill -9: the engine killed, nothing leaves; hev killed, no rule, route, device or rp_filter change is left")
     }
 
     @Test

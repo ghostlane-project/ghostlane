@@ -8,6 +8,7 @@ import kotlinx.coroutines.test.runTest
 import java.net.InetSocketAddress
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.attribute.PosixFilePermissions
 import java.security.KeyPairGenerator
 import java.security.MessageDigest
 import java.security.Signature
@@ -61,14 +62,18 @@ class DesktopUpdateTrustTest {
         files: Map<String, ByteArray>,
         running: String = "1.0.535",
         transport: UpdateTransport = Fake(files),
-        cap: Long = UpdateTrust.MAX_ASSET_BYTES
+        cap: Long = UpdateTrust.MAX_ASSET_BYTES,
+        appImage: Path? = null,
+        shown: MutableList<Path> = mutableListOf()
     ) = JvmUpdateInstaller(
         directory = directory,
         transport = transport,
         verifier = UpdateVerifier(keys.public.encoded),
         platform = platform,
         currentVersion = running,
-        maxAssetBytes = cap
+        maxAssetBytes = cap,
+        appImage = appImage,
+        showFolder = { shown.add(it) }
     )
 
     private fun release(
@@ -268,6 +273,60 @@ class DesktopUpdateTrustTest {
         val files = release("Ghostlane-1.0.536-windows-amd64.msi")
         assertFailsWith<UpdateRefused> { installer(tmp(), files).download(info(name = "Ghostlane-1.0.536-windows-amd64.msi")) {} }
     }
+
+    private fun oldAppImage(): Path {
+        val folder = tmp()
+        val old = Files.write(folder.resolve("Ghostlane-1.0.535-linux-amd64.AppImage"), "old".toByteArray())
+        Files.setPosixFilePermissions(old, PosixFilePermissions.fromString("rwxr-x---"))
+        return old
+    }
+
+    @Test
+    fun theRunningAppImageIsReplacedUnderItsOwnName() = runTest {
+        assumePosix()
+        val updates = tmp()
+        val old = oldAppImage()
+        val shown = mutableListOf<Path>()
+        val installer = installer(updates, release(), appImage = old, shown = shown)
+
+        val outcome = installer.settleOnLinux(installer.download(info()) {})
+
+        assertEquals(UpdateOutcome.Replaced, outcome)
+        assertTrue(body.contentEquals(Files.readAllBytes(old)))
+        assertEquals("rwxr-x---", PosixFilePermissions.toString(Files.getPosixFilePermissions(old)))
+        assertEquals(listOf(old.fileName), Files.list(old.parent).use { it.map { p -> p.fileName }.toList() }, "nothing is left beside it")
+        assertEquals(0, Files.list(updates).use { it.count() }.toInt(), "the download is not kept twice")
+        assertTrue(shown.isEmpty())
+    }
+
+    @Test
+    fun withoutAnAppImageTheDownloadCanBeStartedAndItsFolderIsShown() = runTest {
+        assumePosix()
+        for (appImage in listOf(null, tmp().resolve("gone.AppImage"))) {
+            val updates = tmp()
+            val shown = mutableListOf<Path>()
+            val installer = installer(updates, release(), appImage = appImage, shown = shown)
+            val file = installer.download(info()) {}
+
+            val outcome = installer.settleOnLinux(file)
+
+            assertEquals(UpdateOutcome.Saved(file), outcome)
+            assertTrue(Files.isExecutable(file))
+            assertEquals(listOf(file.parent), shown)
+        }
+    }
+
+    @Test
+    fun anAppImageNamedByAnotherProgramIsNotOurs() {
+        val env = mapOf("APPIMAGE" to "/opt/apps/Other.AppImage", "APPDIR" to "/tmp/.mount_OtherX")
+        assertNull(runningAppImage(env::get, "/tmp/.mount_GhostX/lib/runtime"))
+        assertNull(runningAppImage(env::get, "/usr/lib/jvm/java-21"))
+        assertNull(runningAppImage({ null }, "/tmp/.mount_OtherX/lib/runtime"))
+        assertEquals(Path.of("/opt/apps/Other.AppImage"), runningAppImage(env::get, "/tmp/.mount_OtherX/lib/runtime"))
+    }
+
+    private fun assumePosix() =
+        org.junit.Assume.assumeTrue("posix" in java.nio.file.FileSystems.getDefault().supportedFileAttributeViews())
 
     @Test
     fun theReleaseFilesAreFoundByName() = runTest {

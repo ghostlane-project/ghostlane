@@ -5,7 +5,8 @@ import multiplatform_app.sharedui.generated.resources.olcrtc_chrome_dtls
 import multiplatform_app.sharedui.generated.resources.olcrtc_chrome_dtls_note
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -57,7 +58,7 @@ fun OlcrtcHandshakeRow(
 @Composable
 fun ConnectionSwitchRow(
     title: String,
-    note: String,
+    note: String?,
     checked: Boolean,
     enabled: Boolean = true,
     onCheckedChange: (Boolean) -> Unit
@@ -66,7 +67,8 @@ fun ConnectionSwitchRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .clickable(enabled = enabled) { onCheckedChange(!checked) },
+            // One stop for a screen reader and a remote: the row is the switch.
+            .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange),
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surfaceContainer,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
@@ -84,12 +86,14 @@ fun ConnectionSwitchRow(
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Medium
                 )
-                Spacer(Modifier.height(3.dp))
-                Text(
-                    text = note,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = LocalPkPalette.current.textDim
-                )
+                if (note != null) {
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        text = note,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = LocalPkPalette.current.textDim
+                    )
+                }
             }
             Spacer(Modifier.width(12.dp))
             PkSwitch(checked = checked, enabled = enabled)

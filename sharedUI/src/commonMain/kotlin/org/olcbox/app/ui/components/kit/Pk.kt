@@ -1,11 +1,15 @@
 package org.olcbox.app.ui.components.kit
 
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.draw.clip
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,10 +19,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
@@ -50,6 +56,10 @@ object PkBrand {
 
     /** Where a user with no subscription is sent to get one. */
     const val siteUrl = "https://proofkit.org"
+
+    /** The app's own repository: its source, and the pages the settings open. */
+    const val sourceUrl = "https://github.com/ghostlane-project/ghostlane"
+    const val privacyUrl = "$sourceUrl/blob/main/docs/privacy.md"
 }
 
 /**
@@ -220,6 +230,28 @@ fun PkCardSunken(
 }
 
 /**
+ * A [Box] painted in a colour of its own, whose words are in [ink]: a button of
+ * the kind the lime one is.
+ *
+ * The mark of a press, of a pointer and of the keyboard is a thin layer of the
+ * content colour around the button, and around it that is the light one the dark
+ * cards are written in. Light over lime cannot be seen, so the mark is given the
+ * colour that is read on this ground: the one of the words. Handed down and not
+ * named to the click itself, which would take the place of a television's mark.
+ */
+@Composable
+internal fun PkInkedBox(
+    ink: Color,
+    modifier: Modifier = Modifier,
+    contentAlignment: Alignment = Alignment.TopStart,
+    content: @Composable BoxScope.() -> Unit
+) {
+    CompositionLocalProvider(LocalContentColor provides ink) {
+        Box(modifier = modifier, contentAlignment = contentAlignment, content = content)
+    }
+}
+
+/**
  * Mono filter chip. Selected reads as lime-on-dark so the active filter is obvious
  * at a glance in a long list.
  */
@@ -232,7 +264,17 @@ fun PkFilterChip(
 ) {
     val pk = LocalPkPalette.current
     Surface(
-        modifier = Modifier.clickable(onClick = onClick),
+        // Cut to the pill before the press is taken, so that the highlight is
+        // round, and said as a filter that is on or off.
+        modifier = Modifier
+            .clip(CircleShape)
+            .selectable(
+                selected = selected,
+                interactionSource = null,
+                indication = pkHighlight(CircleShape),
+                role = Role.Tab,
+                onClick = onClick
+            ),
         shape = RoundedCornerShape(999.dp),
         color = if (selected) pk.accentSoft else MaterialTheme.colorScheme.surfaceContainer,
         border = BorderStroke(
@@ -266,9 +308,11 @@ fun PkFilterChip(
 fun PkVersionFooter(modifier: Modifier = Modifier) {
     Column(modifier = modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
-            text = pkVersionLine(CurrentAppInfo.value),
+            text = pkTied(pkVersionLine(CurrentAppInfo.value)),
             style = MaterialTheme.typography.labelSmall,
-            color = LocalPkPalette.current.textMuted
+            color = LocalPkPalette.current.textMuted,
+            // Centred line by line too: on two lines it jumped to the side.
+            textAlign = TextAlign.Center
         )
     }
 }

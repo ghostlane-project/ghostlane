@@ -2,6 +2,25 @@ package org.olcbox.app.ui.features.home
 
 import androidx.compose.runtime.Composable
 import multiplatform_app.sharedui.generated.resources.Res
+import multiplatform_app.sharedui.generated.resources.failure_generic
+import multiplatform_app.sharedui.generated.resources.failure_no_network
+import multiplatform_app.sharedui.generated.resources.failure_too_slow
+import multiplatform_app.sharedui.generated.resources.failure_port_taken
+import multiplatform_app.sharedui.generated.resources.failure_no_server
+import multiplatform_app.sharedui.generated.resources.failure_android_not_allowed
+import multiplatform_app.sharedui.generated.resources.failure_apps_not_picked
+import multiplatform_app.sharedui.generated.resources.failure_apps_gone
+import multiplatform_app.sharedui.generated.resources.failure_still_closing
+import multiplatform_app.sharedui.generated.resources.failure_app_incomplete
+import multiplatform_app.sharedui.generated.resources.failure_proxy_address
+import multiplatform_app.sharedui.generated.resources.failure_vpn_mode_only
+import multiplatform_app.sharedui.generated.resources.failure_ios_not_allowed
+import multiplatform_app.sharedui.generated.resources.failure_ios_stopped
+import multiplatform_app.sharedui.generated.resources.failure_ios_not_started
+import multiplatform_app.sharedui.generated.resources.failure_not_prepared
+import multiplatform_app.sharedui.generated.resources.admin_password_ahead
+import multiplatform_app.sharedui.generated.resources.admin_rights_refused
+import multiplatform_app.sharedui.generated.resources.admin_rights_refused_no_proxy
 import multiplatform_app.sharedui.generated.resources.kill_switch_blocked
 import multiplatform_app.sharedui.generated.resources.kill_switch_blocked_mac
 import multiplatform_app.sharedui.generated.resources.line_carries_nothing
@@ -11,7 +30,11 @@ import multiplatform_app.sharedui.generated.resources.olcrtc_failure_no_peer
 import multiplatform_app.sharedui.generated.resources.olcrtc_failure_protocol
 import multiplatform_app.sharedui.generated.resources.olcrtc_failure_silent
 import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
+import org.olcbox.app.vpn.ADMIN_PASSWORD_AHEAD
+import org.olcbox.app.vpn.ADMIN_RIGHTS_REFUSED
+import org.olcbox.app.vpn.ADMIN_RIGHTS_REFUSED_NO_PROXY
 import org.olcbox.app.vpn.KILL_SWITCH_HOLDS_TRAFFIC
 import org.olcbox.app.vpn.KILL_SWITCH_HOLDS_TRAFFIC_MAC
 import org.olcbox.app.vpn.OlcrtcFailure
@@ -21,11 +44,15 @@ import org.olcbox.app.vpn.OlcrtcFailure
  *
  * The failures the app classifies itself ([OlcrtcFailure]) are fixed English
  * sentences that the state logic compares against, so they stay the identity and
- * are translated here, where they are shown. Anything else — a platform's own
- * message, an exception's — is shown as it came.
+ * are translated here, where they are shown. What the platform reports is mapped
+ * to one of them before it gets here ([OlcrtcFailure.describe]); any other text
+ * was written for the person where it was made, and is shown as it came.
  */
 @Composable
 internal fun localizedNotice(text: String): String = NOTICES[text]?.let { stringResource(it) } ?: text
+
+/** [localizedNotice] for what is said outside a composition. */
+internal suspend fun noticeText(text: String): String = NOTICES[text]?.let { getString(it) } ?: text
 
 internal val NOTICES: Map<String, StringResource> = mapOf(
     OlcrtcFailure.PROTOCOL to Res.string.olcrtc_failure_protocol,
@@ -34,6 +61,26 @@ internal val NOTICES: Map<String, StringResource> = mapOf(
     OlcrtcFailure.KEY_GONE to Res.string.olcrtc_failure_key_gone,
     OlcrtcFailure.NO_PEER to Res.string.olcrtc_failure_no_peer,
     OlcrtcFailure.NOTHING_BACK to Res.string.line_carries_nothing,
+    OlcrtcFailure.GENERIC to Res.string.failure_generic,
+    OlcrtcFailure.NO_NETWORK to Res.string.failure_no_network,
+    OlcrtcFailure.TOO_SLOW to Res.string.failure_too_slow,
+    OlcrtcFailure.PORT_TAKEN to Res.string.failure_port_taken,
+    OlcrtcFailure.NO_SERVER to Res.string.failure_no_server,
+    OlcrtcFailure.ANDROID_NOT_ALLOWED to Res.string.failure_android_not_allowed,
+    OlcrtcFailure.APPS_NOT_PICKED to Res.string.failure_apps_not_picked,
+    OlcrtcFailure.APPS_GONE to Res.string.failure_apps_gone,
+    OlcrtcFailure.STILL_CLOSING to Res.string.failure_still_closing,
+    OlcrtcFailure.APP_INCOMPLETE to Res.string.failure_app_incomplete,
+    OlcrtcFailure.PROXY_ADDRESS to Res.string.failure_proxy_address,
+    OlcrtcFailure.VPN_MODE_ONLY to Res.string.failure_vpn_mode_only,
+    OlcrtcFailure.IOS_NOT_ALLOWED to Res.string.failure_ios_not_allowed,
+    OlcrtcFailure.IOS_STOPPED to Res.string.failure_ios_stopped,
+    OlcrtcFailure.IOS_NOT_STARTED to Res.string.failure_ios_not_started,
+    OlcrtcFailure.NOT_PREPARED to Res.string.failure_not_prepared,
+    // A desktop's No to the administrator question, and the word before Linux asks.
+    ADMIN_RIGHTS_REFUSED to Res.string.admin_rights_refused,
+    ADMIN_RIGHTS_REFUSED_NO_PROXY to Res.string.admin_rights_refused_no_proxy,
+    ADMIN_PASSWORD_AHEAD to Res.string.admin_password_ahead,
     // A desktop's kill switch, holding traffic with no tunnel up: Linux's, and the Mac's.
     KILL_SWITCH_HOLDS_TRAFFIC to Res.string.kill_switch_blocked,
     KILL_SWITCH_HOLDS_TRAFFIC_MAC to Res.string.kill_switch_blocked_mac

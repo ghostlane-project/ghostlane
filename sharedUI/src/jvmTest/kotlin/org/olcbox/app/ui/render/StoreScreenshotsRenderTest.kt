@@ -43,8 +43,10 @@ import org.olcbox.app.data.model.RoutingSettings
 import org.olcbox.app.data.model.SubscriptionMetadata
 import org.olcbox.app.net.LocationKind
 import org.olcbox.app.net.OlcrtcSlots
+import org.olcbox.app.ui.features.home.headerTag
 import org.olcbox.app.ui.components.RoutingSettingsScreen
 import org.olcbox.app.ui.components.VpnDisclosureScreen
+import org.olcbox.app.ui.components.kit.LocalPkComputer
 import org.olcbox.app.ui.components.kit.ThroughputWindow
 import org.olcbox.app.ui.components.kit.pkScreenBackground
 import org.olcbox.app.ui.features.home.components.AddConfigurationSheet
@@ -97,6 +99,8 @@ class StoreScreenshotsRenderTest {
         val unit = widthPx.toFloat() / units
         val height = heightPx / unit
         val android = name.startsWith("play")
+        /** For what the screen draws on one system alone: the tag beside the brand. */
+        val system = if (android) "android" else "ios"
     }
 
     private val slots = listOf(
@@ -107,8 +111,8 @@ class StoreScreenshotsRenderTest {
         // 9:16, the shape Google Play takes for the places it recommends apps in.
         // Shorter than an iPhone's, so its screen is a wider phone's: as many rooms.
         Slot("play-phone-1440x2560", 1440, 2560, screenDp = 440),
-        // Narrower than the 720 dp at which the board takes a second pane: there
-        // the room in use has a pane of its own, with its service's name in it.
+        // Narrower than the 640 dp the app's column grows to: the card is the
+        // column, with no empty sides beside it.
         Slot("play-tablet-1800x3200", 1800, 3200, screenDp = 600, units = 640)
     )
 
@@ -153,7 +157,7 @@ class StoreScreenshotsRenderTest {
             "01-video-call", Ground.Lime, "A tunnel\ninside a\nvideo call",
             "olcRTC carries your traffic as a call", lift = Lift.Strip
         ) {
-            BoardFixture.Home(BoardFixture.Scene(connected = true, selectedId = ROOM_IN_USE), shop = rooms)
+            BoardFixture.Home(BoardFixture.Scene(connected = true, selectedId = ROOM_IN_USE), shop = rooms, tag = headerTag(it.system))
         },
         Frame(
             "02-website", Ground.Indigo, "A tunnel that\nlooks like\na website",
@@ -161,7 +165,7 @@ class StoreScreenshotsRenderTest {
             // Google Play's phone is too short for the strip and the whole card of the server in use.
             headCut = { it.height < 800 }
         ) {
-            BoardFixture.Home(BoardFixture.Scene(connected = true, selectedId = SERVER_IN_USE), shop = servers)
+            BoardFixture.Home(BoardFixture.Scene(connected = true, selectedId = SERVER_IN_USE), shop = servers, tag = headerTag(it.system))
         },
         // Not "free seats": the listing keeps the word "free" out of everything
         // that is read beside the app, whatever it is said of.
@@ -171,7 +175,7 @@ class StoreScreenshotsRenderTest {
         ) {
             // Idle, the strip says which service the chosen room is on, and that
             // line is not for a store: the board is shown from under it.
-            BoardFixture.Home(BoardFixture.Scene(connected = false, selectedId = ROOM_IN_USE), shop = rooms)
+            BoardFixture.Home(BoardFixture.Scene(connected = false, selectedId = ROOM_IN_USE), shop = rooms, tag = headerTag(it.system))
         },
         Frame(
             "04-rules", Ground.Amber, "Choose\nwhat goes\nthrough",
@@ -184,7 +188,7 @@ class StoreScreenshotsRenderTest {
             "It says how it works before it connects", bright = "No ads."
         ) {
             // Asked over the board, at the first press of its button.
-            BoardFixture.Home(BoardFixture.Scene(connected = false, selectedId = SERVER_IN_USE), shop = servers)
+            BoardFixture.Home(BoardFixture.Scene(connected = false, selectedId = SERVER_IN_USE), shop = servers, tag = headerTag(it.system))
             VpnDisclosureScreen(onAccept = {}, onDecline = {})
         },
         Frame(
@@ -193,7 +197,7 @@ class StoreScreenshotsRenderTest {
         ) { slot ->
             // The sheet over the screen its button is on. On an iPhone there is
             // no custom location (`MainViewController`), and nothing to buy anywhere.
-            BoardFixture.Home(BoardFixture.Scene(connected = false, selectedId = SERVER_IN_USE), shop = servers)
+            BoardFixture.Home(BoardFixture.Scene(connected = false, selectedId = SERVER_IN_USE), shop = servers, tag = headerTag(slot.system))
             AddConfigurationSheet(
                 canScanQr = true,
                 hasSubscriptions = true,
@@ -350,7 +354,10 @@ class StoreScreenshotsRenderTest {
     /** The ground and the clear space every card's screen has: see [CARD_TOP]. */
     @Composable
     private fun OnCard(content: @Composable () -> Unit) {
-        Box(Modifier.fillMaxSize().then(pkScreenBackground()).padding(top = CARD_TOP.dp, bottom = CARD_BOTTOM.dp)) { content() }
+        // A phone, whatever draws it: on a computer the kinds of server wrap on two lines.
+        CompositionLocalProvider(LocalPkComputer provides false) {
+            Box(Modifier.fillMaxSize().then(pkScreenBackground()).padding(top = CARD_TOP.dp, bottom = CARD_BOTTOM.dp)) { content() }
+        }
     }
 
     /**
@@ -368,7 +375,7 @@ class StoreScreenshotsRenderTest {
                     // its texts and the room around them.
                     val texts = laidTexts().map { it.text to it.node.place() }
                     val time = texts.first { (text, _) -> TIME.matches(text) }.second
-                    val label = texts.first { (text, _) -> text.startsWith("IN") }.second
+                    val label = texts.first { (text, _) -> text.startsWith("CONNECTED") }.second
                     val speed = texts.last { (text, _) -> text.endsWith("KB/s") }.second
                     Rect(
                         left = widthDp * density - time.right,

@@ -21,6 +21,8 @@ val generatedNativeResourcePathsByOs =
     extra["generatedNativeResourcePathsByOs"] as MutableMap<String, (String) -> List<String>>
 @Suppress("UNCHECKED_CAST")
 val bundledCorePathsByOs = extra["bundledCorePathsByOs"] as MutableMap<String, List<String>>
+@Suppress("UNCHECKED_CAST")
+val carriedFontPathsByOs = extra["carriedFontPathsByOs"] as MutableMap<String, List<String>>
 val hostDesktopOs = extra["hostDesktopOs"] as String
 val hostDesktopArch = extra["hostDesktopArch"] as String
 val desktopPackageName = extra["desktopPackageName"] as String
@@ -66,8 +68,15 @@ generatedNativeResourcePathsByOs["linux"] = { arch: String ->
 // pin, and no Go core is delivered beside it.
 bundledCorePathsByOs["linux"] = listOf("native/ghostlane-engine")
 
+// Fonts of pictures for a desktop that has none, kept in ../carried: the owner
+// of a Linux desktop may have installed no emoji font at all.
+carriedFontPathsByOs["linux"] = listOf("fonts/ghostlane-flags.ttf", "fonts/ghostlane-marks.ttf")
+
 if (hostDesktopOs == "linux") {
     val appImageTool = providers.environmentVariable("APPIMAGETOOL").orElse("appimagetool")
+    // The runtime put in front of the package. A release names the pinned static
+    // one; without it appimagetool fetches one of its own, which is fine here.
+    val appImageRuntime = providers.environmentVariable("APPIMAGE_RUNTIME_FILE")
     val jpackageAppDir = layout.buildDirectory.dir("compose/binaries/main-release/app/$desktopPackageName")
     val appDir = layout.buildDirectory.dir("compose/binaries/main-release/appimage/AppDir")
     val linuxIconFile = layout.projectDirectory.file("appIcons/LinuxIcon.png")
@@ -119,6 +128,7 @@ if (hostDesktopOs == "linux") {
             Name=$desktopPackageName
             Exec=$desktopPackageName %u
             Icon=olcbox
+            StartupWMClass=Ghostlane
             Categories=Network;Utility;
             MimeType=x-scheme-handler/ghostlane;x-scheme-handler/proofkit;
             Terminal=false
@@ -139,10 +149,12 @@ if (hostDesktopOs == "linux") {
 
         dependsOn(prepareReleaseLinuxAppDir)
         inputs.dir(appDir)
+        inputs.property("runtime", appImageRuntime.orElse(""))
         outputs.file(appImageFile)
 
         commandLine(
             appImageTool.get(),
+            *appImageRuntime.map { listOf("--runtime-file", it) }.getOrElse(emptyList()).toTypedArray(),
             appDir.get().asFile.absolutePath,
             appImageFile.get().asFile.absolutePath
         )

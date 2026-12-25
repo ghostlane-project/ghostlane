@@ -1,0 +1,2 @@
+/* What iOS shows when it asks for a permission: the keys of Info.plist. */
+"NSCameraUsageDescription" = "Камера нужна только для того, чтобы прочитать QR-код списка серверов. Фото и видео не записываются, не сохраняются и никуда не отправляются.";

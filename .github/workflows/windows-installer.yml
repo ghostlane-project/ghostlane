@@ -34,6 +34,8 @@ on:
     paths:
       - .github/workflows/windows-installer.yml
       - scripts/windows-msi.ps1
+      - scripts/windows-version.ps1
+      - scripts/windows-version.py
       - scripts/windows-installer/**
 
 permissions:
@@ -124,11 +126,24 @@ jobs:
           cp "$work/ghostlane-engine.exe" desktopApp/src/main/resources/native/ghostlane-engine.exe
           echo "GHOSTLANE_HEV_DIR=$(cygpath -w "$work")" >> "$GITHUB_ENV"
 
+      - name: Name the programs, as release.yml does
+        shell: pwsh
+        run: |
+          $hev = Join-Path $env:GHOSTLANE_HEV_DIR 'hev.exe'
+          $programs = @{ 'desktopApp/src/main/resources/native/ghostlane-engine.exe' = 'Ghostlane engine'; $hev = 'Ghostlane tunnel' }
+          foreach ($program in $programs.Keys) {
+            ./scripts/windows-version.ps1 -File $program -Description $programs[$program] -Version $env:OLCBOX_VERSION -Icon desktopApp/appIcons/WindowsIcon.ico
+          }
+
       # In two steps, as release.yml does: the installers are packed from the folder
       # the first one leaves.
       - name: Build the app folder
         shell: pwsh
         run: .\gradlew.bat "-Polcbox.version=$env:OLCBOX_VERSION" :desktopApp:createReleaseDistributable --stacktrace
+
+      - name: Name the program
+        shell: pwsh
+        run: ./scripts/windows-version.ps1 -File desktopApp/build/compose/binaries/main-release/app/Ghostlane/Ghostlane.exe -Description Ghostlane -Version $env:OLCBOX_VERSION -Copyright 'Copyright (C) 2026 Ghostlane contributors'
 
       - name: Build the installers
         shell: pwsh

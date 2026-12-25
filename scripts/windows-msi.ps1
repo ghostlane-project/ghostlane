@@ -12,7 +12,12 @@
 #     can hold the removal up: a failure is not fatal, and a hang has a limit;
 #   - the library of jpackage's own steps gets our signature: it is the one
 #     program of the package that reaches it unsigned and that no earlier step
-#     can sign, because jpackage takes it out of itself.
+#     can sign, because jpackage takes it out of itself;
+#   - the wizard wears our two pictures and not WiX's (scripts/windows-installer/art.py),
+#     its last page offers to open the app, and the entry among the installed
+#     programs links to help, to the project and to the newest release;
+#   - the EXE says it is Ghostlane (scripts/windows-version.ps1): jpackage gives it
+#     a second version record that names its Java.
 #
 # The EXE is a small program that carries the MSI, so the same finished and
 # signed MSI is put into it: one package, whichever file a person downloads.
@@ -199,6 +204,25 @@ $properties = [ordered]@{
     GhostlaneLeaveScript = $leaveScript
     REBOOT               = 'ReallySuppress'
     MSIRMSHUTDOWN        = '1'
+    # The links of the entry among the installed programs.
+    ARPHELPLINK          = 'https://github.com/ghostlane-project/ghostlane/blob/main/docs/support.md'
+    ARPURLINFOABOUT      = 'https://github.com/ghostlane-project/ghostlane'
+    ARPURLUPDATEINFO     = 'https://github.com/ghostlane-project/ghostlane/releases/latest'
+    # The tick on the wizard's last page, on as it comes, and what it opens. The
+    # wizard runs as the person who started it, not as the administrator that
+    # installs, and a silent run has no wizard.
+    WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT = 'Open Ghostlane'
+    WIXUI_EXITDIALOGOPTIONALCHECKBOX     = '1'
+    WixShellExecTarget   = '[INSTALLDIR]Ghostlane.exe'
+}
+# What the last page's Finish does when the tick is on: WiX's own way, a step of its
+# library (type 65: from the Binary table, and its failure does not matter) that no
+# sequence holds, so nothing but the button can run it.
+$open = [pscustomobject]@{ Name = 'GhostlaneOpen'; Type = 65; Source = 'WixCA'; Target = 'WixShellExec' }
+$openWhen = 'WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 AND NOT Installed'
+$pictures = [ordered]@{
+    WixUI_Bmp_Dialog = Join-Path $PSScriptRoot 'windows-installer/dialog.bmp'
+    WixUI_Bmp_Banner = Join-Path $PSScriptRoot 'windows-installer/banner.bmp'
 }
 # The types: 51 sets a property, which is how a step that runs inside the
 # installation gets its command line. 3137 runs such a step as the system and
@@ -271,6 +295,15 @@ try {
         if ($db.Rows('SELECT `Directory` FROM `Directory` WHERE `Directory` = ?', 'ProgramFiles64Folder').Count -ne 1) {
             $missing += 'no ProgramFiles64Folder in the table Directory: the package is not a 64-bit one'
         }
+        foreach ($name in $pictures.Keys) {
+            if ($null -eq $db.Stream('SELECT `Data` FROM `Binary` WHERE `Name` = ?', $name)) { $missing += "no $name, a picture of the wizard" }
+        }
+        if ($db.Rows('SELECT `Control` FROM `Control` WHERE `Dialog_` = ? AND `Control` = ?', 'ExitDialog', 'OptionalCheckBox').Count -ne 1) {
+            $missing += 'the last page of the wizard has no place for a tick'
+        }
+        $finish = @($db.Rows('SELECT `Event`, `Ordering` FROM `ControlEvent` WHERE `Dialog_` = ? AND `Control_` = ?', 'ExitDialog', 'Finish'))
+        if ($finish.Count -ne 1 -or $finish[0][0] -cne 'EndDialog' -or [int]$finish[0][1] -le 1) { $missing += 'the Finish button of the last page does something else' }
+        if ($db.Rows('SELECT `Directory` FROM `Directory` WHERE `Directory` = ?', 'INSTALLDIR').Count -ne 1) { $missing += 'no INSTALLDIR in the table Directory' }
         $library = $db.Stream('SELECT `Data` FROM `Binary` WHERE `Name` = ?', 'JpCaDll')
         if ($null -eq $library) { $missing += "no JpCaDll, the library of jpackage's steps" }
         $wix = $db.Stream('SELECT `Data` FROM `Binary` WHERE `Name` = ?', 'WixCA')
@@ -301,6 +334,9 @@ try {
     $db = [GhostlaneInstaller.Database]::new($msiFile, $true)
     try {
         if ($Sign) { $db.ReplaceBinary('JpCaDll', $libraryFile) }
+        foreach ($name in $pictures.Keys) { $db.ReplaceBinary($name, $pictures[$name]) }
+        $db.Run('INSERT INTO `CustomAction` (`Action`, `Type`, `Source`, `Target`) VALUES (?, ?, ?, ?)', $open.Name, [int]$open.Type, $open.Source, $open.Target)
+        $db.Run('INSERT INTO `ControlEvent` (`Dialog_`, `Control_`, `Event`, `Argument`, `Condition`, `Ordering`) VALUES (?, ?, ?, ?, ?, ?)', 'ExitDialog', 'Finish', 'DoAction', $open.Name, $openWhen, 1)
         foreach ($name in $properties.Keys) {
             $db.Run('INSERT INTO `Property` (`Property`, `Value`) VALUES (?, ?)', $name, $properties[$name])
         }
@@ -324,6 +360,11 @@ try {
             if ($row.Count -ne 1 -or ($row[0] -join '|') -cne "$removal|$($step.Sequence)") { throw "the place of $($step.Name) was not written as meant" }
         }
         if ((Get-Digest ($db.Stream('SELECT `Data` FROM `Binary` WHERE `Name` = ?', 'JpCaDll'))) -ne $libraryDigest) { throw 'the library of the steps was not written as meant' }
+        foreach ($name in $pictures.Keys) {
+            if ((Get-Digest ($db.Stream('SELECT `Data` FROM `Binary` WHERE `Name` = ?', $name))) -ne (Get-Digest ([IO.File]::ReadAllBytes($pictures[$name])))) { throw "the picture $name was not written as meant" }
+        }
+        $row = @($db.Rows('SELECT `Argument`, `Condition` FROM `ControlEvent` WHERE `Dialog_` = ? AND `Control_` = ? AND `Event` = ?', 'ExitDialog', 'Finish', 'DoAction'))
+        if ($row.Count -ne 1 -or ($row[0] -join '|') -cne "$($open.Name)|$openWhen") { throw 'the tick of the last page was not written as meant' }
     } finally { $db.Dispose() }
     if ($Sign) { & (Join-Path $PSScriptRoot 'windows-sign.ps1') $msiFile }
 
@@ -344,6 +385,9 @@ try {
             Start-Sleep -Seconds (3 * $try)
         }
     }
+    $db = [GhostlaneInstaller.Database]::new($msiFile, $false)
+    try { $productVersion = Get-Value $db 'ProductVersion' } finally { $db.Dispose() }
+    & (Join-Path $PSScriptRoot 'windows-version.ps1') -File $attempt -Description 'Ghostlane' -Version $productVersion -Copyright 'Copyright (C) 2026 Ghostlane contributors' | Out-Host
     if ((Get-Digest ([GhostlaneInstaller.Resources]::Read($attempt, 'MSI'))) -ne (Get-Digest $package)) { throw 'the EXE does not carry the finished MSI' }
     if ([Text.Encoding]::ASCII.GetString([GhostlaneInstaller.Resources]::Read($attempt, 'PRODUCT_CODE')).Trim([char]0) -ne $productCode) { throw 'the EXE lost its product code' }
     Copy-Item -LiteralPath $attempt -Destination $exeFile -Force

@@ -65,4 +65,17 @@ class TunnelSessionTest {
         assertFalse(TunnelSession.mayFailOpen(behindTunnel = false, isMigration = true, startedBySystem = false))
         assertFalse(TunnelSession.mayFailOpen(behindTunnel = false, isMigration = false, startedBySystem = true))
     }
+
+    @Test
+    fun aFailedConnectEndsTheServiceOnlyWithNothingLeftRunning() {
+        // A first connect that failed.
+        assertTrue(TunnelSession.endsFailedSession(failed = true, interfaceUp = false, alwaysOn = false))
+        // A lost line behind a held interface: reconnecting, or an error with the interface still up.
+        assertFalse(TunnelSession.endsFailedSession(failed = false, interfaceUp = true, alwaysOn = false))
+        assertFalse(TunnelSession.endsFailedSession(failed = true, interfaceUp = true, alwaysOn = false))
+        // Android runs it itself (always-on): the service has to stay.
+        assertFalse(TunnelSession.endsFailedSession(failed = true, interfaceUp = false, alwaysOn = true))
+        // Revoked or stopped: the status is Disconnected and the stop has its own way out.
+        assertFalse(TunnelSession.endsFailedSession(failed = false, interfaceUp = false, alwaysOn = false))
+    }
 }

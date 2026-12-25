@@ -66,6 +66,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import org.olcbox.app.data.exporter.ExportCancelled
 import org.olcbox.app.data.exporter.LogExporter
 import org.olcbox.app.data.importer.ConfigImporter
 import org.olcbox.app.data.model.LocationConfig
@@ -74,17 +75,21 @@ import org.olcbox.app.data.model.RoutingSettings
 import org.olcbox.app.log.LogsExport
 import org.olcbox.app.net.ImportPreview
 import org.olcbox.app.data.model.SubscriptionSettings
+import org.olcbox.app.data.model.settingsHidden
+import org.olcbox.app.data.model.shownName
 import org.olcbox.app.util.nowMillis
 import org.olcbox.app.data.repository.LocationsRepository
 import org.olcbox.app.data.repository.SubscriptionRefreshReport
 import org.olcbox.app.data.sets.ProviderSetsKeeper
 import org.olcbox.app.ui.features.locations.LocationItem
+import org.olcbox.app.vpn.ADMIN_PASSWORD_AHEAD
 import org.olcbox.app.vpn.isKillSwitchHoldSentence
 import org.olcbox.app.vpn.OlcrtcFailure
 import org.olcbox.app.vpn.CommandOutcome
 import org.olcbox.app.vpn.OutsideCommand
 import org.olcbox.app.vpn.VpnManager
 import org.olcbox.app.vpn.VpnStatus
+import org.olcbox.app.vpn.isAdminRefusal
 import org.olcbox.app.vpn.TunnelHold
 import org.olcbox.app.vpn.failureKeptAcrossAttempts
 
@@ -117,7 +122,7 @@ class HomeScreenViewModel(
             configData = LocationConfig(),
             shouldShowConfigInvalidReminder = false,
             canStartVpn = false,
-            startBlockedReason = "Add a location first"
+            startBlockedReason = "Add a server first"
         )
     )
     val state get() = _state.asStateFlow()
@@ -393,7 +398,8 @@ class HomeScreenViewModel(
     private suspend fun noteWhetherTheLineCarries(status: VpnStatus) {
         val carries = when (status) {
             VpnStatus.Connected -> if (vpnManager.connectedMeansTraffic) true else return
-            is VpnStatus.Error -> false
+            // A refused password says nothing about the line.
+            is VpnStatus.Error -> if (status.isAdminRefusal()) return else false
             VpnStatus.Reconnecting -> if (vpnManager.networkPresent()) false else return
             else -> return
         }
@@ -420,8 +426,7 @@ class HomeScreenViewModel(
 
     /** A line as the screen names it among others: its exit's name, a room's own. */
     private fun lineName(entry: LocationEntry): String =
-        if (entry.location.kind == LocationKind.Olcrtc) entry.name.ifBlank { entry.location.displayName() }
-        else TransportGroup.keyOf(entry).baseName
+        if (entry.location.kind == LocationKind.Olcrtc) entry.shownName() else TransportGroup.baseName(entry.shownName())
 
     /**
      * Asks [plan]'s core lines, saying on the screen which one is being asked:
@@ -638,6 +643,9 @@ class HomeScreenViewModel(
             _onboardingSeen.value = locationsRepository.isOnboardingSeen()
         }
         viewModelScope.launch { vpnManager.status.collect { noteWhetherTheLineCarries(it) } }
+        viewModelScope.launch {
+            vpnManager.askingForAdminPassword.collect { asks -> _state.update { it.copy(asksPassword = asks) } }
+        }
         startSubscriptionAutoRefresh()
         startProviderSets()
 
@@ -756,7 +764,7 @@ class HomeScreenViewModel(
         val normalized = active.location
         val locationItem = LocationItem(
             storageId = active.storageId,
-            fullName = normalized.displayName(),
+            fullName = normalized.shownName(active.settingsHidden()),
             config = normalized,
             subscriptionUrl = active.subscriptionUrl,
             subscriptionOriginLink = active.subscriptionOriginLink,
@@ -796,6 +804,17 @@ class HomeScreenViewModel(
     /** The user has read the last failure and waved it away. */
     fun dismissFailure() {
         _state.update { it.copy(failure = keptFailure()) }
+    }
+
+    /**
+     * A connect nobody pressed for: "connect on launch", and the Windows app
+     * reopened with administrator rights to finish the connect that asked for
+     * them. Both can be true of one start, and a second press would cancel
+     * what the first began.
+     */
+    fun connectUnasked() {
+        if (_state.value.isVpnLoading || _state.value.isVpnConnected) return
+        ToggleVpn()
     }
 
     fun ToggleVpn() {
@@ -921,7 +940,10 @@ class HomeScreenViewModel(
         return if (ended.isVpnConnected) {
             CommandOutcome.Connected
         } else {
-            CommandOutcome.Refused(ended.failure ?: ended.startBlockedReason ?: getString(Res.string.connect_start_failed))
+            CommandOutcome.Refused(
+                ended.failure?.let { noticeText(it) } ?: ended.startBlockedReason
+                    ?: getString(Res.string.connect_start_failed)
+            )
         }
     }
 
@@ -1009,6 +1031,7 @@ class HomeScreenViewModel(
                     )
                 }
                 .onFailure { error ->
+                    if (error is ExportCancelled) return@onFailure
                     onError(error.message ?: getString(Res.string.logs_save_failed))
                 }
         }
@@ -1021,14 +1044,18 @@ class HomeScreenViewModel(
         viewModelScope.launch {
             val content = buildLogsExport(logs.value)
             logExporter.shareLogs(content)
-                .onSuccess { message -> onShared(message) }
-                .onFailure { error -> onError(error.message ?: getString(Res.string.logs_share_failed)) }
+                // A share sheet that did its work needs no word after it.
+                .onSuccess { message -> if (message.isNotBlank()) onShared(message) }
+                .onFailure { error ->
+                    if (error is ExportCancelled) return@onFailure
+                    onError(error.message ?: getString(Res.string.logs_share_failed))
+                }
         }
     }
 
     fun onPasteFromClipboard(
-        onComplete: () -> Unit = {},
-        onError: (String) -> Unit = {}
+        onComplete: () -> Unit,
+        onError: (String) -> Unit
     ) {
         val text = configImporter.getFromClipboard()
         if (text == null) {
@@ -1040,8 +1067,8 @@ class HomeScreenViewModel(
 
     fun onFileSelected(
         fileSource: Any,
-        onComplete: () -> Unit = {},
-        onError: (String) -> Unit = {}
+        onComplete: () -> Unit,
+        onError: (String) -> Unit
     ) {
         viewModelScope.launch {
             val text = configImporter.readTextFromSource(fileSource)
@@ -1062,8 +1089,8 @@ class HomeScreenViewModel(
      */
     fun onImportLink(
         uri: String,
-        onComplete: () -> Unit = {},
-        onError: (String) -> Unit = {}
+        onComplete: () -> Unit,
+        onError: (String) -> Unit
     ) {
         val payload = ImportLink.payloadOf(uri)
         if (payload == null) {
@@ -1081,8 +1108,8 @@ class HomeScreenViewModel(
      */
     fun askBeforeImport(
         rawText: String,
-        onComplete: () -> Unit = {},
-        onError: (String) -> Unit = {}
+        onComplete: () -> Unit,
+        onError: (String) -> Unit
     ) {
         if (rawText.isBlank()) {
             viewModelScope.launch { onError(getString(Res.string.import_empty)) }
@@ -1112,14 +1139,15 @@ class HomeScreenViewModel(
 
     fun onImportFullConfig(
         rawText: String,
-        onComplete: () -> Unit = {},
-        onError: (String) -> Unit = {}
+        onComplete: () -> Unit,
+        onError: (String) -> Unit
     ) {
         if (rawText.isBlank()) {
             viewModelScope.launch { onError(getString(Res.string.import_empty)) }
             return
         }
         viewModelScope.launch {
+            val telling = tellThatImporting()
             try {
                 val report = withContext(Dispatchers.IO) {
                     locationsRepository.importReport(
@@ -1142,14 +1170,14 @@ class HomeScreenViewModel(
                 if (!report.imported) {
                     // A partner link that did not resolve is not a malformed config
                     // — the user's next move is their provider's bot, not another paste.
+                    val failure = report.failure
                     onError(
-                        getString(
-                            when {
-                                isPartnerLink(rawText) -> Res.string.import_partner_unresolved
-                                CryptCodec.lacksKeyFor(rawText) -> Res.string.import_needs_released_build
-                                else -> Res.string.import_nothing_valid
-                            }
-                        )
+                        when {
+                            isPartnerLink(rawText) -> getString(Res.string.import_partner_unresolved)
+                            CryptCodec.lacksKeyFor(rawText) -> getString(Res.string.import_needs_released_build)
+                            failure != null -> failure.localizedMessage()
+                            else -> getString(Res.string.import_nothing_valid)
+                        }
                     )
                     return@launch
                 }
@@ -1164,8 +1192,26 @@ class HomeScreenViewModel(
                     )
                 }
                 onError(message)
+            } finally {
+                stopTellingThatImporting(telling)
             }
         }
+    }
+
+    /** Imports under way: the screen says so while there is one that takes longer than a blink. */
+    private var importsRunning = 0
+
+    private fun tellThatImporting(): Job {
+        importsRunning++
+        return viewModelScope.launch {
+            delay(IMPORT_NOTICE_AFTER_MILLIS)
+            _state.update { it.copy(importing = true) }
+        }
+    }
+
+    private fun stopTellingThatImporting(telling: Job) {
+        telling.cancel()
+        if (--importsRunning == 0) _state.update { it.copy(importing = false) }
     }
 
     fun refreshSubscriptions(
@@ -1345,7 +1391,11 @@ data class HomeScreenState(
      * ([TunnelHold.NonePicked]): traffic waits, and the screen is the pick,
      * with Disconnect beside it to end the hold.
      */
-    val heldForPick: Boolean = false
+    val heldForPick: Boolean = false,
+    /** A server list is being fetched or read: said in the strip, calmly, until the answer comes. */
+    val importing: Boolean = false,
+    /** The system is about to ask for the administrator's password, on a connect. */
+    val asksPassword: Boolean = false
 ) {
     /** Nothing to connect and no session on its way: the screen asks for a list, or for a pick. */
     val requiresSetup: Boolean
@@ -1360,13 +1410,23 @@ data class HomeScreenState(
     fun picksServer(hasLocations: Boolean, selectedId: String?): Boolean =
         requiresSetup && hasLocations && selectedId == null
 
+    /**
+     * What is under way while connecting, for the strip's calm second line:
+     * the system's question for the password announced before it comes, else
+     * what the attempt is trying. Both are part of an ordinary connect.
+     */
+    val underWay: String?
+        get() = ADMIN_PASSWORD_AHEAD.takeIf { asksPassword && isVpnLoading } ?: progress
+
     /** Disconnect is offered beside the pick: the hold blocks traffic, and the person may end it instead. */
     val offersDisconnect: Boolean
         get() = heldForPick
 
     /**
-     * The one line worth putting under the status pill: what went wrong, or
-     * failing that what is stopping the user from starting at all.
+     * The one line worth putting in the red band under the status strip: what
+     * went wrong, or failing that what is stopping the user from starting at
+     * all. Never [progress]: an ordinary connect is no failure and must not look
+     * like one, so the strip says it in its own calm second line.
      *
      * `startBlockedReason` is deliberately not shown while a location is merely
      * missing — the status pill already says "no location" and the button reads
@@ -1377,7 +1437,7 @@ data class HomeScreenState(
      * server without our key stays silent, which the engine cannot tell from an
      * older server, so the protocol text is replaced by the one remedy that works.
      */
-    fun notice(keyGone: Boolean = false): String? = progress ?: failure
+    fun notice(keyGone: Boolean = false): String? = failure
         ?.let {
             val revocable = it == OlcrtcFailure.PROTOCOL ||
                 it == OlcrtcFailure.KEY ||
@@ -1449,6 +1509,9 @@ private const val PRE_DISCONNECT_REFRESH_TIMEOUT_MS = 3_000L
 
 /** How long a command given outside the app waits for the connection: the system gives one half a minute in all. */
 private const val COMMAND_PATIENCE_MILLIS = 20_000L
+/** How long an import may take before the screen says it is loading. */
+internal const val IMPORT_NOTICE_AFTER_MILLIS = 400L
+
 private const val COMMAND_LOOK_MILLIS = 100L
 
 /** A tunnel that is up or on its way up: one [HomeScreenViewModel.restartVpnIfRunning] starts again. */

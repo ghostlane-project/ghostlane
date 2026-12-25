@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12 and later start every app on a splash of their own: ours is the
+     app's background with the mark, not a grey screen with a black disc. -->
+<resources>
+    <style name="Theme.Ghostlane" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/ghostlane_background</item>
+        <item name="android:statusBarColor">@color/ghostlane_background</item>
+        <item name="android:navigationBarColor">@color/ghostlane_background</item>
+        <item name="android:windowSplashScreenBackground">@color/ghostlane_background</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_splash</item>
+    </style>
+</resources>

@@ -1,22 +1,33 @@
 package org.olcbox.app.ui.features.home
 
+import org.olcbox.app.ui.components.kit.LocalPkComputer
+import org.olcbox.app.ui.components.kit.LocalTelevision
+import androidx.compose.foundation.layout.fillMaxHeight
+import org.olcbox.app.ui.components.kit.PkVerticalScrollbar
+import org.olcbox.app.data.model.SubscriptionSort
 import multiplatform_app.sharedui.generated.resources.Res
 import org.jetbrains.compose.resources.stringResource
 import multiplatform_app.sharedui.generated.resources.add_connection
 import multiplatform_app.sharedui.generated.resources.app_settings
 import multiplatform_app.sharedui.generated.resources.lock_admin
-import multiplatform_app.sharedui.generated.resources.settings_diagnostics
-import multiplatform_app.sharedui.generated.resources.split_tunneling
+import multiplatform_app.sharedui.generated.resources.settings_app_log
+import multiplatform_app.sharedui.generated.resources.outside_apps_title
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
@@ -26,17 +37,21 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.pullToRefresh
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -45,8 +60,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusTarget
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
@@ -54,7 +73,6 @@ import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.backhandler.BackHandler
 import multiplatform_app.sharedui.generated.resources.action_cancel
@@ -68,10 +86,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.olcbox.app.data.model.LocationConfig
 import org.olcbox.app.net.OlcrtcSlots
+import org.olcbox.app.ui.components.kit.LocalPkActionFocus
+import org.olcbox.app.ui.components.kit.PK_COLUMN_WIDTH
 import org.olcbox.app.ui.components.kit.PkAction
 import org.olcbox.app.ui.components.kit.PkActionBar
 import org.olcbox.app.ui.components.kit.PkBoardHead
@@ -79,8 +100,10 @@ import org.olcbox.app.ui.components.kit.PkHairline
 import org.olcbox.app.ui.components.kit.PkHeaderAction
 import org.olcbox.app.ui.components.kit.PkHeaderRow
 import org.olcbox.app.ui.components.kit.PkStatusStrip
+import org.olcbox.app.ui.components.kit.PkModeNote
 import org.olcbox.app.ui.components.kit.PkVersionFooter
 import org.olcbox.app.ui.components.kit.ThroughputWindow
+import org.olcbox.app.ui.components.kit.pkPageMargins
 import org.olcbox.app.ui.components.kit.pkScreenBackground
 import org.olcbox.app.ui.components.kit.pkTopBarsPadding
 import org.olcbox.app.ui.features.home.components.BoardFilterChips
@@ -95,8 +118,11 @@ import org.olcbox.app.ui.icons.PkIcons
  *
  * Split out so the layout can be rendered from a test with fabricated data — a
  * redesign that cannot be looked at until it is on a phone is a redesign built
- * blind — and so the two-pane layout has one body to rearrange rather than two
- * to keep in step.
+ * blind.
+ *
+ * One column, whatever the window: as wide as the window up to [PK_COLUMN_WIDTH],
+ * and that wide in the middle of a wider one. What scrolls is as wide as the
+ * window all the same, and the column's margins are inside it.
  */
 
 /** The pinned bands: what the header, the status strip and the board head show. */
@@ -119,13 +145,17 @@ data class HomeChrome(
     /** Whether [notice] is a failure the user may wave away, rather than a block. */
     val noticeDismissible: Boolean,
     val heading: String,
+    /** The order of the lists, and its name as the sort button says it. */
+    val sort: SubscriptionSort,
     val sortLabel: String,
     val action: PkAction,
     val showAppSettingsButton: Boolean,
     val showSplitTunnelingButton: Boolean,
     val showLock: Boolean,
     /** A second button beside [action]: Disconnect, while the tunnel holds for a server to be picked. */
-    val secondaryAction: PkAction? = null
+    val secondaryAction: PkAction? = null,
+    /** A calm line under the strip about how this session covers the computer, or null. */
+    val modeNote: String? = null
 )
 
 /** Everything the scrolling list needs to draw itself. */
@@ -152,7 +182,9 @@ data class HomeBoard(
     val showCustomLocation: Boolean,
     val showGetSubscription: Boolean,
     /** What the search field holds. Not kept across launches. */
-    val query: String = ""
+    val query: String = "",
+    /** Whether this device can read a QR code. */
+    val canScanQr: Boolean = false
 )
 
 /** One place for every callback, so the signature below stays readable. */
@@ -164,10 +196,11 @@ data class HomeCallbacks(
     val onSplitTunnelingClick: () -> Unit,
     val onAddClick: () -> Unit,
     val onSettingsClick: () -> Unit,
-    val onSortClick: () -> Unit,
+    val onSortSelected: (SubscriptionSort) -> Unit,
     val onFilterSelected: (String?) -> Unit,
     val onActionClick: () -> Unit,
     val onDismissNotice: () -> Unit,
+    val onModeNoteClick: () -> Unit = {},
     val onPullToRefresh: () -> Unit,
     val onLocationSelected: (String) -> Unit,
     val onLowestSelected: (subscriptionUrl: String, fallbackLocationId: String) -> Unit,
@@ -187,17 +220,19 @@ data class HomeCallbacks(
     /** The search field's text changed; an empty one is no search. */
     val onQueryChange: (String) -> Unit = {},
     /** Clears the search and the chip, for a board they leave empty. */
-    val onShowAll: () -> Unit = {}
+    val onShowAll: () -> Unit = {},
+    /** A press on a full room, which does not choose it. */
+    val onFullRoom: () -> Unit = {}
 )
 
 /**
  * The search field's own state, which outlives the head that shows it: the head
  * is built in two places (pinned over the list, or scrolling with it) and a
- * rotation can move it from one layout to the other.
+ * rotation can move it from one to the other.
  */
 @Stable
 internal class HomeSearch {
-    /** On a phone: whether the field is shown above the chips. */
+    /** Whether the field is shown above the chips. */
     var open by mutableStateOf(false)
     /** Whether the field has the keyboard, so that `/` is a letter while one types. */
     var focused by mutableStateOf(false)
@@ -205,6 +240,9 @@ internal class HomeSearch {
     var returnFocus by mutableStateOf(false)
     val field = FocusRequester()
     val magnifier = FocusRequester()
+    /** How many times a key has asked for the search: each one shows it, wherever the list has been scrolled to. */
+    var asked by mutableIntStateOf(0)
+    val place = BringIntoViewRequester()
 }
 
 private val DESKTOP_SYSTEMS = setOf("windows", "linux", "macos")
@@ -217,45 +255,42 @@ fun HomeScreenContent(
     callbacks: HomeCallbacks,
     scrollState: ScrollState,
     snackbarHostState: SnackbarHostState,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** Another page of the app is drawn over this one, so what is typed is not for the board. */
+    covered: Boolean = false,
+    /** The system the app runs on, by its name in [currentUpdatePlatform]: a test names another. */
+    system: String = remember { currentUpdatePlatform().os }
 ) {
     val search = remember { HomeSearch() }
-    val desktopSystem = remember { currentUpdatePlatform().os }
-    val onDesktop = desktopSystem in DESKTOP_SYSTEMS
+    val onDesktop = system in DESKTOP_SYSTEMS
     val searchAvailable = !board.model.isEmpty
-    BoxWithConstraints(
-        modifier = modifier
-            .fillMaxSize()
-            .then(pkScreenBackground())
-            .onPreviewKeyEvent { event ->
-                // Ctrl+F (Cmd+F on a Mac) and `/` go to the search, on the desktop.
-                if (!onDesktop || !searchAvailable || event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                val find = event.key == Key.F &&
-                    if (desktopSystem == "macos") event.isMetaPressed else event.isCtrlPressed
-                val slash = event.key == Key.Slash && !search.focused &&
-                    !event.isCtrlPressed && !event.isMetaPressed && !event.isAltPressed
-                if (!find && !slash) return@onPreviewKeyEvent false
-                search.open = true
-                runCatching { search.field.requestFocus() }
-                true
-            }
-    ) {
-        // App Review ran on an iPad Air. A phone layout stretched across it reads
-        // as a template on its own, whatever is drawn inside — the seat pips grow
-        // to a foot wide and the names float alone on the left.
-        //
-        // A width breakpoint rather than material3-window-size-class: the question
-        // is "is there room for two panes", the answer is a number, and the
-        // desktop gets the same layout for free without a new dependency.
-        val twoPane = maxWidth >= TWO_PANE_BREAKPOINT
+    val action = remember { FocusRequester() }
+    // Ctrl+F (Cmd+F on a Mac) and `/` go to the search.
+    val keys = if (onDesktop) {
+        Modifier.hearsKeys(covered) { event ->
+            if (!searchAvailable || event.type != KeyEventType.KeyDown) return@hearsKeys false
+            val find = event.key == Key.F &&
+                if (system == "macos") event.isMetaPressed else event.isCtrlPressed
+            val slash = event.key == Key.Slash && !search.focused &&
+                !event.isCtrlPressed && !event.isMetaPressed && !event.isAltPressed
+            if (!find && !slash) return@hearsKeys false
+            search.open = true
+            search.asked++
+            runCatching { search.field.requestFocus() }
+            true
+        }
+    } else {
+        Modifier
+    }
+    BoxWithConstraints(modifier = modifier.fillMaxSize().then(pkScreenBackground()).then(keys)) {
         // The status strip and the board's head stay over the list where the
         // screen has the height for them and a list besides. Where it does not —
         // a small phone, or any phone with the text set large — they scroll away
         // with the list they head, and what is pinned is the brand and its buttons.
-        val headPinned = twoPane || headStaysPinned(maxHeight, LocalDensity.current.fontScale)
+        val headPinned = headStaysPinned(maxHeight, LocalDensity.current.fontScale)
         // Back, as a person leaves a search on a phone: the field closes and its
         // text goes with it.
-        BackHandler(enabled = !twoPane && (search.open || board.query.isNotEmpty())) {
+        BackHandler(enabled = search.open || board.query.isNotEmpty()) {
             search.closeSearch(callbacks)
         }
 
@@ -264,11 +299,18 @@ fun HomeScreenContent(
             containerColor = Color.Transparent,
             snackbarHost = { SnackbarHost(snackbarHostState) },
             topBar = {
-                Column(modifier = Modifier.pkTopBarsPadding()) {
+                Column(
+                    modifier = Modifier
+                        .pkTopBarsPadding()
+                        // The system's buttons down the side of a phone held
+                        // sideways. The list and the bar keep clear of them, and
+                        // the head over them stands on the same middle.
+                        .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal))
+                ) {
                     HomeHeader(chrome, callbacks)
                     if (headPinned) {
                         HomeStatus(chrome, callbacks)
-                        HomeBoardHead(chrome, board, callbacks, search, twoPane = twoPane, onDesktop = onDesktop, desktopSystem = desktopSystem)
+                        HomeBoardHead(chrome, board, callbacks, search)
                     } else {
                         // What went wrong stays in sight wherever the list has
                         // been scrolled to; a failure nobody sees is one nobody
@@ -279,44 +321,16 @@ fun HomeScreenContent(
                 }
             },
             bottomBar = {
-                // On one pane the bar spans the screen. On two it belongs under
-                // the room it acts on, which is the right one.
-                if (!twoPane) {
-                    PkActionBar(
-                        action = chrome.action,
-                        onClick = callbacks.onActionClick,
-                        secondary = chrome.secondaryAction,
-                        onSecondaryClick = callbacks.onSecondaryActionClick
-                    )
-                }
+                PkActionBar(
+                    action = chrome.action,
+                    onClick = callbacks.onActionClick,
+                    secondary = chrome.secondaryAction,
+                    onSecondaryClick = callbacks.onSecondaryActionClick,
+                    focusRequester = action
+                )
             }
         ) { innerPadding ->
-            if (twoPane) {
-                Row(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
-                    HomeBoardColumn(
-                        board = board,
-                        callbacks = callbacks,
-                        scrollState = scrollState,
-                        modifier = Modifier.weight(BOARD_PANE_WEIGHT)
-                    )
-                    Column(modifier = Modifier.weight(DETAIL_PANE_WEIGHT).fillMaxHeight()) {
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .verticalScroll(rememberScrollState())
-                                .padding(top = 6.dp)
-                        ) {
-                            RoomDetailPane(board = board, callbacks = callbacks)
-                        }
-                        PkActionBar(
-                            action = chrome.action,
-                            onClick = callbacks.onActionClick,
-                            secondary = chrome.secondaryAction,
-                            onSecondaryClick = callbacks.onSecondaryActionClick
-                        )
-                    }
-                }
-            } else {
+            CompositionLocalProvider(LocalPkActionFocus provides action) {
                 HomeBoardColumn(
                     board = board,
                     callbacks = callbacks,
@@ -328,12 +342,60 @@ fun HomeScreenContent(
                         {
                             Spacer(Modifier.height(12.dp))
                             HomeStatus(chrome, callbacks, withNotice = false)
-                            HomeBoardHead(chrome, board, callbacks, search, twoPane = false, onDesktop = onDesktop, desktopSystem = desktopSystem)
+                            HomeBoardHead(chrome, board, callbacks, search)
                         }
                     }
                 )
             }
         }
+    }
+}
+
+/**
+ * Hands [onKey] the keys pressed over a page of the desktop's window, before anything
+ * on the page has them. A page that is [covered] by another hears none.
+ *
+ * A window hears its keys through what has the focus, and often nothing has it: the
+ * window has just been opened, a page over this one has closed with the control that
+ * was clicked on it, a search was ended with Enter. The page takes it then.
+ *
+ * For the desktop alone. On a television and on a phone a page that can hold the focus
+ * is a trap for it: the arrows of a remote end there, and a press of Back goes there.
+ */
+@Composable
+private fun Modifier.hearsKeys(covered: Boolean, onKey: (KeyEvent) -> Boolean): Modifier {
+    val hold = remember { FocusHold() }
+    var focusInside by remember { mutableStateOf(false) }
+    // One of the reasons to ask again: a window that is not in front gives nothing the focus.
+    val windowFocused = LocalWindowInfo.current.isWindowFocused
+    LaunchedEffect(covered, focusInside, windowFocused) {
+        // As it is now, not as it was composed: what took the place of a control that
+        // had the focus may have taken the focus as well.
+        if (!covered && !focusInside) hold.take()
+    }
+    return this
+        .onFocusChanged {
+            focusInside = it.hasFocus
+            hold.held = it.isFocused
+        }
+        .onPreviewKeyEvent { event -> !covered && onKey(event) }
+        .focusRequester(hold.requester)
+        // Nothing is drawn for it, so Tab is not to stop here on its way round.
+        .focusProperties { canFocus = hold.asking || hold.held }
+        .focusTarget()
+}
+
+/** The focus of a page itself, which it has only when it asks. */
+private class FocusHold {
+    val requester = FocusRequester()
+    var asking = false
+        private set
+    var held = false
+
+    fun take() {
+        asking = true
+        requester.requestFocus()
+        asking = false
     }
 }
 
@@ -357,12 +419,7 @@ internal fun headStaysPinned(height: Dp, fontScale: Float): Boolean =
  */
 internal val PINNED_HEAD_LEAST_HEIGHT = 620.dp
 
-/**
- * The board's own column, with pull-to-refresh over it.
- *
- * One function so the phone layout and the wide layout's left pane cannot drift
- * apart — they are the same list, at two widths.
- */
+/** The board's own column, with pull-to-refresh over it. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun HomeBoardColumn(
@@ -376,17 +433,25 @@ private fun HomeBoardColumn(
     // Pull down on the list to fetch the server lists again. It was reachable
     // only from a menu item inside the "+" sheet, which is not where anyone
     // looks for it on a list of servers.
-    PullToRefreshBox(
-        isRefreshing = board.isRefreshingSubscriptions,
-        onRefresh = callbacks.onPullToRefresh,
-        modifier = modifier
+    //
+    // Not on a television: nobody pulls there, and its system keeps what a
+    // remote stands on a third of the way down, which near the top of the list
+    // pulled the circle half out and left it there.
+    val pull = rememberPullToRefreshState()
+    Box(
+        modifier = modifier.pullToRefresh(
+            isRefreshing = board.isRefreshingSubscriptions,
+            state = pull,
+            enabled = !LocalTelevision.current,
+            onRefresh = callbacks.onPullToRefresh
+        )
     ) {
         Column(modifier = Modifier.fillMaxSize().verticalScroll(scrollState)) {
             // Outside the board's own margins: the head carries its own, and its
             // rule runs the width of the screen.
             head?.invoke()
             Column(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                modifier = Modifier.pkPageMargins(16.dp).fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Spacer(Modifier.height(14.dp))
@@ -396,27 +461,30 @@ private fun HomeBoardColumn(
                 Spacer(Modifier.height(16.dp))
             }
         }
+        // At the edge of the window, not of the column: where one looks for it.
+        if (LocalPkComputer.current) {
+            PkVerticalScrollbar(scrollState, Modifier.align(Alignment.CenterEnd).fillMaxHeight())
+        }
+        PullToRefreshDefaults.Indicator(
+            state = pull,
+            isRefreshing = board.isRefreshingSubscriptions,
+            modifier = Modifier.align(Alignment.TopCenter)
+        )
     }
 }
-
-/** Wide enough for a board and a room side by side. An iPad in either rotation. */
-private val TWO_PANE_BREAKPOINT = 720.dp
-
-/** The board earns the larger share: it is the thing being read. */
-private const val BOARD_PANE_WEIGHT = 1.25f
-private const val DETAIL_PANE_WEIGHT = 1f
 
 /** The brand and its buttons: the band that is pinned on every screen. */
 @Composable
 private fun HomeHeader(chrome: HomeChrome, callbacks: HomeCallbacks) {
     PkHeaderRow(
+        modifier = Modifier.pkPageMargins(0.dp),
         tag = chrome.tag,
         onBrandTap = callbacks.onBrandTap,
         actions = buildList {
             add(
                 PkHeaderAction(
                     icon = PkIcons.History,
-                    label = stringResource(Res.string.settings_diagnostics),
+                    label = stringResource(Res.string.settings_app_log),
                     onClick = callbacks.onDiagnosticsClick
                 )
             )
@@ -433,7 +501,7 @@ private fun HomeHeader(chrome: HomeChrome, callbacks: HomeCallbacks) {
                 add(
                     PkHeaderAction(
                         icon = PkIcons.Shield,
-                        label = stringResource(Res.string.split_tunneling),
+                        label = stringResource(Res.string.outside_apps_title),
                         onClick = callbacks.onSplitTunnelingClick
                     )
                 )
@@ -462,7 +530,7 @@ private fun HomeHeader(chrome: HomeChrome, callbacks: HomeCallbacks) {
 /** The status strip, and under it whatever has gone wrong. */
 @Composable
 private fun HomeStatus(chrome: HomeChrome, callbacks: HomeCallbacks, withNotice: Boolean = true) {
-    Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+    Column(modifier = Modifier.pkPageMargins(16.dp)) {
         PkStatusStrip(
             label = chrome.statusLabel,
             isActive = chrome.isActive,
@@ -471,6 +539,7 @@ private fun HomeStatus(chrome: HomeChrome, callbacks: HomeCallbacks, withNotice:
             value = chrome.statusValue,
             traffic = chrome.traffic
         )
+        chrome.modeNote?.let { PkModeNote(it, callbacks.onModeNoteClick) }
         if (withNotice) {
             chrome.notice?.let { notice ->
                 Spacer(Modifier.height(11.dp))
@@ -488,7 +557,7 @@ private fun HomeStatus(chrome: HomeChrome, callbacks: HomeCallbacks, withNotice:
 @Composable
 private fun HomeNotice(chrome: HomeChrome, callbacks: HomeCallbacks, below: Boolean) {
     val notice = chrome.notice ?: return
-    Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+    Column(modifier = Modifier.pkPageMargins(16.dp)) {
         if (below) Spacer(Modifier.height(11.dp))
         RelayNotice(
             text = notice,
@@ -503,12 +572,8 @@ private fun HomeBoardHead(
     chrome: HomeChrome,
     board: HomeBoard,
     callbacks: HomeCallbacks,
-    search: HomeSearch,
-    twoPane: Boolean,
-    onDesktop: Boolean,
-    desktopSystem: String
+    search: HomeSearch
 ) {
-    val focusManager = LocalFocusManager.current
     // After the field closes the keyboard focus goes to the magnifier that
     // takes its place, so that a keyboard or a screen reader is not left nowhere.
     LaunchedEffect(search.returnFocus) {
@@ -520,46 +585,18 @@ private fun HomeBoardHead(
     val searchLabel = stringResource(Res.string.search_rooms)
     val searchPlaceholder = stringResource(Res.string.search_placeholder)
     val clearLabel = stringResource(Res.string.action_clear)
-    val showField = !twoPane && (search.open || board.query.isNotEmpty())
+    val showField = search.open || board.query.isNotEmpty()
     val canSearch = !board.model.isEmpty
     // The magnifier stands first among the chips, and beside the sort button
     // over a list that has none.
-    val magnifierInHead = !twoPane && canSearch && !showField && !board.model.showChips
-    // The desktop's hint names the key the platform uses.
-    val hint = if (onDesktop) (if (desktopSystem == "macos") "\u2318F" else "Ctrl F") else null
-    // The head sits over the board, so on two panes it is only as wide as the
-    // board is — a heading centred over a room detail it does not describe is
-    // the stretched-phone problem in miniature.
+    val magnifierInHead = canSearch && !showField && !board.model.showChips
     PkBoardHead(
+        modifier = Modifier.pkPageMargins(0.dp),
         heading = chrome.heading,
+        sort = chrome.sort,
         sortLabel = chrome.sortLabel,
-        onSortClick = callbacks.onSortClick,
+        onSortSelected = callbacks.onSortSelected,
         showSort = !board.model.isEmpty,
-        search = if (twoPane && canSearch) {
-            {
-                PkSearchField(
-                    query = board.query,
-                    onQueryChange = callbacks.onQueryChange,
-                    label = searchLabel,
-                    placeholder = searchPlaceholder,
-                    clearLabel = clearLabel,
-                    focusRequester = search.field,
-                    onEscape = {
-                        callbacks.onQueryChange("")
-                        focusManager.clearFocus()
-                    },
-                    hint = hint,
-                    onFocusedChange = { search.focused = it }
-                )
-            }
-        } else {
-            null
-        },
-        modifier = if (twoPane) {
-            Modifier.fillMaxWidth(BOARD_PANE_WEIGHT / (BOARD_PANE_WEIGHT + DETAIL_PANE_WEIGHT))
-        } else {
-            Modifier
-        },
         searchButton = if (magnifierInHead) {
             {
                 PkSearchButton(
@@ -575,8 +612,19 @@ private fun HomeBoardHead(
             {
                 Column {
                     if (showField) {
+                        LaunchedEffect(search.asked) {
+                            if (search.asked > 0) {
+                                // The key that asks is the key that makes the field:
+                                // it has no place to scroll to before its first frame.
+                                withFrameNanos { }
+                                search.place.bringIntoView()
+                            }
+                        }
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp)
+                                .bringIntoViewRequester(search.place),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Box(modifier = Modifier.weight(1f)) {
@@ -609,7 +657,7 @@ private fun HomeBoardHead(
                             model = board.model,
                             activeFilterKey = board.transportFilter,
                             onFilterSelected = callbacks.onFilterSelected,
-                            onSearchClick = if (!twoPane && !showField) ({ search.open = true }) else null,
+                            onSearchClick = if (!showField) ({ search.open = true }) else null,
                             searchFocus = search.magnifier
                         )
                     }
@@ -622,7 +670,7 @@ private fun HomeBoardHead(
     PkHairline()
 }
 
-/** Closes the phone's search: the text goes, the field goes, the magnifier returns. */
+/** Closes the search: the text goes, the field goes, the magnifier returns. */
 internal fun HomeSearch.closeSearch(callbacks: HomeCallbacks) {
     callbacks.onQueryChange("")
     open = false
@@ -662,6 +710,8 @@ private fun HomeRoomBoard(board: HomeBoard, callbacks: HomeCallbacks) {
         onAddSubscriptionClick = callbacks.onAddClick,
         onAddLocationClick = callbacks.onAddLocationClick,
         onGetSubscriptionClick = callbacks.onGetSubscriptionClick,
-        onShowAll = callbacks.onShowAll
+        onShowAll = callbacks.onShowAll,
+        onFullRoom = callbacks.onFullRoom,
+        canScanQr = board.canScanQr
     )
 }

@@ -47,27 +47,35 @@ import org.olcbox.app.ui.icons.PkIcons
 import org.olcbox.app.ui.theme.LocalPkPalette
 
 /**
- * The round magnifier that opens a phone's search: first in the chip row, the
- * size of a chip, so the row stays as tall as it was.
+ * The round magnifier that opens the search: first in the chip row, the size of
+ * a chip, so the row stays as tall as it was.
  */
 @Composable
 fun PkSearchButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val palette = LocalPkPalette.current
-    Box(
-        modifier = modifier
-            .size(36.dp)
-            .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.surfaceContainer)
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
-            .clickable(onClickLabel = label, role = Role.Button, onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(
-            imageVector = PkIcons.Search,
-            contentDescription = label,
-            tint = palette.textDim,
-            modifier = Modifier.size(17.dp)
-        )
+    PkTooltip(label, modifier) {
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surfaceContainer)
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
+                .clickable(
+                    interactionSource = null,
+                    indication = pkHighlight(CircleShape),
+                    onClickLabel = label,
+                    role = Role.Button,
+                    onClick = onClick
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = PkIcons.Search,
+                contentDescription = label,
+                tint = palette.textDim,
+                modifier = Modifier.size(17.dp)
+            )
+        }
     }
 }
 
@@ -76,8 +84,7 @@ fun PkSearchButton(label: String, onClick: () -> Unit, modifier: Modifier = Modi
  * button once there is text. The border is the accent while the field is in use.
  *
  * [onEscape] is the Esc key of a hardware keyboard; where it leaves the field is
- * the caller's to say. [hint] is a shortcut shown inside an empty field, on the
- * desktop only.
+ * the caller's to say.
  */
 @Composable
 fun PkSearchField(
@@ -90,7 +97,6 @@ fun PkSearchField(
     onEscape: () -> Unit,
     modifier: Modifier = Modifier,
     autoFocus: Boolean = false,
-    hint: String? = null,
     onFocusedChange: (Boolean) -> Unit = {}
 ) {
     val palette = LocalPkPalette.current
@@ -160,32 +166,30 @@ fun PkSearchField(
                     inner()
                 }
                 if (query.isNotEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .size(32.dp)
-                            .clip(CircleShape)
-                            .clickable(onClickLabel = clearLabel, role = Role.Button) {
-                                onQueryChange("")
-                                focusRequester.requestFocus()
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = PkIcons.Close,
-                            contentDescription = clearLabel,
-                            tint = palette.textDim,
-                            modifier = Modifier.size(15.dp)
-                        )
+                    PkTooltip(clearLabel) {
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .clickable(
+                                    interactionSource = null,
+                                    indication = pkHighlight(CircleShape),
+                                    onClickLabel = clearLabel,
+                                    role = Role.Button
+                                ) {
+                                    onQueryChange("")
+                                    focusRequester.requestFocus()
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = PkIcons.Close,
+                                contentDescription = clearLabel,
+                                tint = palette.textDim,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        }
                     }
-                } else if (hint != null) {
-                    Text(
-                        text = hint,
-                        style = pkMono(10, 0.6),
-                        color = palette.textMuted,
-                        maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier.padding(end = 8.dp)
-                    )
                 }
             }
         }

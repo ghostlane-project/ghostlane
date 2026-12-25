@@ -14,11 +14,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -41,6 +42,7 @@ import multiplatform_app.sharedui.generated.resources.onboarding_account_title
 import multiplatform_app.sharedui.generated.resources.onboarding_add_list_caps
 import multiplatform_app.sharedui.generated.resources.onboarding_add_note
 import multiplatform_app.sharedui.generated.resources.onboarding_add_title
+import multiplatform_app.sharedui.generated.resources.onboarding_add_title_no_scan
 import multiplatform_app.sharedui.generated.resources.onboarding_body
 import multiplatform_app.sharedui.generated.resources.onboarding_later
 import multiplatform_app.sharedui.generated.resources.onboarding_pick_note
@@ -50,8 +52,10 @@ import multiplatform_app.sharedui.generated.resources.onboarding_protocols_title
 import multiplatform_app.sharedui.generated.resources.onboarding_title
 import org.jetbrains.compose.resources.stringResource
 import org.olcbox.app.ui.components.kit.PkBalancedText
+import org.olcbox.app.ui.components.kit.PkInkedBox
 import org.olcbox.app.ui.components.kit.pkDisplaySp
 import org.olcbox.app.ui.components.kit.pkMono
+import org.olcbox.app.ui.components.kit.pkPageMargins
 import org.olcbox.app.ui.components.kit.pkScreenBackground
 import org.olcbox.app.ui.components.kit.pkTopBarsPadding
 import org.olcbox.app.ui.icons.PkIcons
@@ -69,6 +73,9 @@ import org.olcbox.app.update.currentUpdatePlatform
  * (smart connect), which the iPhone's does not. There the row says which
  * protocols there are.
  *
+ * [canScanQr]: whether there is a way to read a QR code here, which a computer
+ * has not. The first promise of the app has to be one it keeps.
+ *
  * It is not the VPN disclosure and must never absorb it. Play requires that
  * consent stand alone, and a walkthrough that mentioned the tunnel permission in
  * passing would fail exactly the check the disclosure exists to pass.
@@ -78,7 +85,8 @@ fun OnboardingScreen(
     onFinished: () -> Unit,
     onAddServerList: () -> Unit,
     modifier: Modifier = Modifier,
-    picksProtocol: Boolean = currentUpdatePlatform().os != "ios"
+    picksProtocol: Boolean = currentUpdatePlatform().os != "ios",
+    canScanQr: Boolean = true
 ) {
     val palette = LocalPkPalette.current
     Surface(
@@ -89,17 +97,16 @@ fun OnboardingScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .pkTopBarsPadding()
-                .navigationBarsPadding()
-                .padding(horizontal = 24.dp),
+                .navigationBarsPadding(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Column(
                 // Centred while it fits, scrolled when it does not.
                 modifier = Modifier
                     .weight(1f)
-                    .widthIn(max = CONTENT_WIDTH)
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
+                    .pkPageMargins(24.dp, widest = WORDS_WIDTH)
                     .padding(vertical = 24.dp),
                 verticalArrangement = Arrangement.Center
             ) {
@@ -126,8 +133,8 @@ fun OnboardingScreen(
                 Spacer(Modifier.height(36.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
                     Point(
-                        PkIcons.QrCodeScanner,
-                        stringResource(Res.string.onboarding_add_title),
+                        if (canScanQr) PkIcons.QrCodeScanner else PkIcons.ContentPaste,
+                        stringResource(if (canScanQr) Res.string.onboarding_add_title else Res.string.onboarding_add_title_no_scan),
                         stringResource(Res.string.onboarding_add_note)
                     )
                     Point(
@@ -144,9 +151,10 @@ fun OnboardingScreen(
             }
 
             val add = stringResource(Res.string.onboarding_add_list_caps)
-            Box(
+            PkInkedBox(
+                ink = MaterialTheme.colorScheme.onTertiary,
                 modifier = Modifier
-                    .widthIn(max = CONTENT_WIDTH)
+                    .pkPageMargins(24.dp, widest = WORDS_WIDTH)
                     .fillMaxWidth()
                     .heightIn(min = 56.dp)
                     .clip(RoundedCornerShape(16.dp))
@@ -156,13 +164,15 @@ fun OnboardingScreen(
                         // and does not leave the person on an empty board.
                         onFinished()
                         onAddServerList()
-                    },
+                    }
+                    // The label drawn below is not read out (PkBalancedText).
+                    .semantics { contentDescription = add },
                 contentAlignment = Alignment.Center
             ) {
                 PkBalancedText(
                     text = add,
                     style = pkMono(13, 1.6).copy(fontWeight = FontWeight.SemiBold),
-                    color = MaterialTheme.colorScheme.onTertiary,
+                    color = LocalContentColor.current,
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
                 )
             }
@@ -214,5 +224,5 @@ private fun Point(icon: ImageVector, title: String, note: String) {
     }
 }
 
-/** A line of text stays readable on a tablet and a desktop window. */
-private val CONTENT_WIDTH = 440.dp
+/** A line of text stays readable on a tablet and a desktop window: 440 points of it, and the margins. */
+private val WORDS_WIDTH = 488.dp

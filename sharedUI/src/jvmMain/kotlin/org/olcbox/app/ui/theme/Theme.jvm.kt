@@ -24,7 +24,7 @@ actual fun AppTheme(
             colorScheme = OlcboxDarkColorScheme,
             typography = typography
         ) {
-            ProvideTextStyle(MaterialTheme.typography.bodyMedium, content)
+            ProvideTextStyle(MaterialTheme.typography.bodyMedium) { WithCarriedPictures(content) }
         }
     }
 }

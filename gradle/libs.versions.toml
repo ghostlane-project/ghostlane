@@ -24,6 +24,8 @@ kstore = "1.1.0"
 materialKolor = "5.0.1"
 zxing = "3.5.4"
 jna = "5.19.1"
+# The Linux tray talks D-Bus; pure Java, over the JDK's own unix sockets.
+dbusJava = "5.2.2"
 desugarJdkLibs = "2.1.5"
 
 [libraries]
@@ -31,6 +33,8 @@ desugarJdkLibs = "2.1.5"
 androidx-datastore-preferences = { module = "androidx.datastore:datastore-preferences", version.ref = "datastorePreferences" }
 compose-runtime = { module = "org.jetbrains.compose.runtime:runtime", version.ref = "compose-multiplatform" }
 compose-ui = { module = "org.jetbrains.compose.ui:ui", version.ref = "compose-multiplatform" }
+# Test only: what Compose already ships with, named so that a test can say Back.
+navigationevent-compose = { module = "androidx.navigationevent:navigationevent-compose", version = "1.1.1" }
 compose-ui-backhandler = { module = "org.jetbrains.compose.ui:ui-backhandler", version.ref = "compose-multiplatform" }
 compose-foundation = { module = "org.jetbrains.compose.foundation:foundation", version.ref = "compose-multiplatform" }
 compose-resources = { module = "org.jetbrains.compose.components:components-resources", version.ref = "compose-multiplatform" }
@@ -72,6 +76,8 @@ kstore-file = { module = "io.github.xxfast:kstore-file", version.ref = "kstore" 
 materialKolor = { module = "com.materialkolor:material-kolor", version.ref = "materialKolor" }
 zxing-core = { module = "com.google.zxing:core", version.ref = "zxing" }
 jna = { module = "net.java.dev.jna:jna", version.ref = "jna" }
+dbus-java-core = { module = "com.github.hypfvieh:dbus-java-core", version.ref = "dbusJava" }
+dbus-java-transport-unix = { module = "com.github.hypfvieh:dbus-java-transport-native-unixsocket", version.ref = "dbusJava" }
 desugar-jdk-libs = { module = "com.android.tools:desugar_jdk_libs", version.ref = "desugarJdkLibs" }
 
 [plugins]

@@ -1,5 +1,6 @@
 package org.olcbox.app.ui.render
 
+import org.olcbox.app.ui.components.kit.LocalPkComputer
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -30,6 +31,9 @@ internal data class Phone(
     val fontScale: Float = 1f,
     val language: String = "en"
 ) {
+    /** Drawn as a computer's window: a phone's picture has no scrollbar on it. */
+    val isComputer: Boolean get() = name.startsWith("desktop")
+
     val label: String get() = "$name-${widthDp}x$heightDp-x${(fontScale * 100).roundToInt()}-$language"
 }
 
@@ -51,6 +55,7 @@ internal fun <T> onPhone(phone: Phone, content: @Composable () -> Unit, read: (I
             // Composed as the app composes it on a phone in that language: Compose
             // takes the direction from the system, and a headless scene has none.
             CompositionLocalProvider(
+                LocalPkComputer provides phone.isComputer,
                 LocalLayoutDirection provides if (phone.language in RIGHT_TO_LEFT) LayoutDirection.Rtl else LayoutDirection.Ltr
             ) {
                 AppTheme { Box(Modifier.fillMaxSize()) { content() } }

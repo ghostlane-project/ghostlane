@@ -227,6 +227,8 @@ namespace GhostlaneInstaller
         static extern bool UpdateResourceW(IntPtr update, IntPtr type, string name, ushort language, byte[] data, uint size);
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
         static extern bool EndUpdateResourceW(IntPtr update, bool discard);
+        [DllImport("kernel32.dll", EntryPoint = "UpdateResourceW", ExactSpelling = true, SetLastError = true)]
+        static extern bool UpdateNumberedResourceW(IntPtr update, IntPtr type, IntPtr name, ushort language, byte[] data, uint size);
 
         static readonly IntPtr RcData = new IntPtr(10);
         const uint AsDataFile = 2, AsImageResource = 32;
@@ -261,6 +263,31 @@ namespace GhostlaneInstaller
                 return bytes;
             }
             finally { FreeLibrary(module); }
+        }
+
+        // Writes every resource a plan of scripts/windows-version.py names: one a line, type,
+        // name, language and the file that holds its bytes. All of them or none.
+        public static void Write(string file, string plan)
+        {
+            IntPtr update = BeginUpdateResourceW(file, false);
+            if (update == IntPtr.Zero) throw Failed("open " + file + " to write");
+            bool done = false;
+            try
+            {
+                foreach (string line in File.ReadAllLines(plan))
+                {
+                    string[] field = line.Split('\t');
+                    byte[] data = File.ReadAllBytes(field[3]);
+                    if (!UpdateNumberedResourceW(update, new IntPtr(int.Parse(field[0])), new IntPtr(int.Parse(field[1])), ushort.Parse(field[2]), data, (uint)data.Length))
+                        throw Failed("write resource " + field[0] + "/" + field[1] + " of " + file);
+                }
+                done = true;
+            }
+            finally
+            {
+                if (!done) EndUpdateResourceW(update, true);
+            }
+            if (!EndUpdateResourceW(update, false)) throw Failed("write " + file);
         }
 
         public static void Replace(string file, string name, byte[] data)

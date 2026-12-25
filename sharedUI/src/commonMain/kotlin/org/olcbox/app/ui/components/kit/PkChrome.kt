@@ -1,5 +1,13 @@
 package org.olcbox.app.ui.components.kit
 
+import org.olcbox.app.ui.components.localizedLabel
+import org.olcbox.app.data.model.SubscriptionSort
+import androidx.compose.ui.semantics.selected
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
 import multiplatform_app.sharedui.generated.resources.Res
 import org.jetbrains.compose.resources.stringResource
 import multiplatform_app.sharedui.generated.resources.action_back
@@ -13,7 +21,6 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -35,6 +42,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -43,12 +52,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
@@ -150,34 +162,36 @@ fun PkIconButton(
 ) {
     val palette = LocalPkPalette.current
     val interaction = remember { MutableInteractionSource() }
-    Box(
-        modifier = modifier
-            .size(max(size, touch).dp)
-            .clickable(
-                interactionSource = interaction,
-                indication = null,
-                enabled = enabled,
-                onClickLabel = contentDescription,
-                role = Role.Button
-            ) { onClick() },
-        contentAlignment = Alignment.Center
-    ) {
+    PkTooltip(contentDescription, modifier) {
         Box(
             modifier = Modifier
-                .size(size.dp)
-                .clip(RoundedCornerShape(corner.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainer)
-                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(corner.dp))
-                // The press is shown on the square, wherever in the target it landed.
-                .indication(interaction, LocalIndication.current),
+                .size(max(size, touch).dp)
+                .clickable(
+                    interactionSource = interaction,
+                    indication = null,
+                    enabled = enabled,
+                    onClickLabel = contentDescription,
+                    role = Role.Button
+                ) { onClick() },
             contentAlignment = Alignment.Center
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = contentDescription,
-                tint = (tint ?: palette.textDim).copy(alpha = if (enabled) 1f else 0.4f),
-                modifier = iconModifier.size((size * 0.475f).dp)
-            )
+            Box(
+                modifier = Modifier
+                    .size(size.dp)
+                    .clip(RoundedCornerShape(corner.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainer)
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(corner.dp))
+                    // The press is shown on the square, wherever in the target it landed.
+                    .indication(interaction, pkHighlight(RoundedCornerShape(corner.dp))),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = contentDescription,
+                    tint = (tint ?: palette.textDim).copy(alpha = if (enabled) 1f else 0.4f),
+                    modifier = iconModifier.size((size * 0.475f).dp)
+                )
+            }
         }
     }
 }
@@ -215,7 +229,12 @@ fun PkHeaderRow(
 ) {
     val palette = LocalPkPalette.current
     val tapInteraction = remember { MutableInteractionSource() }
-    val tap = Modifier.clickable(interactionSource = tapInteraction, indication = null) { onBrandTap() }
+    // Not for a remote: the name is no control there, and the ring would vanish
+    // on the way past it.
+    val television = LocalTelevision.current
+    val tap = Modifier
+        .focusProperties { canFocus = !television }
+        .clickable(interactionSource = tapInteraction, indication = null) { onBrandTap() }
     Layout(
         modifier = modifier
             .fillMaxWidth()
@@ -354,22 +373,30 @@ fun PkScreenHeader(
 ) {
     val palette = LocalPkPalette.current
     Row(
-        modifier = modifier.fillMaxWidth().padding(start = 10.dp, end = 16.dp, bottom = 12.dp),
+        modifier = modifier.fillMaxWidth().padding(start = 10.dp, top = 10.dp, end = 16.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            modifier = Modifier
-                .size(40.dp)
-                .clip(CircleShape)
-                .clickable(onClickLabel = stringResource(Res.string.action_back), role = Role.Button) { onBack() },
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = PkIcons.ArrowBack,
-                contentDescription = stringResource(Res.string.action_back),
-                tint = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.size(21.dp)
-            )
+        val back = stringResource(Res.string.action_back)
+        PkTooltip(back) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .clickable(
+                        interactionSource = null,
+                        indication = pkHighlight(CircleShape),
+                        onClickLabel = back,
+                        role = Role.Button
+                    ) { onBack() },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = PkIcons.ArrowBack,
+                    contentDescription = back,
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(21.dp)
+                )
+            }
         }
         Spacer(Modifier.width(6.dp))
         Column(modifier = Modifier.weight(1f)) {
@@ -441,7 +468,8 @@ fun PkStatusStrip(
     val stateColor = when {
         isActive -> palette.accent
         isBusy -> MaterialTheme.colorScheme.primary
-        else -> palette.textMuted
+        // Not the faint grey: "not connected" is the first thing to be read here.
+        else -> palette.textDim
     }
     val borderColor by animateColorAsState(
         targetValue = if (isActive) palette.accent.copy(alpha = 0.28f)
@@ -466,7 +494,10 @@ fun PkStatusStrip(
                     text = pkTied(label.uppercase()),
                     style = pkMono(10, 1.5),
                     color = stateColor,
-                    maxLines = 2,
+                    // With a session the server's name is in this line. It is one
+                    // line where there is room and as many as it takes where there
+                    // is not: half a name is the name of the server beside it.
+                    maxLines = 4,
                     overflow = TextOverflow.Ellipsis
                 )
             },
@@ -474,13 +505,17 @@ fun PkStatusStrip(
                 val metaText = meta()
                 if (metaText.isNotBlank()) {
                     Text(
-                        text = metaText,
+                        // A figure and its unit are tied where they are made; the
+                        // dots are tied here, so that no line begins with one.
+                        text = pkTied(metaText),
                         // By what it says: counters and protocol names run left to
                         // right in every language, a sentence in the user's runs
                         // the way that language does.
                         style = pkMono(10, 0.6).copy(textDirection = TextDirection.ContentOrLtr),
                         color = palette.textDim,
-                        maxLines = 3,
+                        // A sentence about what is being tried takes this many
+                        // lines on a small phone with the largest text.
+                        maxLines = 8,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
@@ -497,7 +532,10 @@ fun PkStatusStrip(
                             letterSpacing = 1.sp
                         ),
                         color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
+                        // A server's name, before there is a timer: on a narrow
+                        // phone at a large size a long one needs a second line,
+                        // and a third is a name nobody has.
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
@@ -633,6 +671,42 @@ private val STATUS_DOT_GAP = 12.dp
 private val STATUS_VALUE_GAP = 10.dp
 private val STATUS_TEXT_GAP = 3.dp
 
+/**
+ * One quiet line under the strip, pressed to go where the thing it says can be
+ * changed. No colour of warning: nothing has gone wrong.
+ */
+@Composable
+fun PkModeNote(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val palette = LocalPkPalette.current
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(
+                interactionSource = null,
+                indication = pkHighlight(RoundedCornerShape(10.dp)),
+                onClickLabel = text,
+                role = Role.Button
+            ) { onClick() }
+            .heightIn(min = 40.dp)
+            .padding(horizontal = 15.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodySmall,
+            color = palette.textDim,
+            modifier = Modifier.weight(1f)
+        )
+        Icon(
+            Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+            contentDescription = null,
+            tint = palette.textDim,
+            modifier = Modifier.size(18.dp)
+        )
+    }
+}
+
 // ── board head ─────────────────────────────────────────────────────────────
 
 /**
@@ -645,26 +719,22 @@ private val STATUS_TEXT_GAP = 3.dp
 @Composable
 fun PkBoardHead(
     heading: String,
+    /** The order in force, and its name as the button says it. */
+    sort: SubscriptionSort,
     sortLabel: String,
-    onSortClick: () -> Unit,
+    onSortSelected: (SubscriptionSort) -> Unit,
     modifier: Modifier = Modifier,
     /** False over an empty board: nothing to order is nothing to offer. */
     showSort: Boolean = true,
     /**
-     * The search field, for the layout that always shows it: it stands between
-     * the heading and the sort button and takes what room is left, up to
-     * [SEARCH_FIELD_MAX_WIDTH].
-     */
-    search: (@Composable () -> Unit)? = null,
-    /**
-     * A phone's search button where there are no chips to stand beside: next to
-     * the sort button, since a row of its own would be a row for one icon.
+     * The search button where there are no chips to stand beside: next to the
+     * sort button, since a row of its own would be a row for one icon.
      */
     searchButton: (@Composable () -> Unit)? = null,
     chips: (@Composable () -> Unit)? = null
 ) {
-    val sort: (@Composable () -> Unit)? = if (showSort) {
-        { PkSortButton(sortLabel, onSortClick) }
+    val sortButton: (@Composable () -> Unit)? = if (showSort) {
+        { PkSortButton(sort, sortLabel, onSortSelected) }
     } else {
         null
     }
@@ -675,11 +745,11 @@ fun PkBoardHead(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 searchButton()
-                sort?.invoke()
+                sortButton?.invoke()
             }
         }
     } else {
-        sort
+        sortButton
     }
     val title: @Composable () -> Unit = {
         Text(
@@ -695,28 +765,14 @@ fun PkBoardHead(
             overflow = TextOverflow.Ellipsis
         )
     }
-    Column(modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-        if (search != null) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Box(modifier = Modifier.weight(1f, fill = false)) { title() }
-                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
-                    Box(modifier = Modifier.widthIn(max = SEARCH_FIELD_MAX_WIDTH)) { search() }
-                }
-                sort?.invoke()
-            }
-        } else {
-            PkNameLine(
-                modifier = Modifier.fillMaxWidth(),
-                // The control that orders the list goes under the list's name before
-                // the name is cut, or wrapped, to make room for it.
-                name = title,
-                end = controls
-            )
-        }
+    Column(modifier = modifier.fillMaxWidth()) {
+        PkNameLine(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            // The control that orders the list goes under the list's name before
+            // the name is cut, or wrapped, to make room for it.
+            name = title,
+            end = controls
+        )
         if (chips != null) {
             Spacer(Modifier.height(9.dp))
             chips()
@@ -725,41 +781,67 @@ fun PkBoardHead(
     }
 }
 
-/** The widest the always-shown search field grows. */
-val SEARCH_FIELD_MAX_WIDTH = 320.dp
-
 @Composable
-private fun PkSortButton(sortLabel: String, onSortClick: () -> Unit) {
+private fun PkSortButton(
+    sort: SubscriptionSort,
+    sortLabel: String,
+    onSortSelected: (SubscriptionSort) -> Unit
+) {
     val palette = LocalPkPalette.current
-    Row(
-        modifier = Modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainer)
-            .border(
-                1.dp,
-                MaterialTheme.colorScheme.outlineVariant,
-                RoundedCornerShape(10.dp)
+    var open by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(10.dp)
+    Box {
+        Row(
+            modifier = Modifier
+                .clip(shape)
+                .background(MaterialTheme.colorScheme.surfaceContainer)
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
+                .clickable(
+                    interactionSource = null,
+                    indication = pkHighlight(shape),
+                    onClickLabel = stringResource(Res.string.change_sorting),
+                    role = Role.Button
+                ) { open = true }
+                .padding(horizontal = 11.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = PkIcons.SwapVert,
+                contentDescription = null,
+                tint = palette.textDim,
+                modifier = Modifier.size(13.dp)
             )
-            .clickable(onClickLabel = stringResource(Res.string.change_sorting), role = Role.Button) {
-                onSortClick()
+            Spacer(Modifier.width(7.dp))
+            // On two lines before it is cut: on the narrowest phone at the
+            // largest text the order's name does not fit on one.
+            Text(
+                text = sortLabel,
+                style = pkMono(10, 1.1),
+                color = palette.textDim,
+                maxLines = 3,
+                modifier = Modifier.weight(1f, fill = false)
+            )
+        }
+        // The three orders by name, with a tick at the one in force. A button
+        // that stepped through them showed one at a time, and how many there
+        // were only to somebody who pressed until they came round.
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            SubscriptionSort.entries.forEach { option ->
+                DropdownMenuItem(
+                    text = { Text(option.localizedLabel()) },
+                    trailingIcon = if (option == sort) {
+                        { Icon(Icons.Outlined.Check, contentDescription = null, tint = palette.accent) }
+                    } else {
+                        null
+                    },
+                    modifier = Modifier.semantics { selected = option == sort },
+                    onClick = {
+                        open = false
+                        onSortSelected(option)
+                    }
+                )
             }
-            .padding(horizontal = 11.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(
-            imageVector = PkIcons.SwapVert,
-            contentDescription = null,
-            tint = palette.textDim,
-            modifier = Modifier.size(13.dp)
-        )
-        Spacer(Modifier.width(7.dp))
-        Text(
-            text = sortLabel,
-            style = pkMono(10, 1.1),
-            color = palette.textDim,
-            maxLines = 1,
-            softWrap = false
-        )
+        }
     }
 }
 
@@ -795,7 +877,9 @@ fun PkActionBar(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     secondary: PkAction? = null,
-    onSecondaryClick: () -> Unit = {}
+    onSecondaryClick: () -> Unit = {},
+    /** Gives the first button the focus: see [LocalPkActionFocus]. */
+    focusRequester: FocusRequester = remember { FocusRequester() }
 ) {
     Column(
         modifier = modifier
@@ -804,21 +888,23 @@ fun PkActionBar(
     ) {
         PkHairline()
         // Inside the background, not around it: the bar's own surface has to
-        // reach the bottom edge of the screen, while the buttons it holds sit
-        // above the home indicator rather than under it.
+        // reach the edges of the screen, while the buttons it holds sit above
+        // the home indicator rather than under it, and under the column of the
+        // list they act on.
         val inset = Modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .pkPageMargins(16.dp)
+            .padding(vertical = 12.dp)
         if (secondary == null) {
-            PkActionButton(action, onClick, inset)
+            PkActionButton(action, onClick, inset.focusRequester(focusRequester))
         } else {
             Row(
                 modifier = inset,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                PkActionButton(action, onClick, Modifier.weight(1f))
+                PkActionButton(action, onClick, Modifier.weight(1f).focusRequester(focusRequester))
                 // Its own width, one short word, and never so wide that the
                 // first button is left without room.
                 PkActionButton(secondary, onSecondaryClick, Modifier.widthIn(max = 168.dp))
@@ -843,20 +929,27 @@ private fun PkActionButton(action: PkAction, onClick: () -> Unit, modifier: Modi
     )
     val foreground = when (action.kind) {
         PkActionKind.Go -> MaterialTheme.colorScheme.onTertiary
-        PkActionKind.Stop -> Color(0xFFFF9FB0)
+        PkActionKind.Stop -> MaterialTheme.colorScheme.onErrorContainer
         PkActionKind.Busy -> palette.textDim
         PkActionKind.Blocked -> palette.textMuted
     }
     val enabled = action.kind != PkActionKind.Blocked
 
-    Box(
+    PkInkedBox(
+        ink = foreground,
         modifier = modifier
             // At least the height it always had, and more when its sentence
             // (which names the room it acts on) needs a second line.
             .heightIn(min = 56.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(background)
-            .clickable(enabled = enabled, onClickLabel = action.label, role = Role.Button) {
+            .clickable(
+                interactionSource = null,
+                indication = pkHighlight(RoundedCornerShape(16.dp)),
+                enabled = enabled,
+                onClickLabel = action.label,
+                role = Role.Button
+            ) {
                 // Connecting and leaving both take a moment to show; a tap
                 // with no confirmation reads as a tap that missed.
                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -907,7 +1000,12 @@ fun PkDashedAction(
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             .pkDashedBorder(MaterialTheme.colorScheme.outline, 16.dp)
-            .clickable(onClickLabel = label, role = Role.Button) { onClick() }
+            .clickable(
+                interactionSource = null,
+                indication = pkHighlight(RoundedCornerShape(16.dp)),
+                onClickLabel = label,
+                role = Role.Button
+            ) { onClick() }
             .padding(14.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically

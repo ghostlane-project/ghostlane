@@ -1,3 +1,10 @@
+// The name the window's X11 class is taken from: a Linux dock joins the window
+// to the app by it (LinuxLinkRegistration.WINDOW_CLASS).
+@file:JvmName("Ghostlane")
+
+import org.olcbox.app.desktop.CloseOnBack
+import org.olcbox.app.vpn.LanHealth
+import org.olcbox.app.ui.components.ApplicationUpdateDoneDialog
 import org.olcbox.app.ui.components.RouterExportSheet
 import org.olcbox.app.ui.components.selectedServerProviderRoutingCard
 import org.olcbox.app.ui.components.routerEntries
@@ -12,41 +19,25 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.DisposableEffect
@@ -66,44 +57,75 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Tray
 import androidx.compose.ui.window.WindowPlacement
+import androidx.compose.ui.window.WindowPosition
+import androidx.compose.ui.window.MenuBar
+import androidx.compose.ui.window.Notification
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyShortcut
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.window.WindowState
 import androidx.compose.ui.window.application
-import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.rememberTrayState
 import androidx.compose.ui.window.rememberWindowState
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.olcbox.app.net.ImportLink
 import java.net.URI
 import java.awt.Desktop
-import java.awt.Dimension
 import java.awt.FileDialog
 import java.awt.Frame
 import java.io.File
 import java.security.SecureRandom
+import java.awt.desktop.AppReopenedListener
+import java.awt.event.MouseAdapter
+import java.awt.event.MouseEvent
+import java.util.Locale
+import javax.swing.SwingUtilities
+import kotlin.math.roundToInt
 import kotlin.system.exitProcess
 import kotlin.math.min
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.MultiFormatWriter
 import com.google.zxing.common.BitMatrix
 import org.olcbox.app.CurrentAppInfo
+import org.olcbox.app.admin.AdminState
 import org.olcbox.app.data.datasource.JvmLocationsDataSourceImpl
 import org.olcbox.app.data.datasource.LocationsRepositoryImpl
 import org.olcbox.app.data.exporter.JvmLogExporter
 import org.olcbox.app.data.importer.JvmConfigImporter
 import org.olcbox.app.data.sets.DesktopProviderSets
 import org.olcbox.app.data.share.ConfigShareService
+import org.olcbox.app.desktop.CloseChoice
+import org.olcbox.app.desktop.CloseQuestion
+import org.olcbox.app.desktop.DesktopBounds
 import org.olcbox.app.desktop.DesktopDock
+import org.olcbox.app.desktop.DesktopNotice
+import org.olcbox.app.desktop.DesktopWindowPlacement
+import org.olcbox.app.desktop.DropWatch
+import org.olcbox.app.desktop.LinuxNotification
+import org.olcbox.app.desktop.LinuxTray
+import org.olcbox.app.desktop.SaidOnce
+import org.olcbox.app.desktop.TrayRow
+import org.olcbox.app.desktop.TrayState
+import org.olcbox.app.desktop.WindowBoundsStore
+import org.olcbox.app.desktop.closeChoice
+import org.olcbox.app.desktop.desktopIsLinux
+import org.olcbox.app.desktop.desktopIsMac
+import org.olcbox.app.desktop.desktopIsWindows
+import org.olcbox.app.desktop.failureSentence
+import org.olcbox.app.desktop.noticeMillis
+import org.olcbox.app.desktop.linuxTrayIcons
 import org.olcbox.app.desktop.DesktopLinkRegistration
+import org.olcbox.app.desktop.DesktopMessage
+import org.olcbox.app.desktop.DesktopShareCard
 import org.olcbox.app.desktop.DesktopStartArguments
 import org.olcbox.app.desktop.DesktopWindowChrome
 import org.olcbox.app.desktop.LinkHandoff
@@ -116,6 +138,8 @@ import org.olcbox.app.ui.components.ApplicationConnectionModeOption
 import org.olcbox.app.ui.components.ApplicationSocksProxySettings
 import org.olcbox.app.ui.components.ApplicationSettingsSheet
 import org.olcbox.app.ui.components.ApplicationUpdateOfferSheet
+import org.olcbox.app.ui.components.ComputerFirstConnect
+import org.olcbox.app.vpn.computerConnect
 import org.olcbox.app.ui.features.home.HomeScreenViewModel
 import org.olcbox.app.ui.features.home.browsableLink
 import org.olcbox.app.ui.features.locations.LocationViewModel
@@ -127,6 +151,7 @@ import org.olcbox.app.update.AppUpdateSettings
 import org.olcbox.app.update.AppUpdateService
 import org.olcbox.app.update.JvmUpdateInstaller
 import org.olcbox.app.update.JvmUpdateSettingsStore
+import org.olcbox.app.update.UpdateOutcome
 import org.olcbox.app.update.identity
 import org.olcbox.app.update.isDownloaded
 import org.olcbox.app.update.isUpdateCheckDue
@@ -147,7 +172,7 @@ import org.olcbox.app.vpn.olc.OlcSession
 import org.olcbox.app.ui.outsideapps.OutsideAppsRoute
 import org.olcbox.app.ui.outsideapps.outsideAppsCountText
 
-private class DesktopAppDependencies {
+private class DesktopAppDependencies(ownsMachine: Boolean) {
     private val locationsDataSource = JvmLocationsDataSourceImpl()
     val configImporter = JvmConfigImporter()
 
@@ -157,7 +182,7 @@ private class DesktopAppDependencies {
     val updateInstaller = JvmUpdateInstaller()
     val socksProxySettingsStore = JvmDesktopSocksProxySettingsStore()
 
-    val vpnManager = DesktopVpnManager(locationsRepository)
+    val vpnManager = DesktopVpnManager(locationsRepository, ownsMachine = ownsMachine)
 
     val homeViewModel = HomeScreenViewModel(
         vpnManager = vpnManager,
@@ -198,8 +223,10 @@ fun main(args: Array<String>) {
     // with a link in it reads nothing else from it.
     val start = DesktopStartArguments(args)
     val handoff = LinkHandoff.forThisUser()
-    // A click on a link while the app runs ends here, after leaving the link with it.
-    if (!runCatching { handoff.enter(start.link, start.isLinkStart) }.getOrDefault(true)) {
+    // A second start ends here, after leaving its link with the running app or
+    // asking it to show its window.
+    val restartedElevated = start.has(WINDOWS_ELEVATED_START_ARGUMENT)
+    if (!runCatching { handoff.enter(start.link, start.isLinkStart, restartedElevated) }.getOrDefault(true)) {
         exitProcess(0)
     }
     // AWT reads these once, as it starts, and application {} is what starts it.
@@ -219,7 +246,7 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
                 File(System.getProperty("user.dir"), "native").absolutePath
     )
 
-    val dependencies = remember { DesktopAppDependencies() }
+    val dependencies = remember { DesktopAppDependencies(ownsMachine = !handoff.anotherCopyRuns) }
 
     // Cmd+Q reaches none of the handlers below.
     //
@@ -239,6 +266,8 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
     }
     var currentScreen by remember { mutableStateOf<AppScreen>(AppScreen.Home) }
     var showDesktopSettings by remember { mutableStateOf(false) }
+    // Set by the line on the home screen that is about the mode; the settings open there.
+    var settingsAtConnectionMode by remember { mutableStateOf(false) }
     // "Apps outside the VPN": Windows only, from the Home button and from Connection settings.
     val outsideAppsOffered = remember { OutsideAppsPreference.offered() }
     var showOutsideApps by remember { mutableStateOf(false) }
@@ -246,12 +275,20 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
     var outsideAppsTotal by remember { mutableStateOf(if (outsideAppsOffered) OutsideAppsPreference.load().size else 0) }
     var isWindowVisible by remember { mutableStateOf(true) }
     var updateMessage by remember { mutableStateOf<String?>(null) }
+    var downloadProblem by remember { mutableStateOf<String?>(null) }
     var updateSettings by remember { mutableStateOf(AppUpdateSettings()) }
     var updateProgress by remember { mutableStateOf<Float?>(null) }
     var updateOffer by remember { mutableStateOf<AppUpdateInfo?>(null) }
+    var updateDone by remember { mutableStateOf<UpdateOutcome?>(null) }
     var sharePayload by remember { mutableStateOf<Pair<String, String>?>(null) }
     var routerExportUrl by remember { mutableStateOf<String?>(null) }
-    var desktopNotice by remember { mutableStateOf<String?>(null) }
+    var desktopNotice by remember { mutableStateOf<DesktopMessage?>(null) }
+    fun say(text: String) {
+        desktopNotice = DesktopMessage(text, isError = false)
+    }
+    fun complain(text: String) {
+        desktopNotice = DesktopMessage(text, isError = true)
+    }
     // Null on every platform but macOS, and the settings row is then absent.
     var tunnelDaemonSummary by remember { mutableStateOf(MacOsTunnelDaemon.settingsSummary()) }
     // Asked again whenever the helper's state is: on a Mac the switch is the
@@ -312,7 +349,7 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
             val checkStartedAt = kotlin.time.Clock.System.now().toEpochMilliseconds()
             if (!manual && !previousSettings.isUpdateCheckDue(checkStartedAt)) return@launch
 
-            updateMessage = DesktopText.UpdateChecking.load(previousSettings.channel.name.lowercase())
+            updateMessage = DesktopText.UpdateChecking.load()
             val result = dependencies.updateService.check(previousSettings.channel)
             val checkedAt = kotlin.time.Clock.System.now().toEpochMilliseconds()
             val checkedSettings = previousSettings.copy(lastCheckAtEpochMs = checkedAt).normalized()
@@ -322,10 +359,10 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
                     if (manual || info.shouldShowOffer(previousSettings, checkedAt)) {
                         if (info.isDownloaded(checkedSettings)) {
                             updateOffer = null
-                            updateMessage = DesktopText.UpdateAlreadyDownloaded.load(info.channel.name.lowercase())
+                            updateMessage = DesktopText.UpdateAlreadyDownloaded.load()
                         } else if (info.isUpdateAvailable) {
                             updateOffer = info
-                            updateMessage = DesktopText.UpdateFound.load(info.channel.name, info.version)
+                            updateMessage = DesktopText.UpdateFound.load(info.version)
                         } else {
                             updateOffer = null
                             updateMessage = DesktopText.UpToDate.load()
@@ -345,13 +382,29 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
     fun downloadUpdate(info: AppUpdateInfo) {
         scope.launch {
             updateProgress = 0f
+            downloadProblem = null
             updateMessage = DesktopText.Downloading.load(info.asset.name)
             val result = dependencies.updateInstaller.downloadAndOpen(info) { progress ->
                 updateProgress = progress
             }
-            updateMessage = result.getOrElse { error ->
-                DesktopText.DownloadFailed.load(error.message ?: DesktopText.UnknownError.load())
-            }
+            updateMessage = result.fold(
+                onSuccess = { outcome ->
+                    updateDone = outcome.takeIf { it !is UpdateOutcome.Opened }
+                    when (outcome) {
+                        is UpdateOutcome.Opened -> DesktopText.UpdateOpening.load(outcome.name)
+                        UpdateOutcome.Replaced -> DesktopText.UpdateReplaced.load()
+                        is UpdateOutcome.Saved -> DesktopText.UpdateSaved.load(outcome.file.toString())
+                    }
+                },
+                onFailure = { error ->
+                    // Said in the offer, under the bar that just went: that is
+                    // where the person pressed.
+                    val problem = DesktopText.DownloadFailed.load(error.message ?: DesktopText.UnknownError.load())
+                    // An offer hidden during the download is gone: the settings say it.
+                    downloadProblem = problem.takeIf { updateOffer != null }
+                    problem
+                }
+            )
             if (result.isSuccess) {
                 saveUpdateSettings(
                     updateSettings.copy(
@@ -368,6 +421,7 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
     fun postponeUpdate(info: AppUpdateInfo) {
         scope.launch {
             saveUpdateSettings(updateSettings.copy(lastSeenUpdateVersion = info.identity()))
+            downloadProblem = null
             updateOffer = null
         }
     }
@@ -400,8 +454,9 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
         }
         checkUpdate(manual = false)
         if (start.has(WINDOWS_ELEVATED_START_ARGUMENT)) {
+            // Back where the person was: the same server, and the connect they pressed.
             dependencies.homeViewModel.loadCurrentConfig {
-                dependencies.homeViewModel.ToggleVpn()
+                dependencies.homeViewModel.connectUnasked()
             }
         }
     }
@@ -421,79 +476,314 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
     }
 
     LaunchedEffect(desktopNotice) {
-        if (desktopNotice != null) {
-            delay(1_800)
+        desktopNotice?.let {
+            delay(noticeMillis(it))
             desktopNotice = null
+        }
+    }
+
+    // Web addresses to the system browser, and nothing else.
+    fun openWebPage(url: String) {
+        browsableLink(url)?.let { link ->
+            runCatching {
+                if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {
+                    Desktop.getDesktop().browse(URI(link))
+                } else {
+                    error("browser unavailable")
+                }
+            }.onFailure {
+                scope.launch { complain(DesktopText.OpenInBrowser.load(link)) }
+            }
         }
     }
 
     // Up, and not on its way up: the icon turns only for a tunnel that carries.
     val trayConnected = trayHomeState.isVpnConnected && !trayHomeState.isVpnLoading
+    val trayRunning = trayHomeState.isVpnConnected || trayHomeState.isVpnLoading
     val trayStatus = when {
         trayConnected -> DesktopText.Connected
         trayHomeState.isVpnLoading -> DesktopText.Connecting
         else -> DesktopText.NotConnected
     }
     // Servers on the board and none selected, as a refusal of the selected
-    // server's list leaves it: Start is greyed, and the tooltip says what it
+    // server's list leaves it: Connect is greyed, and the menu says what it
     // waits for, as the window's status strip does.
-    val trayPickServer = !trayHomeState.isVpnConnected && !trayHomeState.isVpnLoading &&
+    val trayPickServer = !trayRunning &&
         dependencies.locationViewModel.selectedLocationId == null &&
         dependencies.locationViewModel.locations.isNotEmpty()
-    Tray(
-        state = trayState,
-        // Monochrome where the platform's other tray icons are (a template image in
-        // the macOS menu bar); the coloured tile where nothing says what is behind it.
-        // And whether the VPN is up, in the way each of those can say it.
-        icon = rememberDesktopTrayIcon(
-            appIcon = painterResource("LinuxIcon.png"),
-            connected = trayConnected
-        ),
-        // In words as well: a colour is not something everyone tells apart.
-        tooltip = "Ghostlane: " + trayStatus.text() +
-            if (trayPickServer) " · " + DesktopText.PickServer.text() else "",
-        menu = {
-            Item(DesktopText.Open.text(), onClick = { isWindowVisible = true })
-            Item(
-                (if (trayHomeState.isVpnConnected || trayHomeState.isVpnLoading) DesktopText.Stop else DesktopText.Start).text(),
-                enabled = trayHomeState.isVpnConnected || trayHomeState.isVpnLoading || trayHomeState.canStartVpn,
-                onClick = {
-                    dependencies.homeViewModel.ToggleVpn()
-                }
-            )
-            Item(DesktopText.Settings.text(), onClick = {
-                isWindowVisible = true
-                showDesktopSettings = true
-            })
-            Separator()
-            Item(DesktopText.Quit.text(), onClick = {
-                dependencies.close()
-                exitApplication()
-            })
+
+    // Where the window was left, if that is still on a screen, and never larger
+    // than the screen it opens on.
+    val boundsStore = remember { WindowBoundsStore.forThisUser() }
+    val screens = remember { DesktopWindowPlacement.screensNow() }
+    val opening = remember { DesktopWindowPlacement.opening(boundsStore.load(), screens, screens.first()) }
+    val windowState = rememberWindowState(
+        size = DpSize(opening.width.dp, opening.height.dp),
+        position = WindowPosition(opening.x.dp, opening.y.dp)
+    )
+    var mainWindow by remember { mutableStateOf<java.awt.Frame?>(null) }
+    var askBeforeQuit by remember { mutableStateOf(false) }
+    // On Linux the tray is our own, over D-Bus, and is there once a panel takes it.
+    var linuxTray by remember { mutableStateOf<LinuxTray?>(null) }
+    var linuxTrayShown by remember { mutableStateOf(false) }
+
+    fun trayPresent(): Boolean = if (desktopIsLinux) linuxTrayShown else java.awt.SystemTray.isSupported()
+
+    /** The one way back to the window: a second start, the tray, the Dock and a link all end here. */
+    fun showWindow() {
+        isWindowVisible = true
+        windowState.isMinimized = false
+        // After the composition has made the window visible.
+        SwingUtilities.invokeLater {
+            mainWindow?.let { window ->
+                window.extendedState = window.extendedState and Frame.ICONIFIED.inv()
+                window.toFront()
+                window.requestFocus()
+            }
+            // A Mac does not bring an app forward for toFront alone.
+            if (desktopIsMac) runCatching { Desktop.getDesktop().requestForeground(true) }
         }
+    }
+
+    fun quit() {
+        dependencies.close()
+        linuxTray?.close()
+        exitApplication()
+    }
+
+    /** Null while the window is not at a size of its own worth keeping. */
+    fun boundsNow(): DesktopBounds? {
+        if (windowState.placement != WindowPlacement.Floating || windowState.isMinimized) return null
+        val position = windowState.position as? WindowPosition.Absolute ?: return null
+        return DesktopBounds(
+            position.x.value.roundToInt(),
+            position.y.value.roundToInt(),
+            windowState.size.width.value.roundToInt(),
+            windowState.size.height.value.roundToInt()
+        )
+    }
+
+    LaunchedEffect(windowState) {
+        snapshotFlow { boundsNow() }.collectLatest { bounds ->
+            if (bounds == null) return@collectLatest
+            // Once the drag has settled.
+            delay(500)
+            withContext(Dispatchers.IO) { boundsStore.save(bounds) }
+        }
+    }
+
+    /** A word from the system's own notifications, for when nobody is looking at the window. */
+    fun announce(text: String) {
+        if (desktopIsLinux) {
+            scope.launch(Dispatchers.IO) { LinuxNotification.send(text) }
+        } else {
+            trayState.sendNotification(Notification("Ghostlane", text))
+        }
+    }
+
+    fun closeWindow() {
+        boundsNow()?.let(boundsStore::save)
+        val state = dependencies.homeViewModel.state.value
+        when (closeChoice(trayPresent(), state.isVpnConnected || state.isVpnLoading || state.heldForPick)) {
+            CloseChoice.Hide -> {
+                isWindowVisible = false
+                // On a Mac the window closes and the app stays, as every app does.
+                if (!desktopIsMac && SaidOnce.keepsRunning().firstTime()) {
+                    scope.launch { announce(DesktopText.KeepsRunning.load()) }
+                }
+            }
+            CloseChoice.Ask -> {
+                showWindow()
+                askBeforeQuit = true
+            }
+            CloseChoice.Quit -> quit()
+        }
+    }
+
+    // A VPN that drops while the window is away says so.
+    LaunchedEffect(Unit) {
+        if (desktopIsMac) return@LaunchedEffect
+        val watch = DropWatch()
+        dependencies.vpnManager.status.collect { status ->
+            val failure = watch.seen(status) ?: return@collect
+            if (!isWindowVisible || windowState.isMinimized) announce(failureSentence(failure))
+        }
+    }
+
+    // A second start leaves its link, or the wish to see the window, in the
+    // hand-off folder. Read here, so that it works while the window is hidden.
+    LaunchedEffect(Unit) {
+        while (true) {
+            // Started beside a copy that hung or knew no hand-off: once that one
+            // is gone, this is the one the next start and a pressed link reach.
+            if (!withContext(Dispatchers.IO) { handoff.takeOver() }) {
+                delay(2_000)
+                continue
+            }
+            val (links, asked) = withContext(Dispatchers.IO) { handoff.take() to handoff.takeShowRequest() }
+            links.lastOrNull()?.let { pendingImportLink.value = it }
+            if (asked || links.isNotEmpty()) showWindow()
+            delay(250)
+        }
+    }
+
+    // A Mac asks a running app for its window by an event: a click on the Dock
+    // icon or a second opening. Its Settings item and Cmd+comma are another.
+    DisposableEffect(Unit) {
+        if (desktopIsMac && Desktop.isDesktopSupported()) {
+            val desktop = Desktop.getDesktop()
+            if (desktop.isSupported(Desktop.Action.APP_EVENT_REOPENED)) {
+                desktop.addAppEventListener(AppReopenedListener { SwingUtilities.invokeLater { showWindow() } })
+            }
+            if (desktop.isSupported(Desktop.Action.APP_PREFERENCES)) {
+                desktop.setPreferencesHandler {
+                    SwingUtilities.invokeLater {
+                        showWindow()
+                        showDesktopSettings = true
+                    }
+                }
+            }
+        }
+        onDispose { }
+    }
+
+    val trayServer = TrayRow.serverName(trayHomeState.selectedLocation?.fullName)
+    val trayWord = trayStatus.text().replaceFirstChar { it.titlecase() }
+    val trayLine = when {
+        trayPickServer -> DesktopText.PickServer.text().replaceFirstChar { it.titlecase() }
+        trayRunning && trayServer != null -> DesktopText.StateWithServer.text(trayWord, trayServer)
+        else -> trayWord
+    }
+    val trayToggle = when {
+        trayRunning -> DesktopText.Disconnect.text()
+        trayServer != null && trayHomeState.canStartVpn ->
+            DesktopText.StateWithServer.text(DesktopText.Connect.text(), trayServer)
+        else -> DesktopText.Connect.text()
+    }
+    val trayRows = TrayRow.menu(
+        state = trayLine,
+        open = DesktopText.Open.text(),
+        toggle = trayToggle,
+        toggleEnabled = trayRunning || trayHomeState.canStartVpn,
+        settings = DesktopText.Settings.text(),
+        quit = DesktopText.Quit.text()
+    )
+    fun onTrayRow(id: Int) {
+        when (id) {
+            TrayRow.OPEN -> showWindow()
+            TrayRow.TOGGLE -> dependencies.homeViewModel.ToggleVpn()
+            TrayRow.SETTINGS -> {
+                showWindow()
+                showDesktopSettings = true
+            }
+            TrayRow.QUIT -> quit()
+        }
+    }
+    // Monochrome where the platform's other tray icons are (a template image in
+    // the macOS menu bar), the app's tile on Linux. And whether the VPN is up, in
+    // the way each of those can say it.
+    val trayPicture = rememberDesktopTrayIcon(
+        appIcon = painterResource("LinuxIcon.png"),
+        connected = trayConnected
     )
 
-    val windowState = rememberWindowState(width = 430.dp, height = 780.dp)
+    if (desktopIsLinux) {
+        val icons = remember(trayConnected) { linuxTrayIcons(trayPicture, trayConnected) }
+        val model = TrayState(
+            title = "Ghostlane",
+            tooltip = trayLine,
+            icons = icons,
+            menu = trayRows,
+            rightToLeft = Locale.getDefault().language == "fa"
+        )
+        val latest by rememberUpdatedState(model)
+        LaunchedEffect(Unit) {
+            val tray = LinuxTray(
+                onActivate = { showWindow() },
+                onMenu = { id -> onTrayRow(id) },
+                onShownChanged = { shown -> linuxTrayShown = shown }
+            )
+            linuxTray = tray
+            linuxTrayShown = withContext(Dispatchers.IO) { tray.show(latest) }
+        }
+        LaunchedEffect(model, linuxTray) { linuxTray?.update(model) }
+        // A panel that restarts is back within seconds. One that stays away
+        // leaves a hidden window with no way to it, so it goes to the taskbar.
+        LaunchedEffect(linuxTrayShown) {
+            if (!linuxTrayShown && !isWindowVisible) {
+                delay(10_000)
+                windowState.isMinimized = true
+                isWindowVisible = true
+            }
+        }
+    } else {
+        Tray(
+            state = trayState,
+            icon = trayPicture,
+            // In words as well: a colour is not something everyone tells apart.
+            tooltip = "Ghostlane · $trayLine",
+            // A double click on Windows. On a Mac a click opens the menu.
+            onAction = { if (!desktopIsMac) showWindow() },
+            menu = {
+                trayRows.forEach { row ->
+                    if (row.separator) {
+                        Separator()
+                    } else {
+                        Item(row.text, enabled = row.enabled, onClick = { onTrayRow(row.id) })
+                    }
+                }
+            }
+        )
+        // AWT reports only the double click as an action; Windows programs open
+        // on a single one.
+        LaunchedEffect(Unit) {
+            if (!desktopIsWindows || !java.awt.SystemTray.isSupported()) return@LaunchedEffect
+            repeat(20) {
+                val icon = java.awt.SystemTray.getSystemTray().trayIcons.firstOrNull()
+                if (icon != null) {
+                    icon.addMouseListener(object : MouseAdapter() {
+                        override fun mouseClicked(event: MouseEvent) {
+                            if (SwingUtilities.isLeftMouseButton(event)) showWindow()
+                        }
+                    })
+                    return@LaunchedEffect
+                }
+                delay(250)
+            }
+        }
+    }
+
     SwingWindow(
         title = "Ghostlane",
         visible = isWindowVisible,
         state = windowState,
-        onCloseRequest = {
-            if (java.awt.SystemTray.isSupported()) {
-                isWindowVisible = false
-            } else {
-                dependencies.close()
-                exitApplication()
-            }
-        },
+        onCloseRequest = { closeWindow() },
+        // On Linux the frame is the app's own; everywhere else the system's.
+        decoration = DesktopWindowChrome.decoration(),
         // Runs before the window has a native peer: AppKit takes the title bar's
         // style from these client properties when AWT creates the NSWindow.
         init = { window -> DesktopWindowChrome.prepare(window) },
     ) {
-        window.minimumSize = Dimension(350, 600)
+        window.minimumSize = DesktopWindowPlacement.minimumSize(screens.first())
+        DesktopWindowChrome.NameTitleBarButtons(window)
+
+        if (desktopIsMac) {
+            MenuBar {
+                Menu(DesktopText.WindowMenu.text()) {
+                    Item(DesktopText.Close.text(), shortcut = KeyShortcut(Key.W, meta = true), onClick = { closeWindow() })
+                    Item(
+                        DesktopText.Minimize.text(),
+                        shortcut = KeyShortcut(Key.M, meta = true),
+                        onClick = { windowState.isMinimized = true }
+                    )
+                }
+            }
+        }
 
         DisposableEffect(Unit) {
+            mainWindow = window
             onDispose {
+                mainWindow = null
                 dependencies.close()
             }
         }
@@ -525,28 +815,13 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
                 pendingImportLink.collect { link ->
                     if (link == null) return@collect
                     pendingImportLink.value = null
+                    // The question about the link is asked in the window.
+                    showWindow()
                     dependencies.homeViewModel.onImportLink(
                         uri = link,
-                        onComplete = { reloadLocationsAfterImport { scope.launch { desktopNotice = DesktopText.ServerListAdded.load() } } },
-                        onError = { message -> desktopNotice = message }
+                        onComplete = { reloadLocationsAfterImport { scope.launch { say(DesktopText.ServerListAdded.load()) } } },
+                        onError = { message -> complain(message) }
                     )
-                }
-            }
-
-            // A link left by a second start (a click while the app runs) is read
-            // from the hand-off folder and goes the same way, and the window
-            // comes forward so the notice is seen.
-            LaunchedEffect(Unit) {
-                if (!handoff.holdsLock) return@LaunchedEffect
-                while (true) {
-                    val links = withContext(Dispatchers.IO) { handoff.take() }
-                    if (links.isNotEmpty()) {
-                        isWindowVisible = true
-                        windowState.isMinimized = false
-                        window.toFront()
-                        pendingImportLink.value = links.last()
-                    }
-                    delay(500)
                 }
             }
 
@@ -566,9 +841,15 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
                     },
                     onImportFileRequested = {
                         chooseConfigFile(window, importDialogTitle)?.let { file ->
-                            dependencies.homeViewModel.onFileSelected(file) {
-                                reloadLocationsAfterImport()
-                            }
+                            dependencies.homeViewModel.onFileSelected(
+                                fileSource = file,
+                                onComplete = {
+                                    reloadLocationsAfterImport {
+                                        scope.launch { say(DesktopText.ServersAddedFromFile.load()) }
+                                    }
+                                },
+                                onError = { message -> complain(message) }
+                            )
                         }
                     },
                     onImportFromClipboardRequested = { onImported, onError ->
@@ -599,21 +880,7 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
                     showAppSettingsButton = true,
                     // A list's own buttons (its provider's page and support, a seller's
                     // button): a web address to the system browser, and nothing else.
-                    onOpenExternalUrl = { url ->
-                        browsableLink(url)?.let { link ->
-                            runCatching {
-                                if (Desktop.isDesktopSupported() &&
-                                    Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)
-                                ) {
-                                    Desktop.getDesktop().browse(URI(link))
-                                } else {
-                                    error("browser unavailable")
-                                }
-                            }.onFailure {
-                                scope.launch { desktopNotice = DesktopText.OpenInBrowser.load(link) }
-                            }
-                        }
-                    },
+                    onOpenExternalUrl = ::openWebPage,
                     // The call to action to go and buy a subscription is gone from
                     // every platform, not only the one that was made to remove it.
                     // It went first on iOS because App Review 3.1.1 required it
@@ -631,18 +898,44 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
                                 error("browser unavailable")
                             }
                         }.onFailure {
-                            scope.launch { desktopNotice = DesktopText.OpenInBrowser.load(PkBrand.siteUrl) }
+                            scope.launch { complain(DesktopText.OpenInBrowser.load(PkBrand.siteUrl)) }
                         }
                     },
                     showSplitTunnelingButton = outsideAppsOffered,
                     canScanQr = false,
                     onAppSettingsClick = { showDesktopSettings = true },
-                    onSplitTunnelingClick = { showOutsideApps = true }
+                    onSplitTunnelingClick = { showOutsideApps = true },
+                    onProxyModeClick = {
+                        settingsAtConnectionMode = true
+                        showDesktopSettings = true
+                    },
+                    // The two pages below, which are drawn over the board and leave it in place.
+                    covered = showDesktopSettings || (showOutsideApps && outsideAppsOffered),
+                    computerFirstConnect = ComputerFirstConnect(
+                        connect = computerConnect(effectiveConnectionMode?.mode),
+                        // Only where the whole computer is chosen and the proxy can be had.
+                        onUseProxy = {
+                            DesktopConnectionModePreference.select(DesktopConnectionMode.Proxy)
+                            selectedConnectionMode = DesktopConnectionMode.Proxy
+                        }.takeIf {
+                            effectiveConnectionMode?.mode != DesktopConnectionMode.Proxy &&
+                                connectionModeOptions.any { it.mode == DesktopConnectionMode.Proxy && it.enabled }
+                        }
+                    )
                 )
 
                 if (showDesktopSettings) {
                     ApplicationSettingsSheet(
-                        onReplayOnboarding = { dependencies.homeViewModel.replayOnboarding() },
+                        startAtConnectionMode = settingsAtConnectionMode,
+                        onQuit = if (trayPresent()) null else ::quit,
+                        onOpenUrl = ::openWebPage,
+                        onReplayOnboarding = {
+                            // The welcome is drawn under the settings: leave them, or
+                            // nothing seems to happen.
+                            showDesktopSettings = false
+                            settingsAtConnectionMode = false
+                            dependencies.homeViewModel.replayOnboarding()
+                        },
                         updateSettings = updateSettings,
                         updateStatusText = updateMessage,
                         updateDownloadProgress = updateProgress,
@@ -658,7 +951,12 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
                                 title = localizedDesktopText(option.title),
                                 summary = localizedDesktopText(option.summary),
                                 enabled = option.enabled,
-                                disabledReason = option.disabledReason?.let { localizedDesktopText(it) }
+                                disabledReason = option.disabledReason?.let { localizedDesktopText(it) },
+                                // The Mac's tunnel before its helper is installed: the
+                                // card itself installs it.
+                                installSummary = tunnelDaemonSummary
+                                    ?.takeIf { option.mode == DesktopConnectionMode.Tun && !option.enabled }
+                                    ?.let { localizedDesktopText(it) }
                             )
                         },
                         selectedConnectionModeId = effectiveConnectionMode?.mode?.id,
@@ -681,7 +979,11 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
                         // has nothing to do with a tun. Listing its URL under a
                         // system-wide tunnel invites someone to point a browser at
                         // a component that is not in the path.
-                        connectionDetails = if (effectiveConnectionMode?.mode == DesktopConnectionMode.Proxy) {
+                        // Addresses for somebody setting a program up by hand, and nobody
+                        // else: they stand behind the access code with the rest.
+                        connectionDetails = if (AdminState.plumbingVisible &&
+                            effectiveConnectionMode?.mode == DesktopConnectionMode.Proxy
+                        ) {
                             listOf(
                                 "PAC URL" to (proxyPacUrl ?: "http://127.0.0.1:10809/proxy.pac"),
                                 "PAC Target" to "SOCKS5 ${socksProxySettings.host}:${proxySocksPort ?: socksProxySettings.port}"
@@ -707,11 +1009,18 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
                                 MacOsTunnelDaemon.register()
                             }
                             tunnelDaemonSummary = MacOsTunnelDaemon.settingsSummary()
-                            // Verbatim, not a paraphrase: "Operation not
-                            // permitted" and "already registered" both mean
-                            // nothing happened, and only Apple's own text says
-                            // which of them it was.
-                            desktopNotice = MacOsTunnelDaemon.message().ifBlank { null }
+                            // Apple's own text says why, and only it does: it goes to
+                            // the log, and the person is told in their language.
+                            val said = MacOsTunnelDaemon.message()
+                            if (said.isNotBlank()) {
+                                dependencies.vpnManager.noteInLog("System-wide tunnel: $said")
+                                val status = MacOsTunnelDaemon.status()
+                                if (status != MacOsTunnelDaemon.Registration.Enabled &&
+                                    status != MacOsTunnelDaemon.Registration.RequiresApproval
+                                ) {
+                                    scope.launch { complain(DesktopText.TunnelNotInstalled.load()) }
+                                }
+                            }
                         },
                         // Linux, and a Mac whose tunnel helper is installed.
                         // It reads on while its block is what holds the
@@ -759,7 +1068,10 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
                                 ) { dependencies.homeViewModel.restartVpnIfRunning() }
                             }
                         },
-                        onDismiss = { showDesktopSettings = false },
+                        onDismiss = {
+                            showDesktopSettings = false
+                            settingsAtConnectionMode = false
+                        },
                         onSaveLogsClick = {
                             chooseSaveFile(
                                 owner = window,
@@ -768,15 +1080,15 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
                             )?.let { file ->
                                 dependencies.homeViewModel.onSaveLogsToFile(
                                     target = file,
-                                    onSaved = { message -> updateMessage = message },
-                                    onError = { message -> updateMessage = message }
+                                    onSaved = { message -> say(message) },
+                                    onError = { message -> complain(message) }
                                 )
                             }
                         },
                         onShareLogsClick = {
                             dependencies.homeViewModel.onShareLogs(
-                                onShared = { message -> updateMessage = message },
-                                onError = { message -> updateMessage = message }
+                                onShared = { message -> say(message) },
+                                onError = { message -> complain(message) }
                             )
                         },
                         onUpdateIntervalSelected = { hours ->
@@ -795,7 +1107,7 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
                             dependencies.homeViewModel.refreshSubscription(url) { report ->
                                 reloadLocationsAfterImport {
                                     dependencies.homeViewModel.restartVpnAfterRefresh(report)
-                                    scope.launch { updateMessage = report.localizedSingleMessage() }
+                                    scope.launch { say(report.localizedSingleMessage()) }
                                 }
                             }
                         },
@@ -803,7 +1115,7 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
                             dependencies.homeViewModel.deleteSubscription(url) { removed ->
                                 reloadLocationsAfterImport {
                                     scope.launch {
-                                        updateMessage = (if (removed > 0) DesktopText.ServerListRemoved else DesktopText.ServerListNotFound).load()
+                                        if (removed > 0) say(DesktopText.ServerListRemoved.load()) else complain(DesktopText.ServerListNotFound.load())
                                     }
                                 }
                             }
@@ -818,7 +1130,7 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
                             scope.launch {
                                 dependencies.socksProxySettingsStore.save(settings)
                             }
-                            scope.launch { desktopNotice = DesktopText.SocksSaved.load() }
+                            scope.launch { say(DesktopText.SocksSaved.load()) }
                             if (homeState.isVpnConnected) {
                                 dependencies.homeViewModel.restartVpnIfRunning()
                             }
@@ -840,7 +1152,9 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
                                 enabled -> DesktopText.LanSelectInterfaceFirst
                                 else -> DesktopText.LanDisabled
                             }
-                            scope.launch { desktopNotice = notice.load() }
+                            scope.launch {
+                                if (notice == DesktopText.LanSelectInterfaceFirst) complain(notice.load()) else say(notice.load())
+                            }
                         },
                         onLanAddressSelected = { address ->
                             val settings = dependencies.vpnManager.withTrustedLanAddress(
@@ -853,7 +1167,7 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
                             val settings = socksProxySettings.withGeneratedLanCredentials().normalized()
                             dependencies.vpnManager.applyLanSharingSettings(settings)
                             scope.launch { dependencies.socksProxySettingsStore.save(settings) }
-                            scope.launch { desktopNotice = DesktopText.LanCredentialsRegenerated.load() }
+                            scope.launch { say(DesktopText.LanCredentialsRegenerated.load()) }
                         },
                         onSocksProxyPasswordRegenerated = {
                             val settings = socksProxySettings.copy(
@@ -863,7 +1177,7 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
                             scope.launch {
                                 dependencies.socksProxySettingsStore.save(settings)
                             }
-                            scope.launch { desktopNotice = DesktopText.PasswordRegenerated.load() }
+                            scope.launch { say(DesktopText.PasswordRegenerated.load()) }
                             if (homeState.isVpnConnected) {
                                 dependencies.homeViewModel.restartVpnIfRunning()
                             }
@@ -876,7 +1190,8 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
                         info = info,
                         downloadProgress = updateProgress,
                         onLater = { postponeUpdate(info) },
-                        onDownload = { downloadUpdate(info) }
+                        onDownload = { downloadUpdate(info) },
+                        problem = downloadProblem
                     )
                 }
 
@@ -911,12 +1226,14 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
                 }
 
                 sharePayload?.let { (title, payload) ->
+                    // Escape closes this, not the settings page under it.
+                    CloseOnBack { sharePayload = null }
                     DesktopConfigShareOverlay(
                         title = title,
                         payload = payload,
                         onCopy = {
                             dependencies.configImporter.copyToClipboard(payload)
-                            scope.launch { desktopNotice = DesktopText.Copied.load() }
+                            scope.launch { say(DesktopText.Copied.load()) }
                         },
                         onDismiss = {
                             sharePayload = null
@@ -924,12 +1241,30 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
                     )
                 }
 
+                updateDone?.let { done ->
+                    ApplicationUpdateDoneDialog(
+                        savedFile = (done as? UpdateOutcome.Saved)?.file?.toString(),
+                        onQuit = ::quit,
+                        onClose = { updateDone = null }
+                    )
+                }
+
+                if (askBeforeQuit) {
+                    CloseQuestion(
+                        onQuit = ::quit,
+                        onKeep = {
+                            askBeforeQuit = false
+                            windowState.isMinimized = true
+                        },
+                        onDismiss = { askBeforeQuit = false }
+                    )
+                }
+
                 desktopNotice?.let { notice ->
                     DesktopNotice(
-                        text = notice,
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(bottom = 24.dp)
+                        message = notice,
+                        onClose = { desktopNotice = null },
+                        modifier = Modifier.align(Alignment.BottomCenter)
                     )
                 }
             }
@@ -965,114 +1300,20 @@ private fun DesktopConfigShareOverlay(
     onCopy: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    var copied by remember(payload) { mutableStateOf(false) }
     val qrMatrix = remember(payload) {
         runCatching {
             MultiFormatWriter().encode(payload, BarcodeFormat.QR_CODE, 128, 128)
         }.getOrNull()
     }
-
-    Popup(
-        alignment = Alignment.Center,
-        onDismissRequest = onDismiss
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.28f))
-                .clickable(onClick = onDismiss),
-            contentAlignment = Alignment.Center
-        ) {
-            val noOpInteraction = remember { MutableInteractionSource() }
-
-            Surface(
-                modifier = Modifier
-                    .padding(24.dp)
-                    .widthIn(max = 440.dp)
-                    .clickable(
-                        interactionSource = noOpInteraction,
-                        indication = null,
-                        onClick = {}
-                    ),
-                shape = RoundedCornerShape(24.dp),
-                color = MaterialTheme.colorScheme.surface,
-                tonalElevation = 6.dp,
-                shadowElevation = 12.dp,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-            ) {
-                Column(
-                    modifier = Modifier.padding(24.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            text = title,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Text(
-                            text = (if (copied) DesktopText.CopiedToClipboard else DesktopText.ScanOrCopy).text(),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontSize = 13.sp
-                        )
-                    }
-
-                    if (qrMatrix != null) {
-                        Surface(
-                            modifier = Modifier
-                                .align(Alignment.CenterHorizontally)
-                                .size(240.dp),
-                            shape = RoundedCornerShape(20.dp),
-                            color = Color.White,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                        ) {
-                            DesktopQrCode(
-                                matrix = qrMatrix,
-                                modifier = Modifier.padding(8.dp)
-                            )
-                        }
-                    }
-
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainer,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                    ) {
-                        SelectionContainer {
-                            Text(
-                                text = payload,
-                                modifier = Modifier.padding(14.dp),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontSize = 12.sp,
-                                maxLines = 5,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End
-                    ) {
-                        TextButton(onClick = onDismiss) {
-                            Text(DesktopText.Close.text())
-                        }
-                        Spacer(Modifier.width(8.dp))
-                        Button(
-                            onClick = {
-                                onCopy()
-                                copied = true
-                            }
-                        ) {
-                            Text(DesktopText.Copy.text())
-                        }
-                    }
-                }
-            }
-        }
-    }
+    DesktopShareCard(
+        title = title,
+        payload = payload,
+        code = qrMatrix?.let { matrix ->
+            { DesktopQrCode(matrix = matrix, modifier = Modifier.padding(8.dp)) }
+        },
+        onCopy = onCopy,
+        onDismiss = onDismiss
+    )
 }
 
 @Composable
@@ -1102,32 +1343,10 @@ private fun DesktopQrCode(
     }
 }
 
-@Composable
-private fun DesktopNotice(
-    text: String,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.inverseSurface,
-        tonalElevation = 6.dp,
-        shadowElevation = 8.dp
-    ) {
-        Text(
-            text = text,
-            modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
-            color = MaterialTheme.colorScheme.inverseOnSurface,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Medium
-        )
-    }
-}
-
 private fun DesktopSocksProxySettings.toApplicationSocksProxySettings(
     lanAddresses: List<String>,
     lanEndpoint: String?,
-    lanHealth: String?,
+    lanHealth: LanHealth?,
     lanSecurityNotice: String?
 ): ApplicationSocksProxySettings {
     return ApplicationSocksProxySettings(

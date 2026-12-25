@@ -1,7 +1,12 @@
 package org.olcbox.app.ui.features.home
 
+import org.olcbox.app.ui.components.kit.PkDialogText
+import org.olcbox.app.ui.components.kit.PkDialog
+import multiplatform_app.sharedui.generated.resources.room_full_choose_another
+import org.olcbox.app.ui.components.kit.pkTvFocus
 import org.olcbox.app.ui.components.kit.boardWords
 import multiplatform_app.sharedui.generated.resources.Res
+import multiplatform_app.sharedui.generated.resources.server_list_loading
 import org.jetbrains.compose.resources.stringResource
 import multiplatform_app.sharedui.generated.resources.action_cancel
 import multiplatform_app.sharedui.generated.resources.action_remove
@@ -17,11 +22,12 @@ import multiplatform_app.sharedui.generated.resources.import_confirm_unknown_bod
 import multiplatform_app.sharedui.generated.resources.imported_from_clipboard
 import multiplatform_app.sharedui.generated.resources.latency_nothing_measurable
 import multiplatform_app.sharedui.generated.resources.latency_on_connected
-import multiplatform_app.sharedui.generated.resources.lowest_selected
+import multiplatform_app.sharedui.generated.resources.lowest_latency
 import multiplatform_app.sharedui.generated.resources.pinned_named
 import multiplatform_app.sharedui.generated.resources.reconnecting_lowest
 import multiplatform_app.sharedui.generated.resources.reconnecting_new_location
 import multiplatform_app.sharedui.generated.resources.reconnecting_through
+import multiplatform_app.sharedui.generated.resources.remove_list_body
 import multiplatform_app.sharedui.generated.resources.remove_location_body
 import multiplatform_app.sharedui.generated.resources.remove_location_question
 import multiplatform_app.sharedui.generated.resources.remove_server_list_body
@@ -31,11 +37,10 @@ import multiplatform_app.sharedui.generated.resources.server_list_removed
 import multiplatform_app.sharedui.generated.resources.status_add_list_to_start
 import multiplatform_app.sharedui.generated.resources.status_connected
 import multiplatform_app.sharedui.generated.resources.status_connecting
-import multiplatform_app.sharedui.generated.resources.status_in_room
-import multiplatform_app.sharedui.generated.resources.status_joining_room
 import multiplatform_app.sharedui.generated.resources.status_no_server_list
 import multiplatform_app.sharedui.generated.resources.status_not_connected
 import multiplatform_app.sharedui.generated.resources.status_pick_server
+import multiplatform_app.sharedui.generated.resources.status_proxy_only
 import multiplatform_app.sharedui.generated.resources.status_room_full
 import multiplatform_app.sharedui.generated.resources.this_server_list
 import multiplatform_app.sharedui.generated.resources.unpinned_named
@@ -48,11 +53,10 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.foundation.ScrollState
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import org.olcbox.app.ui.features.home.components.subscriptionTitle
+import androidx.compose.ui.Modifier
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -67,17 +71,16 @@ import kotlinx.coroutines.launch
 import org.olcbox.app.admin.AdminState
 import org.olcbox.app.data.repository.SubscriptionRefreshReport
 import org.olcbox.app.net.ImportPreview
-import org.olcbox.app.net.TransportKind
 import org.olcbox.app.net.transportKind
 import org.olcbox.app.ui.components.AdminPasswordDialog
 import org.olcbox.app.ui.components.CameraRationaleSheet
+import org.olcbox.app.ui.components.ComputerFirstConnect
 import org.olcbox.app.ui.components.VpnDisclosureScreen
 import org.olcbox.app.ui.components.kit.boardAction
+import org.olcbox.app.ui.components.kit.fill
 import org.olcbox.app.ui.components.kit.boardSecondaryAction
 import org.olcbox.app.ui.components.kit.boardHeading
-import org.olcbox.app.ui.components.kit.nextSort
 import org.olcbox.app.ui.components.kit.roomIsBlocked
-import org.olcbox.app.ui.components.kit.shortenExitName
 import org.olcbox.app.ui.components.kit.sortLabel
 import org.olcbox.app.ui.features.home.components.AddConfigurationSheet
 import org.olcbox.app.ui.features.home.components.LogsSheet
@@ -89,6 +92,7 @@ import org.olcbox.app.ui.features.home.components.pingFor
 import org.olcbox.app.ui.features.home.components.rememberBoardModel
 import org.olcbox.app.ui.features.locations.LocationViewModel
 import org.olcbox.app.ui.features.onboarding.OnboardingScreen
+import org.olcbox.app.update.currentUpdatePlatform
 import org.olcbox.app.util.formatByteSize
 import org.olcbox.app.util.nowMillis
 
@@ -117,6 +121,13 @@ fun HomeScreen(
     showAppSettingsButton: Boolean = false,
     canScanQr: Boolean = false,
     onAppSettingsClick: () -> Unit = {},
+    /**
+     * Where the line that says a proxy session leaves programs out goes: a
+     * desktop's connection mode. Null on a platform that does not say it.
+     */
+    onProxyModeClick: (() -> Unit)? = null,
+    /** A computer's note before the first connect. Null on a phone, which keeps its disclosure. */
+    computerFirstConnect: ComputerFirstConnect? = null,
     showSplitTunnelingButton: Boolean = false,
     onSplitTunnelingClick: () -> Unit = {},
     onOpenLocationSettings: (String?) -> Unit,
@@ -125,10 +136,12 @@ fun HomeScreen(
     showGetSubscription: Boolean = true,
     showCustomLocation: Boolean = true,
     /** Opens a provider's support or web link. Platform-supplied. */
-    onOpenExternalUrl: (String) -> Unit = {}
+    onOpenExternalUrl: (String) -> Unit = {},
+    /** The platform has drawn another page over this one: see [HomeScreenContent]. */
+    covered: Boolean = false
 ) {
-    var isLogsSheetOpen by remember { mutableStateOf(false) }
-    var isAddSheetOpen by remember { mutableStateOf(false) }
+    var isLogsSheetOpen by rememberSaveable { mutableStateOf(false) }
+    var isAddSheetOpen by rememberSaveable { mutableStateOf(false) }
     var isRefreshingSubscriptions by remember { mutableStateOf(false) }
     var refreshingSubscriptionUrl by remember { mutableStateOf<String?>(null) }
     var showAdminDialog by remember { mutableStateOf(false) }
@@ -230,46 +243,34 @@ fun HomeScreen(
     val pendingImport by viewModel.pendingImport.collectAsState()
     pendingImport?.let { pending ->
         val host = pending.preview.host.orEmpty()
-        AlertDialog(
-            onDismissRequest = { viewModel.cancelPendingImport() },
-            title = {
-                Text(
-                    stringResource(
-                        if (pending.preview.kind == ImportPreview.Kind.Server) Res.string.import_confirm_server_title
-                        else Res.string.import_confirm_list_title
-                    )
-                )
-            },
-            text = {
-                Text(
-                    when {
-                        pending.preview.kind == ImportPreview.Kind.Hidden ->
-                            stringResource(Res.string.import_confirm_hidden_body)
-                        host.isEmpty() -> stringResource(Res.string.import_confirm_unknown_body)
-                        pending.preview.count > 1 -> {
-                            val shown = pending.preview.hosts.take(IMPORT_HOSTS_SHOWN)
-                            val more = pending.preview.hosts.size - shown.size
-                            val names = shown.joinToString("\n") +
-                                if (more > 0) "\n" + stringResource(Res.string.import_confirm_more, more) else ""
-                            stringResource(Res.string.import_confirm_many_body, pending.preview.count, names)
-                        }
-                        pending.preview.kind == ImportPreview.Kind.Server ->
-                            stringResource(Res.string.import_confirm_server_body, host)
-                        else -> stringResource(Res.string.import_confirm_list_body, host)
+        PkDialog(
+            title = stringResource(
+                if (pending.preview.kind == ImportPreview.Kind.Server) Res.string.import_confirm_server_title
+                else Res.string.import_confirm_list_title
+            ),
+            onDismiss = { viewModel.cancelPendingImport() },
+            confirmLabel = stringResource(Res.string.import_confirm_add),
+            onConfirm = { viewModel.confirmPendingImport() },
+            dismissLabel = stringResource(Res.string.action_cancel)
+        ) {
+            PkDialogText(
+                when {
+                    pending.preview.kind == ImportPreview.Kind.Hidden ->
+                        stringResource(Res.string.import_confirm_hidden_body)
+                    host.isEmpty() -> stringResource(Res.string.import_confirm_unknown_body)
+                    pending.preview.count > 1 -> {
+                        val shown = pending.preview.hosts.take(IMPORT_HOSTS_SHOWN)
+                        val more = pending.preview.hosts.size - shown.size
+                        val names = shown.joinToString("\n") +
+                            if (more > 0) "\n" + stringResource(Res.string.import_confirm_more, more) else ""
+                        stringResource(Res.string.import_confirm_many_body, pending.preview.count, names)
                     }
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = { viewModel.confirmPendingImport() }) {
-                    Text(stringResource(Res.string.import_confirm_add))
+                    pending.preview.kind == ImportPreview.Kind.Server ->
+                        stringResource(Res.string.import_confirm_server_body, host)
+                    else -> stringResource(Res.string.import_confirm_list_body, host)
                 }
-            },
-            dismissButton = {
-                TextButton(onClick = { viewModel.cancelPendingImport() }) {
-                    Text(stringResource(Res.string.action_cancel))
-                }
-            }
-        )
+            )
+        }
     }
 
     // Null while the stored answer is still arriving, so a returning user does
@@ -278,7 +279,8 @@ fun HomeScreen(
     if (onboardingSeen == false) {
         OnboardingScreen(
             onFinished = { viewModel.markOnboardingSeen() },
-            onAddServerList = { isAddSheetOpen = true }
+            onAddServerList = { isAddSheetOpen = true },
+            canScanQr = canScanQr
         )
         return
     }
@@ -291,48 +293,44 @@ fun HomeScreen(
     var confirmRemove by remember { mutableStateOf<PendingRemoval?>(null) }
     confirmRemove?.let { pending ->
         val isList = pending is PendingRemoval.ServerList
-        AlertDialog(
-            onDismissRequest = { confirmRemove = null },
-            title = { Text(stringResource(if (isList) Res.string.remove_server_list_question else Res.string.remove_location_question)) },
-            text = {
-                Text(
-                    when (pending) {
-                        // A list its host refused brought no locations in: "and
-                        // the 0 locations it brought in" would be a sentence
-                        // about nothing. It goes as one thing does.
-                        is PendingRemoval.ServerList -> if (pending.count == 0) {
-                            stringResource(Res.string.remove_location_body, pending.title)
-                        } else {
-                            pluralStringResource(Res.plurals.remove_server_list_body, pending.count, pending.title, pending.count)
+        PkDialog(
+            title = stringResource(if (isList) Res.string.remove_server_list_question else Res.string.remove_location_question),
+            onDismiss = { confirmRemove = null },
+            confirmLabel = stringResource(Res.string.action_remove),
+            onConfirm = {
+                when (pending) {
+                    is PendingRemoval.ServerList -> viewModel.deleteSubscription(pending.url) { removed ->
+                        scope.launch {
+                            snackbarHostState.showSnackbar(
+                                if (removed == 0) getString(Res.string.server_list_removed)
+                                else getPluralString(Res.plurals.removed_locations, removed, removed)
+                            )
                         }
-                        is PendingRemoval.Location ->
-                            stringResource(Res.string.remove_location_body, pending.title)
+                        locationViewModel.loadLocations()
                     }
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    when (pending) {
-                        is PendingRemoval.ServerList -> viewModel.deleteSubscription(pending.url) { removed ->
-                            scope.launch {
-                                snackbarHostState.showSnackbar(
-                                    if (removed == 0) getString(Res.string.server_list_removed)
-                                    else getPluralString(Res.plurals.removed_locations, removed, removed)
-                                )
-                            }
-                            locationViewModel.loadLocations()
-                        }
-                        is PendingRemoval.Location -> locationViewModel.deleteLocation(pending.id) {
-                            viewModel.loadCurrentConfig()
-                        }
+                    is PendingRemoval.Location -> locationViewModel.deleteLocation(pending.id) {
+                        viewModel.loadCurrentConfig()
                     }
-                    confirmRemove = null
-                }) {
-                    Text(stringResource(Res.string.action_remove), color = MaterialTheme.colorScheme.error)
                 }
+                confirmRemove = null
             },
-            dismissButton = { TextButton(onClick = { confirmRemove = null }) { Text(stringResource(Res.string.action_cancel)) } }
-        )
+            dismissLabel = stringResource(Res.string.action_cancel)
+        ) {
+            PkDialogText(
+                when (pending) {
+                    // A list its host refused brought no locations in: "and
+                    // the 0 locations it brought in" would be a sentence
+                    // about nothing. It goes as one thing does.
+                    is PendingRemoval.ServerList -> if (pending.count == 0) {
+                        stringResource(Res.string.remove_list_body, pending.title)
+                    } else {
+                        pluralStringResource(Res.plurals.remove_server_list_body, pending.count, pending.title, pending.count)
+                    }
+                    is PendingRemoval.Location ->
+                        stringResource(Res.string.remove_location_body, pending.title)
+                }
+            )
+        }
     }
 
     /**
@@ -474,7 +472,11 @@ fun HomeScreen(
         viewModel.launchActionsDone = true
         if (settings.refreshOnOpen && hasSubscriptions) refreshSubscriptions()
         if (settings.pingOnLaunch) refreshHttpPings()
-        if (settings.connectOnLaunch && state.canStartVpn && !state.isVpnConnected) {
+        // Not over a connect already on its way (connectUnasked): the press
+        // would cancel it.
+        if (settings.connectOnLaunch && state.canStartVpn && !state.isVpnConnected &&
+            !viewModel.state.value.isVpnLoading
+        ) {
             onToggleClick()
         }
     }
@@ -517,8 +519,10 @@ fun HomeScreen(
     )
     val lowestActive = selectedItem?.subscriptionUrl?.trim()?.let { it in lowestSubscriptionUrls } == true
     val actualSelectedName = selectedItem?.let { locationDisplayParts(it).second }
+    // "Lowest latency" is the choice before a session; the server it stands
+    // for is said in the line below, and is the name once there is one.
     val selectedName = if (lowestActive) {
-        stringResource(Res.string.lowest_selected, actualSelectedName.orEmpty())
+        stringResource(Res.string.lowest_latency)
     } else {
         actualSelectedName
     }
@@ -581,7 +585,8 @@ fun HomeScreen(
                 viewModel.acceptVpnDisclosure()
                 startSelectedConnection()
             },
-            onDecline = { showVpnDisclosure = false }
+            onDecline = { showVpnDisclosure = false },
+            computer = computerFirstConnect
         )
     }
 
@@ -589,32 +594,37 @@ fun HomeScreen(
     val statusWords = statusWords()
     val boardWords = boardWords()
     val thisServerList = stringResource(Res.string.this_server_list)
+    val loadingList = stringResource(Res.string.server_list_loading)
+    val underWay = state.underWay?.let { localizedNotice(it) }
     HomeScreenContent(
         chrome = HomeChrome(
-            tag = HEADER_TAG,
+            tag = remember { headerTag(currentUpdatePlatform().os) },
             statusLabel = statusLabel(
                 isConnected = state.isVpnConnected,
                 isConnecting = state.isVpnLoading,
                 requiresSetup = requiresSetup,
-                hasSeats = selectedSlots != null,
-                transportLabel = selectedConfig?.transportKind()?.label(),
+                serverName = actualSelectedName,
                 pickServer = pickServer,
                 words = statusWords
             ),
             statusMeta = {
-                statusMeta(
+                if (state.importing) loadingList else statusMeta(
                     isConnected = state.isVpnConnected,
+                    isConnecting = state.isVpnLoading,
+                    progress = underWay,
+                    transportLabel = selectedConfig?.transportKind()?.label(),
                     bytesLine = sessionTraffic.totals
-                        ?.let { "↓ ${formatByteSize(it.bytesIn)}   ↑ ${formatByteSize(it.bytesOut)}" }
+                        // Arrow, figure and unit hold together when the line wraps.
+                        ?.let { "↓ ${formatByteSize(it.bytesIn)}".tied() + "   " + "↑ ${formatByteSize(it.bytesOut)}".tied() }
                         .orEmpty(),
+                    pingLine = channelLatency?.millis?.let { boardWords.pingMs.fill(it).tied() },
                     requiresSetup = requiresSetup,
                     isFull = roomIsBlocked(selectedSlots, mine = state.isVpnConnected),
                     protocolLine = selectedConfig?.protocolLabels()?.joinToString(" · "),
+                    lowestServer = actualSelectedName.takeIf { lowestActive },
                     pickServer = pickServer,
                     words = statusWords
-                ) + if (state.isVpnConnected) {
-                    " · " + (channelLatency?.label() ?: "HTTP …")
-                } else ""
+                )
             },
             statusValue = {
                 statusValue(
@@ -633,17 +643,21 @@ fun HomeScreen(
             notice = state.notice(keyGone = selectedId != null && selectedId in locationViewModel.olcrtcRevoked)
                 ?.let { localizedNotice(it) },
             noticeDismissible = state.noticeDismissible,
-            heading = boardHeading(model.hasRooms, boardWords),
+            // The session's own answer: a proxy session is the one nothing
+            // counts, since only the programs that use the proxy pass through it.
+            modeNote = stringResource(Res.string.status_proxy_only)
+                .takeIf { onProxyModeClick != null && state.isVpnConnected && !countsTraffic },
+            heading = boardHeading(model.allRooms, boardWords),
+            sort = subscriptionSettings.sort,
             sortLabel = sortLabel(subscriptionSettings.sort, boardWords),
             action = boardAction(
                 requiresSetup = requiresSetup,
                 isConnected = state.isVpnConnected,
                 isConnecting = state.isVpnLoading,
-                selectedIsRoom = !lowestActive && selectedConfig?.transportKind() == TransportKind.Olcrtc,
                 selectedIsFull = roomIsBlocked(selectedSlots, mine = state.isVpnConnected),
                 exitName = selectedName,
                 pickServer = pickServer,
-                selectedIsServer = !lowestActive && selectedConfig != null && selectedConfig.transportKind() != TransportKind.Olcrtc,
+                lowest = lowestActive,
                 words = boardWords
             ),
             showAppSettingsButton = showAppSettingsButton,
@@ -662,6 +676,7 @@ fun HomeScreen(
             revokedKeys = locationViewModel.olcrtcRevoked,
             transportFilter = transportFilter,
             query = searchQuery,
+            canScanQr = canScanQr,
             isRefreshingSubscriptions = isRefreshingSubscriptions,
             refreshingSubscriptionUrl = refreshingSubscriptionUrl,
             lowestSubscriptionUrls = lowestSubscriptionUrls,
@@ -679,10 +694,15 @@ fun HomeScreen(
             onSplitTunnelingClick = onSplitTunnelingClick,
             onAddClick = { isAddSheetOpen = true },
             onSettingsClick = onAppSettingsClick,
-            onSortClick = {
-                viewModel.updateSubscriptionSettings(
-                    subscriptionSettings.copy(sort = nextSort(subscriptionSettings.sort))
-                )
+            onSortSelected = { sort ->
+                viewModel.updateSubscriptionSettings(subscriptionSettings.copy(sort = sort))
+            },
+            onFullRoom = {
+                scope.launch {
+                    // One line, however many times the room is pressed.
+                    snackbarHostState.currentSnackbarData?.dismiss()
+                    snackbarHostState.showSnackbar(getString(Res.string.room_full_choose_another))
+                }
             },
             onFilterSelected = { key -> viewModel.changeSubscriptionSettings { it.copy(transportFilter = key) } },
             onQueryChange = { searchQuery = it },
@@ -699,6 +719,7 @@ fun HomeScreen(
                 }
             },
             onDismissNotice = { viewModel.dismissFailure() },
+            onModeNoteClick = { onProxyModeClick?.invoke() },
             onPullToRefresh = { refreshSubscriptions() },
             onLocationSelected = { id ->
                 viewModel.cancelAutomaticSelection()
@@ -814,33 +835,28 @@ fun HomeScreen(
             onSecondaryActionClick = { onToggleClick() }
         ),
         scrollState = scrollState,
-        snackbarHostState = snackbarHostState
+        snackbarHostState = snackbarHostState,
+        covered = covered
     )
 
     if (isLogsSheetOpen) {
         val logs by viewModel.logs.collectAsState()
+        // Gone with the sheet: the next opening says nothing of the last one.
+        var logsResult by remember { mutableStateOf<String?>(null) }
+        val say: (String) -> Unit = { logsResult = it }
         LogsSheet(
             logs = logs,
             verboseDebugLogs = routingSettings.verboseDebugLogs,
             onVerboseDebugLogsChanged = { enabled ->
                 viewModel.updateRoutingSettings(routingSettings.copy(verboseDebugLogs = enabled))
             },
-            onSaveClick = {
-                onSaveLogsRequested(
-                    { message -> scope.launch { snackbarHostState.showSnackbar(message) } },
-                    { message -> scope.launch { snackbarHostState.showSnackbar(message) } }
-                )
+            chromeDtls = routingSettings.olcrtcChromeDtls,
+            onChromeDtlsChanged = { enabled ->
+                viewModel.updateRoutingSettings(routingSettings.copy(olcrtcChromeDtls = enabled))
             },
-            onShareClick = {
-                viewModel.onShareLogs(
-                    onShared = { message ->
-                        scope.launch { snackbarHostState.showSnackbar(message) }
-                    },
-                    onError = { message ->
-                        scope.launch { snackbarHostState.showSnackbar(message) }
-                    }
-                )
-            },
+            onSaveClick = { onSaveLogsRequested(say, say) },
+            onShareClick = { viewModel.onShareLogs(onShared = say, onError = say) },
+            result = logsResult,
             onDismiss = { isLogsSheetOpen = false }
         )
     }
@@ -909,15 +925,17 @@ fun HomeScreen(
     }
 }
 
-/**
- * The mono tag beside the brand.
- *
- * `OLCRTC CORE`, not the fork's name: olcRTC is the one thing in this app no
- * other App Store client implements, and the header is the first place a
- * reviewer's eye lands.
- */
 private const val IMPORT_HOSTS_SHOWN = 3
-private const val HEADER_TAG = "OLCRTC CORE"
+
+/**
+ * The mono tag beside the brand, on the iPhone only.
+ *
+ * `OLCRTC CORE` is there for App Review: olcRTC is the one thing in this app no
+ * other App Store client implements, and the header is the first place a
+ * reviewer's eye lands. Elsewhere it is an engine's name a person cannot use.
+ */
+internal fun headerTag(os: String): String = if (os == "ios") "OLCRTC CORE" else ""
+
 private const val LOWEST_CONNECT_BUDGET_MS = 6_000L
 
 /**
@@ -925,9 +943,7 @@ private const val LOWEST_CONNECT_BUDGET_MS = 6_000L
  * pure; the screen passes [statusWords], read from string resources.
  */
 internal data class StatusWords(
-    val inRoom: String = "in a room",
     val connected: String = "connected",
-    val joiningRoom: String = "joining room",
     val connecting: String = "connecting",
     val noServerList: String = "no server list",
     val notConnected: String = "not connected",
@@ -939,9 +955,7 @@ internal data class StatusWords(
 /** [StatusWords] in the user's language. */
 @Composable
 internal fun statusWords(): StatusWords = StatusWords(
-    inRoom = stringResource(Res.string.status_in_room),
     connected = stringResource(Res.string.status_connected),
-    joiningRoom = stringResource(Res.string.status_joining_room),
     connecting = stringResource(Res.string.status_connecting),
     noServerList = stringResource(Res.string.status_no_server_list),
     notConnected = stringResource(Res.string.status_not_connected),
@@ -951,30 +965,34 @@ internal fun statusWords(): StatusWords = StatusWords(
 )
 
 /**
- * What the status strip's first line says. [pickServer]: servers are on the
- * board and none is selected (a refusal took the selected one with its list),
- * which is no case of "no server list".
+ * What the status strip's first line says, and once there is a session, where
+ * it is to: the button says only DISCONNECT, and with the list scrolled no other
+ * text names the server. [pickServer]: servers are on the board and none is
+ * selected (a refusal took the selected one with its list), which is no case of
+ * "no server list".
  */
 internal fun statusLabel(
     isConnected: Boolean,
     isConnecting: Boolean,
     requiresSetup: Boolean,
-    hasSeats: Boolean,
-    transportLabel: String?,
+    serverName: String? = null,
     pickServer: Boolean = false,
     words: StatusWords = StatusWords()
 ): String = when {
-    isConnected -> listOfNotNull(
-        if (hasSeats) words.inRoom else words.connected,
-        transportLabel
-    ).joinToString(" · ")
-    isConnecting -> if (hasSeats) words.joiningRoom else words.connecting
+    isConnected -> listOfNotNull(words.connected, serverName?.takeIf { it.isNotBlank() })
+        .joinToString(" · ")
+    isConnecting -> words.connecting
     requiresSetup && pickServer -> words.notConnected
     requiresSetup -> words.noServerList
     else -> words.notConnected
 }
 
-/** The second line: traffic while connected, and what would be joined while not. */
+/**
+ * The second line. On the way up, what is being tried ([progress], a sentence of
+ * smart connect's); while connected, the transport, the traffic and the delay;
+ * before that, what would be joined, led by the server that "Lowest latency"
+ * stands for ([lowestServer]).
+ */
 internal fun statusMeta(
     isConnected: Boolean,
     bytesLine: String,
@@ -982,14 +1000,23 @@ internal fun statusMeta(
     isFull: Boolean,
     protocolLine: String?,
     pickServer: Boolean = false,
-    words: StatusWords = StatusWords()
-): String = when {
-    isConnected && bytesLine.isNotBlank() -> bytesLine
-    isConnected -> protocolLine.orEmpty()
-    requiresSetup && pickServer -> words.pickServer
-    requiresSetup -> words.addServerListToStart
-    isFull -> words.roomFull
-    else -> protocolLine.orEmpty()
+    words: StatusWords = StatusWords(),
+    isConnecting: Boolean = false,
+    progress: String? = null,
+    transportLabel: String? = null,
+    pingLine: String? = null,
+    lowestServer: String? = null
+): String {
+    fun joined(vararg parts: String?) = parts.filterNot { it.isNullOrBlank() }.joinToString(" · ")
+    return when {
+        isConnecting && progress != null -> progress
+        isConnected && bytesLine.isNotBlank() -> joined(transportLabel, bytesLine, pingLine)
+        isConnected -> joined(protocolLine, pingLine)
+        requiresSetup && pickServer -> words.pickServer
+        requiresSetup -> words.addServerListToStart
+        isFull -> words.roomFull
+        else -> joined(lowestServer, protocolLine)
+    }
 }
 
 /** Where a press of the bar's one button goes. */
@@ -1039,10 +1066,14 @@ internal fun statusValue(
 ): String = when {
     isConnected && connectedSince != null -> formatSessionDuration(nowEpochMs - connectedSince)
     isConnected -> ""
-    // Cut at a separator, not at character twelve: "United State" is a
-    // typo where "United States" is a country.
-    else -> exitName?.let { shortenExitName(it, max = 14) }.orEmpty()
+    // Whole: the strip cuts it itself where there is truly no room, and says so
+    // with an ellipsis. Cut by a count of letters, "DE · olcRTC · WB" read as
+    // the server beside it in the list.
+    else -> exitName?.trim().orEmpty()
 }
+
+/** With every space one that a line cannot be broken at. */
+private fun String.tied(): String = replace(' ', '\u00A0')
 
 /**
  * How often the server is re-asked how full each olcRTC node is.

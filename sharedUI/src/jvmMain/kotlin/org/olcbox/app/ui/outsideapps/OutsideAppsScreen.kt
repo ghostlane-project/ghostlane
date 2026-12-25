@@ -1,5 +1,6 @@
 package org.olcbox.app.ui.outsideapps
 
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -7,22 +8,18 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -69,7 +66,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import multiplatform_app.sharedui.generated.resources.Res
-import multiplatform_app.sharedui.generated.resources.outside_apps_add
 import multiplatform_app.sharedui.generated.resources.outside_apps_apply_note
 import multiplatform_app.sharedui.generated.resources.outside_apps_choose_file
 import multiplatform_app.sharedui.generated.resources.outside_apps_choose_folder
@@ -102,10 +98,12 @@ import multiplatform_app.sharedui.generated.resources.remove_named
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import org.olcbox.app.ui.components.kit.PkEvenRow
+import org.olcbox.app.ui.components.kit.PkPageList
 import org.olcbox.app.ui.components.kit.PkScreenHeader
 import org.olcbox.app.ui.components.kit.PkSearchField
 import org.olcbox.app.ui.components.kit.PkSwitch
 import org.olcbox.app.ui.components.kit.pkMono
+import org.olcbox.app.ui.components.kit.pkPageMargins
 import org.olcbox.app.ui.components.kit.pkScreenBackground
 import org.olcbox.app.ui.components.kit.pkTopBarsPadding
 import org.olcbox.app.ui.icons.PkIcons
@@ -198,110 +196,109 @@ fun OutsideAppsContent(
     ) {
         Column(modifier = Modifier.fillMaxSize().pkTopBarsPadding().navigationBarsPadding()) {
             PkScreenHeader(
+                modifier = Modifier.pkPageMargins(0.dp),
                 title = stringResource(Res.string.outside_apps_title),
                 subtitle = outsideAppsCountText(state.chosen.count { it.enabled }, state.chosen.size),
                 onBack = actions.onBack
             )
             // Pinned under the title: the search field has the focus when the screen opens, and
             // the two buttons are never a scroll away from a long list.
-            Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-                Column(
-                    modifier = Modifier.widthIn(max = 680.dp).fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 6.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    PkSearchField(
-                        query = state.query,
-                        onQueryChange = actions.onQueryChange,
-                        label = stringResource(Res.string.outside_apps_search_label),
-                        placeholder = stringResource(Res.string.outside_apps_search),
-                        clearLabel = stringResource(Res.string.outside_apps_search_clear),
-                        focusRequester = focus,
-                        onEscape = { if (state.query.isNotEmpty()) actions.onQueryChange("") else actions.onBack() },
-                        autoFocus = true
+            Column(
+                modifier = Modifier.pkPageMargins(20.dp).fillMaxWidth().padding(bottom = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                PkSearchField(
+                    query = state.query,
+                    onQueryChange = actions.onQueryChange,
+                    label = stringResource(Res.string.outside_apps_search_label),
+                    placeholder = stringResource(Res.string.outside_apps_search),
+                    clearLabel = stringResource(Res.string.outside_apps_search_clear),
+                    focusRequester = focus,
+                    onEscape = { if (state.query.isNotEmpty()) actions.onQueryChange("") else actions.onBack() },
+                    autoFocus = true
+                )
+                PkEvenRow(gap = 8.dp) {
+                    ToolButton(PkIcons.FileOpen, stringResource(Res.string.outside_apps_choose_file), enabled = !full, onClick = actions.onChooseFile)
+                    ToolButton(PkIcons.Folder, stringResource(Res.string.outside_apps_choose_folder), enabled = !full, onClick = actions.onChooseFolder)
+                }
+                if (full) {
+                    Text(
+                        stringResource(Res.string.outside_apps_limit, OutsideAppPath.MAX_ENTRIES),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.warning
                     )
-                    PkEvenRow(gap = 8.dp) {
-                        ToolButton(PkIcons.FileOpen, stringResource(Res.string.outside_apps_choose_file), enabled = !full, onClick = actions.onChooseFile)
-                        ToolButton(PkIcons.Folder, stringResource(Res.string.outside_apps_choose_folder), enabled = !full, onClick = actions.onChooseFolder)
-                    }
-                    if (full) {
-                        Text(
-                            stringResource(Res.string.outside_apps_limit, OutsideAppPath.MAX_ENTRIES),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = palette.warning
-                        )
-                    }
-                    state.notice?.let { notice ->
-                        Text(
-                            when (notice) {
-                                OutsideNotice.NotAProgram -> stringResource(Res.string.outside_apps_not_program)
-                                OutsideNotice.Already -> stringResource(Res.string.outside_apps_already)
-                                OutsideNotice.Full -> stringResource(Res.string.outside_apps_limit, OutsideAppPath.MAX_ENTRIES)
-                                OutsideNotice.NotSaved -> stringResource(Res.string.outside_apps_not_saved)
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = palette.warning
-                        )
-                    }
+                }
+                state.notice?.let { notice ->
+                    Text(
+                        when (notice) {
+                            OutsideNotice.NotAProgram -> stringResource(Res.string.outside_apps_not_program)
+                            OutsideNotice.Already -> stringResource(Res.string.outside_apps_already)
+                            OutsideNotice.Full -> stringResource(Res.string.outside_apps_limit, OutsideAppPath.MAX_ENTRIES)
+                            OutsideNotice.NotSaved -> stringResource(Res.string.outside_apps_not_saved)
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.warning
+                    )
                 }
             }
-            Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-                LazyColumn(
-                    modifier = Modifier.widthIn(max = 680.dp).fillMaxHeight().fillMaxWidth(),
-                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    item(key = "intro") { NoteCard(PkIcons.Info, stringResource(Res.string.outside_apps_intro), palette.textDim) }
-                    if (!state.tunnelMode) {
-                        item(key = "proxy") { NoteCard(PkIcons.Info, stringResource(Res.string.outside_apps_proxy_note), palette.warning) }
-                    }
-                    if (state.moduleLine && state.tunnelMode) {
-                        item(key = "module") { NoteCard(PkIcons.Info, stringResource(Res.string.outside_apps_module_note), palette.warning) }
-                    }
-                    if (state.connected && state.changed && state.tunnelMode) {
-                        item(key = "apply") { NoteCard(PkIcons.Info, stringResource(Res.string.outside_apps_apply_note), palette.accent) }
-                    }
-
-                    if (shownChosen.isNotEmpty() || state.query.isBlank()) {
-                        item(key = "chosen-head") { SectionHead(stringResource(Res.string.outside_apps_chosen), shownChosen.size, top = 10.dp) }
-                    }
-                    if (state.chosen.isEmpty()) {
-                        item(key = "chosen-empty") { EmptyCard(stringResource(Res.string.outside_apps_empty)) }
-                    } else {
-                        items(shownChosen, key = { "chosen-" + it.key }) { app ->
-                            ChosenRow(
-                                app = app,
-                                missing = app.key in state.missing,
-                                iconFor = iconFor,
-                                onEnabled = { actions.onSetEnabled(app, it) },
-                                onRemove = { actions.onRemove(app) }
-                            )
-                        }
-                    }
-
-                    programSection(
-                        key = "running",
-                        title = { stringResource(Res.string.outside_apps_running) },
-                        load = state.running,
-                        shown = shownRunning,
-                        searching = state.query.isNotBlank(),
-                        chosen = state.chosen,
-                        full = full,
-                        iconFor = iconFor,
-                        onToggle = actions.onToggleProgram
-                    )
-                    programSection(
-                        key = "installed",
-                        title = { stringResource(Res.string.outside_apps_installed) },
-                        load = state.installed,
-                        shown = shownInstalled,
-                        searching = state.query.isNotBlank(),
-                        chosen = state.chosen,
-                        full = full,
-                        iconFor = iconFor,
-                        onToggle = actions.onToggleProgram
-                    )
-                    item(key = "end") { Spacer(Modifier.height(16.dp)) }
+            PkPageList(
+                margin = 20.dp,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                above = 8.dp,
+                below = 8.dp,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                item(key = "intro") { NoteCard(PkIcons.Info, stringResource(Res.string.outside_apps_intro), palette.textDim) }
+                if (!state.tunnelMode) {
+                    item(key = "proxy") { NoteCard(PkIcons.Info, stringResource(Res.string.outside_apps_proxy_note), palette.warning) }
                 }
+                if (state.moduleLine && state.tunnelMode) {
+                    item(key = "module") { NoteCard(PkIcons.Info, stringResource(Res.string.outside_apps_module_note), palette.warning) }
+                }
+                if (state.connected && state.changed && state.tunnelMode) {
+                    item(key = "apply") { NoteCard(PkIcons.Info, stringResource(Res.string.outside_apps_apply_note), palette.accent) }
+                }
+
+                if (shownChosen.isNotEmpty() || state.query.isBlank()) {
+                    item(key = "chosen-head") { SectionHead(stringResource(Res.string.outside_apps_chosen), shownChosen.size, top = 10.dp) }
+                }
+                if (state.chosen.isEmpty()) {
+                    item(key = "chosen-empty") { EmptyCard(stringResource(Res.string.outside_apps_empty)) }
+                } else {
+                    items(shownChosen, key = { "chosen-" + it.key }) { app ->
+                        ChosenRow(
+                            app = app,
+                            missing = app.key in state.missing,
+                            iconFor = iconFor,
+                            onEnabled = { actions.onSetEnabled(app, it) },
+                            onRemove = { actions.onRemove(app) }
+                        )
+                    }
+                }
+
+                programSection(
+                    key = "running",
+                    title = { stringResource(Res.string.outside_apps_running) },
+                    load = state.running,
+                    shown = shownRunning,
+                    searching = state.query.isNotBlank(),
+                    chosen = state.chosen,
+                    full = full,
+                    iconFor = iconFor,
+                    onToggle = actions.onToggleProgram
+                )
+                programSection(
+                    key = "installed",
+                    title = { stringResource(Res.string.outside_apps_installed) },
+                    load = state.installed,
+                    shown = shownInstalled,
+                    searching = state.query.isNotBlank(),
+                    chosen = state.chosen,
+                    full = full,
+                    iconFor = iconFor,
+                    onToggle = actions.onToggleProgram
+                )
+                item(key = "end") { Spacer(Modifier.height(16.dp)) }
             }
         }
     }
@@ -320,7 +317,7 @@ private fun LazyListScope.programSection(
     onToggle: (Program) -> Unit
 ) {
     item(key = "$key-head") {
-        SectionHead(title(), if (load is Load.Ready) load.items.size else null, top = 14.dp)
+        SectionHead(title(), if (load is Load.Ready) (if (searching) shown.size else load.items.size) else null, top = 14.dp)
     }
     when (load) {
         Load.Loading -> item(key = "$key-loading") { SkeletonRows() }
@@ -579,7 +576,8 @@ private fun ProgramIcon(path: String, folder: Boolean, iconFor: suspend (String)
 @Composable
 private fun PathText(path: String) {
     val palette = LocalPkPalette.current
-    val style: TextStyle = pkMono(10, 0.2).copy(color = palette.textDim)
+    // A path reads left to right in a right-to-left language too.
+    val style: TextStyle = pkMono(10, 0.2).copy(color = palette.textDim, textDirection = TextDirection.Ltr)
     val measurer = rememberTextMeasurer()
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
         val widthPx = constraints.maxWidth

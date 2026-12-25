@@ -19,7 +19,7 @@
 # Two namespaces joined by two veth pairs, one per network:
 #   machine  neta0 10.241.1.2/24 (the first network) and netb0 10.241.2.2/24
 #            (the second); the default route by 10.241.1.1 on neta0. hev,
-#            built from the app's tree and run as root, holds the tun olcbox0;
+#            built from the app's tree and run as root, holds the tun ghostlane-app0;
 #            table 51820 is its default route, and the rules send every
 #            socket there but root's and those bound to an interface, as the
 #            app's Linux tunnel does. The test (Gradle, as the user) runs here.
@@ -254,7 +254,7 @@ username=watch-user
 password="$(python3 -I -c 'import secrets; print(secrets.token_hex(12))')"
 cat > "$work/hev.yml" <<YAML
 tunnel:
-  name: olcbox0
+  name: ghostlane-app0
   mtu: 1500
   multi-queue: false
   ipv4: 10.0.88.88
@@ -272,7 +272,7 @@ YAML
 chmod 0600 "$work/hev.yml"
 in_machine "$hev" "$work/hev.yml" > "$work/hev.log" 2>&1 &
 # `ip link show ... up` names the device only while it is up.
-tun_up() { [ -n "$(in_machine ip link show dev olcbox0 up 2> /dev/null || true)" ]; }
+tun_up() { [ -n "$(in_machine ip link show dev ghostlane-app0 up 2> /dev/null || true)" ]; }
 for _ in $(seq 1 100); do
   tun_up && break
   sleep 0.1
@@ -283,12 +283,12 @@ for pid in $(sudo -n ip netns pids "$machine"); do
   if [ "$(cat "/proc/$pid/comm" 2> /dev/null)" = hev-socks5-tunn ]; then hev_pid="$pid"; fi
 done
 [ -n "$hev_pid" ] || die "hev is not running in the machine's namespace"
-in_machine sysctl -qw net.ipv4.conf.olcbox0.rp_filter=0
-in_machine ip route add default dev olcbox0 table 51820
+in_machine sysctl -qw net.ipv4.conf.ghostlane-app0.rp_filter=0
+in_machine ip route add default dev ghostlane-app0 table 51820
 in_machine ip rule add uidrange 0-0 lookup main pref 10
 in_machine ip rule add lookup 51820 pref 20
-tun_index="$(in_machine cat /sys/class/net/olcbox0/ifindex)"
-say "hev holds olcbox0 (index $tun_index, process $hev_pid); the machine leaves by neta0"
+tun_index="$(in_machine cat /sys/class/net/ghostlane-app0/ifindex)"
+say "hev holds ghostlane-app0 (index $tun_index, process $hev_pid); the machine leaves by neta0"
 
 # ---- the move, and what the test reads --------------------------------------------------
 cat > "$work/move.sh" <<'SH'
@@ -316,7 +316,7 @@ json.dump({
     "move": ["sudo", "-n", "bash", "$work/move.sh"],
     "line_log": "$work/world-line.log",
     "origin_log": "$work/world-origin.log",
-    "tun": "olcbox0",
+    "tun": "ghostlane-app0",
     "tun_index": $tun_index,
     "hev_pid": $hev_pid,
     "outcomes": "$work/outcomes.txt",
@@ -414,7 +414,7 @@ fi
 
 # The runner's own namespace was not touched.
 host_left=""
-ip link show olcbox0 > /dev/null 2>&1 && host_left="$host_left olcbox0"
+ip link show ghostlane-app0 > /dev/null 2>&1 && host_left="$host_left ghostlane-app0"
 case "$(ip rule show)" in
   *"lookup 51820"*) host_left="$host_left a rule of table 51820" ;;
 esac

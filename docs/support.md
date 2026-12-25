@@ -4,20 +4,29 @@ Ghostlane is a free, open-source VPN client. You bring a server list from your
 provider; the app connects to it. It has no account and nothing to buy.
 [По-русски](support.ru.md).
 
+## Install
+
+- iPhone and iPad: the [App Store](https://apps.apple.com/app/id6795355210).
+- Android and Android TV: [Google Play](https://play.google.com/store/apps/details?id=org.proofkit.app) or the [APK](https://github.com/ghostlane-project/ghostlane/releases/latest/download/Ghostlane-universal.apk).
+- Mac: [for Apple chips](https://github.com/ghostlane-project/ghostlane/releases/latest/download/Ghostlane-mac-arm64.dmg) (M1 and later) or [for Intel](https://github.com/ghostlane-project/ghostlane/releases/latest/download/Ghostlane-mac-x64.dmg).
+- Windows: the [installer](https://github.com/ghostlane-project/ghostlane/releases/latest/download/Ghostlane-win-x64.exe).
+- Linux: the [AppImage](https://github.com/ghostlane-project/ghostlane/releases/latest/download/Ghostlane-linux-x64.AppImage). Allow the file to run (Properties → Executable, or `chmod +x`) and open it.
+- Everything else: the [releases page](https://github.com/ghostlane-project/ghostlane/releases).
+
 ## Getting a server list into the app
 
 Tap **+** on the home screen, then one of:
 
-- **Paste link or URI**: a server-list URL, a single server link (`vless://`,
+- **Paste a link**: a server-list URL, a single server link (`vless://`,
   `hysteria2://`, `trojan://` and others), or an olcRTC room link. A link made
   for another client works too: paste it as it is.
-- **Scan QR code**: the camera opens only while you are on that screen.
-- **Import file**: a server list saved as a file.
+- **Scan a QR code**: the camera opens only while you are on that screen.
+- **Open a file**: a server list saved as a file.
 
 If your provider's page has a Ghostlane button, press it: the app opens and asks
 before it adds the list. On a TV choose **From your phone** and scan the code.
 
-The list appears grouped by where it came from. Pick a server and tap **Start**.
+The list appears grouped by where it came from. Pick a server and tap **Connect**.
 
 ## Transports
 
@@ -34,7 +43,7 @@ connect, try another one from the same list before changing servers.
 
 **Smart connect** does this for you: when a server is published over several
 protocols, the app checks them before it connects and takes the first that gets
-through. It is on unless you switch it off in the server-list settings.
+through. It is on unless you switch it off in Settings, under General.
 
 ## Which sites go through the tunnel
 
@@ -66,14 +75,14 @@ server only after a connection fails outright.
 ## Latency
 
 A server with an address (VLESS, XHTTP, TLS, Hysteria2) can be measured at any
-time: the bolt in the list header measures the whole list, **Measure** on the
+time: the dial button in the list header measures the whole list, **Measure** on the
 selected card measures one server, and the result shows at the right of the
 card's title. An olcRTC room has no address to probe; measuring one would mean
 joining it and taking a seat. So a room is measured only while you are in it:
-the status card shows `HTTP 245ms` (a small HTTPS request through the tunnel,
-every 30 s while the home screen is open), and **Measure** on the connected card
-measures it on demand. The chip next to the heading (AS SERVED, PING, A-Z) only
-orders the list. Annotated screenshots (captions in Russian):
+the strip at the top shows the delay, such as `245 ms` (a small HTTPS request
+through the tunnel, every 30 s while the home screen is open), and **Measure** on the connected card
+measures it on demand. The sort button next to the heading (provider's order, by latency,
+by name) only orders the list. Annotated screenshots (captions in Russian):
 [connected](screenshots/help/latency-connected.ru.png),
 [not connected](screenshots/help/latency-disconnected.ru.png).
 
@@ -82,9 +91,9 @@ orders the list. Annotated screenshots (captions in Russian):
 1. Check that the server list is current: pull to refresh, or open the list's
    settings and refresh it.
 2. Try a different transport or server from the same list.
-3. Export the diagnostics: the first button at the top of the home screen (a
-   clock with an arrow) opens **Diagnostics**; **Export** saves a file, **Share**
-   sends it. The export is scrubbed of addresses and credentials. On iOS it also contains the packet tunnel's own
+3. Save the log: the first button at the top of the home screen (a clock with
+   an arrow) opens **Log**; **Save** saves a file, **Share** sends it. The same
+   page is in Settings, under Help. The log is scrubbed of addresses and credentials. On iOS it also contains the packet tunnel's own
    trace, which is the part that explains a dropped tunnel.
 4. Open an issue in this repository and attach the export. Say which platform,
    which transport, and what the network was (Wi-Fi or cellular, which country).

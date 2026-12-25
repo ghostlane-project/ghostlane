@@ -1,0 +1,9 @@
+/* The commands of TunnelCommands.swift, as Shortcuts lists them. */
+"Connect" = "اتصال";
+"Disconnect" = "قطع اتصال";
+"Connect or disconnect" = "اتصال یا قطع اتصال";
+"Connects to the server selected in Ghostlane." = "به سرور انتخاب‌شده در Ghostlane وصل می‌شود.";
+"Disconnects Ghostlane." = "اتصال Ghostlane را قطع می‌کند.";
+"Disconnects Ghostlane when it is connected, and connects it when it is not." = "اگر Ghostlane وصل باشد آن را قطع می‌کند، وگرنه وصلش می‌کند.";
+/* The button that closes an alert: SwiftPlatformBridge.swift. */
+"OK" = "باشه";

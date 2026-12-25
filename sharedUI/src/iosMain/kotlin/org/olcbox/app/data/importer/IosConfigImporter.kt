@@ -11,7 +11,6 @@ class IosConfigImporter(
 
     override fun copyToClipboard(text: String) {
         platformBridge.writeClipboard(text)
-        platformBridge.showMessage("Config copied")
     }
 
     override suspend fun readTextFromSource(source: Any): String? {

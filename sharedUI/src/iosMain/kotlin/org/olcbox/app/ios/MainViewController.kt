@@ -2,13 +2,19 @@ package org.olcbox.app.ios
 
 import org.olcbox.app.ui.features.home.localizedSingleMessage
 import multiplatform_app.sharedui.generated.resources.Res
+import multiplatform_app.sharedui.generated.resources.action_cancel
+import multiplatform_app.sharedui.generated.resources.action_close
+import multiplatform_app.sharedui.generated.resources.action_open_settings
+import multiplatform_app.sharedui.generated.resources.camera_off
+import multiplatform_app.sharedui.generated.resources.camera_unavailable
+import multiplatform_app.sharedui.generated.resources.import_read_failed
+import multiplatform_app.sharedui.generated.resources.qr_scan_hint
 import org.jetbrains.compose.resources.stringResource
 import multiplatform_app.sharedui.generated.resources.command_connected
 import multiplatform_app.sharedui.generated.resources.command_connecting
 import multiplatform_app.sharedui.generated.resources.command_disconnected
 import multiplatform_app.sharedui.generated.resources.command_open_first
 import multiplatform_app.sharedui.generated.resources.command_unlock_first
-import multiplatform_app.sharedui.generated.resources.config_imported
 import multiplatform_app.sharedui.generated.resources.connection_not_connected
 import multiplatform_app.sharedui.generated.resources.detail_all_traffic
 import multiplatform_app.sharedui.generated.resources.detail_exit
@@ -16,6 +22,7 @@ import multiplatform_app.sharedui.generated.resources.detail_not_routed
 import multiplatform_app.sharedui.generated.resources.imported_from_qr
 import multiplatform_app.sharedui.generated.resources.label_transport
 import multiplatform_app.sharedui.generated.resources.plan_traffic
+import multiplatform_app.sharedui.generated.resources.servers_added_from_file
 import multiplatform_app.sharedui.generated.resources.server_list_added
 import multiplatform_app.sharedui.generated.resources.server_list_not_found
 import multiplatform_app.sharedui.generated.resources.server_list_removed
@@ -278,12 +285,28 @@ private fun IosApp(
             else -> stringResource(Res.string.connection_not_connected)
         }
         // Said from callbacks, which cannot read a resource themselves.
-        val configImportedText = stringResource(Res.string.config_imported)
+        val addedFromFileText = stringResource(Res.string.servers_added_from_file)
         val importedFromQrText = stringResource(Res.string.imported_from_qr)
         val serverListRemovedText = stringResource(Res.string.server_list_removed)
         val serverListNotFoundText = stringResource(Res.string.server_list_not_found)
         val locationShareTitle = stringResource(Res.string.share_location_title)
         val serverListShareTitle = stringResource(Res.string.share_server_list_title)
+        val scanHint = stringResource(Res.string.qr_scan_hint)
+        val cancelText = stringResource(Res.string.action_cancel)
+        val closeText = stringResource(Res.string.action_close)
+        val openSettingsText = stringResource(Res.string.action_open_settings)
+        val cameraOffText = stringResource(Res.string.camera_off)
+        val cameraUnavailableText = stringResource(Res.string.camera_unavailable)
+        val fileUnreadableText = stringResource(Res.string.import_read_failed)
+        fun sayProblem(problem: IosTextProblem) {
+            when (problem) {
+                // Only the person can turn it on again, and only in Settings.
+                IosTextProblem.CAMERA_OFF ->
+                    platformBridge.showSettingsMessage(cameraOffText, openSettingsText, closeText)
+                IosTextProblem.CAMERA_UNAVAILABLE -> platformBridge.showMessage(cameraUnavailableText)
+                IosTextProblem.FILE_UNREADABLE -> platformBridge.showMessage(fileUnreadableText)
+            }
+        }
 
         Box(modifier = Modifier.fillMaxSize()) {
             OlcboxAppContent(
@@ -297,16 +320,20 @@ private fun IosApp(
                 onImportFileRequested = {
                     platformBridge.pickConfigText(object : IosTextCallback {
                         override fun onSuccess(text: String) {
-                            dependencies.homeViewModel.onImportFullConfig(text) {
-                                reloadLocationsAfterImport {
-                                    platformBridge.showMessage(configImportedText)
-                                }
-                            }
+                            dependencies.homeViewModel.onImportFullConfig(
+                                rawText = text,
+                                onComplete = {
+                                    reloadLocationsAfterImport {
+                                        platformBridge.showMessage(addedFromFileText)
+                                    }
+                                },
+                                onError = platformBridge::showMessage
+                            )
                         }
 
-                        override fun onError(message: String) {
-                            platformBridge.showMessage(message)
-                        }
+                        override fun onError(problem: IosTextProblem) = sayProblem(problem)
+
+                        override fun onCancelled() = Unit
                     })
                 },
                 onImportFromClipboardRequested = { onImported, onError ->
@@ -318,7 +345,7 @@ private fun IosApp(
                     )
                 },
                 onScanQrRequested = {
-                    platformBridge.scanQrCode(object : IosTextCallback {
+                    platformBridge.scanQrCode(scanHint, cancelText, object : IosTextCallback {
                         override fun onSuccess(text: String) {
                             dependencies.homeViewModel.askBeforeImport(
                                 rawText = text,
@@ -331,10 +358,9 @@ private fun IosApp(
                             )
                         }
 
-                        override fun onError(message: String) {
-                            // Cancelling is not a failure worth an alert.
-                            if (message != "Scan cancelled") platformBridge.showMessage(message)
-                        }
+                        override fun onError(problem: IosTextProblem) = sayProblem(problem)
+
+                        override fun onCancelled() = Unit
                     })
                 },
                 onShareLocationRequested = { config: LocationConfig ->
@@ -380,7 +406,7 @@ private fun IosApp(
                     connectionSummary = connectionSummary,
                     connectionDetails = listOfNotNull(
                         activeLocation?.transportKind()?.label()?.let { stringResource(Res.string.label_transport) to it },
-                        activeLocation?.displayName()
+                        homeState.selectedLocation?.fullName
                             ?.let { TransportGroup.baseName(it) }
                             ?.takeIf { it.isNotBlank() }
                             ?.let { stringResource(Res.string.detail_exit) to it },
@@ -441,7 +467,13 @@ private fun IosApp(
                             }
                         }
                     },
-                    onReplayOnboarding = { dependencies.homeViewModel.replayOnboarding() },
+                    onOpenUrl = { url -> platformBridge.openUrl(url) },
+                    onReplayOnboarding = {
+                        // The welcome is drawn under the settings: leave them, or
+                        // nothing seems to happen.
+                        isAppSettingsOpen = false
+                        dependencies.homeViewModel.replayOnboarding()
+                    },
                     onSubscriptionDeleteClick = { url ->
                         dependencies.homeViewModel.deleteSubscription(url) { removed ->
                             reloadLocationsAfterImport {

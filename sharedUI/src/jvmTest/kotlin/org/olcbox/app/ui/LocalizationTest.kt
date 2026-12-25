@@ -71,7 +71,7 @@ class LocalizationTest {
         val forms = inLocale("ru") {
             listOf(1, 2, 5, 11, 21, 22).map { getPluralString(Res.plurals.locations_count, it, it) }
         }
-        assertEquals(listOf("1 локация", "2 локации", "5 локаций", "11 локаций", "21 локация", "22 локации"), forms)
+        assertEquals(listOf("1 сервер", "2 сервера", "5 серверов", "11 серверов", "21 сервер", "22 сервера"), forms)
     }
 
     // The notice Play requires is tested as DISCLOSURE_BODY and the sheet shows the
@@ -114,8 +114,8 @@ class LocalizationTest {
     // reason's English text, which is the key of its translation there: each
     // text is its resource's English, and the pick is said in every language.
     @Test fun aHoldsNotificationTextIsItsResource() {
-        assertEquals(TunnelHold.NoLocation.notificationText, inLocale("en") { getString(Res.string.blocked_no_location) })
-        assertEquals(TunnelHold.NonePicked.notificationText, inLocale("en") { getString(Res.string.blocked_no_server_picked) })
+        assertEquals("Add a server first", inLocale("en") { getString(Res.string.blocked_no_location) })
+        assertEquals("Pick a server", inLocale("en") { getString(Res.string.blocked_no_server_picked) })
         assertEquals("Выберите сервер", inLocale("ru") { getString(Res.string.blocked_no_server_picked) })
     }
 
@@ -123,8 +123,8 @@ class LocalizationTest {
         assertEquals("设置", inLocale("zh-CN") { getString(Res.string.settings_title) })
         assertEquals("设置", inLocale("zh-TW") { getString(Res.string.settings_title) })
         assertEquals("تنظیمات", inLocale("fa") { getString(Res.string.settings_title) })
-        assertEquals("5 个节点", inLocale("zh") { getPluralString(Res.plurals.locations_count, 5, 5) })
-        assertEquals("1 مکان", inLocale("fa") { getPluralString(Res.plurals.locations_count, 1, 1) })
+        assertEquals("5 台服务器", inLocale("zh") { getPluralString(Res.plurals.locations_count, 5, 5) })
+        assertEquals("1 سرور", inLocale("fa") { getPluralString(Res.plurals.locations_count, 1, 1) })
     }
 
     // The pure helpers are tested with their English defaults and the screens show
@@ -151,13 +151,11 @@ class LocalizationTest {
             "onboarding_add_list_caps" to board.addServerList,
             "action_pick_server_caps" to board.pickServer,
             "action_cancel_caps" to board.cancel,
-            "action_leave_caps" to board.leave,
             "action_disconnect_caps" to board.disconnect,
             "action_room_full_caps" to board.roomFull,
-            "action_take_seat_in_caps" to board.takeSeatIn,
-            "action_take_seat_caps" to board.takeSeat,
             "action_connect_via_caps" to board.connectVia,
             "action_connect_caps" to board.connect,
+            "action_connect_lowest_caps" to board.connectLowest,
             "board_rooms" to board.rooms,
             "board_servers" to board.servers,
             "sort_as_served_caps" to board.sortAsServed,
@@ -176,9 +174,7 @@ class LocalizationTest {
             "plan_traffic" to list.traffic,
             "plan_resets_today" to list.trafficResetsToday,
             "plan_resets_in" to list.trafficResetsIn,
-            "status_in_room" to status.inRoom,
             "status_connected" to status.connected,
-            "status_joining_room" to status.joiningRoom,
             "status_connecting" to status.connecting,
             "status_no_server_list" to status.noServerList,
             "status_not_connected" to status.notConnected,

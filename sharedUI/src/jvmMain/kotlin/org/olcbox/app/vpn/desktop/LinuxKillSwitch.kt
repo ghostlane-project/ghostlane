@@ -10,7 +10,7 @@ import org.olcbox.app.vpn.shownUnderKillSwitch
  * controller so they can be read and tested without a desktop.
  *
  * The leak. The tun's rule sends every lookup to table 51820, whose only IPv4
- * route is `default dev olcbox0`. hev's death takes the device and its route,
+ * route is `default dev ghostlane-app0`. hev's death takes the device and its route,
  * the lookup finds an empty table and falls through to the main one, and the
  * machine's traffic leaves directly, at its own address, while the app is still
  * deciding what to say. A core or an engine that dies does not do this
@@ -35,6 +35,10 @@ import org.olcbox.app.vpn.shownUnderKillSwitch
  * interface. And it is routes and rules, so it holds for as long as they
  * stand: not across a restart of the machine.
  *
+ * Versions before the rename called the two devices `olcbox0` and `olcboxks0`,
+ * and a block of theirs can outlive the update, so both names are looked for
+ * and both are removed.
+ *
  * Two things take it away: the user turning the switch off, and a new tunnel
  * that is verified over it. A tunnel that died is not followed by the cleanup,
  * as it is without the switch: that runs as root, so it opens a password
@@ -52,12 +56,13 @@ internal object LinuxKillSwitch {
 
     /**
      * Whether [routes], as `ip route show table 51820` prints them, has the
-     * block's route. Compared word by word: the tun is `olcbox0`, the dummy is
-     * `olcboxks0`, and a test on how the line begins is one renamed device away
+     * block's route. Compared word by word: the tun is `ghostlane-app0`, the dummy is
+     * `ghostlane-ks0`, and a test on how the line begins is one renamed device away
      * from taking one for the other.
      */
     fun routeStands(routes: String): Boolean = routes.lineSequence().any { line ->
-        line.trim().split(WHITESPACE).take(3) == listOf("default", "dev", LinuxTunController.KILL_SWITCH_DEVICE)
+        val words = line.trim().split(WHITESPACE).take(3)
+        LinuxTunController.KILL_SWITCH_DEVICES.any { words == listOf("default", "dev", it) }
     }
 
     private val WHITESPACE = Regex("\\s+")

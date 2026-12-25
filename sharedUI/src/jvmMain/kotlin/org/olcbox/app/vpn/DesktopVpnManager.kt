@@ -1,6 +1,7 @@
 package org.olcbox.app.vpn
 
 
+import org.olcbox.app.ui.features.home.noticeText
 import org.olcbox.app.net.toRules
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CancellationException
@@ -39,6 +40,7 @@ import org.olcbox.app.data.model.LocationEntry
 import org.olcbox.app.data.model.RoutingMode
 import org.olcbox.app.data.model.RoutingSettings
 import org.olcbox.app.data.model.providerRoutingLogLine
+import org.olcbox.app.data.model.shownName
 import org.olcbox.app.data.model.tunnelRouting
 import org.olcbox.app.net.DirectDns
 import org.olcbox.app.net.DesktopChannelProbe
@@ -76,6 +78,7 @@ import org.olcbox.app.vpn.desktop.LinuxPrivilege
 import org.olcbox.app.vpn.desktop.LinuxRoot
 import org.olcbox.app.vpn.desktop.LinuxTunController
 import org.olcbox.app.vpn.desktop.LinuxTunTraffic
+import org.olcbox.app.vpn.desktop.refusalOf
 import org.olcbox.app.vpn.desktop.MacOsTunController
 import org.olcbox.app.vpn.desktop.MacOsTunnelDaemon
 import org.olcbox.app.vpn.desktop.PacServer
@@ -117,13 +120,20 @@ class DesktopVpnManager private constructor(
     private val locationsRepository: LocationsRepository,
     private val proxyController: DesktopProxyController = DesktopProxyController.current(),
     private val pacServer: PacServer = PacServer(),
-    private val providerSets: ProviderSetsKeeper = DesktopProviderSets.keeper()
+    private val providerSets: ProviderSetsKeeper = DesktopProviderSets.keeper(),
+    /**
+     * False when another copy of the app is running beside this one: a proxy, a
+     * tunnel or a firewall rule found at start is then that copy's, at work,
+     * and not what a crash left behind.
+     */
+    private val ownsMachine: Boolean = true
 ) : VpnManager {
 
-    constructor(locationsRepository: LocationsRepository) : this(
+    constructor(locationsRepository: LocationsRepository, ownsMachine: Boolean = true) : this(
         locationsRepository = locationsRepository,
         proxyController = DesktopProxyController.current(),
-        pacServer = PacServer()
+        pacServer = PacServer(),
+        ownsMachine = ownsMachine
     )
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -192,8 +202,8 @@ class DesktopVpnManager private constructor(
 
     private val _lanProxyEndpoint = MutableStateFlow<String?>(null)
     val lanProxyEndpoint: StateFlow<String?> = _lanProxyEndpoint.asStateFlow()
-    private val _lanProxyHealth = MutableStateFlow<String?>(null)
-    val lanProxyHealth: StateFlow<String?> = _lanProxyHealth.asStateFlow()
+    private val _lanProxyHealth = MutableStateFlow<LanHealth?>(null)
+    val lanProxyHealth: StateFlow<LanHealth?> = _lanProxyHealth.asStateFlow()
     private val _lanAddresses = MutableStateFlow(
         runCatching { DesktopLanProxy.privateAddresses() }.getOrDefault(emptyList())
     )
@@ -265,7 +275,17 @@ class DesktopVpnManager private constructor(
     private var lineGeneration = 0L
     /** Separates adapter names from adapters retained by an earlier app process. */
     private val windowsTunSessionId = UUID.randomUUID().toString().take(8)
-    private val linuxTunController = LinuxTunController(::addLog) { olcRtcConfigNaming() }
+    private val _askingForAdminPassword = MutableStateFlow(false)
+    override val askingForAdminPassword: StateFlow<Boolean> = _askingForAdminPassword.asStateFlow()
+
+    private val linuxTunController = LinuxTunController(
+        ::addLog,
+        // Only an engine that runs as root is for root's cleanup to end: the
+        // app stops one of its own, and asking for a password to do it would
+        // be asking for nothing.
+        enginesNaming = { olcRtcConfigNaming().takeIf { engine.room.rootBesideLinuxTun } },
+        askingForPassword = { _askingForAdminPassword.value = it }
+    )
     private val windowsTunController = WindowsTunController(
         ::addLog,
         WindowsTunJournal(DesktopPaths.appDataDir().resolve("windows-tun.json"))
@@ -756,7 +776,7 @@ class DesktopVpnManager private constructor(
 
     init {
         Runtime.getRuntime().addShutdownHook(lanShutdownHook)
-        runCatching { lanProxy.cleanupStaleFirewallRules() }
+        if (ownsMachine) runCatching { lanProxy.cleanupStaleFirewallRules() }
             .onFailure { addLog("LAN sharing: stale firewall cleanup failed: ${it.message}") }
         // The cores an earlier version staged in the app's bin directory are
         // taken away here, on every system: the Linux launcher script does the
@@ -769,6 +789,10 @@ class DesktopVpnManager private constructor(
         // A build that carries the external module's program puts its probe in the slot, as the
         // other platforms do at their start; a build without it leaves the slot empty.
         HostExternal.install()
+        if (ownsMachine) clearWhatAKilledRunLeft()
+    }
+
+    private fun clearWhatAKilledRunLeft() {
         if (DesktopPaths.os == DesktopOs.Windows) {
             scope.launch {
                 // A run that was killed left the system's proxy pointing at a PAC
@@ -1025,7 +1049,8 @@ class DesktopVpnManager private constructor(
                         ready = ready,
                         startupFailure = startupFailure,
                         socksPort = socksSettings.port,
-                        requestGeneration = requestGeneration
+                        requestGeneration = requestGeneration,
+                        privileged = desktopMode == DesktopMode.LinuxTun && engine.room.rootBesideLinuxTun
                     )
                     if (frontInRoom) {
                         // The room's own process runs the front: it said it was
@@ -1296,6 +1321,9 @@ class DesktopVpnManager private constructor(
         } catch (e: Exception) {
             if (e is CancellationException) {
                 addLog("Desktop start cancelled")
+            } else if (e is AdminRightsRefused) {
+                // The system's own words are for the log; the screen says what to do.
+                addLog("Administrator rights were refused: ${e.said}")
             } else {
                 addLog("Desktop start failed: ${e.message}")
             }
@@ -1308,7 +1336,8 @@ class DesktopVpnManager private constructor(
                 // Behind a kill switch's block the screen shows the block's own
                 // sentence, the one that stood there before this attempt.
                 failureHiddenByHold(requested = failed, shown = _status.value)?.let { reason ->
-                    _notices.tryEmit(getString(Res.string.connect_failed_because, reason))
+                    val said = noticeText(OlcrtcFailure.describe(reason))
+                    _notices.tryEmit(getString(Res.string.connect_failed_because, said))
                 }
             }
         }
@@ -1325,7 +1354,8 @@ class DesktopVpnManager private constructor(
             socksPort,
             killSwitch = _socksProxySettings.value.killSwitch,
             username = login?.username.orEmpty(),
-            password = login?.password.orEmpty()
+            password = login?.password.orEmpty(),
+            abandoned = { requestGeneration != generation }
         )
 
         if (requestGeneration != generation) {
@@ -1934,7 +1964,7 @@ class DesktopVpnManager private constructor(
         requestGeneration: Long
     ) {
         try {
-            _lanProxyHealth.value = "Checking"
+            _lanProxyHealth.value = LanHealth.Checking
             val endpoint = lanProxy.start(settings, upstream)
             val exit = org.olcbox.app.net.TunnelVerifier.verify(
                 socksHost = settings.lanAddress,
@@ -1944,7 +1974,7 @@ class DesktopVpnManager private constructor(
             ) ?: error("the LAN listener did not carry traffic through the VPN")
             if (requestGeneration != generation) throw CancellationException("Desktop start superseded")
             _lanProxyEndpoint.value = endpoint
-            _lanProxyHealth.value = "Healthy · ${exit.label()}"
+            _lanProxyHealth.value = LanHealth.Healthy(exit.label())
             addLog("LAN sharing ready on the selected private interface; authenticated tunnel check passed")
             lanWatchJob?.cancel()
             lanWatchJob = scope.launch {
@@ -1960,7 +1990,7 @@ class DesktopVpnManager private constructor(
                     if (!healthy) {
                         lanProxy.stop()
                         _lanProxyEndpoint.value = null
-                        _lanProxyHealth.value = "Stopped · tunnel health check failed"
+                        _lanProxyHealth.value = LanHealth.Stopped
                         addLog("LAN sharing stopped because its tunnel health check failed")
                         break
                     }
@@ -1972,7 +2002,7 @@ class DesktopVpnManager private constructor(
         } catch (e: Exception) {
             lanProxy.stop()
             _lanProxyEndpoint.value = null
-            _lanProxyHealth.value = "Unavailable · ${e.message ?: "startup failed"}"
+            _lanProxyHealth.value = LanHealth.Unavailable
             addLog("LAN sharing could not start: ${e.message}")
         }
     }
@@ -3635,7 +3665,7 @@ class DesktopVpnManager private constructor(
     ): Trial {
         // The text, before anything is touched. It suspends, and nothing may
         // come between the store naming the new line and the user being told.
-        val notice = getString(Res.string.session_moved_to, entry.name.ifBlank { location.displayName() })
+        val notice = getString(Res.string.session_moved_to, entry.shownName())
         val name = entry.nameForLog()
 
         val next = mutex.withLock {
@@ -3837,7 +3867,7 @@ class DesktopVpnManager private constructor(
     }
 
     /** A line as the log names it. A room with no name is named by nothing: its id is a capability. */
-    private fun LocationEntry.nameForLog(): String = name.ifBlank { "a line with no name" }
+    private fun LocationEntry.nameForLog(): String = if (name.isBlank()) "a line with no name" else shownName()
 
     /**
      * Starts LAN sharing again after a restart, when it is still wanted and its
@@ -3910,7 +3940,8 @@ class DesktopVpnManager private constructor(
                 ready = ready,
                 startupFailure = startupFailure,
                 socksPort = line.socksSettings.port,
-                requestGeneration = requestGeneration
+                requestGeneration = requestGeneration,
+                privileged = line.desktopMode == DesktopMode.LinuxTun && engine.room.rootBesideLinuxTun
             )
         } catch (e: CancellationException) {
             // Superseded: whoever did it stops the session, this process included.
@@ -3966,7 +3997,8 @@ class DesktopVpnManager private constructor(
         ready: CompletableDeferred<Unit>,
         startupFailure: CompletableDeferred<String>,
         socksPort: Int,
-        requestGeneration: Long? = null
+        requestGeneration: Long? = null,
+        privileged: Boolean = false
     ) {
         val deadline = System.currentTimeMillis() + OLC_READY_TIMEOUT_MS
 
@@ -3985,6 +4017,8 @@ class DesktopVpnManager private constructor(
             }
 
             if (!process.isAlive) {
+                // Run through pkexec, 126 and 127 are its answer to a No. The log has its words.
+                if (privileged) refusalOf(process.exitValue(), "")?.let { throw it }
                 error("olcRTC exited before SOCKS5 was ready")
             }
 
@@ -4078,6 +4112,9 @@ class DesktopVpnManager private constructor(
             else -> null
         }
     }
+
+    /** A line of the log from the window itself: what a system call it made had to say. */
+    fun noteInLog(message: String) = addLog(message)
 
     private fun addLog(message: String) {
         // Here and not one line earlier: the raw core output is matched for transport

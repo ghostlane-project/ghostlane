@@ -81,14 +81,31 @@ interface IosLogWriter {
     fun writeLog(message: String)
 }
 
+/**
+ * Why a text could not be had. A code and not a sentence: the sentence comes
+ * from the shared strings, in the person's language.
+ *
+ * In capitals, because Swift takes its names from these: `CAMERA_OFF` is its
+ * `.cameraOff`, where `CameraOff` would be `.cameraoff`.
+ */
+enum class IosTextProblem { CAMERA_OFF, CAMERA_UNAVAILABLE, FILE_UNREADABLE }
+
+/** Answers once, with exactly one of the three. */
 interface IosTextCallback {
     fun onSuccess(text: String)
-    fun onError(message: String)
+    fun onError(problem: IosTextProblem)
+
+    /** The person closed the picker or the scanner: there is nothing to say. */
+    fun onCancelled()
 }
 
+/** How saving or sharing a file ended. Answers once, with exactly one of the three. */
 interface IosMessageCallback {
-    fun onSuccess(message: String)
-    fun onError(message: String)
+    fun onSuccess()
+    fun onError()
+
+    /** The person closed the sheet: there is nothing to say. */
+    fun onCancelled()
 }
 
 /**
@@ -322,8 +339,12 @@ interface IosPlatformBridge {
      * Reads one QR code, or reports why it could not. Subscriptions are handed
      * out as QR codes, so this is the path a phone user expects — the others
      * (paste, file) assume the link already reached the device somehow.
+     * [hint] and [cancelLabel] are the two texts of the scanner's screen.
      */
-    fun scanQrCode(callback: IosTextCallback)
+    fun scanQrCode(hint: String, cancelLabel: String, callback: IosTextCallback)
+
+    /** An alert with a button that opens the app's page in the phone's Settings. */
+    fun showSettingsMessage(message: String, settingsLabel: String, closeLabel: String)
     fun shareText(title: String, text: String)
     fun saveLogs(defaultName: String, content: String, callback: IosMessageCallback)
     fun shareLogs(defaultName: String, content: String, callback: IosMessageCallback)

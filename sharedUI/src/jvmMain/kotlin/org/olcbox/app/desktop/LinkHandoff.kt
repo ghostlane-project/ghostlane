@@ -1,5 +1,7 @@
 package org.olcbox.app.desktop
 
+import com.sun.jna.Native
+import com.sun.jna.win32.StdCallLibrary
 import org.olcbox.app.net.ImportLink
 import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
@@ -16,15 +18,20 @@ import java.nio.file.attribute.PosixFilePermissions
 import java.util.UUID
 
 /**
- * Hands a link to the app that is already running.
+ * Keeps the app one program: hands a link, or the wish to see the window, to the
+ * copy that is already running.
  *
  * Windows and Linux start a second process for a click on a link, with the link
  * as its argument. The first instance holds an exclusive lock on a file in the
  * app's own data directory for its whole life and watches a folder beside it. A
  * start that carries a link and finds the lock held leaves the link in that
  * folder and exits; a link that is no list leaves nothing and exits too, so a
- * click never opens a second app. A start without a link is not touched by any
- * of this, and a lock that cannot be told either way ends no start.
+ * click never opens a second app. A start without a link leaves a request to
+ * show the window and exits once it is taken; taken by nobody for
+ * [showWaitMillis], it opens a window of its own, so that a hung copy cannot
+ * lock the person out. The copy started again as administrator waits for the
+ * one that started it to be gone. A lock that cannot be told either way ends no
+ * start.
  *
  * What the running app reads from the folder came from another process, so it is
  * bounded: at most [MAX_BYTES], strict UTF-8, one line, taken within
@@ -33,6 +40,10 @@ import java.util.UUID
  */
 class LinkHandoff(
     private val dir: Path,
+    private val showWaitMillis: Long = SHOW_WAIT_MILLIS,
+    private val elevatedWaitMillis: Long = ELEVATED_WAIT_MILLIS,
+    /** Run before the running copy is asked to show itself. */
+    private val beforeShow: () -> Unit = {},
     private val clock: () -> Long = System::currentTimeMillis
 ) {
 
@@ -43,20 +54,69 @@ class LinkHandoff(
 
     val holdsLock: Boolean get() = lock?.isValid == true
 
+    /**
+     * Whether another copy was found running and this one goes on beside it.
+     * What a run leaves in the system is then the other one's, not a trace of a
+     * crash to clear away.
+     */
+    var anotherCopyRuns = false
+        private set
+
     private enum class Claim { Held, OtherHolds, Unknown }
 
     /**
-     * Whether this process should go on and open a window: false only when
-     * another process holds the lock and this is a link start, after leaving
-     * [link] with it (a link that is no list, [link] null, leaves nothing and
-     * still opens no second app). A link that could not be left is not lost:
-     * this process opens a window of its own and takes it. When the lock cannot
-     * be told either way, the start goes on as it always did.
+     * Whether this process should go on and open a window: false when another
+     * process holds the lock and has been given what this one came with: the
+     * link (a link that is no list, [link] null, leaves nothing and still opens
+     * no second app) or the request to show itself. A link that could not be
+     * left is not lost: this process opens a window of its own and takes it.
+     * [restartedElevated] is the copy started again as administrator, which
+     * waits for the lock instead of leaving. When the lock cannot be told either
+     * way, the start goes on as it always did.
      */
-    fun enter(link: String?, isLinkStart: Boolean = link != null): Boolean {
-        if (claim() != Claim.OtherHolds || !isLinkStart) return true
-        if (link == null) return false
-        return !deliver(link)
+    fun enter(link: String?, isLinkStart: Boolean = link != null, restartedElevated: Boolean = false): Boolean {
+        anotherCopyRuns = false
+        if (claim() != Claim.OtherHolds) return true
+        val goesOn = when {
+            restartedElevated -> {
+                waitForLock()
+                true
+            }
+            !isLinkStart -> !askToShow()
+            link == null -> false
+            else -> !deliver(link)
+        }
+        anotherCopyRuns = goesOn && !holdsLock
+        return goesOn
+    }
+
+    /** For a copy that runs beside another one: takes the lock once it is free. True while this one holds it. */
+    fun takeOver(): Boolean = claim() == Claim.Held
+
+    private fun waitForLock() {
+        val until = System.nanoTime() + elevatedWaitMillis * NANOS_PER_MILLI
+        while (System.nanoTime() < until) {
+            Thread.sleep(POLL_MILLIS)
+            if (claim() != Claim.OtherHolds) return
+        }
+    }
+
+    /** True when the running copy took the request. */
+    private fun askToShow(): Boolean {
+        runCatching(beforeShow)
+        val request = leave(ByteArray(0), SHOW_SUFFIX) ?: return false
+        val until = System.nanoTime() + showWaitMillis * NANOS_PER_MILLI
+        while (System.nanoTime() < until) {
+            Thread.sleep(POLL_MILLIS)
+            if (!Files.exists(request, LinkOption.NOFOLLOW_LINKS)) return true
+            // The other copy was on its way out: this one takes its place.
+            if (claim() == Claim.Held) {
+                runCatching { Files.deleteIfExists(request) }
+                return false
+            }
+        }
+        // Nothing to delete means it was taken in the last moment.
+        return !runCatching { Files.deleteIfExists(request) }.getOrDefault(true)
     }
 
     /** Takes the lock for the life of the process. */
@@ -101,36 +161,54 @@ class LinkHandoff(
         }
     }
 
-    /** Leaves [link] in the folder: a temporary name first, then one atomic move. */
     private fun deliver(link: String): Boolean {
         val bytes = link.toByteArray(Charsets.UTF_8)
         if (bytes.size > MAX_BYTES || '\n' in link || '\r' in link) return false
-        return try {
-            ensureFolders()
-            val name = UUID.randomUUID().toString()
-            val temporary = inbox.resolve("$TEMPORARY_PREFIX$name")
-            Files.write(temporary, bytes, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)
-            Files.move(temporary, inbox.resolve("$name$SUFFIX"), StandardCopyOption.ATOMIC_MOVE)
-            true
-        } catch (_: Exception) {
-            false
+        return leave(bytes, SUFFIX) != null
+    }
+
+    /** Leaves a file in the folder: a temporary name first, then one atomic move. */
+    private fun leave(bytes: ByteArray, suffix: String): Path? = try {
+        ensureFolders()
+        val name = UUID.randomUUID().toString()
+        val temporary = inbox.resolve("$TEMPORARY_PREFIX$name")
+        Files.write(temporary, bytes, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)
+        Files.move(temporary, inbox.resolve("$name$suffix"), StandardCopyOption.ATOMIC_MOVE)
+    } catch (_: Exception) {
+        null
+    }
+
+    private fun waiting(suffix: String): List<Path> = try {
+        if (!Files.isDirectory(inbox, LinkOption.NOFOLLOW_LINKS)) {
+            emptyList()
+        } else {
+            Files.list(inbox).use { stream -> stream.filter { it.fileName.toString().endsWith(suffix) }.sorted().toList() }
         }
+    } catch (_: Exception) {
+        emptyList()
+    }
+
+    // A live app takes a file within half a second: an older one was left for an instance that died.
+    private fun isStale(file: Path): Boolean =
+        clock() - Files.getLastModifiedTime(file, LinkOption.NOFOLLOW_LINKS).toMillis() > MAX_AGE_MILLIS
+
+    /** Whether another start asked for the window; every request is deleted as it is read. */
+    fun takeShowRequest(): Boolean {
+        var asked = false
+        for (file in waiting(SHOW_SUFFIX)) {
+            if (runCatching { !isStale(file) }.getOrDefault(false)) asked = true
+            runCatching { Files.deleteIfExists(file) }
+        }
+        return asked
     }
 
     /** The links waiting in the folder, each file deleted as it is read. */
     fun take(): List<String> {
-        val files = try {
-            if (!Files.isDirectory(inbox, LinkOption.NOFOLLOW_LINKS)) return emptyList()
-            Files.list(inbox).use { stream -> stream.filter { it.fileName.toString().endsWith(SUFFIX) }.sorted().toList() }
-        } catch (_: Exception) {
-            return emptyList()
-        }
-        return files.mapNotNull { file ->
+        return waiting(SUFFIX).mapNotNull { file ->
             try {
                 when {
                     !Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) -> null
-                    // A live app takes a file within half a second: an older one was left for an instance that died.
-                    clock() - Files.getLastModifiedTime(file, LinkOption.NOFOLLOW_LINKS).toMillis() > MAX_AGE_MILLIS -> null
+                    isStale(file) -> null
                     else -> readLink(file)
                 }
             } catch (_: Exception) {
@@ -168,13 +246,39 @@ class LinkHandoff(
 
     companion object {
         /** The hand-off in the app's own data directory, which only this user can write. */
-        fun forThisUser(): LinkHandoff = LinkHandoff(DesktopPaths.appDataDir())
+        fun forThisUser(): LinkHandoff =
+            LinkHandoff(DesktopPaths.appDataDir(), beforeShow = WindowsForeground::allow)
 
         const val MAX_BYTES = 8192
         const val MAX_AGE_MILLIS = 60_000L
+        const val SHOW_WAIT_MILLIS = 2_000L
+        const val ELEVATED_WAIT_MILLIS = 10_000L
+        private const val POLL_MILLIS = 50L
+        private const val NANOS_PER_MILLI = 1_000_000L
+        private const val SHOW_SUFFIX = ".show"
         const val LOCK = "instance.lock"
         const val INBOX = "link-inbox"
         private const val SUFFIX = ".link"
         private const val TEMPORARY_PREFIX = ".tmp-"
+    }
+}
+
+/**
+ * Windows lets only the program the person just started bring a window to the
+ * front. This start has that right and hands it to the copy it is about to ask;
+ * without it the other window only flashes in the taskbar.
+ */
+private object WindowsForeground {
+    @Suppress("FunctionName")
+    private interface User32 : StdCallLibrary {
+        fun AllowSetForegroundWindow(processId: Int): Boolean
+    }
+
+    /** `ASFW_ANY`. */
+    private const val ANY_PROCESS = -1
+
+    fun allow() {
+        if (DesktopPaths.os != DesktopOs.Windows) return
+        runCatching { Native.load("user32", User32::class.java).AllowSetForegroundWindow(ANY_PROCESS) }
     }
 }

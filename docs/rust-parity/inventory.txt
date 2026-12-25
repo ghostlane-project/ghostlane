@@ -162,12 +162,14 @@ killswitch.linux                     | l | docs/features.md::Linux desktop: a ki
 killswitch.macos                     | m | sharedUI/src/commonMain/kotlin/org/olcbox/app/vpn/KillSwitchNotice.kt::isKillSwitchHold | The Mac's kill switch (pf), off by default
 macos.daemon                         | m | docs/macos-tunnel-daemon.md::daemon | The root tunnel daemon the user approves in System Settings
 linux.privilege-prompt               | l | docs/building.md::OLCBOX_LINUX_PRIVILEGE | The tunnel asks for the administrator's password (pkexec or sudo)
+linux.own-frame                      | l | docs/building.md::OLCBOX_LINUX_FRAME | The window's title bar and border are the app's own, and a variable gives the desktop's back
 linux.resolved-revert                | l | docs/building.md::reverts `systemd-resolved` settings | Stopping the tunnel removes the policy routes and reverts systemd-resolved
 windows.uac-elevation                | w | docs/building.md::UAC elevation | TUN mode starts after a UAC prompt, with the bundled Wintun runtime
 windows.wintun-dns-guard             | w | sharedUI/src/jvmMain/kotlin/org/olcbox/app/vpn/desktop/WindowsDnsGuard.kt::class WindowsDnsGuard | In the Windows tunnel every name is answered inside it and port 53 beside it is refused
 desktop.tray.menu                    | m,l,w | sharedUI/src/jvmMain/kotlin/org/olcbox/app/desktop/DesktopText.kt::Quit | A tray menu: Open, Start or Stop, Settings, Quit
 desktop.tray.icon-state              | m,l,w | sharedUI/src/jvmMain/kotlin/org/olcbox/app/desktop/DesktopTrayIcon.kt::DesktopTrayIcon | The tray icon says whether the VPN is up
 desktop.close-to-tray                | m,l,w | desktopApp/src/main/kotlin/main.kt::SystemTray.isSupported | Closing the window hides it to the tray
+desktop.window-icon                  | l,w | sharedUI/src/jvmMain/kotlin/org/olcbox/app/desktop/DesktopWindowIcon.kt::object DesktopWindowIcon | The window carries the app's icon in the title bar, the taskbar and the switcher
 desktop.dock.hide-when-closed        | m | sharedUI/src/jvmMain/kotlin/org/olcbox/app/desktop/DockPresence.kt::DockPresence | A setting, off by default: while the window is closed the Mac app leaves the Dock and the app switcher, and the menu bar icon brings it back
 lan.share                            | m,l,w | docs/lan-sharing.md::one** private address | Share the tunnel as an authenticated SOCKS5 listener on one private address of this machine
 lan.pinned-network                   | m,l,w | docs/lan-sharing.md::The network is pinned | The network sharing was enabled on is pinned by its gateway; another network turns it off
@@ -198,12 +200,12 @@ setting.autoUpdate                   | a,i,m,l,w | sharedUI/src/commonMain/kotli
 setting.updateIntervalHours          | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/ui/components/SubscriptionSettingsScreen.kt::sub_update_interval | How often lists are refreshed
 setting.notifyOnUpdate               | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/ui/components/SubscriptionSettingsScreen.kt::sub_notify | Tell when a list changed
 setting.refreshOnOpen                | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/ui/components/SubscriptionSettingsScreen.kt::sub_update_on_open | Refresh lists when the app opens
-setting.pingOnLaunch                 | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/ui/components/SubscriptionSettingsScreen.kt::sub_ping_on_launch | Measure latency when the app opens
-setting.connectOnLaunch              | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/ui/components/SubscriptionSettingsScreen.kt::sub_connect_on_launch | Connect when the app opens
+setting.pingOnLaunch                 | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/ui/components/ApplicationSettingsSheet.kt::sub_ping_on_launch | Measure latency when the app opens
+setting.connectOnLaunch              | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/ui/components/ApplicationSettingsSheet.kt::sub_connect_on_launch | Connect when the app opens
 setting.sort                         | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/ui/components/SubscriptionSettingsScreen.kt::SubscriptionSort | Sort the board by ping or by name
 setting.preventDuplicates            | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/ui/components/SubscriptionSettingsScreen.kt::sub_prevent_duplicates | Refresh a duplicate list rather than add it twice
 setting.collapsible                  | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/ui/components/SubscriptionSettingsScreen.kt::sub_collapsible | Lists can be folded
-setting.smartConnect                 | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/ui/components/SubscriptionSettingsScreen.kt::sub_smart_connect | Smart connect on or off
+setting.smartConnect                 | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/ui/components/ApplicationSettingsSheet.kt::sub_smart_connect | Smart connect on or off
 setting.lastKnownGoodTransport       | a,m,l,w | docs/protocols.md::starting with the one that worked last time | The transport that worked last time is tried first
 setting.foldedSubscriptionUrls       | a,i,m,l,w | docs/features.md::the folds are still there | Folded lists stay folded the next time the app opens
 setting.providerRoutingOffUrls       | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/ui/components/RoutingSettingsScreen.kt::ProviderRoutingCardView | A list whose provider sent a routing profile: the customer's own switch, by the list's address; off, the profile is not part of any start.
@@ -299,15 +301,15 @@ cli.docker.tun                       | c | docs/cli.md::--cap-add NET_ADMIN | Tu
 cli.arch.amd64                       | c | docs/cli.md::amd64 | Linux amd64
 cli.arch.arm64                       | c | docs/cli.md::arm64 | Linux arm64
 cli.arch.arm7                        | c | docs/cli.md::arm7 | Linux armv7
-dist.android.apk-universal           | a | README.MD::universal and `armeabi-v7a` APKs | The universal APK
-dist.android.apk-armv7               | a | README.MD::universal and `armeabi-v7a` APKs | The armeabi-v7a APK
+dist.android.apk-universal           | a | README.MD::Ghostlane-universal.apk | The universal APK
+dist.android.apk-armv7               | a | README.MD::`armeabi-v7a` alone | The armeabi-v7a APK
 dist.android.aab                     | a | docs/building.md::Android App Bundle for Play | The Android App Bundle for Play
 dist.ios.ipa                         | i | README.MD::The [App Store](https | The iOS app (App Store and TestFlight)
-dist.macos.dmg-arm64                 | m | README.MD::a signed and notarised DMG, one per architecture | The signed and notarised DMG for Apple silicon
-dist.macos.dmg-amd64                 | m | README.MD::a signed and notarised DMG, one per architecture | The signed and notarised DMG for Intel
-dist.windows.exe                     | w | README.MD::EXE, MSI and a portable zip | The Windows installer (EXE)
-dist.windows.msi                     | w | README.MD::EXE, MSI and a portable zip | The Windows MSI
-dist.windows.portable                | w | README.MD::EXE, MSI and a portable zip | The Windows portable zip
+dist.macos.dmg-arm64                 | m | README.MD::Ghostlane-mac-arm64.dmg | The signed and notarised DMG for Apple silicon
+dist.macos.dmg-amd64                 | m | README.MD::Ghostlane-mac-x64.dmg | The signed and notarised DMG for Intel
+dist.windows.exe                     | w | README.MD::Ghostlane-win-x64.exe | The Windows installer (EXE)
+dist.windows.msi                     | w | README.MD::Ghostlane-win-x64.msi | The Windows MSI
+dist.windows.portable                | w | README.MD::a portable zip | The Windows portable zip
 dist.linux.appimage                  | l | README.MD::AppImage | The Linux AppImage
 
 # The cells of the link parser's accept matrix (protocol, security, transport) that a build writes,

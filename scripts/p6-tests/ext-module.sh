@@ -144,7 +144,7 @@ if "HostExternal.proxyRefusal(" not in mgr or "HostExternal.rulesApply(" not in 
 android_src = read("sharedUI/src/androidMain/kotlin/org/olcbox/app/vpn/service/engine/RustEngineSession.kt")
 if "EXTERNAL_PROXY_REFUSAL = ExternalModule.PROXY_REFUSAL" not in android_src:
     bad.append("Android's proxy refusal is not the shared constant")
-if 'PROXY_REFUSAL = "this line runs in VPN mode only: use VPN mode"' not in read("sharedUI/src/commonMain/kotlin/org/olcbox/app/vpn/olc/ExternalModule.kt"):
+if 'PROXY_REFUSAL = OlcrtcFailure.VPN_MODE_ONLY' not in read("sharedUI/src/commonMain/kotlin/org/olcbox/app/vpn/olc/ExternalModule.kt"):
     bad.append("the shared proxy refusal is not the sentence")
 
 # the CLI runs the same program with the same words

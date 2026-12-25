@@ -306,10 +306,15 @@ class LocationsRepositoryImpl(
         importReport(text, subscriptionProxy).imported
 
     override suspend fun importReport(text: String, subscriptionProxy: SubscriptionFetchProxy?): ImportReport {
+        // The last word wins, as in a refresh: the list may be asked twice.
+        var failure: SubscriptionRefreshFailure? = null
         val resolved = resolveParsedImport(
             text = text,
-            subscriptionProxy = subscriptionProxy
-        ) ?: return ImportReport(imported = false)
+            subscriptionProxy = subscriptionProxy,
+            onFailure = { error, status ->
+                failure = SubscriptionRefreshFailure(text.trim(), error, status)
+            }
+        ) ?: return ImportReport(imported = false, failure = failure)
 
         return mutationMutex.withLock {
             val current = getBundleUnlocked()
@@ -1024,12 +1029,16 @@ class LocationsRepositoryImpl(
         } ?: return null
 
         var parsed = parseImportSource(source, fallbackSubscriptionInterval, originLink)
+        var fallbackFailed = false
         if (parsed == null && effective.isHttpUrl() && source.requestMode != SubscriptionRequestMode.Compatibility) {
             val fallbackSource = resolveImportSource(
                 text = effective,
                 requestMode = SubscriptionRequestMode.Compatibility,
                 subscriptionProxy = subscriptionProxy,
-                onFailure = onFailure
+                onFailure = { error, status ->
+                    fallbackFailed = true
+                    onFailure?.invoke(error, status)
+                }
             )?.unlessRefused()
             if (fallbackSource != null) {
                 source = fallbackSource
@@ -1037,6 +1046,10 @@ class LocationsRepositoryImpl(
             }
         }
 
+        // The host answered and there is no server in what it sent.
+        if (parsed == null && effective.isHttpUrl() && !fallbackFailed) {
+            onFailure?.invoke(SubscriptionRefreshError.Empty, null)
+        }
         return parsed?.let { Resolution.Parsed(source, it) }
     }
 

@@ -1,5 +1,7 @@
 package org.olcbox.app.ui.features.locations
 
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.backhandler.BackHandler
 import multiplatform_app.sharedui.generated.resources.field_key_empty
 import multiplatform_app.sharedui.generated.resources.field_key_not_hex
 import multiplatform_app.sharedui.generated.resources.field_name_empty
@@ -30,7 +32,6 @@ import multiplatform_app.sharedui.generated.resources.location_vp8_options_subti
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -42,7 +43,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -90,12 +90,18 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.add
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.windowInsetsPadding
 import org.olcbox.app.ui.icons.PkIcons
 import org.olcbox.app.data.model.LocationConfig
 import org.olcbox.app.ui.components.PingButton
+import org.olcbox.app.ui.components.kit.PkPageList
 import org.olcbox.app.ui.components.kit.PkSectionLabel
+import org.olcbox.app.ui.components.kit.pkPageMargins
 import org.olcbox.app.ui.components.kit.LocalWindowTitleBarInset
 import org.olcbox.app.ui.features.home.HomeScreenViewModel
 
@@ -107,6 +113,11 @@ fun LocationSettingsTopBar(
     onShare: () -> Unit
 ) {
     TopAppBar(
+        // Over the fields it heads, in the middle of what the system's own
+        // buttons leave of a phone held sideways.
+        modifier = Modifier
+            .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal))
+            .pkPageMargins(0.dp),
         title = { Text(stringResource(Res.string.location_settings_title)) },
         // Below a macOS window's transparent title bar, where the back arrow
         // would otherwise sit under the traffic lights; zero on a phone.
@@ -139,7 +150,7 @@ fun LocationSettingsTopBar(
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
 fun LocationSettingsScreen(
     viewModel: LocationViewModel,
@@ -157,6 +168,9 @@ fun LocationSettingsScreen(
     val density = LocalDensity.current
     val isKeyboardVisible = WindowInsets.ime.getBottom(density) > 0
 
+    // Escape on a computer, the swipe from the edge on an iPhone: as the arrow.
+    BackHandler(onBack = onBack)
+
     Scaffold(
         topBar = {
             LocationSettingsTopBar(
@@ -173,7 +187,8 @@ fun LocationSettingsScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .navigationBarsPadding()
-                            .padding(horizontal = 24.dp, vertical = 16.dp),
+                            .pkPageMargins(24.dp)
+                            .padding(vertical = 16.dp),
                         showDelete = viewModel.editingId != null,
                         isSaving = isSaving,
                         isFormValid = viewModel.isFormValid,
@@ -194,12 +209,14 @@ fun LocationSettingsScreen(
             }
         }
     ) { innerPadding ->
-        LazyColumn(
+        PkPageList(
+            margin = 24.dp,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
                 .imePadding(),
-            contentPadding = PaddingValues(horizontal = 24.dp, vertical = 16.dp),
+            above = 16.dp,
+            below = 16.dp,
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             item {

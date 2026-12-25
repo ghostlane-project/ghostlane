@@ -28,6 +28,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.jetbrains.compose.resources.stringResource
+import org.olcbox.app.ui.components.kit.pkTvFocus
 import org.olcbox.app.data.share.SubscriptionShareItem
 import org.olcbox.app.net.LinkParser
 import org.olcbox.app.net.OutboundSpec
@@ -120,7 +121,7 @@ fun RouterExportSheet(entries: List<RouterEntry>, onCopy: (String) -> Unit, onDi
                                 }
                             )
                             forms.forEach { (form, text) ->
-                                TextButton(onClick = {
+                                TextButton(modifier = Modifier.pkTvFocus(), onClick = {
                                     onCopy(text)
                                     copied = index to form
                                 }) {

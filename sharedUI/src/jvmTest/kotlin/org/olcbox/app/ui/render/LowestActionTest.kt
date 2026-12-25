@@ -2,7 +2,8 @@ package org.olcbox.app.ui.render
 
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithContentDescription
-import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
 import kotlinx.coroutines.awaitCancellation
 import org.olcbox.app.data.model.LocationConfig
@@ -55,12 +56,12 @@ class LowestActionTest {
         }
     }
 
-    @Test fun leaveWithLowestSelectedStopsAndKeepsLowestSelected() {
+    @Test fun disconnectWithLowestSelectedStopsAndKeepsLowestSelected() {
         val tunnel = RecordingTunnel(connected = true)
         val models = app.models(source(), tunnel)
         app.onTheScreen(phone, models, onToggleClick = models.home::ToggleVpn) {
-            onNodeWithContentDescription("LEAVE LOWEST", substring = true).performClick()
-            onNodeWithContentDescription("CONNECT VIA LOWEST", substring = true).assertExists()
+            onNodeWithContentDescription("DISCONNECT").performClick()
+            onNodeWithContentDescription("CONNECT · LOWEST LATENCY").assertExists()
             assertEquals(listOf("stop"), tunnel.calls)
         }
     }
@@ -69,13 +70,13 @@ class LowestActionTest {
         val tunnel = RecordingTunnel(connected = false)
         val models = app.models(source(), tunnel)
         app.onTheScreen(phone, models) {
-            onNodeWithContentDescription("CONNECT VIA LOWEST", substring = true).performClick()
+            onNodeWithContentDescription("CONNECT · LOWEST LATENCY").performClick()
             waitForIdle()
             assertEquals(listOf("ping"), tunnel.calls)
             assertEquals(1, app.toggled)
             // Android forwards the queued selection once permission is granted.
             runOnIdle { models.home.ToggleVpn() }
-            onNodeWithContentDescription("LEAVE LOWEST", substring = true).assertExists()
+            onNodeWithContentDescription("DISCONNECT").assertExists()
             assertEquals(listOf("ping", "start"), tunnel.calls)
         }
     }
@@ -84,9 +85,9 @@ class LowestActionTest {
         val tunnel = RecordingTunnel(connected = false, suspendPing = true)
         val models = app.models(source(), tunnel)
         app.onTheScreen(phone, models, onToggleClick = models.home::ToggleVpn) {
-            onNodeWithContentDescription("CONNECT VIA LOWEST", substring = true).performClick()
+            onNodeWithContentDescription("CONNECT · LOWEST LATENCY").performClick()
             onNodeWithContentDescription("CANCEL").performClick()
-            onNodeWithContentDescription("CONNECT VIA LOWEST", substring = true).assertExists()
+            onNodeWithContentDescription("CONNECT · LOWEST LATENCY").assertExists()
             assertEquals(listOf("ping", "stop"), tunnel.calls)
         }
     }
@@ -95,7 +96,7 @@ class LowestActionTest {
         val tunnel = RecordingTunnel(connected = true)
         val models = app.models(source(), tunnel)
         app.onTheScreen(phone, models, onToggleClick = models.home::ToggleVpn) {
-            onNodeWithText("Lowest latency").performClick()
+            onAllNodesWithText("Lowest latency").onLast().performClick()
             waitForIdle()
             assertEquals(listOf("ping", "stop", "start"), tunnel.calls)
         }

@@ -37,6 +37,7 @@ import org.olcbox.app.data.model.LocationConfig
 import org.olcbox.app.data.model.LocationEntry
 import org.olcbox.app.data.model.RoutingMode
 import org.olcbox.app.data.model.providerRoutingLogLine
+import org.olcbox.app.data.model.shownName
 import org.olcbox.app.data.repository.LocationsRepository
 import org.olcbox.app.data.sets.IosProviderSets
 import org.olcbox.app.data.sets.ProviderSetsKeeper
@@ -460,7 +461,7 @@ class IosVpnManager(
         val location = entry.location.normalized()
         activeConfig = location
         addLog("The server stopped answering; the session went over to another one of the same country")
-        _notices.emit(getString(Res.string.session_moved_to, entry.name.ifBlank { location.displayName() }))
+        _notices.emit(getString(Res.string.session_moved_to, entry.shownName()))
     }
 
     /**
@@ -499,12 +500,13 @@ class IosVpnManager(
         } catch (e: IllegalArgumentException) {
             desiredConnected = false
             setStatus(VpnStatus.Error(e.message ?: "Invalid connection configuration"))
-            addLog("Packet tunnel configuration rejected")
+            addLog("Packet tunnel configuration rejected: ${e.message}")
             null
-        } catch (_: Exception) {
+        } catch (e: Exception) {
             desiredConnected = false
             setStatus(VpnStatus.Error("Could not prepare the packet tunnel configuration"))
-            addLog("Packet tunnel configuration could not be prepared")
+            // The kind and no message: an exception from writing the config may quote it, keys and all.
+            addLog("Packet tunnel configuration could not be prepared (${e::class.simpleName})")
             null
         } ?: run {
             if (isRestart || packetTunnelBridge.restartsByItself()) stopWhatCannotBeReplaced()
@@ -803,7 +805,7 @@ class IosVpnManager(
         val transport = alternative.location.transportKind().label()
         addLog("hy2 carried nothing for ${silence}s (udp likely blocked); switching to $transport")
         _notices.emit(
-            "Hysteria2 is not carrying traffic on this network — switched to $transport"
+            "Hysteria2 does not work on this network. Switched to $transport."
         )
         locationsRepository.setActiveLocationId(alternative.storageId)
         startVpn()

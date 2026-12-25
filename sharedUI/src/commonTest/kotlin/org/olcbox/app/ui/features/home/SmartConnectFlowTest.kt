@@ -185,7 +185,7 @@ class SmartConnectFlowTest {
         vm.chooseTransport(reality)
 
         assertEquals("us-reality", repo.getActiveLocationId())
-        assertEquals("Could not check a transport: connecting as chosen", vm.state.value.progress)
+        assertEquals("Could not check this server first: connecting anyway", vm.state.value.progress)
     }
 
     @Test fun aPlatformThatCannotProbeLeavesEverythingAsItWas() = runTest {
@@ -255,7 +255,7 @@ class SmartConnectFlowTest {
         assertEquals(dead.storageId, repo.getActiveLocationId())
         assertEquals(listOf(next.name, abroad.name), vpn.givenUp)
         assertEquals(SmartConnect.BEYOND_LIMIT_MS, currentTime)
-        assertEquals("Could not check a transport: connecting as chosen", vm.state.value.progress)
+        assertEquals("Could not check this server first: connecting anyway", vm.state.value.progress)
     }
 
     @Test fun withoutANetworkNoOtherServerIsAsked() = runTest {
@@ -377,7 +377,7 @@ class SmartConnectFlowTest {
         vm.chooseTransport(dead)
 
         assertEquals(dead.storageId, repo.getActiveLocationId())
-        assertEquals("Could not check a transport: connecting as chosen", vm.state.value.progress)
+        assertEquals("Could not check this server first: connecting anyway", vm.state.value.progress)
     }
 
     @Test fun aLineThatWorkedLastTimeIsNotAskedAgain() = runTest {

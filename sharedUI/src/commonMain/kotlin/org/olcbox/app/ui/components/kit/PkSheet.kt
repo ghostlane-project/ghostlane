@@ -22,6 +22,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ModalBottomSheetProperties
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -137,21 +139,34 @@ fun PkBottomSheet(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     /**
-     * False for a sheet that has to be answered rather than waved away — the VPN
-     * disclosure, where "carry on without deciding" is exactly what the policy
-     * forbids.
+     * False for a sheet whose only way out is a button in it: the camera notice,
+     * which App Review wants answered before the system's own question.
      */
     dismissible: Boolean = true,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    // A sheet that may not be waved away must not move at all. Material hides
+    // the sheet first and asks the caller afterwards: a caller that only said no
+    // then was left with a sheet out of sight and its modal layer still over the
+    // whole app, where nothing could be pressed until the app was killed.
+    @Suppress("DEPRECATION")
+    val sheetState = rememberModalBottomSheetState(
+        skipPartiallyExpanded = true,
+        confirmValueChange = { dismissible || it != SheetValue.Hidden }
+    )
     ModalBottomSheet(
-        onDismissRequest = { if (dismissible) onDismiss() },
+        onDismissRequest = onDismiss,
+        sheetGesturesEnabled = dismissible,
+        properties = ModalBottomSheetProperties(
+            shouldDismissOnBackPress = dismissible,
+            shouldDismissOnClickOutside = dismissible
+        ),
         sheetState = sheetState,
         // Ahead of the sheet's own anchors in the chain, so a tall sheet (the
         // log) stops under a macOS window's title bar instead of running up
         // behind the traffic lights. Zero on a phone.
         modifier = modifier.padding(top = LocalWindowTitleBarInset.current),
+        sheetMaxWidth = PK_COLUMN_WIDTH,
         shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
         contentWindowInsets = { WindowInsets(0, 0, 0, 0) },

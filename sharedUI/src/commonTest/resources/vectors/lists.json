@@ -92,7 +92,7 @@
         "announce": "hello",
         "refusal": "",
         "supportURL": "https://t.me/x",
-        "title": "@Xrayvlesspaymentbot",
+        "title": "@provider-list",
         "updateIntervalHours": 1,
         "userInfo": {
           "download": 12,
@@ -104,7 +104,7 @@
       "group": "headers",
       "headers": {
         "Announce": "base64:aGVsbG8=",
-        "Profile-Title": "base64:QFhyYXl2bGVzc3BheW1lbnRib3Q=",
+        "Profile-Title": "base64:QHByb3ZpZGVyLWxpc3Q=",
         "Profile-Update-Interval": "1",
         "Subscription-Userinfo": "upload=0; download=12; total=107373108658176; expire=1854106383",
         "Support-Url": "https://t.me/x"

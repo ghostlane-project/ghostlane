@@ -23,7 +23,6 @@ class TunnelHoldTest {
     fun serversWithNoneSelectedAskForAPick() {
         val withdrawn = LocationBundleV4(locations = listOf(room("a"), room("b")), selectionWithdrawn = true).normalized()
         assertEquals(TunnelHold.NonePicked, TunnelHold.of(withdrawn))
-        assertEquals("Pick a server", TunnelHold.of(withdrawn).notificationText)
     }
 
     // Nothing at all to connect is what it was.
@@ -31,7 +30,6 @@ class TunnelHoldTest {
     fun noLocationAtAllIsWhatItWas() {
         val empty = LocationBundleV4().normalized()
         assertEquals(TunnelHold.NoLocation, TunnelHold.of(empty))
-        assertEquals("Add a location first", TunnelHold.of(empty).notificationText)
     }
 
     // A selection that cannot be built is no case of "none picked".

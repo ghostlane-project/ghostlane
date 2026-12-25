@@ -44,6 +44,13 @@ interface VpnManager {
     val hold: StateFlow<TunnelHold?> get() = NOT_HOLDING
 
     /**
+     * True while the system is being asked for the administrator's password on
+     * the app's behalf, so the screen can say what the question is for. Only
+     * the Linux desktop asks in the middle of a connect.
+     */
+    val askingForAdminPassword: StateFlow<Boolean> get() = NOT_ASKING
+
+    /**
      * When the current session came up, in epoch milliseconds, or null when
      * there is no session.
      *
@@ -144,3 +151,4 @@ interface VpnManager {
 
 /** [VpnManager.hold] of a platform that never holds. */
 private val NOT_HOLDING: StateFlow<TunnelHold?> = MutableStateFlow<TunnelHold?>(null).asStateFlow()
+private val NOT_ASKING: StateFlow<Boolean> = MutableStateFlow(false)

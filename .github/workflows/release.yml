@@ -535,6 +535,25 @@ jobs:
           }
           ./scripts/windows-sign-setup.ps1 (Join-Path $env:RUNNER_TEMP 'windows-sign')
 
+      # The helpers have no version record and no icon of their own: Task Manager
+      # would list a bare file name with a blank icon, running as administrator.
+      # Written before they are signed and bundled, so what the app compares and
+      # what Windows verifies is the finished file. In every run.
+      - name: Name the programs we build
+        shell: pwsh
+        working-directory: olcbox
+        run: |
+          $icon = 'desktopApp/appIcons/WindowsIcon.ico'
+          $programs = [ordered]@{
+            'out/windows/bin/x86_64-pc-windows-msvc/ghostlane-engine.exe' = 'Ghostlane engine'
+            (Join-Path $env:RUNNER_TEMP 'hev-windows/hev.exe')           = 'Ghostlane tunnel'
+          }
+          $ext = Join-Path $env:RUNNER_TEMP "ext-module/x86_64-pc-windows-msvc/ghostlane-ext.exe"
+          if (Test-Path $ext) { $programs[$ext] = 'Ghostlane module' }
+          foreach ($program in $programs.Keys) {
+            ./scripts/windows-version.ps1 -File $program -Description $programs[$program] -Version $env:OLCBOX_VERSION -Icon $icon
+          }
+
       # Before they are packed: inside the jar nothing reaches them.
       - name: Sign the PEs we build
         if: needs.plan.outputs.signed == 'true' && env.SIGN_READY == '1'
@@ -621,6 +640,15 @@ jobs:
         working-directory: olcbox
         run: |
           .\gradlew.bat "-Polcbox.version=$env:OLCBOX_VERSION" :desktopApp:createReleaseDistributable --stacktrace
+
+      # jpackage gives the program a second version record that names its Java,
+      # and Task Manager or the question before administrator rights may show that
+      # one. Ours takes its place before the program is signed. In every run.
+      - name: Name the program
+        shell: pwsh
+        working-directory: olcbox
+        run: |
+          ./scripts/windows-version.ps1 -File desktopApp/build/compose/binaries/main-release/app/Ghostlane/Ghostlane.exe -Description Ghostlane -Version $env:OLCBOX_VERSION -Copyright 'Copyright (C) 2026 Ghostlane contributors'
 
       # And the two libraries that come to the app folder unsigned: Skiko's and
       # JNA's (desktopApp/build.gradle.kts takes it out of its jar). Named one by
@@ -1197,6 +1225,14 @@ jobs:
           ditto "$app" "$RUNNER_TEMP/app/$(basename "$app")"
           app="$RUNNER_TEMP/app/$(basename "$app")"
 
+          # What Finder and About read: an older macOS is refused in words and
+          # not left to start an app that fails, and the copyright has a name.
+          said() { /usr/libexec/PlistBuddy -c "Print :$1" "$app/Contents/Info.plist"; }
+          [ "$(said LSMinimumSystemVersion)" = 11.0 ] || { echo "the app declares macOS $(said LSMinimumSystemVersion), not 11.0" >&2; exit 1; }
+          [ "$(said LSApplicationCategoryType)" = public.app-category.utilities ] || { echo "the app's category is $(said LSApplicationCategoryType)" >&2; exit 1; }
+          said NSHumanReadableCopyright | grep -q Ghostlane || { echo "the copyright names nobody: $(said NSHumanReadableCopyright)" >&2; exit 1; }
+          echo "ok      Info.plist: macOS 11.0, utilities, a named copyright"
+
           for need in Contents/MacOS/ProofKitTunnelDaemon Contents/Resources/hev-socks5-tunnel \
                       Contents/Library/LaunchDaemons/org.olcbox.app.desktopApp.tunneld.plist; do
             [ -e "$app/$need" ] || { echo "$need is missing from the app" >&2; exit 1; }
@@ -1406,14 +1442,20 @@ jobs:
         with:
           root: olcbox
 
+      # The packer and the runtime that goes in front of every AppImage it packs,
+      # both pinned by SHA-256: a replaced asset fails the job. The runtime is the
+      # static one. The old one needed libfuse2, which current distributions do
+      # not install, so a double click did nothing. Named with --runtime-file,
+      # or the tool downloads a runtime of its own choosing.
       - name: Setup appimagetool
         run: |
-          # The build the `continuous` release has carried since 2023-03-08, kept
-          # as it is and now checked: a replaced asset fails the job.
           curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors -o /tmp/appimagetool.AppImage \
-            https://github.com/AppImage/AppImageKit/releases/download/continuous/appimagetool-x86_64.AppImage
-          echo "b90f4a8b18967545fda78a445b27680a1642f1ef9488ced28b65398f2be7add2  /tmp/appimagetool.AppImage" | sha256sum -c -
+            https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage
+          echo "ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0  /tmp/appimagetool.AppImage" | sha256sum -c -
           chmod +x /tmp/appimagetool.AppImage
+          curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors -o /tmp/appimage-runtime \
+            https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64
+          echo "2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d  /tmp/appimage-runtime" | sha256sum -c -
 
       # One program, at the app's one pin. The build script writes every
       # target it can to out/core and reports what it proved; the Core build
@@ -1483,6 +1525,7 @@ jobs:
         working-directory: olcbox
         run: |
           export APPIMAGETOOL=/tmp/appimagetool.AppImage
+          export APPIMAGE_RUNTIME_FILE=/tmp/appimage-runtime
           export APPIMAGE_EXTRACT_AND_RUN=1
           ./gradlew -Polcbox.version="${OLCBOX_VERSION}" :desktopApp:packageReleaseLinuxAppImage --stacktrace
 
@@ -1504,6 +1547,15 @@ jobs:
           set -euo pipefail
           img="dist/Ghostlane-${OLCBOX_VERSION}-linux-amd64.AppImage"
           chmod +x "$img"
+          # The runtime in front is the pinned static one: it names no program
+          # interpreter, so it needs no library of the machine it starts on, and
+          # the files begin where the pinned file ends.
+          if readelf -lW "$img" | grep -q INTERP; then
+            echo "the AppImage's runtime needs a dynamic loader: it is not the static one" >&2; exit 1
+          fi
+          [ "$("./$img" --appimage-offset)" = "$(stat -c %s /tmp/appimage-runtime)" ] || {
+            echo "the AppImage does not start with the pinned runtime" >&2; exit 1;
+          }
           rm -rf squashfs-root && "./$img" --appimage-extract >/dev/null
 
           entries=$(mktemp)
@@ -2984,7 +3036,7 @@ jobs:
           fi
 
           {
-            echo "Latest desktop, Android, and iOS builds from public GitHub Actions CI."
+            echo "Built by public GitHub Actions CI."
             echo
             echo "- Source commit: \`${GITHUB_SHA}\`"
             echo "- Source branch: \`${GITHUB_REF_NAME}\`"
@@ -3013,6 +3065,26 @@ jobs:
             echo "| Asset | SHA256 |"
             echo "| --- | --- |"
             awk '{printf "| `%s` | `%s` |\n", $2, $1}' "$checksum_file"
+          } > build-details.md
+
+          # A release page is read by somebody who wants the app: which file is
+          # theirs comes first, and the machine's facts are folded away. A
+          # skipped gate is not a detail, so it is also said in the open.
+          if [ "$(jq -r '.skipped // false' dist/Ghostlane-gate-report/gate-report.json)" = "true" ]; then
+            echo "**This release was published without the connection test (gate). The reason is under Build details.**" > gate-warning.md
+          else
+            : > gate-warning.md
+          fi
+          {
+            bash scripts/release-downloads.sh "https://github.com/${GITHUB_REPOSITORY}/releases/download/nightly"
+            echo
+            cat gate-warning.md
+            echo
+            echo "<details><summary>Build details and checksums</summary>"
+            echo
+            cat build-details.md
+            echo
+            echo "</details>"
           } > release-notes.md
           scripts/release-core-pin.sh check release-notes.md "${OLCBOX_CORE_PIN}"
 
@@ -3052,7 +3124,20 @@ jobs:
           # Auto changelog: commits since the previous versioned release tag.
           prev_tag="$(git tag -l 'v1.0.*' --sort=-version:refname | grep -vx "${version_tag}" | head -1 || true)"
           {
+            bash scripts/release-downloads.sh "https://github.com/${GITHUB_REPOSITORY}/releases/download/${version_tag}"
+            echo
+            cat gate-warning.md
+            echo
             echo "## What's new in ${version_tag}"
+            echo
+            # What a person notices, in words: written for one release and
+            # removed after it ships, so it never repeats.
+            if [ -f docs/release-notes/pending.md ]; then
+              cat docs/release-notes/pending.md
+              echo
+            fi
+            echo
+            echo "<details><summary>Every change, as committed</summary>"
             echo
             if [ -n "$prev_tag" ]; then
               echo "Changes since \`${prev_tag}\`:"
@@ -3065,15 +3150,13 @@ jobs:
             fi
             echo
             echo
-            # A note that belongs to this release and not to a commit: an
-            # Android reinstall, a server switch. Written for one release and
-            # removed after it ships, so it never repeats.
-            if [ -f docs/release-notes/pending.md ]; then
-              cat docs/release-notes/pending.md
-              echo
-              echo
-            fi
-            cat release-notes.md
+            echo "</details>"
+            echo
+            echo "<details><summary>Build details and checksums</summary>"
+            echo
+            cat build-details.md
+            echo
+            echo "</details>"
           } > versioned-notes.md
           scripts/release-core-pin.sh check versioned-notes.md "${OLCBOX_CORE_PIN}"
 

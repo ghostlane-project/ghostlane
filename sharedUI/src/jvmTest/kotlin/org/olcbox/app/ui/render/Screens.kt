@@ -20,6 +20,7 @@ import org.olcbox.app.ui.components.AdminPasswordDialog
 import org.olcbox.app.ui.components.ApplicationConnectionModeOption
 import org.olcbox.app.ui.components.ApplicationSettingsSheet
 import org.olcbox.app.ui.components.ApplicationSocksProxySettings
+import org.olcbox.app.ui.components.ApplicationUpdateDoneDialog
 import org.olcbox.app.ui.components.ApplicationUpdateOfferSheet
 import org.olcbox.app.ui.components.CameraRationaleSheet
 import org.olcbox.app.ui.components.CustomRulesCard
@@ -29,7 +30,12 @@ import org.olcbox.app.ui.components.RouterEntry
 import org.olcbox.app.ui.components.RouterExportSheet
 import org.olcbox.app.ui.components.RoutingSettingsScreen
 import org.olcbox.app.ui.components.SubscriptionSettingsScreen
+import org.olcbox.app.ui.components.CameraProblem
+import org.olcbox.app.ui.components.QrScannerLayout
+import org.olcbox.app.ui.components.ComputerConnect
+import org.olcbox.app.ui.components.ComputerFirstConnect
 import org.olcbox.app.ui.components.VpnDisclosureScreen
+import org.olcbox.app.ui.components.kit.pkPageMargins
 import org.olcbox.app.ui.features.home.components.AddConfigurationSheet
 import org.olcbox.app.ui.features.home.components.LogsSheet
 import org.olcbox.app.ui.features.onboarding.OnboardingScreen
@@ -69,7 +75,7 @@ internal object Screens {
         ),
         SubscriptionShareItem(
             url = "https://lists.example.org/sub/partner-with-a-long-address",
-            name = "@Xrayvless_bot",
+            name = "@provider-list",
             updateIntervalHours = 24,
             lastRefreshAtEpochMs = nowMillis(),
             locationCount = 3
@@ -96,16 +102,66 @@ internal object Screens {
 
     @Composable
     private fun RulesCardAlone(card: @Composable () -> Unit) {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 16.dp)) { card() }
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).pkPageMargins(24.dp).padding(vertical = 16.dp)) { card() }
     }
 
     private val log = List(40) { line ->
         "12:0${line % 10}:1$line olcrtc: room de-wb joined, link up in 0.4 s, relay answers, stream $line opened to 203.0.113.$line:443"
     }
 
+    /** The settings, with their way out and their server lists for a test to say. */
+    @Composable
+    fun Settings(subscriptions: List<SubscriptionShareItem> = lists, onDismiss: () -> Unit = {}) {
+        ApplicationSettingsSheet(
+            updateSettings = AppUpdateSettings(),
+            updateStatusText = "Up to date",
+            updateDownloadProgress = null,
+            updateOffer = null,
+            subscriptions = subscriptions,
+            logs = MutableStateFlow(log),
+            connectionSummary = "Connected · DE · olcRTC · WB",
+            connectionDetails = listOf("Room" to "de-wb", "Carrier" to "WB Stream", "Transport" to "VP8"),
+            socksProxySettings = ApplicationSocksProxySettings(username = "ghost", password = "0123456789abcdef"),
+            isConnectionActive = true,
+            connectionModeOptions = listOf(
+                ApplicationConnectionModeOption(id = "vpn", title = "VPN", summary = "The whole device goes through the tunnel"),
+                ApplicationConnectionModeOption(id = "proxy", title = "Proxy", summary = "Only apps pointed at the local SOCKS5 port")
+            ),
+            selectedConnectionModeId = "vpn",
+            killSwitch = true,
+            onDismiss = onDismiss,
+            onSaveLogsClick = {},
+            onShareLogsClick = {},
+            onUpdateIntervalSelected = {},
+            onCheckUpdatesClick = {},
+            onDownloadUpdateClick = {},
+            onLaterUpdateClick = {},
+            onSubscriptionShareClick = {},
+            onSubscriptionRouterClick = {},
+            onSubscriptionRefreshClick = {}
+        )
+    }
+
+    /** More server lists than any window has room for. */
+    val manyLists: List<SubscriptionShareItem> =
+        List(20) { SubscriptionShareItem(url = "https://lists.example.org/sub/$it", name = "List $it", updateIntervalHours = 24, lastRefreshAtEpochMs = nowMillis(), locationCount = 3) }
+
     val all: Map<String, @Composable () -> Unit> = linkedMapOf(
         "onboarding" to { OnboardingScreen(onFinished = {}, onAddServerList = {}) },
         "onboarding-iphone" to { OnboardingScreen(onFinished = {}, onAddServerList = {}, picksProtocol = false) },
+        "onboarding-no-scan" to { OnboardingScreen(onFinished = {}, onAddServerList = {}, canScanQr = false) },
+        "first-connect-windows" to {
+            VpnDisclosureScreen(
+                onAccept = {},
+                onDecline = {},
+                computer = ComputerFirstConnect(ComputerConnect.WholeWindows, onUseProxy = {})
+            )
+        },
+        "first-connect-proxy" to {
+            VpnDisclosureScreen(onAccept = {}, onDecline = {}, computer = ComputerFirstConnect(ComputerConnect.Proxy))
+        },
+        "scanner" to { QrScannerLayout(problem = null, onBack = {}, onOpenSettings = {}) {} },
+        "scanner-refused" to { QrScannerLayout(problem = CameraProblem.Refused, onBack = {}, onOpenSettings = {}) {} },
         "disclosure" to { VpnDisclosureScreen(onAccept = {}, onDecline = {}) },
         "add" to {
             AddConfigurationSheet(
@@ -124,7 +180,7 @@ internal object Screens {
             )
         },
         "camera" to { CameraRationaleSheet(onContinue = {}) },
-        "lists" to { SubscriptionSettingsScreen(settings = SubscriptionSettings(), onChanged = {}, onBack = {}) },
+        "lists" to { SubscriptionSettingsScreen(settings = SubscriptionSettings(), onChanged = {}) },
         // The sentence about rooms is drawn on every one: whether it is there is the system's, not the picture's.
         "routing" to { RoutingSettingsScreen(settings = RoutingSettings(), enabled = true, onChanged = {}, onBack = {}) },
         "routing-rules-filled" to {
@@ -165,42 +221,23 @@ internal object Screens {
                 logs = log,
                 verboseDebugLogs = false,
                 onVerboseDebugLogsChanged = {},
+                chromeDtls = false,
+                onChromeDtlsChanged = {},
                 onSaveClick = {},
                 onShareClick = {},
                 onDismiss = {}
             )
         },
-        "settings" to {
-            ApplicationSettingsSheet(
-                updateSettings = AppUpdateSettings(),
-                updateStatusText = "Up to date",
-                updateDownloadProgress = null,
-                updateOffer = null,
-                subscriptions = lists,
-                logs = MutableStateFlow(log),
-                connectionSummary = "Connected · DE · olcRTC · WB",
-                connectionDetails = listOf("Room" to "de-wb", "Carrier" to "WB Stream", "Transport" to "VP8"),
-                socksProxySettings = ApplicationSocksProxySettings(username = "ghost", password = "0123456789abcdef"),
-                isConnectionActive = true,
-                connectionModeOptions = listOf(
-                    ApplicationConnectionModeOption(id = "vpn", title = "VPN", summary = "The whole device goes through the tunnel"),
-                    ApplicationConnectionModeOption(id = "proxy", title = "Proxy", summary = "Only apps pointed at the local SOCKS5 port")
-                ),
-                selectedConnectionModeId = "vpn",
-                killSwitch = true,
-                onDismiss = {},
-                onSaveLogsClick = {},
-                onShareLogsClick = {},
-                onUpdateIntervalSelected = {},
-                onCheckUpdatesClick = {},
-                onDownloadUpdateClick = {},
-                onLaterUpdateClick = {},
-                onSubscriptionShareClick = {},
-                onSubscriptionRouterClick = {},
-                onSubscriptionRefreshClick = {}
+        "settings" to { Settings() },
+        "update" to { ApplicationUpdateOfferSheet(info = update, downloadProgress = 0.4f, onLater = {}, onDownload = {}) },
+        "update-replaced" to { ApplicationUpdateDoneDialog(savedFile = null, onQuit = {}, onClose = {}) },
+        "update-saved" to {
+            ApplicationUpdateDoneDialog(
+                savedFile = "/home/anna/.olcbox/updates/Ghostlane-1.0.560-linux-amd64.AppImage",
+                onQuit = {},
+                onClose = {}
             )
         },
-        "update" to { ApplicationUpdateOfferSheet(info = update, downloadProgress = 0.4f, onLater = {}, onDownload = {}) },
         "router" to {
             RouterExportSheet(
                 entries = listOf(

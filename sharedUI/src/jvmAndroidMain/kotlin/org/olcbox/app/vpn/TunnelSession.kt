@@ -77,4 +77,12 @@ object TunnelSession {
      */
     fun mayFailOpen(behindTunnel: Boolean, isMigration: Boolean, startedBySystem: Boolean): Boolean =
         !behindTunnel && !isMigration && !startedBySystem
+
+    /**
+     * Whether a connect that ended takes the service down with it. Not while an
+     * interface is up (the hold that keeps traffic from leaving outside the
+     * VPN) and not for a VPN Android runs itself, which expects the service.
+     */
+    fun endsFailedSession(failed: Boolean, interfaceUp: Boolean, alwaysOn: Boolean): Boolean =
+        failed && !interfaceUp && !alwaysOn
 }

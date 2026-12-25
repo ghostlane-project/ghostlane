@@ -67,7 +67,7 @@ native code changed.
 | Windows EXE | `.\gradlew.bat :desktopApp:packageReleaseExe` | `desktopApp\build\compose\binaries\main-release\exe\Ghostlane-<version>.exe` |
 | Windows MSI | `.\gradlew.bat :desktopApp:packageReleaseMsi` | `desktopApp\build\compose\binaries\main-release\msi\Ghostlane-<version>.msi` |
 | Windows portable zip | `.\gradlew.bat :desktopApp:packageReleasePortableZip` | `desktopApp\build\compose\binaries\main-release\portable\Ghostlane-<version>-windows-amd64-portable.zip` |
-| Linux AppImage | `./gradlew :desktopApp:packageReleaseLinuxAppImage` | `desktopApp/build/compose/binaries/main-release/appimage/Ghostlane-<version>-amd64.AppImage` |
+| Linux AppImage | `./gradlew :desktopApp:packageReleaseLinuxAppImage` (needs `appimagetool`; `release.yml` pins it and the static runtime) | `desktopApp/build/compose/binaries/main-release/appimage/Ghostlane-<version>-amd64.AppImage` |
 
 ## Native Assets
 
@@ -102,7 +102,9 @@ tunnel simply does not appear, and nothing anywhere says why.
   bundle. A local `packageReleaseDmg` is neither unless `MACOS_SIGN_IDENTITY`
   and the notary credentials are set.
 - Windows installers must be built on Windows with `jpackage` and WiX available.
-- Linux TUN interface: `olcbox0`; the kill switch's dummy device: `olcboxks0`.
+- Linux TUN interface: `ghostlane-app0`; the kill switch's dummy device: `ghostlane-ks0`.
+  Older versions called them `olcbox0` and `olcboxks0`; a leftover under either
+  name is still found and removed.
 - Linux stop removes policy routes and reverts `systemd-resolved` settings when
   `resolvectl` is available. With the kill switch on, that is so for a running
   tunnel you disconnect. When the tunnel's process stops by itself they stay in
@@ -118,9 +120,20 @@ keyAlias=...
 keyPassword=...
 ```
 
+On Linux one root program lasts as long as a connection: it starts hev, waits on
+its standard input, and takes the tunnel down itself on a stop, on hev's death or
+when the app is gone (the kill switch's block stays), so a connection asks for
+the password once.
+
 Linux privilege override. The supported way to get root is the system prompt (`pkexec`). Every root step runs through the shell (`/bin/sh -c <program>` with the program text as arguments), so a `sudo` rule that let the app run without a password would have to allow the shell with any arguments, which is root for every process of that user: that is not recommended, and `sudo` is meant for development only.
 
 ```bash
 OLCBOX_LINUX_PRIVILEGE=pkexec ./gradlew :desktopApp:run
 OLCBOX_LINUX_PRIVILEGE=sudo ./gradlew :desktopApp:run   # development only
+```
+
+Linux window frame. The app draws its own title bar and border on Linux, in its own colours, and hands moving and resizing to the window manager. To have the window manager's frame around the window instead, start the app (the AppImage as well) with:
+
+```bash
+OLCBOX_LINUX_FRAME=system ./gradlew :desktopApp:run
 ```

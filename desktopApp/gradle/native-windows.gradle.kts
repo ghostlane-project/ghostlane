@@ -26,6 +26,8 @@ val generatedNativeResourcePathsByOs =
     extra["generatedNativeResourcePathsByOs"] as MutableMap<String, (String) -> List<String>>
 @Suppress("UNCHECKED_CAST")
 val bundledCorePathsByOs = extra["bundledCorePathsByOs"] as MutableMap<String, List<String>>
+@Suppress("UNCHECKED_CAST")
+val carriedFontPathsByOs = extra["carriedFontPathsByOs"] as MutableMap<String, List<String>>
 val hostDesktopOs = extra["hostDesktopOs"] as String
 val desktopPackageName = extra["desktopPackageName"] as String
 val desktopPackageVersion = extra["desktopPackageVersion"] as String
@@ -95,6 +97,10 @@ generatedNativeResourcePathsByOs["windows"] = { _: String ->
 // program at scripts/ghostlane-core-pin.sh. Its `version` event carries the
 // pin, and no Go core is delivered beside it.
 bundledCorePathsByOs["windows"] = listOf("native/ghostlane-engine.exe")
+
+// Fonts of pictures for a desktop that has none, kept in ../carried: Windows'
+// own emoji font draws no flags.
+carriedFontPathsByOs["windows"] = listOf("fonts/ghostlane-flags.ttf", "fonts/ghostlane-marks.ttf")
 
 if (hostDesktopOs == "windows") {
     val jpackageAppRootDir = layout.buildDirectory.dir("compose/binaries/main-release/app")

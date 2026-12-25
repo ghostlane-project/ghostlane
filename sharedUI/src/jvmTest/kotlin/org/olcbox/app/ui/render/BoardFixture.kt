@@ -13,12 +13,15 @@ import org.olcbox.app.data.model.SubscriptionMetadata
 import org.olcbox.app.data.model.SubscriptionSort
 import org.olcbox.app.net.LocationKind
 import org.olcbox.app.net.OlcrtcSlots
-import org.olcbox.app.net.TransportKind
 import org.olcbox.app.net.transportKind
 import org.olcbox.app.ui.components.kit.ThroughputWindow
 import org.olcbox.app.ui.components.kit.boardAction
 import org.olcbox.app.ui.components.kit.boardHeading
 import org.olcbox.app.ui.components.kit.boardWords
+import org.olcbox.app.ui.components.kit.fill
+import multiplatform_app.sharedui.generated.resources.Res
+import multiplatform_app.sharedui.generated.resources.lowest_latency
+import org.jetbrains.compose.resources.stringResource
 import org.olcbox.app.ui.components.kit.roomIsBlocked
 import org.olcbox.app.ui.components.kit.sortLabel
 import org.olcbox.app.ui.features.home.HomeBoard
@@ -34,6 +37,7 @@ import org.olcbox.app.ui.features.home.statusValue
 import org.olcbox.app.ui.features.home.statusWords
 import org.olcbox.app.ui.features.locations.LocationItem
 import org.olcbox.app.ui.features.locations.PingsState
+import org.olcbox.app.update.currentUpdatePlatform
 import org.olcbox.app.util.nowMillis
 
 /**
@@ -98,7 +102,7 @@ internal object BoardFixture {
 
     private fun partner(now: Long): List<LocationItem> {
         val subscription = SubscriptionMetadata(
-            name = "@Xrayvless_bot",
+            name = "@provider-list",
             used = "44 GB",
             available = "976 GB",
             expiresAtEpochMs = now + 12 * DAY,
@@ -201,6 +205,14 @@ internal object BoardFixture {
         val lowest: Boolean = false,
         /** No server list at all: the screen a new user opens. */
         val empty: Boolean = false,
+        /** A phone with a camera, which the empty board then speaks of. */
+        val canScanQr: Boolean = false,
+        /** What smart connect is trying, said in the strip while the tunnel is asked for. */
+        val progress: String? = null,
+        /** A desktop's proxy session: the line under the strip that says so. */
+        val modeNote: String? = null,
+        /** The name of the room or server in use, where a test wants a long one. */
+        val serverName: String? = null,
         /** Something went wrong, said in the band under the status strip. */
         val notice: String? = null,
         /** How far down the list the screen opens, in points: for a picture of what is under the fold. */
@@ -238,7 +250,16 @@ internal object BoardFixture {
         onFold: (String) -> Unit = {},
         onPin: (String) -> Unit = {},
         onSelect: (String) -> Unit = {},
-        shop: Shop? = null
+        shop: Shop? = null,
+        onFullRoom: () -> Unit = {},
+        onOpenSettings: (String) -> Unit = {},
+        /** The tag beside the brand, which the iPhone alone has ([headerTag]). */
+        tag: String = "OLCRTC CORE",
+        onSettings: () -> Unit = {},
+        /** Another page is drawn over the board. */
+        covered: Boolean = false,
+        /** The system the board is told it runs on. */
+        system: String = currentUpdatePlatform().os
     ) {
         val now = remember { nowMillis() }
         val locations = remember { if (scene.empty) emptyList() else shop?.rows?.invoke(now) ?: locations(now) }
@@ -301,19 +322,19 @@ internal object BoardFixture {
         val selected = locations.firstOrNull { it.storageId == scene.selectedId }
         val selectedConfig = selected?.config
         val selectedSlots = slots[scene.selectedId]
-        val selectedName = selected?.let { locationDisplayParts(it).second }
+        val actualName = scene.serverName ?: selected?.let { locationDisplayParts(it).second }
+        val selectedName = if (scene.lowest) stringResource(Res.string.lowest_latency) else actualName
         val boardWords = boardWords()
         val statusWords = statusWords()
 
         HomeScreenContent(
             chrome = HomeChrome(
-                tag = "OLCRTC CORE",
+                tag = tag,
                 statusLabel = statusLabel(
                     isConnected = scene.connected,
                     isConnecting = scene.connecting,
                     requiresSetup = scene.empty,
-                    hasSeats = selectedSlots != null,
-                    transportLabel = selectedConfig?.transportKind()?.label(),
+                    serverName = actualName,
                     words = statusWords
                 ),
                 statusMeta = {
@@ -323,8 +344,13 @@ internal object BoardFixture {
                         requiresSetup = scene.empty,
                         isFull = roomIsBlocked(selectedSlots, mine = scene.connected),
                         protocolLine = selectedConfig?.protocolLabels()?.joinToString(" · "),
-                        words = statusWords
-                    ) + if (scene.connected) " · HTTP 143ms" else ""
+                        words = statusWords,
+                        isConnecting = scene.connecting,
+                        progress = scene.progress,
+                        transportLabel = selectedConfig?.transportKind()?.label(),
+                        pingLine = boardWords.pingMs.fill(143).takeIf { scene.connected },
+                        lowestServer = actualName.takeIf { scene.lowest }
+                    )
                 },
                 statusValue = {
                     statusValue(
@@ -339,16 +365,17 @@ internal object BoardFixture {
                 traffic = traffic,
                 notice = scene.notice,
                 noticeDismissible = scene.notice != null,
-                heading = boardHeading(model.hasRooms, boardWords),
+                modeNote = scene.modeNote,
+                heading = boardHeading(model.allRooms, boardWords),
+                sort = SubscriptionSort.None,
                 sortLabel = sortLabel(SubscriptionSort.None, boardWords),
                 action = boardAction(
                     requiresSetup = scene.empty,
                     isConnected = scene.connected,
                     isConnecting = scene.connecting,
-                    selectedIsRoom = selectedConfig?.transportKind() == TransportKind.Olcrtc,
                     selectedIsFull = roomIsBlocked(selectedSlots, mine = scene.connected),
                     exitName = selectedName,
-                    selectedIsServer = selectedConfig != null && selectedConfig.transportKind() != TransportKind.Olcrtc,
+                    lowest = scene.lowest,
                     words = boardWords
                 ),
                 showAppSettingsButton = true,
@@ -372,7 +399,8 @@ internal object BoardFixture {
                 collapsible = true,
                 showSettings = scene.admin,
                 showCustomLocation = scene.admin,
-                showGetSubscription = false
+                showGetSubscription = false,
+                canScanQr = scene.canScanQr
             ),
             callbacks = HomeCallbacks(
                 onBrandTap = {},
@@ -380,8 +408,9 @@ internal object BoardFixture {
                 onLockClick = {},
                 onSplitTunnelingClick = {},
                 onAddClick = {},
-                onSettingsClick = {},
-                onSortClick = {},
+                onSettingsClick = onSettings,
+                onSortSelected = {},
+                onFullRoom = onFullRoom,
                 onFilterSelected = {},
                 onActionClick = {},
                 onDismissNotice = {},
@@ -390,7 +419,7 @@ internal object BoardFixture {
                 onLowestSelected = { _, _ -> },
                 onFoldToggle = onFold,
                 onPinToggle = onPin,
-                onLocationSettingsClick = {},
+                onLocationSettingsClick = onOpenSettings,
                 onMeasure = {},
                 onRefreshSubscriptionClick = {},
                 onDeleteLocationClick = {},
@@ -401,7 +430,9 @@ internal object BoardFixture {
                 canPing = { if (shop != null) scene.connected && it == selectedConfig else it.kind == LocationKind.Olcrtc }
             ),
             scrollState = rememberScrollState(initial = with(LocalDensity.current) { scene.scrolledBy.dp.roundToPx() }),
-            snackbarHostState = remember { SnackbarHostState() }
+            snackbarHostState = remember { SnackbarHostState() },
+            covered = covered,
+            system = system
         )
     }
 }

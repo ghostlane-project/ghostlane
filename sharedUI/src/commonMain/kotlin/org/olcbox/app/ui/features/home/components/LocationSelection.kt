@@ -1,5 +1,13 @@
 package org.olcbox.app.ui.features.home.components
 
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.layout.FlowRow
+import org.olcbox.app.ui.components.kit.pkHighlight
+import org.olcbox.app.ui.components.kit.PkTooltip
+import org.olcbox.app.ui.components.kit.LocalPkComputer
+import multiplatform_app.sharedui.generated.resources.empty_board_body_no_qr
+import multiplatform_app.sharedui.generated.resources.empty_board_body
+import multiplatform_app.sharedui.generated.resources.empty_board_title
 import multiplatform_app.sharedui.generated.resources.refresh_list_paused_until
 import org.olcbox.app.util.formatDateTime
 import multiplatform_app.sharedui.generated.resources.mismatch_caption_caps
@@ -14,9 +22,7 @@ import multiplatform_app.sharedui.generated.resources.age_days
 import multiplatform_app.sharedui.generated.resources.age_hours
 import multiplatform_app.sharedui.generated.resources.age_minutes
 import multiplatform_app.sharedui.generated.resources.age_now
-import multiplatform_app.sharedui.generated.resources.board_empty
 import multiplatform_app.sharedui.generated.resources.board_rooms_note
-import multiplatform_app.sharedui.generated.resources.board_rooms_with_seats
 import multiplatform_app.sharedui.generated.resources.custom_locations
 import multiplatform_app.sharedui.generated.resources.filter_all
 import multiplatform_app.sharedui.generated.resources.list_encrypted
@@ -78,6 +84,7 @@ import org.olcbox.app.data.model.LocationConfig
 import org.olcbox.app.data.model.PinnedLocation
 import org.olcbox.app.data.model.RefusedList
 import org.olcbox.app.data.model.SubscriptionMetadata
+import org.olcbox.app.data.model.shownName
 import org.olcbox.app.ui.features.home.LocalSellerButtons
 import org.olcbox.app.ui.features.home.RenewalBlock
 import org.olcbox.app.ui.features.home.RenewalKind
@@ -111,7 +118,6 @@ import org.olcbox.app.ui.components.kit.PkPlanBar
 import org.olcbox.app.ui.components.kit.PkProviderNote
 import org.olcbox.app.ui.components.kit.PkSellerBlock
 import org.olcbox.app.ui.components.kit.PkRoomCard
-import org.olcbox.app.ui.components.kit.PkSectionEyebrow
 import org.olcbox.app.ui.components.kit.SeatDisplay
 import org.olcbox.app.ui.components.kit.pkSubscriptionHost
 import org.olcbox.app.ui.components.kit.pkSubscriptionIsSecret
@@ -127,9 +133,9 @@ import org.olcbox.app.ui.features.locations.PingsState
 import org.olcbox.app.ui.features.locations.offersServerDetail
 import org.olcbox.app.ui.features.locations.components.LatencyButton
 import org.olcbox.app.ui.features.locations.components.SubscriptionRefreshButton
+import org.olcbox.app.ui.features.locations.settingsHidden
 import org.olcbox.app.ui.icons.PkIcons
 import org.olcbox.app.ui.theme.LocalPkPalette
-import org.olcbox.app.util.drawsFlags
 import org.olcbox.app.util.flagOf
 import org.olcbox.app.util.formatDate
 import org.olcbox.app.util.nowMillis
@@ -177,7 +183,7 @@ data class BoardModel(
     val subscriptionGroups: List<BoardGroup>,
     val customLocations: List<LocationItem>,
     /** Whether anything on the board has seats, which decides what it is called. */
-    val hasRooms: Boolean,
+    val allRooms: Boolean,
     val isEmpty: Boolean,
     /**
      * The storage ids of the rows that are pinned. They stand first in their
@@ -352,7 +358,7 @@ fun buildBoardModel(
         totalCount = searched.size,
         subscriptionGroups = groups + refusedGroups,
         customLocations = visible.filter { it.subscriptionUrl.isNullOrBlank() }.sorted().pinnedFirst(),
-        hasRooms = locations.any { it.config?.transportKind() == TransportKind.Olcrtc },
+        allRooms = locations.isNotEmpty() && locations.all { it.config?.transportKind() == TransportKind.Olcrtc },
         isEmpty = locations.isEmpty() && refused.isEmpty(),
         pinnedIds = pinPlace.keys,
         kindCount = allOptions.size,
@@ -385,21 +391,19 @@ internal fun headMarksSelection(
  *
  * The picture is the one the name opens with, or the line's own icon, or its
  * list's. A line that brings none of them and is named by its country's code
- * (`DE Direct`, `GB · olcRTC · VK`) gets the country's flag, where this
- * system draws flags ([drawFlags]): a list whose server puts no flag into its
- * names stood beside one whose server does, as letters beside pictures.
+ * (`DE Direct`, `GB · olcRTC · VK`) gets the country's flag: a list whose
+ * server puts no flag into its names stood beside one whose server does, as
+ * letters beside pictures.
  */
-fun locationDisplayParts(item: LocationItem, drawFlags: Boolean = drawsFlags): Pair<String, String> {
+fun locationDisplayParts(item: LocationItem): Pair<String, String> {
     val metadata = item.metadata
     val raw = metadata?.name?.takeIf { it.isNotBlank() } ?: item.fullName
     val fallbackIcon = metadata?.icon?.takeIf { it.isNotBlank() }
         ?: metadata?.subscription?.icon?.takeIf { it.isNotBlank() }
         ?: ""
     val (emoji, parsed) = parseEmojiAndName(raw, fallbackIcon)
-    val name = parsed.ifBlank { item.config?.displayName().orEmpty() }
-    val picture = emoji.ifBlank {
-        if (drawFlags) TransportGroup.leadingCodeOf(name)?.let(::flagOf).orEmpty() else ""
-    }
+    val name = parsed.ifBlank { item.config?.shownName(item.settingsHidden()).orEmpty() }
+    val picture = emoji.ifBlank { TransportGroup.leadingCodeOf(name)?.let(::flagOf).orEmpty() }
     return picture to name
 }
 
@@ -412,18 +416,14 @@ fun BoardFilterChips(
     onFilterSelected: (String?) -> Unit,
     modifier: Modifier = Modifier,
     /**
-     * Where a phone's search begins: a round button first in the row, which adds
-     * no height. Null where the field is always shown (two panes).
+     * Where the search begins: a round button first in the row, which adds no
+     * height. Null while the field itself is shown.
      */
     onSearchClick: (() -> Unit)? = null,
     searchFocus: FocusRequester? = null
 ) {
     val active = model.filterOptions.firstOrNull { it.key == activeFilterKey }
-    Row(
-        modifier = modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(7.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
+    val chips: @Composable () -> Unit = {
         if (onSearchClick != null) {
             PkSearchButton(
                 label = stringResource(Res.string.search_rooms),
@@ -431,8 +431,6 @@ fun BoardFilterChips(
                 modifier = if (searchFocus != null) Modifier.focusRequester(searchFocus) else Modifier
             )
         }
-        // The row scrolls, so the last chip would otherwise sit flush against the
-        // screen edge and read as cut off rather than as scrollable.
         if (model.showChips) PkFilterChip(
             label = stringResource(Res.string.filter_all),
             selected = active == null,
@@ -449,7 +447,27 @@ fun BoardFilterChips(
                 }
             )
         }
-        Spacer(Modifier.width(16.dp))
+    }
+    if (LocalPkComputer.current) {
+        // All of them in sight: a mouse wheel does not scroll sideways, and a
+        // chip past the edge of the window is a filter nobody has.
+        FlowRow(
+            modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp),
+            itemVerticalAlignment = Alignment.CenterVertically
+        ) { chips() }
+    } else {
+        // The margins scroll with the chips, so that they slide out under the
+        // edge of the screen and are not sliced short of it.
+        Row(
+            modifier = modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) { chips() }
     }
 }
 
@@ -498,11 +516,16 @@ fun RoomBoard(
     onGetSubscriptionClick: () -> Unit,
     modifier: Modifier = Modifier,
     /** Clears the search and the chip: the way out of a board that shows nothing. */
-    onShowAll: () -> Unit = {}
+    onShowAll: () -> Unit = {},
+    /** A press on a full room, which does not choose it. */
+    onFullRoom: () -> Unit = {},
+    /** Whether this device can read a QR code, which is what the empty board offers. */
+    canScanQr: Boolean = false
 ) {
     if (model.isEmpty) {
         RelaySetupCard(
             modifier = modifier,
+            canScanQr = canScanQr,
             onAddLocationClick = onAddLocationClick,
             showCustomLocation = showCustomLocation
         )
@@ -523,6 +546,10 @@ fun RoomBoard(
                 color = LocalPkPalette.current.textDim
             )
         }
+        // What a seat is, said once, beside the first list that shows any.
+        val seatsNoteAt = model.subscriptionGroups.firstOrNull { group ->
+            group.locations.any { it.storageId in olcrtcSlots }
+        }?.key
         model.subscriptionGroups.forEach { group ->
             val ids = group.locations.map { it.storageId }
             // A group comes from groupBy over at least one location, or is a
@@ -634,6 +661,14 @@ fun RoomBoard(
                     }
                 }
 
+                if (group.key == seatsNoteAt && !isCollapsed) {
+                    Text(
+                        text = stringResource(Res.string.board_rooms_note),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = LocalPkPalette.current.textDim
+                    )
+                }
+
                 if (fraction != null && !isCollapsed) {
                     PkPlanBar(
                         label = planLabel(subscription?.expiresAtEpochMs, nowMillis(), words),
@@ -729,7 +764,8 @@ fun RoomBoard(
                                 } else {
                                     null
                                 },
-                                onMeasure = { onMeasure(listOf(location.storageId)) }
+                                onMeasure = { onMeasure(listOf(location.storageId)) },
+                                onFullRoom = onFullRoom
                             )
                         }
                     }
@@ -753,7 +789,18 @@ fun RoomBoard(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    PkSectionEyebrow(text = stringResource(Res.string.custom_locations), modifier = Modifier.weight(1f))
+                    // Set like the name of a list, which is what it stands beside.
+                    Text(
+                        text = stringResource(Res.string.custom_locations),
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontSize = 14.sp,
+                            lineHeight = 19.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = 0.sp
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f)
+                    )
                     if (model.customLocations.any { it.config?.let(canPing) == true }) {
                         LatencyButton(
                             isRunning = isCustomPinging,
@@ -775,18 +822,21 @@ fun RoomBoard(
                         pinned = location.storageId in model.pinnedIds,
                         onPinToggle = { onPinToggle(location.storageId) },
                         onClick = { onLocationSelected(location.storageId) },
-                        // Always, unlike the rows above. A server list owns its
-                        // locations and editing one by hand is plumbing, so that
-                        // stays behind the admin gate. A custom location was added
-                        // by the person looking at it, and anyone who can add one
-                        // must be able to delete it.
-                        onLongClick = { onLocationSettingsClick(location.storageId) },
+                        // Behind the same gate as the rows above: without it the
+                        // page this opens sends the person straight back, which
+                        // looked like a crash. The bin removes the server.
+                        onLongClick = if (location.offersServerDetail(showSettings)) {
+                            { onLocationSettingsClick(location.storageId) }
+                        } else {
+                            null
+                        },
                         onMeasure = { onMeasure(listOf(location.storageId)) },
                         // Shown, not hidden behind a long press: this row exists
                         // because the user typed it in, and until now the only way
                         // to take it back out was a gesture nothing announces and
                         // a settings screen the admin gate can hide entirely.
-                        onDelete = { onDeleteLocationClick(location.storageId) }
+                        onDelete = { onDeleteLocationClick(location.storageId) },
+                        onFullRoom = onFullRoom
                     )
                 }
             }
@@ -836,19 +886,27 @@ private fun NothingMatches(query: String, onShowAll: () -> Unit) {
 @Composable
 private fun RemoveAffordance(label: String, onClick: () -> Unit) {
     val palette = LocalPkPalette.current
-    Box(
-        modifier = Modifier
-            .size(28.dp)
-            .clip(CircleShape)
-            .clickable(onClick = onClick, onClickLabel = label, role = Role.Button),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(
-            imageVector = PkIcons.Delete,
-            contentDescription = label,
-            tint = palette.textMuted,
-            modifier = Modifier.size(15.dp)
-        )
+    PkTooltip(label) {
+        Box(
+            modifier = Modifier
+                .size(28.dp)
+                .clip(CircleShape)
+                .clickable(
+                    interactionSource = null,
+                    indication = pkHighlight(CircleShape),
+                    onClickLabel = label,
+                    role = Role.Button,
+                    onClick = onClick
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = PkIcons.Delete,
+                contentDescription = label,
+                tint = palette.textMuted,
+                modifier = Modifier.size(15.dp)
+            )
+        }
     }
 }
 
@@ -867,7 +925,8 @@ private fun BoardRoomCard(
     onClick: () -> Unit,
     onLongClick: (() -> Unit)?,
     onMeasure: () -> Unit,
-    onDelete: (() -> Unit)? = null
+    onDelete: (() -> Unit)? = null,
+    onFullRoom: () -> Unit = {}
 ) {
     val (emoji, name) = locationDisplayParts(location)
     // The one thing the app is certain of: it is connected, and to this location.
@@ -895,6 +954,7 @@ private fun BoardRoomCard(
         pinned = pinned,
         onPinToggle = onPinToggle,
         onClick = onClick,
+        onBlockedClick = onFullRoom,
         onLongClick = onLongClick,
         // No MEASURE where the platform says nothing can be measured — a button
         // whose only outcome is a snackbar explaining that it cannot work is
@@ -981,19 +1041,38 @@ private fun SellerBlockUnderList(block: RenewalBlock?, onOpenUrl: (String) -> Un
 private fun RelaySetupCard(
     onAddLocationClick: () -> Unit,
     showCustomLocation: Boolean,
+    canScanQr: Boolean,
     modifier: Modifier = Modifier
 ) {
+    val palette = LocalPkPalette.current
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        PkSectionEyebrow(stringResource(Res.string.board_empty))
-
-        // What the app is, said once, on the one screen a first-run user and an
-        // App Store reviewer both see. The empty state used to be the words
-        // "Import a server list to start" and nothing else — which was submitted
-        // as screenshot one, and describes every client on the store.
-        PkEmptyBoardNote()
+        // What to do, and nothing else: the person on this screen has no server
+        // yet, and may never see a room with seats.
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                .border(1.dp, palette.hairline, RoundedCornerShape(16.dp))
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = stringResource(Res.string.empty_board_title),
+                style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp),
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = stringResource(
+                    if (canScanQr) Res.string.empty_board_body else Res.string.empty_board_body_no_qr
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.textDim
+            )
+        }
 
         // No "add a server list" affordance here: the action bar at the bottom of
         // this screen already is one, in lime, full width. Two of them a thumb
@@ -1006,31 +1085,6 @@ private fun RelaySetupCard(
                 onClick = onAddLocationClick
             )
         }
-    }
-}
-
-@Composable
-private fun PkEmptyBoardNote() {
-    val palette = LocalPkPalette.current
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
-            .border(1.dp, palette.hairline, RoundedCornerShape(16.dp))
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        Text(
-            text = stringResource(Res.string.board_rooms_with_seats),
-            style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp),
-            color = MaterialTheme.colorScheme.onSurface
-        )
-        Text(
-            text = stringResource(Res.string.board_rooms_note),
-            style = MaterialTheme.typography.bodySmall,
-            color = palette.textDim
-        )
     }
 }
 

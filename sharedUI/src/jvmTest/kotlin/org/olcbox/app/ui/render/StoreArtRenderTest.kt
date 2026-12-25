@@ -233,7 +233,7 @@ class StoreArtRenderTest {
     private fun Session(width: Dp) {
         Box(Modifier.width(width).shadow(18.dp, RoundedCornerShape(16.dp))) {
             PkStatusStrip(
-                label = "in a room · olcRTC",
+                label = "connected · olcRTC",
                 isActive = true,
                 isBusy = false,
                 meta = { "↓ 2.6 GB   ↑ 516 MB" },

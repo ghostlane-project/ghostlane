@@ -12,6 +12,8 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import java.awt.image.BufferedImage
 import java.awt.image.MultiResolutionImage
+import java.io.File
+import javax.imageio.ImageIO
 import kotlin.math.abs
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -25,22 +27,14 @@ class DesktopTrayIconTest {
     @OptIn(InternalComposeUiApi::class)
     @BeforeTest fun startTheGraphics() = registerSkikoComposeImplementation()
 
-    @Test fun theMacMenuBarGetsTheMarkInBlackForATemplateImage() {
-        assertEquals(
-            TrayIconLook.Mark(Color.Black, DesktopTrayIcon.MAC_INK_FRACTION),
-            DesktopTrayIcon.look(DesktopOs.MacOS, windowsTaskbarIsLight = null, connected = true)
-        )
-    }
-
-    /** A template image has no colour to turn; what it can be is fainter. */
-    @Test fun theMacMenuBarDimsTheMarkWhileTheVpnIsDown() {
-        assertEquals(
-            TrayIconLook.Mark(
-                Color.Black.copy(alpha = DesktopTrayIcon.MAC_IDLE_ALPHA),
-                DesktopTrayIcon.MAC_INK_FRACTION
-            ),
-            DesktopTrayIcon.look(DesktopOs.MacOS, windowsTaskbarIsLight = null, connected = false)
-        )
+    /** Full strength in both states: a faint menu bar icon reads as switched off. */
+    @Test fun theMacMenuBarGetsTheMarkInFullBlackAndTellsTheStateByShape() {
+        for (connected in listOf(true, false)) {
+            assertEquals(
+                TrayIconLook.Mark(Color.Black, DesktopTrayIcon.MAC_INK_FRACTION, template = true, hollow = !connected),
+                DesktopTrayIcon.look(DesktopOs.MacOS, windowsTaskbarIsLight = null, connected = connected)
+            )
+        }
     }
 
     @Test fun windowsDrawsTheMarkInTheColourOfItsOwnTaskbarIcons() {
@@ -88,19 +82,16 @@ class DesktopTrayIconTest {
         )
     }
 
-    @Test fun linuxKeepsTheColouredTileAndMarksItWhileTheVpnIsUp() {
-        assertEquals(
-            TrayIconLook.AppIcon(live = false),
-            DesktopTrayIcon.look(DesktopOs.Linux, windowsTaskbarIsLight = null, connected = false)
-        )
-        assertEquals(
-            TrayIconLook.AppIcon(live = true),
-            DesktopTrayIcon.look(DesktopOs.Linux, windowsTaskbarIsLight = null, connected = true)
-        )
-        assertEquals(
-            TrayIconLook.AppIcon(live = false),
-            DesktopTrayIcon.look(DesktopOs.Other, windowsTaskbarIsLight = true, connected = false)
-        )
+    /** The panel is handed the pixels over D-Bus, so the rounded tile keeps its clear corners. */
+    @Test fun linuxGetsTheAppsOwnTileAndTheFrameWhileTheVpnIsUp() {
+        for (os in listOf(DesktopOs.Linux, DesktopOs.Other)) {
+            for (connected in listOf(false, true)) {
+                assertEquals(
+                    TrayIconLook.AppIcon(live = connected),
+                    DesktopTrayIcon.look(os, windowsTaskbarIsLight = null, connected = connected)
+                )
+            }
+        }
     }
 
     @Test fun offWindowsTheTaskbarIsUnknownRatherThanACrash() {
@@ -113,7 +104,7 @@ class DesktopTrayIconTest {
      * come out as a solid rounded square.
      */
     @Test fun theMenuBarImageIsBlackInkOnTransparency() {
-        val image = renderAsTheTrayDoes(LaneMarkPainter(Color.Black, DesktopTrayIcon.MAC_INK_FRACTION))
+        val image = renderAsTheTrayDoes(menuBarMark(connected = true))
         var inked = 0
         var clear = 0
         image.forEachPixel { argb ->
@@ -129,18 +120,19 @@ class DesktopTrayIconTest {
         assertTrue(clear > inked, "the mark is a glyph on transparency, not a filled tile")
     }
 
-    /** While the VPN is down the menu bar mark is the same black ink, at half strength and no more. */
-    @Test fun theIdleMenuBarMarkIsTheSameInkAtHalfStrength() {
-        val image = renderAsTheTrayDoes(
-            LaneMarkPainter(Color.Black.copy(alpha = DesktopTrayIcon.MAC_IDLE_ALPHA), DesktopTrayIcon.MAC_INK_FRACTION)
-        )
+    /** Idle, the same mark with its front dot open: same size, same strength, less ink. */
+    @Test fun theIdleMenuBarMarkIsAsStrongAndItsFrontDotIsARing() {
+        val idle = renderAsTheTrayDoes(menuBarMark(connected = false))
+        val up = renderAsTheTrayDoes(menuBarMark(connected = true))
+        assertEquals(up.inkBounds(), idle.inkBounds())
         var strongest = 0
-        image.forEachPixel { argb ->
-            val alpha = argb ushr 24
-            if (alpha != 0) assertEquals(0, argb and 0xFFFFFF, "a template pixel with colour: 0x${argb.toUInt().toString(16)}")
-            strongest = maxOf(strongest, alpha)
+        var opened = 0
+        for (y in 0 until idle.height) for (x in 0 until idle.width) {
+            strongest = maxOf(strongest, idle.getRGB(x, y) ushr 24)
+            if (up.getRGB(x, y) ushr 24 == 0xFF && idle.getRGB(x, y) ushr 24 == 0) opened++
         }
-        assertTrue(strongest in 110..140, "the idle ink is at $strongest of 255, meant about half")
+        assertEquals(0xFF, strongest, "the idle ink is at full strength")
+        assertTrue(opened >= 8, "only $opened pixels tell idle from connected")
     }
 
     /** The frame goes all round in the colour that means "up", and the tile inside it is the tile. */
@@ -165,7 +157,7 @@ class DesktopTrayIconTest {
      * beside it instead of edge to edge.
      */
     @Test fun theMarkSitsCentredWithAMarginAllRound() {
-        val image = renderAsTheTrayDoes(LaneMarkPainter(Color.Black, DesktopTrayIcon.MAC_INK_FRACTION))
+        val image = renderAsTheTrayDoes(menuBarMark(connected = true))
         val ink = image.inkBounds()
 
         assertTrue(ink.left > 0 && ink.top > 0, "ink touches the top or left edge: $ink")
@@ -189,6 +181,46 @@ class DesktopTrayIconTest {
         val retina = (image as MultiResolutionImage).getResolutionVariant(44.0, 44.0)
         return retina as BufferedImage
     }
+
+    @Test fun picturesOfTheTrayIcons() {
+        val dir = File("build/tray-icons").apply { mkdirs() }
+        val looks = mapOf(
+            "mac-idle" to menuBarMark(connected = false),
+            "mac-up" to menuBarMark(connected = true),
+            "windows-idle" to LaneMarkPainter(Color.White, DesktopTrayIcon.WINDOWS_INK_FRACTION),
+            "windows-up" to LaneMarkPainter(DesktopTrayIcon.LIVE, DesktopTrayIcon.WINDOWS_INK_FRACTION)
+        )
+        for ((name, painter) in looks) {
+            for ((side, density) in listOf(16f to 1f, 22f to 1f, 22f to 2f)) {
+                val image = painter.toAwtImage(Density(density), LayoutDirection.Ltr, Size(side, side))
+                val px = (side * density).toDouble()
+                val variant = (image as MultiResolutionImage).getResolutionVariant(px, px) as BufferedImage
+                ImageIO.write(variant, "png", File(dir, "$name-${px.toInt()}.png"))
+            }
+        }
+    }
+
+    /** The Linux tray's pictures, as the panel is handed them. */
+    @Test fun theLinuxTrayGetsThePicturesDrawnForItsSizes() {
+        val dir = File("build/tray-icons").apply { mkdirs() }
+        val drawn = DesktopWindowIcon.images(File("../desktopApp/appIcons/WindowsIcon.ico").readBytes())
+        for (connected in listOf(false, true)) {
+            val icons = linuxTrayIcons(ColorPainter(Color.Red), connected, drawn)
+            assertEquals(listOf(16, 20, 24, 32, 40, 48), icons.map { it.width })
+            for (icon in icons) {
+                // Clear at the corners, which AWT's tray could not be.
+                assertTrue(icon.argb[0] ushr 24 < 16, "${icon.width}: the corner is not clear")
+                val image = BufferedImage(icon.width, icon.height, BufferedImage.TYPE_INT_ARGB)
+                image.setRGB(0, 0, icon.width, icon.height, icon.argb, 0, icon.width)
+                ImageIO.write(image, "png", File(dir, "linux-${if (connected) "up" else "idle"}-${icon.width}.png"))
+            }
+        }
+        // With no icon file to read there is still a picture.
+        assertEquals(LINUX_TRAY_ICON_SIZES, linuxTrayIcons(ColorPainter(Color.Red), false, emptyList()).map { it.width })
+    }
+
+    private fun menuBarMark(connected: Boolean) =
+        LaneMarkPainter(Color.Black, DesktopTrayIcon.MAC_INK_FRACTION, template = true, hollow = !connected)
 
     private fun contrast(a: Color, b: Color): Float {
         val lighter = maxOf(a.luminance(), b.luminance())

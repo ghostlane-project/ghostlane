@@ -436,6 +436,10 @@ kotlin {
             implementation(libs.ktor.client.mock)
         }
 
+        jvmTest.dependencies {
+            implementation(libs.navigationevent.compose)
+        }
+
         androidMain.dependencies {
             implementation(libs.androidx.activityCompose)
             implementation(libs.androidx.core)
@@ -458,6 +462,15 @@ kotlin {
             implementation(libs.ktor.client.okhttp)
             implementation(libs.kstore.file)
             implementation(libs.jna)
+            // The Linux tray icon (LinuxTray).
+            implementation(libs.dbus.java.core)
+            implementation(libs.dbus.java.transport.unix)
+        }
+
+        jvmTest.dependencies {
+            // Already in the app, under Compose's back handling; named here so a
+            // test can send the step back that a window sends for Escape.
+            implementation("org.jetbrains.androidx.navigationevent:navigationevent-compose:1.1.0")
         }
 
         iosMain.dependencies {
@@ -519,6 +532,8 @@ tasks.withType<org.gradle.api.tasks.testing.Test>().matching { it.name == "jvmTe
     outputs.dir(layout.buildDirectory.dir("xray-configs"))
     dependsOn(stageCheckNative)
     classpath += files(checkNativeResources)
+    // The fonts of flags the Windows and Linux packages carry; see desktopApp/build.gradle.kts.
+    classpath += files(rootProject.layout.projectDirectory.dir("desktopApp/carried"))
     // OlcboxVpnServiceNativeRunTest reads the Android service's source, which
     // nothing these tests are compiled from or run with is built from. Named as
     // an input, a change to that file alone runs them again; otherwise they are
@@ -526,9 +541,32 @@ tasks.withType<org.gradle.api.tasks.testing.Test>().matching { it.name == "jvmTe
     inputs.file(layout.projectDirectory.file("src/androidMain/kotlin/org/olcbox/app/vpn/service/OlcboxVpnService.kt"))
         .withPropertyName("androidVpnServiceSource")
         .withPathSensitivity(PathSensitivity.RELATIVE)
+    // AndroidSystemSourceTest reads what Android reads of the app.
+    inputs.dir(rootProject.layout.projectDirectory.dir("androidApp/src/main/res"))
+        .withPropertyName("androidAppResources")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.files(
+        rootProject.layout.projectDirectory.file("androidApp/src/main/AndroidManifest.xml"),
+        rootProject.layout.projectDirectory.file("androidApp/src/main/kotlin/org/olcbox/app/AppActivity.kt"),
+        rootProject.layout.projectDirectory.file("androidApp/src/main/kotlin/org/olcbox/app/QuickSettingsTileService.kt"),
+        layout.projectDirectory.file("src/androidMain/kotlin/org/olcbox/app/vpn/ExpiryNotifier.kt"),
+        layout.projectDirectory.file("src/androidMain/kotlin/org/olcbox/app/ui/activities/QrScannerActivity.kt")
+    ).withPropertyName("androidSystemSources").withPathSensitivity(PathSensitivity.RELATIVE)
     // The same for WindowsInstallerScriptTest and the script of the Windows installers.
     inputs.file(rootProject.layout.projectDirectory.file("scripts/windows-msi.ps1"))
         .withPropertyName("windowsInstallerScript")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+    // And for the tests of the window's icon and of the class a Linux desktop
+    // knows the window by: the art, and the three files that name the class.
+    inputs.files(
+        listOf(
+            "desktopApp/appIcons/WindowsIcon.ico",
+            "desktopApp/build.gradle.kts",
+            "desktopApp/gradle/native-linux.gradle.kts",
+            "desktopApp/src/main/kotlin/main.kt"
+        ).map { rootProject.layout.projectDirectory.file(it) }
+    )
+        .withPropertyName("desktopWindowFiles")
         .withPathSensitivity(PathSensitivity.RELATIVE)
     // What a failed test said, and not only the line it said it on: the checks
     // keep the log and no report.

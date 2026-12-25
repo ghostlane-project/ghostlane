@@ -1,0 +1,2 @@
+linux | partial | sharedUI/src/jvmTest/kotlin/org/olcbox/app/desktop/DesktopWindowIconTest.kt::theWindowsIconFileGivesEverySizeATitleBarATaskbarAndASwitcherAskFor | the pictures it is given; the taskbar is looked at on a real desktop
+windows | partial | sharedUI/src/jvmTest/kotlin/org/olcbox/app/desktop/DesktopWindowIconTest.kt::theWindowsIconFileGivesEverySizeATitleBarATaskbarAndASwitcherAskFor | the pictures it is given; the taskbar is looked at on a real desktop

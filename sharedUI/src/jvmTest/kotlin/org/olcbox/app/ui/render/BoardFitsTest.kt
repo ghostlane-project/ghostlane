@@ -7,6 +7,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import org.olcbox.app.data.model.LocationConfig
 import org.olcbox.app.net.LocationKind
 import org.olcbox.app.ui.components.kit.pkTied
+import org.olcbox.app.util.flagOf
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -45,6 +46,14 @@ class BoardFitsTest {
         "admin" to BoardFixture.Scene(connected = true, admin = true, lowest = true),
         "new" to BoardFixture.Scene(connected = false, empty = true),
         "failed" to BoardFixture.Scene(connected = false, seats = false, notice = BoardFixture.NOTICE),
+        // Smart connect on its way, saying what it tries.
+        "trying" to BoardFixture.Scene(
+            connected = false, connecting = true, progress = "Only domestic sites answer here: connecting through CA · olcRTC · MTS"
+        ),
+        "lowest" to BoardFixture.Scene(connected = false, lowest = true),
+        // A name longer than most, and a desktop's proxy session under it.
+        "long name" to BoardFixture.Scene(connected = true, serverName = "United Arab Emirates 2", modeNote = PROXY_NOTE),
+        "long name idle" to BoardFixture.Scene(connected = false, serverName = "United Arab Emirates 2"),
         // Two rooms pinned, one of them in a list that is folded away: the
         // board of somebody who uses two rooms out of thirty-five.
         "pinned" to BoardFixture.Scene(
@@ -121,7 +130,11 @@ class BoardFitsTest {
             val tags = onAllNodesWithText("VP8", useUnmergedTree = true).fetchSemanticsNodes().map { it.place() }
             val tag = tags.first { it.top >= name.top }
             assertTrue(tag.top >= name.bottom, "the tag is still beside a name it leaves no room for: name $name, tag $tag")
-            assertEquals(name.left, tag.left, 1f, "the tag does not start where the name does")
+            // The line begins with the country's flag, the name after it.
+            val flag = onAllNodesWithText(flagOf("CA"), useUnmergedTree = true).fetchSemanticsNodes().map { it.place() }
+                .first { it.top < name.bottom && it.bottom > name.top }
+            assertTrue(flag.right < name.left, "the flag is not in front of the name: flag $flag, name $name")
+            assertEquals(flag.left, tag.left, 1f, "the tag does not start where the line of the name does")
         }
     }
 
@@ -156,8 +169,8 @@ class BoardFitsTest {
     @Test fun overAListOfOneKindTheSearchStandsBesideTheSort() {
         val phone = Phone("iphone", 393, 852, language = "en")
         measuredOn(phone, { BoardFixture.Home(BoardFixture.Scene(connected = false), shop = oneKind()) }) {
-            val search = onNodeWithContentDescription("Search rooms", useUnmergedTree = true).fetchSemanticsNode().place()
-            val sort = onNodeWithText("AS SERVED", useUnmergedTree = true).fetchSemanticsNode().place()
+            val search = onNodeWithContentDescription("Search servers", useUnmergedTree = true).fetchSemanticsNode().place()
+            val sort = onNodeWithText("PROVIDER'S ORDER", useUnmergedTree = true).fetchSemanticsNode().place()
             assertTrue(search.top < sort.bottom && search.bottom > sort.top, "the search has a row of its own: search $search, sort $sort")
             assertTrue(search.right < sort.left, "the search is not before the sort: search $search, sort $sort")
         }
@@ -175,5 +188,9 @@ class BoardFitsTest {
             }
         }
         assertTrue(cut.isEmpty(), "cut on the board:\n" + cut.joinToString("\n"))
+    }
+
+    private companion object {
+        const val PROXY_NOTE = "Only apps that use the system proxy are covered"
     }
 }

@@ -5,21 +5,24 @@ Ghostlane подключает к серверам, которые дал ваш
 ## Установить
 
 - iPhone: [App Store](https://apps.apple.com/app/id6795355210).
-- Android и Android TV: [Google Play](https://play.google.com/store/apps/details?id=org.proofkit.app) или APK со [страницы релизов](https://github.com/ghostlane-project/ghostlane/releases).
-- macOS, Windows, Linux: [страница релизов](https://github.com/ghostlane-project/ghostlane/releases).
+- Android и Android TV: [Google Play](https://play.google.com/store/apps/details?id=org.proofkit.app) или [APK](https://github.com/ghostlane-project/ghostlane/releases/latest/download/Ghostlane-universal.apk).
+- Mac: [для процессоров Apple](https://github.com/ghostlane-project/ghostlane/releases/latest/download/Ghostlane-mac-arm64.dmg) (M1 и новее) или [для Intel](https://github.com/ghostlane-project/ghostlane/releases/latest/download/Ghostlane-mac-x64.dmg).
+- Windows: [установщик](https://github.com/ghostlane-project/ghostlane/releases/latest/download/Ghostlane-win-x64.exe).
+- Linux: [AppImage](https://github.com/ghostlane-project/ghostlane/releases/latest/download/Ghostlane-linux-x64.AppImage). Разрешите запуск файла (Свойства → Выполняемый файл или `chmod +x`) и откройте его.
+- Все остальные файлы: [страница релизов](https://github.com/ghostlane-project/ghostlane/releases).
 
 ## Добавить серверы
 
 Если на странице провайдера есть кнопка Ghostlane, нажмите её: приложение откроется и спросит, добавить ли список. Или нажмите **+** и выберите:
 
-- **Вставить ссылку или URI**: адрес списка или ссылка на один сервер. Ссылка, сделанная для другого приложения, тоже подойдёт.
+- **Вставить ссылку**: адрес списка или ссылка на один сервер. Ссылка, сделанная для другого приложения, тоже подойдёт.
 - **Сканировать QR-код**: камера включается только на этом экране.
-- **Импорт из файла**.
+- **Открыть файл**.
 - **С телефона**, на телевизоре: отсканируйте код телефоном и вставьте ссылку там.
 
 ## Подключиться
 
-Выберите сервер и нажмите кнопку подключения. В первый раз система спросит разрешение добавить VPN.
+Выберите сервер и нажмите «Подключиться». В первый раз система спросит разрешение добавить VPN.
 
 Если сервер не открывается, попробуйте тот же сервер по другому протоколу. Например, **WebTunnel** снаружи выглядит как обычный сайт со своим доменом и сертификатом и часто работает там, где режут Reality или Hysteria2.
 
@@ -44,7 +47,7 @@ Ghostlane подключает к серверам, которые дал ваш
 3. Проверьте, открываются ли сайты без VPN.
 4. Не помогло: напишите провайдеру.
 
-Если похоже на ошибку приложения, [откройте issue](https://github.com/ghostlane-project/ghostlane/issues), можно по-русски. Укажите платформу, версию приложения, протокол и сеть (Wi-Fi или мобильная) и приложите диагностику: первая кнопка вверху главного экрана, затем «Экспорт». Адреса и ключи из неё убраны. Ссылку на список в issue не вставляйте: по ней можно подключиться.
+Если похоже на ошибку приложения, [откройте issue](https://github.com/ghostlane-project/ghostlane/issues), можно по-русски. Укажите платформу, версию приложения, протокол и сеть (Wi-Fi или мобильная) и приложите журнал: первая кнопка вверху главного экрана, затем «Сохранить» или «Поделиться». Адреса и ключи из неё убраны. Ссылку на список в issue не вставляйте: по ней можно подключиться.
 
 ## Приватность
 

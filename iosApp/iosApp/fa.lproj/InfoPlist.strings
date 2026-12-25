@@ -1,0 +1,2 @@
+/* What iOS shows when it asks for a permission: the keys of Info.plist. */
+"NSCameraUsageDescription" = "دوربین فقط برای خواندن کد QR فهرست سرورها استفاده می‌شود. هیچ عکس یا ویدیویی ضبط، ذخیره یا ارسال نمی‌شود.";

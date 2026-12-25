@@ -1,9 +1,14 @@
 package org.olcbox.app.desktop
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.WindowDecoration
 import com.sun.jna.Native
 import com.sun.jna.Pointer
 import com.sun.jna.ptr.IntByReference
@@ -32,7 +37,13 @@ import javax.swing.JFrame
  * - Windows: DWM is asked for a dark caption, and on Windows 11 for a caption in
  *   the app's own background colour — no custom-drawn title bar, so snapping,
  *   the system menu and the caption buttons stay the system's.
- * - Linux: the window manager draws the frame and is left alone.
+ * - Linux: the window manager would draw the frame, in the desktop's colours
+ *   and with no way to ask for others, so the window asks for none and the app
+ *   draws its own ([LinuxWindowFrame]). `OLCBOX_LINUX_FRAME=system` gives the
+ *   window manager's back.
+ *
+ * On Windows and Linux the window is given the app's icon as well
+ * ([DesktopWindowIcon]).
  */
 object DesktopWindowChrome {
 
@@ -66,11 +77,14 @@ object DesktopWindowChrome {
             // bar, black on a light one. Read once, when the first tray icon's
             // peer class loads (JDK-8252015, JDK 17+).
             "apple.awt.enableTemplateImages" to "true",
+            // The window's menu goes to the menu bar at the top of the screen,
+            // not into the window.
+            "apple.laf.useScreenMenuBar" to "true",
             // Follow the system appearance instead of the forced light Aqua
             // (JDK-8231438, JDK 14+): the tray's menu, the file dialogs and the
             // traffic lights then match the rest of the Mac. Safe here because
             // nothing on screen is a Swing component — the window is Compose,
-            // the dialogs and menus are native. Read when AWT launches
+            // the dialogs are native and so is the menu bar above the screen. Read when AWT launches
             // NSApplication.
             "apple.awt.application.appearance" to "system"
         )
@@ -96,12 +110,46 @@ object DesktopWindowChrome {
                 putClientProperty(WINDOW_TITLE_VISIBLE, false)
             }
             DesktopOs.Windows -> WindowsCaption.applyOnceDisplayable(window)
-            DesktopOs.Linux, DesktopOs.Other -> Unit
+            DesktopOs.Linux -> if (OwnWindowFrame.isUsed(os, System.getenv(OwnWindowFrame.SWITCH))) LinuxWindowFrame.install(window)
+            DesktopOs.Other -> Unit
         }
+        if (DesktopWindowIcon.isOurs(os)) DesktopWindowIcon.applyOnceDisplayable(window)
+    }
+
+    /** Who draws the frame around the window: what `SwingWindow(decoration = …)` is told. */
+    @OptIn(ExperimentalComposeUiApi::class)
+    fun decoration(): WindowDecoration = decoration(DesktopPaths.os, System.getenv(OwnWindowFrame.SWITCH))
+
+    /**
+     * No width for Compose's own resizer: it lies in the content, under every
+     * sheet that is open, and the title bar is not part of the content.
+     */
+    @OptIn(ExperimentalComposeUiApi::class)
+    internal fun decoration(os: DesktopOs, setting: String?): WindowDecoration =
+        if (OwnWindowFrame.isUsed(os, setting)) WindowDecoration.Undecorated(resizerThickness = 0.dp)
+        else WindowDecoration.SystemDefault
+
+    /**
+     * Gives the buttons of the title bar the app draws their names, which a
+     * screen reader says. It is composed with the window's content because the
+     * strings are read there; where the system draws the bar it does nothing.
+     */
+    @Composable
+    fun NameTitleBarButtons(window: JFrame) {
+        val frame = remember(window) { LinuxWindowFrame.of(window) } ?: return
+        val names = mapOf(
+            TitleBarButton.Minimize to DesktopText.Minimize.text(),
+            TitleBarButton.Maximize to DesktopText.Maximize.text(),
+            TitleBarButton.Restore to DesktopText.Restore.text(),
+            TitleBarButton.Close to DesktopText.Close.text()
+        )
+        SideEffect { frame.name(names) }
     }
 
     /**
-     * How far the app keeps its content below the top edge of the window.
+     * How far the app keeps its content below the top edge of the window. Only a
+     * Mac's bar lies over the content; the others, the app's own on Linux among
+     * them, stand above it.
      *
      * Zero in full screen: macOS hides the title bar there and slides it back
      * over the content only while the pointer is at the top of the screen, the

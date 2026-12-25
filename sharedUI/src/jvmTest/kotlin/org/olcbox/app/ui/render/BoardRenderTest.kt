@@ -31,6 +31,14 @@ class BoardRenderTest {
             "admin" to BoardFixture.Scene(connected = true, admin = true, lowest = true),
             "new" to BoardFixture.Scene(connected = false, empty = true),
             "failed" to BoardFixture.Scene(connected = false, seats = false, notice = BoardFixture.NOTICE),
+            // Smart connect on its way, saying what it tries.
+            "trying" to BoardFixture.Scene(
+                connected = false, connecting = true, progress = "Only domestic sites answer here: connecting through CA · olcRTC · MTS"
+            ),
+            "lowest" to BoardFixture.Scene(connected = false, lowest = true),
+            // A name longer than most, and a desktop's proxy session under it.
+            "long-name" to BoardFixture.Scene(connected = true, serverName = "United Arab Emirates 2", modeNote = PROXY_NOTE),
+            "long-name-idle" to BoardFixture.Scene(connected = false, serverName = "United Arab Emirates 2"),
             // The list itself where the head has scrolled away with it: what a
             // short screen with large text shows once it is scrolled.
             "in-room-scrolled" to BoardFixture.Scene(connected = true, scrolledBy = 560),
@@ -51,9 +59,9 @@ class BoardRenderTest {
                 val shaped = phone.copy(fontScale = scale, language = language)
                 File(dir, "$sceneName-${shaped.label}.png").writeBytes(renderPng(shaped) { BoardFixture.Home(scene) })
             }
-            // Two panes — a tablet on its side, and the desktop window — and the
-            // two languages whose lines run differently: right to left, and with
-            // no spaces between words.
+            // Wider than the column, a tablet on its side and a desktop's window,
+            // and the two languages whose lines run differently: right to left,
+            // and with no spaces between words.
             val others = listOf(
                 Phone("tablet", 1024, 768),
                 Phone("tablet", 1024, 768, 1.6f, "ru"),
@@ -66,5 +74,9 @@ class BoardRenderTest {
                 File(dir, "$sceneName-${other.label}.png").writeBytes(renderPng(other) { BoardFixture.Home(scene) })
             }
         }
+    }
+
+    private companion object {
+        const val PROXY_NOTE = "Only apps that use the system proxy are covered"
     }
 }

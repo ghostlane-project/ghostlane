@@ -1,5 +1,6 @@
 package org.olcbox.app.ui.render
 
+import org.olcbox.app.ui.components.kit.LocalPkComputer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.Rect
@@ -50,6 +51,7 @@ internal fun <T> measuredOn(
         ) {
             setContent {
                 CompositionLocalProvider(
+                    LocalPkComputer provides phone.isComputer,
                     LocalDensity provides Density(density, phone.fontScale),
                     LocalLayoutDirection provides if (phone.language in RIGHT_TO_LEFT) LayoutDirection.Rtl else LayoutDirection.Ltr
                 ) {
@@ -122,8 +124,8 @@ internal fun SemanticsNode.place(): Rect = Rect(positionInRoot, Size(size.width.
  * sheet that does not scroll is a sheet with no way out.
  */
 @OptIn(ExperimentalTestApi::class)
-internal fun DesktopComposeUiTest.outOfReach(phone: Phone): List<String> {
-    val height = phone.heightDp * RENDER_DENSITY
+internal fun DesktopComposeUiTest.outOfReach(phone: Phone, density: Float = RENDER_DENSITY): List<String> {
+    val height = phone.heightDp * density
     return onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick), useUnmergedTree = true)
         .fetchSemanticsNodes()
         .filter { it.layoutInfo.isPlaced }
@@ -141,7 +143,7 @@ internal fun DesktopComposeUiTest.outOfReach(phone: Phone): List<String> {
                 ?: node.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString()
                 ?: node.config.getOrNull(SemanticsProperties.Text)?.joinToString { it.text }
                 ?: "a control"
-            "\"$name\" at ${place.top / RENDER_DENSITY}..${place.bottom / RENDER_DENSITY} of ${phone.heightDp}"
+            "\"$name\" at ${place.top / density}..${place.bottom / density} of ${phone.heightDp}"
         }
 }
 
@@ -169,15 +171,14 @@ internal const val LEAST_CONTRAST = 1.5f
  * Only what shows whole is judged. A row half under the fold is half a box of
  * something else.
  *
- * A flag or a sign with no letter in it is not judged either. The machines these
- * tests run on have no font with emoji in it, so what is drawn there is nothing,
- * which says nothing about a phone.
+ * A flag or a sign with no letter in it is judged like any text. Where a font has
+ * no picture for it, what is drawn is an empty box, in the colour of the text.
  */
 @OptIn(ExperimentalTestApi::class)
 internal fun DesktopComposeUiTest.faintTexts(least: Float = LEAST_CONTRAST): List<String> {
     // The whole scene, sheets and dialogs with it: they are roots of their own.
     val picture = captureToImage().toPixelMap()
-    return laidTexts().filter { text -> text.text.any { it.isLetterOrDigit() } }.mapNotNull { text ->
+    return laidTexts().filter { it.text.isNotBlank() }.mapNotNull { text ->
         val whole = text.node.place()
         val shown = text.node.boundsInRoot
         if (shown.width < whole.width - 1f || shown.height < whole.height - 1f) return@mapNotNull null

@@ -27,7 +27,7 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>$(PRODUCT_NAME)</string>
+	<string>Ghostlane</string>
 	<key>CFBundlePackageType</key>
 	<string>$(PRODUCT_BUNDLE_PACKAGE_TYPE)</string>
 	<!--
@@ -77,7 +77,7 @@
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>NSCameraUsageDescription</key>
-	<string>Ghostlane uses the camera only to read a server-list QR code. No photo or video is recorded, stored or uploaded.</string>
+	<string>The camera is used only to read the QR code of a server list. No photo or video is recorded, stored or uploaded.</string>
 	<!--
 		No UIBackgroundModes.
 
@@ -94,8 +94,18 @@
 		<key>UIApplicationSupportsMultipleScenes</key>
 		<false/>
 	</dict>
+	<!--
+		The app has one look, a dark one. Said here, or in Light mode the launch
+		screen is white, the clock is black on the dark ground, and the system's
+		sheets open light over the app.
+	-->
+	<key>UIUserInterfaceStyle</key>
+	<string>Dark</string>
 	<key>UILaunchScreen</key>
-	<dict/>
+	<dict>
+		<key>UIColorName</key>
+		<string>LaunchBackground</string>
+	</dict>
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>

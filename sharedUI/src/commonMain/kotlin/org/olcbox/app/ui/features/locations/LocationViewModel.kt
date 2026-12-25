@@ -28,6 +28,8 @@ import org.olcbox.app.data.model.LocationConfig
 import org.olcbox.app.data.model.LocationMetadata
 import org.olcbox.app.data.model.RefusedList
 import org.olcbox.app.data.model.SubscriptionMetadata
+import org.olcbox.app.data.model.settingsHidden
+import org.olcbox.app.data.model.shownName
 import org.olcbox.app.data.repository.LocationsRepository
 
 data class LocationItem(
@@ -188,7 +190,7 @@ class LocationViewModel(
                 val normalized = entry.location
                 LocationItem(
                     storageId = entry.storageId,
-                    fullName = normalized.displayName(),
+                    fullName = normalized.shownName(entry.settingsHidden()),
                     config = normalized,
                     subscriptionUrl = entry.subscriptionUrl,
                     subscriptionOriginLink = entry.subscriptionOriginLink,

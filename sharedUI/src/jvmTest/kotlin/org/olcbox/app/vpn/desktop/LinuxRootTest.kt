@@ -21,10 +21,10 @@ class LinuxRootTest {
 
     @Test
     fun theCommandIsOneFixedShellProgramWithTheValuesAsArguments() {
-        val command = LinuxRoot.hev("$perUser/bin/hev", "ab".repeat(32), "UP", "DOWN")
+        val command = LinuxRoot.hev("$perUser/bin/hev", "ab".repeat(32), "UP", "DOWN", "GONE", "STOP")
         assertEquals(listOf("/bin/sh", "-c", LinuxRoot.PROGRAM), command.take(3))
         // the program is the same text whatever the values are
-        val other = LinuxRoot.hev("/elsewhere/hev", "cd".repeat(32), "U", "D")
+        val other = LinuxRoot.hev("/elsewhere/hev", "cd".repeat(32), "U", "D", "G", "S")
         assertEquals(command[2], other[2])
         assertEquals(LinuxRoot.cleanup("S", LinuxRoot.Then.Keep)[2], command[2])
         assertEquals(LinuxRoot.engine("/x/engine", "ef".repeat(32), listOf("run"))[2], command[2])
@@ -37,10 +37,12 @@ class LinuxRootTest {
     fun theProgramExecutesNothingFromAPersonalDirectory() {
         val program = LinuxRoot.PROGRAM
         assertFalse("/home" in program || ".olcbox" in program || "\$HOME" in program || "~" in program)
-        val execs = program.lines().map { it.trim() }.filter { it.startsWith("exec ") }
+        // (`exec 3<&0` only keeps a pipe aside and runs nothing)
+        val execs = program.lines().map { it.trim() }.filter { it.startsWith("exec ") && it != "exec 3<&0" }
         assertTrue(execs.isNotEmpty())
-        // everything it runs is a file in its own directory
+        // everything it runs is a file in its own directory, hev included
         assertTrue(execs.all { it.startsWith("exec \"\$d/") }, "$execs")
+        assertTrue("\"\$d/hev\" \"\$d/linux-tun.yml\" < /dev/null" in program)
         // nothing is sourced, and no script is read from where it was given
         assertTrue(program.lines().none { it.trim().startsWith(". ") || it.trim().startsWith("source ") })
         // the directory is root's, under /run, and nobody else's
@@ -96,7 +98,7 @@ class LinuxRootTest {
     private fun linux() = assumeTrue(System.getProperty("os.name").lowercase().contains("linux"))
 
     /** The program with its directory in a temporary one, and root's ownership asked of the caller's uid. */
-    private fun testProgram(dir: Path): String {
+    internal fun testProgram(dir: Path): String {
         val changed = LinuxRoot.PROGRAM
             .replace("d=${LinuxRoot.RUN_DIR}", "d=$dir")
             .replace("chown 0:0 -- \"\$d\"", ":")
@@ -123,26 +125,148 @@ class LinuxRootTest {
     private fun fakeHev(parent: Path): Pair<Path, String> {
         val file = parent.resolve("hev")
         Files.writeString(file, "#!/bin/sh\necho \"hev ran with \$1\"\n")
-        val hash = java.security.MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(file))
-            .joinToString("") { "%02x".format(it) }
-        return file to hash
+        return file to sha256(file)
     }
+
+    private fun sha256(file: Path): String {
+        return java.security.MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(file))
+            .joinToString("") { "%02x".format(it) }
+    }
+
+    private fun config(text: String) = "$text\n${LinuxRoot.CONFIG_END}\n"
+
+    private fun said(out: String) = out.lines().filter { it.isNotBlank() && it != LinuxRoot.ROOT && it != LinuxRoot.READY }
 
     @Test
     fun aCopyWithTheGivenHashIsRunFromRootsDirectoryWithItsScriptsAndConfig() {
         linux()
         val work = scratch()
         val dir = work.resolve("root")
-        val (source, hash) = fakeHev(work)
-        val ran = run(testProgram(dir), "config text\n", "hev", source.toString(), hash, "#!/bin/sh\necho up", "#!/bin/sh\necho down")
+        val seen = work.resolve("seen")
+        val hev = work.resolve("hev")
+        // What it finds beside it, taken while it runs: the directory goes afterwards.
+        Files.writeString(
+            hev,
+            "#!/bin/sh\necho \"hev ran with \$1\"\nmkdir $seen\ncp -p $dir/* $seen/\nstat -c '%a' $dir > $seen/mode\n"
+        )
+        val ran = run(
+            testProgram(dir), config("tunnel:\n  name: x"),
+            "hev", hev.toString(), sha256(hev), "#!/bin/sh\necho up", "#!/bin/sh\necho down", "echo gone", "echo stop"
+        )
         assertEquals(0, ran.code, ran.out)
-        assertEquals("hev ran with $dir/linux-tun.yml", ran.out.trim())
-        assertEquals("config text\n", Files.readString(dir.resolve("linux-tun.yml")))
-        assertEquals("#!/bin/sh\necho up\n", Files.readString(dir.resolve("linux-tun-up.sh")))
-        assertEquals("#!/bin/sh\necho down\n", Files.readString(dir.resolve("linux-tun-down.sh")))
-        assertEquals("rwx------", PosixFilePermissions.toString(Files.getPosixFilePermissions(dir)))
-        assertEquals("rwx------", PosixFilePermissions.toString(Files.getPosixFilePermissions(dir.resolve("hev"))))
-        assertEquals("rw-------", PosixFilePermissions.toString(Files.getPosixFilePermissions(dir.resolve("linux-tun.yml"))))
+        assertTrue("hev ran with $dir/linux-tun.yml" in ran.out, ran.out)
+        // root says who it is first, and that the wait is over before hev starts
+        assertEquals(LinuxRoot.ROOT, ran.out.lines().first())
+        assertTrue(ran.out.indexOf(LinuxRoot.READY) in 0 until ran.out.indexOf("hev ran"), ran.out)
+        assertEquals("tunnel:\n  name: x\n", Files.readString(seen.resolve("linux-tun.yml")))
+        assertEquals("#!/bin/sh\necho up\n", Files.readString(seen.resolve("linux-tun-up.sh")))
+        assertEquals("#!/bin/sh\necho down\n", Files.readString(seen.resolve("linux-tun-down.sh")))
+        assertEquals("700", Files.readString(seen.resolve("mode")).trim())
+        assertEquals("rwx------", PosixFilePermissions.toString(Files.getPosixFilePermissions(seen.resolve("hev"))))
+        assertEquals("rw-------", PosixFilePermissions.toString(Files.getPosixFilePermissions(seen.resolve("linux-tun.yml"))))
+    }
+
+    /** A hev that stops as the real one does, on SIGINT, and says so; python, for a shell cannot catch what it was started ignoring. */
+    private fun waitingHev(work: Path): Path {
+        val hev = work.resolve("waiting-hev")
+        Files.writeString(
+            hev,
+            "#!/usr/bin/env python3\nimport signal, sys, time\n" +
+                "def stop(*a):\n    print('hev stopped on SIGINT', flush=True)\n    sys.exit(0)\n" +
+                "signal.signal(signal.SIGINT, stop)\nprint('hev up', flush=True)\n" +
+                "while True:\n    time.sleep(0.05)\n"
+        )
+        return hev
+    }
+
+    private fun supervised(work: Path, dir: Path, hev: Path): Process {
+        val process = ProcessBuilder(
+            "/bin/sh", "-c", testProgram(dir), "ghostlane-root", "hev", hev.toString(), sha256(hev),
+            "UP", "DOWN", "echo ran gone", "echo ran stop"
+        ).redirectErrorStream(true).start()
+        process.outputStream.write(config("c").toByteArray())
+        process.outputStream.flush()
+        return process
+    }
+
+    private fun upAndSaid(process: Process): java.io.BufferedReader {
+        val reader = process.inputStream.bufferedReader()
+        while (true) if (reader.readLine().also { assertTrue(it != null, "hev never started") } == "hev up") return reader
+    }
+
+    private fun finish(process: Process, reader: java.io.BufferedReader): List<String> {
+        val rest = reader.readText()
+        assertTrue(process.waitFor(30, TimeUnit.SECONDS))
+        return said(rest)
+    }
+
+    @Test
+    fun toldToStopItEndsHevAndRunsTheStopScriptWithNoSecondStart() {
+        linux()
+        val work = scratch()
+        val dir = work.resolve("root")
+        val process = supervised(work, dir, waitingHev(work))
+        val reader = upAndSaid(process)
+        process.outputStream.write("${LinuxRoot.STOP_WORD}\n".toByteArray())
+        process.outputStream.close()
+        assertEquals(listOf("hev stopped on SIGINT", "ran stop"), finish(process, reader))
+        assertFalse(Files.exists(dir))
+    }
+
+    // The app is gone: nothing was said, the pipe just closed.
+    @Test
+    fun itsInputClosingTakesTheTunnelDownByTheScriptThatRespectsTheBlock() {
+        linux()
+        val work = scratch()
+        val dir = work.resolve("root")
+        val process = supervised(work, dir, waitingHev(work))
+        val reader = upAndSaid(process)
+        process.outputStream.close()
+        assertEquals(listOf("hev stopped on SIGINT", "ran gone"), finish(process, reader))
+    }
+
+    @Test
+    fun aHevThatEndsByItselfIsFollowedByTheSameAndTheAppNeedNotAsk() {
+        linux()
+        val work = scratch()
+        val dir = work.resolve("root")
+        val hev = work.resolve("dying-hev")
+        Files.writeString(hev, "#!/bin/sh\necho 'hev up'\nexit 7\n")
+        val process = supervised(work, dir, hev)
+        val reader = upAndSaid(process)
+        assertEquals(listOf("ran gone"), finish(process, reader))
+        assertEquals(7, process.exitValue(), "hev's own answer is the program's")
+    }
+
+    // A block that is kept has the machine's own rp_filter values to put back later.
+    @Test
+    fun theDirectoryStaysWhileItHoldsWhatABlockWillNeed() {
+        linux()
+        val work = scratch()
+        val dir = work.resolve("root")
+        val hev = work.resolve("dying-hev")
+        Files.writeString(hev, "#!/bin/sh\necho x=1 > $dir/linux-rp-filter.state\n")
+        val ran = run(testProgram(dir), config("c"), "hev", hev.toString(), sha256(hev), "UP", "DOWN", "true", "true")
+        assertEquals(0, ran.code, ran.out)
+        assertTrue(Files.exists(dir.resolve("linux-rp-filter.state")))
+    }
+
+    // A start given up while the password was asked for: the pipe closed before the config was whole.
+    @Test
+    fun aConfigThatDidNotArriveWholeStartsNothing() {
+        linux()
+        val work = scratch()
+        val dir = work.resolve("root")
+        val (source, hash) = fakeHev(work)
+        val ran = run(testProgram(dir), "half a config\n", "hev", source.toString(), hash, "UP", "DOWN", "G", "S")
+        assertNotEquals(0, ran.code)
+        assertTrue("hev ran" !in ran.out && LinuxRoot.READY !in ran.out, ran.out)
+        // Left behind, it would make the stop ask for the password once more.
+        assertFalse(Files.exists(dir))
+        // One that was there before is another program's, or a kept block's.
+        Files.createDirectories(dir)
+        assertNotEquals(0, run(testProgram(dir), "half\n", "hev", source.toString(), hash, "UP", "DOWN", "G", "S").code)
+        assertTrue(Files.isDirectory(dir))
     }
 
     @Test
@@ -153,7 +277,7 @@ class LinuxRootTest {
         val (source, hash) = fakeHev(work)
         // the person's account swapped the file after the hash was taken from the bundled resource
         Files.writeString(source, "#!/bin/sh\necho owned\n")
-        val ran = run(testProgram(dir), "config\n", "hev", source.toString(), hash, "UP", "DOWN")
+        val ran = run(testProgram(dir), config("config"), "hev", source.toString(), hash, "UP", "DOWN", "G", "S")
         assertNotEquals(0, ran.code)
         assertTrue(LinuxRoot.REFUSED in ran.out && "owned" !in ran.out, ran.out)
         assertFalse(Files.exists(dir.resolve("hev")), "a refused copy is not left to be run")
@@ -168,7 +292,7 @@ class LinuxRootTest {
         val program = testProgram(dir)
         val kept = run(program, "", "cleanup", "KEEP", "#!/bin/sh\necho ended \$0 with \$#")
         assertEquals(0, kept.code, kept.out)
-        assertEquals("ended $dir/linux-tun-down.sh with 0", kept.out.trim())
+        assertEquals(listOf("ended $dir/linux-tun-down.sh with 0"), said(kept.out))
         assertTrue(Files.isDirectory(dir))
         val removed = run(program, "", "cleanup", "REMOVE", "#!/bin/sh\nexit 3")
         assertEquals(3, removed.code, "the script's own answer is the cleanup's")

@@ -1,5 +1,6 @@
 package org.olcbox.app.ui.render
 
+import org.olcbox.app.data.model.SubscriptionSort
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.height
@@ -43,14 +44,14 @@ class KitIntrinsicsTest {
             actions = List(3) { PkHeaderAction(PkIcons.History, "action $it", onClick = {}) }
         )
         PkStatusStrip(
-            label = "in a room · olcRTC",
+            label = "connected · DE · olcRTC",
             isActive = true,
             isBusy = false,
-            meta = { "↓ 2.6 GB   ↑ 516 MB · HTTP 143ms" },
+            meta = { "↓ 2.6 GB   ↑ 516 MB · 143 ms" },
             value = { "6:51:24" },
             traffic = BoardFixture.session()
         )
-        PkBoardHead(heading = "Rooms", sortLabel = "AS SERVED", onSortClick = {})
+        PkBoardHead(heading = "Rooms", sort = SubscriptionSort.None, sortLabel = "AS SERVED", onSortSelected = {})
         PkGroupHeader(
             title = "Encrypted list",
             meta = "upd 8m",
@@ -82,7 +83,7 @@ class KitIntrinsicsTest {
             onMeasure = {},
             notice = "LINK ASKS FOR VP8 · JITSI RUNS DATACHANNEL"
         )
-        PkActionBar(action = PkAction("LEAVE DE · OLCRTC · WB", PkActionKind.Stop), onClick = {})
+        PkActionBar(action = PkAction("CONNECT VIA DE · OLCRTC · WB", PkActionKind.Stop), onClick = {})
     }
 
     @Test fun askedForItsWidestItAnswersWithAWidthAScreenCouldHave() {

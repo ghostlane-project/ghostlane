@@ -14,6 +14,11 @@ import java.security.MessageDigest
  * copies each program there, compares the copy's SHA-256 with the hash it was
  * given and refuses on a mismatch, writes the scripts there, and runs
  * everything from there. hev's own pre-down and post-up scripts are those.
+ *
+ * One root process lasts as long as the tunnel: it starts hev, then waits on
+ * its standard input. A stop line, or the input closing because the app is
+ * gone, makes it take the tunnel down itself, so one connection asks for the
+ * password once.
  */
 internal object LinuxRoot {
     /** The directory only root can write, under `/run`: a fixed name, as the tun's name is. */
@@ -27,6 +32,22 @@ internal object LinuxRoot {
 
     const val SHELL = "/bin/sh"
 
+    /**
+     * The first line root's program prints. A pkexec that exits with 126 or
+     * 127 and never printed it was refused: the same numbers from the program
+     * itself mean something else.
+     */
+    const val ROOT = "ghostlane: root"
+
+    /** Printed once everything is in place and hev is about to start: the wait for the person is over. */
+    const val READY = "ghostlane: ready"
+
+    /** The line that ends hev's config on standard input; what follows it is for the program. */
+    const val CONFIG_END = "ghostlane: end of config"
+
+    /** What the app writes to have the tunnel taken down, the kill switch's block included. */
+    const val STOP_WORD = "stop"
+
     /** What a mode of [PROGRAM] says of a directory or a copy it refuses. */
     const val REFUSED = "ghostlane: refused"
 
@@ -34,8 +55,12 @@ internal object LinuxRoot {
      * The program root runs. Fixed text: nothing of it is made from a value,
      * the values are its arguments. `$1` is the mode:
      *
-     *  - `hev SRC SHA UP DOWN`: the tunnel's program, with the two scripts' text
-     *    and, on standard input, hev's config; runs hev in place of itself.
+     *  - `hev SRC SHA UP DOWN GONE STOP`: the tunnel's program, with the scripts'
+     *    text and, on standard input, hev's config up to [CONFIG_END]. It runs
+     *    hev and waits. On [STOP_WORD] it ends hev and runs STOP. When hev
+     *    ends by itself, or the input closes without that word (the app is
+     *    gone, or keeps the kill switch's block), it ends hev and runs GONE,
+     *    which leaves the block alone unless a stop was asked for.
      *  - `cleanup KEEP|REMOVE DOWN`: runs a script's text once and, for REMOVE,
      *    takes the directory away.
      *  - `engine SRC SHA ARGS...`: the olcRTC engine, run from the directory.
@@ -43,11 +68,14 @@ internal object LinuxRoot {
     val PROGRAM: String = """
         set -eu
         umask 077
+        echo "$ROOT"
         PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/run/current-system/sw/bin
         export PATH
         d=$RUN_DIR
         refuse() { echo "$REFUSED: ${'$'}1" >&2; exit 1; }
         [ ! -L "${'$'}d" ] || refuse "${'$'}d is a link"
+        made=
+        [ -e "${'$'}d" ] || made=1
         mkdir -p -- "${'$'}d"
         chown 0:0 -- "${'$'}d"
         chmod 700 -- "${'$'}d"
@@ -63,12 +91,61 @@ internal object LinuxRoot {
         shift
         case "${'$'}mode" in
           hev)
+            # The terminal's Ctrl-C, and a pipe the app has closed, must not
+            # end this program before it has cleaned up.
+            trap '' INT HUP PIPE
             stage hev "${'$'}1" "${'$'}2"
             printf '%s\n' "${'$'}3" > "${'$'}d/linux-tun-up.sh"
             printf '%s\n' "${'$'}4" > "${'$'}d/linux-tun-down.sh"
             chmod 700 -- "${'$'}d/linux-tun-up.sh" "${'$'}d/linux-tun-down.sh"
-            cat > "${'$'}d/linux-tun.yml"
-            exec "${'$'}d/hev" "${'$'}d/linux-tun.yml"
+            : > "${'$'}d/linux-tun.yml"
+            whole=
+            while IFS= read -r line; do
+              [ "${'$'}line" != "$CONFIG_END" ] || { whole=1; break; }
+              printf '%s\n' "${'$'}line" >> "${'$'}d/linux-tun.yml"
+            done
+            if [ -z "${'$'}whole" ]; then
+              # The app gave the connect up. What was made for it goes, or the
+              # stop would ask for the password again only to remove it.
+              if [ -n "${'$'}made" ]; then cd /; rm -rf -- "${'$'}d"; fi
+              refuse "the config did not arrive whole"
+            fi
+            echo "$READY"
+            # A background job's input is /dev/null, so the app's pipe is kept aside.
+            exec 3<&0
+            "${'$'}d/hev" "${'$'}d/linux-tun.yml" < /dev/null 3<&- &
+            hev=${'$'}!
+            (
+              trap - TERM
+              word=
+              IFS= read -r word <&3 || true
+              trap '' TERM
+              # SIGINT is how hev stops in order and runs its pre-down.
+              kill -INT "${'$'}hev" 2>/dev/null || true
+              i=0
+              while [ "${'$'}i" -lt 40 ] && kill -0 "${'$'}hev" 2>/dev/null; do
+                sleep 0.1
+                i=${'$'}((i + 1))
+              done
+              kill -KILL "${'$'}hev" 2>/dev/null || true
+              [ "${'$'}word" != "$STOP_WORD" ] || exit 10
+              exit 11
+            ) &
+            reader=${'$'}!
+            rc=0
+            wait "${'$'}hev" || rc=${'$'}?
+            # Still waiting for a word: hev ended by itself.
+            kill "${'$'}reader" 2>/dev/null || true
+            end=0
+            wait "${'$'}reader" 2>/dev/null || end=${'$'}?
+            if [ "${'$'}end" = 10 ]; then script=${'$'}6; else script=${'$'}5; fi
+            /bin/sh -c "${'$'}script" ghostlane-end || true
+            # A block that is kept keeps the values it has to put back.
+            if [ ! -e "${'$'}d/linux-rp-filter.state" ]; then
+              cd /
+              rm -rf -- "${'$'}d"
+            fi
+            exit "${'$'}rc"
             ;;
           cleanup)
             printf '%s\n' "${'$'}2" > "${'$'}d/linux-tun-down.sh"
@@ -94,8 +171,18 @@ internal object LinuxRoot {
     enum class Then(val word: String) { Keep("KEEP"), Remove("REMOVE") }
 
     /** hev, run from [RUN_DIR] after [hevSource]'s copy matched [hevSha256]; hev's config goes on standard input. */
-    fun hev(hevSource: String, hevSha256: String, upScript: String, downScript: String): List<String> =
-        listOf(SHELL, "-c", PROGRAM, "ghostlane-root", "hev", hevSource, hevSha256, upScript, downScript)
+    fun hev(
+        hevSource: String,
+        hevSha256: String,
+        upScript: String,
+        downScript: String,
+        goneScript: String,
+        stopScript: String
+    ): List<String> =
+        listOf(
+            SHELL, "-c", PROGRAM, "ghostlane-root", "hev",
+            hevSource, hevSha256, upScript, downScript, goneScript, stopScript
+        )
 
     /** One run of [script] as root, then [then] for the directory. */
     fun cleanup(script: String, then: Then): List<String> =

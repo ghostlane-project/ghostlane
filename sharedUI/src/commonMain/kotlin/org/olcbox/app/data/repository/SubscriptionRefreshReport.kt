@@ -74,15 +74,15 @@ data class SubscriptionRefreshFailure(
     /** One line for a toast/snackbar. */
     fun message(): String = when (error) {
         SubscriptionRefreshError.Rejected ->
-            "Server list rejected${statusCode?.let { " ($it)" }.orEmpty()} — it may have been revoked"
+            "Your provider's server refused the list${statusCode?.let { " ($it)" }.orEmpty()}. Ask your provider if it is still valid."
         SubscriptionRefreshError.ServerError ->
-            "Server list host error${statusCode?.let { " ($it)" }.orEmpty()} — try again later"
+            "The server that holds your list has a problem${statusCode?.let { " ($it)" }.orEmpty()}. Try again later."
         SubscriptionRefreshError.Unreachable ->
-            "Could not reach the server list host — check your connection"
+            "Could not reach the server that holds your list. Check your internet connection and try again."
         SubscriptionRefreshError.Empty ->
-            "Server list returned no locations"
+            "This list has no servers. Ask your provider."
         SubscriptionRefreshError.TooLarge ->
-            "Server list is too large"
+            "This list is too large to load. Ask your provider."
         is SubscriptionRefreshError.DeviceRefused -> error.message.ifBlank {
             when (error.refusal) {
                 DeviceRefusal.LimitReached -> DEVICE_LIMIT_REACHED_MESSAGE
@@ -170,9 +170,9 @@ data class SubscriptionRefreshReport(
     fun bulkMessage(): String = when {
         failures.isNotEmpty() && updatedCount == 0 ->
             if (failures.size == 1) failures.first().message()
-            else "${failures.size} server lists failed: ${failures.first().message()}"
+            else "${failures.size} server lists were not updated. ${failures.first().message()}"
         failures.isNotEmpty() ->
-            "Updated $updatedCount, ${failures.size} failed: ${failures.first().message()}"
+            "Updated $updatedCount, ${failures.size} not updated. ${failures.first().message()}"
         updatedCount > 0 -> "Server lists updated: $updatedCount"
         else -> "No server lists to update"
     }
@@ -192,5 +192,7 @@ data class SubscriptionRefreshReport(
  */
 data class ImportReport(
     val imported: Boolean,
-    val refused: SubscriptionRefreshError.DeviceRefused? = null
+    val refused: SubscriptionRefreshError.DeviceRefused? = null,
+    /** Why a link that was asked for gave no list, when the answer says. Null for a text that holds no link. */
+    val failure: SubscriptionRefreshFailure? = null
 )

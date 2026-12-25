@@ -89,7 +89,8 @@ fun pingReading(
     // a dp the name loses on every card — "no answer" cost the title ten of them to
     // say a thing that appears rarely. It still reads as the probe, not the node.
     failed && !connectedHere -> PkPing(words.noPing, PkPingState.NoAnswer)
-    else -> PkPing("—", PkPingState.Unmeasured)
+    // Nothing until there is a figure: a column of dashes read as missing data.
+    else -> PkPing("", PkPingState.Unmeasured)
 }
 
 // ── seats ──────────────────────────────────────────────────────────────────
@@ -267,19 +268,26 @@ enum class PkActionKind {
 
 data class PkAction(val label: String, val kind: PkActionKind)
 
-/** Longest exit name the bar prints before it truncates. */
-private const val ACTION_NAME_MAX = 18
+/**
+ * Longest exit name the bar prints before it truncates. The button takes a
+ * second line when it has to, so this is room for two.
+ */
+private const val ACTION_NAME_MAX = 28
 
 /**
- * What the one button at the bottom says.
+ * What the one button at the bottom says: connect, or disconnect. One pair of
+ * words for every kind of server, so that nobody has to learn a second one; how
+ * many seats a room has free is said on its card.
  *
- * It always names its object. "START" over a list of twelve servers is a button
- * that does not say what it will do, and a user who scrolled since selecting has
- * no way to check without scrolling back; "TAKE A SEAT IN NETHERLANDS" carries
- * the selection with it.
+ * Before a session it names its object. "START" over a list of twelve servers is
+ * a button that does not say what it will do, and a user who scrolled since
+ * selecting has no way to check without scrolling back.
+ *
+ * [lowest]: the list's lowest latency is chosen, which is no server's name. It
+ * has words of its own, never a name built around it.
  *
  * [requiresSetup] is the caller's existing predicate, not a second opinion about
- * it — the bar must not offer to connect where the screen would refuse.
+ * it: the bar must not offer to connect where the screen would refuse.
  *
  * [pickServer]: servers are on the board and none is selected, which is what a
  * list's refusal leaves when it held the selected one. Then there is a server
@@ -290,12 +298,10 @@ fun boardAction(
     requiresSetup: Boolean,
     isConnected: Boolean,
     isConnecting: Boolean,
-    selectedIsRoom: Boolean,
     selectedIsFull: Boolean,
     exitName: String?,
     pickServer: Boolean = false,
-    /** One server, by name: not a room, and not the list's lowest latency. Nobody "leaves Germany" to end a session. */
-    selectedIsServer: Boolean = false,
+    lowest: Boolean = false,
     words: BoardWords = BoardWords()
 ): PkAction {
     val name = exitName?.trim()?.takeIf { it.isNotEmpty() }?.let(::shortenExitName)?.uppercase()
@@ -303,17 +309,11 @@ fun boardAction(
         requiresSetup && pickServer -> PkAction(words.pickServer, PkActionKind.Go)
         requiresSetup -> PkAction(words.addServerList, PkActionKind.Go)
         isConnecting -> PkAction(words.cancel, PkActionKind.Busy)
-        isConnected -> PkAction(
-            name?.takeUnless { selectedIsServer }?.let { words.leave.fill(it) } ?: words.disconnect,
-            PkActionKind.Stop
-        )
+        isConnected -> PkAction(words.disconnect, PkActionKind.Stop)
         // Only blocks a room the user is not already in; the caller derives this
         // from roomIsBlocked, which asks the app rather than the server.
         selectedIsFull -> PkAction(words.roomFull, PkActionKind.Blocked)
-        selectedIsRoom -> PkAction(
-            name?.let { words.takeSeatIn.fill(it) } ?: words.takeSeat,
-            PkActionKind.Go
-        )
+        lowest -> PkAction(words.connectLowest, PkActionKind.Go)
         else -> PkAction(
             name?.let { words.connectVia.fill(it) } ?: words.connect,
             PkActionKind.Go
@@ -359,30 +359,24 @@ internal fun shortenExitName(raw: String, max: Int = ACTION_NAME_MAX): String {
     }
 }
 
-private const val NAME_SEPARATORS = " -·,"
+private const val NAME_SEPARATORS = " -·,/"
 
 // ── board head ─────────────────────────────────────────────────────────────
 
 /**
- * `Rooms` where any of them is one, `Servers` where none is.
+ * `Rooms` where every row is one, `Servers` over any other list.
  *
  * The seat vocabulary is the app's own and it is worth using, but it is only true
- * of olcRTC. A list of nothing but Reality endpoints calling itself Rooms would
- * be the app describing itself as something it is not on that screen.
+ * of olcRTC. A list with Reality or Hysteria2 endpoints in it calling itself Rooms
+ * would name those rows something they are not.
  */
-fun boardHeading(hasRooms: Boolean, words: BoardWords = BoardWords()): String =
-    if (hasRooms) words.rooms else words.servers
+fun boardHeading(allRooms: Boolean, words: BoardWords = BoardWords()): String =
+    if (allRooms) words.rooms else words.servers
 
 fun sortLabel(sort: SubscriptionSort, words: BoardWords = BoardWords()): String = when (sort) {
     SubscriptionSort.None -> words.sortAsServed
     SubscriptionSort.Ping -> words.sortPing
     SubscriptionSort.Alphabetical -> words.sortAlphabetical
-}
-
-fun nextSort(sort: SubscriptionSort): SubscriptionSort = when (sort) {
-    SubscriptionSort.None -> SubscriptionSort.Ping
-    SubscriptionSort.Ping -> SubscriptionSort.Alphabetical
-    SubscriptionSort.Alphabetical -> SubscriptionSort.None
 }
 
 // ── the plan bar ───────────────────────────────────────────────────────────
@@ -440,13 +434,13 @@ fun planFraction(used: String?, available: String?): Float? {
  * `%1$d` is its one value, filled in by [fill].
  */
 data class BoardWords(
-    val wireUnknown: String = "an encrypted tunnel",
-    val wireOlcrtc: String = "a %1\$s media session",
+    val wireUnknown: String = "an encrypted connection",
+    val wireOlcrtc: String = "Looks like a %1\$s media session",
     val wireHysteria2: String = "obfuscated QUIC over UDP",
-    val wireXhttp: String = "ordinary HTTP requests",
-    val wireGrpc: String = "HTTP/2 gRPC requests",
-    val wireReality: String = "a TLS handshake to a real website",
-    val wireHttps: String = "ordinary HTTPS",
+    val wireXhttp: String = "Looks like ordinary HTTP requests",
+    val wireGrpc: String = "Looks like HTTP/2 gRPC requests",
+    val wireReality: String = "Looks like a TLS handshake to a real website",
+    val wireHttps: String = "Looks like ordinary HTTPS",
     val wireStream: String = "an encrypted stream",
     val wireStreamNoHandshake: String = "an encrypted stream with no handshake",
     val wireOpen: String = "a proxy with no encryption",
@@ -457,18 +451,16 @@ data class BoardWords(
     val addServerList: String = "ADD SERVER LIST",
     val pickServer: String = "PICK A SERVER",
     val cancel: String = "CANCEL",
-    val leave: String = "LEAVE %1\$s",
     val disconnect: String = "DISCONNECT",
     val roomFull: String = "ROOM IS FULL",
-    val takeSeatIn: String = "TAKE A SEAT IN %1\$s",
-    val takeSeat: String = "TAKE A SEAT",
     val connectVia: String = "CONNECT VIA %1\$s",
     val connect: String = "CONNECT",
+    val connectLowest: String = "CONNECT · LOWEST LATENCY",
     val rooms: String = "Rooms",
     val servers: String = "Servers",
-    val sortAsServed: String = "AS SERVED",
-    val sortPing: String = "PING",
-    val sortAlphabetical: String = "A–Z"
+    val sortAsServed: String = "PROVIDER'S ORDER",
+    val sortPing: String = "BY LATENCY",
+    val sortAlphabetical: String = "BY NAME"
 )
 
 /** A resource pattern with its values in place of `%1$s` / `%1$d`, `%2$s`, … */

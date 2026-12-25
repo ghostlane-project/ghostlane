@@ -28,6 +28,7 @@ import org.olcbox.app.net.LocationKind
 import org.olcbox.app.vpn.CommandOutcome
 import org.olcbox.app.vpn.OutsideCommand
 import org.olcbox.app.vpn.VpnManager
+import org.olcbox.app.vpn.OlcrtcFailure
 import org.olcbox.app.vpn.VpnStatus
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -76,7 +77,7 @@ class OutsideCommandTest {
             vpn.starts = 0
             vpn.status.value = VpnStatus.Connected
             vpn.afterStart = VpnStatus.Error("no answer")
-            assertEquals(CommandOutcome.Refused("no answer"), run(command, running = false), "$command")
+            assertEquals(CommandOutcome.Refused(OlcrtcFailure.GENERIC), run(command, running = false), "$command")
             assertEquals(1 to 0, vpn.starts to vpn.stops, "$command")
         }
     }
@@ -96,7 +97,7 @@ class OutsideCommandTest {
 
     @Test fun aFailureIsSaidAsTheScreenSaysIt() {
         vpn.afterStart = VpnStatus.Error("the server's name did not resolve")
-        assertEquals(CommandOutcome.Refused("the server's name did not resolve"), run(OutsideCommand.Connect))
+        assertEquals(CommandOutcome.Refused(OlcrtcFailure.GENERIC), run(OutsideCommand.Connect))
     }
 
     @Test fun aConnectionThatTakesLongerIsLeftToGoOn() {

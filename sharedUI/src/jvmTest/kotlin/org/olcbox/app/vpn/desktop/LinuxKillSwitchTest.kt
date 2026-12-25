@@ -69,16 +69,18 @@ class LinuxKillSwitchTest {
         // The tun is up: both routes, and the tun's own wins.
         assertTrue(
             LinuxKillSwitch.routeStands(
-                "default dev olcbox0 scope link \ndefault dev olcboxks0 scope link metric 4294967295 \n"
+                "default dev ghostlane-app0 scope link \ndefault dev ghostlane-ks0 scope link metric 4294967295 \n"
             )
         )
         // The tun is gone and the block is what is left.
+        assertTrue(LinuxKillSwitch.routeStands("default dev ghostlane-ks0 scope link metric 4294967295 \n"))
+        // a block an earlier version left is still seen for what it is
         assertTrue(LinuxKillSwitch.routeStands("default dev olcboxks0 scope link metric 4294967295 \n"))
         // A tunnel started without the switch, or on a kernel with no dummy
         // device: the tun's name begins as the dummy's does and is not it.
-        assertFalse(LinuxKillSwitch.routeStands("default dev olcbox0 scope link \n"))
+        assertFalse(LinuxKillSwitch.routeStands("default dev ghostlane-app0 scope link \n"))
         // A route on the dummy that is not the default blocks nothing.
-        assertFalse(LinuxKillSwitch.routeStands("10.0.0.0/8 dev olcboxks0 scope link \n"))
+        assertFalse(LinuxKillSwitch.routeStands("10.0.0.0/8 dev ghostlane-ks0 scope link \n"))
         assertFalse(LinuxKillSwitch.routeStands(""))
         assertFalse(LinuxKillSwitch.routeStands("Error: ipv4: FIB table does not exist.\nDump terminated\n"))
     }
