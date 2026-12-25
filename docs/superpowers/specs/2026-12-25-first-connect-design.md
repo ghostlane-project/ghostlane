@@ -28,8 +28,8 @@ a connected session never moves to the country's next exit.
    connects at once, with no search. The entry is written when the check passed and when a session on
    the line is found to carry traffic, and removed when a session on it does not come up or stops
    answering with a network there, so the next tap looks around. On iPhone "connected" only says the
-   tunnel started, so there the entry is written on the check alone. An exit with several transports
-   is asked every time, as before.
+   tunnel started, so there the channel the home screen measures decides: an answer keeps the entry,
+   none removes it. An exit with several transports is asked every time, as before.
 3. **Bounds.** Outside the tapped exit one line per exit is asked, its best transport, at most 8 in
    all, lines on addresses not asked yet before the others (the country's and then the rest's, before
    a line on an address already asked), and no longer than 25 s together. A line beyond that cannot

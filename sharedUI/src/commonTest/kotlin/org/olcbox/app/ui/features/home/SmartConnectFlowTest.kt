@@ -15,7 +15,6 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
-import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -107,6 +106,16 @@ class SmartConnectFlowTest {
     private suspend fun until(condition: suspend () -> Boolean) = withContext(Dispatchers.Default) {
         withTimeout(10_000) { while (!condition()) delay(10) }
     }
+
+    /**
+     * A test in which the search's limits never come: runTest skips every delay it
+     * finds, the 25 s one too, while the body waits for something off its clock.
+     * Here nobody moves the model's clock.
+     */
+    private fun withTheClockStopped(body: suspend () -> Unit) = runBlocking { body() }
+
+    /** Long enough for a clock that moves by itself to be seen moving. */
+    private suspend fun aMoment() = withContext(Dispatchers.Default) { delay(300) }
 
     private fun viewModel(repository: LocationsRepositoryImpl, vpn: VpnManager, whitelist: Boolean = false) =
         HomeScreenViewModel(
@@ -290,13 +299,13 @@ class SmartConnectFlowTest {
         listening.cancel()
     }
 
-    @Test fun aStopDuringTheSearchEndsIt() = runTest {
+    @Test fun aStopDuringTheSearchEndsIt() = withTheClockStopped {
         val repo = repository(dead, abroad, next)
         val vpn = ProbingVpn(mapOf(dead.name to false), silentFor = setOf(next.name, abroad.name))
         val vm = viewModel(repo, vpn)
-        // The limit is the test clock's, and nothing here moves it.
         vm.ToggleVpn()
         until { next.name in vpn.probed }
+        aMoment()
 
         vm.ToggleVpn()
         until { vpn.stops == 1 && next.name in vpn.givenUp }
@@ -307,7 +316,7 @@ class SmartConnectFlowTest {
     }
 
     /** Presses Connect on [dead] and holds [next]'s check until [meanwhile] has run; its answer is yes. */
-    private suspend fun TestScope.searching(
+    private suspend fun searching(
         meanwhile: suspend (HomeScreenViewModel, LocationsRepositoryImpl) -> Unit
     ): Triple<HomeScreenViewModel, LocationsRepositoryImpl, ProbingVpn> {
         val repo = repository(dead, abroad, next)
@@ -317,30 +326,32 @@ class SmartConnectFlowTest {
         val vm = viewModel(repo, vpn)
         vm.ToggleVpn()
         until { next.name in vpn.probed }
+        aMoment()
         meanwhile(vm, repo)
         answer.complete(Unit)
         return Triple(vm, repo, vpn)
     }
 
     // A connect the person started is not ended by a list folded or a filter chip.
-    @Test fun aTouchOnTheBoardDoesNotEndTheSearch() = runTest {
+    @Test fun aTouchOnTheBoardDoesNotEndTheSearch() = withTheClockStopped {
         val (_, repo, vpn) = searching { vm, _ -> vm.changeSubscriptionSettings { it.withFolded(sub, folded = true) } }
         until { vpn.starts == 1 }
         assertEquals(next.storageId, repo.getActiveLocationId())
     }
 
-    @Test fun norByARefreshThatKeptTheTappedLine() = runTest {
+    @Test fun norByARefreshThatKeptTheTappedLine() = withTheClockStopped {
         val (_, repo, vpn) = searching { vm, _ -> vm.restartVpnIfRunning() }
         until { vpn.starts == 1 }
         assertEquals(next.storageId, repo.getActiveLocationId())
     }
 
-    @Test fun aRefreshThatDroppedTheTappedLineEndsIt() = runTest {
+    @Test fun aRefreshThatDroppedTheTappedLineEndsIt() = withTheClockStopped {
         val repo = repository(dead, abroad, next)
         val vpn = ProbingVpn(mapOf(dead.name to false), silentFor = setOf(next.name, abroad.name))
         val vm = viewModel(repo, vpn)
         vm.ToggleVpn()
         until { next.name in vpn.probed }
+        aMoment()
 
         repo.deleteLocation(dead.storageId)
         until { next.name in vpn.givenUp }
@@ -349,7 +360,7 @@ class SmartConnectFlowTest {
         assertEquals(false, vm.state.value.isVpnLoading)
     }
 
-    @Test fun aLinePickedElsewhereMeanwhileStaysPicked() = runTest {
+    @Test fun aLinePickedElsewhereMeanwhileStaysPicked() = withTheClockStopped {
         val (_, repo, vpn) = searching { _, repo -> repo.setActiveLocationId(abroad.storageId) }
         until { vpn.starts == 1 }
         assertEquals(abroad.storageId, repo.getActiveLocationId())
@@ -416,6 +427,22 @@ class SmartConnectFlowTest {
         until { remembered(repo) == null }
     }
 
+    /** On an iPhone "connected" says the tunnel started; what the screen measures through it says the rest. */
+    @Test fun whereConnectedSaysLittleTheMeasuredChannelDecides() = runTest {
+        val repo = repository(dead, next)
+        val vpn = ProbingVpn(mapOf(dead.name to true), connectedMeansTraffic = false)
+        val model = viewModel(repo, vpn)
+        vpn.status.value = VpnStatus.Connected
+
+        vpn.channel = 80L
+        model.measureActiveChannel()
+        until { remembered(repo) == dead.storageId }
+
+        vpn.channel = null
+        model.measureActiveChannel()
+        until { remembered(repo) == null }
+    }
+
     @Test fun theUsersRowThatGetsThroughIsKeptWithoutANote() = runTest {
         val repo = repository(reality, hy2, room)
         val vpn = ProbingVpn(mapOf("us-reality" to true))
@@ -443,6 +470,10 @@ private class ProbingVpn(
     var starts = 0
     var stops = 0
     override suspend fun networkPresent() = network
+
+    /** What the open session's channel answers in, or null for no answer. */
+    var channel: Long? = null
+    override suspend fun measureCurrentChannel(): Long? = channel
     val probed = mutableListOf<String>()
     val givenUp = mutableListOf<String>()
     override val logs: StateFlow<List<String>> = MutableStateFlow(emptyList())

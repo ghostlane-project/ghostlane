@@ -385,8 +385,8 @@ class HomeScreenViewModel(
      * Keeps the memory of a line that is alone in its exit honest, since such a
      * line is connected unasked next time ([SmartConnect.plan]): kept when a
      * session on it carries traffic, dropped when one does not come up or stops
-     * answering with a network there. An exit with several transports is asked
-     * every time, and its memory is the check's alone.
+     * answering with a network there. Where "connected" does not say that much,
+     * the channel the screen measures does ([measureActiveChannel]).
      */
     private suspend fun noteWhetherTheLineCarries(status: VpnStatus) {
         val carries = when (status) {
@@ -395,6 +395,11 @@ class HomeScreenViewModel(
             VpnStatus.Reconnecting -> if (vpnManager.networkPresent()) false else return
             else -> return
         }
+        rememberWhetherTheLineCarries(carries)
+    }
+
+    /** An exit with several transports is asked every time, and its memory is the check's alone. */
+    private suspend fun rememberWhetherTheLineCarries(carries: Boolean) {
         val active = locationsRepository.getActiveLocation() ?: return
         if (active.location.kind == LocationKind.Olcrtc || active.location.kind == LocationKind.Socks) return
         if (TransportGroup.siblings(active, locationsRepository.getAllLocations()).size != 1) return
@@ -485,6 +490,9 @@ class HomeScreenViewModel(
     private var measurementEpoch = 0L
     private var measurementRequest = 0L
 
+    /** The session last measured, by its start, and whether its channel answered. */
+    private var channelTold: Pair<Long?, Boolean>? = null
+
     suspend fun measureActiveChannel(): Long? {
         val epoch = measurementEpoch
         val request = ++measurementRequest
@@ -497,6 +505,12 @@ class HomeScreenViewModel(
             vpnManager.status.value is VpnStatus.Connected &&
             vpnManager.connectedSince.value == session && _state.value.configData == config) {
             _channelLatency.value = org.olcbox.app.net.ChannelMeasurement(result)
+            // The store is asked only when the answer is news for this session.
+            val told = session to (result != null)
+            if (!vpnManager.connectedMeansTraffic && told != channelTold) {
+                channelTold = told
+                rememberWhetherTheLineCarries(result != null)
+            }
         }
         return result
     }
