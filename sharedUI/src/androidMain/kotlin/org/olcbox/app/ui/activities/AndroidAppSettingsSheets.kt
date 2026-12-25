@@ -1216,7 +1216,7 @@ private fun SocksProxySettingsForm(
             PkSheetButton(
                 label = stringResource(Res.string.action_save),
                 onClick = onSaveSettings,
-                modifier = Modifier.weight(1f).pkTvFocus(),
+                modifier = Modifier.weight(1f),
                 primary = canSave,
                 enabled = canSave
             )

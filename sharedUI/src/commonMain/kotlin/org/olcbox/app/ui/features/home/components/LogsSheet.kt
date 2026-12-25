@@ -10,7 +10,6 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
-import org.olcbox.app.ui.components.kit.pkTvFocus
 import multiplatform_app.sharedui.generated.resources.Res
 import org.jetbrains.compose.resources.stringResource
 import multiplatform_app.sharedui.generated.resources.action_share
@@ -110,7 +109,6 @@ fun LogsContent(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .pkTvFocus()
                         .toggleable(value = verboseDebugLogs, role = Role.Switch, onValueChange = onVerboseDebugLogsChanged)
                         .padding(13.dp),
                     verticalAlignment = Alignment.CenterVertically,

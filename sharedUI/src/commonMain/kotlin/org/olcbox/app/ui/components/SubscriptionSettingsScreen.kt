@@ -31,7 +31,6 @@ import multiplatform_app.sharedui.generated.resources.sub_server_list
 import multiplatform_app.sharedui.generated.resources.sub_update_interval
 import multiplatform_app.sharedui.generated.resources.sub_update_on_open
 import multiplatform_app.sharedui.generated.resources.sub_updating
-import org.olcbox.app.ui.components.kit.pkTvFocus
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -269,7 +268,6 @@ private fun SubscriptionIntervalRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .pkTvFocus()
                 .clickable(enabled = enabled, role = Role.DropdownList) { open = true }
                 .heightIn(min = 52.dp)
                 .padding(horizontal = 16.dp, vertical = 10.dp),

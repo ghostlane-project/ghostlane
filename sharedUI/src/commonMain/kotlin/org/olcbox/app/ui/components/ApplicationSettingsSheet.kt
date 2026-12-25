@@ -1362,7 +1362,6 @@ internal fun SharedNavigationRow(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .pkTvFocus()
             .clip(RoundedCornerShape(16.dp))
             .clickable(enabled = enabled, onClick = onClick),
         shape = RoundedCornerShape(16.dp),
@@ -1462,7 +1461,6 @@ internal fun SharedSelectableSettingsCard(
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 82.dp)
-            .pkTvFocus()
             // Before the press, or its highlight is a square on a rounded card.
             .clip(RoundedCornerShape(18.dp))
             .then(

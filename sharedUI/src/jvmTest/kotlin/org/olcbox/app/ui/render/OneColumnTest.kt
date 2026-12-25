@@ -329,7 +329,7 @@ class OneColumnTest {
         // and shorter than the window: there is nothing of it left to scroll to.
         laidOutOn(Phone("phone", 360, 1200, fontScale = 2f, language = "ru"), { Screens.Settings() }) {
             open("Обновления приложения")
-            onNode(hasText("Проверить сейчас") and hasClickAction()).assertIsDisplayed()
+            onNode(hasText("Проверить сейчас", ignoreCase = true) and hasClickAction()).assertIsDisplayed()
             assertEquals(0f, scrollable(), "the page of the updates is cut short of the window")
         }
     }

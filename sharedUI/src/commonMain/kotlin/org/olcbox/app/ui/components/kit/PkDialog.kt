@@ -79,13 +79,12 @@ fun PkDialog(
                 }
                 PkEvenRow(gap = 9.dp) {
                     if (dismissLabel != null) {
-                        PkSheetButton(label = dismissLabel, onClick = onOther, modifier = Modifier.pkTvFocus())
+                        PkSheetButton(label = dismissLabel, onClick = onOther)
                     }
                     PkSheetButton(
                         label = confirmLabel,
                         onClick = onConfirm,
-                        primary = confirmPrimary,
-                        modifier = Modifier.pkTvFocus()
+                        primary = confirmPrimary
                     )
                 }
             }

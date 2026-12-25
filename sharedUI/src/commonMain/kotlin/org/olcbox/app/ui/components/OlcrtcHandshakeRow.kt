@@ -7,7 +7,6 @@ import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
-import org.olcbox.app.ui.components.kit.pkTvFocus
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -67,7 +66,6 @@ fun ConnectionSwitchRow(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .pkTvFocus()
             .clip(RoundedCornerShape(16.dp))
             // One stop for a screen reader and a remote: the row is the switch.
             .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange),

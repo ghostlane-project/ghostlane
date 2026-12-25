@@ -21,7 +21,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import org.olcbox.app.ui.components.kit.PkBottomSheet
 import org.olcbox.app.ui.components.kit.PkEvenRow
-import org.olcbox.app.ui.components.kit.pkTvFocus
 import org.olcbox.app.ui.features.home.components.PkSheetButton
 import org.olcbox.app.ui.theme.LocalPkPalette
 import org.olcbox.app.update.AppUpdateInfo
@@ -96,21 +95,18 @@ internal fun ApplicationUpdateOfferBody(
             PkEvenRow(gap = 9.dp) {
                 PkSheetButton(
                     label = stringResource(Res.string.action_later),
-                    onClick = onLater,
-                    modifier = Modifier.pkTvFocus()
+                    onClick = onLater
                 )
                 PkSheetButton(
                     label = stringResource(Res.string.action_download),
                     onClick = onDownload,
-                    primary = true,
-                    modifier = Modifier.pkTvFocus()
+                    primary = true
                 )
             }
         } else {
             PkSheetButton(
                 label = stringResource(Res.string.action_hide),
-                onClick = onLater,
-                modifier = Modifier.pkTvFocus()
+                onClick = onLater
             )
         }
     }
