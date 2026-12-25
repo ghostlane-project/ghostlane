@@ -78,3 +78,8 @@ On Linux the window's title bar and border are now the app's own dark ones, what
 ### Flags on Windows and Linux
 
 A server's flag is now a flag on Windows, where it was two dark letters, and on a Linux desktop with no emoji font, where it was an empty box. A list that names its servers by country code alone gets its flags there too, as it already did on the phones and the Mac.
+### The command line on Linux servers and routers
+
+`ghostlane` on its own now opens a simple menu: paste your provider's link, pick a country or a server by its number, and it connects while telling you what it tries. Servers named only with a flag, like "🇩🇪 Germany", can be connected by country. Messages say what is wrong and what to type next, for example when a command needs `sudo`. A link is not shown while you paste it, and `ghostlane add -` asks for one, so that it stays out of the shell's history. The packages for servers also bring completions for bash, zsh and fish and a man page.
+
+For scripts, `--json`, the exit codes and the commands keep their meaning. The text for people has changed, so a script that reads it should use `--json`. On a terminal, and that includes `ssh -t` and `docker exec -t`, `ghostlane connect DE` now stays until a server is connected and fails when none is; anywhere else it returns at once, as before.

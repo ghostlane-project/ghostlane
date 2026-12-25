@@ -29,6 +29,7 @@ use crate::store::{Config, Headers, Selection};
 
 use clock::Clock;
 use links::{Device, Entry, FetchError, OlcrtcLine};
+pub(crate) use state::Glance;
 
 /// A connected line's engine (none for a native line) and its front.
 pub trait Engine {

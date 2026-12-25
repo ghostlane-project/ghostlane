@@ -48,6 +48,26 @@ contents:
     packager: apk
     file_info:
       mode: 0755
+  # the completions and the man page, made from the program's commands
+  # (src/shell_files.rs); make package compresses the page
+  - src: packaging/shell/ghostlane.bash
+    dst: /usr/share/bash-completion/completions/ghostlane
+  - src: packaging/shell/_ghostlane
+    dst: /usr/share/zsh/vendor-completions/_ghostlane
+    packager: deb
+  - src: packaging/shell/_ghostlane
+    dst: /usr/share/zsh/site-functions/_ghostlane
+    packager: rpm
+  - src: packaging/shell/_ghostlane
+    dst: /usr/share/zsh/site-functions/_ghostlane
+    packager: archlinux
+  - src: packaging/shell/_ghostlane
+    dst: /usr/share/zsh/site-functions/_ghostlane
+    packager: apk
+  - src: packaging/shell/ghostlane.fish
+    dst: /usr/share/fish/vendor_completions.d/ghostlane.fish
+  - src: dist/ghostlane.1.gz
+    dst: /usr/share/man/man1/ghostlane.1.gz
   - src: packaging/README.md
     dst: /usr/share/doc/ghostlane-cli/README.md
   - src: LICENSE

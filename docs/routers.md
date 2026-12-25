@@ -44,11 +44,14 @@ opkg update
 opkg install /tmp/ghostlane-cli-<version>-router-mipsel.ipk   # copied there with scp, or:
 # opkg install https://github.com/ghostlane-project/ghostlane/releases/download/v<version>/ghostlane-cli-<version>-router-mipsel.ipk
 
-ghostlane add 'https://…/sub/…'     # the subscription URL your provider gave you
+ghostlane add -                    # asks for the link your provider gave you, and does not show it
 ghostlane list                     # the lines and rooms in it
 ghostlane connect DE               # a country, a label or a number from the list
 ghostlane status                   # the connected line, and the proxy address
 ```
+
+Or type `ghostlane` alone: a menu of numbered lines asks for the link and the
+server and connects.
 
 The package installs `/opt/bin/ghostlane` and `/opt/bin/ghostlane-engine` (and
 `/opt/bin/ghostlane-ext` in a release that carries the external module's
@@ -159,7 +162,7 @@ install.
 The install enables the service and starts it. Then:
 
 ```sh
-ghostlane add 'https://…/sub/…'     # the subscription URL your provider gave you
+ghostlane add -                    # asks for the link your provider gave you, and does not show it
 ghostlane list
 ghostlane connect DE
 ghostlane status

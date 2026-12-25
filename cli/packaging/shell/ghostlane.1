@@ -1,0 +1,332 @@
+.\" Made from the program's own commands by cli/src/shell_files.rs.
+.TH GHOSTLANE 1 "" "Ghostlane" "User Commands"
+.SH NAME
+ghostlane \- VPN client for Linux servers and routers
+.SH SYNOPSIS
+.B ghostlane
+.br
+.B ghostlane
+.I command
+.RI [ arguments ]
+.RI [ flags ]
+.SH DESCRIPTION
+.nf
+ghostlane: Ghostlane for Linux servers and boxes.
+Connects the lines of your subscription: olcRTC rooms (a tunnel inside a
+video call), VLESS Reality, Hysteria2 and XHTTP, with failover between them.
+Routes the machine through the tunnel: the whole box (tun) or a local
+proxy (proxy).
+
+Usage:
+  ghostlane <command> [arguments] [flags]
+  ghostlane            on a terminal: a menu to do all of it from
+
+Commands:
+  add <source>         Add the link your provider gave you: a list, or one server
+  list                 Every line with its number, country and carrier
+  connect <selector>   Connect a country (DE), a name or a number from the list
+  status               What is connected, since when, and the proxy lines to paste
+  disconnect           Stop the tunnel and forget the selection
+  refresh              Fetch every list again now
+  remove <sub>         Remove a list or a server by its title or its address
+  version              The version, its engine and the release signing key
+  run                  The daemon itself (the service runs it; use it in containers)
+  help [command]       This text, or one command\(aqs details and examples
+
+Quick start:
+  ghostlane add \-                      # asks for the link your provider gave you
+  ghostlane connect                    # asks where to and how
+  ghostlane connect DE \-\-proxy         # SOCKS5 + HTTP on 127.0.0.1:1080, no privileges
+  ghostlane connect DE \-\-tun           # the whole machine; SSH and your services keep working
+  ghostlane status
+
+The service takes commands from root and the group ghostlane: as another
+user write sudo in front (sudo ghostlane status).
+
+Flags of every command (write them after it):
+  \-\-socket <path>   control socket (default /run/ghostlane/ghostlane.sock)
+  \-\-json            machine\-readable output for list, status and version
+
+Docs: https://github.com/ghostlane\-project/ghostlane/blob/main/docs/cli.md
+.fi
+.SH COMMANDS
+.SS add
+.nf
+ghostlane add <source>
+
+Adds a subscription and fetches it at once. <source> is one of:
+  \-                   asks for the link, and does not show it; in a script, or
+                      with < link.txt, the link is read from the input
+  a list URL          https://provider.example/sub/\[u2026]  (the ?c=olcbox variant of a partner list)
+  a ghostlane:// link ghostlane://add?url=\[u2026]  or  ghostlane://add/<url>
+  one line            \(aqolcrtc://telemost?vp8channel@\[u2026]#<key>$DE \[u00B7] olcRTC\(aq, a vless:// or a
+                      hysteria2:// (hy2://) line, as a provider hands them out
+
+The list is refreshed on the interval the provider announces (default every
+24 h) and on \(aqghostlane refresh\(aq. The URL is a credential: it is stored
+root\-only under /var/lib/ghostlane and never printed in full. Typed into the
+command it stays in the shell\(aqs history, and with sudo in the system\(aqs log:
+\&\(aqghostlane add \-\(aq and the menu keep it out of both.
+
+Examples:
+  ghostlane add \-
+  ghostlane add \- < link.txt
+  ghostlane add \(aqhttps://sub.example/sub/a1b2c3/token?c=olcbox\(aq
+  ghostlane add \(aqolcrtc://wbstream?vp8channel@room_x#<64 hex>$DE \[u00B7] VP8 \[u00B7] WB\(aq
+  ghostlane add \(aqvless://<uuid>@203.0.113.9:443?type=tcp&security=reality&sni=\[u2026]&pbk=\[u2026]&sid=\[u2026]&flow=xtls\-rprx\-vision#DE\(aq
+.fi
+.TP
+.B \-\-socket <path>
+control socket (default: /run/ghostlane/ghostlane.sock)
+.TP
+.B \-\-json
+machine\-readable output
+.SS list
+.nf
+ghostlane list [\-\-json]
+
+Shows every line of every subscription: its index (for \(aqconnect <index>\(aq),
+country, kind (olcrtc, vless, hysteria2), carrier and label; a column with
+nothing in it is left out. A line this version cannot connect (VLESS over
+grpc/ws, trojan, shadowsocks, vmess, socks5) is listed with a note saying why.
+A list whose provider turned this device away has no lines, and the reason is
+printed under the table.
+
+Example:
+  ghostlane list
+  #  COUNTRY  KIND    CARRIER   LABEL
+  1  DE       olcrtc  telemost  \[u1F1E9]\[u1F1EA] DE \[u00B7] VP8
+  2  DE       olcrtc  wbstream  \[u1F1E9]\[u1F1EA] DE \[u00B7] VP8 \[u00B7] WB
+.fi
+.TP
+.B \-\-json
+machine\-readable output
+.TP
+.B \-\-subscription <url\-prefix>
+restrict to one subscription
+.TP
+.B \-\-socket <path>
+control socket (default: /run/ghostlane/ghostlane.sock)
+.SS connect
+.nf
+ghostlane connect <selector> [\-\-tun [\-\-kill\-switch] | \-\-proxy] [\-\-subscription <url\-prefix>]
+
+<selector> is a country code (all of that country\(aqs lines, tried in the
+list\(aqs order with failover between them, rooms and servers alike), an
+exact label from \(aqlist\(aq (one line), or an index from \(aqlist\(aq. The country is
+the code a label begins with, or else the flag in it; lines with neither (city
+names), or with two different flags, are selected by label or index.
+
+On a terminal, \(aqghostlane connect\(aq alone asks: a country or a server by its
+number, then how it should work. The command then stays until the line is up,
+and says what is tried; Ctrl+C leaves it to the service. In a script it
+returns at once, and \(aqstatus\(aq tells the outcome.
+
+Every line and room runs in ghostlane\-engine. In tun mode a server is
+proven through a local proxy first, so a dead server never gets the tun.
+
+  \-\-proxy   (default) a local SOCKS5 + HTTP proxy on 127.0.0.1:1080; needs no
+            privileges; \(aqstatus\(aq prints the environment lines to paste.
+  \-\-tun     routes the whole machine through the tunnel. Inbound services
+            (SSH, web, databases) keep answering on the public address; private
+            ranges stay direct; IPv6 is refused rather than leaked. Needs the
+            service\(aqs CAP_NET_ADMIN (the installed unit has it).
+  \-\-kill\-switch  with \-\-tun: while the selection stands and no line is up
+            (boot, a failover, a dead server), traffic that is not for the
+            tunnel is refused instead of leaking. The LAN, Docker networks and
+            inbound services keep working; \(aqdisconnect\(aq or stopping the service
+            opens the box again. Connections opened before the switch keep
+            their path.
+  A service that runs as root (a container, \(aqghostlane run\(aq by hand) leaves
+  what root runs outside the tunnel and the kill switch: they let past the
+  service\(aqs own user. The packages give it a user of its own.
+
+The selection is remembered: the service reconnects it after a reboot.
+A line that does not answer within a minute, or three failed liveness probes
+in a row, moves the connection to the next line of the selection. A line
+chosen by its label or index stays that line, in its own list: while that
+list\(aqs provider turns this device away, the connection waits (\(aqstatus\(aq says
+why) and never moves to another list\(aqs line.
+
+Examples:
+  ghostlane connect DE \-\-tun
+  ghostlane connect "\[u1F1E9]\[u1F1EA] DE \[u00B7] SJ" \-\-proxy
+  ghostlane connect 6
+.fi
+.TP
+.B \-\-proxy
+local SOCKS5/HTTP proxy only
+.TP
+.B \-\-tun
+route the whole machine (needs the service\(aqs CAP_NET_ADMIN)
+.TP
+.B \-\-kill\-switch
+with \-\-tun: refuse traffic outside the tunnel while no line is up
+.TP
+.B \-\-subscription <url\-prefix>
+restrict to one subscription
+.TP
+.B \-\-socket <path>
+control socket (default: /run/ghostlane/ghostlane.sock)
+.TP
+.B \-\-json
+machine\-readable output
+.SS status
+.nf
+ghostlane status [\-\-json]
+
+Prints the state (idle | connecting | up | failed), the selection and mode,
+the connected line and carrier, since when, the last error, the proxy
+addresses with the export lines to paste, and each subscription with its
+next refresh, traffic quota and last error. When nothing is connected it says
+what to do next.
+.fi
+.TP
+.B \-\-json
+machine\-readable output
+.TP
+.B \-\-socket <path>
+control socket (default: /run/ghostlane/ghostlane.sock)
+.SS disconnect
+.nf
+ghostlane disconnect
+
+Stops the tunnel (the tun and its rules go away; traffic flows directly
+again) and clears the stored selection, so nothing reconnects at boot.
+.fi
+.TP
+.B \-\-socket <path>
+control socket (default: /run/ghostlane/ghostlane.sock)
+.TP
+.B \-\-json
+machine\-readable output
+.SS refresh
+.nf
+ghostlane refresh
+
+Re\-fetches every subscription now. A refresh never disconnects by itself;
+if the connected room or key was rotated, the daemon reconnects to the new one.
+A list that could not be fetched, or whose provider turned this device away,
+is named with the reason.
+.fi
+.TP
+.B \-\-socket <path>
+control socket (default: /run/ghostlane/ghostlane.sock)
+.TP
+.B \-\-json
+machine\-readable output
+.SS remove
+.nf
+ghostlane remove <subscription>
+
+Removes a subscription by its URL, by the masked URL \(aqstatus\(aq shows
+(prefix is enough), or by its title. Removing the subscription in use
+disconnects first.
+
+Example:
+  ghostlane remove \(aqhttps://sub.example/sub/a1b2c3/\(aq
+.fi
+.TP
+.B \-\-socket <path>
+control socket (default: /run/ghostlane/ghostlane.sock)
+.TP
+.B \-\-json
+machine\-readable output
+.SS version
+.nf
+ghostlane version [\-\-json]
+
+Prints the version, the version of the engine beside the program and the
+commit of its core, whether this build reads encrypted (crypt1) lists, and the
+sha256 of the public key every release is signed with (install.sh verifies
+against it).
+.fi
+.TP
+.B \-\-json
+machine\-readable output
+.SS run
+.nf
+ghostlane run [\-\-state\-dir <dir>] [\-\-socket <path>] [\-\-subscription <url> | \-\-subscription\-file <path>] [\-\-connect <selector> \-\-mode tun|proxy [\-\-kill\-switch]]
+
+The daemon, in the foreground. systemd (or OpenRC) runs it as user ghostlane
+with CAP_NET_ADMIN; in a container run it yourself:
+
+  ghostlane run \-\-state\-dir /data \-\-subscription \(aqhttps://\[u2026]\(aq \-\-connect DE \-\-mode proxy
+
+The list\(aqs address is a credential: a command line shows it to every user of the
+machine, so give it in GHOSTLANE_SUBSCRIPTION, or in a file (\-\-subscription\-file,
+or GHOSTLANE_SUBSCRIPTION_FILE) that only you can read. \-\-subscription is first
+when several are given.
+
+The proxy is set through the environment in a container: GHOSTLANE_PROXY_LISTEN
+(0.0.0.0 to publish the port), GHOSTLANE_PROXY_PORT, GHOSTLANE_PROXY_USER and
+GHOSTLANE_PROXY_PASS: a listen that is not loopback needs the credentials.
+For \-\-mode tun the container needs \-\-cap\-add NET_ADMIN \-\-device /dev/net/tun.
+Other flags: \-\-probe\-url <url> (liveness probe through the tunnel).
+Image: ghcr.io/ghostlane\-project/ghostlane\-cli (see docs/cli.md).
+
+On a router (GHOSTLANE_PROFILE=router; the router packages are built so) the
+state directory is /etc/ghostlane and the socket /var/run/ghostlane.sock;
+GHOSTLANE_STATE_DIR and GHOSTLANE_SOCKET name others (Entware: /opt/etc and
+/opt/var/run), for the commands too. The router\(aqs own tools route (XKeen,
+Podkop): point them at the SOCKS5 port, 127.0.0.1:1080. See docs/routers.md.
+.fi
+.TP
+.B \-\-state\-dir <dir>
+state directory (config.yaml lives here; GHOSTLANE_STATE_DIR) (default: /var/lib/ghostlane)
+.TP
+.B \-\-socket <path>
+control socket path (default: /run/ghostlane/ghostlane.sock)
+.TP
+.B \-\-subscription <url>
+add this list at start (containers)
+.TP
+.B \-\-subscription\-file <path>
+read the list\(aqs address from this file (it stays out of the process list)
+.TP
+.B \-\-connect <selector>
+connect this selector at start (containers)
+.TP
+.B \-\-mode tun|proxy
+tun | proxy, with \-\-connect (default: proxy)
+.TP
+.B \-\-kill\-switch
+with \-\-mode tun: refuse traffic outside the tunnel while no line is up
+.TP
+.B \-\-probe\-url <url>
+liveness probe through the tunnel (default: http://cp.cloudflare.com/generate_204)
+.SH EXIT STATUS
+.TP
+.B 0
+done
+.TP
+.B 1
+refused or failed
+.TP
+.B 2
+a command line that says nothing usable
+.TP
+.B 3
+the service is not running, or does not take commands from this user
+.SH FILES
+.TP
+.I /run/ghostlane/ghostlane.sock
+the control socket, open to root and the group ghostlane
+.TP
+.I /var/lib/ghostlane/config.yaml
+what is added and selected; the lists\(aq addresses in it are credentials
+.SH ENVIRONMENT
+.TP
+.B GHOSTLANE_SOCKET
+the control socket, where \-\-socket names none
+.TP
+.B GHOSTLANE_STATE_DIR
+the state directory of run, where \-\-state\-dir names none
+.TP
+.B GHOSTLANE_PROFILE
+router: the paths and the menu of a router
+.TP
+.B NO_COLOR
+set to anything: no colour
+.SH SEE ALSO
+https://github.com/ghostlane\-project/ghostlane/blob/main/docs/cli.md

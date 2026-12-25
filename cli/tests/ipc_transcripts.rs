@@ -178,7 +178,7 @@ fn a_round_trip() {
 }
 
 #[test]
-fn no_daemon_is_said_in_the_go_programs_words() {
+fn a_daemon_that_is_not_there_is_said_with_the_reason() {
     let scratch = Scratch::create();
     let missing = scratch.join("missing.sock");
     let asked = Request {
@@ -188,7 +188,7 @@ fn no_daemon_is_said_in_the_go_programs_words() {
     let refused = ipc::call(&missing, &asked).expect_err("nobody listens");
     assert!(matches!(refused, CallError::DaemonDown(_)), "{refused:?}");
     let want = format!(
-        "the ghostlane daemon is not running (systemctl start ghostlane, or run `ghostlane run` where there is no systemd): dial unix {}: connect: no such file or directory",
+        "the ghostlane service is not running: dial unix {}: connect: no such file or directory",
         missing.display()
     );
     assert_eq!(refused.to_string(), want);

@@ -5,7 +5,8 @@
 if [ -z "${IPKG_INSTROOT:-}" ]; then
 	/etc/init.d/ghostlane enable >/dev/null 2>&1 || true
 	/etc/init.d/ghostlane restart >/dev/null 2>&1 || true
-	echo "Ghostlane: add your list with  ghostlane add '<subscription URL>'  then  ghostlane connect <country>"
+	echo "Ghostlane: type  ghostlane  for a menu that asks for your provider's link and connects"
+	echo "Ghostlane: or  ghostlane add -  (it asks for the link)  and then  ghostlane connect"
 	echo "Ghostlane: the proxy is on 127.0.0.1:1080 (settings: /etc/ghostlane/ghostlane.conf)"
 fi
 exit 0

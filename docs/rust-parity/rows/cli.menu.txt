@@ -1,0 +1,1 @@
+cli | proven | cli/tests/menu.rs::on_a_terminal_the_program_alone_is_the_menu | -

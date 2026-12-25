@@ -21,6 +21,7 @@ mod failover;
 mod refresh;
 mod selection;
 mod states;
+mod words;
 
 /// The 47 cases of `cli/internal/daemon/daemon_test.go` and the one of
 /// `scrub_test.go`, in the order of the Go files.

@@ -185,24 +185,50 @@ fn base64_text(text: &str) -> Option<String> {
     None
 }
 
-/// A leading regional-indicator pair is a flag, not the country's code.
+/// The country a line serves, from its name: the code it leads with, behind a
+/// flag or without one, or else the flag in it, as most lists write it. Empty
+/// when it has neither: a country in words is not guessed at.
 pub fn country_of(label: &str) -> String {
     let mut text = label.trim();
-    loop {
-        let Some(ch) = text.chars().next() else {
-            return String::new();
-        };
-        if !('\u{1f1e6}'..='\u{1f1ff}').contains(&ch) {
-            break;
-        }
+    while let Some(ch) = text.chars().next().filter(|&ch| indicator(ch).is_some()) {
         text = text[ch.len_utf8()..].trim_start();
     }
     let first = text.split([' ', '|']).next().unwrap_or("").trim();
     if first.len() == 2 && first.bytes().all(|b| b.is_ascii_uppercase()) {
         first.to_string()
     } else {
-        String::new()
+        flag_code_of(label).unwrap_or_default()
     }
+}
+
+/// Flags of no one country.
+const NOT_COUNTRIES: [&str; 2] = ["EU", "UN"];
+
+/// The code of a name's flag, the app's rule (TransportGroup.kt, `flagCodeOf`):
+/// none for two different flags. That is a route, which end of it is the
+/// country cannot be told, and `connect DE` must not leave through another one.
+fn flag_code_of(label: &str) -> Option<String> {
+    let mut code: Option<String> = None;
+    let mut chars = label.chars().peekable();
+    while let Some(ch) = chars.next() {
+        let Some(first) = indicator(ch) else { continue };
+        let Some(second) = chars.peek().copied().and_then(indicator) else {
+            continue;
+        };
+        chars.next();
+        let flag = String::from_iter([first, second]);
+        if code.as_ref().is_some_and(|code| *code != flag) {
+            return None;
+        }
+        code = Some(flag);
+    }
+    code.filter(|code| !NOT_COUNTRIES.contains(&code.as_str()))
+}
+
+/// The letter of a regional indicator: two of them are a flag.
+fn indicator(ch: char) -> Option<char> {
+    let at = u32::from(ch).checked_sub(0x1f1e6)?;
+    (at < 26).then(|| char::from(b'A' + at as u8))
 }
 
 /// Every line gets an id stable across refreshes by (list, label), a repeated
@@ -228,7 +254,7 @@ pub fn entries(sub_url: &str, lines: &[String]) -> Vec<Entry> {
         } else if raw.starts_with("olcrtc://crypt1/") {
             (
                 Kind::Unsupported,
-                raw.clone(),
+                fragment_label(raw),
                 Parsed::None,
                 "olcrtc://crypt1 lists need a build secret and are not supported by this version"
                     .to_string(),
@@ -254,12 +280,15 @@ pub fn entries(sub_url: &str, lines: &[String]) -> Vec<Entry> {
                 Err(why) => (Kind::Hysteria2, fragment_label(raw), Parsed::None, why),
             }
         } else {
-            let scheme = raw.split_once("://").map_or("", |(s, _)| s);
+            let problem = match raw.split_once("://") {
+                Some((scheme, _)) => format!("{scheme}:// is not supported"),
+                None => "not a link".to_string(),
+            };
             (
                 Kind::Unsupported,
-                raw.clone(),
+                fragment_label(raw),
                 Parsed::None,
-                format!("{scheme}:// is not supported"),
+                problem,
             )
         };
         let country = country_of(&label);
@@ -471,11 +500,24 @@ fn form_unescape(text: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
+/// The name of a line this version does not read: what its link says after
+/// `#`, else the link's kind. Never the link itself, which `list` would print:
+/// it holds the password or the id the line is used with.
 fn fragment_label(raw: &str) -> String {
-    raw.rsplit_once('#')
+    let Some((scheme, rest)) = raw.split_once("://") else {
+        return raw.chars().take(40).collect();
+    };
+    rest.rsplit_once('#')
+        // an olcrtc:// line has its key there, and its name after `$`
+        .filter(|_| scheme != "olcrtc")
         .map(|(_, tag)| form_unescape(tag).trim().to_string())
+        .or_else(|| {
+            rest.rsplit_once('$')
+                .map(|(_, tag)| tag.trim().to_string())
+                .filter(|_| scheme == "olcrtc")
+        })
         .filter(|tag| !tag.is_empty())
-        .unwrap_or_else(|| raw.to_string())
+        .unwrap_or_else(|| format!("{scheme}://\u{2026}"))
 }
 
 fn parse_vless(raw: &str) -> Result<VlessLine, String> {
@@ -542,11 +584,25 @@ pub fn group_by_country(entries: &[Entry]) -> Vec<(String, Vec<&Entry>)> {
     groups
 }
 
+/// The countries that can be connected, in the list's order.
+pub fn countries(entries: &[Entry]) -> Vec<String> {
+    group_by_country(entries)
+        .into_iter()
+        .filter(|(_, group)| group.iter().any(|entry| entry.connectable()))
+        .map(|(country, _)| country)
+        .collect()
+}
+
 /// A selector is an index, an exact label or a country. Nothing is guessed.
 pub fn select<'a>(entries: &'a [Entry], selector: &str) -> Result<Vec<&'a Entry>, String> {
     let selector = selector.trim();
     if selector.is_empty() {
         return Err("no such location: empty selector".to_string());
+    }
+    if entries.is_empty() {
+        return Err(format!(
+            "no such location: {selector:?}; the lists have no lines now"
+        ));
     }
     if let Ok(index) = selector.parse::<usize>() {
         return entries
@@ -554,7 +610,7 @@ pub fn select<'a>(entries: &'a [Entry], selector: &str) -> Result<Vec<&'a Entry>
             .map(|entry| vec![entry])
             .ok_or_else(|| {
                 format!(
-                    "no such location: index {index}, the list has {} entries",
+                    "no such location: number {index}; the last line of `ghostlane list` is {}",
                     entries.len()
                 )
             });
@@ -565,7 +621,7 @@ pub fn select<'a>(entries: &'a [Entry], selector: &str) -> Result<Vec<&'a Entry>
     }
     if labels.len() > 1 {
         return Err(format!(
-            "no such location: {} entries are named {selector:?}, pick one by index",
+            "no such location: {} lines are named {selector:?}, pick one by its number in `ghostlane list`",
             labels.len()
         ));
     }
@@ -574,14 +630,24 @@ pub fn select<'a>(entries: &'a [Entry], selector: &str) -> Result<Vec<&'a Entry>
             return Ok(group);
         }
     }
-    let countries: Vec<String> = group_by_country(entries)
-        .into_iter()
-        .map(|(name, _)| name)
-        .collect();
-    Err(format!(
-        "no such location: {selector:?}; countries: {}; or a label or an index from `ghostlane list`",
-        countries.join(" ")
-    ))
+    if selector.contains("://") {
+        return Err(
+            "no such location: this is a link; add it first with `ghostlane add`, then connect it by its name"
+                .to_string(),
+        );
+    }
+    let countries = countries(entries);
+    Err(if countries.is_empty() {
+        // no name here says a country, so there is none to offer
+        format!(
+            "no such location: {selector:?}; pick a line by its name or its number in `ghostlane list`"
+        )
+    } else {
+        format!(
+            "no such location: {selector:?}; countries: {}; or a name or a number from `ghostlane list`",
+            countries.join(" ")
+        )
+    })
 }
 
 /// The app's deep links, `ghostlane://add?url=…` and `ghostlane://add/<raw>`,
@@ -634,6 +700,116 @@ pub fn first_non_empty(first: &str, second: &str) -> String {
 
 pub fn mask(url: &str) -> String {
     store::mask_url(url)
+}
+
+#[cfg(test)]
+mod country_tests {
+    use super::*;
+
+    #[test]
+    fn the_country_is_the_leading_code_or_else_the_one_flag() {
+        for (label, want) in [
+            // the code, behind a flag or without one, as before
+            ("DE \u{b7} VP8", "DE"),
+            ("\u{1f1e9}\u{1f1ea} DE \u{b7} VP8", "DE"),
+            ("US|0.13TON/GB", "US"),
+            // no code: the flag, wherever it stands
+            ("\u{1f1e9}\u{1f1ea} Germany", "DE"),
+            ("Germany \u{1f1e9}\u{1f1ea}", "DE"),
+            ("\u{26a1}\u{1f1f3}\u{1f1f1}Netherlands", "NL"),
+            ("\u{1f1e9}\u{1f1ea} Berlin \u{1f1e9}\u{1f1ea}", "DE"),
+            // two different flags are a route, and some flags are no country's
+            (
+                "\u{1f1f7}\u{1f1fa} EKB \u{b7} Hy2 \u{2192} \u{1f1ea}\u{1f1fa}",
+                "",
+            ),
+            ("\u{1f1f7}\u{1f1fa} \u{2192} \u{1f1e9}\u{1f1ea} Fast", ""),
+            ("\u{1f1ea}\u{1f1fa} Europe", ""),
+            // half a flag, words and nothing
+            ("\u{1f1e9} Germany", ""),
+            ("Germany", ""),
+            ("de", ""),
+            ("", ""),
+        ] {
+            assert_eq!(country_of(label), want, "{label:?}");
+        }
+    }
+
+    fn named(names: &[&str]) -> Vec<Entry> {
+        let lines: Vec<String> = names
+            .iter()
+            .map(|name| format!("hy2://pw@203.0.113.9:443#{name}"))
+            .collect();
+        entries("u", &lines)
+    }
+
+    #[test]
+    fn a_line_named_by_its_flag_is_connected_by_its_country() {
+        let all = named(&[
+            "\u{1f1e9}\u{1f1ea} Germany",
+            "\u{1f1f3}\u{1f1f1} Netherlands",
+        ]);
+        let found = select(&all, "de").expect("the line of Germany");
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].label, "\u{1f1e9}\u{1f1ea} Germany");
+        assert_eq!(
+            select(&all, "XX").expect_err("no XX"),
+            "no such location: \"XX\"; countries: DE NL; or a name or a number from `ghostlane list`"
+        );
+    }
+
+    #[test]
+    fn no_empty_list_of_countries_is_offered() {
+        let why = select(&named(&["one", "two"]), "DE").expect_err("no DE");
+        assert_eq!(
+            why,
+            "no such location: \"DE\"; pick a line by its name or its number in `ghostlane list`"
+        );
+        // a link is a credential, and is not printed back
+        let why = select(&named(&["one"]), "hy2://pw@203.0.113.9:443").expect_err("a link");
+        assert!(
+            why.contains("ghostlane add") && !why.contains("pw@"),
+            "{why}"
+        );
+        // a country whose lines this version cannot connect is not offered
+        let lines = vec!["trojan://pw@203.0.113.9:443#DE x".to_string()];
+        assert!(countries(&entries("u", &lines)).is_empty());
+    }
+
+    /// `list` prints the name: the link of a line this version does not read
+    /// was printed whole there, password and all.
+    #[test]
+    fn a_line_that_is_not_read_has_a_name_and_never_its_link() {
+        let secret = "s3cret";
+        for (raw, want) in [
+            (
+                format!("trojan://{secret}@203.0.113.9:443#DE%20fast"),
+                "DE fast",
+            ),
+            (format!("ss://{secret}@203.0.113.9:443"), "ss://\u{2026}"),
+            (
+                format!("vless://{secret}@203.0.113.9:443?type=grpc"),
+                "vless://\u{2026}",
+            ),
+            (format!("olcrtc://crypt1/{secret}"), "olcrtc://\u{2026}"),
+            (
+                format!("olcrtc://nobody?dc@room#{secret}$DE \u{b7} x"),
+                "DE \u{b7} x",
+            ),
+            (
+                "a note of the provider".to_string(),
+                "a note of the provider",
+            ),
+        ] {
+            let entry = entries("u", &[raw]).remove(0);
+            assert!(!entry.connectable());
+            assert_eq!(entry.label, want);
+        }
+        assert_eq!(
+            entries("u", &["a note".to_string()])[0].problem,
+            "not a link"
+        );
+    }
 }
 
 #[cfg(test)]

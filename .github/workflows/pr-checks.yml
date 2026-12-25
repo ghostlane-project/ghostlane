@@ -372,10 +372,18 @@ jobs:
           set -euo pipefail
           pin="$GHOSTLANE_CORE_COMMIT"
           smoke='ghostlane version --json | tee /dev/stderr | grep -q "\"core\": \"'"$pin"'\"" && id ghostlane && test -x /usr/bin/ghostlane-engine && test -x /usr/bin/ghostlane-hev'
-          docker run --rm -v "$PWD/cli/dist:/dist:ro" debian:bookworm sh -c "dpkg -i /dist/ghostlane-cli-0.0.0-linux-amd64.deb && $smoke"
-          docker run --rm -v "$PWD/cli/dist:/dist:ro" rockylinux:9 sh -c "rpm -i /dist/ghostlane-cli-0.0.0-linux-amd64.rpm && $smoke"
-          docker run --rm -v "$PWD/cli/dist:/dist:ro" alpine:3.20 sh -c "apk add --no-cache openrc >/dev/null && apk add --allow-untrusted /dist/ghostlane-cli-0.0.0-linux-amd64.apk && $smoke && test -x /etc/init.d/ghostlane && rc-service ghostlane describe"
+          # the completions and the man page (packaging/shell), where each system looks
+          shell='test -s /usr/share/bash-completion/completions/ghostlane && test -s /usr/share/fish/vendor_completions.d/ghostlane.fish && test -s /usr/share/man/man1/ghostlane.1.gz'
+          zsh='test -s /usr/share/zsh/site-functions/_ghostlane'
+          docker run --rm -v "$PWD/cli/dist:/dist:ro" debian:bookworm sh -c "dpkg -i /dist/ghostlane-cli-0.0.0-linux-amd64.deb && $smoke && $shell && test -s /usr/share/zsh/vendor-completions/_ghostlane"
+          docker run --rm -v "$PWD/cli/dist:/dist:ro" rockylinux:9 sh -c "rpm -i /dist/ghostlane-cli-0.0.0-linux-amd64.rpm && $smoke && $shell && $zsh"
+          docker run --rm -v "$PWD/cli/dist:/dist:ro" alpine:3.20 sh -c "apk add --no-cache openrc >/dev/null && apk add --allow-untrusted /dist/ghostlane-cli-0.0.0-linux-amd64.apk && $smoke && $shell && $zsh && test -x /etc/init.d/ghostlane && rc-service ghostlane describe"
           docker run --rm -v "$PWD/cli/dist:/dist:ro" archlinux:base sh -c "pacman -U --noconfirm /dist/ghostlane-cli-0.0.0-linux-amd64.pkg.tar.zst >/dev/null && $smoke"
+          # this image leaves man pages and the like out of what it installs: ask the package
+          docker run --rm -v "$PWD/cli/dist:/dist:ro" archlinux:base pacman -Qlp /dist/ghostlane-cli-0.0.0-linux-amd64.pkg.tar.zst > "$RUNNER_TEMP/arch-files"
+          for f in bash-completion/completions/ghostlane zsh/site-functions/_ghostlane fish/vendor_completions.d/ghostlane.fish man/man1/ghostlane.1.gz; do
+            grep -q "/usr/share/$f\$" "$RUNNER_TEMP/arch-files"
+          done
           mkdir "$RUNNER_TEMP/tarball" && tar -C "$RUNNER_TEMP/tarball" -xzf cli/dist/ghostlane-cli-0.0.0-linux-amd64.tar.gz
           "$RUNNER_TEMP/tarball/ghostlane" version --json | tee /dev/stderr | grep -q "\"core\": \"$pin\""
       # The apt and dnf repositories the release publishes, built here with a

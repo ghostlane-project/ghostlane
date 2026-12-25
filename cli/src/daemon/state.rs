@@ -3,6 +3,7 @@
 //! time by `tick`, so the cases move time instead of waiting for it.
 
 use std::net::IpAddr;
+use std::path::PathBuf;
 
 use gocompat::time::Timestamp;
 
@@ -55,6 +56,50 @@ fn last_good_key(selection: &Selection) -> String {
     format!("{}|{}", selection.subscription, selection.selector)
 }
 
+/// The daemon as `status` shows it, taken at one moment. It holds no more than
+/// copies of a few names, so the daemon's thread can leave one behind before
+/// every step; the cached lists are read by whoever turns it into the answer.
+#[derive(Clone)]
+pub(crate) struct Glance {
+    status: Status,
+    /// What is added, each with the error of its last fetch.
+    added: Vec<(Subscription, String)>,
+    state_dir: PathBuf,
+}
+
+impl Glance {
+    pub(crate) fn status(self) -> Status {
+        let mut status = self.status;
+        for (sub, error) in self.added {
+            let mut view = SubscriptionView {
+                url: store::mask_url(&sub.url),
+                title: sub.title.clone(),
+                interval_hours: sub.interval_hours,
+                error,
+                ..SubscriptionView::default()
+            };
+            if inline_body(&sub.url).is_some() {
+                view.url = ipc::INLINE_VIEW.to_string();
+            } else if let Ok(Some(cache)) = store::load_cache(&self.state_dir, &sub.url) {
+                view.fetched_at = cache.fetched_at.to_rfc3339();
+                let hours = sub.interval_hours.max(1);
+                view.next_refresh = Timestamp::from_unix(
+                    cache.fetched_at.unix() + hours * 3600,
+                    cache.fetched_at.subsec_nanos(),
+                )
+                .to_rfc3339();
+                view.user_info = cache.headers.user_info.clone();
+                let why = refusal_of(&cache);
+                if !why.is_empty() && view.error.is_empty() {
+                    view.error = format!("{}{why}", ipc::DEVICE_REFUSED);
+                }
+            }
+            status.subscriptions.push(view);
+        }
+        status
+    }
+}
+
 impl Daemon {
     fn ensure_config(&mut self) {
         if !self.configured {
@@ -104,10 +149,9 @@ impl Daemon {
             "remove" => self.remove(&request.subscription),
             "refresh" => {
                 self.refresh(true);
-                let message = with_refusals("refreshed", &self.refusals(""));
                 Response {
                     ok: true,
-                    message,
+                    message: self.refreshed(),
                     ..Response::default()
                 }
             }
@@ -126,9 +170,15 @@ impl Daemon {
     }
 
     pub(crate) fn make_status(&self) -> Status {
+        self.glance().status()
+    }
+
+    /// What `status` says now, but for what the cached lists say.
+    pub(crate) fn glance(&self) -> Glance {
         let mut status = Status {
             state: self.state.clone(),
             last_error: self.last_err.clone(),
+            runs_as_root: self.deps.uid == 0,
             ..Status::default()
         };
         if let Some(sel) = &self.sel {
@@ -151,6 +201,7 @@ impl Daemon {
                 status.proxy = Some(ProxyView {
                     socks: address.clone(),
                     http: address,
+                    login: !self.cfg.proxy.user.is_empty(),
                 });
             }
         } else if let Some(pending) = &self.pending {
@@ -158,33 +209,15 @@ impl Daemon {
             view.index = 0;
             status.line = Some(view);
         }
-        for sub in &self.cfg.subscriptions {
-            let mut view = SubscriptionView {
-                url: store::mask_url(&sub.url),
-                title: sub.title.clone(),
-                interval_hours: sub.interval_hours,
-                error: self.sub_err.get(&sub.url).cloned().unwrap_or_default(),
-                ..SubscriptionView::default()
-            };
-            if inline_body(&sub.url).is_some() {
-                view.url = "inline line".to_string();
-            } else if let Ok(Some(cache)) = store::load_cache(&self.deps.state_dir, &sub.url) {
-                view.fetched_at = cache.fetched_at.to_rfc3339();
-                let hours = sub.interval_hours.max(1);
-                view.next_refresh = Timestamp::from_unix(
-                    cache.fetched_at.unix() + hours * 3600,
-                    cache.fetched_at.subsec_nanos(),
-                )
-                .to_rfc3339();
-                view.user_info = cache.headers.user_info.clone();
-                let why = refusal_of(&cache);
-                if !why.is_empty() && view.error.is_empty() {
-                    view.error = format!("device refused: {why}");
-                }
-            }
-            status.subscriptions.push(view);
+        let added = self.cfg.subscriptions.iter().map(|sub| {
+            let error = self.sub_err.get(&sub.url).cloned().unwrap_or_default();
+            (sub.clone(), error)
+        });
+        Glance {
+            status,
+            added: added.collect(),
+            state_dir: self.deps.state_dir.clone(),
         }
-        status
     }
 
     fn list(&mut self, only: &str) -> Response {
@@ -217,11 +250,49 @@ impl Daemon {
                     } else {
                         cache.headers.title.clone()
                     };
-                    lines.push(format!("{title}: device refused: {why}"));
+                    lines.push(format!("{title}: {}{why}", ipc::DEVICE_REFUSED));
                 }
             }
         }
         lines.join("\n")
+    }
+
+    /// What a refresh did: how it went, then a line for each list that was
+    /// refused or could not be fetched. A server added by its own link has no
+    /// list to ask.
+    fn refreshed(&self) -> String {
+        let lists = self
+            .cfg
+            .subscriptions
+            .iter()
+            .filter(|sub| inline_body(&sub.url).is_none());
+        let all = lists.count();
+        let failed = self.fetch_errors();
+        let head = match (all, failed.len()) {
+            (0, _) => "nothing to refresh: no list is added".to_string(),
+            (_, 0) => "refreshed".to_string(),
+            // "refreshed" over a list that was not says two things at once
+            (all, bad) if bad == all => String::new(),
+            (all, bad) => format!("refreshed {} of {all} lists", all - bad),
+        };
+        let mut lines = vec![head, self.refusals("")];
+        lines.extend(failed);
+        lines.retain(|line| !line.is_empty());
+        lines.join("\n")
+    }
+
+    /// The lists that could not be fetched, a line each.
+    fn fetch_errors(&self) -> Vec<String> {
+        let mut lines = Vec::new();
+        for sub in &self.cfg.subscriptions {
+            if let Some(why) = self.sub_err.get(&sub.url) {
+                let title = links::first_non_empty(&sub.title, &store::mask_url(&sub.url));
+                lines.push(format!(
+                    "{title}: not refreshed ({why}); the lines it had stay"
+                ));
+            }
+        }
+        lines
     }
 
     fn add(&mut self, source: &str) -> Response {
@@ -291,7 +362,7 @@ impl Daemon {
             if !why.is_empty() {
                 return Response {
                     ok: true,
-                    message: format!("{title}: device refused: {why}"),
+                    message: format!("{title}: {}{why}", ipc::DEVICE_REFUSED),
                     ..Response::default()
                 };
             }
@@ -299,18 +370,15 @@ impl Daemon {
                 &payload,
                 &links::decode_body(&cache.body.unwrap_or_default(), self.decrypt()),
             );
-            let countries: Vec<String> = links::group_by_country(&entries)
-                .into_iter()
-                .map(|(country, _)| country)
-                .collect();
+            let countries = links::countries(&entries);
             let usable = entries.iter().filter(|e| e.connectable()).count();
+            let mut message = format!("{title}: {} entries ({usable} usable now)", entries.len());
+            if !countries.is_empty() {
+                message.push_str(&format!("; countries: {}", countries.join(" ")));
+            }
             return Response {
                 ok: true,
-                message: format!(
-                    "{title}: {} entries ({usable} usable now); countries: {}",
-                    entries.len(),
-                    countries.join(" ")
-                ),
+                message,
                 ..Response::default()
             };
         }
@@ -321,11 +389,16 @@ impl Daemon {
         {
             return self.add_inline(&payload, "");
         }
-        let scheme = payload.split_once("://").map_or("", |(s, _)| s);
-        ipc::fail(
-            "unsupported",
-            &format!("{scheme}:// is not supported by this version; add a list URL, or one olcrtc://, vless:// or hysteria2:// line"),
-        )
+        match payload.split_once("://") {
+            Some((scheme, _)) => ipc::fail(
+                "unsupported",
+                &format!("{scheme}:// is not supported by this version; add a list URL, or one olcrtc://, vless:// or hysteria2:// line"),
+            ),
+            None => ipc::fail(
+                "unsupported",
+                "this is not a link; add a list URL (https://...), or one olcrtc://, vless:// or hysteria2:// line",
+            ),
+        }
     }
 
     fn add_inline(&mut self, text: &str, title: &str) -> Response {
@@ -371,6 +444,10 @@ impl Daemon {
     }
 
     fn remove(&mut self, needle: &str) -> Response {
+        if needle.trim().is_empty() {
+            // every address starts with nothing: an empty name took all of them
+            return ipc::fail("no_match", "name the list or the server to remove");
+        }
         let mut removed = 0;
         let mut drop_selection = false;
         let mut kept = Vec::new();
@@ -389,7 +466,10 @@ impl Daemon {
             }
         }
         if removed == 0 {
-            return ipc::fail("no_match", &format!("no subscription matches {needle}"));
+            return ipc::fail(
+                "no_match",
+                "no list or server has this name or address; `ghostlane status` shows them",
+            );
         }
         if drop_selection {
             self.stop_all(true);
@@ -413,7 +493,7 @@ impl Daemon {
             return ipc::fail("bad_mode", "mode must be tun or proxy");
         }
         if self.cfg.subscriptions.is_empty() {
-            return ipc::fail("no_subscription", "add a list first: ghostlane add <url>");
+            return ipc::fail("no_subscription", ipc::NOTHING_ADDED);
         }
         if mode == "proxy" && self.cfg.proxy.listen.parse::<IpAddr>().is_err() {
             return ipc::fail(
@@ -441,6 +521,9 @@ impl Daemon {
                 return ipc::fail("no_match", &message);
             }
             return ipc::fail("no_subscription", &message);
+        }
+        if let Some(why) = unconnectable(&flat, &request.selector) {
+            return ipc::fail("unsupported", &why);
         }
         let selection = Selection {
             subscription: request.subscription.clone(),
@@ -639,7 +722,7 @@ impl Daemon {
         {
             let why = refusal_of(&cache);
             if !why.is_empty() {
-                return Err(format!("device refused: {why}"));
+                return Err(format!("{}{why}", ipc::DEVICE_REFUSED));
             }
         }
         let mut candidates = Vec::new();
@@ -1407,6 +1490,20 @@ fn refusal_of(cache: &Cache) -> String {
         return String::new();
     }
     links::refusal_text(&cache.headers.refusal, &cache.headers.announce)
+}
+
+/// Why nothing the selector names can be connected by this version, when so:
+/// a selection of such lines only would sit there and fail for ever.
+fn unconnectable(entries: &[Entry], selector: &str) -> Option<String> {
+    let found = links::select(entries, selector).ok()?;
+    let first = found.first()?;
+    if found.iter().any(|entry| entry.connectable()) {
+        return None;
+    }
+    Some(format!(
+        "this version cannot connect {}: {}",
+        first.label, first.problem
+    ))
 }
 
 fn with_refusals(message: &str, refusals: &str) -> String {

@@ -1,0 +1,1 @@
+cli | proven | cli/tests/menu.rs::a_pasted_link_is_not_seen_on_the_terminal | -
