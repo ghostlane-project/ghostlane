@@ -8,8 +8,11 @@
 # Now: ghostlane-project/xray-rust 1764d66e (the fork's ghostlane): cb3d77b4 + names are
 # asked of a DNS server that works: in a room every operator at once and then the one that
 # answered, outside the tunnel the others when the network's own refuses or says nothing
-# for 400 ms (#25). iOS closure: changed (olc-client, olc-net); its size is in
-# scripts/pin-move.d/ios-size.record.
+# for 400 ms (#25). iOS closure: changed (olc-client, olc-net), the library is 1725472
+# bytes larger (256606832; Core build 51859298851): over the 131072 of one move, raised for
+# this one by name (IOS_SIZE_MAX_GROWTH=1769472). Linked and stripped it is 283936 bytes on
+# arm64 Android and 313296 on macOS arm64: by symbol sizes, the task sets that ask several
+# servers at once.
 # Before it: ghostlane-project/xray-rust cb3d77b4 (the fork's ghostlane): d2fb71b8 + a Bitrix24
 # guest page whose address is silent for a second is asked at another address beside it,
 # three at once at most, so a room starts in seconds where one of the service's
