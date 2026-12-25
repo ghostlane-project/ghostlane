@@ -50,6 +50,11 @@ val androidAbiFilters = providers.gradleProperty("olcbox.android.abiFilters")
     }
     .getOrElse(defaultAndroidAbiFilters)
 
+// -Polcbox.store=fdroid adds the `fdroid` flavor, for the build F-Droid makes from
+// source (docs/fdroid/). Declared only when asked for: every other build keeps the
+// two channels below and the task names CI calls.
+val fdroidStore = providers.gradleProperty("olcbox.store").orNull == "fdroid"
+
 require(androidAbiFilters.isNotEmpty()) {
     "olcbox.android.abiFilters must contain at least one Android ABI"
 }
@@ -124,6 +129,22 @@ android {
         }
         create("play") {
             dimension = "store"
+        }
+        // F-Droid owns updates: src/fdroid removes REQUEST_INSTALL_PACKAGES and
+        // turns the self-updater off, as src/play does.
+        if (fdroidStore) {
+            create("fdroid") {
+                dimension = "store"
+            }
+        }
+    }
+
+    // The list of dependencies AGP encrypts into a signed package for Google, which
+    // nobody else can read; F-Droid asks for packages without it.
+    if (fdroidStore) {
+        dependenciesInfo {
+            includeInApk = false
+            includeInBundle = false
         }
     }
 
