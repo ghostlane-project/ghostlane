@@ -106,10 +106,18 @@ class SmartConnectTest {
     @Test fun theCountryIsAlsoReadFromAFlagAnywhereInTheName() {
         assertEquals("DE", TransportGroup.countryOf("$flagDe Frankfurt"))
         assertEquals("DE", TransportGroup.countryOf("Frankfurt $flagDe | 3x"))
-        assertEquals("NL", TransportGroup.countryOf("\u26A1$flagNl$flagDe"), "the first flag of several")
         assertEquals("US", TransportGroup.countryOf("US via $flagDe"), "the letters win")
+        assertEquals("US", TransportGroup.countryOf("US $flagNl \u2192 $flagDe"), "the letters win over a route")
         assertNull(TransportGroup.countryOf("\uD83D\uDE80 Fast"))
         assertNull(TransportGroup.countryOf("\uD83C\uDDE9 half a flag \uD83C\uDDEA"))
+    }
+
+    // Two flags are a route, and which end of it is the country cannot be told.
+    @Test fun twoDifferentFlagsSayNoCountry() {
+        assertNull(TransportGroup.countryOf("$flagNl \u2192 $flagDe"))
+        assertNull(TransportGroup.countryOf("\u26A1$flagNl$flagDe"))
+        assertNull(TransportGroup.countryOf("$flagDe $flagDe $flagNl"))
+        assertEquals("DE", TransportGroup.countryOf("$flagDe Frankfurt $flagDe"), "one flag twice is that country")
     }
 
     // A list named with flags gets what one named with letters gets.

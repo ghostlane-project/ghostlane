@@ -12,8 +12,9 @@ a connected session never moves to the country's next exit.
 
 ## What it does
 1. **The country of a line** is also read from a flag emoji in its name (two regional indicators,
-   anywhere in the name; the first flag when there are several). The two letters are read as before
-   and win when both are there. Names of countries in words are not guessed at. Drawing a line's name
+   anywhere in the name). A name with two different flags describes a route, and which end is the
+   country cannot be told: it gives no country from its flags; the same flag twice is that country.
+   The two letters are read as before and win when both are there. Names of countries in words are not guessed at. Drawing a line's name
    and picture does not change: no second flag beside the one the name has.
 2. **The order at connect**, when smart connect is on and the tapped line is a core line:
    1. the tapped exit's own transports, as now (the last winner, the tapped one, the others);

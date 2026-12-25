@@ -57,9 +57,11 @@ object TransportGroup {
 
     /**
      * The country a line serves, from its name: the two capital letters it
-     * opens with ([leadingCodeOf]), or else the first flag anywhere in it, as
-     * most lists write it. Null when it has neither: names of countries in
-     * words are not guessed at, and such a line gets no country step.
+     * opens with ([leadingCodeOf]), or else the flag in it, as most lists write
+     * it. Null when it has neither: names of countries in words are not guessed
+     * at, and such a line gets no country step. Null too for two different
+     * flags: that is a route, which end of it is the country cannot be told,
+     * and a session must not move between countries on a guess.
      */
     fun countryOf(name: String): String? = leadingCodeOf(name) ?: flagCodeOf(name)
 
@@ -74,16 +76,23 @@ object TransportGroup {
         return first.takeIf { it.length == 2 && it.all { c -> c in 'A'..'Z' } }
     }
 
-    /** The code of the first flag in [name]: a pair of regional indicators, one letter each. */
+    /** The code of [name]'s flag, or null with none or with two different ones: each a pair of regional indicators. */
     private fun flagCodeOf(name: String): String? {
+        var code: String? = null
         var i = 0
         while (i + 3 < name.length) {
             val first = indicatorAt(name, i)
             val second = if (first != null) indicatorAt(name, i + 2) else null
-            if (first != null && second != null) return "$first$second"
-            i++
+            if (first == null || second == null) {
+                i++
+                continue
+            }
+            val flag = "$first$second"
+            if (code != null && code != flag) return null
+            code = flag
+            i += 4
         }
-        return null
+        return code
     }
 
     /** The letter of the regional indicator whose surrogate pair starts at [i], or null. */
