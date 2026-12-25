@@ -64,11 +64,16 @@ Say "after closing: visible $([L.W]::IsWindowVisible($h)), processes $((Get-Proc
 Shot 'win-06-closed'
 $chev = Named '*idden*'; if ($chev) { $m = Middle $chev; Click $m[0] $m[1]; Start-Sleep 3 } else { Say 'no chevron' }
 Shot 'win-07-tray'
-$t = Named 'Ghostlane*'; if ($t) { Say "tray button '$($t.Current.Name)'"; $m = Middle $t; [void][L.W]::SetCursorPos($m[0], $m[1]); Start-Sleep 2; Shot 'win-08-tray-tooltip'; Click $m[0] $m[1] -Right; Start-Sleep 2; Shot 'win-09-tray-menu'
-  [Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 1
-  $t2 = Named 'Ghostlane*'; if (-not $t2) { $chev = Named '*idden*'; if ($chev) { $m = Middle $chev; Click $m[0] $m[1]; Start-Sleep 2 }; $t2 = Named 'Ghostlane*' }
-  if ($t2) { $m = Middle $t2; Click $m[0] $m[1]; Start-Sleep 3; Say "after a left click on the tray icon: visible $([L.W]::IsWindowVisible($h))"; Shot 'win-10-tray-left-click' }
-} else { Say 'no tray button named Ghostlane' }
+# The icons of the flyout have no names there: ours is the newest, the first of them.
+if ($chev) {
+  $x = $m[0] - 41; $y = $m[1] - 61
+  [void][L.W]::SetCursorPos($x, $y); Start-Sleep 3; Shot 'win-08-tray-tooltip'
+  Click $x $y -Right; Start-Sleep 2; Shot 'win-09-tray-menu'; [Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 2
+  $chev = Named '*idden*'; $m = Middle $chev; Shot 'win-09a-after-escape'
+  if (-not ([L.W]::IsWindowVisible($h))) { Click $m[0] $m[1]; Start-Sleep 3; Click ($m[0] - 41) ($m[1] - 61); Start-Sleep 3 }
+  Say "after a left click on the tray icon: visible $([L.W]::IsWindowVisible($h))"; Shot 'win-10-tray-left-click'
+  [void][L.W]::PostMessage($h, 0x10, [IntPtr]::Zero, [IntPtr]::Zero); Start-Sleep 3
+}
 # a second start brings the window back
 Start-Process $exe; Start-Sleep 12; Say "after a second start: visible $([L.W]::IsWindowVisible($h)), processes $((Get-Process Ghostlane -ErrorAction SilentlyContinue).Count)"; Shot 'win-11-second-start'
 # minimised, and started again; a link; the settings; killed and started anew
