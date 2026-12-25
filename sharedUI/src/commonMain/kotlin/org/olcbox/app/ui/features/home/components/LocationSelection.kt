@@ -912,6 +912,9 @@ private fun BoardRoomCard(
     )
 }
 
+/** A leap year: the longest period an allowance is given for. */
+private const val LONGEST_RESET_DAYS = 366L
+
 /**
  * `TRAFFIC · RESETS IN 12D`, or just `TRAFFIC` where no expiry was reported.
  *
@@ -920,11 +923,14 @@ private fun BoardRoomCard(
  * the provider reports; "plan" reads as something bought, and App Review has
  * twice taken a screen of this row as evidence that the app unlocks a purchase
  * made elsewhere (Guideline 3.1.1).
+ *
+ * No allowance starts again after more than a year. A provider that means "never"
+ * sends a date many years away, and it is not counted down to.
  */
 internal fun planLabel(expiresAtEpochMs: Long?, nowEpochMs: Long, words: ListWords = ListWords()): String {
     val days = expiresAtEpochMs
         ?.let { (it - nowEpochMs) / DAY_MILLIS }
-        ?.takeIf { it >= 0 }
+        ?.takeIf { it in 0..LONGEST_RESET_DAYS }
         ?: return words.traffic
     return if (days == 0L) words.trafficResetsToday else words.trafficResetsIn.fill(days)
 }

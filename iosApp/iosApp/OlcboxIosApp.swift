@@ -255,6 +255,8 @@ final class PacketTunnelController: ObservableObject {
     /// Must match the extension target's bundle identifier exactly; iOS silently
     /// finds nothing to launch if it does not.
     private static let providerBundleId = "org.proofkit.app.PacketTunnel"
+    /// What Settings → VPN calls the profile.
+    private static let profileName = "Ghostlane"
 
     @Published private(set) var status: String = "not loaded"
 
@@ -283,6 +285,7 @@ final class PacketTunnelController: ObservableObject {
     // Touched from deinit, which is not actor-isolated, so it cannot be either.
     private nonisolated(unsafe) var observer: NSObjectProtocol?
     private nonisolated(unsafe) var foregroundObserver: NSObjectProtocol?
+    private nonisolated(unsafe) var quitObserver: NSObjectProtocol?
 
     private let log = Logger(subsystem: "org.proofkit.app", category: "tunnel-controller")
 
@@ -311,10 +314,33 @@ final class PacketTunnelController: ObservableObject {
             Task { @MainActor in await self?.syncFromSystem() }
         }
 
+        // This app on a Mac: quitting a VPN program there means its VPN is off,
+        // as quitting the Mac version does. A phone has no quit, and a tunnel
+        // that outlives the app there is the point of it.
+        if ProcessInfo.processInfo.isiOSAppOnMac {
+            quitObserver = NotificationCenter.default.addObserver(
+                forName: UIApplication.willTerminateNotification,
+                object: nil,
+                queue: nil
+            ) { [weak self] _ in
+                MainActor.assumeIsolated { self?.stopAtQuit() }
+            }
+        }
+
         Task { @MainActor [weak self] in await self?.syncFromSystem() }
     }
 
+    /// The process ends when this returns, so nothing here is waited for. Under
+    /// the kill switch nothing is stopped: on-demand would start the tunnel
+    /// again, and a quit does not lower the switch on any system.
+    private func stopAtQuit() {
+        guard let manager, !manager.isOnDemandEnabled else { return }
+        manager.connection.stopVPNTunnel()
+        log.info("stopVPNTunnel requested at quit")
+    }
+
     deinit {
+        if let quitObserver { NotificationCenter.default.removeObserver(quitObserver) }
         if let observer { NotificationCenter.default.removeObserver(observer) }
         if let foregroundObserver { NotificationCenter.default.removeObserver(foregroundObserver) }
     }
@@ -374,10 +400,10 @@ final class PacketTunnelController: ObservableObject {
             proto.providerBundleIdentifier = Self.providerBundleId
             // Shown in Settings → VPN. Not a real address; the tunnel decides
             // where it goes once a transport exists.
-            proto.serverAddress = "Ghostlane"
+            proto.serverAddress = Self.profileName
 
             manager.protocolConfiguration = proto
-            manager.localizedDescription = "Ghostlane"
+            manager.localizedDescription = Self.profileName
             manager.isEnabled = true
 
             try await manager.saveToPreferences()
@@ -531,14 +557,19 @@ final class PacketTunnelController: ObservableObject {
     ///
     /// Written into the profile before every start and only when it differs:
     /// a save raises nothing here, but it is not free, and `prepare()` never
-    /// touches a profile that already exists.
+    /// touches a profile that already exists. The name goes with it: a profile
+    /// made before the app was called Ghostlane kept its first name in
+    /// Settings for as long as it lived.
     func apply(killSwitch: Bool) async {
         if manager == nil || manager?.isEnabled != true { await prepare() }
         guard let manager,
               let proto = manager.protocolConfiguration as? NETunnelProviderProtocol
         else { return }
-        if proto.includeAllNetworks == killSwitch && manager.isOnDemandEnabled == killSwitch { return }
+        let named = manager.localizedDescription == Self.profileName
+        if named && proto.includeAllNetworks == killSwitch && manager.isOnDemandEnabled == killSwitch { return }
 
+        manager.localizedDescription = Self.profileName
+        proto.serverAddress = Self.profileName
         proto.includeAllNetworks = killSwitch
         proto.excludeLocalNetworks = killSwitch
         manager.protocolConfiguration = proto

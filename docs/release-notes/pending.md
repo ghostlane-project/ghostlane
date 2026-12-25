@@ -13,3 +13,15 @@ When the server you tap does not answer, Smart connect now takes another one fro
 ### Android 7 or newer
 
 The build on the releases page now needs Android 7, as the one on Google Play did already.
+
+### The iPhone app on a Mac
+
+Quitting the app now turns its VPN off, as quitting the Mac version does. With the kill switch on, it stays.
+
+### The name in Settings, on an iPhone
+
+A VPN profile made before the app was called Ghostlane kept its first name in Settings. It is renamed at the next connection.
+
+### A list without an end date
+
+A list whose provider sends a date many years away no longer says "Traffic · resets in 2862d". It says "Traffic".
