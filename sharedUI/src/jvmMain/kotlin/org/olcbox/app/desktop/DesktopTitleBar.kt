@@ -24,6 +24,9 @@ import java.awt.geom.Line2D
 import java.awt.geom.Path2D
 import java.awt.geom.Rectangle2D
 import java.awt.geom.RoundRectangle2D
+import javax.accessibility.Accessible
+import javax.accessibility.AccessibleContext
+import javax.accessibility.AccessibleRole
 import javax.swing.AbstractAction
 import javax.swing.JButton
 import javax.swing.JComponent
@@ -42,7 +45,7 @@ import javax.swing.plaf.basic.BasicButtonUI
  * press outside itself, and a window that cannot be moved or closed while a
  * sheet is open reads as one that hangs.
  */
-internal class DesktopTitleBar(private val listener: Listener) : JComponent() {
+internal class DesktopTitleBar(private val listener: Listener) : JComponent(), Accessible {
 
     interface Listener {
         fun onButton(button: TitleBarButton)
@@ -111,6 +114,19 @@ internal class DesktopTitleBar(private val listener: Listener) : JComponent() {
     }
 
     private fun nameButtons() = buttons.forEach { it.accessibleContext.accessibleName = names[it.kind] ?: it.kind.name }
+
+    /**
+     * A bare JComponent is not there for a screen reader, and neither is
+     * anything in it: the buttons would have their names and no way to them.
+     */
+    override fun getAccessibleContext(): AccessibleContext {
+        if (accessibleContext == null) accessibleContext = AccessibleBar()
+        return accessibleContext
+    }
+
+    private inner class AccessibleBar : AccessibleJComponent() {
+        override fun getAccessibleRole(): AccessibleRole = AccessibleRole.PANEL
+    }
 
     /** On the right in every language, right to left ones too: the place is the desktop's and not the text's. */
     override fun doLayout() {

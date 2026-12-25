@@ -122,18 +122,6 @@ class OwnWindowFrameTest {
         assertTrue(OwnWindowFrame.isMaximized(Frame.MAXIMIZED_BOTH or Frame.ICONIFIED))
     }
 
-    // Full screen
-
-    private val screen = Rectangle(0, 0, 1920, 1080)
-
-    @Test fun aWindowThatFillsTheScreenIsAskedAboutAndNoOther() {
-        assertTrue(OwnWindowFrame.fillsScreen(Rectangle(0, 0, 1920, 1080), screen, maximized = false))
-        assertFalse(OwnWindowFrame.fillsScreen(Rectangle(0, 27, 1920, 1053), screen, maximized = false))
-        // Maximised on a screen with no panel is as large, and keeps its bar.
-        assertFalse(OwnWindowFrame.fillsScreen(Rectangle(0, 0, 1920, 1080), screen, maximized = true))
-        assertTrue(OwnWindowFrame.fillsScreen(Rectangle(1920, 0, 1280, 1024), Rectangle(1920, 0, 1280, 1024), maximized = false))
-    }
-
     // Resizing without a window manager's help
 
     private val start = Rectangle(100, 100, 430, 780)

@@ -8,6 +8,7 @@ import java.awt.Color
 import java.awt.Component
 import java.awt.Container
 import java.awt.Cursor
+import java.awt.Dimension
 import java.awt.EventQueue
 import java.awt.Frame
 import java.awt.Point
@@ -35,28 +36,48 @@ import javax.swing.plaf.basic.BasicPanelUI
  *
  * Moving and resizing are the window manager's as before
  * ([X11WindowManager.takeDrag]): only it knows its snapping, its tiling and its
- * monitors. Where it does not take them, the window is moved and resized here.
+ * monitors. Where it does not take them, the app moves and resizes the window.
+ *
+ * No test can make a window, so this only joins the parts to it: what they do
+ * and when they are there is in [FrameControls].
  */
-internal class LinuxWindowFrame private constructor(private val window: JFrame) : DesktopTitleBar.Listener {
+internal class LinuxWindowFrame private constructor(private val window: JFrame) {
 
-    private val bar = DesktopTitleBar(this)
+    private val framed = Framed()
+    private val controls = FrameControls(framed)
+    private val bar = DesktopTitleBar(controls)
     private val content = window.contentPane as JComponent
     private val hairline = BorderFactory.createLineBorder(
         Color(OlcboxDarkColorScheme.outline.toArgb()), OwnWindowFrame.BORDER
     )
 
-    private val maximized: Boolean get() = OwnWindowFrame.isMaximized(window.extendedState)
-    private var fullScreen = false
-    private var canMinimize = true
-    private var canMaximize = true
+    /** The window itself, for [FrameControls]: one call of AWT or of X11 to each line, and nothing decided here. */
+    private inner class Framed : FramedWindow {
+        override var extendedState: Int
+            get() = window.extendedState
+            set(value) { window.extendedState = value }
+        override val bounds: Rectangle get() = window.bounds
+        override val screen: Rectangle? get() = window.graphicsConfiguration?.bounds
+        override val minimumSize: Dimension get() = window.minimumSize
+        override var canMinimize = true
+        override var canMaximize = true
 
-    /** While the app moves the window itself: the place in the window the pointer holds it by. */
-    private var held: Point? = null
+        override fun isMarkedFullScreen(): Boolean =
+            window.graphicsConfiguration?.device?.fullScreenWindow === window || X11WindowManager.isFullScreen(window)
 
-    /** While the app resizes the window itself. */
-    private var resize: Resize? = null
+        override fun handOver(direction: Long): Boolean = X11WindowManager.takeDrag(window, direction)
 
-    private class Resize(val edge: FrameEdge, val from: Point, val bounds: Rectangle)
+        override fun moveTo(x: Int, y: Int) = window.setLocation(x, y)
+
+        override fun resizeTo(bounds: Rectangle) {
+            window.bounds = bounds
+            window.validate()
+        }
+
+        // The event the system's button sends, so closing is decided where it
+        // always was (main.kt's onCloseRequest).
+        override fun askToClose() = window.dispatchEvent(WindowEvent(window, WindowEvent.WINDOW_CLOSING))
+    }
 
     /** The screen reader's names of the buttons, in the user's language. */
     fun name(names: Map<TitleBarButton, String>) = bar.name(names)
@@ -73,15 +94,17 @@ internal class LinuxWindowFrame private constructor(private val window: JFrame) 
             .forEach { it.focusTraversalPolicy = order }
         window.focusTraversalPolicy = order
 
-        val edges = FrameEdgeFilter(window, { !maximized && !fullScreen && window.isResizable }, ::startResize, ::goOnResizing)
+        val edges = FrameEdgeFilter(
+            window, { controls.hasEdges && window.isResizable }, controls::startResize, controls::goOnResizing
+        )
         Toolkit.getDefaultToolkit().systemEventQueue.push(object : EventQueue() {
             override fun dispatchEvent(event: AWTEvent) = edges.offer(event) { super.dispatchEvent(it) }
         })
 
         window.addHierarchyListener { event ->
             if (event.changeFlags and HierarchyEvent.DISPLAYABILITY_CHANGED.toLong() != 0L && window.isDisplayable) {
-                canMinimize = X11WindowManager.minimizes() ?: true
-                canMaximize = Toolkit.getDefaultToolkit().isFrameStateSupported(Frame.MAXIMIZED_BOTH)
+                framed.canMinimize = X11WindowManager.minimizes() ?: true
+                framed.canMaximize = Toolkit.getDefaultToolkit().isFrameStateSupported(Frame.MAXIMIZED_BOTH)
                 refresh()
             }
         }
@@ -104,62 +127,11 @@ internal class LinuxWindowFrame private constructor(private val window: JFrame) 
 
     /** The bar, its buttons and the hairline, as the state of the window wants them. */
     private fun refresh() {
-        fullScreen = isFullScreen()
-        bar.isVisible = !fullScreen
-        bar.show(OwnWindowFrame.buttons(canMinimize, canMaximize, maximized))
-        val border = if (maximized || fullScreen) null else hairline
+        val look = controls.look()
+        bar.isVisible = look.bar
+        bar.show(look.buttons)
+        val border = if (look.hairline) hairline else null
         if (content.border !== border) content.border = border
-    }
-
-    private fun isFullScreen(): Boolean {
-        val screen = window.graphicsConfiguration ?: return false
-        if (screen.device.fullScreenWindow === window) return true
-        return OwnWindowFrame.fillsScreen(window.bounds, screen.bounds, maximized) && X11WindowManager.isFullScreen(window)
-    }
-
-    override fun onButton(button: TitleBarButton) {
-        when (button) {
-            TitleBarButton.Minimize -> window.extendedState = window.extendedState or Frame.ICONIFIED
-            TitleBarButton.Maximize, TitleBarButton.Restore -> toggleMaximized()
-            // What the system's own button sends, so closing is decided where it
-            // always was (main.kt's onCloseRequest).
-            TitleBarButton.Close -> window.dispatchEvent(WindowEvent(window, WindowEvent.WINDOW_CLOSING))
-        }
-    }
-
-    override fun onBar(action: BarAction, event: MouseEvent) {
-        when (action) {
-            BarAction.None -> Unit
-            BarAction.ToggleMaximized -> if (canMaximize) toggleMaximized()
-            BarAction.StartMove -> {
-                held = null
-                if (X11WindowManager.takeDrag(window, X11Events.MOVE) || maximized) return
-                held = Point(event.xOnScreen - window.x, event.yOnScreen - window.y)
-            }
-            BarAction.Move -> held?.let { window.setLocation(event.xOnScreen - it.x, event.yOnScreen - it.y) }
-        }
-    }
-
-    private fun toggleMaximized() {
-        window.extendedState = OwnWindowFrame.maximizeToggled(window.extendedState)
-    }
-
-    private fun startResize(edge: FrameEdge, event: MouseEvent) {
-        resize = null
-        if (X11WindowManager.takeDrag(window, edge.direction)) return
-        resize = Resize(edge, event.locationOnScreen, window.bounds)
-    }
-
-    private fun goOnResizing(event: MouseEvent) {
-        val resize = resize ?: return
-        window.bounds = OwnWindowFrame.resized(
-            resize.bounds,
-            resize.edge,
-            event.xOnScreen - resize.from.x,
-            event.yOnScreen - resize.from.y,
-            window.minimumSize
-        )
-        window.validate()
     }
 
     companion object {

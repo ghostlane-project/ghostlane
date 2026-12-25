@@ -3,15 +3,17 @@ package org.olcbox.app.desktop
 import java.awt.Cursor
 import java.awt.Dimension
 import java.awt.Frame
+import java.awt.Point
 import java.awt.Rectangle
 import java.awt.event.MouseEvent
 import kotlin.math.abs
 
 /**
  * What the frame the app draws around its window decides: whether there is one,
- * where its edges are, which buttons it has. No window and no display in here,
- * so all of it is tested on a machine that has neither; [LinuxWindowFrame] is
- * what does it to the window.
+ * where its edges are, which buttons it has. No window and no display in this
+ * file, what the frame does to the window included ([FrameControls]), so all of
+ * it is tested on a machine that has neither; [LinuxWindowFrame] is what joins
+ * it to the window.
  */
 internal object OwnWindowFrame {
 
@@ -66,13 +68,6 @@ internal object OwnWindowFrame {
 
     fun maximizeToggled(state: Int): Int =
         if (isMaximized(state)) state and Frame.MAXIMIZED_BOTH.inv() else state or Frame.MAXIMIZED_BOTH
-
-    /**
-     * Whether the window is as large as its [screen], which it is in full screen.
-     * A maximised one is too where there is no panel, and is not meant.
-     */
-    fun fillsScreen(window: Rectangle, screen: Rectangle, maximized: Boolean): Boolean =
-        !maximized && window == screen
 
     /**
      * The window after [edge] was dragged [dx] and [dy] from where it stood at
@@ -241,6 +236,125 @@ internal class EdgeWatch {
             toContent = false,
             notice = MouseEvent.MOUSE_EXITED.takeIf { !wasAway },
             act = EdgeAct.Start.takeIf { pressed && event.button == MouseEvent.BUTTON1 }
+        )
+    }
+}
+
+/**
+ * The window, as far as its frame needs one. AWT makes no window without a
+ * display, so what the frame does is written against this and a test hands it a
+ * window that only writes down what it was told.
+ */
+internal interface FramedWindow {
+
+    /** As [Frame.getExtendedState] has it. */
+    var extendedState: Int
+
+    val bounds: Rectangle
+
+    /** The whole monitor the window is on, its panels included; null while it is on none. */
+    val screen: Rectangle?
+
+    val minimumSize: Dimension
+
+    /** What the window manager does at all: one that tiles may do neither. */
+    val canMinimize: Boolean
+    val canMaximize: Boolean
+
+    /** Whether the window is marked as being in full screen, which is a question to the X server. */
+    fun isMarkedFullScreen(): Boolean
+
+    /** Gives the drag that is under way to the window manager; false when it does not take it. */
+    fun handOver(direction: Long): Boolean
+
+    fun moveTo(x: Int, y: Int)
+
+    fun resizeTo(bounds: Rectangle)
+
+    /** What the system's own close button does. Whether the window hides or the app quits is not the frame's to say. */
+    fun askToClose()
+}
+
+/** What there is of the frame to see: the title bar, the hairline around the window, and the bar's buttons. */
+internal data class FrameLook(val bar: Boolean, val hairline: Boolean, val buttons: List<TitleBarButton>)
+
+/**
+ * What the parts of the frame do to the [window], and which of them there are.
+ *
+ * A move or a resize is offered to the window manager first. Where it does not
+ * take it, the window follows the pointer from here.
+ */
+internal class FrameControls(private val window: FramedWindow) : DesktopTitleBar.Listener {
+
+    private val maximized: Boolean get() = OwnWindowFrame.isMaximized(window.extendedState)
+    private var fullScreen = false
+
+    /** While the app moves the window itself: the place in the window the pointer holds it by. */
+    private var held: Point? = null
+
+    /** While the app resizes the window itself. */
+    private var resize: Resize? = null
+
+    private class Resize(val edge: FrameEdge, val from: Point, val bounds: Rectangle)
+
+    /** Whether the window is resized by its edges. Asked at every move of the mouse, so full screen is as [look] last found it. */
+    val hasEdges: Boolean get() = !maximized && !fullScreen
+
+    /** The frame as the window wants it now. */
+    fun look(): FrameLook {
+        // Its size alone does not say it: a maximised window is as large where
+        // there is no panel. Nor does being maximised speak against it: a
+        // window put into full screen from there is marked as both.
+        fullScreen = window.bounds == window.screen && window.isMarkedFullScreen()
+        return FrameLook(
+            bar = !fullScreen,
+            hairline = !maximized && !fullScreen,
+            buttons = OwnWindowFrame.buttons(window.canMinimize, window.canMaximize, maximized)
+        )
+    }
+
+    override fun onButton(button: TitleBarButton) {
+        when (button) {
+            TitleBarButton.Minimize -> window.extendedState = window.extendedState or Frame.ICONIFIED
+            TitleBarButton.Maximize, TitleBarButton.Restore -> toggleMaximized()
+            TitleBarButton.Close -> window.askToClose()
+        }
+    }
+
+    override fun onBar(action: BarAction, event: MouseEvent) {
+        when (action) {
+            BarAction.None -> Unit
+            BarAction.ToggleMaximized -> if (window.canMaximize) toggleMaximized()
+            BarAction.StartMove -> {
+                held = null
+                if (window.handOver(X11Events.MOVE) || maximized) return
+                val at = window.bounds
+                held = Point(event.xOnScreen - at.x, event.yOnScreen - at.y)
+            }
+            BarAction.Move -> held?.let { window.moveTo(event.xOnScreen - it.x, event.yOnScreen - it.y) }
+        }
+    }
+
+    private fun toggleMaximized() {
+        window.extendedState = OwnWindowFrame.maximizeToggled(window.extendedState)
+    }
+
+    fun startResize(edge: FrameEdge, event: MouseEvent) {
+        resize = null
+        if (window.handOver(edge.direction)) return
+        resize = Resize(edge, event.locationOnScreen, window.bounds)
+    }
+
+    fun goOnResizing(event: MouseEvent) {
+        val resize = resize ?: return
+        window.resizeTo(
+            OwnWindowFrame.resized(
+                resize.bounds,
+                resize.edge,
+                event.xOnScreen - resize.from.x,
+                event.yOnScreen - resize.from.y,
+                window.minimumSize
+            )
         )
     }
 }

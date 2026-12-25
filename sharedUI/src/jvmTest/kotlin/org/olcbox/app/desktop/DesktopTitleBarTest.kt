@@ -24,6 +24,7 @@ import java.awt.event.MouseEvent
 import java.awt.image.BufferedImage
 import java.io.ByteArrayInputStream
 import java.io.File
+import javax.accessibility.AccessibleContext
 import javax.accessibility.AccessibleRole
 import javax.imageio.ImageIO
 import javax.swing.JPanel
@@ -115,6 +116,28 @@ class DesktopTitleBarTest {
         assertTrue(bar.buttons.all { it.accessibleContext.accessibleRole == AccessibleRole.PUSH_BUTTON })
         bar.show(listOf(TitleBarButton.Minimize, TitleBarButton.Restore, TitleBarButton.Close))
         assertEquals("Восстановить", bar.buttons[1].accessibleContext.accessibleName)
+    }
+
+    /**
+     * A screen reader walks down from the window and up from the component with
+     * the focus. A part of the way that is not accessible itself hides all
+     * that is in it, whatever names are in there.
+     */
+    @Test fun aScreenReaderFindsTheButtonsFromTheWindow() {
+        fun below(context: AccessibleContext): List<AccessibleContext> =
+            (0 until context.accessibleChildrenCount).map { context.getAccessibleChild(it).accessibleContext }
+                .flatMap { listOf(it) + below(it) }
+
+        val root = window()
+        bar.name(mapOf(TitleBarButton.Minimize to "Minimize", TitleBarButton.Maximize to "Maximize", TitleBarButton.Close to "Close"))
+        val found = below(root.accessibleContext).filter { it.accessibleRole == AccessibleRole.PUSH_BUTTON }
+        assertEquals(listOf("Minimize", "Maximize", "Close"), found.map { it.accessibleName })
+        // And back up from each of them to the window.
+        found.forEachIndexed { index, button ->
+            assertEquals(index, button.accessibleIndexInParent)
+            assertSame<Any?>(bar, button.accessibleParent)
+        }
+        assertSame<Any?>(root, bar.accessibleContext.accessibleParent)
     }
 
     @Test fun aPressIsHeardAsTheButtonItWasOn() {
