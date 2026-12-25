@@ -766,6 +766,24 @@ jobs:
             "dist/Ghostlane-${OLCBOX_VERSION}-windows-amd64.msi" \
             "dist/Ghostlane-${OLCBOX_VERSION}-windows-amd64-portable.zip"
 
+      # Windows shows the MSI's Manufacturer as the program's publisher, and
+      # package catalogues compare theirs with it. jpackage writes "Unknown"
+      # when the build names none.
+      - name: The installer names its publisher
+        shell: pwsh
+        working-directory: olcbox
+        run: |
+          $msi = (Get-ChildItem "dist/Ghostlane-*-windows-amd64.msi" | Select-Object -First 1).FullName
+          $installer = New-Object -ComObject WindowsInstaller.Installer
+          $db = $installer.GetType().InvokeMember('OpenDatabase', 'InvokeMethod', $null, $installer, @($msi, 0))
+          $query = "SELECT ``Value`` FROM ``Property`` WHERE ``Property`` = 'Manufacturer'"
+          $view = $db.GetType().InvokeMember('OpenView', 'InvokeMethod', $null, $db, @($query))
+          $view.GetType().InvokeMember('Execute', 'InvokeMethod', $null, $view, $null) | Out-Null
+          $row = $view.GetType().InvokeMember('Fetch', 'InvokeMethod', $null, $view, $null)
+          $publisher = if ($null -eq $row) { '' } else { $row.GetType().InvokeMember('StringData', 'GetProperty', $null, $row, @(1)) }
+          Write-Host "publisher: $publisher"
+          if ($publisher -ne 'Ghostlane') { throw "the MSI's publisher is '$publisher', not Ghostlane" }
+
       - name: Upload artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
