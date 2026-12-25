@@ -64,6 +64,19 @@ class CryptCodec(masterKey: ByteArray) {
             text.trim().startsWith(LINK_PREFIX) || HiddenLinks.isHiddenLink(text)
 
         /**
+         * Is [text] an encrypted link, or the address of an encrypted list, that
+         * this build has no key for? The keys are baked into our own releases and
+         * are not in the repository, so a build anyone makes from source has none.
+         */
+        fun lacksKeyFor(
+            text: String,
+            bakedV1: String = GeneratedAppInfo.CRYPT_KEY_V1,
+            bakedV2: String = GeneratedAppInfo.CRYPT_KEY_V2
+        ): Boolean =
+            if (HiddenLinks.isHiddenLink(text)) HiddenLinks.default(bakedV2) == null
+            else (isCryptLink(text) || asksEncryptedBody(text)) && decodeMaster(bakedV1) == null
+
+        /**
          * Whether the list at [url] answers with an encrypted body: its address asks
          * for one (`crypt=1`). The list fetch decrypts by this mark alone, never by a
          * guess at the body, and so do the room refreshes that re-read the list while

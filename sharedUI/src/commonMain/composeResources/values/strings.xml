@@ -134,6 +134,7 @@
     <string name="https_sources_none">No HTTPS sources</string>
     <string name="import_empty">No config text found</string>
     <string name="import_failed">Import failed</string>
+    <string name="import_needs_released_build">This build of Ghostlane cannot open encrypted links. The builds from GitHub, Google Play and the App Store can.</string>
     <string name="import_not_a_link">Not a Ghostlane import link</string>
     <string name="import_nothing_valid">No valid Ghostlane config found</string>
     <string name="import_partner_unresolved">Link not recognised. Open your provider's bot and copy the server list link again.</string>

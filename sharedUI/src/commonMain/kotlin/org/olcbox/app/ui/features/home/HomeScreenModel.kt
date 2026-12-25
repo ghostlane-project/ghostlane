@@ -11,6 +11,7 @@ import multiplatform_app.sharedui.generated.resources.connect_start_failed
 import multiplatform_app.sharedui.generated.resources.import_busy
 import multiplatform_app.sharedui.generated.resources.import_empty
 import multiplatform_app.sharedui.generated.resources.import_failed
+import multiplatform_app.sharedui.generated.resources.import_needs_released_build
 import multiplatform_app.sharedui.generated.resources.import_not_a_link
 import multiplatform_app.sharedui.generated.resources.import_nothing_valid
 import multiplatform_app.sharedui.generated.resources.import_partner_unresolved
@@ -29,6 +30,7 @@ import multiplatform_app.sharedui.generated.resources.smart_unchecked
 import multiplatform_app.sharedui.generated.resources.smart_whitelist_through
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.getString
+import org.olcbox.app.crypt.CryptCodec
 import org.olcbox.app.data.datasource.createProxyHttpClient
 import org.olcbox.app.data.model.LocationEntry
 import org.olcbox.app.net.SmartConnect
@@ -1142,8 +1144,11 @@ class HomeScreenViewModel(
                     // — the user's next move is their provider's bot, not another paste.
                     onError(
                         getString(
-                            if (isPartnerLink(rawText)) Res.string.import_partner_unresolved
-                            else Res.string.import_nothing_valid
+                            when {
+                                isPartnerLink(rawText) -> Res.string.import_partner_unresolved
+                                CryptCodec.lacksKeyFor(rawText) -> Res.string.import_needs_released_build
+                                else -> Res.string.import_nothing_valid
+                            }
                         )
                     )
                     return@launch

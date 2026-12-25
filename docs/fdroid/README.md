@@ -31,6 +31,6 @@ signs it with its own key. The recipe is `org.proofkit.app.yml` in this folder.
 - No self-update: F-Droid installs updates.
 - No closed module.
 - No `crypt1` and `crypt2` keys, which are not in the repository: such links do
-  not import.
+  not import, and the app says that this build cannot open them.
 - Another signing key: a phone cannot update from one build to the other. It has
   to remove the app first, and its server lists go with it.
