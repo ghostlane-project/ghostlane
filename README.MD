@@ -148,12 +148,12 @@ the iPhone carries: [docs/protocols.md](docs/protocols.md).
 | Platform | Where it comes from |
 | --- | --- |
 | iOS | The [App Store](https://apps.apple.com/app/id6795355210), or [TestFlight](https://testflight.apple.com/join/sU7aTHQv) |
-| Android | [Google Play](https://play.google.com/store/apps/details?id=org.proofkit.app), or the universal and `armeabi-v7a` APKs on [Releases](https://github.com/ghostlane-project/ghostlane/releases). The same app installs on Android TV |
-| macOS | [Releases](https://github.com/ghostlane-project/ghostlane/releases): a signed and notarised DMG, one per architecture |
-| Windows | [Releases](https://github.com/ghostlane-project/ghostlane/releases): EXE, MSI and a portable zip |
-| Linux | [Releases](https://github.com/ghostlane-project/ghostlane/releases): AppImage |
+| Android | [Google Play](https://play.google.com/store/apps/details?id=org.proofkit.app), or the [APK](https://github.com/ghostlane-project/ghostlane/releases/latest/download/Ghostlane-universal.apk) (`armeabi-v7a` alone: on [Releases](https://github.com/ghostlane-project/ghostlane/releases)). The same app installs on Android TV |
+| macOS | A signed and notarised DMG for [Apple chips](https://github.com/ghostlane-project/ghostlane/releases/latest/download/Ghostlane-mac-arm64.dmg) (M1 and later) or for [Intel](https://github.com/ghostlane-project/ghostlane/releases/latest/download/Ghostlane-mac-x64.dmg) |
+| Windows | The [installer](https://github.com/ghostlane-project/ghostlane/releases/latest/download/Ghostlane-win-x64.exe) or the [MSI](https://github.com/ghostlane-project/ghostlane/releases/latest/download/Ghostlane-win-x64.msi); a portable zip is on [Releases](https://github.com/ghostlane-project/ghostlane/releases) |
+| Linux | The [AppImage](https://github.com/ghostlane-project/ghostlane/releases/latest/download/Ghostlane-linux-x64.AppImage). Allow the file to run (Properties → Executable, or `chmod +x`) and open it |
 | Linux servers | `ghostlane-cli`, a headless daemon: [docs/cli.md](docs/cli.md) |
-| Routers | [Releases](https://github.com/ghostlane-project/ghostlane/releases): the same daemon as packages for Entware (Keenetic) and for OpenWrt, on mipsel and ARM64; MikroTik RouterOS 7 runs the container image. Which file for which router: [docs/routers.md](docs/routers.md) |
+| Routers | [Releases](https://github.com/ghostlane-project/ghostlane/releases): the same daemon as packages for Entware (Keenetic) and for OpenWrt (the `.ipk` and `.apk` files that start with `ghostlane_` are for OpenWrt, not for Android), on mipsel and ARM64; MikroTik RouterOS 7 runs the container image. Which file for which router: [docs/routers.md](docs/routers.md) |
 
 TestFlight gets every release the day it is cut; the App Store follows after App Review,
 so it can be a version or two behind. `ghostlane-cli` runs in tun (optional kill switch)

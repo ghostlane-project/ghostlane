@@ -4,6 +4,15 @@ Ghostlane is a free, open-source VPN client. You bring a server list from your
 provider; the app connects to it. It has no account and nothing to buy.
 [По-русски](support.ru.md).
 
+## Install
+
+- iPhone and iPad: the [App Store](https://apps.apple.com/app/id6795355210).
+- Android and Android TV: [Google Play](https://play.google.com/store/apps/details?id=org.proofkit.app) or the [APK](https://github.com/ghostlane-project/ghostlane/releases/latest/download/Ghostlane-universal.apk).
+- Mac: [for Apple chips](https://github.com/ghostlane-project/ghostlane/releases/latest/download/Ghostlane-mac-arm64.dmg) (M1 and later) or [for Intel](https://github.com/ghostlane-project/ghostlane/releases/latest/download/Ghostlane-mac-x64.dmg).
+- Windows: the [installer](https://github.com/ghostlane-project/ghostlane/releases/latest/download/Ghostlane-win-x64.exe).
+- Linux: the [AppImage](https://github.com/ghostlane-project/ghostlane/releases/latest/download/Ghostlane-linux-x64.AppImage). Allow the file to run (Properties → Executable, or `chmod +x`) and open it.
+- Everything else: the [releases page](https://github.com/ghostlane-project/ghostlane/releases).
+
 ## Getting a server list into the app
 
 Tap **+** on the home screen, then one of:

@@ -3036,7 +3036,7 @@ jobs:
           fi
 
           {
-            echo "Latest desktop, Android, and iOS builds from public GitHub Actions CI."
+            echo "Built by public GitHub Actions CI."
             echo
             echo "- Source commit: \`${GITHUB_SHA}\`"
             echo "- Source branch: \`${GITHUB_REF_NAME}\`"
@@ -3065,6 +3065,26 @@ jobs:
             echo "| Asset | SHA256 |"
             echo "| --- | --- |"
             awk '{printf "| `%s` | `%s` |\n", $2, $1}' "$checksum_file"
+          } > build-details.md
+
+          # A release page is read by somebody who wants the app: which file is
+          # theirs comes first, and the machine's facts are folded away. A
+          # skipped gate is not a detail, so it is also said in the open.
+          if [ "$(jq -r '.skipped // false' dist/Ghostlane-gate-report/gate-report.json)" = "true" ]; then
+            echo "**This release was published without the connection test (gate). The reason is under Build details.**" > gate-warning.md
+          else
+            : > gate-warning.md
+          fi
+          {
+            bash scripts/release-downloads.sh "https://github.com/${GITHUB_REPOSITORY}/releases/download/nightly"
+            echo
+            cat gate-warning.md
+            echo
+            echo "<details><summary>Build details and checksums</summary>"
+            echo
+            cat build-details.md
+            echo
+            echo "</details>"
           } > release-notes.md
           scripts/release-core-pin.sh check release-notes.md "${OLCBOX_CORE_PIN}"
 
@@ -3104,7 +3124,20 @@ jobs:
           # Auto changelog: commits since the previous versioned release tag.
           prev_tag="$(git tag -l 'v1.0.*' --sort=-version:refname | grep -vx "${version_tag}" | head -1 || true)"
           {
+            bash scripts/release-downloads.sh "https://github.com/${GITHUB_REPOSITORY}/releases/download/${version_tag}"
+            echo
+            cat gate-warning.md
+            echo
             echo "## What's new in ${version_tag}"
+            echo
+            # What a person notices, in words: written for one release and
+            # removed after it ships, so it never repeats.
+            if [ -f docs/release-notes/pending.md ]; then
+              cat docs/release-notes/pending.md
+              echo
+            fi
+            echo
+            echo "<details><summary>Every change, as committed</summary>"
             echo
             if [ -n "$prev_tag" ]; then
               echo "Changes since \`${prev_tag}\`:"
@@ -3117,15 +3150,13 @@ jobs:
             fi
             echo
             echo
-            # A note that belongs to this release and not to a commit: an
-            # Android reinstall, a server switch. Written for one release and
-            # removed after it ships, so it never repeats.
-            if [ -f docs/release-notes/pending.md ]; then
-              cat docs/release-notes/pending.md
-              echo
-              echo
-            fi
-            cat release-notes.md
+            echo "</details>"
+            echo
+            echo "<details><summary>Build details and checksums</summary>"
+            echo
+            cat build-details.md
+            echo
+            echo "</details>"
           } > versioned-notes.md
           scripts/release-core-pin.sh check versioned-notes.md "${OLCBOX_CORE_PIN}"
 
