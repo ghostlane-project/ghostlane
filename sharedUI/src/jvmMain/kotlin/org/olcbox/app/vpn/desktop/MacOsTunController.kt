@@ -462,12 +462,22 @@ internal class MacOsTunController(
          * the tunnel being replaced, still up from the session before.
          */
         fun defaultInterfaceName(output: String = routeGetDefault()): String? =
+            routeInterface(output)?.takeIf { !it.startsWith("utun") }
+
+        /**
+         * Whether there is a default route at all, whoever's interface holds it:
+         * behind another VPN that is its utun, and there is a network all the
+         * same. [defaultInterfaceName] answers a different question.
+         */
+        fun hasDefaultRoute(output: String = routeGetDefault()): Boolean = routeInterface(output) != null
+
+        private fun routeInterface(output: String): String? =
             output.lineSequence()
                 .map { it.trim() }
                 .firstOrNull { it.startsWith("interface:") }
                 ?.substringAfter("interface:")
                 ?.trim()
-                ?.takeIf { it.isNotEmpty() && !it.startsWith("utun") }
+                ?.takeIf { it.isNotEmpty() }
 
         private fun routeGetDefault(): String = runCatching {
             val process = ProcessBuilder("route", "-n", "get", "default")

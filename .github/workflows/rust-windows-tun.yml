@@ -105,10 +105,7 @@ jobs:
           bash scripts/build-hev-windows.sh "$RUNNER_TEMP/hev-windows" 2>&1 | tee "$RUNNER_TEMP/hev-windows.log"
           echo "HEV_OUT=$(cygpath -w "$RUNNER_TEMP/hev-windows")" >> "$GITHUB_ENV"
 
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
-        with:
-          distribution: temurin
-          java-version: '21'
+      - uses: ./.github/actions/setup-jdk
       - name: Setup Android SDK
         uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
         with:

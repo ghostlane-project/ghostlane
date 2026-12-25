@@ -407,4 +407,12 @@ class MacOsTunControllerTest {
         }
         return out.toString()
     }
+
+    // Behind another VPN the default route is its utun, and there is a network all the same.
+    @Test fun anyDefaultRouteIsANetwork() {
+        assertTrue(MacOsTunController.hasDefaultRoute(routeOutput))
+        assertTrue(MacOsTunController.hasDefaultRoute(routeOutput.replace("en0", "utun7")))
+        assertFalse(MacOsTunController.hasDefaultRoute("route: writing to routing socket: not in table"))
+        assertFalse(MacOsTunController.hasDefaultRoute(""))
+    }
 }

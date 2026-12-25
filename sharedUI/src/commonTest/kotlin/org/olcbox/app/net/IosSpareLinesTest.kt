@@ -10,6 +10,8 @@ import org.olcbox.app.data.model.LocationBundleV4
 import org.olcbox.app.data.model.LocationConfig
 import org.olcbox.app.data.model.LocationEntry
 import org.olcbox.app.data.model.SubscriptionSettings
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -115,6 +117,18 @@ class IosSpareLinesTest {
         return line.head + written.removePrefix(active.head).replace(active.outbound, line.outbound)
     }
 
+    /** [link] dialling an address of the documentation range, however its scheme writes it. */
+    @OptIn(ExperimentalEncodingApi::class)
+    private fun awayFromLoopback(link: String): String {
+        fun moved(text: String) = text.replace("127.0.0.1", "203.0.113.20")
+        if ('@' in link) return moved(link)
+        val scheme = link.substringBefore("://")
+        val body = link.substringAfter("://").substringBefore('#').substringBefore('?')
+        val base64 = Base64.Default.withPadding(Base64.PaddingOption.PRESENT_OPTIONAL)
+        val written = base64.encode(moved(base64.decode(body).decodeToString()).encodeToByteArray())
+        return "$scheme://$written" + link.substringAfter(body)
+    }
+
     @Test fun everyLineInThePlaceOfEveryOtherGivesItsOwnCoreJson() {
         val routing = Routing.Rules(
             "/unused", DirectDns.Placeholder, Routing.Policy.Bypass("ru"),
@@ -124,7 +138,8 @@ class IosSpareLinesTest {
             IosCore.handOver(it, XrayConfig.buildIosCore(it.spec, login, routing, IosCoreFixtures.lists, lineLogin = ask))
         }
         val kinds = IosCoreLine.entries.mapNotNull { line ->
-            entry("line-${line.slug}", "DE ${line.slug} | 1", IosCoreFixtures.link(line))
+            // The fixtures dial loopback, and a session is moved to no such line.
+            entry("line-${line.slug}", "DE ${line.slug} | 1", awayFromLoopback(IosCoreFixtures.link(line)))
                 .takeIf { it.location.kind != LocationKind.Socks && IosCore.start(it.location.normalized()) is IosStart.Core }
         } + listOf(sibling, otherExit)
         assertTrue(kinds.size > 10, "only ${kinds.size} lines")

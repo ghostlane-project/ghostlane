@@ -25,6 +25,8 @@
   <a href="https://apps.apple.com/app/id6795355210"><img src="docs/badges/app-store-badge.svg" alt="Download on the App Store" width="168" align="middle"></a>
   &nbsp;
   <a href="https://play.google.com/store/apps/details?id=org.proofkit.app"><img src="docs/badges/google-play-badge.png" alt="Get it on Google Play" width="217" align="middle"></a>
+  &nbsp;
+  <a href="https://opencollective.com/ghostlane/donate"><img src="docs/badges/support-project.webp" alt="Support the project" width="216" align="middle"></a>
 </p>
 
 <p align="center">
@@ -187,6 +189,17 @@ a release cut without the gate says so, and why, in its notes.
 - Licence: MIT, the Linux CLI in `cli/` included (it was GPL-3.0-or-later up to 1.0.521). The copyrights and licences of what ships inside are in [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
 
 ## Funding
+
+<!-- The wide card for a wide page, the tall one for a phone and the GitHub app, as for
+     the gallery above. The same card is on the organisation's page. -->
+<p align="center">
+  <a href="https://opencollective.com/ghostlane/donate">
+    <picture>
+      <source media="(min-width: 768px)" srcset="docs/readme/support-wide.webp">
+      <img src="docs/readme/support-phone.webp" width="100%" alt="Free for everyone. Kept going by you. Gifts go to test phones, the servers every release is checked on, and audits. Support it, once or monthly.">
+    </picture>
+  </a>
+</p>
 
 The app is free and stays free: nothing in it is sold, there is no account, and no
 feature waits behind a payment. Ghostlane and olcRTC take their funding through

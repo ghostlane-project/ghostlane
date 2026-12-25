@@ -134,6 +134,7 @@
     <string name="https_sources_none">Нет источников HTTPS</string>
     <string name="import_empty">Текст конфигурации не найден</string>
     <string name="import_failed">Не удалось импортировать</string>
+    <string name="import_needs_released_build">Эта сборка Ghostlane не открывает зашифрованные ссылки. Сборки с GitHub, из Google Play и App Store открывают.</string>
     <string name="import_not_a_link">Это не ссылка для импорта в Ghostlane</string>
     <string name="import_nothing_valid">Не найдено подходящей конфигурации Ghostlane</string>
     <string name="import_partner_unresolved">Ссылка не распознана. Откройте бота провайдера и скопируйте ссылку на список серверов ещё раз.</string>
@@ -444,6 +445,7 @@
     <string name="smart_blocked_checking">%1$s здесь заблокирован, проверяю %2$s…</string>
     <string name="smart_checking">Проверяю %1$s…</string>
     <string name="smart_last_resort_through">Больше ничего не прошло: подключаюсь через %1$s</string>
+    <string name="smart_moved">%1$s не отвечает: подключено через %2$s</string>
     <string name="smart_through">Подключаюсь через %1$s</string>
     <string name="smart_unchecked">Не удалось проверить транспорт: подключаюсь как выбрано</string>
     <string name="smart_whitelist_through">Здесь отвечают только местные сайты: подключаюсь через %1$s</string>
@@ -509,7 +511,7 @@
     <string name="sub_prevent_duplicates_note">Импорт списка серверов, который уже добавлен, обновляет его, а не добавляет вторую копию.</string>
     <string name="sub_server_list">Список серверов</string>
     <string name="sub_smart_connect">Умное подключение</string>
-    <string name="sub_smart_connect_note">Если сервер опубликован с несколькими протоколами, перед подключением они проверяются и используется первый, который проходит; последним пробуется olcRTC той же страны.</string>
+    <string name="sub_smart_connect_note">Если сервер опубликован с несколькими протоколами, перед подключением они проверяются и используется первый, который проходит; последним пробуется olcRTC той же страны. Если выбранный сервер не отвечает, может быть взят другой сервер из того же списка.</string>
     <string name="sub_smart_connect_session_note">Во время сеанса, если сервер перестал отвечать, приложение переходит на другой сервер той же страны из того же списка и сообщает об этом.</string>
     <string name="sub_update_interval">Интервал обновления (ч)</string>
     <string name="sub_update_on_open">Обновлять при открытии</string>

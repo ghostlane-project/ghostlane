@@ -1,0 +1,47 @@
+name: Set up the pinned JDK
+description: >-
+  Fetches the JDK that scripts/jdk-pin.sh names, checks its SHA-256 and puts it
+  on the path. The one place a workflow gets its Java from.
+inputs:
+  root:
+    description: The checkout of the repository (where scripts/jdk-pin.sh is).
+    default: .
+  architecture:
+    description: X64 or ARM64, when it is not the runner's own.
+    default: ${{ runner.arch }}
+runs:
+  using: composite
+  steps:
+    - name: Fetch it and check it
+      id: jdk
+      shell: bash
+      env:
+        ROOT: ${{ inputs.root }}
+        ARCH: ${{ inputs.architecture }}
+      run: |
+        set -euo pipefail
+        url="$(bash "$ROOT/scripts/jdk-pin.sh" url "$RUNNER_OS" "$ARCH")"
+        want="$(bash "$ROOT/scripts/jdk-pin.sh" sha256 "$RUNNER_OS" "$ARCH")"
+        # A path both bash and the next step's program read, on Windows too.
+        file="${RUNNER_TEMP//\\//}/${url##*/}"
+        curl -fsSL --retry 5 --retry-all-errors --connect-timeout 20 --max-time 600 -o "$file" "$url"
+        if command -v sha256sum >/dev/null; then got="$(sha256sum < "$file")"; else got="$(shasum -a 256 < "$file")"; fi
+        got="${got%% *}"
+        [ "$got" = "$want" ] || { echo "::error::${url##*/} has SHA-256 $got, scripts/jdk-pin.sh pins $want"; exit 1; }
+        echo "file=$file" >> "$GITHUB_OUTPUT"
+    - name: Set it up
+      uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+      with:
+        distribution: jdkfile
+        jdkFile: ${{ steps.jdk.outputs.file }}
+        java-version: '21'
+        architecture: ${{ inputs.architecture }}
+    - name: It is the one pinned
+      shell: bash
+      env:
+        ROOT: ${{ inputs.root }}
+      run: |
+        set -euo pipefail
+        want="$(sed -n 's/^JDK_VERSION=//p' "$ROOT/scripts/jdk-pin.sh")"
+        java -version 2>&1 | tee "$RUNNER_TEMP/java-version"
+        grep -qF "Temurin-$want" "$RUNNER_TEMP/java-version" || { echo "::error::the java on the path is not Temurin $want"; exit 1; }

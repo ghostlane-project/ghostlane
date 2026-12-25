@@ -7,10 +7,10 @@ import org.olcbox.app.data.model.LocationEntry
  * time to look (docs/superpowers/specs/2026-10-04-kill-switch-failover-design.md).
  * Pure: the probing and the connecting are the caller's, as in [SmartConnect].
  *
- * The country never changes and neither does the server list. Inside those two,
- * a session is wider than a connect: smart connect stays on the exit the user
- * tapped, because a tap is a choice; a session whose exit has died has nothing
- * left of that choice but the country.
+ * The country never changes and neither does the server list. A connect is
+ * wider than that when the tapped exit is silent ([SmartConnect.plan] goes on
+ * to the rest of the list): nothing has started yet, and the person is at the
+ * screen to be told. A session moves by itself, so it keeps the country.
  */
 object SessionFailover {
     /** A line is given up on after this many failed reconnects... */
@@ -19,6 +19,12 @@ object SessionFailover {
     const val MIN_OUTAGE_MS = 30_000L
     /** When nothing else answered either, the look is repeated this often. */
     const val REPEAT_MS = 5 * 60_000L
+    /**
+     * The most core lines one look tries. A list can hold a hundred lines of one
+     * country, each a core to start and ten seconds to give up on, and a look
+     * that long is an outage of its own.
+     */
+    const val MAX_CORE_LINES = 12
 
     /** One outage of the active line: since when, how many reconnects failed, when the others were last tried. */
     data class Outage(val startedAtMs: Long, val failedAttempts: Int, val lastPassAtMs: Long? = null) {
@@ -41,10 +47,10 @@ object SessionFailover {
      * among them, its own retry goes on beside this.
      *
      * From a core line: the other transports of the same exit (the last winner
-     * first), then the other exits of the country, each exit's transports in
-     * smart connect's order and the exits in the list's, then olcRTC of the
-     * country. In [whitelist] mode olcRTC goes first, as at connect. From an
-     * olcRTC room: the country's other rooms, then its core lines.
+     * first), then the other exits of the country, then olcRTC of the country.
+     * In [whitelist] mode olcRTC goes first, as at connect. From an olcRTC
+     * room: the country's other rooms, then its core lines. At most
+     * [MAX_CORE_LINES] core lines ([coreLines]); rooms are not counted.
      */
     fun candidates(
         active: LocationEntry,
@@ -52,18 +58,36 @@ object SessionFailover {
         lastKnownGood: String? = null,
         whitelist: Boolean = false
     ): List<SmartConnect.Step> {
-        val otherExits = TransportGroup.sameCountryExits(active, all)
-            .groupBy { TransportGroup.keyOf(it) }
-            .values
-            .flatMap { TransportSelector.orderCandidates(it) }
         if (active.location.kind == LocationKind.Olcrtc) {
             return TransportGroup.otherRooms(active, all).map { SmartConnect.Step.Connect(it) } +
-                otherExits.map { SmartConnect.Step.Probe(it) }
+                coreLines(active, all, emptyList()).map { SmartConnect.Step.Probe(it) }
         }
         val sameExit = TransportSelector.orderCandidates(TransportGroup.siblings(active, all), lastKnownGood)
             .filterNot { it.storageId == active.storageId }
-        val cores = (sameExit + otherExits).map { SmartConnect.Step.Probe(it) }
+        val cores = coreLines(active, all, sameExit).map { SmartConnect.Step.Probe(it) }
         val rooms = TransportGroup.olcrtcFallbacks(active, all).map { SmartConnect.Step.Connect(it) }
         return if (whitelist) rooms + cores else cores + rooms
+    }
+
+    /**
+     * [sameExit], then the country's other exits in turns: every exit's best
+     * transport (in smart connect's order, the exits in the list's) before any
+     * exit's second one, and in each turn the addresses not tried yet first.
+     * A second server says more than a second protocol of one that is silent.
+     */
+    private fun coreLines(
+        active: LocationEntry,
+        all: List<LocationEntry>,
+        sameExit: List<LocationEntry>
+    ): List<LocationEntry> {
+        val exits = TransportGroup.sameCountryExits(active, all)
+            .groupBy { TransportGroup.keyOf(it) }
+            .values
+            .map { TransportSelector.orderCandidates(it) }
+        val tried = TransportGroup.siblings(active, all).mapNotNullTo(mutableSetOf()) { TransportGroup.dialledHost(it) }
+        val turns = (0 until (exits.maxOfOrNull { it.size } ?: 0)).flatMap { turn ->
+            TransportGroup.newAddressesFirst(exits.mapNotNull { it.getOrNull(turn) }, tried)
+        }
+        return (sameExit + turns).take(MAX_CORE_LINES)
     }
 }

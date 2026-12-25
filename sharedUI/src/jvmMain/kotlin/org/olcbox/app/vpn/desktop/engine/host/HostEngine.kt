@@ -6,6 +6,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
+import org.olcbox.app.net.abandonable
 import org.olcbox.app.desktop.DesktopOs
 import org.olcbox.app.desktop.DesktopPaths
 import org.olcbox.app.net.DirectDns
@@ -193,10 +194,14 @@ internal object HostSession {
  * desktop's tunnels carry no IPv6.
  */
 internal object HostServerNames {
-    suspend fun address(host: String, resolver: DirectDns?): String = withContext(Dispatchers.IO) {
+    suspend fun address(
+        host: String,
+        resolver: DirectDns?,
+        system: (String) -> List<String> = { InetAddress.getAllByName(it).mapNotNull { a -> a.hostAddress } }
+    ): String = abandonable {
         val answers = when (resolver) {
             is DirectDns.Servers -> ask(resolver.pick(), host)
-            else -> runCatching { InetAddress.getAllByName(host).mapNotNull { it.hostAddress } }.getOrDefault(emptyList())
+            else -> runCatching { system(host) }.getOrDefault(emptyList())
         }
         pick(answers) ?: error("the server's name did not resolve")
     }

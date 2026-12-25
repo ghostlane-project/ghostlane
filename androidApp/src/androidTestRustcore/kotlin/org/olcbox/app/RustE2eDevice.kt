@@ -26,8 +26,8 @@ import org.olcbox.app.vpn.service.OlcboxVpnState
 
 /**
  * What the Rust core's end-to-end classes do on the device, written for every
- * API level the app installs on (minSdk 23), as the emulator matrix of
- * rust-core-android.yml runs them: API 23, 24, 29, 34 and 35.
+ * API level the app installs on (minSdk 24), as the emulator matrix of
+ * rust-core-android.yml runs them: API 24, 29, 34 and 35.
  *
  *  - The VPN service is started the way the app starts it: a foreground start
  *    from Android 8 (API 26), a plain one before, where startForegroundService

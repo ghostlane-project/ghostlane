@@ -156,7 +156,7 @@ android.automation-intents           | a | androidApp/src/main/kotlin/org/olcbox
 android.tv                           | a | README.MD::Android TV | Android TV: a launcher entry and a focus mark you can see from the sofa
 android.notification                 | a | docs/features.md::the notification | A foreground notification that says when the VPN is reconnecting
 android.abis                         | a | docs/building.md::Android native ABIs | arm64-v8a, armeabi-v7a and x86_64
-android.min-sdk                      | a | androidApp/build.gradle.kts::minSdk | Android 6 (API 23) on the GitHub build, API 24 on Play
+android.min-sdk                      | a | androidApp/build.gradle.kts::minSdk | Android 7 (API 24) on every build
 killswitch.ios                       | i | docs/features.md::iPhone: a kill switch | The iPhone's kill switch, off by default
 killswitch.linux                     | l | docs/features.md::Linux desktop: a kill switch | The Linux tunnel's kill switch on a dummy device, off by default
 killswitch.macos                     | m | sharedUI/src/commonMain/kotlin/org/olcbox/app/vpn/KillSwitchNotice.kt::isKillSwitchHold | The Mac's kill switch (pf), off by default
