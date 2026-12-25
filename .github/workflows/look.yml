@@ -48,18 +48,97 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { de: xfce, pkgs: "xfwm4 xfce4-panel xfdesktop4 xfce4-settings xfce4-session" }
+          - { de: xfce, pkgs: "xfwm4 xfce4-panel xfdesktop4 xfce4-settings xfce4-session xfce4-notifyd" }
+          - { de: xfce-small, pkgs: "xfwm4 xfce4-panel xfdesktop4 xfce4-settings xfce4-session xfce4-notifyd" }
           - { de: kde, pkgs: "plasma-workspace plasma-desktop kwin-x11 breeze kde-style-breeze" }
           - { de: gnome, pkgs: "gnome-shell ubuntu-session gnome-shell-extension-appindicator gnome-shell-extension-ubuntu-dock yaru-theme-gnome-shell yaru-theme-icon" }
+          - { de: gnome-plain, pkgs: "gnome-shell ubuntu-session gnome-shell-extension-ubuntu-dock yaru-theme-gnome-shell yaru-theme-icon" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with: { persist-credentials: false }
       - run: |
           sudo apt-get update -qq
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends xvfb x11-utils x11-xserver-utils xdotool wmctrl imagemagick dbus-x11 fonts-noto-color-emoji libfuse2t64 libgl1 libgl1-mesa-dri libxrender1 libxtst6 libxi6 adwaita-icon-theme ${{ matrix.pkgs }} > /dev/null
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends xvfb x11-utils x11-xserver-utils xdotool wmctrl imagemagick dbus-x11 fonts-noto-color-emoji libfuse2t64 libgl1 libgl1-mesa-dri libxrender1 libxtst6 libxi6 adwaita-icon-theme python3-pil libglib2.0-bin desktop-file-utils ${{ matrix.pkgs }} > /dev/null
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with: { name: app-linux, path: pkg }
       - run: timeout 700 bash look/linux.sh ${{ matrix.de }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with: { name: "after-linux-${{ matrix.de }}", path: shots, retention-days: 5 }
+  build-windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env: { OLCBOX_VERSION: 1.0.9000 }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false, ref: "rust/t/UX-everywhere" }
+      - uses: ./.github/actions/setup-jdk
+      - shell: pwsh
+        run: Add-Content -Path $env:GITHUB_ENV -Value "WIX_PATH=$(Join-Path $env:WIX 'bin')"
+      - shell: bash
+        run: |
+          set -euo pipefail
+          work="$(cygpath -u "$RUNNER_TEMP")/programs"; mkdir -p "$work" desktopApp/src/main/resources/native
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern 'Ghostlane-*-windows-amd64-portable.zip' --dir "$work"
+          python3 -I - "$(cygpath -w "$work")" <<'PY'
+          import io, os, sys, zipfile
+          work = sys.argv[1]
+          name = [n for n in os.listdir(work) if n.endswith(".zip")][0]
+          with zipfile.ZipFile(os.path.join(work, name)) as z:
+              jar = [n for n in z.namelist() if n.rsplit("/", 1)[-1].startswith("desktopApp-") and n.endswith(".jar")][0]
+              with zipfile.ZipFile(io.BytesIO(z.read(jar))) as jar:
+                  for one in ("ghostlane-engine.exe", "hev.exe", "wintun.dll"):
+                      open(os.path.join(work, one), "wb").write(jar.read("native/" + one))
+          PY
+          cp "$work/ghostlane-engine.exe" desktopApp/src/main/resources/native/
+          echo "GHOSTLANE_HEV_DIR=$(cygpath -w "$work")" >> "$GITHUB_ENV"
+      - shell: pwsh
+        run: |
+          .\gradlew.bat "-Polcbox.version=$env:OLCBOX_VERSION" :desktopApp:createReleaseDistributable --stacktrace
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./scripts/windows-version.ps1 -File desktopApp/build/compose/binaries/main-release/app/Ghostlane/Ghostlane.exe -Description Ghostlane -Version $env:OLCBOX_VERSION -Copyright 'Copyright (C) 2026 Ghostlane contributors'
+          .\gradlew.bat "-Polcbox.version=$env:OLCBOX_VERSION" :desktopApp:packageReleaseMsi -x :desktopApp:createReleaseDistributable --stacktrace
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          New-Item -ItemType Directory -Force pkg | Out-Null
+          Copy-Item (Get-ChildItem desktopApp/build/compose/binaries/main-release/msi/*.msi)[0].FullName pkg/Ghostlane.msi
+          ./scripts/windows-msi.ps1 -Msi pkg/Ghostlane.msi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with: { name: app-windows, path: pkg, retention-days: 3 }
+  windows:
+    needs: build-windows
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with: { name: app-windows, path: pkg }
+      - shell: pwsh
+        run: ./look/windows.ps1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with: { name: after-windows, path: shots, retention-days: 5 }
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false, ref: "rust/t/UX-everywhere" }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false, path: lookat }
+      - uses: ./.github/actions/setup-jdk
+      - run: |
+          set -euo pipefail
+          mkdir -p /tmp/rel desktopApp/src/main/resources/native out/hev-macos
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir /tmp/rel --pattern 'Ghostlane-*-macos-arm64.dmg'
+          hdiutil attach -nobrowse -mountpoint /tmp/vol /tmp/rel/*.dmg > /dev/null
+          app="$(ls -d /tmp/vol/*.app | head -1)"; jar="$(find "$app/Contents/app" -name 'desktopApp-*.jar' | head -1)"
+          (cd /tmp/rel && unzip -o -q "$jar" 'native/*'); ls -l /tmp/rel/native
+          install -m 0755 /tmp/rel/native/ghostlane-engine desktopApp/src/main/resources/native/ghostlane-engine
+          cp "$app/Contents/Resources/hev-socks5-tunnel" out/hev-macos/; hdiutil detach /tmp/vol
+          ./gradlew -Polcbox.version=1.0.9000 :desktopApp:createReleaseDistributable --stacktrace
+          mkdir -p lookat/pkg; cp -R desktopApp/build/compose/binaries/main-release/app/Ghostlane.app lookat/pkg/
+      - run: cd lookat && bash look/macos.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with: { name: after-macos, path: lookat/shots, retention-days: 5 }
