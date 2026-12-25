@@ -456,7 +456,8 @@ class OneColumnTest {
 
     /**
      * On a television the button is not a press of Down away: thirty rooms are
-     * before it. It is one press towards the end of the line, from any of them.
+     * before it. It is towards the end of the line, from any of them, past what the
+     * card itself holds: the pin here (RemoteReachTest has them all).
      *
      * With the four arrows and nothing else, since a remote has no Tab. Where nothing
      * has the focus yet, Down is also how the system gives it to a window just opened.
@@ -480,7 +481,9 @@ class OneColumnTest {
                 assertEquals(button.width, room.width, 1f, "six presses down is not a room in $language")
                 assertTrue(room.bottom < button.top, "six presses down is past the rooms in $language")
                 press(towardsTheEnd)
-                assertEquals(button, focused(), "one press towards the end of the line in $language")
+                assertTrue(focused().width < room.width && focused().top < room.bottom, "one press is not the card's pin in $language")
+                press(towardsTheEnd)
+                assertEquals(button, focused(), "two presses towards the end of the line in $language")
                 press(FocusDirection.Up)
                 assertTrue(focused().bottom < button.top, "there is no way back to the rooms in $language")
             }

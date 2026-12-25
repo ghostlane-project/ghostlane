@@ -78,6 +78,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -302,8 +303,19 @@ fun PkRoomCard(
         targetValue = if (selected) palette.accent else MaterialTheme.colorScheme.outlineVariant,
         label = "roomBorder"
     )
-    val action = LocalPkActionFocus.current
-    val rightToLeft = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val card = remember { FocusRequester() }
+    val pin = remember { FocusRequester() }
+    val trail = remember { FocusRequester() }
+    val measure = remember { FocusRequester() }
+    // What a remote's arrow meets on its way to the end of the line. The arrows go
+    // from card to card and never into one, so each stop names the next.
+    val stops = listOfNotNull(
+        card,
+        pin.takeIf { onPinToggle != null },
+        trail.takeIf { trailing != null },
+        measure.takeIf { selected && onMeasure != null },
+        LocalPkActionFocus.current
+    )
 
     Column(
         modifier = modifier
@@ -311,13 +323,7 @@ fun PkRoomCard(
             .clip(RoundedCornerShape(14.dp))
             .background(background)
             .border(1.dp, border, RoundedCornerShape(14.dp))
-            // By the side and not as `end`: which side ends a line is asked of the
-            // window there, and here of the language the board is drawn in.
-            .focusProperties {
-                if (action != null) {
-                    if (rightToLeft) left = action else right = action
-                }
-            }
+            .stopOf(stops, card)
             .combinedClickable(
                 interactionSource = null,
                 indication = pkHighlight(RoundedCornerShape(14.dp)),
@@ -426,11 +432,11 @@ fun PkRoomCard(
             end = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (onPinToggle != null) {
-                        PkPinToggle(pinned = pinned, onToggle = onPinToggle)
+                        PkPinToggle(pinned = pinned, onToggle = onPinToggle, modifier = Modifier.stopOf(stops, pin))
                         Spacer(Modifier.width(if (trailing != null) 8.dp else 2.dp))
                     }
                     if (trailing != null) {
-                        trailing()
+                        Box(Modifier.stopOf(stops, trail)) { trailing() }
                         Spacer(Modifier.width(4.dp))
                     }
                     Text(
@@ -531,6 +537,7 @@ fun PkRoomCard(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                .stopOf(stops, measure)
                                 .clickable(
                                     interactionSource = null,
                                     indication = pkHighlight(RoundedCornerShape(10.dp)),
@@ -563,7 +570,7 @@ fun PkRoomCard(
  * marks; the app's own lime when it is.
  */
 @Composable
-private fun PkPinToggle(pinned: Boolean, onToggle: () -> Unit) {
+private fun PkPinToggle(pinned: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier) {
     val palette = LocalPkPalette.current
     val label = stringResource(if (pinned) Res.string.room_unpin else Res.string.room_pin)
     PkTooltip(
@@ -577,7 +584,7 @@ private fun PkPinToggle(pinned: Boolean, onToggle: () -> Unit) {
         }
     ) {
         Box(
-            modifier = Modifier
+            modifier = modifier
                 .size(PIN_PRESS)
                 .clip(CircleShape)
                 .clickable(
@@ -599,6 +606,25 @@ private fun PkPinToggle(pinned: Boolean, onToggle: () -> Unit) {
     }
 }
 
+/**
+ * One of a card's [stops] for a remote's arrows: towards the end of the line is the
+ * next of them, towards its start the one before.
+ *
+ * By the side and not as `end`: which side ends a line is asked of the window
+ * there, and here of the language the board is drawn in.
+ */
+@Composable
+private fun Modifier.stopOf(stops: List<FocusRequester>, here: FocusRequester): Modifier {
+    val rightToLeft = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val at = stops.indexOf(here)
+    val next = stops.getOrNull(at + 1)
+    val before = stops.getOrNull(at - 1)
+    return focusRequester(here).focusProperties {
+        (if (rightToLeft) before else next)?.let { right = it }
+        (if (rightToLeft) next else before)?.let { left = it }
+    }
+}
+
 /** The room the pin takes on the name's line, and the square that takes the press. */
 private val PIN_PLACE_WIDTH = 22.dp
 private val PIN_PLACE_HEIGHT = 16.dp
@@ -616,7 +642,7 @@ data class PkBoardColumns(val ping: Dp = Dp.Unspecified, val free: Dp = Dp.Unspe
 
 /**
  * The button under the list, for a remote control and a keyboard's arrows: they go
- * to it from any room, towards the end of the line. Down is the next room, and the
+ * to it from any room, towards the end of the line, past the card's own buttons. Down is the next room, and the
  * button stands after the last of them, which in a long list is thirty presses.
  * Null for a card outside the board.
  */

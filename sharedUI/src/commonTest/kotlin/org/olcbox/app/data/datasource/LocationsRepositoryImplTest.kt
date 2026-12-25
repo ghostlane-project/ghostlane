@@ -1265,7 +1265,7 @@ class LocationsRepositoryImplTest {
         val failure = report.failures.single()
         assertEquals(SubscriptionRefreshError.Rejected, failure.error)
         assertEquals(404, failure.statusCode)
-        assertTrue(failure.message().contains("revoked"))
+        assertTrue(failure.message().contains("still valid"))
         // the existing locations must survive a failed refresh
         assertEquals(listOf("alpha"), source.stored!!.locations.map { it.storageId })
     }
