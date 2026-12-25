@@ -5,3 +5,5 @@
 "Connects to the server selected in Ghostlane." = "Connects to the server selected in Ghostlane.";
 "Disconnects Ghostlane." = "Disconnects Ghostlane.";
 "Disconnects Ghostlane when it is connected, and connects it when it is not." = "Disconnects Ghostlane when it is connected, and connects it when it is not.";
+/* The button that closes an alert: SwiftPlatformBridge.swift. */
+"OK" = "OK";

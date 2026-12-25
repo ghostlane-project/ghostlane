@@ -1,0 +1,2 @@
+/* What iOS shows when it asks for a permission: the keys of Info.plist. */
+"NSCameraUsageDescription" = "相机仅用于读取服务器列表的二维码。不会录制、保存或上传任何照片或视频。";
