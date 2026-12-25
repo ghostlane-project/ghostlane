@@ -31,6 +31,14 @@ class BoardRenderTest {
             "admin" to BoardFixture.Scene(connected = true, admin = true, lowest = true),
             "new" to BoardFixture.Scene(connected = false, empty = true),
             "failed" to BoardFixture.Scene(connected = false, seats = false, notice = BoardFixture.NOTICE),
+            // Smart connect on its way, saying what it tries.
+            "trying" to BoardFixture.Scene(
+                connected = false, connecting = true, progress = "Only domestic sites answer here: connecting through CA · olcRTC · MTS"
+            ),
+            "lowest" to BoardFixture.Scene(connected = false, lowest = true),
+            // A name longer than most, and a desktop's proxy session under it.
+            "long-name" to BoardFixture.Scene(connected = true, serverName = "United Arab Emirates 2", modeNote = PROXY_NOTE),
+            "long-name-idle" to BoardFixture.Scene(connected = false, serverName = "United Arab Emirates 2"),
             // The list itself where the head has scrolled away with it: what a
             // short screen with large text shows once it is scrolled.
             "in-room-scrolled" to BoardFixture.Scene(connected = true, scrolledBy = 560),
@@ -66,5 +74,9 @@ class BoardRenderTest {
                 File(dir, "$sceneName-${other.label}.png").writeBytes(renderPng(other) { BoardFixture.Home(scene) })
             }
         }
+    }
+
+    private companion object {
+        const val PROXY_NOTE = "Only apps that use the system proxy are covered"
     }
 }

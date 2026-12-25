@@ -58,3 +58,15 @@ The icon by the clock on Linux now opens the window on a click, and its menu loo
 ### One column in every window
 
 The app is now a single column on every screen. On a tablet, a phone held sideways or a wide window on a computer it stays an easy width in the middle, and the list still scrolls from the empty sides. The settings keep the same width as the list.
+
+### The status strip and the main button
+
+One pair of words for every server: Connect, Connected, Disconnect. The strip at the top now names the server you are on, shows its whole name, and gives the delay in your language. What the app is trying while it connects stands there quietly, no longer in a red box. With Lowest latency chosen, no more names cut in half.
+
+### Proxy mode on a computer
+
+While connected through the system proxy, a line under the strip says that only apps using the proxy are covered, and opens the connection mode.
+
+### The name beside the logo
+
+The small engine name beside Ghostlane is gone on Android and on computers.

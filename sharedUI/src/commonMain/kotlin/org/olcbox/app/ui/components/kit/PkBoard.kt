@@ -2,13 +2,11 @@ package org.olcbox.app.ui.components.kit
 
 import multiplatform_app.sharedui.generated.resources.action_cancel_caps
 import multiplatform_app.sharedui.generated.resources.action_connect_caps
+import multiplatform_app.sharedui.generated.resources.action_connect_lowest_caps
 import multiplatform_app.sharedui.generated.resources.action_connect_via_caps
 import multiplatform_app.sharedui.generated.resources.action_disconnect_caps
-import multiplatform_app.sharedui.generated.resources.action_leave_caps
 import multiplatform_app.sharedui.generated.resources.action_pick_server_caps
 import multiplatform_app.sharedui.generated.resources.action_room_full_caps
-import multiplatform_app.sharedui.generated.resources.action_take_seat_caps
-import multiplatform_app.sharedui.generated.resources.action_take_seat_in_caps
 import multiplatform_app.sharedui.generated.resources.board_rooms
 import multiplatform_app.sharedui.generated.resources.board_servers
 import multiplatform_app.sharedui.generated.resources.no_ping
@@ -1010,13 +1008,11 @@ fun boardWords(): BoardWords = BoardWords(
     addServerList = stringResource(Res.string.onboarding_add_list_caps),
     pickServer = stringResource(Res.string.action_pick_server_caps),
     cancel = stringResource(Res.string.action_cancel_caps),
-    leave = stringResource(Res.string.action_leave_caps),
     disconnect = stringResource(Res.string.action_disconnect_caps),
     roomFull = stringResource(Res.string.action_room_full_caps),
-    takeSeatIn = stringResource(Res.string.action_take_seat_in_caps),
-    takeSeat = stringResource(Res.string.action_take_seat_caps),
     connectVia = stringResource(Res.string.action_connect_via_caps),
     connect = stringResource(Res.string.action_connect_caps),
+    connectLowest = stringResource(Res.string.action_connect_lowest_caps),
     rooms = stringResource(Res.string.board_rooms),
     servers = stringResource(Res.string.board_servers),
     sortAsServed = stringResource(Res.string.sort_as_served_caps),

@@ -80,12 +80,12 @@ import org.olcbox.app.data.repository.LocationsRepository
 import org.olcbox.app.data.repository.SubscriptionRefreshReport
 import org.olcbox.app.data.sets.ProviderSetsKeeper
 import org.olcbox.app.ui.features.locations.LocationItem
+import org.olcbox.app.vpn.ADMIN_PASSWORD_AHEAD
 import org.olcbox.app.vpn.isKillSwitchHoldSentence
 import org.olcbox.app.vpn.OlcrtcFailure
 import org.olcbox.app.vpn.CommandOutcome
 import org.olcbox.app.vpn.OutsideCommand
 import org.olcbox.app.vpn.VpnManager
-import org.olcbox.app.vpn.ADMIN_PASSWORD_AHEAD
 import org.olcbox.app.vpn.VpnStatus
 import org.olcbox.app.vpn.isAdminRefusal
 import org.olcbox.app.vpn.TunnelHold
@@ -1409,13 +1409,23 @@ data class HomeScreenState(
     fun picksServer(hasLocations: Boolean, selectedId: String?): Boolean =
         requiresSetup && hasLocations && selectedId == null
 
+    /**
+     * What is under way while connecting, for the strip's calm second line:
+     * the system's question for the password announced before it comes, else
+     * what the attempt is trying. Both are part of an ordinary connect.
+     */
+    val underWay: String?
+        get() = ADMIN_PASSWORD_AHEAD.takeIf { asksPassword && isVpnLoading } ?: progress
+
     /** Disconnect is offered beside the pick: the hold blocks traffic, and the person may end it instead. */
     val offersDisconnect: Boolean
         get() = heldForPick
 
     /**
-     * The one line worth putting under the status pill: what went wrong, or
-     * failing that what is stopping the user from starting at all.
+     * The one line worth putting in the red band under the status strip: what
+     * went wrong, or failing that what is stopping the user from starting at
+     * all. Never [progress]: an ordinary connect is no failure and must not look
+     * like one, so the strip says it in its own calm second line.
      *
      * `startBlockedReason` is deliberately not shown while a location is merely
      * missing — the status pill already says "no location" and the button reads
@@ -1426,8 +1436,7 @@ data class HomeScreenState(
      * server without our key stays silent, which the engine cannot tell from an
      * older server, so the protocol text is replaced by the one remedy that works.
      */
-    fun notice(keyGone: Boolean = false): String? = ADMIN_PASSWORD_AHEAD.takeIf { asksPassword && isVpnLoading }
-        ?: progress ?: failure
+    fun notice(keyGone: Boolean = false): String? = failure
         ?.let {
             val revocable = it == OlcrtcFailure.PROTOCOL ||
                 it == OlcrtcFailure.KEY ||

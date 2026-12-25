@@ -16,13 +16,6 @@ import kotlin.test.*
 // real time too, so runTest does not advance five virtual seconds before the
 // engine gets a chance to answer.
 class ChannelLatencyTest {
-    @Test fun pendingAndFailedMeasurementsAreDistinct() {
-        val pending: ChannelMeasurement? = null
-        assertEquals("HTTP …", pending?.label() ?: "HTTP …")
-        assertEquals("HTTP —", ChannelMeasurement(null).label())
-        assertEquals("HTTP 42ms", ChannelMeasurement(42).label())
-    }
-
     @Test fun sessionReusesItsClientAcrossSamples() = runTest { withContext(Dispatchers.Default) {
         var requests = 0
         val client = HttpClient(MockEngine { requests++; respond("", HttpStatusCode.NoContent) })

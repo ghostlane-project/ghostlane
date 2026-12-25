@@ -7,6 +7,7 @@
     <string name="action_close">Close</string>
     <string name="action_collapse">Collapse</string>
     <string name="action_connect_caps">CONNECT</string>
+    <string name="action_connect_lowest_caps">CONNECT · LOWEST LATENCY</string>
     <string name="action_connect_via_caps">CONNECT VIA %1$s</string>
     <string name="action_continue">Continue</string>
     <string name="action_copy">Copy</string>
@@ -20,7 +21,6 @@
     <string name="action_export">Export</string>
     <string name="action_hide_details">Hide details</string>
     <string name="action_later">Later</string>
-    <string name="action_leave_caps">LEAVE %1$s</string>
     <string name="action_pick_server_caps">PICK A SERVER</string>
     <string name="action_qr_share">QR/share</string>
     <string name="action_refresh">Refresh</string>
@@ -30,8 +30,6 @@
     <string name="action_share">Share</string>
     <string name="action_start">Start</string>
     <string name="action_stop">Stop</string>
-    <string name="action_take_seat_caps">TAKE A SEAT</string>
-    <string name="action_take_seat_in_caps">TAKE A SEAT IN %1$s</string>
     <string name="add_connection">Add connection</string>
     <string name="add_connection_subtitle">From a provider's list</string>
     <string name="add_custom">Create custom location</string>
@@ -215,7 +213,6 @@
     <string name="lowest_fastest_caps">FASTEST AVAILABLE SERVER IN THIS LIST</string>
     <string name="lowest_latency">Lowest latency</string>
     <string name="lowest_previous_stopping">The previous VPN is still stopping. Retry once it disconnects.</string>
-    <string name="lowest_selected">Lowest / %1$s</string>
     <string name="lowest_tag_caps">AUTO</string>
     <string name="measure_latency">Measure latency</string>
     <string name="mismatch_caption_caps">LINK ASKS FOR %1$s · %2$s RUNS %3$s</string>
@@ -510,8 +507,7 @@
     <string name="status_add_list_to_start">Add a server list to start</string>
     <string name="status_connected">connected</string>
     <string name="status_connecting">connecting</string>
-    <string name="status_in_room">in a room</string>
-    <string name="status_joining_room">joining room</string>
+    <string name="status_proxy_only">Only apps that use the system proxy are covered</string>
     <string name="status_no_server_list">no server list</string>
     <string name="status_not_connected">not connected</string>
     <string name="status_pick_server">Pick a server</string>

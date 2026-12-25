@@ -72,11 +72,12 @@ class AdminRightsNoticeTest {
         vpn.status.value = VpnStatus.Connecting
         vpn.askingForAdminPassword.value = true
         runCurrent()
-        assertEquals(ADMIN_PASSWORD_AHEAD, model.state.value.notice())
+        assertEquals(ADMIN_PASSWORD_AHEAD, model.state.value.underWay)
+        assertNull(model.state.value.notice())
 
         vpn.askingForAdminPassword.value = false
         runCurrent()
-        assertNull(model.state.value.notice())
+        assertNull(model.state.value.underWay)
         model.viewModelScope.coroutineContext[Job]?.cancelAndJoin()
     }
 
@@ -133,11 +134,11 @@ class AdminRightsNoticeTest {
 
     @Test fun theQuestionIsAnnouncedWhileTheConnectWaitsForIt() {
         val waiting = idle.applying(VpnStatus.Connecting).copy(asksPassword = true)
-        assertEquals(ADMIN_PASSWORD_AHEAD, waiting.notice())
-        // and is nothing to wave away, nor left behind once it is answered
-        assertTrue(!waiting.noticeDismissible)
-        assertNull(waiting.copy(asksPassword = false).notice())
-        assertNull(waiting.applying(VpnStatus.Disconnected).notice())
+        // in the strip's calm line and not in the red box, and not left behind once it is answered
+        assertEquals(ADMIN_PASSWORD_AHEAD, waiting.underWay)
+        assertNull(waiting.notice())
+        assertNull(waiting.copy(asksPassword = false).underWay)
+        assertNull(waiting.applying(VpnStatus.Disconnected).underWay)
     }
 
     @Test fun aRefusalIsShownInTheAppsOwnWordsAndIsTranslated() {

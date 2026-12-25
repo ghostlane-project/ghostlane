@@ -20,7 +20,7 @@ import kotlin.test.assertTrue
  */
 class HomeStatusTest {
     private fun label(requiresSetup: Boolean, pickServer: Boolean) =
-        statusLabel(isConnected = false, isConnecting = false, requiresSetup = requiresSetup, hasSeats = false, transportLabel = null, pickServer = pickServer)
+        statusLabel(isConnected = false, isConnecting = false, requiresSetup = requiresSetup, pickServer = pickServer)
 
     private fun meta(requiresSetup: Boolean, pickServer: Boolean) =
         statusMeta(isConnected = false, bytesLine = "", requiresSetup = requiresSetup, isFull = false, protocolLine = null, pickServer = pickServer)
@@ -79,7 +79,7 @@ class HomeStatusTest {
         val held = nothingSelected.applying(VpnStatus.Reconnecting, TunnelHold.NonePicked)
         assertTrue(held.heldForPick)
         assertTrue(held.picksServer(hasLocations = true, selectedId = null), "the hold is not the pick: $held")
-        assertEquals("not connected", statusLabel(held.isVpnConnected, held.isVpnLoading, held.requiresSetup, false, null, pickServer = true))
+        assertEquals("not connected", statusLabel(held.isVpnConnected, held.isVpnLoading, held.requiresSetup, pickServer = true))
         assertEquals("Pick a server", statusMeta(held.isVpnConnected, "", held.requiresSetup, false, null, pickServer = true))
         assertEquals(ActionTarget.Board, actionTarget(held.requiresSetup, pickServer = true, disclosureAccepted = true, isConnected = held.isVpnConnected))
         assertTrue(held.offersDisconnect)
@@ -108,5 +108,60 @@ class HomeStatusTest {
             assertFalse(held.applying(next).offersDisconnect, "$next")
         }
         assertFalse(held.applying(VpnStatus.Reconnecting, null).offersDisconnect, "a reconnect that is one")
+    }
+
+    // ── the strip with a session, and on the way to one ───────────────────
+
+    @Test
+    fun aSessionSaysWhichServerItIsOn() {
+        assertEquals(
+            "connected · United Arab Emirates 2",
+            statusLabel(true, false, false, serverName = "United Arab Emirates 2")
+        )
+        assertEquals("connected", statusLabel(true, false, false, serverName = null))
+        assertEquals("connecting", statusLabel(false, true, false, serverName = "Germany"))
+    }
+
+    @Test
+    fun theDelayIsSaidOnlyOnceThereIsOne() {
+        fun connected(ping: String?) = statusMeta(
+            isConnected = true, bytesLine = "1 MB", requiresSetup = false, isFull = false,
+            protocolLine = "VLESS · Reality", transportLabel = "Reality", pingLine = ping
+        )
+        assertEquals("Reality · 1 MB · 143 ms", connected("143 ms"))
+        assertEquals("Reality · 1 MB", connected(null))
+    }
+
+    @Test
+    fun whatIsBeingTriedIsSaidInTheStripWhileOnTheWay() {
+        fun meta(isConnected: Boolean, isConnecting: Boolean) = statusMeta(
+            isConnected = isConnected, bytesLine = "", requiresSetup = false, isFull = false,
+            protocolLine = "VLESS · Reality", isConnecting = isConnecting, progress = "Checking Reality…"
+        )
+        assertEquals("Checking Reality…", meta(isConnected = false, isConnecting = true))
+        assertEquals("Checking Reality…", meta(isConnected = true, isConnecting = true), "a reconnect")
+        assertEquals("VLESS · Reality", meta(isConnected = false, isConnecting = false), "nothing is on its way")
+    }
+
+    @Test
+    fun lowestLatencySaysTheServerItStandsFor() {
+        assertEquals(
+            "Netherlands · VLESS",
+            statusMeta(false, "", requiresSetup = false, isFull = false, protocolLine = "VLESS", lowestServer = "Netherlands")
+        )
+    }
+
+    @Test
+    fun theNameInTheStripIsNeverCutByACountOfLetters() {
+        for (name in listOf("DE · olcRTC · WB", "United Arab Emirates 2", "Lowest latency")) {
+            assertEquals(name, statusValue(false, null, 0L, name))
+        }
+    }
+
+    // The engine's name is for App Review, which reads the iPhone's header.
+    @Test
+    fun theTagBesideTheNameIsTheIPhonesAlone() {
+        assertEquals("OLCRTC CORE", headerTag("ios"))
+        for (os in listOf("android", "windows", "linux", "macos")) assertEquals("", headerTag(os), os)
     }
 }

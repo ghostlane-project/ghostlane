@@ -283,44 +283,37 @@ class PkBoardModelTest {
         requiresSetup: Boolean = false,
         isConnected: Boolean = false,
         isConnecting: Boolean = false,
-        selectedIsRoom: Boolean = true,
         selectedIsFull: Boolean = false,
-        exitName: String? = "Netherlands"
+        exitName: String? = "Netherlands",
+        lowest: Boolean = false
     ) = boardAction(
-        requiresSetup, isConnected, isConnecting, selectedIsRoom, selectedIsFull, exitName
+        requiresSetup, isConnected, isConnecting, selectedIsFull, exitName, lowest = lowest
     )
 
     @Test
-    fun theButtonNamesWhatItWillJoin() {
-        assertEquals(PkAction("TAKE A SEAT IN NETHERLANDS", PkActionKind.Go), action())
+    fun theButtonNamesWhatItWillConnectTo() {
+        // One word for every kind of server, a room with seats included.
+        assertEquals(PkAction("CONNECT VIA NETHERLANDS", PkActionKind.Go), action())
     }
 
     @Test
-    fun somethingWithoutSeatsIsConnectedToRatherThanSatIn() {
+    fun aLiveSessionIsDisconnectedWhateverItIsOn() {
+        assertEquals(PkAction("DISCONNECT", PkActionKind.Stop), action(isConnected = true))
+        assertEquals(PkAction("DISCONNECT", PkActionKind.Stop), action(isConnected = true, lowest = true))
+    }
+
+    @Test
+    fun lowestLatencyHasItsOwnWordsAndNeverABuiltName() {
         assertEquals(
-            PkAction("CONNECT VIA NETHERLANDS", PkActionKind.Go),
-            action(selectedIsRoom = false)
+            PkAction("CONNECT · LOWEST LATENCY", PkActionKind.Go),
+            action(exitName = "Lowest latency", lowest = true)
         )
     }
 
     @Test
-    fun aLiveSessionOffersToLeaveTheRoomItIsIn() {
-        assertEquals(
-            PkAction("LEAVE NETHERLANDS", PkActionKind.Stop),
-            action(isConnected = true)
-        )
-    }
-
-    @Test
-    fun aSessionOnAServerIsEndedAndNotLeft() {
-        // A server is named by its country, and "LEAVE GERMANY" is not what the button does.
-        assertEquals(
-            PkAction("DISCONNECT", PkActionKind.Stop),
-            boardAction(
-                requiresSetup = false, isConnected = true, isConnecting = false, selectedIsRoom = false,
-                selectedIsFull = false, exitName = "Germany", selectedIsServer = true
-            )
-        )
+    fun theButtonKeepsANameOfAnOrdinaryLengthWhole() {
+        assertEquals(PkAction("CONNECT VIA DE · OLCRTC · WB", PkActionKind.Go), action(exitName = "DE · olcRTC · WB"))
+        assertEquals(PkAction("CONNECT VIA UNITED ARAB EMIRATES 2", PkActionKind.Go), action(exitName = "United Arab Emirates 2"))
     }
 
     @Test
@@ -338,9 +331,9 @@ class PkBoardModelTest {
     }
 
     @Test
-    fun aFullRoomYouAreAlreadyInStillOffersToLeaveIt() {
+    fun aFullRoomYouAreAlreadyInStillOffersToDisconnect() {
         assertEquals(
-            PkAction("LEAVE NETHERLANDS", PkActionKind.Stop),
+            PkAction("DISCONNECT", PkActionKind.Stop),
             action(isConnected = true, selectedIsFull = true)
         )
     }
@@ -361,7 +354,7 @@ class PkBoardModelTest {
             PkAction("PICK A SERVER", PkActionKind.Go),
             boardAction(
                 requiresSetup = true, isConnected = false, isConnecting = false,
-                selectedIsRoom = false, selectedIsFull = false, exitName = null, pickServer = true
+                selectedIsFull = false, exitName = null, pickServer = true
             )
         )
         // A session still up on the server that went is ended as any other.
@@ -369,15 +362,15 @@ class PkBoardModelTest {
             PkAction("DISCONNECT", PkActionKind.Stop),
             boardAction(
                 requiresSetup = false, isConnected = true, isConnecting = false,
-                selectedIsRoom = false, selectedIsFull = false, exitName = null, pickServer = true
+                selectedIsFull = false, exitName = null, pickServer = true
             )
         )
     }
 
     @Test
     fun anUnnamedExitStillProducesAButtonThatReads() {
-        assertEquals(PkAction("TAKE A SEAT", PkActionKind.Go), action(exitName = null))
-        assertEquals(PkAction("TAKE A SEAT", PkActionKind.Go), action(exitName = "   "))
+        assertEquals(PkAction("CONNECT", PkActionKind.Go), action(exitName = null))
+        assertEquals(PkAction("CONNECT", PkActionKind.Go), action(exitName = "   "))
         assertEquals(
             PkAction("DISCONNECT", PkActionKind.Stop),
             action(isConnected = true, exitName = null)
@@ -386,7 +379,7 @@ class PkBoardModelTest {
 
     @Test
     fun aLongExitNameIsCutAtASeparatorRatherThanMidWord() {
-        assertEquals("Netherlands", shortenExitName("Netherlands-Amsterdam-03"))
+        assertEquals("Netherlands", shortenExitName("Netherlands-Amsterdam-03", max = 18))
         assertEquals("Frankfurt am", shortenExitName("Frankfurt am Main Datacenter", max = 14))
     }
 
@@ -397,6 +390,8 @@ class PkBoardModelTest {
         assertEquals("DE · olcRTC", shortenExitName("DE · olcRTC · WB", max = 14))
         assertEquals("United States", shortenExitName("United States · New York", max = 16))
         assertEquals("Paris", shortenExitName("Paris, - Île-de-France", max = 9))
+        // A slash left at the end reads as a program that lost a word.
+        assertEquals("Lowest", shortenExitName("Lowest / Netherlands", max = 14))
     }
 
     @Test
