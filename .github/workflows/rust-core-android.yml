@@ -506,7 +506,7 @@ jobs:
       # left nothing is a column of its own.
       - name: The table
         env:
-          LEGS: 'api23-4k api24-4k api29-4k api34-4k api35-4k api35-16k'
+          LEGS: 'api24-4k api29-4k api34-4k api35-4k api35-16k'
         run: |
           python3 - <<'EOF'
           import os, re, sys
