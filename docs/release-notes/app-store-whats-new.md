@@ -8,9 +8,9 @@ How it is written, because two rejections were about this text:
 - It is what changed for an iPhone since the version that is **live on the
   store**, not since the last TestFlight build. The live one is in
   `curl -s "https://itunes.apple.com/lookup?bundleId=org.proofkit.app&country=us"`
-  (`version`, `releaseNotes`). When this was written (2026-12-04) it was
-  1.0.511 (Apple did not take 1.0.514), and the text below is for the
-  release after 1.0.514: it counts what 1.0.514 carried too.
+  (`version`, `releaseNotes`). When this was written (2026-12-25) it was
+  1.0.533, with 1.0.544 in review, and the text below is for the release
+  after 1.0.544: it counts only what came after that one.
   Once a later version is live, the lines for what that version already
   carried come out.
 - Only what someone with an iPhone can see. Nothing about other platforms,
@@ -20,12 +20,14 @@ How it is written, because two rejections were about this text:
 ---
 
 Rooms
-• Rooms work over two more meeting services.
-• A room on a service this version does not know is refused with a line that says to update the app. It is no longer read as a room on another service.
-• A room on a service the app no longer carries is refused with a line that names no other service.
+• Rooms work over one more meeting service.
+
+Connecting
+• When the server you tap does not answer, the app connects through another one from the same list, of the same country first, and says so.
+• A server's country is also read from the flag in its name.
 
 Server lists
-• A server list stops asking its spare address once the provider takes it back.
+• A list with no end date no longer says that its traffic resets in thousands of days.
 
-Log
-• The log page redraws less while new lines arrive, and the main screen no longer reads the log.
+Settings
+• A VPN profile that still had the app's first name in Settings is renamed at the next connection.

@@ -1,0 +1,4 @@
+• Rooms work over one more meeting service.
+• When the server you tap does not answer, the app connects through another one from the same list, of the same country first, and says so.
+• A server's country is also read from the flag in its name.
+• A list with no end date no longer says that its traffic resets in thousands of days.
