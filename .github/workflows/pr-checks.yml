@@ -421,6 +421,10 @@ jobs:
       - name: Provider entries
         run: python3 scripts/test_provider_entries.py
 
+      # What names our Windows programs; reads and builds their records without Windows.
+      - name: Windows version records
+        run: python3 -I scripts/test_windows_version.py
+
       # The program's own checks: every script in scripts/p6-tests/ runs, each
       # one a plain bash test that exits non-zero on a failure.
       - name: Script tests (scripts/p6-tests)

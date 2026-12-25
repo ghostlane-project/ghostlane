@@ -102,6 +102,7 @@
     <string name="custom_locations">自定义节点</string>
     <string name="default_interval">默认间隔</string>
     <string name="desktop_mode_install_first">请先在下方安装全局隧道</string>
+    <string name="desktop_mode_needs_macos13">全局隧道需要 macOS 13 或更高版本</string>
     <string name="desktop_mode_proxy">本地 SOCKS5 代理——仅对遵循系统代理的应用生效</string>
     <string name="desktop_mode_tunnel_linux">本机所有应用，通过 TUN 设备</string>
     <string name="desktop_mode_tunnel_mac">这台 Mac 上的所有应用，通过 utun</string>
@@ -540,6 +541,10 @@
     <string name="update_downloading">正在下载 %1$s…</string>
     <string name="update_found_version">发现 %1$s 更新：%2$s</string>
     <string name="update_installing">正在安装 %1$s</string>
+    <string name="update_replaced">退出 Ghostlane 后重新打开，即可使用新版本。</string>
+    <string name="update_replaced_title">更新已安装</string>
+    <string name="update_saved">请先退出 Ghostlane，然后打开此文件：\n%1$s</string>
+    <string name="update_saved_title">更新已下载</string>
     <string name="update_service_unavailable">更新服务不可用</string>
     <string name="update_settings">更新设置</string>
     <string name="update_size_unknown">大小未知</string>

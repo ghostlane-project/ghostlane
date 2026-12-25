@@ -5,8 +5,11 @@ Ghostlane подключает к серверам, которые дал ваш
 ## Установить
 
 - iPhone: [App Store](https://apps.apple.com/app/id6795355210).
-- Android и Android TV: [Google Play](https://play.google.com/store/apps/details?id=org.proofkit.app) или APK со [страницы релизов](https://github.com/ghostlane-project/ghostlane/releases).
-- macOS, Windows, Linux: [страница релизов](https://github.com/ghostlane-project/ghostlane/releases).
+- Android и Android TV: [Google Play](https://play.google.com/store/apps/details?id=org.proofkit.app) или [APK](https://github.com/ghostlane-project/ghostlane/releases/latest/download/Ghostlane-universal.apk).
+- Mac: [для процессоров Apple](https://github.com/ghostlane-project/ghostlane/releases/latest/download/Ghostlane-mac-arm64.dmg) (M1 и новее) или [для Intel](https://github.com/ghostlane-project/ghostlane/releases/latest/download/Ghostlane-mac-x64.dmg).
+- Windows: [установщик](https://github.com/ghostlane-project/ghostlane/releases/latest/download/Ghostlane-win-x64.exe).
+- Linux: [AppImage](https://github.com/ghostlane-project/ghostlane/releases/latest/download/Ghostlane-linux-x64.AppImage). Разрешите запуск файла (Свойства → Выполняемый файл или `chmod +x`) и откройте его.
+- Все остальные файлы: [страница релизов](https://github.com/ghostlane-project/ghostlane/releases).
 
 ## Добавить серверы
 

@@ -13,3 +13,12 @@ On a Mac the menu bar icon is no longer faint while the VPN is off: it is at ful
 ### iPhone and iPad
 
 The app stays dark in Light mode too: no white flash at launch, a readable clock and battery, dark system sheets. The camera question, the scanner and its messages are now in your language, Persian included. Closing a file picker or a share sheet no longer brings up an alert. If the camera is off, a button takes you to the app's settings. The system now calls the app's VPN part Ghostlane.
+
+### Installing and updating
+
+- Linux: the AppImage now starts on current systems without installing anything. Allow the file to run, then open it.
+- Linux: an update takes the old file's place. Quit Ghostlane and open it again to start the new version.
+- Windows: Task Manager, the question before administrator rights and the file's properties now say Ghostlane, not Java.
+- Windows: the installer has its own pictures, can open Ghostlane when it is done, and the list of installed programs links to help.
+- macOS: About names who made the app, and macOS older than 11 now says it cannot run it.
+- Macs older than macOS 13: the app says that the system-wide tunnel needs a newer macOS.

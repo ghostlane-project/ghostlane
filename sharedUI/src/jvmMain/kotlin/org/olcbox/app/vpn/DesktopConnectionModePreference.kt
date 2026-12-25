@@ -73,7 +73,10 @@ object DesktopConnectionModePreference {
                 title = "System-wide tunnel",
                 summary = "Every app on this Mac, through a utun",
                 enabled = MacOsTunnelDaemon.status() == MacOsTunnelDaemon.Registration.Enabled,
-                disabledReason = "Install the system-wide tunnel below first"
+                disabledReason = macTunnelDisabledReason(
+                    MacOsTunnelDaemon.status(),
+                    System.getProperty("os.version").orEmpty()
+                )
             ),
             DesktopConnectionModeOption(
                 mode = DesktopConnectionMode.Proxy,
@@ -123,6 +126,22 @@ object DesktopConnectionModePreference {
         return options.firstOrNull { it.enabled } ?: options.firstOrNull()
     }
 }
+
+/**
+ * Why the Mac's tunnel cannot be picked yet. Below macOS 13 there is no helper
+ * to install, and no row for it either, so the sentence that sends the person to
+ * install it would send them nowhere.
+ */
+internal fun macTunnelDisabledReason(status: MacOsTunnelDaemon.Registration, osVersion: String): String {
+    val major = osVersion.substringBefore('.').toIntOrNull()
+    return if (status == MacOsTunnelDaemon.Registration.Unsupported && major != null && major < 13) {
+        MAC_TUNNEL_NEEDS_13
+    } else {
+        "Install the system-wide tunnel below first"
+    }
+}
+
+internal const val MAC_TUNNEL_NEEDS_13 = "The system-wide tunnel needs macOS 13 or newer"
 
 /**
  * Why the routing choice cannot be applied on this desktop right now, or null

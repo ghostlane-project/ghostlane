@@ -1,5 +1,6 @@
 package org.olcbox.app.vpn
 
+import org.olcbox.app.vpn.desktop.MacOsTunnelDaemon
 import org.olcbox.app.data.model.RoutingMode
 import org.olcbox.app.desktop.DesktopOs
 import kotlin.test.Test
@@ -59,5 +60,17 @@ class DesktopConnectionModePreferenceTest {
     @Test fun aMacOffersItOnceItsTunnelHelperIsInstalled() {
         assertFalse(killSwitchOfferedOn(DesktopOs.MacOS))
         assertTrue(killSwitchOfferedOn(DesktopOs.MacOS, macTunnelInstalled = true))
+    }
+
+    @Test
+    fun aMacTooOldForTheHelperIsToldSoAndNotSentToInstallIt() {
+        val unsupported = MacOsTunnelDaemon.Registration.Unsupported
+        assertEquals(MAC_TUNNEL_NEEDS_13, macTunnelDisabledReason(unsupported, "12.7.4"))
+        assertEquals(MAC_TUNNEL_NEEDS_13, macTunnelDisabledReason(unsupported, "11.0"))
+        val install = "Install the system-wide tunnel below first"
+        assertEquals(install, macTunnelDisabledReason(MacOsTunnelDaemon.Registration.NotRegistered, "14.1"))
+        // A build without the helper's bridge says Unsupported too, on any macOS.
+        assertEquals(install, macTunnelDisabledReason(unsupported, "14.1"))
+        assertEquals(install, macTunnelDisabledReason(unsupported, ""))
     }
 }

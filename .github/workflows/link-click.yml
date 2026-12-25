@@ -79,18 +79,26 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - name: A screen, the desktop's link tools and FUSE for the AppImage
-        run: |
-          set -euo pipefail
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends \
-            xvfb xdotool imagemagick xdg-utils desktop-file-utils libfuse2t64 \
-            libgl1 libgl1-mesa-dri libxrender1 libxtst6 libxi6 > /dev/null
       - name: The release's package
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
         run: scripts/link-click/fetch.sh linux "$RUNNER_TEMP/link-click-package"
+      # No libfuse2, as on a current desktop: the package has to start with what
+      # such a system carries, which for mounting is fuse3's fusermount. Releases
+      # up to 1.0.552 were packed with the runtime that needs libfuse2 and get it.
+      - name: A screen and the desktop's link tools
+        run: |
+          set -euo pipefail
+          extra=''
+          if [ "$(printf '%s\n' "${LINK_CLICK_TAG#v}" 1.0.552 | sort -V | tail -n 1)" = 1.0.552 ]; then extra=libfuse2t64; fi
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends \
+            xvfb xdotool imagemagick xdg-utils desktop-file-utils fuse3 $extra \
+            libgl1 libgl1-mesa-dri libxrender1 libxtst6 libxi6 > /dev/null
+          if [ -z "$extra" ] && ldconfig -p | grep -q 'libfuse\.so\.2'; then
+            echo "::warning::this machine has libfuse2 of its own: the start does not show that the package does without it"
+          fi
       - name: The click
         env:
           LINK_CLICK_WORK: ${{ runner.temp }}/link-click

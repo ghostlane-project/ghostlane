@@ -68,6 +68,9 @@ bundledCorePathsByOs["linux"] = listOf("native/ghostlane-engine")
 
 if (hostDesktopOs == "linux") {
     val appImageTool = providers.environmentVariable("APPIMAGETOOL").orElse("appimagetool")
+    // The runtime put in front of the package. A release names the pinned static
+    // one; without it appimagetool fetches one of its own, which is fine here.
+    val appImageRuntime = providers.environmentVariable("APPIMAGE_RUNTIME_FILE")
     val jpackageAppDir = layout.buildDirectory.dir("compose/binaries/main-release/app/$desktopPackageName")
     val appDir = layout.buildDirectory.dir("compose/binaries/main-release/appimage/AppDir")
     val linuxIconFile = layout.projectDirectory.file("appIcons/LinuxIcon.png")
@@ -139,10 +142,12 @@ if (hostDesktopOs == "linux") {
 
         dependsOn(prepareReleaseLinuxAppDir)
         inputs.dir(appDir)
+        inputs.property("runtime", appImageRuntime.orElse(""))
         outputs.file(appImageFile)
 
         commandLine(
             appImageTool.get(),
+            *appImageRuntime.map { listOf("--runtime-file", it) }.getOrElse(emptyList()).toTypedArray(),
             appDir.get().asFile.absolutePath,
             appImageFile.get().asFile.absolutePath
         )

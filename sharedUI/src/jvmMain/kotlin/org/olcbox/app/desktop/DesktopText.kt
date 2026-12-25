@@ -11,6 +11,7 @@ import multiplatform_app.sharedui.generated.resources.connection_system_tunnel
 import multiplatform_app.sharedui.generated.resources.copied
 import multiplatform_app.sharedui.generated.resources.copied_to_clipboard
 import multiplatform_app.sharedui.generated.resources.desktop_mode_install_first
+import multiplatform_app.sharedui.generated.resources.desktop_mode_needs_macos13
 import multiplatform_app.sharedui.generated.resources.desktop_mode_proxy
 import multiplatform_app.sharedui.generated.resources.desktop_mode_tunnel_linux
 import multiplatform_app.sharedui.generated.resources.desktop_mode_tunnel_mac
@@ -52,11 +53,15 @@ import multiplatform_app.sharedui.generated.resources.update_checking
 import multiplatform_app.sharedui.generated.resources.update_download_failed
 import multiplatform_app.sharedui.generated.resources.update_downloading
 import multiplatform_app.sharedui.generated.resources.update_found_version
+import multiplatform_app.sharedui.generated.resources.update_installing
+import multiplatform_app.sharedui.generated.resources.update_replaced
+import multiplatform_app.sharedui.generated.resources.update_saved
 import multiplatform_app.sharedui.generated.resources.update_up_to_date
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 import org.olcbox.app.vpn.LINUX_TUNNEL_ROOMS_ONLY
+import org.olcbox.app.vpn.MAC_TUNNEL_NEEDS_13
 import org.olcbox.app.vpn.WINDOWS_TUNNEL_CARRIES_ALL
 
 /**
@@ -72,6 +77,9 @@ enum class DesktopText(internal val resource: StringResource) {
     UpdateCheckFailed(Res.string.update_check_failed),
     Downloading(Res.string.update_downloading),
     DownloadFailed(Res.string.update_download_failed),
+    UpdateOpening(Res.string.update_installing),
+    UpdateReplaced(Res.string.update_replaced),
+    UpdateSaved(Res.string.update_saved),
     UnknownError(Res.string.unknown_error),
     Open(Res.string.tray_open),
     Start(Res.string.action_start),
@@ -126,6 +134,7 @@ internal val DESKTOP_MODE_TEXTS: Map<String, StringResource> = mapOf(
     "System-wide tunnel" to Res.string.connection_system_tunnel,
     "Every app on this Mac, through a utun" to Res.string.desktop_mode_tunnel_mac,
     "Install the system-wide tunnel below first" to Res.string.desktop_mode_install_first,
+    MAC_TUNNEL_NEEDS_13 to Res.string.desktop_mode_needs_macos13,
     "Proxy" to Res.string.connection_mode_proxy,
     "Local SOCKS5 proxy — only apps that follow the system proxy" to Res.string.desktop_mode_proxy,
     "Every app on this PC — Ghostlane restarts as administrator" to Res.string.desktop_mode_tunnel_windows,
