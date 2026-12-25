@@ -595,7 +595,8 @@ function Get-Changes($before, $after) {
 }
 
 function Get-Running([string]$below) {
-    @(Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith("$below\", [StringComparison]::OrdinalIgnoreCase) })
+    # Asked once: a program that ends between two questions has no path at the second.
+    @(Get-Process | Where-Object { $path = $_.Path; $path -and $path.StartsWith("$below\", [StringComparison]::OrdinalIgnoreCase) })
 }
 function Stop-Running([string[]]$folders) {
     foreach ($place in $folders) {
