@@ -290,29 +290,30 @@ if (hostDesktopOs == "windows") {
 // write. So Windows' library lies in the app folder, where the release job signs it with
 // the program and jna.boot.library.path (below) finds it, and the jar keeps none.
 //
+// By its name alone: what type of task makes the app folder is the Compose plugin's own
+// affair (1.13 split it in two), and a type that no longer fits matches nothing in silence.
+//
 // Only locals in the action and no reference to `project`: the configuration cache.
 if (hostDesktopOs == "windows") {
     val appFolder = layout.buildDirectory.dir("compose/binaries/main-release/app/$desktopPackageName/app")
-    tasks.withType<AbstractJPackageTask>()
-        .matching { it.name == "createReleaseDistributable" }
-        .configureEach {
-            doLast {
-                val folder = appFolder.get().asFile
-                val jars = folder.listFiles().orEmpty().filter { Regex("""jna-\d.*\.jar""").matches(it.name) }
-                require(jars.size == 1) { "The app folder holds ${jars.size} jars of JNA, not one: ${jars.map { it.name }}" }
-                val jar = jars.single()
-                jar.setWritable(true)
-                FileSystems.newFileSystem(jar.toPath()).use { content ->
-                    val libraries = Files.walk(content.getPath("/com/sun/jna")).use { all ->
-                        all.filter { Regex("""(lib)?jnidispatch\..+""").matches(it.fileName.toString()) }.toList()
-                    }
-                    val windows = libraries.filter { it.toString() == "/com/sun/jna/win32-x86-64/jnidispatch.dll" }
-                    require(windows.size == 1) { "${jar.name} holds no library for 64-bit Windows among $libraries" }
-                    Files.copy(windows.single(), folder.toPath().resolve("jnidispatch.dll"), StandardCopyOption.REPLACE_EXISTING)
-                    libraries.forEach { Files.delete(it) }
+    tasks.matching { it.name == "createReleaseDistributable" }.configureEach {
+        doLast {
+            val folder = appFolder.get().asFile
+            val jars = folder.listFiles().orEmpty().filter { Regex("""jna-\d.*\.jar""").matches(it.name) }
+            require(jars.size == 1) { "The app folder holds ${jars.size} jars of JNA, not one: ${jars.map { it.name }}" }
+            val jar = jars.single()
+            jar.setWritable(true)
+            FileSystems.newFileSystem(jar.toPath()).use { content ->
+                val libraries = Files.walk(content.getPath("/com/sun/jna")).use { all ->
+                    all.filter { Regex("""(lib)?jnidispatch\..+""").matches(it.fileName.toString()) }.toList()
                 }
+                val windows = libraries.filter { it.toString() == "/com/sun/jna/win32-x86-64/jnidispatch.dll" }
+                require(windows.size == 1) { "${jar.name} holds no library for 64-bit Windows among $libraries" }
+                Files.copy(windows.single(), folder.toPath().resolve("jnidispatch.dll"), StandardCopyOption.REPLACE_EXISTING)
+                libraries.forEach { Files.delete(it) }
             }
         }
+    }
 }
 
 compose.desktop {

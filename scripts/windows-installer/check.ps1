@@ -652,12 +652,16 @@ function Reset-Machine {
     $global:LASTEXITCODE = 0
 }
 
-# The real program, until it did what it does at every start: write its links and take
-# its lock. Those of an earlier start are deleted first, or they would answer for it.
+# The real program, until it did what it does at every start: write its links, take its
+# lock and put back the proxy of a run that was killed. What an earlier start left of the
+# first two is deleted first, or it would answer for this one. The journal is laid for the
+# third: one that a case lays while the app still starts is taken by the app, and the
+# installer is blamed for it.
 function Start-App([string]$place) {
     foreach ($path in @($schemes | ForEach-Object { "HKCU:\Software\Classes\$_" }) + @(Join-Path $data 'instance.lock')) {
         if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Recurse -Force }
     }
+    Write-Journal $foreignPac 1
     $program = Join-Path $place 'Ghostlane.exe'
     $output = Join-Path $logs "app-$([Guid]::NewGuid())"
     $started = Start-Process -FilePath $program -PassThru -RedirectStandardOutput "$output.out" -RedirectStandardError "$output.err"
@@ -667,6 +671,7 @@ function Start-App([string]$place) {
             @($schemes | Where-Object { (Get-LinkCommand $_) -ine "`"$program`" `"%1`"" }).Count -eq 0
         }
         Wait-For 'the app to hold its lock' 60 { Test-Path -LiteralPath (Join-Path $data 'instance.lock') }
+        Wait-For 'the app to put back the proxy of a killed run' 60 { -not (Test-Path -LiteralPath $journal) }
     } catch {
         Get-Content -LiteralPath "$output.out", "$output.err" -Tail 60 -ErrorAction SilentlyContinue | Out-Host
         throw
