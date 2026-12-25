@@ -66,6 +66,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import org.olcbox.app.data.exporter.ExportCancelled
 import org.olcbox.app.data.exporter.LogExporter
 import org.olcbox.app.data.importer.ConfigImporter
 import org.olcbox.app.data.model.LocationConfig
@@ -1009,6 +1010,7 @@ class HomeScreenViewModel(
                     )
                 }
                 .onFailure { error ->
+                    if (error is ExportCancelled) return@onFailure
                     onError(error.message ?: getString(Res.string.logs_save_failed))
                 }
         }
@@ -1021,8 +1023,12 @@ class HomeScreenViewModel(
         viewModelScope.launch {
             val content = buildLogsExport(logs.value)
             logExporter.shareLogs(content)
-                .onSuccess { message -> onShared(message) }
-                .onFailure { error -> onError(error.message ?: getString(Res.string.logs_share_failed)) }
+                // A share sheet that did its work needs no word after it.
+                .onSuccess { message -> if (message.isNotBlank()) onShared(message) }
+                .onFailure { error ->
+                    if (error is ExportCancelled) return@onFailure
+                    onError(error.message ?: getString(Res.string.logs_share_failed))
+                }
         }
     }
 

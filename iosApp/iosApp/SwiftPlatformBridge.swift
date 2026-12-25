@@ -38,7 +38,7 @@ final class SwiftPlatformBridge: NSObject, @preconcurrency IosPlatformBridge, UI
         }
     }
 
-    func scanQrCode(callback: IosTextCallback) {
+    func scanQrCode(hint: String, cancelLabel: String, callback: IosTextCallback) {
         let answer = SendableTextCallback(callback: callback)
         DispatchQueue.main.async {
             // Asked for explicitly rather than left to the capture session: a
@@ -46,33 +46,35 @@ final class SwiftPlatformBridge: NSObject, @preconcurrency IosPlatformBridge, UI
             // as a broken camera rather than as a decision the user has to make.
             switch AVCaptureDevice.authorizationStatus(for: .video) {
             case .authorized:
-                self.presentScanner(answer)
+                self.presentScanner(hint: hint, cancelLabel: cancelLabel, answer: answer)
             case .notDetermined:
                 AVCaptureDevice.requestAccess(for: .video) { granted in
                     DispatchQueue.main.async {
                         if granted {
-                            self.presentScanner(answer)
+                            self.presentScanner(hint: hint, cancelLabel: cancelLabel, answer: answer)
                         } else {
-                            answer.callback.onError(message: "Camera access denied")
+                            answer.callback.onError(problem: .cameraOff)
                         }
                     }
                 }
-            case .denied, .restricted:
-                answer.callback.onError(
-                    message: "Camera access is off for Ghostlane. Settings → Ghostlane → Camera."
-                )
+            case .denied:
+                answer.callback.onError(problem: .cameraOff)
+            // Restricted by the phone's own rules: there is no switch to send anyone to.
+            case .restricted:
+                answer.callback.onError(problem: .cameraUnavailable)
             @unknown default:
-                answer.callback.onError(message: "Camera unavailable")
+                answer.callback.onError(problem: .cameraUnavailable)
             }
         }
     }
 
-    private func presentScanner(_ answer: SendableTextCallback) {
-        let scanner = QrScannerViewController { [weak self] result in
+    private func presentScanner(hint: String, cancelLabel: String, answer: SendableTextCallback) {
+        let scanner = QrScannerViewController(hint: hint, cancelLabel: cancelLabel) { [weak self] result in
             self?.topPresenter()?.dismiss(animated: true)
             switch result {
             case .success(let text): answer.callback.onSuccess(text: text)
-            case .failure(let message): answer.callback.onError(message: message)
+            case .unavailable: answer.callback.onError(problem: .cameraUnavailable)
+            case .cancelled: answer.callback.onCancelled()
             }
         }
         scanner.modalPresentationStyle = .fullScreen
@@ -96,7 +98,7 @@ final class SwiftPlatformBridge: NSObject, @preconcurrency IosPlatformBridge, UI
                 picker.delegate = self
                 self.present(picker)
             } catch {
-                callback.onError(message: error.localizedDescription)
+                callback.onError()
             }
         }
     }
@@ -107,17 +109,17 @@ final class SwiftPlatformBridge: NSObject, @preconcurrency IosPlatformBridge, UI
                 let url = try self.writeTemporaryFile(defaultName: defaultName, content: content)
                 let controller = UIActivityViewController(activityItems: [url], applicationActivities: nil)
                 controller.completionWithItemsHandler = { _, completed, _, error in
-                    if let error {
-                        callback.onError(message: error.localizedDescription)
+                    if error != nil {
+                        callback.onError()
                     } else if completed {
-                        callback.onSuccess(message: "Logs shared")
+                        callback.onSuccess()
                     } else {
-                        callback.onError(message: "Log sharing cancelled")
+                        callback.onCancelled()
                     }
                 }
                 self.present(controller)
             } catch {
-                callback.onError(message: error.localizedDescription)
+                callback.onError()
             }
         }
     }
@@ -133,7 +135,20 @@ final class SwiftPlatformBridge: NSObject, @preconcurrency IosPlatformBridge, UI
         DispatchQueue.main.async {
             guard let presenter = self.topPresenter() else { return }
             let alert = UIAlertController(title: nil, message: message, preferredStyle: .alert)
-            alert.addAction(UIAlertAction(title: "OK", style: .default))
+            alert.addAction(UIAlertAction(title: NSLocalizedString("OK", comment: ""), style: .default))
+            presenter.present(alert, animated: true)
+        }
+    }
+
+    func showSettingsMessage(message: String, settingsLabel: String, closeLabel: String) {
+        DispatchQueue.main.async {
+            guard let presenter = self.topPresenter() else { return }
+            let alert = UIAlertController(title: nil, message: message, preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: closeLabel, style: .cancel))
+            alert.addAction(UIAlertAction(title: settingsLabel, style: .default) { _ in
+                guard let settings = URL(string: UIApplication.openSettingsURLString) else { return }
+                UIApplication.shared.open(settings)
+            })
             presenter.present(alert, animated: true)
         }
     }
@@ -145,7 +160,7 @@ final class SwiftPlatformBridge: NSObject, @preconcurrency IosPlatformBridge, UI
         switch action {
         case .importConfig(let callback):
             guard let url = urls.first else {
-                callback.onError(message: "No file selected")
+                callback.onError(problem: .fileUnreadable)
                 return
             }
             let didAccess = url.startAccessingSecurityScopedResource()
@@ -157,11 +172,11 @@ final class SwiftPlatformBridge: NSObject, @preconcurrency IosPlatformBridge, UI
             do {
                 callback.onSuccess(text: try String(contentsOf: url, encoding: .utf8))
             } catch {
-                callback.onError(message: error.localizedDescription)
+                callback.onError(problem: .fileUnreadable)
             }
 
         case .exportLogs(let callback, let tempUrl):
-            callback.onSuccess(message: "Logs saved")
+            callback.onSuccess()
             try? FileManager.default.removeItem(at: tempUrl)
         }
     }
@@ -172,9 +187,9 @@ final class SwiftPlatformBridge: NSObject, @preconcurrency IosPlatformBridge, UI
 
         switch action {
         case .importConfig(let callback):
-            callback.onError(message: "File import cancelled")
+            callback.onCancelled()
         case .exportLogs(let callback, let tempUrl):
-            callback.onError(message: "Log export cancelled")
+            callback.onCancelled()
             try? FileManager.default.removeItem(at: tempUrl)
         }
     }
@@ -271,10 +286,13 @@ final class QrScannerViewController: UIViewController,
 
     enum Outcome {
         case success(String)
-        case failure(String)
+        case unavailable
+        case cancelled
     }
 
     private let finished: (Outcome) -> Void
+    private let hintText: String
+    private let cancelLabel: String
     /// Handed to a background queue in `viewWillAppear`, because `startRunning`
     /// blocks until the camera is configured and would freeze the presentation
     /// animation on the main thread. `AVCaptureSession` is not Sendable, and
@@ -286,7 +304,9 @@ final class QrScannerViewController: UIViewController,
     /// the callback fires once per frame and Kotlin sees a burst of imports.
     private var answered = false
 
-    init(finished: @escaping (Outcome) -> Void) {
+    init(hint: String, cancelLabel: String, finished: @escaping (Outcome) -> Void) {
+        self.hintText = hint
+        self.cancelLabel = cancelLabel
         self.finished = finished
         super.init(nibName: nil, bundle: nil)
     }
@@ -301,14 +321,14 @@ final class QrScannerViewController: UIViewController,
         guard let device = AVCaptureDevice.default(for: .video),
               let input = try? AVCaptureDeviceInput(device: device),
               session.canAddInput(input) else {
-            answer(.failure("No camera available"))
+            answer(.unavailable)
             return
         }
         session.addInput(input)
 
         let output = AVCaptureMetadataOutput()
         guard session.canAddOutput(output) else {
-            answer(.failure("Camera cannot read QR codes"))
+            answer(.unavailable)
             return
         }
         session.addOutput(output)
@@ -323,7 +343,7 @@ final class QrScannerViewController: UIViewController,
         preview = layer
 
         let hint = UILabel()
-        hint.text = "Point the camera at a server-list QR code"
+        hint.text = hintText
         hint.textColor = .white
         hint.textAlignment = .center
         hint.numberOfLines = 0
@@ -332,7 +352,7 @@ final class QrScannerViewController: UIViewController,
         view.addSubview(hint)
 
         let cancel = UIButton(type: .system)
-        cancel.setTitle("Cancel", for: .normal)
+        cancel.setTitle(cancelLabel, for: .normal)
         cancel.setTitleColor(.white, for: .normal)
         cancel.titleLabel?.font = .preferredFont(forTextStyle: .headline)
         cancel.addTarget(self, action: #selector(cancelTapped), for: .touchUpInside)
@@ -372,7 +392,7 @@ final class QrScannerViewController: UIViewController,
     }
 
     @objc private func cancelTapped() {
-        answer(.failure("Scan cancelled"))
+        answer(.cancelled)
     }
 
     func metadataOutput(

@@ -24,18 +24,16 @@ class IosLogExporter(
     private suspend fun IosPlatformBridge.awaitMessage(
         block: IosPlatformBridge.(IosMessageCallback) -> Unit
     ): Result<String> = suspendCancellableCoroutine { continuation ->
+        fun answer(result: Result<String>) {
+            if (continuation.isActive) continuation.resume(result)
+        }
         block(object : IosMessageCallback {
-            override fun onSuccess(message: String) {
-                if (continuation.isActive) {
-                    continuation.resume(Result.success(message))
-                }
-            }
+            // No path to name and nothing to add: the screen has its own words.
+            override fun onSuccess() = answer(Result.success(""))
 
-            override fun onError(message: String) {
-                if (continuation.isActive) {
-                    continuation.resume(Result.failure(IllegalStateException(message)))
-                }
-            }
+            override fun onError() = answer(Result.failure(IllegalStateException()))
+
+            override fun onCancelled() = answer(Result.failure(ExportCancelled()))
         })
     }
 

@@ -10,6 +10,7 @@
     <string name="action_connect_via_caps">CONNECT VIA %1$s</string>
     <string name="action_continue">Continue</string>
     <string name="action_copy">Copy</string>
+    <string name="action_open_settings">Open Settings</string>
     <string name="action_delete">Delete</string>
     <string name="action_details">Details</string>
     <string name="action_disconnect_caps">DISCONNECT</string>
@@ -77,6 +78,7 @@
     <string name="board_rooms_with_seats">Rooms with seats</string>
     <string name="board_servers">Servers</string>
     <string name="camera_permission_denied">Camera permission denied</string>
+    <string name="camera_off">Camera access is off. Turn it on in Settings to scan a code.</string>
     <string name="camera_reason_decide">You decide in the system prompt that follows. Declining leaves every other way of adding a list open — a link, a URI or a file.</string>
     <string name="camera_reason_nothing_kept">No photo or video is recorded, stored or uploaded. The frame is decoded and thrown away.</string>
     <string name="camera_reason_use">The camera is used to read a server-list QR code, and for nothing else.</string>
@@ -291,6 +293,7 @@
     <string name="qr_close">Close scanner</string>
     <string name="qr_code">QR code</string>
     <string name="qr_imported">QR imported</string>
+    <string name="qr_scan_hint">Point the camera at the code from your provider</string>
     <string name="qr_ready">Ready to scan</string>
     <string name="qr_ready_hint">Server list or location URI</string>
     <string name="qr_scan_subtitle">server list or location URI</string>

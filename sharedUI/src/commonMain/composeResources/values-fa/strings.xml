@@ -10,6 +10,7 @@
     <string name="action_connect_via_caps">اتصال: %1$s</string>
     <string name="action_continue">ادامه</string>
     <string name="action_copy">کپی</string>
+    <string name="action_open_settings">باز کردن تنظیمات</string>
     <string name="action_delete">حذف</string>
     <string name="action_details">جزئیات</string>
     <string name="action_disconnect_caps">قطع اتصال</string>
@@ -77,6 +78,7 @@
     <string name="board_rooms_with_seats">اتاق‌هایی با صندلی</string>
     <string name="board_servers">سرورها</string>
     <string name="camera_permission_denied">اجازهٔ دوربین رد شد</string>
+    <string name="camera_off">دسترسی به دوربین خاموش است. برای اسکن کد، آن را در تنظیمات روشن کنید.</string>
     <string name="camera_reason_decide">تصمیم با شماست، در پیام سیستمی بعدی. اگر رد کنید، همهٔ راه‌های دیگر افزودن فهرست باز می‌ماند: پیوند، URI یا فایل.</string>
     <string name="camera_reason_nothing_kept">هیچ عکس یا ویدیویی ضبط، ذخیره یا بارگذاری نمی‌شود. تصویر رمزگشایی و بلافاصله دور ریخته می‌شود.</string>
     <string name="camera_reason_use">دوربین فقط برای خواندن کد QR فهرست سرورها به کار می‌رود و برای هیچ کار دیگری نه.</string>
@@ -291,6 +293,7 @@
     <string name="qr_close">بستن اسکنر</string>
     <string name="qr_code">کد QR</string>
     <string name="qr_imported">کد QR وارد شد</string>
+    <string name="qr_scan_hint">دوربین را روی کد ارائه‌دهنده بگیرید</string>
     <string name="qr_ready">آمادهٔ اسکن</string>
     <string name="qr_ready_hint">فهرست سرورها یا URI مکان</string>
     <string name="qr_scan_subtitle">فهرست سرورها یا URI مکان</string>

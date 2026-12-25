@@ -9,3 +9,7 @@ The lanes of the icon can now be seen, also at small sizes and on a dark taskbar
 ### The tray and menu bar icon
 
 On a Mac the menu bar icon is no longer faint while the VPN is off: it is at full strength, with an open front dot when off and a filled one when connected. On Linux the tray shows the mark large on a dark square with a rim, which turns green when connected, and it is no longer cut off on GNOME.
+
+### iPhone and iPad
+
+The app stays dark in Light mode too: no white flash at launch, a readable clock and battery, dark system sheets. The camera question, the scanner and its messages are now in your language, Persian included. Closing a file picker or a share sheet no longer brings up an alert. If the camera is off, a button takes you to the app's settings. The system now calls the app's VPN part Ghostlane.
