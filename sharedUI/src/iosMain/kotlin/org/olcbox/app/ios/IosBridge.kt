@@ -84,8 +84,11 @@ interface IosLogWriter {
 /**
  * Why a text could not be had. A code and not a sentence: the sentence comes
  * from the shared strings, in the person's language.
+ *
+ * In capitals, because Swift takes its names from these: `CAMERA_OFF` is its
+ * `.cameraOff`, where `CameraOff` would be `.cameraoff`.
  */
-enum class IosTextProblem { CameraOff, CameraUnavailable, FileUnreadable }
+enum class IosTextProblem { CAMERA_OFF, CAMERA_UNAVAILABLE, FILE_UNREADABLE }
 
 /** Answers once, with exactly one of the three. */
 interface IosTextCallback {

@@ -21,3 +21,22 @@ fun LocationEntry.settingsHidden(): Boolean =
 /** [listSettingsHidden] for a list whose host refused this device. */
 fun RefusedList.settingsHidden(): Boolean =
     listSettingsHidden(subscriptionUrl, subscriptionOriginLink, subscription?.hideSettings == true)
+
+/**
+ * The name to say of a server: on its card, in the status strip, in the tray and
+ * in a notification, which others can read over the person's shoulder or on a
+ * locked screen. A line that came without a name is called by its address, and a
+ * hidden list's address is what is hidden: such a server is called by what it
+ * speaks ("VLESS · Reality").
+ */
+fun LocationConfig.shownName(hidden: Boolean): String {
+    val name = displayName().trim()
+    if (!hidden) return name
+    val addresses = failoverRooms() + id.trim() + id.trim().substringBeforeLast(':')
+    return if (addresses.none { it.equals(name, ignoreCase = true) }) name
+    else protocolLabels().joinToString(" · ")
+}
+
+/** [shownName] for a server as stored. */
+fun LocationEntry.shownName(): String =
+    location.copy(name = name.ifBlank { location.name }).shownName(settingsHidden())

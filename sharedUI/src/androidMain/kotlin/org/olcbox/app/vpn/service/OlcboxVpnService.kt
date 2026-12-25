@@ -50,6 +50,7 @@ import org.olcbox.app.data.identity.PersistentDeviceIdentityProvider
 import org.olcbox.app.data.model.LocationBundleV4
 import org.olcbox.app.data.model.LocationConfig
 import org.olcbox.app.data.model.providerRoutingLogLine
+import org.olcbox.app.data.model.shownName
 import org.olcbox.app.data.model.tunnelRouting
 import org.olcbox.app.net.UpstreamDns
 import org.olcbox.app.data.repository.LocationsRepository
@@ -653,7 +654,7 @@ class OlcboxVpnService : VpnService() {
                         return@withLock
                     }
                     OlcboxVpnState.activeLocation = location.normalized()
-                    serverName = active.name
+                    serverName = active.shownName()
                     // The user's own routing with the plan of the server's
                     // list laid under it. What is built is this; what the
                     // screens show and save stays the user's own.
@@ -969,7 +970,7 @@ class OlcboxVpnService : VpnService() {
             }
             if (requestedGeneration != generation) return false
             OlcboxVpnState.activeLocation = candidate
-            serverName = step.entry.name
+            serverName = step.entry.shownName()
             stopMobileAndWait()
             // A room listens on another port than a core and takes half a
             // minute to join: tun2socks is not left pointing at the port that
@@ -989,7 +990,7 @@ class OlcboxVpnService : VpnService() {
             // between the store naming the new line and the user being told.
             val notice = resourceString(
                 Res.string.session_moved_to,
-                step.entry.name.ifBlank { candidate.displayName() }
+                step.entry.shownName()
             )
             coroutineContext.ensureActive()
             if (requestedGeneration != generation) return false
@@ -1737,7 +1738,7 @@ class OlcboxVpnService : VpnService() {
             socksProxy == null &&
             cleanupJob?.isActive != true
         ) {
-            if (stopService) stopSelf()
+            if (stopService) endService()
             return
         }
         if (status is VpnStatus.Stopping && cleanupJob?.isActive == true) return
@@ -1779,9 +1780,15 @@ class OlcboxVpnService : VpnService() {
                     if (OlcboxVpnState.status.value !is VpnStatus.Disconnected) setStatus(VpnStatus.Disconnected)
                 }
             } finally {
-                if (stopService && generation == cleanupGeneration) stopSelf()
+                if (stopService && generation == cleanupGeneration) endService()
             }
         }
+    }
+
+    /** Ends the service and takes its notice along, also one that a failed connect left behind ([endFailedSession]). */
+    private fun endService() {
+        (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(NOTIFICATION_ID)
+        stopSelf()
     }
 
     private suspend fun stopVisibleVpnProcesses() {
@@ -2394,7 +2401,9 @@ class OlcboxVpnService : VpnService() {
             notificationWords = NotificationText.entries.associateWith { resourceString(it.resource) }
             // What is on the shade already was said in English.
             withContext(Dispatchers.Main) {
-                if (OlcboxVpnState.status.value.let { it !is VpnStatus.Disconnected && it !is VpnStatus.Error }) {
+                if (OlcboxVpnState.status.value.let {
+                        it !is VpnStatus.Disconnected && it !is VpnStatus.Error && it !is VpnStatus.Stopping
+                    }) {
                     createChannel()
                     show(shown)
                 }

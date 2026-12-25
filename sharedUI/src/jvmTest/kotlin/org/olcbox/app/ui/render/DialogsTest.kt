@@ -11,6 +11,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
 import org.olcbox.app.data.model.RoutingSettings
+import org.olcbox.app.ui.components.ApplicationUpdateDoneDialog
 import org.olcbox.app.ui.components.ApplicationUpdateOfferBody
 import org.olcbox.app.ui.components.RoutingSettingsScreen
 import org.olcbox.app.ui.components.kit.PkDialog
@@ -36,6 +37,22 @@ class DialogsTest {
             waitForIdle()
         }
         assertEquals(1, yes)
+    }
+
+    /** Closing the window only hides it where there is a tray: the new version needs a way to quit. */
+    @Test fun anInstalledUpdateOffersToQuit() {
+        var quit = 0
+        var closed = 0
+        measuredOn(Phone("desktop", 430, 780), {
+            ApplicationUpdateDoneDialog(savedFile = null, onQuit = { quit++ }, onClose = { closed++ })
+        }) {
+            onNodeWithText("QUIT").assertIsDisplayed().performClick()
+            waitForIdle()
+            assertEquals(1 to 0, quit to closed)
+            onNodeWithText("CLOSE").assertIsDisplayed().performClick()
+            waitForIdle()
+        }
+        assertEquals(1 to 1, quit to closed)
     }
 
     @Test fun theOfferSaysHowFarItIsAndCanBeHiddenMeanwhile() {

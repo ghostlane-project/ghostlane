@@ -301,10 +301,10 @@ private fun IosApp(
         fun sayProblem(problem: IosTextProblem) {
             when (problem) {
                 // Only the person can turn it on again, and only in Settings.
-                IosTextProblem.CameraOff ->
+                IosTextProblem.CAMERA_OFF ->
                     platformBridge.showSettingsMessage(cameraOffText, openSettingsText, closeText)
-                IosTextProblem.CameraUnavailable -> platformBridge.showMessage(cameraUnavailableText)
-                IosTextProblem.FileUnreadable -> platformBridge.showMessage(fileUnreadableText)
+                IosTextProblem.CAMERA_UNAVAILABLE -> platformBridge.showMessage(cameraUnavailableText)
+                IosTextProblem.FILE_UNREADABLE -> platformBridge.showMessage(fileUnreadableText)
             }
         }
 
@@ -406,7 +406,7 @@ private fun IosApp(
                     connectionSummary = connectionSummary,
                     connectionDetails = listOfNotNull(
                         activeLocation?.transportKind()?.label()?.let { stringResource(Res.string.label_transport) to it },
-                        activeLocation?.displayName()
+                        homeState.selectedLocation?.fullName
                             ?.let { TransportGroup.baseName(it) }
                             ?.takeIf { it.isNotBlank() }
                             ?.let { stringResource(Res.string.detail_exit) to it },

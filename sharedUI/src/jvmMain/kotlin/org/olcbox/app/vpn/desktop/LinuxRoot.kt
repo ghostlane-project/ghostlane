@@ -74,6 +74,8 @@ internal object LinuxRoot {
         d=$RUN_DIR
         refuse() { echo "$REFUSED: ${'$'}1" >&2; exit 1; }
         [ ! -L "${'$'}d" ] || refuse "${'$'}d is a link"
+        made=
+        [ -e "${'$'}d" ] || made=1
         mkdir -p -- "${'$'}d"
         chown 0:0 -- "${'$'}d"
         chmod 700 -- "${'$'}d"
@@ -102,7 +104,12 @@ internal object LinuxRoot {
               [ "${'$'}line" != "$CONFIG_END" ] || { whole=1; break; }
               printf '%s\n' "${'$'}line" >> "${'$'}d/linux-tun.yml"
             done
-            [ -n "${'$'}whole" ] || refuse "the config did not arrive whole"
+            if [ -z "${'$'}whole" ]; then
+              # The app gave the connect up. What was made for it goes, or the
+              # stop would ask for the password again only to remove it.
+              if [ -n "${'$'}made" ]; then cd /; rm -rf -- "${'$'}d"; fi
+              refuse "the config did not arrive whole"
+            fi
             echo "$READY"
             # A background job's input is /dev/null, so the app's pipe is kept aside.
             exec 3<&0

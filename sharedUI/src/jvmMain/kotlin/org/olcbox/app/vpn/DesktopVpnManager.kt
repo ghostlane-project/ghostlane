@@ -40,6 +40,7 @@ import org.olcbox.app.data.model.LocationEntry
 import org.olcbox.app.data.model.RoutingMode
 import org.olcbox.app.data.model.RoutingSettings
 import org.olcbox.app.data.model.providerRoutingLogLine
+import org.olcbox.app.data.model.shownName
 import org.olcbox.app.data.model.tunnelRouting
 import org.olcbox.app.net.DirectDns
 import org.olcbox.app.net.DesktopChannelProbe
@@ -3664,7 +3665,7 @@ class DesktopVpnManager private constructor(
     ): Trial {
         // The text, before anything is touched. It suspends, and nothing may
         // come between the store naming the new line and the user being told.
-        val notice = getString(Res.string.session_moved_to, entry.name.ifBlank { location.displayName() })
+        val notice = getString(Res.string.session_moved_to, entry.shownName())
         val name = entry.nameForLog()
 
         val next = mutex.withLock {
@@ -3866,7 +3867,7 @@ class DesktopVpnManager private constructor(
     }
 
     /** A line as the log names it. A room with no name is named by nothing: its id is a capability. */
-    private fun LocationEntry.nameForLog(): String = name.ifBlank { "a line with no name" }
+    private fun LocationEntry.nameForLog(): String = if (name.isBlank()) "a line with no name" else shownName()
 
     /**
      * Starts LAN sharing again after a restart, when it is still wanted and its

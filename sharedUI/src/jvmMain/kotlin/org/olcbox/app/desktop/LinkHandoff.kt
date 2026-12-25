@@ -90,6 +90,9 @@ class LinkHandoff(
         return goesOn
     }
 
+    /** For a copy that runs beside another one: takes the lock once it is free. True while this one holds it. */
+    fun takeOver(): Boolean = claim() == Claim.Held
+
     private fun waitForLock() {
         val until = System.nanoTime() + elevatedWaitMillis * NANOS_PER_MILLI
         while (System.nanoTime() < until) {

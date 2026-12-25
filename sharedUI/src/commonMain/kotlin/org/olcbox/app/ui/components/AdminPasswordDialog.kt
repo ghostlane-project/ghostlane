@@ -16,6 +16,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 
 /**
@@ -29,8 +31,9 @@ fun AdminPasswordDialog(
 ) {
     var pw by remember { mutableStateOf("") }
     var error by remember { mutableStateOf(false) }
+    val title = stringResource(Res.string.admin_enter_code)
     PkDialog(
-        title = stringResource(Res.string.admin_enter_code),
+        title = title,
         onDismiss = onDismiss,
         confirmLabel = stringResource(Res.string.admin_unlock),
         onConfirm = { if (onSubmit(pw)) onDismiss() else error = true },
@@ -43,7 +46,7 @@ fun AdminPasswordDialog(
             isError = error,
             visualTransformation = PasswordVisualTransformation(),
             supportingText = if (error) ({ Text(stringResource(Res.string.admin_incorrect)) }) else null,
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = title }
         )
     }
 }

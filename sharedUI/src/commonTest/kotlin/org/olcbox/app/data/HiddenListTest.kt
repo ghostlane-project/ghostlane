@@ -2,10 +2,12 @@ package org.olcbox.app.data
 
 import org.olcbox.app.data.model.LocationConfig
 import org.olcbox.app.data.model.LocationEntry
+import org.olcbox.app.net.LocationKind
 import org.olcbox.app.data.model.LocationMetadata
 import org.olcbox.app.data.model.RefusedList
 import org.olcbox.app.data.model.SubscriptionMetadata
 import org.olcbox.app.data.model.settingsHidden
+import org.olcbox.app.data.model.shownName
 import org.olcbox.app.data.share.ConfigShareService
 import org.olcbox.app.log.LogScrubber
 import org.olcbox.app.ui.components.kit.pkSubscriptionIsSecret
@@ -51,6 +53,28 @@ class HiddenListTest {
     @Test fun anEncryptedListIsHiddenAsItWasBefore() {
         assertTrue(entry(hide = null, origin = "olcrtc://crypt1/blob").settingsHidden())
         assertTrue(entry(hide = null, listUrl = "https://x.test/sub?crypt=1").settingsHidden())
+    }
+
+    /** A line with no name of its own is called by its address, which is what a hidden list hides. */
+    @Test fun aHiddenListsServerIsNeverCalledByItsAddress() {
+        val link = "vless://11111111-1111-1111-1111-111111111111@hidden.example.test:443?security=reality&sni=a.test&pbk=k&type=tcp"
+        val line = LocationConfig("hidden.example.test", "hidden.example.test:443", "", kind = LocationKind.Vless, rawLink = link)
+        fun of(config: LocationConfig, hide: Boolean, origin: String? = null) = LocationEntry.from(
+            "s", config, subscriptionUrl = url, subscriptionOriginLink = origin,
+            metadata = LocationMetadata(subscription = SubscriptionMetadata(name = "Lab", hideSettings = hide))
+        ).shownName()
+
+        for (name in listOf(of(line, hide = true), of(line, hide = false, origin = "olcrtc://crypt1/blob"))) {
+            assertFalse("hidden.example" in name, name)
+            assertTrue(name.startsWith("VLESS"), name)
+        }
+        // The same for a room, whose address is its id, also after the list moved it to another room.
+        val room = LocationConfig("room-a", "room-a", "a".repeat(64), LocationConfig.PROVIDER_WB_STREAM)
+        assertFalse("room-a" in of(room, hide = true))
+        assertFalse("room-a" in of(room.copy(id = "room-b", failoverRoomIds = listOf("room-a")), hide = true))
+        // A name is a name, and a list that hides nothing keeps the address.
+        assertEquals("Alpha", of(config, hide = true))
+        assertEquals("hidden.example.test", of(line, hide = false))
     }
 
     @Test fun theOneSwitchTheScreensAskTakesTheSellersFlagToo() {

@@ -37,6 +37,7 @@ import org.olcbox.app.data.model.LocationConfig
 import org.olcbox.app.data.model.LocationEntry
 import org.olcbox.app.data.model.RoutingMode
 import org.olcbox.app.data.model.providerRoutingLogLine
+import org.olcbox.app.data.model.shownName
 import org.olcbox.app.data.repository.LocationsRepository
 import org.olcbox.app.data.sets.IosProviderSets
 import org.olcbox.app.data.sets.ProviderSetsKeeper
@@ -460,7 +461,7 @@ class IosVpnManager(
         val location = entry.location.normalized()
         activeConfig = location
         addLog("The server stopped answering; the session went over to another one of the same country")
-        _notices.emit(getString(Res.string.session_moved_to, entry.name.ifBlank { location.displayName() }))
+        _notices.emit(getString(Res.string.session_moved_to, entry.shownName()))
     }
 
     /**
