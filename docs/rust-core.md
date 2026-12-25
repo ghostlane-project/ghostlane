@@ -118,8 +118,8 @@ from the job's summary first; the job log is for what the summary does not say.
   `rust-cli-netns.yml`). A red means TCP, UDP, names, the IPv6 refusal, the engine's way out or a
   room behind its front is lost, or a rule is left after `kill -9`. The leftover rules are in
   the script's own output.
-- **K3, the emulator matrix.** Job `e2e` of `rust-core-android.yml`: x86_64 emulators of API 23,
-  24, 29, 34 and 35, and 35 with 16 KiB pages, one leg each, on ubuntu with KVM. Every class of
+- **K3, the emulator matrix.** Job `e2e` of `rust-core-android.yml`: x86_64 emulators of API 24,
+  29, 34 and 35, and 35 with 16 KiB pages, one leg each, on ubuntu with KVM. Every class of
   the `androidTestRustcore` package must run and pass, and the kill cell (SIGKILL to the app's
   process, the session down with it and back) must pass. Job `k3` puts every class and the kill
   on every leg in one table; a class that failed or did not run is a red row there.

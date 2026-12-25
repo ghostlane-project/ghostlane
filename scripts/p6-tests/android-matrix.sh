@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # K3, the Android emulator matrix (rust-core-android.yml), and its scripts. Fails when
-#   - the e2e job's matrix lacks a leg of API 23, 24, 29, 34, 35 (4 KiB pages)
+#   - the e2e job's matrix lacks a leg of API 24, 29, 34, 35 (4 KiB pages)
 #     or 35 (16 KiB pages), x86_64, or a leg does not run both every class of
 #     the package (rust-core-android-e2e.sh) and the kill (-kill.sh);
 #   - the soak job runs on anything but a workflow_dispatch that asks for it;
@@ -40,7 +40,7 @@ host="$root/scripts/rust-core-android-host.py"
 pkg="$root/androidApp/src/androidTestRustcore/kotlin/org/olcbox/app"
 
 # ---- the workflow --------------------------------------------------------------
-for leg in '{ api: 23, target: google_apis, pages: 4k }' '{ api: 24, target: google_apis, pages: 4k }' \
+for leg in '{ api: 24, target: google_apis, pages: 4k }' \
   '{ api: 29, target: google_apis, pages: 4k }' '{ api: 34, target: google_apis, pages: 4k }' \
   '{ api: 35, target: google_apis, pages: 4k }' '{ api: 35, target: google_apis_ps16k, pages: 16k }'; do
   prefix="- ${leg%\}}"
@@ -58,7 +58,7 @@ if "arch: x86_64" not in e2e or "target: ${{ matrix.leg.target }}" not in e2e or
     problems.append("the e2e job does not run each leg's own image on x86_64")
 if "ram-size: ${{ matrix.leg.ram }}" not in e2e or "disk-size: ${{ matrix.leg.disk }}" not in e2e:
     problems.append("the e2e job does not boot each leg with its own RAM and data partition")
-if len(re.findall(r"^\s+- \{ api: \d+, target: \w+, pages: \d+k, ram: \d+M, disk: (?:\d+M|'')\s*\}$", e2e, re.M)) != 6:
+if len(re.findall(r"^\s+- \{ api: \d+, target: \w+, pages: \d+k, ram: \d+M, disk: (?:\d+M|'')\s*\}$", e2e, re.M)) != 5:
     problems.append("a K3 leg does not name its api, target, pages, ram and disk")
 script = re.search(r"^\s+script: (.*)$", e2e, re.M)
 if not script or "rust-core-android-e2e.sh" not in script.group(1) or "rust-core-android-kill.sh" not in script.group(1):

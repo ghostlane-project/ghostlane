@@ -9,3 +9,7 @@ A room no longer fails with "Address already in use" when another VPN or proxy p
 ### A first connect that leaves a silent server
 
 When the server you tap does not answer, Smart connect now takes another one from the same list, of the same country first, and says so. A country is also read from the flag in a server's name.
+
+### Android 7 or newer
+
+The build on the releases page now needs Android 7, as the one on Google Play did already.
