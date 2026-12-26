@@ -430,9 +430,12 @@ final class TunnelChild {
         task.standardOutput = pipe
         task.standardError = pipe
         pipe.fileHandleForReading.readabilityHandler = { [weak self] handle in
-            guard let self else { return }
             let data = handle.availableData
-            guard !data.isEmpty, let text = String(data: data, encoding: .utf8) else { return }
+            // The end: the child is gone. A pipe at its end stays readable, and
+            // a handler left on it is called again at once for as long as this
+            // process lives: a whole core for every tunnel that has ended.
+            guard !data.isEmpty else { handle.readabilityHandler = nil; return }
+            guard let self, let text = String(data: data, encoding: .utf8) else { return }
             self.locked {
                 self.tail.append(contentsOf: text.split(separator: "\n").map(String.init))
                 if self.tail.count > 200 { self.tail.removeFirst(self.tail.count - 200) }

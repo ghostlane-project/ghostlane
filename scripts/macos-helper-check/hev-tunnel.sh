@@ -10,7 +10,8 @@
 # up, the routes of both families the helper lays through it and around what
 # it is told to keep out, that the helper answers in a moment however many
 # of them it lays or takes away, and that nothing of either is left when hev
-# is killed outright or the helper is stopped as launchd stops it.
+# is killed outright or the helper is stopped as launchd stops it; and that
+# the helper sits still once its tunnels have ended.
 #
 # Run as root, on a machine that can lose its network for a moment: it takes
 # the Mac's routes into a tun that answers itself, points the system's
@@ -82,6 +83,12 @@ up_holding() { ifconfig "$1" 2>/dev/null | awk '/flags=/{up=($0 ~ /<UP/)} /inet 
 gone() { if ifconfig "$1" >/dev/null 2>&1; then echo there; else echo gone; fi; }
 hev_running() { pgrep -f "$STATE/bin/hev-socks5-tunnel" >/dev/null && echo running || echo none; }
 alive() { kill -0 "$1" 2>/dev/null && echo there || echo gone; }
+# The processor time [pid] has used, in hundredths of a second: ps says it as
+# minutes, seconds and hundredths, with the hours in front once there are any.
+cpu() { ps -o time= -p "$1" | awk -F'[:.]' '{s=0; for(i=1;i<NF;i++) s=s*60+$i; print s*100+$NF}'; }
+# The files [pid] holds open, and how many of them are pipes.
+files() { lsof -nP -a -p "$1" -d 0-1023 2>/dev/null | tail -n +2 | grep -c .; }
+pipes() { lsof -nP -a -p "$1" -d 0-1023 2>/dev/null | awk '$5=="PIPE"' | grep -c .; }
 # The interface the system sends [address] out of: via [-inet6] <address>
 via() { route -n get "$@" 2>/dev/null | awk '/interface:/{print $2; found=1} END{if(!found) print "none"}'; }
 # Whether that is [utun]: an address kept out of the tun goes wherever the machine sent it.
@@ -299,6 +306,29 @@ expect "the block is written for its utun" "$(pfctl -a "$ANCHOR" -s rules 2>/dev
 expect "a block for another utun is refused" "$(ask "$(request tun utun236 'set:hold={"interface":"utun235","pass":[]}')")" '^ok=False .*own interface'
 expect "stopped, and the block with it" "$(ask "$(request stop)")" '^ok=True state=idle hold=False protocol=5 tunnel=none routes=0 '
 expect "its utun is gone, and every route through it" "$(gone utun237) $(routes_through utun237)" '^gone 0$'
+
+# From its first release to 1.0.556 the helper went on reading the pipe of every
+# tunnel that had ended, a whole core for each, until it was killed: with a few
+# connects behind it, it took most of a Mac, the app closed or not.
+say "a helper whose tunnels have ended"
+sleep 1
+RESTED_FROM=$(cpu "$DAEMON")
+sleep 3
+SPENT=$(( $(cpu "$DAEMON") - RESTED_FROM ))
+expect "sits still: of three seconds it works less than a tenth of one" \
+  "$([ "$SPENT" -lt 10 ] && echo "still" || echo "$SPENT hundredths of a second")" '^still$'
+# launchd gives a daemon 256 files. One was left open for every pfctl and every
+# hev, so a helper that nobody restarted ran out of them after some dozens of
+# connects.
+expect "and holds no pipe of theirs" "$(pipes "$DAEMON")" '^0$'
+HELD=$(files "$DAEMON")
+for _ in 1 2 3 4 5; do
+  ask "$(request tun utun235 "exclude:$SERVER/32")" > /dev/null
+  ask "$(request stop)" > /dev/null
+  ask "$(request status)" > /dev/null
+done
+sleep 1
+expect "nor is a file more open after five connects more" "$(( $(files "$DAEMON") - HELD )) more than $HELD" '^(0|-[0-9]+) more than [1-9]'
 
 say "the helper stopped as launchd stops it"
 expect "a tunnel runs behind the block, which the system asks for names" "$(ask "$(request tun utun235 names hold "exclude:$SERVER/32")")" '^ok=True state=running hold=True protocol=5 tunnel=hev routes=[1-9]'

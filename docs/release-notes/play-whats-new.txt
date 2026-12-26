@@ -1,1 +1,0 @@
-• The app finds a working DNS server by itself, also for your VPN server, your server list and sites that go past the VPN

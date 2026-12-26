@@ -89,27 +89,35 @@ guard bound == 0, listen(listener, 8) == 0 else { exit(1) }
 // for them — with a permission error instead of an honest refusal.
 chmod(socketPath, 0o666)
 
-while true {
-    let client = accept(listener, nil, nil)
-    if client < 0 { continue }
-
+/// One client: whose program it is, what it asks, the reply.
+func serve(_ client: Int32) {
+    defer { close(client) }
     guard PeerAuthority.isTrusted(fd: client) else {
         send(Data("{\"ok\":false,\"error\":\"unauthorized\",\"logTail\":\"\"}\n".utf8), to: client)
-        close(client)
+        return
+    }
+    guard let line = readRequest(client) else { return }
+    // The user behind the socket, by the kernel's word: who a line's program is run as.
+    var user: uid_t = 0
+    var group: gid_t = 0
+    let named = getpeereid(client, &user, &group) == 0
+    send(
+        daemon.handle(line.trimmingCharacters(in: .whitespacesAndNewlines), from: named ? user : nil),
+        to: client
+    )
+}
+
+while true {
+    let client = accept(listener, nil, nil)
+    if client < 0 {
+        // What does not pass by itself (no descriptor left) would be asked
+        // again without a pause, on a core of its own.
+        if errno != EINTR { usleep(100_000) }
         continue
     }
-
-    if let line = readRequest(client) {
-        // The user behind the socket, by the kernel's word: who a line's program is run as.
-        var user: uid_t = 0
-        var group: gid_t = 0
-        let named = getpeereid(client, &user, &group) == 0
-        send(
-            daemon.handle(line.trimmingCharacters(in: .whitespacesAndNewlines), from: named ? user : nil),
-            to: client
-        )
-    }
-    close(client)
+    // This thread never leaves the loop, and nothing else empties a pool for it
+    // (Daemon.handle).
+    autoreleasepool { serve(client) }
     // KeepAlive: launchd starts the binary now on disk in this one's place.
     if daemon.quitAfterReply { exit(0) }
 }

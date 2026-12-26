@@ -217,6 +217,7 @@ final class TrafficHold {
         }
         stdin.fileHandleForWriting.closeFile()
         let data = output.fileHandleForReading.readDataToEndOfFile()
+        output.fileHandleForReading.closeFile()
         task.waitUntilExit()
         return (task.terminationStatus, String(data: data, encoding: .utf8) ?? "")
     }
