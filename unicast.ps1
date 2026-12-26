@@ -23,11 +23,13 @@ function Ask([string]$how, [string]$address, [int]$port, [string]$kind = 'Tcp') 
   $s.Dispose()
   '{0,-4} {1,-24} -> {2,-20} {3} ({4} ms)' -f $kind, $how, "${address}:$port", $said, $clock.ElapsedMilliseconds | Write-Host
 }
-foreach ($how in 'free', 'held to the card', 'held to its address', 'held to card and address') {
+foreach ($how in 'free', 'held to the card', 'held to its address') {
   Ask $how '127.0.0.1' $p4
   Ask $how '1.1.1.1' 443
   Ask $how '1.1.1.1' 80
-  Ask $how '1.1.1.1' 853
   Ask $how '1.1.1.1' 443 'Udp'
+  Ask $how '1.1.1.1' 9 'Udp'
+  Ask $how '127.0.0.1' 9 'Udp'
+  Ask $how '0.0.0.0' 9 'Udp'
 }
 exit 0
