@@ -49,6 +49,7 @@ on:
       - scripts/xray-servers.txt
       - sharedUI/build.gradle.kts
       - sharedUI/src/commonMain/kotlin/org/olcbox/app/net/**
+      - sharedUI/src/jvmMain/kotlin/org/olcbox/app/vpn/DesktopVpnManager.kt
       - sharedUI/src/jvmMain/kotlin/org/olcbox/app/vpn/DesktopLanProxy.kt
       - sharedUI/src/jvmMain/kotlin/org/olcbox/app/vpn/desktop/engine/**
       - sharedUI/src/jvmTest/kotlin/org/olcbox/app/vpn/DesktopLanProxy*Test.kt
@@ -57,6 +58,7 @@ on:
       - sharedUI/src/jvmTest/kotlin/org/olcbox/app/vpn/desktop/PhysicalInterfaceWatch*Test.kt
       - sharedUI/src/jvmTest/kotlin/org/olcbox/app/vpn/desktop/WindowsWatchRealTest.kt
       - sharedUI/src/jvmTest/kotlin/org/olcbox/app/vpn/desktop/engine/host/**
+      - sharedUI/src/jvmTest/kotlin/org/olcbox/app/vpn/desktop/AtRest.kt
       - sharedUI/src/jvmTest/resources/ghostlane-engine/**
       - sharedUI/src/jvmTest/kotlin/org/olcbox/app/net/core/RoomFrontDumpTest.kt
       - sharedUI/src/commonMain/composeResources/files/xray/**
