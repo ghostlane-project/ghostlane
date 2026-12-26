@@ -23,15 +23,14 @@ jobs:
         shell: bash
         working-directory: core
         env:
-          CARGO_PROFILE_DEV_DEBUG: "0"
           CARGO_INCREMENTAL: "0"
         run: |
           rustup toolchain install 1.96.0 --profile minimal
-          cargo +1.96.0 build --locked -p ghostlane-engine
+          cargo +1.96.0 build --locked --release -p ghostlane-engine
       - name: What it says beside it
         shell: pwsh
         env:
-          ENGINE: core/target/debug/ghostlane-engine.exe
+          ENGINE: core/target/release/ghostlane-engine.exe
         run: ./redirect.ps1
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
