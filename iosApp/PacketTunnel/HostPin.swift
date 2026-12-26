@@ -319,7 +319,7 @@ enum HostPin {
         ask(askers.prefix(1))
         if let known = race.answer(by: Date().addingTimeInterval(slow)) { return known }
         ask(askers.dropFirst())
-        return race.answer(by: .distantFuture) ?? race.unrouted
+        return race.answer() ?? race.unrouted
     }
 
     /// The askers of one `firstToKnow`, each on a thread of its own: one that
@@ -357,11 +357,16 @@ enum HostPin {
         }
 
         /// The first routed addresses anyone said, or nil when everyone asked
-        /// has said none, or `limit` has come.
-        func answer(by limit: Date) -> [String]? {
+        /// has said none, or `limit` has come where there is one.
+        func answer(by limit: Date? = nil) -> [String]? {
             changed.lock()
             defer { changed.unlock() }
             while known.isEmpty, waiting > 0 {
+                guard let limit else {
+                    // Not a wait until some far day: that is more than Foundation counts off a Mac.
+                    changed.wait()
+                    continue
+                }
                 guard changed.wait(until: limit) else { break }
             }
             return known.isEmpty ? nil : known
