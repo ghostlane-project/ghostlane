@@ -1,0 +1,41 @@
+name: Lab, a route to the machine's own address
+# Not for merging. The Windows tunnel spares its server's address with a /32
+# by the gateway. Does a connection to the machine's own address still stay
+# inside the machine with such a route in place?
+on:
+  push:
+    branches: ["lab/win-own-route"]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $r = Get-NetRoute -DestinationPrefix '0.0.0.0/0' | Select-Object -First 1
+          $i = $r.InterfaceIndex; $g = $r.NextHop
+          function Lay($what, $p) {
+            try { New-NetRoute -DestinationPrefix $p -InterfaceIndex $i -NextHop $g -RouteMetric 1 -PolicyStore ActiveStore | Out-Null; Write-Host "${what}: laid" }
+            catch { Write-Host "${what}: refused: $($_.Exception.Message) [$($_.FullyQualifiedErrorId)]" }
+          }
+          function There($what, $p) {
+            $all = @(Get-NetRoute -DestinationPrefix $p -ErrorAction SilentlyContinue)
+            Write-Host "${what}: $($all.Count) there: $(($all | ForEach-Object { "if $($_.InterfaceIndex) via $($_.NextHop) metric $($_.RouteMetric) store $($_.Store)" }) -join '; ')"
+          }
+          function Take($what, $p) {
+            try { Remove-NetRoute -DestinationPrefix $p -InterfaceIndex $i -Confirm:$false; Write-Host "${what}: taken away" }
+            catch { Write-Host "${what}: not taken away: $($_.Exception.Message) [$($_.FullyQualifiedErrorId)]" }
+          }
+          foreach ($p in '127.0.0.1/32', '127.0.0.9/32', '203.0.113.77/32') {
+            Write-Host "== $p"
+            There 'before' $p; Lay 'first' $p; There 'then' $p; Lay 'a second like it' $p; Take 'then' $p; There 'then' $p; Lay 'again' $p; There 'then' $p; Take 'at last' $p; There 'at last' $p
+          }
+          Write-Host "== 127.0.0.1/32 by route.exe"
+          route.exe delete 127.0.0.1 mask 255.255.255.255 $g if $i | Out-String | Write-Host
+          There 'then' '127.0.0.1/32'
+          Write-Host "== a route another program made"
+          route.exe add 203.0.113.78 mask 255.255.255.255 $g metric 5 if $i | Out-String | Write-Host
+          There 'then' '203.0.113.78/32'; Lay 'ours' '203.0.113.78/32'; Take 'then' '203.0.113.78/32'; There 'then' '203.0.113.78/32'
