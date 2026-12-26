@@ -194,8 +194,8 @@ from the job's summary first; the job log is for what the summary does not say.
   must fail: the published 1.0.544, a copy with a step taken out, or signatures made up by hand. Parts 1
   and 2 run in `build-windows`, where they do not ask for the published release, 3 to 5 in
   `check-windows-installer`, each on a machine of its own,
-  all of them by hand in `windows-installer.yml`. `publish-nightly` does not wait for
-  `check-windows-installer` yet; add it once it was green in a dry run and in a signed one.
+  all of them by hand in `windows-installer.yml`. `publish-nightly` waits for
+  `check-windows-installer`: installers that fail there are not published.
   What a removal does not reach: the links, the proxy and the session file of the other accounts of the
   computer, and those of the person when another administrator or the system removes the program; a
   session file in a temporary folder the person moved out of their profile; and the routes to single

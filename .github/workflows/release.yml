@@ -903,9 +903,7 @@ jobs:
   # the running app, from the last release without those steps and from this one
   # (scripts/windows-installer/check.ps1, parts 3 to 5). It installs a driver and
   # removes programs, so it holds no secret and enters no environment.
-  #
-  # The release does not wait for it yet: it joins publish-nightly's needs once
-  # it has been green in a dry run and in a signed one.
+  # publish-nightly waits for it: installers that fail here go to nobody.
   check-windows-installer:
     needs: [release_version, plan, build-windows]
     if: needs.plan.outputs.windows == 'true'
@@ -2917,6 +2915,7 @@ jobs:
       - release_version
       - gate
       - build-windows
+      - check-windows-installer
       - build-macos
       - staple-macos
       - build-linux
@@ -2946,6 +2945,7 @@ jobs:
       ${{ !cancelled() && needs.plan.outputs.signed == 'true' && needs.plan.outputs.publish == 'true'
       && needs.gate.result == 'success'
       && needs.build-windows.result == 'success'
+      && needs.check-windows-installer.result == 'success'
       && needs.build-macos.result == 'success'
       && needs.staple-macos.result == 'success'
       && needs.build-linux.result == 'success'
