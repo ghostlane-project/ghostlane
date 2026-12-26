@@ -56,6 +56,9 @@ $profile4 = "$env:RUNNER_TEMP\lab.ppx"
 	</RuleList>
 </ProxifierProfile>
 '@ | Set-Content -Encoding utf8 $profile4
+# The same, sent on to the engine's own port, by a program that does not look for loops.
+$loop4 = "$env:RUNNER_TEMP\loop.ppx"
+(Get-Content -Raw $profile4) -replace '<Port>1080</Port>', '<Port>10807</Port>' -replace '<ConnectionLoopDetection .*/>', '<ConnectionLoopDetection enabled="false" resolve="false" />' | Set-Content -Encoding utf8 $loop4
 New-Item -ItemType Directory -Force "$env:APPDATA\Proxifier4\Profiles" | Out-Null; Copy-Item $profile4 "$env:APPDATA\Proxifier4\Profiles\Default.ppx"
 Start-Process "$home4\Proxifier.exe"
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
@@ -92,7 +95,7 @@ Start-Process "$home4\Proxifier.exe" -ArgumentList "`"$profile4`"", 'silent-load
 Get-Process Proxifier* | Format-Table Id, Name, StartTime -AutoSize | Out-String | Write-Host
 Get-CimInstance Win32_SystemDriver | Where-Object { $_.Name -like '*proxif*' -or $_.PathName -like '*proxif*' } | Format-Table Name, State, PathName -AutoSize | Out-String | Write-Host
 Get-NetTCPConnection -State Listen | Where-Object { (Get-Process -Id $_.OwningProcess).Name -like 'Proxifier*' } | Format-Table LocalAddress, LocalPort, OwningProcess -AutoSize | Out-String | Write-Host
-python -I engine.py $env:ENGINE "$env:RUNNER_TEMP\socks.log"
+python -I engine.py $env:ENGINE "$env:RUNNER_TEMP\socks.log" $env:BEFORE "$home4\Proxifier.exe" $loop4
 $verdict = $LASTEXITCODE
 Write-Host '---- the SOCKS server says'; Get-Content "$env:RUNNER_TEMP\socks.log", "$env:RUNNER_TEMP\socks.err" | Write-Host
 try {

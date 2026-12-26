@@ -2,16 +2,23 @@
 import json, os, re, shutil, socket, subprocess, sys, tempfile, threading, time
 
 MARK = "another program on this computer takes over the connections of ghostlane-engine"
-engine, socks_log = os.path.abspath(sys.argv[1]), sys.argv[2]
+engine, socks_log, before, other_program, to_ourselves = os.path.abspath(sys.argv[1]), sys.argv[2], os.path.abspath(sys.argv[3]), sys.argv[4], sys.argv[5]
 room = tempfile.mkdtemp()
 taken = shutil.copy(engine, os.path.join(room, "ghostlane-engine.exe"))
 through = shutil.copy(engine, os.path.join(room, "let-through.exe"))
+os.mkdir(os.path.join(room, "before"))
+taken_before = shutil.copy(before, os.path.join(room, "before", "ghostlane-engine.exe"))
 card = subprocess.run(["powershell", "-NoProfile", "-Command", "(Get-NetRoute -DestinationPrefix '0.0.0.0/0' | Sort-Object { $_.RouteMetric + $_.InterfaceMetric } | Select-Object -First 1).ifIndex"], capture_output=True, text=True).stdout.strip()
 print("the card's index:", card)
 
 
 def line(port):
     return {"inbounds": [{"tag": "socks", "listen": "127.0.0.1", "port": port, "protocol": "socks", "settings": {}}], "outbounds": [{"protocol": "freedom"}]}
+
+
+def connections(pid):
+    rows = subprocess.run(["netstat", "-ano", "-p", "TCP"], capture_output=True, text=True).stdout.splitlines()
+    return sum(1 for row in rows if row.split()[-1:] == [str(pid)])
 
 
 def session(name, program, half, held, asks=(), wait=0.0):
@@ -27,11 +34,13 @@ def session(name, program, half, held, asks=(), wait=0.0):
     reader = threading.Thread(target=lambda: said.extend(x.rstrip() for x in p.stdout))
     reader.start()
     time.sleep(2)
-    codes = []
+    codes, begun = [], time.time()
     for url in asks:
         port = half["core"]["inbounds"][0]["port"]
         c = subprocess.run(["curl.exe", "-sS", "-o", "NUL", "-w", "%{http_code}", "--max-time", "15", "--socks5", f"127.0.0.1:{port}", url], capture_output=True, text=True)
         codes.append(c.stdout.strip())
+    took = time.time() - begun
+    at_most = connections(p.pid) if asks else 0
     end = time.time() + wait
     while time.time() < end and p.poll() is None:
         time.sleep(0.2)
@@ -40,7 +49,7 @@ def session(name, program, half, held, asks=(), wait=0.0):
     p.wait(20)
     reader.join(5)
     asked = open(socks_log).read()[before:].split("\n")
-    print(f"---- {name}: answers {codes}, exit {p.returncode}, the other program was asked: {[a for a in asked if a]}")
+    print(f"---- {name}: answers {codes} in {took:.1f} s, {at_most} TCP connections of the engine then, exit {p.returncode}, the other program was asked: {[a for a in asked if a]}")
     for x in said:
         print("   ", x)
     return codes, said, [a for a in asked if a.startswith("asked")]
@@ -86,7 +95,7 @@ def source(peer):
 
 def lead_back(peers):
     for peer in peers:
-        powershell(f"Remove-NetRoute -DestinationPrefix {peer}/32 -Confirm:$false -ErrorAction SilentlyContinue")
+        powershell(f"Remove-NetRoute -DestinationPrefix {peer}/32 -Confirm:$false -ErrorAction SilentlyContinue; Remove-NetNeighbor -IPAddress {peer} -Confirm:$false -ErrorAction SilentlyContinue")
 
 
 def lead_away(peers):
@@ -96,6 +105,8 @@ def lead_away(peers):
     for other in others:
         for peer in peers:
             powershell(f"New-NetRoute -DestinationPrefix {peer}/32 -InterfaceIndex {other} -NextHop 0.0.0.0 -RouteMetric 1 -PolicyStore ActiveStore | Out-Null")
+            # A neighbour that is always there: without one Windows gives the route up after a few seconds.
+            powershell(f"New-NetNeighbor -InterfaceIndex {other} -IPAddress {peer} -LinkLayerAddress 00-11-22-33-44-55 -State Permanent -PolicyStore ActiveStore | Out-Null")
         now = {peer: source(peer) for peer in peers}
         print(f"the routes by interface {other}: {straight} -> {now}")
         if all(now[peer] != straight[peer] for peer in peers):
@@ -129,6 +140,14 @@ codes, said, asked = session("held and let through", through, {"core": line(1080
 expect("a held one that is let through goes straight", codes[0] not in ("000", "") and not asked)
 expect("and nothing is said, not even of a peer there is no way to", not any(MARK in x for x in said))
 
+quic = "New-NetFirewallRule -DisplayName lab-quic -Direction Outbound -Protocol UDP -RemotePort 443 -Action Block | Out-Null"
+powershell(quic)
+print("a datagram socket to 443 now:", source("1.1.1.1"))
+for name, program, comes in [("as it was", taken_before, False), ("as it is", taken, True)]:
+    codes, said, asked = session(f"held and taken over where no datagram may go to 443, {name}", program, {"core": line(10805 if comes else 10806)}, True, [site])
+    expect(f"{name}: it goes out through the other program: {comes}", (codes[0] not in ("000", "")) == comes)
+powershell("Remove-NetFirewallRule -DisplayName lab-quic")
+
 host = "meet.jit.si"
 hosts = sorted({a[4][0] for a in socket.getaddrinfo(host, 443, socket.AF_INET)})
 carrier = {"room": {"provider": "jitsi", "rooms": [f"https://{host}/ghostlane-lab-nobody"], "key": "11" * 32}}
@@ -142,5 +161,13 @@ codes, said, asked = session("a room, held and taken over, the routes lead into 
 lead_back(hosts)
 ended = events(said, "ended")
 expect("the room ends with these words", bool(ended) and MARK in json.dumps(ended[-1]))
+subprocess.run([other_program, to_ourselves, "silent-load"], timeout=30)
+time.sleep(5)
+# The old one last: it may leave the machine short of sockets.
+for name, program, ends in [("as it is", taken, True), ("as it was", taken_before, False)]:
+    codes, said, asked = session(f"held, taken over and sent to the engine's own port, {name}", program, {"core": line(10807)}, True, [site])
+    warned = told(said, "warning")
+    expect(f"{name}: it ends with the words: {ends}", (len(warned) == 1) == ends)
+    expect(f"{name}: and nothing comes through", codes == ["000"])
 print("NOT AS EXPECTED: " + "; ".join(wrong) if wrong else "all as expected")
 sys.exit(1 if wrong else 0)

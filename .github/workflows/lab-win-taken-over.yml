@@ -16,21 +16,28 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: ghostlane-project/xray-rust
-          ref: cd5e8f9155deb0beb13f30994e560c15a22a7298
+          ref: ccd0aa84000589ba33362f5f27223f36b420d3e3
+          fetch-depth: 0
           path: core
           persist-credentials: false
-      - name: Build the engine
+      - name: Build the engine, as it was and as it is
         shell: bash
         working-directory: core
         env:
           CARGO_INCREMENTAL: "0"
         run: |
           rustup toolchain install 1.96.0 --profile minimal
-          cargo +1.96.0 build --locked --release -p ghostlane-engine
+          mkdir ../built
+          for ref in cd5e8f9155deb0beb13f30994e560c15a22a7298 ccd0aa84000589ba33362f5f27223f36b420d3e3; do
+            git checkout -q "$ref"
+            cargo +1.96.0 build --locked --release -p ghostlane-engine
+            cp target/release/ghostlane-engine.exe "../built/$ref.exe"
+          done
       - name: What it says beside it
         shell: pwsh
         env:
-          ENGINE: core/target/release/ghostlane-engine.exe
+          BEFORE: built/cd5e8f9155deb0beb13f30994e560c15a22a7298.exe
+          ENGINE: built/ccd0aa84000589ba33362f5f27223f36b420d3e3.exe
         run: ./redirect.ps1
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
