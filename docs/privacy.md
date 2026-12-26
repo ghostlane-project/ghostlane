@@ -61,9 +61,11 @@ None of this leaves the device unless you export and send it yourself.
   with it is governed by whoever operates them, not by this app. An olcRTC
   server is also told the device identifier when a session starts.
 - **DNS servers**, to look names up. Names that do not go through the tunnel
-  (a room's meeting service, sites you open directly) are asked of your
-  network's own servers. When these do not answer, public ones may be asked:
-  Yandex, Quad9, Cloudflare or Google. On iPhone and iPad, names you open
+  (your VPN server's own, a room's meeting service, sites you open directly) are
+  asked of your network's own servers. When these refuse, fail or are late,
+  public ones are asked: Yandex, Quad9, Cloudflare or Google. With a private DNS
+  provider chosen on an Android phone, your VPN server's name is asked of that
+  provider alone. On iPhone and iPad, names you open
   through a room are asked by the room's server: of OpenDNS, or of one of those
   four when it does not answer.
 - **A check that the tunnel works**, when a connection starts: one small HTTPS
