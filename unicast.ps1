@@ -1,37 +1,33 @@
-# What connect() says on Windows when the socket is bound to an interface (IP_UNICAST_IF) and the address is not one that interface reaches.
+# What connect() says on Windows when the socket is held to an interface (IP_UNICAST_IF) or to an address of it (bind),
+# without and with a program on the computer that takes connections over to itself.
+param([string]$Title = 'plain')
 $ErrorActionPreference = 'Continue'
-Get-NetIPInterface -ConnectionState Connected | Sort-Object ifIndex | Format-Table ifIndex, InterfaceAlias, AddressFamily, InterfaceMetric -AutoSize | Out-String | Write-Host
+Write-Host "==== $Title, asked by $((Get-Process -Id $PID).Path)"
 $route = Get-NetRoute -DestinationPrefix '0.0.0.0/0' | Sort-Object { $_.RouteMetric + $_.InterfaceMetric } | Select-Object -First 1
 $index = [int]$route.ifIndex
-$own = (Get-NetIPAddress -InterfaceIndex $index -AddressFamily IPv4)[0].IPAddress
-$loop = [int](Get-NetIPInterface -AddressFamily IPv4 | Where-Object InterfaceAlias -like 'Loopback*').ifIndex
-Write-Host "the way out: $index ($($route.InterfaceAlias)), its address $own; loopback: $loop"
-$l4 = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Any, 0); $l4.Start(); $p4 = $l4.LocalEndpoint.Port
-$l6 = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::IPv6Any, 0); $l6.Start(); $p6 = $l6.LocalEndpoint.Port
-function Try-Connect([string]$what, [int]$bound, [string]$address, [int]$port) {
+$own = @(Get-NetIPAddress -InterfaceIndex $index -AddressFamily IPv4)[0].IPAddress
+Write-Host "the way out: $index ($($route.InterfaceAlias)), its address $own"
+$l4 = New-Object System.Net.Sockets.TcpListener ([System.Net.IPAddress]::Any), 0; $l4.Start(); $p4 = $l4.LocalEndpoint.Port
+function Ask([string]$how, [string]$address, [int]$port, [string]$kind = 'Tcp') {
   $ip = [System.Net.IPAddress]::Parse($address)
-  $s = [System.Net.Sockets.Socket]::new($ip.AddressFamily, 'Stream', 'Tcp')
+  $type = if ($kind -eq 'Tcp') { 'Stream' } else { 'Dgram' }
+  $s = New-Object System.Net.Sockets.Socket $ip.AddressFamily, $type, $kind
+  $clock = [System.Diagnostics.Stopwatch]::StartNew()
   try {
-    if ($bound -gt 0) {
-      if ($ip.AddressFamily -eq 'InterNetwork') { $s.SetRawSocketOption(0, 31, [BitConverter]::GetBytes([System.Net.IPAddress]::HostToNetworkOrder($bound))) }
-      else { $s.SetRawSocketOption(41, 31, [BitConverter]::GetBytes($bound)) }
-    }
-    $r = $s.BeginConnect([System.Net.IPEndPoint]::new($ip, $port), $null, $null)
-    if (-not $r.AsyncWaitHandle.WaitOne(4000)) { $said = 'nothing in 4 s' }
-    else { $s.EndConnect($r); $said = "connected from $($s.LocalEndPoint)" }
+    if ($how -like '*card*') { $s.SetSocketOption([System.Net.Sockets.SocketOptionLevel]::IP, [System.Net.Sockets.SocketOptionName]31, [System.Net.IPAddress]::HostToNetworkOrder($index)) }
+    if ($how -like '*address*') { $s.Bind((New-Object System.Net.IPEndPoint ([System.Net.IPAddress]::Parse($own)), 0)) }
+    $r = $s.BeginConnect((New-Object System.Net.IPEndPoint $ip, $port), $null, $null)
+    if (-not $r.AsyncWaitHandle.WaitOne(5000)) { $said = 'nothing in 5 s' }
+    else { $s.EndConnect($r); $said = "connected, from $($s.LocalEndPoint) to $($s.RemoteEndPoint)" }
   } catch { $e = $_.Exception; while ($e.InnerException) { $e = $e.InnerException }; $said = "$($e.ErrorCode) $($e.Message)" }
   $s.Dispose()
-  '{0,-58} {1}' -f $what, $said | Write-Host
+  '{0,-4} {1,-24} -> {2,-20} {3} ({4} ms)' -f $kind, $how, "${address}:$port", $said, $clock.ElapsedMilliseconds | Write-Host
 }
-foreach ($b in 0, $index, $loop) {
-  $w = if ($b -eq 0) { 'unbound' } elseif ($b -eq $index) { 'bound to the way out' } else { 'bound to loopback' }
-  Try-Connect "$w -> 127.0.0.1" $b '127.0.0.1' $p4
-  Try-Connect "$w -> 0.0.0.0" $b '0.0.0.0' $p4
-  Try-Connect "$w -> its own address $own" $b $own $p4
-  Try-Connect "$w -> 1.1.1.1:443" $b '1.1.1.1' 443
-  Try-Connect "$w -> [::1]" $b '::1' $p6
-  Try-Connect "$w -> [2606:4700:4700::1111]:443" $b '2606:4700:4700::1111' 443
+foreach ($how in 'free', 'held to the card', 'held to its address', 'held to card and address') {
+  Ask $how '127.0.0.1' $p4
+  Ask $how '1.1.1.1' 443
+  Ask $how '1.1.1.1' 80
+  Ask $how '1.1.1.1' 853
+  Ask $how '1.1.1.1' 443 'Udp'
 }
-foreach ($i in (Get-NetIPInterface -AddressFamily IPv4 | Where-Object { $_.ifIndex -notin $index, $loop })) { Try-Connect "bound to $($i.ifIndex) ($($i.InterfaceAlias), $($i.ConnectionState)) -> 1.1.1.1:443" ([int]$i.ifIndex) '1.1.1.1' 443 }
-Try-Connect 'bound to an index nobody has -> 1.1.1.1:443' 9999 '1.1.1.1' 443
 exit 0

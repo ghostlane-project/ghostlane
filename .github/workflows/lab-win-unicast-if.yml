@@ -5,11 +5,12 @@ on:
 permissions:
   contents: read
 jobs:
-  sockets:
+  filter:
+    name: sockets beside a filter
     runs-on: windows-2025
-    timeout-minutes: 10
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - name: What a connect says
+      - name: What a connect says without and with a filter
         shell: pwsh
-        run: ./unicast.ps1
+        run: ./with-filter.ps1
