@@ -1,0 +1,15 @@
+name: Lab, a bound socket on Windows
+on:
+  push:
+    branches: ["lab/win-unicast-if"]
+permissions:
+  contents: read
+jobs:
+  sockets:
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: What a connect says
+        shell: pwsh
+        run: ./unicast.ps1
