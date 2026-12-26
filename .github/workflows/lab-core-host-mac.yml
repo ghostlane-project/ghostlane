@@ -1,0 +1,39 @@
+name: Lab, the core's host check on a Mac
+# Not for merging. The Mac leg of the core's own check (ghostlane-p6.yml, job
+# "host (macos-15)"), step by step, for a commit of the core: its repository
+# waits long for a Mac, this one gets them sooner.
+on:
+  push:
+    branches: ["lab/core-host-mac"]
+permissions:
+  contents: read
+concurrency:
+  group: lab-core-host-mac
+  cancel-in-progress: true
+env:
+  CARGO_TERM_COLOR: never
+jobs:
+  host:
+    name: host (macos-15), core d402ec12
+    runs-on: macos-15
+    timeout-minutes: 75
+    steps:
+      - name: Check out the core
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ghostlane-project/xray-rust
+          ref: d402ec1204f0e84053a0a0216c2a6e960075e3d2
+          persist-credentials: false
+      - name: Install pinned Rust toolchain
+        shell: bash
+        run: |
+          rustup toolchain install 1.96.0 --profile minimal --component rustfmt
+          rustup default 1.96.0
+      - name: Script self-test
+        shell: bash
+        run: bash scripts/ghostlane/p6-ci.sh selftest
+      - name: Build and test the host target
+        shell: bash
+        run: |
+          git rev-parse HEAD
+          bash scripts/ghostlane/p6-ci.sh host
