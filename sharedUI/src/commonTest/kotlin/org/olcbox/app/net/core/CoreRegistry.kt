@@ -29,7 +29,7 @@ import org.olcbox.app.net.core.index.coreSurfaceIndex
  */
 object CoreRegistry {
     /**
-     * The one reference that is no case's: the iPhone's Reality line under
+     * A reference that is no case's: the iPhone's Reality line under
      * Bypass Russia with the bundled lists and not the stand-ins, so that a
      * refresh of the lists is asked about too.
      */

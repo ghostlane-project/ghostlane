@@ -5,6 +5,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 
 private val detached = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -16,3 +17,8 @@ private val detached = CoroutineScope(SupervisorJob() + Dispatchers.IO)
  * ends by itself and nobody reads it.
  */
 internal suspend fun <T> abandonable(block: () -> T): T = detached.async { block() }.await()
+
+/** [block] in a job of no one's, waited for by nobody. */
+internal fun abandoned(block: () -> Unit) {
+    detached.launch { block() }
+}

@@ -53,7 +53,7 @@ class MacRoutingTest {
         anotherPort = { error("one process, one port") },
     )
 
-    private val noName: suspend (String, DirectDns?) -> String = { host, _ -> error("asked for $host") }
+    private val noName: ServerAddress = { host, _, _ -> error("asked for $host") }
 
     @Test
     fun aCoreLineInTheMacTunnelKeepsItsRulesInTheCore() {
@@ -127,6 +127,28 @@ class MacRoutingTest {
             manager.split("desktopRulesHome(routingSettings.needsRules)").size - 1,
             "the connect and a line behind the tunnel each ask"
         )
-        assertEquals(3, manager.split("coreDirectDns()").size - 1, "the definition and the two askers")
+        assertEquals(3, manager.split("coreDirectDns(").size - 1, "the definition and the two askers")
+    }
+
+    /** A source test too: whom each line of a session asks for its server's name, on which interface, and what the block lets out. */
+    @Test
+    fun everyLineOfASessionIsToldWhomToAskForItsServersName() {
+        val manager = File("src/jvmMain/kotlin/org/olcbox/app/vpn/DesktopVpnManager.kt").readText()
+        fun part(from: String, to: String) = manager.substringAfter(from).substringBefore(to).also { assertTrue(it.length < 8_000, from) }
+
+        val first = part("suspend fun startFirstLine() {", "if (!tunFirst) startFirstLine()")
+        assertTrue("resolvers = ownResolvers" in first, "a first line is not told the network's resolvers")
+        assertTrue("dnsServer = ownResolvers?.let(DesktopDnsResolver::engineServers)" in first, "nor is a room")
+        assertTrue("if (desktopMode == DesktopMode.SystemProxy) null else machinesResolvers" in manager)
+
+        val looked = part("val boundInterface = when (line.desktopMode) {", "for (step in toTry.steps) {")
+        assertTrue("DesktopMode.MacTun -> MacOsTunController.defaultInterfaceName()" in looked, "a Mac's probe asks inside the tunnel")
+
+        val tunnel = part("private suspend fun startMacTun(", "private suspend fun clearOwnProxyLeftovers()")
+        assertTrue("named?.let(engine.line::lastAddressOf) else lineServer" in tunnel)
+        assertTrue("serverAddress = address" in tunnel, "the block does not let out the address the line dials")
+
+        val spared = part("private fun windowsSpared(", "\n    }\n")
+        assertTrue("lineServer" in spared, "the Windows tunnel spares another address than the line dials")
     }
 }

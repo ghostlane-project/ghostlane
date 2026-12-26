@@ -4,11 +4,14 @@ import kotlinx.serialization.json.JsonArrayBuilder
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import org.olcbox.app.net.DirectDns
 import org.olcbox.app.net.Routing
+import org.olcbox.app.net.RoutingDefaults
+import org.olcbox.app.net.SocksLogin
 import org.olcbox.app.net.XrayConfig
 
 /** How the core answers names: the `dns` object and the `dns` outbound. */
@@ -53,18 +56,64 @@ object CoreDns {
      */
     internal const val QTYPES_FORWARDED = "2-27,29-64,66-65535"
 
+    /** The core takes the one asked first and up to seven behind it: two of the network's own, and [RoutingDefaults.PUBLIC_DNS]. */
+    private const val OWN_RESOLVERS = 2
+
     /**
-     * Where names bound direct are asked: the placeholder on iOS, which the
-     * extension replaces with the network's own resolver before the core
-     * starts (`DirectResolver.substitute`, every quoted occurrence: here two).
-     * An explicit list elsewhere, but not a zoned link-local address, which
-     * the core's parser refuses: the public fallback stands in for it.
+     * The core's own two ends of a tun. It refuses either as a resolver, and
+     * the config with it. A machine names one when another VPN client of the
+     * same habit (a Clash, a Surge) is its network.
      */
-    internal fun directResolverAddress(direct: DirectDns): String = when (direct) {
-        DirectDns.Placeholder -> DIRECT_DNS_PLACEHOLDER
-        is DirectDns.Servers -> direct.pick().let { if ('%' in it) DIRECT_DNS_FALLBACK else it }
-        DirectDns.System -> throw IllegalArgumentException("the Rust core cannot name the system resolver: give it an address")
+    private val CORES_OWN = setOf("198.18.0.1", "198.18.0.2")
+
+    /**
+     * Where names bound direct are asked, the first alone while it answers:
+     * the network's own resolvers, then the public ones. On iOS the first two
+     * are placeholders, which the extension replaces with the network's own
+     * before the core starts (`DirectResolver.substitute`, every quoted
+     * occurrence). An explicit list elsewhere, without what the core's parser
+     * refuses: a zoned link-local address, and one of [CORES_OWN].
+     */
+    internal fun directResolvers(direct: DirectDns): List<String> {
+        val own = when (direct) {
+            DirectDns.Placeholder -> listOf(DIRECT_DNS_PLACEHOLDER, RoutingDefaults.DIRECT_DNS_SECOND_PLACEHOLDER)
+            is DirectDns.Servers -> direct.own.filterNot { it in CORES_OWN }.take(OWN_RESOLVERS)
+            DirectDns.System -> throw IllegalArgumentException("the Rust core cannot name the system resolver: give it an address")
+        }
+        return (own + RoutingDefaults.PUBLIC_DNS).distinct()
     }
+
+    /**
+     * A core that answers names and carries nothing else: a loopback port of
+     * the system's choosing that demands [login], and behind it the `dns`
+     * outbound, which asks [servers] by datagram, the first alone while it
+     * answers. How the desktop asks for a server's name beside its own tunnel.
+     */
+    internal fun asker(servers: List<String>, login: SocksLogin): String = buildJsonObject {
+        putJsonArray("inbounds") {
+            addJsonObject {
+                put("tag", CoreInbound.TAG); put("protocol", "socks")
+                put("listen", CoreInbound.LOOPBACK); put("port", 0)
+                putJsonObject("settings") {
+                    put("auth", "password")
+                    putJsonArray("accounts") {
+                        addJsonObject { put("user", login.username); put("pass", login.password) }
+                    }
+                }
+            }
+        }
+        putJsonArray("outbounds") {
+            addJsonObject {
+                put("tag", "dns-out"); put("protocol", "dns")
+                putJsonObject("settings") {
+                    put("rewriteNetwork", "udp")
+                    put("rewriteAddress", servers.first()); put("rewritePort", 53)
+                    putJsonArray("rewriteFallbacks") { servers.drop(1).forEach { add(it) } }
+                    putJsonArray("rules") { addJsonObject { put("action", "direct") } }
+                }
+            }
+        }
+    }.toString()
 }
 
 /**
@@ -72,7 +121,8 @@ object CoreDns {
  * sing-box's iOS shape. Under the bypass one resolver, `dns-direct`, which
  * only names the direct side resolves: a Russian name handed to `direct`
  * after a sniff (sing-box's `default_domain_resolver`). Its own queries
- * are routed by its tag, so the rule below sends them straight out.
+ * are routed by its tag to the `dns` outbound, which asks them straight out
+ * of whichever resolver answers ([addDnsOutbound]).
  */
 internal fun JsonObjectBuilder.putDns(directResolver: String?) {
     putJsonObject("dns") {
@@ -103,17 +153,21 @@ internal fun JsonObjectBuilder.putDns(directResolver: String?) {
  * Under the bypass a name on the region's lists is first asked of the
  * network's own resolver, every type, as sing-box sends those names to
  * `dns-direct`. The first rule that matches wins, so the forward rule is
- * last.
+ * last. [directResolvers] ([CoreDns.directResolvers]) are who such a name is
+ * asked of, none when nothing goes direct: the core asks the first alone while
+ * it answers, and the others at once when it refuses, fails or keeps silent
+ * (`rewriteFallbacks`, which only xray-rust has).
  */
-internal fun JsonArrayBuilder.addDnsOutbound(directResolver: String?, plan: RulePlan?) {
+internal fun JsonArrayBuilder.addDnsOutbound(directResolvers: List<String>, plan: RulePlan?) {
     addJsonObject {
         put("tag", "dns-out"); put("protocol", "dns")
         putJsonObject("settings") {
-            if (directResolver != null) {
+            if (directResolvers.isNotEmpty()) {
                 // Where a `direct` rule forwards a query; unset, it would
                 // go back to the tun's resolver, which is this outbound.
-                put("rewriteAddress", directResolver)
+                put("rewriteAddress", directResolvers.first())
                 put("rewritePort", 53)
+                putJsonArray("rewriteFallbacks") { directResolvers.drop(1).forEach { add(it) } }
             }
             putJsonArray("rules") {
                 if (plan != null) {

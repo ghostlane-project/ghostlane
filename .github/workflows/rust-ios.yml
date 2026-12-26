@@ -58,6 +58,7 @@ on:
       - 'iosApp/iosApp/**'
       - iosApp/iosApp.xcodeproj/project.pbxproj
       - iosApp/PacketTunnel/HostPin.swift
+      - iosApp/PacketTunnel/DirectResolver.swift
       - sharedUI/src/jvmTest/resources/reference-configs/ios-core-socks.json
       - sharedUI/src/iosMain/kotlin/org/olcbox/app/ios/IosBridge.kt
       - scripts/build-ghostlane-core-ios.sh

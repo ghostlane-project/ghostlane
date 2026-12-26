@@ -81,8 +81,7 @@ class WindowsDefaultTest {
         assertTrue("bindInterface = windowsWayOut" in room, "the room's request is not given the Windows way out")
         val line = manager.substring(manager.indexOf("val started = engine.line.start("))
             .substringBefore("lineStartDone()")
-        assertTrue("bindInterface = boundInterface" in line, "the line's request is not given its interface")
-        assertTrue("else windowsWayOut" in manager, "a core's interface is not the Windows way out")
+        assertTrue("bindInterface = windowsWayOut" in line, "the line's request is not given the Windows way out")
         assertTrue("windowsWayOut = windowsTunController.physicalRoute().alias" in manager)
     }
 

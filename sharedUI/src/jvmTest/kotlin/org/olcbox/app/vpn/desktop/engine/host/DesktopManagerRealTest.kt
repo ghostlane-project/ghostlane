@@ -29,7 +29,8 @@ import kotlin.test.assertTrue
  * checks run HostEngine, HostProcess or LinuxTunController by hand; this one
  * builds a [DesktopVpnManager] over a store that holds one VLESS REALITY
  * Vision location, with the default engine factory, and presses Connect and
- * Disconnect as the screen does.
+ * Disconnect as the screen does; in between, another location, whose server
+ * is named by a hostname.
  *
  * Run by scripts/desktop-checks/manager.sh (rust-desktop.yml's Linux leg),
  * which makes the namespaces, builds hev, starts the far side (DNS, an HTTP
@@ -42,6 +43,8 @@ class DesktopManagerRealTest {
         val engine: String,
         val hev: String,
         val link: String,
+        val namedLink: String,
+        val name: String,
         val appData: String,
         val logs: File,
         val xrayAccess: File,
@@ -55,6 +58,8 @@ class DesktopManagerRealTest {
                     engine = s("engine"),
                     hev = s("hev"),
                     link = s("link"),
+                    namedLink = s("named_link"),
+                    name = s("name"),
                     appData = s("app_data"),
                     logs = File(s("logs")),
                     xrayAccess = File(s("xray_access")),
@@ -138,6 +143,34 @@ class DesktopManagerRealTest {
                 waitUntil(3_000) { ORIGIN in lineCarried(check) },
                 "the line carried both: ${check.xrayAccess.readText().takeLast(1500)}"
             )
+
+            // Another location inside the session: the tunnel stays, and answers every name with an address it
+            // made up. This one's server is named, so its name has to be asked for beside the tunnel.
+            val tunnel = hevs(check)
+            assertTrue(tunnel.isNotEmpty(), "hev runs")
+            repository.saveLocation(
+                "e2e-named",
+                LocationConfig(name = "e2e named line", kind = LocationKind.Vless, rawLink = check.namedLink),
+            )
+            repository.setActiveLocationId("e2e-named")
+            assertEquals(emptyList(), asksFor(check.name, check), "nobody asked for the name before")
+            manager.startVpn()
+            assertTrue(
+                waitUntil(30_000) { "Changing to the selected location behind the" in logs(manager) },
+                "the new location is taken behind the tunnel that stands\n${logs(manager)}"
+            )
+            val again = waitUntil(CONNECT_MS) { manager.status.value is VpnStatus.Connected }
+            assertTrue(again, "the manager connected the named server: ${manager.status.value}\n${logs(manager)}")
+            val viaNamed = fetchPage(ORIGIN, "/mgr/named")
+            assertTrue(page(viaNamed), "a page through the tun and the named server's line: $viaNamed\n${logs(manager)}")
+            val namedSeen = requests(check, "/mgr/named")
+            assertTrue(namedSeen.isNotEmpty() && OUT4 !in namedSeen, "the origin saw it from the far side alone: $namedSeen")
+            assertEquals(tunnel, hevs(check), "the tunnel was not taken down for it")
+            assertEquals(
+                listOf(OUT4), asksFor(check.name, check).distinct(),
+                "the server's name reached the network's resolver, beside the tunnel"
+            )
+
             val rules = leftovers()
             assertTrue(rules.any { "lookup ${LinuxTunController.ROUTE_TABLE}" in it }, "the tunnel's rules stand while it is up: $rules")
 
@@ -157,7 +190,8 @@ class DesktopManagerRealTest {
             assertEquals(listOf(OUT4), requests(check, "/mgr/after").distinct(), "and it leaves by the way out")
             check.outcomes.appendText(
                 "the manager connected a VLESS line (default engine, ghostlane-engine and hev running); a page by its SOCKS " +
-                    "listener and one through the tun, both from the far side's address; its stop left no rule, route, " +
+                    "listener and one through the tun, both from the far side's address; another location, its server " +
+                    "named by a hostname, came up behind the same tunnel; its stop left no rule, route, " +
                     "device, process or rp_filter change\n"
             )
         } finally {
@@ -208,16 +242,25 @@ class DesktopManagerRealTest {
     private val assignment = Regex("^[A-Za-z_][A-Za-z0-9_]*=.*", RegexOption.DOT_MATCHES_ALL)
 
     /** The command lines of the processes of the engine's program and of hev (under the sudo that runs it). */
-    private fun ours(check: Check): List<String> =
+    private fun ours(check: Check): List<String> = running(programs(check)).values.toList()
+
+    /** The processes of hev, by their numbers. */
+    private fun hevs(check: Check): Set<String> = running(programs(check) - File(check.engine).name).keys
+
+    /** The processes of [programs]: number to command line. */
+    private fun running(programs: Set<String>): Map<String, String> =
         File("/proc").listFiles().orEmpty()
             .filter { it.name.all(Char::isDigit) }
-            .mapNotNull { runCatching { File(it, "cmdline").readBytes().decodeToString().split('\u0000') }.getOrNull() }
+            .mapNotNull { process ->
+                runCatching { File(process, "cmdline").readBytes().decodeToString().split('\u0000') }.getOrNull()
+                    ?.let { process.name to it }
+            }
             // An argument that is the program, not a `KEY=value` assignment: the test's own
             // `sudo env HEV_..._BINARY=<path> gradle` names the paths only that way and must not count,
             // while hev runs under sudo through a shell line that names its path.
             // By file name: the manager runs hev from the copy it stages in the app's data directory.
-            .filter { args -> args.any { a -> !assignment.matches(a) && a.substringAfterLast('/') in programs(check) } }
-            .map { it.joinToString(" ") }
+            .filter { (_, args) -> args.any { a -> !assignment.matches(a) && a.substringAfterLast('/') in programs } }
+            .associate { (number, args) -> number to args.joinToString(" ") }
 
     private fun world(service: String, check: Check): List<List<String>> =
         File(check.logs, "world-$service.log").takeIf { it.exists() }?.readLines().orEmpty()
@@ -226,6 +269,10 @@ class DesktopManagerRealTest {
 
     private fun requests(check: Check, path: String): List<String> =
         world("origin", check).filter { it.size >= 3 && it[0] == "request" && it[2] == path }.map { it[1] }
+
+    /** Who asked the network's resolver, which the tunnel answers for inside it, for [name]. */
+    private fun asksFor(name: String, check: Check): List<String> =
+        world("dns", check).filter { it.size >= 5 && it[0] == "query" && it[2] == name && it[4] == "1.1.1.1" }.map { it[1] }
 
     /** Where the line's server was asked to go by connections that came to it from [OUT4]. */
     private fun lineCarried(check: Check): List<String> {

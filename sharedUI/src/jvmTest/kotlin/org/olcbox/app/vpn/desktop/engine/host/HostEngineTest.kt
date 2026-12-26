@@ -23,9 +23,6 @@ import org.olcbox.app.vpn.LanCores
 import org.olcbox.app.vpn.desktop.engine.DesktopEngineHost
 import org.olcbox.app.vpn.desktop.engine.LineRequest
 import org.olcbox.app.vpn.desktop.engine.SessionHooks
-import java.net.DatagramPacket
-import java.net.DatagramSocket
-import java.net.InetAddress
 import java.nio.file.FileSystems
 import java.nio.file.Files
 import java.nio.file.Path
@@ -82,7 +79,7 @@ class HostEngineTest {
         anotherPort = { error("a line of one process asks for no second port") },
     )
 
-    private val noName: suspend (String, DirectDns?) -> String = { host, _ -> error("asked for $host") }
+    private val noName: ServerAddress = { host, _, _ -> error("asked for $host") }
 
     private val log = mutableListOf<String>()
 
@@ -312,7 +309,7 @@ class HostEngineTest {
         val asked = mutableListOf<Pair<String, DirectDns?>>()
         val resolver = DirectDns.Servers(listOf("198.51.100.53"))
         val request = request(named, resolver = resolver)
-        val line = HostSession.line(request, { name, on -> asked += name to on; "192.0.2.9" }) { null }
+        val line = HostSession.line(request, { name, on, _ -> asked += name to on; "192.0.2.9" }) { null }
         assertEquals(listOf<Pair<String, DirectDns?>>("server.example.test" to resolver), asked)
         assertTrue(line.pinned)
         assertEquals(
@@ -329,7 +326,7 @@ class HostEngineTest {
         val engine = HostEngine(
             host,
             binary = { programs++; error("no program in this test") },
-            serverAddress = { _, _ -> error("the server's name did not resolve") },
+            serverAddress = { _, _, _ -> error("the server's name did not resolve") },
         )
         val failed = assertFailsWith<IllegalStateException> { engine.line.start(request(named)) }
         assertEquals("the server's name did not resolve", failed.message)
@@ -388,23 +385,16 @@ class HostEngineTest {
         assertNull(HostSession.line(request(reality), noName) { "eth7" }.bind)
     }
 
+    /** A name is asked for the way its line will leave: on the interface the line is bound to, the machine's own included. */
     @Test
-    fun anIpv4AddressIsPreferred() {
-        assertEquals("192.0.2.1", HostServerNames.pick(listOf("2001:db8::1", "192.0.2.1")))
-        assertEquals("2001:db8::1", HostServerNames.pick(listOf("2001:db8::1")))
-        assertEquals("fe80::1", HostServerNames.pick(listOf("fe80::1%en0")))
-        assertNull(HostServerNames.pick(emptyList()))
-    }
-
-    /** By datagram from this process to the resolver the session names, not through the system's. */
-    @Test
-    fun theNameIsAskedOfTheNamedResolver() {
-        DatagramSocket(0, InetAddress.getByName("127.0.0.1")).use { resolver ->
-            val answering = Thread { answerOneName(resolver, "server.example.test", byteArrayOf(192.toByte(), 0, 2, 44)) }
-            answering.isDaemon = true
-            answering.start()
-            assertEquals(listOf("192.0.2.44"), HostServerNames.ask("127.0.0.1", "server.example.test", resolver.localPort))
+    fun aServersNameIsAskedOnTheInterfaceItsLineIsBoundTo() = runTest {
+        val asked = mutableListOf<String?>()
+        val address: ServerAddress = { _, _, bind -> asked += bind; "192.0.2.9" }
+        for (request in listOf(request(named, autoDetect = true), request(named, autoDetect = true, bind = "wlan3"), request(named))) {
+            val line = HostSession.line(request, address) { "eth7" }
+            assertEquals(line.bind, asked.last())
         }
+        assertEquals(listOf("eth7", "wlan3", null), asked)
     }
 
     @Test
@@ -520,40 +510,6 @@ class HostEngineTest {
         file.writeText(script.joinToString("\n", postfix = "\n"))
         file.setExecutable(true, true)
         return file.toPath()
-    }
-
-    /**
-     * One answer per question: an A record of [address] for [name], an empty
-     * answer for anything else, until the socket is closed.
-     */
-    private fun answerOneName(socket: DatagramSocket, name: String, address: ByteArray) {
-        val buffer = ByteArray(512)
-        while (!socket.isClosed) {
-            val packet = DatagramPacket(buffer, buffer.size)
-            runCatching { socket.receive(packet) }.getOrElse { return }
-            val query = packet.data.copyOf(packet.length)
-            // The question: labels from byte 12, then its type and class.
-            var at = 12
-            val labels = mutableListOf<String>()
-            while (query[at].toInt() != 0) {
-                val length = query[at].toInt()
-                labels += String(query, at + 1, length, Charsets.US_ASCII)
-                at += length + 1
-            }
-            val type = ((query[at + 1].toInt() and 0xff) shl 8) or (query[at + 2].toInt() and 0xff)
-            val questionEnd = at + 5
-            val answers = labels.joinToString(".").equals(name, ignoreCase = true) && type == 1
-            val reply = java.io.ByteArrayOutputStream()
-            reply.write(query, 0, 2) // the question's id
-            reply.write(byteArrayOf(0x81.toByte(), 0x80.toByte(), 0, 1, 0, if (answers) 1 else 0, 0, 0, 0, 0))
-            reply.write(query, 12, questionEnd - 12)
-            if (answers) {
-                reply.write(byteArrayOf(0xc0.toByte(), 12, 0, 1, 0, 1, 0, 0, 0, 60, 0, 4))
-                reply.write(address)
-            }
-            val bytes = reply.toByteArray()
-            runCatching { socket.send(DatagramPacket(bytes, bytes.size, packet.socketAddress)) }
-        }
     }
 
     private companion object {

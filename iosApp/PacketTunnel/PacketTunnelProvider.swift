@@ -165,18 +165,18 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         // for a placeholder and names the server at its head (IosCore.handOver
         // in the app). The core would ask the system's resolver, which from
         // the tunnel's settings on is the tunnel itself, so the name is asked
-        // here, before them, of the network's own resolver from a socket
-        // pinned to the physical interface, and its address written in
-        // (HostPin). A name that does not resolve fails the start with the
-        // app's sentence, which names the line. A config without the head is
-        // started as written.
+        // here, before them, of the network's own resolver, or of one that
+        // knows it, from a socket pinned to the physical interface, and its
+        // address written in (HostPin). A name that does not resolve fails
+        // the start with the app's sentence, which names the line. A config
+        // without the head is started as written.
         let coreConfig: String?
         if case .engineBehindHev(.core, _) = arrangement, let written {
-            let resolver = DirectResolver.pick(resolvers)
-            let pin: (Int32) -> Bool = { TunPlatform.pinToPhysicalInterface($0) }
+            let servers = DirectResolver.all(resolvers)
+            let pin: @Sendable (Int32) -> Bool = { TunPlatform.pinToPhysicalInterface($0) }
             switch HostPin.apply(
                 to: written,
-                lookup: { HostPin.lookup($0, server: resolver, pin: pin) },
+                lookup: { HostPin.lookup($0, servers: servers, pin: pin) },
                 routes: { HostPin.routes($0, pin: pin) }
             ) {
             case .unchanged:

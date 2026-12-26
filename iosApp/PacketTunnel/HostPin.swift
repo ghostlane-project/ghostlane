@@ -23,8 +23,9 @@ import Glibc
 ///
 /// `meta` is the root's object the core type-checks and ignores. Here, before
 /// the tunnel's routes take the traffic, the name is asked of the network's
-/// own resolver (`DirectResolver.pick`) by datagram, from a socket pinned to
-/// the physical interface as the core's are, and its address is written over
+/// own resolver, and of the others when that one does not know it
+/// (`DirectResolver.all`), by datagram, from sockets pinned to the physical
+/// interface as the core's are, and its address is written over
 /// the placeholder: an IPv4 one when the network routes IPv4, an IPv6 one when
 /// it routes only IPv6. A name that does not resolve fails the start with the
 /// sentence the app wrote, which names the line.
@@ -275,6 +276,102 @@ enum HostPin {
     #else
     private static let datagram = SOCK_DGRAM
     #endif
+
+    /// The addresses of `name` from the first of `servers` to know one this
+    /// network routes, as `firstToKnow` asks them.
+    static func lookup(
+        _ name: String,
+        servers: [String],
+        port: UInt16 = 53,
+        timeout: Int32 = 1500,
+        attempts: Int = 2,
+        slow: TimeInterval = 0.4,
+        pin: @escaping @Sendable (Int32) -> Bool
+    ) -> [String] {
+        firstToKnow(servers.map { server in
+            { lookup(name, server: server, port: port, timeout: timeout, attempts: attempts, pin: pin) }
+        }, slow: slow, routes: { routes($0, pin: pin) })
+    }
+
+    /// What the first of `askers` to know an address this network `routes`
+    /// said. The first of the list is asked alone; when it knows none, or has
+    /// said nothing for `slow` seconds, the rest are asked at once beside it.
+    ///
+    /// An answer with no routed address waits for a better one: on a network
+    /// with only IPv6 its own resolver gives an IPv4 server an IPv6 address
+    /// that works there, and a public one, which may be the quicker, cannot.
+    /// It is what is said when nobody has better; empty when nobody knows any.
+    static func firstToKnow(
+        _ askers: [@Sendable () -> [String]],
+        slow: TimeInterval = 0.4,
+        routes: @escaping @Sendable (String) -> Bool
+    ) -> [String] {
+        let race = Race()
+        func ask(_ some: ArraySlice<@Sendable () -> [String]>) {
+            race.asking(some.count)
+            for asker in some {
+                DispatchQueue.global(qos: .userInitiated).async {
+                    let addresses = asker()
+                    race.said(addresses, routed: addresses.contains(where: routes))
+                }
+            }
+        }
+        ask(askers.prefix(1))
+        if let known = race.answer(by: Date().addingTimeInterval(slow)) { return known }
+        ask(askers.dropFirst())
+        return race.answer() ?? race.unrouted
+    }
+
+    /// The askers of one `firstToKnow`, each on a thread of its own: one that
+    /// lost, or that waits for a silent resolver, ends by itself and nobody
+    /// reads it.
+    private final class Race: @unchecked Sendable {
+        private let changed = NSCondition()
+        private var known: [String] = []
+        private var elsewhere: [String] = []
+        private var waiting = 0
+
+        /// The first addresses said that this network does not route.
+        var unrouted: [String] {
+            changed.lock()
+            defer { changed.unlock() }
+            return elsewhere
+        }
+
+        func asking(_ count: Int) {
+            changed.lock()
+            waiting += count
+            changed.unlock()
+        }
+
+        func said(_ addresses: [String], routed: Bool) {
+            changed.lock()
+            if routed {
+                if known.isEmpty { known = addresses }
+            } else if elsewhere.isEmpty {
+                elsewhere = addresses
+            }
+            waiting -= 1
+            changed.signal()
+            changed.unlock()
+        }
+
+        /// The first routed addresses anyone said, or nil when everyone asked
+        /// has said none, or `limit` has come where there is one.
+        func answer(by limit: Date? = nil) -> [String]? {
+            changed.lock()
+            defer { changed.unlock() }
+            while known.isEmpty, waiting > 0 {
+                guard let limit else {
+                    // Not a wait until some far day: that is more than Foundation counts off a Mac.
+                    changed.wait()
+                    continue
+                }
+                guard changed.wait(until: limit) else { break }
+            }
+            return known.isEmpty ? nil : known
+        }
+    }
 
     /// The addresses of `name`, IPv4 ones first, from the resolver at
     /// `server` (an address) on `port`: A and AAAA asked at once from one

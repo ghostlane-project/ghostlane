@@ -337,10 +337,15 @@ esac
 
     @Test
     fun theStarterAsksForAServersAddressOnTheNetworkUnderneath() = runBlocking {
-        val probe = HostProbe(binary = { error("no program") }, serverAddress = { host, _ -> if (host == "named.test") "192.0.2.9" else error("no") })
+        val on = mutableListOf<String?>()
+        val probe = HostProbe(
+            binary = { error("no program") },
+            serverAddress = { host, _, bind -> on += bind; if (host == "named.test") "192.0.2.9" else error("no") },
+        )
         val starter = probe.starter()
-        assertEquals("192.0.2.9", starter.serverAddress("named.test", null))
-        assertNull(starter.serverAddress("other.test", null))
+        assertEquals("192.0.2.9", starter.serverAddress("named.test", null, "eth7"))
+        assertNull(starter.serverAddress("other.test", null, null))
+        assertEquals(listOf("eth7", null), on, "the interface the probe's line will be bound to")
     }
 
     // ---- the checker, switched to the engine ----

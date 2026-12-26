@@ -6,7 +6,6 @@ import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assume
-import org.olcbox.app.net.DirectDns
 import org.olcbox.app.net.LinkParser
 import org.olcbox.app.net.Routing
 import org.olcbox.app.net.SocksLogin
@@ -113,8 +112,7 @@ class HostEngineRealTest {
         if (::sessions.isInitialized) sessions.toFile().deleteRecursively()
     }
 
-    private fun engine(serverAddress: suspend (String, DirectDns?) -> String = HostServerNames::address) =
-        HostEngine(host, serverAddress = serverAddress, sessionParent = sessions)
+    private fun engine(serverAddress: ServerAddress? = null) = HostEngine(host, serverAddress = serverAddress, sessionParent = sessions)
 
     private fun request(link: String, port: Int, login: SocksLogin? = null) = LineRequest(
         spec = requireNotNull(LinkParser.parse(link)) { "the check's link does not parse" },
@@ -209,7 +207,7 @@ class HostEngineRealTest {
     @Test
     fun aServerNamedByAHostnameIsPinnedBeforeTheEngineStarts(): Unit = runBlocking {
         val asked = mutableListOf<String>()
-        val engine = engine { name, _ ->
+        val engine = engine { name, _, _ ->
             asked += name
             if (name == check.name) check.address else error("not the check's name: $name")
         }

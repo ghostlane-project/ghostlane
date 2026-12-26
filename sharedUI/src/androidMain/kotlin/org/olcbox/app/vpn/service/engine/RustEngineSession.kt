@@ -190,7 +190,7 @@ internal class RustEngineSession(
             // A server named by a hostname is resolved here, on the upstream network: this process is
             // outside the tun, so the question does not loop, and the core is given the address.
             if (!XrayConfig.isIpLiteral(spec.host)) {
-                val address = resolveServerAddress(spec.host, upstream)
+                val address = addressOn(context, upstream, spec.host) ?: error("the server's name did not resolve")
                 addLog("Rust core: the server's name resolved to an address")
                 spec = IosCore.pinHost(spec, address)
             }
@@ -287,15 +287,6 @@ internal class RustEngineSession(
 
     private fun sha256Hex(bytes: ByteArray): String =
         MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it.toInt() and 0xff) }
-
-    /** An IPv4 address of [host] from the upstream network's resolver (Android blocks IPv6 at the tun), else any. */
-    private suspend fun resolveServerAddress(host: String, upstream: Network): String =
-        withContext(Dispatchers.IO) {
-            val all = runCatching { upstream.getAllByName(host).toList() }
-                .getOrElse { error("the server's name did not resolve: ${it.message ?: it}") }
-            (all.firstOrNull { it is java.net.Inet4Address } ?: all.firstOrNull())?.hostAddress
-                ?: error("the server's name resolved to nothing")
-        }
 
     /** An olcRTC room (VK Calls, MTS Link, SaluteJazz, ...) on the core's olc runtime, as OlcrtcEngine.swift. */
     private suspend fun startRustOlc(

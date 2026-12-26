@@ -108,7 +108,7 @@ object XrayRustSurface {
         "ipsBlocked", "noises", "noise",
     )
     val DNS_OUTBOUND = setOf(
-        "rewriteNetwork", "rewriteAddress", "rewritePort", "network", "address", "port", "userLevel", "rules",
+        "rewriteNetwork", "rewriteAddress", "rewritePort", "rewriteFallbacks", "network", "address", "port", "userLevel", "rules",
         "nonIPQuery", "blockTypes",
     )
     val DNS_RULE = setOf("action", "qType", "qtype", "domain", "rCode", "address", "port", "outboundTag")

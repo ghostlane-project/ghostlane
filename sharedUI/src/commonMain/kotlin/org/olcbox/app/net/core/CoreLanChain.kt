@@ -91,7 +91,7 @@ internal object CoreLanChain {
                         }
                     }
                 }
-                addDnsOutbound(null, null)
+                addDnsOutbound(emptyList(), null)
             }
             putRouting(null)
         }.toString()

@@ -49,7 +49,7 @@ class CoreBlockedOnlyTest {
     private fun json(text: String): JsonElement = Json.parseToJsonElement(text)
 
     private val hijack53 = json("""{"type":"field","inboundTag":["in"],"network":"tcp,udp","port":53,"outboundTag":"dns-out"}""")
-    private val dnsDirect = json("""{"type":"field","inboundTag":["dns-direct"],"outboundTag":"direct"}""")
+    private val dnsDirect = json("""{"type":"field","inboundTag":["dns-direct"],"outboundTag":"dns-out"}""")
     private val privateNets = json(
         """{"type":"field","ip":[${XrayConfig.PRIVATE_RANGES.joinToString(",") { "\"$it\"" }}],"outboundTag":"direct"}"""
     )

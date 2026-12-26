@@ -1,13 +1,10 @@
 package org.olcbox.app.vpn.desktop
 
-import org.olcbox.app.net.LinkParser
-import org.olcbox.app.net.OutboundSpec
 import org.olcbox.app.net.SocksLogin
 import org.olcbox.app.vpn.DesktopSocksProxySettings
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 // A session's tun, or its system proxy setting, points at one local port and
@@ -20,18 +17,6 @@ class LineConfigsTest {
 
     // A session that started on a core: its port, and no login.
     private val withoutLogin = SessionEndpoint(port = 10810, login = null)
-
-    private fun link(type: String) = LinkParser.parse(
-        "vless://d67b1637-4fee-4e0d-bc96-000000000000@1.2.3.4:443" +
-            "?type=$type&security=reality&encryption=none&pbk=jNXHt1yRo0vDuchQlIP6Z0ZvjT3KtzVI-T4E7RoLJS0&sid=ff" +
-            "&fp=chrome&sni=www.zoom.us&path=%2Fxhttp&host=www.zoom.us&mode=packet-up#x"
-    ) ?: error("the test's own link does not parse")
-
-    @Test
-    fun xhttpIsTheOneTransportTheLineIsToldApart() {
-        assertTrue(LineConfigs.xhttpOf(link("xhttp")) is OutboundSpec.Vless)
-        assertNull(LineConfigs.xhttpOf(link("tcp")))
-    }
 
     // The engine takes its port and its login from the settings object it is
     // started with. These are the settings it is handed.
