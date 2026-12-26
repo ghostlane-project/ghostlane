@@ -1,0 +1,42 @@
+name: Lab, the emulator's heap
+on:
+  push:
+    branches: ["lab/emulator-heap"]
+permissions:
+  contents: read
+jobs:
+  heap:
+    name: "API ${{ matrix.api }}, ${{ matrix.how }}"
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [24, 29, 34]
+        how: [as-it-is, prop]
+        exclude:
+          - { api: 34, how: prop }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: ./.github/actions/setup-jdk
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with:
+          packages: platform-tools
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: The heap
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-boot-timeout: 900
+          ram-size: ${{ matrix.api == 24 && '2048M' || '4096M' }}
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim ${{ matrix.how == 'prop' && '-prop dalvik.vm.heapsize=512m' || '' }}
+          script: bash lab/heap.sh
