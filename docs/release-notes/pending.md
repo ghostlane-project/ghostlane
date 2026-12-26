@@ -27,6 +27,7 @@
 - Windows and Linux: server flags are shown as flags.
 - Windows: removing Ghostlane also removes the network driver, rules and link handler it had set up. Your lists stay.
 - Saying No to the administrator question shows one plain sentence. Linux asks for the password once per connection.
+- Linux: the tunnel now starts on systems that run no programs from /run, such as Ubuntu and Debian.
 
 ### Command line
 

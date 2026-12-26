@@ -67,6 +67,7 @@ on:
       - sharedUI/src/jvmMain/kotlin/org/olcbox/app/desktop/DockPresence.kt
       - sharedUI/src/jvmTest/kotlin/org/olcbox/app/desktop/MacAppKitRealTest.kt
       - sharedUI/src/jvmMain/kotlin/org/olcbox/app/vpn/desktop/LinuxTunController.kt
+      - sharedUI/src/jvmMain/kotlin/org/olcbox/app/vpn/desktop/LinuxRoot.kt
       - sharedUI/src/jvmTest/kotlin/org/olcbox/app/vpn/desktop/LinuxTunRealTest.kt
       - androidApp/src/main/jni/hev-socks5-tunnel/**
   workflow_dispatch:
