@@ -6,16 +6,13 @@ permissions:
   contents: read
 jobs:
   heap:
-    name: "API ${{ matrix.api }}, ${{ matrix.how }}"
+    name: "API ${{ matrix.api }}"
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        api: [24, 29, 34]
-        how: [as-it-is, prop]
-        exclude:
-          - { api: 34, how: prop }
+        api: [24, 29, 34, 35]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/actions/setup-jdk
@@ -38,5 +35,5 @@ jobs:
           disable-animations: true
           emulator-boot-timeout: 900
           ram-size: ${{ matrix.api == 24 && '2048M' || '4096M' }}
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim ${{ matrix.how == 'prop' && '-prop dalvik.vm.heapsize=512m' || '' }}
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: bash lab/heap.sh
