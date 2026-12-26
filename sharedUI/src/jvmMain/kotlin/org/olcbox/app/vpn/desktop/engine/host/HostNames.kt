@@ -1,5 +1,10 @@
 package org.olcbox.app.vpn.desktop.engine.host
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.withContext
 import org.olcbox.app.data.datasource.Socks5SocketFactory
 import org.olcbox.app.data.repository.SubscriptionFetchProxy
 import org.olcbox.app.desktop.DesktopOs
@@ -12,6 +17,7 @@ import org.olcbox.app.net.abandoned
 import org.olcbox.app.net.core.CoreDns
 import org.olcbox.app.net.core.CoreInbound
 import org.olcbox.app.vpn.desktop.WindowsTunController
+import org.olcbox.app.vpn.desktop.engine.LineRunner
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.nio.file.Path
@@ -46,13 +52,17 @@ internal typealias ServerAddress = suspend (host: String, resolver: DirectDns?, 
  * because the machine has no way out at the moment, and what the tunnel makes
  * up is no answer there either.
  *
+ * Under the Mac's kill switch nothing the app sends leaves beside the tunnel,
+ * and the program that asks is run by the helper ([addressBehindBlock]).
+ *
  * The last address a name had is kept while the app runs, for when nobody
- * answers: under the Mac's kill switch no question leaves beside the tunnel.
- * It is the one that was used, or one that came too late when none was.
+ * answers. It is the one that was used, or one that came too late when none was.
  * An IPv4 address is preferred: the desktop's tunnels carry no IPv6.
  */
 internal class HostServerNames(
     private val beside: (host: String, servers: List<String>, bind: String) -> List<String>,
+    private val behindBlock: suspend (runner: LineRunner, host: String, servers: List<String>, bind: String) -> List<String> =
+        { _, host, servers, bind -> beside(host, servers, bind) },
     private val ask: (server: String, host: String) -> List<String> = { server, name -> ServerNames.ask(server, name) },
     private val system: (String) -> List<String> = { InetAddress.getAllByName(it).mapNotNull { a -> a.hostAddress } },
     private val madeUp: (String) -> Boolean = { madeUpBy(DesktopPaths.os, it) },
@@ -111,6 +121,20 @@ internal class HostServerNames(
         }
     }
 
+    /**
+     * [address] while a block lets nothing out but what [runner] runs. The
+     * system and the app's own sockets are refused there or answered by the
+     * tunnel, so the program is asked alone. It is gone before the address is
+     * used: the helper runs one program at a time, and the line's is the next.
+     */
+    suspend fun addressBehindBlock(runner: LineRunner, host: String, resolver: DirectDns?, bind: String?): String {
+        val servers = CoreDns.directResolvers(resolver as? DirectDns.Servers ?: DirectDns.Servers(emptyList()))
+        val said = if (bind == null) emptyList() else behindBlock(runner, host, servers, bind)
+        return ServerNames.pick(said.filterNot(madeUp))?.also { kept[host] = it }
+            ?: lastKnown(host)
+            ?: error("the server's name did not resolve")
+    }
+
     /** The address [host] was last given, or null: asks nobody. */
     fun lastKnown(host: String): String? = kept[host]
 
@@ -157,22 +181,56 @@ internal class HostNameAsker(
             parent = sessionParent,
         )
         try {
-            val start = run.awaitStart(START_WAIT_MS)
-            if (start !is HostProcess.Start.Ready) {
-                val why = (start as? HostProcess.Start.Ended)?.ended?.message ?: "it did not say it served"
-                log("ghostlane-engine did not start to ask for the server's name: $why")
-                return emptyList()
-            }
-            val port = start.inbounds.single().address.substringAfterLast(':').toInt()
-            val proxy = SubscriptionFetchProxy(CoreInbound.LOOPBACK, port, login.username, login.password)
-            return Socks5SocketFactory(proxy).createSocket().use { socket ->
-                socket.connect(InetSocketAddress(InetAddress.getByName(CoreDns.DIRECT_DNS_FALLBACK), 53), ANSWER_MS)
-                socket.soTimeout = ANSWER_MS
-                ServerNames.askOver(socket.getInputStream(), socket.getOutputStream(), host)
-            }
+            return answer(run, login, host)
         } finally {
             // Nobody waits for the program to be gone: the answer is already here.
             abandoned { run.stop() }
+        }
+    }
+
+    /**
+     * [ask] by a program that [runner] runs, and gone when this returns: one
+     * still there would be in the place of the line's own. Empty when the
+     * helper runs none.
+     */
+    suspend fun askBy(runner: LineRunner, host: String, servers: List<String>, bind: String): List<String> {
+        val login = SocksLogin(token(), token())
+        var run: HostProcess? = null
+        return try {
+            withContext(NonCancellable + Dispatchers.IO) {
+                run = HostProcess.runBy(
+                    runner,
+                    binary(),
+                    HostSession.text(CoreDns.asker(servers, login), bind = bind),
+                    onEvent = {},
+                    onStderr = {},
+                    parent = sessionParent,
+                )
+            }
+            runInterruptible(Dispatchers.IO) { answer(checkNotNull(run), login, host) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            log("the server's name could not be asked for behind the kill switch: ${e.message}")
+            emptyList()
+        } finally {
+            withContext(NonCancellable + Dispatchers.IO) { run?.stop() }
+        }
+    }
+
+    private fun answer(run: HostProcess, login: SocksLogin, host: String): List<String> {
+        val start = run.awaitStart(START_WAIT_MS)
+        if (start !is HostProcess.Start.Ready) {
+            val why = (start as? HostProcess.Start.Ended)?.ended?.message ?: "it did not say it served"
+            log("ghostlane-engine did not start to ask for the server's name: $why")
+            return emptyList()
+        }
+        val port = start.inbounds.single().address.substringAfterLast(':').toInt()
+        val proxy = SubscriptionFetchProxy(CoreInbound.LOOPBACK, port, login.username, login.password)
+        return Socks5SocketFactory(proxy).createSocket().use { socket ->
+            socket.connect(InetSocketAddress(InetAddress.getByName(CoreDns.DIRECT_DNS_FALLBACK), 53), ANSWER_MS)
+            socket.soTimeout = ANSWER_MS
+            ServerNames.askOver(socket.getInputStream(), socket.getOutputStream(), host)
         }
     }
 

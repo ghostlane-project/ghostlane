@@ -8,6 +8,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.olcbox.app.net.SocksLogin
+import org.olcbox.app.vpn.desktop.engine.LineRunner
 import java.net.InetAddress
 import java.net.NetworkInterface
 import java.net.StandardProtocolFamily
@@ -44,7 +45,7 @@ internal class MacOsTunController(
     private val askTun: (String) -> List<String> = ::askTheTun,
     /** The current helper's `tun` verb, over the same socket as the other verbs. */
     private val tunClient: MacTunDaemonClient = MacTunDaemonClient(),
-) {
+) : LineRunner {
     /**
      * Whether the tun that was last started answers the system's names, which
      * a helper from before [TunnelDaemonProtocol.PROTOCOL_HOLD] cannot be asked
@@ -74,7 +75,7 @@ internal class MacOsTunController(
      * stands. A line cannot be started before its tunnel then: nothing of it
      * would get out.
      */
-    @Volatile var blockStands = false
+    @Volatile override var blockStands = false
         private set
 
     /** What the helper last said it can do ([helperNow]): run a line's own program, and hold a block. */
@@ -82,7 +83,7 @@ internal class MacOsTunController(
     @Volatile private var canHold = false
 
     /**
-     * Whether a room's engine is the helper's to run: it can run one, and the
+     * Whether a line's program is the helper's to run: it can run one, and the
      * kill switch is on or its block stands. The block lets out what runs in
      * the tunnel's group, and only the helper can put a program there
      * ([TunnelDaemonProtocol.PROTOCOL_LINE]).
@@ -98,7 +99,7 @@ internal class MacOsTunController(
      * the program prints is appended to it, and read from it here as a
      * process's output is read.
      */
-    suspend fun startLine(binary: Path, arguments: List<String>, said: Path): Process {
+    override suspend fun startLine(binary: Path, arguments: List<String>, said: Path): Process {
         suspend fun ask() = client.line(binary.toString(), arguments, said.toString())
         var reply = ask()
         if (reply is DaemonReply.Failure && reply.restarting) {

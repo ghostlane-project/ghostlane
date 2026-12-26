@@ -7,6 +7,12 @@
 # which proves the helper's half of it. A real engine, handed over by K8
 # from the Core build's Apple artifact, is the release's proof.
 #
+# And what a line sends beside the tunnel under the block, which is why the
+# helper runs every line's program there: from the group a site and a resolver
+# are reached on the interface that carries the internet, and by the user's
+# own program neither is. What the group's program says is read from a file in
+# the user's own temporary directory, where the app keeps a session's files.
+#
 # The helper is built by pr-checks.yml from every file of
 # desktopApp/tunneldaemon (its own main replaced by scripts/macos-helper-check/
 # main.swift), and this script is run as root with four arguments:
@@ -64,7 +70,8 @@ leave() {
   pfctl -a "$ANCHOR" -F all >/dev/null 2>&1
   dscacheutil -flushcache 2>/dev/null
   killall -HUP mDNSResponder 2>/dev/null
-  rm -rf "$work" "$LINES/ghostlane-engine" "$LINES/engine-stand-in"
+  rm -rf "$work" "$LINES/ghostlane-engine" "$LINES/engine-stand-in" "$LINES/ask-beside.py"
+  [ -n "${OWN:-}" ] && rm -rf "$OWN"
   rmdir "$LINES" 2>/dev/null
 }
 trap leave EXIT
@@ -219,6 +226,55 @@ cp "$work/engine-stand-in.py" "$work/line/engine-stand-in.py"
 chmod 755 "$work/line/engine-stand-in.py"
 chown -R "$ASKER" "$work/line"
 
+# What a line sends beside the tunnel, on sockets bound to the interface that
+# carries the internet (IP_BOUND_IF, as the engine binds its own): a site, and a
+# name asked of a resolver over UDP and over TCP. A word for each, then it
+# stays until its stdin closes, as a line's program does.
+cat > "$work/line/ask-beside.py" <<'PY'
+#!/usr/bin/env python3
+# argv: <interface> <address of a resolver that also serves port 443> <name>
+import socket, struct, sys
+interface, resolver, name = sys.argv[1:4]
+IP_BOUND_IF = 25
+labels = b"".join(bytes([len(part)]) + part.encode() for part in name.split("."))
+question = struct.pack("!HHHHHH", 0x4747, 0x0100, 1, 0, 0, 0) + labels + b"\0" + struct.pack("!HH", 1, 1)
+def bound(kind):
+    s = socket.socket(socket.AF_INET, kind)
+    s.setsockopt(socket.IPPROTO_IP, IP_BOUND_IF, socket.if_nametoindex(interface))
+    s.settimeout(3)
+    return s
+def answered(said):
+    return "answered" if said[:2] == question[:2] and struct.unpack("!H", said[6:8])[0] > 0 else "no address"
+def site():
+    with bound(socket.SOCK_STREAM) as s:
+        s.connect((resolver, 443))
+        return "answered"
+def udp():
+    with bound(socket.SOCK_DGRAM) as s:
+        for attempt in range(3):
+            s.sendto(question, (resolver, 53))
+            try: return answered(s.recv(512))
+            except socket.timeout: pass
+        raise TimeoutError("no answer")
+def tcp():
+    with bound(socket.SOCK_STREAM) as s:
+        s.connect((resolver, 53))
+        s.sendall(struct.pack("!H", len(question)) + question)
+        size = struct.unpack("!H", s.recv(2, socket.MSG_WAITALL))[0]
+        return answered(s.recv(size, socket.MSG_WAITALL))
+for way in (site, udp, tcp):
+    try: print("%s=%s" % (way.__name__, way()), flush=True)
+    except Exception as error: print("%s=refused %s" % (way.__name__, error), flush=True)
+sys.stdin.buffer.read()
+PY
+chmod 755 "$work/line/ask-beside.py"
+chown "$ASKER" "$work/line/ask-beside.py"
+RESOLVER='8.8.8.8'
+NAME='one.one.one.one'
+beside() { as_user python3 "$work/line/ask-beside.py" "$IF" "$RESOLVER" "$NAME" < /dev/null 2>&1 | tr '\n' ' '; }
+BEFORE="$(beside)"
+expect "with no block the user's own program reaches a site and a resolver" "$BEFORE" '^site=answered udp=answered tcp=answered $'
+
 # The helper, asked over a pipe as in the other Mac checks.
 mkfifo "$work/ask"
 "$HELPER" /nonexistent/sing-box "$ASKER_UID" "$HEV" <"$work/ask" >"$work/said" 2>"$work/helper.err" &
@@ -305,6 +361,19 @@ say "a program outside the group is refused"
 # group. What leaves by the physical interface is let out only from the
 # tunnel's group, so the same user's request there is refused.
 expect "the user cannot reach a server beside the tun" "$(as_user curl -s -o /dev/null -w '%{http_code}' --max-time 5 "http://8.8.8.8/" 2>/dev/null)" '^000$'
+
+say "what a line sends beside the tunnel"
+expect "by the user's own program all of it is refused" "$(beside)" '^site=refused .*udp=refused .*tcp=refused '
+OWN="$(as_user python3 -c 'import os,tempfile; print(tempfile.mkdtemp(prefix="ghostlane-engine-", dir=os.confstr("CS_DARWIN_USER_TEMP_DIR")))')"
+expect "the user has a temporary directory of their own" "$OWN" '^/.*/ghostlane-engine-'
+SAID="$OWN/said"
+as_user touch "$SAID"
+expect "the helper runs the program that asks, in place of the one before it" \
+  "$(ask "$(request_line "$work/line/ask-beside.py" "$SAID" "$IF" "$RESOLVER" "$NAME")")" '^ok=True state=running hold=True protocol=5 line=[1-9][0-9]* '
+expect "which is gone" "$(alive "$LPID")" '^gone$'
+LPID=$(line_pid)
+for _ in $(seq 1 200); do grep -q '^tcp=' "$SAID" 2>/dev/null && break; sleep 0.1; done
+expect "from the group it reaches the site and the resolver" "$(tr '\n' ' ' < "$SAID")" '^site=answered udp=answered tcp=answered $'
 
 say "nothing left behind"
 expect "the helper ends the program" "$(ask '{"verb":"line-stop"}')" '^ok=True state=running hold=True protocol=5 line=0 '

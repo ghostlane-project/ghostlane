@@ -19,9 +19,9 @@ import org.olcbox.app.vpn.shownUnderKillSwitch
  * The block is the packet filter's, loaded by the tunnel helper, which is the
  * one part of the app that is root (`TrafficHold` in the helper has the rules
  * and why each is there). It lets out what is routed into the tunnel's
- * interface; what the tunnel's own sing-box sends, which is every line's way
- * out; the address of the server the tun keeps out of itself; the lease; and
- * the local network, port 53 aside. Everything else is refused, to the program
+ * interface; what runs in the tunnel's group, which is every line's way out;
+ * the address of the server the tun keeps out of itself; the lease; and the
+ * local network, port 53 aside. Everything else is refused, to the program
  * that sent it, at once.
  *
  * What it holds, then: every program's traffic that would have gone to the
@@ -40,14 +40,16 @@ import org.olcbox.app.vpn.shownUnderKillSwitch
  * new tunnel comes up behind it. Restarted as a proxy's, it goes with the
  * tunnel ([keptForWhatComesNext]).
  *
- * Behind a block that stands, nothing of a line gets out except through the
- * tunnel's own process, or in the tunnel's group. A core is started behind its
- * tunnel there, and leaves by the tunnel's rule on its binary. A room's engine
- * cannot: it binds its sockets to the address of the interface that carries
- * the internet, which this system routes beside any tunnel, so behind one its
- * media left in its own name and was refused. The helper runs it instead, in
- * the group the block lets out, and it is started first, as it is without the
- * switch ([order], `DesktopVpnManager.startDesktopMode`).
+ * Behind a block that stands, nothing of a line gets out except in the
+ * tunnel's group. A line binds its sockets to the interface that carries the
+ * internet, which this system routes beside any tunnel, so what the app starts
+ * itself leaves in its own name and is refused: a room's media, a core's
+ * connection to any server but the one the tun was started for, and everything
+ * a core sends past the VPN by the person's rules, the names of those sites
+ * with it. So under the switch the helper runs the line's program, a room's
+ * engine and a core alike, in the group the block lets out, and it is started
+ * first, as it is without the switch ([order],
+ * `DesktopVpnManager.startDesktopMode`).
  */
 internal object MacKillSwitch {
     /**
@@ -71,12 +73,12 @@ internal object MacKillSwitch {
     fun keptForWhatComesNext(switchOn: Boolean, nextMode: DesktopMode): Boolean =
         switchOn && nextMode == DesktopMode.MacTun
 
-    /** How a connect is ordered: what comes first, and who runs a room's engine. */
+    /** How a connect is ordered: what comes first, and who runs the line's program. */
     data class Order(
         /** The tunnel is started before the line, and the line behind it. */
         val tunFirst: Boolean,
-        /** A room's engine is the helper's to run, in the group the block lets out. */
-        val engineByHelper: Boolean
+        /** The line's program is the helper's to run, in the group the block lets out. */
+        val lineByHelper: Boolean
     )
 
     /**
@@ -84,21 +86,21 @@ internal object MacKillSwitch {
      * where no tunnel of the helper's is asked for), the switch, and whether the
      * line is a room.
      *
-     * A room's engine under the switch, or behind a block that stands, is run
+     * Under the switch, or behind a block that stands, a line's program is run
      * by a helper that can run one, and then started as it is without the
-     * switch: first. Behind its tunnel instead, the sockets it binds to the
-     * address of the interface that carries the internet left beside the
-     * tunnel in its own name and were refused, and a carrier with UDP alone
-     * could not be joined. A helper that cannot run it still has it that way.
+     * switch: first. Started by the app instead, the sockets it binds to the
+     * interface that carries the internet left beside the tunnel in the app's
+     * name and were refused: a room with UDP alone could not be joined, and a
+     * core reached the server the tunnel was started for and nothing else.
      *
-     * A core comes behind its tunnel only where a block stands already:
-     * nothing of it gets out through one except by a tunnel's own process.
+     * A helper that cannot run one has the line behind its tunnel: a room
+     * under the switch, a core where a block stands already.
      */
     fun order(helper: MacOsTunController.Helper?, switchOn: Boolean, isRoom: Boolean): Order {
-        if (helper == null) return Order(tunFirst = false, engineByHelper = false)
+        if (helper == null) return Order(tunFirst = false, lineByHelper = false)
         val underSwitch = helper.canHold && switchOn
-        val engineByHelper = isRoom && helper.runsLines && (helper.blockStands || underSwitch)
-        val tunFirst = !engineByHelper && (helper.blockStands || (underSwitch && isRoom))
-        return Order(tunFirst = tunFirst, engineByHelper = engineByHelper)
+        val lineByHelper = helper.runsLines && (helper.blockStands || underSwitch)
+        val tunFirst = !lineByHelper && (helper.blockStands || (underSwitch && isRoom))
+        return Order(tunFirst = tunFirst, lineByHelper = lineByHelper)
     }
 }

@@ -137,8 +137,29 @@ internal class LineRequest(
      * A free loopback port that is not the one given. Asked only by an engine
      * whose line is more than one listener, and only when it is.
      */
-    val anotherPort: (Int) -> Int
+    val anotherPort: (Int) -> Int,
+    /** Who runs the line's program where this app cannot; null where it does itself. */
+    val runner: LineRunner? = null
 )
+
+/**
+ * Who runs a line's program where the app cannot: the Mac's tunnel helper,
+ * under the kill switch. The block refuses whatever the app starts itself
+ * beside the tunnel, on any interface; the helper runs a program in the group
+ * the block lets out ([org.olcbox.app.vpn.desktop.MacKillSwitch]). It runs one
+ * at a time: a start ends the one before it.
+ */
+internal interface LineRunner {
+    /** The block stands now, so nothing the app itself starts, or asks, gets out beside the tunnel. */
+    val blockStands: Boolean
+
+    /**
+     * Runs [binary] with [arguments], as this app's user. [said] is a file of
+     * this app's, there and empty: what the program prints is appended to it,
+     * and read from it as the output of the process this returns.
+     */
+    suspend fun startLine(binary: Path, arguments: List<String>, said: Path): Process
+}
 
 /** The front before a room: it listens on [port], demands [login] and hands on to the room's own port. */
 internal class FrontRequest(

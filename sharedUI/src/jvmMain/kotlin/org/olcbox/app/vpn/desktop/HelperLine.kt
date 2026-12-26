@@ -13,13 +13,18 @@ import java.nio.file.StandardOpenOption
  *
  * A line's program that the Mac's tunnel helper runs is not this app's child,
  * so there is no pipe to it. It appends to a file of the app's instead.
+ *
+ * What has been read is of no more use, and a session can last for weeks with
+ * verbose logs on: past [keepBytes] the file is emptied once all of it is read.
+ * A writer that appends goes on from its start.
  */
 internal class FollowedFile(
     file: Path,
     private val alive: () -> Boolean,
-    private val pollMs: Long = POLL_MS
+    private val pollMs: Long = POLL_MS,
+    private val keepBytes: Long = KEEP_BYTES
 ) : InputStream() {
-    private val channel = FileChannel.open(file, StandardOpenOption.READ)
+    private val channel = FileChannel.open(file, StandardOpenOption.READ, StandardOpenOption.WRITE)
 
     @Volatile private var closed = false
 
@@ -37,6 +42,7 @@ internal class FollowedFile(
             // Asked before the read: what a writer added as it ended is read
             // on this turn, and the end is said on the next.
             if (!wasAlive) return -1
+            if (channel.position() > keepBytes) channel.truncate(0)
             try {
                 Thread.sleep(pollMs)
             } catch (_: InterruptedException) {
@@ -54,6 +60,7 @@ internal class FollowedFile(
 
     private companion object {
         const val POLL_MS = 50L
+        const val KEEP_BYTES = 8L * 1024 * 1024
     }
 }
 

@@ -986,21 +986,20 @@ class DesktopVpnManager private constructor(
 
             // The Mac's kill switch ([MacKillSwitch]). Behind a block that
             // stands, from a tunnel that died or from a session being
-            // restarted, nothing of a core's gets out except through a
-            // tunnel's own process, and no name can be asked. So there the
-            // tunnel comes first and the core is started behind it, as a line
-            // that came later in a session is.
+            // restarted, nothing of a line's gets out except in the tunnel's
+            // group, and no name can be asked by the app or the system.
             val helper = if (desktopMode == DesktopMode.MacTun) macOsTunController.helperNow() else null
-            // A room's engine under the switch is the helper's to run, in the
-            // group the block lets out, and is then started as it is without
-            // the switch: first, by the interface that carries the internet,
-            // whether a block stands or not. Behind its tunnel instead (as a
-            // helper that cannot run it still has it), its sockets, which it
-            // binds to that interface's address, left beside the tunnel in its
-            // own name and were refused: a carrier with UDP alone could not be
-            // joined at all.
+            // So a line's program under the switch, a room's engine and a core
+            // alike, is the helper's to run, in the group the block lets out,
+            // and is then started as it is without the switch: first, by the
+            // interface that carries the internet, whether a block stands or
+            // not. Started by the app instead (as a helper that cannot run it
+            // still has it, behind its tunnel), its sockets, which it binds to
+            // that interface, left beside the tunnel in its own name and were
+            // refused: a room with UDP alone could not be joined at all, and
+            // what a core sends past the VPN went nowhere.
             val order = MacKillSwitch.order(helper, _socksProxySettings.value.killSwitch, isRoom = isOlcrtc)
-            val engineByHelper = order.engineByHelper
+            val lineByHelper = order.lineByHelper
             val tunFirst = order.tunFirst
             // Whom a line of this session asks for names, its first as those
             // of another location later: the resolvers the machine really has.
@@ -1019,7 +1018,7 @@ class DesktopVpnManager private constructor(
                         startupFailure = startupFailure,
                         logOutput = true,
                         privileged = desktopMode == DesktopMode.LinuxTun && engine.room.rootBesideLinuxTun,
-                        byHelper = engineByHelper,
+                        byHelper = lineByHelper,
                         dtlsProfile = dtlsProfile,
                         dnsServer = ownResolvers?.let(DesktopDnsResolver::engineServers) ?: DesktopDnsResolver.current(),
                         front = frontPort?.takeIf { frontInRoom }?.let {
@@ -1054,7 +1053,8 @@ class DesktopVpnManager private constructor(
                         besideTun = desktopMode == DesktopMode.LinuxTun,
                         bindsToWayOut = desktopMode == DesktopMode.LinuxTun || desktopMode == DesktopMode.MacTun,
                         login = outsideLogin,
-                        resolvers = ownResolvers
+                        resolvers = ownResolvers,
+                        byHelper = lineByHelper
                     )
                 }
             }
@@ -1653,7 +1653,7 @@ class DesktopVpnManager private constructor(
      * besides the system: the machine's own, read before the tun came up, null
      * in proxy mode. They are for Windows and macOS, where the system's list
      * is the tun's once it is up; under [besideTun] they are read again every
-     * time.
+     * time. [byHelper] is a Mac's kill switch ([MacKillSwitch]).
      */
     private suspend fun startDesktopCore(
         location: LocationConfig,
@@ -1668,7 +1668,8 @@ class DesktopVpnManager private constructor(
          */
         bindsToWayOut: Boolean = besideTun,
         login: SocksLogin? = null,
-        resolvers: List<String>? = null
+        resolvers: List<String>? = null,
+        byHelper: Boolean = false
     ): () -> Boolean {
         val raw = location.rawLink ?: error("core location has no link")
         val spec = org.olcbox.app.net.LinkParser.parse(raw) ?: error("unparseable core link")
@@ -1698,7 +1699,8 @@ class DesktopVpnManager private constructor(
                 // In the Windows tun every line is bound: hev's adapter takes the
                 // machine's default route, and nothing else leaves it.
                 bindInterface = windowsWayOut,
-                anotherPort = ::allocateVerifyPort
+                anotherPort = ::allocateVerifyPort,
+                runner = macOsTunController.takeIf { byHelper }
             )
         )
         lineStartDone()
@@ -3188,7 +3190,8 @@ class DesktopVpnManager private constructor(
                             bindsToWayOut = line.desktopMode == DesktopMode.LinuxTun ||
                                 line.desktopMode == DesktopMode.MacTun,
                             login = line.login,
-                            resolvers = line.session.resolvers
+                            resolvers = line.session.resolvers,
+                            byHelper = line.runByHelper()
                         )
                     } else if (line.frontPort != null && frontRouting is Routing.Rules) {
                         startOlcRtcFront(
@@ -3423,7 +3426,9 @@ class DesktopVpnManager private constructor(
      *
      * A core line is probed by a core of its own first ([probePasses]), so a
      * dead one costs a probe and leaves the session's line as it was. An
-     * olcRTC room is connected, which is its only test.
+     * olcRTC room is connected, which is its only test, and so is a core line
+     * behind a Mac's kill switch: a probe's core is the app's own, and the
+     * block refuses it.
      */
     private suspend fun lookAtOtherLines(
         line: SessionLine,
@@ -3519,7 +3524,9 @@ class DesktopVpnManager private constructor(
             val entry = step.entry
             val location = entry.location.normalized()
             if (!location.isComplete()) continue
-            if (step is SmartConnect.Step.Probe && !probePasses(line, location, boundInterface)) {
+            val probed = step is SmartConnect.Step.Probe &&
+                !(line.desktopMode == DesktopMode.MacTun && macOsTunController.blockStands)
+            if (probed && !probePasses(line, location, boundInterface)) {
                 addLog("${entry.nameForLog()} did not pass its check")
                 continue
             }
@@ -3854,8 +3861,7 @@ class DesktopVpnManager private constructor(
             startupFailure = startupFailure,
             logOutput = true,
             privileged = line.desktopMode == DesktopMode.LinuxTun && engine.room.rootBesideLinuxTun,
-            byHelper = line.desktopMode == DesktopMode.MacTun &&
-                macOsTunController.runsLineUnder(_socksProxySettings.value.killSwitch),
+            byHelper = line.runByHelper(),
             dtlsProfile = line.dtlsProfile,
             dnsServer = line.session.resolvers?.let(DesktopDnsResolver::engineServers) ?: DesktopDnsResolver.current(),
             front = (line.coreRouting as? Routing.Rules)?.let { rules ->
@@ -3908,6 +3914,10 @@ class DesktopVpnManager private constructor(
             )
         }
     }
+
+    /** Whether this line's program is the Mac helper's to run: the kill switch is on, or its block stands. */
+    private fun SessionLine.runByHelper(): Boolean =
+        desktopMode == DesktopMode.MacTun && macOsTunController.runsLineUnder(_socksProxySettings.value.killSwitch)
 
     /** What a restart leaves in place, as the log names it. */
     private fun SessionLine.heldName(): String =
