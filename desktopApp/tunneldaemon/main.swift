@@ -91,7 +91,12 @@ chmod(socketPath, 0o666)
 
 while true {
     let client = accept(listener, nil, nil)
-    if client < 0 { continue }
+    if client < 0 {
+        // What does not pass by itself (no descriptor left) would be asked
+        // again without a pause, on a core of its own.
+        if errno != EINTR { usleep(100_000) }
+        continue
+    }
 
     guard PeerAuthority.isTrusted(fd: client) else {
         send(Data("{\"ok\":false,\"error\":\"unauthorized\",\"logTail\":\"\"}\n".utf8), to: client)
