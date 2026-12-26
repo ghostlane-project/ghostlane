@@ -11,7 +11,9 @@
 #     toolchain;
 #   - it takes rustls from anywhere but ghostlane-project/shaped-rustls: the
 #     [patch.crates-io] line of its Cargo.toml and the source its Cargo.lock
-#     records must both name that repository;
+#     records must both name that repository, under the package name the tree
+#     uses (shaped-rustls, or rustls before the core took that name), and no
+#     second rustls may stand beside it;
 #   - its Cargo.lock names a git source outside ghostlane-project.
 # <dir> is replaced, but only when it is empty, absent or an earlier checkout
 # of the same repository: never /, $HOME or a directory of something else.
@@ -44,7 +46,7 @@ remote="https://github.com/${CORE_REPO}.git"
 # check_tree <dir>: the toolchain and the TLS source of a checked-out tree.
 # Prints the rustls revision the tree takes.
 check_tree() {
-    local tree="$1" chan tls_repo patch_line lock_source other_git
+    local tree="$1" chan tls_repo tls_package patch_line lock_source other_git
     chan="$(sed -n 's/^channel *= *"\(.*\)" *$/\1/p' "${tree}/rust-toolchain.toml")"
     if [ "${chan}" != "${CORE_TOOLCHAIN}" ]; then
         echo "rust-toolchain.toml at ${CORE_COMMIT:0:12} asks for '${chan}'; the pin file names '${CORE_TOOLCHAIN}'" >&2
@@ -52,7 +54,9 @@ check_tree() {
     fi
     # rustls, from our shaped-rustls fork and nowhere else.
     tls_repo="https://github.com/${SHAPED_RUSTLS_REPO}"
-    patch_line="$(awk '/^\[patch\.crates-io\]/{on=1; next} /^\[/{on=0} on && /^rustls[ =]/' "${tree}/Cargo.toml")"
+    tls_package="$(sed -n 's/^rustls = {.*[{ ,]package = "\([^"]*\)".*/\1/p' "${tree}/Cargo.toml" | head -n 1)"
+    tls_package="${tls_package:-rustls}"
+    patch_line="$(awk -v name="${tls_package}" '/^\[patch\.crates-io\]/{on=1; next} /^\[/{on=0} on && $1 == name' "${tree}/Cargo.toml")"
     case "${patch_line}" in
         *"git = \"${tls_repo}\""*) ;;
         *)
@@ -60,7 +64,7 @@ check_tree() {
             return 1
             ;;
     esac
-    lock_source="$(awk '/^\[\[package\]\]/{name=""} /^name = /{name=$3} /^source = / && name == "\"rustls\"" {print $3}' "${tree}/Cargo.lock")"
+    lock_source="$(awk -v want="\"${tls_package}\"" '/^\[\[package\]\]/{name=""} /^name = /{name=$3} /^source = / && name == want {print $3}' "${tree}/Cargo.lock")"
     case "${lock_source}" in
         "\"git+${tls_repo}?rev="*) ;;
         *)
@@ -68,6 +72,10 @@ check_tree() {
             return 1
             ;;
     esac
+    if [ "${tls_package}" != rustls ] && grep -qx 'name = "rustls"' "${tree}/Cargo.lock"; then
+        echo "Cargo.lock at ${CORE_COMMIT:0:12} holds a second rustls beside ${tls_package}" >&2
+        return 1
+    fi
     other_git="$(grep -E '^source = "git\+' "${tree}/Cargo.lock" | grep -vF 'source = "git+https://github.com/ghostlane-project/' || true)"
     if [ -n "${other_git}" ]; then
         echo "Cargo.lock at ${CORE_COMMIT:0:12} names git sources outside ghostlane-project:" >&2

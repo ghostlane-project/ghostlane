@@ -24,8 +24,12 @@ theirs="https://github.com/another-owner/shaped-rustls"
 rev="$(printf 'd%.0s' {1..40})"
 
 # tree <dir> <channel> <rustls repo in Cargo.toml> <rustls repo in Cargo.lock> [extra lock source]
+# The TLS package has a name of its own; `named=rustls tree ...` makes the older
+# shape, in which our fork stands in for the crate rustls itself.
 tree() {
-    local dir="$1"
+    local dir="$1" named="${named:-shaped-rustls}" dependency
+    if [ "${named}" = rustls ]; then dependency='version = "0.23"'
+    else dependency="package = \"${named}\", version = \"0.23.4600\""; fi
     rm -rf "${dir}"
     mkdir -p "${dir}"
     printf '[toolchain]\nchannel = "%s"\nprofile = "minimal"\n' "$2" > "${dir}/rust-toolchain.toml"
@@ -34,11 +38,11 @@ tree() {
 members = ["crates/xray-ffi"]
 
 [workspace.dependencies]
-rustls = { version = "0.23", default-features = false }
+rustls = { ${dependency}, default-features = false }
 
 [patch.crates-io]
 quinn = { path = "vendor/quinn" }
-rustls = { git = "$3", rev = "${rev}" }
+${named} = { git = "$3", rev = "${rev}" }
 
 [profile.release]
 lto = "thin"
@@ -51,8 +55,8 @@ name = "quinn"
 version = "0.11.9"
 
 [[package]]
-name = "rustls"
-version = "0.23.40"
+name = "${named}"
+version = "0.23.4600"
 source = "git+$4?rev=${rev}#${rev}"
 dependencies = [
  "ring",
@@ -74,6 +78,9 @@ check() { bash "${script}" --check-tree "$1" > "${work}/out" 2>&1; }
 tree "${work}/t1" "${toolchain}" "${ours}" "${ours}"
 if check "${work}/t1"; then pass "a tree taking rustls from ghostlane-project/shaped-rustls passes"
 else fail "a tree taking rustls from ghostlane-project/shaped-rustls passes"; cat "${work}/out"; fi
+named=rustls tree "${work}/t1b" "${toolchain}" "${ours}" "${ours}"
+if check "${work}/t1b"; then pass "a tree of before the fork's own name passes"
+else fail "a tree of before the fork's own name passes"; cat "${work}/out"; fi
 
 # 2. Upstream's shape: rustls from another owner's repository.
 tree "${work}/t2" "${toolchain}" "${theirs}" "${theirs}"
@@ -86,6 +93,22 @@ tree "${work}/t3" "${toolchain}" "${ours}" "${theirs}"
 if ! check "${work}/t3" && said "Cargo.lock" && said "not ${ours}"; then
     pass "a Cargo.lock still recording the upstream rustls is refused"
 else fail "a Cargo.lock still recording the upstream rustls is refused"; cat "${work}/out"; fi
+
+# 3b. The fork has a published copy on crates.io: without our patch line cargo
+#     takes that one, and a dependency may bring the plain rustls beside ours.
+tree "${work}/t3b" "${toolchain}" "${ours}" "${ours}"
+sed -i.bak '/^shaped-rustls = /d' "${work}/t3b/Cargo.toml"
+if ! check "${work}/t3b" && said "says 'nothing'"; then pass "the published shaped-rustls is refused"
+else fail "the published shaped-rustls is refused"; cat "${work}/out"; fi
+tree "${work}/t3c" "${toolchain}" "${ours}" "${ours}"
+sed -i.bak 's|^source = "git+.*|source = "registry+https://github.com/rust-lang/crates.io-index"|' "${work}/t3c/Cargo.lock"
+if ! check "${work}/t3c" && said "Cargo.lock" && said "not ${ours}"; then
+    pass "a Cargo.lock recording the published shaped-rustls is refused"
+else fail "a Cargo.lock recording the published shaped-rustls is refused"; cat "${work}/out"; fi
+tree "${work}/t3d" "${toolchain}" "${ours}" "${ours}"
+printf '\n[[package]]\nname = "rustls"\nversion = "0.23.46"\n' >> "${work}/t3d/Cargo.lock"
+if ! check "${work}/t3d" && said "a second rustls"; then pass "a second rustls beside ours is refused"
+else fail "a second rustls beside ours is refused"; cat "${work}/out"; fi
 
 # 4. A repository merely named like ours (a prefix) is not ours.
 tree "${work}/t4" "${toolchain}" "${ours}-mirror" "${ours}-mirror"
