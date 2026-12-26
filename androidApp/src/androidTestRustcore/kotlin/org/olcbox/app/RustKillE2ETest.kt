@@ -110,7 +110,7 @@ class RustKillE2ETest {
     fun armTheSessionForTheShell() {
         val args = InstrumentationRegistry.getArguments()
         assumeTrue(
-            "only scripts/rust-core-android-kill.sh and -soak.sh arm a session (-e rustKill arm)",
+            "only scripts/rust-core-android-kill.sh, -rest.sh and -soak.sh arm a session (-e rustKill arm)",
             args.getString("rustKill") == "arm"
         )
         val link = args.getString("rustKillLink").orEmpty()
