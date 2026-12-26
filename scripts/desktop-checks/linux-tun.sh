@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # desktop-check-os: linux
 # desktop-check-paths: sharedUI/src/jvmMain/kotlin/org/olcbox/app/vpn/desktop/LinuxTunController.kt
+# desktop-check-paths: sharedUI/src/jvmMain/kotlin/org/olcbox/app/vpn/desktop/LinuxRoot.kt
 # desktop-check-paths: sharedUI/src/jvmTest/kotlin/org/olcbox/app/vpn/desktop/LinuxTunRealTest.kt
 # desktop-check-paths: androidApp/src/main/jni/hev-socks5-tunnel/**
 #
@@ -43,6 +44,12 @@
 # over the real one in a mount namespace of the test's own, which writes down
 # what it was asked. Nothing of the runner's own network, routes or resolver
 # changes.
+#
+# In that mount namespace /run runs no programs (noexec), as Ubuntu and Debian
+# mount it and some clouds' runners do not: root's directory under it has to
+# get a tmpfs of its own, on every runner. /run is bound on itself with what is
+# mounted below it (`ip netns` keeps its namespaces there) and that bind alone
+# is remounted; the runner's own /run stays as it was.
 #
 # Run by rust-desktop.yml on the Linux leg:
 #   bash scripts/desktop-checks/linux-tun.sh
@@ -558,8 +565,8 @@ class=org.olcbox.app.vpn.desktop.LinuxTunRealTest
 (cd "$root" && ./gradlew --stop) > /dev/null 2>&1 || true
 rm -f "$results/TEST-$class.xml"
 
-# As root: a mount namespace with the stand-in over resolvectl, the client
-# namespace, then the user again for Gradle and the test, whose own sudo -n
+# As root: a mount namespace with /run noexec and the stand-in over resolvectl,
+# the client namespace, then the user again for Gradle and the test, whose own sudo -n
 # runs hev and the scripts as the app's does.
 cat > "$work/as-user.py" <<'PY'
 import os, pwd, sys
@@ -583,7 +590,8 @@ sudo -n -E env USER_PATH="$PATH" USER_HOME="$HOME" \
   LINUX_TUN_CHECK="$work/check.json" GHOSTLANE_ENGINE_BINARY="$engine" GHOSTLANE_CORE_COMMIT="$commit" \
   OLCBOX_LINUX_PRIVILEGE=sudo \
   unshare --mount --propagation private -- \
-  sh -c '[ -z "$1" ] || mount --bind "$2" "$1" || exit 1; shift 2; exec "$@"' _ "$resolvectl_real" "$work/shim/resolvectl" \
+  sh -c 'mount --rbind /run /run && mount -o remount,bind,noexec /run || exit 1
+    [ -z "$1" ] || mount --bind "$2" "$1" || exit 1; shift 2; exec "$@"' _ "$resolvectl_real" "$work/shim/resolvectl" \
   ip netns exec "$client" python3 -I "$work/as-user.py" "$(id -u)" "$(id -g)" "$root" \
   ./gradlew :sharedUI:jvmTest --rerun --offline --no-daemon --tests "$class" --stacktrace
 gradle=$?

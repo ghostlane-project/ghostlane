@@ -964,6 +964,7 @@ internal class LinuxTunController(
             if (runDir == null) "" else "\n" + """
                 if [ "${'$'}#" -gt 0 ]; then
                   cd /
+                  ${LinuxRoot.unmountLine(shellSingleQuote(runDir))}
                   rm -rf -- ${shellSingleQuote(runDir)}
                 fi
             """.trimIndent()

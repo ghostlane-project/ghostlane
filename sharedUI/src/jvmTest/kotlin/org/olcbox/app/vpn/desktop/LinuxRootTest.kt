@@ -299,6 +299,135 @@ class LinuxRootTest {
         assertFalse(Files.exists(dir))
     }
 
+    // ---- a directory that runs nothing, and one that is a mount ----------------------
+
+    /**
+     * How this machine gives a test mounts of its own, seen by nobody else:
+     * as root, through a user namespace, or through a `sudo` that asks
+     * nothing. A network namespace goes with it, for the down script's `ip`.
+     * Null where there is none of the three.
+     */
+    private fun ownMounts(at: Path): List<String>? = listOf(
+        listOf("unshare", "--mount", "--net", "--propagation", "private"),
+        listOf("unshare", "--user", "--map-root-user", "--mount", "--net"),
+        listOf("sudo", "-n", "unshare", "--mount", "--net", "--propagation", "private")
+    ).firstOrNull { prefix ->
+        runCatching {
+            val probe = ProcessBuilder(prefix + listOf("/bin/sh", "-c", "mount -t tmpfs none \"\$1\"", "probe", "$at"))
+                .redirectErrorStream(true).start()
+            probe.inputStream.readBytes()
+            probe.waitFor(30, TimeUnit.SECONDS) && probe.exitValue() == 0
+        }.getOrDefault(false)
+    }
+
+    /**
+     * [scenario] as root over mounts of its own. `$1` is a tmpfs that runs
+     * nothing, as `/run` is on many systems; the rest are [args], from `$2`.
+     * `mounts` says how many mounts are on a path or below it.
+     */
+    private fun onNoExec(base: Path, scenario: String, vararg args: String): Ran {
+        linux()
+        val prefix = ownMounts(base)
+        assumeTrue("no root, user namespace or passwordless sudo to mount with", prefix != null)
+        val script = "mount -t tmpfs -o noexec,mode=755 none \"\$1\" || exit 96\n" +
+            "mounts() { grep -c \" \$1[ /]\" /proc/self/mounts || true; }\n" + scenario
+        val process = ProcessBuilder(prefix!! + listOf("/bin/sh", "-c", script, "scenario", "$base") + args)
+            .redirectErrorStream(true)
+            .start()
+        process.outputStream.close()
+        val out = process.inputStream.bufferedReader().readText()
+        assertTrue(process.waitFor(60, TimeUnit.SECONDS))
+        return Ran(process.exitValue(), out)
+    }
+
+    @Test
+    fun whereItsDirectoryRunsNothingHevRunsFromATmpfsOfTheProgramsOwnWhichGoesAfterwards() {
+        val work = scratch()
+        val base = Files.createDirectory(work.resolve("run"))
+        val dir = base.resolve("root")
+        val hev = work.resolve("hev")
+        Files.writeString(
+            hev,
+            "#!/bin/sh\necho hev ran\necho \"mode \$(stat -c %a $dir)\"\ngrep \" $dir \" /proc/self/mounts\n"
+        )
+        val ran = onNoExec(
+            base,
+            "printf 'c\\n${LinuxRoot.CONFIG_END}\\n' | /bin/sh -c \"\$2\" ghostlane-root hev \"\$3\" \"\$4\" U D true true\n" +
+                "echo \"exit \$?\"\necho \"left \$(ls -A \"\$1\") \$(mounts \"\$1/root\")\"",
+            testProgram(dir), hev.toString(), sha256(hev)
+        )
+        assertTrue("hev ran" in ran.out && "exit 0" in ran.out, ran.out)
+        assertTrue("mode 700" in ran.out, ran.out)
+        val mounted = ran.out.lines().single { " $dir tmpfs " in it }.split(' ')[3].split(',')
+        assertTrue("nosuid" in mounted && "nodev" in mounted && "noexec" !in mounted, ran.out)
+        assertTrue("left  0" in ran.out, ran.out)
+    }
+
+    // A run that was killed leaves its mount: the next one uses it, and a removal takes it.
+    @Test
+    fun aMountThatWasLeftIsUsedAgainAndNotStackedAndTheCleanupTakesIt() {
+        val work = scratch()
+        val base = Files.createDirectory(work.resolve("run"))
+        val dir = base.resolve("root")
+        val ran = onNoExec(
+            base,
+            "clean() { /bin/sh -c \"\$2\" ghostlane-root cleanup \"\$1\" \"\$3\" || echo \"failed \$?\"; }\n" +
+                "p=\$2\n" +
+                "run() { clean \"\$1\" \"\$p\" '#!/bin/sh\necho script ran'; echo \"\$1 \$(mounts $dir)\"; }\n" +
+                "run KEEP\necho x=1 > $dir/linux-rp-filter.state\nrun KEEP\n" +
+                "echo \"state \$(cat $dir/linux-rp-filter.state)\"\nrun REMOVE\n" +
+                "echo \"left \$(ls -A \"\$1\")\"",
+            testProgram(dir)
+        )
+        assertEquals(
+            listOf("script ran", "KEEP 1", "script ran", "KEEP 1", "state x=1", "script ran", "REMOVE 0", "left "),
+            said(ran.out), ran.out
+        )
+    }
+
+    // hev runs its pre-down from inside the directory, which is busy for as long as it does.
+    @Test
+    fun hevsPreDownTakesAMountedDirectoryAwayFromInsideIt() {
+        val work = scratch()
+        val base = Files.createDirectory(work.resolve("run"))
+        val dir = base.resolve("root")
+        val down = LinuxTunController.downScriptContent("$dir/state", endsRunDir = "$dir")
+        val stubs = Files.createDirectory(work.resolve("stubs"))
+        for (name in listOf("ip", "resolvectl")) {
+            Files.writeString(stubs.resolve(name), "#!/bin/sh\n")
+            Files.setPosixFilePermissions(stubs.resolve(name), PosixFilePermissions.fromString("rwxr-xr-x"))
+        }
+        val ran = onNoExec(
+            base,
+            "mkdir \"\$1/root\"\nmount -t tmpfs -o mode=700 none \"\$1/root\"\n" +
+                "printf '%s\\n' \"\$2\" > \"\$1/root/down.sh\"\nchmod 700 \"\$1/root/down.sh\"\n" +
+                "PATH=\$3:\$PATH \"\$1/root/down.sh\" tun 5\necho \"exit \$?\"\n" +
+                "echo \"left \$(ls -A \"\$1\") \$(mounts \"\$1/root\")\"",
+            down, stubs.toString()
+        )
+        assertEquals(listOf("exit 0", "left  0"), said(ran.out), ran.out)
+    }
+
+    @Test
+    fun aDirectoryThatRunsNothingAndTakesNoMountIsRefusedByName() {
+        val work = scratch()
+        val base = Files.createDirectory(work.resolve("run"))
+        val dir = base.resolve("root")
+        val stubs = Files.createDirectory(work.resolve("stubs"))
+        Files.writeString(stubs.resolve("mount"), "#!/bin/sh\nexit 32\n")
+        Files.setPosixFilePermissions(stubs.resolve("mount"), PosixFilePermissions.fromString("rwxr-xr-x"))
+        val program = testProgram(dir).replace("PATH=/usr/local/sbin", "PATH=$stubs:/usr/local/sbin")
+        val ran = onNoExec(
+            base,
+            "/bin/sh -c \"\$2\" ghostlane-root cleanup KEEP true\necho \"exit \$?\"\necho \"left \$(ls -A \"\$1\")\"",
+            program
+        )
+        assertEquals(
+            listOf("${LinuxRoot.REFUSED}: no program can be run from $dir", "exit 1", "left "),
+            said(ran.out), ran.out
+        )
+    }
+
     @Test
     fun theProgramIsValidShell() {
         linux()

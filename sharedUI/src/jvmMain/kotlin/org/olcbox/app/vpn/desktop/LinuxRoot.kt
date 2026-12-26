@@ -15,6 +15,10 @@ import java.security.MessageDigest
  * given and refuses on a mismatch, writes the scripts there, and runs
  * everything from there. hev's own pre-down and post-up scripts are those.
  *
+ * On many systems `/run` runs no programs (initramfs-tools mounts it
+ * `noexec`: Ubuntu, Debian). The program tries that with a script of its own
+ * and, where it is so, puts a tmpfs of the directory's own over it.
+ *
  * One root process lasts as long as the tunnel: it starts hev, then waits on
  * its standard input. A stop line, or the input closing because the app is
  * gone, makes it take the tunnel down itself, so one connection asks for the
@@ -52,6 +56,15 @@ internal object LinuxRoot {
     const val REFUSED = "ghostlane: refused"
 
     /**
+     * The shell line that takes off whatever is mounted on [dir] itself, lazily
+     * when it is busy: hev's pre-down runs from inside it. It ends at the
+     * first try that finds nothing mounted there, which fails and says so to
+     * nobody.
+     */
+    fun unmountLine(dir: String): String =
+        "while umount -- $dir 2>/dev/null || umount -l -- $dir 2>/dev/null; do :; done"
+
+    /**
      * The program root runs. Fixed text: nothing of it is made from a value,
      * the values are its arguments. `$1` is the mode:
      *
@@ -77,9 +90,38 @@ internal object LinuxRoot {
         made=
         [ -e "${'$'}d" ] || made=1
         mkdir -p -- "${'$'}d"
-        chown 0:0 -- "${'$'}d"
-        chmod 700 -- "${'$'}d"
-        [ -d "${'$'}d" ] && [ "${'$'}(stat -c %u -- "${'$'}d")" = 0 ] || refuse "${'$'}d is not root's"
+        own() {
+          chown 0:0 -- "${'$'}d"
+          chmod 700 -- "${'$'}d"
+          [ -d "${'$'}d" ] && [ "${'$'}(stat -c %u -- "${'$'}d")" = 0 ] || refuse "${'$'}d is not root's"
+        }
+        # The directory goes, and first what was mounted on it.
+        gone() {
+          cd /
+          ${unmountLine("\"${'$'}d\"")}
+          rm -rf -- "${'$'}d"
+        }
+        # Whether a program can be run from it, tried with a script of root's own.
+        runs() {
+          printf '#!/bin/sh\n' > "${'$'}d/probe.${'$'}${'$'}"
+          chmod 700 -- "${'$'}d/probe.${'$'}${'$'}"
+          ran=0
+          "${'$'}d/probe.${'$'}${'$'}" 2>/dev/null || ran=1
+          rm -f -- "${'$'}d/probe.${'$'}${'$'}"
+          return "${'$'}ran"
+        }
+        unfit() {
+          [ -z "${'$'}made" ] || gone
+          refuse "no program can be run from ${'$'}d"
+        }
+        own
+        if ! runs; then
+          # A tmpfs of its own, without noexec: the engine is about 48 MB, and
+          # one that is still running keeps its copy while the next is made.
+          mount -t tmpfs -o mode=700,nosuid,nodev,size=256m ghostlane-tun "${'$'}d" || unfit
+          own
+          runs || { umount -- "${'$'}d" || true; unfit; }
+        fi
         stage() {
           rm -f -- "${'$'}d/${'$'}1"
           cat -- "${'$'}2" > "${'$'}d/${'$'}1"
@@ -107,7 +149,7 @@ internal object LinuxRoot {
             if [ -z "${'$'}whole" ]; then
               # The app gave the connect up. What was made for it goes, or the
               # stop would ask for the password again only to remove it.
-              if [ -n "${'$'}made" ]; then cd /; rm -rf -- "${'$'}d"; fi
+              [ -z "${'$'}made" ] || gone
               refuse "the config did not arrive whole"
             fi
             echo "$READY"
@@ -142,8 +184,7 @@ internal object LinuxRoot {
             /bin/sh -c "${'$'}script" ghostlane-end || true
             # A block that is kept keeps the values it has to put back.
             if [ ! -e "${'$'}d/linux-rp-filter.state" ]; then
-              cd /
-              rm -rf -- "${'$'}d"
+              gone
             fi
             exit "${'$'}rc"
             ;;
@@ -153,8 +194,7 @@ internal object LinuxRoot {
             rc=0
             "${'$'}d/linux-tun-down.sh" || rc=${'$'}?
             if [ "${'$'}1" = REMOVE ]; then
-              cd /
-              rm -rf -- "${'$'}d"
+              gone
             fi
             exit "${'$'}rc"
             ;;
