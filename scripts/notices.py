@@ -21,6 +21,7 @@ dropped by `fill --prune`.
 Python 3.11+, standard library only.
 """
 import argparse
+import glob
 import json
 import os
 import re
@@ -159,6 +160,18 @@ def find_registry_licence(registry, name, version):
     return None
 
 
+def find_tree_licence(tree, name):
+    """The licence of the crate NAME in a checkout of the core: a vendored copy's
+    own, whatever the directory is called; the core's for a crate the core wrote."""
+    for own, places in ((False, ("vendor", "olc/vendor")), (True, ("crates", "olc"))):
+        for place in places:
+            for p in sorted(glob.glob(os.path.join(glob.escape(tree), place, "*", "Cargo.toml"))):
+                text = open(p).read()
+                if tomllib.loads(text).get("package", {}).get("name") == name:
+                    return licence_from_toml(text) or ("MPL-2.0" if own else None)
+    return None
+
+
 def crates_io_licence(name, version):
     req = urllib.request.Request(f"https://crates.io/api/v1/crates/{name}/{version}", headers={"User-Agent": UA})
     import time
@@ -180,13 +193,7 @@ def fill(args):
             continue
         lic = None
         if kind == "path" and args.core_tree:
-            for rel in (f"vendor/{name}", f"olc/vendor/{name}-{version}", f"olc/{name}", f"crates/{name}"):
-                p = os.path.join(args.core_tree, rel, "Cargo.toml")
-                if os.path.exists(p):
-                    lic = licence_from_toml(open(p).read())
-                    break
-            if lic is None:
-                lic = "MPL-2.0"
+            lic = find_tree_licence(args.core_tree, name)
         elif kind == "registry":
             lic = find_registry_licence(registry, name, version) or crates_io_licence(name, version)
         if not lic:
