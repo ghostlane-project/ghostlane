@@ -525,6 +525,10 @@ val stageCheckNative = tasks.register<Copy>("stageCheckNative") {
     providers.environmentVariable("GHOSTLANE_ENGINE_BINARY").orNull?.takeIf { it.isNotBlank() }?.let { binary ->
         from(binary) { rename { engineName } }
     }
+    // Windows's hev.exe and wintun.dll, for a check that runs the app's own manager.
+    providers.environmentVariable("HEV_WINDOWS_DIR").orNull?.takeIf { it.isNotBlank() }?.let { directory ->
+        from(directory) { include("hev.exe", "wintun.dll") }
+    }
 }
 
 tasks.withType<org.gradle.api.tasks.testing.Test>().matching { it.name == "jvmTest" }.configureEach {

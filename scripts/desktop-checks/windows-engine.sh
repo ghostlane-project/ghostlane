@@ -2,6 +2,8 @@
 # desktop-check-os: windows
 # desktop-check-paths: sharedUI/src/jvmTest/kotlin/org/olcbox/app/vpn/desktop/engine/host/WindowsHostEngineRealTest.kt
 # desktop-check-paths: sharedUI/src/jvmTest/kotlin/org/olcbox/app/vpn/desktop/engine/host/WindowsDefaultTest.kt
+# desktop-check-paths: sharedUI/src/jvmTest/kotlin/org/olcbox/app/vpn/desktop/engine/host/DesktopRestRealTest.kt
+# desktop-check-paths: sharedUI/src/jvmTest/kotlin/org/olcbox/app/vpn/desktop/AtRest.kt
 #
 # The Windows desktop on ghostlane-engine, as the app runs it (WD). windows-tun.ps1 holds
 # hev, Wintun, the routes and the DNS guard in front of a stand-in engine; this
@@ -34,7 +36,12 @@
 #     hub and fails with its own `room` error as the manager reads it. It also
 #     holds that the Windows engine carries rooms. That a room is bound to the
 #     way out is WindowsDefaultTest's (the session's `bind`), and the engine's
-#     own binding by IP_UNICAST_IF is windows-tun.ps1's.
+#     own binding by IP_UNICAST_IF is windows-tun.ps1's;
+#   - the app's own manager, as the Connect button runs it (DesktopRestRealTest, held
+#     to like the first): four sessions on the same line one after another, a page
+#     through the tunnel of each, its check of the exit answered by a server of this
+#     run's own; and then nothing is asked of the app: it uses next to no processor
+#     time, and no session left a process or a thread behind.
 #
 # Not covered: a room that serves (no olcRTC server is reachable from a runner),
 # so a room's own sockets leaving by the physical interface beside hev is the
@@ -241,6 +248,35 @@ def reality_target():
     return "127.0.0.1:%d" % listener.getsockname()[1]
 
 
+class Trace(http.server.BaseHTTPRequestHandler):
+    """What 1.1.1.1/cdn-cgi/trace answers: the manager's own check of an exit."""
+
+    def log_message(self, *args):
+        pass
+
+    def do_GET(self):
+        body = b"ip=203.0.113.1\nloc=ZZ\n"
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+
+def exit_check():
+    """The trace behind a certificate of this run's own, which only the manager's test trusts."""
+    cert, key = os.path.join(work, "trace.crt"), os.path.join(work, "trace.key")
+    env = dict(os.environ, MSYS_NO_PATHCONV="1")
+    subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "/CN=1.1.1.1",
+                    "-addext", "subjectAltName=IP:1.1.1.1,DNS:cloudflare.com", "-keyout", key, "-out", cert],
+                   check=True, capture_output=True, env=env)
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(cert, key)
+    server = PageServer(("127.0.0.1", 0), Trace)
+    server.socket = context.wrap_socket(server.socket, server_side=True)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return "127.0.0.1:%d" % server.server_address[1]
+
+
 def free_port():
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
@@ -275,12 +311,14 @@ while not os.path.exists(dns_ready):
 page = PageServer(("127.0.0.1", 0), Page)
 threading.Thread(target=page.serve_forever, daemon=True).start()
 target = reality_target()
+trace = exit_check()
 out = subprocess.run([xray, "x25519"], check=True, capture_output=True, text=True).stdout
 keys = [line.split(":", 1)[1].strip() for line in out.splitlines() if ":" in line]
 if len(keys) < 2 or not all(keys[:2]):
     sys.exit("cannot read `xray x25519`: %r" % out)
 private, public = keys[0], keys[1]
 port = free_port()
+here_alone = {"ipsBlocked": [], "finalRules": [{"action": "allow", "ip": ["127.0.0.0/8"]}]}
 config = {
     "log": {"loglevel": "warning"},
     "inbounds": [{
@@ -289,9 +327,12 @@ config = {
         "streamSettings": {"network": "raw", "security": "reality", "realitySettings": {
             "dest": target, "serverNames": [SNI], "privateKey": private, "shortIds": ["ab12cd34"]}},
     }],
-    "outbounds": [{"tag": "direct", "protocol": "freedom", "settings": {
-        "redirect": "127.0.0.1:%d" % page.server_address[1], "ipsBlocked": [],
-        "finalRules": [{"action": "allow", "ip": ["127.0.0.0/8"]}]}}],
+    "outbounds": [
+        {"tag": "direct", "protocol": "freedom",
+         "settings": dict(here_alone, redirect="127.0.0.1:%d" % page.server_address[1])},
+        {"tag": "trace", "protocol": "freedom", "settings": dict(here_alone, redirect=trace)},
+    ],
+    "routing": {"rules": [{"type": "field", "ip": ["1.1.1.1/32"], "port": "443", "outboundTag": "trace"}]},
 }
 with open(os.path.join(work, "xray-server.json"), "w") as f:
     json.dump(config, f, indent=2)
@@ -329,6 +370,15 @@ check = {
     "listed_name": listed_name,
     "outcomes": os.path.join(work, "outcomes.txt"),
 }
+with open(os.path.join(work, "rest.json"), "w") as f:
+    json.dump({
+        "link": check["link"],
+        "app_data": os.path.join(work, "app-data"),
+        "page_host": TARGET,
+        "page_port": TARGET_PORT,
+        "page": "page",
+        "outcomes": check["outcomes"],
+    }, f, indent=2)
 with open(os.path.join(work, "check.json.part"), "w") as f:
     json.dump(check, f, indent=2)
 os.replace(os.path.join(work, "check.json.part"), os.path.join(work, "check.json"))
@@ -379,16 +429,19 @@ set +e
 gradle=$?
 set -e
 
-source="$root/sharedUI/src/jvmTest/kotlin/org/olcbox/app/vpn/desktop/engine/host/WindowsHostEngineRealTest.kt"
-verdict="$("$py" -I - "$results/TEST-$class.xml" "$source" <<'PY'
+# What the tests of a class said: every one written ran, none skipped, none failed.
+verdict_of() {
+  "$py" -I - "$results/TEST-org.olcbox.app.vpn.desktop.engine.host.$1.xml" \
+    "$root/sharedUI/src/jvmTest/kotlin/org/olcbox/app/vpn/desktop/engine/host/$1.kt" "$1" <<'PY'
 import re, sys
 import xml.etree.ElementTree as ET
-xml, source = sys.argv[1], sys.argv[2]
+xml, source, name = sys.argv[1:4]
 written = len(re.findall(r"^\s*@Test\b", open(source, encoding="utf-8").read(), re.M))
 try:
     suite = ET.parse(xml).getroot()
 except (OSError, ET.ParseError) as e:
-    sys.exit("no result of WindowsHostEngineRealTest (%s)" % e)
+    print("no result of %s (%s)" % (name, e))
+    sys.exit(1)
 n = {k: int(suite.get(k, "0")) for k in ("tests", "skipped", "failures", "errors")}
 bad = []
 if n["tests"] != written:
@@ -403,7 +456,27 @@ for case in suite.iter("testcase"):
 print("; ".join(bad) if bad else "%d of %d tests passed" % (n["tests"], written))
 sys.exit(1 if bad else 0)
 PY
-)" && held=0 || held=1
+}
+verdict="$(verdict_of WindowsHostEngineRealTest)" && held=0 || held=1
+
+# DesktopRestRealTest: the manager itself, on the same servers. An elevated app runs only the
+# programs its class path carries, so hev.exe and wintun.dll are put there for this run
+# (HEV_WINDOWS_DIR), and the certificate of the exit's check is trusted by this run's JVM alone.
+# --offline: that JVM trusts nothing else, and the run above resolved what the build needs.
+rest=org.olcbox.app.vpn.desktop.engine.host.DesktopRestRealTest
+rm -f "$work/trust.p12" "$results/TEST-$rest.xml"
+keytool -importcert -noprompt -alias trace -file "$work/trace.crt" -keystore "$work/trust.p12" \
+  -storetype PKCS12 -storepass changeit > "$work/keytool.log" 2>&1 || die "keytool made no trust store: $(tail -c 400 "$work/keytool.log")"
+set +e
+(
+  cd "$root"
+  REST_CHECK="$work/rest.json" HEV_WINDOWS_DIR="$hev_out" GHOSTLANE_ENGINE_BINARY="$engine" GHOSTLANE_CORE_COMMIT="$commit" \
+    JAVA_TOOL_OPTIONS="-Djavax.net.ssl.trustStore=$(cygpath -m "$work/trust.p12") -Djavax.net.ssl.trustStorePassword=changeit -Djavax.net.ssl.trustStoreType=PKCS12" \
+    ./gradlew :sharedUI:jvmTest --rerun --offline --tests "$rest" --stacktrace
+)
+rest_gradle=$?
+set -e
+rest_verdict="$(verdict_of DesktopRestRealTest)" && rest_held=0 || rest_held=1
 
 # room.sh over the same program: HostRoom's session, the engine's join and its room error. The work
 # directory is its own; the summary lines are its own.
@@ -418,12 +491,16 @@ if DESKTOP_CHECK_WORK="$room_work" bash "$here/room.sh"; then room_ok=1; fi
   echo "- $said"
   echo "- the server: $xray_said ($asset)"
   echo "- WindowsHostEngineRealTest: $verdict"
+  echo "- DesktopRestRealTest: $rest_verdict"
   sed 's/^/- /' "$work/outcomes.txt"
   if [ "$room_ok" -eq 1 ]; then echo "- room.sh: passed on the Windows engine"; else echo "- room.sh: **failed** on the Windows engine"; fi
 } >> "$summary"
 say "WindowsHostEngineRealTest: $verdict"
+say "DesktopRestRealTest: $rest_verdict"
 cat "$work/outcomes.txt"
 [ "$gradle" -eq 0 ] || die "Gradle failed ($gradle)"
 [ "$held" -eq 0 ] || die "WindowsHostEngineRealTest did not pass whole: $verdict"
+[ "$rest_gradle" -eq 0 ] || die "Gradle failed on the manager's sessions ($rest_gradle)"
+[ "$rest_held" -eq 0 ] || die "DesktopRestRealTest did not pass whole: $rest_verdict"
 [ "$room_ok" -eq 1 ] || die "room.sh failed on the Windows engine"
 say "passed"

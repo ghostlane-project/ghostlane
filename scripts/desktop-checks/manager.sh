@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # desktop-check-os: linux
 # desktop-check-paths: sharedUI/src/jvmTest/kotlin/org/olcbox/app/vpn/desktop/engine/host/DesktopManagerRealTest.kt
+# desktop-check-paths: sharedUI/src/jvmTest/kotlin/org/olcbox/app/vpn/desktop/engine/host/DesktopRestRealTest.kt
+# desktop-check-paths: sharedUI/src/jvmTest/kotlin/org/olcbox/app/vpn/desktop/AtRest.kt
 #
 # E2E: a session started through the app's own manager. Every other script of
 # this directory runs HostEngine, HostProcess or LinuxTunController directly;
@@ -20,7 +22,10 @@
 #     hostname: the tunnel stays (the same hev), its name reaches the network's
 #     resolver beside the tunnel, and a page comes through the new line;
 #   - the manager's stop ends the session: no rule, route or device of the
-#     tunnel, rp_filter as it was, and no engine or hev process left.
+#     tunnel, rp_filter as it was, and no engine or hev process left;
+#   - four sessions one after another, and then nothing is asked of the app: it
+#     uses next to no processor time, and no session left a process, a thread
+#     or an open file behind (DesktopRestRealTest, held to the same way).
 #
 # Two namespaces joined by a veth pair, as linux-tun.sh makes them: client
 # (out0 10.231.0.2/24, default route by the world) where the test runs as the
@@ -395,7 +400,7 @@ SH
 fi
 
 : > "$work/outcomes.txt"
-python3 -I - "$work/check.json" <<PY
+python3 -I - "$work/check.json" "$work/rest.json" <<PY
 import json, sys
 link = ("vless://$uuid@%s:443?security=reality&encryption=none&pbk=$public&sid=ab12cd34&fp=chrome"
         "&sni=reality.test&flow=xtls-rprx-vision&type=tcp#manager")
@@ -411,19 +416,30 @@ json.dump({
     "resolvectl": "$resolvectl_log",
     "outcomes": "$work/outcomes.txt",
 }, open(sys.argv[1], "w"), indent=2)
+json.dump({
+    "link": link % "10.232.0.40",
+    "app_data": "$app_data",
+    "page_host": "10.232.0.30",
+    "page_port": 80,
+    "page": "the world says hello\\n",
+    "outcomes": "$work/outcomes.txt",
+}, open(sys.argv[2], "w"), indent=2)
 PY
 
 # ---- the test --------------------------------------------------------------------------
 results="$root/sharedUI/build/test-results/jvmTest"
-class=org.olcbox.app.vpn.desktop.engine.host.DesktopManagerRealTest
+package=org.olcbox.app.vpn.desktop.engine.host
+classes=(DesktopManagerRealTest DesktopRestRealTest)
+tests=()
+for class in "${classes[@]}"; do tests+=(--tests "$package.$class"); done
 # Built and its dependencies resolved here, with the network: in the client
 # namespace there is none but the far side. Every test is skipped by this run.
 # No daemon is left holding Gradle's caches: a Gradle in another namespace
 # cannot reach it over loopback to ask for them.
-(cd "$root" && ./gradlew :sharedUI:jvmTest --no-daemon --tests "$class" --stacktrace) > "$work/gradle-warmup.log" 2>&1 ||
+(cd "$root" && ./gradlew :sharedUI:jvmTest --no-daemon "${tests[@]}" --stacktrace) > "$work/gradle-warmup.log" 2>&1 ||
   die "the test did not build: $(tail -c 1500 "$work/gradle-warmup.log")"
 (cd "$root" && ./gradlew --stop) > /dev/null 2>&1 || true
-rm -f "$results/TEST-$class.xml"
+for class in "${classes[@]}"; do rm -f "$results/TEST-$package.$class.xml"; done
 
 # As root: a mount namespace with the stand-in over resolvectl, the client
 # namespace, then the user again for Gradle and the test, whose own sudo -n
@@ -432,7 +448,7 @@ cat > "$work/as-user.py" <<'PY'
 import os, pwd, sys
 uid, gid, cwd, argv = int(sys.argv[1]), int(sys.argv[2]), sys.argv[3], sys.argv[4:]
 keep = {"LANG", "LC_ALL", "TZ", "TMPDIR", "CI", "GITHUB_ACTIONS", "RUNNER_TEMP", "RUNNER_OS", "RUNNER_ARCH",
-        "MANAGER_CHECK", "HEV_SOCKS5_TUNNEL_BINARY", "GHOSTLANE_ENGINE_BINARY", "GHOSTLANE_CORE_COMMIT", "OLCBOX_LINUX_PRIVILEGE"}
+        "MANAGER_CHECK", "REST_CHECK", "HEV_SOCKS5_TUNNEL_BINARY", "GHOSTLANE_ENGINE_BINARY", "GHOSTLANE_CORE_COMMIT", "OLCBOX_LINUX_PRIVILEGE"}
 secret = ("TOKEN", "SECRET", "PASSWORD", "KEY", "CREDENTIAL")
 env = {k: v for k, v in os.environ.items()
        if (k in keep or k.startswith(("JAVA_", "ANDROID_", "GRADLE_"))) and not any(w in k.upper() for w in secret)}
@@ -447,27 +463,31 @@ PY
 
 set +e
 sudo -n -E env USER_PATH="$PATH" USER_HOME="$HOME" \
-  MANAGER_CHECK="$work/check.json" GHOSTLANE_ENGINE_BINARY="$engine" GHOSTLANE_CORE_COMMIT="$commit" \
+  MANAGER_CHECK="$work/check.json" REST_CHECK="$work/rest.json" GHOSTLANE_ENGINE_BINARY="$engine" GHOSTLANE_CORE_COMMIT="$commit" \
   HEV_SOCKS5_TUNNEL_BINARY="$hev" \
   JAVA_TOOL_OPTIONS="-Djavax.net.ssl.trustStore=$work/trust.p12 -Djavax.net.ssl.trustStorePassword=changeit -Djavax.net.ssl.trustStoreType=PKCS12" \
   OLCBOX_LINUX_PRIVILEGE=sudo \
   unshare --mount --propagation private -- \
   sh -c '[ -z "$1" ] || mount --bind "$2" "$1" || exit 1; shift 2; exec "$@"' _ "$resolvectl_real" "$work/shim/resolvectl" \
   ip netns exec "$client" python3 -I "$work/as-user.py" "$(id -u)" "$(id -g)" "$root" \
-  ./gradlew :sharedUI:jvmTest --rerun --offline --no-daemon --tests "$class" --stacktrace
+  ./gradlew :sharedUI:jvmTest --rerun --offline --no-daemon "${tests[@]}" --stacktrace
 gradle=$?
 set -e
 
-source="$root/sharedUI/src/jvmTest/kotlin/org/olcbox/app/vpn/desktop/engine/host/DesktopManagerRealTest.kt"
-verdict="$(python3 -I - "$results/TEST-$class.xml" "$source" <<'PY'
+held=0
+verdicts=()
+for class in "${classes[@]}"; do
+  source="$root/sharedUI/src/jvmTest/kotlin/org/olcbox/app/vpn/desktop/engine/host/$class.kt"
+  verdict="$(python3 -I - "$results/TEST-$package.$class.xml" "$source" "$class" <<'PY'
 import re, sys
 import xml.etree.ElementTree as ET
-xml, source = sys.argv[1], sys.argv[2]
+xml, source, name = sys.argv[1:4]
 written = len(re.findall(r"^\s*@Test\b", open(source, encoding="utf-8").read(), re.M))
 try:
     suite = ET.parse(xml).getroot()
 except (OSError, ET.ParseError) as e:
-    sys.exit("no result of DesktopManagerRealTest (%s)" % e)
+    print("no result of %s (%s)" % (name, e))
+    sys.exit(1)
 n = {k: int(suite.get(k, "0")) for k in ("tests", "skipped", "failures", "errors")}
 bad = []
 if n["tests"] != written:
@@ -483,11 +503,12 @@ for case in suite.iter("testcase"):
 print("; ".join(bad) if bad else "%d of %d tests passed" % (n["tests"], written))
 sys.exit(1 if bad else 0)
 PY
-)" && held=0 || held=1
-
-# What the test said, where it did not pass: its failures and the end of what it printed.
-if [ "$held" -ne 0 ]; then
-  python3 -I - "$results/TEST-$class.xml" <<'PY' || true
+)" && passed=1 || passed=0
+  verdicts+=("$class: $verdict")
+  [ "$passed" -eq 1 ] && continue
+  held=1
+  # What the test said: its failures and the end of what it printed.
+  python3 -I - "$results/TEST-$package.$class.xml" <<'PY' || true
 import sys
 import xml.etree.ElementTree as ET
 try:
@@ -503,7 +524,7 @@ out = "".join(e.text or "" for e in suite.iter("system-out"))
 print("== what the test printed, its end")
 print("\n".join(out.splitlines()[-200:]))
 PY
-fi
+done
 
 # The runner's own namespace was not touched.
 host_left=""
@@ -517,12 +538,12 @@ esac
   echo
   echo "- $said"
   echo "- hev-socks5-tunnel from the app's tree \`${hev_rev:0:12}\`; the line's server: $xray_said"
-  echo "- DesktopManagerRealTest: $verdict"
+  printf -- '- %s\n' "${verdicts[@]}"
   sed 's/^/- /' "$work/outcomes.txt"
 } >> "$summary"
-say "DesktopManagerRealTest: $verdict"
+for verdict in "${verdicts[@]}"; do say "$verdict"; done
 cat "$work/outcomes.txt"
 [ -z "$host_left" ] || die "the runner's own namespace was changed:$host_left"
 [ "$gradle" -eq 0 ] || die "Gradle failed ($gradle)"
-[ "$held" -eq 0 ] || die "DesktopManagerRealTest did not pass whole: $verdict"
+[ "$held" -eq 0 ] || die "not every test passed: $(printf '%s; ' "${verdicts[@]}")"
 say "passed"
