@@ -1,7 +1,5 @@
-# The same questions beside a program that takes the connections of one program (by name) over to itself.
+# The engine beside a program that takes the connections of one program (ghostlane-engine.exe, by name) over to itself.
 $ErrorActionPreference = 'Continue'
-$ps = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
-$as = "$env:RUNNER_TEMP\as\taken.exe"; New-Item -ItemType Directory -Force (Split-Path $as) | Out-Null; Copy-Item $ps $as
 $socks = Start-Process python -ArgumentList 'socks.py' -PassThru -NoNewWindow -RedirectStandardOutput "$env:RUNNER_TEMP\socks.log" -RedirectStandardError "$env:RUNNER_TEMP\socks.err"
 $setup = "$env:RUNNER_TEMP\setup.exe"
 Invoke-WebRequest 'https://www.proxifier.com/download/ProxifierSetup.exe' -OutFile $setup
@@ -48,7 +46,7 @@ $profile4 = "$env:RUNNER_TEMP\lab.ppx"
 		</Rule>
 		<Rule enabled="true">
 			<Name>Taken</Name>
-			<Applications>taken.exe</Applications>
+			<Applications>ghostlane-engine.exe</Applications>
 			<Action type="Proxy">100</Action>
 		</Rule>
 		<Rule enabled="true">
@@ -94,12 +92,12 @@ Start-Process "$home4\Proxifier.exe" -ArgumentList "`"$profile4`"", 'silent-load
 Get-Process Proxifier* | Format-Table Id, Name, StartTime -AutoSize | Out-String | Write-Host
 Get-CimInstance Win32_SystemDriver | Where-Object { $_.Name -like '*proxif*' -or $_.PathName -like '*proxif*' } | Format-Table Name, State, PathName -AutoSize | Out-String | Write-Host
 Get-NetTCPConnection -State Listen | Where-Object { (Get-Process -Id $_.OwningProcess).Name -like 'Proxifier*' } | Format-Table LocalAddress, LocalPort, OwningProcess -AutoSize | Out-String | Write-Host
-& $ps -NoProfile -ExecutionPolicy Bypass -File unicast.ps1 -Title 'a program that is let through'
-& $as -NoProfile -ExecutionPolicy Bypass -File unicast.ps1 -Title 'a program whose connections are taken over'
+python -I engine.py $env:ENGINE "$env:RUNNER_TEMP\socks.log"
+$verdict = $LASTEXITCODE
 Write-Host '---- the SOCKS server says'; Get-Content "$env:RUNNER_TEMP\socks.log", "$env:RUNNER_TEMP\socks.err" | Write-Host
 try {
   $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
   $m = New-Object System.Drawing.Bitmap $b.Width, $b.Height; $g = [System.Drawing.Graphics]::FromImage($m); $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size); $m.Save("$env:RUNNER_TEMP\screen.png")
 } catch { Write-Host "no picture: $_" }
 Stop-Process -Id $socks.Id -ErrorAction SilentlyContinue
-exit 0
+exit $verdict

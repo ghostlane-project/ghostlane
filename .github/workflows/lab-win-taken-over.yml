@@ -1,0 +1,42 @@
+name: Lab, the engine beside a program that takes connections over
+on:
+  push:
+    branches: ["lab/win-taken-over"]
+permissions:
+  contents: read
+jobs:
+  engine:
+    name: the engine's own words
+    runs-on: windows-2025
+    timeout-minutes: 70
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: ghostlane-project/xray-rust
+          ref: 8cc3dcb564162f5658a276f8256ba9352bcd0c3c
+          path: core
+          persist-credentials: false
+      - name: Build the engine
+        shell: bash
+        working-directory: core
+        env:
+          CARGO_PROFILE_DEV_DEBUG: "0"
+          CARGO_INCREMENTAL: "0"
+        run: |
+          rustup toolchain install 1.96.0 --profile minimal
+          cargo +1.96.0 build --locked -p ghostlane-engine
+      - name: What it says beside it
+        shell: pwsh
+        env:
+          ENGINE: core/target/debug/ghostlane-engine.exe
+        run: ./redirect.ps1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: screen
+          path: ${{ runner.temp }}/screen.png
+          if-no-files-found: ignore
+          retention-days: 3
