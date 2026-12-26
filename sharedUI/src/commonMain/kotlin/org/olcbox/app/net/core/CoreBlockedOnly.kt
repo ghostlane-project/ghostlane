@@ -93,12 +93,12 @@ object CoreBlockedOnly {
  * all), which here would send every other name through the line; then the
  * listed names, faked, and every other name asked of the network.
  */
-internal fun JsonArrayBuilder.addBlockedOnlyDnsOutbound(directResolver: String, plan: RulePlan) {
+internal fun JsonArrayBuilder.addBlockedOnlyDnsOutbound(directResolvers: List<String>, plan: RulePlan) {
     require(plan.policy == Routing.Policy.BlockedOnly && plan.lists == null) { "not a blocked-only plan" }
-    val shared = buildJsonArray { addDnsOutbound(directResolver, plan) }.single().jsonObject
+    val shared = buildJsonArray { addDnsOutbound(directResolvers, plan) }.single().jsonObject
     val settings = shared.getValue("settings").jsonObject
     val all = settings.getValue("rules").jsonArray
-    val tail = buildJsonArray { addDnsOutbound(directResolver, null) }.single().jsonObject
+    val tail = buildJsonArray { addDnsOutbound(directResolvers, null) }.single().jsonObject
         .getValue("settings").jsonObject.getValue("rules").jsonArray
     check(all.size >= tail.size && all.takeLast(tail.size) == tail) {
         "the dns outbound no longer ends with the rules it writes with no plan: write the blocked-only rules anew"

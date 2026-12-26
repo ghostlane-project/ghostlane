@@ -74,7 +74,7 @@ internal object CoreRoomFront {
         val rules = CoreRouting.effective(routing) as? Routing.RuleBased ?: return null
         if (rules.policy == Routing.Policy.BlockedOnly && !refilterDat) return CoreConfig.BLOCKED_ONLY_REFUSAL
         return try {
-            CoreDns.directResolverAddress(rules.directDns)
+            CoreDns.directResolvers(rules.directDns)
             null
         } catch (e: IllegalArgumentException) {
             e.message ?: "the Rust core cannot name the resolver for what goes direct"
@@ -108,7 +108,7 @@ internal object CoreRoomFront {
             "a bypass in front of a room carries its region's lists inline: pass XrayGeodata.lists(region)"
         }
         val rulePlan = rules?.let { RulePlan(it, geodata.takeIf { _ -> it.policy is Routing.Policy.Bypass }) }
-        val directResolver = rules?.let { CoreDns.directResolverAddress(it.directDns) }
+        val directResolvers = rules?.let { CoreDns.directResolvers(it.directDns) }.orEmpty()
 
         val written = buildJsonObject {
             // As CoreConfig.build writes it: no access log, which would name
@@ -117,7 +117,7 @@ internal object CoreRoomFront {
                 put("loglevel", if (verboseLogs) "debug" else "warning")
                 put("access", "none")
             }
-            putDns(directResolver)
+            putDns(directResolvers.firstOrNull())
             putJsonArray("inbounds") { addInbounds(plan, rulePlan?.outsideApps?.isNotEmpty() == true) }
             putJsonArray("outbounds") {
                 addJsonObject {
@@ -132,9 +132,9 @@ internal object CoreRoomFront {
                 }
                 addRuleOutbounds(rulePlan)
                 if (blockedOnly) {
-                    addBlockedOnlyDnsOutbound(requireNotNull(directResolver), requireNotNull(rulePlan))
+                    addBlockedOnlyDnsOutbound(directResolvers, requireNotNull(rulePlan))
                 } else {
-                    addDnsOutbound(directResolver, rulePlan)
+                    addDnsOutbound(directResolvers, rulePlan)
                 }
             }
             putRouting(rulePlan)

@@ -27,7 +27,7 @@ class AbandonedLookupTest {
             val started = TimeSource.Monotonic.markNow()
             val asked = SmartConnect.firstThroughBeyond(listOf(own), listOf(far), { true }, { _, _ -> }) {
                 if (it == own) {
-                    HostServerNames.address("hangs.example", null) { release.await(30, TimeUnit.SECONDS); emptyList() }
+                    HostServerNames.address("hangs.example", null, { _, _ -> emptyList() }) { release.await(30, TimeUnit.SECONDS); emptyList() }
                     false
                 } else {
                     true

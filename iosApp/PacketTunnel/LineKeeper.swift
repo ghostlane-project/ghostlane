@@ -195,16 +195,13 @@ final class LineKeeper: @unchecked Sendable {
         guard let written = try? String(contentsOf: session.written, encoding: .utf8),
               let own = session.lines.config(written, for: line)
         else { return nil }
-        let pin: (Int32) -> Bool = { TunPlatform.pinToPhysicalInterface($0) }
-        let resolver = DirectResolver.pick(session.resolvers)
+        let pin: @Sendable (Int32) -> Bool = { TunPlatform.pinToPhysicalInterface($0) }
+        // The resolvers of the network the tunnel came up on, which may not be
+        // the one the phone is on now, and the public ones behind them.
+        let servers = DirectResolver.all(session.resolvers)
         switch HostPin.apply(
             to: own,
-            lookup: { name in
-                // The resolver of the network the tunnel came up on, which may
-                // not be the one the phone is on now.
-                let answers = HostPin.lookup(name, server: resolver, pin: pin)
-                return answers.isEmpty ? HostPin.lookup(name, server: DirectResolver.fallback, pin: pin) : answers
-            },
+            lookup: { HostPin.lookup($0, servers: servers, pin: pin) },
             routes: { HostPin.routes($0, pin: pin) }
         ) {
         case .unchanged: return DirectResolver.substitute(in: own, resolvers: session.resolvers)

@@ -47,6 +47,7 @@ enum HostPinTests {
             exit(1)
         }
         theStubResolverAnswersOverASocket(port: port)
+        anotherResolverIsAskedWhenTheFirstDoesNotKnow(port: port)
         print("ok")
     }
 
@@ -243,6 +244,28 @@ enum HostPinTests {
         }
         check(HostPin.addresses(in: Array(answer[0..<query.count]), id: 0x4242, type: HostPin.typeA) == [],
               "the question alone, its answers cut off")
+    }
+
+    /// The stub answers on 127.0.0.1 alone: nobody is at the others, and
+    /// 192.0.2.1 (TEST-NET-1) keeps silent or cannot be reached.
+    static func anotherResolverIsAskedWhenTheFirstDoesNotKnow(port: UInt16) {
+        func lookup(_ name: String, _ servers: [String], slow: TimeInterval = 0.4) -> [String] {
+            HostPin.lookup(name, servers: servers, port: port, timeout: 1000, attempts: 2, slow: slow, pin: { _ in true })
+        }
+        let known = ["203.0.113.7", "2001:db8::7"]
+        var asked = Date()
+        check(lookup("edge.example.com", ["192.0.2.1", "192.0.2.2", "127.0.0.1"]) == known, "the third knows it")
+        check(Date().timeIntervalSince(asked) < 1.5, "and nobody's silence was waited out: \(Date().timeIntervalSince(asked))")
+        check(lookup("edge.example.com", ["not an address", "127.0.0.1"]) == known, "a server that cannot be asked")
+        // Asked alone while it answers: the wait for the first is far longer
+        // than the answer takes, and the second would never end it sooner.
+        asked = Date()
+        check(lookup("edge.example.com", ["127.0.0.1", "192.0.2.1"], slow: 30) == known, "the first knows it")
+        check(Date().timeIntervalSince(asked) < 5, "its answer ends the wait: \(Date().timeIntervalSince(asked))")
+        asked = Date()
+        check(lookup("missing.example.com", ["127.0.0.1", "127.0.0.1"], slow: 30) == [], "nobody knows it")
+        check(Date().timeIntervalSince(asked) < 5, "a no is not waited on: \(Date().timeIntervalSince(asked))")
+        check(lookup("edge.example.com", []) == [], "nobody to ask")
     }
 
     static func theStubResolverAnswersOverASocket(port: UInt16) {

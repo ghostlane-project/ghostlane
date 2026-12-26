@@ -193,6 +193,10 @@ class XrayConfigIosCoreTest {
             val dnsOut = config.outbounds()[2].obj("settings")
             assertEquals(RoutingDefaults.DIRECT_DNS_PLACEHOLDER, dnsOut.str("rewriteAddress"))
             assertEquals(53, dnsOut.int("rewritePort"))
+            assertEquals(
+                listOf(RoutingDefaults.DIRECT_DNS_SECOND_PLACEHOLDER) + RoutingDefaults.PUBLIC_DNS,
+                dnsOut["rewriteFallbacks"]!!.jsonArray.strings()
+            )
             // The first rule that matches wins: a Russian name of any type is
             // asked underneath before the forward rule, last, can claim it.
             assertEquals(3, config.dnsRules().size, "$line")
@@ -209,11 +213,12 @@ class XrayConfigIosCoreTest {
             assertEquals(listOf("in"), rules[0]["inboundTag"]!!.jsonArray.strings())
             assertEquals("dns-out", rules[0].str("outboundTag"))
             assertEquals(listOf("dns-direct"), rules[1]["inboundTag"]!!.jsonArray.strings())
-            assertEquals("direct", rules[1].str("outboundTag"))
+            // The `dns` outbound asks the core's own lookups straight out, and of whichever resolver answers.
+            assertEquals("dns-out", rules[1].str("outboundTag"))
             assertEquals(XrayConfig.PRIVATE_RANGES, rules[2]["ip"]!!.jsonArray.strings())
             assertEquals(lists.domains, rules[3]["domain"]!!.jsonArray.strings())
             assertEquals(lists.cidrs, rules[4]["ip"]!!.jsonArray.strings())
-            assertTrue(rules.drop(1).all { it.str("outboundTag") == "direct" })
+            assertTrue(rules.drop(2).all { it.str("outboundTag") == "direct" })
             assertTrue("198.18.0.0/15" !in XrayConfig.PRIVATE_RANGES, "a fake address must not go direct")
         }
     }
@@ -227,9 +232,10 @@ class XrayConfigIosCoreTest {
     @Test fun thePlaceholderIsWhereTheExtensionReplacesIt() {
         // DirectResolver.substitute replaces every quoted occurrence: the
         // resolver and where the dns outbound forwards Russian names.
-        val placeholder = "\"${RoutingDefaults.DIRECT_DNS_PLACEHOLDER}\""
-        assertEquals(2, Regex(Regex.escape(placeholder)).findAll(text(IosCoreLine.RealityVision, bypass)).count())
-        assertEquals(0, Regex(Regex.escape(placeholder)).findAll(text(IosCoreLine.RealityVision)).count())
+        fun count(address: String, text: String) = Regex(Regex.escape("\"$address\"")).findAll(text).count()
+        assertEquals(2, count(RoutingDefaults.DIRECT_DNS_PLACEHOLDER, text(IosCoreLine.RealityVision, bypass)))
+        assertEquals(1, count(RoutingDefaults.DIRECT_DNS_SECOND_PLACEHOLDER, text(IosCoreLine.RealityVision, bypass)))
+        assertTrue("198.51.100." !in text(IosCoreLine.RealityVision))
     }
 
     @Test fun anExplicitResolverIsWrittenAndAZonedOneIsNot() {

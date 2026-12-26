@@ -6,13 +6,14 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
-import org.olcbox.app.net.abandonable
 import org.olcbox.app.desktop.DesktopOs
 import org.olcbox.app.desktop.DesktopPaths
 import org.olcbox.app.net.DirectDns
 import org.olcbox.app.net.HandedRouting
 import org.olcbox.app.net.OutboundSpec
 import org.olcbox.app.net.Routing
+import org.olcbox.app.net.RoutingDefaults
+import org.olcbox.app.net.ServerNames
 import org.olcbox.app.net.SocksLogin
 import org.olcbox.app.net.XrayConfig
 import org.olcbox.app.net.XrayGeodata
@@ -34,14 +35,10 @@ import org.olcbox.app.vpn.desktop.engine.LineRequest
 import org.olcbox.app.vpn.desktop.engine.LineStarted
 import org.olcbox.app.vpn.desktop.engine.ProbeEngine
 import org.olcbox.app.vpn.desktop.engine.RoomEngine
-import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.nio.file.Path
-import java.util.Hashtable
-import javax.naming.Context
-import javax.naming.directory.InitialDirContext
 
 /**
  * The desktop's engine on the Rust core: ghostlane-engine, one program run as
@@ -187,52 +184,25 @@ internal object HostSession {
 }
 
 /**
- * A server's name asked outside any tunnel: of the resolver the session
+ * A server's name asked outside any tunnel: of the resolvers the session
  * names (the machine's own, read before the tun came up), directly by
  * datagram from this process, or, when it names none, of the system's,
- * which in proxy mode is the network's. An IPv4 address is preferred: the
- * desktop's tunnels carry no IPv6.
+ * which in proxy mode is the network's; and of the public ones when those do
+ * not know it or keep silent ([ServerNames]). An IPv4 address is preferred:
+ * the desktop's tunnels carry no IPv6.
  */
 internal object HostServerNames {
     suspend fun address(
         host: String,
         resolver: DirectDns?,
+        ask: (server: String, host: String) -> List<String> = { server, name -> ServerNames.ask(server, name) },
         system: (String) -> List<String> = { InetAddress.getAllByName(it).mapNotNull { a -> a.hostAddress } }
-    ): String = abandonable {
-        val answers = when (resolver) {
-            is DirectDns.Servers -> ask(resolver.pick(), host)
-            else -> runCatching { system(host) }.getOrDefault(emptyList())
-        }
-        pick(answers) ?: error("the server's name did not resolve")
-    }
-
-    /** The first IPv4 address of [answers], else the first, without a zone. */
-    fun pick(answers: List<String>): String? {
-        val bare = answers.map { it.substringBefore('%') }.filter { it.isNotBlank() }
-        return bare.firstOrNull { runCatching { InetAddress.getByName(it) is Inet4Address }.getOrDefault(false) }
-            ?: bare.firstOrNull()
-    }
-
-    /** [host]'s addresses from the resolver at [server] (an address), by datagram to its [port]; empty when it gave none. */
-    internal fun ask(server: String, host: String, port: Int = 53): List<String> {
-        val authority = (if (':' in server) "[$server]" else server) + ":$port"
-        val environment = Hashtable<String, String>().apply {
-            put(Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.dns.DnsContextFactory")
-            put(Context.PROVIDER_URL, "dns://$authority")
-            put("com.sun.jndi.dns.timeout.initial", "1000")
-            put("com.sun.jndi.dns.timeout.retries", "2")
-        }
-        return runCatching {
-            val context = InitialDirContext(environment)
-            try {
-                listOf("A", "AAAA").flatMap { type ->
-                    val values = runCatching { context.getAttributes(host, arrayOf(type)).get(type) }.getOrNull()
-                    if (values == null) emptyList() else (0 until values.size()).map { values.get(it).toString() }
-                }
-            } finally {
-                context.close()
-            }
-        }.getOrDefault(emptyList())
+    ): String {
+        val named = resolver as? DirectDns.Servers
+        val own = named?.let { it.own.take(2).ifEmpty { listOf(it.pick()) } }.orEmpty()
+        val servers = (own + RoutingDefaults.PUBLIC_DNS).distinct().map { server -> { ask(server, host) } }
+        val askers = if (named == null) listOf({ system(host) }) + servers else servers
+        return ServerNames.pick(ServerNames.firstToKnow(askers)) ?: error("the server's name did not resolve")
     }
 }
 
@@ -326,6 +296,7 @@ private class HostLine(
                 (line.bind?.let { ", its sockets bound to $it" }.orEmpty()),
             alive = { run.isAlive() },
             exitCode = { run.exitCode() },
+            server = line.spec.host.takeIf { line.pinned },
         )
     }
 

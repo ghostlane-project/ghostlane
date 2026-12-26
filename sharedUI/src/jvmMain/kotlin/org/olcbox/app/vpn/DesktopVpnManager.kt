@@ -307,6 +307,9 @@ class DesktopVpnManager private constructor(
      */
     @Volatile private var windowsWayOut: String? = null
 
+    /** The address the last line was given for a server named by a hostname ([LineStarted.server]). */
+    @Volatile private var lineServer: String? = null
+
     /**
      * The adapter of the Windows tun that passed its check. A check made later
      * in the session asks about the same adapter's routes, and the name is drawn
@@ -1596,6 +1599,7 @@ class DesktopVpnManager private constructor(
             username = if (isOlcrtc && !frontStands) socksSettings.username else "",
             password = if (isOlcrtc && !frontStands) socksSettings.password else "",
             serverHost = if (lineComesAfter) null else serverEndpoint(location)?.first,
+            serverAddress = lineServer,
             killSwitch = _socksProxySettings.value.killSwitch,
         )
         macTunActive = true
@@ -1773,6 +1777,7 @@ class DesktopVpnManager private constructor(
             )
         )
         lineStartDone()
+        lineServer = started.server
         val alive = started.alive
         addLog(started.said)
         if (!waitForCoreSocks(port) || !alive()) {

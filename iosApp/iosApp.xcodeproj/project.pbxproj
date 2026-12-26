@@ -17,6 +17,7 @@
 		9A0000010000000000000006 /* LineProbeClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A0000010000000000000017 /* LineProbeClient.swift */; };
 		9A0000010000000000000007 /* SwiftLineProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A0000010000000000000018 /* SwiftLineProbe.swift */; };
 		9A0000010000000000000008 /* HostPin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A0000010000000000000019 /* HostPin.swift */; };
+		9A0000010000000000000041 /* DirectResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A0000010000000000000052 /* DirectResolver.swift */; };
 		9A0000010000000000000009 /* TunnelCommands.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A000001000000000000001A /* TunnelCommands.swift */; };
 		9A000001000000000000000A /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = 9A000001000000000000001B /* Localizable.strings */; };
 		9A000001000000000000000B /* AppShortcuts.strings in Resources */ = {isa = PBXBuildFile; fileRef = 9A000001000000000000001C /* AppShortcuts.strings */; };
@@ -61,6 +62,7 @@
 		9A0000010000000000000017 /* LineProbeClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = LineProbeClient.swift; path = PacketTunnel/LineProbeClient.swift; sourceTree = SOURCE_ROOT; };
 		9A0000010000000000000018 /* SwiftLineProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwiftLineProbe.swift; sourceTree = "<group>"; };
 		9A0000010000000000000019 /* HostPin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = HostPin.swift; path = PacketTunnel/HostPin.swift; sourceTree = SOURCE_ROOT; };
+		9A0000010000000000000052 /* DirectResolver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = DirectResolver.swift; path = PacketTunnel/DirectResolver.swift; sourceTree = SOURCE_ROOT; };
 		9A0000010000000000000014 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		9A000001000000000000001A /* TunnelCommands.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TunnelCommands.swift; sourceTree = "<group>"; };
 		9A0000010000000000000100 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
@@ -145,6 +147,7 @@
 				9A0000010000000000000017 /* LineProbeClient.swift */,
 				9A0000010000000000000018 /* SwiftLineProbe.swift */,
 				9A0000010000000000000019 /* HostPin.swift */,
+				9A0000010000000000000052 /* DirectResolver.swift */,
 				9A000001000000000000001A /* TunnelCommands.swift */,
 				9A000001000000000000001B /* Localizable.strings */,
 				9A000001000000000000001C /* AppShortcuts.strings */,
@@ -343,6 +346,7 @@
 				9A0000010000000000000006 /* LineProbeClient.swift in Sources */,
 				9A0000010000000000000007 /* SwiftLineProbe.swift in Sources */,
 				9A0000010000000000000008 /* HostPin.swift in Sources */,
+				9A0000010000000000000041 /* DirectResolver.swift in Sources */,
 				9A0000010000000000000009 /* TunnelCommands.swift in Sources */,
 				C0DE00000000000000000013 /* OlcFfi.swift in Sources */,
 				C0DE00000000000000000014 /* OlcrtcError+Localized.swift in Sources */,

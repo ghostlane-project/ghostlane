@@ -158,7 +158,9 @@ internal class LineStarted(
     /** Whether everything this start began still runs. */
     val alive: () -> Boolean,
     /** How the part that owns the port ended, or null while it runs. */
-    val exitCode: () -> Int?
+    val exitCode: () -> Int?,
+    /** The address the line was given for a server named by a hostname; null for one given by its address. */
+    val server: String? = null,
 )
 
 internal interface LineEngine {

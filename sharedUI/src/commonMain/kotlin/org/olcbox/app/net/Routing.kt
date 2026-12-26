@@ -119,21 +119,24 @@ sealed interface DirectDns {
 
     /**
      * Explicit resolver addresses as the platform lists them — IP literals,
-     * with or without a `%zone`. One is used: sing-box has no failover
-     * between servers, so [pick] chooses the first IPv4, else the first
-     * global IPv6, else a link-local IPv6 that still carries its zone — the
-     * router on an IPv6-only Wi-Fi advertises exactly that, and sing-box
-     * dials a zoned address as Go does — else the public fallback.
+     * with or without a `%zone`. [own] are those of the network, IPv4 first,
+     * then global IPv6; [pick] is the first of them, else a link-local IPv6
+     * that still carries its zone — the router on an IPv6-only Wi-Fi
+     * advertises exactly that — else the public fallback.
      */
     data class Servers(val addresses: List<String>) : DirectDns {
-        fun pick(): String {
-            val hosts = addresses.map { it.trim() }
-                .filter { it.isNotEmpty() && !isLoopback(it.substringBefore('%')) }
-            return hosts.map { it.substringBefore('%') }.firstOrNull { isIPv4(it) }
-                ?: hosts.map { it.substringBefore('%') }.firstOrNull { ':' in it && !isLinkLocal(it) }
-                ?: hosts.firstOrNull { isLinkLocal(it.substringBefore('%')) && '%' in it }
-                ?: RoutingDefaults.DIRECT_DNS_FALLBACK
-        }
+        private val hosts = addresses.map { it.trim() }
+            .filter { it.isNotEmpty() && !isLoopback(it.substringBefore('%')) }
+
+        /** The network's own servers that need no zone, the one to ask first at the head. */
+        val own: List<String>
+            get() = hosts.map { it.substringBefore('%') }.distinct().let { bare ->
+                bare.filter { isIPv4(it) } + bare.filter { ':' in it && !isLinkLocal(it) }
+            }
+
+        fun pick(): String = own.firstOrNull()
+            ?: hosts.firstOrNull { isLinkLocal(it.substringBefore('%')) && '%' in it }
+            ?: RoutingDefaults.DIRECT_DNS_FALLBACK
 
         private fun isIPv4(host: String): Boolean =
             host.split('.').let { parts -> parts.size == 4 && parts.all { it.toIntOrNull() in 0..255 } }
@@ -147,7 +150,9 @@ sealed interface DirectDns {
      * iOS. The extension learns the network's resolver only after the config
      * has been written — it reads it just before the tunnel's settings replace
      * the system resolver with our own tun — so the builder emits
-     * [RoutingDefaults.DIRECT_DNS_PLACEHOLDER] and the extension replaces it.
+     * [RoutingDefaults.DIRECT_DNS_PLACEHOLDER] and
+     * [RoutingDefaults.DIRECT_DNS_SECOND_PLACEHOLDER] and the extension
+     * replaces them.
      */
     data object Placeholder : DirectDns
 }
@@ -170,7 +175,7 @@ fun RoutingSettings.toRules(ruleSetDir: String, directDns: DirectDns): Routing.R
     )
 
 /**
- * The two resolver addresses a rule-based routing falls back on. The Rust core's
+ * The resolver addresses a rule-based routing falls back on. The Rust core's
  * writers and the iOS extension read them.
  */
 object RoutingDefaults {
@@ -179,4 +184,20 @@ object RoutingDefaults {
 
     /** Yandex DNS: what "direct" resolution uses when the platform offered no resolver. */
     const val DIRECT_DNS_FALLBACK = "77.88.8.8"
+
+    /** The same for the network's second resolver, asked when the first does not answer: 198.51.100.54 is `IosCore.HOST_PIN_PLACEHOLDER`. */
+    const val DIRECT_DNS_SECOND_PLACEHOLDER = "198.51.100.55"
+
+    /**
+     * Who is asked for a name that goes past the tunnel, and for the tunnel's own
+     * server, when the network's resolvers refuse, fail or keep silent; while one of
+     * those answers, none of these is asked. Yandex first, as [DIRECT_DNS_FALLBACK],
+     * then Quad9, which mobile networks that meet 1.1.1.1 and 8.8.8.8 with silence
+     * still let through, then Cloudflare; each by IPv6 too, for a network with nothing
+     * else. The iPhone's extension keeps the same list (`DirectResolver.publicResolvers`).
+     */
+    val PUBLIC_DNS = listOf(
+        DIRECT_DNS_FALLBACK, "9.9.9.9", "1.1.1.1",
+        "2a02:6b8::feed:0ff", "2620:fe::fe", "2606:4700:4700::1111",
+    )
 }

@@ -79,9 +79,10 @@ internal class RulePlan(rules: Routing.RuleBased, val lists: XrayGeodata.Lists?)
 
 /**
  * In an order that matters, as sing-box's iOS route: the system's queries
- * to the `dns` outbound, TCP and UDP, matched by inbound so dns-direct's
- * own are not caught; then, under the bypass, dns-direct's queries out
- * directly, the local network, the region's names and its addresses.
+ * to the `dns` outbound, TCP and UDP; then, under the bypass, dns-direct's
+ * own queries there too, which it asks straight out whatever its rules say
+ * (the core's own lookups), the local network, the region's names and its
+ * addresses.
  * Everything else falls to the line. `AsIs`: no name is resolved just to try
  * the address rules against it.
  *
@@ -120,7 +121,7 @@ internal fun JsonObjectBuilder.putRouting(plan: RulePlan?, lineLogin: SocksLogin
                 addJsonObject {
                     put("type", "field")
                     putJsonArray("inboundTag") { add(CoreDns.DNS_DIRECT) }
-                    put("outboundTag", "direct")
+                    put("outboundTag", "dns-out")
                 }
                 // The programs the person keeps outside the line, ahead of every rule that could
                 // send one of their flows by it. A rule on its own: the core matches a program

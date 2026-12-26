@@ -16,7 +16,6 @@
 //!
 //! Proxy mode is the core's own inbound. No other program stands in front.
 
-use std::net::ToSocketAddrs as _;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -36,7 +35,7 @@ use ureq::ResponseExt as _;
 use super::clock::Clock;
 use super::links::{self, Device, FetchError};
 use super::routes::RulesRoutes;
-use super::{scrub, Daemon, Deps, Engine, Front, FrontParams, Glance, OlcrtcParams};
+use super::{names, scrub, Daemon, Deps, Engine, Front, FrontParams, Glance, OlcrtcParams};
 use crate::engine::{self as engine_child, Options};
 use crate::ipc::{self, Request, Response, Status};
 use crate::store::{Headers, UserInfo};
@@ -141,16 +140,8 @@ fn resolved(spec: Spec) -> Result<Spec, String> {
     if is_ip_literal(spec.host()) {
         return Ok(spec);
     }
-    let found: Vec<std::net::SocketAddr> = (spec.host(), spec.port().clamp(1, 65535) as u16)
-        .to_socket_addrs()
-        .map_err(|e| format!("the server's name does not resolve: {e}"))?
-        .collect();
-    let address = found
-        .iter()
-        .find(|a| a.is_ipv4())
-        .or_else(|| found.first())
-        .ok_or("the server's name resolves to nothing")?;
-    Ok(pin_host(&spec, &address.ip().to_string()))
+    let address = names::address(spec.host()).ok_or("the server's name does not resolve")?;
+    Ok(pin_host(&spec, &address.to_string()))
 }
 
 /// What the proxy's own inbound is.

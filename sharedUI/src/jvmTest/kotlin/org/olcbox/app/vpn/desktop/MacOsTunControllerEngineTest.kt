@@ -62,6 +62,7 @@ class MacOsTunControllerEngineTest {
         username: String = "",
         password: String = "",
         serverHost: String? = null,
+        serverAddress: String? = null,
         killSwitch: Boolean = false,
     ) = runBlocking {
         start(
@@ -69,6 +70,7 @@ class MacOsTunControllerEngineTest {
             username = username,
             password = password,
             serverHost = serverHost,
+            serverAddress = serverAddress,
             killSwitch = killSwitch,
         )
     }
@@ -106,6 +108,12 @@ class MacOsTunControllerEngineTest {
         assertFailsWith<IllegalStateException> { tunnel.startEngine(serverHost = "de1.example.org") }
         assertTrue(log.any { "de1.example.org" in it }, log.toString())
         assertEquals(listOf("status"), daemon.verbs)
+    }
+
+    /** The network's resolver may not know the server, and another one gave the line its address. */
+    @Test fun theAddressTheLineDialsIsKeptOutWithoutAskingAgain() = withFakeDaemon(listOf(idle, running)) { daemon ->
+        controller(daemon, resolved = emptyList()).startEngine(serverHost = "de1.example.org", serverAddress = "203.0.113.9")
+        assertEquals(listOf("203.0.113.9/32"), daemon.tun(1).strings("exclude"))
     }
 
     @Test fun anAbsentDaemonFailsLoudlyRatherThanReportingAStartedTunnel() {

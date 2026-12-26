@@ -1,5 +1,6 @@
 package org.olcbox.app.vpn.desktop.engine.host
 
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.boolean
@@ -13,6 +14,7 @@ import org.olcbox.app.net.LinkParser
 import org.olcbox.app.net.ListedSets
 import org.olcbox.app.net.ReadySets
 import org.olcbox.app.net.Routing
+import org.olcbox.app.net.RoutingDefaults
 import org.olcbox.app.net.SocksLogin
 import org.olcbox.app.net.core.CoreConfig
 import org.olcbox.app.net.core.CoreFixtures
@@ -23,13 +25,11 @@ import org.olcbox.app.vpn.LanCores
 import org.olcbox.app.vpn.desktop.engine.DesktopEngineHost
 import org.olcbox.app.vpn.desktop.engine.LineRequest
 import org.olcbox.app.vpn.desktop.engine.SessionHooks
-import java.net.DatagramPacket
-import java.net.DatagramSocket
-import java.net.InetAddress
 import java.nio.file.FileSystems
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.attribute.PosixFilePermissions
+import java.util.concurrent.ConcurrentLinkedQueue
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -388,23 +388,28 @@ class HostEngineTest {
         assertNull(HostSession.line(request(reality), noName) { "eth7" }.bind)
     }
 
+    /** The resolvers the session names first, never the system's, which with the tun up is the tunnel's; the public ones behind them. */
     @Test
-    fun anIpv4AddressIsPreferred() {
-        assertEquals("192.0.2.1", HostServerNames.pick(listOf("2001:db8::1", "192.0.2.1")))
-        assertEquals("2001:db8::1", HostServerNames.pick(listOf("2001:db8::1")))
-        assertEquals("fe80::1", HostServerNames.pick(listOf("fe80::1%en0")))
-        assertNull(HostServerNames.pick(emptyList()))
+    fun theServersNameIsAskedOfTheNamedResolversFirst() = runBlocking {
+        val asked = ConcurrentLinkedQueue<String>()
+        val system = { _: String -> asked += "the system's"; emptyList<String>() }
+        val own = DirectDns.Servers(listOf("10.0.0.1", "10.0.0.2", "10.0.0.3"))
+        assertEquals("192.0.2.44", HostServerNames.address("server.example", own, { server, _ -> asked += server; listOf("192.0.2.44") }, system))
+        assertEquals(listOf("10.0.0.1"), asked.toList(), "it answered: nobody else is asked")
+        asked.clear()
+        assertFailsWith<IllegalStateException> {
+            HostServerNames.address("server.example", own, { server, _ -> asked += server; emptyList() }, system)
+        }
+        assertEquals((listOf("10.0.0.1", "10.0.0.2") + RoutingDefaults.PUBLIC_DNS).toSet(), asked.toSet())
     }
 
-    /** By datagram from this process to the resolver the session names, not through the system's. */
     @Test
-    fun theNameIsAskedOfTheNamedResolver() {
-        DatagramSocket(0, InetAddress.getByName("127.0.0.1")).use { resolver ->
-            val answering = Thread { answerOneName(resolver, "server.example.test", byteArrayOf(192.toByte(), 0, 2, 44)) }
-            answering.isDaemon = true
-            answering.start()
-            assertEquals(listOf("192.0.2.44"), HostServerNames.ask("127.0.0.1", "server.example.test", resolver.localPort))
-        }
+    fun theSystemsResolverIsAskedFirstWhenNoneIsNamed() = runBlocking {
+        val asked = ConcurrentLinkedQueue<String>()
+        val onlyQuad9 = { server: String, _: String -> asked += server; if (server == "9.9.9.9") listOf("192.0.2.9") else emptyList() }
+        assertEquals("192.0.2.1", HostServerNames.address("server.example", null, onlyQuad9) { listOf("2001:db8::1", "192.0.2.1") })
+        assertEquals(emptyList(), asked.toList(), "it answered: nobody else is asked")
+        assertEquals("192.0.2.9", HostServerNames.address("server.example", null, onlyQuad9) { error("no such host") })
     }
 
     @Test
@@ -520,40 +525,6 @@ class HostEngineTest {
         file.writeText(script.joinToString("\n", postfix = "\n"))
         file.setExecutable(true, true)
         return file.toPath()
-    }
-
-    /**
-     * One answer per question: an A record of [address] for [name], an empty
-     * answer for anything else, until the socket is closed.
-     */
-    private fun answerOneName(socket: DatagramSocket, name: String, address: ByteArray) {
-        val buffer = ByteArray(512)
-        while (!socket.isClosed) {
-            val packet = DatagramPacket(buffer, buffer.size)
-            runCatching { socket.receive(packet) }.getOrElse { return }
-            val query = packet.data.copyOf(packet.length)
-            // The question: labels from byte 12, then its type and class.
-            var at = 12
-            val labels = mutableListOf<String>()
-            while (query[at].toInt() != 0) {
-                val length = query[at].toInt()
-                labels += String(query, at + 1, length, Charsets.US_ASCII)
-                at += length + 1
-            }
-            val type = ((query[at + 1].toInt() and 0xff) shl 8) or (query[at + 2].toInt() and 0xff)
-            val questionEnd = at + 5
-            val answers = labels.joinToString(".").equals(name, ignoreCase = true) && type == 1
-            val reply = java.io.ByteArrayOutputStream()
-            reply.write(query, 0, 2) // the question's id
-            reply.write(byteArrayOf(0x81.toByte(), 0x80.toByte(), 0, 1, 0, if (answers) 1 else 0, 0, 0, 0, 0))
-            reply.write(query, 12, questionEnd - 12)
-            if (answers) {
-                reply.write(byteArrayOf(0xc0.toByte(), 12, 0, 1, 0, 1, 0, 0, 0, 60, 0, 4))
-                reply.write(address)
-            }
-            val bytes = reply.toByteArray()
-            runCatching { socket.send(DatagramPacket(bytes, bytes.size, packet.socketAddress)) }
-        }
     }
 
     private companion object {

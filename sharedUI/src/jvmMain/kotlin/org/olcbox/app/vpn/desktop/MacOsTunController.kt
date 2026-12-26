@@ -143,8 +143,9 @@ internal class MacOsTunController(
      * takes the SOCKS login [username]/[password] (empty for none): hev, asked
      * of the helper in fields ([DaemonTun]), and the helper has to be the
      * current one: a helper from before it makes way for the one on disk.
-     * [serverHost] is kept out of the tunnel, every address it resolves to;
-     * null for a line that is started after the tunnel, behind it.
+     * [serverHost] is kept out of the tunnel: by [serverAddress], the one the
+     * line dials, when the line was given one, else by every address it
+     * resolves to. Null for a line that is started after the tunnel, behind it.
      *
      * True: the engine's lines leave by the interface they are bound to, which
      * needs no rule on a program, so every line of the session can get out.
@@ -154,6 +155,7 @@ internal class MacOsTunController(
         username: String,
         password: String,
         serverHost: String?,
+        serverAddress: String? = null,
         /** The tunnel is started behind the kill switch's block ([MacKillSwitch]). */
         killSwitch: Boolean = false,
     ): Boolean {
@@ -161,7 +163,7 @@ internal class MacOsTunController(
         // answer is told so by the start below, in its own words.
         val helper = (client.status() as? DaemonReply.Ok)?.protocol
 
-        val addresses = serverHost?.let { resolve(it) }.orEmpty()
+        val addresses = serverHost?.let { host -> serverAddress?.let(::listOf) ?: resolve(host) }.orEmpty()
         if (serverHost != null && addresses.isEmpty()) {
             // Starting anyway would put the engine's own packets into the tunnel the
             // engine is dialling through. That does not degrade: it deadlocks, and it reads

@@ -40,7 +40,16 @@ final class SwiftLineProbe: NSObject, @unchecked Sendable, IosLineProbeBridge {
         let config: String
         switch HostPin.apply(
             to: written,
-            lookup: LineProbeClient.addresses(of:),
+            lookup: { name in
+                // The system's resolver, and the public ones where that one
+                // does not know the server or keeps silent: the extension
+                // asks the same way.
+                let system: [@Sendable () -> [String]] = [{ LineProbeClient.addresses(of: name) }]
+                let others: [@Sendable () -> [String]] = DirectResolver.publicResolvers.map { server in
+                    { HostPin.lookup(name, server: server, pin: { _ in true }) }
+                }
+                return HostPin.firstToKnow(system + others)
+            },
             routes: { HostPin.routes($0, pin: { _ in true }) }
         ) {
         case .unchanged: config = written
