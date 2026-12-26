@@ -742,6 +742,18 @@ class DesktopProxyModeTest {
         assertEquals("192.168.43.1:53", dns)
     }
 
+    // The public operators stand behind the machine's server here too: the
+    // engine adds them only to a list that names one of them, so with that
+    // server alone they were never asked.
+    @Test
+    fun linuxEngineAsksThePublicOperatorsBehindTheMachinesServer() {
+        assertEquals(
+            "192.168.43.1:53,77.88.8.8:53,9.9.9.9:53",
+            DesktopDnsResolver.linuxEngineServers("192.168.43.1:53")
+        )
+        assertEquals("77.88.8.8:53,9.9.9.9:53", DesktopDnsResolver.linuxEngineServers(null))
+    }
+
     // A core beside the Linux tun is given the machine's own resolvers: the
     // stub is the one that answers with the tun's fake addresses.
     @Test

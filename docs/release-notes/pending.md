@@ -7,6 +7,7 @@
 - Words are plainer in all four languages: "server" for what you pick, "server list" for what your provider gives.
 - Screen readers name every button, also in questions such as "Add server list?".
 - With no server yet, the screen says what to add. Adding a list says whether it worked, and if not, why.
+- The app finds a DNS server that works by itself: when one is silent or refuses, the others are asked at once and the one that answers is kept.
 - A dark app icon you can see, also at small sizes. Updates and "Remove?" questions look like the rest of the app.
 
 ### Android
@@ -15,6 +16,7 @@
 
 ### iPhone and iPad
 
+- Sites open in a room also when its server is in a country the first DNS server refuses, such as France.
 - The app stays dark in Light mode too, and the camera screen speaks your language.
 
 ### Windows, macOS and Linux

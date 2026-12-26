@@ -13,22 +13,27 @@ import javax.naming.Context
 import javax.naming.directory.InitialDirContext
 
 internal object DesktopDnsResolver {
-    const val FALLBACK_DNS_SERVER = "1.1.1.1:53"
-
     /**
      * The engine's resolver list (`net.dns`). Linux: the default interface's
-     * server. macOS and Windows: the system's servers, then the public operator
-     * ([UpstreamDns.list], Android's list), so a network that answers only its
-     * own resolver is not first met with the public operators' silence.
+     * server. macOS and Windows: the system's servers. Behind them the public
+     * operators everywhere ([UpstreamDns.list], Android's list), so a network
+     * that answers only its own resolver is not first met with their silence.
      */
     fun current(): String {
         return when (DesktopPaths.os) {
-            DesktopOs.Linux -> currentLinuxDnsServer() ?: FALLBACK_DNS_SERVER
+            DesktopOs.Linux -> linuxEngineServers(currentLinuxDnsServer())
             DesktopOs.MacOS,
             DesktopOs.Windows -> UpstreamDns.list(systemServers())
-            DesktopOs.Other -> FALLBACK_DNS_SERVER
+            DesktopOs.Other -> UpstreamDns.PUBLIC_OPERATORS
         }
     }
+
+    /**
+     * [server], a loopback stub included when the machine names nothing else,
+     * and the public operators behind it.
+     */
+    internal fun linuxEngineServers(server: String?): String =
+        listOfNotNull(server, UpstreamDns.PUBLIC_OPERATORS).joinToString(",")
 
     /**
      * The machine's own resolvers, for a session to read before its tun comes
@@ -90,7 +95,7 @@ internal object DesktopDnsResolver {
      * `/etc/resolv.conf`, which configd writes from the primary resolver. The
      * provider reports them in its context's provider URL. No subprocess and no
      * localized output. Empty on any failure, a runtime without `jdk.naming.dns`
-     * included, which leaves the public operator alone, as before.
+     * included, which leaves the public operators alone.
      */
     internal fun systemServers(): List<String> = runCatching {
         val environment = Hashtable<String, String>().apply {
