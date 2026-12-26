@@ -44,6 +44,39 @@ class HelperLineTest {
         Files.deleteIfExists(file)
     }
 
+    // Weeks of a session with verbose logs on are not kept on the disk.
+    @Test fun aFileThatHasBeenReadIsEmptiedAndItsWriterGoesOn() {
+        val file = Files.createTempFile("followed", ".out")
+        val alive = AtomicBoolean(true)
+        val lines = CopyOnWriteArrayList<String>()
+        val reader = thread {
+            FollowedFile(file, alive::get, pollMs = 5, keepBytes = 8).bufferedReader().useLines { lines += it }
+        }
+        fun waitFor(what: String, met: () -> Boolean) {
+            val until = System.nanoTime() + 10_000_000_000
+            while (!met()) {
+                assertTrue(System.nanoTime() < until, what)
+                Thread.sleep(5)
+            }
+        }
+        // One writer with the file open all along, as the program has it.
+        Files.newOutputStream(file, StandardOpenOption.APPEND).use { writer ->
+            writer.write("short\n".toByteArray())
+            waitFor("the first line was not read") { lines.size == 1 }
+            Thread.sleep(40)
+            assertEquals(6, Files.size(file), "a short file is left as it is")
+            writer.write("longer than that\n".toByteArray())
+            waitFor("the file was not emptied") { Files.size(file) == 0L }
+            writer.write("and on\n".toByteArray())
+            waitFor("the writer was lost") { lines.size == 3 }
+        }
+        alive.set(false)
+        reader.join(2_000)
+        assertFalse(reader.isAlive)
+        assertEquals(listOf("short", "longer than that", "and on"), lines.toList())
+        Files.deleteIfExists(file)
+    }
+
     @Test fun aClosedFileEndsItsReader() {
         val file = Files.createTempFile("followed", ".out")
         val followed = FollowedFile(file, alive = { true }, pollMs = 5)

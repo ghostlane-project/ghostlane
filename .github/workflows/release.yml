@@ -1274,6 +1274,7 @@ jobs:
           print("inside the DMG: ghostlane-engine %s at %s" % (v["engine"], v["pin"][:12]))
           PY
 
+          extcopy=""
           if [ "${EXT_MODULE_PRESENT:-false}" = true ] && [ "$SIGNED_RUN" = true ]; then
             # What the helper copies and runs is the jar's copy: it holds this team's signature.
             extjar=""
@@ -1284,29 +1285,36 @@ jobs:
             unzip -p "$extjar" native/ghostlane-ext > "$extcopy"
             chmod +x "$extcopy"
             codesign --verify --strict "$extcopy"
-            rm -f "$extcopy"
             echo "ok      the external module's program is signed"
           fi
 
           codesign --verify --deep --strict --verbose=2 "$app"
           codesign --verify --strict "$app/Contents/Resources/hev-socks5-tunnel"
-          signed_as="$(codesign -dv "$app/Contents/Resources/hev-socks5-tunnel" 2>&1)"
+          codesign --verify --strict "$app/Contents/MacOS/ProofKitTunnelDaemon"
+          # And what the helper asks on a user's Mac, by its own code: the app may
+          # ask it, and it takes hev, itself, the engine and the external module
+          # each under the name it looks for. A program it refuses is a tunnel
+          # that does not start: from 1.0.537 to 1.0.555 the kill switch's never
+          # did, and a valid signature on every file said nothing of it.
           # Asked of a signed run alone. The step that makes the DMG signs an ad hoc
           # bundle over again, under names of its own, and the helper takes no
           # ad hoc program anyway: such a package is never published.
           if [ "$SIGNED_RUN" = true ]; then
-            grep -qx 'Identifier=org.olcbox.app.hev' <<< "$signed_as" \
-              || { echo "hev is not signed as org.olcbox.app.hev: the helper would refuse it" >&2; exit 1; }
+            swiftc -O -target "$(uname -m)-apple-macos13.0" -framework Foundation -framework Security \
+              -o "$RUNNER_TEMP/helper-signed" \
+              desktopApp/tunneldaemon/PeerAuthority.swift scripts/macos-helper-check/signed/main.swift
+            "$RUNNER_TEMP/helper-signed" "$app" "$engine" ${extcopy:+"$extcopy"} \
+              || { echo "::error::the tunnel helper would refuse a program of this app"; exit 1; }
           else
+            signed_as="$(codesign -dv "$app/Contents/Resources/hev-socks5-tunnel" 2>&1)"
             echo "ad hoc: hev is signed as $(sed -n 's/^Identifier=//p' <<< "$signed_as")"
           fi
-          codesign --verify --strict "$app/Contents/MacOS/ProofKitTunnelDaemon"
           echo "ok      codesign --verify --deep --strict holds for the app, hev and the helper"
 
           # The helper's own directories of the app, as a file K1 can open:
           # what root's daemon runs and copies from.
           tar -C "$app" -cf "$RUNNER_TEMP/helper-dirs.tar" Contents/MacOS Contents/Resources Contents/Library
-          rm -rf "$RUNNER_TEMP/app" "$entries" "$engine"
+          rm -rf "$RUNNER_TEMP/app" "$entries" "$engine" ${extcopy:+"$extcopy"}
 
       # K1 against the finished DMG and the helper's directories. The macOS
       # entries are gone from the allow list: Go anywhere in the asset, at any

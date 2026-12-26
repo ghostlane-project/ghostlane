@@ -184,18 +184,24 @@ expect("another user's tun", said("{\"verb\":\"tun\"}", from: other), "\"error\"
 expect("a status is answered", said("{\"verb\":\"status\"}", from: other), "\"ok\":true")
 
 print("\n== the requirements name our own identifiers, not the team alone")
-expect("hev", PeerAuthority.hevRequirement,
-       "^anchor apple generic and certificate leaf\\[subject\\.OU\\] = \"3QJG3J7L66\" and \\(identifier \"org\\.olcbox\\.app\\.hev\"\\)$")
-expect("a line's program", PeerAuthority.lineRequirement,
-       "and \\(identifier \"org\\.olcbox\\.app\\.engine\" or identifier \"org\\.olcbox\\.app\\.ext\"\\)$")
-expect("neither is the team alone", "\(PeerAuthority.hevRequirement == PeerAuthority.teamClauses) \(PeerAuthority.lineRequirement == PeerAuthority.teamClauses)", "^false false$")
+let team = "^anchor apple generic and certificate leaf\\[subject\\.OU\\] = \"3QJG3J7L66\" and "
+let hevRule = PeerAuthority.requirement(identifiers: [PeerAuthority.hevIdentifier])
+let stepRule = PeerAuthority.requirement(identifiers: [PeerAuthority.stepIdentifier])
+let lineRule = PeerAuthority.requirement(identifiers: PeerAuthority.lineIdentifiers)
+expect("hev", hevRule, team + "\\(identifier \"org\\.olcbox\\.app\\.hev\"\\)$")
+expect("the helper's own copy, for the step into a group", stepRule,
+       team + "\\(identifier \"org\\.olcbox\\.app\\.desktopApp\\.tunneld\"\\)$")
+expect("a line's program", lineRule,
+       team + "\\(identifier \"org\\.olcbox\\.app\\.engine\" or identifier \"org\\.olcbox\\.app\\.ext\"\\)$")
 func compiles(_ text: String) -> Bool {
     var requirement: SecRequirement?
     return SecRequirementCreateWithString(text as CFString, [], &requirement) == errSecSuccess
 }
 expect("all of them compile as code requirements",
-       "\(compiles(PeerAuthority.hevRequirement)) \(compiles(PeerAuthority.lineRequirement)) \(compiles(PeerAuthority.clientRequirement))",
-       "^true true true$")
+       "\(compiles(hevRule)) \(compiles(stepRule)) \(compiles(lineRule)) \(compiles(PeerAuthority.clientRequirement))",
+       "^true true true true$")
+expect("a program this team did not sign is none of them",
+       "\(PeerAuthority.isTrusted(at: URL(fileURLWithPath: CommandLine.arguments[0]), as: [PeerAuthority.stepIdentifier]))", "^false$")
 
 print()
 print(failed == 0 ? "the helper's parts do what the document says" : "the helper's parts do not do what the document says")

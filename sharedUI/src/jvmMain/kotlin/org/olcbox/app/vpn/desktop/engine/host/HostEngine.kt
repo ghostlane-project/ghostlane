@@ -1,6 +1,7 @@
 package org.olcbox.app.vpn.desktop.engine.host
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
@@ -38,7 +39,8 @@ import java.nio.file.Path
 
 /**
  * The desktop's engine on the Rust core: ghostlane-engine, one program run as
- * a child of the app ([HostProcess]), is the line of a session. A core line
+ * a child of the app, or for it by the Mac's tunnel helper ([HostProcess]), is
+ * the line of a session. A core line
  * is handed to it as a session file whose core half is the config the app's
  * one builder writes (`net/core`), on the port the session names, demanding
  * the login it names or, in proxy mode, none.
@@ -76,12 +78,14 @@ internal class HostEngine(
     module: () -> Path? = HostExternal::resolve,
 ) : DesktopEngine {
     /** One for the lines and the probes: what a check of the list learnt of a name, a line can fall back on. */
-    private val names = HostServerNames(beside = HostNameAsker(binary, sessionParent, host.log)::ask)
+    private val names = HostNameAsker(binary, sessionParent, host.log).let { asker ->
+        HostServerNames(beside = asker::ask, behindBlock = asker::askBy)
+    }
     private val address: ServerAddress = serverAddress ?: names::address
 
     override val line: LineEngine = HostLine(
         host.log, binary, address, defaultInterface, sessionParent, lanSettings, lanNetworkProblem,
-        lanPortHeld, names::lastKnown,
+        lanPortHeld, names,
     )
     override val room: RoomEngine = HostRoom(binary, host.log, defaultInterface, module)
     override val probes: ProbeEngine =
@@ -197,7 +201,7 @@ private class HostLine(
     private val lanSettings: () -> DesktopSocksProxySettings,
     private val lanNetworkProblem: () -> String?,
     private val lanPortHeld: (CoreInbound.Lan) -> Boolean,
-    private val lastKnown: (String) -> String?,
+    private val names: HostServerNames,
 ) : LineEngine {
     @Volatile private var current: HostProcess? = null
     @Volatile private var checked: Path? = null
@@ -241,7 +245,12 @@ private class HostLine(
     override suspend fun start(request: LineRequest): LineStarted = withContext(Dispatchers.IO) {
         LanCores.lineStopped()
         val (effective, lanProblem) = withoutLan(request, lanSettings())
-        val line = HostSession.line(request, serverAddress, effective, HostGeodata::refilterDir, HostGeodata::setsDir, defaultInterface)
+        val runner = request.runner
+        // Behind a block the app's own questions are refused with everything else it sends.
+        val address: ServerAddress = runner?.takeIf { it.blockStands }?.let { behind ->
+            { name, resolver, bind -> names.addressBehindBlock(behind, name, resolver, bind) }
+        } ?: serverAddress
+        val line = HostSession.line(request, address, effective, HostGeodata::refilterDir, HostGeodata::setsDir, defaultInterface)
         if (line.setsLeftOut) log(HandedRouting.LEFT_OUT)
         stopEngine()
         val program = binary()
@@ -250,14 +259,19 @@ private class HostLine(
         if (request.autoDetectInterface && line.bind == null) {
             log("$NAME: no default interface was found, so the line's sockets are not bound to one")
         }
-        val run = HostProcess.run(
-            program,
-            HostSession.text(line.core, bind = line.bind, geodataDir = line.geodataDir),
-            onEvent = { event -> HostEvents.logLine(event)?.let { log("$NAME: $it") } },
-            onStderr = { text -> log("$NAME: $text") },
-            parent = sessionParent,
-        )
-        current = run
+        val session = HostSession.text(line.core, bind = line.bind, geodataDir = line.geodataDir)
+        val onEvent = { event: HostEvent -> HostEvents.logLine(event)?.let { log("$NAME: $it") } ?: Unit }
+        val onStderr = { text: String -> log("$NAME: $text") }
+        val run = if (runner == null) {
+            HostProcess.run(program, session, onEvent, onStderr, sessionParent).also { current = it }
+        } else {
+            log("$NAME: run by the tunnel helper, in the group the kill switch lets out")
+            // Not to be cancelled between the helper's start and this app's knowing of it:
+            // nobody could stop that program then.
+            withContext(NonCancellable) {
+                HostProcess.runBy(runner, program, session, onEvent, onStderr, sessionParent).also { current = it }
+            }
+        }
         when (val start = run.awaitStart(START_WAIT_MS)) {
             is HostProcess.Start.Ended -> {
                 run.stop()
@@ -303,7 +317,7 @@ private class HostLine(
 
     override fun frontExitCode(): Int? = null
 
-    override fun lastAddressOf(host: String): String? = lastKnown(host)
+    override fun lastAddressOf(host: String): String? = names.lastKnown(host)
 
     override fun anyRunning(): Boolean = current?.isAlive() == true
 

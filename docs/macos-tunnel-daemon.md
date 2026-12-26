@@ -45,7 +45,7 @@ field it does not know, and any key that names a script, wherever it stands.
 Two things beside the tun are the daemon's, because only root can hold them: who
 the system asks for a name while the tunnel runs ([Names](#names)), and the kill
 switch's block ([The kill switch](#the-kill-switch)). Both are the helper's from
-its third protocol on; running a room's engine in the block's group (`line`) is
+its third protocol on; running a line's program in the block's group (`line`) is
 its fourth. After an update of the app the previous build's helper is
 still the one running: a request that changes the tunnel's state tells it to stop
 and exit, which is what makes it step aside for the one on disk, and the log says
@@ -150,7 +150,9 @@ exist, no route named it, the default route underneath carried everything
 again, and a request from a plain shell was answered directly. The app notices
 within about eight seconds (below) and until then nothing says so. An app that
 is killed, or an engine that dies, does not do this: the tun stays and points at a
-port nobody listens on. An earlier version of this file said a killed tunnel
+port nobody listens on. (With the switch on, the engine is the helper's child and
+outlives the app: the tunnel goes on carrying until the app is started again, which
+ends the engine and the tunnel and keeps the block.) An earlier version of this file said a killed tunnel
 leaves a Mac with no network until it is restarted; that was wrong, and so was the
 design that left macOS without a switch on the strength of it.
 
@@ -188,22 +190,28 @@ block return out quick all
   fork and exec, so the helper starts a copy of itself that does (`--as-group`,
   `GroupExec.swift`) and becomes hev. Root's other programs are held like
   everybody's.
-- **A room's engine runs in that group too, and the helper is what runs it**
-  (`line`, `LineChild.swift`, protocol 4). Not everything of a line enters the
-  tun. A WebRTC engine binds each socket it gathers its ways through to the
-  address of the interface that carries the internet, and macOS routes what is
-  bound that way by the address, past the tun's routes: it leaves on the
-  physical interface in the engine's own name (measured: such a socket is
-  answered with a tun up and the tun's log never sees it). There the block
-  refused it like anything else. Seen on a Mac with a room behind the block:
-  every STUN and TURN request timed out, SaluteJazz was joined by its way over
-  TCP, and VK Calls, which has UDP alone, not at all. Only root can put a
-  program in a group, so the helper runs the engine for the app: a copy it
+- **A line's program runs in that group too, and the helper is what runs it**
+  (`line`, `LineChild.swift`, protocol 4), a room's engine and a core alike.
+  Nothing of a line enters the tun: `ghostlane-engine` binds its sockets to the
+  interface that carries the internet, and macOS routes what is bound that way
+  past the tun's routes, so it leaves on the physical interface in the engine's
+  own name (measured: such a socket is answered with a tun up and the tun's log
+  never sees it). Run by the app, it met the block there like anything else.
+  Seen on a Mac with a room behind the block: every STUN and TURN request timed
+  out, SaluteJazz was joined by its way over TCP, and VK Calls, which has UDP
+  alone, not at all. A core got out to the server the tun was started for and
+  nowhere else: not to another server chosen in the session, not to a site the
+  person's rules send past the VPN, and not to a resolver for either name. Only
+  root can put a program in a group, so the helper runs it for the app: a copy it
   writes into `/Library/Application Support/org.olcbox.app.lines/` as root's
   own (only of a file that is the asking user's, checked for this team's
   signature where it then lies), started as the app's user with the group, its
   output appended to a file of the app's. The app holds it as it holds any
-  process, and ends it as any process of its user is ended.
+  process, and ends it as any process of its user is ended. It runs one at a
+  time. The program that asks for a server's name behind the block is run the
+  same way, and is gone before the line's own is started; the look at the other
+  servers of a country does not check each beside the session's line there, and
+  tries it in its place.
 - **The servers' addresses are let out**, the ones the tun keeps out of
   itself (the `pass` list of the request): the engine dials them beside the tun.
 - **Port 53 is refused beside the tunnel wherever it goes**, before the local
@@ -228,7 +236,9 @@ block return out quick all
   another address in it.
 
 **What takes it away:** a Disconnect; the switch turned off, at once and under
-a running tunnel too, since the helper needs no password; the helper being
+a running tunnel too, since the helper needs no password; a first connect that
+fails, since the helper loads the block before the tunnel and there was no session
+for it to hold for; the helper being
 stopped by the system (switched off in Login Items, the app deleted), because a
 helper that is being removed must not leave a Mac with no network and nobody to
 ask; and a restart of the Mac. Nothing else. A tunnel that died, a reconnect
@@ -242,7 +252,7 @@ directly. With the switch on the old tunnel is stopped with its block kept,
 and the new one comes up behind it. Changed to proxy mode, the block goes with
 the tunnel: a proxy has no tunnel for it to stand behind.
 
-**A room's engine is not behind the tunnel.** Run by the helper in the group the
+**A line is not behind the tunnel.** Run by the helper in the group the
 block lets out, it is started as it is without the switch: first, by the interface
 that carries the internet, whether a block stands or not, and the tunnel after
 it (`LineChild.swift`).
@@ -307,8 +317,8 @@ called unverified is a bad way to earn that authorisation.
 | launchd plist | `/Applications/ProofKit.app/Contents/Library/LaunchDaemons/org.olcbox.app.desktopApp.tunneld.plist` |
 | hev | `/Applications/ProofKit.app/Contents/Resources/hev-socks5-tunnel`, copied to `/Library/Application Support/org.olcbox.app/bin/hev-socks5-tunnel` |
 | the step into a group | the daemon's own binary, copied to `/Library/Application Support/org.olcbox.app/bin/as-group` |
-| a room's engine | the app's `ghostlane-engine`, copied to `/Library/Application Support/org.olcbox.app.lines/` (root's, everybody's to read) and run from there as the app's user, in the tunnel's group |
-| what that engine prints | a file of the app's own, named in the `line` request |
+| a line's program, with the kill switch on | the app's `ghostlane-engine`, copied to `/Library/Application Support/org.olcbox.app.lines/` (root's, everybody's to read) and run from there as the app's user, in the tunnel's group |
+| what that program prints | a file of the app's own, named in the `line` request |
 | hev's config | `/Library/Application Support/org.olcbox.app/hev.yml` (root, 0600; it holds the SOCKS login) |
 | control socket | `/var/run/org.olcbox.app.tunneld.sock` |
 | the system's resolver, while a tunnel runs | `State:/Network/Service/org.olcbox.app.tunnel/DNS` in the dynamic store |
@@ -353,7 +363,9 @@ it):
 
 - `pf-group.sh`: with the block armed, a program started by the helper in the
   tunnel's group fetches a page through the utun, and the same program started
-  by its user outside the group is refused.
+  by its user outside the group is refused. Beside the tunnel, on the interface
+  that carries the internet, a site and a resolver (UDP and TCP) are reached from
+  the group and by nobody else.
 - `room-front.sh`: a room's program started before any tunnel holds a
   connection out by the physical interface; the tunnel then starts behind the
   block, and the connection that was open before the block is not cut.
@@ -366,7 +378,17 @@ it):
 These prove the helper's half. A real engine behind the block is the release's
 proof (`pf-group.sh` says so in its header). Not exercised on a Mac of ours: the
 app's own side of this (the switch, the status, the order of a connect), and the
-helper under launchd with its signature checked.
+helper under launchd.
+
+**The signatures** are asked for in two places. A runner has no certificate of the
+team's, so there hev and the helper are signed ad hoc, each under the name the
+app's build gives it, and the helper asks its copies for those names. The team's
+part is asked by the release: `scripts/macos-helper-check/signed/main.swift` is
+built with the helper's own `PeerAuthority.swift` and put to the app as it lies in
+the DMG, and a program the helper would refuse fails the build. Before that, the
+checks took every file as signed, and the kill switch was broken in every release
+from 1.0.537 to 1.0.555: the helper asked its own copy, the step into a group, to
+be signed as hev, refused itself, and no tunnel started with the switch on.
 
 What was measured by hand, on macOS 15 and 26 runners and a Mac in the field,
 while the tunnel was still a sing-box. The packet filter and the routing table
@@ -387,7 +409,8 @@ under hev:
   every route in place (the daemon and the tunnel are not children of the JVM,
   so nothing signals them) and `curl` then returned nothing at all: the engine
   died with the app, and what enters the tun reaches a SOCKS port nobody
-  listens on. Use `pkill -x`, not `pkill -f ProofKit`: the pattern form also
+  listens on. (Without the switch. With it the engine is not the app's child
+  either, and goes on.) Use `pkill -x`, not `pkill -f ProofKit`: the pattern form also
   matches `ProofKitTunnelDaemon`, which runs as root and answers `Operation not
   permitted`.
 - **A route does not move the system's lookups; a resolver of the tunnel's own
@@ -408,8 +431,11 @@ writable by any admin, so verifying a file there and then copying or executing
 it leaves a window to swap it, and a link put in its place would have been
 copied as a link. The same goes for the copy of itself that it runs to put a
 child in a group of its own, and for a line's program: only a file that is the
-asking user's own is copied, and the copy is checked for this team's signature
-where it then lies.
+asking user's own is copied, and the copy is checked where it then lies. The team's
+signature is not enough for any of them: each has to be signed under the identifier
+of what it is run as (`PeerAuthority.swift`), hev as `org.olcbox.app.hev`, the
+helper's copy as `org.olcbox.app.desktopApp.tunneld`, a line's program as
+`org.olcbox.app.engine` or `org.olcbox.app.ext`.
 
 What the app sends is small and is read as what it is: the tunnel's interface
 has to be a `utun` with a number, every address an address, the SOCKS address a

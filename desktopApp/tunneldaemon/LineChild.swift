@@ -33,7 +33,7 @@ final class LineChild {
         isDirectory: true
     )
 
-    private let isTrusted: (URL) -> Bool
+    private let isTrusted: (URL, [String]) -> Bool
     private var process: Process?
     /// Held open for the child's whole life: a real engine reads stdin to its
     /// end and treats EOF as the stop that is asked for (HostProcess in the
@@ -42,7 +42,7 @@ final class LineChild {
     private var said: [String] = []
     private let lock = NSLock()
 
-    init(isTrusted: @escaping (URL) -> Bool = PeerAuthority.isTrustedLineProgram) {
+    init(isTrusted: @escaping (URL, [String]) -> Bool = PeerAuthority.isTrusted(at:as:)) {
         self.isTrusted = isTrusted
     }
 
@@ -193,8 +193,8 @@ final class LineChild {
         guard fchown(output, 0, 0) == 0 else {
             throw DaemonError.message("cannot make \(target.path) root's")
         }
-        guard isTrusted(target) else {
-            throw DaemonError.message("\(name) is not signed by this team")
+        guard isTrusted(target, PeerAuthority.lineIdentifiers) else {
+            throw DaemonError.message("\(name) is not signed by this team as a line's program")
         }
         // Root's alone until here; now everybody's to read and to run.
         guard fchmod(output, 0o755) == 0 else {

@@ -226,6 +226,33 @@ class MacOsTunControllerEngineTest {
         assertTrue(log.none { "kill switch in place" in it }, log.toString())
     }
 
+    // The helper loads the block first and leaves it when hev does not come up. Nobody
+    // had a session in front of it, so it is not left behind an app that says "error".
+    @Test fun aStartThatFailedBehindItsOwnBlockTakesTheBlockAway() = withFakeDaemon(
+        listOf(idle, """{"ok":false,"error":"hev did not bring utun231 up","logTail":"","protocol":5,"hold":true}""", idle)
+    ) { daemon ->
+        val tunnel = controller(daemon)
+        val failure = assertFailsWith<IllegalStateException> { tunnel.startEngine(killSwitch = true) }
+        assertEquals("hev did not bring utun231 up", failure.message)
+        assertEquals(listOf("status", "tun", "stop"), daemon.verbs)
+        assertNull(daemon.request(2)["hold"])
+        assertFalse(tunnel.blockStands)
+        assertFalse(tunnel.holdsTraffic)
+    }
+
+    // The block of a session that was verified, or of a run of the app that was killed, is the
+    // user's to end: a connect that fails behind it leaves it where it was.
+    @Test fun aStartThatFailedBehindABlockThatIsHeldLeavesIt() = withFakeDaemon(
+        listOf(idleHeld, idleHeld, """{"ok":false,"error":"hev did not bring utun231 up","logTail":"","protocol":5,"hold":true}""")
+    ) { daemon ->
+        val tunnel = controller(daemon)
+        runBlocking { tunnel.findLeftover() }
+        assertFailsWith<IllegalStateException> { tunnel.startEngine(killSwitch = true) }
+        assertEquals(listOf("status", "status", "tun"), daemon.verbs)
+        assertTrue(tunnel.blockStands)
+        assertTrue(tunnel.holdsTraffic)
+    }
+
     @Test fun aSessionThatEndsWithoutADisconnectKeepsTheBlock() = withFakeDaemon(
         listOf(idle, runningHeld, idleHeld)
     ) { daemon ->
@@ -355,6 +382,29 @@ class MacOsTunControllerEngineTest {
             }
         } finally {
             child.destroyForcibly()
+            Files.deleteIfExists(said)
+        }
+    }
+
+    // The helper says that the program did not start and no more: it is not told how the
+    // program ended. The program said it, in the app's own file, before it went.
+    @Test fun aLineThatEndedBeforeTheHelperLookedIsReadToItsEnd() {
+        val refusal = """{"ok":false,"error":"the line's program did not start: ","logTail":"","protocol":5,"hold":false,"line":0}"""
+        val said = Files.createTempFile("line-said", ".out")
+        try {
+            withFakeDaemon(listOf(refusal, refusal)) { daemon ->
+                val tunnel = controller(daemon)
+                suspend fun start() = tunnel.startLine(Path.of("/Users/a/bin/ghostlane-engine"), listOf("run"), said)
+                val silent = assertFailsWith<IllegalStateException> { runBlocking { start() } }
+                assertTrue("did not start" in silent.message.orEmpty(), silent.message)
+
+                Files.writeString(said, "address in use\n")
+                val line = runBlocking { start() }
+                assertFalse(line.isAlive)
+                assertEquals(HelperLine.EXIT_NOT_KNOWN, line.exitValue())
+                assertEquals(listOf("address in use"), line.inputStream.bufferedReader().readLines())
+            }
+        } finally {
             Files.deleteIfExists(said)
         }
     }

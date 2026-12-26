@@ -1,5 +1,6 @@
 package org.olcbox.app.vpn.desktop.engine.host
 
+import org.olcbox.app.vpn.desktop.engine.LineRunner
 import java.io.IOException
 import java.nio.file.FileSystems
 import java.nio.file.Files
@@ -20,12 +21,18 @@ import java.util.concurrent.TimeoutException
  * an app that dies takes its engine with it. Its stdout is read line by line
  * as [HostEvent]s, its stderr as lines for people.
  *
+ * [runBy] is the same run started by somebody else ([LineRunner]), whose the
+ * stdin is then: that engine outlives an app that dies, and is ended when the
+ * app is started again ([org.olcbox.app.vpn.desktop.MacOsTunController.findLeftover]).
+ *
  * [ask] is a one-shot (`version`, and later the probes): it runs, prints its
  * one line and ends.
  */
 internal class HostProcess private constructor(
     private val process: Process,
     private val directory: Path,
+    /** Its stdin is this app's to close, which is the stop it is asked for. Not so for a run of [runBy]. */
+    private val stdinIsOurs: Boolean = true,
 ) {
     /** What a run came to before it served. */
     sealed interface Start {
@@ -78,13 +85,14 @@ internal class HostProcess private constructor(
     /**
      * Ends the run and returns when it is gone: stdin is closed (the engine
      * prints `ended` and leaves within two seconds by its contract), then the
-     * process is terminated, then killed. The session's directory is removed.
+     * process is terminated, which is the same to the engine and where a run
+     * of [runBy] begins, then killed. The session's directory is removed.
      * May be called more than once and from any thread.
      */
     fun stop() {
         stopping = true
         runCatching { process.outputStream.close() }
-        if (!waitFor(STOP_GRACE_MS)) {
+        if (!stdinIsOurs || !waitFor(STOP_GRACE_MS)) {
             process.destroy()
             if (!waitFor(TERMINATE_GRACE_MS)) {
                 process.destroyForcibly()
@@ -97,19 +105,18 @@ internal class HostProcess private constructor(
 
     private fun waitFor(ms: Long): Boolean = runCatching { process.waitFor(ms, TimeUnit.MILLISECONDS) }.getOrDefault(false)
 
-    private fun removeDirectory() {
-        runCatching {
-            Files.walk(directory).use { paths ->
-                paths.sorted(Comparator.reverseOrder()).forEach { Files.deleteIfExists(it) }
-            }
-        }
-    }
+    private fun removeDirectory() = remove(directory)
 
-    private fun readEvents(onEvent: (HostEvent) -> Unit) {
+    /** [onOther] is given what is no event where both come on one stream ([runBy]); null where each has its own. */
+    private fun readEvents(onEvent: (HostEvent) -> Unit, onOther: ((String) -> Unit)? = null) {
         try {
             process.inputStream.bufferedReader(Charsets.UTF_8).useLines { lines ->
                 lines.filter { it.isNotBlank() }.forEach { line ->
                     val event = HostEvents.parse(line)
+                    if (onOther != null && event is HostEvent.Unreadable) {
+                        runCatching { onOther(line.trim()) }
+                        return@forEach
+                    }
                     when (event) {
                         is HostEvent.Ready -> start.complete(Start.Ready(event.inbounds))
                         is HostEvent.Ended -> lastEnded = event
@@ -129,6 +136,9 @@ internal class HostProcess private constructor(
 
     companion object {
         const val SESSION_FILE = "session.json"
+
+        /** What a run of [runBy] prints, beside its session. */
+        private const val SAID_FILE = "said"
 
         /** The engine's contract: gone within two seconds of being told. Some room is given for a loaded machine. */
         private const val STOP_GRACE_MS = 3_000L
@@ -161,6 +171,32 @@ internal class HostProcess private constructor(
             val run = HostProcess(process, directory)
             run.reader = daemon("ghostlane-engine-events") { run.readEvents(onEvent) }
             daemon("ghostlane-engine-stderr") { readLines(process, onStderr) }
+            return run
+        }
+
+        /**
+         * [run], started by [runner] and not by this app. The events and the
+         * lines for people come in one file there, and are told apart here.
+         */
+        suspend fun runBy(
+            runner: LineRunner,
+            binary: Path,
+            session: String,
+            onEvent: (HostEvent) -> Unit,
+            onStderr: (String) -> Unit,
+            parent: Path? = null,
+        ): HostProcess {
+            val directory = privateDirectory(parent)
+            val process = try {
+                val file = writeSession(directory, session)
+                val said = Files.createFile(directory.resolve(SAID_FILE))
+                runner.startLine(binary, listOf("run", "--session", file.toString()), said)
+            } catch (e: Throwable) {
+                remove(directory)
+                throw e
+            }
+            val run = HostProcess(process, directory, stdinIsOurs = false)
+            run.reader = daemon("ghostlane-engine-events") { run.readEvents(onEvent, onOther = onStderr) }
             return run
         }
 
@@ -220,6 +256,14 @@ internal class HostProcess private constructor(
             }
             Files.writeString(file, text)
             return file
+        }
+
+        private fun remove(directory: Path) {
+            runCatching {
+                Files.walk(directory).use { paths ->
+                    paths.sorted(Comparator.reverseOrder()).forEach { Files.deleteIfExists(it) }
+                }
+            }
         }
 
         private fun posix(): Boolean = "posix" in FileSystems.getDefault().supportedFileAttributeViews()

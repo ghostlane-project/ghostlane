@@ -10,7 +10,7 @@ Everything below is for building the app yourself; the [downloads](../README.MD#
 | --- | --- | --- |
 | Android: TUN, proxy | `VpnService` + `hev-socks5-tunnel` | `ghostlane-core`, one Rust library in the app: its core runs every kind of line, its olcRTC client the rooms |
 | iOS: System VPN | `hev-socks5-tunnel` in front of one engine | `ghostlane-core`, one Rust library inside the extension |
-| macOS: TUN, proxy | root daemon via `SMAppService` running hev behind the engine; OS proxy settings and a PAC otherwise | `ghostlane-engine`, a child of the app |
+| macOS: TUN, proxy | root daemon via `SMAppService` running hev behind the engine; OS proxy settings and a PAC otherwise | `ghostlane-engine`, a child of the app, and of the daemon with the kill switch on |
 | Windows: TUN, proxy | hev + Wintun, the line leaving by the interface the machine leaves by; the tunnel answers every name itself and the firewall refuses port 53 beside it; OS proxy settings otherwise | `ghostlane-engine`, a child of the app |
 | Linux: TUN | `hev-socks5-tunnel` + policy routes; an optional kill switch on a dummy device | `ghostlane-engine`, a child of the app |
 | Linux CLI | the same hev and policy routes, or a local proxy | `ghostlane-engine`, a child of the CLI |

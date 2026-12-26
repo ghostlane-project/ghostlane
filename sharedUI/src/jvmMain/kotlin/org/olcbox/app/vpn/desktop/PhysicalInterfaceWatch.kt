@@ -319,6 +319,7 @@ private fun LineRequest.boundTo(name: String) = LineRequest(
     autoDetectInterface = autoDetectInterface,
     bindInterface = name,
     anotherPort = anotherPort,
+    runner = runner,
 )
 
 /**

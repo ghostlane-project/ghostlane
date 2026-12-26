@@ -23,14 +23,17 @@ import org.olcbox.app.net.SocksLogin
  * answer. That has already been worth more than the framing it gives up.
  */
 internal sealed interface DaemonReply {
+    /** Whether the kill switch's block stands (`MacKillSwitch`), which either reply says. */
+    val holds: Boolean
+
     data class Ok(
         val state: String,
         val pid: Int?,
         val logTail: String,
         /** What the daemon speaks; the first daemons said nothing and are 1. */
         val protocol: Int = TunnelDaemonProtocol.PROTOCOL_FIRST,
-        /** Whether the kill switch's block stands (`MacKillSwitch`); a daemon from before it has none. */
-        val holds: Boolean = false,
+        /** A daemon from before the block has none. */
+        override val holds: Boolean = false,
         /** The process of the line's program the daemon runs for the app; 0 for none. */
         val line: Long = 0,
         /** Where the daemon's copy of that program lies, in the reply to the request that started it. */
@@ -42,8 +45,8 @@ internal sealed interface DaemonReply {
         val logTail: String,
         /** The daemon found a newer binary on disk and is stepping aside for it. */
         val restarting: Boolean = false,
-        /** As [Ok.holds]: a start that failed behind a block it had loaded leaves the block. */
-        val holds: Boolean = false
+        /** A start that failed behind a block it had loaded leaves the block. */
+        override val holds: Boolean = false
     ) : DaemonReply
 
     companion object {

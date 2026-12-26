@@ -1,6 +1,11 @@
 package org.olcbox.app.vpn.desktop.engine.host
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
@@ -9,6 +14,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import org.olcbox.app.desktop.DesktopOs
 import org.olcbox.app.net.DirectDns
 import org.olcbox.app.net.RoutingDefaults
+import org.olcbox.app.vpn.desktop.engine.LineRunner
 import java.io.DataInputStream
 import java.net.InetAddress
 import java.net.ServerSocket
@@ -211,6 +217,40 @@ class HostServerNamesTest {
         assertEquals("the server's name did not resolve", failed.message)
     }
 
+    /** Behind a Mac's block the system and the app's own sockets are refused or answered by the tunnel: the helper's program is asked alone. */
+    @Test
+    fun behindABlockOnlyTheHelpersProgramIsAsked(): Unit = runBlocking {
+        val helper = StandInHelper()
+        var known = listOf("2001:db8::9", "192.0.2.9")
+        val runners = mutableListOf<LineRunner>()
+        val names = HostServerNames(
+            beside = { _, _, _ -> error("the app's own program is refused there") },
+            behindBlock = { runner, host, servers, bind ->
+                runners += runner
+                besides += Beside(host, servers, bind)
+                known
+            },
+            ask = { server, _ -> error("the app asked $server itself") },
+            system = { error("the system was asked") },
+            madeUp = { HostServerNames.madeUpBy(DesktopOs.MacOS, it) },
+        )
+        assertEquals("192.0.2.9", names.addressBehindBlock(helper, "server.example", own, "en0"))
+        assertEquals(listOf<LineRunner>(helper), runners)
+        val asked = besides.single()
+        assertEquals("server.example" to "en0", asked.host to asked.bind)
+        assertEquals(listOf("10.0.0.1", "10.0.0.2"), asked.servers.take(2), "the network's own resolvers are not the first asked")
+        assertTrue(RoutingDefaults.PUBLIC_DNS.all { it in asked.servers })
+
+        // Nobody answers, the tunnel does, the machine has no way out: the address the name had.
+        known = emptyList()
+        assertEquals("192.0.2.9", names.addressBehindBlock(helper, "server.example", own, "en0"))
+        known = listOf("198.18.0.7")
+        assertEquals("192.0.2.9", names.addressBehindBlock(helper, "server.example", own, "en0"))
+        assertEquals("192.0.2.9", names.addressBehindBlock(helper, "server.example", null, null))
+        val failed = assertFailsWith<IllegalStateException> { names.addressBehindBlock(helper, "another.example", own, "en0") }
+        assertEquals("the server's name did not resolve", failed.message)
+    }
+
     // ---- the program that asks beside the tunnel ----
 
     /**
@@ -296,6 +336,49 @@ class HostServerNamesTest {
         }
         assertTrue(Files.exists(scratch.resolve("stopped")), "the program outlived the question")
         assertEquals(emptyList(), sessions.toFile().list().orEmpty().toList(), "a session file outlived its run")
+    }
+
+    /** Run by the helper, it is gone when the answer is there: the helper runs one program, and the line's is the next. */
+    @Test
+    fun theHelpersProgramIsGoneBeforeItsAnswerIsUsed(): Unit = runBlocking {
+        if (!posix()) return@runBlocking
+        val sessions = Files.createDirectories(scratch.resolve("sessions"))
+        val helper = StandInHelper()
+        repeat(2) {
+            Core().use { core ->
+                val program = program("""{"event":"ready","inbounds":[{"tag":"in","address":"127.0.0.1:${core.port}"}]}""", serves = true)
+                val asker = HostNameAsker({ program }, sessions) { said -> error("said: $said") }
+                assertEquals(listOf("192.0.2.44"), asker.askBy(helper, "server.example", listOf("10.0.0.1"), "en0"))
+            }
+            assertTrue(helper.ran.none { it.isAlive }, "the program outlived the question")
+            assertEquals(emptyList(), sessions.toFile().list().orEmpty().toList(), "a session file outlived its run")
+        }
+        assertEquals(listOf(0, 0), helper.stillThere.toList())
+    }
+
+    /** Given up while the program still starts: it is ended all the same, before anything else is asked of the helper. */
+    @Test
+    fun aQuestionThatIsGivenUpLeavesNoProgramWithTheHelper(): Unit = runBlocking {
+        if (!posix()) return@runBlocking
+        val helper = StandInHelper()
+        val silent = program("""{"event":"log","source":"core","level":"info","line":"starting"}""", serves = true)
+        val asked = launch(Dispatchers.Default) {
+            HostNameAsker({ silent }, scratch).askBy(helper, "server.example", listOf("10.0.0.1"), "en0")
+        }
+        withTimeout(10.seconds) { while (helper.ran.isEmpty()) delay(10) }
+        asked.cancelAndJoin()
+        assertTrue(helper.ran.none { it.isAlive }, "a question nobody waits for left its program in the line's place")
+    }
+
+    @Test
+    fun aHelperThatRunsNoneKnowsNothingAndSaysWhy(): Unit = runBlocking {
+        val said = mutableListOf<String>()
+        val refuses = object : LineRunner {
+            override val blockStands = true
+            override suspend fun startLine(binary: Path, arguments: List<String>, said: Path): Process = error("no helper")
+        }
+        assertEquals(emptyList(), HostNameAsker({ scratch }, scratch, said::add).askBy(refuses, "server.example", listOf("10.0.0.1"), "en0"))
+        assertEquals(listOf("the server's name could not be asked for behind the kill switch: no helper"), said)
     }
 
     @Test

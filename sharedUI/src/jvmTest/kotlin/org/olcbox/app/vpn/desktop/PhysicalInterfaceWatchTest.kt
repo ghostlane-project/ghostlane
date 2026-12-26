@@ -13,6 +13,7 @@ import org.olcbox.app.vpn.desktop.engine.DesktopEngineHost
 import org.olcbox.app.vpn.desktop.engine.FrontRequest
 import org.olcbox.app.vpn.desktop.engine.LineEngine
 import org.olcbox.app.vpn.desktop.engine.LineRequest
+import org.olcbox.app.vpn.desktop.engine.LineRunner
 import org.olcbox.app.vpn.desktop.engine.LineStarted
 import org.olcbox.app.vpn.desktop.engine.ProbeEngine
 import org.olcbox.app.vpn.desktop.engine.RoomEngine
@@ -24,6 +25,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /**
@@ -207,7 +209,7 @@ class PhysicalInterfaceWatchTest {
         fun moved(): List<String?> = synchronized(moves) { moves.toList() }
     }
 
-    private fun request(autoDetect: Boolean = true, bind: String? = null) = LineRequest(
+    private fun request(autoDetect: Boolean = true, bind: String? = null, runner: LineRunner? = null) = LineRequest(
         spec = requireNotNull(LinkParser.parse(LINK)) { "the test's link does not parse" },
         kind = "Vless",
         port = 10808,
@@ -218,6 +220,7 @@ class PhysicalInterfaceWatchTest {
         autoDetectInterface = autoDetect,
         bindInterface = bind,
         anotherPort = { error("a line of one process asks for no second port") },
+        runner = runner,
     )
 
     private fun roomRequest() = RoomRequest(
@@ -239,6 +242,20 @@ class PhysicalInterfaceWatchTest {
         verboseLogs = false,
         login = SocksLogin("desktop-user", "desktop-pass"),
     )
+
+    /** The watch writes the interface into the request and nothing else of it is lost: who runs the line's program least of all. */
+    @Test
+    fun aLineTheWatchBindsIsStillRunByWhomTheManagerNamed() {
+        val session = Session(Machine())
+        val helper = object : LineRunner {
+            override val blockStands = true
+            override suspend fun startLine(binary: Path, arguments: List<String>, said: Path): Process = error("not asked here")
+        }
+        session.connect(request(runner = helper))
+        val started = session.line.started.single()
+        assertEquals("wlan0", started.bindInterface)
+        assertSame(helper, started.runner, "under the kill switch the line would be the app's own child, and refused")
+    }
 
     /** The row's case: the default interface changes, and the line is started again bound to the new one. */
     @Test

@@ -301,9 +301,10 @@ final class TunnelChild {
     )
 
     /// Whether a binary lying in the daemon's own directory is one this team
-    /// signed. A parameter because a Mac that is only asked what it does (a CI
-    /// runner) has no binary of ours to check; the daemon itself never passes one.
-    private let isTrusted: (URL) -> Bool
+    /// signed, under one of the identifiers it is taken for. A parameter because
+    /// a Mac that is only asked what it does (a CI runner) has no binary of this
+    /// team's to check; the daemon itself never passes one.
+    private let isTrusted: (URL, [String]) -> Bool
 
     /// The program to copy when it is not the bundle's own; as above, nil in the daemon.
     private let hevSource: URL?
@@ -317,7 +318,7 @@ final class TunnelChild {
     private var tail: [String] = []
     private let lock = NSLock()
 
-    init(hevSource: URL? = nil, isTrusted: @escaping (URL) -> Bool = PeerAuthority.isTrustedHev) {
+    init(hevSource: URL? = nil, isTrusted: @escaping (URL, [String]) -> Bool = PeerAuthority.isTrusted(at:as:)) {
         self.hevSource = hevSource
         self.isTrusted = isTrusted
     }
@@ -359,7 +360,11 @@ final class TunnelChild {
     /// for a line's program (LineChild).
     func step() throws -> URL {
         let binDir = try binDirectory()
-        return try install(ownExecutable, as: "as-group", in: binDir)
+        return try installStep(in: binDir)
+    }
+
+    private func installStep(in binDir: URL) throws -> URL {
+        try install(ownExecutable, as: "as-group", signedAs: PeerAuthority.stepIdentifier, in: binDir)
     }
 
     /// hev, with the config [request] reads as. It opens the utun the request
@@ -375,7 +380,7 @@ final class TunnelChild {
         }
 
         let binDir = try binDirectory()
-        let hev = try install(source, as: "hev-socks5-tunnel", in: binDir)
+        let hev = try install(source, as: "hev-socks5-tunnel", signedAs: PeerAuthority.hevIdentifier, in: binDir)
         // Root's and nobody else's to read: it holds the SOCKS port's login.
         let configURL = Self.stateDir.appendingPathComponent("hev.yml")
         try writeRootOnly(request.yaml, to: configURL)
@@ -415,8 +420,7 @@ final class TunnelChild {
     private func run(_ program: URL, _ arguments: [String], group: gid_t?, from binDir: URL, as kind: Kind) throws {
         let task = Process()
         if let group {
-            let step = try install(ownExecutable, as: "as-group", in: binDir)
-            task.executableURL = step
+            task.executableURL = try installStep(in: binDir)
             task.arguments = [GroupExec.flag, String(group), program.path] + arguments
         } else {
             task.executableURL = program
@@ -457,10 +461,11 @@ final class TunnelChild {
     }
 
     /// Copies [source] into the daemon's own directory and only then asks
-    /// whose it is: what was checked is then the file that is run, in a place
-    /// nobody but root can put another. A link is not followed into one: what
-    /// lies there afterwards has to be a file.
-    private func install(_ source: URL, as name: String, in directory: URL) throws -> URL {
+    /// whose it is and whether it is the program [identifier] names: what was
+    /// checked is then the file that is run, in a place nobody but root can put
+    /// another. A link is not followed into one: what lies there afterwards has
+    /// to be a file.
+    private func install(_ source: URL, as name: String, signedAs identifier: String, in directory: URL) throws -> URL {
         let target = directory.appendingPathComponent(name)
         try? FileManager.default.removeItem(at: target)
         try FileManager.default.copyItem(at: source, to: target)
@@ -473,9 +478,9 @@ final class TunnelChild {
             [.posixPermissions: 0o700, .ownerAccountID: 0],
             ofItemAtPath: target.path
         )
-        guard isTrusted(target) else {
+        guard isTrusted(target, [identifier]) else {
             try? FileManager.default.removeItem(at: target)
-            throw DaemonError.message("\(source.lastPathComponent) is not signed by this team")
+            throw DaemonError.message("\(source.lastPathComponent) is not signed by this team as \(identifier)")
         }
         return target
     }

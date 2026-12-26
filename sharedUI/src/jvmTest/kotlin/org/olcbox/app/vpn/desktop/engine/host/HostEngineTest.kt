@@ -1,6 +1,12 @@
 package org.olcbox.app.vpn.desktop.engine.host
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.int
@@ -22,6 +28,7 @@ import org.olcbox.app.vpn.DesktopSocksProxySettings
 import org.olcbox.app.vpn.LanCores
 import org.olcbox.app.vpn.desktop.engine.DesktopEngineHost
 import org.olcbox.app.vpn.desktop.engine.LineRequest
+import org.olcbox.app.vpn.desktop.engine.LineRunner
 import org.olcbox.app.vpn.desktop.engine.SessionHooks
 import java.nio.file.FileSystems
 import java.nio.file.Files
@@ -35,6 +42,8 @@ import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 /**
  * The engine host without the engine: what the session file holds for a
@@ -66,6 +75,7 @@ class HostEngineTest {
         resolver: DirectDns? = null,
         autoDetect: Boolean = false,
         bind: String? = null,
+        runner: LineRunner? = null,
     ) = LineRequest(
         spec = requireNotNull(LinkParser.parse(link)),
         kind = "Vless",
@@ -77,6 +87,7 @@ class HostEngineTest {
         autoDetectInterface = autoDetect,
         bindInterface = bind,
         anotherPort = { error("a line of one process asks for no second port") },
+        runner = runner,
     )
 
     private val noName: ServerAddress = { host, _, _ -> error("asked for $host") }
@@ -467,6 +478,78 @@ class HostEngineTest {
         assertEquals(emptyList(), sessions.toFile().listFiles().orEmpty().toList(), "a session file outlived its run")
     }
 
+    /**
+     * Under the Mac's kill switch the line's program is the helper's to run. The app reads it from the file it
+     * named, events and other lines alike, and ends it without waiting for a stdin that is not its own to close.
+     */
+    @Test
+    fun aLineTheHelperRunsIsReadFromItsFileAndEndedAtOnce() = runTest {
+        if (!posix()) return@runTest
+        val program = standIn(protocol = 1, run = SERVES_AND_GRUMBLES)
+        val engine = HostEngine(host, binary = { program }, serverAddress = noName, sessionParent = sessions)
+        val helper = StandInHelper()
+        val started = engine.line.start(request(reality, port = 41080, runner = helper))
+        val process = helper.ran.single()
+        assertTrue(started.alive())
+        assertNull(started.exitCode())
+        assertEquals(listOf(process.pid()), engine.line.runningProcesses().map { it.pid() })
+
+        val stopping = TimeSource.Monotonic.markNow()
+        engine.line.stopNow()
+        val took = stopping.elapsedNow()
+        assertFalse(process.isAlive)
+        assertFalse(started.alive())
+        assertTrue(took < 2.seconds, "the stop waited $took for a stdin the app does not hold")
+        val said = logText()
+        assertTrue("run by the tunnel helper" in said, said)
+        assertTrue("ghostlane-engine: core: standing in" in said, said)
+        assertTrue("ghostlane-engine: a line for people" in said, said)
+        assertEquals(emptyList(), sessions.toFile().listFiles().orEmpty().toList(), "a session file outlived its run")
+    }
+
+    @Test
+    fun aLineTheHelperDoesNotRunLeavesNothing() = runTest {
+        if (!posix()) return@runTest
+        val program = standIn(protocol = 1, run = SERVES)
+        val engine = HostEngine(host, binary = { program }, serverAddress = noName, sessionParent = sessions)
+        val refuses = object : LineRunner {
+            override val blockStands = true
+            override suspend fun startLine(binary: Path, arguments: List<String>, said: Path): Process =
+                error("the tunnel helper could not run the line's program: not signed by this team")
+        }
+        val failed = assertFailsWith<IllegalStateException> { engine.line.start(request(reality, runner = refuses)) }
+        assertEquals("the tunnel helper could not run the line's program: not signed by this team", failed.message)
+        assertFalse(engine.line.anyRunning())
+        assertEquals(emptyList(), sessions.toFile().listFiles().orEmpty().toList(), "a session file outlived its run")
+    }
+
+    /** Gone before the helper could name its process: what it printed is what the connect that failed says. */
+    @Test
+    fun aLineThatEndsBeforeTheHelperLooksFailsWithTheEnginesSentence() = runTest {
+        if (!posix()) return@runTest
+        val program = standIn(protocol = 1, run = FAILS)
+        val engine = HostEngine(host, binary = { program }, serverAddress = noName, sessionParent = sessions)
+        val failed = assertFailsWith<IllegalStateException> { engine.line.start(request(reality, runner = StandInHelper())) }
+        assertEquals("ghostlane-engine did not start the line: start: the core could not start: address in use", failed.message)
+        assertFalse(engine.line.anyRunning())
+        assertEquals(emptyList(), sessions.toFile().listFiles().orEmpty().toList(), "a session file outlived its run")
+    }
+
+    /** Given up while the helper still starts the program: the app knows of it all the same, and ends it. */
+    @Test
+    fun aStartThatIsGivenUpLeavesNoProgramNobodyCanEnd(): Unit = runBlocking {
+        if (!posix()) return@runBlocking
+        val program = standIn(protocol = 1, run = SERVES_AND_GRUMBLES)
+        val engine = HostEngine(host, binary = { program }, serverAddress = noName, sessionParent = sessions)
+        val helper = StandInHelper()
+        val starting = launch(Dispatchers.Default) { engine.line.start(request(reality, port = 41080, runner = helper)) }
+        withTimeout(10.seconds) { while (helper.ran.isEmpty()) delay(10) }
+        starting.cancelAndJoin()
+        engine.line.stopNow()
+        assertFalse(helper.ran.single().isAlive, "a program nobody knows of was left in the group the block lets out")
+        assertEquals(emptyList(), sessions.toFile().listFiles().orEmpty().toList(), "a session file outlived its run")
+    }
+
     @Test
     fun aStartTheEngineRefusesFailsWithTheEnginesSentence() = runTest {
         if (!posix()) return@runTest
@@ -491,7 +574,7 @@ class HostEngineTest {
 
     /** A program that answers `version` with [protocol] and `run` as [run] says, as the engine prints its lines. */
     private fun standIn(protocol: Int, run: List<String>): Path {
-        val name = "stand-in-$protocol-" + (if (run === SERVES) "serves" else "fails")
+        val name = "stand-in-$protocol-" + (if (run === FAILS) "fails" else "serves")
         val script = listOf(
             "#!/bin/sh",
             "case \"${'$'}1\" in",
@@ -519,6 +602,14 @@ class HostEngineTest {
             """    echo '{"event":"log","source":"core","level":"info","line":"standing in"}'""",
             "    cat > /dev/null",
             """    echo '{"event":"ended","reason":"stdin_closed","code":null,"message":null}'""",
+        )
+
+        /** The same with a line on stderr, held by a process that a signal ends. */
+        val SERVES_AND_GRUMBLES = listOf(
+            "    echo 'a line for people' >&2",
+            SERVES[0],
+            SERVES[1],
+            "    exec cat",
         )
 
         /** `run` that fails at once, as the engine does when its port is taken. */

@@ -2,12 +2,14 @@ package org.olcbox.app.vpn.desktop
 
 import java.nio.ByteBuffer
 import java.nio.channels.SocketChannel
+import java.nio.file.Files
 import java.nio.file.Path
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.olcbox.app.net.SocksLogin
+import org.olcbox.app.vpn.desktop.engine.LineRunner
 import java.net.InetAddress
 import java.net.NetworkInterface
 import java.net.StandardProtocolFamily
@@ -44,7 +46,7 @@ internal class MacOsTunController(
     private val askTun: (String) -> List<String> = ::askTheTun,
     /** The current helper's `tun` verb, over the same socket as the other verbs. */
     private val tunClient: MacTunDaemonClient = MacTunDaemonClient(),
-) {
+) : LineRunner {
     /**
      * Whether the tun that was last started answers the system's names, which
      * a helper from before [TunnelDaemonProtocol.PROTOCOL_HOLD] cannot be asked
@@ -71,10 +73,10 @@ internal class MacOsTunController(
 
     /**
      * Whether the daemon said, the last time it said anything, that the block
-     * stands. A line cannot be started before its tunnel then: nothing of it
-     * would get out.
+     * stands. A program the app starts itself gets nothing out beside the
+     * tunnel then; one the helper starts does ([startLine]).
      */
-    @Volatile var blockStands = false
+    @Volatile override var blockStands = false
         private set
 
     /** What the helper last said it can do ([helperNow]): run a line's own program, and hold a block. */
@@ -82,7 +84,7 @@ internal class MacOsTunController(
     @Volatile private var canHold = false
 
     /**
-     * Whether a room's engine is the helper's to run: it can run one, and the
+     * Whether a line's program is the helper's to run: it can run one, and the
      * kill switch is on or its block stands. The block lets out what runs in
      * the tunnel's group, and only the helper can put a program there
      * ([TunnelDaemonProtocol.PROTOCOL_LINE]).
@@ -98,7 +100,7 @@ internal class MacOsTunController(
      * the program prints is appended to it, and read from it here as a
      * process's output is read.
      */
-    suspend fun startLine(binary: Path, arguments: List<String>, said: Path): Process {
+    override suspend fun startLine(binary: Path, arguments: List<String>, said: Path): Process {
         suspend fun ask() = client.line(binary.toString(), arguments, said.toString())
         var reply = ask()
         if (reply is DaemonReply.Failure && reply.restarting) {
@@ -123,7 +125,15 @@ internal class MacOsTunController(
                 val handle = ProcessHandle.of(reply.line).orElse(null)
                 HelperLine(reply.line, FollowedFile(said, alive = { handle?.isAlive == true }), handle)
             }
-            is DaemonReply.Failure -> error("the tunnel helper could not run the line's program: ${reply.message}")
+            is DaemonReply.Failure -> {
+                // A program that ends at once (its port is taken) is gone before the
+                // helper looks whether it runs, and the helper knows no more than
+                // that. Why is in what it printed, and there it is read as of any
+                // program that ended.
+                val printed = runCatching { Files.size(said) }.getOrDefault(0L) > 0
+                if (!printed) error("the tunnel helper could not run the line's program: ${reply.message}")
+                HelperLine.gone(said)
+            }
         }
     }
 
@@ -254,7 +264,7 @@ internal class MacOsTunController(
             // that was asked for, so not one to call a session over: the
             // status would promise a hold that is not there.
             addLog("macOS TUN: the tunnel came up with no kill switch behind it; stopping it")
-            blockStands = (client.stop() as? DaemonReply.Ok)?.holds ?: false
+            blockStands = client.stop().holds
             error("the kill switch could not be put in place, so the tunnel was not started")
         }
         when (reply) {
@@ -272,6 +282,14 @@ internal class MacOsTunController(
                 blockStands = reply.holds
                 addLog("macOS TUN failed: ${reply.message}")
                 if (reply.logTail.isNotBlank()) addLog(reply.logTail)
+                if (blockStands && !held) {
+                    // The helper loads the block before the tunnel and leaves it when the
+                    // tunnel does not come up. No session was verified in front of this
+                    // one, so it holds nothing for anybody: left there it is a Mac with no
+                    // network, and nothing on the screen that says so.
+                    addLog("macOS TUN: taking away the block that was loaded for it")
+                    blockStands = client.stop().holds
+                }
                 error(reply.message)
             }
         }

@@ -598,6 +598,29 @@ jobs:
           swiftc "${flags[@]}" -o "$RUNNER_TEMP/ProofKitTunnelDaemon" "$src"/*.swift
           swiftc "${flags[@]}" -o "$RUNNER_TEMP/helper-check" "${shared[@]}" scripts/macos-helper-check/main.swift
           cc -O2 -o "$RUNNER_TEMP/stand-in-line" scripts/macos-helper-check/stand-in-line.c
+          # Signed by nobody, each under the name the app's build gives it: the
+          # helper asks its copies for those names (scripts/macos-helper-check/main.swift).
+          codesign --force --sign - --identifier org.olcbox.app.desktopApp.tunneld "$RUNNER_TEMP/helper-check"
+          codesign --force --sign - --identifier org.olcbox.app.hev out/hev-macos/hev-socks5-tunnel
+      # What release.yml asks of a finished app, built here so that a release is
+      # not the first to compile it. Nothing here is signed by the team, so it
+      # has to refuse each of the four, right names and all.
+      - name: The check of a finished app's signatures refuses what the team did not sign
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          swiftc -O -target "$(uname -m)-apple-macos13.0" -framework Foundation -framework Security \
+            -o "$RUNNER_TEMP/helper-signed" \
+            desktopApp/tunneldaemon/PeerAuthority.swift scripts/macos-helper-check/signed/main.swift
+          app="$RUNNER_TEMP/NotOurs.app"
+          mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+          cp "$RUNNER_TEMP/helper-check" "$app/Contents/MacOS/ProofKitTunnelDaemon"
+          cp out/hev-macos/hev-socks5-tunnel "$app/Contents/Resources/hev-socks5-tunnel"
+          status=0
+          "$RUNNER_TEMP/helper-signed" "$app" "$RUNNER_TEMP/stand-in-line" > "$RUNNER_TEMP/signed.txt" || status=$?
+          cat "$RUNNER_TEMP/signed.txt"
+          [ "$status" = 1 ] || { echo "::error::it ended with $status, not with 1"; exit 1; }
+          [ "$(grep -c '^REFUSED' "$RUNNER_TEMP/signed.txt")" = 4 ] || { echo "::error::it did not refuse all four"; exit 1; }
       - name: The helper's parts that need no root
         if: ${{ !cancelled() }}
         run: |
