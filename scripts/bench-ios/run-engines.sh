@@ -85,6 +85,14 @@ case "$MODE" in
     SEQ_KIND=seq20
     export BENCH_SETTLE_S=10 BENCH_VMMAP=1
     ;;
+  pair)
+    # Two commits of the core on one Mac, in turns: BENCH_CORE_PREV is the other one's directory.
+    LINES="${BENCH_LINES:-reality}"
+    REPEATS="${BENCH_REPEATS:-15}"
+    STARTS=0
+    EVIDENCE=0
+    export BENCH_IDLE_S=3 BENCH_SETTLE_S=2
+    ;;
   vmmap)
     # Round 3c: one sequence per core, the regions of the host at three moments, and on XHTTP two
     # malloc variants of the Rust host.
@@ -101,7 +109,7 @@ case "$MODE" in
     EVIDENCE=1
     export BENCH_SETTLE_S=10
     ;;
-  *) die "mode quick, full, trim, vmmap or nocap, not $MODE" ;;
+  *) die "mode quick, full, trim, vmmap, nocap or pair, not $MODE" ;;
 esac
 
 # ---- the Rust host: the extension's own Swift, as the engine host compiles it
@@ -129,6 +137,25 @@ xcrun --sdk macosx swiftc -O -swift-version 5 -parse-as-library \
   -framework Security -framework SystemConfiguration -framework NetworkExtension \
   "${FILES[@]}" "$BIND/gen/OlcFfi.swift" "$BIND/gen/OlcrtcError+Localized.swift" "$HERE/rust-host/main.swift" \
   -o "$WORK/rust-host"
+if [ "$MODE" = pair ]; then
+  CORE_PREV="$(cd "$BENCH_CORE_PREV" && pwd)"
+  BIND_PREV="$CORE_PREV/bindings"
+  [ -s "$BIND_PREV/gen/OlcFfi.swift" ] || die "no bindings in $BIND_PREV"
+xcrun --sdk macosx swiftc -O -swift-version 5 -parse-as-library \
+  -target arm64-apple-macos14.0 \
+  -enable-upcoming-feature DisableOutwardActorInference \
+  -enable-upcoming-feature GlobalActorIsolatedTypesUsability \
+  -enable-upcoming-feature InferIsolatedConformances \
+  -enable-upcoming-feature InferSendableFromCaptures \
+  -enable-upcoming-feature NonisolatedNonsendingByDefault \
+  -enable-upcoming-feature MemberImportVisibility \
+  -I "$CORE_PREV/include/XrayRust" -I "$BIND_PREV/include/OlcFfiFFI" \
+  -L "$CORE_PREV/lib/$DARWIN" -lghostlane_core -lresolv -lc++ \
+  -framework Security -framework SystemConfiguration -framework NetworkExtension \
+  "${FILES[@]}" "$BIND_PREV/gen/OlcFfi.swift" "$BIND_PREV/gen/OlcrtcError+Localized.swift" "$HERE/rust-host/main.swift" \
+  -o "$WORK/rust-host-prev"
+  ls -l "$WORK/rust-host-prev"
+fi
 ls -l "$WORK/rust-host"
 
 # ---- the servers
@@ -273,6 +300,8 @@ json.dump(c, open(sys.argv[1], "w"))' "$cfg"
       set -- env -u GHOSTLANE_RUNTIME_PROFILE MallocLargeCache=0 "$WORK/rust-host" serve "$cfg"
     elif [ "$core" = rust-phone ] || [ "$core" = rust-phone-nocap ]; then
       set -- env GHOSTLANE_RUNTIME_PROFILE=phone "$WORK/rust-host" serve "$cfg"
+    elif [ "$core" = rust-prev ]; then
+      set -- env -u GHOSTLANE_RUNTIME_PROFILE "$WORK/rust-host-prev" serve "$cfg"
     else
       set -- env -u GHOSTLANE_RUNTIME_PROFILE "$WORK/rust-host" serve "$cfg"
     fi

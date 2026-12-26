@@ -1,0 +1,129 @@
+name: Two cores on one Mac
+on:
+  push:
+    branches: [lab/bench-pair]
+permissions:
+  contents: read
+concurrency:
+  group: bench-pair
+  cancel-in-progress: true
+jobs:
+  pair:
+    name: two commits of the core in turns
+    runs-on: xcode-27
+    timeout-minutes: 90
+    env:
+      XRAY_VERSION: '26.7.11'
+      BENCH_CORES: rust rust-prev
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Select the pinned Xcode
+        uses: ./.github/actions/select-xcode
+      - name: The commit of the core (before)
+        run: |
+          set -euo pipefail
+          commit="$(sed -n 's/^before=//p' scripts/bench-ios/core-commit.txt)"
+          echo "CORE_PIN=$commit" >> "$GITHUB_ENV"
+          bash scripts/ghostlane-core-resolve.sh "$commit" >> "$GITHUB_ENV"
+      - name: Restore the darwin library (before)
+        id: cache-before
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: out/apple
+          key: core-build-apple-${{ env.GHOSTLANE_CORE_COMMIT }}-rust-${{ env.GHOSTLANE_CORE_TOOLCHAIN }}-${{ hashFiles('scripts/build-ghostlane-core-host.sh') }}-xc${{ hashFiles('scripts/xcode-pin.sh') }}
+          restore-keys: rust-ios-darwin-${{ env.GHOSTLANE_CORE_COMMIT }}-rust-${{ env.GHOSTLANE_CORE_TOOLCHAIN }}-${{ hashFiles('scripts/build-ghostlane-core-host.sh') }}-xc${{ hashFiles('scripts/xcode-pin.sh') }}
+
+      - name: The darwin library (before, kept when it came from a cache)
+        id: core-before
+        env:
+          GHOSTLANE_CORE_PIN_OVERRIDE: ${{ env.CORE_PIN }}
+          GHOSTLANE_CORE_SRC: ${{ runner.temp }}/core-src-before
+        run: |
+          set +e -uo pipefail
+          bash scripts/build-ghostlane-core-host.sh out/apple aarch64-apple-darwin > out-core.log 2>&1
+          rc=$?
+          grep -E '^(PIN|KEPT|COMPILED|BUILD|SIZE|BORING|FAILED) ' out-core.log out/apple/report.txt
+          [ "$rc" -eq 0 ] || { tail -n 80 out-core.log; exit "$rc"; }
+          set -e
+          echo "compiled=$(cat out/apple/compiled.txt)" >> "$GITHUB_OUTPUT"
+          ls -l out/apple/lib/aarch64-apple-darwin/libghostlane_core.a
+
+      - name: Restore the UniFFI bindings (before)
+        id: bindings-before
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: out/apple/bindings
+          key: rust-ios-uniffi-${{ env.GHOSTLANE_CORE_COMMIT }}-rust-${{ env.GHOSTLANE_CORE_TOOLCHAIN }}-v1
+
+      - name: The UniFFI bindings of before (olc-ffi's uniffi-bindgen, once per commit)
+        env:
+          GHOSTLANE_CORE_SRC: ${{ runner.temp }}/core-src-before
+        run: bash scripts/test-ios-engine-on-mac.sh bindings out/apple
+
+      - name: Put it aside (before)
+        run: |
+          mkdir -p out/pair && mv out/apple out/pair/before && ls -l out/pair/before/lib/aarch64-apple-darwin/libghostlane_core.a
+      - name: The commit of the core (commit)
+        run: |
+          set -euo pipefail
+          commit="$(sed -n 's/^commit=//p' scripts/bench-ios/core-commit.txt)"
+          echo "CORE_PIN=$commit" >> "$GITHUB_ENV"
+          bash scripts/ghostlane-core-resolve.sh "$commit" >> "$GITHUB_ENV"
+      - name: Restore the darwin library (commit)
+        id: cache-commit
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: out/apple
+          key: core-build-apple-${{ env.GHOSTLANE_CORE_COMMIT }}-rust-${{ env.GHOSTLANE_CORE_TOOLCHAIN }}-${{ hashFiles('scripts/build-ghostlane-core-host.sh') }}-xc${{ hashFiles('scripts/xcode-pin.sh') }}
+          restore-keys: rust-ios-darwin-${{ env.GHOSTLANE_CORE_COMMIT }}-rust-${{ env.GHOSTLANE_CORE_TOOLCHAIN }}-${{ hashFiles('scripts/build-ghostlane-core-host.sh') }}-xc${{ hashFiles('scripts/xcode-pin.sh') }}
+
+      - name: The darwin library (commit, kept when it came from a cache)
+        id: core-commit
+        env:
+          GHOSTLANE_CORE_PIN_OVERRIDE: ${{ env.CORE_PIN }}
+          GHOSTLANE_CORE_SRC: ${{ runner.temp }}/core-src-commit
+        run: |
+          set +e -uo pipefail
+          bash scripts/build-ghostlane-core-host.sh out/apple aarch64-apple-darwin > out-core.log 2>&1
+          rc=$?
+          grep -E '^(PIN|KEPT|COMPILED|BUILD|SIZE|BORING|FAILED) ' out-core.log out/apple/report.txt
+          [ "$rc" -eq 0 ] || { tail -n 80 out-core.log; exit "$rc"; }
+          set -e
+          echo "compiled=$(cat out/apple/compiled.txt)" >> "$GITHUB_OUTPUT"
+          ls -l out/apple/lib/aarch64-apple-darwin/libghostlane_core.a
+
+      - name: Restore the UniFFI bindings (commit)
+        id: bindings-commit
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: out/apple/bindings
+          key: rust-ios-uniffi-${{ env.GHOSTLANE_CORE_COMMIT }}-rust-${{ env.GHOSTLANE_CORE_TOOLCHAIN }}-v1
+
+      - name: The UniFFI bindings of commit (olc-ffi's uniffi-bindgen, once per commit)
+        env:
+          GHOSTLANE_CORE_SRC: ${{ runner.temp }}/core-src-commit
+        run: bash scripts/test-ios-engine-on-mac.sh bindings out/apple
+
+      - name: Put it aside (commit)
+        run: |
+          mkdir -p out/pair && mv out/apple out/pair/commit && ls -l out/pair/commit/lib/aarch64-apple-darwin/libghostlane_core.a
+      - name: The official Xray servers for macOS, by hash
+        run: bash scripts/test-ios-engine-on-mac.sh xray "$RUNNER_TEMP/xray"
+
+      - name: The runs
+        env:
+          BENCH_CORE_PREV: out/pair/before
+          BENCH_LINES: reality hysteria2
+        run: |
+          set -euo pipefail
+          sysctl -n machdep.cpu.brand_string hw.ncpu; sw_vers
+          # The script asks for a Go host; no line of this mode runs it.
+          bash scripts/bench-ios/run-engines.sh "$RUNNER_TEMP/bench" out/pair/commit "$RUNNER_TEMP/xray" /usr/bin/true pair 2>&1 | tail -n 200
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: bench-pair
+          path: ${{ runner.temp }}/bench/results.jsonl
+          retention-days: 14
