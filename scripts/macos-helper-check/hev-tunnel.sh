@@ -86,8 +86,9 @@ alive() { kill -0 "$1" 2>/dev/null && echo there || echo gone; }
 # The processor time [pid] has used, in hundredths of a second: ps says it as
 # minutes, seconds and hundredths, with the hours in front once there are any.
 cpu() { ps -o time= -p "$1" | awk -F'[:.]' '{s=0; for(i=1;i<NF;i++) s=s*60+$i; print s*100+$NF}'; }
-# The pipes [pid] holds open.
-pipes() { lsof -nP -a -p "$1" 2>/dev/null | awk '$5=="PIPE"' | grep -c .; }
+# The files [pid] holds open, and how many of them are pipes.
+files() { lsof -nP -a -p "$1" -d 0-1023 2>/dev/null | tail -n +2 | grep -c .; }
+pipes() { lsof -nP -a -p "$1" -d 0-1023 2>/dev/null | awk '$5=="PIPE"' | grep -c .; }
 # The interface the system sends [address] out of: via [-inet6] <address>
 via() { route -n get "$@" 2>/dev/null | awk '/interface:/{print $2; found=1} END{if(!found) print "none"}'; }
 # Whether that is [utun]: an address kept out of the tun goes wherever the machine sent it.
@@ -316,7 +317,18 @@ sleep 3
 SPENT=$(( $(cpu "$DAEMON") - RESTED_FROM ))
 expect "sits still: of three seconds it works less than a tenth of one" \
   "$([ "$SPENT" -lt 10 ] && echo "still" || echo "$SPENT hundredths of a second")" '^still$'
+# launchd gives a daemon 256 files. One was left open for every pfctl and every
+# hev, so a helper that nobody restarted ran out of them after some dozens of
+# connects.
 expect "and holds no pipe of theirs" "$(pipes "$DAEMON")" '^0$'
+HELD=$(files "$DAEMON")
+for _ in 1 2 3 4 5; do
+  ask "$(request tun utun235 "exclude:$SERVER/32")" > /dev/null
+  ask "$(request stop)" > /dev/null
+  ask "$(request status)" > /dev/null
+done
+sleep 1
+expect "nor is a file more open after five connects more" "$(( $(files "$DAEMON") - HELD )) more than $HELD" '^(0|-[0-9]+) more than [1-9]'
 
 say "the helper stopped as launchd stops it"
 expect "a tunnel runs behind the block, which the system asks for names" "$(ask "$(request tun utun235 names hold "exclude:$SERVER/32")")" '^ok=True state=running hold=True protocol=5 tunnel=hev routes=[1-9]'
