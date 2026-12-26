@@ -1,0 +1,94 @@
+name: Lab, the published apps at rest
+# Not for merging. What the published 1.0.556 costs with its window open and
+# nothing asked of it: the processor time of every process of the app.
+on:
+  push:
+    branches: ["lab/app-at-rest"]
+permissions:
+  contents: read
+jobs:
+  linux:
+    name: Linux, the AppImage
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: A screen
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends xvfb openbox imagemagick x11-utils libgl1 libegl1 libgl1-mesa-dri libxtst6 libxi6 libxrender1
+      - name: The app with its window open
+        run: |
+          set -uo pipefail
+          curl -fsSL --retry 3 -o g.AppImage https://github.com/ghostlane-project/ghostlane/releases/download/v1.0.556/Ghostlane-1.0.556-linux-amd64.AppImage
+          chmod +x g.AppImage && ./g.AppImage --appimage-extract > /dev/null
+          ls squashfs-root | head -20
+          Xvfb :9 -screen 0 1280x960x24 > xvfb.log 2>&1 &
+          sleep 2
+          export DISPLAY=:9
+          openbox > /dev/null 2>&1 &
+          here="$PWD/squashfs-root"
+          setsid "$here/AppRun" > app.log 2>&1 &
+          ours() { for p in /proc/[0-9]*; do e=$(readlink "$p/exe" 2> /dev/null) || continue; case "$e" in "$here"/*) echo "${p#/proc/}" ;; esac; done; }
+          ticks() { local t=0 p s; for p in $(ours); do s=$(sed 's/^.*) //' "/proc/$p/stat" 2> /dev/null) || continue; set -- $s; t=$((t + ${12} + ${13})); done; echo "$t"; }
+          for at in 20 60 120; do
+            while [ "$SECONDS" -lt "$at" ]; do sleep 1; done
+            a=$(ticks); sleep 10; b=$(ticks)
+            echo "at ${at} s: $(ours | wc -l) processes, $((b - a)) hundredths of a second in ten seconds ($(( (b - a) / 10 )).$(( (b - a) % 10 )) % of a core)"
+          done
+          import -window root shot.png || true
+          echo "== the threads by what they used"
+          for p in $(ours); do for t in /proc/$p/task/*; do s=$(sed 's/^.*) //' "$t/stat" 2> /dev/null) || continue; set -- $s; echo "$((${12} + ${13})) $(cat "$t/comm")"; done; done | sort -rn | head -15
+          top -H -b -n 2 -d 5 -p "$(ours | paste -sd, -)" | awk '/^top/{n++} n==2' | head -25
+          tail -20 app.log
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: linux-at-rest
+          path: shot.png
+          if-no-files-found: ignore
+          retention-days: 3
+  windows:
+    name: Windows, the portable build
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - name: The app with its window open
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $ProgressPreference = 'SilentlyContinue'
+          Invoke-WebRequest -Uri https://github.com/ghostlane-project/ghostlane/releases/download/v1.0.556/Ghostlane-1.0.556-windows-amd64-portable.zip -OutFile g.zip
+          Expand-Archive g.zip -DestinationPath app
+          $exe = (Get-ChildItem app -Recurse -Filter Ghostlane.exe | Select-Object -First 1).FullName
+          Write-Host $exe
+          $root = (Resolve-Path app).Path
+          $clock = [Diagnostics.Stopwatch]::StartNew()
+          Start-Process $exe
+          function Ours { Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith($root, 'OrdinalIgnoreCase') } }
+          function Used { (Ours | ForEach-Object { $_.Refresh(); $_.TotalProcessorTime.TotalMilliseconds } | Measure-Object -Sum).Sum }
+          foreach ($at in 20, 60, 120) {
+            while ($clock.Elapsed.TotalSeconds -lt $at) { Start-Sleep -Milliseconds 500 }
+            $a = Used; Start-Sleep -Seconds 10; $b = Used
+            $p = @(Ours)
+            Write-Host ("at {0} s: {1} processes ({2}), {3:N0} ms of processor time in ten seconds ({4:N2} % of a core), {5} threads, {6} handles" -f $at, $p.Count, (($p | ForEach-Object Name) -join ' '), ($b - $a), (($b - $a) / 100), ($p | ForEach-Object { $_.Threads.Count } | Measure-Object -Sum).Sum, ($p | Measure-Object HandleCount -Sum).Sum)
+          }
+          Write-Host '== the threads by what they used in five seconds'
+          $before = @{}
+          foreach ($q in Ours) { foreach ($t in $q.Threads) { try { $before["$($q.Id)/$($t.Id)"] = $t.TotalProcessorTime.TotalMilliseconds } catch {} } }
+          Start-Sleep -Seconds 5
+          foreach ($q in Ours) { foreach ($t in $q.Threads) { try { $k = "$($q.Id)/$($t.Id)"; if ($before.ContainsKey($k)) { [pscustomobject]@{ ms = $t.TotalProcessorTime.TotalMilliseconds - $before[$k]; thread = $k; start = $t.StartTime } } } catch {} } } |
+            Sort-Object ms -Descending | Select-Object -First 8 | Format-Table | Out-String | Write-Host
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          try {
+            $b = [Windows.Forms.SystemInformation]::VirtualScreen
+            $m = New-Object Drawing.Bitmap $b.Width, $b.Height
+            [Drawing.Graphics]::FromImage($m).CopyFromScreen($b.Left, $b.Top, 0, 0, $m.Size)
+            $m.Save("$PWD\shot.png")
+          } catch { Write-Host "no picture: $_" }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: windows-at-rest
+          path: shot.png
+          if-no-files-found: ignore
+          retention-days: 3
