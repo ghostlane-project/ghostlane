@@ -35,7 +35,8 @@
 #            through it, as IosVpnManager asks for them
 #            (iosApp/Tests/AppRoomCheck/RoomCheckTests.swift); and
 #            SwiftLineProbe.swift with LineProbeClient.swift and the
-#            extension's HostPin.swift, byte for byte too: a core of the
+#            extension's HostPin.swift and DirectResolver.swift, byte for
+#            byte too: a core of the
 #            probe's own, started from the app's ios-core-socks.json, asked
 #            through a stand-in proxy on loopback (LineProbeTests.swift,
 #            SocksUpstream.swift)
@@ -61,7 +62,8 @@ APP_SWIFT="$ROOT/iosApp/iosApp/SwiftOlcRtcManager.swift"
 # The line probe's, beside it.
 PROBE_SWIFT="$ROOT/iosApp/iosApp/SwiftLineProbe.swift
 $ROOT/iosApp/PacketTunnel/LineProbeClient.swift
-$ROOT/iosApp/PacketTunnel/HostPin.swift"
+$ROOT/iosApp/PacketTunnel/HostPin.swift
+$ROOT/iosApp/PacketTunnel/DirectResolver.swift"
 PROBE_CONFIG="$ROOT/sharedUI/src/jvmTest/resources/reference-configs/ios-core-socks.json"
 WORKFLOW="$ROOT/.github/workflows/rust-ios.yml"
 SLICE=ios-arm64-simulator
@@ -94,6 +96,7 @@ iosApp/Tests/AppRoomCheck/**
 iosApp/iosApp/**
 iosApp/iosApp.xcodeproj/project.pbxproj
 iosApp/PacketTunnel/HostPin.swift
+iosApp/PacketTunnel/DirectResolver.swift
 sharedUI/src/jvmTest/resources/reference-configs/ios-core-socks.json
 sharedUI/src/iosMain/kotlin/org/olcbox/app/ios/IosBridge.kt
 scripts/ghostlane-core-pin.sh
@@ -117,7 +120,7 @@ plan() {
   echo "  HarnessTests:  iosApp/Tests/AppRoomCheck/HarnessTests.swift, PipeHub.swift"
   echo "app package (AppRoomCheck):"
   echo "  AppRoomCheckBridge: iosApp/iosApp/SwiftOlcRtcManager.swift (byte for byte), the same two bindings"
-  echo "                      iosApp/iosApp/SwiftLineProbe.swift, iosApp/PacketTunnel/LineProbeClient.swift, HostPin.swift (the same)"
+  echo "                      iosApp/iosApp/SwiftLineProbe.swift, iosApp/PacketTunnel/LineProbeClient.swift, HostPin.swift, DirectResolver.swift (the same)"
   echo "  AppRoomCheckTests:  iosApp/Tests/AppRoomCheck/RoomCheckTests.swift, PipeHub.swift, LineProbeTests.swift, SocksUpstream.swift"
   echo "Both in Swift 6 for the simulator (arm64), linked with SharedUI.framework, -L <the $SLICE slice> and"
   echo "  $(echo "$LINK_FLAGS" | tr '\n' ' ')"
@@ -387,6 +390,7 @@ selftest() {
     app/AppRoomCheckBridge/SwiftOlcRtcManager.swift app/AppRoomCheckBridge/OlcFfi.swift \
     "app/AppRoomCheckBridge/OlcrtcError+Localized.swift" app/AppRoomCheckTests/RoomCheckTests.swift app/AppRoomCheckTests/PipeHub.swift \
     app/AppRoomCheckBridge/SwiftLineProbe.swift app/AppRoomCheckBridge/LineProbeClient.swift app/AppRoomCheckBridge/HostPin.swift \
+    app/AppRoomCheckBridge/DirectResolver.swift \
     app/AppRoomCheckTests/LineProbeTests.swift app/AppRoomCheckTests/SocksUpstream.swift app/AppRoomCheckTests/IosCoreSocks.swift; do
     [ -s "$work/out/$f" ] || die "the packages lack $f"
   done
@@ -406,6 +410,7 @@ selftest() {
   done << 'CASES'
 iosApp/PacketTunnel/OlcrtcEngine.swift engines=true app=false
 iosApp/PacketTunnel/HostPin.swift engines=true app=true
+iosApp/PacketTunnel/DirectResolver.swift engines=true app=true
 iosApp/iosApp/SwiftLineProbe.swift engines=false app=true
 iosApp/iosApp/SwiftOlcRtcManager.swift engines=false app=true
 iosApp/iosApp.xcodeproj/project.pbxproj engines=false app=true

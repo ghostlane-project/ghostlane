@@ -48,7 +48,7 @@ final class SwiftLineProbe: NSObject, @unchecked Sendable, IosLineProbeBridge {
                 let others: [@Sendable () -> [String]] = DirectResolver.publicResolvers.map { server in
                     { HostPin.lookup(name, server: server, pin: { _ in true }) }
                 }
-                return HostPin.firstToKnow(system + others)
+                return HostPin.firstToKnow(system + others, routes: { HostPin.routes($0, pin: { _ in true }) })
             },
             routes: { HostPin.routes($0, pin: { _ in true }) }
         ) {

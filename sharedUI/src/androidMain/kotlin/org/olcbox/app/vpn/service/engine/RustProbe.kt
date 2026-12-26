@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.os.Build
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -132,9 +133,9 @@ internal object RustProbe {
          * with an address the core does not look up. The system's network when
          * no resolver was named, or no network has it.
          */
-        override suspend fun serverAddress(host: String, resolver: DirectDns?): String? {
+        override suspend fun serverAddress(host: String, resolver: DirectDns?, bindInterface: String?): String? {
             val network = abandonable { resolver?.let { r -> context?.let { underneath(it, r) } } }
-            return addressOn(network, host)
+            return addressOn(context, network, host)
         }
 
         override fun refused(spec: OutboundSpec, why: String) = log("The Rust core does not probe this line: $why")
@@ -164,12 +165,20 @@ internal object RustProbe {
  * [host]'s address on [network] (the system's own when null), IPv4 first
  * (Android blocks IPv6 at the tun), or null when nobody knows it: the network's
  * resolver is asked, and the public ones from the same network when that one
- * does not know the name or keeps silent.
+ * does not know the name or keeps silent. Not the public ones on a phone whose
+ * owner chose a private DNS provider: its names are for that one alone.
  */
-internal suspend fun addressOn(network: Network?, host: String): String? {
+internal suspend fun addressOn(context: Context?, network: Network?, host: String): String? {
     val system = { (network?.getAllByName(host) ?: InetAddress.getAllByName(host)).mapNotNull { it.hostAddress } }
-    val public = RoutingDefaults.PUBLIC_DNS.map { server ->
+    val public = if (hasPrivateDnsProvider(context, network)) emptyList() else RoutingDefaults.PUBLIC_DNS.map { server ->
         { ServerNames.ask(server, host, bind = { socket -> network?.bindSocket(socket) }) }
     }
     return ServerNames.pick(ServerNames.firstToKnow(listOf(system) + public))
+}
+
+/** Whether names on [network] (the default one when null) go to a provider the phone's owner named, over TLS. */
+private fun hasPrivateDnsProvider(context: Context?, network: Network?): Boolean {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return false
+    val cm = context?.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
+    return (network ?: cm.activeNetwork)?.let(cm::getLinkProperties)?.privateDnsServerName != null
 }

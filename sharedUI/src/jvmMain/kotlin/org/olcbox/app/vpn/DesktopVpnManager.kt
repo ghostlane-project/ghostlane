@@ -54,6 +54,7 @@ import org.olcbox.app.net.SilentLine
 import org.olcbox.app.net.abandonable
 import org.olcbox.app.net.SmartConnect
 import org.olcbox.app.net.SocksLogin
+import org.olcbox.app.net.XrayConfig
 import org.olcbox.app.data.repository.LocationsRepository
 import org.olcbox.app.data.repository.SubscriptionFetchProxy
 import org.olcbox.app.data.sets.DesktopProviderSets
@@ -62,7 +63,6 @@ import org.olcbox.app.desktop.DesktopOs
 import org.olcbox.app.desktop.DesktopPaths
 import org.olcbox.app.util.nowMillis
 import org.olcbox.app.vpn.desktop.DeadProcess
-import org.olcbox.app.vpn.desktop.DesktopTunNames
 import org.olcbox.app.vpn.desktop.DesktopNativeAssets
 import org.olcbox.app.vpn.desktop.DesktopDnsResolver
 import org.olcbox.app.vpn.desktop.DesktopProxyController
@@ -375,8 +375,8 @@ class DesktopVpnManager private constructor(
         val endpoint: SessionEndpoint,
         /**
          * The machine's own resolvers as they were read before the tun came
-         * up, for a core started beside it later. Null in proxy mode, where
-         * the system's resolver is behind nothing.
+         * up: whom every line of the session asks for names. Null in proxy
+         * mode, where the system's resolver is behind nothing.
          */
         val resolvers: List<String>?,
         /** Whether the first line was a room: the tun was told so, and goes on believing it. */
@@ -450,16 +450,7 @@ class DesktopVpnManager private constructor(
          * stands. An engine reached directly takes its login from
          * [socksSettings].
          */
-        val login: SocksLogin? = null,
-        /**
-         * The resolvers the line's core asks for the server's name, and its
-         * engine for the meeting service's, where it was told whom to ask: a
-         * line that came later in a tun session, and a first line that was
-         * started behind its tunnel or under the Mac's kill switch
-         * ([startDesktopMode]). Null for a first line started as a connect
-         * always started it, asking the machine's own.
-         */
-        val resolvers: List<String>? = null
+        val login: SocksLogin? = null
     )
 
     /**
@@ -945,10 +936,12 @@ class DesktopVpnManager private constructor(
             // The tunnel names each program's source in the login it signs in with, so the core's
             // listener demands one for this session: made here, never stored.
             val outsideLogin = outsideAppsLogin(outsideApps)
+            // Read once, before the tun comes up: with it the system's list is the tun's as well.
+            val machinesResolvers by lazy { DesktopDnsResolver.ownServers() }
             val coreRouting: Routing = if ((rulesHome == DesktopRulesHome.Core && rulesApply) || outsideApps.isNotEmpty()) {
                 val routing = routingSettings.toRules(
                     DesktopPaths.appDataDir().resolve("rulesets").toString(),
-                    coreDirectDns()
+                    coreDirectDns(machinesResolvers)
                 )
                 routing.copy(outsideApps = outsideApps)
             } else {
@@ -998,7 +991,6 @@ class DesktopVpnManager private constructor(
             // tunnel comes first and the core is started behind it, as a line
             // that came later in a session is.
             val helper = if (desktopMode == DesktopMode.MacTun) macOsTunController.helperNow() else null
-            val underSwitch = helper != null && helper.canHold && _socksProxySettings.value.killSwitch
             // A room's engine under the switch is the helper's to run, in the
             // group the block lets out, and is then started as it is without
             // the switch: first, by the interface that carries the internet,
@@ -1010,26 +1002,15 @@ class DesktopVpnManager private constructor(
             val order = MacKillSwitch.order(helper, _socksProxySettings.value.killSwitch, isRoom = isOlcrtc)
             val engineByHelper = order.engineByHelper
             val tunFirst = order.tunFirst
-            val tunResolver = listOf(DesktopTunNames.RESOLVER)
-            // What the session's first line asks for names. Behind its tunnel,
-            // the tunnel. Before it, the machine's own, as ever, except a
-            // core under the switch: what it asks later in the session, when
-            // it dials again, would go to the router beside the tunnel, on
-            // the port the block refuses. Its first dial is the session's
-            // check, made once the tunnel is up.
-            val firstLineResolvers = when {
-                tunFirst -> tunResolver
-                underSwitch && !isOlcrtc && !isXhttp(location) -> tunResolver
-                else -> null
-            }
+            // Whom a line of this session asks for names, its first as those
+            // of another location later: the resolvers the machine really has.
+            // Never the tunnel's, which answers with addresses that exist only
+            // inside it, and a line leaves beside it. In proxy mode nobody by
+            // name: the system's resolver is the machine's.
+            val ownResolvers = if (desktopMode == DesktopMode.SystemProxy) null else machinesResolvers
 
-            /**
-             * The session's first line. [tunResolvers] is for one that is
-             * started behind its tunnel, which asks the tunnel for names as a
-             * later line does ([lineBehindTun]); null starts it as a connect
-             * always has, asking the machine's own.
-             */
-            suspend fun startFirstLine(tunResolvers: List<String>?) {
+            /** The session's first line, before its tunnel or, under the Mac's block, behind it. */
+            suspend fun startFirstLine() {
                 if (isOlcrtc) {
                     process = startOlcRtcProcessWithFallback(
                         location = location,
@@ -1040,7 +1021,7 @@ class DesktopVpnManager private constructor(
                         privileged = desktopMode == DesktopMode.LinuxTun && engine.room.rootBesideLinuxTun,
                         byHelper = engineByHelper,
                         dtlsProfile = dtlsProfile,
-                        dnsServer = tunResolvers?.let(DesktopDnsResolver::engineServers) ?: DesktopDnsResolver.current(),
+                        dnsServer = ownResolvers?.let(DesktopDnsResolver::engineServers) ?: DesktopDnsResolver.current(),
                         front = frontPort?.takeIf { frontInRoom }?.let {
                             RoomFront.of(it, outsideLogin, coreRouting as Routing.Rules, verboseLogs)
                         },
@@ -1073,22 +1054,17 @@ class DesktopVpnManager private constructor(
                         besideTun = desktopMode == DesktopMode.LinuxTun,
                         bindsToWayOut = desktopMode == DesktopMode.LinuxTun || desktopMode == DesktopMode.MacTun,
                         login = outsideLogin,
-                        resolvers = tunResolvers
+                        resolvers = ownResolvers
                     )
                 }
             }
 
-            if (!tunFirst) startFirstLine(tunResolvers = firstLineResolvers)
+            if (!tunFirst) startFirstLine()
 
             if (requestGeneration != generation) {
                 throw CancellationException("Desktop start superseded")
             }
 
-            // Read here, before the tun comes up, and kept for the session.
-            // Once it is up the system's list is the tun's as well, and the
-            // core of another location, started beside the tun later, needs
-            // the resolvers the machine really has.
-            val ownResolvers = if (desktopMode == DesktopMode.SystemProxy) null else DesktopDnsResolver.ownServers()
             var letsEveryLineOut = true
 
             when (desktopMode) {
@@ -1152,7 +1128,7 @@ class DesktopVpnManager private constructor(
                         if (requestGeneration != generation) {
                             throw CancellationException("Desktop start superseded")
                         }
-                        startFirstLine(tunResolvers = firstLineResolvers)
+                        startFirstLine()
                         if (requestGeneration != generation) {
                             throw CancellationException("Desktop start superseded")
                         }
@@ -1284,16 +1260,7 @@ class DesktopVpnManager private constructor(
                         username = socksSettings.username,
                         password = socksSettings.password
                     ).let { if (outsideLogin != null) it.copy(login = outsideLogin) else it },
-                    // A Mac's tun that answers names answers a line's own as
-                    // well, with real addresses, and under the kill switch is
-                    // the only resolver a line can reach: its own would be
-                    // asked beside the tunnel, on port 53, which the block
-                    // refuses.
-                    resolvers = if (desktopMode == DesktopMode.MacTun && macOsTunController.answersNames) {
-                        tunResolver
-                    } else {
-                        ownResolvers
-                    },
+                    resolvers = ownResolvers,
                     startedInRoom = isOlcrtc
                 ),
                 entry = active,
@@ -1311,9 +1278,7 @@ class DesktopVpnManager private constructor(
                 windowsTunInterface = if (desktopMode == DesktopMode.WindowsTun) windowsTunInterface else null,
                 coresAlive = coresAlive,
                 // The login a core or a front is started again with, where the session made one.
-                login = outsideLogin,
-                // So that a core or an engine that dies is started again asking whom it asked.
-                resolvers = firstLineResolvers
+                login = outsideLogin
             )
             sessionLine = line
             setStatus(VpnStatus.Connected)
@@ -1378,9 +1343,9 @@ class DesktopVpnManager private constructor(
      * own sockets leave by the interface read before the tun ([windowsWayOut]),
      * so nothing here needs a rule on the line's program.
      *
-     * Only the first line's server address is spared a pass through the adapter:
-     * it keeps the line's first packets off the tun while the route table
-     * changes. A room has none.
+     * Only the first line's server address is spared a pass through the adapter
+     * ([windowsSpared]): it keeps the line's first packets off the tun while
+     * the route table changes. A room has none.
      */
     private suspend fun startWindowsTun(
         socksPort: Int,
@@ -1391,8 +1356,7 @@ class DesktopVpnManager private constructor(
         sourceInUsername: Boolean = false
     ) {
         val hev = DesktopNativeAssets.resolveHevWindowsBinary()
-        val carrier = windowsCarrierRoute(location)
-        val spared = carrier.addresses.filter { it.endsWith("/32") }.map { it.removeSuffix("/32") }
+        val spared = windowsSpared(location)
         // Windows asks every interface's resolver for a name, so with the
         // tunnel up each one still went to the local network's resolver in the
         // clear. A session that starts on a core's line has the tun answer
@@ -1506,27 +1470,11 @@ class DesktopVpnManager private constructor(
         return null
     }
 
-    private suspend fun windowsCarrierRoute(location: LocationConfig): WindowsCarrierRoute {
-        if (location.kind == LocationKind.Olcrtc) return WindowsCarrierRoute()
-        val host = location.rawLink?.let(LinkParser::parse)?.host ?: return WindowsCarrierRoute()
-        val addresses = withContext(Dispatchers.IO) {
-            runCatching { java.net.InetAddress.getAllByName(host).toList() }.getOrDefault(emptyList())
-        }.mapNotNull { address ->
-            when (address) {
-                is java.net.Inet4Address -> "${address.hostAddress}/32"
-                is java.net.Inet6Address -> "${address.hostAddress.substringBefore('%')}/128"
-                else -> null
-            }
-        }.distinct()
-        if (addresses.isEmpty()) addLog("Windows TUN: could not resolve carrier $host; using process bypass")
-        val literal = runCatching { java.net.InetAddress.getByName(host).hostAddress == host }.getOrDefault(false)
-        return WindowsCarrierRoute(addresses, if (literal) emptyList() else listOf(host))
+    /** The server's IPv4 address, the one the line at hand dials: its link's, or the one its name was given. */
+    private fun windowsSpared(location: LocationConfig): List<String> {
+        val server = serverEndpoint(location)?.first ?: return emptyList()
+        return listOfNotNull(if (XrayConfig.isIpLiteral(server)) server else lineServer).filter { ':' !in it }
     }
-
-    private data class WindowsCarrierRoute(
-        val addresses: List<String> = emptyList(),
-        val domains: List<String> = emptyList()
-    )
 
     private suspend fun startSystemProxy(
         socksSettings: DesktopSocksProxySettings,
@@ -1578,10 +1526,9 @@ class DesktopVpnManager private constructor(
         location: LocationConfig,
         /**
          * The line is started after this tunnel, behind it, because the kill
-         * switch's block stands ([startDesktopMode]). Its server is then not
-         * kept out of the tun by address: the name cannot be asked before the
-         * tunnel is up, and the line leaves by the rule on its binary, as any
-         * line that comes later does.
+         * switch's block stands ([startDesktopMode]). No name can be asked
+         * there, so a server that has one is let out by the address it was
+         * last given.
          */
         lineComesAfter: Boolean = false
     ): Boolean {
@@ -1592,14 +1539,17 @@ class DesktopVpnManager private constructor(
         // A PAC URL of ours that an older build left enabled in the system
         // (#139): switched off before the tunnel, bounded, never a reason to fail.
         clearOwnProxyLeftovers()
+        val server = serverEndpoint(location)?.first
+        val named = server?.takeUnless(XrayConfig::isIpLiteral)
+        val address = if (lineComesAfter) named?.let(engine.line::lastAddressOf) else lineServer
         val letsEveryLineOut = macOsTunController.start(
             corePort = corePort,
             // The tun's hev signs in to the engine's port with the login the
             // olcRTC engine demands; the cores' own inbounds have no auth.
             username = if (isOlcrtc && !frontStands) socksSettings.username else "",
             password = if (isOlcrtc && !frontStands) socksSettings.password else "",
-            serverHost = if (lineComesAfter) null else serverEndpoint(location)?.first,
-            serverAddress = lineServer,
+            serverHost = server.takeUnless { lineComesAfter && named != null && address == null },
+            serverAddress = address,
             killSwitch = _socksProxySettings.value.killSwitch,
         )
         macTunActive = true
@@ -1659,10 +1609,6 @@ class DesktopVpnManager private constructor(
         }
     }
 
-    /** Whether [location] is carried by Xray, which asks the system for names whatever it is told. */
-    private fun isXhttp(location: LocationConfig): Boolean =
-        location.rawLink?.let(LinkParser::parse)?.let(LineConfigs::xhttpOf) != null
-
     /**
      * A port for the TUN process's own verification inbound, never the carrier core's.
      *
@@ -1701,15 +1647,13 @@ class DesktopVpnManager private constructor(
      * needs no privilege for since Linux 5.7 and which the tun's route does
      * not match. The core is told the interface's name once.
      *
-     * [login] and [resolvers] are for a line that comes later in a session,
-     * when another location is chosen ([lineBehindTun]). The login is the
-     * endpoint's, demanded by whatever listens on [port]. The resolvers are
-     * the machine's own, read before the tun came up: with the tun up, a
-     * question to the system's resolver goes into the tun, and the tun's way
-     * out is this core, which is asking because it is not up yet. They are
-     * for Windows and macOS, where the
-     * system's list is the tun's once it is up; under [besideTun] they are
-     * read again every time.
+     * [login] is the endpoint's, demanded by whatever listens on [port]: for a
+     * line that comes later in a session, when another location is chosen
+     * ([lineBehindTun]). [resolvers] are who is asked for a server's name
+     * besides the system: the machine's own, read before the tun came up, null
+     * in proxy mode. They are for Windows and macOS, where the system's list
+     * is the tun's once it is up; under [besideTun] they are read again every
+     * time.
      */
     private suspend fun startDesktopCore(
         location: LocationConfig,
@@ -1729,13 +1673,7 @@ class DesktopVpnManager private constructor(
         val raw = location.rawLink ?: error("core location has no link")
         val spec = org.olcbox.app.net.LinkParser.parse(raw) ?: error("unparseable core link")
         stopDesktopCores()
-        val xhttp = LineConfigs.xhttpOf(spec)
-        // Beside the Linux tun an Xray core is bound to the interface by its
-        // name; in the Windows tun every line is, since hev's adapter takes the
-        // machine's default route and nothing else leaves it.
-        val boundInterface = if (besideTun && xhttp != null) DesktopDnsResolver.linuxDefaultInterface() else windowsWayOut
         val serverResolver = when {
-            xhttp != null -> null
             // In the Linux tunnel the machine's resolvers are read now, for a
             // later line as for the first. The tun does not change what the
             // default interface says of them, so the answer is as good as it
@@ -1745,21 +1683,6 @@ class DesktopVpnManager private constructor(
             besideTun -> DirectDns.Servers(DesktopDnsResolver.linuxDirectDnsServers())
             resolvers != null -> DirectDns.Servers(resolvers)
             else -> null
-        }
-        if (besideTun && xhttp != null) {
-            if (boundInterface == null) {
-                addLog("Linux TUN: no default interface found, so the XHTTP core cannot be led out of the tunnel")
-            } else if (!org.olcbox.app.net.XrayConfig.isIpLiteral(xhttp.host)) {
-                addLog(
-                    "Linux TUN: this XHTTP server is named by hostname, and the system's resolver answers " +
-                        "through the tunnel while it is up; it may not connect in this mode"
-                )
-            }
-        } else if (resolvers != null && xhttp != null && !org.olcbox.app.net.XrayConfig.isIpLiteral(xhttp.host)) {
-            addLog(
-                "This XHTTP server is named by hostname, and Xray asks the system's resolver, whose questions " +
-                    "go into the tunnel while it is up; it may not connect until you disconnect and connect"
-            )
         }
         markLineStart()
         val started = engine.line.start(
@@ -1772,7 +1695,9 @@ class DesktopVpnManager private constructor(
                 login = login,
                 serverResolver = serverResolver,
                 autoDetectInterface = bindsToWayOut,
-                bindInterface = boundInterface,
+                // In the Windows tun every line is bound: hev's adapter takes the
+                // machine's default route, and nothing else leaves it.
+                bindInterface = windowsWayOut,
                 anotherPort = ::allocateVerifyPort
             )
         )
@@ -1877,7 +1802,7 @@ class DesktopVpnManager private constructor(
      * given the machine's own servers, read outside the tunnel
      * ([DesktopDnsResolver.ownServers]; none left gives the public fallback).
      */
-    private fun coreDirectDns(): DirectDns = DirectDns.Servers(DesktopDnsResolver.ownServers())
+    private fun coreDirectDns(own: List<String>): DirectDns = DirectDns.Servers(own)
 
     private fun stopDesktopCores() {
         engine.line.stopNow()
@@ -2739,12 +2664,11 @@ class DesktopVpnManager private constructor(
                 // Windows hands the line and the room the alias it read before the tun: the next
                 // start binds to the new one (Linux and macOS read it at each start).
                 if (interfaceName != null && sessionLine?.desktopMode == DesktopMode.WindowsTun) windowsWayOut = interfaceName
-                // The routes spared at the tun's start (the line's server) were laid on the old gateway
-                // and interface: lay them again on the new way out, with the server's addresses read anew.
+                // The route spared at the tun's start (the line's server) was laid on the old gateway
+                // and interface: lay it again on the new way out.
                 if (interfaceName != null && sessionLine?.desktopMode == DesktopMode.WindowsTun) {
                     runCatching {
-                        val fresh = windowsCarrierRoute(line.location).addresses.filter { it.endsWith("/32") }.map { it.removeSuffix("/32") }
-                        windowsTunController.followWayOut(fresh.ifEmpty { null })
+                        windowsTunController.followWayOut(windowsSpared(line.location).ifEmpty { null })
                     }.onFailure { addLog("Windows TUN: the spared routes did not follow the way out: ${it.message}") }
                 }
                 val running = process
@@ -3029,8 +2953,13 @@ class DesktopVpnManager private constructor(
         // What the session was built with: its tunnel signs in as it was told to when it started.
         val outsideApps = if (rulesApply) session.built.outsideApps else emptyList()
         val coreRouting: Routing = if ((rulesHome == DesktopRulesHome.Core && rulesApply) || outsideApps.isNotEmpty()) {
-            routingSettings.toRules(DesktopPaths.appDataDir().resolve("rulesets").toString(), coreDirectDns())
-                .copy(outsideApps = outsideApps)
+            // Read again, for the network may be another by now; a Mac's tunnel hides the machine's
+            // servers, and there they are the ones the session read before it.
+            val machinesResolvers = DesktopDnsResolver.ownServers().ifEmpty { session.resolvers.orEmpty() }
+            routingSettings.toRules(
+                DesktopPaths.appDataDir().resolve("rulesets").toString(),
+                coreDirectDns(machinesResolvers)
+            ).copy(outsideApps = outsideApps)
         } else {
             Routing.Global
         }
@@ -3075,8 +3004,7 @@ class DesktopVpnManager private constructor(
             ),
             windowsTunInterface = current.windowsTunInterface,
             coresAlive = coresAlive,
-            login = endpoint.login,
-            resolvers = session.resolvers
+            login = endpoint.login
         )
     }
 
@@ -3260,7 +3188,7 @@ class DesktopVpnManager private constructor(
                             bindsToWayOut = line.desktopMode == DesktopMode.LinuxTun ||
                                 line.desktopMode == DesktopMode.MacTun,
                             login = line.login,
-                            resolvers = line.resolvers
+                            resolvers = line.session.resolvers
                         )
                     } else if (line.frontPort != null && frontRouting is Routing.Rules) {
                         startOlcRtcFront(
@@ -3578,12 +3506,12 @@ class DesktopVpnManager private constructor(
             "The line is not answering; trying ${toTry.steps.size} other line(s) of the same country " +
                 "behind the ${line.heldName()}, which stays as it is"
         )
-        // What the core is bound to in the Linux tunnel, as startDesktopCore reads
-        // it for the session's own core.
+        // What a line is bound to beside this session's tunnel, read as the start of its own core reads it.
         val boundInterface = when (line.desktopMode) {
             DesktopMode.LinuxTun -> DesktopDnsResolver.linuxDefaultInterface()
+            DesktopMode.MacTun -> MacOsTunController.defaultInterfaceName()
             DesktopMode.WindowsTun -> windowsWayOut
-            else -> null
+            DesktopMode.SystemProxy -> null
         }
         for (step in toTry.steps) {
             currentCoroutineContext().ensureActive()
@@ -3614,13 +3542,10 @@ class DesktopVpnManager private constructor(
      * a port of its own ([TransportProbe]), with the session's line left as it
      * is.
      *
-     * The probe's core has to get out of the tun as the session's own does.
-     * On Windows and macOS the tun lets the cores out by their binaries'
-     * paths, and a probe runs the same binary, so nothing more is needed. On
-     * Linux a core is led out by being bound to the physical interface
-     * ([startDesktopCore]), and the probe's is bound the same way. A server
-     * that is a name is asked of the machine's own resolvers, since the
-     * system's is behind the tun by now: on Windows and macOS the ones the
+     * The probe's core has to get out of the tun as the session's own does,
+     * so it is bound to the interface the machine leaves by ([boundInterface]),
+     * and a server that is a name is asked for the same way, of the
+     * machine's own resolvers: on Windows and macOS the ones the
      * session read before its tun came up, and on Linux the ones the default
      * interface names now. In proxy mode there is no tun, and the probe is
      * the one a connect makes.
@@ -3932,7 +3857,7 @@ class DesktopVpnManager private constructor(
             byHelper = line.desktopMode == DesktopMode.MacTun &&
                 macOsTunController.runsLineUnder(_socksProxySettings.value.killSwitch),
             dtlsProfile = line.dtlsProfile,
-            dnsServer = line.resolvers?.let(DesktopDnsResolver::engineServers) ?: DesktopDnsResolver.current(),
+            dnsServer = line.session.resolvers?.let(DesktopDnsResolver::engineServers) ?: DesktopDnsResolver.current(),
             front = (line.coreRouting as? Routing.Rules)?.let { rules ->
                 line.frontPort?.takeIf { engine.room.frontInRoomFor(line.location) }?.let { RoomFront.of(it, line.login, rules, line.verboseLogs) }
             },

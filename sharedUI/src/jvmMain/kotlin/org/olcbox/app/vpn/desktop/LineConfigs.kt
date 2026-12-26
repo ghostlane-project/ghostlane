@@ -1,7 +1,5 @@
 package org.olcbox.app.vpn.desktop
 
-import org.olcbox.app.net.OutboundSpec
-import org.olcbox.app.net.TransportSpec
 import org.olcbox.app.vpn.DesktopSocksProxySettings
 import java.nio.file.Path
 
@@ -15,10 +13,6 @@ import java.nio.file.Path
  * location is chosen inside the session.
  */
 internal object LineConfigs {
-    /** [spec] as the XHTTP line it is, or null. */
-    fun xhttpOf(spec: OutboundSpec): OutboundSpec.Vless? =
-        (spec as? OutboundSpec.Vless)?.takeIf { it.transport is TransportSpec.Xhttp }
-
     /**
      * The settings an engine is started with so that the engine itself is
      * [endpoint]. It takes its port and its login from the settings object it

@@ -1,11 +1,15 @@
 package org.olcbox.app.net
 
 import kotlinx.coroutines.runBlocking
+import org.olcbox.app.net.core.CoreDns
 import java.io.ByteArrayOutputStream
+import java.io.DataInputStream
 import java.io.File
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.Socket
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -136,6 +140,52 @@ class ServerNamesTest {
         }
     }
 
+    /** The first may answer in the very moment the others are about to be asked: its answer counts, whichever comes first. */
+    @Test fun anAnswerAtTheMomentTheOthersAreAskedIsNotLost() = runBlocking {
+        repeat(300) { round ->
+            val known = ServerNames.firstToKnow(listOf({ Thread.sleep(4); listOf("192.0.2.1") }, { emptyList() }), slowMs = 4)
+            assertEquals(listOf("192.0.2.1"), known, "round $round")
+        }
+    }
+
+    @Test fun aNameNobodyAnswersForIsGivenUpOn() = runBlocking {
+        val release = CountDownLatch(1)
+        val silent = { release.await(30, TimeUnit.SECONDS); listOf("192.0.2.1") }
+        try {
+            val asked = TimeSource.Monotonic.markNow()
+            assertEquals(emptyList(), ServerNames.firstToKnow(listOf(silent, silent), slowMs = 10, giveUpMs = 200))
+            assertTrue(asked.elapsedNow() < 15.seconds, "waited for the silent ones: ${asked.elapsedNow()}")
+        } finally {
+            release.countDown()
+        }
+    }
+
+    /** What a resolver at the far end of a connection makes of the questions that come over it, [answer] by [answer]. */
+    private fun over(answer: (ByteArray) -> ByteArray): List<String> = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { far ->
+        Thread {
+            runCatching {
+                far.accept().use { socket ->
+                    val input = DataInputStream(socket.getInputStream())
+                    while (true) {
+                        val query = ByteArray(input.readUnsignedShort()).also(input::readFully)
+                        val said = answer(query)
+                        socket.getOutputStream().write(byteArrayOf((said.size shr 8).toByte(), said.size.toByte()) + said)
+                    }
+                }
+            }
+        }.apply { isDaemon = true }.start()
+        Socket(far.inetAddress, far.localPort).use {
+            it.soTimeout = 10_000
+            ServerNames.askOver(it.getInputStream(), it.getOutputStream(), "server.example")
+        }
+    }
+
+    @Test fun aNameIsAskedOverAConnectionToo() {
+        assertEquals(listOf("192.0.2.44"), over { if (typeOf(it) == 1) reply(it, listOf(v4)) else error("the address is known by then") })
+        assertEquals(listOf("2001:db8:0:0:0:0:0:7"), over { reply(it, if (typeOf(it) == 1) emptyList() else listOf(v6)) })
+        assertEquals(emptyList(), over { reply(it, emptyList(), code = 3) })
+    }
+
     /** The iPhone's extension links no Kotlin and keeps its own copies. */
     @Test fun theIphoneHasTheSameResolversAndPlaceholders() {
         val swift = generateSequence(File("").absoluteFile) { it.parentFile }
@@ -149,5 +199,11 @@ class ServerNamesTest {
             .split(',').map { it.trim().trim('"') }.filter { it.isNotEmpty() }
             .map { if (it == "fallback") constant("fallback") else it }
         assertEquals(RoutingDefaults.PUBLIC_DNS, list)
+        // What the core keeps for its own tun it takes for no resolver, and the config with it.
+        val kept = Regex("""coresOwn = \[(.*?)]""").find(swift)!!.groupValues[1].split(',').map { it.trim().trim('"') }
+        assertEquals(2, kept.size)
+        for (direct in listOf(DirectDns.Servers(kept + "192.0.2.53"), DirectDns.Servers(listOf("192.0.2.53")))) {
+            assertEquals(listOf("192.0.2.53") + RoutingDefaults.PUBLIC_DNS, CoreDns.directResolvers(direct))
+        }
     }
 }

@@ -27,6 +27,11 @@ enum DirectResolver {
         "2a02:6b8::feed:0ff", "2620:fe::fe", "2606:4700:4700::1111",
     ]
 
+    /// The core's own two ends of a tun (`CoreDns.CORES_OWN` in the shared
+    /// Kotlin): it refuses either as a resolver, and core.json with it. A
+    /// network names one when it is another VPN client of the same habit.
+    static let coresOwn = ["198.18.0.1", "198.18.0.2"]
+
     /// The network's resolvers that can be asked: the IPv4 ones, then the
     /// global IPv6 ones. A link-local IPv6 is never offered, zoned or not: the
     /// Rust core refuses a zone in an address, and core.json with it, and
@@ -37,7 +42,7 @@ enum DirectResolver {
         for server in servers {
             let host = host(of: server)
             let unzoned = host.split(separator: "%", maxSplits: 1).first.map(String.init) ?? host
-            if !unzoned.isEmpty, !bare.contains(unzoned) { bare.append(unzoned) }
+            if !unzoned.isEmpty, !bare.contains(unzoned), !coresOwn.contains(unzoned) { bare.append(unzoned) }
         }
         return bare.filter { $0.contains(".") && !$0.contains(":") && !$0.hasPrefix("127.") }
             + bare.filter { $0.contains(":") && !isLinkLocal($0) && $0 != "::1" }

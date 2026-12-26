@@ -46,7 +46,7 @@ import java.util.concurrent.atomic.AtomicReference
  * this reaches is the `none` carrier of the engine's own interop pipe.
  *
  * [binary] is the program ([HostAssets.resolve]); [serverAddress] the address
- * of a server named by a hostname, asked on the network underneath
+ * of a server named by a hostname, asked the way the probe's line leaves
  * ([HostServerNames]); [sessionParent] where the session files go (the
  * system's temporary directory when null); [slackMs] how long past a
  * question's own time the engine is given before it is killed.
@@ -54,7 +54,7 @@ import java.util.concurrent.atomic.AtomicReference
 internal class HostProbe(
     private val binary: () -> Path = HostAssets::resolve,
     private val sessionParent: Path? = null,
-    private val serverAddress: suspend (String, DirectDns?) -> String = HostServerNames::address,
+    private val serverAddress: ServerAddress = HostServerNames(HostNameAsker(binary, sessionParent)::ask)::address,
     private val log: (String) -> Unit = {},
     private val slackMs: Long = SLACK_MS,
 ) {
@@ -275,8 +275,8 @@ internal class HostProbe(
             }
         }
 
-        override suspend fun serverAddress(host: String, resolver: DirectDns?): String? =
-            runCatching { this@HostProbe.serverAddress(host, resolver) }
+        override suspend fun serverAddress(host: String, resolver: DirectDns?, bindInterface: String?): String? =
+            runCatching { this@HostProbe.serverAddress(host, resolver, bindInterface) }
                 .onFailure { if (it is CancellationException) throw it }
                 .getOrNull()
 

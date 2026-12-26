@@ -1,8 +1,14 @@
 package org.olcbox.app.net
 
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.selects.onTimeout
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.ByteArrayOutputStream
+import java.io.DataInputStream
+import java.io.InputStream
+import java.io.OutputStream
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.IDN
@@ -23,6 +29,9 @@ internal object ServerNames {
     /** How long the first asked is waited for before the others are asked beside it. */
     const val SLOW_MS = 400L
 
+    /** How long a name nobody has answered for is waited for: a system resolver can take a minute to give up. */
+    const val GIVE_UP_MS = 5_000L
+
     private const val TRY_MS = 1_500
     private const val TRIES = 2
     private const val TYPE_A = 1
@@ -31,24 +40,37 @@ internal object ServerNames {
     /**
      * What the first of [askers] to know anything said. The first of the list
      * is asked alone; when it knows nothing, or has said nothing for [slowMs],
-     * the rest are asked at once beside it. Empty when nobody knows. Each asks
-     * in a job of no one's, as [abandonable] does: one that lost ends by itself.
+     * the rest are asked at once beside it. Empty when nobody knows, or nobody
+     * has said anything for [giveUpMs]. Each asks in a job of no one's, as
+     * [abandonable] does: one that lost ends by itself.
      */
-    suspend fun firstToKnow(askers: List<() -> List<String>>, slowMs: Long = SLOW_MS): List<String> {
+    suspend fun firstToKnow(
+        askers: List<() -> List<String>>,
+        slowMs: Long = SLOW_MS,
+        giveUpMs: Long = GIVE_UP_MS
+    ): List<String> = withTimeoutOrNull(giveUpMs) { firstOf(askers, slowMs) }.orEmpty()
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private suspend fun firstOf(askers: List<() -> List<String>>, slowMs: Long): List<String> {
         val said = Channel<List<String>>(Channel.UNLIMITED)
         var waiting = 0
-        fun ask(some: List<() -> List<String>>) = some.forEach { asker ->
+        fun start(some: List<() -> List<String>>) = some.forEach { asker ->
             waiting++
             abandoned { said.trySend(runCatching(asker).getOrDefault(emptyList())) }
         }
-        ask(askers.take(1))
+        start(askers.take(1))
         if (waiting > 0) {
-            withTimeoutOrNull(slowMs) { said.receive() }?.let { known ->
+            // Not a receive under a time limit: one cut short may have taken the answer with it.
+            val known = select<List<String>?> {
+                said.onReceive { it }
+                onTimeout(slowMs) { null }
+            }
+            if (known != null) {
                 waiting--
                 if (known.isNotEmpty()) return known
             }
         }
-        ask(askers.drop(1))
+        start(askers.drop(1))
         while (waiting > 0) {
             val known = said.receive()
             waiting--
@@ -81,6 +103,23 @@ internal object ServerNames {
                 exchange(socket, host)
             }
         }.getOrDefault(emptyList())
+
+    /**
+     * [ask] over a connection, where each message comes after its length: what
+     * [input] and [output] lead to answers for [host].
+     */
+    fun askOver(input: InputStream, output: OutputStream, host: String): List<String> {
+        val reader = DataInputStream(input)
+        for (type in listOf(TYPE_A, TYPE_AAAA)) {
+            val id = Random.nextInt(0x10000)
+            val query = query(host, type, id)
+            output.write(byteArrayOf((query.size shr 8).toByte(), query.size.toByte()) + query)
+            output.flush()
+            val message = ByteArray(reader.readUnsignedShort()).also(reader::readFully)
+            addresses(message, id, type)?.takeIf { it.isNotEmpty() }?.let { return it }
+        }
+        return emptyList()
+    }
 
     private fun exchange(socket: DatagramSocket, host: String): List<String> {
         val ids = Random.nextInt(0x10000).let { mapOf(TYPE_A to it, TYPE_AAAA to (it xor 1)) }

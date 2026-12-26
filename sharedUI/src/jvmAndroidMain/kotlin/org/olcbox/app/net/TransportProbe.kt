@@ -44,10 +44,10 @@ internal object TransportProbe {
      * loopback port that demands the probe's login.
      *
      * What core.json does not say comes beside it. `bindInterface` is the
-     * interface a probe beside the Linux tun leaves by, which the engine is
+     * interface a probe beside a desktop tun leaves by, which the engine is
      * told in its session and not in the core's config; null everywhere
      * else. A server named by a hostname is asked of [serverAddress], on the
-     * network underneath, and the line is written with the address
+     * network the line leaves by, and the line is written with the address
      * ([CoreLines.pinHost]): the core would ask its own resolver, which
      * behind a tun is the tun's. A line the core would refuse, a hostname
      * with no address among them, is never started: [refused] is told why,
@@ -57,15 +57,16 @@ internal object TransportProbe {
         suspend fun start(spec: OutboundSpec, config: String, bindInterface: String?): Core
 
         /**
-         * [host]'s address on the network underneath, or null when there is
-         * none to give. [resolver] is the resolver of that network, the one
+         * [host]'s address on the network the line leaves by, or null when
+         * there is none to give. [resolver] is the resolver of that network, the one
          * the probe was handed ([passes]' serverResolver): a failover works it out per call, from the
          * session or from the network it fails over on, and a starter is the
          * engine's and cannot. It is asked in place of the system's resolver,
          * which behind a tun is the tun's. Null when the caller named none,
-         * where the system's resolver is the network's.
+         * where the system's resolver is the network's. [bindInterface] is
+         * the interface the line will be bound to ([start]).
          */
-        suspend fun serverAddress(host: String, resolver: DirectDns?): String? = null
+        suspend fun serverAddress(host: String, resolver: DirectDns?, bindInterface: String?): String? = null
 
         /** [spec] was not started: the core would refuse it, [why] says why. */
         fun refused(spec: OutboundSpec, why: String) {}
@@ -138,7 +139,7 @@ internal object TransportProbe {
             // A starter that is not the Rust core's has nothing to start: no
             // other core is in the app.
             val rust = starter as? RustStarter ?: return@withContext false
-            val line = rustLine(spec, serverResolver, rust) ?: return@withContext false
+            val line = rustLine(spec, serverResolver, bindInterface, rust) ?: return@withContext false
             val started = rust.start(line, rustConfig(line, port, login), bindInterface)
             core = started
             if (!waitForPort(port, started)) return@withContext false
@@ -157,11 +158,13 @@ internal object TransportProbe {
      * the address [starter] gives on [serverResolver]; null when the core
      * would refuse it.
      */
-    private suspend fun rustLine(spec: OutboundSpec, serverResolver: DirectDns?, starter: RustStarter): OutboundSpec? {
+    private suspend fun rustLine(
+        spec: OutboundSpec, serverResolver: DirectDns?, bindInterface: String?, starter: RustStarter
+    ): OutboundSpec? {
         val line = if (XrayConfig.isIpLiteral(spec.host)) {
             spec
         } else {
-            starter.serverAddress(spec.host, serverResolver)?.let { CoreLines.pinHost(spec, it) } ?: spec
+            starter.serverAddress(spec.host, serverResolver, bindInterface)?.let { CoreLines.pinHost(spec, it) } ?: spec
         }
         val why = CoreRefusal.of(line) ?: return line
         starter.refused(spec, why)

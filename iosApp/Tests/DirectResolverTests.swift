@@ -32,6 +32,8 @@ enum DirectResolverTests {
               == ["10.0.0.1", "10.0.0.2"] + DirectResolver.publicResolvers, "two of the network's own")
         check(DirectResolver.all(["9.9.9.9:53"]).filter { $0 == "9.9.9.9" }.count == 1, "a public one the network hands out is asked once")
         check(DirectResolver.all([]) == DirectResolver.publicResolvers, "the public ones alone")
+        check(DirectResolver.own(["198.18.0.2:53", "10.0.0.1:53"]) == ["10.0.0.1"], "an address the core keeps for itself is no resolver")
+        check(DirectResolver.pick(["198.18.0.1:53"]) == DirectResolver.fallback, "nor the only one")
         check(DirectResolver.publicResolvers.first == DirectResolver.fallback, "the fallback is the first of them")
 
         // substitute: only the placeholders, only quoted, every occurrence.

@@ -1,6 +1,5 @@
 package org.olcbox.app.vpn.desktop.engine.host
 
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.boolean
@@ -14,7 +13,6 @@ import org.olcbox.app.net.LinkParser
 import org.olcbox.app.net.ListedSets
 import org.olcbox.app.net.ReadySets
 import org.olcbox.app.net.Routing
-import org.olcbox.app.net.RoutingDefaults
 import org.olcbox.app.net.SocksLogin
 import org.olcbox.app.net.core.CoreConfig
 import org.olcbox.app.net.core.CoreFixtures
@@ -29,7 +27,6 @@ import java.nio.file.FileSystems
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.attribute.PosixFilePermissions
-import java.util.concurrent.ConcurrentLinkedQueue
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -82,7 +79,7 @@ class HostEngineTest {
         anotherPort = { error("a line of one process asks for no second port") },
     )
 
-    private val noName: suspend (String, DirectDns?) -> String = { host, _ -> error("asked for $host") }
+    private val noName: ServerAddress = { host, _, _ -> error("asked for $host") }
 
     private val log = mutableListOf<String>()
 
@@ -312,7 +309,7 @@ class HostEngineTest {
         val asked = mutableListOf<Pair<String, DirectDns?>>()
         val resolver = DirectDns.Servers(listOf("198.51.100.53"))
         val request = request(named, resolver = resolver)
-        val line = HostSession.line(request, { name, on -> asked += name to on; "192.0.2.9" }) { null }
+        val line = HostSession.line(request, { name, on, _ -> asked += name to on; "192.0.2.9" }) { null }
         assertEquals(listOf<Pair<String, DirectDns?>>("server.example.test" to resolver), asked)
         assertTrue(line.pinned)
         assertEquals(
@@ -329,7 +326,7 @@ class HostEngineTest {
         val engine = HostEngine(
             host,
             binary = { programs++; error("no program in this test") },
-            serverAddress = { _, _ -> error("the server's name did not resolve") },
+            serverAddress = { _, _, _ -> error("the server's name did not resolve") },
         )
         val failed = assertFailsWith<IllegalStateException> { engine.line.start(request(named)) }
         assertEquals("the server's name did not resolve", failed.message)
@@ -388,28 +385,16 @@ class HostEngineTest {
         assertNull(HostSession.line(request(reality), noName) { "eth7" }.bind)
     }
 
-    /** The resolvers the session names first, never the system's, which with the tun up is the tunnel's; the public ones behind them. */
+    /** A name is asked for the way its line will leave: on the interface the line is bound to, the machine's own included. */
     @Test
-    fun theServersNameIsAskedOfTheNamedResolversFirst() = runBlocking {
-        val asked = ConcurrentLinkedQueue<String>()
-        val system = { _: String -> asked += "the system's"; emptyList<String>() }
-        val own = DirectDns.Servers(listOf("10.0.0.1", "10.0.0.2", "10.0.0.3"))
-        assertEquals("192.0.2.44", HostServerNames.address("server.example", own, { server, _ -> asked += server; listOf("192.0.2.44") }, system))
-        assertEquals(listOf("10.0.0.1"), asked.toList(), "it answered: nobody else is asked")
-        asked.clear()
-        assertFailsWith<IllegalStateException> {
-            HostServerNames.address("server.example", own, { server, _ -> asked += server; emptyList() }, system)
+    fun aServersNameIsAskedOnTheInterfaceItsLineIsBoundTo() = runTest {
+        val asked = mutableListOf<String?>()
+        val address: ServerAddress = { _, _, bind -> asked += bind; "192.0.2.9" }
+        for (request in listOf(request(named, autoDetect = true), request(named, autoDetect = true, bind = "wlan3"), request(named))) {
+            val line = HostSession.line(request, address) { "eth7" }
+            assertEquals(line.bind, asked.last())
         }
-        assertEquals((listOf("10.0.0.1", "10.0.0.2") + RoutingDefaults.PUBLIC_DNS).toSet(), asked.toSet())
-    }
-
-    @Test
-    fun theSystemsResolverIsAskedFirstWhenNoneIsNamed() = runBlocking {
-        val asked = ConcurrentLinkedQueue<String>()
-        val onlyQuad9 = { server: String, _: String -> asked += server; if (server == "9.9.9.9") listOf("192.0.2.9") else emptyList() }
-        assertEquals("192.0.2.1", HostServerNames.address("server.example", null, onlyQuad9) { listOf("2001:db8::1", "192.0.2.1") })
-        assertEquals(emptyList(), asked.toList(), "it answered: nobody else is asked")
-        assertEquals("192.0.2.9", HostServerNames.address("server.example", null, onlyQuad9) { error("no such host") })
+        assertEquals(listOf("eth7", "wlan3", null), asked)
     }
 
     @Test

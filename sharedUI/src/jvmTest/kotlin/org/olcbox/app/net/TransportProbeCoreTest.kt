@@ -58,6 +58,9 @@ class TransportProbeCoreTest {
         /** Each name the probe asked of the starter, with the resolver it was to be asked of. */
         val asked = mutableListOf<Pair<String, DirectDns?>>()
 
+        /** The interface each of [asked] was to be asked on. */
+        val askedOn = mutableListOf<String?>()
+
         override suspend fun start(spec: OutboundSpec, config: String, bindInterface: String?): TransportProbe.Core {
             started += Started(spec, config, bindInterface)
             val inbound = Json.parseToJsonElement(config).jsonObject["inbounds"]!!.jsonArray.single().jsonObject
@@ -81,8 +84,9 @@ class TransportProbeCoreTest {
             }
         }
 
-        override suspend fun serverAddress(host: String, resolver: DirectDns?): String? {
+        override suspend fun serverAddress(host: String, resolver: DirectDns?, bindInterface: String?): String? {
             asked += host to resolver
+            askedOn += bindInterface
             return address
         }
 
@@ -275,6 +279,8 @@ class TransportProbeCoreTest {
         assertFalse(passed)
         assertEquals(asks("vpn.example.com" to wifi), desktop.asked)
         assertEquals("eth0", desktop.started.single().bindInterface)
+        assertEquals(listOf<String?>("eth0"), desktop.askedOn, "asked the way the line leaves")
+        assertEquals(listOf<String?>(null), android.askedOn)
         assertEquals(1, desktop.stops.get())
     }
 

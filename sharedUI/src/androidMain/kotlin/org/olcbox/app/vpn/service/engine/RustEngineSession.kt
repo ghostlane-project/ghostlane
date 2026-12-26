@@ -190,7 +190,7 @@ internal class RustEngineSession(
             // A server named by a hostname is resolved here, on the upstream network: this process is
             // outside the tun, so the question does not loop, and the core is given the address.
             if (!XrayConfig.isIpLiteral(spec.host)) {
-                val address = addressOn(upstream, spec.host) ?: error("the server's name did not resolve")
+                val address = addressOn(context, upstream, spec.host) ?: error("the server's name did not resolve")
                 addLog("Rust core: the server's name resolved to an address")
                 spec = IosCore.pinHost(spec, address)
             }

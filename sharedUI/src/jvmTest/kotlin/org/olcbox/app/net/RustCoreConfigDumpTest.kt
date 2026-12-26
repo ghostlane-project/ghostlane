@@ -4,6 +4,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import org.olcbox.app.net.core.CoreConfig
+import org.olcbox.app.net.core.CoreDns
 import org.olcbox.app.net.core.CoreFixtures
 import org.olcbox.app.net.core.CoreRegistry
 import java.io.File
@@ -24,7 +25,8 @@ import kotlin.test.fail
  * references are `<reference>.json` and `bypass-<reference>.json`:
  * `core-<case>` for a case no shape is named after, `ios-core-<line>` for every
  * shape of every kind (the iPhone's lines, whose own tests read those names); the last one is
- * `bypass-ios-core-bundled-lists.json`.
+ * `bypass-ios-core-bundled-lists.json`. Beside the lines stands `core-name-asker.json`,
+ * the core the desktop asks for a server's name ([CoreDns.asker]).
  *
  * The references are what `scripts/check-rust-core-configs.sh` hands to the
  * core's own parser (`xray-rust config check`), so a writer change that
@@ -88,7 +90,10 @@ class RustCoreConfigDumpTest {
         val reality = IosCoreFixtures.spec(IosCoreLine.RealityVision)
         val bundled: Pair<String, () -> String> =
             CoreRegistry.BUNDLED_LISTS to { CoreConfig.build(reality, login, routing = bypass, geodata = bundledLists) }
-        return perCase + bundled
+        val asker: Pair<String, () -> String> = CoreRegistry.NAME_ASKER to {
+            CoreDns.asker(CoreDns.directResolvers(DirectDns.Servers(listOf("192.0.2.53", "2001:db8::53"))), login)
+        }
+        return perCase + bundled + asker
     }
 
     @Test fun dumpCoreConfigs() = runTest {
@@ -99,7 +104,7 @@ class RustCoreConfigDumpTest {
             written += name
             runCatching { dump(name, build()) }.exceptionOrNull()?.let { "$name: ${it.message?.take(400)}" }
         }
-        assertEquals(CoreFixtures.cases.size * 2 + 1, written.size)
+        assertEquals(CoreFixtures.cases.size * 2 + 2, written.size)
         assertEquals(written.size, written.toSet().size, "a reference config is written twice: $written")
         assertEquals(emptyList<String>(), failures)
     }

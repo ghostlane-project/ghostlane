@@ -8,12 +8,9 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import org.olcbox.app.desktop.DesktopOs
 import org.olcbox.app.desktop.DesktopPaths
-import org.olcbox.app.net.DirectDns
 import org.olcbox.app.net.HandedRouting
 import org.olcbox.app.net.OutboundSpec
 import org.olcbox.app.net.Routing
-import org.olcbox.app.net.RoutingDefaults
-import org.olcbox.app.net.ServerNames
 import org.olcbox.app.net.SocksLogin
 import org.olcbox.app.net.XrayConfig
 import org.olcbox.app.net.XrayGeodata
@@ -35,7 +32,6 @@ import org.olcbox.app.vpn.desktop.engine.LineRequest
 import org.olcbox.app.vpn.desktop.engine.LineStarted
 import org.olcbox.app.vpn.desktop.engine.ProbeEngine
 import org.olcbox.app.vpn.desktop.engine.RoomEngine
-import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.nio.file.Path
@@ -58,8 +54,9 @@ import java.nio.file.Path
  * on every system ([org.olcbox.app.vpn.desktop.engine.DesktopEngines.defaultFor]).
  *
  * [binary] is the program ([HostAssets.resolve]); [serverAddress] the
- * address of a server named by a hostname, asked before the engine starts
- * ([HostServerNames]); [defaultInterface] the interface a line beside the
+ * address of a server named by a hostname, asked before the engine starts,
+ * the way the line will leave ([HostServerNames], the default); [defaultInterface]
+ * the interface a line beside the
  * Linux tun is bound to; [sessionParent] where the session files go (the
  * system's temporary directory when null). [lanSettings] is the manager's
  * current LAN sharing settings, and [lanNetworkProblem] says when the network
@@ -70,7 +67,7 @@ import java.nio.file.Path
 internal class HostEngine(
     host: DesktopEngineHost,
     binary: () -> Path = HostAssets::resolve,
-    serverAddress: suspend (String, DirectDns?) -> String = HostServerNames::address,
+    serverAddress: ServerAddress? = null,
     defaultInterface: () -> String? = ::linuxDefaultInterface,
     sessionParent: Path? = null,
     lanSettings: () -> DesktopSocksProxySettings = { LanCores.currentSettings() },
@@ -78,13 +75,17 @@ internal class HostEngine(
     lanPortHeld: (CoreInbound.Lan) -> Boolean = ::lanPortHeldByAnother,
     module: () -> Path? = HostExternal::resolve,
 ) : DesktopEngine {
+    /** One for the lines and the probes: what a check of the list learnt of a name, a line can fall back on. */
+    private val names = HostServerNames(beside = HostNameAsker(binary, sessionParent, host.log)::ask)
+    private val address: ServerAddress = serverAddress ?: names::address
+
     override val line: LineEngine = HostLine(
-        host.log, binary, serverAddress, defaultInterface, sessionParent, lanSettings, lanNetworkProblem,
-        lanPortHeld,
+        host.log, binary, address, defaultInterface, sessionParent, lanSettings, lanNetworkProblem,
+        lanPortHeld, names::lastKnown,
     )
     override val room: RoomEngine = HostRoom(binary, host.log, defaultInterface, module)
     override val probes: ProbeEngine =
-        HostProbe(binary, sessionParent, serverAddress, host.log).probes()
+        HostProbe(binary, sessionParent, address, host.log).probes()
 }
 
 private fun linuxDefaultInterface(): String? =
@@ -125,9 +126,9 @@ internal object HostSession {
 
     /**
      * [request] as the engine is to run it. A server named by a hostname is
-     * resolved here, by [serverAddress] on the resolver the session names
-     * (the network's, read before any tunnel), and the line is written with
-     * the address ([CoreLines.pinHost]): the engine's core would ask the
+     * resolved here, by [serverAddress], on the interface the line will be
+     * bound to, and the line is written with the address
+     * ([CoreLines.pinHost]): the engine's core would ask the
      * system's resolver, which behind a tun is the tun's. [lanSettings] is
      * written into the same core as one more inbound when sharing is on, so a
      * LAN client follows the line's rules over the same line, datagrams too.
@@ -136,7 +137,7 @@ internal object HostSession {
      */
     suspend fun line(
         request: LineRequest,
-        serverAddress: suspend (String, DirectDns?) -> String,
+        serverAddress: ServerAddress,
         lanSettings: DesktopSocksProxySettings = DesktopSocksProxySettings(),
         geodataDir: (suspend () -> String)? = null,
         setsDir: suspend (key: String) -> String? = { null },
@@ -144,8 +145,9 @@ internal object HostSession {
     ): Line {
         val asked = request.spec
         CoreLines.of(asked) ?: refuse(CoreRefusal.noLine(asked))
+        val bind = request.bindInterface ?: if (request.autoDetectInterface) defaultInterface() else null
         val named = !XrayConfig.isIpLiteral(asked.host)
-        val spec = if (named) CoreLines.pinHost(asked, serverAddress(asked.host, request.serverResolver)) else asked
+        val spec = if (named) CoreLines.pinHost(asked, serverAddress(asked.host, request.serverResolver, bind)) else asked
         CoreRefusal.of(spec)?.let { refuse(it) }
         // The sets of the list in use are read from the engine's geodata directory, as Re:filter's
         // list is for "only blocked sites".
@@ -167,7 +169,6 @@ internal object HostSession {
         } catch (e: IllegalArgumentException) {
             refuse(e.message ?: "the core refuses this config")
         }
-        val bind = request.bindInterface ?: if (request.autoDetectInterface) defaultInterface() else null
         return Line(spec, core, bind, named, lan, geodataPath, handed.setsLeftOut)
     }
 
@@ -184,41 +185,19 @@ internal object HostSession {
 }
 
 /**
- * A server's name asked outside any tunnel: of the resolvers the session
- * names (the machine's own, read before the tun came up), directly by
- * datagram from this process, or, when it names none, of the system's,
- * which in proxy mode is the network's; and of the public ones when those do
- * not know it or keep silent ([ServerNames]). An IPv4 address is preferred:
- * the desktop's tunnels carry no IPv6.
- */
-internal object HostServerNames {
-    suspend fun address(
-        host: String,
-        resolver: DirectDns?,
-        ask: (server: String, host: String) -> List<String> = { server, name -> ServerNames.ask(server, name) },
-        system: (String) -> List<String> = { InetAddress.getAllByName(it).mapNotNull { a -> a.hostAddress } }
-    ): String {
-        val named = resolver as? DirectDns.Servers
-        val own = named?.let { it.own.take(2).ifEmpty { listOf(it.pick()) } }.orEmpty()
-        val servers = (own + RoutingDefaults.PUBLIC_DNS).distinct().map { server -> { ask(server, host) } }
-        val askers = if (named == null) listOf({ system(host) }) + servers else servers
-        return ServerNames.pick(ServerNames.firstToKnow(askers)) ?: error("the server's name did not resolve")
-    }
-}
-
-/**
  * A core line on ghostlane-engine. The front before a room is not a line of
  * its own: it is in the room's process ([HostRoom]).
  */
 private class HostLine(
     private val log: (String) -> Unit,
     private val binary: () -> Path,
-    private val serverAddress: suspend (String, DirectDns?) -> String,
+    private val serverAddress: ServerAddress,
     private val defaultInterface: () -> String?,
     private val sessionParent: Path?,
     private val lanSettings: () -> DesktopSocksProxySettings,
     private val lanNetworkProblem: () -> String?,
     private val lanPortHeld: (CoreInbound.Lan) -> Boolean,
+    private val lastKnown: (String) -> String?,
 ) : LineEngine {
     @Volatile private var current: HostProcess? = null
     @Volatile private var checked: Path? = null
@@ -323,6 +302,8 @@ private class HostLine(
     override val frontAlive: () -> Boolean get() = { false }
 
     override fun frontExitCode(): Int? = null
+
+    override fun lastAddressOf(host: String): String? = lastKnown(host)
 
     override fun anyRunning(): Boolean = current?.isAlive() == true
 

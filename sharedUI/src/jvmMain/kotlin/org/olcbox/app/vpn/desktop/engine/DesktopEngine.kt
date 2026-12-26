@@ -182,6 +182,9 @@ internal interface LineEngine {
     /** How the front ended, or null while it runs. */
     fun frontExitCode(): Int?
 
+    /** The address a server named [host] was last given, or null: asks nobody. */
+    fun lastAddressOf(host: String): String? = null
+
     /** Whether anything of a core line runs. */
     fun anyRunning(): Boolean
 

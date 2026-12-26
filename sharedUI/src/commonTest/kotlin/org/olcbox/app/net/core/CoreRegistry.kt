@@ -29,11 +29,14 @@ import org.olcbox.app.net.core.index.coreSurfaceIndex
  */
 object CoreRegistry {
     /**
-     * The one reference that is no case's: the iPhone's Reality line under
+     * A reference that is no case's: the iPhone's Reality line under
      * Bypass Russia with the bundled lists and not the stand-ins, so that a
      * refresh of the lists is asked about too.
      */
     const val BUNDLED_LISTS = "bypass-ios-core-bundled-lists"
+
+    /** The other that is no line's: the core the desktop asks for a server's name ([CoreDns.asker]). */
+    const val NAME_ASKER = "core-name-asker"
 
     /** What a reference config's file is named like: the parse script and the PR scope read the same pattern. */
     val REFERENCE_FILE = Regex(".*core-.*\\.json")
@@ -82,7 +85,7 @@ object CoreRegistry {
         fixtures: List<CoreLineFixture> = CoreFixtures.all,
         fragments: List<CoreSurfaceFragment> = this.fragments,
         references: Set<String>? = null,
-        extraReferences: Set<String> = setOf(BUNDLED_LISTS),
+        extraReferences: Set<String> = setOf(BUNDLED_LISTS, NAME_ASKER),
     ): List<Problem> {
         val found = mutableListOf<Problem>()
         fun say(rule: Rule, text: String) {

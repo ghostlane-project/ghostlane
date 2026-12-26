@@ -53,7 +53,7 @@ class MacRoutingTest {
         anotherPort = { error("one process, one port") },
     )
 
-    private val noName: suspend (String, DirectDns?) -> String = { host, _ -> error("asked for $host") }
+    private val noName: ServerAddress = { host, _, _ -> error("asked for $host") }
 
     @Test
     fun aCoreLineInTheMacTunnelKeepsItsRulesInTheCore() {
@@ -127,6 +127,6 @@ class MacRoutingTest {
             manager.split("desktopRulesHome(routingSettings.needsRules)").size - 1,
             "the connect and a line behind the tunnel each ask"
         )
-        assertEquals(3, manager.split("coreDirectDns()").size - 1, "the definition and the two askers")
+        assertEquals(3, manager.split("coreDirectDns(").size - 1, "the definition and the two askers")
     }
 }

@@ -16,6 +16,9 @@
 #     proxy mode of a desktop is: Linux has no system proxy, the listener is
 #     the manager's `subscriptionFetchProxy`) and through the tun, by address;
 #     the far side sees both from its own addresses, never from the client's;
+#   - another location is chosen inside the session, its server named by a
+#     hostname: the tunnel stays (the same hev), its name reaches the network's
+#     resolver beside the tunnel, and a page comes through the new line;
 #   - the manager's stop ends the session: no rule, route or device of the
 #     tunnel, rp_filter as it was, and no engine or hev process left.
 #
@@ -175,7 +178,7 @@ cat > "$work/world.py" <<'PY'
 import socket, ssl, struct, sys, threading
 
 MODE, LOG = sys.argv[1], sys.argv[2]
-NAMES = {"line.test": "10.232.0.30"}
+NAMES = {"line.test": "10.232.0.30", "server.test": "10.232.0.40"}
 BODY = b"the world says hello\n"
 lock = threading.Lock()
 
@@ -394,11 +397,14 @@ fi
 : > "$work/outcomes.txt"
 python3 -I - "$work/check.json" <<PY
 import json, sys
+link = ("vless://$uuid@%s:443?security=reality&encryption=none&pbk=$public&sid=ab12cd34&fp=chrome"
+        "&sni=reality.test&flow=xtls-rprx-vision&type=tcp#manager")
 json.dump({
     "engine": "$engine",
     "hev": "$hev",
-    "link": "vless://$uuid@10.232.0.40:443?security=reality&encryption=none&pbk=$public&sid=ab12cd34&fp=chrome"
-            "&sni=reality.test&flow=xtls-rprx-vision&type=tcp#manager",
+    "link": link % "10.232.0.40",
+    "named_link": link % "server.test",
+    "name": "server.test",
     "app_data": "$app_data",
     "logs": "$logs",
     "xray_access": "$work/xray-access.log",

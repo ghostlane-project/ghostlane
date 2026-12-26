@@ -21,14 +21,19 @@ class AbandonedLookupTest {
 
     @Test fun aLookupThatHangsDoesNotHoldTheWinnerUp() = runBlocking {
         val release = CountDownLatch(1)
+        val names = HostServerNames(
+            beside = { _, _, _ -> emptyList() },
+            ask = { _, _ -> emptyList() },
+            system = { release.await(30, TimeUnit.SECONDS); emptyList() },
+        )
         try {
             val own = line("own")
             val far = line("far")
             val started = TimeSource.Monotonic.markNow()
             val asked = SmartConnect.firstThroughBeyond(listOf(own), listOf(far), { true }, { _, _ -> }) {
                 if (it == own) {
-                    HostServerNames.address("hangs.example", null, { _, _ -> emptyList() }) { release.await(30, TimeUnit.SECONDS); emptyList() }
-                    false
+                    // As a probe has it: a name that is not found, or given up on, is a line that does not pass.
+                    runCatching { names.address("hangs.example", null, null) }.isSuccess
                 } else {
                     true
                 }
