@@ -39,7 +39,8 @@ import java.nio.file.Path
 
 /**
  * The desktop's engine on the Rust core: ghostlane-engine, one program run as
- * a child of the app ([HostProcess]), is the line of a session. A core line
+ * a child of the app, or for it by the Mac's tunnel helper ([HostProcess]), is
+ * the line of a session. A core line
  * is handed to it as a session file whose core half is the config the app's
  * one builder writes (`net/core`), on the port the session names, demanding
  * the login it names or, in proxy mode, none.

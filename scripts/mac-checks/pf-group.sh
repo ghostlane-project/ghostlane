@@ -364,7 +364,7 @@ expect "the user cannot reach a server beside the tun" "$(as_user curl -s -o /de
 
 say "what a line sends beside the tunnel"
 expect "by the user's own program all of it is refused" "$(beside)" '^site=refused .*udp=refused .*tcp=refused '
-OWN="$(as_user python3 -c 'import os,tempfile; print(tempfile.mkdtemp(prefix="ghostlane-engine-", dir=os.confstr("CS_DARWIN_USER_TEMP_DIR")))')"
+OWN="$(as_user mktemp -d "$(as_user getconf DARWIN_USER_TEMP_DIR)ghostlane-engine-XXXXXX")"
 expect "the user has a temporary directory of their own" "$OWN" '^/.*/ghostlane-engine-'
 SAID="$OWN/said"
 as_user touch "$SAID"

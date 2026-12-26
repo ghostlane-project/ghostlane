@@ -2,6 +2,7 @@ package org.olcbox.app.vpn.desktop
 
 import java.nio.ByteBuffer
 import java.nio.channels.SocketChannel
+import java.nio.file.Files
 import java.nio.file.Path
 
 import kotlinx.coroutines.Dispatchers
@@ -72,8 +73,8 @@ internal class MacOsTunController(
 
     /**
      * Whether the daemon said, the last time it said anything, that the block
-     * stands. A line cannot be started before its tunnel then: nothing of it
-     * would get out.
+     * stands. A program the app starts itself gets nothing out beside the
+     * tunnel then; one the helper starts does ([startLine]).
      */
     @Volatile override var blockStands = false
         private set
@@ -124,7 +125,15 @@ internal class MacOsTunController(
                 val handle = ProcessHandle.of(reply.line).orElse(null)
                 HelperLine(reply.line, FollowedFile(said, alive = { handle?.isAlive == true }), handle)
             }
-            is DaemonReply.Failure -> error("the tunnel helper could not run the line's program: ${reply.message}")
+            is DaemonReply.Failure -> {
+                // A program that ends at once (its port is taken) is gone before the
+                // helper looks whether it runs, and the helper knows no more than
+                // that. Why is in what it printed, and there it is read as of any
+                // program that ended.
+                val printed = runCatching { Files.size(said) }.getOrDefault(0L) > 0
+                if (!printed) error("the tunnel helper could not run the line's program: ${reply.message}")
+                HelperLine.gone(said)
+            }
         }
     }
 
@@ -255,7 +264,7 @@ internal class MacOsTunController(
             // that was asked for, so not one to call a session over: the
             // status would promise a hold that is not there.
             addLog("macOS TUN: the tunnel came up with no kill switch behind it; stopping it")
-            blockStands = (client.stop() as? DaemonReply.Ok)?.holds ?: false
+            blockStands = client.stop().holds
             error("the kill switch could not be put in place, so the tunnel was not started")
         }
         when (reply) {
@@ -273,6 +282,14 @@ internal class MacOsTunController(
                 blockStands = reply.holds
                 addLog("macOS TUN failed: ${reply.message}")
                 if (reply.logTail.isNotBlank()) addLog(reply.logTail)
+                if (blockStands && !held) {
+                    // The helper loads the block before the tunnel and leaves it when the
+                    // tunnel does not come up. No session was verified in front of this
+                    // one, so it holds nothing for anybody: left there it is a Mac with no
+                    // network, and nothing on the screen that says so.
+                    addLog("macOS TUN: taking away the block that was loaded for it")
+                    blockStands = client.stop().holds
+                }
                 error(reply.message)
             }
         }

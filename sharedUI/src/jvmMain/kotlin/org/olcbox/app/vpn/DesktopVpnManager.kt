@@ -2470,8 +2470,8 @@ class DesktopVpnManager private constructor(
      * Asked, not waited on as the engine and the tun are: the controllers own
      * their processes and replace them at every start, a line may run two, and
      * one question covers whichever it runs. And asked once, unlike the
-     * daemon's watcher: this is the operating system's answer about our own
-     * child, not a reply over a socket that may have blinked.
+     * daemon's watcher: this is the operating system's answer about a process
+     * of our user's, not a reply over a socket that may have blinked.
      */
     private fun startCoreWatcher(line: SessionLine, requestGeneration: Long) {
         coreWatchJob?.cancel()

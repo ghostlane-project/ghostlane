@@ -20,11 +20,13 @@ enum PeerAuthority {
         "anchor apple generic and certificate leaf[subject.OU] = \"3QJG3J7L66\" " +
         "and identifier \"org.olcbox.app.desktopApp\""
 
-    /// The identifiers of the programs the daemon runs: hev, and the two
-    /// programs of a line (the engine, the external module). Each is signed with
-    /// its identifier given by name (the embed step, release.yml), so that a
-    /// binary signed by this team under another identifier is not one of them.
+    /// The identifiers of the programs the daemon runs: hev, its own copy of
+    /// itself for the step into a group (GroupExec), and the two programs of a
+    /// line (the engine, the external module). Each is signed with its
+    /// identifier given by name (the embed step, release.yml), so that a binary
+    /// signed by this team under another identifier is not one of them.
     static let hevIdentifier = "org.olcbox.app.hev"
+    static let stepIdentifier = "org.olcbox.app.desktopApp.tunneld"
     static let lineIdentifiers = ["org.olcbox.app.engine", "org.olcbox.app.ext"]
 
     static let teamClauses =
@@ -32,12 +34,15 @@ enum PeerAuthority {
 
     /// The team, and one of [identifiers] by name: not any program the team signed.
     static func requirement(identifiers: [String]) -> String {
-        let named = identifiers.map { "identifier \"\($0)\"" }.joined(separator: " or ")
-        return teamClauses + " and (" + named + ")"
+        teamClauses + " and " + nameClause(identifiers)
     }
 
-    static let hevRequirement = requirement(identifiers: [hevIdentifier])
-    static let lineRequirement = requirement(identifiers: lineIdentifiers)
+    /// The names alone. Never enough for the daemon: anybody can sign a program
+    /// under any name. It is what the checks ask on a Mac without the team's
+    /// certificate (scripts/macos-helper-check).
+    static func nameClause(_ identifiers: [String]) -> String {
+        "(" + identifiers.map { "identifier \"\($0)\"" }.joined(separator: " or ") + ")"
+    }
 
     static func isTrusted(fd: Int32) -> Bool {
         var token = audit_token_t()
@@ -61,10 +66,11 @@ enum PeerAuthority {
         }
     }
 
-    /// The same idea applied to a file on disk, used before the daemon execs it.
-    static func isTrustedHev(at url: URL) -> Bool { isTrustedBinary(at: url, requirement: hevRequirement) }
-
-    static func isTrustedLineProgram(at url: URL) -> Bool { isTrustedBinary(at: url, requirement: lineRequirement) }
+    /// The same idea applied to a file on disk, used before the daemon execs
+    /// it: this team's, under one of [identifiers].
+    static func isTrusted(at url: URL, as identifiers: [String]) -> Bool {
+        isTrustedBinary(at: url, requirement: requirement(identifiers: identifiers))
+    }
 
     static func isTrustedBinary(at url: URL, requirement text: String) -> Bool {
         var staticCode: SecStaticCode?

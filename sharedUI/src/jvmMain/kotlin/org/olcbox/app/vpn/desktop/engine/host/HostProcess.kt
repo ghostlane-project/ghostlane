@@ -21,7 +21,9 @@ import java.util.concurrent.TimeoutException
  * an app that dies takes its engine with it. Its stdout is read line by line
  * as [HostEvent]s, its stderr as lines for people.
  *
- * [runBy] is the same run started by somebody else ([LineRunner]).
+ * [runBy] is the same run started by somebody else ([LineRunner]), whose the
+ * stdin is then: that engine outlives an app that dies, and is ended when the
+ * app is started again ([org.olcbox.app.vpn.desktop.MacOsTunController.findLeftover]).
  *
  * [ask] is a one-shot (`version`, and later the probes): it runs, prints its
  * one line and ends.

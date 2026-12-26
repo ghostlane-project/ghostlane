@@ -1,6 +1,12 @@
 package org.olcbox.app.vpn.desktop.engine.host
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.int
@@ -514,6 +520,33 @@ class HostEngineTest {
         val failed = assertFailsWith<IllegalStateException> { engine.line.start(request(reality, runner = refuses)) }
         assertEquals("the tunnel helper could not run the line's program: not signed by this team", failed.message)
         assertFalse(engine.line.anyRunning())
+        assertEquals(emptyList(), sessions.toFile().listFiles().orEmpty().toList(), "a session file outlived its run")
+    }
+
+    /** Gone before the helper could name its process: what it printed is what the connect that failed says. */
+    @Test
+    fun aLineThatEndsBeforeTheHelperLooksFailsWithTheEnginesSentence() = runTest {
+        if (!posix()) return@runTest
+        val program = standIn(protocol = 1, run = FAILS)
+        val engine = HostEngine(host, binary = { program }, serverAddress = noName, sessionParent = sessions)
+        val failed = assertFailsWith<IllegalStateException> { engine.line.start(request(reality, runner = StandInHelper())) }
+        assertEquals("ghostlane-engine did not start the line: start: the core could not start: address in use", failed.message)
+        assertFalse(engine.line.anyRunning())
+        assertEquals(emptyList(), sessions.toFile().listFiles().orEmpty().toList(), "a session file outlived its run")
+    }
+
+    /** Given up while the helper still starts the program: the app knows of it all the same, and ends it. */
+    @Test
+    fun aStartThatIsGivenUpLeavesNoProgramNobodyCanEnd(): Unit = runBlocking {
+        if (!posix()) return@runBlocking
+        val program = standIn(protocol = 1, run = SERVES_AND_GRUMBLES)
+        val engine = HostEngine(host, binary = { program }, serverAddress = noName, sessionParent = sessions)
+        val helper = StandInHelper()
+        val starting = launch(Dispatchers.Default) { engine.line.start(request(reality, port = 41080, runner = helper)) }
+        withTimeout(10.seconds) { while (helper.ran.isEmpty()) delay(10) }
+        starting.cancelAndJoin()
+        engine.line.stopNow()
+        assertFalse(helper.ran.single().isAlive, "a program nobody knows of was left in the group the block lets out")
         assertEquals(emptyList(), sessions.toFile().listFiles().orEmpty().toList(), "a session file outlived its run")
     }
 

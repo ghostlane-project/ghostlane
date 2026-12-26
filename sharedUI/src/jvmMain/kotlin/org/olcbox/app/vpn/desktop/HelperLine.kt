@@ -111,5 +111,13 @@ internal class HelperLine(
 
     companion object {
         const val EXIT_NOT_KNOWN = -1
+
+        /**
+         * A program that ended before the helper could name its process, with what
+         * it printed into [said]: read as the output of a process that is over.
+         */
+        fun gone(said: Path) = HelperLine(PID_NOT_KNOWN, FollowedFile(said, alive = { false }), handle = null)
+
+        private const val PID_NOT_KNOWN = 0L
     }
 }
