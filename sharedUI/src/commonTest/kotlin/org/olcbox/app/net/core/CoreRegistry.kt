@@ -35,9 +35,6 @@ object CoreRegistry {
      */
     const val BUNDLED_LISTS = "bypass-ios-core-bundled-lists"
 
-    /** The other that is no line's: the core the desktop asks for a server's name ([CoreDns.asker]). */
-    const val NAME_ASKER = "core-name-asker"
-
     /** What a reference config's file is named like: the parse script and the PR scope read the same pattern. */
     val REFERENCE_FILE = Regex(".*core-.*\\.json")
 
@@ -85,7 +82,7 @@ object CoreRegistry {
         fixtures: List<CoreLineFixture> = CoreFixtures.all,
         fragments: List<CoreSurfaceFragment> = this.fragments,
         references: Set<String>? = null,
-        extraReferences: Set<String> = setOf(BUNDLED_LISTS, NAME_ASKER),
+        extraReferences: Set<String> = setOf(BUNDLED_LISTS),
     ): List<Problem> {
         val found = mutableListOf<Problem>()
         fun say(rule: Rule, text: String) {

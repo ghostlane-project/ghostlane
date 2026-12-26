@@ -25,8 +25,9 @@ import kotlin.test.fail
  * references are `<reference>.json` and `bypass-<reference>.json`:
  * `core-<case>` for a case no shape is named after, `ios-core-<line>` for every
  * shape of every kind (the iPhone's lines, whose own tests read those names); the last one is
- * `bypass-ios-core-bundled-lists.json`. Beside the lines stands `core-name-asker.json`,
- * the core the desktop asks for a server's name ([CoreDns.asker]).
+ * `bypass-ios-core-bundled-lists.json`. The core the desktop asks for a server's
+ * name ([CoreDns.asker]) is no line, so its reference is in a directory of its own,
+ * `names/core-asker.json`: what starts every line of the references does not start it.
  *
  * The references are what `scripts/check-rust-core-configs.sh` hands to the
  * core's own parser (`xray-rust config check`), so a writer change that
@@ -61,8 +62,7 @@ class RustCoreConfigDumpTest {
     }
 
     private fun dump(name: String, json: String) {
-        outDir.mkdirs()
-        File(outDir, "$name.json").writeText(json)
+        File(outDir, "$name.json").apply { parentFile.mkdirs() }.writeText(json)
         // The core's field lists first: a missing or stale reference must not
         // hide a field the core would refuse.
         assertEquals(emptyList<String>(), XrayRustSurface.violations(Json.parseToJsonElement(json).jsonObject), name)
@@ -90,10 +90,7 @@ class RustCoreConfigDumpTest {
         val reality = IosCoreFixtures.spec(IosCoreLine.RealityVision)
         val bundled: Pair<String, () -> String> =
             CoreRegistry.BUNDLED_LISTS to { CoreConfig.build(reality, login, routing = bypass, geodata = bundledLists) }
-        val asker: Pair<String, () -> String> = CoreRegistry.NAME_ASKER to {
-            CoreDns.asker(CoreDns.directResolvers(DirectDns.Servers(listOf("192.0.2.53", "2001:db8::53"))), login)
-        }
-        return perCase + bundled + asker
+        return perCase + bundled
     }
 
     @Test fun dumpCoreConfigs() = runTest {
@@ -104,10 +101,16 @@ class RustCoreConfigDumpTest {
             written += name
             runCatching { dump(name, build()) }.exceptionOrNull()?.let { "$name: ${it.message?.take(400)}" }
         }
-        assertEquals(CoreFixtures.cases.size * 2 + 2, written.size)
+        assertEquals(CoreFixtures.cases.size * 2 + 1, written.size)
         assertEquals(written.size, written.toSet().size, "a reference config is written twice: $written")
         assertEquals(emptyList<String>(), failures)
     }
+
+    /** The core that is asked for a server's name, of the network's own resolvers first. */
+    @Test fun dumpTheNameAsker() = dump(
+        "names/core-asker",
+        CoreDns.asker(CoreDns.directResolvers(DirectDns.Servers(listOf("192.0.2.53", "2001:db8::53"))), CoreFixtures.login),
+    )
 
     /**
      * The iPhone's lines (every shape of every kind) as its own entry point writes them

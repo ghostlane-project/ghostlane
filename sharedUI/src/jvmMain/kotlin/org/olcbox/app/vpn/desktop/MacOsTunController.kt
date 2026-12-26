@@ -48,8 +48,9 @@ internal class MacOsTunController(
     /**
      * Whether the tun that was last started answers the system's names, which
      * a helper from before [TunnelDaemonProtocol.PROTOCOL_HOLD] cannot be asked
-     * for. A line that is started behind such a tun asks the tun as well
-     * ([DesktopTunNames.RESOLVER]).
+     * for. What asks the system behind such a tun is answered by the tun
+     * ([DesktopTunNames.RESOLVER]), so the name of a later line's server is not
+     * asked of the system ([org.olcbox.app.vpn.desktop.engine.host.HostNameAsker]).
      */
     @Volatile var answersNames = false
         private set

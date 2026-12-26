@@ -7,9 +7,10 @@
 # iPhone's ios-core-*.json and bypass-ios-core-*.json, and core-*.json and
 # bypass-core-*.json of every other kind of line), the configs
 # RustCoreConfigDumpTest holds the app's writer (net/core) to, byte for byte,
-# and each blocked-only/*core-*.json and listed/*core-*.json there, the
-# blocked-only mode's and a server list's own sets', which InteropDumpTest
-# holds to the writer:
+# each names/*core-*.json there, the core a desktop asks for a server's name,
+# which the same test holds, and each blocked-only/*core-*.json and
+# listed/*core-*.json, the blocked-only mode's and a server list's own sets',
+# which InteropDumpTest holds to the writer:
 #
 #   1. `<xray-rust-binary> config check -config <file> --geodata-dir <dir>`:
 #      the core's parser. It refuses a whole config over one field it does not
@@ -58,6 +59,7 @@ if [ "${#configs[@]}" -eq 0 ]; then
   echo "no core.json reference configs (*core-*.json) under $references" >&2
   exit 1
 fi
+names=("$references"/names/*core-*.json)
 blocked=("$references"/blocked-only/*core-*.json)
 listed=("$references"/listed/*core-*.json)
 
@@ -142,7 +144,7 @@ refused_without_lists() {
 }
 
 failed=0
-for config in "${configs[@]}" "${blocked[@]}" "${listed[@]}"; do
+for config in "${configs[@]}" "${names[@]}" "${blocked[@]}" "${listed[@]}"; do
   name="${config#"$references"/}"
   if ! "$bin" config check -config "$config" --geodata-dir "$geodata"; then
     echo "FAIL $name: the parser refuses it"
