@@ -11,6 +11,7 @@ import multiplatform_app.sharedui.generated.resources.failure_android_not_allowe
 import multiplatform_app.sharedui.generated.resources.failure_apps_not_picked
 import multiplatform_app.sharedui.generated.resources.failure_apps_gone
 import multiplatform_app.sharedui.generated.resources.failure_still_closing
+import multiplatform_app.sharedui.generated.resources.failure_taken_over
 import multiplatform_app.sharedui.generated.resources.failure_app_incomplete
 import multiplatform_app.sharedui.generated.resources.failure_proxy_address
 import multiplatform_app.sharedui.generated.resources.failure_vpn_mode_only
@@ -61,6 +62,7 @@ internal val NOTICES: Map<String, StringResource> = mapOf(
     OlcrtcFailure.KEY_GONE to Res.string.olcrtc_failure_key_gone,
     OlcrtcFailure.NO_PEER to Res.string.olcrtc_failure_no_peer,
     OlcrtcFailure.NOTHING_BACK to Res.string.line_carries_nothing,
+    OlcrtcFailure.TAKEN_OVER to Res.string.failure_taken_over,
     OlcrtcFailure.GENERIC to Res.string.failure_generic,
     OlcrtcFailure.NO_NETWORK to Res.string.failure_no_network,
     OlcrtcFailure.TOO_SLOW to Res.string.failure_too_slow,

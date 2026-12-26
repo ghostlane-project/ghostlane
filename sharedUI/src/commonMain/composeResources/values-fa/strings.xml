@@ -255,6 +255,7 @@
     <string name="line_carries_nothing">این سرور در شبکهٔ شما کار نمی‌کند. سرور دیگری را امتحان کنید.</string>
     <string name="failure_generic">اتصال برقرار نشد. سرور دیگری را امتحان کنید؛ جزئیات در گزارش است.</string>
     <string name="failure_no_network">اینترنت وصل نیست. شبکه را بررسی کنید و دوباره وصل شوید.</string>
+    <string name="failure_taken_over">برنامهٔ دیگری روی این رایانه، مثلاً یک آنتی‌ویروس، اتصال‌های Ghostlane را در دست می‌گیرد. ghostlane-engine.exe را از پوشهٔ Program Files\\Ghostlane Runtime به استثناهای آن اضافه کنید یا در تنظیمات «پراکسی» را انتخاب کنید.</string>
     <string name="failure_too_slow">پاسخ سرور خیلی طول کشید. دوباره وصل شوید یا سرور دیگری را امتحان کنید.</string>
     <string name="failure_port_taken">برنامه دیگری چیزی را که Ghostlane برای اتصال لازم دارد گرفته است. برنامه‌های VPN دیگر را ببندید و دوباره وصل شوید.</string>
     <string name="failure_no_server">سروری انتخاب نشده است. از فهرست یک سرور انتخاب کنید و وصل شوید.</string>

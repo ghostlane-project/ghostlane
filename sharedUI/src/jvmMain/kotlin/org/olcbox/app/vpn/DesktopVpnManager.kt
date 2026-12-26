@@ -114,6 +114,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.util.UUID
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import org.olcbox.app.log.LogScrubber
 
 class DesktopVpnManager private constructor(
@@ -307,6 +308,12 @@ class DesktopVpnManager private constructor(
      */
     @Volatile private var windowsWayOut: String? = null
 
+    /** What the engine's log said last, since this start, of a program that takes its connections over; null for nothing. */
+    @Volatile private var takenOver: OlcrtcFailure.TakenOver? = null
+
+    /** Whether this session has said that nothing gets out past that program ([tellOfTakenOver]). */
+    private val saidTakenOver = AtomicBoolean()
+
     /** The address the last line was given for a server named by a hostname ([LineStarted.server]). */
     @Volatile private var lineServer: String? = null
 
@@ -323,7 +330,7 @@ class DesktopVpnManager private constructor(
      */
     private val engine: DesktopEngine = DesktopEngines.create(
         DesktopEngineHost(
-            log = ::addLog,
+            log = ::addEngineLog,
             windowsTunOutput = ::onWindowsTunOutput,
             session = object : SessionHooks {
                 override fun lineDied(what: String) = restartBehindTunForEngine(what)
@@ -870,6 +877,8 @@ class DesktopVpnManager private constructor(
 
     private suspend fun startDesktopMode(requestGeneration: Long, isRestart: Boolean) {
         lineGeneration = requestGeneration
+        takenOver = null
+        saidTakenOver.set(false)
         setStatus(if (isRestart) VpnStatus.Reconnecting else VpnStatus.Connecting)
 
         val active = locationsRepository.getActiveLocation()
@@ -1282,6 +1291,7 @@ class DesktopVpnManager private constructor(
             )
             sessionLine = line
             setStatus(VpnStatus.Connected)
+            tellOfTakenOver()
             engine.sessionUp(desktopMode)
             addLog("$transport connected — exit ${exit.label()}")
             startCoreWatcher(line, requestGeneration)
@@ -1299,7 +1309,8 @@ class DesktopVpnManager private constructor(
             stopDesktopMode(finalStatus = false)
 
             if (e !is CancellationException && requestGeneration == generation) {
-                val failed = VpnStatus.Error(e.message ?: "Desktop start failed")
+                val why = e.message ?: "Desktop start failed"
+                val failed = VpnStatus.Error(takenOver?.let { OlcrtcFailure.becauseTakenOver(why, it) } ?: why)
                 setStatus(failed)
                 // Behind a kill switch's block the screen shows the block's own
                 // sentence, the one that stood there before this attempt.
@@ -1343,9 +1354,11 @@ class DesktopVpnManager private constructor(
      * own sockets leave by the interface read before the tun ([windowsWayOut]),
      * so nothing here needs a rule on the line's program.
      *
-     * Only the first line's server address is spared a pass through the adapter
+     * Only the line's server address is spared a pass through the adapter
      * ([windowsSpared]): it keeps the line's first packets off the tun while
-     * the route table changes. A room has none.
+     * the route table changes, and lets another program that takes the line's
+     * connections over reach the server. A line that comes later has its own
+     * for that program alone ([spareServerPastTun]). A room has none.
      */
     private suspend fun startWindowsTun(
         socksPort: Int,
@@ -1474,6 +1487,27 @@ class DesktopVpnManager private constructor(
     private fun windowsSpared(location: LocationConfig): List<String> {
         val server = serverEndpoint(location)?.first ?: return emptyList()
         return listOfNotNull(if (XrayConfig.isIpLiteral(server)) server else lineServer).filter { ':' !in it }
+    }
+
+    /**
+     * [address], the server of a line that comes later in a Windows tunnel's
+     * session, gets the route past the tunnel that the first line's was given
+     * when the tunnel came up. The engine needs none, its sockets are held to
+     * the card. A program that takes its connections over dials the server
+     * itself, and without the route what it dials enters the tunnel, so it is
+     * laid where the engine's log has said there is such a program, and nobody
+     * else waits for it. Not to be had, it costs the line and not the session:
+     * the engine says then what stands in its way.
+     */
+    private suspend fun spareServerPastTun(address: String) {
+        if (takenOver == null) return
+        try {
+            windowsTunController.spare(address)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            addLog("Windows TUN: the server got no route past the tunnel: ${e.message}")
+        }
     }
 
     private suspend fun startSystemProxy(
@@ -1700,7 +1734,8 @@ class DesktopVpnManager private constructor(
                 // machine's default route, and nothing else leaves it.
                 bindInterface = windowsWayOut,
                 anotherPort = ::allocateVerifyPort,
-                runner = macOsTunController.takeIf { byHelper }
+                runner = macOsTunController.takeIf { byHelper },
+                beforeLaunch = ::spareServerPastTun
             )
         )
         lineStartDone()
@@ -2253,7 +2288,7 @@ class DesktopVpnManager private constructor(
 
                         if (logOutput) {
                             val message = "rtc: ${roomLaunch.said(line)}"
-                            addLog(message)
+                            addEngineLog(message)
                             // stdout is a second sink and bypasses addLog. Scrubbing an
                             // already-scrubbed line is a no-op, so this stays simple.
                             println(LogScrubber.default.scrub(message))
@@ -2734,7 +2769,8 @@ class DesktopVpnManager private constructor(
                 routing = routingSettings,
                 socks = _socksProxySettings.value.normalized(),
                 tunRunning = tunRunning(current.desktopMode),
-                outsideApps = outsideAppsFor(location, current.desktopMode)
+                outsideApps = outsideAppsFor(location, current.desktopMode),
+                roomTakenOver = takenOver != null && location.kind == LocationKind.Olcrtc
             )
             // Whoever moved the generation while that was read is waiting for
             // this mutex, and decides for itself.
@@ -2895,6 +2931,9 @@ class DesktopVpnManager private constructor(
             "The tunnel's own process is not running, so there is nothing to change the location behind"
         LineChange.TunBuiltForOneLine ->
             "This tunnel lets only the server it started with out of itself, so another location is a full restart"
+        LineChange.RoomBeforeTheTun ->
+            "Another program takes over this app's connections, and past it a room can only be joined with the " +
+                "tunnel down, so the session is restarted in full"
     }
 
     /**
@@ -3206,6 +3245,9 @@ class DesktopVpnManager private constructor(
                     throw e
                 }
             }
+            // For a line that runs and carries nothing: the program that takes
+            // its connections over may have been heard of only since it started.
+            windowsSpared(line.location).forEach { spareServerPastTun(it) }
             return true
         } catch (_: CancellationException) {
             // The steps shared with the connect say "superseded" by throwing
@@ -3428,7 +3470,9 @@ class DesktopVpnManager private constructor(
      * dead one costs a probe and leaves the session's line as it was. An
      * olcRTC room is connected, which is its only test, and so is a core line
      * behind a Mac's kill switch: a probe's core is the app's own, and the
-     * block refuses it.
+     * block refuses it. In a Windows tunnel where another program takes the
+     * connections over a core line is connected too: a probe has no route past
+     * the tunnel for that program, and every server would fail it.
      */
     private suspend fun lookAtOtherLines(
         line: SessionLine,
@@ -3525,7 +3569,8 @@ class DesktopVpnManager private constructor(
             val location = entry.location.normalized()
             if (!location.isComplete()) continue
             val probed = step is SmartConnect.Step.Probe &&
-                !(line.desktopMode == DesktopMode.MacTun && macOsTunController.blockStands)
+                !(line.desktopMode == DesktopMode.MacTun && macOsTunController.blockStands) &&
+                !(line.desktopMode == DesktopMode.WindowsTun && takenOver != null)
             if (probed && !probePasses(line, location, boundInterface)) {
                 addLog("${entry.nameForLog()} did not pass its check")
                 continue
@@ -4055,6 +4100,26 @@ class DesktopVpnManager private constructor(
 
     /** A line of the log from the window itself: what a system call it made had to say. */
     fun noteInLog(message: String) = addLog(message)
+
+    /** [addLog] of what an engine printed, a line's or a room's: some of it explains a failure that comes later. */
+    private fun addEngineLog(message: String) {
+        addLog(message)
+        takenOver = OlcrtcFailure.takenOver(message) ?: return
+        tellOfTakenOver()
+    }
+
+    /**
+     * Says once a session, while there is one, that nothing gets out past the
+     * program that takes the engine's connections over. The line may carry all
+     * the same: what does not work then is a site that is kept outside the VPN,
+     * or a room that has to join again. A start that fails of it has it in its
+     * own error.
+     */
+    private fun tellOfTakenOver() {
+        if (takenOver != OlcrtcFailure.TakenOver.Stuck || sessionLine == null) return
+        if (!saidTakenOver.compareAndSet(false, true)) return
+        scope.launch { _notices.emit(noticeText(OlcrtcFailure.TAKEN_OVER)) }
+    }
 
     private fun addLog(message: String) {
         // Here and not one line earlier: the raw core output is matched for transport

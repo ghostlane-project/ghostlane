@@ -45,6 +45,16 @@ object OlcrtcFailure {
     const val NOTHING_BACK = "This server does not work on your network. Try another one."
 
     /**
+     * A program on Windows that takes other programs' connections over by turning them back to
+     * itself. The tunnel mode holds the engine to the network card, and Windows refuses such a
+     * connection; in proxy mode nothing is held, and it goes through.
+     */
+    const val TAKEN_OVER =
+        "Another program on this PC takes over Ghostlane's connections, an antivirus for example. " +
+            "Add ghostlane-engine.exe from Program Files\\Ghostlane Runtime to its exceptions, " +
+            "or switch to Proxy in Settings."
+
+    /**
      * What is said of a failure nobody classified. The raw words are in the log, where each
      * platform writes them before it reports the failure; a person who reads no programmer's
      * English needs a next step and not the sentence.
@@ -89,6 +99,45 @@ object OlcrtcFailure {
         "protocol version mismatch"
     )
 
+    /** How ghostlane-engine words [TAKEN_OVER], in a failed dial and in its log (`TAKEN_OVER` in `escape.rs`). */
+    private const val TAKEN_OVER_MARKER = "another program on this computer takes over the connections of"
+
+    /** What its log adds where they get out all the same (`escape.rs`). */
+    private const val GOES_THROUGH_MARKER = "they go out through it"
+
+    /** What becomes of the connections another program on the computer takes over. */
+    enum class TakenOver {
+        /** They go out through that program. */
+        GoesThrough,
+
+        /** They do not get out: what that program dials for them enters the tunnel again. */
+        Stuck
+    }
+
+    /** What the engine says in [line], or in a failure's words, of a program that takes its connections over; null where it says nothing of one. */
+    fun takenOver(line: String): TakenOver? = when {
+        TAKEN_OVER_MARKER !in line -> null
+        GOES_THROUGH_MARKER in line -> TakenOver.GoesThrough
+        else -> TakenOver.Stuck
+    }
+
+    /**
+     * A failure's raw words after the engine's log said [how] of a program that takes its
+     * connections over. That program is named as the reason where the words name none and nothing
+     * gets out past it. Where the connections do go out through it, a server that does not answer
+     * is the server's own fault, and only a certificate that is not the server's is that
+     * program's: an antivirus that reads what passes.
+     */
+    fun becauseTakenOver(raw: String, how: TakenOver): String = when (describe(raw)) {
+        GENERIC, NOTHING_BACK ->
+            if (how == TakenOver.Stuck || raw.contains("peer certificate", ignoreCase = true)) {
+                "$raw: $TAKEN_OVER_MARKER ghostlane-engine"
+            } else {
+                raw
+            }
+        else -> raw
+    }
+
     /**
      * The sentence shown for a failure's raw words. What comes out is a sentence the screen
      * can put into the person's language ([NOTICES]), or the app's own refusal that names the
@@ -101,6 +150,7 @@ object OlcrtcFailure {
         val first = raw.lineSequence().first()
         fun says(vararg words: String, text: String = first) = words.any { text.contains(it, ignoreCase = true) }
         return when {
+            takenOver(raw) == TakenOver.Stuck -> TAKEN_OVER
             protocolMarkers.any { raw.contains(it, ignoreCase = true) } -> PROTOCOL
             says("peer did not answer the handshake", text = raw) -> SILENT
             says("key does not match the peer", text = raw) -> KEY

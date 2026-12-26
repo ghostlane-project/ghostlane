@@ -255,6 +255,7 @@
     <string name="line_carries_nothing">This server does not work on your network. Try another one.</string>
     <string name="failure_generic">Could not connect. Try another server, or open the log for details.</string>
     <string name="failure_no_network">No internet connection. Check your network and connect again.</string>
+    <string name="failure_taken_over">Another program on this PC takes over Ghostlane's connections, an antivirus for example. Add ghostlane-engine.exe from Program Files\\Ghostlane Runtime to its exceptions, or switch to Proxy in Settings.</string>
     <string name="failure_too_slow">The server took too long to answer. Connect again, or try another server.</string>
     <string name="failure_port_taken">Another program is using what Ghostlane needs to connect. Close other VPN apps, then connect again.</string>
     <string name="failure_no_server">No server is picked. Choose one from the list, then connect.</string>

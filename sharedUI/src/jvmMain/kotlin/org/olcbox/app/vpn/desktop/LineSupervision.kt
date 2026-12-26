@@ -82,7 +82,14 @@ internal enum class LineChange {
     TunNotRunning,
 
     /** See [SessionBuild.letsEveryLineOut]. */
-    TunBuiltForOneLine
+    TunBuiltForOneLine,
+
+    /**
+     * A room, where another program takes this app's connections over. What
+     * that program dials for the room enters a tunnel that is up, so the room
+     * is joined first and the tunnel follows it, as at every start in a room.
+     */
+    RoomBeforeTheTun
 }
 
 /**
@@ -181,7 +188,9 @@ internal object LineSupervision {
         socks: DesktopSocksProxySettings,
         tunRunning: Boolean,
         /** What a start of the line now would hand the engine of the programs kept outside the line. */
-        outsideApps: List<String> = session?.outsideApps ?: emptyList()
+        outsideApps: List<String> = session?.outsideApps ?: emptyList(),
+        /** The line is a room, and another program takes this app's connections over. */
+        roomTakenOver: Boolean = false
     ): LineChange {
         if (session == null) return LineChange.NoSession
         return when {
@@ -191,6 +200,7 @@ internal object LineSupervision {
             !sameListener(socks, session.socks) -> LineChange.SocksChanged
             !tunRunning -> LineChange.TunNotRunning
             !session.letsEveryLineOut -> LineChange.TunBuiltForOneLine
+            roomTakenOver && mode == DesktopMode.WindowsTun -> LineChange.RoomBeforeTheTun
             else -> LineChange.BehindTun
         }
     }
