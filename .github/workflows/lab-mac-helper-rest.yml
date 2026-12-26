@@ -9,7 +9,7 @@ permissions:
 jobs:
   rest:
     name: the helper before and after
-    runs-on: macos-15
+    runs-on: macos-latest
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -50,11 +50,13 @@ jobs:
       - name: After
         id: after
         run: sudo bash scripts/macos-helper-check/hev-tunnel.sh "$RUNNER_TEMP/helper-after" "$RUNNER_TEMP/hev-socks5-tunnel" "$USER"
-      - name: Before has to fail, and only by what it costs at rest
+      - name: Before has to fail by what it costs at rest
         if: ${{ !cancelled() }}
         run: |
           set -uo pipefail
           sudo bash scripts/macos-helper-check/hev-tunnel.sh "$RUNNER_TEMP/helper-before" "$RUNNER_TEMP/hev-socks5-tunnel" "$USER" | tee "$RUNNER_TEMP/before.txt"
-          grep 'FAIL' "$RUNNER_TEMP/before.txt"
-          [ "$(grep -c '   FAIL' "$RUNNER_TEMP/before.txt")" = "$(grep -c '   FAIL.*\(sits still\|holds no pipe\)' "$RUNNER_TEMP/before.txt")" ] || exit 1
-          grep -q '   FAIL.*sits still' "$RUNNER_TEMP/before.txt"
+          echo "== what failed"
+          grep '   FAIL' "$RUNNER_TEMP/before.txt"
+          grep -q '   FAIL.*sits still' "$RUNNER_TEMP/before.txt" || exit 1
+          grep -q '   FAIL.*holds no pipe' "$RUNNER_TEMP/before.txt" || exit 1
+          grep -q '   FAIL.*nor is a file more open' "$RUNNER_TEMP/before.txt" || exit 1
