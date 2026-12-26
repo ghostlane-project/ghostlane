@@ -1,5 +1,5 @@
 # What the engine says beside a program that takes its connections over: held to the network card, free, and let through.
-import json, os, re, shutil, subprocess, sys, tempfile, threading, time
+import json, os, re, shutil, socket, subprocess, sys, tempfile, threading, time
 
 MARK = "another program on this computer takes over the connections of ghostlane-engine"
 engine, socks_log = os.path.abspath(sys.argv[1]), sys.argv[2]
@@ -67,11 +67,58 @@ def expect(what, holds):
         wrong.append(what)
 
 
-site = "https://1.1.1.1/"
+def powershell(command):
+    p = subprocess.run(["powershell", "-NoProfile", "-Command", command], capture_output=True, text=True)
+    if p.stderr.strip():
+        print("    powershell:", p.stderr.strip().splitlines()[0])
+    return p.stdout.strip()
+
+
+def source(peer):
+    """The address a free datagram to the peer leaves from."""
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        try:
+            s.connect((peer, 443))
+            return s.getsockname()[0]
+        except OSError as error:
+            return str(error)
+
+
+def lead_back(peers):
+    for peer in peers:
+        powershell(f"Remove-NetRoute -DestinationPrefix {peer}/32 -Confirm:$false -ErrorAction SilentlyContinue")
+
+
+def lead_away(peers):
+    """Routes to the peers by another interface, as a tunnel lays them."""
+    straight = {peer: source(peer) for peer in peers}
+    others = powershell(f"(Get-NetIPInterface -AddressFamily IPv4 | Where-Object ifIndex -ne {card}).ifIndex").split()
+    for other in others:
+        for peer in peers:
+            powershell(f"New-NetRoute -DestinationPrefix {peer}/32 -InterfaceIndex {other} -NextHop 0.0.0.0 -RouteMetric 1 -PolicyStore ActiveStore | Out-Null")
+        now = {peer: source(peer) for peer in peers}
+        print(f"the routes by interface {other}: {straight} -> {now}")
+        if all(now[peer] != straight[peer] for peer in peers):
+            return
+        lead_back(peers)
+    sys.exit("no other interface takes the routes")
+
+
+def told(said, level):
+    return [e for e in events(said, "log") if MARK in e.get("line", "") and e["level"] == level and e["source"] == "engine"]
+
+
+site, peer = "https://1.1.1.1/", ["1.1.1.1"]
 codes, said, asked = session("held and taken over", taken, {"core": line(10801)}, True, [site] * 3)
-warned = [e for e in events(said, "log") if MARK in e.get("line", "")]
+expect("a held one goes out through the other program", all(c not in ("000", "") for c in codes) and any("1.1.1.1:443" in a for a in asked))
+expect("it is said once, and not as a warning", len(told(said, "info")) == 1 and not told(said, "warning"))
+
+lead_away(peer)
+codes, said, asked = session("held and taken over, the routes lead into a tunnel", taken, {"core": line(10804)}, True, [site] * 3)
+lead_back(peer)
 expect("nothing comes through", codes == ["000"] * 3)
-expect("it is said once, as a warning of the engine", len(warned) == 1 and warned[0]["level"] == "warning" and warned[0]["source"] == "engine")
+warned = told(said, "warning")
+expect("it is said once, as a warning", len(warned) == 1 and not told(said, "info"))
 expect("with the file to except", bool(warned) and "ghostlane-engine.exe" in warned[0]["line"])
 
 codes, said, asked = session("free and taken over", taken, {"core": line(10802)}, False, [site])
@@ -82,8 +129,17 @@ codes, said, asked = session("held and let through", through, {"core": line(1080
 expect("a held one that is let through goes straight", codes[0] not in ("000", "") and not asked)
 expect("and nothing is said, not even of a peer there is no way to", not any(MARK in x for x in said))
 
-carrier = {"room": {"provider": "jitsi", "rooms": ["https://meet.jit.si/ghostlane-lab-nobody"], "key": "11" * 32}}
-codes, said, asked = session("a room, held and taken over", taken, carrier, True, wait=60)
+host = "meet.jit.si"
+hosts = sorted({a[4][0] for a in socket.getaddrinfo(host, 443, socket.AF_INET)})
+carrier = {"room": {"provider": "jitsi", "rooms": [f"https://{host}/ghostlane-lab-nobody"], "key": "11" * 32}}
+codes, said, asked = session("a room, held and taken over", taken, carrier, True, wait=40)
+expect("the room's connections go out through the other program", any(a.split()[-1].rsplit(":", 1)[0] in hosts for a in asked))
+expect("it is said once, and not as a warning", len(told(said, "info")) == 1 and not told(said, "warning"))
+expect("the room does not end with these words", MARK not in json.dumps(events(said, "ended")))
+
+lead_away(hosts)
+codes, said, asked = session("a room, held and taken over, the routes lead into a tunnel", taken, carrier, True, wait=40)
+lead_back(hosts)
 ended = events(said, "ended")
 expect("the room ends with these words", bool(ended) and MARK in json.dumps(ended[-1]))
 print("NOT AS EXPECTED: " + "; ".join(wrong) if wrong else "all as expected")

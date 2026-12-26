@@ -16,7 +16,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: ghostlane-project/xray-rust
-          ref: 8cc3dcb564162f5658a276f8256ba9352bcd0c3c
+          ref: cd5e8f9155deb0beb13f30994e560c15a22a7298
           path: core
           persist-credentials: false
       - name: Build the engine
