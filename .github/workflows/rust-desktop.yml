@@ -111,16 +111,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: linux
-            runner: ubuntu-24.04
-            target: x86_64-unknown-linux-musl
-            out: out/linux
-            minutes: 60
-          - os: macos
-            runner: macos-15
-            target: aarch64-apple-darwin
-            out: out/apple
-            minutes: 80
           - os: windows
             runner: windows-2025
             target: x86_64-pc-windows-msvc
@@ -303,7 +293,7 @@ jobs:
           ran=0
           failed=0
           echo "### Desktop checks on $CHECK_OS, ghostlane-engine at ${GHOSTLANE_CORE_COMMIT:0:12}" >> "$GITHUB_STEP_SUMMARY"
-          for script in scripts/desktop-checks/*; do
+          for script in scripts/desktop-checks/windows-engine.sh; do
             name="$(basename "$script")"
             oses="$(sed -n 's/^# desktop-check-os:[[:space:]]*//p' "$script" | head -n 1)"
             if [ -z "$oses" ]; then

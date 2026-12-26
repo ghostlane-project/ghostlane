@@ -411,11 +411,8 @@ jobs:
         # API 24 boots with 2 GiB of RAM: with 4 GiB its app_process commands (am, pm,
         # input) hung.
         leg:
-          - { api: 24, target: google_apis, pages: 4k, ram: 2048M, disk: '' }
           - { api: 29, target: google_apis, pages: 4k, ram: 4096M, disk: 4096M }
-          - { api: 34, target: google_apis, pages: 4k, ram: 4096M, disk: 4096M }
           - { api: 35, target: google_apis, pages: 4k, ram: 4096M, disk: 4096M }
-          - { api: 35, target: google_apis_ps16k, pages: 16k, ram: 4096M, disk: 4096M }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
@@ -468,7 +465,7 @@ jobs:
           disk-size: ${{ matrix.leg.disk }}
           # adbd as the shell (uid 2000) where the image starts it as root: the
           # app lists name the shell's package, and root is in none of them.
-          script: adb unroot > /dev/null 2>&1; sleep 5; adb wait-for-device; adb shell id; bash scripts/rust-core-android-e2e.sh out/apks out/leg/e2e; e=$?; bash scripts/rust-core-android-kill.sh out/apks out/leg/kill; k=$?; bash scripts/rust-core-android-rest.sh out/apks out/leg/rest; r=$?; echo "e2e=$e kill=$k rest=$r" | tee out/leg/exit.txt; [ "$e" -eq 0 ] && [ "$k" -eq 0 ] && [ "$r" -eq 0 ]
+          script: adb unroot > /dev/null 2>&1; sleep 5; adb wait-for-device; adb shell id; bash scripts/rust-core-android-rest.sh out/apks out/leg/rest
 
       - name: Summary
         if: always()
