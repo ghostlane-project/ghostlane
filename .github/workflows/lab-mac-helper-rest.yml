@@ -1,0 +1,60 @@
+name: Lab, the Mac helper at rest
+# Not for merging. The helper's check with a real tunnel, on one Mac, with the
+# helper as v1.0.556 carries it and with this branch's.
+on:
+  push:
+    branches: ["lab/mac-helper-rest"]
+permissions:
+  contents: read
+jobs:
+  rest:
+    name: the helper before and after
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: hev of the published 1.0.556, signed by nobody under its name
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/g.dmg" \
+            https://github.com/ghostlane-project/ghostlane/releases/download/v1.0.556/Ghostlane-1.0.556-macos-arm64.dmg
+          mkdir -p "$RUNNER_TEMP/m"
+          hdiutil attach -nobrowse -readonly -noverify -noautoopen -mountpoint "$RUNNER_TEMP/m" "$RUNNER_TEMP/g.dmg" >/dev/null
+          app=$(find "$RUNNER_TEMP/m" -maxdepth 1 -name '*.app' -print -quit)
+          cp "$app/Contents/Resources/hev-socks5-tunnel" "$RUNNER_TEMP/hev-socks5-tunnel"
+          chmod 755 "$RUNNER_TEMP/hev-socks5-tunnel"
+          hdiutil detach -force "$RUNNER_TEMP/m" >/dev/null 2>&1 || true
+          codesign --force --sign - --identifier org.olcbox.app.hev "$RUNNER_TEMP/hev-socks5-tunnel"
+      - name: Build both helpers
+        run: |
+          set -euo pipefail
+          build() { # <directory of the helper's files> <out>
+            local shared=() f
+            for f in "$1"/*.swift; do [ "$(basename "$f")" = main.swift ] || shared+=("$f"); done
+            swiftc -O -target "$(uname -m)-apple-macos13.0" -framework Foundation -framework Security -framework SystemConfiguration \
+              -o "$2" "${shared[@]}" scripts/macos-helper-check/main.swift
+            codesign --force --sign - --identifier org.olcbox.app.desktopApp.tunneld "$2"
+          }
+          mkdir -p "$RUNNER_TEMP/before"
+          for f in $(git ls-tree --name-only c9e4cd99bfb7c85b5302d3a9b19e235e248394db desktopApp/tunneldaemon/ | grep '\.swift$'); do
+            git show "c9e4cd99bfb7c85b5302d3a9b19e235e248394db:$f" > "$RUNNER_TEMP/before/$(basename "$f")"
+          done
+          build "$RUNNER_TEMP/before" "$RUNNER_TEMP/helper-before"
+          build desktopApp/tunneldaemon "$RUNNER_TEMP/helper-after"
+          # And the daemon itself, with its own main.
+          swiftc -O -target "$(uname -m)-apple-macos13.0" -framework Foundation -framework Security -framework SystemConfiguration \
+            -o "$RUNNER_TEMP/ProofKitTunnelDaemon" desktopApp/tunneldaemon/*.swift
+      - name: After
+        id: after
+        run: sudo bash scripts/macos-helper-check/hev-tunnel.sh "$RUNNER_TEMP/helper-after" "$RUNNER_TEMP/hev-socks5-tunnel" "$USER"
+      - name: Before has to fail, and only by what it costs at rest
+        if: ${{ !cancelled() }}
+        run: |
+          set -uo pipefail
+          sudo bash scripts/macos-helper-check/hev-tunnel.sh "$RUNNER_TEMP/helper-before" "$RUNNER_TEMP/hev-socks5-tunnel" "$USER" | tee "$RUNNER_TEMP/before.txt"
+          grep 'FAIL' "$RUNNER_TEMP/before.txt"
+          [ "$(grep -c '   FAIL' "$RUNNER_TEMP/before.txt")" = "$(grep -c '   FAIL.*\(sits still\|holds no pipe\)' "$RUNNER_TEMP/before.txt")" ] || exit 1
+          grep -q '   FAIL.*sits still' "$RUNNER_TEMP/before.txt"
