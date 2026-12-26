@@ -1,0 +1,166 @@
+name: Lab, the release's Mac check on a signed app
+# Not for merging. The step of release.yml that reads the finished DMG, word for
+# word, on the published and signed DMG of 1.0.555: its questions of the tunnel
+# helper have met no signed app yet.
+on:
+  push:
+    branches: ["lab/mac-signed-check"]
+permissions:
+  contents: read
+jobs:
+  signed:
+    name: signed DMG of 1.0.555 (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            runner: macos-15
+            sha256: e6fb197d31bdc820e0d74e6dacf7ef498c1854b1cccf68551fe47d1e1e7b8888
+          - arch: amd64
+            runner: macos-15-intel
+            sha256: b562a17992140ace90ad6e33f1b307d9aeb45263f93b0b0be72f8678ca197bf2
+    env:
+      OLCBOX_VERSION: 1.0.555
+      ARCH: ${{ matrix.arch }}
+      EXT_MODULE_PRESENT: 'true'
+      SIGNED_RUN: 'true'
+      GHOSTLANE_CORE_COMMIT: 1764d66eca7fb8b773fdd4fe050d550a5683f931
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: The published DMG
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          curl -fsSL --retry 3 -o "dist/Ghostlane-1.0.555-macos-${ARCH}.dmg" \
+            "https://github.com/ghostlane-project/ghostlane/releases/download/v1.0.555/Ghostlane-1.0.555-macos-${ARCH}.dmg"
+          echo "${{ matrix.sha256 }}  dist/Ghostlane-1.0.555-macos-${ARCH}.dmg" | shasum -a 256 -c -
+      - name: The engine inside the DMG prints the pin, and the bundle's signature holds
+        run: |
+          set -euo pipefail
+          dmg="dist/Ghostlane-${OLCBOX_VERSION}-macos-${ARCH}.dmg"
+          mnt="$RUNNER_TEMP/dmg-mount"
+          mkdir -p "$mnt"
+          hdiutil attach -nobrowse -readonly -noverify -noautoopen -mountpoint "$mnt" "$dmg" >/dev/null
+          trap 'hdiutil detach -force "$mnt" >/dev/null 2>&1 || true' EXIT
+          app=$(find "$mnt" -maxdepth 1 -name '*.app' -print -quit)
+          [ -n "$app" ] || { echo "no .app in the DMG" >&2; exit 1; }
+          rm -rf "$RUNNER_TEMP/app" && mkdir -p "$RUNNER_TEMP/app"
+          ditto "$app" "$RUNNER_TEMP/app/$(basename "$app")"
+          app="$RUNNER_TEMP/app/$(basename "$app")"
+
+          # What Finder and About read: an older macOS is refused in words and
+          # not left to start an app that fails, and the copyright has a name.
+          said() { /usr/libexec/PlistBuddy -c "Print :$1" "$app/Contents/Info.plist"; }
+          [ "$(said LSMinimumSystemVersion)" = 11.0 ] || { echo "the app declares macOS $(said LSMinimumSystemVersion), not 11.0" >&2; exit 1; }
+          [ "$(said LSApplicationCategoryType)" = public.app-category.utilities ] || { echo "the app's category is $(said LSApplicationCategoryType)" >&2; exit 1; }
+          said NSHumanReadableCopyright | grep -q Ghostlane || { echo "the copyright names nobody: $(said NSHumanReadableCopyright)" >&2; exit 1; }
+          echo "ok      Info.plist: macOS 11.0, utilities, a named copyright"
+
+          for need in Contents/MacOS/ProofKitTunnelDaemon Contents/Resources/hev-socks5-tunnel \
+                      Contents/Library/LaunchDaemons/org.olcbox.app.desktopApp.tunneld.plist; do
+            [ -e "$app/$need" ] || { echo "$need is missing from the app" >&2; exit 1; }
+          done
+          if [ -e "$app/Contents/Resources/sing-box" ]; then
+            echo "a sing-box is packaged in the app" >&2; exit 1
+          fi
+          echo "ok      the helper and hev are in the app, and no sing-box"
+
+          entries=$(mktemp)
+          find "$app" -type f -name '*.jar' -print0 | xargs -0 -r -I{} unzip -Z1 {} 2>/dev/null >>"$entries" || true
+          grep -qE "(^|/)native/ghostlane-engine$" "$entries" || {
+            echo "ghostlane-engine is missing from the app's jars" >&2; exit 1;
+          }
+          if grep -qE "(^|/)native/(sing-box|xray|olcrtc[^/]*|libolcrtc[^/]*)$" "$entries"; then
+            echo "A Go core is packaged in the app's jars" >&2; exit 1
+          fi
+          echo "ok      native/ghostlane-engine, and no Go core"
+          # The external module's program is in the app's jar exactly when it was fetched.
+          bash scripts/ext-module.sh check-jars "${EXT_MODULE_PRESENT:-false}" ghostlane-ext "$app"
+
+          jar=""
+          while IFS= read -r -d '' candidate; do
+            if unzip -Z1 "$candidate" 2>/dev/null | grep -qx 'native/ghostlane-engine'; then
+              jar="$candidate"; break
+            fi
+          done < <(find "$app" -type f -name '*.jar' -print0)
+          [ -n "$jar" ] || { echo "no jar in the app holds native/ghostlane-engine" >&2; exit 1; }
+          engine=$(mktemp)
+          unzip -p "$jar" native/ghostlane-engine > "$engine"
+          chmod +x "$engine"
+          "$engine" version > "$RUNNER_TEMP/image-engine-version.jsonl"
+          python3 -I - "$RUNNER_TEMP/image-engine-version.jsonl" "$GHOSTLANE_CORE_COMMIT" <<'PY'
+          import json, sys
+          lines = [line for line in open(sys.argv[1], encoding="utf-8").read().splitlines() if line.strip()]
+          v = json.loads(lines[0]) if lines else {}
+          if v.get("event") != "version" or v.get("pin") != sys.argv[2]:
+              sys.exit("the engine in the DMG says %r, not pin %s" % (lines[:1], sys.argv[2]))
+          if v.get("protocol") != 1 or not v.get("boringssl"):
+              sys.exit("the engine in the DMG is not the app's: %r" % v)
+          print("inside the DMG: ghostlane-engine %s at %s" % (v["engine"], v["pin"][:12]))
+          PY
+
+          extcopy=""
+          if [ "${EXT_MODULE_PRESENT:-false}" = true ] && [ "$SIGNED_RUN" = true ]; then
+            # What the helper copies and runs is the jar's copy: it holds this team's signature.
+            extjar=""
+            while IFS= read -r -d '' candidate; do
+              if unzip -Z1 "$candidate" 2>/dev/null | grep -qx 'native/ghostlane-ext'; then extjar="$candidate"; break; fi
+            done < <(find "$app" -type f -name '*.jar' -print0)
+            extcopy=$(mktemp)
+            unzip -p "$extjar" native/ghostlane-ext > "$extcopy"
+            chmod +x "$extcopy"
+            codesign --verify --strict "$extcopy"
+            echo "ok      the external module's program is signed"
+          fi
+
+          codesign --verify --deep --strict --verbose=2 "$app"
+          codesign --verify --strict "$app/Contents/Resources/hev-socks5-tunnel"
+          codesign --verify --strict "$app/Contents/MacOS/ProofKitTunnelDaemon"
+          # And what the helper asks on a user's Mac, by its own code: the app may
+          # ask it, and it takes hev, itself, the engine and the external module
+          # each under the name it looks for. A program it refuses is a tunnel
+          # that does not start: from 1.0.537 to 1.0.555 the kill switch's never
+          # did, and a valid signature on every file said nothing of it.
+          # Asked of a signed run alone. The step that makes the DMG signs an ad hoc
+          # bundle over again, under names of its own, and the helper takes no
+          # ad hoc program anyway: such a package is never published.
+          if [ "$SIGNED_RUN" = true ]; then
+            swiftc -O -target "$(uname -m)-apple-macos13.0" -framework Foundation -framework Security \
+              -o "$RUNNER_TEMP/helper-signed" \
+              desktopApp/tunneldaemon/PeerAuthority.swift scripts/macos-helper-check/signed/main.swift
+            "$RUNNER_TEMP/helper-signed" "$app" "$engine" ${extcopy:+"$extcopy"} \
+              || { echo "::error::the tunnel helper would refuse a program of this app"; exit 1; }
+          else
+            signed_as="$(codesign -dv "$app/Contents/Resources/hev-socks5-tunnel" 2>&1)"
+            echo "ad hoc: hev is signed as $(sed -n 's/^Identifier=//p' <<< "$signed_as")"
+          fi
+          echo "ok      codesign --verify --deep --strict holds for the app, hev and the helper"
+
+          # The helper's own directories of the app, as a file K1 can open:
+          # what root's daemon runs and copies from.
+          tar -C "$app" -cf "$RUNNER_TEMP/helper-dirs.tar" Contents/MacOS Contents/Resources Contents/Library
+          rm -rf "$RUNNER_TEMP/app" "$entries" "$engine" ${extcopy:+"$extcopy"}
+
+      # What 1.0.555 itself asked of the helper's copy: to be signed as hev.
+      - name: The helper under the name the old releases asked for
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          mnt="$RUNNER_TEMP/dmg-mount2"; mkdir -p "$mnt"
+          hdiutil attach -nobrowse -readonly -noverify -noautoopen -mountpoint "$mnt" "dist/Ghostlane-1.0.555-macos-${ARCH}.dmg" >/dev/null
+          app=$(find "$mnt" -maxdepth 1 -name '*.app' -print -quit)
+          mkdir -p old
+          printf '%s\n' 'import Foundation' \
+            'let program = URL(fileURLWithPath: CommandLine.arguments[1])' \
+            'print("the helper as hev, as 1.0.537 to 1.0.555 asked:", PeerAuthority.isTrusted(at: program, as: [PeerAuthority.hevIdentifier]))' \
+            'print("the helper as itself, as now:", PeerAuthority.isTrusted(at: program, as: [PeerAuthority.stepIdentifier]))' > old/main.swift
+          swiftc -O -target "$(uname -m)-apple-macos13.0" -framework Foundation -framework Security -o "$RUNNER_TEMP/old-question" \
+            desktopApp/tunneldaemon/PeerAuthority.swift old/main.swift
+          cp "$app/Contents/MacOS/ProofKitTunnelDaemon" "$RUNNER_TEMP/helper-copy"
+          "$RUNNER_TEMP/old-question" "$RUNNER_TEMP/helper-copy"
+          hdiutil detach -force "$mnt" >/dev/null 2>&1 || true
