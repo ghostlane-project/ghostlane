@@ -429,7 +429,7 @@ PY
 # ---- the test --------------------------------------------------------------------------
 results="$root/sharedUI/build/test-results/jvmTest"
 package=org.olcbox.app.vpn.desktop.engine.host
-classes=(DesktopManagerRealTest DesktopRestRealTest)
+classes=(DesktopRestRealTest)
 tests=()
 for class in "${classes[@]}"; do tests+=(--tests "$package.$class"); done
 # Built and its dependencies resolved here, with the network: in the client

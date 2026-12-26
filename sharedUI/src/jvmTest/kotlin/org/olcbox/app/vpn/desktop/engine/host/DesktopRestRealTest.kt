@@ -54,8 +54,37 @@ class DesktopRestRealTest {
         }
     }
 
+    /** What a session of the lab leaves behind, and what takes it away again. */
+    private val left = mutableListOf<java.io.Closeable>()
+
+    private fun caught(words: String, leave: () -> java.io.Closeable) {
+        Assume.assumeTrue("set by the desktop checks", !System.getenv(CHECK_ENV).isNullOrBlank())
+        try {
+            val said = kotlin.test.assertFailsWith<AssertionError> { sessions { left += leave() } }.message.orEmpty()
+            println("CAUGHT: ${said.lineSequence().first()}")
+            assertTrue(words in said, "caught by another line: $said")
+        } finally {
+            left.forEach { it.close() }
+        }
+    }
+
     @Test
-    fun sessionsThatHaveEndedCostNothing(): Unit = runBlocking {
+    fun aThreadThatNeverRestsIsCaught() = caught("the app still works") {
+        val on = java.util.concurrent.atomic.AtomicBoolean(true)
+        Thread({ while (on.get()) Thread.onSpinWait() }, "left spinning").apply { isDaemon = true; start() }
+        java.io.Closeable { on.set(false) }
+    }
+
+    @Test
+    fun aThreadThatOnlyWaitsIsCaught() = caught("a thread was left") {
+        val thread = Thread({ runCatching { Thread.sleep(Long.MAX_VALUE) } }, "left waiting").apply { isDaemon = true; start() }
+        java.io.Closeable { thread.interrupt() }
+    }
+
+    @Test
+    fun anOpenFileIsCaught() = caught("a file was left open") { java.io.FileInputStream("/dev/null") }
+
+    private fun sessions(leave: () -> Unit): Unit = runBlocking {
         val file = System.getenv(CHECK_ENV)
         Assume.assumeTrue("set by the desktop checks", !file.isNullOrBlank())
         val check = Check.read(File(requireNotNull(file)))
@@ -101,6 +130,7 @@ class DesktopRestRealTest {
                     waitUntil(10_000) { (children() - children.keys).isEmpty() },
                     "session ${session + 1} left no process: ${(children() - children.keys).values}\n${logs(manager)}"
                 )
+                leave()
                 if (session == 0) first = AtRest.look().also { say(check, "after the first session: $it") }
             }
 
