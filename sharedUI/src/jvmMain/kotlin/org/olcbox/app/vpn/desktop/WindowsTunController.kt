@@ -140,6 +140,17 @@ internal class WindowsTunController(
         move
     }
 
+    /**
+     * [address], the server of a line that comes later in the session, is left
+     * on the physical way in the place of the one before it. With no tunnel up
+     * nothing is done, and nothing is asked of the system for an address that
+     * is there already ([sparesOnly]).
+     */
+    suspend fun spare(address: String) {
+        if (running == null || !IPV4.matches(address) || journal.read()?.sparesOnly(address) == true) return
+        followWayOut(listOf(address))
+    }
+
     /** What an earlier run left, taken away; what was taken, one line each. */
     suspend fun sweep(): List<String> = sweeper.sweep()
 
@@ -410,6 +421,9 @@ internal class WindowsTunController(
         private fun sparedRouteLine(route: WindowsRouteRecord, physical: PhysicalRoute): String =
             "New-NetRoute -DestinationPrefix ${route.prefix.powershellString()} -InterfaceIndex ${route.interfaceIndex} " +
                 "-NextHop ${physical.gateway.powershellString()} -RouteMetric 1 -PolicyStore ActiveStore | Out-Null"
+
+        /** Whether [address] is the one address left on the physical way. */
+        fun WindowsTunRecord.sparesOnly(address: String): Boolean = routes.map { it.prefix } == listOf("$address/32")
 
         /** Whether [address] is in the range the tunnel's resolver hands out (it is no server's address). */
         fun isMapdnsAddress(address: String): Boolean {

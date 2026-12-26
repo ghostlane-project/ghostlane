@@ -209,7 +209,12 @@ class PhysicalInterfaceWatchTest {
         fun moved(): List<String?> = synchronized(moves) { moves.toList() }
     }
 
-    private fun request(autoDetect: Boolean = true, bind: String? = null, runner: LineRunner? = null) = LineRequest(
+    private fun request(
+        autoDetect: Boolean = true,
+        bind: String? = null,
+        runner: LineRunner? = null,
+        beforeLaunch: suspend (String) -> Unit = {},
+    ) = LineRequest(
         spec = requireNotNull(LinkParser.parse(LINK)) { "the test's link does not parse" },
         kind = "Vless",
         port = 10808,
@@ -221,6 +226,7 @@ class PhysicalInterfaceWatchTest {
         bindInterface = bind,
         anotherPort = { error("a line of one process asks for no second port") },
         runner = runner,
+        beforeLaunch = beforeLaunch,
     )
 
     private fun roomRequest() = RoomRequest(
@@ -243,7 +249,7 @@ class PhysicalInterfaceWatchTest {
         login = SocksLogin("desktop-user", "desktop-pass"),
     )
 
-    /** The watch writes the interface into the request and nothing else of it is lost: who runs the line's program least of all. */
+    /** The watch writes the interface into the request and nothing else of it is lost: who runs the line's program, and who hears of its server first. */
     @Test
     fun aLineTheWatchBindsIsStillRunByWhomTheManagerNamed() {
         val session = Session(Machine())
@@ -251,10 +257,12 @@ class PhysicalInterfaceWatchTest {
             override val blockStands = true
             override suspend fun startLine(binary: Path, arguments: List<String>, said: Path): Process = error("not asked here")
         }
-        session.connect(request(runner = helper))
+        val hears: suspend (String) -> Unit = {}
+        session.connect(request(runner = helper, beforeLaunch = hears))
         val started = session.line.started.single()
         assertEquals("wlan0", started.bindInterface)
         assertSame(helper, started.runner, "under the kill switch the line would be the app's own child, and refused")
+        assertSame(hears, started.beforeLaunch, "the server would get no route past the Windows tunnel")
     }
 
     /** The row's case: the default interface changes, and the line is started again bound to the new one. */

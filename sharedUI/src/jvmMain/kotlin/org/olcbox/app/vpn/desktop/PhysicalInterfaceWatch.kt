@@ -320,6 +320,7 @@ private fun LineRequest.boundTo(name: String) = LineRequest(
     bindInterface = name,
     anotherPort = anotherPort,
     runner = runner,
+    beforeLaunch = beforeLaunch,
 )
 
 /**

@@ -255,6 +255,7 @@
     <string name="line_carries_nothing">Этот сервер не работает в вашей сети. Выберите другой.</string>
     <string name="failure_generic">Не удалось подключиться. Попробуйте другой сервер; подробности в журнале.</string>
     <string name="failure_no_network">Нет интернета. Проверьте сеть и подключитесь снова.</string>
+    <string name="failure_taken_over">Другая программа на этом ПК перехватывает соединения Ghostlane, например антивирус. Добавьте ghostlane-engine.exe из папки Program Files\\Ghostlane Runtime в её исключения или выберите в настройках режим «Прокси».</string>
     <string name="failure_too_slow">Сервер слишком долго не отвечал. Подключитесь ещё раз или выберите другой сервер.</string>
     <string name="failure_port_taken">Другая программа занимает то, что нужно Ghostlane для подключения. Закройте другие VPN-приложения и подключитесь снова.</string>
     <string name="failure_no_server">Сервер не выбран. Выберите сервер в списке и подключитесь.</string>

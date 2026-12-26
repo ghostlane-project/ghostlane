@@ -1,5 +1,6 @@
 package org.olcbox.app.vpn.desktop
 
+import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -15,6 +16,29 @@ class WindowsTunSourceTest {
         val at = lines.indexOf("  source-in-username: true")
         assertEquals("  password: 'pw'", lines[at - 1], "right after the password line")
         assertTrue(at < lines.indexOf("mapdns:"), "inside the socks5 block")
+    }
+
+    /**
+     * A source test: the manager cannot be started in a test. Where another program takes the engine's
+     * connections over, what it dials for a line has to get past the tunnel, whenever that line came.
+     */
+    @Test fun aLaterLinesServerIsLetPastTheTunnelToo() {
+        val manager = File("src/jvmMain/kotlin/org/olcbox/app/vpn/DesktopVpnManager.kt").readText()
+        fun part(from: String, to: String) = manager.substringAfter(from).substringBefore(to).also { assertTrue(it.length < 6_000, from) }
+
+        assertTrue("beforeLaunch = ::spareServerPastTun" in part("            LineRequest(", "\n        )\n"), "before the line's program runs")
+        assertTrue(
+            "windowsSpared(line.location).forEach { spareServerPastTun(it) }" in
+                part("private suspend fun startDeadProcesses(", "\n    }\n"),
+            "a line that runs already, when that program was heard of later"
+        )
+        val spare = part("private suspend fun spareServerPastTun(", "\n    }\n")
+        assertTrue("if (takenOver == null) return" in spare, "nobody else waits for a route")
+        assertTrue("windowsTunController.spare(address)" in spare)
+
+        val look = part("for (step in toTry.steps) {", "when (tryBehindTun(")
+        assertTrue("!(line.desktopMode == DesktopMode.WindowsTun && takenOver != null)" in look, "a probe has no route past the tunnel")
+        assertTrue("roomTakenOver = takenOver != null && location.kind == LocationKind.Olcrtc" in manager)
     }
 
     /** hev.yml as the version before the key wrote it, for the same plan: fixed text. */

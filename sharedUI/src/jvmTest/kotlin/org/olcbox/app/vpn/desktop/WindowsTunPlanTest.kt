@@ -102,6 +102,16 @@ class WindowsTunPlanTest {
         assertFalse("§" in script)
     }
 
+    /** A later line's server that has its route already costs the system no question. */
+    @Test fun aServerIsLeftOutsideOnceWhileItIsTheOnlyOne() = with(WindowsTunController) {
+        val one = WindowsTunRecord("Ghostlane-Tun", routes = listOf(WindowsRouteRecord("203.0.113.77/32", 12, "10.1.0.1")))
+        assertTrue(one.sparesOnly("203.0.113.77"))
+        assertFalse(one.sparesOnly("192.0.2.9"), "another server's")
+        assertFalse(one.copy(routes = emptyList()).sparesOnly("203.0.113.77"), "a session that began in a room has none")
+        val two = one.copy(routes = one.routes + WindowsRouteRecord("192.0.2.9/32", 12, "10.1.0.1"))
+        assertFalse(two.sparesOnly("203.0.113.77"), "the line before is not left out beside it")
+    }
+
     @Test fun aReResolvedSetReplacesTheOldOneAndOneAlreadyThereStays() {
         val old = listOf(WindowsRouteRecord("203.0.113.77/32", 7, "192.168.1.1"), WindowsRouteRecord("198.51.100.5/32", 7, "192.168.1.1"))
         val move = WindowsTunController.planSparedMove(old, moved, addresses = listOf("203.0.113.77", "192.0.2.9", "100.64.3.4", "not-an-address"))

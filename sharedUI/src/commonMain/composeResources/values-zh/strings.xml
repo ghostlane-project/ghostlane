@@ -255,6 +255,7 @@
     <string name="line_carries_nothing">这台服务器在你的网络中无法使用。请换一台。</string>
     <string name="failure_generic">连接失败。请换一台服务器，详情见日志。</string>
     <string name="failure_no_network">没有网络。请检查网络后重新连接。</string>
+    <string name="failure_taken_over">这台电脑上的其他程序（例如杀毒软件）接管了 Ghostlane 的连接。请将 Program Files\\Ghostlane Runtime 文件夹中的 ghostlane-engine.exe 加入它的例外，或在设置中改用“代理”。</string>
     <string name="failure_too_slow">服务器响应超时。请重新连接，或换一台服务器。</string>
     <string name="failure_port_taken">其他程序占用了 Ghostlane 连接所需的资源。请关闭其他 VPN 应用后重新连接。</string>
     <string name="failure_no_server">尚未选择服务器。请在列表中选择一台后连接。</string>
