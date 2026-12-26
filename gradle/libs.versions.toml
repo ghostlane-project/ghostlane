@@ -4,25 +4,25 @@ kotlin = "2.4.10"
 datastorePreferences = "1.2.1"
 compose-multiplatform = "1.13.0"
 material3 = "1.13.0"
-agp = "9.5.1"
+agp = "9.5.3"
 androidx-activityCompose = "1.13.0"
-androidx-core = "1.19.1"
+androidx-core = "1.20.0"
 androidx-camera = "1.6.1"
 # Pinned directly: camera-view 1.6.1 declares appcompat 1.1.0, which drags
 # fragment 1.1.0 (2019) into the app and gets flagged by Play as outdated and
 # as the source of deprecated edge-to-edge window calls.
 androidx-appcompat = "1.8.0"
-androidx-fragment = "1.9.1"
-kermit = "2.2.0"
+androidx-fragment = "1.9.2"
+kermit = "2.2.1"
 kotlinx-coroutines = "1.11.0"
-ktor = "3.6.1"
+ktor = "3.6.3"
 androidx-lifecycle = "2.11.0"
 kotlinx-serialization = "1.11.0"
 multiplatformSettings = "1.3.0"
 snakeyaml-engine-kmp = "5.0.0"
 kstore = "1.1.0"
 materialKolor = "5.0.1"
-zxing = "3.5.4"
+zxing = "3.6.0"
 jna = "5.19.1"
 # The Linux tray talks D-Bus; pure Java, over the JDK's own unix sockets.
 dbusJava = "5.2.2"
@@ -34,7 +34,7 @@ androidx-datastore-preferences = { module = "androidx.datastore:datastore-prefer
 compose-runtime = { module = "org.jetbrains.compose.runtime:runtime", version.ref = "compose-multiplatform" }
 compose-ui = { module = "org.jetbrains.compose.ui:ui", version.ref = "compose-multiplatform" }
 # Test only: what Compose already ships with, named so that a test can say Back.
-navigationevent-compose = { module = "androidx.navigationevent:navigationevent-compose", version = "1.1.1" }
+navigationevent-compose = { module = "androidx.navigationevent:navigationevent-compose", version = "1.2.0" }
 compose-ui-backhandler = { module = "org.jetbrains.compose.ui:ui-backhandler", version.ref = "compose-multiplatform" }
 compose-foundation = { module = "org.jetbrains.compose.foundation:foundation", version.ref = "compose-multiplatform" }
 compose-resources = { module = "org.jetbrains.compose.components:components-resources", version.ref = "compose-multiplatform" }
