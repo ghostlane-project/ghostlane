@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        commit: ["012fcfadc2f04e61d535737869bab5658de3e7f4"]
+        commit: ["f63563da09c5bb2d278f52dd4701fc35d7a85faa"]
     steps:
       - name: Check out the core
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -49,7 +49,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        commit: ["012fcfadc2f04e61d535737869bab5658de3e7f4"]
+        commit: ["f63563da09c5bb2d278f52dd4701fc35d7a85faa"]
     env:
       DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
     steps:
