@@ -5,7 +5,14 @@
 # build-ghostlane-core-ios.sh. Moving the core is a change of this one line
 # (the UniFFI Swift is generated from the library at each build).
 #
-# Now: ghostlane-project/xray-rust 1764d66e (the fork's ghostlane): cb3d77b4 + names are
+# Now: ghostlane-project/xray-rust d402ec12 (the head merged into the fork's ghostlane):
+# 1764d66e + a name asked beside the tunnel gets an answer from a DNS server that works:
+# the network's own is asked first and its word stands, the others at once when it refuses,
+# fails or cannot be reached, and beside it while it is late (#27). iOS closure: changed
+# (olc-net, xray-config, xray-core-rs), the library is 353648 bytes larger (256960480;
+# Core build 51925744685): over the 131072 of one move, raised for this one by name
+# (IOS_SIZE_MAX_GROWTH=393216).
+# Before it: ghostlane-project/xray-rust 1764d66e (the fork's ghostlane): cb3d77b4 + names are
 # asked of a DNS server that works: in a room every operator at once and then the one that
 # answered, outside the tunnel the others when the network's own refuses or says nothing
 # for 400 ms (#25). iOS closure: changed (olc-client, olc-net), the library is 1725472
@@ -209,5 +216,5 @@
 # end logged at info + ghostlane-core's `boring` feature (1.0.476: VK Calls'
 # SFU refused str0m's own DTLS hello with handshake_failure) + the VK, MTS and DTLS diagnostics at info (1.0.477: VK's hello unanswered; 1.0.478: no data channel opened, audio only; 1.0.479: none still) + sctp-proto vendored, reading the INIT ACK's Unrecognized Parameter VK's SFU sends (the channels open) + a VK signalling socket silent for 30 s is ended and the call rejoined; the debugging diagnostics back at debug (store build).
 GHOSTLANE_CORE_REPO="${GHOSTLANE_CORE_REPO:-ghostlane-project/xray-rust}"
-GHOSTLANE_CORE_COMMIT=1764d66eca7fb8b773fdd4fe050d550a5683f931
+GHOSTLANE_CORE_COMMIT=d402ec1204f0e84053a0a0216c2a6e960075e3d2
 GHOSTLANE_CORE_TOOLCHAIN="${GHOSTLANE_CORE_TOOLCHAIN:-1.96.0}"
