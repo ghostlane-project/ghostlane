@@ -1,0 +1,157 @@
+name: Lab, the core's checks on a Mac
+# Not for merging. The two Mac jobs of the core's own checks (ghostlane-p6.yml
+# "host (macos-15)" and ci.yml "apple"), step by step, for the commits of the
+# core named in the matrix: its repository waits long for a Mac, this one gets
+# them sooner.
+on:
+  push:
+    branches: ["lab/core-macs"]
+permissions:
+  contents: read
+concurrency:
+  group: lab-core-macs
+  cancel-in-progress: true
+env:
+  CARGO_TERM_COLOR: never
+jobs:
+  host:
+    name: host (macos-15), core ${{ matrix.commit }}
+    runs-on: macos-15
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        commit: ["745163868f16357020d0b3df250815720d3f0b3e"]
+    steps:
+      - name: Check out the core
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ghostlane-project/xray-rust
+          ref: ${{ matrix.commit }}
+          persist-credentials: false
+      - name: Install pinned Rust toolchain
+        shell: bash
+        run: |
+          rustup toolchain install 1.96.0 --profile minimal --component rustfmt
+          rustup default 1.96.0
+      - name: Script self-test
+        shell: bash
+        run: bash scripts/ghostlane/p6-ci.sh selftest
+      - name: Build and test the host target
+        shell: bash
+        run: |
+          git rev-parse HEAD
+          bash scripts/ghostlane/p6-ci.sh host
+  apple:
+    name: apple, core ${{ matrix.commit }}
+    runs-on: macos-15
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        commit: ["745163868f16357020d0b3df250815720d3f0b3e"]
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
+    steps:
+      - name: Check out the core
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ghostlane-project/xray-rust
+          ref: ${{ matrix.commit }}
+          persist-credentials: false
+      - name: Install pinned Rust toolchains
+        run: |
+          rustup toolchain install 1.96.0 --profile minimal
+          rustup default 1.96.0
+          rustup target add --toolchain 1.96.0 \
+            aarch64-apple-darwin \
+            x86_64-apple-darwin \
+            aarch64-apple-ios \
+            aarch64-apple-ios-sim \
+            x86_64-apple-ios
+          rustup toolchain install nightly-2026-05-22 \
+            --profile minimal \
+            --component rust-src
+
+      - name: Build Apple XCFramework
+        env:
+          CARGO_TARGET_DIR: ${{ runner.temp }}/apple-cargo
+        run: bash scripts/build-apple-xcframework.sh
+
+      - name: Report release CLI code size by module
+        env:
+          CARGO_TARGET_DIR: ${{ runner.temp }}/apple-cargo
+          MACOSX_DEPLOYMENT_TARGET: "11.0"
+        run: |
+          cargo rustc --locked --release -p xray-cli --bin xray-rust --target aarch64-apple-darwin \
+            -- -C link-arg=-Wl,-map,"$RUNNER_TEMP/cli.map"
+          python3 scripts/report-code-size.py collect "$RUNNER_TEMP/cli.map" \
+            --revision "$GITHUB_SHA" --output "$RUNNER_TEMP/cli-code-size.json" >>"$GITHUB_STEP_SUMMARY"
+
+      - name: Archive CLI code size
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cli-code-size-${{ github.sha }}
+          path: ${{ runner.temp }}/cli-code-size.json
+          if-no-files-found: error
+          retention-days: 90
+
+      # Ahead of the Swift tests: the regional-routing test builds a real core
+      # over rules carrying geosite/geoip matchers, so it needs the .dat files
+      # that are gitignored and fetched here.
+      - name: Install pinned Apple sample geodata
+        run: bash scripts/fetch-geodata.sh
+
+      - name: Test Swift package
+        env:
+          CLANG_MODULE_CACHE_PATH: ${{ github.workspace }}/target/mobile/apple-clang-module-cache
+          HOME: ${{ github.workspace }}/target/mobile/apple-swiftpm-test-home
+        run: |
+          mkdir -p "$CLANG_MODULE_CACHE_PATH" "$HOME"
+          swift test --disable-sandbox --package-path platform/apple
+
+      - name: Check Apple adapter links
+        env:
+          XRAY_USE_PREBUILT_ARTIFACTS: "1"
+        run: bash scripts/check-apple-adapter-link.sh
+
+      - name: Build unsigned Apple sample apps
+        run: |
+          project="platform/apple/XrayClient/XrayClient.xcodeproj"
+          derived_data="$RUNNER_TEMP/xray-apple-sample"
+
+          xcodebuild \
+            -project "$project" \
+            -scheme XrayClient \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            -destination "generic/platform=iOS Simulator" \
+            -derivedDataPath "$derived_data" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            COMPILER_INDEX_STORE_ENABLE=NO \
+            build
+
+          xcodebuild \
+            -project "$project" \
+            -scheme XrayClientTv \
+            -configuration Debug \
+            -sdk appletvsimulator \
+            -destination "generic/platform=tvOS Simulator" \
+            -derivedDataPath "$derived_data" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            COMPILER_INDEX_STORE_ENABLE=NO \
+            build
+
+          xcodebuild \
+            -project "$project" \
+            -scheme XrayClientMac \
+            -configuration Debug \
+            -sdk macosx \
+            -destination "generic/platform=macOS" \
+            -derivedDataPath "$derived_data" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            COMPILER_INDEX_STORE_ENABLE=NO \
+            build
