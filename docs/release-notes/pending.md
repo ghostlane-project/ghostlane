@@ -4,6 +4,6 @@
 
 ### On computers
 
-- A location whose server is named by a hostname connects when you choose it while connected, without a disconnect first.
-- On a Mac with the kill switch on, such a location connects.
-- On a Mac, the search for another server of the same country finds one while you are connected.
+- A location whose server is named by a hostname connects when you choose it while connected, without a disconnect first. On a Mac this needs the kill switch off.
+- On a Mac with the kill switch on, a server named by a hostname connects.
+- On a Mac with the kill switch off, the search for another server of the same country finds one while you are connected.

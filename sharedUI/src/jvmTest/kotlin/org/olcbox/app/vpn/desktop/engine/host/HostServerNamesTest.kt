@@ -47,8 +47,10 @@ class HostServerNamesTest {
         scratch.toFile().deleteRecursively()
     }
 
+    /** By itself the first asked is waited for as long as a slow machine takes to start a thread. */
     private fun names(
         os: DesktopOs = DesktopOs.Linux,
+        slowMs: Long = 20_000,
         beside: () -> List<String> = { emptyList() },
         ask: (String) -> List<String> = { emptyList() },
         system: () -> List<String> = { emptyList() },
@@ -57,10 +59,11 @@ class HostServerNamesTest {
         ask = { server, _ -> asked += server; ask(server) },
         system = { system() },
         madeUp = { HostServerNames.madeUpBy(os, it) },
+        slowMs = slowMs,
     )
 
     @Test
-    fun aBoundLineIsNotGivenAnAddressTheTunnelMadeUp() = runBlocking {
+    fun aBoundLineIsNotGivenAnAddressTheTunnelMadeUp(): Unit = runBlocking {
         for ((os, made) in listOf(DesktopOs.Linux to "100.64.0.5", DesktopOs.Windows to "100.127.3.4", DesktopOs.MacOS to "198.19.0.7")) {
             besides.clear()
             val names = names(os, beside = { listOf("192.0.2.44") }, system = { listOf(made) })
@@ -76,7 +79,7 @@ class HostServerNamesTest {
 
     /** Outside any tunnel the system's resolver is the network's: its answer costs no program. */
     @Test
-    fun aBoundLineTakesTheSystemsWordWhereThatIsAnAddress() = runBlocking {
+    fun aBoundLineTakesTheSystemsWordWhereThatIsAnAddress(): Unit = runBlocking {
         val names = names(system = { listOf("2001:db8::1", "192.0.2.1") })
         assertEquals("192.0.2.1", names.address("server.example", own, "eth7"))
         assertEquals(emptyList(), besides.toList())
@@ -90,7 +93,8 @@ class HostServerNamesTest {
         val hangs = { release.await(30, TimeUnit.SECONDS); emptyList<String>() }
         try {
             val started = TimeSource.Monotonic.markNow()
-            val names = names(beside = hangs, ask = { if (it == "9.9.9.9") listOf("192.0.2.9") else emptyList() }, system = hangs)
+            val quad9 = { server: String -> if (server == "9.9.9.9") listOf("192.0.2.9") else emptyList() }
+            val names = names(slowMs = 100, beside = hangs, ask = quad9, system = hangs)
             assertEquals("192.0.2.9", names.address("server.example", own, "eth7"))
             assertTrue(started.elapsedNow() < 15.seconds, "waited for the silent ones: ${started.elapsedNow()}")
         } finally {
@@ -103,7 +107,7 @@ class HostServerNamesTest {
 
     /** A gateway that answers from the range of another system's tunnel is the network's own word, there and asked beside. */
     @Test
-    fun aRouterThatMakesItsAddressesUpIsBelieved() = runBlocking {
+    fun aRouterThatMakesItsAddressesUpIsBelieved(): Unit = runBlocking {
         assertEquals("198.18.0.9", names(DesktopOs.Linux, system = { listOf("198.18.0.9") }).address("server.example", own, "eth7"))
         assertEquals(emptyList(), besides.toList())
         val mac = names(DesktopOs.MacOS, beside = { listOf("198.18.0.9") }, system = { listOf("198.18.0.9") })
@@ -114,7 +118,7 @@ class HostServerNamesTest {
 
     /** The resolvers the session names first, and the public ones behind them. */
     @Test
-    fun aLineBoundToNothingAsksTheNamedResolversFirst() = runBlocking {
+    fun aLineBoundToNothingAsksTheNamedResolversFirst(): Unit = runBlocking {
         val system = { error("the system was asked") }
         assertEquals("192.0.2.44", names(ask = { listOf("192.0.2.44") }, system = system).address("server.example", own, null))
         assertEquals(listOf("10.0.0.1"), asked.toList(), "it answered: nobody else is asked")
@@ -122,10 +126,13 @@ class HostServerNamesTest {
         assertFailsWith<IllegalStateException> { names(system = system).address("server.example", own, null) }
         assertEquals((listOf("10.0.0.1", "10.0.0.2") + RoutingDefaults.PUBLIC_DNS).toSet(), asked.toSet())
         assertEquals(emptyList(), besides.toList())
+        // The machine has no way out, and the tunnel that stands answers at one of these addresses itself.
+        val inside = names(ask = { if (it == "1.1.1.1") listOf("100.64.0.5") else emptyList() }, system = system)
+        assertFailsWith<IllegalStateException> { inside.address("server.example", own, null) }
     }
 
     @Test
-    fun aLineBoundToNothingAsksTheSystemFirstWhereNoneIsNamed() = runBlocking {
+    fun aLineBoundToNothingAsksTheSystemFirstWhereNoneIsNamed(): Unit = runBlocking {
         val onlyQuad9 = { server: String -> if (server == "9.9.9.9") listOf("192.0.2.9") else emptyList() }
         assertEquals("192.0.2.1", names(ask = onlyQuad9, system = { listOf("192.0.2.1") }).address("server.example", null, null))
         assertEquals(emptyList(), asked.toList(), "it answered: nobody else is asked")
@@ -137,7 +144,7 @@ class HostServerNamesTest {
     }
 
     @Test
-    fun theLastAddressServesWhenNobodyAnswers() = runBlocking {
+    fun theLastAddressServesWhenNobodyAnswers(): Unit = runBlocking {
         val release = CountDownLatch(1)
         var silent = false
         val names = names(
@@ -156,9 +163,30 @@ class HostServerNamesTest {
         }
     }
 
+    /** The Mac's block lets out the address that was used, and a line that starts again behind it is given what is kept. */
+    @Test
+    fun aSlowerAnswerDoesNotReplaceTheOneInUse(): Unit = runBlocking {
+        val slow = CountDownLatch(1)
+        val names = names(
+            slowMs = 50,
+            ask = { server ->
+                when (server) {
+                    "9.9.9.9" -> listOf("192.0.2.1")
+                    "1.1.1.1" -> { slow.await(30, TimeUnit.SECONDS); listOf("192.0.2.2") }
+                    else -> emptyList()
+                }
+            },
+            system = { slow.await(30, TimeUnit.SECONDS); listOf("192.0.2.3") },
+        )
+        assertEquals("192.0.2.1", names.address("server.example", own, "en0"))
+        slow.countDown()
+        Thread.sleep(300)
+        assertEquals("192.0.2.1", names.lastKnown("server.example"))
+    }
+
     /** A machine that takes long to start a program would otherwise go on dialling an address its server has left. */
     @Test
-    fun anAnswerThatCameTooLateServesTheNextTime() = runBlocking {
+    fun anAnswerThatCameTooLateServesTheNextTime(): Unit = runBlocking {
         val release = CountDownLatch(1)
         var moved = false
         val names = names(
@@ -178,7 +206,7 @@ class HostServerNamesTest {
     }
 
     @Test
-    fun aNameNobodyKnowsIsRefused() = runBlocking {
+    fun aNameNobodyKnowsIsRefused(): Unit = runBlocking {
         val failed = assertFailsWith<IllegalStateException> { names().address("server.example", own, "eth7") }
         assertEquals("the server's name did not resolve", failed.message)
     }

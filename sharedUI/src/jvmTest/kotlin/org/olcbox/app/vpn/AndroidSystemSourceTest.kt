@@ -101,4 +101,15 @@ class AndroidSystemSourceTest {
         assertFalse("ic_dialog_info" in File("src/androidMain/kotlin/org/olcbox/app/vpn/ExpiryNotifier.kt").readText())
         assertFalse("Protecting your connection" in service)
     }
+
+    /** Names go to a DNS provider the phone's owner chose, over TLS: the public resolvers are not asked past it, in the clear. */
+    @Test
+    fun aServersNameIsNotTakenPastTheOwnersPrivateDns() {
+        val probe = File("src/androidMain/kotlin/org/olcbox/app/vpn/service/engine/RustProbe.kt").readText()
+        val asked = probe.substringAfter("internal suspend fun addressOn(").substringBefore("\n}\n")
+        assertTrue("if (hasPrivateDnsProvider(context, network)) emptyList() else RoutingDefaults.PUBLIC_DNS" in asked)
+        assertTrue("privateDnsServerName != null" in probe.substringAfter("private fun hasPrivateDnsProvider("))
+        val session = File("src/androidMain/kotlin/org/olcbox/app/vpn/service/engine/RustEngineSession.kt").readText()
+        assertTrue("addressOn(context, upstream, spec.host)" in session, "a session asks by itself")
+    }
 }

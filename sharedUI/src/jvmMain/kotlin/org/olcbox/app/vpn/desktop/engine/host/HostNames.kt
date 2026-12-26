@@ -42,11 +42,13 @@ internal typealias ServerAddress = suspend (host: String, resolver: DirectDns?, 
  * A line bound to nothing goes where the app's own sockets go, and the
  * question with it: of the resolvers the session names, of the system's when
  * it names none, and of the public ones when those do not know the name or
- * keep silent ([ServerNames]).
+ * keep silent ([ServerNames]). With resolvers named it is bound to nothing
+ * because the machine has no way out at the moment, and what the tunnel makes
+ * up is no answer there either.
  *
- * The last address a name had is kept while the app runs, an answer that came
- * too late included, for when nobody answers: under the Mac's kill switch no
- * question leaves beside the tunnel.
+ * The last address a name had is kept while the app runs, for when nobody
+ * answers: under the Mac's kill switch no question leaves beside the tunnel.
+ * It is the one that was used, or one that came too late when none was.
  * An IPv4 address is preferred: the desktop's tunnels carry no IPv6.
  */
 internal class HostServerNames(
@@ -54,35 +56,59 @@ internal class HostServerNames(
     private val ask: (server: String, host: String) -> List<String> = { server, name -> ServerNames.ask(server, name) },
     private val system: (String) -> List<String> = { InetAddress.getAllByName(it).mapNotNull { a -> a.hostAddress } },
     private val madeUp: (String) -> Boolean = { madeUpBy(DesktopPaths.os, it) },
+    private val slowMs: Long = ServerNames.SLOW_MS,
 ) {
     private val kept = ConcurrentHashMap<String, String>()
 
     suspend fun address(host: String, resolver: DirectDns?, bind: String?): String {
         val named = resolver as? DirectDns.Servers
+        val inTunnel = AtomicBoolean()
+        val outside = { said: List<String> -> said.filterNot { a -> madeUp(a).also { if (it) inTunnel.set(true) } } }
         val askers = when {
             bind != null -> {
                 val servers = CoreDns.directResolvers(named ?: DirectDns.Servers(emptyList()))
-                val inTunnel = AtomicBoolean()
-                val outside = { said: List<String> -> said.filterNot { a -> madeUp(a).also { if (it) inTunnel.set(true) } } }
                 listOf({ outside(system(host)) }, { beside(host, servers, bind) }) +
                     each(host, servers).map { asker -> { if (inTunnel.get()) emptyList() else outside(asker()) } }
             }
             named != null -> {
                 val own = named.own.take(2).ifEmpty { listOf(named.pick()) }
-                each(host, own + RoutingDefaults.PUBLIC_DNS)
+                each(host, own + RoutingDefaults.PUBLIC_DNS).map { asker -> { outside(asker()) } }
             }
             else -> listOf({ system(host) }) + each(host, RoutingDefaults.PUBLIC_DNS)
         }
         val last = kept[host]
+        val question = Question(host)
         val said = ServerNames.firstToKnow(
-            askers.map { asker -> { asker().also { keep(host, it) } } },
+            askers.map { asker -> { asker().also(question::said) } },
+            slowMs = slowMs,
             giveUpMs = if (last == null) ServerNames.GIVE_UP_MS else KEPT_AFTER_MS
         )
-        return ServerNames.pick(said) ?: last ?: error("the server's name did not resolve")
+        return ServerNames.pick(said)?.also { question.used(said) } ?: last ?: error("the server's name did not resolve")
     }
 
-    private fun keep(host: String, said: List<String>) {
-        ServerNames.pick(said)?.takeUnless(madeUp)?.let { kept[host] = it }
+    /**
+     * What is kept of one question: the answer that is used. A slower one of
+     * another of the server's addresses is not put in its place: the Mac's
+     * block lets out the one that was used, and a line that starts again
+     * behind it is given what is kept.
+     */
+    private inner class Question(private val host: String) {
+        private var used = false
+
+        @Synchronized
+        fun said(addresses: List<String>) {
+            if (!used) keep(addresses)
+        }
+
+        @Synchronized
+        fun used(addresses: List<String>) {
+            used = true
+            keep(addresses)
+        }
+
+        private fun keep(addresses: List<String>) {
+            ServerNames.pick(addresses)?.takeUnless(madeUp)?.let { kept[host] = it }
+        }
     }
 
     /** The address [host] was last given, or null: asks nobody. */
