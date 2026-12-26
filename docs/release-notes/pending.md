@@ -1,6 +1,6 @@
 ### On every system
 
-- Names are looked up through a DNS server that answers. Your network's own is asked first, and while it refuses, fails or keeps silent, public ones answer in its place at once; when it is back, it is used again. This now covers the sites that go past the VPN and your server's own name, as rooms already did.
+- Names are looked up through a DNS server that answers. Your network's own is asked first, and while it refuses, fails or keeps silent, public ones answer in its place at once; when it is back, it is used again. This now covers the sites that go past the VPN and your server's own name, as rooms already did, and, everywhere but on iPhone and iPad, the address your server list is downloaded from.
 
 ### On computers
 

@@ -1,7 +1,7 @@
-//! The server's name, asked outside the tunnel it is the other end of: of the
-//! machine's own resolver, and of the public ones at once when that one does
-//! not know it or keeps silent. The apps do the same (`ServerNames.kt`,
-//! `HostPin.swift`).
+//! The server's name, asked outside the tunnel it is the other end of, and the
+//! host a list is downloaded from: of the machine's own resolver, and of the
+//! public ones at once when that one does not know it or keeps silent. The apps
+//! do the same (`ServerNames.kt`, `RequestNames.kt`, `HostPin.swift`).
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, ToSocketAddrs as _, UdpSocket};
 use std::sync::mpsc;
@@ -21,6 +21,10 @@ const PUBLIC_DNS: [IpAddr; 6] = [
 
 /// How long the first asked is waited for before the others are asked beside it.
 const SLOW: Duration = Duration::from_millis(400);
+/// How long a name nobody has answered for is waited for: longer than every
+/// public resolver is asked, and than the machine's own takes to turn from a
+/// dead server to the next, which is five seconds.
+const GIVE_UP: Duration = Duration::from_secs(10);
 const TRY: Duration = Duration::from_millis(1500);
 const TRIES: usize = 2;
 const TYPE_A: u16 = 1;
@@ -30,6 +34,19 @@ type Asker = Box<dyn FnOnce() -> Vec<IpAddr> + Send>;
 
 /// The address of `host`, IPv4 first; none when nobody knows it.
 pub fn address(host: &str) -> Option<IpAddr> {
+    pick(&addresses_of(host))
+}
+
+/// The addresses of `host`, an address of its own when it is written as one;
+/// empty when nobody knows it.
+pub fn addresses_of(host: &str) -> Vec<IpAddr> {
+    if let Ok(written) = host
+        .trim_start_matches('[')
+        .trim_end_matches(']')
+        .parse::<IpAddr>()
+    {
+        return vec![written];
+    }
     let name = host.to_string();
     let mut askers: Vec<Asker> = vec![Box::new(move || {
         (name.as_str(), 0)
@@ -41,7 +58,7 @@ pub fn address(host: &str) -> Option<IpAddr> {
         let name = host.to_string();
         askers.push(Box::new(move || ask(SocketAddr::new(server, 53), &name)));
     }
-    pick(&first_to_know(askers, SLOW))
+    first_to_know(askers, SLOW)
 }
 
 /// The first IPv4 address of `found`, else the first.
@@ -57,15 +74,25 @@ fn pick(found: &[IpAddr]) -> Option<IpAddr> {
 /// asked alone; when it knows nothing, or has said nothing for `slow`, the
 /// rest are asked at once beside it. Each asks on a thread of its own: one
 /// that lost ends by itself and nobody reads it.
+///
+/// Nothing but stand-ins ([`stands_in`]) is no knowledge: a resolver that
+/// filters names says that where another would refuse. It is what is said when
+/// nobody has better, for a name that is this machine's own.
 fn first_to_know(askers: Vec<Asker>, slow: Duration) -> Vec<IpAddr> {
-    let (said, heard) = mpsc::channel();
+    let until = Instant::now() + GIVE_UP;
+    let (said, heard) = mpsc::channel::<Vec<IpAddr>>();
     let mut askers = askers.into_iter();
     let mut waiting = 0_usize;
+    let mut stand_ins = Vec::new();
+    let known = |answer: &[IpAddr]| answer.iter().any(|a| !stands_in(a));
     if let Some(first) = askers.next() {
         waiting += start(first, &said);
         match heard.recv_timeout(slow) {
-            Ok(known) if !known.is_empty() => return known,
-            Ok(_) => waiting -= 1,
+            Ok(answer) if known(&answer) => return answer,
+            Ok(answer) => {
+                waiting -= 1;
+                stand_ins = answer;
+            }
             Err(_) => {}
         }
     }
@@ -74,13 +101,23 @@ fn first_to_know(askers: Vec<Asker>, slow: Duration) -> Vec<IpAddr> {
     }
     drop(said);
     while waiting > 0 {
-        match heard.recv() {
-            Ok(known) if !known.is_empty() => return known,
-            Ok(_) => waiting -= 1,
+        match heard.recv_timeout(until.saturating_duration_since(Instant::now())) {
+            Ok(answer) if known(&answer) => return answer,
+            Ok(answer) => {
+                waiting -= 1;
+                if stand_ins.is_empty() {
+                    stand_ins = answer;
+                }
+            }
             Err(_) => break,
         }
     }
-    Vec::new()
+    stand_ins
+}
+
+/// Whether `address` is nobody's server: 0.0.0.0 or this machine, in either family.
+fn stands_in(address: &IpAddr) -> bool {
+    address.is_unspecified() || address.is_loopback()
 }
 
 /// How many threads were started: none on a machine that has no more.
@@ -166,10 +203,18 @@ fn getrandom(bytes: &mut [u8; 2]) {
     }
 }
 
-/// One question of class IN, recursion asked; none for a name that cannot be written.
+/// One question of class IN, recursion asked; none for a name that cannot be
+/// written, or is this machine's own.
 fn query(host: &str, kind: u16, id: u16) -> Option<Vec<u8>> {
     let name = host.strip_suffix('.').unwrap_or(host);
     if name.is_empty() || name.len() > 253 || !name.is_ascii() {
+        return None;
+    }
+    if name
+        .rsplit('.')
+        .next()
+        .is_some_and(|top| top.eq_ignore_ascii_case("localhost"))
+    {
         return None;
     }
     let mut out = Vec::with_capacity(name.len() + 18);
@@ -437,6 +482,44 @@ mod tests {
         };
         let askers: Vec<Asker> = vec![Box::new(slow), Box::new(Vec::new)];
         assert_eq!(first_to_know(askers, Duration::from_millis(10)), known(1));
+    }
+
+    #[test]
+    fn a_stand_in_is_no_answer_while_another_knows() {
+        let asked = Instant::now();
+        for address in ["0.0.0.0", "127.0.0.1", "127.0.0.53", "::", "::1"] {
+            let stub: IpAddr = address.parse().unwrap();
+            let askers: Vec<Asker> = vec![Box::new(move || vec![stub]), Box::new(|| known(2))];
+            assert_eq!(first_to_know(askers, Duration::from_secs(30)), known(2));
+            // It is what is said when nobody has better, whoever said it.
+            for turn in 0..2 {
+                let mut askers: Vec<Asker> = vec![Box::new(Vec::new)];
+                askers.insert(turn, Box::new(move || vec![stub]));
+                assert_eq!(first_to_know(askers, Duration::from_secs(30)), vec![stub]);
+            }
+        }
+        assert!(
+            asked.elapsed() < Duration::from_secs(15),
+            "a stub was waited on"
+        );
+        for name in ["localhost", "localhost.", "a.LocalHost"] {
+            assert_eq!(query(name, TYPE_A, 1), None, "{name}");
+        }
+        assert!(query("localhost.example", TYPE_A, 1).is_some());
+    }
+
+    #[test]
+    fn an_address_is_asked_of_nobody() {
+        for (written, address) in [
+            ("192.0.2.44", "192.0.2.44"),
+            ("127.0.0.1", "127.0.0.1"),
+            ("[2001:db8::7]", "2001:db8::7"),
+            ("2001:db8::7", "2001:db8::7"),
+        ] {
+            let address: IpAddr = address.parse().unwrap();
+            assert_eq!(addresses_of(written), vec![address], "{written}");
+        }
+        assert_eq!(address("127.0.0.1"), "127.0.0.1".parse().ok());
     }
 
     /// The apps' list is the one asked here.

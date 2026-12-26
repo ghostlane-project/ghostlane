@@ -20,20 +20,20 @@ import java.net.Socket
  * port the link names stands in; that reaches Reality, plain TLS and XHTTP,
  * which all listen on TCP.
  *
- * Resolution happens before the clock starts. A cold DNS lookup is easily
- * 50 ms and belongs to the resolver, not to the server being measured.
+ * It is given an address, not a name. A cold DNS lookup is easily 50 ms and
+ * belongs to the resolver, not to the server being measured.
  */
 internal object PathLatency {
     private const val ICMP_TIMEOUT_MS = 3_000
     private const val TCP_TIMEOUT_MS = 3_000
 
-    fun measure(host: String, port: Int): Long? {
-        val address = try {
-            InetAddress.getByName(host)
+    fun measure(address: String, port: Int): Long? {
+        val server = try {
+            InetAddress.getByName(address)
         } catch (_: Exception) {
             return null
         }
-        return icmp(address) ?: tcp(address, port)
+        return icmp(server) ?: tcp(server, port)
     }
 
     private fun icmp(address: InetAddress): Long? = try {

@@ -16,6 +16,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
@@ -82,9 +83,10 @@ class ServerNamesTest {
 
     @Test fun whatCannotBeAskedIsNotAsked() {
         val port = resolver { reply(it, listOf(v4)) }
-        for (name in listOf("", ".", "a..b", "a".repeat(64) + ".example", List(26) { "abcdefghi" }.joinToString("."))) {
+        for (name in listOf("", ".", "a..b", "a".repeat(64) + ".example", List(26) { "abcdefghi" }.joinToString("."), "localhost", "a.LocalHost.")) {
             assertEquals(emptyList(), ServerNames.ask("127.0.0.1", name, port), name)
         }
+        assertEquals(listOf("192.0.2.44"), ServerNames.ask("127.0.0.1", "localhost.example", port))
         assertEquals(emptyList(), ServerNames.ask("localhost", "server.example", port), "a resolver given by name")
     }
 
@@ -124,6 +126,27 @@ class ServerNamesTest {
         assertEquals(emptyList(), ServerNames.firstToKnow(listOf({ emptyList() }, { emptyList() }), slowMs = 30_000))
         assertEquals(emptyList(), ServerNames.firstToKnow(emptyList()))
         assertTrue(asked.elapsedNow() < 15.seconds, "a no was waited on: ${asked.elapsedNow()}")
+    }
+
+    /** A resolver that filters names says 0.0.0.0 or this machine where another would refuse. */
+    @Test fun aStandInIsNoAnswerWhileAnotherKnows() = runBlocking {
+        val release = CountDownLatch(1)
+        val silent = { release.await(30, TimeUnit.SECONDS); emptyList<String>() }
+        try {
+            val asked = TimeSource.Monotonic.markNow()
+            for (address in listOf("0.0.0.0", "127.0.0.1", "127.0.0.53", "::", "::1", "0:0:0:0:0:0:0:0", "0:0:0:0:0:0:0:1")) {
+                val filters = { listOf(address) }
+                assertEquals(listOf("192.0.2.2"), ServerNames.firstToKnow(listOf(filters, { listOf("192.0.2.2") }), slowMs = 30_000), address)
+                // It is what is said when nobody has better, whoever said it, and past a silence.
+                assertEquals(listOf(address), ServerNames.firstToKnow(listOf(filters, { emptyList() }), slowMs = 30_000))
+                assertEquals(listOf(address), ServerNames.firstToKnow(listOf({ emptyList() }, filters), slowMs = 30_000))
+                assertEquals(listOf(address), ServerNames.firstToKnow(listOf(filters, silent), slowMs = 30_000, giveUpMs = 100))
+            }
+            assertTrue(asked.elapsedNow() < 15.seconds, "a stub was waited on: ${asked.elapsedNow()}")
+        } finally {
+            release.countDown()
+        }
+        for (address in listOf("192.0.2.2", "10.0.0.1", "2001:db8::1", "fe80::1%en0")) assertFalse(ServerNames.standsIn(address), address)
     }
 
     @Test fun nobodysSilenceIsWaitedOut() = runBlocking {

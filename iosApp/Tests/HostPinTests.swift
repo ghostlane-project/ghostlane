@@ -41,6 +41,7 @@ enum HostPinTests {
         aConfigWithoutAPinIsLeftAlone()
         theDirectResolverAndThePinEachFillTheirOwn()
         anAnswerTheNetworkDoesNotRouteWaitsForABetterOne()
+        aStandInIsNoAnswerWhileAnotherKnows()
         queriesAreWrittenAsAResolverReadsThem()
         answersAreReadAndNothingElse()
         guard let port = CommandLine.arguments.dropFirst().first.flatMap({ UInt16($0) }) else {
@@ -261,6 +262,23 @@ enum HostPinTests {
         check(HostPin.firstToKnow([nobody, aPublicOne], slow: 0.05, routes: onlyIPv6) == ["203.0.113.7"],
               "nobody has better: said all the same, for the dial to say what is wrong")
         check(HostPin.firstToKnow([nobody, nobody], slow: 0.05, routes: onlyIPv6) == [], "nobody knows it")
+    }
+
+    /// A resolver that filters names says 0.0.0.0 or this device where another
+    /// would refuse. Loopback is routed, so the route alone does not tell.
+    static func aStandInIsNoAnswerWhileAnotherKnows() {
+        let aPublicOne: @Sendable () -> [String] = { ["203.0.113.7"] }
+        let nobody: @Sendable () -> [String] = { [] }
+        for address in ["0.0.0.0", "127.0.0.1", "127.0.0.53", "::", "::1"] {
+            let filters: @Sendable () -> [String] = { [address] }
+            check(HostPin.firstToKnow([filters, aPublicOne], slow: 30, routes: { _ in true }) == ["203.0.113.7"],
+                  "\(address) is asked past, and at once")
+            check(HostPin.firstToKnow([filters, nobody], slow: 30, routes: { _ in true }) == [address],
+                  "\(address) is what is said when nobody has better")
+        }
+        check(HostPin.query("localhost", type: HostPin.typeA, id: 1) == nil && HostPin.query("a.LocalHost.", type: HostPin.typeA, id: 1) == nil,
+              "this device's own name is asked of nobody")
+        check(HostPin.query("localhost.example", type: HostPin.typeA, id: 1) != nil, "and a name that only begins so is")
     }
 
     /// The stub answers on 127.0.0.1 alone: nobody is at the others, and

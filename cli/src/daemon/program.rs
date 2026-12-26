@@ -16,6 +16,7 @@
 //!
 //! Proxy mode is the core's own inbound. No other program stands in front.
 
+use std::net::{IpAddr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -30,6 +31,9 @@ use coreconfig::{
 use gl_routes::hev::{Hev, HevParams};
 use gocompat::time::Timestamp;
 use serde_json::{json, Value};
+use ureq::config::Config;
+use ureq::unversioned::resolver::{DefaultResolver, ResolvedSocketAddrs, Resolver};
+use ureq::unversioned::transport::{DefaultConnector, NextTimeout};
 use ureq::ResponseExt as _;
 
 use super::clock::Clock;
@@ -433,6 +437,54 @@ fn headers_of(parsed: gl_links::Headers) -> Headers {
     }
 }
 
+/// Finds a list's host by a function of its name.
+#[derive(Debug)]
+struct ListHosts(fn(&str) -> Vec<IpAddr>);
+
+impl Resolver for ListHosts {
+    fn resolve(
+        &self,
+        uri: &ureq::http::Uri,
+        _config: &Config,
+        _timeout: NextTimeout,
+    ) -> Result<ResolvedSocketAddrs, ureq::Error> {
+        // Never named in the error: the URL is the credential.
+        let port = uri
+            .scheme()
+            .zip(uri.authority())
+            .and_then(|(scheme, authority)| DefaultResolver::host_and_port(scheme, authority))
+            .and_then(|at| at.rsplit(':').next()?.parse().ok());
+        let (Some(host), Some(port)) = (uri.host(), port) else {
+            return Err(ureq::Error::HostNotFound);
+        };
+        let mut found = self.empty();
+        for address in (self.0)(host) {
+            if found.try_push(SocketAddr::new(address, port)).is_err() {
+                break;
+            }
+        }
+        if found.is_empty() {
+            return Err(ureq::Error::HostNotFound);
+        }
+        Ok(found)
+    }
+}
+
+/// The client lists are asked for with. Their hosts are asked, as a server's
+/// name is, of the machine's resolver and, when that one does not know them or
+/// keeps silent, of the public ones.
+fn list_client() -> ureq::Agent {
+    list_client_asking(names::addresses_of)
+}
+
+fn list_client_asking(hosts: fn(&str) -> Vec<IpAddr>) -> ureq::Agent {
+    let config = ureq::Agent::config_builder()
+        .http_status_as_error(false)
+        .timeout_global(Some(Duration::from_secs(30)))
+        .build();
+    ureq::Agent::with_parts(config, DefaultConnector::default(), ListHosts(hosts))
+}
+
 /// Asks a list host for its list, naming `device`.
 pub fn fetch(
     agent: &ureq::Agent,
@@ -574,11 +626,7 @@ pub fn deps(settings: &Settings, log: Log) -> Deps {
     let manager = rules.manager();
     // SAFETY: getuid cannot fail.
     let uid = unsafe { libc::getuid() };
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .http_status_as_error(false)
-        .timeout_global(Some(Duration::from_secs(30)))
-        .build()
-        .into();
+    let agent = list_client();
     let user_agent = format!("Ghostlane-cli/{} (linux)", settings.version);
     let probe_url = settings.probe_url.clone();
 
@@ -872,8 +920,49 @@ impl Running {
 #[cfg(test)]
 mod answer_tests {
     use super::*;
+    use std::io::{Read as _, Write as _};
+    use std::net::TcpListener;
 
     const PANELS: &str = "../sharedUI/src/commonTest/resources/vectors/panel-answers.json";
+
+    /// A list's host is found by its address and by its name: one that only
+    /// others than the machine's resolver know, and one that is this machine's
+    /// own. A host nobody can be asked for is said without the URL, which is
+    /// the credential.
+    #[test]
+    fn a_list_is_downloaded_from_a_host_named_either_way() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        thread::spawn(move || {
+            for stream in listener.incoming() {
+                let mut stream = stream.unwrap();
+                let _ = stream.read(&mut [0_u8; 4096]);
+                let _ = stream.write_all(
+                    b"HTTP/1.1 200 OK\r\nContent-Length: 4\r\nConnection: close\r\n\r\nlist",
+                );
+            }
+        });
+        let agent = list_client();
+        let others_know = list_client_asking(|host| {
+            assert_eq!(host, "list.example");
+            vec![std::net::Ipv4Addr::LOCALHOST.into()]
+        });
+        for (agent, host) in [
+            (&agent, "127.0.0.1"),
+            (&agent, "localhost"),
+            (&others_know, "list.example"),
+        ] {
+            let url = format!("http://{host}:{port}/secret");
+            let (body, _) = fetch(agent, "test", &url, &Device::default())
+                .unwrap_or_else(|_| panic!("no list from {host}"));
+            assert_eq!(body, b"list", "{host}");
+        }
+        let unknown = format!("http://nobody.localhost.{}:{port}/secret", "a".repeat(64));
+        match fetch(&agent, "test", &unknown, &Device::default()) {
+            Err(FetchError::Other(why)) => assert!(!why.contains("secret"), "{why}"),
+            _ => panic!("a host nobody can be asked for answered"),
+        }
+    }
 
     const XHTTP_LINK: &str = "vless://00000000-0000-4000-8000-000000000000@203.0.113.9:8444?type=xhttp&security=reality&encryption=none&pbk=AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA&sid=ab12&fp=chrome&sni=yandex.ru&path=/pk&host=yandex.ru&mode=packet-up#DE";
 
