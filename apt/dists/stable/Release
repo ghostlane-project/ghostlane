@@ -1,0 +1,37 @@
+Origin: Ghostlane
+Label: Ghostlane CLI
+Codename: stable
+Date: Sat, 26 Dec 2026 21:26:42 UTC
+Architectures: amd64 arm64 armhf
+Components: main
+Description: Ghostlane CLI for Linux
+MD5Sum:
+ 5b1ff999969145112f247293a643be7f 708 main/binary-amd64/Packages
+ 5695f4d5dc39a6ca3389831799cc67c8 483 main/binary-amd64/Packages.gz
+ c817077a1d334cc22aee7edf415ddc4c 112 main/binary-amd64/Release
+ ea1cbcdc65cfdb899343687b2710f6c6 708 main/binary-arm64/Packages
+ 99c73d7329f95ff5a05418e418f2c490 483 main/binary-arm64/Packages.gz
+ fd3d6d9a9e6d06f747aec13eaa541398 112 main/binary-arm64/Release
+ ba05b7472dbc93797bf093fd4b62905d 708 main/binary-armhf/Packages
+ 3711e620e54dcd1bf661cb7bc41d7fb5 485 main/binary-armhf/Packages.gz
+ 02eea80f1e46ce9f1f3533d573371a1c 112 main/binary-armhf/Release
+SHA1:
+ 551ac4ba7203115b2be7688c87e0c07c67b1fa06 708 main/binary-amd64/Packages
+ 3039d8bc39b7bd9c0a4506e8082fe0a32697c1ec 483 main/binary-amd64/Packages.gz
+ c2fdecb3eda310a373aa198aa30a0d5bb0825302 112 main/binary-amd64/Release
+ 680d79978e82282ccc795da41fcee75b11d3f3b1 708 main/binary-arm64/Packages
+ 05e156d97b790310cc595f0d82eb063abc25faea 483 main/binary-arm64/Packages.gz
+ 7ab0809669dcd950d4191f25d98e9a2393d81ef8 112 main/binary-arm64/Release
+ 5021cae5998fac7533bc2fa1886a6878d7fbabe2 708 main/binary-armhf/Packages
+ aa14350c61101a119ef4d41caae3b30c5968ff49 485 main/binary-armhf/Packages.gz
+ 2c7c72420fbcbc09ba9c104bd42d63118562ab4e 112 main/binary-armhf/Release
+SHA256:
+ 502e343b78443efb48ac58b395d431b19c3baafc864df3e76f4294ab84abca3a 708 main/binary-amd64/Packages
+ 025359adc45ae13279f1f2f99f229b993df35853f52ddbf43a730782543c855a 483 main/binary-amd64/Packages.gz
+ 80a7771c7ec5c1e04b77ff8f589d427d0436fbb19e6d795e19f7454d7d0b3f94 112 main/binary-amd64/Release
+ 0493ec67f5f06cfc674a48f9afea63042fdaea1b1f8a64fde36c466711aea7d9 708 main/binary-arm64/Packages
+ 536913faa2be75059c0282048c47ec3f6efefba9613ff07cd341dbc434e54086 483 main/binary-arm64/Packages.gz
+ 9773590aae000ffb2047ca3ed9be67cbf1ca064735909eb9d25ee9f5799e3431 112 main/binary-arm64/Release
+ 876b8a0e23fb9d5359ef02af856d6c6d615d9f964269ea4ad27e7101bf2d3021 708 main/binary-armhf/Packages
+ 49b00d5bb3973cf27280ebd1a7edb1e0acd9c1a6d8f2010063c61eb23d5d2d1e 485 main/binary-armhf/Packages.gz
+ 4de73d1d667d79747e5344001e6bedc9cd443a661a30cdb5afd89dc8bbfcb6d3 112 main/binary-armhf/Release
