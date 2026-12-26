@@ -168,12 +168,14 @@ enum HostPin {
 
     /// A DNS query for `name` of `type` with `id`, recursion asked; nil for a
     /// name no resolver can be asked (an empty or over-long label, a name over
-    /// 253 bytes, a byte outside letters, digits, `-` and `_`). A trailing dot
-    /// is the root's.
+    /// 253 bytes, a byte outside letters, digits, `-` and `_`), or that is
+    /// this device's own. A trailing dot is the root's.
     static func query(_ name: String, type: UInt16, id: UInt16) -> [UInt8]? {
         var trimmed = Substring(name)
         if trimmed.hasSuffix(".") { trimmed = trimmed.dropLast() }
-        guard !trimmed.isEmpty, trimmed.utf8.count <= 253 else { return nil }
+        guard !trimmed.isEmpty, trimmed.utf8.count <= 253,
+              trimmed.split(separator: ".").last?.lowercased() != "localhost"
+        else { return nil }
         var packet: [UInt8] = [UInt8(id >> 8), UInt8(id & 0xff), 0x01, 0x00, 0, 1, 0, 0, 0, 0, 0, 0]
         for label in trimmed.split(separator: ".", omittingEmptySubsequences: false) {
             let bytes = Array(label.utf8)
@@ -300,6 +302,8 @@ enum HostPin {
     /// An answer with no routed address waits for a better one: on a network
     /// with only IPv6 its own resolver gives an IPv4 server an IPv6 address
     /// that works there, and a public one, which may be the quicker, cannot.
+    /// So does one of nothing but stand-ins (`standsIn`): a resolver that
+    /// filters names says that where another would refuse.
     /// It is what is said when nobody has better; empty when nobody knows any.
     static func firstToKnow(
         _ askers: [@Sendable () -> [String]],
@@ -312,7 +316,7 @@ enum HostPin {
             for asker in some {
                 DispatchQueue.global(qos: .userInitiated).async {
                     let addresses = asker()
-                    race.said(addresses, routed: addresses.contains(where: routes))
+                    race.said(addresses, routed: addresses.contains { !standsIn($0) && routes($0) })
                 }
             }
         }
@@ -320,6 +324,12 @@ enum HostPin {
         if let known = race.answer(by: Date().addingTimeInterval(slow)) { return known }
         ask(askers.dropFirst())
         return race.answer() ?? race.unrouted
+    }
+
+    /// Whether `address` is nobody's server: 0.0.0.0 or this device, in either
+    /// family, as a resolver's answer writes them.
+    static func standsIn(_ address: String) -> Bool {
+        address == "0.0.0.0" || address.hasPrefix("127.") || address == "::" || address == "::1"
     }
 
     /// The askers of one `firstToKnow`, each on a thread of its own: one that

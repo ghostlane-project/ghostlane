@@ -9,6 +9,7 @@ import kotlinx.coroutines.sync.withLock
 import okhttp3.Dns
 import okhttp3.OkHttpClient
 import org.olcbox.app.data.repository.SubscriptionFetchProxy
+import org.olcbox.app.net.RequestNames
 import java.net.Authenticator
 import java.net.InetAddress
 import java.net.PasswordAuthentication
@@ -31,6 +32,8 @@ internal actual fun createProxyHttpClient(
                 config { ownSocks5(subscriptionProxy) }
             } else if (subscriptionProxy != null) {
                 proxy = ProxyBuilder.socks(subscriptionProxy.host, subscriptionProxy.port)
+            } else {
+                config { ownNames() }
             }
         }
 
@@ -67,6 +70,16 @@ internal fun OkHttpClient.Builder.ownSocks5(proxy: SubscriptionFetchProxy) {
     socketFactory(Socks5SocketFactory(proxy))
     dns(object : Dns {
         override fun lookup(hostname: String): List<InetAddress> = Socks5SocketFactory.hostnameToProxy(hostname)
+    })
+}
+
+/** Whom a request beside any proxy asks for its host. A test puts its own in this place. */
+internal var requestNames = RequestNames()
+
+/** Finds its hosts as [requestNames] does. */
+internal fun OkHttpClient.Builder.ownNames() {
+    dns(object : Dns {
+        override fun lookup(hostname: String): List<InetAddress> = requestNames.lookup(hostname)
     })
 }
 

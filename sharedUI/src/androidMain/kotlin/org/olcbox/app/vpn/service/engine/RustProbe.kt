@@ -177,7 +177,7 @@ internal suspend fun addressOn(context: Context?, network: Network?, host: Strin
 }
 
 /** Whether names on [network] (the default one when null) go to a provider the phone's owner named, over TLS. */
-private fun hasPrivateDnsProvider(context: Context?, network: Network?): Boolean {
+internal fun hasPrivateDnsProvider(context: Context?, network: Network?): Boolean {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return false
     val cm = context?.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
     return (network ?: cm.activeNetwork)?.let(cm::getLinkProperties)?.privateDnsServerName != null

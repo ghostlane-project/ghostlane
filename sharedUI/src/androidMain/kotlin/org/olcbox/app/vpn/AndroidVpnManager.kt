@@ -51,6 +51,7 @@ import org.olcbox.app.vpn.service.OlcboxVpnActions
 import org.olcbox.app.vpn.service.OlcboxVpnState
 import org.olcbox.app.vpn.service.RustCore
 import org.olcbox.app.vpn.service.engine.RustProbe
+import org.olcbox.app.vpn.service.engine.addressOn
 import java.security.SecureRandom
 
 class AndroidVpnManager(private val context: Context) : VpnManager {
@@ -306,7 +307,10 @@ class AndroidVpnManager(private val context: Context) : VpnManager {
         val config = locationConfig.normalized()
         if (config.kind != LocationKind.Olcrtc) {
             val (host, port) = serverEndpoint(config) ?: return null
-            return withContext(Dispatchers.IO) { PathLatency.measure(host, port) }
+            // The address a connection would take: asked past a resolver that does not know the name.
+            return withContext(Dispatchers.IO) {
+                addressOn(appContext, null, host)?.let { PathLatency.measure(it, port) }
+            }
         }
         return OlcRtcConnectionChecker.ping(
             locationConfig = locationConfig,

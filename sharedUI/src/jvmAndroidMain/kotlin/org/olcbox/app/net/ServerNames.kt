@@ -43,15 +43,33 @@ internal object ServerNames {
      * the rest are asked at once beside it. Empty when nobody knows, or nobody
      * has said anything for [giveUpMs]. Each asks in a job of no one's, as
      * [abandonable] does: one that lost ends by itself.
+     *
+     * Nothing but stand-ins ([standsIn]) is no knowledge: a resolver that
+     * filters names says that where another would refuse. It is what is said
+     * when nobody has better, for a name that is this machine's own.
      */
     suspend fun firstToKnow(
         askers: List<() -> List<String>>,
         slowMs: Long = SLOW_MS,
         giveUpMs: Long = GIVE_UP_MS
-    ): List<String> = withTimeoutOrNull(giveUpMs) { firstOf(askers, slowMs) }.orEmpty()
+    ): List<String> {
+        var standIns = emptyList<String>()
+        return withTimeoutOrNull(giveUpMs) {
+            firstOf(askers, slowMs) { answer ->
+                val known = answer.any { !standsIn(it) }
+                if (!known && standIns.isEmpty()) standIns = answer
+                known
+            }
+        } ?: standIns
+    }
 
+    /** What the first of [askers] whose answer is [known] said, or null when nobody's is. */
     @OptIn(ExperimentalCoroutinesApi::class)
-    private suspend fun firstOf(askers: List<() -> List<String>>, slowMs: Long): List<String> {
+    private suspend fun firstOf(
+        askers: List<() -> List<String>>,
+        slowMs: Long,
+        known: (List<String>) -> Boolean
+    ): List<String>? {
         val said = Channel<List<String>>(Channel.UNLIMITED)
         var waiting = 0
         fun start(some: List<() -> List<String>>) = some.forEach { asker ->
@@ -61,23 +79,28 @@ internal object ServerNames {
         start(askers.take(1))
         if (waiting > 0) {
             // Not a receive under a time limit: one cut short may have taken the answer with it.
-            val known = select<List<String>?> {
+            val answer = select<List<String>?> {
                 said.onReceive { it }
                 onTimeout(slowMs) { null }
             }
-            if (known != null) {
+            if (answer != null) {
                 waiting--
-                if (known.isNotEmpty()) return known
+                if (known(answer)) return answer
             }
         }
         start(askers.drop(1))
         while (waiting > 0) {
-            val known = said.receive()
+            val answer = said.receive()
             waiting--
-            if (known.isNotEmpty()) return known
+            if (known(answer)) return answer
         }
-        return emptyList()
+        return null
     }
+
+    /** Whether [address] is nobody's server: 0.0.0.0 or this machine, in either family. */
+    fun standsIn(address: String): Boolean = runCatching {
+        InetAddress.getByName(address.substringBefore('%')).let { it.isAnyLocalAddress || it.isLoopbackAddress }
+    }.getOrDefault(false)
 
     /** The first IPv4 address of [answers], else the first, without a zone. */
     fun pick(answers: List<String>): String? {
@@ -149,9 +172,10 @@ internal object ServerNames {
         return answers[TYPE_AAAA].orEmpty()
     }
 
-    /** One question of class IN, recursion asked. Throws for a name that cannot be written. */
+    /** One question of class IN, recursion asked. Throws for a name that cannot be written, or is this machine's own. */
     internal fun query(host: String, type: Int, id: Int): ByteArray {
         val name = IDN.toASCII(host.removeSuffix("."), IDN.ALLOW_UNASSIGNED)
+        require(!name.substringAfterLast('.').equals("localhost", ignoreCase = true)) { "no resolver's to answer" }
         val out = ByteArrayOutputStream()
         fun word(value: Int) { out.write(value shr 8); out.write(value) }
         word(id); word(0x0100); word(1); word(0); word(0); word(0)
