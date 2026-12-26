@@ -5,7 +5,7 @@
 # typed. release.yml runs it on every Windows build; winget.yml on the published
 # installer, and sends the result.
 #
-#   pwsh -NoProfile -File scripts/winget-manifest.ps1 -Version 1.0.552 -Msi <file> -Out <folder>
+#   pwsh -NoProfile -File scripts/winget-manifest.ps1 -Version 1.0.555 -Msi <file> -Out <folder>
 param(
     [Parameter(Mandatory = $true)][string]$Version,
     [Parameter(Mandatory = $true)][string]$Msi,

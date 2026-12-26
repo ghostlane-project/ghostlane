@@ -462,9 +462,10 @@ def check_release(doc):
                 bad.append("%s, job %s: keeps no artifact in a dry run" % (label, name))
 
     # A build GitHub drops for want of a runner is no failure to the job that
-    # waits for it, so publishing asks every build and staple for its success.
+    # waits for it, so publishing asks every build, staple and check of a finished
+    # package for its success.
     publish = jobs.get("publish-nightly") if isinstance(jobs.get("publish-nightly"), dict) else {}
-    for name in sorted(n for n in jobs if n.startswith(("build-", "staple-"))):
+    for name in sorted(n for n in jobs if n.startswith(("build-", "staple-", "check-"))):
         if name not in needs_of(publish) or not asks(publish.get("if"), "needs.%s.result == 'success'" % name):
             bad.append("%s, job publish-nightly: must need %s and ask for needs.%s.result == 'success', or a release goes out without it" % (label, name, name))
 
@@ -907,6 +908,9 @@ def selftest(release, gate, scripts):
         ("a release that does not ask for the iPhone's build",
          lambda d: j(d)["publish-nightly"].update({"if": j(d)["publish-nightly"]["if"].replace("&& needs.build-ios.result == 'success'", "")}),
          "ask for needs.build-ios.result == 'success'"),
+        ("a release that does not ask how the Windows installers behaved",
+         lambda d: j(d)["publish-nightly"].update({"if": j(d)["publish-nightly"]["if"].replace("&& needs.check-windows-installer.result == 'success'", "")}),
+         "ask for needs.check-windows-installer.result == 'success'"),
         ("a release that only looks for failed and cancelled builds",
          lambda d: j(d)["publish-nightly"].update({"if": SIGNED + " && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')"}),
          "ask for needs.build-macos.result == 'success'"),

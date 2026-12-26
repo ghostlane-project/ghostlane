@@ -1,9 +1,0 @@
-A clearer app:
-• One calm column on phones and tablets, one button: Connect, Connected, Disconnect
-• A failed connection says what happened and what to try
-• Adding a list says whether it worked, and if not, why
-• Share a server or a list to Ghostlane from a chat or a browser
-• The notification names your server
-• TalkBack reads every button by name
-• A new icon you can see at small sizes
-• Rooms work over one more meeting service

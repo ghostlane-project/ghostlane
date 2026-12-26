@@ -5,9 +5,9 @@ signs it with its own key. The recipe is `org.proofkit.app.yml` in this folder.
 
 ## Submit it, once
 
-1. The recipe names `v1.0.552`, the first release whose tag holds the `fdroid`
-   flavor. When a later release is out, put its number into `versionName`,
-   `versionCode`, `commit`, `CurrentVersion` and `CurrentVersionCode`.
+1. The recipe names `v1.0.555`. When a later release is out, put its number into
+   `versionName`, `versionCode`, `commit`, `CurrentVersion` and
+   `CurrentVersionCode`.
 2. Sign up at <https://gitlab.com>.
 3. Open <https://gitlab.com/fdroid/fdroiddata> and press **Fork**.
 4. In your fork press **+** then **New file**. Name it
