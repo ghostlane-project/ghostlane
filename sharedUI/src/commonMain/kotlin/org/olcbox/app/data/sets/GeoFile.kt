@@ -22,6 +22,9 @@ internal interface GeoRecordSink {
 
     /** The entry [code] means every address but the ones it lists (`reverse_match`); it may say so last. */
     fun reversed(code: String) {}
+
+    /** The entry [code] stops being one half way: what came of it is not all of it. */
+    fun broken(code: String) {}
 }
 
 /**
@@ -77,14 +80,13 @@ internal class GeoCutter(
             val code = input.code(end)
             val left = end - input.taken
             if (left < 0) throw GeoFileException("an entry shorter than its name")
-            if (code != null && wanted.remove(code)) {
-                if (left > limits.entry || kept + left > limits.kept) {
-                    // Too large to carry: known, and left out.
-                    input.skip(left)
-                } else {
-                    kept += left
-                    input.records(code, end)
-                }
+            val asked = code != null && wanted.remove(code)
+            if (code != null && asked && left <= limits.entry && kept + left <= limits.kept) {
+                kept += left
+                input.records(code, end)
+            } else if (wanted.isEmpty()) {
+                // The last one asked for is too large to carry: known, and left out.
+                return true
             } else if (canJump && left - input.buffered >= limits.jump) {
                 position += end
                 return false
@@ -198,30 +200,35 @@ internal class GeoCutter(
 
         /**
          * Hands on the records of the entry [code], which ends at [end]. What is
-         * no field ends the entry, and the next one is read all the same.
-         *
-         * Nothing here is made for one record: an entry has millions of them.
+         * no field ends the entry, which is then a broken one, and the next one
+         * is read all the same.
          */
         suspend fun records(code: String, end: Long) {
+            if (!handOn(code, end)) into.broken(code)
+            skip(end - taken)
+        }
+
+        /** Whether the entry is one to its end. Nothing here is made for one record: an entry has millions of them. */
+        private suspend fun handOn(code: String, end: Long): Boolean {
             while (taken < end) {
                 // A field's number and the length behind it, side by side.
                 val head = minOf(HEAD, end - taken).toInt()
                 if (to - from < head) gather(head)
                 val tag = number(end)
-                if (!whole) break
+                if (!whole) return false
                 val field = (tag ushr 3).toInt()
                 val wire = (tag and 7).toInt()
                 if (wire == 0) {
                     val value = number(end)
-                    if (!whole) break
+                    if (!whole) return false
                     if (field == 3 && value != 0L) into.reversed(code)
                 } else if (wire == 1 || wire == 5) {
                     val width = if (wire == 1) 8L else 4L
-                    if (width > end - taken) break
+                    if (width > end - taken) return false
                     skip(width)
                 } else if (wire == 2) {
                     val length = number(end)
-                    if (!whole || length < 0 || length > end - taken) break
+                    if (!whole || length < 0 || length > end - taken) return false
                     // A record longer than the buffer is one the core would refuse.
                     if (field == 2 && length <= MAX_RECORD) {
                         val size = length.toInt()
@@ -232,10 +239,10 @@ internal class GeoCutter(
                         skip(length)
                     }
                 } else {
-                    break
+                    return false
                 }
             }
-            skip(end - taken)
+            return true
         }
 
         suspend fun skip(count: Long) {
@@ -264,7 +271,7 @@ internal class GeoCutter(
 }
 
 /** Records of one kind, ready to stand in an entry of a file of the app's own. */
-internal class GeoRecords(val bytes: ByteArray, val count: Int) {
+internal class GeoRecords(val bytes: ByteArray, val count: Int, /** What a name among them is. */ val type: Long = DOMAIN) {
     companion object {
         /**
          * One address, 255.255.255.255: among the ranges that go straight out ahead of every rule
@@ -286,7 +293,7 @@ internal class GeoRecords(val bytes: ByteArray, val count: Int) {
                 else -> return null
             }
             val out = ProtoWriter(value.size + 16)
-            return if (out.name(type, value, 0, value.size)) GeoRecords(out.bytes(), 1) else null
+            return if (out.name(type, value, 0, value.size)) GeoRecords(out.bytes(), 1, type) else null
         }
 
         const val KEYWORD = 0L
@@ -332,14 +339,14 @@ internal class NameRecords(attributes: List<String>) {
     private val record = ProtoReader(EMPTY)
     private val attribute = ProtoReader(EMPTY)
 
-    /** Whether the record taken last is a keyword or a pattern, which the core keeps as text. */
-    var isText = false
+    /** What the record taken last is: [GeoRecords.KEYWORD], [GeoRecords.PATTERN] or a name. */
+    var type = 0L
         private set
 
     /** Writes the record of [bytes] from [from] to [to] to [out], or says it is none of these names. */
     fun take(bytes: ByteArray, from: Int, to: Int, out: ProtoWriter): Boolean {
         record.over(bytes, from, to)
-        var type = 0L
+        type = GeoRecords.KEYWORD
         var start = 0
         var end = 0
         var missing = asked.size
@@ -354,7 +361,6 @@ internal class NameRecords(attributes: List<String>) {
                 missing -= mark(bytes, record.start, record.end)
             }
         }
-        isText = type == GeoRecords.KEYWORD || type == GeoRecords.PATTERN
         return missing == 0 && with(GeoRecords) { out.name(type, bytes, start, end) }
     }
 
@@ -394,6 +400,9 @@ internal class NameRecords(attributes: List<String>) {
  * The ranges of a geoip entry, a record at a time. With [narrow] a range that
  * is a good part of the whole network is left out: no list of a country or a
  * service has one, and straight out it would leave little of a tunnel.
+ *
+ * A record is written anew, never copied: over one with anything else in it
+ * the core refuses the whole configuration.
  */
 internal class AddressRecords(private val narrow: Boolean) {
     private val record = ProtoReader(ByteArray(0))
@@ -401,16 +410,24 @@ internal class AddressRecords(private val narrow: Boolean) {
     /** Writes the record of [bytes] from [from] to [to] to [out], or says it is no range. */
     fun take(bytes: ByteArray, from: Int, to: Int, out: ProtoWriter): Boolean {
         record.over(bytes, from, to)
-        var size = 0
+        var start = 0
+        var end = 0
         var prefix = 0L
         while (record.next()) {
-            if (record.field == 1 && record.isBytes) size = record.end - record.start
+            if (record.field == 1 && record.isBytes) {
+                start = record.start
+                end = record.end
+            }
             if (record.field == 2 && !record.isBytes) prefix = record.value
         }
+        val size = end - start
         if (size != 4 && size != 16) return false
         if (prefix < 0 || prefix > (if (size == 4) 32 else 128)) return false
         if (narrow && prefix < (if (size == 4) 4 else 8)) return false
-        out.field(2, bytes, from, to)
+        // The heads of the two fields and the address's length take a byte each.
+        out.head(2, 1 + 1 + size + 1 + ProtoWriter.varintSize(prefix.toInt()))
+        out.field(1, bytes, start, end)
+        out.varintField(2, prefix)
         return true
     }
 }

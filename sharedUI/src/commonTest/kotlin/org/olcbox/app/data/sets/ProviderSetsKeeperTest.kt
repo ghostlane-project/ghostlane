@@ -3,6 +3,7 @@ package org.olcbox.app.data.sets
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
 import kotlinx.io.Buffer
+import kotlinx.io.IOException
 import kotlinx.io.RawSink
 import kotlinx.io.RawSource
 import kotlinx.io.readByteArray
@@ -31,6 +32,10 @@ class ProviderSetsKeeperTest {
         val files = mutableMapOf<String, ByteArray>()
         var core: ByteArray? = null
         var full = false
+        /** How many more bytes the disk has room for; null when it has room for all. */
+        var room: Int? = null
+        /** Another program has the files open. */
+        var held = false
         /** The most the scratch files held together. */
         var mostScratch = 0
         override fun names(): List<String> = files.keys.toList()
@@ -45,7 +50,10 @@ class ProviderSetsKeeperTest {
             if (!append || name !in files) files[name] = ByteArray(0)
             return object : RawSink {
                 override fun write(source: Buffer, byteCount: Long) {
-                    files[name] = files.getValue(name) + source.readByteArray(byteCount.toInt())
+                    val fits = minOf(byteCount.toInt(), room ?: Int.MAX_VALUE)
+                    files[name] = files.getValue(name) + source.readByteArray(fits)
+                    room = room?.minus(fits)
+                    if (fits < byteCount) throw IOException("No space left on device")
                     mostScratch = maxOf(mostScratch, files.filterKeys { it.endsWith(".part") }.values.sumOf { it.size })
                 }
                 override fun flush() = Unit
@@ -54,6 +62,7 @@ class ProviderSetsKeeperTest {
         }
         override fun source(name: String): RawSource? = files[name]?.let { bytes -> Buffer().apply { write(bytes) } }
         override fun move(from: String, to: String): Boolean {
+            if (held) return false
             files[to] = files.remove(from) ?: return false
             return true
         }
@@ -317,6 +326,87 @@ class ProviderSetsKeeperTest {
         assertNull(keeper.handToCore(sets.key()))
     }
 
+    /** The disk ends in a scratch file, or in the file made of them: what was kept before is as good as it was. */
+    @Test fun aDiskThatEndsHalfWayTakesNothingAway() = runTest {
+        keeper.keep(bundle(sets))
+        val before = store.files.toMap()
+        val scratch = before.getValue(sets.key() + ".dat").size
+        files.tag = "\"2\""
+        for (room in listOf(10, scratch)) {
+            now += 8 * day
+            store.room = room
+            val asked = files.asked.size
+            keeper.keep(bundle(sets))
+            assertTrue(files.asked.size > asked)
+            assertNoScratch()
+            assertEquals(before.keys, store.files.keys.filterNotTo(mutableSetOf()) { it.endsWith(".wait") }, "$room")
+            assertNotNull(keeper.ready(sets))
+            // The way to the files was fine: a tunnel that comes up makes no other disk.
+            val again = files.asked.size
+            now += 60_000
+            keeper.keep(bundle(sets), SubscriptionFetchProxy("127.0.0.1", 1080))
+            assertEquals(again, files.asked.size)
+        }
+        store.room = null
+        now += 8 * day
+        keeper.keep(bundle(sets))
+        assertEquals(2, store.files.size)
+    }
+
+    /** On Windows a file that is open is not replaced; the one of before is still there, and is not asked for anew. */
+    @Test fun aFileThatCannotBeReplacedStays() = runTest {
+        keeper.keep(bundle(sets))
+        files.tag = "\"2\""
+        store.held = true
+        now += 8 * day
+        keeper.keep(bundle(sets))
+        assertNotNull(keeper.ready(sets))
+        assertNoScratch()
+        store.held = false
+        now += day
+        keeper.keep(bundle(sets))
+        assertTrue(files.asked.last().endsWith("\"1\""), files.asked.last())
+        assertNotNull(keeper.ready(sets))
+    }
+
+    /** An app of before had less room: what it left out is asked for once more, though the file is the same. */
+    @Test fun whatFoundNoRoomInAnEarlierAppIsAskedForAgain() = runTest {
+        keeper.keep(bundle(sets))
+        assertEquals(1, keeper.ready(sets)?.missing)
+        val info = sets.key() + ".json"
+        fun byAnEarlierApp(missing: Int) {
+            val now = store.files.getValue(info).decodeToString()
+            assertTrue("\"room\":2" in now, now)
+            store.files[info] = now.replace("\"room\":2", "\"room\":1").replace("\"missing\":1", "\"missing\":$missing").encodeToByteArray()
+        }
+        byAnEarlierApp(missing = 1)
+        files.asked.clear()
+        keeper.keep(bundle(sets), renew = false)
+        assertTrue(files.asked.isEmpty(), "the user renews by hand")
+        keeper.keep(bundle(sets))
+        assertTrue(files.asked.isNotEmpty() && files.asked.all { it.endsWith(" null") }, "${files.asked}")
+        files.asked.clear()
+        keeper.keep(bundle(sets))
+        assertTrue(files.asked.isEmpty(), "once")
+        byAnEarlierApp(missing = 0)
+        keeper.keep(bundle(sets))
+        assertTrue(files.asked.isEmpty(), "nothing was left out")
+    }
+
+    /** "Only what is listed" would send straight out what stood behind the break. */
+    @Test fun aSetThatBreaksOffIsNoWholeSet() = runTest {
+        val name = GeoFixtures.name(Name(GeoFixtures.DOMAIN, "video.example"))
+        files.names = GeoFixtures.entry("video", List(3_000) { name }, GeoFixtures.BREAK)
+        files.addresses = GeoFixtures.entry("home", listOf(GeoFixtures.range("192.0.2.0", 24)), GeoFixtures.BREAK)
+        val asked = ProviderSets(sets.namesUrl, sets.addressesUrl, tunnel = listOf("geosite:video"), direct = listOf("geoip:home"))
+        val roomy = keeper(maxNames = 5_000)
+        roomy.keep(bundle(asked))
+        val ready = assertNotNull(roomy.ready(asked))
+        assertEquals(2, ready.missing)
+        assertFalse(ready.wholeTunnel)
+        assertNoScratch()
+    }
+
     /** The two files are written one after the other: one without the other, or of another size, is none. */
     @Test fun aFileThatIsNotTheOneDescribedIsNotUsed() = runTest {
         keeper.keep(bundle(sets))
@@ -415,6 +505,24 @@ class ProviderSetsKeeperTest {
         }
         assertTrue(fits(35_677))
         assertFalse(fits(35_678))
+    }
+
+    /** The core makes a program of every pattern: some three thousand would take all an iPhone gives a tunnel. */
+    @Test fun aPatternIsCountedAsWhatTheCoreMakesOfIt() {
+        fun fits(room: SetsRoom, patterns: Int, keywords: Int = 0): Boolean {
+            val pieces = SetItems(ProviderSets(tunnel = listOf("geosite:all")), Store(), "k", room)
+            val pattern = GeoFixtures.name(Name(GeoFixtures.PATTERN, "^ad\\d"))
+            val keyword = GeoFixtures.name(Name(GeoFixtures.KEYWORD, "ads"))
+            repeat(patterns) { pieces.names.record("ALL", pattern, 0, pattern.size) }
+            repeat(keywords) { pieces.names.record("ALL", keyword, 0, keyword.size) }
+            return pieces.write("k.new").carried == 1
+        }
+        assertTrue(fits(SetsRoom.IPHONE, patterns = 1_098))
+        assertFalse(fits(SetsRoom.IPHONE, patterns = 1_099))
+        assertTrue(fits(SetsRoom.IPHONE, patterns = 100, keywords = 79_900))
+        assertFalse(fits(SetsRoom.IPHONE, patterns = 200, keywords = 79_800))
+        assertTrue(fits(SetsRoom(), patterns = 2_000))
+        assertFalse(fits(SetsRoom(), patterns = 2_001))
     }
 
     /**

@@ -7,6 +7,8 @@ import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsChannel
 import io.ktor.http.HttpHeaders
 import io.ktor.utils.io.readAvailable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import org.olcbox.app.data.repository.SubscriptionFetchProxy
 
 /** What asking for entries of a geo file came to. */
@@ -41,7 +43,9 @@ internal expect fun createGeoFilesHttpClient(proxy: SubscriptionFetchProxy?): Ht
 
 internal const val GEO_CONNECT_TIMEOUT_MS = 15_000L
 internal const val GEO_SOCKET_TIMEOUT_MS = 30_000L
-internal const val GEO_REQUEST_TIMEOUT_MS = 10L * 60 * 1000
+
+/** For the whole of a file: 43 MB over a line of 12 KB/s. One that stands still ends far sooner, by the time above. */
+internal const val GEO_REQUEST_TIMEOUT_MS = 60L * 60 * 1000
 
 internal class HttpGeoFiles(
     private val client: (SubscriptionFetchProxy?) -> HttpClient = ::createGeoFilesHttpClient,
@@ -111,7 +115,22 @@ internal class HttpGeoFiles(
 
     private suspend fun GeoCutter.takeFrom(answer: HttpResponse, canJump: Boolean): Going {
         val body = answer.bodyAsChannel()
-        return if (read({ into, offset, length -> body.readAvailable(into, offset, length) }, canJump)) Going.Done else Going.On
+        // How much there is to come, where that is said of the bytes that come.
+        val whole = answer.headers[HttpHeaders.ContentLength]?.toLongOrNull()
+            ?.takeIf { (answer.headers[HttpHeaders.ContentEncoding] ?: "identity") == "identity" }
+        var came = 0L
+        val stream = ByteStream { into, offset, length ->
+            val got = body.readAvailable(into, offset, length)
+            if (got >= 0) {
+                came += got
+            } else if (body.closedCause != null || (whole != null && came < whole)) {
+                // A connection that broke can read like the end of the file, which would then lack what is behind.
+                currentCoroutineContext().ensureActive()
+                throw GeoFileException("the connection broke in the file", lasting = false)
+            }
+            got
+        }
+        return if (read(stream, canJump)) Going.Done else Going.On
     }
 
     private companion object {

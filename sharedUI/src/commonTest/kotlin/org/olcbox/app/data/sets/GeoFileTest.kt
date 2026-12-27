@@ -61,6 +61,12 @@ class GeoFileTest {
         val cutter = GeoCutter(setOf("large", "last"), taken, GeoCutter.Limits(entry = 1024 * 1024))
         assertTrue(cutter.read(GeoFixtures.Bytes(file, 65_536), canJump = false))
         assertEquals(setOf("LAST"), taken.found.keys)
+        // It is not downloaded where it can be jumped over, nor when nothing behind it is wanted.
+        val jumping = GeoCutter(setOf("large", "last"), GeoFixtures.Taken(), GeoCutter.Limits(entry = 1024 * 1024))
+        assertFalse(jumping.read(GeoFixtures.Bytes(file, 65_536), canJump = true))
+        val all = GeoFixtures.Bytes(file, 65_536)
+        assertTrue(GeoCutter(setOf("large"), GeoFixtures.Taken(), GeoCutter.Limits(entry = 1024 * 1024)).read(all, canJump = false))
+        assertTrue(all.served < 300_000, "${all.served}")
         val together = GeoFixtures.Taken()
         GeoCutter(setOf("first", "small"), together, GeoCutter.Limits(kept = small.size))
             .read(GeoFixtures.Bytes(file, 65_536), canJump = false)
@@ -177,6 +183,30 @@ class GeoFileTest {
         val ranges = GeoFixtures.addresses(taken(entry, "some"))
         assertEquals(2, ranges.count)
         assertEquals("192.0.2.0/24", GeoFixtures.read(GeoFixtures.file(listOf("some-ip" to listOf(ranges)))).getValue("SOME-IP").first())
+    }
+
+    /** The core refuses a whole configuration over a record with anything in it but an address and a prefix. */
+    @Test fun aRangeIsWrittenAnew() = runTest {
+        val plain = GeoFixtures.range("192.0.2.0", 24)
+        val more = ProtoWriter(256).apply { raw(plain, 0, plain.size); field(9, ByteArray(200), 0, 200) }.bytes()
+        val torn = plain + byteArrayOf(0x1a, 0x7f)
+        val narrowest = GeoFixtures.range(ByteArray(16) { 1 }, 128)
+        val entry = GeoFixtures.entry("some", listOf(more, torn, plain, narrowest))
+        val written = ProtoWriter(64).apply { repeat(3) { field(2, plain, 0, plain.size) }; field(2, narrowest, 0, narrowest.size) }.bytes()
+        assertContentEquals(written, GeoFixtures.addresses(taken(entry, "some")).bytes)
+    }
+
+    /** What stops being an entry half way may have lost anything: it says so, and the one behind it is read. */
+    @Test fun anEntryThatBreaksOffSaysSo() = runTest {
+        val whole = GeoFixtures.name(Name(GeoFixtures.DOMAIN, "a.example"))
+        // A field past the entry's end, a group (which nobody writes any more), a number that does not end.
+        for (after in listOf(GeoFixtures.BREAK, byteArrayOf(0x0b), ByteArray(3) { -1 }, byteArrayOf(0x09, 1))) {
+            val taken = GeoFixtures.Taken()
+            val both = GeoFixtures.entry("torn", listOf(whole), after) + GeoFixtures.entry("next", listOf(whole))
+            GeoCutter(setOf("torn", "next"), taken).read(GeoFixtures.Bytes(both, 7), canJump = false)
+            assertEquals(setOf("TORN", "NEXT"), taken.found.keys)
+            assertEquals(setOf("TORN"), taken.broken)
+        }
     }
 
     /** A file that says "everything" would send everything straight out, or nowhere. */

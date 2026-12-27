@@ -42,10 +42,15 @@ object RouterExport {
 
     /**
      * An Xray outbound for the same server; null for the HTTP transport, which
-     * Xray dropped in favour of XHTTP and a router's Xray would refuse.
+     * Xray dropped in favour of XHTTP and a router's Xray would refuse, and for a
+     * Hysteria2 server whose certificate nothing vouches for: every Xray that speaks
+     * Hysteria2 refuses to start without the check, and takes a pin in its place.
      */
-    fun xrayOutbound(spec: OutboundSpec): String? =
-        if (transportOf(spec) is TransportSpec.Http) null else print(xray(spec))
+    fun xrayOutbound(spec: OutboundSpec): String? = when {
+        transportOf(spec) is TransportSpec.Http -> null
+        spec is OutboundSpec.Hysteria2 && spec.insecure && spec.certPinSha256.isNullOrBlank() -> null
+        else -> print(xray(spec))
+    }
 
     private fun transportOf(spec: OutboundSpec): TransportSpec? = when (spec) {
         is OutboundSpec.Vless -> spec.transport
@@ -62,6 +67,10 @@ object RouterExport {
      */
     fun xrayMinimumVersion(spec: OutboundSpec): String? =
         if (spec !is OutboundSpec.Hysteria2) null else if (spec.gecko) "26.6" else "26.3"
+
+    /** The same of sing-box: one before 1.14 knows no Gecko and refuses the outbound. */
+    fun singBoxMinimumVersion(spec: OutboundSpec): String? =
+        if (spec is OutboundSpec.Hysteria2 && spec.gecko) "1.14" else null
 
     internal fun xray(spec: OutboundSpec): JsonObject = buildJsonObject {
         put("tag", TAG)
@@ -169,7 +178,6 @@ object RouterExport {
                     putJsonObject("tlsSettings") {
                         put("serverName", spec.sni)
                         putJsonArray("alpn") { add("h3") }
-                        if (spec.insecure) put("allowInsecure", true)
                         spec.certPinSha256?.takeIf { it.isNotBlank() }?.let { put("pinnedPeerCertSha256", it.lowercase()) }
                     }
                     spec.obfsPassword?.takeIf { it.isNotBlank() }?.let { password ->

@@ -39,6 +39,9 @@ internal object GeoFixtures {
         return ProtoWriter(bytes.size + 8).apply { field(1, bytes, 0, bytes.size) }.bytes()
     }
 
+    /** Behind an entry's records: a field that says it is longer than what is left of the entry. */
+    val BREAK = byteArrayOf(0x12, 0x7f, 0x01)
+
     fun sites(code: String, vararg names: Name): ByteArray = entry(code, names.map(::name))
 
     fun addresses(code: String, vararg ranges: Pair<String, Long>): ByteArray = entry(code, ranges.map { range(it.first, it.second) })
@@ -47,6 +50,7 @@ internal object GeoFixtures {
     class Taken : GeoRecordSink {
         private val entries = LinkedHashMap<String, ProtoWriter>()
         val reversed = mutableSetOf<String>()
+        val broken = mutableSetOf<String>()
         val found: Map<String, ByteArray> get() = entries.mapValues { it.value.bytes() }
 
         override fun record(code: String, bytes: ByteArray, from: Int, to: Int) {
@@ -55,6 +59,10 @@ internal object GeoFixtures {
 
         override fun reversed(code: String) {
             reversed += code
+        }
+
+        override fun broken(code: String) {
+            broken += code
         }
     }
 

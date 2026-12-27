@@ -15,6 +15,7 @@ import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 
 /**
  * What a router is handed, for every protocol a link can carry: each Xray outbound
@@ -95,7 +96,7 @@ class RouterExportDumpTest {
             val singBox = Json.parseToJsonElement(singBoxText).jsonObject
             assertEquals(RouterExport.TAG, singBox["tag"]!!.jsonPrimitive.content, name)
             // Gecko came with sing-box 1.14; CI's pinned release (1.13.20) would refuse it.
-            val singBoxDir = if (name == "hysteria2-gecko") "build/singbox-configs-1.14" else "build/singbox-configs"
+            val singBoxDir = if (RouterExport.singBoxMinimumVersion(spec) != null) "build/singbox-configs-1.14" else "build/singbox-configs"
             write(singBoxDir, "router-$name", buildJsonObject {
                 putJsonObject("log") { put("level", "warn") }
                 putJsonArray("inbounds") {
@@ -183,6 +184,21 @@ class RouterExportDumpTest {
         for ((name, link) in links) {
             val expected = mapOf("hysteria2" to "26.3", "hysteria2-gecko" to "26.6")[name]
             assertEquals(expected, RouterExport.xrayMinimumVersion(LinkParser.parse(link)!!), name)
+            assertEquals("1.14".takeIf { name == "hysteria2-gecko" }, RouterExport.singBoxMinimumVersion(LinkParser.parse(link)!!), name)
         }
+    }
+
+    /** Since June 2026 an Xray does not start over `allowInsecure`: a pin says as much, and without one there is no outbound. */
+    @Test fun aHysteria2ServerNobodyVouchesForHasNoXrayOutbound() {
+        val pin = "ab12cd34".repeat(8)
+        val base = "hysteria2://PASSWORD123@127.0.0.1:443?sni=www.microsoft.com&insecure=1"
+        val open = assertNotNull(LinkParser.parse("$base#open"))
+        assertNull(RouterExport.xrayOutbound(open))
+        assertNotNull(RouterExport.singBoxOutbound(open))
+        val pinned = assertNotNull(LinkParser.parse("$base&pinSHA256=$pin#pinned"))
+        assertNotNull(RouterExport.xrayOutbound(pinned))
+        val tls = RouterExport.xray(pinned)["streamSettings"]!!.jsonObject["tlsSettings"]!!.jsonObject
+        assertEquals(pin, tls["pinnedPeerCertSha256"]!!.jsonPrimitive.content)
+        assertNull(tls["allowInsecure"])
     }
 }

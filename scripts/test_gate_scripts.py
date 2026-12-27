@@ -1452,7 +1452,9 @@ class Scrub(unittest.TestCase):
 
     def test_the_machine_a_leg_ran_on_leaves_no_address_in_any_spelling(self):
         log = self.dir / "mobile" / "telemost-vp8channel" / "srv.log"
-        for line, own in (("candidates host=1 srflx=203.0.113.77 relay=0", ("203.0.113.77", "203-0-113-77")),
+        for line, own in (("candidates host=1 srflx=203.0.113.77 relay=0",
+                           ("203.0.113.77", "203-0-113-77", "::ffff:203.0.113.77", "[::FFFF:203.0.113.77]:443", "::ffff:cb00:714d")),
+                          ("udp4 srflx ::ffff:203.0.113.77:33136 related 10.0.2.100:1", ("203.0.113.77",)),
                           ("candidates srflx=203.0.113.77:33136", ("203.0.113.77",)),
                           ("candidates srflx=[2001:db8::77]:33136", ("2001:db8::77", "2001:DB8:0:0:0:0:0:77")),
                           ("udp6 srflx 2001:db8::77 related fe80::1", ("2001:db8::77",)),
@@ -1467,6 +1469,24 @@ class Scrub(unittest.TestCase):
                 self.assertIsNone(re.search(re.escape(value) + r"(?![0-9A-Za-z])", text), f"{line}: {text}")
             self.assertTrue(text.endswith(rest), f"the others stay: {text}")
             self.assertEqual(0, self.run_scrub("--check-only").returncode, line)
+
+    def test_a_legs_other_files_hold_no_address_of_its_machine_either(self):
+        # One log says what a STUN server saw, and the report beside it only names it.
+        log = self.dir / "mobile" / "telemost-vp8channel" / "srv.log"
+        report = self.dir / "mobile" / "gate-report.json"
+        log.write_text("udp4 srflx 203.0.113.77:33136 related 10.0.2.100:54519\n")
+        report.write_text('{"egress": "203.0.113.77", "to": "198.51.100.4"}')
+        self.assertEqual(1, self.run_scrub("--check-only").returncode)
+        self.assertEqual(0, self.run_scrub(env=self.ENV).returncode)
+        self.assertEqual('{"egress": "<runner-address>", "to": "198.51.100.4"}', report.read_text())
+        self.assertEqual(0, self.run_scrub("--check-only").returncode)
+
+    def test_a_jitsi_leg_keeps_no_part_of_an_address(self):
+        log = self.dir / "mobile" / "jitsi-datachannel" / "srv.log"
+        log.parent.mkdir(parents=True, exist_ok=True)
+        log.write_text("dial ::ffff:203.0.113.77, then [::ffff:203.0.113.77]:443, then 203.0.113.77:443 at 12:30:45.\n")
+        self.assertEqual(0, self.run_scrub(env=self.ENV).returncode)
+        self.assertEqual("dial <jitsi-address>, then [<jitsi-address>]:443, then <jitsi-address>:443 at 12:30:45.\n", log.read_text())
 
     def test_json_escaped_and_percent_encoded_forms_are_caught(self):
         report = self.dir / "mobile" / "gate-report.json"

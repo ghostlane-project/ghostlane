@@ -113,14 +113,14 @@ TALK_PATTERNS = (
 
 
 # An address as a log spells it; machine() tells one from a time or a version.
+# The last form is IPv4 inside IPv6, ::ffff:192.0.2.1, which a socket of both prints.
+V4 = rb"(?:[0-9]{1,3}\.){3}[0-9]{1,3}(?![0-9])"
+V6 = rb"(?:[0-9A-Fa-f]{0,4}:){2,7}(?:" + V4 + rb"|[0-9A-Fa-f]{0,4}(?![0-9A-Za-z:]|\.[0-9]))"
 ADDRESS_RE = re.compile(
-    rb"(?<![0-9])(?:[0-9]{1,3}\.){3}[0-9]{1,3}(?![0-9])"
-    rb"|(?<![0-9])(?:[0-9]{1,3}-){3}[0-9]{1,3}(?![0-9])"
-    rb"|(?<![0-9A-Za-z:.])(?:[0-9A-Fa-f]{0,4}:){2,7}[0-9A-Fa-f]{0,4}(?![0-9A-Za-z:])")
+    rb"(?<![0-9A-Za-z:.])" + V6 + rb"|(?<![0-9])" + V4 + rb"|(?<![0-9])(?:[0-9]{1,3}-){3}[0-9]{1,3}(?![0-9])")
 # What a STUN server saw a run come from, in a trace and in a candidate line.
-V4, V6 = rb"(?:[0-9]{1,3}\.){3}[0-9]{1,3}", rb"(?:[0-9A-Fa-f]{0,4}:){2,7}[0-9A-Fa-f]{0,4}"
 SRFLX_RE = re.compile(
-    rb"\bsrflx(?:[ \t]+|=)(?:(" + V4 + rb")(?![0-9])|\[?(" + V6 + rb")(?![0-9A-Za-z:]))"
+    rb"\bsrflx(?:[ \t]+|=)(?:(" + V4 + rb")|\[?(" + V6 + rb"))"
     rb"|(?<![0-9])(" + V4 + rb")[ \t]+[0-9]+[ \t]+typ[ \t]+srflx\b"
     rb"|(?<![0-9A-Za-z:.])(" + V6 + rb")[ \t]+[0-9]+[ \t]+typ[ \t]+srflx\b")
 # What names no machine of the internet's: a trace is unreadable without these.
@@ -258,6 +258,7 @@ def machine(spelled):
         address = ipaddress.ip_address(spelled.decode().replace("-", "."))
     except ValueError:
         return None
+    address = getattr(address, "ipv4_mapped", None) or address
     return None if any(address in net for net in INSIDE) else address
 
 
@@ -266,19 +267,28 @@ def runner_addresses(data):
     return {machine(spelled) for found in SRFLX_RE.finditer(data) for spelled in found.groups() if spelled} - {None}
 
 
+def tree_addresses(root):
+    """The same of every file that may stay: one of a leg's files says it, the others may only hold it."""
+    own = set()
+    for path in root.rglob("*"):
+        if path.is_file() and allowed(path):
+            own |= runner_addresses(path.read_bytes())
+    return own
+
+
 def withheld_addresses(rel):
     """Whether a file's addresses are the host's: a jitsi leg's are."""
     return JITSI_LEG_RE.search(rel) is not None
 
 
-def scrub(data, matcher, table, addresses=False):
+def scrub(data, matcher, table, addresses=False, own=frozenset()):
     for pattern, replacement in TALK_PATTERNS:
         data = pattern.sub(replacement, data)
     if matcher is not None:
         data = matcher.sub(lambda m: table[m.group(0).lower()], data)
     data = KEY_RE.sub(b"<key>", data)
     data = ROOM_RE.sub(b"gate-<room>", data)
-    own = runner_addresses(data)
+    own = own | runner_addresses(data)
     if own:  # in every spelling of them, a name made of the address included
         data = ADDRESS_RE.sub(lambda m: b"<runner-address>" if machine(m.group(0)) in own else m.group(0), data)
     if addresses:
@@ -286,12 +296,13 @@ def scrub(data, matcher, table, addresses=False):
     return JWT_RE.sub(b"<jwt>", data)
 
 
-def residue(data, matcher, addresses=False):
+def residue(data, matcher, addresses=False, own=frozenset()):
     """(secrets, keys, room names, tokens) still in data; an address that is withheld counts with the secrets."""
     secrets = len(matcher.findall(data)) if matcher is not None else 0
-    secrets += len(runner_addresses(data))
-    if addresses:
-        secrets += sum(machine(found.group(0)) is not None for found in ADDRESS_RE.finditer(data))
+    own = own | runner_addresses(data)
+    if own or addresses:
+        seen = (machine(found.group(0)) for found in ADDRESS_RE.finditer(data))
+        secrets += sum(address is not None and (addresses or address in own) for address in seen)
     # A Talk shape that is left counts with the tokens: the report's wording stays one.
     tokens = len(JWT_RE.findall(data)) + sum(len(p.findall(data)) for p, _ in TALK_PATTERNS)
     return secrets, len(KEY_RE.findall(data)), len(ROOM_RE.findall(data)), tokens
@@ -309,6 +320,7 @@ def allowed(path):
 def scrub_tree(root, matcher, table):
     """Scrub what may stay, delete the rest. Returns (scrubbed, removed)."""
     scrubbed = removed = 0
+    own = tree_addresses(root)
     for path in sorted(root.rglob("*")):
         if path.is_dir() and not path.is_symlink():
             continue
@@ -318,7 +330,7 @@ def scrub_tree(root, matcher, table):
             removed += 1
             continue
         data = path.read_bytes()
-        clean = scrub(data, matcher, table, withheld_addresses(rel))
+        clean = scrub(data, matcher, table, withheld_addresses(rel), own)
         if clean != data:
             path.write_bytes(clean)
             scrubbed += 1
@@ -334,6 +346,7 @@ def verify_tree(root, matcher):
     """One line per problem; a name that carries a secret is never printed."""
     problems = []
     hidden = 0
+    own = tree_addresses(root)
     for path in sorted(root.rglob("*")):
         rel = path.relative_to(root).as_posix()
         if name_carries_secret(rel, matcher):
@@ -345,7 +358,7 @@ def verify_tree(root, matcher):
         if not allowed(path):
             problems.append(f"{rel}: may not be uploaded (only {', '.join(sorted(KEEP))} files may)")
             continue
-        secrets, keys, rooms, jwts = residue(path.read_bytes(), matcher, withheld_addresses(rel))
+        secrets, keys, rooms, jwts = residue(path.read_bytes(), matcher, withheld_addresses(rel), own)
         if secrets or keys or rooms or jwts:
             problems.append(f"{rel}: {secrets} secret value(s), {keys} key(s), {rooms} room name(s), "
                             f"{jwts} token(s) remain")

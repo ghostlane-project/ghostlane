@@ -122,7 +122,7 @@ class ProviderSetsKeeper internal constructor(
                     val here = cutOf(key)
                     val stale = here == null ||
                         (sets.updated ?: 0) > (here.updated ?: 0) ||
-                        (renew && now - here.cutAt !in 0 until RENEW_AFTER_MS)
+                        (renew && (now - here.cutAt !in 0 until RENEW_AFTER_MS || here.isOutgrown))
                     if (!stale) continue
                     val failed = failureOf(key)
                     if (failed?.waits(now, proxy != null, sets.updated) == true) continue
@@ -163,12 +163,14 @@ class ProviderSetsKeeper internal constructor(
     private suspend fun cut(key: String, sets: ProviderSets, here: Cut?, proxy: SubscriptionFetchProxy?) {
         val items = RouteStep.entries.flatMap { sets.of(it) }
         val pieces = SetItems(sets, store, key, room)
+        // The same file is worth another look where there was no room for all that was wanted of it.
+        val known = here?.takeUnless { it.isOutgrown }
         try {
-            val names = files.asked(sets.namesUrl, items.codes("geosite:"), here?.namesTag, proxy, pieces.names)
-            val addresses = files.asked(sets.addressesUrl, items.codes("geoip:"), here?.addressesTag, proxy, pieces.addresses)
-            if (here != null && names !is GeoAnswer.Entries && addresses !is GeoAnswer.Entries) {
+            val names = files.asked(sets.namesUrl, items.codes("geosite:"), known?.namesTag, proxy, pieces.names)
+            val addresses = files.asked(sets.addressesUrl, items.codes("geoip:"), known?.addressesTag, proxy, pieces.addresses)
+            if (known != null && names !is GeoAnswer.Entries && addresses !is GeoAnswer.Entries) {
                 // Neither file is another one than it was.
-                check(store.write(key + INFO, here.copy(cutAt = nowEpochMs(), updated = sets.updated).encoded()))
+                SetItems.kept { check(store.write(key + INFO, known.copy(cutAt = nowEpochMs(), updated = sets.updated).encoded())) }
                 return
             }
             // One file changed: the sets of both go into the one file kept, so both are needed.
@@ -177,16 +179,23 @@ class ProviderSetsKeeper internal constructor(
             val allAddresses = addresses.entries()
                 ?: files.asked(sets.addressesUrl, items.codes("geoip:"), null, proxy, pieces.addresses).entries()
             val built = pieces.write(key + NEW)
-            // What describes the file goes last: without it the file is not there.
-            store.delete(key + INFO)
-            check(store.move(key + NEW, key + DATA))
             val cut = built.copy(
                 cutAt = nowEpochMs(),
                 updated = sets.updated,
                 namesTag = allNames?.tag,
-                addressesTag = allAddresses?.tag
+                addressesTag = allAddresses?.tag,
+                roomAge = ROOM_AGE
             )
-            check(store.write(key + INFO, cut.encoded()))
+            SetItems.kept {
+                // What describes the file goes last: without it the file is not there.
+                store.delete(key + INFO)
+                if (!store.move(key + NEW, key + DATA)) {
+                    // Something holds the file of before, which is as good as it was.
+                    here?.let { store.write(key + INFO, it.encoded()) }
+                    error("the file cannot be replaced")
+                }
+                check(store.write(key + INFO, cut.encoded()))
+            }
         } finally {
             pieces.discard()
             store.delete(key + NEW)
@@ -222,8 +231,13 @@ class ProviderSetsKeeper internal constructor(
         @SerialName("carried") val carried: Int = 0,
         @SerialName("missing") val missing: Int = 0,
         /** The missing ones among those that go through the tunnel. */
-        @SerialName("missing_tunnel") val missingTunnel: Int = 0
-    )
+        @SerialName("missing_tunnel") val missingTunnel: Int = 0,
+        /** The [ROOM_AGE] it was made under. */
+        @SerialName("room") val roomAge: Int = 1
+    ) {
+        /** Something found no room in it, and there may be more room now. */
+        val isOutgrown: Boolean get() = missing > 0 && roomAge < ROOM_AGE
+    }
 
     /** What stood in the way of a download, and since when. */
     @Serializable
@@ -276,8 +290,14 @@ class ProviderSetsKeeper internal constructor(
          */
         const val MAX_TEXTS = 80_000
 
+        /** The most patterns among those: the core makes a program of each, 16 KB by its own reckoning. */
+        const val MAX_PATTERNS = 2_000
+
         /** The most the scratch files of one profile take on the disk; the core reads a file of 128 MiB at most. */
         const val MAX_DISK = 120_000_000L
+
+        /** Counts the changes of what a profile has room for; 1 was 300,000 names at most. */
+        private const val ROOM_AGE = 2
 
         private val JSON = Json { ignoreUnknownKeys = true }
     }

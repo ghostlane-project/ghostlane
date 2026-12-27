@@ -115,7 +115,9 @@ fun RouterExportSheet(entries: List<RouterEntry>, onCopy: (String) -> Unit, onDi
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             val forms = listOfNotNull(
                                 LINK to entry.link,
-                                RouterExport.singBoxOutbound(entry.spec)?.let { SING_BOX to it },
+                                RouterExport.singBoxOutbound(entry.spec)?.let { outbound ->
+                                    (RouterExport.singBoxMinimumVersion(entry.spec)?.let { "$SING_BOX $it+" } ?: SING_BOX) to outbound
+                                },
                                 RouterExport.xrayOutbound(entry.spec)?.let { outbound ->
                                     (RouterExport.xrayMinimumVersion(entry.spec)?.let { "$XRAY $it+" } ?: XRAY) to outbound
                                 }

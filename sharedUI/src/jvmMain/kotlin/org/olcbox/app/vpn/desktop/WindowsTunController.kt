@@ -34,12 +34,51 @@ internal data class SparedMove(
     val keep: List<WindowsRouteRecord>,
 )
 
+/**
+ * The /32 routes of the spared addresses, laid outside the tunnel's adapter.
+ * The journal names each before it is made and none that was there already:
+ * the sweep takes away what the journal names, and such a one is another
+ * program's.
+ */
+internal class WindowsSparedRoutes(
+    private val journal: WindowsTunJournal,
+    private val addLog: (String) -> Unit,
+    private val run: suspend (String) -> String = { windowsPowerShell(it, timeoutSeconds = 60) },
+) {
+    /** Runs [script]: the journal's routes are what [before] makes of them until it has ended well, and [after] from then on. */
+    suspend fun lay(
+        script: String,
+        before: (List<WindowsRouteRecord>) -> List<WindowsRouteRecord>,
+        after: (List<WindowsRouteRecord>) -> List<WindowsRouteRecord>,
+    ) {
+        journal.update { it.copy(routes = before(it.routes)) }
+        val said = try {
+            run(script)
+        } catch (failure: IllegalStateException) {
+            // One that fails or is ended part way has said which it found laid before that.
+            leaveOthers(failure.message.orEmpty())
+            throw failure
+        }
+        journal.update { it.copy(routes = after(it.routes)) }
+        leaveOthers(said)
+    }
+
+    /** Takes out of the journal the routes a script said it found laid: they are not this tunnel's to remove. */
+    private fun leaveOthers(said: String) {
+        val others = WindowsTunController.routesFound(said)
+        if (others.isEmpty()) return
+        journal.update { it.copy(routes = it.routes.filter { route -> route.prefix !in others }) }
+        addLog("Windows TUN: the route to the server was there already; it is used and left in place")
+    }
+}
+
 internal class WindowsTunController(
     private val addLog: (String) -> Unit,
     internal val journal: WindowsTunJournal = WindowsTunJournal(Path.of("windows-tun.json")),
 ) {
     private val sweeper = WindowsSweeper(journal, addLog)
     private val guard = WindowsDnsGuard(journal, addLog)
+    private val sparedRoutes = WindowsSparedRoutes(journal, addLog)
 
     @Volatile
     private var running: Process? = null
@@ -93,8 +132,7 @@ internal class WindowsTunController(
         try {
             windowsPowerShell(adapterUpScript(plan), timeoutSeconds = 90)
             check(process.isAlive) { "hev ended" }
-            journal.update { it.copy(routes = spared) }
-            leaveOthersRoutes(layRoutes(routesUpScript(plan, physical, spared)))
+            sparedRoutes.lay(routesUpScript(plan, physical, spared), before = { spared }, after = { spared })
             if (plan.dnsGuard) guard.apply(plan.adapter, MAPDNS_ADDRESS)
             check(ownsDefaultRoutes(plan.adapter)) { "the adapter ${plan.adapter} does not carry the default route" }
         } catch (failure: Throwable) {
@@ -131,10 +169,7 @@ internal class WindowsTunController(
         val now = physicalRoute()
         val move = planSparedMove(record.routes, now, addresses)
         if (move.remove.isNotEmpty() || move.add.isNotEmpty()) {
-            journal.update { it.copy(routes = it.routes + move.add) }
-            val said = layRoutes(moveSparedScript(move, now))
-            journal.update { it.copy(routes = move.keep + move.add) }
-            leaveOthersRoutes(said)
+            sparedRoutes.lay(moveSparedScript(move, now), before = { it + move.add }, after = { move.keep + move.add })
             addLog("Windows TUN: the spared routes follow the way out to ${now.alias} (${now.gateway}): " +
                 "${move.remove.size} taken, ${move.add.size} laid")
         }
@@ -151,22 +186,6 @@ internal class WindowsTunController(
     suspend fun spare(address: String) {
         if (running == null || !wantsRoute(address) || journal.read()?.sparesOnly(address) == true) return
         followWayOut(listOf(address))
-    }
-
-    /** Runs a script that lays routes. One that fails part way has said which it found laid before that. */
-    private suspend fun layRoutes(script: String): String = try {
-        windowsPowerShell(script, timeoutSeconds = 60)
-    } catch (failure: IllegalStateException) {
-        leaveOthersRoutes(failure.message.orEmpty())
-        throw failure
-    }
-
-    /** Takes out of the journal the routes a script said it found laid: they are not this tunnel's to remove. */
-    private fun leaveOthersRoutes(said: String) {
-        val others = routesFound(said)
-        if (others.isEmpty()) return
-        journal.update { it.copy(routes = it.routes.filter { route -> route.prefix !in others }) }
-        addLog("Windows TUN: the route to the server was there already; it is used and left in place")
     }
 
     /** What an earlier run left, taken away; what was taken, one line each. */

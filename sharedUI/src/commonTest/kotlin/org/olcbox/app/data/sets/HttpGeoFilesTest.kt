@@ -9,16 +9,27 @@ import io.ktor.client.request.HttpResponseData
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
+import io.ktor.utils.io.ByteChannel
+import io.ktor.utils.io.close
+import io.ktor.utils.io.writeFully
+import kotlinx.coroutines.DelicateCoroutinesApi
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.GlobalScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import kotlinx.io.IOException
 import org.olcbox.app.data.sets.GeoFixtures.Name
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFails
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** Asking a server for entries of its file: what is sent, what is downloaded, and when it goes on from an offset. */
+@OptIn(DelicateCoroutinesApi::class)
 class HttpGeoFilesTest {
     private val url = "https://files.example/geosite.dat"
     private val tag = "\"v1\""
@@ -109,6 +120,37 @@ class HttpGeoFilesTest {
             else respond(last, HttpStatusCode.PartialContent, headersOf(HttpHeaders.ContentRange, "bytes 0-9/10"))
         }
         assertFailsWith<GeoFileException> { wrong.entries(url, setOf("LAST"), null, null, taken) }
+    }
+
+    /**
+     * A connection that breaks can read like the end of the file. Between two
+     * entries that would be a file without the sets behind it, kept in place of
+     * a whole one; and inside of one a file nobody would ask for again today.
+     */
+    @Test fun aConnectionThatBreaksIsNoEndOfTheFile() = runTest {
+        for (at in listOf(first.size, first.size + 100, first.size + large.size)) {
+            val length = HttpHeaders.ContentLength to listOf("${file.size}")
+            val short = files { respond(file.copyOf(at), HttpStatusCode.OK, headersOf(length)) }
+            val shortOf = assertFailsWith<GeoFileException>("$at") { short.entries(url, setOf("FIRST", "LAST"), null, null, taken) }
+            assertFalse(shortOf.lasting)
+            val torn = files {
+                val body = ByteChannel()
+                GlobalScope.launch(Dispatchers.Unconfined) {
+                    body.writeFully(file, 0, at)
+                    body.flush()
+                    body.close(IOException("reset by peer"))
+                }
+                respond(body, HttpStatusCode.OK)
+            }
+            val failure = assertFails("$at") { torn.entries(url, setOf("FIRST", "LAST"), null, null, taken) }
+            assertFalse(failure is GeoFileException && failure.lasting, "$failure")
+        }
+        // Where no length is said the end is the end.
+        val answer = files { respond(first, HttpStatusCode.OK) }.entries(url, setOf("FIRST", "MISSING"), null, null, taken)
+        assertIs<GeoAnswer.Entries>(answer)
+        // A length of what was packed says nothing of what comes out of it.
+        val packed = headersOf(HttpHeaders.ContentLength to listOf("${file.size}"), HttpHeaders.ContentEncoding to listOf("br"))
+        assertIs<GeoAnswer.Entries>(files { respond(first, HttpStatusCode.OK, packed) }.entries(url, setOf("MISSING"), null, null, taken))
     }
 
     @Test fun anAnswerThatIsNoFileIsRefused() = runTest {
