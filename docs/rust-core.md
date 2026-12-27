@@ -294,6 +294,9 @@ Every file under `.github/workflows/` is named here, with what it is for.
   runs `release-guard.sh` and `gate-resolve.sh` against a stand-in for GitHub, and plants each
   violation in a copy. A dry run must be unable to sign, upload or publish.
 - `release.yml`: the release build, by hand only. Never dispatched from a task branch.
+- `speed.yml`: the engine's speed beside three others and beside the release before (`docs/speed.md`).
+  Called by `release.yml`, by hand for a release that is out. A line of ours that broke holds the
+  release, a number never does.
 - `gate.yml`: the release gate against live rooms; called by `release.yml`, by hand, daily and
   on a pin change off `rust/`. Dry on any `rust/` branch. Its `fakes` job is `gate-fakes.yml`, K4's: the engine's
   suite with `ghostlane-engine` as the client `rust` against the fake carriers, no room and no
