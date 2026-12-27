@@ -42,10 +42,14 @@ jobs:
         run: |
           set -euo pipefail
           sudo python3 scripts/speed/speed.py run --quick > quick.txt 2> quick-errors.txt || { tail -n 5 quick-errors.txt; exit 1; }
-          mkdir -p speed-work && mv quick.txt speed-work/quick.log && sudo cp ghostlane-speed/results.json results.json
-          grep -c "" speed-work/quick.log
-          ip address show dev lo | grep -c 198.51.100 || true
-          sysctl net.core.rmem_max; ls /sys/fs/cgroup | grep -c ghostlane-speed || true
+          mkdir -p speed-work && mv quick.txt speed-work/quick.log && cp ghostlane-speed/results.json results.json
+          ls -ld ghostlane-speed ghostlane-speed/work ghostlane-speed/results.json scripts/speed | awk '{print $3, $9}'
+          left() { ip address show dev lo | grep -c 198.51.100 || true; sysctl -n net.core.rmem_max; ls -d /sys/fs/cgroup/ghostlane-speed-* 2>/dev/null | wc -l; pgrep -fc "ghostlane-speed/engines" || true; }
+          echo "left after it:"; left
+          mkdir second && cd second
+          sudo python3 ../scripts/speed/speed.py run --quick > /dev/null 2>&1 &
+          sleep 45; P=$(pgrep -f "^python3 ../scripts/speed/speed.py run" | head -1); ps -o user=,args= -C xray,sing-box,mihomo,ghostlane-engine | cut -c1-60
+          sudo kill -HUP "$P"; sleep 6; echo "left after a hang-up:"; left
       - name: Measure
         if: matrix.lines != 'quick'
         run: |
@@ -60,7 +64,7 @@ jobs:
           set -euo pipefail
           mkdir -p sealed
           openssl rand -hex 32 | tr -d "\n" > key
-          sudo tar -cf - results.json speed-work/*.log | openssl enc -aes-256-ctr -pbkdf2 -salt -out sealed/results.enc -pass file:key
+          tar -cf - results.json speed-work/*.log $(ls speed-work/*-*.json 2>/dev/null) | openssl enc -aes-256-ctr -pbkdf2 -salt -out sealed/results.enc -pass file:key
           openssl pkeyutl -encrypt -pubin -inkey scripts/speed/results.pub -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 -in key -out sealed/key.enc
           shred -u key
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
