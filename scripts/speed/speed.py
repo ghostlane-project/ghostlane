@@ -18,8 +18,8 @@ The parts, as the release uses them:
                    [--previous <ghostlane-engine>] [--lines reality,...] [--tries 5] [--seconds 4]
   speed.py pins                           engines.json with the newest release of each project, for a person to look at
 
-Measuring needs root: it makes cgroups, puts an address on lo and lets a UDP socket have the buffer Hysteria's
-documentation asks for; the last two it takes back. The programs it starts run as whoever called sudo. For every line of
+Measuring needs root: it makes cgroups, puts an address on lo and changes the three system settings in SYSTEM; those and
+the address it takes back. The programs it starts run as whoever called sudo. For every line of
 lines.py it starts one official server on 127.0.0.1 and then, try after try, each engine in turn, the order moving on by
 one each time. An engine has one processor thread to itself; what loads it runs on the thread beside it, the servers on
 another core. A try is the engine started twice. First: its start, the first answer through it, a rest, and 500
@@ -341,7 +341,7 @@ class Group:
             command = ["setpriv", "--reuid=%d" % who[0], "--regid=%d" % who[1], "--clear-groups"] + command
         with open(log, "ab") as out:
             return subprocess.Popen(["bash", "-c", enter, self.path, cpus] + command, stdin=subprocess.PIPE, stdout=out, stderr=out,
-                                    start_new_session=True, env=dict(os.environ, HYSTERIA_DISABLE_UPDATE_CHECK="1"))
+                                    start_new_session=True, env=dict(os.environ, HYSTERIA_DISABLE_UPDATE_CHECK="1", HYSTERIA_LOG_LEVEL="error"))
 
     def pids(self):
         with open(self.path + "/cgroup.procs") as f:
@@ -807,22 +807,29 @@ def fit():
         raise SystemExit("this needs cgroup v2 on /sys/fs/cgroup and Linux 5.14 or newer (%s)" % e)
 
 
+# What the measuring changes in the system and takes back. The first two: the buffer Hysteria's documentation asks for. The
+# last: what a person's pipes may hold together, 64 MB. An engine hands a stream to the kernel through one, and here the
+# server's pipes would be counted with the engine's: after 500 connections nothing would be left for an engine but tiny ones.
+SYSTEM = {"net.core.rmem_max": lambda now: max(now, 7500000), "net.core.wmem_max": lambda now: max(now, 7500000),
+          "fs.pipe-user-pages-soft": lambda now: 0}
+
+
 def measure(args):
     fit()
     for number in (signal.SIGTERM, signal.SIGHUP):
         signal.signal(number, lambda *_: sys.exit("stopped"))  # what follows takes back what it did
     engine_cpu, load_cpu, server_cpus = layout()
     os.sched_setaffinity(0, {int(load_cpu)})
-    buffers = {}
-    for name in ("net.core.rmem_max", "net.core.wmem_max"):
-        buffers[name] = subprocess.run(["sysctl", "-n", name], check=True, capture_output=True, text=True).stdout.strip()
+    was = {}
+    for name in SYSTEM:
+        was[name] = subprocess.run(["sysctl", "-n", name], check=True, capture_output=True, text=True).stdout.strip()
     try:
         subprocess.run(["ip", "address", "replace", PAYLOAD_IP + "/32", "dev", "lo"], check=True)
-        subprocess.run(["sysctl", "-qw"] + ["%s=%d" % (name, max(7500000, int(was))) for name, was in buffers.items()], check=True)
+        subprocess.run(["sysctl", "-qw"] + ["%s=%d" % (name, fit_for(int(was[name]))) for name, fit_for in SYSTEM.items()], check=True)
         prepared(args, engine_cpu, server_cpus)
     finally:
         subprocess.run(["ip", "address", "delete", PAYLOAD_IP + "/32", "dev", "lo"], check=False)
-        subprocess.run(["sysctl", "-qw"] + ["%s=%s" % pair for pair in buffers.items()], check=False)
+        subprocess.run(["sysctl", "-qw"] + ["%s=%s" % pair for pair in was.items()], check=False)
 
 
 def prepared(args, engine_cpu, server_cpus):

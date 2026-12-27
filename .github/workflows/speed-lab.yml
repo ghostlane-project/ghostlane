@@ -44,7 +44,7 @@ jobs:
           sudo python3 scripts/speed/speed.py run --quick > quick.txt 2> quick-errors.txt || { tail -n 5 quick-errors.txt; exit 1; }
           mkdir -p speed-work && mv quick.txt speed-work/quick.log && cp ghostlane-speed/results.json results.json
           ls -ld ghostlane-speed ghostlane-speed/work ghostlane-speed/results.json scripts/speed | awk '{print $3, $9}'
-          left() { ip address show dev lo | grep -c 198.51.100 || true; sysctl -n net.core.rmem_max; ls -d /sys/fs/cgroup/ghostlane-speed-* 2>/dev/null | wc -l; pgrep -fc "ghostlane-speed/engines" || true; }
+          left() { ip address show dev lo | grep -c 198.51.100 || true; sysctl -n net.core.rmem_max; sysctl -n fs.pipe-user-pages-soft; (ls -d /sys/fs/cgroup/ghostlane-speed-* 2>/dev/null || true) | wc -l; pgrep -fc "ghostlane-speed/engines" || true; }
           echo "left after it:"; left
           mkdir second && cd second
           sudo python3 ../scripts/speed/speed.py run --quick > /dev/null 2>&1 &
