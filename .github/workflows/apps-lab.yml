@@ -29,8 +29,8 @@ jobs:
           set -uo pipefail
           mkdir -p shots; sudo docker run -d --name droid --privileged -v "$RUNNER_TEMP/data:/data" -p 127.0.0.1:5555:5555 redroid/redroid:14.0.0-latest androidboot.redroid_gpu_mode=guest androidboot.redroid_width=720 androidboot.redroid_height=1280 > /dev/null
           sudo apt-get install -y -q adb > /dev/null 2>&1; adb version | head -1
-          for _ in $(seq 60); do adb connect 127.0.0.1:5555 > /dev/null 2>&1; [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 2; done
-          adb shell getprop ro.product.cpu.abilist; adb shell getprop ro.build.version.release; adb shell id
+          set +e; for _ in $(seq 60); do adb connect 127.0.0.1:5555 > /dev/null 2>&1; [ "$(adb get-state 2>&1)" = device ] || adb disconnect > /dev/null 2>&1; [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 2; done
+          adb shell getprop ro.product.cpu.abilist; adb shell getprop ro.build.version.release; adb get-state
           sudo docker ps -a --format '{{.Status}}'; sudo docker logs droid 2>&1 | tail -5
       - name: The apps
         env:
