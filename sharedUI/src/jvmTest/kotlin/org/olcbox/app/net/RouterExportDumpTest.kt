@@ -10,6 +10,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
+import org.olcbox.app.ui.components.routerLabel
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -29,6 +30,8 @@ class RouterExportDumpTest {
             "&pbk=jNXHt1yRo0vDuchQlIP6Z0ZvjT3KtzVI-T4E7RoLJS0&sid=ab12cd34&fp=chrome&sni=www.microsoft.com&type=xhttp&path=%2Fx&mode=packet-up#X",
         "vless-grpc" to "vless://11111111-1111-1111-1111-111111111111@127.0.0.1:443?security=reality&encryption=none" +
             "&pbk=jNXHt1yRo0vDuchQlIP6Z0ZvjT3KtzVI-T4E7RoLJS0&sid=ab12cd34&fp=chrome&sni=www.microsoft.com&type=grpc&serviceName=svc#G",
+        "vless-encryption" to "vless://11111111-1111-1111-1111-111111111111@192.0.2.1:443?security=none" +
+            "&encryption=mlkem768x25519plus.native.0rtt.QJSw0V3u70mgqRGsIpGLfre2psc4D7dLYtWY94D3SVI&flow=xtls-rprx-vision&type=xhttp&path=%2Fx#E",
         "vless-ws-tls" to "vless://11111111-1111-1111-1111-111111111111@127.0.0.1:443?security=tls&sni=cdn.example.com&type=ws&path=%2Fv&host=cdn.example.com#W",
         "hysteria2" to "hysteria2://PASSWORD123@127.0.0.1:443?sni=www.microsoft.com&obfs=salamander&obfs-password=OBFSPW&insecure=0" +
             "&pinSHA256=AB12CD34AB12CD34AB12CD34AB12CD34AB12CD34AB12CD34AB12CD34AB12CD34#H",
@@ -83,8 +86,8 @@ class RouterExportDumpTest {
             })
 
             val singBoxText = RouterExport.singBoxOutbound(spec)
-            if (name == "vless-xhttp") {
-                assertEquals(null, singBoxText, "sing-box has no XHTTP")
+            if (name == "vless-xhttp" || name == "vless-encryption") {
+                assertEquals(null, singBoxText, "sing-box has no XHTTP and no VLESS encryption")
                 continue
             }
             assertNotNull(singBoxText, name)
@@ -122,6 +125,28 @@ class RouterExportDumpTest {
         val tcpUser = (tcp["settings"]!!.jsonObject["vnext"] as kotlinx.serialization.json.JsonArray)[0]
             .jsonObject["users"]!!.let { it as kotlinx.serialization.json.JsonArray }[0].jsonObject
         assertEquals("xtls-rprx-vision", tcpUser["flow"]!!.jsonPrimitive.content)
+    }
+
+    /** Encryption goes to Xray as the link writes it, with Vision on the transport it names; sing-box has none. */
+    @Test fun anEncryptedLineReachesAnXrayRouterAndNoSingBoxOne() {
+        val spec = assertNotNull(LinkParser.parse(links.getValue("vless-encryption")))
+        val user = RouterExport.xray(spec)["settings"]!!.jsonObject["vnext"]!!.let { it as kotlinx.serialization.json.JsonArray }[0]
+            .jsonObject["users"]!!.let { it as kotlinx.serialization.json.JsonArray }[0].jsonObject
+        assertEquals(
+            "mlkem768x25519plus.native.0rtt.QJSw0V3u70mgqRGsIpGLfre2psc4D7dLYtWY94D3SVI",
+            user["encryption"]!!.jsonPrimitive.content,
+        )
+        assertEquals("xtls-rprx-vision", user["flow"]!!.jsonPrimitive.content)
+        val tcp = assertNotNull(
+            LinkParser.parse(
+                "vless://11111111-1111-1111-1111-111111111111@192.0.2.1:443?security=none" +
+                    "&encryption=mlkem768x25519plus.native.0rtt.QJSw0V3u70mgqRGsIpGLfre2psc4D7dLYtWY94D3SVI&type=tcp#T"
+            )
+        )
+        assertEquals(null, RouterExport.singBoxOutbound(tcp))
+        assertNotNull(RouterExport.xrayOutbound(tcp))
+        // What a router's own form is filled in with: this line has no TLS.
+        assertEquals("VLESS · No TLS · TCP", tcp.routerLabel())
     }
 
     @Test fun hysteria2CarriesItsAuthPinAndSalamanderWhereXrayReadsThem() {

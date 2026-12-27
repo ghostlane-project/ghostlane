@@ -147,8 +147,8 @@ private const val SING_BOX = "sing-box"
 private const val XRAY = "Xray"
 
 /** `VLESS · Reality · XHTTP`: what a router's own form will ask for, in its words. */
-private fun OutboundSpec.routerLabel(): String = when (this) {
-    is OutboundSpec.Vless -> listOf("VLESS", if (publicKey.isNotBlank()) "Reality" else "TLS", transport.routerLabel())
+internal fun OutboundSpec.routerLabel(): String = when (this) {
+    is OutboundSpec.Vless -> listOf("VLESS", if (publicKey.isNotBlank()) "Reality" else if (plain) "No TLS" else "TLS", transport.routerLabel())
     is OutboundSpec.Hysteria2 -> listOf("Hysteria2")
     is OutboundSpec.Trojan -> listOf("Trojan", transport.routerLabel())
     is OutboundSpec.Shadowsocks -> listOf("Shadowsocks", method)
