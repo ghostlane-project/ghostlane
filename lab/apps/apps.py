@@ -65,7 +65,7 @@ def tap(text, pattern):
 
 def servers(folder):
     subprocess.run(["ip", "address", "replace", speed.PAYLOAD_IP + "/32", "dev", "lo"], check=True)
-    subprocess.run(["iptables", "-I", "INPUT", "-i", "docker0", "-d", speed.PAYLOAD_IP, "-j", "REJECT"], check=True)
+    subprocess.run(["iptables", "-I", "INPUT", "-i", "docker0", "-d", speed.PAYLOAD_IP, "-j", "DROP"], check=True)
     os.sched_setaffinity(0, {2, 3})  # Android has the other two processors
     os.makedirs(folder, exist_ok=True)
     xray = os.path.abspath("engines/xray")
@@ -292,6 +292,7 @@ def one(app, port, number, seconds):
 def measure(tries, seconds):
     port = servers(os.path.abspath("work"))
     time.sleep(1)
+    print("past every app nothing arrives:", inside("answer", port) is not True, flush=True)
     shell("settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 0")
     results = {app: {"tries": [], "failed": []} for app in APPS}
     order = list(APPS)
