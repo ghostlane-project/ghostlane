@@ -21,9 +21,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { no: 1, trials: "T S T S T S" }
-          - { no: 2, trials: "S T S T S T" }
-          - { no: 3, trials: "T S N T S N" }
+          - { no: 1, trials: "S W K S W K" }
+          - { no: 2, trials: "W K S W K S" }
+          - { no: 3, trials: "K S W K S W" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
