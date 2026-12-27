@@ -56,6 +56,15 @@ class LocationConfigProtocolLabelsTest {
     }
 
     @Test
+    fun hysteria2WithGeckoReportsGecko() {
+        val cfg = imported(
+            LocationKind.Hysteria2,
+            "hysteria2://pass@1.2.3.4:30023?sni=www.zoom.us&obfs=gecko&obfs-password=secret#US via RU"
+        )
+        assertEquals(listOf("Hysteria2", "Gecko"), cfg.protocolLabels())
+    }
+
+    @Test
     fun hysteria2WithoutObfsReportsPlainHysteria2() {
         val cfg = imported(
             LocationKind.Hysteria2,

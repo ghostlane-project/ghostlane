@@ -50,6 +50,10 @@ pub struct Hy2Line {
     pub pin_sha256: String,
     pub insecure: bool,
     pub label: String,
+    /// The password is Gecko's and not Salamander's: `obfs=gecko`. A server of
+    /// one does not understand a client of the other.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub gecko: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -262,12 +266,15 @@ pub fn parse_hy2(line: &str) -> Result<Hy2Line, Refusal> {
     } else {
         p.tag.clone()
     };
+    let obfs_password = query_value(q, "obfs-password");
+    let gecko = query_value(q, "obfs").trim().eq_ignore_ascii_case("gecko");
     Ok(Hy2Line {
         password: percent_decode(&p.userinfo),
         host: p.host,
         port: p.port,
         sni: query_value(q, "sni").to_string(),
-        obfs_password: query_value(q, "obfs-password").to_string(),
+        obfs_password: obfs_password.to_string(),
+        gecko: gecko && !obfs_password.trim().is_empty(),
         pin_sha256: query_value(q, "pinSHA256").to_string(),
         insecure: truthy(query_value(q, "insecure")),
         label,

@@ -480,6 +480,55 @@
     },
     {
       "expect": {
+        "gecko": true,
+        "host": "203.0.113.9",
+        "insecure": false,
+        "label": "DE",
+        "obfsPassword": "pw",
+        "password": "p",
+        "pinSHA256": "",
+        "port": 443,
+        "sni": "s"
+      },
+      "group": "hy2",
+      "line": "hysteria2://p@203.0.113.9:443?sni=s&obfs=gecko&obfs-password=pw#DE",
+      "name": "hy2-gecko",
+      "note": "Salamander, and the handshake's packets in pieces"
+    },
+    {
+      "expect": {
+        "gecko": true,
+        "host": "203.0.113.9",
+        "insecure": false,
+        "label": "DE",
+        "obfsPassword": "pw",
+        "password": "p",
+        "pinSHA256": "",
+        "port": 443,
+        "sni": "s"
+      },
+      "group": "hy2",
+      "line": "hy2://p@203.0.113.9:443/?sni=s&obfs=%20Gecko&obfs-password=pw#DE",
+      "name": "hy2-gecko-any-case"
+    },
+    {
+      "expect": {
+        "host": "203.0.113.9",
+        "insecure": false,
+        "label": "DE",
+        "obfsPassword": "",
+        "password": "p",
+        "pinSHA256": "",
+        "port": 443,
+        "sni": "s"
+      },
+      "group": "hy2",
+      "line": "hy2://p@203.0.113.9:443?sni=s&obfs=gecko#DE",
+      "name": "hy2-gecko-no-password",
+      "note": "no password is no obfuscation, whatever its name"
+    },
+    {
+      "expect": {
         "refusal": "hysteria2 line: no credentials before @"
       },
       "group": "hy2",

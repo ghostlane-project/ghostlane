@@ -1450,6 +1450,24 @@ class Scrub(unittest.TestCase):
                 "203.0.113.77", "<runner-address>")
                 + "not it: 203.0.113.7 and 203.0.113.177, inside: udp4 srflx 10.0.0.9:1\n", log.read_text())
 
+    def test_the_machine_a_leg_ran_on_leaves_no_address_in_any_spelling(self):
+        log = self.dir / "mobile" / "telemost-vp8channel" / "srv.log"
+        for line, own in (("candidates host=1 srflx=203.0.113.77 relay=0", ("203.0.113.77", "203-0-113-77")),
+                          ("candidates srflx=203.0.113.77:33136", ("203.0.113.77",)),
+                          ("candidates srflx=[2001:db8::77]:33136", ("2001:db8::77", "2001:DB8:0:0:0:0:0:77")),
+                          ("udp6 srflx 2001:db8::77 related fe80::1", ("2001:db8::77",)),
+                          ("a=candidate:1 1 udp 1694498815 2001:db8::77 33136 typ srflx raddr ::", ("2001:db8::77",))):
+            rest = "\nto [2001:db8::7]:1 and [2001:db8::77a]:1 and 198.51.100.4:3478\n"
+            log.write_text(line + "\nseen at " + " and ".join(own) + rest)
+            self.assertEqual(1, self.run_scrub("--check-only").returncode, line)
+            r = self.run_scrub(env=self.ENV)
+            self.assertEqual(0, r.returncode, r.stderr)
+            text = log.read_text()
+            for value in own:
+                self.assertIsNone(re.search(re.escape(value) + r"(?![0-9A-Za-z])", text), f"{line}: {text}")
+            self.assertTrue(text.endswith(rest), f"the others stay: {text}")
+            self.assertEqual(0, self.run_scrub("--check-only").returncode, line)
+
     def test_json_escaped_and_percent_encoded_forms_are_caught(self):
         report = self.dir / "mobile" / "gate-report.json"
         escaped = json.dumps(TELEMOST_URL)[1:-1].replace("&", "\\u0026")

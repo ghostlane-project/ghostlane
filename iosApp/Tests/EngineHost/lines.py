@@ -14,6 +14,9 @@ here names a line: a kind joins by its reference and its server's file.
       and a FAIL line on stderr for a reference with no server, or with more
       than one, and for a shape K5 carries that no line here does; exits 1
       after any of those.
+  lines.py later <lines-dir> <server-line> <version>
+      the release that brought what the server's line speaks (`since`), when
+      Xray <version> is older; nothing when it speaks the line.
   lines.py names <reference-dir> <lines-dir>
       the server names the lines send (TLS and REALITY), as an openssl
       subjectAltName: the local servers' certificate is made for them all.
@@ -348,6 +351,19 @@ def lines(args):
     for p in problems:
         print(f"FAIL {p}", file=sys.stderr)
     return 1 if problems else 0
+
+
+def release(version):
+    return [int(n) for n in version.split(".")]
+
+
+def later(args):
+    if len(args) != 3:
+        raise SystemExit(__doc__)
+    since = servers(args[0])[args[1]].get("since")
+    if since and release(args[2]) < release(since):
+        print(since)
+    return 0
 
 
 def names(args):
@@ -885,7 +901,7 @@ def main(argv):
     if len(argv) < 2:
         raise SystemExit(__doc__)
     command, args = argv[1], argv[2:]
-    commands = {"lines": lines, "named-lines": named_lines, "named": named, "names": names, "line": line, "selftest": selftest, "socks": socks, "refuse": refuse, "rules": rules}
+    commands = {"lines": lines, "later": later, "named-lines": named_lines, "named": named, "names": names, "line": line, "selftest": selftest, "socks": socks, "refuse": refuse, "rules": rules}
     try:
         if command in commands:
             return commands[command](args)

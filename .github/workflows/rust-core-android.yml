@@ -55,6 +55,7 @@ on:
       - scripts/build-ghostlane-core-android.sh
       - 'scripts/rust-core-android-*.sh'
       - scripts/rust-core-android-host.py
+      - scripts/android-emulator-heap.sh
       - scripts/xray-servers.txt
       - scripts/fetch-xray-servers.sh
       - 'lab/rust-core-android/**'

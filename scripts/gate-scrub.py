@@ -112,15 +112,17 @@ TALK_PATTERNS = (
 )
 
 
-# An address as a log spells it; names_a_machine tells one from a time or a version.
+# An address as a log spells it; machine() tells one from a time or a version.
 ADDRESS_RE = re.compile(
     rb"(?<![0-9])(?:[0-9]{1,3}\.){3}[0-9]{1,3}(?![0-9])"
     rb"|(?<![0-9])(?:[0-9]{1,3}-){3}[0-9]{1,3}(?![0-9])"
     rb"|(?<![0-9A-Za-z:.])(?:[0-9A-Fa-f]{0,4}:){2,7}[0-9A-Fa-f]{0,4}(?![0-9A-Za-z:])")
 # What a STUN server saw a run come from, in a trace and in a candidate line.
+V4, V6 = rb"(?:[0-9]{1,3}\.){3}[0-9]{1,3}", rb"(?:[0-9A-Fa-f]{0,4}:){2,7}[0-9A-Fa-f]{0,4}"
 SRFLX_RE = re.compile(
-    rb"\bsrflx[ \t]+((?:[0-9]{1,3}\.){3}[0-9]{1,3})(?![0-9])"
-    rb"|(?<![0-9])((?:[0-9]{1,3}\.){3}[0-9]{1,3})[ \t]+[0-9]+[ \t]+typ[ \t]+srflx\b")
+    rb"\bsrflx(?:[ \t]+|=)(?:(" + V4 + rb")(?![0-9])|\[?(" + V6 + rb")(?![0-9A-Za-z:]))"
+    rb"|(?<![0-9])(" + V4 + rb")[ \t]+[0-9]+[ \t]+typ[ \t]+srflx\b"
+    rb"|(?<![0-9A-Za-z:.])(" + V6 + rb")[ \t]+[0-9]+[ \t]+typ[ \t]+srflx\b")
 # What names no machine of the internet's: a trace is unreadable without these.
 INSIDE = tuple(ipaddress.ip_network(net) for net in (
     "0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "169.254.0.0/16", "172.16.0.0/12", "192.168.0.0/16",
@@ -250,19 +252,18 @@ def matcher_for(table):
     return re.compile(b"|".join(re.escape(a) for a in alternatives), re.IGNORECASE)
 
 
-def names_a_machine(spelled):
-    """Whether what ADDRESS_RE found is an address of the internet's."""
+def machine(spelled):
+    """The address of the internet's that ADDRESS_RE found, or None."""
     try:
         address = ipaddress.ip_address(spelled.decode().replace("-", "."))
     except ValueError:
-        return False
-    return not any(address in net for net in INSIDE)
+        return None
+    return None if any(address in net for net in INSIDE) else address
 
 
 def runner_addresses(data):
     """The public addresses a file says its run was seen at."""
-    return {spelled for found in SRFLX_RE.finditer(data) for spelled in found.groups()
-            if spelled and names_a_machine(spelled)}
+    return {machine(spelled) for found in SRFLX_RE.finditer(data) for spelled in found.groups() if spelled} - {None}
 
 
 def withheld_addresses(rel):
@@ -277,10 +278,11 @@ def scrub(data, matcher, table, addresses=False):
         data = matcher.sub(lambda m: table[m.group(0).lower()], data)
     data = KEY_RE.sub(b"<key>", data)
     data = ROOM_RE.sub(b"gate-<room>", data)
-    for own in runner_addresses(data):
-        data = re.sub(rb"(?<![0-9])" + re.escape(own) + rb"(?![0-9])", b"<runner-address>", data)
+    own = runner_addresses(data)
+    if own:  # in every spelling of them, a name made of the address included
+        data = ADDRESS_RE.sub(lambda m: b"<runner-address>" if machine(m.group(0)) in own else m.group(0), data)
     if addresses:
-        data = ADDRESS_RE.sub(lambda m: b"<jitsi-address>" if names_a_machine(m.group(0)) else m.group(0), data)
+        data = ADDRESS_RE.sub(lambda m: b"<jitsi-address>" if machine(m.group(0)) else m.group(0), data)
     return JWT_RE.sub(b"<jwt>", data)
 
 
@@ -289,7 +291,7 @@ def residue(data, matcher, addresses=False):
     secrets = len(matcher.findall(data)) if matcher is not None else 0
     secrets += len(runner_addresses(data))
     if addresses:
-        secrets += sum(names_a_machine(found.group(0)) for found in ADDRESS_RE.finditer(data))
+        secrets += sum(machine(found.group(0)) is not None for found in ADDRESS_RE.finditer(data))
     # A Talk shape that is left counts with the tokens: the report's wording stays one.
     tokens = len(JWT_RE.findall(data)) + sum(len(p.findall(data)) for p, _ in TALK_PATTERNS)
     return secrets, len(KEY_RE.findall(data)), len(ROOM_RE.findall(data)), tokens

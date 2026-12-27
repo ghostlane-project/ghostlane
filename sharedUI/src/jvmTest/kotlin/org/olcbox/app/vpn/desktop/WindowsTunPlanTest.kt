@@ -97,7 +97,7 @@ class WindowsTunPlanTest {
         )
         assertTrue(move.keep.isEmpty())
         val script = WindowsTunController.moveSparedScript(move, moved)
-        assertTrue("Remove-NetRoute -DestinationPrefix '203.0.113.77/32' -InterfaceIndex 12" in script)
+        assertTrue("Remove-NetRoute -DestinationPrefix '203.0.113.77/32' -InterfaceIndex 12 -NextHop '10.1.0.1' -Confirm" in script, "another program's route by another hop is not ours: $script")
         assertTrue("New-NetRoute -DestinationPrefix '203.0.113.77/32' -InterfaceIndex 7 -NextHop '192.168.1.1'" in script)
         assertTrue(script.indexOf("Remove-NetRoute") < script.indexOf("New-NetRoute"), "the old go first")
         assertFalse("§" in script)

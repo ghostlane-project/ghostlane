@@ -132,6 +132,19 @@ class LinkParserTest {
         assertEquals("RU", s.tag)
     }
 
+    /** Gecko by its name alone, whatever its case; without a password there is no obfuscation. */
+    @Test fun parsesHysteria2UnderGecko() {
+        fun read(query: String) = assertIs<OutboundSpec.Hysteria2>(LinkParser.parse("hysteria2://PW@1.2.3.4:443?sni=h.example&$query#RU"))
+        for (name in listOf("gecko", "Gecko", "%20gecko")) {
+            assertEquals("OBFS" to true, read("obfs=$name&obfs-password=OBFS").let { it.obfsPassword to it.gecko }, name)
+        }
+        for (name in listOf("salamander", "", "gecko2")) {
+            assertEquals("OBFS" to false, read("obfs=$name&obfs-password=OBFS").let { it.obfsPassword to it.gecko }, name)
+        }
+        assertEquals(null to false, read("obfs=gecko").let { it.obfsPassword to it.gecko })
+        assertEquals(null to false, read("obfs=gecko&obfs-password=%20").let { it.obfsPassword to it.gecko })
+    }
+
     @Test fun hy2AliasAndNoObfs() {
         val s = LinkParser.parse("hy2://PW@host:8443?sni=x#T") as OutboundSpec.Hysteria2
         assertNull(s.obfsPassword)

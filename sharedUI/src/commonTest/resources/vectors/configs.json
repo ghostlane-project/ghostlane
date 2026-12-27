@@ -749,6 +749,198 @@
    ]
   },
   {
+   "name": "xray-hysteria2-gecko",
+   "config": [
+    {
+     "remarks": "range",
+     "outbounds": [
+      {
+       "tag": "proxy",
+       "protocol": "hysteria",
+       "settings": {
+        "address": "hy.example",
+        "port": 443,
+        "version": 2
+       },
+       "streamSettings": {
+        "network": "hysteria",
+        "security": "tls",
+        "hysteriaSettings": {
+         "version": 2,
+         "auth": "pw"
+        },
+        "tlsSettings": {
+         "serverName": "s.example"
+        },
+        "finalmask": {
+         "udp": [
+          {
+           "type": "salamander",
+           "settings": {
+            "password": "ob fs",
+            "packetSize": "512-1200"
+           }
+          }
+         ]
+        }
+       }
+      }
+     ]
+    },
+    {
+     "remarks": "number",
+     "outbounds": [
+      {
+       "tag": "proxy",
+       "protocol": "hysteria",
+       "settings": {
+        "address": "hy.example",
+        "port": 443,
+        "version": 2
+       },
+       "streamSettings": {
+        "network": "hysteria",
+        "security": "tls",
+        "hysteriaSettings": {
+         "version": 2,
+         "auth": "pw"
+        },
+        "tlsSettings": {
+         "serverName": "s.example"
+        },
+        "finalmask": {
+         "udp": [
+          {
+           "type": "salamander",
+           "settings": {
+            "password": "ob fs",
+            "packetSize": 900
+           }
+          }
+         ]
+        }
+       }
+      }
+     ]
+    },
+    {
+     "remarks": "up to",
+     "outbounds": [
+      {
+       "tag": "proxy",
+       "protocol": "hysteria",
+       "settings": {
+        "address": "hy.example",
+        "port": 443,
+        "version": 2
+       },
+       "streamSettings": {
+        "network": "hysteria",
+        "security": "tls",
+        "hysteriaSettings": {
+         "version": 2,
+         "auth": "pw"
+        },
+        "tlsSettings": {
+         "serverName": "s.example"
+        },
+        "finalmask": {
+         "udp": [
+          {
+           "type": "salamander",
+           "settings": {
+            "password": "ob fs",
+            "packetSize": "0-700"
+           }
+          }
+         ]
+        }
+       }
+      }
+     ]
+    },
+    {
+     "remarks": "none",
+     "outbounds": [
+      {
+       "tag": "proxy",
+       "protocol": "hysteria",
+       "settings": {
+        "address": "hy.example",
+        "port": 443,
+        "version": 2
+       },
+       "streamSettings": {
+        "network": "hysteria",
+        "security": "tls",
+        "hysteriaSettings": {
+         "version": 2,
+         "auth": "pw"
+        },
+        "tlsSettings": {
+         "serverName": "s.example"
+        },
+        "finalmask": {
+         "udp": [
+          {
+           "type": "salamander",
+           "settings": {
+            "password": "ob fs",
+            "packetSize": 0
+           }
+          }
+         ]
+        }
+       }
+      }
+     ]
+    },
+    {
+     "remarks": "nothing",
+     "outbounds": [
+      {
+       "tag": "proxy",
+       "protocol": "hysteria",
+       "settings": {
+        "address": "hy.example",
+        "port": 443,
+        "version": 2
+       },
+       "streamSettings": {
+        "network": "hysteria",
+        "security": "tls",
+        "hysteriaSettings": {
+         "version": 2,
+         "auth": "pw"
+        },
+        "tlsSettings": {
+         "serverName": "s.example"
+        },
+        "finalmask": {
+         "udp": [
+          {
+           "type": "salamander",
+           "settings": {
+            "password": "ob fs",
+            "packetSize": "0-0"
+           }
+          }
+         ]
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "links": [
+    "hysteria2://pw@hy.example:443?sni=s.example&obfs=gecko&obfs-password=ob%20fs#range",
+    "hysteria2://pw@hy.example:443?sni=s.example&obfs=gecko&obfs-password=ob%20fs#number",
+    "hysteria2://pw@hy.example:443?sni=s.example&obfs=gecko&obfs-password=ob%20fs#up%20to",
+    "hysteria2://pw@hy.example:443?sni=s.example&obfs=salamander&obfs-password=ob%20fs#none",
+    "hysteria2://pw@hy.example:443?sni=s.example&obfs=salamander&obfs-password=ob%20fs#nothing"
+   ]
+  },
+  {
    "name": "a-group-names-its-own-servers-only",
    "config": [
     {
@@ -1645,6 +1837,48 @@
    ]
   },
   {
+   "name": "sing-box-hysteria2-gecko",
+   "config": {
+    "outbounds": [
+     {
+      "type": "hysteria2",
+      "tag": "G",
+      "server": "h.example",
+      "server_port": 443,
+      "password": "pw",
+      "obfs": {
+       "type": "gecko",
+       "password": "ob fs",
+       "min_packet_size": 512,
+       "max_packet_size": 1200
+      },
+      "tls": {
+       "enabled": true,
+       "server_name": "s.example"
+      }
+     },
+     {
+      "type": "hysteria2",
+      "tag": "other",
+      "server": "h.example",
+      "server_port": 443,
+      "password": "pw",
+      "obfs": {
+       "type": "later",
+       "password": "ob fs"
+      },
+      "tls": {
+       "enabled": true,
+       "server_name": "s.example"
+      }
+     }
+    ]
+   },
+   "links": [
+    "hysteria2://pw@h.example:443?sni=s.example&obfs=gecko&obfs-password=ob%20fs#G"
+   ]
+  },
+  {
    "name": "sing-box-what-no-link-can-say",
    "config": {
     "log": {},
@@ -1795,6 +2029,13 @@
     "ss://MjAyMi1ibGFrZTMtYWVzLTEyOC1nY206QUFBQSsvPT06QkJCQj09@ss.example:8388#SS",
     "hysteria2://a%3Ab%2Fc@hy.example:443?sni=hy.sni.example&obfs=salamander&obfs-password=ob%20fs&pinSHA256=AB%3ACD#Hy2",
     "hysteria2://pw@hy.example:20000?insecure=1#Range"
+   ]
+  },
+  {
+   "name": "clash-hysteria2-gecko",
+   "text": "proxies:\n- {name: G, type: hysteria2, server: h.example, port: 443, password: pw, obfs: gecko, obfs-password: ob fs, obfs-min-packet-size: 512, obfs-max-packet-size: 1200, sni: s.example}\n",
+   "links": [
+    "hysteria2://pw@h.example:443?sni=s.example&obfs=gecko&obfs-password=ob%20fs#G"
    ]
   },
   {

@@ -56,10 +56,12 @@ object RouterExport {
 
     /**
      * The oldest Xray that reads [spec]'s outbound, where that is newer than any Xray
-     * a router is likely to carry: native Hysteria2 arrived in Xray 26.3. Null when
-     * any current Xray does.
+     * a router is likely to carry: native Hysteria2 arrived in Xray 26.3, Gecko in
+     * 26.6 (one before it takes the config and speaks plain Salamander). Null when any
+     * current Xray does.
      */
-    fun xrayMinimumVersion(spec: OutboundSpec): String? = if (spec is OutboundSpec.Hysteria2) "26.3" else null
+    fun xrayMinimumVersion(spec: OutboundSpec): String? =
+        if (spec !is OutboundSpec.Hysteria2) null else if (spec.gecko) "26.6" else "26.3"
 
     internal fun xray(spec: OutboundSpec): JsonObject = buildJsonObject {
         put("tag", TAG)
@@ -144,7 +146,7 @@ object RouterExport {
                         addJsonObject {
                             put("address", spec.host); put("port", spec.port)
                             putJsonArray("users") {
-                                addJsonObject { put("id", spec.uuid); put("alterId", spec.alterId); put("security", spec.security) }
+                                addJsonObject { put("id", spec.uuid); put("alterId", spec.alterId); put("security", Vmess.cipher(spec)) }
                             }
                         }
                     }
@@ -155,8 +157,8 @@ object RouterExport {
                 }
             }
             // Xray's native Hysteria2: the credential is hysteriaSettings.auth, Salamander
-            // lives under finalmask.udp, and the pin is one lowercase-hex string — the
-            // same shape ProofKit's own Xray client profile uses.
+            // lives under finalmask.udp (Gecko is the same mask with sizes), and the pin is
+            // one lowercase-hex string — the same shape ProofKit's own Xray client profile uses.
             is OutboundSpec.Hysteria2 -> {
                 put("protocol", "hysteria")
                 putJsonObject("settings") { put("version", 2); put("address", spec.host); put("port", spec.port) }
@@ -175,7 +177,10 @@ object RouterExport {
                             putJsonArray("udp") {
                                 addJsonObject {
                                     put("type", "salamander")
-                                    putJsonObject("settings") { put("password", password) }
+                                    putJsonObject("settings") {
+                                        put("password", password)
+                                        if (spec.gecko) put("packetSize", OutboundSpec.Hysteria2.GECKO_SIZES)
+                                    }
                                 }
                             }
                         }
@@ -323,7 +328,7 @@ object RouterExport {
                 put("password", spec.password)
                 if (spec.obfsPassword != null) {
                     putJsonObject("obfs") {
-                        put("type", "salamander"); put("password", spec.obfsPassword)
+                        put("type", if (spec.gecko) "gecko" else "salamander"); put("password", spec.obfsPassword)
                     }
                 }
                 putJsonObject("tls") {

@@ -35,6 +35,7 @@ class RouterExportDumpTest {
         "vless-ws-tls" to "vless://11111111-1111-1111-1111-111111111111@127.0.0.1:443?security=tls&sni=cdn.example.com&type=ws&path=%2Fv&host=cdn.example.com#W",
         "hysteria2" to "hysteria2://PASSWORD123@127.0.0.1:443?sni=www.microsoft.com&obfs=salamander&obfs-password=OBFSPW&insecure=0" +
             "&pinSHA256=AB12CD34AB12CD34AB12CD34AB12CD34AB12CD34AB12CD34AB12CD34AB12CD34#H",
+        "hysteria2-gecko" to "hysteria2://PASSWORD123@127.0.0.1:443?sni=www.microsoft.com&obfs=gecko&obfs-password=OBFSPW#HG",
         "trojan-ws" to "trojan://secret@127.0.0.1:443?security=tls&sni=example.com&type=ws&path=%2Fws&host=cdn.example.com&fp=chrome#T",
         "shadowsocks-2022" to "ss://2022-blake3-aes-256-gcm:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8%3D@127.0.0.1:8388#S",
         "socks5" to "socks5://socks-user:socks-pass@127.0.0.1:1080#S5",
@@ -93,7 +94,9 @@ class RouterExportDumpTest {
             assertNotNull(singBoxText, name)
             val singBox = Json.parseToJsonElement(singBoxText).jsonObject
             assertEquals(RouterExport.TAG, singBox["tag"]!!.jsonPrimitive.content, name)
-            write("build/singbox-configs", "router-$name", buildJsonObject {
+            // Gecko came with sing-box 1.14; CI's pinned release (1.13.20) would refuse it.
+            val singBoxDir = if (name == "hysteria2-gecko") "build/singbox-configs-1.14" else "build/singbox-configs"
+            write(singBoxDir, "router-$name", buildJsonObject {
                 putJsonObject("log") { put("level", "warn") }
                 putJsonArray("inbounds") {
                     addJsonObject { put("type", "socks"); put("tag", "in"); put("listen", "127.0.0.1"); put("listen_port", 10998) }
@@ -103,13 +106,17 @@ class RouterExportDumpTest {
         }
     }
 
-    /** sing-box refuses a cipher word it does not know, and an `alter_id` above 0 turns its old handshake on. */
-    @Test fun anOldVmessLinkReachesASingBoxRouterAsAeadWithACipherItKnows() {
+    /** Both refuse a cipher word they do not know, and an `alter_id` above 0 turns sing-box's old handshake on. */
+    @Test fun anOldVmessLinkReachesARouterAsAeadWithACipherItKnows() {
         for ((scy, written) in listOf("none" to "auto", "aes-128-cfb" to "auto", "AES-128-GCM" to "aes-128-gcm")) {
             val link = "vmess://" + java.util.Base64.getEncoder().encodeToString(
                 """{"add":"127.0.0.1","port":"443","id":"11111111-1111-1111-1111-111111111111","aid":"64","scy":"$scy","net":"tcp"}""".toByteArray()
             )
-            val text = assertNotNull(RouterExport.singBoxOutbound(assertNotNull(LinkParser.parse(link))), scy)
+            val spec = assertNotNull(LinkParser.parse(link))
+            val user = RouterExport.xray(spec)["settings"]!!.jsonObject["vnext"]!!.let { it as kotlinx.serialization.json.JsonArray }[0]
+                .jsonObject["users"]!!.let { it as kotlinx.serialization.json.JsonArray }[0].jsonObject
+            assertEquals(written, user["security"]!!.jsonPrimitive.content, scy)
+            val text = assertNotNull(RouterExport.singBoxOutbound(spec), scy)
             val outbound = Json.parseToJsonElement(text).jsonObject
             assertEquals(null, outbound["alter_id"], scy)
             assertEquals(written, outbound["security"]!!.jsonPrimitive.content, scy)
@@ -156,11 +163,25 @@ class RouterExportDumpTest {
         val mask = (stream["finalmask"]!!.jsonObject["udp"] as kotlinx.serialization.json.JsonArray)[0].jsonObject
         assertEquals("salamander", mask["type"]!!.jsonPrimitive.content)
         assertEquals("OBFSPW", mask["settings"]!!.jsonObject["password"]!!.jsonPrimitive.content)
+        assertEquals(null, mask["settings"]!!.jsonObject["packetSize"], "sizes make it Gecko")
+    }
+
+    /** Gecko is Salamander's mask with sizes to Xray, and an obfuscation of its own to sing-box. */
+    @Test fun geckoReachesARouterAsGecko() {
+        val spec = assertNotNull(LinkParser.parse(links.getValue("hysteria2-gecko")))
+        val stream = RouterExport.xray(spec)["streamSettings"]!!.jsonObject
+        val mask = (stream["finalmask"]!!.jsonObject["udp"] as kotlinx.serialization.json.JsonArray)[0].jsonObject
+        assertEquals("salamander", mask["type"]!!.jsonPrimitive.content)
+        assertEquals("OBFSPW", mask["settings"]!!.jsonObject["password"]!!.jsonPrimitive.content)
+        assertEquals("512-1200", mask["settings"]!!.jsonObject["packetSize"]!!.jsonPrimitive.content)
+        val obfs = Json.parseToJsonElement(assertNotNull(RouterExport.singBoxOutbound(spec))).jsonObject["obfs"]!!.jsonObject
+        assertEquals("gecko", obfs["type"]!!.jsonPrimitive.content)
+        assertEquals("OBFSPW", obfs["password"]!!.jsonPrimitive.content)
     }
 
     @Test fun onlyHysteria2NeedsANewerXray() {
         for ((name, link) in links) {
-            val expected = if (name == "hysteria2") "26.3" else null
+            val expected = mapOf("hysteria2" to "26.3", "hysteria2-gecko" to "26.6")[name]
             assertEquals(expected, RouterExport.xrayMinimumVersion(LinkParser.parse(link)!!), name)
         }
     }

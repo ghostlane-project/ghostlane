@@ -1,4 +1,4 @@
-9d543ab83dcbf899dd9b9a7b633562e9b263888f391383b977bfaa6a38c0ad6d  sharedUI/src/commonTest/resources/vectors/core-inputs.json
+fb104b6e1cef1c416d38e2f2313c46d81b0c82e7097d6815658b1208c3a26d4a  sharedUI/src/commonTest/resources/vectors/core-inputs.json
 c4f1c7437fbf1d7ea85fb6db2af8e3b8c20e4234ff5c81535ab6bbd27900fba5  sharedUI/src/commonTest/resources/vectors/core-plans/proxy-and-lan-172.json
 bbc24648d4ddca0cf14cd895b8564fd455af4b10a85368be4e0c0fb49d619730  sharedUI/src/commonTest/resources/vectors/core-plans/proxy-and-lan-verbose.json
 df9003d52061dcf4af76075b1c5c49b7792a5c1a23514b01ab5241fa8520f4d2  sharedUI/src/commonTest/resources/vectors/core-plans/proxy-login-ipv6.json
@@ -7,6 +7,7 @@ d904724a8bbe138f80268e8f39d8d26ebd16489c0b89f66b6d1a33967e677d12  sharedUI/src/c
 119cf0ef9e118034706b32fa01d6c185c74a1a5f9614d023b926dd1729adac1a  sharedUI/src/commonTest/resources/vectors/core-plans/tunnel-and-lan.json
 c2b0e432856cf3ec0a396a1bffa87161022a3a89691791a5645fa4789637cf26  sharedUI/src/commonTest/resources/vectors/core-plans/tunnel-own-port.json
 da210e3b15f2e406a9f5fefe8d5c11dd38d3a0fad81d6527f96b4ec7bdfb6de9  sharedUI/src/commonTest/resources/vectors/core-plans/tunnel-verbose.json
+68e3967e61d02f462054518fc6dc42068cdfbbc2c7578847748838eac896cff9  sharedUI/src/jvmTest/resources/reference-configs/core-hysteria2-gecko.json
 4abf7d3ad75cef04a898670aaf0b43a2146f90207ff8252dda634765d28e72e3  sharedUI/src/jvmTest/resources/reference-configs/core-hysteria2-insecure.json
 b0565a39837a503f18d6fc51da94b2edf533d52b86d6d2bb80d1ea7090879bbb  sharedUI/src/jvmTest/resources/reference-configs/core-reality-360.json
 b0565a39837a503f18d6fc51da94b2edf533d52b86d6d2bb80d1ea7090879bbb  sharedUI/src/jvmTest/resources/reference-configs/core-reality-android.json

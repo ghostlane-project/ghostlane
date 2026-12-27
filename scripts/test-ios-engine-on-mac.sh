@@ -402,7 +402,7 @@ named_cells() {
 # fetch <host> <work> <limit-bytes> <xray-dir>
 fetch() {
   local host="$1" work="$2" limit="$3" xray="$4" failed=0 page target private public wrong_public names address
-  local version line reference server network dir socks port pid ok reached diagnosed refusal what resolves name
+  local version line reference server network since dir socks port pid ok reached diagnosed refusal what resolves name
   mkdir -p "$work/certs" "$work/lines"
   "$PY" -I -c 'import ssl, sys; print("python", sys.version.split()[0], ssl.OPENSSL_VERSION); sys.exit(0 if ssl.HAS_TLSv1_3 else 1)' ||
     die "$PY has no TLS 1.3 for the Reality target: set PYTHON to one that has"
@@ -450,6 +450,11 @@ fetch() {
     dir="$work/lines/$version"
     mkdir -p "$dir"
     while read -r line reference server network <&3; do
+      since="$("$PY" -I "$HOST/lines.py" later "$LINES_DIR" "$server" "$version")"
+      if [ -n "$since" ]; then
+        echo "     not run: $line against Xray $version, whose server speaks it since $since"
+        continue
+      fi
       socks="$(free_port)"
       port="$(free_port)"
       if ! "$PY" -I "$HOST/lines.py" line "$line" "$REFS" "$LINES_DIR" "$dir" "$address" "$socks" "$port" "$target" "$page" \
@@ -580,6 +585,14 @@ selftest() {
   # lines.py reads them, each with K5's server for it.
   "$PY" -I "$HOST/lines.py" lines "$REFS" "$LINES_DIR" > "$work/lines.txt" ||
     die "the lines: a reference with no server, or a shape no line carries (above)"
+  # A line a server's release is too old for is left out against that one alone.
+  out="$("$PY" -I "$HOST/lines.py" later "$LINES_DIR" hysteria2-gecko 26.4.25)"
+  [ "$out" = 26.6.1 ] || die "Gecko against Xray 26.4.25: lines.py says '$out', not since 26.6.1"
+  out="$(for f in 26.7.11 26.11.9; do "$PY" -I "$HOST/lines.py" later "$LINES_DIR" hysteria2-gecko "$f"; done
+    "$PY" -I "$HOST/lines.py" later "$LINES_DIR" hysteria2 26.4.25)"
+  [ -z "$out" ] || die "a line its server speaks is left out: $out"
+  echo "ok   a line is left out against a server older than what it speaks, and only then"
+
   # A line whose K5 server is sing-box's (scripts/rust-core-interop/sing-box-lines/)
   # has no server on this host, and lines.py leaves it out. That folder also
   # holds the lines Xray's set has, under the same name: those have a server

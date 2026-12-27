@@ -8,7 +8,7 @@ Which protocols Ghostlane connects over, which engine carries each, and how the 
 | VLESS + Reality, over TCP, gRPC or HTTP/2 (`type=http`) | the Rust core |
 | [WebTunnel](#webtunnel): a tunnel that looks like a visit to an ordinary website | the Rust core |
 | VLESS over TLS, incl. behind a CDN, over TCP, WebSocket, HTTPUpgrade or HTTP/2; a link's `allowInsecure` is honoured, and `security=none` is VLESS with no TLS | the Rust core |
-| Hysteria2, with Salamander obfuscation | the Rust core |
+| Hysteria2, with Salamander obfuscation or its newer form, Gecko | the Rust core |
 | Trojan | the Rust core |
 | Shadowsocks, AEAD and 2022 | the Rust core |
 | VMess | the Rust core |

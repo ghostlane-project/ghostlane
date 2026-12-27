@@ -163,12 +163,16 @@ pub struct Hysteria2 {
     pub host: String,
     pub port: i32,
     pub sni: String,
-    /// Salamander's password.
+    /// Salamander's password, or Gecko's.
     pub obfs_password: Option<String>,
     pub insecure: bool,
     pub tag: String,
     /// The certificate's SHA-256 the operator published, in the link's spelling.
     pub cert_pin_sha256: Option<String>,
+    /// The obfuscation is Gecko: Salamander, and under it the packets of the
+    /// handshake cut into pieces of random sizes. Absent for any other line.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub gecko: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

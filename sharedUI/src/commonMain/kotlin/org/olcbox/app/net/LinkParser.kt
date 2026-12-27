@@ -133,18 +133,20 @@ object LinkParser {
 
     private fun parseHy2(s: String, scheme: String): OutboundSpec.Hysteria2? {
         val p = splitLink(s, scheme, hysteria = true) ?: return null
+        val obfsPassword = p.query["obfs-password"]?.takeIf { it.isNotBlank() }
         return OutboundSpec.Hysteria2(
             password = percentDecode(p.userinfo),
             host = p.host,
             port = p.port,
             sni = p.query["sni"].orEmpty(),
-            obfsPassword = p.query["obfs-password"]?.takeIf { it.isNotBlank() },
+            obfsPassword = obfsPassword,
             // A pinSHA256 in the link means the operator runs a self-signed cert and
             // expects verification by fingerprint, so system-CA verification would
             // reject that certificate every time; the core's writers turn it into a pin.
             certPinSha256 = p.query["pinSHA256"]?.takeIf { it.isNotBlank() },
             insecure = p.query["insecure"] == "1" || p.query["insecure"] == "true",
             tag = p.tag.ifBlank { p.host },
+            gecko = obfsPassword != null && p.query["obfs"]?.trim().equals("gecko", ignoreCase = true),
         )
     }
 

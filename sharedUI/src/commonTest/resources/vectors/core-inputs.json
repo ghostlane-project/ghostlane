@@ -130,6 +130,26 @@
       "helloNote": null
     },
     {
+      "name": "hysteria2-gecko",
+      "kind": "Hysteria2",
+      "shape": "hysteria2",
+      "link": "hysteria2://PASSWORD123@127.0.0.1:443?sni=www.microsoft.com&obfs=gecko&obfs-password=OBFSPW&insecure=1#RU-hy2-gecko",
+      "spec": {
+        "kind": "hysteria2",
+        "password": "PASSWORD123",
+        "host": "127.0.0.1",
+        "port": 443,
+        "sni": "www.microsoft.com",
+        "obfsPassword": "OBFSPW",
+        "insecure": true,
+        "tag": "RU-hy2-gecko",
+        "certPinSha256": null,
+        "gecko": true
+      },
+      "reference": "core-hysteria2-gecko",
+      "helloNote": null
+    },
+    {
       "name": "reality",
       "kind": "Reality",
       "shape": "reality",

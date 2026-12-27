@@ -133,6 +133,7 @@ pub fn spec_from_link(raw: &str) -> Result<Spec, String> {
             insecure: line.insecure,
             tag: line.label,
             cert_pin_sha256: non_empty(&line.pin_sha256),
+            gecko: line.gecko,
         }));
     }
     Err("this line cannot be connected by this version".to_string())

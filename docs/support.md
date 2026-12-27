@@ -34,7 +34,7 @@ The list appears grouped by where it came from. Pick a server and tap **Connect*
   Rooms have a fixed number of slots; the occupancy bar shows how full each one
   is before you join.
 - **VLESS with Reality**, **VLESS over TLS** (including through a CDN),
-  **Hysteria2** (with Salamander obfuscation) and **XHTTP**.
+  **Hysteria2** (with Salamander or Gecko obfuscation) and **XHTTP**.
 - **WebTunnel**: from outside it is a visit to an ordinary website, with its own
   domain and certificate. Worth trying where Reality or Hysteria2 is cut.
 

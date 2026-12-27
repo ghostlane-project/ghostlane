@@ -1,4 +1,4 @@
-//! Hysteria2, with or without Salamander.
+//! Hysteria2, with or without Salamander or Gecko.
 
 use super::{not_mine, Line};
 use crate::json::{Json, Object};
@@ -9,6 +9,11 @@ use crate::text::if_blank;
 pub struct Hysteria2;
 
 const SLUG: &str = "hysteria2";
+
+/// What a client of Hysteria's own sends Gecko's pieces in when it is told no
+/// sizes, and a link has no place for them. Whatever sizes a server was given,
+/// it reads these: they are the sender's business.
+const GECKO_SIZES: &str = "512-1200";
 
 fn own(spec: &Spec) -> &crate::spec::Hysteria2 {
     match spec {
@@ -31,7 +36,7 @@ impl Line for Hysteria2 {
     }
 
     /// Refused: a pin that is not a SHA-256 in hex, a password the core will
-    /// not send, and a Salamander password outside 4 to 4096 bytes. A link
+    /// not send, and an obfuscation's password outside 4 to 4096 bytes. A link
     /// asked to skip verification with no pin is carried.
     fn refusal(&self, spec: &Spec) -> Option<String> {
         let s = own(spec);
@@ -71,7 +76,8 @@ impl Line for Hysteria2 {
     /// The core's `hysteria` protocol at version 2 over its QUIC transport
     /// with TLS: no fingerprint, no ALPN, a published pin verified and
     /// `insecure=1` written only when there is none. Under Salamander the
-    /// Chrome parrot is off.
+    /// Chrome parrot is off. Gecko is Salamander's mask with sizes for the
+    /// pieces the handshake is cut into: the core knows it by `packetSize`.
     fn put_outbound(&self, spec: &Spec, out: &mut Object) {
         let s = own(spec);
         out.put("protocol", "hysteria");
@@ -102,6 +108,9 @@ impl Line for Hysteria2 {
         if let Some(obfs) = &s.obfs_password {
             let mut salamander_settings = Object::new();
             salamander_settings.put("password", obfs);
+            if s.gecko {
+                salamander_settings.put("packetSize", GECKO_SIZES);
+            }
             let mut salamander = Object::new();
             salamander.put("type", "salamander");
             salamander.put("settings", salamander_settings);

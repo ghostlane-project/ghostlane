@@ -7,7 +7,8 @@
 
 ### Servers
 
-- Servers that were left out of a list without a word now appear: a slash after the port, and a Hysteria 2 address with no port or with several, are read as they are meant.
+- Servers that were left out of a list without a word now appear: those with a slash after the port, and Hysteria 2 ones with no port or a list of ports, of which the first is used.
+- Hysteria 2 servers that use the newer obfuscation, Gecko, connect.
 - VMess servers from older lists connect, whatever alterId or cipher name they come with, as long as the server takes today's handshake too. A long VMess transfer no longer breaks off after about half a gigabyte.
 - VLESS servers that use VLESS Encryption can be added from a link.
 - On Android, a provider's "add" button made for v2rayNG, Hiddify, sing-box, Clash, Clash Meta or FlClashX can open Ghostlane. It asks before it adds the list.

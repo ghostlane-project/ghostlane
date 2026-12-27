@@ -99,6 +99,7 @@ class CoreInputVectorsTest {
                 put("kind", "hysteria2"); put("password", spec.password); put("host", spec.host); put("port", spec.port)
                 put("sni", spec.sni); put("obfsPassword", spec.obfsPassword); put("insecure", spec.insecure)
                 put("tag", spec.tag); put("certPinSha256", spec.certPinSha256)
+                if (spec.gecko) put("gecko", true)
             }
             is OutboundSpec.Trojan -> {
                 put("kind", "trojan"); put("password", spec.password); put("host", spec.host); put("port", spec.port)
@@ -145,7 +146,7 @@ class CoreInputVectorsTest {
         "hysteria2" -> OutboundSpec.Hysteria2(
             password = o.text("password"), host = o.text("host"), port = o.number("port"), sni = o.text("sni"),
             obfsPassword = o.textOrNull("obfsPassword"), insecure = o.flag("insecure"), tag = o.text("tag"),
-            certPinSha256 = o.textOrNull("certPinSha256"),
+            certPinSha256 = o.textOrNull("certPinSha256"), gecko = "gecko" in o && o.flag("gecko"),
         )
         "trojan" -> OutboundSpec.Trojan(
             password = o.text("password"), host = o.text("host"), port = o.number("port"),

@@ -71,7 +71,9 @@ internal class WindowsTunController(
         val physical = physicalRoute()
         plan.spared.forEach { require(IPV4.matches(it)) { "a spared address is an IPv4 address: $it" } }
         val spared = plan.spared.filter(::wantsRoute).map { WindowsRouteRecord("$it/32", physical.index, physical.gateway) }
-        journal.write(WindowsTunRecord(adapter = plan.adapter, hev = hev.toAbsolutePath().toString(), routes = spared))
+        // No route yet: the sweep takes away every one the journal names, and until
+        // the script has said which were there already, one may be another program's.
+        journal.write(WindowsTunRecord(adapter = plan.adapter, hev = hev.toAbsolutePath().toString()))
         // Beside hev, which is in the directory only administrators can write: its config and its log
         // are as much the elevated process's as the program is.
         val directory = hev.toAbsolutePath().parent
@@ -91,7 +93,8 @@ internal class WindowsTunController(
         try {
             windowsPowerShell(adapterUpScript(plan), timeoutSeconds = 90)
             check(process.isAlive) { "hev ended" }
-            leaveOthersRoutes(windowsPowerShell(routesUpScript(plan, physical, spared), timeoutSeconds = 60))
+            journal.update { it.copy(routes = spared) }
+            leaveOthersRoutes(layRoutes(routesUpScript(plan, physical, spared)))
             if (plan.dnsGuard) guard.apply(plan.adapter, MAPDNS_ADDRESS)
             check(ownsDefaultRoutes(plan.adapter)) { "the adapter ${plan.adapter} does not carry the default route" }
         } catch (failure: Throwable) {
@@ -129,7 +132,7 @@ internal class WindowsTunController(
         val move = planSparedMove(record.routes, now, addresses)
         if (move.remove.isNotEmpty() || move.add.isNotEmpty()) {
             journal.update { it.copy(routes = it.routes + move.add) }
-            val said = windowsPowerShell(moveSparedScript(move, now), timeoutSeconds = 60)
+            val said = layRoutes(moveSparedScript(move, now))
             journal.update { it.copy(routes = move.keep + move.add) }
             leaveOthersRoutes(said)
             addLog("Windows TUN: the spared routes follow the way out to ${now.alias} (${now.gateway}): " +
@@ -148,6 +151,14 @@ internal class WindowsTunController(
     suspend fun spare(address: String) {
         if (running == null || !wantsRoute(address) || journal.read()?.sparesOnly(address) == true) return
         followWayOut(listOf(address))
+    }
+
+    /** Runs a script that lays routes. One that fails part way has said which it found laid before that. */
+    private suspend fun layRoutes(script: String): String = try {
+        windowsPowerShell(script, timeoutSeconds = 60)
+    } catch (failure: IllegalStateException) {
+        leaveOthersRoutes(failure.message.orEmpty())
+        throw failure
     }
 
     /** Takes out of the journal the routes a script said it found laid: they are not this tunnel's to remove. */
@@ -489,10 +500,12 @@ internal class WindowsTunController(
                 appendLine("§ErrorActionPreference = 'Stop'")
                 appendLine("function Step(§what, [scriptblock]§block) { try { & §block } catch { [Console]::Error.WriteLine(§what + ' failed: ' + §_.Exception.Message); exit 1 } }")
                 for (route in move.remove) {
+                    // By its hop too: another program's route to the same server by another one stays.
+                    val hop = route.nextHop?.let { "-NextHop ${it.powershellString()} " }.orEmpty()
                     appendLine(
                         "Step ${("Remove-NetRoute " + route.prefix + " if " + route.interfaceIndex).powershellString()} { " +
                             "Remove-NetRoute -DestinationPrefix ${route.prefix.powershellString()} -InterfaceIndex ${route.interfaceIndex} " +
-                            "-Confirm:§false -ErrorAction SilentlyContinue }"
+                            "$hop-Confirm:§false -ErrorAction SilentlyContinue }"
                     )
                 }
                 for (route in move.add) {
