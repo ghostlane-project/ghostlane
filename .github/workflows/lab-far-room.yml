@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   room:
-    name: mtslink
+    name: dion
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -29,8 +29,7 @@ jobs:
       - name: Rooms
         shell: bash
         env:
-          ROOMS: ${{ secrets.GATE_MTSLINK_ROOMS }}
+          ROOMS: ${{ secrets.GATE_DION_ROOMS }}
         run: |
           echo "rooms in the pool: $(printf %s "$ROOMS" | tr ', ' '\n\n' | grep -c .)"
-          bash lab/far/run.sh mtslink T X
-          python3 -I lab/far/up.py mtslink 400 today/today after/after after/after today/today
+          SECS=6 python3 -I lab/far/up.py dion 540 today/today after/after after/after today/today
