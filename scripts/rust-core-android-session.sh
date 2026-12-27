@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# rust-core-android-session.sh: sourced by rust-core-android-kill.sh and
-# rust-core-android-soak.sh, never run. A session of the app on the Rust core
-# that the booted emulator runs outside any instrumentation:
+# rust-core-android-session.sh: sourced by rust-core-android-kill.sh, -rest.sh and
+# -soak.sh, never run. A session of the app on the Rust core that the booted
+# emulator runs outside any instrumentation:
 #
 #   session_open <apk dir> <out dir> <name>
 #       the host's line (rust-core-android-host.py serve: a VLESS REALITY line

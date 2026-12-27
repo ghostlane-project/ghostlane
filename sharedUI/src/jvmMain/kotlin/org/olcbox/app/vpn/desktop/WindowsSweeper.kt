@@ -187,10 +187,11 @@ internal class WindowsSweeper(
             buildString {
                 appendLine("§ErrorActionPreference = 'SilentlyContinue'")
                 for (r in routes) {
+                    val hop = r.nextHop?.let { " -NextHop " + it.powershellString() }.orEmpty()
                     appendLine("§p = ${r.prefix.powershellString()}; §i = ${r.interfaceIndex}")
                     appendLine(
-                        "if (Get-NetRoute -DestinationPrefix §p -InterfaceIndex §i) { " +
-                            "Remove-NetRoute -DestinationPrefix §p -InterfaceIndex §i -Confirm:§false; ('route ' + §p) }"
+                        "if (Get-NetRoute -DestinationPrefix §p -InterfaceIndex §i$hop) { " +
+                            "Remove-NetRoute -DestinationPrefix §p -InterfaceIndex §i$hop -Confirm:§false; if (§?) { 'route ' + §p } }"
                     )
                 }
                 append(WindowsDnsGuard.removeLines(announce = true))

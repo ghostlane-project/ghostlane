@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # K3, the Android emulator matrix (rust-core-android.yml), and its scripts. Fails when
 #   - the e2e job's matrix lacks a leg of API 24, 29, 34, 35 (4 KiB pages)
-#     or 35 (16 KiB pages), x86_64, or a leg does not run both every class of
-#     the package (rust-core-android-e2e.sh) and the kill (-kill.sh);
+#     or 35 (16 KiB pages), x86_64, or a leg does not run every class of the
+#     package (rust-core-android-e2e.sh), the kill (-kill.sh) and the rest after
+#     four sessions (-rest.sh);
 #   - the soak job runs on anything but a workflow_dispatch that asks for it;
 #   - RustSplitE2ETest or RustKillE2ETest is missing, or a helper file of the
 #     package (ShellNet.kt, RustE2eDevice.kt) holds a test, so that the e2e
@@ -22,6 +23,10 @@
 #     restart it; or K3's table (the k3 job's own script) fails on what D16
 #     only reports as a fact, or does not keep the session's going down with
 #     the process and coming back by the app's next start as a cell of its own;
+#   - rust-core-android-rest.sh, on that adb, is red where the sessions left
+#     nothing behind, or passes where each left a thread that works, a thread that
+#     waits or an open file; or what it runs on the device does not tell a process
+#     that works from one that rests;
 #   - its `meminfo` misreads Android 6's or Android 15's dumpsys, or its
 #     `soak-summary` calls a growing curve, a restarted process or failed
 #     fetches flat, or a flat clean curve not flat;
@@ -61,10 +66,10 @@ if "ram-size: ${{ matrix.leg.ram }}" not in e2e or "disk-size: ${{ matrix.leg.di
 if len(re.findall(r"^\s+- \{ api: \d+, target: \w+, pages: \d+k, ram: \d+M, disk: (?:\d+M|'')\s*\}$", e2e, re.M)) != 5:
     problems.append("a K3 leg does not name its api, target, pages, ram and disk")
 script = re.search(r"^\s+script: (.*)$", e2e, re.M)
-if not script or "rust-core-android-e2e.sh" not in script.group(1) or "rust-core-android-kill.sh" not in script.group(1):
-    problems.append("a leg does not run both rust-core-android-e2e.sh and rust-core-android-kill.sh")
-elif not re.search(r'\[ "\$e" -eq 0 \] && \[ "\$k" -eq 0 \]\s*$', script.group(1)):
-    problems.append("a leg's exit is not both scripts' verdicts")
+if not script or not all("rust-core-android-%s.sh" % s in script.group(1) for s in ("e2e", "kill", "rest")):
+    problems.append("a leg does not run rust-core-android-e2e.sh, rust-core-android-kill.sh and rust-core-android-rest.sh")
+elif not re.search(r'\[ "\$e" -eq 0 \] && \[ "\$k" -eq 0 \] && \[ "\$r" -eq 0 \]\s*$', script.group(1)):
+    problems.append("a leg's exit is not all three scripts' verdicts")
 if "fail-fast: false" not in e2e:
     problems.append("one red leg cancels the others (fail-fast)")
 if "if: ${{ github.event_name == 'workflow_dispatch' && inputs.soak }}" not in soak:
@@ -76,7 +81,7 @@ if "needs: [app, e2e]" not in k3 or "!cancelled()" not in k3:
 for p in problems:
     print("FAIL " + p)
 if not problems:
-    print("ok   the e2e matrix runs every class and the kill on every leg; the soak only by dispatch; k3 reads every leg")
+    print("ok   the e2e matrix runs every class, the kill and the rest on every leg; the soak only by dispatch; k3 reads every leg")
 sys.exit(1 if problems else 0)
 EOF
 
@@ -222,20 +227,37 @@ fi
 # A stand-in for adb and the emulator behind it: one app process, its tun0 and its log.
 # SIGKILL (and SIGABRT) takes the process and tun0; with FAKE_RESTART=android, Android
 # starts the service again in a new process at once, as START_REDELIVER_INTENT asks.
+# With the app open on the screen its process stays through the sessions, and
+# FAKE_LEAVES says what each of them leaves in it: nothing, work, thread or file.
 mkdir -p "$tmp/fake"
 cat > "$tmp/fake/adb" << 'EOF'
 #!/usr/bin/env bash
 st=$FAKE_STATE
 pid() { cat "$st/pid" 2> /dev/null; }
-up() {
+process() {
   local n
   n=$(($(cat "$st/next" 2> /dev/null || echo 4000) + 1))
-  echo "$n" > "$st/next"; echo "$n" > "$st/pid"; : > "$st/tun"; : > "$st/service"
+  echo "$n" > "$st/next"; echo "$n" > "$st/pid"
+}
+up() {
+  local n
+  [ -f "$st/open" ] || process
+  n=$(pid)
+  echo x >> "$st/sessions"; : > "$st/tun"; : > "$st/service"
   printf 'D/OlcboxVpnService(%s): Rust core ready on 127.0.0.1:1\nD/OlcboxVpnService(%s): VPN tunnel established\n' "$n" "$n" >> "$st/log"
 }
-down() { rm -f "$st/pid" "$st/tun"; }
+down() { rm -f "$st/tun"; [ -f "$st/open" ] || rm -f "$st/pid"; }
+# What the device's own script says of the process, after so many sessions.
+at_rest() {
+  local n work=0 files=90 i
+  n=$(wc -l 2> /dev/null < "$st/sessions" || echo 0)
+  [ "${FAKE_LEAVES:-}" = work ] && work=$((n * 300))
+  [ "${FAKE_LEAVES:-}" = file ] && files=$((files + n))
+  printf 'ticks %s\nfiles %s\nthread main\nthread binder:1_%s\n' "$((work + 1))" "$files" "$n"
+  if [ "${FAKE_LEAVES:-}" = thread ]; then for i in $(seq 1 "$n"); do echo "thread left-$i"; done; fi
+}
 case "$1" in
-  install) echo Success ;;
+  install | push) echo Success ;;
   root | unroot | wait-for-device) ;;
   logcat) case "$2" in -c) : > "$st/log" ;; -G) ;; *) cat "$st/log" 2> /dev/null ;; esac ;;
   shell)
@@ -255,6 +277,8 @@ case "$1" in
       "ls -d /proc/"*) if [ -n "$(pid)" ] && [ "${cmd#ls -d /proc/}" = "$(pid)" ]; then echo "/proc/$(pid)"; else echo "no such file" >&2; fi ;;
       "cat /proc/net/dev") echo "lo: 0"; [ -f "$st/tun" ] && echo "tun0: 0" ;;
       "dumpsys activity services "*) [ -f "$st/service" ] && echo "  * ServiceRecord{1 u0 org.proofkit.app/org.olcbox.app.vpn.service.OlcboxVpnService}" ;;
+      "am start -W "*) process; : > "$st/open"; echo "Status: ok" ;;
+      "su 0 sh /data/local/tmp/pk-rest.sh $(pid)") at_rest ;;
       *DEBUG_START_VPN* | "su 0 am start"*) up; echo "Broadcast completed: result=0" ;;
       *DEBUG_STOP_VPN*) down; rm -f "$st/service" ;;
       "su 0 kill -9 "* | "kill -9 "* | "su 0 kill -6 "*)
@@ -305,6 +329,53 @@ rc=$(kill_leg restart android)
 grep -q '^RESULT android-restart: yes' "$k3root/out/k3/k3-restart/kill/results.txt" \
   && ok "an Android restart is reported, not judged" || bad "the restart leg did not report 'android-restart: yes'"
 
+# The rest after the sessions, five runs at once: on both legs for the table, then with
+# something left behind by every session.
+rest_dir() { case "$1" in norestart | restart) echo "$k3root/out/k3/k3-$1/rest" ;; *) echo "$tmp/rest-$1" ;; esac; }
+rest_leg() {
+  local d leaves=$1 rc=0
+  d=$(rest_dir "$1")
+  case "$1" in norestart | restart) leaves=nothing ;; esac
+  mkdir -p "$d" "$d.state"
+  PATH="$tmp/fake:$PATH" FAKE_STATE="$d.state" FAKE_LEAVES="$leaves" FAKE_HITS="$d/host/hits" \
+    XRAY_SERVER="$tmp/xray" timeout 150 bash "$root/scripts/rust-core-android-rest.sh" "$tmp/apks" "$d" > "$d.log" 2>&1 || rc=$?
+  echo "$rc" > "$d.rc"
+}
+rest_runs=()
+for run in norestart restart work thread file; do rest_leg "$run" & rest_runs+=($!); done
+wait "${rest_runs[@]}"
+rest_said() { grep '^RESULT' "$(rest_dir "$1")/results.txt" | tail -n 3 | tr '\n' ' '; }
+for run in norestart restart; do
+  [ "$(cat "$(rest_dir "$run").rc")" -eq 0 ] && ok "the rest passes where four sessions left nothing behind" \
+    || bad "the rest was red where nothing was left behind: $(rest_said "$run")"
+done
+rest_is_red() {
+  if [ "$(cat "$(rest_dir "$1").rc")" -ne 0 ] && grep -q "^RESULT FAIL $2" "$(rest_dir "$1")/results.txt"; then
+    ok "the rest is red where every session leaves this behind: $1"
+  else
+    bad "every session left this behind: $1, and the rest said: $(rest_said "$1")"
+  fi
+}
+rest_is_red work "with every session ended the app still works"
+rest_is_red thread "every session left a thread behind: left-N 1 -> 4"
+rest_is_red file "every session left a file open: 91, then 94"
+# What it runs on the device, here on a process that works and on one that rests.
+python3 -c 'while True: pass' &
+works=$!
+"$real_sleep" 60 &
+rests=$!
+"$real_sleep" 0.2
+sed 's/sleep 3$/sleep 0.5/' "$k3root/out/k3/k3-restart/rest/pk-rest.sh" > "$tmp/pk-rest.sh"
+at_work=$(sh "$tmp/pk-rest.sh" "$works" | sed -n 's/^ticks //p')
+at_rest=$(sh "$tmp/pk-rest.sh" "$rests")
+kill "$works" "$rests" 2> /dev/null || true
+wait "$works" "$rests" 2> /dev/null || true
+if [ "${at_work:-0}" -ge 15 ] && grep -qx 'ticks 0' <<< "$at_rest" && grep -qx 'thread sleep' <<< "$at_rest"; then
+  ok "the device's script tells a process that works from one that rests"
+else
+  bad "the device's script: ${at_work:-nothing} ticks of a process that works, and of one that rests: $(tr '\n' ' ' <<< "$at_rest")"
+fi
+
 # K3's table, the k3 job's own script, on those two legs.
 python3 - "$wf" "$tmp/table.py" << 'EOF' || fail=1
 import re, sys, textwrap
@@ -336,6 +407,8 @@ elif down != ["pass, back by the next start", "pass, back by Android"]:
     problems.append("the down-and-back row is %r, not a pass by the next start and a pass by Android" % down)
 if android != ["none (fact)", "yes (fact)"]:
     problems.append("the table's Android restart row is %r, not a reported none and yes" % android)
+if rows.get("at rest after four sessions") != ["pass", "pass"]:
+    problems.append("the row of the rest after the sessions is %r" % rows.get("at rest after four sessions"))
 if rows.get("StandInE2ETest") != ["pass 1", "pass 1"]:
     problems.append("the class's row is %r" % rows.get("StandInE2ETest"))
 if sys.argv[2] != "0" or "every cell passed" not in lines:
@@ -414,7 +487,7 @@ curve 0 "" 1 > "$tmp/failing.csv"
 [ "$(verdict "$tmp/restarted.csv")" = "not flat" ] && ok "soak-summary: a restarted process fails the soak" || bad "soak-summary passed a soak whose process restarted"
 [ "$(verdict "$tmp/failing.csv")" = "not flat" ] && ok "soak-summary: a tenth of the rounds failing fails the soak" || bad "soak-summary passed a soak whose fetches failed"
 
-for s in session kill soak e2e; do
+for s in session kill rest soak e2e; do
   bash -n "$root/scripts/rust-core-android-$s.sh" && ok "rust-core-android-$s.sh parses" || bad "rust-core-android-$s.sh does not parse"
 done
 

@@ -12,6 +12,9 @@
 #   - the default route is split (0.0.0.0/1, 128.0.0.0/1) onto the adapter, an
 #     address that must stay outside keeps the physical way, and after the stop
 #     the adapter, the routes and the record of them are gone;
+#   - a route another program holds to the same server is used and left in
+#     place, and a server on this machine gets none (Windows does not remove
+#     one to 127.0.0.1, and a second connect found it there);
 #   - the DNS guard: a name no resolver knows is answered inside the tunnel,
 #     the Dnscache service is blocked from every resolver but the tunnel's, and
 #     the rules and the name rule are gone after the stop;
