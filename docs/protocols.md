@@ -19,6 +19,10 @@ A link that asks for something the app cannot carry is left out at import
 rather than added as a server that can never connect: a Shadowsocks plugin or
 stream cipher, Trojan over Reality, VMess over mKCP or QUIC, SOCKS5 over TLS.
 
+A link may put a `/` between the port and the `?`, as Hysteria 2's own links do. A
+Hysteria2 link with no port means 443. One that lists ports for port hopping
+(`443,20000-50000`) is dialled on the first of them: Ghostlane does not hop between ports.
+
 A **SOCKS5** proxy (`socks5://user:password@host:port`, or `socks://` as v2rayN writes
 it) is for a program that does the encryption itself, such as one that listens on this
 device, or for a proxy on a network you trust. What the app sends to it is not

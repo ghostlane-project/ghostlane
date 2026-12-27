@@ -75,8 +75,42 @@ struct Parts {
     tag: String,
 }
 
+/// host:port as a link writes it, cut into the host and the port's text; none
+/// where there is no port. One `/` after it is the path a link writer puts
+/// before `?`, and no part of the address. Hysteria 2's own scheme lets the
+/// port be left out, for 443, or be a list to hop through, of which the first
+/// is dialled: nothing here hops.
+pub fn cut_host_port(authority: &str, hysteria: bool) -> Option<(&str, &str)> {
+    let text = authority.strip_suffix('/').unwrap_or(authority);
+    let colon = text.rfind(':');
+    // The colons inside an IPv6 address's brackets are not the port's.
+    if hysteria && colon <= text.rfind(']') {
+        let bare = !text.contains('/') && (!text.contains(']') || text.ends_with(']'));
+        return bare.then_some((text, "443"));
+    }
+    let colon = colon?;
+    let port = &text[colon + 1..];
+    let port = if hysteria { first_port(port) } else { port };
+    Some((&text[..colon], port))
+}
+
+/// The first port of a list such as `443,20000-50000`; text that is no such
+/// list comes back as it is.
+fn first_port(ports: &str) -> &str {
+    let list = ports.split(',').all(|item| {
+        item.split('-').count() <= 2
+            && item
+                .split('-')
+                .all(|port| port.parse::<u16>().is_ok_and(|port| port > 0))
+    });
+    match ports.split([',', '-']).next() {
+        Some(first) if list => first,
+        _ => ports,
+    }
+}
+
 /// `scheme://userinfo@host:port?query#tag`, the app's `LinkParser.splitLink`.
-fn split_link(s: &str, scheme: &str) -> Result<Parts, String> {
+fn split_link(s: &str, scheme: &str, hysteria: bool) -> Result<Parts, String> {
     let body = s.strip_prefix(scheme).unwrap_or(s);
     let (body, tag) = match body.split_once('#') {
         Some((before, tag)) => (before, url_decode(tag).trim().to_string()),
@@ -88,17 +122,15 @@ fn split_link(s: &str, scheme: &str) -> Result<Parts, String> {
     };
     let at = body.rfind('@').ok_or("no credentials before @")?;
     let (userinfo, host_port) = (&body[..at], &body[at + 1..]);
-    let colon = host_port.rfind(':').ok_or("no host:port")?;
-    if colon == 0 {
+    let (host, port) = cut_host_port(host_port, hysteria).ok_or("no host:port")?;
+    if host.is_empty() {
         return Err("no host:port".to_string());
     }
-    let port: i32 = host_port[colon + 1..]
-        .parse()
-        .map_err(|_| "bad port".to_string())?;
+    let port: i32 = port.parse().map_err(|_| "bad port".to_string())?;
     if !(1..=65535).contains(&port) {
         return Err("bad port".to_string());
     }
-    let host = host_port[..colon].trim_matches(['[', ']']);
+    let host = host.trim_matches(['[', ']']);
     if host.is_empty() || userinfo.is_empty() {
         return Err("empty host or credentials".to_string());
     }
@@ -122,8 +154,8 @@ pub fn parse_vless(line: &str) -> Result<VlessLine, Refusal> {
     if !line.starts_with("vless://") {
         return Err(Refusal::NotVless);
     }
-    let p =
-        split_link(line, "vless://").map_err(|why| Refusal::Line(format!("vless line: {why}")))?;
+    let p = split_link(line, "vless://", false)
+        .map_err(|why| Refusal::Line(format!("vless line: {why}")))?;
     let q = &p.query;
     let typ = query_value(q, "type").trim().to_lowercase();
     let typ = if typ.is_empty() { "tcp" } else { &typ };
@@ -209,8 +241,8 @@ pub fn parse_hy2(line: &str) -> Result<Hy2Line, Refusal> {
     } else {
         return Err(Refusal::NotHy2);
     };
-    let p =
-        split_link(line, scheme).map_err(|why| Refusal::Line(format!("hysteria2 line: {why}")))?;
+    let p = split_link(line, scheme, true)
+        .map_err(|why| Refusal::Line(format!("hysteria2 line: {why}")))?;
     let q = &p.query;
     let label = if p.tag.is_empty() {
         p.host.clone()

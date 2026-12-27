@@ -966,6 +966,22 @@ mod answer_tests {
 
     const XHTTP_LINK: &str = "vless://00000000-0000-4000-8000-000000000000@203.0.113.9:8444?type=xhttp&security=reality&encryption=none&pbk=AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA&sid=ab12&fp=chrome&sni=yandex.ru&path=/pk&host=yandex.ru&mode=packet-up#DE";
 
+    /// A line `list` takes is one `connect` can start: the slash before the
+    /// query and a Hysteria 2 link with no port are read here too.
+    #[test]
+    fn a_spec_is_made_of_a_link_with_a_slash_or_without_a_port() {
+        let spec = spec_from_link("vless://u@192.0.2.1:8443/?security=none").expect("a spec");
+        assert!(
+            matches!(&spec, Spec::Vless(line) if line.host == "192.0.2.1" && line.port == 8443),
+            "{spec:?}"
+        );
+        let spec = spec_from_link("hysteria2://pw@192.0.2.1/?sni=s.example").expect("a spec");
+        assert!(
+            matches!(&spec, Spec::Hysteria2(line) if line.host == "192.0.2.1" && line.port == 443),
+            "{spec:?}"
+        );
+    }
+
     /// The front's own core carries an XHTTP line: the line's stream settings
     /// are on its way out, and the probe's and the user's inbounds are on its
     /// way in, with no SOCKS outbound standing in for the line.

@@ -35,7 +35,7 @@ object LinkParser {
         val tag: String,
     )
 
-    private fun splitLink(s: String, scheme: String): Parts? {
+    private fun splitLink(s: String, scheme: String, hysteria: Boolean = false): Parts? {
         val body = s.removePrefix(scheme)
         val hashIdx = body.indexOf('#')
         val tag = if (hashIdx >= 0) urlDecode(body.substring(hashIdx + 1)) else ""
@@ -46,13 +46,37 @@ object LinkParser {
         val atIdx = authority.lastIndexOf('@')
         if (atIdx < 0) return null
         val userinfo = authority.substring(0, atIdx)
-        val hostPort = authority.substring(atIdx + 1)
-        val colon = hostPort.lastIndexOf(':')
-        if (colon <= 0) return null
-        val host = hostPort.substring(0, colon)
-        val port = hostPort.substring(colon + 1).toIntOrNull() ?: return null
+        val (host, portText) = cutHostPort(authority.substring(atIdx + 1), hysteria) ?: return null
+        val port = portText.toIntOrNull() ?: return null
         if (host.isBlank()) return null
         return Parts(userinfo, host, port, query, tag)
+    }
+
+    /**
+     * host:port as a link writes it, cut into the host and the port's text; null
+     * where there is no port. One `/` after it is the path a link writer puts
+     * before `?`, and no part of the address. Hysteria 2's own scheme lets the
+     * port be left out, for 443, or be a list to hop through, of which the first
+     * is dialled: nothing here hops.
+     */
+    private fun cutHostPort(authority: String, hysteria: Boolean): Pair<String, String>? {
+        val text = authority.removeSuffix("/")
+        val colon = text.lastIndexOf(':')
+        // The colons inside an IPv6 address's brackets are not the port's.
+        if (hysteria && colon <= text.lastIndexOf(']')) {
+            val bare = '/' !in text && (']' !in text || text.endsWith(']'))
+            return if (bare) text to "443" else null
+        }
+        if (colon < 0) return null
+        val port = text.substring(colon + 1)
+        return text.substring(0, colon) to if (hysteria) firstPort(port) else port
+    }
+
+    /** The first port of a list such as `443,20000-50000`; text that is no such list comes back as it is. */
+    private fun firstPort(ports: String): String {
+        val items = ports.split(',').map { it.split('-') }
+        val list = items.all { item -> item.size <= 2 && item.all { it.toIntOrNull() in 1..65535 } }
+        return if (list) items[0][0] else ports
     }
 
     private fun parseVless(s: String): OutboundSpec.Vless? {
@@ -101,7 +125,7 @@ object LinkParser {
     }
 
     private fun parseHy2(s: String, scheme: String): OutboundSpec.Hysteria2? {
-        val p = splitLink(s, scheme) ?: return null
+        val p = splitLink(s, scheme, hysteria = true) ?: return null
         return OutboundSpec.Hysteria2(
             password = percentDecode(p.userinfo),
             host = p.host,
