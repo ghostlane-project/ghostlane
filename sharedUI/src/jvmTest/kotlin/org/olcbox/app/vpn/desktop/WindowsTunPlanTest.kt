@@ -73,7 +73,8 @@ class WindowsTunPlanTest {
         journal.update { it.copy(guard = false) }
         assertEquals(false, journal.read()!!.guard)
         val script = WindowsSweeper.removeScript(record.routes)
-        assertTrue("Remove-NetRoute -DestinationPrefix \$p -InterfaceIndex \$i" in script)
+        assertTrue("Remove-NetRoute -DestinationPrefix \$p -InterfaceIndex \$i -NextHop '10.1.0.1' " in script, "another program's route by another hop is not ours")
+        assertTrue("if (\$?) { 'route ' + \$p }" in script, "said to be removed whether or not it was")
         assertTrue("'203.0.113.77/32'" in script)
         journal.clear()
         assertNull(journal.read())
@@ -108,6 +109,27 @@ class WindowsTunPlanTest {
         assertEquals(listOf(WindowsRouteRecord("203.0.113.77/32", 7, "192.168.1.1")), move.keep)
         assertEquals(listOf(WindowsRouteRecord("198.51.100.5/32", 7, "192.168.1.1")), move.remove)
         assertEquals(listOf(WindowsRouteRecord("192.0.2.9/32", 7, "192.168.1.1")), move.add, "the tunnel's own answer is no server's address")
+    }
+
+    @Test fun aServerOnThisMachineGetsNoRoute() {
+        assertFalse(WindowsTunController.wantsRoute("127.0.0.1"), "Windows lays such a route once and never removes it")
+        assertFalse(WindowsTunController.wantsRoute("127.0.0.9"))
+        val own = java.net.NetworkInterface.getNetworkInterfaces().toList()
+            .flatMap { it.inetAddresses.toList() }.filterIsInstance<java.net.Inet4Address>().map { it.hostAddress }
+        assertTrue(own.isNotEmpty() && own.none(WindowsTunController::wantsRoute), "$own: by the gateway none of them is reached")
+        assertTrue(WindowsTunController.wantsRoute("203.0.113.77"))
+        val move = WindowsTunController.planSparedMove(emptyList(), moved, addresses = listOf("127.0.0.1", "203.0.113.77"))
+        assertEquals(listOf(WindowsRouteRecord("203.0.113.77/32", 7, "192.168.1.1")), move.add)
+    }
+
+    @Test fun aRouteThatIsThereAlreadyIsSaidAndNotAnError() {
+        val route = WindowsRouteRecord("203.0.113.77/32", 12, "10.1.0.1")
+        val script = WindowsTunController.routesUpScript(WindowsTunPlan(socksPort = 1), physical, listOf(route))
+        val key = "-DestinationPrefix '203.0.113.77/32' -InterfaceIndex 12 -NextHop '10.1.0.1'"
+        assertTrue("try { New-NetRoute $key " in script && "catch { if (-not (Get-NetRoute $key " in script, script)
+        assertEquals(setOf("203.0.113.77/32"), WindowsTunController.routesFound("found the route 203.0.113.77/32\r\nsomething else\r\n"))
+        assertTrue(WindowsTunController.routesFound("").isEmpty())
+        assertTrue("'found the route 203.0.113.77/32'" in script)
     }
 
     @Test fun nothingUsableToResolveKeepsTheAddressesAndAnUnmovedRouteIsLeftAlone() {

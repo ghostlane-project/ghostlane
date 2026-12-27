@@ -155,6 +155,32 @@ class WindowsTunRealTest {
         assertTrue(after.bytesIn > before!!.bytesIn && after.bytesOut > before.bytesOut, "the adapter carried it: $before then $after")
     }
 
+    /**
+     * Two servers whose route is not the tunnel's to lay: one a second VPN
+     * holds the same route to, and one on this machine. The second connect is
+     * the one that failed: Windows does not lay a route twice, and one to
+     * 127.0.0.1 it does not remove either.
+     */
+    @Test fun aRouteAnotherProgramHoldsStaysAndAServerOnThisMachineGetsNone() = runBlocking {
+        Assume.assumeTrue(on)
+        val way = controller.physicalRoute()
+        val engine = startEngine(way.alias)
+        val loopback = routeCount("127.0.0.1/32")
+        powershell("route.exe add 203.0.113.78 mask 255.255.255.255 ${way.gateway} if ${way.index} | Out-Null")
+        try {
+            assertEquals(1, routeCount("203.0.113.78/32"), "the other program's route")
+            repeat(2) { connect ->
+                controller.startTunnel(hev(), plan(engine, listOf("203.0.113.78", "127.0.0.1")))
+                assertTrue(adapterThere(), "connect ${connect + 1}: the adapter is up")
+                assertEquals(loopback, routeCount("127.0.0.1/32"), "connect ${connect + 1}: a route was laid to this machine")
+                controller.stopTunnel()
+                assertEquals(1, routeCount("203.0.113.78/32"), "connect ${connect + 1}: the other program's route went with the tunnel")
+            }
+        } finally {
+            powershell("Remove-NetRoute -DestinationPrefix '203.0.113.78/32' -Confirm:\$false -ErrorAction SilentlyContinue")
+        }
+    }
+
     @Test fun theDefaultRouteIsSplitOntoTheAdapterAndTheServerStaysOut() = runBlocking {
         Assume.assumeTrue(on)
         val way = controller.physicalRoute()
