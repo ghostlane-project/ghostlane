@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Whole VPN apps on one Android, one after another: the same server, the same list. A trial."""
-import base64, http.server, json, os, re, subprocess, sys, threading, time
+import base64, concurrent.futures, http.server, json, os, re, statistics, subprocess, sys, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "../../scripts/speed"))
@@ -10,6 +10,10 @@ import lines as speed_lines  # noqa: E402
 HOST = "172.17.0.1"
 SERVER, LIST = 8443, 8088
 OUT = os.path.abspath("shots")
+# An address no app takes for a private one. It is on this machine's lo alone, and Android is refused it but through
+# the server, so what arrives has gone through the app.
+speed.PAYLOAD_IP = "11.22.33.44"
+TLS = True
 URL = "http://%s:%d/sub/abc123" % (HOST, LIST)
 APPS = {
     "a1": ("org.proofkit.app", "ghostlane://add/" + URL),
@@ -61,6 +65,8 @@ def tap(text, pattern):
 
 def servers(folder):
     subprocess.run(["ip", "address", "replace", speed.PAYLOAD_IP + "/32", "dev", "lo"], check=True)
+    subprocess.run(["iptables", "-I", "INPUT", "-i", "docker0", "-d", speed.PAYLOAD_IP, "-j", "REJECT"], check=True)
+    os.sched_setaffinity(0, {2, 3})  # Android has the other two processors
     os.makedirs(folder, exist_ok=True)
     xray = os.path.abspath("engines/xray")
     keys = speed.make_keys(xray, folder)
@@ -126,6 +132,187 @@ def explore():
     os._exit(0)
 
 
+PRESS = {  # what starts the connection on each app's first screen: words, or the name of the thing
+    "a1": r"^(connect|start|tap to connect)", "a2": r"btn_power$", "a3": r"btn_switch$", "a4": r"^start service$", "a5": r"(tap to connect|^connect|^not connected)"}
+
+
+def press(text, pattern):
+    for words, name, _, x, y in nodes(text):
+        if re.search(pattern, words, re.I) or re.search(pattern, name, re.I):
+            shell("input tap %d %d" % (x, y))
+            return True
+    return False
+
+
+def inside(*words, wait=60):
+    """This script again, in Android's own network and as its shell, whose traffic the VPN takes. Its answer, or None."""
+    pid = subprocess.run(["docker", "inspect", "-f", "{{.State.Pid}}", "droid"], capture_output=True, text=True).stdout.strip()
+    out = subprocess.run(["nsenter", "-t", pid, "-n", "setpriv", "--reuid", "2000", "--regid", "2000", "--clear-groups",
+                          sys.executable, os.path.abspath(__file__)] + [str(w) for w in words], capture_output=True, text=True, timeout=wait)
+    try:
+        return json.loads(out.stdout.strip().splitlines()[-1])
+    except (IndexError, ValueError):
+        return None
+
+
+def load(order, streams, port, seconds):
+    going = speed.Load(int(port), order, int(streams), TLS)
+    time.sleep(1.5)
+    before, began = sum(going.moved), time.monotonic()
+    print("go", flush=True)
+    time.sleep(float(seconds))
+    moved, took = sum(going.moved) - before, time.monotonic() - began
+    print(json.dumps({"bytes": moved, "seconds": took, "failed": len(going.failed)}), flush=True)
+    os._exit(0)
+
+
+def page(port, seconds):
+    speed.pages(None, int(port), float(seconds), TLS)
+    os._exit(0)
+
+
+def hold(port):
+    held = speed.hold_open(int(port), TLS)
+    print(json.dumps(len(held)), flush=True)
+    time.sleep(12)
+    os._exit(0)
+
+
+def answer(port):
+    print(json.dumps(speed.answers(int(port))), flush=True)
+    os._exit(0)
+
+
+class Used:
+    """What every process of one app holds and has used: its processor time in seconds, its memory (PSS) in MiB."""
+
+    def __init__(self, package):
+        self.uid = int(re.search(r"(?:userId|appId)=(\d+)", shell("dumpsys package %s | grep -m1 -E 'userId=|appId='" % package)).group(1))
+
+    def pids(self):
+        out = []
+        for pid in filter(str.isdigit, os.listdir("/proc")):
+            try:
+                if os.stat("/proc/" + pid).st_uid == self.uid:
+                    out.append(pid)
+            except OSError:
+                pass
+        return out
+
+    def cpu(self):
+        total = 0
+        for pid in self.pids():
+            try:
+                with open("/proc/%s/stat" % pid) as f:
+                    total += sum(int(x) for x in f.read().rsplit(")", 1)[1].split()[11:13])
+            except OSError:
+                pass
+        return total / os.sysconf("SC_CLK_TCK")
+
+    def memory(self):
+        total = 0
+        for pid in self.pids():
+            try:
+                with open("/proc/%s/smaps_rollup" % pid) as f:
+                    total += int(re.search(r"^Pss:\s+(\d+)", f.read(), re.M).group(1))
+            except (OSError, AttributeError):
+                pass
+        return total / 1024
+
+
+def add(app):
+    """The app as a person gets it, with the server's list added."""
+    package, link = APPS[app]
+    shell("pm clear " + package)
+    shell("appops set %s ACTIVATE_VPN allow; pm grant %s android.permission.POST_NOTIFICATIONS" % (package, package))
+    name = shell("cmd package resolve-activity --brief -c android.intent.category.LAUNCHER %s | tail -1" % package).strip()
+    shell("am start -W -n '%s'" % name)
+    time.sleep(6)
+    if app == "a5":
+        press(shot(app + "-0"), r"^start$")
+        time.sleep(3)
+    shell("am start -W -a android.intent.action.VIEW -d '%s' %s" % (link, package))
+    time.sleep(5)
+    if app in ("a1", "a5"):
+        press(shot(app + "-1"), r"^(add|ok)$")
+    time.sleep(6)
+    if app == "a4":
+        press(shot(app + "-1"), r"^speed$")
+        time.sleep(1)
+
+
+def one(app, port, number, seconds):
+    """Everything about one app, once."""
+    package = APPS[app][0]
+    add(app)
+    seen, found = shot("%s-%d-ready" % (app, number)), {}
+    if not press(seen, PRESS[app]):
+        raise RuntimeError("nothing to press")
+    began = time.monotonic()
+    while not inside("answer", port):
+        if time.monotonic() - began > 40:
+            shot("%s-%d-failed" % (app, number))
+            raise RuntimeError("nothing came through")
+        time.sleep(0.2)
+    found["connect_s"] = time.monotonic() - began
+    time.sleep(2)
+    shot("%s-%d-connected" % (app, number))
+    shell("input keyevent HOME")
+    used = Used(package)
+    time.sleep(15)
+    found["rest_mib"], before = used.memory(), used.cpu()
+    time.sleep(20)
+    found["rest_cpu"] = (used.cpu() - before) / 20 * 100
+    for name, order, streams in (("down", "D", 1), ("up", "U", 1), ("many", "D", 8)):
+        with concurrent.futures.ThreadPoolExecutor(2) as pool:
+            going = pool.submit(inside, "load", order, streams, port, seconds)
+            beside = pool.submit(lambda: (time.sleep(2.2), inside("page", port, seconds - 1.5))[1]) if name == "many" else None
+            time.sleep(2)
+            before, at, peak = used.cpu(), time.monotonic(), []
+            while time.monotonic() - at < seconds - 1:
+                peak.append(used.memory())
+                time.sleep(0.3)
+            cost = (used.cpu() - before) / (time.monotonic() - at)
+            moved = going.result()
+        if not moved or moved["failed"]:
+            raise RuntimeError(name + " broke off")
+        rate = moved["bytes"] / moved["seconds"]
+        found.update({name + "_gbit": rate * 8 / 1e9, name + "_cpu": cost / (rate / 1e9), name + "_mib": max(peak)})
+        if beside:
+            found["page_ms"] = beside.result()
+        time.sleep(3)
+    with concurrent.futures.ThreadPoolExecutor(1) as pool:
+        held = pool.submit(inside, "hold", port)
+        time.sleep(9)
+        found["open_mib"] = used.memory()
+        found["open"] = held.result()
+    return found
+
+
+def measure(tries, seconds):
+    port = servers(os.path.abspath("work"))
+    time.sleep(1)
+    shell("settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 0")
+    results = {app: {"tries": [], "failed": []} for app in APPS}
+    order = list(APPS)
+    for number in range(int(tries)):
+        for app in order[number % 5:] + order[:number % 5]:
+            began = time.monotonic()
+            try:
+                results[app]["tries"].append(one(app, port, number, float(seconds)))
+                print(app, number, "measured in %d s" % (time.monotonic() - began), flush=True)
+            except Exception as e:
+                results[app]["failed"].append(str(e))
+                print(app, number, "failed:", type(e).__name__, str(e)[:100], flush=True)
+            shell("am force-stop " + APPS[app][0])
+            time.sleep(2)
+            with open("results.json", "w") as f:
+                json.dump(results, f)
+    os.system("pkill -f 'xray run'")
+    os._exit(0)
+
+
 if __name__ == "__main__":
-    os.makedirs(OUT, exist_ok=True)
-    {"explore": explore}[sys.argv[1]]()
+    if sys.argv[1] in ("explore", "measure"):
+        os.makedirs(OUT, exist_ok=True)
+    {"explore": explore, "measure": measure, "load": load, "page": page, "hold": hold, "answer": answer}[sys.argv[1]](*sys.argv[2:])
