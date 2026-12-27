@@ -1083,7 +1083,8 @@ class HomeScreenViewModel(
     /**
      * A `ghostlane://add?url=…` (or `proofkit://`) or `https://proofkit.org/add#…` link, handed
      * to the app by the system: the same import a paste goes through, once
-     * the payload is out of the envelope. Not an import link at all is an
+     * the payload is out of the envelope. So is a button written for another
+     * app, which Android hands over too. Not an import link at all is an
      * answer, not a crash — a bot or a panel may hand us a link we never
      * taught it.
      */
@@ -1092,7 +1093,7 @@ class HomeScreenViewModel(
         onComplete: () -> Unit,
         onError: (String) -> Unit
     ) {
-        val payload = ImportLink.payloadOf(uri)
+        val payload = ImportLink.payloadOf(uri) ?: ImportLink.listAddressOf(uri)
         if (payload == null) {
             viewModelScope.launch { onError(getString(Res.string.import_not_a_link)) }
             return
