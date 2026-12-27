@@ -3034,13 +3034,18 @@ jobs:
           fi
           { echo "### Gate"; echo; cat "$md"; } > gate-section.md
 
-      # Not under dist: the table is words on the page, not an asset.
+      # The table is words on the page; every try behind it is an asset.
       - name: The speed table
         continue-on-error: true
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: speed-table
           path: speed-table
+      - name: Every try behind the speed table
+        if: ${{ hashFiles('speed-table/ghostlane-speed-results.json') != '' }}
+        run: |
+          mkdir dist/speed
+          cp speed-table/ghostlane-speed-results.json dist/speed/
 
       # Download links that do not change: every installer a person fetches
       # from a button is also an asset under a name without the version, so

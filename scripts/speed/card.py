@@ -25,6 +25,7 @@ FIRST = next(iter(speed_lines.LINES))
 LISTS = speed_lines.LISTS
 LEVEL = 0.03  # two numbers this close are called equal
 DASH = "–"
+REPO = "ghostlane-project/ghostlane"
 
 # what is measured: its name on the page, digits, whether more is better
 NUMBERS = {
@@ -113,7 +114,7 @@ def folded(title, parts):
 def by_line(results, lines, number, short):
     """A number's table, a row for every line."""
     name, digits, more = NUMBERS[number]
-    rows = [[speed_lines.LINES[line][0]] + cells([middle(results, line, e, number) for e in COLUMNS], digits, more) for line in lines]
+    rows = [[speed_lines.title(line)] + cells([middle(results, line, e, number) for e in COLUMNS], digits, more) for line in lines]
     return table([name] + short, rows)
 
 
@@ -121,7 +122,7 @@ def against_before(results, lines):
     """What changed since the release before, in per cent; nothing where it was not measured beside this one."""
     rows = []
     for line in lines:
-        row = [speed_lines.LINES[line][0]]
+        row = [speed_lines.title(line)]
         for number in AGAINST_BEFORE:
             now, before = (middle(results, line, e, number) for e in (COLUMNS[0], BEFORE))
             row.append("%+.0f %%" % ((now / before - 1) * 100) if now and before else DASH)
@@ -135,7 +136,8 @@ def card(version, run_url, results, engines):
         return None
     short = ["Ghostlane"] + [engines[e]["title"] for e in COLUMNS[1:]]
     names = ["Ghostlane %s" % version] + ["%s %s" % (engines[e]["title"], engines[e]["version"]) for e in COLUMNS[1:]]
-    measured = [line for line in speed_lines.LINES if middle(results, line, COLUMNS[0], "many_gbit") is not None]
+    measured = [line for line in [*speed_lines.LINES, speed_lines.PLAIN] if middle(results, line, COLUMNS[0], "many_gbit") is not None]
+    protocols = [line for line in measured if line != speed_lines.PLAIN]
     first = []
     for line, number, name in FIRST_TABLE:
         values = [middle(results, line, e, number) for e in COLUMNS]
@@ -148,8 +150,18 @@ def card(version, run_url, results, engines):
         "Beside it are the three open engines many other clients are built on. Bold is the best in the row. An iPhone gives a VPN "
         "50 MB of memory and stops one that takes more.", "",
         table([speed_lines.LINES[FIRST][0]] + names, first), "",
-        by_line(results, measured, "many_gbit", short), "",
+        by_line(results, protocols, "many_gbit", short), "",
         "On a home connection every one of them is fast enough. What a phone feels there is the processor time: heat and battery.", "",
+    ]
+    if run_url is None:
+        return "\n".join(parts).rstrip() + "\n"
+    parts += [
+        "**Run it yourself.** On a Linux computer with nothing else to do, about two hours, or ten minutes with `--quick`:", "",
+        "```bash", "git clone --depth 1 https://github.com/%s" % REPO, "sudo python3 ghostlane/scripts/speed/speed.py run", "```", "",
+        "Without a computer: fork the repository and start the workflow *Speed* on its Actions page. "
+        "[The script](https://github.com/%s/blob/main/scripts/speed/speed.py), [the settings every engine gets]"
+        "(https://github.com/%s/blob/main/scripts/speed/lines.py), [how it is measured](https://github.com/%s/blob/main/docs/speed.md) "
+        "and [the run these numbers are from](%s); every single try is in `ghostlane-speed-results.json` below." % (REPO, REPO, REPO, run_url), "",
     ]
     more = []
     for number in FOLDED:
@@ -160,15 +172,12 @@ def card(version, run_url, results, engines):
         parts += folded("Against the release before", [
             before, "", "Speed: more is better. Processor time and memory: less is better. A few per cent either way is the measurement."])
     parts += folded("How it is measured", [
-        "Measured by [this release's own build](%s), again for every release: the engine that is in every Ghostlane app, and the others' "
-        "official builds for Linux, each set up as its documentation says, with nothing tuned. One program runs at a time and has one processor "
-        "thread. The server is the official one of its kind on the same machine, so no network is in the numbers. Each number is the middle one "
-        "of several tries. Memory is what the engine itself holds. The list of 1.8 million sites is the largest one in the public "
-        "[routing lists](https://github.com/%s) many people load, with the largest list of addresses beside it. %s: the engine does not have the "
-        "protocol, or did not start here. To repeat it: the workflow "
-        "[`speed.yml`](https://github.com/ghostlane-project/ghostlane/actions/workflows/speed.yml), or "
-        "[`scripts/speed`](https://github.com/ghostlane-project/ghostlane/tree/main/scripts/speed) on a spare machine."
-        % (run_url, engines[LISTS]["repo"], DASH)])
+        "Again for every release, on GitHub's machines: the engine that is in every Ghostlane app, and the others' official builds for Linux, "
+        "each set up as its documentation says, with nothing tuned. One program runs at a time and has one processor thread. The server is the "
+        "official one of its kind on the same machine, so no network is in the numbers. What is carried is HTTPS, as nearly all of a person's "
+        "traffic is. Each number is the middle one of several tries. Memory is what the engine itself holds. The list of 1.8 million sites is "
+        "the largest one in the public [routing lists](https://github.com/%s) many people load, with the largest list of addresses beside it. "
+        "%s: the engine does not have the protocol, or did not start here." % (engines[LISTS]["repo"], DASH)])
     return "\n".join(parts).rstrip() + "\n"
 
 

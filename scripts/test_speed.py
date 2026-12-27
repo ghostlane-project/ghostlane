@@ -4,8 +4,11 @@ import copy
 import json
 import os
 import re
+import socket
 import sys
 import tempfile
+import threading
+import time
 import unittest
 
 HERE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "speed")
@@ -94,11 +97,66 @@ class Barometer(unittest.TestCase):
         self.assertFalse(barometer.summary({"reality": {e: copy.deepcopy(nothing) for e in ("ghostlane", "singbox", "xray", "mihomo")}})[1])
 
 
+class Carried(unittest.TestCase):
+    """The load and what answers it, without an engine between them."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.folder = tempfile.TemporaryDirectory()
+        cls.ip, speed.PAYLOAD_IP = speed.PAYLOAD_IP, "127.0.0.1"
+        cls.socks, speed.socks = speed.socks, lambda port, timeout: socket.create_connection(("127.0.0.1", port), timeout=timeout)
+        cls.port = speed.free_ports(1)[0]
+        threading.Thread(target=speed.payload, args=(cls.port, cls.folder.name), daemon=True).start()
+        for _ in range(200):
+            if speed.answers(cls.port):
+                return
+            time.sleep(0.02)
+        raise AssertionError("the payload does not answer")
+
+    @classmethod
+    def tearDownClass(cls):
+        speed.PAYLOAD_IP, speed.socks = cls.ip, cls.socks
+        cls.folder.cleanup()
+
+    def test_what_follows_a_handshake_looks_like_tls_to_whoever_carries_it(self):
+        with speed.through(self.port, 5, "D", tls=True) as conn:
+            self.assertEqual("TLSv1.3", conn.version())
+            stream = speed.read_exactly(speed.raw(conn), 5 * speed.RECORD)
+        sizes = []
+        while len(stream) > 5:  # the two session tickets, then full records
+            self.assertEqual(b"\x17\x03\x03", stream[:3])
+            sizes.append(5 + int.from_bytes(stream[3:5], "big"))
+            stream = stream[sizes[-1]:]
+        self.assertIn(speed.RECORD, sizes)
+
+    def test_both_ways_move_and_stop(self):
+        for order in "DU":
+            for tls in (False, True):
+                load = speed.Load(self.port, order, 2, tls)
+                time.sleep(0.3)
+                load.stop()
+                self.assertEqual([], load.failed)
+                self.assertTrue(all(moved > speed.RECORD for moved in load.moved), (order, tls, load.moved))
+
+    def test_a_page_comes_whole(self):
+        for tls in (False, True):
+            with speed.through(self.port, 5, "P", tls) as conn:
+                self.assertEqual(speed.PAGE, len(speed.read_exactly(speed.raw(conn), speed.PAGE)))
+
+
+class Releases(unittest.TestCase):
+    def test_the_one_before(self):
+        known = ["1.0.557", "1.0.99", "1.0.555", "1.1.0"]
+        self.assertEqual("1.0.557", speed.before("1.0.558", known))
+        self.assertEqual("1.0.555", speed.before("1.0.557", known))
+        self.assertIsNone(speed.before("1.0.99", known))
+
+
 class Settings(unittest.TestCase):
     def test_every_engine_has_settings_for_every_line(self):
         with tempfile.TemporaryDirectory() as folder:
             for name in speed.CLIENTS:
-                for line in [*lines.LINES, lines.LISTS]:
+                for line in [*lines.LINES, lines.PLAIN, lines.LISTS]:
                     command = lines.command(name, "program", line, 4430, KEYS, 1080, folder, "/lists")
                     self.assertIn("program", command)
                     path = "%s/%s.json" % (folder, name)

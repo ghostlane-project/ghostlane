@@ -27,13 +27,23 @@ LINES = {
     "vmess": ("VMess", "xray"),
     "shadowsocks": ("Shadowsocks 2022", "xray"),
 }
-# not a protocol: the first line, with the routing lists loaded
+# not protocols: the first line with the routing lists loaded, and the first line carrying what is not HTTPS
 LISTS = "lists"
+PLAIN = "plain"
+
+
+def title(line):
+    return {LISTS: "The routing lists", PLAIN: LINES[next(iter(LINES))][0] + ", not HTTPS inside"}.get(line) or LINES[line][0]
 
 
 def server_line(line):
     """The line whose server serves this one."""
-    return next(iter(LINES)) if line == LISTS else line
+    return next(iter(LINES)) if line in (LISTS, PLAIN) else line
+
+
+def inside_tls(line):
+    """Whether the connections it carries are TLS 1.3, as nearly all of a person's are."""
+    return line not in (LISTS, PLAIN)
 
 
 class Unsupported(Exception):
