@@ -1,0 +1,31 @@
+name: lab-gate-ab
+
+# The engine's live check of one carrier with two commits by turns: is a red row the change's or the hour's? Prints numbers only. Not for merging.
+on:
+  push:
+    branches: [lab/gate-ab]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lab-gate-ab
+  cancel-in-progress: true
+
+jobs:
+  ab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Both by turns
+        shell: bash
+        env:
+          BEFORE: be732b5597f61f58ec77c1208e2c3a573b619f76
+          AFTER: 5142572e6707de1024be4fdb2b17b1be6af99d23
+          PROVIDER: jitsi
+          TRANSPORTS: seichannel,vp8channel
+          OLCRTC_GATE_JITSI_HOSTS: ${{ secrets.GATE_JITSI_HOSTS }}
+        run: bash lab/ab/run.sh 4
