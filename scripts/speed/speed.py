@@ -62,6 +62,7 @@ import tarfile
 import tempfile
 import threading
 import time
+import urllib.error
 import urllib.request
 import uuid
 import zipfile
@@ -98,12 +99,20 @@ def engines():
 # ------------------------------------------------------------------ programs
 
 
-def get(url):
+def ask(url):
+    """The answer of a page. GitHub's API lets an address without a token ask it sixty times an hour: `run` does without it."""
     request = urllib.request.Request(url, headers={"User-Agent": "ghostlane-speed"})
     token = os.environ.get("GH_TOKEN")
     if token and url.startswith("https://api.github.com/"):
         request.add_header("Authorization", "Bearer " + token)
-    with urllib.request.urlopen(request, timeout=300) as answer:
+    try:
+        return urllib.request.urlopen(request, timeout=300)
+    except urllib.error.URLError as e:
+        raise SystemExit("%s: %s" % (url, e))
+
+
+def get(url):
+    with ask(url) as answer:
         return answer.read()
 
 
@@ -251,7 +260,9 @@ def signed(blob, signature):
 
 
 def latest():
-    return json.loads(get("https://api.github.com/repos/%s/releases/latest" % REPO))["tag_name"][1:]
+    """The version of the latest release: where its page leads."""
+    with ask("https://github.com/%s/releases/latest" % REPO) as answer:
+        return answer.geturl().rsplit("/v", 1)[1]
 
 
 def pins():
