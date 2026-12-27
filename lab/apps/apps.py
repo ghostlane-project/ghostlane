@@ -237,7 +237,9 @@ def add(app):
         press(shot(app + "-1"), r"^(add|ok)$")
     time.sleep(6)
     if app == "a4":
-        press(shot(app + "-1"), r"^speed$")
+        press(shot(app + "-1"), r"^import sub$")
+        time.sleep(1)
+        press(shot(app + "-2"), r"^speed$")
         time.sleep(1)
 
 
@@ -246,9 +248,15 @@ def one(app, port, number, seconds):
     package = APPS[app][0]
     add(app)
     seen, found = shot("%s-%d-ready" % (app, number)), {}
-    if not press(seen, PRESS[app]):
-        raise RuntimeError("nothing to press")
     began = time.monotonic()
+    if app == "a2":
+        shell("am start -a android.intent.action.VIEW -d happ://connect " + package)
+    elif not press(seen, PRESS[app]):
+        raise RuntimeError("nothing to press")
+    if app == "a1":  # what a person is asked the first time
+        time.sleep(1.5)
+        press(shot(app + "-asked"), r"^i understand$")
+        began = time.monotonic()
     while not inside("answer", port):
         if time.monotonic() - began > 40:
             shot("%s-%d-failed" % (app, number))
@@ -292,6 +300,7 @@ def one(app, port, number, seconds):
 def measure(tries, seconds):
     port = servers(os.path.abspath("work"))
     time.sleep(1)
+    print("the VPN's device:", shell("ls -l /dev/tun").strip(), flush=True)
     print("past every app nothing arrives:", inside("answer", port) is not True, flush=True)
     shell("settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 0")
     results = {app: {"tries": [], "failed": []} for app in APPS}

@@ -31,7 +31,8 @@ jobs:
           sudo apt-get install -y -q adb > /dev/null 2>&1; adb version | head -1
           set +e; for _ in $(seq 60); do adb connect 127.0.0.1:5555 > /dev/null 2>&1; [ "$(adb get-state 2>&1)" = device ] || adb disconnect > /dev/null 2>&1; [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 2; done
           adb shell getprop ro.product.cpu.abilist; adb shell getprop ro.build.version.release; adb get-state
-          sudo docker ps -a --format '{{.Status}}'; sudo docker logs droid 2>&1 | tail -5
+          sudo docker exec droid sh -c '[ -e /dev/tun ] || mknod /dev/tun c 10 200; chown 1000:1016 /dev/tun; chmod 660 /dev/tun; ls -l /dev/tun'
+          sudo docker ps -a --format '{{.Status}}'
       - name: The apps
         env:
           GH_TOKEN: ${{ github.token }}
