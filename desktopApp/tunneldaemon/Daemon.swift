@@ -84,7 +84,16 @@ final class Daemon {
 
     /// [user] is who asks, as the socket names its peer: the user a line's
     /// program is run as. Nil where nobody can be named, and then none is run.
+    ///
+    /// In a pool of its own. The thread that asks sits in a loop it never
+    /// leaves, and what Foundation hands out on the way (the pipe of every
+    /// program run here among it) stayed open for as long as the daemon lived:
+    /// one file for each pfctl and each hev, of the 256 launchd lets it have.
     func handle(_ request: String, from user: uid_t? = nil) -> Data {
+        autoreleasepool { answer(request, from: user) }
+    }
+
+    private func answer(_ request: String, from user: uid_t?) -> Data {
         lock.lock()
         defer { lock.unlock() }
 

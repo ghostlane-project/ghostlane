@@ -375,6 +375,15 @@ it):
 - `lan.sh`: the LAN listener of a line started in the group, reached by a client
   that is another address on the network, with the block standing.
 
+Before those, `scripts/macos-helper-check/hev-tunnel.sh` drives the helper with a
+real hev through a whole session, and through what is left once it has ended. The
+helper outlives every tunnel, so what one leaves behind adds up for as long as
+the Mac runs: until 1.0.556 a pipe at its end was read again without a pause,
+one processor core for every disconnect, and a file was left open for every hev
+and every `pfctl`, of the 256 launchd gives a daemon. The check holds the helper
+to less than a tenth of a core at rest, to no pipe left open, and to no more
+files after five connects more.
+
 These prove the helper's half. A real engine behind the block is the release's
 proof (`pf-group.sh` says so in its header). Not exercised on a Mac of ours: the
 app's own side of this (the switch, the status, the order of a connect), and the
