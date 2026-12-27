@@ -10,11 +10,9 @@
   Free, with no account, no tracking and nothing to buy.
 </p>
 
-<!-- The release badge takes no include_prereleases/sort/filter: with any of them
-     shields.io lists every release of this repository (about 150, 30 assets each)
-     and answers 408, which the GitHub app shows as a broken image. The plain
-     endpoint reads GitHub's own "latest" release, which the release workflow
-     marks. -->
+<!-- The small badges are files of this repository: one drawn by another service is a
+     broken image here whenever that service is down. The version is not among them;
+     GitHub shows the latest release beside this page. -->
 <!-- Store badges: the owners' official artwork, unmodified (docs/badges/). The App
      Store badge comes first and in black, as Apple asks when other stores' badges
      are beside it. Widths, not heights: GitHub sets height:auto on README images.
@@ -34,10 +32,9 @@
 </p>
 
 <p align="center">
-  <a href="LICENSE"><img src="https://img.shields.io/github/license/ghostlane-project/ghostlane?color=b5f23d&labelColor=07080d" alt="License: MIT"></a>
-  <a href="https://github.com/ghostlane-project/ghostlane/releases"><img src="https://img.shields.io/github/v/release/ghostlane-project/ghostlane?color=b5f23d&labelColor=07080d&label=release" alt="Latest release"></a>
+  <a href="LICENSE"><img src="docs/badges/license-mit.svg" alt="License: MIT"></a>
   <a href="https://github.com/ghostlane-project/ghostlane/actions/workflows/pr-checks.yml"><img src="https://github.com/ghostlane-project/ghostlane/actions/workflows/pr-checks.yml/badge.svg?branch=main" alt="PR checks"></a>
-  <a href="https://opencollective.com/ghostlane"><img src="https://img.shields.io/badge/funding-Open_Collective-b5f23d?labelColor=07080d&logo=opencollective&logoColor=white" alt="Funding: Open Collective"></a>
+  <a href="https://opencollective.com/ghostlane"><img src="docs/badges/funding.svg" alt="Funding: Open Collective"></a>
 </p>
 
 <!-- One picture and not six: a row of six on a phone is six unreadable strips. A wide
