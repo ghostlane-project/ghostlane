@@ -18,9 +18,20 @@ if [ "${LAB_TRACE:-}" = 1 ]; then
   CGO_ENABLED=0 go build -tags olcrtc_testhooks -trimpath -ldflags "-s -w" -o "$here/bin/olcrtc-trace" ./cmd/olcrtc
   exit 0
 fi
-printf 'import sys\np = sys.argv[1] + "/internal/transport/vp8channel/kcp.go"\ns = open(p).read()\na = "\\tkcpConstrainedRcvWnd = 1024\\n"\nassert s.count(a) == 1\nopen(p, "w").write(s.replace(a, "\\tkcpConstrainedRcvWnd = 512\\n"))\n' > "$here/half.py"
-printf 'import subprocess, sys\nd = subprocess.run(["git", "show", "96ee77cb", "--", "internal/transport/vp8channel/", ":!*_test.go"], cwd=sys.argv[1], capture_output=True, check=True).stdout\nsubprocess.run(["git", "apply", "-R"], cwd=sys.argv[1], input=d, check=True)\n' > "$here/tick.py"
+cat > "$here/nack.py" <<'PY'
+import sys
+p = sys.argv[1] + "/internal/engine/interceptors.go"
+s = open(p).read()
+for a, b in (("nackInterval = 30 * time.Millisecond", "nackInterval = 100 * time.Millisecond"), ("nackTries = 5", "nackTries = 10")):
+    assert s.count(a) == 1, a
+    s = s.replace(a, b)
+open(p, "w").write(s)
+PY
 build still 3ff4de88359d9deedc32ec41568d255b47e88148
-build half 3ff4de88359d9deedc32ec41568d255b47e88148 half.py
-build tick 3ff4de88359d9deedc32ec41568d255b47e88148 tick.py
+build nack 3ff4de88359d9deedc32ec41568d255b47e88148 nack.py
+build today 04e465c935cdce13cd1a966f5f88fa2b3a06a0fa
+build c1 93beb9bb
+build c2 9ac63e98
+build c3 be732b55
+build c4 61be9745
 ls -la "$here/bin"
