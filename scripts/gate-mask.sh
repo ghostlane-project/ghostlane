@@ -17,10 +17,20 @@
 # as <host>/<room>, as the host, as the space's label (the host's first label,
 # three characters at least), as the room and as the room in lower case: the
 # host and the label name the owner's space as much as the room does.
+# A VK Teams entry (https://calls.myteam.mail.ru/join/<hash>) is masked as the
+# link and as the hash, each as given, lower-cased and percent-encoded.
+# A Bitrix24 entry (https://<portal>/video/<alias>) gives away a company's
+# portal: the link, <host>/video/<alias>, <host>/<alias>, the host, the host's
+# first label and the alias are masked, each as given and lower-cased, the links
+# percent-encoded too. GATE_BITRIX24_SESSION, a Cookie header's value, is masked
+# whole and each cookie value of eight characters or more on its own, each as
+# given, percent-decoded and percent-encoded.
 #
-# Nothing shorter than six characters is registered: a mask that short shreds
-# every log line it matches. gate-resolve.sh check refuses such a value before
-# anything runs with it, so it never reaches the suite unmasked. It also
+# Nothing shorter than six characters is registered, since a mask that short
+# shreds every log line it matches; only a space's or a portal's label and a
+# Bitrix24 alias, which their services make shorter, are masked from three.
+# gate-resolve.sh check refuses anything shorter before anything runs with it,
+# so it never reaches the suite unmasked. It also
 # refuses a Jitsi host with a scheme, a port or a path, so a host entry is
 # exactly the string an error prints ("lookup <host>"), and an MTS Link entry
 # that is anything but its join link, so its last two segments are its ids.
@@ -32,6 +42,7 @@ set -euo pipefail
 
 readonly MIN=6
 readonly MIN_LABEL=3
+readonly MIN_COOKIE=8
 
 # mask <value> [minimum length]
 mask() {
@@ -121,6 +132,135 @@ mask_ktalk() {
   done
 }
 mask_ktalk "${GATE_KTALK_ROOMS:-}"
+
+# percent_encode <value>, percent_decode <value>: the spellings a URL gives a
+# value in a log.
+percent_encode() {
+  local LC_ALL=C v="$1" out="" c i
+  for ((i = 0; i < ${#v}; i++)); do
+    c="${v:i:1}"
+    case "${c}" in
+      [A-Za-z0-9_.~-]) ;;
+      *) printf -v c '%%%02X' "$(($(printf '%d' "'${c}") & 255))" ;;
+    esac
+    out+="${c}"
+  done
+  printf '%s' "${out}"
+}
+
+percent_decode() {
+  local rest="$1" out="" c
+  while [[ "${rest}" == *%* ]]; do
+    out+="${rest%%\%*}"
+    rest="${rest#*%}"
+    if [[ "${rest}" =~ ^[0-9A-Fa-f]{2} ]]; then
+      printf -v c '%b' "\\x${rest:0:2}"
+      rest="${rest:2}"
+    else
+      c=%
+    fi
+    out+="${c}"
+  done
+  printf '%s' "${out}${rest}"
+}
+
+# mask_case <value> [minimum length]: as given and lower-cased.
+mask_case() {
+  mask "$1" "${2:-}"
+  [ "${1,,}" = "$1" ] || mask "${1,,}" "${2:-}"
+}
+
+# mask_link <link> [minimum length]: as given, lower-cased, and both as a query
+# value would carry them.
+mask_link() {
+  mask_case "$1"
+  mask_case "$(percent_encode "$1")"
+  [ "${1,,}" = "$1" ] || mask "$(percent_encode "${1,,}")"
+}
+
+# mask_vkteams <list>: gate-resolve.sh check holds an entry to the join link, so
+# the last segment is the hash.
+mask_vkteams() {
+  local list="${1//$'\r'/,}"
+  list="${list//$'\n'/,}"
+  local -a parts
+  local e base
+  IFS=',' read -r -a parts <<<"${list}"
+  for e in "${parts[@]}"; do
+    e="${e#"${e%%[![:space:]]*}"}"
+    e="${e%"${e##*[![:space:]]}"}"
+    [ -n "${e}" ] || continue
+    base="${e%%[?#]*}"
+    base="${base%/}"
+    mask_link "${e}"
+    [ "${base}" = "${e}" ] || mask_link "${base}"
+    mask_case "${base##*/}"
+  done
+}
+mask_vkteams "${GATE_VKTEAMS_ROOMS:-}"
+
+# mask_bitrix24 <list>: every spelling of each conference's link and of the
+# portal it is on.
+mask_bitrix24() {
+  local list="${1//$'\r'/,}"
+  list="${list//$'\n'/,}"
+  local -a parts
+  local e base rest host alias
+  IFS=',' read -r -a parts <<<"${list}"
+  for e in "${parts[@]}"; do
+    e="${e#"${e%%[![:space:]]*}"}"
+    e="${e%"${e##*[![:space:]]}"}"
+    [ -n "${e}" ] || continue
+    base="${e%%[?#]*}"
+    base="${base%/}"
+    rest="${base#*://}"
+    host="${rest%%/*}"
+    alias="${base##*/}"
+    mask_link "${e}"
+    [ "${base}" = "${e}" ] || mask_link "${base}"
+    mask_case "${rest}"
+    mask_case "${host}/${alias}"
+    mask_case "${host}"
+    mask_case "${host%%.*}" "${MIN_LABEL}"
+    mask_case "${alias}" "${MIN_LABEL}"
+  done
+}
+mask_bitrix24 "${GATE_BITRIX24_ROOMS:-}"
+
+# mask_secret <value>: as given, percent-decoded and percent-encoded.
+mask_secret() {
+  local decoded
+  decoded="$(percent_decode "$1")"
+  mask "$1"
+  [ "${decoded}" = "$1" ] || mask "${decoded}"
+  mask "$(percent_encode "$1")"
+  [ "${decoded}" = "$1" ] || mask "$(percent_encode "${decoded}")"
+}
+
+# mask_session <value>: the session whole (a comma may be part of it, so it is
+# not split as a pool is; a mask is one line), then each cookie value.
+mask_session() {
+  local line part value
+  local -a parts
+  while IFS= read -r line || [ -n "${line}" ]; do
+    line="${line#"${line%%[![:space:]]*}"}"
+    line="${line%"${line##*[![:space:]]}"}"
+    [ -n "${line}" ] || continue
+    mask_secret "${line}"
+    IFS=';' read -r -a parts <<<"${line}"
+    for part in "${parts[@]}"; do
+      # A part with no "=" is a value with no name, and masked as one.
+      value="${part#*=}"
+      value="${value#"${value%%[![:space:]]*}"}"
+      value="${value%"${value##*[![:space:]]}"}"
+      value="${value#\"}"
+      value="${value%\"}"
+      [ "${#value}" -ge "${MIN_COOKIE}" ] || continue
+      mask_secret "${value}"
+    done
+  done <<<"${1//$'\r'/$'\n'}"
+}
+mask_session "${GATE_BITRIX24_SESSION:-}"
 token="${GATE_WBSTREAM_TOKEN:-}"
 token="${token#"${token%%[![:space:]]*}"}"
 token="${token%"${token##*[![:space:]]}"}"

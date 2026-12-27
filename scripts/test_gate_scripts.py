@@ -62,6 +62,22 @@ KTALK_LABEL = "acme"
 KTALK_ID = "abcdefghijkl"
 KTALK_CONFERENCE = KTALK_ID + "_" + "0123456789abcdef" * 4
 KTALK_TOKEN = "tok-0123456789abcdef"
+VKTEAMS_ROOM = "https://calls.myteam.mail.ru/join/FakeVkTeamsHash0001"
+VKTEAMS_HASH = "FakeVkTeamsHash0001"
+VKTEAMS_SPARE = "https://calls.myteam.mail.ru/join/FakeVkTeamsHash0002"
+B24_ROOM = "https://acme-fake.bitrix24.ru/video/AbCd1234"
+B24_HOST = "acme-fake.bitrix24.ru"
+B24_LABEL = "acme-fake"
+B24_ALIAS = "AbCd1234"
+B24_SPARE = "https://acme-fake.bitrix24.ru/video/WxYz5678"
+# A Cookie header's value: a long value, one percent-encoded, one that a log would
+# encode, and two too short to be a secret.
+B24_UIDH = "madeuidhvalue0001"
+B24_LOGIN = "made%40example.com"
+B24_NOTE = "mk+ab/cd=ef"
+B24_SESSION = (f"BITRIX_SM_UIDH={B24_UIDH}; BITRIX_SM_UIDL={B24_LOGIN}; BITRIX_SM_NOTE={B24_NOTE}; "
+               "BITRIX_SM_SOUND=Y; lang=ru")
+B24_SECRETS = {"GATE_BITRIX24_ROOMS": f"{B24_ROOM},{B24_SPARE}", "GATE_BITRIX24_SESSION": B24_SESSION}
 SESSION_KEY = "ab" * 32
 JITSI_ROOM = "gate-0123456789ab"
 FAKE_JWT = "eyJhbGciOiJub25lIn0.eyJmYWtlIjoidGVzdCJ9.ZmFrZS1zaWduYXR1cmU"
@@ -413,6 +429,18 @@ class Resolve(unittest.TestCase):
         r = self.resolve(pin_routes(), GATE_EVENT="workflow_dispatch", GATE_PROVIDERS="ktalk")
         self.assertEqual(1, r.returncode)
         self.assertIn("unknown provider 'ktalk'", r.stderr)
+
+    def test_rust_own_names_vkteams_and_bitrix24_when_the_variable_does(self):
+        for ref in OWN_RUNNER_REFS:
+            r, out = self.rust_own("bitrix24,mtslink,vkteams,dion", ref)
+            self.assertEqual("dion,vkteams,bitrix24", out["rust_own"], ref)
+            self.assertEqual({"jitsi": HOSTED, "mtslink": OWN}, self.runners(out), ref)
+        for name in ("vkteams", "bitrix24"):
+            r = self.resolve(pin_routes(), GATE_EVENT="workflow_dispatch", GATE_PROVIDERS=name)
+            self.assertEqual(1, r.returncode)
+            self.assertIn(f"unknown provider '{name}'", r.stderr)
+        _, out = self.rust_own("bitrix24,vkteams", "refs/heads/fix/a-topic")
+        self.assertEqual("", out["rust_own"])
 
     def test_rust_own_is_empty_from_any_other_ref(self):
         for ref in ("refs/heads/fix/a-topic", "refs/heads/rust/t/a-batch", "refs/tags/v1.0.7", "refs/heads/main2", ""):
@@ -851,6 +879,86 @@ class Check(unittest.TestCase):
                          "mnopqrstuvwx", "acme"):
                 self.assertNotIn(part, r.stdout + r.stderr)
 
+    def test_the_vkteams_leg_needs_its_rooms(self):
+        r = self.check("vkteams", GATE_DION_ROOMS=DION_ROOM)
+        self.assertEqual(1, r.returncode)
+        self.assertIn("needs the repository secret GATE_VKTEAMS_ROOMS", r.stderr)
+        self.assertIn("https://calls.myteam.mail.ru/join/<hash>", r.stderr)
+        self.assertNotIn(DION_SLUG, r.stdout + r.stderr)
+        for entry in (VKTEAMS_ROOM, f" {VKTEAMS_ROOM}/ "):
+            r = self.check("vkteams", GATE_VKTEAMS_ROOMS=f"{entry}\n{VKTEAMS_SPARE}")
+            self.assertEqual(0, r.returncode, r.stderr)
+            self.assertNotIn(VKTEAMS_HASH, r.stdout + r.stderr)
+
+    def test_resolve_refuses_a_bad_vkteams_line_without_printing_it(self):
+        base = "https://calls.myteam.mail.ru/join/"
+        for entry, why in (("mmmnnnoooppp", "not a VK Teams join link"),
+                           ("http://calls.myteam.mail.ru/join/mmmnnnoooppp", "not a VK Teams join link"),
+                           ("https://calls.example.invalid/join/mmmnnnoooppp", "not a VK Teams join link"),
+                           (base + "mmmnnnoooppp/extra", "not a VK Teams join link"),
+                           (base + "mmmnnnoooppp?from=x", "not a VK Teams join link"),
+                           (base + "mmm.nnn", "not a VK Teams join link"),
+                           (base + "mmmnn", "the hash is shorter than 6 characters"),
+                           (base + "mmm nnn", "contains whitespace")):
+            r = self.check("vkteams", GATE_VKTEAMS_ROOMS=f"{VKTEAMS_SPARE},{entry}")
+            self.assertEqual(1, r.returncode, entry)
+            self.assertIn(f"GATE_VKTEAMS_ROOMS, entry 2: {why}", r.stderr)
+            for part in ("mmmnnnoooppp", "mmmnn", "mmm.nnn", "calls.example.invalid", "FakeVkTeamsHash0002"):
+                self.assertNotIn(part, r.stdout + r.stderr)
+
+    def test_the_bitrix24_leg_needs_its_rooms_and_its_session(self):
+        r = self.check("bitrix24", GATE_BITRIX24_SESSION=B24_SESSION)
+        self.assertEqual(1, r.returncode)
+        self.assertIn("needs the repository secret GATE_BITRIX24_ROOMS", r.stderr)
+        self.assertIn("https://<portal>/video/<alias>", r.stderr)
+        self.assertNotIn(B24_UIDH, r.stdout + r.stderr)
+        r = self.check("bitrix24", GATE_BITRIX24_ROOMS=B24_ROOM)
+        self.assertEqual(1, r.returncode)
+        self.assertIn("needs the repository secret GATE_BITRIX24_SESSION", r.stderr)
+        self.assertIn("Cookie header", r.stderr)
+        self.assertNotIn(B24_LABEL, r.stdout + r.stderr)
+        # The host in capitals, a trailing slash, the other zones; a session as a
+        # secret written from standard input ends: with a line break.
+        for entry in (B24_ROOM, "https://ACME-FAKE.Bitrix24.RU/video/AbCd1234/",
+                      "https://acme.bitrix24.com.br/video/abcd", "https://a.bitrix24.by/video/AbCd1234AbCd1234"):
+            r = self.check("bitrix24", GATE_BITRIX24_ROOMS=f"{entry}\n{B24_SPARE}",
+                           GATE_BITRIX24_SESSION=B24_SESSION + "\n")
+            if entry.startswith("https://a."):
+                self.assertEqual(1, r.returncode)
+                self.assertIn("the portal's label is shorter than 3 characters", r.stderr)
+            else:
+                self.assertEqual(0, r.returncode, r.stderr)
+                for value in (B24_UIDH, "AbCd1234", "acme"):
+                    self.assertNotIn(value, r.stdout + r.stderr)
+
+    def test_resolve_refuses_a_bad_bitrix24_line_without_printing_it(self):
+        why = "not a Bitrix24 conference link"
+        for entry in ("mmmzzz.bitrix24.ru/video/MmmNnn99", "http://mmmzzz.bitrix24.ru/video/MmmNnn99",
+                      "https://mmmzzz.example.invalid/video/MmmNnn99", "https://mmmzzz.bitrix24.zz/video/MmmNnn99",
+                      "https://mmmzzz.bitrix24.ru/MmmNnn99", "https://mmmzzz.bitrix24.ru/video/MmmNnn99/extra",
+                      "https://mmmzzz.bitrix24.ru/video/MmmNnn99?x=1", "https://mmmzzz.bitrix24.ru/video/Mm9",
+                      "https://user@mmmzzz.bitrix24.ru/video/MmmNnn99", "https://mmmzzz.bitrix24.ru:443/video/MmmNnn99"):
+            r = self.check("bitrix24", GATE_BITRIX24_ROOMS=f"{B24_SPARE},{entry}", GATE_BITRIX24_SESSION=B24_SESSION)
+            self.assertEqual(1, r.returncode, entry)
+            self.assertIn(f"GATE_BITRIX24_ROOMS, entry 2: {why}", r.stderr)
+            for part in ("mmmzzz", "MmmNnn99", "Mm9", "WxYz5678", B24_LABEL, B24_UIDH):
+                self.assertNotIn(part, r.stdout + r.stderr)
+        r = self.check("bitrix24", GATE_BITRIX24_ROOMS=f"{B24_SPARE},https://mmmzzz.bitrix24.ru/video/Mmm Nnn99",
+                       GATE_BITRIX24_SESSION=B24_SESSION)
+        self.assertIn("GATE_BITRIX24_ROOMS, entry 2: contains whitespace", r.stderr)
+        self.assertNotIn("mmmzzz", r.stdout + r.stderr)
+
+    def test_resolve_refuses_a_bad_bitrix24_session_without_printing_it(self):
+        for session in ("mmmnnnoooppp", "Cookie: PHPSESSID=mmmnnnoooppp", "PHPSESSID=mmmnn; lang=ru",
+                        "PHPSESSID=mmmnnnoooppp\nBITRIX_SM_UIDH=qqqrrrsssttt", "PHPSESSID = mmmnnnoooppp",
+                        "=mmmnnnoooppp"):
+            r = self.check("bitrix24", GATE_BITRIX24_ROOMS=B24_ROOM, GATE_BITRIX24_SESSION=session)
+            self.assertEqual(1, r.returncode, session)
+            self.assertIn("GATE_BITRIX24_SESSION: ", r.stderr)
+            self.assertIn("Cookie header", r.stderr)
+            for part in ("mmmnn", "qqqrrr", "PHPSESSID"):
+                self.assertNotIn(part, r.stdout + r.stderr)
+
     def test_a_leg_with_what_it_needs_passes(self):
         r = self.check("wbstream", GATE_WBSTREAM_ROOMS=f"{WB_ROOM}\n{WB_SPARE}", GATE_WBSTREAM_TOKEN=WB_TOKEN)
         self.assertEqual(0, r.returncode, r.stderr)
@@ -953,6 +1061,79 @@ class MaskKtalk(unittest.TestCase):
         self.assertNotIn("https:", masked)
         self.assertNotIn("ktalk.ru", masked)
         self.assertEqual("", r.stderr)
+
+
+class MaskVkTeams(unittest.TestCase):
+    def setUp(self):
+        self.box = Sandbox()
+
+    def tearDown(self):
+        self.box.close()
+
+    def test_mask_masks_every_vkteams_form(self):
+        r = self.box.run("gate-mask.sh", env=self.box.env(
+            GATE_VKTEAMS_ROOMS=f" {VKTEAMS_ROOM} ,\n{VKTEAMS_SPARE}/"))
+        self.assertEqual(0, r.returncode, r.stderr)
+        lines = r.stdout.splitlines()
+        self.assertTrue(all(line.startswith("::add-mask::") for line in lines), lines)
+        masked = {line[len("::add-mask::"):].replace("%25", "%") for line in lines}
+        for value in (VKTEAMS_ROOM, VKTEAMS_ROOM.lower(), VKTEAMS_HASH, VKTEAMS_HASH.lower(),
+                      "https%3A%2F%2Fcalls.myteam.mail.ru%2Fjoin%2FFakeVkTeamsHash0001",
+                      f"{VKTEAMS_SPARE}/", VKTEAMS_SPARE, "FakeVkTeamsHash0002", "fakevkteamshash0002"):
+            self.assertIn(value, masked)
+        # The service's host and the path's word are no secret.
+        for value in ("calls.myteam.mail.ru", "join", "https:"):
+            self.assertNotIn(value, masked)
+        self.assertEqual("", r.stderr)
+
+
+class MaskBitrix24(unittest.TestCase):
+    def setUp(self):
+        self.box = Sandbox()
+
+    def tearDown(self):
+        self.box.close()
+
+    def masked(self, **secrets):
+        r = self.box.run("gate-mask.sh", env=self.box.env(**secrets))
+        self.assertEqual(0, r.returncode, r.stderr)
+        self.assertEqual("", r.stderr)
+        lines = r.stdout.splitlines()
+        self.assertTrue(all(line.startswith("::add-mask::") for line in lines), lines)
+        # The runner turns %25 back into %.
+        return {line[len("::add-mask::"):].replace("%25", "%") for line in lines}
+
+    def test_mask_masks_every_form_of_a_bitrix24_link(self):
+        shouted = "https://Acme-Loud.Bitrix24.RU/video/QrSt9999/"
+        masked = self.masked(GATE_BITRIX24_ROOMS=f" {B24_ROOM} ,\n{B24_SPARE},{shouted}")
+        for value in (B24_ROOM, B24_ROOM.lower(), B24_HOST, B24_LABEL, B24_ALIAS, B24_ALIAS.lower(),
+                      f"{B24_HOST}/video/{B24_ALIAS}", f"{B24_HOST}/{B24_ALIAS}",
+                      "https%3A%2F%2Facme-fake.bitrix24.ru%2Fvideo%2FAbCd1234",
+                      "https%3A%2F%2Facme-fake.bitrix24.ru%2Fvideo%2Fabcd1234",
+                      "WxYz5678", "wxyz5678", B24_SPARE,
+                      shouted, "Acme-Loud.Bitrix24.RU", "acme-loud.bitrix24.ru", "Acme-Loud", "acme-loud",
+                      "QrSt9999", "qrst9999"):
+            self.assertIn(value, masked)
+        for value in ("https:", "video", "bitrix24.ru"):
+            self.assertNotIn(value, masked)
+
+    def test_mask_masks_an_alias_and_a_label_as_short_as_the_service_makes_them(self):
+        masked = self.masked(GATE_BITRIX24_ROOMS="https://abc.bitrix24.ru/video/wxyz")
+        for value in ("abc", "wxyz", "abc.bitrix24.ru"):
+            self.assertIn(value, masked)
+
+    def test_mask_masks_the_session_whole_and_each_cookie_value_in_every_form(self):
+        masked = self.masked(GATE_BITRIX24_SESSION=f" {B24_SESSION}\n")
+        for value in (B24_SESSION, B24_UIDH, B24_LOGIN, "made@example.com", B24_NOTE, "mk%2Bab%2Fcd%3Def"):
+            self.assertIn(value, masked)
+        for value in ("Y", "ru", "lang", "BITRIX_SM_UIDH"):
+            self.assertNotIn(value, masked)
+
+    def test_mask_reads_a_session_that_holds_a_comma_as_one(self):
+        session = 'PHPSESSID="quoted,value0001"; bare-value-0001'
+        masked = self.masked(GATE_BITRIX24_SESSION=session)
+        for value in (session, "quoted,value0001", "bare-value-0001"):
+            self.assertIn(value, masked)
 
 
 class Run(unittest.TestCase):
@@ -1317,6 +1498,63 @@ class Scrub(unittest.TestCase):
         table = scrub.secret_table(env)
         for spelled in (KTALK_ROOM, f"{KTALK_HOST}/{KTALK_ID}", KTALK_ID, KTALK_HOST, KTALK_LABEL):
             self.assertIn(spelled.encode(), table, spelled)
+
+    def test_scrub_removes_vkteams_links(self):
+        env = {"GATE_VKTEAMS_ROOMS": f"{VKTEAMS_ROOM},{VKTEAMS_SPARE}/"}
+        log = self.dir / "vkteams" / "go-test.log"
+        log.parent.mkdir(parents=True)
+        log.write_text(
+            f"joining {VKTEAMS_ROOM}\nhash {VKTEAMS_HASH} and {VKTEAMS_HASH.lower()} and {VKTEAMS_HASH.upper()}\n"
+            f"bare calls.myteam.mail.ru/join/{VKTEAMS_HASH}\n"
+            "enc https%3A%2F%2Fcalls.myteam.mail.ru%2Fjoin%2FFakeVkTeamsHash0001\n"
+            "page https://myteam.mail.ru/webim/vkcalls.html?saas=1&call_id=FakeVkTeamsHash0002\n")
+        report = self.dir / "vkteams" / "gate-report.json"
+        report.write_text(json.dumps({"cells": [{"failures": [f"join {VKTEAMS_ROOM}: refused"]}]}).replace("/", "\\/"))
+        r = self.run_scrub(env=env)
+        self.assertEqual(0, r.returncode, r.stderr)
+        text = (log.read_text() + report.read_text()).lower()
+        for value in (VKTEAMS_HASH, "FakeVkTeamsHash0002"):
+            self.assertNotIn(value.lower(), text)
+        self.assertIn("joining <room>", text)
+        self.assertEqual(0, self.run_scrub("--check-only", env=env).returncode)
+        (self.dir / "left.log").write_text(f"{VKTEAMS_HASH}\n")
+        r = self.run_scrub("--check-only", env=env)
+        self.assertEqual(1, r.returncode)
+        self.assertNotIn(VKTEAMS_HASH, r.stdout + r.stderr)
+
+    def test_scrub_removes_every_form_of_a_bitrix24_portal_and_session(self):
+        session_forms = (B24_SESSION, B24_UIDH, B24_LOGIN, "made@example.com", B24_NOTE, "mk%2Bab%2Fcd%3Def",
+                         "mk%2bab%2fcd%3def", "made%2540example.com")
+        link_forms = (B24_ROOM, B24_ROOM.lower(), B24_HOST, "ACME-Fake.Bitrix24.RU", B24_LABEL, "Acme-Fake",
+                      B24_ALIAS, B24_ALIAS.lower(), "WxYz5678", f"{B24_HOST}/{B24_ALIAS}",
+                      "https%3A%2F%2Facme-fake.bitrix24.ru%2Fvideo%2FAbCd1234", "/video/AbCd1234")
+        log = self.dir / "bitrix24" / "go-test.log"
+        log.parent.mkdir(parents=True)
+        log.write_text("".join(f"saw {value} here\n" for value in link_forms + session_forms)
+                       + "cell engine-linux/bitrix24/datachannel/rust/S0 passed, lang ru\n")
+        report = self.dir / "bitrix24" / "gate-report.json"
+        report.write_text(json.dumps({"cells": [{"failures": [f"join {B24_ROOM}: refused", f"session {B24_SESSION}",
+                                                               f"cookie {B24_NOTE}"]}]}).replace("/", "\\/"))
+        r = self.run_scrub(env=B24_SECRETS)
+        self.assertEqual(0, r.returncode, r.stderr)
+        text = (log.read_text() + report.read_text()).lower()
+        for value in link_forms + session_forms + ("acme-fake", "abcd1234", "made", "mk+ab", "uidh=made"):
+            self.assertNotIn(value.lower(), text, value)
+        # Only the secrets went: the carrier's name and a short cookie's value stay.
+        self.assertIn("engine-linux/bitrix24/datachannel/rust/s0 passed, lang ru", text)
+        for placeholder in ("<room>", "<bitrix24-host>", "<session>", "<cookie>"):
+            self.assertIn(placeholder, text)
+        self.assertEqual(0, self.run_scrub("--check-only", env=B24_SECRETS).returncode)
+        (self.dir / "left.log").write_text(f"{B24_UIDH}\n")
+        r = self.run_scrub("--check-only", env=B24_SECRETS)
+        self.assertEqual(1, r.returncode)
+        self.assertNotIn(B24_UIDH, r.stdout + r.stderr)
+
+    def test_the_bitrix24_table_holds_an_alias_and_a_label_as_short_as_the_service_makes_them(self):
+        table = scrub.secret_table({"GATE_BITRIX24_ROOMS": "https://abc.bitrix24.ru/video/wxyz"})
+        self.assertEqual(b"<room>", table[b"wxyz"])
+        self.assertEqual(b"<bitrix24-host>", table[b"abc"])
+        self.assertEqual(b"<bitrix24-host>", table[b"abc.bitrix24.ru"])
 
     def test_only_an_mtslink_entry_has_an_owner(self):
         # The segment before another pool's id is a word of its path

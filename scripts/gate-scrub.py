@@ -14,14 +14,19 @@ this runs over them first (spec section 10, engine plan A9):
    GATE_DION_ROOMS (also as dion://<slug>, dion.vc/event/<slug> and the event
    link built from the slug, whatever form the entry was written in) and
    GATE_KTALK_ROOMS (also as <host>/<room>; the host and the space's label, its
-   first label, become <ktalk-host>), its
+   first label, become <ktalk-host>), GATE_VKTEAMS_ROOMS and
+   GATE_BITRIX24_ROOMS (also <host>/video/<alias> and <host>/<alias>; the
+   portal's host and its first label become <bitrix24-host>), its
    query-less form and its last path segment (a room link's id) become <room>,
    and so does the segment before the last of an MTS Link entry (the account
    the room belongs to); GATE_JITSI_HOSTS entries become <jitsi-host>;
-   GATE_WBSTREAM_TOKEN becomes <token>. Each also in its JSON-escaped forms
-   (Go escapes <, > and & as \\u003c, \\u003e, \\u0026) and percent-encoded, and
-   matched without regard to case. The values come from the environment, the
-   names the leg's steps carry them under; this prints none of them.
+   GATE_WBSTREAM_TOKEN becomes <token>; GATE_BITRIX24_SESSION, a Cookie
+   header's value, becomes <session>, and each cookie value of eight
+   characters or more <cookie>, as given and percent-decoded. Each also in its
+   JSON-escaped forms (Go escapes <, > and & as \\u003c, \\u003e, \\u0026) and
+   percent-encoded, and matched without regard to case. The values come from the
+   environment, the names the leg's steps carry them under; this prints none of
+   them.
 1a. Before those, three Kontur Talk shapes whatever the entries are: a conference
    id (<room>_ and 64 or more hex digits) becomes <conference>, the value of
    sessionToken= becomes <token>, and so does the credential in an
@@ -49,7 +54,7 @@ import re
 import shutil
 import sys
 from pathlib import Path
-from urllib.parse import quote, quote_plus
+from urllib.parse import quote, quote_plus, unquote, unquote_plus
 
 KEEP = {".json", ".md", ".log", ".csv", ".txt"}
 # Nothing shorter is a secret worth the damage its mask does (gate-mask.sh).
@@ -61,6 +66,8 @@ LISTS = (
     ("GATE_MTSLINK_ROOMS", b"<room>"),
     ("GATE_DION_ROOMS", b"<room>"),
     ("GATE_KTALK_ROOMS", b"<room>"),
+    ("GATE_VKTEAMS_ROOMS", b"<room>"),
+    ("GATE_BITRIX24_ROOMS", b"<room>"),
     ("GATE_JITSI_HOSTS", b"<jitsi-host>"),
 )
 # An MTS Link entry is .../j/<owner>/<event>: the segment before the last, the
@@ -73,6 +80,12 @@ DION_LISTS = ("GATE_DION_ROOMS",)
 # often enough; gate-resolve.sh check holds it to this.
 KTALK_LISTS = ("GATE_KTALK_ROOMS",)
 MIN_LABEL = 3
+# A Bitrix24 entry is https://<portal>/video/<alias>: the portal's host and its
+# label are a company's. The alias can be as short as four characters.
+BITRIX24_LISTS = ("GATE_BITRIX24_ROOMS",)
+# The portal session the Bitrix24 server signs in with, a Cookie header's value.
+SESSION = "GATE_BITRIX24_SESSION"
+MIN_COOKIE = 8
 TOKEN = ("GATE_WBSTREAM_TOKEN", b"<token>")
 KEY_RE = re.compile(rb"(?<![0-9A-Fa-f])[0-9A-Fa-f]{64,}(?![0-9A-Fa-f])")
 ROOM_RE = re.compile(rb"gate-[0-9A-Fa-f]{12}(?![0-9A-Fa-f])")
@@ -137,6 +150,33 @@ def ktalk_forms(entry):
     return out
 
 
+def bitrix24_forms(entry):
+    """[(spelling, placeholder, shortest length)] of a Bitrix24 conference, from its link."""
+    base = re.split(r"[?#]", entry, maxsplit=1)[0].rstrip("/")
+    rest = re.sub(r"^[A-Za-z][A-Za-z0-9+.-]*://", "", base)
+    host, _, path = rest.partition("/")
+    alias = path.rsplit("/", 1)[-1]
+    out = [(entry, b"<room>", MIN), (base, b"<room>", MIN)]
+    if alias:
+        out += [(rest, b"<room>", MIN), (f"{host}/{alias}", b"<room>", MIN), (alias, b"<room>", MIN_LABEL)]
+    if host:
+        out += [(host, b"<bitrix24-host>", MIN), (host.split(".", 1)[0], b"<bitrix24-host>", MIN_LABEL)]
+    return out
+
+
+def session_forms(session):
+    """[(spelling, placeholder)] of a portal session: each line whole, and each cookie value worth withholding."""
+    values = [(line.strip(), b"<session>") for line in session.splitlines()]
+    for part in re.split(r"[;\r\n]", session):
+        name, equals, value = part.strip().partition("=")
+        # A part with no "=" is a value with no name.
+        value = value.strip().strip('"') if equals else name
+        if len(value) >= MIN_COOKIE:
+            values.append((value, b"<cookie>"))
+    return [(form, placeholder) for value, placeholder in values
+            for form in (value, unquote(value), unquote_plus(value))]
+
+
 def encodings(value, minimum=MIN):
     """How a value can be spelled in a log or a JSON report."""
     out = {value, quote(value, safe=""), quote_plus(value, safe="")}
@@ -157,10 +197,17 @@ def secret_table(env):
             for form in forms(entry, owned=name in OWNED) | extra:
                 for spelled in encodings(form):
                     table.setdefault(spelled.encode().lower(), placeholder)
+            shaped = []
             if name in KTALK_LISTS:
-                for form, own, minimum in ktalk_forms(entry):
-                    for spelled in encodings(form, minimum):
-                        table.setdefault(spelled.encode().lower(), own)
+                shaped = ktalk_forms(entry)
+            if name in BITRIX24_LISTS:
+                shaped = bitrix24_forms(entry)
+            for form, own, minimum in shaped:
+                for spelled in encodings(form, minimum):
+                    table.setdefault(spelled.encode().lower(), own)
+    for form, placeholder in session_forms(env.get(SESSION) or ""):
+        for spelled in encodings(form):
+            table.setdefault(spelled.encode().lower(), placeholder)
     token = (env.get(TOKEN[0]) or "").strip()
     if token:
         for spelled in encodings(token):

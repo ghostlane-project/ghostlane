@@ -48,8 +48,8 @@
 #   legs                        {"include":[{"provider":"jitsi","runner":"ubuntu-latest"},...]},
 #                               one per provider the run walks; runner is what
 #                               the leg's runs-on takes
-#   rust_own                    the RUST_ONLY_PROVIDERS (today dion, ktalk) whose live leg of
-#                               the Rust client runs on the project's own runner in
+#   rust_own                    the RUST_ONLY_PROVIDERS (dion, ktalk, vkteams, bitrix24) whose
+#                               live leg of the Rust client runs on the project's own runner in
 #                               this run, comma-separated, empty when none: the
 #                               rule of the legs above (the variable names the
 #                               carrier and the ref is one the runner lists), so
@@ -83,7 +83,7 @@ readonly DEFAULT_PROVIDERS=(jitsi mtslink)
 # Carriers with a live leg of the Rust client alone (gate-rust-live.yml) and no Go
 # suite leg: a run cannot name one as a provider, but its secret is checked here and
 # GATE_OWN_RUNNER_PROVIDERS may name it.
-readonly RUST_ONLY_PROVIDERS=(dion ktalk)
+readonly RUST_ONLY_PROVIDERS=(dion ktalk vkteams bitrix24)
 
 # Where a leg runs. GitHub's runners reach the Russian meeting services over a
 # path that is several times slower than the one from Europe (docs/release-gate.md,
@@ -101,9 +101,13 @@ readonly DRY_REASON="dry run: nothing is signed, uploaded to a store or publishe
 # Masks shorter than this shred every log line they match (gate-mask.sh).
 readonly MIN=6
 readonly MIN_TOKEN=16
-# A Kontur Talk space's label is a secret of its own and is masked on its own
-# (gate-mask.sh, gate-scrub.py): three characters is the least that is worth it.
+# A Kontur Talk space's label and a Bitrix24 portal's label are secrets of their
+# own and are masked on their own (gate-mask.sh, gate-scrub.py): three characters
+# is the least that is worth it.
 readonly MIN_LABEL=3
+# The shortest cookie value of a portal session that is masked on its own
+# (gate-mask.sh, gate-scrub.py): a shorter one is a flag or a language code.
+readonly MIN_COOKIE=8
 
 die() {
   echo "::error title=Release gate::$*" >&2
@@ -258,7 +262,7 @@ resolve() {
     for p in "${picked[@]}"; do
       case " ${PROVIDERS[*]} ${RUST_ONLY_PROVIDERS[*]} " in
         *" ${p} "*) ;;
-        *) die "the variable GATE_OWN_RUNNER_PROVIDERS names '${p}', which is no provider (jitsi, telemost, wbstream, salutejazz, vkcalls, mtslink, dion, ktalk)" ;;
+        *) die "the variable GATE_OWN_RUNNER_PROVIDERS names '${p}', which is no provider (jitsi, telemost, wbstream, salutejazz, vkcalls, mtslink, dion, ktalk, vkteams, bitrix24)" ;;
       esac
     done
     for ref in "${OWN_RUNNER_REFS[@]}"; do
@@ -342,15 +346,18 @@ describe() {
     GATE_MTSLINK_ROOMS) echo "MTS Link join links (https://my.mts-link.ru/j/<owner>/<event>), comma-separated; the gate joins the first, which must be a permanent meeting's" ;;
     GATE_KTALK_ROOMS) echo "Kontur Talk room links (https://<space>.ktalk.ru/<room>, lower case, https only), comma-separated; the Rust client's live leg joins the first" ;;
     GATE_DION_ROOMS) echo "DION event links (https://dion.vc/event/<slug>; dion://<slug> or the bare slug also read), comma-separated; the Rust client's live leg joins the first" ;;
+    GATE_VKTEAMS_ROOMS) echo "VK Teams join links (https://calls.myteam.mail.ru/join/<hash>), comma-separated; the Rust client's live leg joins the first" ;;
+    GATE_BITRIX24_ROOMS) echo "Bitrix24 conference links (https://<portal>/video/<alias>), comma-separated; the Rust client's live leg joins the first" ;;
+    GATE_BITRIX24_SESSION) echo "a signed-in session of the portal, a Cookie header's value (NAME=value; NAME=value)" ;;
   esac
 }
 
-# check_list <provider> <secret> <required|optional> <room|event|host>. Messages
+# check_list <provider> <secret> <required|optional> <kind of entry>. Messages
 # name the secret and the entry's position, never a value.
 check_list() {
   local provider="$1" name="$2" need="$3" kind="$4"
   local -a items
-  local e base seg owner i=0 bad=0
+  local e base seg owner host label i=0 bad=0
   mapfile -t items < <(entries "${!name:-}")
   if [ "${#items[@]}" -eq 0 ]; then
     if [ "${need}" = required ]; then
@@ -439,6 +446,40 @@ check_list() {
           bad=1
         fi
         ;;
+      vkteams)
+        # A VK Teams join link and nothing else: gate-mask.sh and gate-scrub.py
+        # take the hash from the last path segment.
+        if [[ "${e}" =~ [[:space:]] ]]; then
+          err "${name}, entry ${i}: contains whitespace"
+          bad=1
+        elif ! [[ "${e}" =~ ^https://calls\.myteam\.mail\.ru/join/([A-Za-z0-9_-]{1,128})/?$ ]]; then
+          err "${name}, entry ${i}: not a VK Teams join link (https://calls.myteam.mail.ru/join/<hash>, nothing behind the hash)"
+          bad=1
+        elif [ "${#BASH_REMATCH[1]}" -lt "${MIN}" ]; then
+          err "${name}, entry ${i}: the hash is shorter than ${MIN} characters, too short to mask in a log"
+          bad=1
+        fi
+        ;;
+      bitrix24)
+        # A conference link as the engine reads one. gate-mask.sh and
+        # gate-scrub.py take the portal's host, its first label and the alias
+        # from exactly this shape. The host may be written in any case. The
+        # text of the entry is never printed, and neither is a part of it.
+        host="${e#https://}"
+        host="${host%%/*}"
+        label="${host%%.*}"
+        if [[ "${e}" =~ [[:space:]] ]]; then
+          err "${name}, entry ${i}: contains whitespace"
+          bad=1
+        elif ! [[ "${e}" =~ ^https://[^/]+/video/[A-Za-z0-9]{4,32}/?$ ]] ||
+          ! [[ "${host,,}" =~ ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.bitrix24\.(ru|by|kz|com|de|eu|es|fr|it|pl|uk|in|com\.br|com\.tr)$ ]]; then
+          err "${name}, entry ${i}: not a Bitrix24 conference link (https://<portal>/video/<alias>, the portal a bitrix24 host, the alias 4 to 32 letters and digits, nothing behind it)"
+          bad=1
+        elif [ "${#label}" -lt "${MIN_LABEL}" ]; then
+          err "${name}, entry ${i}: the portal's label is shorter than ${MIN_LABEL} characters, too short to mask in a log"
+          bad=1
+        fi
+        ;;
       host)
         # A bare host and nothing else: gate-mask.sh and gate-scrub.py take the
         # entry as it is, and a Go error prints the host without a port
@@ -470,6 +511,34 @@ check_token() {
   fi
   if [ "${#value}" -lt "${MIN_TOKEN}" ]; then
     err "${name}: shorter than ${MIN_TOKEN} characters, which no access token is"
+    return 1
+  fi
+}
+
+# check_session <provider> <secret>: a Cookie header's value. The message never
+# quotes it.
+check_session() {
+  local provider="$1" name="$2" value part long=0 bad=0
+  local -a parts
+  value="$(trim "${!name:-}")"
+  if [ -z "${value}" ]; then
+    err "the ${provider} leg needs the repository secret ${name} ($(describe "${name}")). A missing secret fails the leg; it is never skipped."
+    return 1
+  fi
+  case "${value}" in
+    *$'\n'* | *$'\r'*) bad=1 ;;
+  esac
+  mapfile -t -d ';' parts < <(printf '%s' "${value}")
+  for part in "${parts[@]}"; do
+    part="$(trim "${part}")"
+    # A part with no "=" is no pair, but a browser may send one.
+    case "${part}" in *=*) ;; *) continue ;; esac
+    [[ "${part}" =~ ^[^=[:space:]:,]+= ]] || bad=1
+    part="${part#*=}"
+    if [ "${#part}" -ge "${MIN_COOKIE}" ]; then long=1; fi
+  done
+  if [ "${bad}" -ne 0 ] || [ "${long}" -eq 0 ]; then
+    err "${name}: not a Cookie header's value on one line (NAME=value; NAME=value, without the word Cookie) with at least one value of ${MIN_COOKIE} characters or more"
     return 1
   fi
 }
@@ -511,7 +580,18 @@ check() {
       # room, its space and its host are the secret.
       check_list ktalk GATE_KTALK_ROOMS required ktalk || bad=1
       ;;
-    *) die "usage: gate-resolve.sh check <jitsi|telemost|wbstream|salutejazz|vkcalls|mtslink|dion|ktalk>" ;;
+    vkteams)
+      # The Rust client's live leg: a guest joins by the link, no token; the
+      # call is the secret.
+      check_list vkteams GATE_VKTEAMS_ROOMS required vkteams || bad=1
+      ;;
+    bitrix24)
+      # The Rust client's live leg: the server is the conference's host and
+      # asks the portal for its pair with the session; the client is a guest.
+      check_list bitrix24 GATE_BITRIX24_ROOMS required bitrix24 || bad=1
+      check_session bitrix24 GATE_BITRIX24_SESSION || bad=1
+      ;;
+    *) die "usage: gate-resolve.sh check <jitsi|telemost|wbstream|salutejazz|vkcalls|mtslink|dion|ktalk|vkteams|bitrix24>" ;;
   esac
   [ "${bad}" -eq 0 ] || exit 1
   echo "the ${provider} leg's secrets are in place" >&2
