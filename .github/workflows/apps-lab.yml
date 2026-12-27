@@ -50,7 +50,7 @@ jobs:
         run: |
           lscpu | grep -E "Model name|^CPU\(s\)"
           sudo cp -r . /opt/lab && cd /opt/lab && sudo chmod -R a+rX /opt/lab
-          sudo --preserve-env=ANDROID_SERIAL,HOME timeout 2700 python3 lab/apps/apps.py measure 1 8
+          sudo --preserve-env=ANDROID_SERIAL,HOME timeout 2700 python3 lab/apps/apps.py measure 2 8
       - name: Encrypt
         if: always()
         run: |

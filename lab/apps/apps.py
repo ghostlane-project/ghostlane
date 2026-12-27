@@ -168,6 +168,7 @@ def load(order, streams, port, seconds):
 
 def page(port, seconds):
     speed.pages(None, int(port), float(seconds), TLS)
+    sys.stdout.flush()
     os._exit(0)
 
 
@@ -209,6 +210,21 @@ class Used:
                 pass
         return total / os.sysconf("SC_CLK_TCK")
 
+    def threads(self):
+        """The processor time of every thread by name: which part of the app the work is in."""
+        out = {}
+        for pid in self.pids():
+            try:
+                for tid in os.listdir("/proc/%s/task" % pid):
+                    with open("/proc/%s/task/%s/stat" % (pid, tid)) as f:
+                        head, rest = f.read().rsplit(")", 1)
+                    name, words = head.split("(", 1)[1], rest.split()
+                    user, kernel = out.get(name, (0, 0))
+                    out[name] = (user + int(words[11]), kernel + int(words[12]))
+            except OSError:
+                pass
+        return out
+
     def memory(self):
         total = 0
         for pid in self.pids():
@@ -218,6 +234,17 @@ class Used:
             except (OSError, AttributeError):
                 pass
         return total / 1024
+
+
+def wires():
+    """Bytes and packets of every device of the Android: what went through the VPN, and what went to the server."""
+    pid = subprocess.run(["docker", "inspect", "-f", "{{.State.Pid}}", "droid"], capture_output=True, text=True).stdout.strip()
+    out = {}
+    with open("/proc/%s/net/dev" % pid) as f:
+        for line in f.readlines()[2:]:
+            name, words = line.split(":")[0].strip(), line.split(":")[1].split()
+            out[name] = [int(words[0]), int(words[1]), int(words[8]), int(words[9])]
+    return out
 
 
 def add(app):
@@ -263,6 +290,7 @@ def one(app, port, number, seconds):
             raise RuntimeError("nothing came through")
         time.sleep(0.2)
     found["connect_s"] = time.monotonic() - began
+    found["device"] = shell("ip -d link show | grep -A3 tun").split("\n")
     time.sleep(2)
     shot("%s-%d-connected" % (app, number))
     shell("input keyevent HOME")
@@ -276,11 +304,16 @@ def one(app, port, number, seconds):
             going = pool.submit(inside, "load", order, streams, port, seconds)
             beside = pool.submit(lambda: (time.sleep(2.2), inside("page", port, seconds - 1.5))[1]) if name == "many" else None
             time.sleep(2)
+            threads, devices = used.threads(), wires()
             before, at, peak = used.cpu(), time.monotonic(), []
             while time.monotonic() - at < seconds - 1:
                 peak.append(used.memory())
                 time.sleep(0.3)
             cost = (used.cpu() - before) / (time.monotonic() - at)
+            after = {n: (v[0] - threads.get(n, (0, 0))[0], v[1] - threads.get(n, (0, 0))[1]) for n, v in used.threads().items()}
+            found.setdefault("where", {})[name] = {
+                "threads": sorted(((n, u, k) for n, (u, k) in after.items() if u + k > 5), key=lambda x: -x[1] - x[2])[:8],
+                "devices": {n: [b - a for a, b in zip(devices.get(n, [0] * 4), v)] for n, v in wires().items()}}
             moved = going.result()
         if not moved or moved["failed"]:
             raise RuntimeError(name + " broke off")
