@@ -268,6 +268,17 @@ class ProviderSetsKeeper internal constructor(
         const val MAX_NAMES = 2_000_000
         const val MAX_ADDRESSES = 300_000
 
+        /**
+         * The most keywords and patterns among those names. The core keeps at
+         * most 500,000 names of a configuration as text: these, and every kind
+         * of name an entry has fewer than 65,536 of, which the three entries
+         * of names a profile's file has can bring 393,210 of.
+         */
+        const val MAX_TEXTS = 80_000
+
+        /** The most the scratch files of one profile take on the disk; the core reads a file of 128 MiB at most. */
+        const val MAX_DISK = 120_000_000L
+
         private val JSON = Json { ignoreUnknownKeys = true }
     }
 }

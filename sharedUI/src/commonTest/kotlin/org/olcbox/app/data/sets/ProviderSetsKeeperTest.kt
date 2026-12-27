@@ -31,6 +31,8 @@ class ProviderSetsKeeperTest {
         val files = mutableMapOf<String, ByteArray>()
         var core: ByteArray? = null
         var full = false
+        /** The most the scratch files held together. */
+        var mostScratch = 0
         override fun names(): List<String> = files.keys.toList()
         override fun size(name: String): Long? = files[name]?.size?.toLong()
         override fun read(name: String): ByteArray? = files[name]
@@ -44,6 +46,7 @@ class ProviderSetsKeeperTest {
             return object : RawSink {
                 override fun write(source: Buffer, byteCount: Long) {
                     files[name] = files.getValue(name) + source.readByteArray(byteCount.toInt())
+                    mostScratch = maxOf(mostScratch, files.filterKeys { it.endsWith(".part") }.values.sumOf { it.size })
                 }
                 override fun flush() = Unit
                 override fun close() = Unit
@@ -412,6 +415,62 @@ class ProviderSetsKeeperTest {
         }
         assertTrue(fits(35_677))
         assertFalse(fits(35_678))
+    }
+
+    /**
+     * Three sets of 63 to 69 kB where the disk has room for two: the blocked
+     * one gives way, though it is the first the file holds and is written before
+     * the others come.
+     */
+    @Test fun whatIsGivenRoomLastGivesWayWhereTheDiskEnds() = runTest {
+        fun many(code: String) = GeoFixtures.sites(code, *Array(3_000) { Name(GeoFixtures.DOMAIN, "$code$it.example") })
+        files.names = many("ads") + many("home") + many("video")
+        val three = ProviderSets(
+            namesUrl = sets.namesUrl,
+            block = listOf("geosite:ads"),
+            tunnel = listOf("geosite:video"),
+            direct = listOf("geosite:home")
+        )
+        val roomy = ProviderSetsKeeper(store, files, { now }, SetsRoom(disk = 140_000))
+        roomy.keep(bundle(three))
+        val ready = assertNotNull(roomy.ready(three))
+        assertEquals(setOf(RouteStep.Tunnel, RouteStep.Direct), ready.names)
+        assertEquals(1, ready.missing)
+        assertTrue(ready.wholeTunnel)
+        roomy.handToCore(three.key())
+        val file = GeoFixtures.read(assertNotNull(store.core))
+        assertEquals(List(3_000) { "domain:video$it.example" }, file["TUNNEL"])
+        assertEquals(List(3_000) { "domain:home$it.example" }, file["DIRECT"])
+        assertTrue(store.mostScratch in 130_000..140_000, "${store.mostScratch}")
+        assertNoScratch()
+
+        // One that is too large by itself takes nobody's place.
+        val alone = ProviderSetsKeeper(store, files, { now }, SetsRoom(disk = 50_000))
+        val one = ProviderSets(namesUrl = sets.namesUrl, tunnel = listOf("geosite:video", "full:exact.example"))
+        alone.keep(bundle(one))
+        assertEquals(1, alone.ready(one)?.carried)
+        assertEquals(1, alone.ready(one)?.missing)
+        assertNoScratch()
+    }
+
+    /** The core keeps keywords and patterns as text, and only so many of them. */
+    @Test fun keywordsAndPatternsHaveARoomOfTheirOwn() = runTest {
+        val two = arrayOf(Name(GeoFixtures.KEYWORD, "ads"), Name(GeoFixtures.PATTERN, "^ad\\d"), Name(GeoFixtures.DOMAIN, "ads.example"))
+        files.names = GeoFixtures.sites("two", *two) + GeoFixtures.sites("other", *two) +
+            GeoFixtures.sites("four", *two, *two) + GeoFixtures.sites("plain", *Array(4) { Name(GeoFixtures.FULL, "n$it.example") })
+        suspend fun carried(vararg items: String): Pair<Int?, Int?> {
+            val asked = ProviderSets(namesUrl = sets.namesUrl, tunnel = items.toList())
+            val keeper = ProviderSetsKeeper(store, files, { now }, SetsRoom(texts = 3))
+            keeper.keep(bundle(asked))
+            assertNoScratch()
+            return keeper.ready(asked)?.carried to keeper.ready(asked)?.missing
+        }
+        assertEquals(2 to 0, carried("geosite:two", "geosite:plain"))
+        assertEquals(1 to 1, carried("geosite:two", "geosite:other"))
+        assertEquals(1 to 1, carried("geosite:four", "geosite:plain"))
+        // With every other kind just under what the core packs, a configuration stays below its 500,000.
+        assertTrue(3 * 2 * 65_535 + SetsRoom().texts < 500_000 - 3 * ProviderRoutingPlan.MAX_RULES)
+        assertTrue(SetsRoom().disk < 128L * 1024 * 1024)
     }
 
     private fun assertNoScratch() =

@@ -7,12 +7,16 @@ import org.olcbox.app.net.ListedSets
 
 /**
  * The most one profile may bring: names, address ranges and, where memory is
- * short, both together in bytes, a name counted as 9 and a range as 57.
+ * short, both together in bytes, a name counted as 9 and a range as 57. Then
+ * the keywords and patterns among the names, and what all of it may take on
+ * the disk while it is put together.
  */
 data class SetsRoom(
     val names: Int = ProviderSetsKeeper.MAX_NAMES,
     val addresses: Int = ProviderSetsKeeper.MAX_ADDRESSES,
-    val bytes: Long = Long.MAX_VALUE
+    val bytes: Long = Long.MAX_VALUE,
+    val texts: Int = ProviderSetsKeeper.MAX_TEXTS,
+    val disk: Long = ProviderSetsKeeper.MAX_DISK
 ) {
     companion object {
         /**
@@ -52,6 +56,7 @@ internal class SetItems(
     ) {
         val waiting = ProtoWriter(256)
         var count = 0
+        var texts = 0
         var written = 0L
         var reversed = false
         var over = false
@@ -76,6 +81,9 @@ internal class SetItems(
                 ranges = if (address) AddressRecords(narrow = step != RouteStep.Tunnel) else null
             )
         }
+
+    /** What the scratch files hold together. */
+    private var onDisk = 0L
 
     /** Where the records of the names file go. */
     val names: GeoRecordSink = sink(
@@ -106,21 +114,36 @@ internal class SetItems(
             ?: item.ranges?.take(bytes, from, to, item.waiting)
             ?: false
         if (!taken) return
-        if (++item.count > item.most) {
-            // It can never fit: nothing more of it is written.
-            item.over = true
-            store.delete(item.scratch)
+        if (item.names?.isText == true) item.texts++
+        if (++item.count > item.most || item.texts > room.texts) {
+            // It can never fit.
+            giveUp(item)
         } else if (item.waiting.length >= WAITING) {
             flush(item)
         }
     }
 
+    /** Nothing more of [item] is written, and what is written goes. */
+    private fun giveUp(item: Item) {
+        item.over = true
+        store.delete(item.scratch)
+        onDisk -= item.written
+        item.written = 0
+    }
+
     private fun flush(item: Item) {
-        if (item.waiting.length == 0) return
         val bytes = item.waiting.length
+        if (bytes == 0) return
+        // Where the disk's room ends, what would be given room last gives way.
+        while (onDisk + bytes > room.disk) {
+            val last = items.last { it === item || it.written > 0 }
+            giveUp(last)
+            if (last === item) return
+        }
         val file = checkNotNull(store.sink(item.scratch, append = item.written > 0))
         file.buffered().use { item.waiting.drain(it) }
         item.written += bytes
+        onDisk += bytes
     }
 
     /** What goes into one entry: [bytes] long, either here or in a scratch file. */
@@ -137,21 +160,22 @@ internal class SetItems(
         val addressParts = mutableMapOf<RouteStep, MutableList<Part>>()
         var namesLeft = room.names
         var addressesLeft = room.addresses
+        var textsLeft = room.texts
         var bytesLeft = room.bytes
         var carried = 0
         var missing = 0
         var missingTunnel = 0
 
+        for (item in items) if (!item.over && !item.reversed) flush(item)
         for (item in items) {
             val spelled = if (item.names == null && item.ranges == null) GeoRecords.name(item.item) else null
             val count = spelled?.count ?: item.count
             val cost = count.toLong() * if (item.address) SetsRoom.ADDRESS_BYTES else SetsRoom.NAME_BYTES
             val left = if (item.address) addressesLeft else namesLeft
-            if (count > 0 && !item.over && !item.reversed && count <= left && cost <= bytesLeft) {
+            if (count > 0 && !item.over && !item.reversed && count <= left && item.texts <= textsLeft && cost <= bytesLeft) {
                 val part = if (spelled != null) {
                     Part(spelled.bytes.size.toLong(), spelled.bytes, null)
                 } else {
-                    flush(item)
                     Part(item.written, null, item.scratch)
                 }
                 if (item.address) {
@@ -160,6 +184,7 @@ internal class SetItems(
                     addressParts.getOrPut(item.step) { mutableListOf() } += part
                 } else {
                     namesLeft -= count
+                    textsLeft -= item.texts
                     names[item.step] = (names[item.step] ?: 0) + count
                     nameParts.getOrPut(item.step) { mutableListOf() } += part
                 }

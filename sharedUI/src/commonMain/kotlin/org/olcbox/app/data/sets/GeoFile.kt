@@ -289,8 +289,8 @@ internal class GeoRecords(val bytes: ByteArray, val count: Int) {
             return if (out.name(type, value, 0, value.size)) GeoRecords(out.bytes(), 1) else null
         }
 
-        private const val KEYWORD = 0L
-        private const val PATTERN = 1L
+        const val KEYWORD = 0L
+        const val PATTERN = 1L
         private const val DOMAIN = 2L
         private const val FULL = 3L
         private const val MAX_NAME = 253
@@ -332,6 +332,10 @@ internal class NameRecords(attributes: List<String>) {
     private val record = ProtoReader(EMPTY)
     private val attribute = ProtoReader(EMPTY)
 
+    /** Whether the record taken last is a keyword or a pattern, which the core keeps as text. */
+    var isText = false
+        private set
+
     /** Writes the record of [bytes] from [from] to [to] to [out], or says it is none of these names. */
     fun take(bytes: ByteArray, from: Int, to: Int, out: ProtoWriter): Boolean {
         record.over(bytes, from, to)
@@ -350,6 +354,7 @@ internal class NameRecords(attributes: List<String>) {
                 missing -= mark(bytes, record.start, record.end)
             }
         }
+        isText = type == GeoRecords.KEYWORD || type == GeoRecords.PATTERN
         return missing == 0 && with(GeoRecords) { out.name(type, bytes, start, end) }
     }
 
