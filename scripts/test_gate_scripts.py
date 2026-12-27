@@ -1164,7 +1164,7 @@ class Run(unittest.TestCase):
     def test_the_plan_is_the_flavours_own_cells_from_a_dry_run_without_secrets(self):
         d = self.leg / "jitsi" / "cli"
         r = self.gate_run("plan", "cli", str(d), GATE_PROVIDER="jitsi", GATE_JITSI_HOSTS=JITSI_HOST,
-                          GATE_TELEMOST_ROOMS=TELEMOST_URL)
+                          GATE_TELEMOST_ROOMS=TELEMOST_URL, GATE_VKTEAMS_ROOMS=VKTEAMS_ROOM, **B24_SECRETS)
         self.assertEqual(0, r.returncode, r.stderr)
         self.assertEqual(["engine-linux/jitsi/datachannel/cli/S0", "engine-linux/jitsi/datachannel/cli/S6"],
                          (d / "plan.txt").read_text().splitlines())
@@ -1172,7 +1172,8 @@ class Run(unittest.TestCase):
         self.assertIn("-olcrtc.gate-dry", call["argv"])
         self.assertIn("-olcrtc.gate-clients=cli", call["argv"])
         self.assertNotIn("-tags", call["argv"])
-        self.assertFalse([k for k in call["env"] if "ROOMS" in k or "TOKEN" in k or "HOSTS" in k], call["env"])
+        self.assertFalse([k for k in call["env"] if "ROOMS" in k or "TOKEN" in k or "HOSTS" in k or "SESSION" in k],
+                         call["env"])
 
     def test_an_empty_plan_fails(self):
         r = self.gate_run("plan", "mobile", str(self.leg / "wbstream" / "mobile"), GATE_PROVIDER="wbstream")
@@ -1962,6 +1963,9 @@ class Wiring(unittest.TestCase):
     OWNER = {"GATE_TELEMOST_ROOMS": "telemost", "GATE_WBSTREAM_ROOMS": "wbstream",
              "GATE_WBSTREAM_TOKEN": "wbstream", "GATE_JITSI_HOSTS": "jitsi", "GATE_VKCALLS_ROOMS": "vkcalls",
              "GATE_MTSLINK_ROOMS": "mtslink"}
+    # The secrets of the live Rust legs the release gate walks: no suite leg holds them.
+    LIVE_RELEASE = ("GATE_DION_ROOMS", "GATE_KTALK_ROOMS", "GATE_VKTEAMS_ROOMS", "GATE_BITRIX24_ROOMS",
+                    "GATE_BITRIX24_SESSION")
     # The steps of a suite leg that hold its secrets.
     HOLDERS = ("Mask the leg's secrets", "Check the leg's secrets", "Run the cli flavour (default build)",
                "Run the mobile flavour (lean build)", "Scrub the leg's artifacts")
@@ -1982,11 +1986,12 @@ class Wiring(unittest.TestCase):
         # The Rust client's live call hands three of them on, by their own names,
         # and nothing else of gate.yml reads one without the leg's provider.
         live = gate.split("\n  rust_live:\n", 1)[1].split("\n  verdict:\n", 1)[0]
-        handed = re.findall(r"^      (GATE_[A-Z_]+): \$\{\{ secrets\.(GATE_[A-Z_]+) \}\}$", live, re.M)
-        # Only DION's and Kontur Talk's live legs are on in the release gate; the others stay held.
-        self.assertEqual([("GATE_DION_ROOMS",) * 2, ("GATE_KTALK_ROOMS",) * 2], handed)
-        self.assertEqual(2, live.count("secrets."))
-        self.assertIn("providers: dion,ktalk\n", live)
+        handed = re.findall(r"^      (GATE_[A-Z0-9_]+): \$\{\{ secrets\.(GATE_[A-Z0-9_]+) \}\}$", live, re.M)
+        # The live legs of DION, Kontur Talk, VK Teams and Bitrix24 are on in the release gate; the others stay held.
+        self.assertEqual([(name, name) for name in self.LIVE_RELEASE], handed)
+        self.assertEqual(len(self.LIVE_RELEASE), live.count("secrets."))
+        self.assertIn("providers: dion,ktalk,vkteams,bitrix24\n", live)
+        self.assertIn("--providers dion,ktalk,vkteams,bitrix24\n", gate)
         uses = [line.strip() for line in gate.replace(live, "").splitlines() if "secrets." in line]
         self.assertTrue(uses)
         for line in uses:
@@ -2006,11 +2011,11 @@ class Wiring(unittest.TestCase):
             self.assertEqual(names, sorted(held), name)
         live = gate.split("\n  rust_live:\n", 1)[1].split("\n  verdict:\n", 1)[0]
         self.assertEqual(len(self.HOLDERS) * len(names), gate.replace(live, "").count("secrets."))
-        # DION's and Kontur Talk's secrets are the live Rust leg's alone: declared and handed on, held by no suite leg.
-        passed_on = sorted(names + ["GATE_DION_ROOMS", "GATE_KTALK_ROOMS"])
+        # The live Rust legs' secrets are theirs alone: declared and handed on, held by no suite leg.
+        passed_on = sorted(names + list(self.LIVE_RELEASE))
         declared = gate.split("\n    secrets:\n", 1)[1].split("\n  workflow_dispatch:\n", 1)[0]
-        self.assertEqual(passed_on, sorted(re.findall(r"^      (GATE_[A-Z_]+):\n        required: false$", declared, re.M)))
-        handed = re.findall(r"^      (GATE_[A-Z_]+): \$\{\{ secrets\.(GATE_[A-Z_]+) \}\}$", self.read("release.yml"), re.M)
+        self.assertEqual(passed_on, sorted(re.findall(r"^      (GATE_[A-Z0-9_]+):\n        required: false$", declared, re.M)))
+        handed = re.findall(r"^      (GATE_[A-Z0-9_]+): \$\{\{ secrets\.(GATE_[A-Z0-9_]+) \}\}$", self.read("release.yml"), re.M)
         self.assertEqual([(name, name) for name in passed_on], sorted(handed))
 
     def test_the_verdict_finds_every_leg_in_one_layout_however_many_uploaded(self):
@@ -2514,6 +2519,88 @@ class RustClient(unittest.TestCase):
         finally:
             box.close()
 
+    def fake_core(self, box):
+        """A core checkout whose interop library prepares nothing, and an engine file."""
+        core = box.root / "core"
+        interop = core / "olc" / "interop"
+        interop.mkdir(parents=True)
+        (interop / "lib.sh").write_text(
+            'OLC_PIN=%s\nOLC_WORK=%s/work\nOLC_GO_TAGS=olcrtc_interop\n'
+            'olc_prepare() { mkdir -p "$1"; }\nolc_guard() { :; }\n'
+            'olc_engine_client() { printf "#!/bin/sh\\n" > "$2"; chmod +x "$2"; }\n' % ("f" * 40, box.root))
+        engine = box.root / "ghostlane-engine"
+        engine.write_text("#!/bin/sh\n")
+        engine.chmod(0o755)
+        return str(core), str(engine)
+
+    # Every secret of every live leg, as a step that held them all would have it.
+    ALL_LIVE = {"GATE_DION_ROOMS": DION_ROOM, "GATE_KTALK_ROOMS": KTALK_ROOM, "GATE_VKTEAMS_ROOMS": VKTEAMS_ROOM,
+                "GATE_BITRIX24_ROOMS": f" {B24_ROOM} , {B24_SPARE}", "GATE_BITRIX24_SESSION": f" {B24_SESSION}\n"}
+
+    def run_rust(self, provider, transport, **secrets):
+        box = Sandbox()
+        try:
+            core, engine = self.fake_core(box)
+            out = box.root / "gate-rust-live" / provider
+            live = json.dumps(self.live_report(provider, transport=transport))
+            r = box.run("gate-run.sh", "run-rust", core, engine, str(out),
+                        env=box.env(GATE_PROVIDER=provider, STUB_GO_LIVE_REPORT=live, **secrets))
+            calls = box.go_calls()
+            if r.returncode == 0:
+                self.assertEqual(json.loads(live), json.loads((out / "gate-report.json").read_text()))
+            return r, calls
+        finally:
+            box.close()
+
+    def test_run_rust_accepts_vkteams_on_vp8channel(self):
+        r, (call,) = self.run_rust("vkteams", "vp8channel", **self.ALL_LIVE)
+        self.assertEqual(0, r.returncode, r.stderr)
+        argv = call["argv"]
+        self.assertIn("-olcrtc.gate-providers=vkteams", argv)
+        self.assertIn("-olcrtc.gate-transports=vp8channel", argv)
+        self.assertIn("-olcrtc.gate-rust-live-scenarios=S0,S1,S2,S3", argv)
+        self.assertFalse([a for a in argv if VKTEAMS_HASH in a or "myteam" in a])
+        self.assertEqual(VKTEAMS_ROOM, call["env"]["OLCRTC_GATE_VKTEAMS_ROOMS"])
+        # Its own secret and no other carrier's, under no name.
+        self.assertEqual(["OLCRTC_GATE_VKTEAMS_ROOMS"],
+                         sorted(k for k in call["env"] if "ROOMS" in k or "SESSION" in k))
+        r, calls = self.run_rust("vkteams", "vp8channel", GATE_DION_ROOMS=DION_ROOM)
+        self.assertEqual((1, []), (r.returncode, calls))
+        self.assertIn("the vkteams leg needs GATE_VKTEAMS_ROOMS", r.stderr)
+
+    def test_run_rust_accepts_bitrix24_on_datachannel_with_its_session(self):
+        r, (call,) = self.run_rust("bitrix24", "datachannel", **self.ALL_LIVE)
+        self.assertEqual(0, r.returncode, r.stderr)
+        argv = call["argv"]
+        self.assertIn("-olcrtc.gate-providers=bitrix24", argv)
+        self.assertIn("-olcrtc.gate-transports=datachannel", argv)
+        self.assertIn("-olcrtc.gate-rust-live-scenarios=S0,S1,S2,S3", argv)
+        self.assertFalse([a for a in argv if B24_LABEL in a or B24_ALIAS in a or B24_UIDH in a], argv)
+        self.assertEqual(B24_ROOM, call["env"]["OLCRTC_GATE_BITRIX24_ROOMS"])
+        self.assertEqual(B24_SESSION, call["env"]["OLCRTC_GATE_BITRIX24_SESSION"])
+        self.assertEqual(["OLCRTC_GATE_BITRIX24_ROOMS", "OLCRTC_GATE_BITRIX24_SESSION"],
+                         sorted(k for k in call["env"] if "ROOMS" in k or "SESSION" in k))
+        self.assertNotIn(B24_UIDH, r.stdout + r.stderr)
+        for held, missing in (({"GATE_BITRIX24_ROOMS": B24_ROOM}, "GATE_BITRIX24_SESSION"),
+                              ({"GATE_BITRIX24_SESSION": B24_SESSION}, "GATE_BITRIX24_ROOMS")):
+            r, calls = self.run_rust("bitrix24", "datachannel", **held)
+            self.assertEqual((1, []), (r.returncode, calls))
+            self.assertIn(f"the bitrix24 leg needs {missing}", r.stderr)
+            for value in (B24_UIDH, B24_LABEL, B24_ALIAS):
+                self.assertNotIn(value, r.stdout + r.stderr)
+
+    def test_another_carriers_leg_gets_neither_of_the_new_secrets(self):
+        r, (call,) = self.run_rust("dion", "vp8channel", **self.ALL_LIVE)
+        self.assertEqual(0, r.returncode, r.stderr)
+        self.assertEqual(["OLCRTC_GATE_DION_ROOMS"], sorted(k for k in call["env"] if "ROOMS" in k or "SESSION" in k))
+
+    def test_the_live_cells_of_vkteams_and_bitrix24_are_folded_in(self):
+        self.put_live("vkteams", self.live_report("vkteams", transport="vp8channel"))
+        self.put_live("bitrix24", self.live_report("bitrix24"))
+        rep = self.fold_live(self.go_report(), "vkteams,bitrix24")
+        legs = {leg["provider"]: (leg["report"], leg["passed"]) for leg in rep["legs"] if leg.get("live")}
+        self.assertEqual({"vkteams": ("present", 4), "bitrix24": ("present", 4)}, legs)
+
     def test_only_the_live_gate_builds_the_relay_hook(self):
         # The gate judges what ships: the relay hook is a test feature, and only the one build step that
         # serves the S8R cell names it. No release, no core build, no other workflow has it.
@@ -2548,14 +2635,52 @@ class RustClient(unittest.TestCase):
         for name in ("GATE_TELEMOST_ROOMS", "GATE_WBSTREAM_ROOMS", "GATE_WBSTREAM_TOKEN"):
             self.assertNotIn(name, live)
         for line in (l.strip() for l in live.splitlines() if "secrets." in l):
-            m = re.fullmatch(r"(GATE_[A-Z_]+): \$\{\{ matrix\.provider == '([a-z]+)' && secrets\.(GATE_[A-Z_]+) \|\| '' \}\}", line)
+            m = re.fullmatch(r"(GATE_[A-Z0-9_]+): \$\{\{ matrix\.provider == '([a-z0-9]+)' && secrets\.(GATE_[A-Z0-9_]+) \|\| '' \}\}", line)
             self.assertIsNotNone(m, line)
             self.assertEqual(m.group(1), m.group(3), line)
-            self.assertEqual({**Wiring.OWNER, "GATE_DION_ROOMS": "dion", "GATE_KTALK_ROOMS": "ktalk"}[m.group(1)],
-                             m.group(2), line)
-        self.assertIn("matrix.provider == 'dion' && secrets.GATE_DION_ROOMS", live)
-        self.assertIn("matrix.provider == 'ktalk' && secrets.GATE_KTALK_ROOMS", live)
-        self.assertEqual(2, live.count("        default: dion,ktalk\n"), "the call's and the hand run's default")
+            self.assertEqual({**Wiring.OWNER, **self.LIVE_OWNER}[m.group(1)], m.group(2), line)
+        for name, carrier in self.LIVE_OWNER.items():
+            self.assertIn(f"matrix.provider == '{carrier}' && secrets.{name}", live)
+        self.assertEqual(2, live.count("        default: dion,ktalk,vkteams,bitrix24\n"),
+                         "the call's and the hand run's default")
+
+    # Whose leg holds each secret of the carriers that have a live Rust leg alone.
+    LIVE_OWNER = {"GATE_DION_ROOMS": "dion", "GATE_KTALK_ROOMS": "ktalk", "GATE_VKTEAMS_ROOMS": "vkteams",
+                  "GATE_BITRIX24_ROOMS": "bitrix24", "GATE_BITRIX24_SESSION": "bitrix24"}
+
+    def test_every_step_of_a_live_leg_that_holds_its_secrets_holds_them_all(self):
+        # A step short of one runs, masks or scrubs without it.
+        live = (REPO / ".github" / "workflows" / "gate-rust-live.yml").read_text()
+        call = live.split("\n    secrets:\n", 1)[1].split("\n  workflow_dispatch:\n", 1)[0]
+        declared = sorted(re.findall(r"^      (GATE_[A-Z0-9_]+):\n        required: false$", call, re.M))
+        for name in Wiring.LIVE_RELEASE:
+            self.assertIn(name, declared)
+        steps = re.split(r"\n      - (?=name: |uses: |id: )", live.split("\n  leg:\n", 1)[1])
+        holders = [st for st in steps if "secrets." in st]
+        self.assertEqual(["name: Mask the leg's secrets", "name: Check the leg's secrets",
+                          "name: The suite in the live room, with the Rust client", "name: Scrub the leg's artifacts"],
+                         [st.lstrip(" -").split("\n", 1)[0] for st in holders])
+        # The same names in every one: the hand run's carriers and all a caller can hand over.
+        held = [sorted(re.findall(r"^          (GATE_[A-Z0-9_]+): .*secrets\.", st, re.M)) for st in holders]
+        self.assertEqual([held[0]] * len(holders), held)
+        self.assertLessEqual(set(declared), set(held[0]))
+
+    def test_every_carrier_of_the_live_leg_alone_is_named_wherever_it_must_be(self):
+        resolve = (HERE / "gate-resolve.sh").read_text()
+        alone = re.search(r"^readonly RUST_ONLY_PROVIDERS=\(([^)]*)\)$", resolve, re.M).group(1).split()
+        self.assertEqual(["dion", "ktalk", "vkteams", "bitrix24"], alone)
+        live = (REPO / ".github" / "workflows" / "gate-rust-live.yml").read_text()
+        planned = re.search(r"^          for p in ([a-z0-9 ]+); do$", live, re.M).group(1).split()
+        self.assertEqual(sorted(merge.RUST_LIVE_PROVIDERS), sorted(planned))
+        run = (HERE / "gate-run.sh").read_text().split("cmd_run_rust() {", 1)[1]
+        accepted = re.search(r"^ +([a-z0-9| ]+)\) ;;\n +\*\) die \"GATE_PROVIDER must be", run, re.M).group(1)
+        self.assertEqual(sorted(planned), sorted(p.strip() for p in accepted.split("|")))
+        doc = (REPO / "docs" / "release-gate.md").read_text()
+        for carrier in alone:
+            self.assertIn(carrier, planned)
+            self.assertIn(f"`{carrier}`", doc)
+            self.assertIn(f"`GATE_{carrier.upper()}_ROOMS`", doc)
+        self.assertIn("`GATE_BITRIX24_SESSION`", doc)
         self.assertIn("Carriers, comma-separated (dion, ktalk", live)
         self.assertIn("group: ghostlane-gate-${{ matrix.provider }}", live)
         self.assertIn("gate-scrub.py", live)
