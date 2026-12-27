@@ -49,10 +49,6 @@ def broken(results):
     return out
 
 
-def title(line):
-    return "The routing lists" if line == speed_lines.LISTS else speed_lines.LINES[line][0]
-
-
 def summary(results):
     """The text, and whether something is broken."""
     rows, counts = [], {"worse": 0, "better": 0}
@@ -65,11 +61,11 @@ def summary(results):
             if word:
                 counts[word] += 1
                 scale = 1.048576 if number.endswith("_mib") else 1
-                rows.append([title(line), name, "%.*f" % (digits, statistics.median(old) * scale),
+                rows.append([speed_lines.title(line), name, "%.*f" % (digits, statistics.median(old) * scale),
                              "%.*f" % (digits, statistics.median(new) * scale), "%+.0f %%" % (change * 100), word])
     gone = broken(results)
     parts = ["## Against the release before", ""]
-    parts += ["**Broken: %s** (%d of its tries failed, %d carried). Another engine carries it here." % (title(line), failed, carried)
+    parts += ["**Broken: %s** (%d of its tries failed, %d carried). Another engine carries it here." % (speed_lines.title(line), failed, carried)
               for line, failed, carried in gone]
     if gone:
         parts.append("")
