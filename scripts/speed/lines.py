@@ -1,0 +1,217 @@
+"""The lines the speed table measures, each as its server and as the settings of every engine.
+
+One line is one way to reach a server. Every engine gets the settings its own documentation gives for that
+line, with nothing tuned: a SOCKS5 port on 127.0.0.1 without a password, no sniffing, no log, one outbound."""
+import json
+import os
+
+TLS_NAME = "speed.example.com"
+REALITY_NAME = "reality.example.com"
+SS_METHOD = "2022-blake3-aes-128-gcm"
+SERVICE = "speed"
+PATH = "/speed"
+
+# The heaviest thing an app is asked to hold: the largest list of names and the largest list of addresses of the public
+# routing files (engines.json, "lists"). What is on them goes directly, all else to the server.
+NAMES = "ru-blocked-all"
+ADDRESSES = "ru-blocked"
+
+# line: (its name in the table, the server that serves it)
+LINES = {
+    "reality": ("VLESS + Reality", "xray"),
+    "hysteria2": ("Hysteria 2", "hysteria"),
+    "xhttp": ("VLESS + XHTTP + Reality", "xray"),
+    "websocket": ("VLESS + WebSocket + TLS", "xray"),
+    "grpc": ("VLESS + gRPC + Reality", "xray"),
+    "trojan": ("Trojan + TLS", "xray"),
+    "vmess": ("VMess", "xray"),
+    "shadowsocks": ("Shadowsocks 2022", "xray"),
+}
+# not a protocol: the first line, with the routing lists loaded
+LISTS = "lists"
+
+
+def server_line(line):
+    """The line whose server serves this one."""
+    return next(iter(LINES)) if line == LISTS else line
+
+
+class Unsupported(Exception):
+    """The engine has no such line."""
+
+
+def xray_stream(line, keys, server):
+    """`streamSettings` of an Xray inbound (`server`) or outbound, which is also how Ghostlane's engine takes them."""
+    if line in ("vmess", "shadowsocks"):
+        return {"network": "raw"}
+    if line in ("reality", "xhttp", "grpc"):
+        if server:
+            security = {"security": "reality", "realitySettings": {
+                "dest": keys["target"], "serverNames": [REALITY_NAME], "privateKey": keys["private"], "shortIds": [keys["short_id"]]}}
+        else:
+            security = {"security": "reality", "realitySettings": {
+                "serverName": REALITY_NAME, "fingerprint": "chrome", "publicKey": keys["public"], "shortId": keys["short_id"]}}
+    elif server:
+        security = {"security": "tls", "tlsSettings": {"certificates": [{"certificateFile": keys["cert"], "keyFile": keys["cert_key"]}]}}
+    else:
+        security = {"security": "tls", "tlsSettings": {
+            "serverName": TLS_NAME, "fingerprint": "chrome", "pinnedPeerCertSha256": keys["cert_sha256"]}}
+    network = {
+        "xhttp": {"network": "xhttp", "xhttpSettings": {"host": REALITY_NAME, "path": PATH, "mode": "auto"}},
+        "grpc": {"network": "grpc", "grpcSettings": {"serviceName": SERVICE}},
+        "websocket": {"network": "ws", "wsSettings": {"host": TLS_NAME, "path": PATH}},
+    }.get(line, {"network": "raw"})
+    return dict(network, **security)
+
+
+def server_inbound(line, port, keys):
+    """The line's inbound on the Xray server."""
+    if line == "trojan":
+        kind, settings = "trojan", {"clients": [{"password": keys["password"]}]}
+    elif line == "vmess":
+        kind, settings = "vmess", {"clients": [{"id": keys["uuid"]}]}
+    elif line == "shadowsocks":
+        kind, settings = "shadowsocks", {"method": SS_METHOD, "password": keys["ss_key"], "network": "tcp"}
+    else:
+        client = {"id": keys["uuid"]}
+        if line == "reality":
+            client["flow"] = "xtls-rprx-vision"
+        kind, settings = "vless", {"clients": [client], "decryption": "none"}
+    return {"tag": line, "listen": "127.0.0.1", "port": port, "protocol": kind, "settings": settings,
+            "streamSettings": xray_stream(line, keys, server=True)}
+
+
+def outbound(line, keys):
+    """The kind of the client's outbound, who it signs in as, and its stream: Xray-core and Ghostlane name them alike."""
+    if line == "hysteria2":
+        stream = {"network": "hysteria", "security": "tls",
+                  "tlsSettings": {"serverName": TLS_NAME, "pinnedPeerCertSha256": keys["cert_sha256"]},
+                  "hysteriaSettings": {"version": 2, "auth": keys["password"]}}
+        return "hysteria", {"version": 2}, stream
+    stream = xray_stream(line, keys, server=False)
+    if line == "trojan":
+        return "trojan", {"password": keys["password"]}, stream
+    if line == "shadowsocks":
+        return "shadowsocks", {"method": SS_METHOD, "password": keys["ss_key"]}, stream
+    if line == "vmess":
+        return "vmess", {"id": keys["uuid"], "security": "aes-128-gcm"}, stream
+    user = {"id": keys["uuid"], "encryption": "none"}
+    if line == "reality":
+        user["flow"] = "xtls-rprx-vision"
+    return "vless", user, stream
+
+
+def xray_config(line, port, keys, socks_port, lists=None):
+    kind, user, stream = outbound(line, keys)
+    config = {
+        "log": {"loglevel": "none"},
+        "inbounds": [{"tag": "in", "listen": "127.0.0.1", "port": socks_port, "protocol": "socks",
+                      "settings": {"auth": "noauth", "udp": False}, "sniffing": {"enabled": False}}],
+        "outbounds": [{"tag": "out", "protocol": kind, "settings": dict(user, address="127.0.0.1", port=port), "streamSettings": stream}],
+    }
+    if lists:
+        config["outbounds"].append({"tag": "direct", "protocol": "freedom"})
+        config["routing"] = {"domainStrategy": "AsIs", "rules": [
+            {"type": "field", "domain": ["geosite:" + NAMES], "outboundTag": "direct"},
+            {"type": "field", "ip": ["geoip:" + ADDRESSES], "outboundTag": "direct"}]}
+    return config
+
+
+def ghostlane_session(line, port, keys, socks_port, lists=None):
+    """The session file Ghostlane's apps hand their engine: its version, and the core's settings as the apps write them."""
+    core = xray_config(line, port, keys, socks_port, lists)
+    core["log"] = {"loglevel": "warning", "access": "none"}
+    out = core["outbounds"][0]
+    kind, user, _ = outbound(line, keys)
+    if kind in ("vless", "vmess"):
+        out["settings"] = {"vnext": [{"address": "127.0.0.1", "port": port, "users": [user]}]}
+    elif kind == "trojan":
+        out["settings"] = {"servers": [out["settings"]]}
+    elif kind == "shadowsocks":
+        del out["streamSettings"]
+    return dict({"version": 1, "core": core}, **({"geodata_dir": lists} if lists else {}))
+
+
+def singbox_config(line, port, keys, socks_port, lists=None):
+    out = {"tag": "out", "server": "127.0.0.1", "server_port": port}
+    tls = {"enabled": True, "server_name": TLS_NAME, "insecure": True, "utls": {"enabled": True, "fingerprint": "chrome"}}
+    reality = {"enabled": True, "server_name": REALITY_NAME, "utls": {"enabled": True, "fingerprint": "chrome"},
+               "reality": {"enabled": True, "public_key": keys["public"], "short_id": keys["short_id"]}}
+    if line == "reality":
+        out.update(type="vless", uuid=keys["uuid"], flow="xtls-rprx-vision", tls=reality)
+    elif line == "xhttp":
+        out.update(type="vless", uuid=keys["uuid"], tls=reality,
+                   transport={"type": "xhttp", "host": REALITY_NAME, "path": PATH, "mode": "auto"})
+    elif line == "grpc":
+        out.update(type="vless", uuid=keys["uuid"], tls=reality, transport={"type": "grpc", "service_name": SERVICE})
+    elif line == "websocket":
+        out.update(type="vless", uuid=keys["uuid"], tls=tls,
+                   transport={"type": "ws", "path": PATH, "headers": {"Host": TLS_NAME}})
+    elif line == "trojan":
+        out.update(type="trojan", password=keys["password"], tls=tls)
+    elif line == "vmess":
+        out.update(type="vmess", uuid=keys["uuid"], security="aes-128-gcm", alter_id=0)
+    elif line == "shadowsocks":
+        out.update(type="shadowsocks", method=SS_METHOD, password=keys["ss_key"])
+    elif line == "hysteria2":
+        out.update(type="hysteria2", password=keys["password"], tls={"enabled": True, "server_name": TLS_NAME, "insecure": True})
+    config = {"log": {"disabled": True},
+              "inbounds": [{"type": "socks", "tag": "in", "listen": "127.0.0.1", "listen_port": socks_port}],
+              "outbounds": [out], "route": {"final": "out"}}
+    if lists:
+        config["outbounds"].append({"type": "direct", "tag": "direct"})
+        config["route"].update(
+            rule_set=[{"type": "local", "tag": name, "format": "binary", "path": "%s/%s.srs" % (lists, name)} for name in ("names", "addresses")],
+            rules=[{"rule_set": ["names", "addresses"], "outbound": "direct"}])
+    return config
+
+
+def mihomo_config(line, port, keys, socks_port, lists=None):
+    """mihomo reads YAML, and JSON is YAML."""
+    proxy = {"name": "out", "server": "127.0.0.1", "port": port}
+    reality = {"tls": True, "servername": REALITY_NAME, "client-fingerprint": "chrome",
+               # an Xray server since 26.7 answers only a hello with this key share; mihomo sends it when told to
+               "reality-opts": {"public-key": keys["public"], "short-id": keys["short_id"], "support-x25519mlkem768": True}}
+    if line == "reality":
+        proxy.update(reality, type="vless", uuid=keys["uuid"], network="tcp", flow="xtls-rprx-vision")
+    elif line == "xhttp":
+        proxy.update(reality, type="vless", uuid=keys["uuid"], network="xhttp", alpn=["h2"],
+                     **{"xhttp-opts": {"host": REALITY_NAME, "path": PATH, "mode": "auto"}})
+    elif line == "grpc":
+        proxy.update(reality, type="vless", uuid=keys["uuid"], network="grpc", **{"grpc-opts": {"grpc-service-name": SERVICE}})
+    elif line == "websocket":
+        proxy.update({"type": "vless", "uuid": keys["uuid"], "network": "ws", "tls": True, "servername": TLS_NAME,
+                      "skip-cert-verify": True, "client-fingerprint": "chrome",
+                      "ws-opts": {"path": PATH, "headers": {"Host": TLS_NAME}}})
+    elif line == "trojan":
+        proxy.update({"type": "trojan", "password": keys["password"], "sni": TLS_NAME, "skip-cert-verify": True,
+                      "client-fingerprint": "chrome"})
+    elif line == "vmess":
+        proxy.update({"type": "vmess", "uuid": keys["uuid"], "alterId": 0, "cipher": "aes-128-gcm"})
+    elif line == "shadowsocks":
+        proxy.update({"type": "ss", "cipher": SS_METHOD, "password": keys["ss_key"]})
+    elif line == "hysteria2":
+        proxy.update({"type": "hysteria2", "password": keys["password"], "sni": TLS_NAME, "skip-cert-verify": True})
+    config = {"socks-port": socks_port, "allow-lan": False, "bind-address": "127.0.0.1", "mode": "rule", "log-level": "silent",
+              "ipv6": False, "proxies": [proxy], "rules": ["MATCH,out"]}
+    if lists:
+        config.update({"geodata-mode": True, "geo-auto-update": False,
+                       "rules": ["GEOSITE,%s,DIRECT" % NAMES, "GEOIP,%s,DIRECT,no-resolve" % ADDRESSES, "MATCH,out"]})
+    return config
+
+
+def command(engine, program, line, port, keys, socks_port, folder, lists):
+    """Writes the engine's settings into `folder` and returns the command that runs it. `lists` holds the routing lists."""
+    build = {"ghostlane": ghostlane_session, "previous": ghostlane_session, "xray": xray_config,
+             "singbox": singbox_config, "mihomo": mihomo_config}[engine]
+    if line != LISTS:
+        lists = None
+    line = server_line(line)
+    path = "%s/%s.json" % (folder, engine)
+    with open(path, "w", opener=lambda name, flags: os.open(name, flags, 0o600)) as f:
+        json.dump(build(line, port, keys, socks_port, lists), f)
+    if engine == "xray":
+        return ["env", "XRAY_LOCATION_ASSET=%s" % (lists or folder), program, "run", "-c", path]
+    if engine == "mihomo":
+        return [program, "-f", path, "-d", lists or folder]
+    return [program, "run", "-c" if engine == "singbox" else "--session", path]
