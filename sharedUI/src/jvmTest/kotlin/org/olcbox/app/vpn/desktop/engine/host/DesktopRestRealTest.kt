@@ -117,6 +117,11 @@ class DesktopRestRealTest {
             )
             val files = (rest.files ?: 0) - (since.files ?: 0)
             assertTrue(files < SESSIONS - 1, "a file was left open by every session since the first: ${since.files}, then ${rest.files}")
+            val handles = (rest.handles ?: 0) - (since.handles ?: 0)
+            assertTrue(
+                handles < HANDLES * (SESSIONS - 1),
+                "every session since the first left handles open: ${since.handles}, then ${rest.handles}"
+            )
         } finally {
             runCatching { manager.close() }
             println(logs(manager))
@@ -169,6 +174,12 @@ class DesktopRestRealTest {
 
         /** Of one processor core. A thread that never rests uses a whole one. */
         const val BUSY = 0.05
+
+        /**
+         * On Windows, of a session. PowerShell runs several times in one, and the pipes of a run are three handles; the
+         * JVM's own threads hold some too, and come and go. After three sessions that left nothing there were 7 more.
+         */
+        const val HANDLES = 15
         const val CONNECT_MS = 120_000L
         const val STOP_MS = 60_000L
     }
