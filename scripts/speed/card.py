@@ -20,25 +20,54 @@ sys.path.insert(0, HERE)
 import lines as speed_lines  # noqa: E402
 
 COLUMNS = ("ghostlane", "singbox", "xray", "mihomo")
-FIRST = "reality"
+BEFORE = "previous"
+FIRST = next(iter(speed_lines.LINES))
+LISTS = speed_lines.LISTS
 LEVEL = 0.03  # two numbers this close are called equal
 DASH = "–"
 
-# the rows of the first table: name, the number, digits, whether more is better
-ROWS = (
-    ("Download, Gbit/s", "down_gbit", 1, True),
-    ("Upload, Gbit/s", "up_gbit", 1, True),
-    ("Processor time for 1 GB down, seconds", "down_cpu", 2, False),
-    ("Memory under load, MB", "peak_mib", 1, False),
-    ("From start to the first byte, ms", "start_ms", 0, False),
+# what is measured: its name on the page, digits, whether more is better
+NUMBERS = {
+    "many_gbit": ("Eight downloads at once, Gbit/s", 1, True),
+    "down_gbit": ("One download, Gbit/s", 1, True),
+    "up_gbit": ("Upload, Gbit/s", 1, True),
+    "page_ms": ("A 64 KB page beside eight downloads, ms", 0, False),
+    "down_cpu": ("Processor time for 1 GB down, seconds", 2, False),
+    "up_cpu": ("Processor time for 1 GB up, seconds", 2, False),
+    "many_cpu": ("Processor time for 1 GB in eight downloads, seconds", 2, False),
+    "rest_mib": ("Memory at rest, MB", 1, False),
+    "peak_mib": ("Memory with eight downloads, MB", 1, False),
+    "open_mib": ("Memory with 500 connections open, MB", 1, False),
+    "starting_mib": ("Memory while it starts, MB", 1, False),
+    "start_ms": ("From start to the first byte, ms", 0, False),
+}
+
+# the first table's rows: the line, the number, and another name for it where it has one there
+FIRST_TABLE = (
+    (FIRST, "many_gbit", None),
+    (FIRST, "down_gbit", None),
+    (FIRST, "up_gbit", None),
+    (FIRST, "page_ms", None),
+    (FIRST, "down_cpu", None),
+    (FIRST, "rest_mib", None),
+    (FIRST, "peak_mib", None),
+    (FIRST, "open_mib", None),
+    (LISTS, "rest_mib", "Memory with a list of 1.8 million sites, MB"),
+    (LISTS, "starting_mib", "Memory while that list loads, MB"),
+    (FIRST, "start_ms", None),
+    (LISTS, "start_ms", "From start to the first byte with that list, ms"),
 )
+FOLDED = ("down_gbit", "up_gbit", "page_ms", "down_cpu", "up_cpu", "many_cpu", "rest_mib", "peak_mib", "open_mib", "start_ms")
+AGAINST_BEFORE = ("many_gbit", "down_gbit", "up_gbit", "down_cpu", "up_cpu", "peak_mib", "open_mib")
 
 
 def middle(results, line, engine, number):
-    """The median of the tries, or None."""
+    """The median of the tries, or None. Memory is measured in MiB and told in MB."""
     tries = results.get(line, {}).get(engine, {}).get("tries", [])
     values = [float(t[number]) for t in tries if isinstance(t.get(number), (int, float)) and math.isfinite(t[number])]
-    return statistics.median(values) if values else None
+    if not values:
+        return None
+    return statistics.median(values) * (1.048576 if number.endswith("_mib") else 1)
 
 
 def cells(values, digits, more):
@@ -58,16 +87,17 @@ def cells(values, digits, more):
 
 def headline(results):
     """What the first line's numbers say in one sentence, or nothing when Ghostlane is not clearly ahead."""
-    ours, theirs = [[middle(results, FIRST, e, n) for n in ("down_gbit", "down_cpu")] for e in COLUMNS[:1]][0], []
-    for number, best in (("down_gbit", max), ("down_cpu", min)):
+    say = []
+    for number, best in (("many_gbit", max), ("down_cpu", min)):
+        ours = middle(results, FIRST, COLUMNS[0], number)
         others = [v for v in (middle(results, FIRST, e, number) for e in COLUMNS[1:]) if v]
-        if not others or not ours[len(theirs)]:
+        if not ours or not others:
             return ""
-        theirs.append(best(others))
-    faster, cost = ours[0] / theirs[0], ours[1] / theirs[1]
+        say.append(ours / best(others))
+    faster, cost = say
     if faster < 1.1 or cost > 0.9:
         return ""
-    return "On %s Ghostlane is %.1f times as fast as the next engine, for %d %% of its processor time." % (
+    return "On %s Ghostlane is %.1f times as fast as the next engine, and a gigabyte costs it %d %% of the processor time." % (
         speed_lines.LINES[FIRST][0], math.floor(faster * 10) / 10, math.ceil(cost * 100))
 
 
@@ -76,53 +106,89 @@ def table(head, rows):
     return "\n".join(out + ["| " + " | ".join(row) + " |" for row in rows])
 
 
+def folded(title, parts):
+    return ["<details><summary>%s</summary>" % title, ""] + parts + ["", "</details>", ""]
+
+
+def by_line(results, lines, number, short):
+    """A number's table, a row for every line."""
+    name, digits, more = NUMBERS[number]
+    rows = [[speed_lines.LINES[line][0]] + cells([middle(results, line, e, number) for e in COLUMNS], digits, more) for line in lines]
+    return table([name] + short, rows)
+
+
+def against_before(results, lines):
+    """What changed since the release before, in per cent; nothing where it was not measured beside this one."""
+    rows = []
+    for line in lines:
+        row = [speed_lines.LINES[line][0]]
+        for number in AGAINST_BEFORE:
+            now, before = (middle(results, line, e, number) for e in (COLUMNS[0], BEFORE))
+            row.append("%+.0f %%" % ((now / before - 1) * 100) if now and before else DASH)
+        if set(row[1:]) != {DASH}:
+            rows.append([cell.replace("-", "−").replace("+0 %", "0 %").replace("−0 %", "0 %") for cell in row])
+    return table(["Since the release before"] + [NUMBERS[n][0].rsplit(",", 1)[0] for n in AGAINST_BEFORE], rows) if rows else None
+
+
 def card(version, run_url, results, engines):
-    if middle(results, FIRST, "ghostlane", "down_gbit") is None:
+    if middle(results, FIRST, COLUMNS[0], "many_gbit") is None:
         return None
-    names = ["Ghostlane %s" % version] + ["%s %s" % (engines[e]["title"], engines[e]["version"]) for e in COLUMNS[1:]]
     short = ["Ghostlane"] + [engines[e]["title"] for e in COLUMNS[1:]]
-    measured = [line for line in speed_lines.LINES if middle(results, line, "ghostlane", "down_gbit") is not None]
-
-    def by_line(number, digits, more):
-        return [[speed_lines.LINES[line][0]] + cells([middle(results, line, e, number) for e in COLUMNS], digits, more) for line in measured]
-
-    first = [[name] + cells([middle(results, FIRST, e, number) for e in COLUMNS], digits, more) for name, number, digits, more in ROWS]
+    names = ["Ghostlane %s" % version] + ["%s %s" % (engines[e]["title"], engines[e]["version"]) for e in COLUMNS[1:]]
+    measured = [line for line in speed_lines.LINES if middle(results, line, COLUMNS[0], "many_gbit") is not None]
+    first = []
+    for line, number, name in FIRST_TABLE:
+        values = [middle(results, line, e, number) for e in COLUMNS]
+        if values[0] is not None:
+            first.append([name or NUMBERS[number][0]] + cells(values, *NUMBERS[number][1:]))
     parts = ["## How fast it is", ""]
     if headline(results):
         parts += [headline(results), ""]
     parts += [
-        "Beside it are the three open engines many other clients are built on. Bold is the best in the row.", "",
+        "Beside it are the three open engines many other clients are built on. Bold is the best in the row. An iPhone gives a VPN "
+        "50 MB of memory and stops one that takes more.", "",
         table([speed_lines.LINES[FIRST][0]] + names, first), "",
-        table(["Download by protocol, Gbit/s"] + short, by_line("down_gbit", 1, True)), "",
+        by_line(results, measured, "many_gbit", short), "",
         "On a home connection every one of them is fast enough. What a phone feels there is the processor time: heat and battery.", "",
-        "<details><summary>The other numbers, and how they are measured</summary>", "",
-        table(["Upload, Gbit/s"] + short, by_line("up_gbit", 1, True)), "",
-        table(["Processor time for 1 GB down, seconds"] + short, by_line("down_cpu", 2, False)), "",
-        table(["Processor time for 1 GB up, seconds"] + short, by_line("up_cpu", 2, False)), "",
-        table(["Memory at rest, MB"] + short, by_line("rest_mib", 1, False)), "",
-        table(["Memory under load, MB"] + short, by_line("peak_mib", 1, False)), "",
-        "Measured by [this release's own build](%s), again for every release: the engine that is in every Ghostlane app, and the others' "
-        "official builds for Linux, each as its documentation sets it up, with nothing tuned. One program runs at a time and has one processor "
-        "thread. The server is the official one of its kind on the same machine, so no network is in the numbers. Each number is the middle one "
-        "of several tries. Memory is what the engine itself holds, eight downloads at once. %s: the engine does not have the protocol, or did "
-        "not start here. To repeat it: the workflow [`speed.yml`](https://github.com/ghostlane-project/ghostlane/actions/workflows/speed.yml), "
-        "or [`scripts/speed`](https://github.com/ghostlane-project/ghostlane/tree/main/scripts/speed) on a spare machine." % (run_url, DASH), "",
-        "</details>",
     ]
-    return "\n".join(parts)
+    more = []
+    for number in FOLDED:
+        more += [by_line(results, measured, number, short), ""]
+    parts += folded("Every number by protocol", more[:-1])
+    before = against_before(results, measured)
+    if before:
+        parts += folded("Against the release before", [
+            before, "", "Speed: more is better. Processor time and memory: less is better. A few per cent either way is the measurement."])
+    parts += folded("How it is measured", [
+        "Measured by [this release's own build](%s), again for every release: the engine that is in every Ghostlane app, and the others' "
+        "official builds for Linux, each set up as its documentation says, with nothing tuned. One program runs at a time and has one processor "
+        "thread. The server is the official one of its kind on the same machine, so no network is in the numbers. Each number is the middle one "
+        "of several tries. Memory is what the engine itself holds. The list of 1.8 million sites is the largest one in the public "
+        "[routing lists](https://github.com/%s) many people load, with the largest list of addresses beside it. %s: the engine does not have the "
+        "protocol, or did not start here. To repeat it: the workflow "
+        "[`speed.yml`](https://github.com/ghostlane-project/ghostlane/actions/workflows/speed.yml), or "
+        "[`scripts/speed`](https://github.com/ghostlane-project/ghostlane/tree/main/scripts/speed) on a spare machine."
+        % (run_url, engines[LISTS]["repo"], DASH)])
+    return "\n".join(parts).rstrip() + "\n"
 
 
-def main():
-    version, run_url, files = sys.argv[1], sys.argv[2], sys.argv[3:]
+def read(files):
+    """The lines of every results file, together."""
     results = {}
     for name in files:
         with open(name) as f:
             results.update(json.load(f)["lines"])
+    return results
+
+
+def main():
+    if len(sys.argv) < 4:
+        sys.exit(__doc__)
     with open(os.path.join(HERE, "engines.json")) as f:
-        text = card(version, run_url, results, json.load(f))
+        text = card(sys.argv[1], sys.argv[2], read(sys.argv[3:]), json.load(f))
     if text is None:
         sys.exit("no numbers for Ghostlane on %s: no table" % speed_lines.LINES[FIRST][0])
-    print(text)
+    print(text, end="")
 
 
 if __name__ == "__main__":

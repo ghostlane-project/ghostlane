@@ -9,7 +9,43 @@ concurrency:
   group: speed-lab
   cancel-in-progress: true
 jobs:
+  # The program of a commit of the core that no release has yet, built as a release builds it.
+  engine:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          ref: rust/all
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          path: lab
+      - name: Build
+        env:
+          TARGET: x86_64-unknown-linux-musl
+          GHOSTLANE_CORE_SRC: ${{ runner.temp }}/core-src
+          GHOSTLANE_MUSL_TOOLCHAIN_DIR: ${{ runner.temp }}/musl
+        run: |
+          set -euo pipefail
+          . lab/scripts/speed/lab.env
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends cmake clang lld llvm libclang-dev
+          export GHOSTLANE_CORE_PIN_OVERRIDE="$CORE"
+          bash scripts/ghostlane-core-resolve.sh "$CORE" > core.env
+          . core.env
+          export GHOSTLANE_CORE_COMMIT
+          bash scripts/build-ghostlane-core-host.sh out "$TARGET" 2>&1 | tail -n 30
+          mkdir next
+          cp "out/bin/$TARGET/ghostlane-engine" next/
+          next/ghostlane-engine version
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: next-engine
+          path: next
   measure:
+    needs: engine
     strategy:
       fail-fast: false
       matrix:
@@ -27,7 +63,7 @@ jobs:
           set -euo pipefail
           . scripts/speed/lab.env
           python3 -I scripts/speed/speed.py fetch engines
-          for of in "package $VERSION" "before $PREVIOUS"; do
+          for of in "before $PREVIOUS"; do
             read -r folder number <<< "$of"
             mkdir "$folder"
             name="ghostlane-cli-${number}-linux-amd64.tar.gz"
@@ -40,6 +76,11 @@ jobs:
               tar -xzf "$name"
             )
           done
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: next-engine
+          path: package
+      - run: chmod +x package/ghostlane-engine
       - name: Measure
         run: |
           set -euo pipefail
