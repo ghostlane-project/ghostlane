@@ -25,6 +25,7 @@ for x in "$@"; do
   esac
   env "${e[@]}" "CLIENT_ENV=OLC_LAB_PHONE=1" KEEP="$here/keep/$n-$x" timeout 120 python3 -I "$here/roomlive.py" "$provider" "$s" "${c:-$s}" - "$l" "$f" 2>&1 | grep -v "^---" | tail -n 1 | cut -c1-420
   for t in srv cli; do
+    [ ! -s "$here/keep/$n-$x/$t.wire" ] || gzip -c "$here/keep/$n-$x/$t.wire" > "$here/out/$n-$x-$t.wire.gz"
     for k in trace ear rtcp; do [ ! -s "$here/keep/$n-$x/$t.$k" ] || cp "$here/keep/$n-$x/$t.$k" "$here/out/$n-$x-$t.$k"; done
     # The lanes' own words, which name nobody.
     grep -a "vp8channel: " "$here/keep/$n-$x/$t.log" | grep -aE "answered|acknowledged|answers again|under way" | sed -E 's/(peer|lane) [0-9a-zA-Z:_-]{6,}/\1/g' > "$here/out/$n-$x-$t.lanes" || true

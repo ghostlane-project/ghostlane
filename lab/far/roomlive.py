@@ -86,7 +86,7 @@ try:
     log = open(os.path.join(work, "srv.log"), "w")
     t0 = time.time()
     procs.append(subprocess.Popen([srv, os.path.join(work, "srv.yaml")], stdout=log, stderr=log, cwd=work,
-                                  env={**mine, "OLCRTC_TEST_ALLOW_PRIVATE_TARGETS": "1", "OLC_LAB_STILL": "1", **{"OLC_LAB_" + x.upper(): os.path.join(work, "srv." + x) for x in ("trace", "ear", "rtcp")}}))
+                                  env={**mine, "OLCRTC_TEST_ALLOW_PRIVATE_TARGETS": "1", "OLC_LAB_STILL": "1", **{"OLC_LAB_" + x.upper(): os.path.join(work, "srv." + x) for x in ("trace", "ear", "rtcp", "wire")}}))
     while "Link connected" not in read("srv.log"):
         assert time.time() - t0 < 60 and procs[0].poll() is None, "the server did not join"
         time.sleep(0.2)
@@ -100,7 +100,7 @@ try:
     else:
         command = [cli, "run", "--session", os.path.join(work, "session.json")]
     procs.append(subprocess.Popen(command, stdin=subprocess.PIPE, stdout=clog, stderr=clog, cwd=work,
-                                  env={**mine, **extra, "OLC_LAB_STILL": "1", **{"OLC_LAB_" + x.upper(): os.path.join(work, "cli." + x) for x in ("trace", "ear", "rtcp")}}))
+                                  env={**mine, **extra, "OLC_LAB_STILL": "1", **{"OLC_LAB_" + x.upper(): os.path.join(work, "cli." + x) for x in ("trace", "ear", "rtcp", "wire")}}))
     ok = False
     while time.time() - t0 < 60 and procs[1].poll() is None:
         try:
