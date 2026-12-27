@@ -371,7 +371,7 @@ jobs:
       # while the gate runs the local target only; fail is meant for when the
       # link target (a fleet node) is compared release to release.
       compare_severity: warn
-    # Named one by one, never `inherit`: the gate sees its own seven secrets and
+    # Named one by one, never `inherit`: the gate sees its own room secrets and
     # none of the signing keys.
     secrets:
       GATE_TELEMOST_ROOMS: ${{ secrets.GATE_TELEMOST_ROOMS }}
@@ -382,6 +382,9 @@ jobs:
       GATE_MTSLINK_ROOMS: ${{ secrets.GATE_MTSLINK_ROOMS }}
       GATE_DION_ROOMS: ${{ secrets.GATE_DION_ROOMS }}
       GATE_KTALK_ROOMS: ${{ secrets.GATE_KTALK_ROOMS }}
+      GATE_VKTEAMS_ROOMS: ${{ secrets.GATE_VKTEAMS_ROOMS }}
+      GATE_BITRIX24_ROOMS: ${{ secrets.GATE_BITRIX24_ROOMS }}
+      GATE_BITRIX24_SESSION: ${{ secrets.GATE_BITRIX24_SESSION }}
 
   # The Windows app: ghostlane-engine at the pin, hev (for MSVC) and Wintun in
   # the jar, no Go core. Every PE we build (WINDOWS_PES_WE_BUILD) is signed

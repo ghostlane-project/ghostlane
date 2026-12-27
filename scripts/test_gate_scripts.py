@@ -62,6 +62,22 @@ KTALK_LABEL = "acme"
 KTALK_ID = "abcdefghijkl"
 KTALK_CONFERENCE = KTALK_ID + "_" + "0123456789abcdef" * 4
 KTALK_TOKEN = "tok-0123456789abcdef"
+VKTEAMS_ROOM = "https://calls.myteam.mail.ru/join/FakeVkTeamsHash0001"
+VKTEAMS_HASH = "FakeVkTeamsHash0001"
+VKTEAMS_SPARE = "https://calls.myteam.mail.ru/join/FakeVkTeamsHash0002"
+B24_ROOM = "https://acme-fake.bitrix24.ru/video/AbCd1234"
+B24_HOST = "acme-fake.bitrix24.ru"
+B24_LABEL = "acme-fake"
+B24_ALIAS = "AbCd1234"
+B24_SPARE = "https://acme-fake.bitrix24.ru/video/WxYz5678"
+# A Cookie header's value: a long value, one percent-encoded, one that a log would
+# encode, and two too short to be a secret.
+B24_UIDH = "madeuidhvalue0001"
+B24_LOGIN = "made%40example.com"
+B24_NOTE = "mk+ab/cd=ef"
+B24_SESSION = (f"BITRIX_SM_UIDH={B24_UIDH}; BITRIX_SM_UIDL={B24_LOGIN}; BITRIX_SM_NOTE={B24_NOTE}; "
+               "BITRIX_SM_SOUND=Y; lang=ru")
+B24_SECRETS = {"GATE_BITRIX24_ROOMS": f"{B24_ROOM},{B24_SPARE}", "GATE_BITRIX24_SESSION": B24_SESSION}
 SESSION_KEY = "ab" * 32
 JITSI_ROOM = "gate-0123456789ab"
 FAKE_JWT = "eyJhbGciOiJub25lIn0.eyJmYWtlIjoidGVzdCJ9.ZmFrZS1zaWduYXR1cmU"
@@ -414,6 +430,18 @@ class Resolve(unittest.TestCase):
         self.assertEqual(1, r.returncode)
         self.assertIn("unknown provider 'ktalk'", r.stderr)
 
+    def test_rust_own_names_vkteams_and_bitrix24_when_the_variable_does(self):
+        for ref in OWN_RUNNER_REFS:
+            r, out = self.rust_own("bitrix24,mtslink,vkteams,dion", ref)
+            self.assertEqual("dion,vkteams,bitrix24", out["rust_own"], ref)
+            self.assertEqual({"jitsi": HOSTED, "mtslink": OWN}, self.runners(out), ref)
+        for name in ("vkteams", "bitrix24"):
+            r = self.resolve(pin_routes(), GATE_EVENT="workflow_dispatch", GATE_PROVIDERS=name)
+            self.assertEqual(1, r.returncode)
+            self.assertIn(f"unknown provider '{name}'", r.stderr)
+        _, out = self.rust_own("bitrix24,vkteams", "refs/heads/fix/a-topic")
+        self.assertEqual("", out["rust_own"])
+
     def test_rust_own_is_empty_from_any_other_ref(self):
         for ref in ("refs/heads/fix/a-topic", "refs/heads/rust/t/a-batch", "refs/tags/v1.0.7", "refs/heads/main2", ""):
             r, out = self.rust_own("mtslink,dion", ref)
@@ -698,24 +726,23 @@ class Check(unittest.TestCase):
         self.assertIn("GATE_TELEMOST_ROOMS, entry 2", r.stderr)
         self.assert_no_value(r)
 
-    def test_a_jitsi_host_must_be_a_bare_host_and_is_optional(self):
+    def test_a_jitsi_host_is_a_name_with_or_without_a_port_and_is_optional(self):
         self.assertEqual(0, self.check("jitsi").returncode)
-        r = self.check("jitsi", GATE_JITSI_HOSTS=f"https://{JITSI_HOST}/room")
-        self.assertEqual(1, r.returncode)
-        self.assertIn("GATE_JITSI_HOSTS, entry 1: not a bare host name", r.stderr)
-        self.assert_no_value(r)
-
-    def test_a_jitsi_host_with_a_port_is_refused(self):
-        # The mask and the scrubber take an entry as it is, and a Go error
-        # prints the host without its port ("lookup <host>"), so host:port
-        # would have left the bare host in the log and the report.
         r = self.check("jitsi", GATE_JITSI_HOSTS=f"meet2.example.invalid, {JITSI_HOST}:8443")
-        self.assertEqual(1, r.returncode)
-        self.assertIn("GATE_JITSI_HOSTS, entry 2: not a bare host name (no scheme, no port, no path)", r.stderr)
-        self.assert_no_value(r)
+        self.assertEqual(0, r.returncode, r.stderr)
+        for entry in (f"https://{JITSI_HOST}/room", f"{JITSI_HOST}/room", f"{JITSI_HOST}:8443/room", f"{JITSI_HOST}:",
+                      f"{JITSI_HOST}:0", f"{JITSI_HOST}:65536", f"{JITSI_HOST}:84x", f"{JITSI_HOST}:1:2"):
+            r = self.check("jitsi", GATE_JITSI_HOSTS=f"meet2.example.invalid, {entry}")
+            self.assertEqual(1, r.returncode, entry)
+            self.assertIn("GATE_JITSI_HOSTS, entry 2: not a host name, with its port or without (no scheme, no path)",
+                          r.stderr)
+            self.assert_no_value(r)
+
+    def test_a_jitsi_host_is_long_enough_to_mask_without_its_port(self):
+        # A Go error prints the name alone ("lookup <host>").
         r = self.check("jitsi", GATE_JITSI_HOSTS="ab.io:8443")
         self.assertEqual(1, r.returncode)
-        self.assertIn("GATE_JITSI_HOSTS, entry 1: not a bare host name", r.stderr)
+        self.assertIn("GATE_JITSI_HOSTS, entry 1: the host is shorter than 6 characters", r.stderr)
         self.assertNotIn("ab.io", r.stdout + r.stderr)
 
     def test_the_salutejazz_leg_needs_no_secret(self):
@@ -851,6 +878,86 @@ class Check(unittest.TestCase):
                          "mnopqrstuvwx", "acme"):
                 self.assertNotIn(part, r.stdout + r.stderr)
 
+    def test_the_vkteams_leg_needs_its_rooms(self):
+        r = self.check("vkteams", GATE_DION_ROOMS=DION_ROOM)
+        self.assertEqual(1, r.returncode)
+        self.assertIn("needs the repository secret GATE_VKTEAMS_ROOMS", r.stderr)
+        self.assertIn("https://calls.myteam.mail.ru/join/<hash>", r.stderr)
+        self.assertNotIn(DION_SLUG, r.stdout + r.stderr)
+        for entry in (VKTEAMS_ROOM, f" {VKTEAMS_ROOM}/ "):
+            r = self.check("vkteams", GATE_VKTEAMS_ROOMS=f"{entry}\n{VKTEAMS_SPARE}")
+            self.assertEqual(0, r.returncode, r.stderr)
+            self.assertNotIn(VKTEAMS_HASH, r.stdout + r.stderr)
+
+    def test_resolve_refuses_a_bad_vkteams_line_without_printing_it(self):
+        base = "https://calls.myteam.mail.ru/join/"
+        for entry, why in (("mmmnnnoooppp", "not a VK Teams join link"),
+                           ("http://calls.myteam.mail.ru/join/mmmnnnoooppp", "not a VK Teams join link"),
+                           ("https://calls.example.invalid/join/mmmnnnoooppp", "not a VK Teams join link"),
+                           (base + "mmmnnnoooppp/extra", "not a VK Teams join link"),
+                           (base + "mmmnnnoooppp?from=x", "not a VK Teams join link"),
+                           (base + "mmm.nnn", "not a VK Teams join link"),
+                           (base + "mmmnn", "the hash is shorter than 6 characters"),
+                           (base + "mmm nnn", "contains whitespace")):
+            r = self.check("vkteams", GATE_VKTEAMS_ROOMS=f"{VKTEAMS_SPARE},{entry}")
+            self.assertEqual(1, r.returncode, entry)
+            self.assertIn(f"GATE_VKTEAMS_ROOMS, entry 2: {why}", r.stderr)
+            for part in ("mmmnnnoooppp", "mmmnn", "mmm.nnn", "calls.example.invalid", "FakeVkTeamsHash0002"):
+                self.assertNotIn(part, r.stdout + r.stderr)
+
+    def test_the_bitrix24_leg_needs_its_rooms_and_its_session(self):
+        r = self.check("bitrix24", GATE_BITRIX24_SESSION=B24_SESSION)
+        self.assertEqual(1, r.returncode)
+        self.assertIn("needs the repository secret GATE_BITRIX24_ROOMS", r.stderr)
+        self.assertIn("https://<portal>/video/<alias>", r.stderr)
+        self.assertNotIn(B24_UIDH, r.stdout + r.stderr)
+        r = self.check("bitrix24", GATE_BITRIX24_ROOMS=B24_ROOM)
+        self.assertEqual(1, r.returncode)
+        self.assertIn("needs the repository secret GATE_BITRIX24_SESSION", r.stderr)
+        self.assertIn("Cookie header", r.stderr)
+        self.assertNotIn(B24_LABEL, r.stdout + r.stderr)
+        # The host in capitals, a trailing slash, the other zones; a session as a
+        # secret written from standard input ends: with a line break.
+        for entry in (B24_ROOM, "https://ACME-FAKE.Bitrix24.RU/video/AbCd1234/",
+                      "https://acme.bitrix24.com.br/video/abcd", "https://a.bitrix24.by/video/AbCd1234AbCd1234"):
+            r = self.check("bitrix24", GATE_BITRIX24_ROOMS=f"{entry}\n{B24_SPARE}",
+                           GATE_BITRIX24_SESSION=B24_SESSION + "\n")
+            if entry.startswith("https://a."):
+                self.assertEqual(1, r.returncode)
+                self.assertIn("the portal's label is shorter than 3 characters", r.stderr)
+            else:
+                self.assertEqual(0, r.returncode, r.stderr)
+                for value in (B24_UIDH, "AbCd1234", "acme"):
+                    self.assertNotIn(value, r.stdout + r.stderr)
+
+    def test_resolve_refuses_a_bad_bitrix24_line_without_printing_it(self):
+        why = "not a Bitrix24 conference link"
+        for entry in ("mmmzzz.bitrix24.ru/video/MmmNnn99", "http://mmmzzz.bitrix24.ru/video/MmmNnn99",
+                      "https://mmmzzz.example.invalid/video/MmmNnn99", "https://mmmzzz.bitrix24.zz/video/MmmNnn99",
+                      "https://mmmzzz.bitrix24.ru/MmmNnn99", "https://mmmzzz.bitrix24.ru/video/MmmNnn99/extra",
+                      "https://mmmzzz.bitrix24.ru/video/MmmNnn99?x=1", "https://mmmzzz.bitrix24.ru/video/Mm9",
+                      "https://user@mmmzzz.bitrix24.ru/video/MmmNnn99", "https://mmmzzz.bitrix24.ru:443/video/MmmNnn99"):
+            r = self.check("bitrix24", GATE_BITRIX24_ROOMS=f"{B24_SPARE},{entry}", GATE_BITRIX24_SESSION=B24_SESSION)
+            self.assertEqual(1, r.returncode, entry)
+            self.assertIn(f"GATE_BITRIX24_ROOMS, entry 2: {why}", r.stderr)
+            for part in ("mmmzzz", "MmmNnn99", "Mm9", "WxYz5678", B24_LABEL, B24_UIDH):
+                self.assertNotIn(part, r.stdout + r.stderr)
+        r = self.check("bitrix24", GATE_BITRIX24_ROOMS=f"{B24_SPARE},https://mmmzzz.bitrix24.ru/video/Mmm Nnn99",
+                       GATE_BITRIX24_SESSION=B24_SESSION)
+        self.assertIn("GATE_BITRIX24_ROOMS, entry 2: contains whitespace", r.stderr)
+        self.assertNotIn("mmmzzz", r.stdout + r.stderr)
+
+    def test_resolve_refuses_a_bad_bitrix24_session_without_printing_it(self):
+        for session in ("mmmnnnoooppp", "Cookie: PHPSESSID=mmmnnnoooppp", "PHPSESSID=mmmnn; lang=ru",
+                        "PHPSESSID=mmmnnnoooppp\nBITRIX_SM_UIDH=qqqrrrsssttt", "PHPSESSID = mmmnnnoooppp",
+                        "=mmmnnnoooppp"):
+            r = self.check("bitrix24", GATE_BITRIX24_ROOMS=B24_ROOM, GATE_BITRIX24_SESSION=session)
+            self.assertEqual(1, r.returncode, session)
+            self.assertIn("GATE_BITRIX24_SESSION: ", r.stderr)
+            self.assertIn("Cookie header", r.stderr)
+            for part in ("mmmnn", "qqqrrr", "PHPSESSID"):
+                self.assertNotIn(part, r.stdout + r.stderr)
+
     def test_a_leg_with_what_it_needs_passes(self):
         r = self.check("wbstream", GATE_WBSTREAM_ROOMS=f"{WB_ROOM}\n{WB_SPARE}", GATE_WBSTREAM_TOKEN=WB_TOKEN)
         self.assertEqual(0, r.returncode, r.stderr)
@@ -882,6 +989,25 @@ class Mask(unittest.TestCase):
         self.assertIn(JITSI_HOST, masked)
         self.assertNotIn("abc", masked)
         self.assertEqual("", r.stderr)
+
+    def test_a_jitsi_host_is_masked_without_its_port_and_by_its_addresses(self):
+        # An error prints the name alone, an ICE trace the address, and a name
+        # made of an address spells it with dashes.
+        getent = self.box.bin / "getent"
+        getent.write_text(f"""#!/bin/sh
+[ "$1 $2" = "ahosts {JITSI_HOST}" ] || exit 2
+echo "203.0.113.77   STREAM {JITSI_HOST}"
+echo "203.0.113.77   DGRAM"
+echo "2001:db8::77   STREAM"
+""")
+        getent.chmod(0o755)
+        r = self.box.run("gate-mask.sh", env=self.box.env(
+            GATE_JITSI_HOSTS=f" {JITSI_HOST}:8443 , nowhere.example.invalid"))
+        self.assertEqual(0, r.returncode, r.stderr)
+        self.assertEqual("", r.stderr)
+        self.assertEqual({f"{JITSI_HOST}:8443", JITSI_HOST, "203.0.113.77", "203-0-113-77", "2001:db8::77",
+                          "nowhere.example.invalid"},
+                         {line[len("::add-mask::"):] for line in r.stdout.splitlines()})
 
     def test_a_percent_is_escaped_so_the_runner_masks_the_value_itself(self):
         r = self.box.run("gate-mask.sh", env=self.box.env(GATE_WBSTREAM_TOKEN="fake%41token-value"))
@@ -955,6 +1081,79 @@ class MaskKtalk(unittest.TestCase):
         self.assertEqual("", r.stderr)
 
 
+class MaskVkTeams(unittest.TestCase):
+    def setUp(self):
+        self.box = Sandbox()
+
+    def tearDown(self):
+        self.box.close()
+
+    def test_mask_masks_every_vkteams_form(self):
+        r = self.box.run("gate-mask.sh", env=self.box.env(
+            GATE_VKTEAMS_ROOMS=f" {VKTEAMS_ROOM} ,\n{VKTEAMS_SPARE}/"))
+        self.assertEqual(0, r.returncode, r.stderr)
+        lines = r.stdout.splitlines()
+        self.assertTrue(all(line.startswith("::add-mask::") for line in lines), lines)
+        masked = {line[len("::add-mask::"):].replace("%25", "%") for line in lines}
+        for value in (VKTEAMS_ROOM, VKTEAMS_ROOM.lower(), VKTEAMS_HASH, VKTEAMS_HASH.lower(),
+                      "https%3A%2F%2Fcalls.myteam.mail.ru%2Fjoin%2FFakeVkTeamsHash0001",
+                      f"{VKTEAMS_SPARE}/", VKTEAMS_SPARE, "FakeVkTeamsHash0002", "fakevkteamshash0002"):
+            self.assertIn(value, masked)
+        # The service's host and the path's word are no secret.
+        for value in ("calls.myteam.mail.ru", "join", "https:"):
+            self.assertNotIn(value, masked)
+        self.assertEqual("", r.stderr)
+
+
+class MaskBitrix24(unittest.TestCase):
+    def setUp(self):
+        self.box = Sandbox()
+
+    def tearDown(self):
+        self.box.close()
+
+    def masked(self, **secrets):
+        r = self.box.run("gate-mask.sh", env=self.box.env(**secrets))
+        self.assertEqual(0, r.returncode, r.stderr)
+        self.assertEqual("", r.stderr)
+        lines = r.stdout.splitlines()
+        self.assertTrue(all(line.startswith("::add-mask::") for line in lines), lines)
+        # The runner turns %25 back into %.
+        return {line[len("::add-mask::"):].replace("%25", "%") for line in lines}
+
+    def test_mask_masks_every_form_of_a_bitrix24_link(self):
+        shouted = "https://Acme-Loud.Bitrix24.RU/video/QrSt9999/"
+        masked = self.masked(GATE_BITRIX24_ROOMS=f" {B24_ROOM} ,\n{B24_SPARE},{shouted}")
+        for value in (B24_ROOM, B24_ROOM.lower(), B24_HOST, B24_LABEL, B24_ALIAS, B24_ALIAS.lower(),
+                      f"{B24_HOST}/video/{B24_ALIAS}", f"{B24_HOST}/{B24_ALIAS}",
+                      "https%3A%2F%2Facme-fake.bitrix24.ru%2Fvideo%2FAbCd1234",
+                      "https%3A%2F%2Facme-fake.bitrix24.ru%2Fvideo%2Fabcd1234",
+                      "WxYz5678", "wxyz5678", B24_SPARE,
+                      shouted, "Acme-Loud.Bitrix24.RU", "acme-loud.bitrix24.ru", "Acme-Loud", "acme-loud",
+                      "QrSt9999", "qrst9999"):
+            self.assertIn(value, masked)
+        for value in ("https:", "video", "bitrix24.ru"):
+            self.assertNotIn(value, masked)
+
+    def test_mask_masks_an_alias_and_a_label_as_short_as_the_service_makes_them(self):
+        masked = self.masked(GATE_BITRIX24_ROOMS="https://abc.bitrix24.ru/video/wxyz")
+        for value in ("abc", "wxyz", "abc.bitrix24.ru"):
+            self.assertIn(value, masked)
+
+    def test_mask_masks_the_session_whole_and_each_cookie_value_in_every_form(self):
+        masked = self.masked(GATE_BITRIX24_SESSION=f" {B24_SESSION}\n")
+        for value in (B24_SESSION, B24_UIDH, B24_LOGIN, "made@example.com", B24_NOTE, "mk%2Bab%2Fcd%3Def"):
+            self.assertIn(value, masked)
+        for value in ("Y", "ru", "lang", "BITRIX_SM_UIDH"):
+            self.assertNotIn(value, masked)
+
+    def test_mask_reads_a_session_that_holds_a_comma_as_one(self):
+        session = 'PHPSESSID="quoted,value0001"; bare-value-0001'
+        masked = self.masked(GATE_BITRIX24_SESSION=session)
+        for value in (session, "quoted,value0001", "bare-value-0001"):
+            self.assertIn(value, masked)
+
+
 class Run(unittest.TestCase):
     """gate-run.sh: the engine's flags, and the secrets in the environment only."""
 
@@ -983,7 +1182,7 @@ class Run(unittest.TestCase):
     def test_the_plan_is_the_flavours_own_cells_from_a_dry_run_without_secrets(self):
         d = self.leg / "jitsi" / "cli"
         r = self.gate_run("plan", "cli", str(d), GATE_PROVIDER="jitsi", GATE_JITSI_HOSTS=JITSI_HOST,
-                          GATE_TELEMOST_ROOMS=TELEMOST_URL)
+                          GATE_TELEMOST_ROOMS=TELEMOST_URL, GATE_VKTEAMS_ROOMS=VKTEAMS_ROOM, **B24_SECRETS)
         self.assertEqual(0, r.returncode, r.stderr)
         self.assertEqual(["engine-linux/jitsi/datachannel/cli/S0", "engine-linux/jitsi/datachannel/cli/S6"],
                          (d / "plan.txt").read_text().splitlines())
@@ -991,7 +1190,8 @@ class Run(unittest.TestCase):
         self.assertIn("-olcrtc.gate-dry", call["argv"])
         self.assertIn("-olcrtc.gate-clients=cli", call["argv"])
         self.assertNotIn("-tags", call["argv"])
-        self.assertFalse([k for k in call["env"] if "ROOMS" in k or "TOKEN" in k or "HOSTS" in k], call["env"])
+        self.assertFalse([k for k in call["env"] if "ROOMS" in k or "TOKEN" in k or "HOSTS" in k or "SESSION" in k],
+                         call["env"])
 
     def test_an_empty_plan_fails(self):
         r = self.gate_run("plan", "mobile", str(self.leg / "wbstream" / "mobile"), GATE_PROVIDER="wbstream")
@@ -1205,6 +1405,51 @@ class Scrub(unittest.TestCase):
             self.assertIn(placeholder, log.read_text())
         self.assertEqual(0, self.run_scrub("--check-only", env=self.ENV).returncode)
 
+    def test_a_jitsi_host_goes_without_its_port_and_with_every_public_address(self):
+        # The suite's trace names the bridge's address, not the host's name.
+        leg = self.dir / "jitsi" / "mobile" / "jitsi-datachannel"
+        leg.mkdir(parents=True)
+        log = leg / "srv.log"
+        kept = ("127.0.0.53:53", "10.1.0.4", "172.20.0.5:10000", "192.168.1.2", "169.254.0.7", "100.64.0.9", "[::1]:80",
+                "fe80::1", "fd00::5", "0.0.0.0", "239.1.2.3", "13:31:04", "2026/12/27", "v1.26.5", "999.1.1.1")
+        log.write_text(
+            f"dial tcp: lookup {JITSI_HOST} on 127.0.0.53:53: no such host\nGET https://{JITSI_HOST}:8443/config.js\n"
+            "candidate:1 1 udp 2130706431 203.0.113.77 10000 typ host\nudp4 host 203.0.113.77:10000 (resolved)\n"
+            "valid for *.203-0-113-77.example.invalid\nudp6 [2001:db8::77]:10000 and 2001:DB8:0:0::77, raddr=203.0.113.77\n"
+            + " ".join(kept) + "\n")
+        env = {"GATE_JITSI_HOSTS": f"{JITSI_HOST}:8443"}
+        self.assertEqual(1, self.run_scrub("--check-only").returncode, "the address alone fails the check, without a secret")
+        r = self.run_scrub(env=env)
+        self.assertEqual(0, r.returncode, r.stderr)
+        text = log.read_text()
+        for value in (JITSI_HOST, "203.0.113.77", "203-0-113-77", "db8"):
+            self.assertNotIn(value.lower(), text.lower())
+        for value in kept:
+            self.assertIn(value, text)
+        self.assertIn("candidate:1 1 udp 2130706431 <jitsi-address> 10000 typ host", text)
+        self.assertEqual(0, self.run_scrub("--check-only", env=env).returncode)
+
+    def test_another_services_relay_keeps_its_address(self):
+        # Which relay a leg stood on is what its trace is read for.
+        log = self.dir / "mobile" / "telemost-vp8channel" / "srv.log"
+        log.write_text("udp4 host 203.0.113.77:10000\n")
+        self.assertEqual(0, self.run_scrub(env=self.ENV).returncode)
+        self.assertEqual("udp4 host 203.0.113.77:10000\n", log.read_text())
+
+    def test_the_machine_a_leg_ran_on_leaves_no_address(self):
+        # Our own runner's: a STUN answer names it and the trace calls it srflx.
+        log = self.dir / "mobile" / "telemost-vp8channel" / "srv.log"
+        for name_one in ("Ping STUN from udp4 srflx 203.0.113.77:33136 related 10.0.2.100:54519",
+                         "a=candidate:1 1 udp 1694498815 203.0.113.77 33136 typ srflx raddr 0.0.0.0 rport 33136"):
+            log.write_text(f"mapped 203.0.113.77:33136\n{name_one} to udp4 host 198.51.100.4:3478\n"
+                           "not it: 203.0.113.7 and 203.0.113.177, inside: udp4 srflx 10.0.0.9:1\n")
+            self.assertEqual(1, self.run_scrub("--check-only").returncode, name_one)
+            r = self.run_scrub(env=self.ENV)
+            self.assertEqual(0, r.returncode, r.stderr)
+            self.assertEqual(f"mapped <runner-address>:33136\n{name_one} to udp4 host 198.51.100.4:3478\n".replace(
+                "203.0.113.77", "<runner-address>")
+                + "not it: 203.0.113.7 and 203.0.113.177, inside: udp4 srflx 10.0.0.9:1\n", log.read_text())
+
     def test_json_escaped_and_percent_encoded_forms_are_caught(self):
         report = self.dir / "mobile" / "gate-report.json"
         escaped = json.dumps(TELEMOST_URL)[1:-1].replace("&", "\\u0026")
@@ -1317,6 +1562,63 @@ class Scrub(unittest.TestCase):
         table = scrub.secret_table(env)
         for spelled in (KTALK_ROOM, f"{KTALK_HOST}/{KTALK_ID}", KTALK_ID, KTALK_HOST, KTALK_LABEL):
             self.assertIn(spelled.encode(), table, spelled)
+
+    def test_scrub_removes_vkteams_links(self):
+        env = {"GATE_VKTEAMS_ROOMS": f"{VKTEAMS_ROOM},{VKTEAMS_SPARE}/"}
+        log = self.dir / "vkteams" / "go-test.log"
+        log.parent.mkdir(parents=True)
+        log.write_text(
+            f"joining {VKTEAMS_ROOM}\nhash {VKTEAMS_HASH} and {VKTEAMS_HASH.lower()} and {VKTEAMS_HASH.upper()}\n"
+            f"bare calls.myteam.mail.ru/join/{VKTEAMS_HASH}\n"
+            "enc https%3A%2F%2Fcalls.myteam.mail.ru%2Fjoin%2FFakeVkTeamsHash0001\n"
+            "page https://myteam.mail.ru/webim/vkcalls.html?saas=1&call_id=FakeVkTeamsHash0002\n")
+        report = self.dir / "vkteams" / "gate-report.json"
+        report.write_text(json.dumps({"cells": [{"failures": [f"join {VKTEAMS_ROOM}: refused"]}]}).replace("/", "\\/"))
+        r = self.run_scrub(env=env)
+        self.assertEqual(0, r.returncode, r.stderr)
+        text = (log.read_text() + report.read_text()).lower()
+        for value in (VKTEAMS_HASH, "FakeVkTeamsHash0002"):
+            self.assertNotIn(value.lower(), text)
+        self.assertIn("joining <room>", text)
+        self.assertEqual(0, self.run_scrub("--check-only", env=env).returncode)
+        (self.dir / "left.log").write_text(f"{VKTEAMS_HASH}\n")
+        r = self.run_scrub("--check-only", env=env)
+        self.assertEqual(1, r.returncode)
+        self.assertNotIn(VKTEAMS_HASH, r.stdout + r.stderr)
+
+    def test_scrub_removes_every_form_of_a_bitrix24_portal_and_session(self):
+        session_forms = (B24_SESSION, B24_UIDH, B24_LOGIN, "made@example.com", B24_NOTE, "mk%2Bab%2Fcd%3Def",
+                         "mk%2bab%2fcd%3def", "made%2540example.com")
+        link_forms = (B24_ROOM, B24_ROOM.lower(), B24_HOST, "ACME-Fake.Bitrix24.RU", B24_LABEL, "Acme-Fake",
+                      B24_ALIAS, B24_ALIAS.lower(), "WxYz5678", f"{B24_HOST}/{B24_ALIAS}",
+                      "https%3A%2F%2Facme-fake.bitrix24.ru%2Fvideo%2FAbCd1234", "/video/AbCd1234")
+        log = self.dir / "bitrix24" / "go-test.log"
+        log.parent.mkdir(parents=True)
+        log.write_text("".join(f"saw {value} here\n" for value in link_forms + session_forms)
+                       + "cell engine-linux/bitrix24/datachannel/rust/S0 passed, lang ru\n")
+        report = self.dir / "bitrix24" / "gate-report.json"
+        report.write_text(json.dumps({"cells": [{"failures": [f"join {B24_ROOM}: refused", f"session {B24_SESSION}",
+                                                               f"cookie {B24_NOTE}"]}]}).replace("/", "\\/"))
+        r = self.run_scrub(env=B24_SECRETS)
+        self.assertEqual(0, r.returncode, r.stderr)
+        text = (log.read_text() + report.read_text()).lower()
+        for value in link_forms + session_forms + ("acme-fake", "abcd1234", "made", "mk+ab", "uidh=made"):
+            self.assertNotIn(value.lower(), text, value)
+        # Only the secrets went: the carrier's name and a short cookie's value stay.
+        self.assertIn("engine-linux/bitrix24/datachannel/rust/s0 passed, lang ru", text)
+        for placeholder in ("<room>", "<bitrix24-host>", "<session>", "<cookie>"):
+            self.assertIn(placeholder, text)
+        self.assertEqual(0, self.run_scrub("--check-only", env=B24_SECRETS).returncode)
+        (self.dir / "left.log").write_text(f"{B24_UIDH}\n")
+        r = self.run_scrub("--check-only", env=B24_SECRETS)
+        self.assertEqual(1, r.returncode)
+        self.assertNotIn(B24_UIDH, r.stdout + r.stderr)
+
+    def test_the_bitrix24_table_holds_an_alias_and_a_label_as_short_as_the_service_makes_them(self):
+        table = scrub.secret_table({"GATE_BITRIX24_ROOMS": "https://abc.bitrix24.ru/video/wxyz"})
+        self.assertEqual(b"<room>", table[b"wxyz"])
+        self.assertEqual(b"<bitrix24-host>", table[b"abc"])
+        self.assertEqual(b"<bitrix24-host>", table[b"abc.bitrix24.ru"])
 
     def test_only_an_mtslink_entry_has_an_owner(self):
         # The segment before another pool's id is a word of its path
@@ -1724,6 +2026,9 @@ class Wiring(unittest.TestCase):
     OWNER = {"GATE_TELEMOST_ROOMS": "telemost", "GATE_WBSTREAM_ROOMS": "wbstream",
              "GATE_WBSTREAM_TOKEN": "wbstream", "GATE_JITSI_HOSTS": "jitsi", "GATE_VKCALLS_ROOMS": "vkcalls",
              "GATE_MTSLINK_ROOMS": "mtslink"}
+    # The secrets of the live Rust legs the release gate walks: no suite leg holds them.
+    LIVE_RELEASE = ("GATE_DION_ROOMS", "GATE_KTALK_ROOMS", "GATE_VKTEAMS_ROOMS", "GATE_BITRIX24_ROOMS",
+                    "GATE_BITRIX24_SESSION")
     # The steps of a suite leg that hold its secrets.
     HOLDERS = ("Mask the leg's secrets", "Check the leg's secrets", "Run the cli flavour (default build)",
                "Run the mobile flavour (lean build)", "Scrub the leg's artifacts")
@@ -1744,11 +2049,12 @@ class Wiring(unittest.TestCase):
         # The Rust client's live call hands three of them on, by their own names,
         # and nothing else of gate.yml reads one without the leg's provider.
         live = gate.split("\n  rust_live:\n", 1)[1].split("\n  verdict:\n", 1)[0]
-        handed = re.findall(r"^      (GATE_[A-Z_]+): \$\{\{ secrets\.(GATE_[A-Z_]+) \}\}$", live, re.M)
-        # Only DION's and Kontur Talk's live legs are on in the release gate; the others stay held.
-        self.assertEqual([("GATE_DION_ROOMS",) * 2, ("GATE_KTALK_ROOMS",) * 2], handed)
-        self.assertEqual(2, live.count("secrets."))
-        self.assertIn("providers: dion,ktalk\n", live)
+        handed = re.findall(r"^      (GATE_[A-Z0-9_]+): \$\{\{ secrets\.(GATE_[A-Z0-9_]+) \}\}$", live, re.M)
+        # The live legs of DION, Kontur Talk, VK Teams and Bitrix24 are on in the release gate; the others stay held.
+        self.assertEqual([(name, name) for name in self.LIVE_RELEASE], handed)
+        self.assertEqual(len(self.LIVE_RELEASE), live.count("secrets."))
+        self.assertIn("providers: dion,ktalk,vkteams,bitrix24\n", live)
+        self.assertIn("--providers dion,ktalk,vkteams,bitrix24\n", gate)
         uses = [line.strip() for line in gate.replace(live, "").splitlines() if "secrets." in line]
         self.assertTrue(uses)
         for line in uses:
@@ -1768,11 +2074,11 @@ class Wiring(unittest.TestCase):
             self.assertEqual(names, sorted(held), name)
         live = gate.split("\n  rust_live:\n", 1)[1].split("\n  verdict:\n", 1)[0]
         self.assertEqual(len(self.HOLDERS) * len(names), gate.replace(live, "").count("secrets."))
-        # DION's and Kontur Talk's secrets are the live Rust leg's alone: declared and handed on, held by no suite leg.
-        passed_on = sorted(names + ["GATE_DION_ROOMS", "GATE_KTALK_ROOMS"])
+        # The live Rust legs' secrets are theirs alone: declared and handed on, held by no suite leg.
+        passed_on = sorted(names + list(self.LIVE_RELEASE))
         declared = gate.split("\n    secrets:\n", 1)[1].split("\n  workflow_dispatch:\n", 1)[0]
-        self.assertEqual(passed_on, sorted(re.findall(r"^      (GATE_[A-Z_]+):\n        required: false$", declared, re.M)))
-        handed = re.findall(r"^      (GATE_[A-Z_]+): \$\{\{ secrets\.(GATE_[A-Z_]+) \}\}$", self.read("release.yml"), re.M)
+        self.assertEqual(passed_on, sorted(re.findall(r"^      (GATE_[A-Z0-9_]+):\n        required: false$", declared, re.M)))
+        handed = re.findall(r"^      (GATE_[A-Z0-9_]+): \$\{\{ secrets\.(GATE_[A-Z0-9_]+) \}\}$", self.read("release.yml"), re.M)
         self.assertEqual([(name, name) for name in passed_on], sorted(handed))
 
     def test_the_verdict_finds_every_leg_in_one_layout_however_many_uploaded(self):
@@ -2276,6 +2582,88 @@ class RustClient(unittest.TestCase):
         finally:
             box.close()
 
+    def fake_core(self, box):
+        """A core checkout whose interop library prepares nothing, and an engine file."""
+        core = box.root / "core"
+        interop = core / "olc" / "interop"
+        interop.mkdir(parents=True)
+        (interop / "lib.sh").write_text(
+            'OLC_PIN=%s\nOLC_WORK=%s/work\nOLC_GO_TAGS=olcrtc_interop\n'
+            'olc_prepare() { mkdir -p "$1"; }\nolc_guard() { :; }\n'
+            'olc_engine_client() { printf "#!/bin/sh\\n" > "$2"; chmod +x "$2"; }\n' % ("f" * 40, box.root))
+        engine = box.root / "ghostlane-engine"
+        engine.write_text("#!/bin/sh\n")
+        engine.chmod(0o755)
+        return str(core), str(engine)
+
+    # Every secret of every live leg, as a step that held them all would have it.
+    ALL_LIVE = {"GATE_DION_ROOMS": DION_ROOM, "GATE_KTALK_ROOMS": KTALK_ROOM, "GATE_VKTEAMS_ROOMS": VKTEAMS_ROOM,
+                "GATE_BITRIX24_ROOMS": f" {B24_ROOM} , {B24_SPARE}", "GATE_BITRIX24_SESSION": f" {B24_SESSION}\n"}
+
+    def run_rust(self, provider, transport, **secrets):
+        box = Sandbox()
+        try:
+            core, engine = self.fake_core(box)
+            out = box.root / "gate-rust-live" / provider
+            live = json.dumps(self.live_report(provider, transport=transport))
+            r = box.run("gate-run.sh", "run-rust", core, engine, str(out),
+                        env=box.env(GATE_PROVIDER=provider, STUB_GO_LIVE_REPORT=live, **secrets))
+            calls = box.go_calls()
+            if r.returncode == 0:
+                self.assertEqual(json.loads(live), json.loads((out / "gate-report.json").read_text()))
+            return r, calls
+        finally:
+            box.close()
+
+    def test_run_rust_accepts_vkteams_on_vp8channel(self):
+        r, (call,) = self.run_rust("vkteams", "vp8channel", **self.ALL_LIVE)
+        self.assertEqual(0, r.returncode, r.stderr)
+        argv = call["argv"]
+        self.assertIn("-olcrtc.gate-providers=vkteams", argv)
+        self.assertIn("-olcrtc.gate-transports=vp8channel", argv)
+        self.assertIn("-olcrtc.gate-rust-live-scenarios=S0,S1,S2,S3", argv)
+        self.assertFalse([a for a in argv if VKTEAMS_HASH in a or "myteam" in a])
+        self.assertEqual(VKTEAMS_ROOM, call["env"]["OLCRTC_GATE_VKTEAMS_ROOMS"])
+        # Its own secret and no other carrier's, under no name.
+        self.assertEqual(["OLCRTC_GATE_VKTEAMS_ROOMS"],
+                         sorted(k for k in call["env"] if "ROOMS" in k or "SESSION" in k))
+        r, calls = self.run_rust("vkteams", "vp8channel", GATE_DION_ROOMS=DION_ROOM)
+        self.assertEqual((1, []), (r.returncode, calls))
+        self.assertIn("the vkteams leg needs GATE_VKTEAMS_ROOMS", r.stderr)
+
+    def test_run_rust_accepts_bitrix24_on_datachannel_with_its_session(self):
+        r, (call,) = self.run_rust("bitrix24", "datachannel", **self.ALL_LIVE)
+        self.assertEqual(0, r.returncode, r.stderr)
+        argv = call["argv"]
+        self.assertIn("-olcrtc.gate-providers=bitrix24", argv)
+        self.assertIn("-olcrtc.gate-transports=datachannel", argv)
+        self.assertIn("-olcrtc.gate-rust-live-scenarios=S0,S1,S2,S3", argv)
+        self.assertFalse([a for a in argv if B24_LABEL in a or B24_ALIAS in a or B24_UIDH in a], argv)
+        self.assertEqual(B24_ROOM, call["env"]["OLCRTC_GATE_BITRIX24_ROOMS"])
+        self.assertEqual(B24_SESSION, call["env"]["OLCRTC_GATE_BITRIX24_SESSION"])
+        self.assertEqual(["OLCRTC_GATE_BITRIX24_ROOMS", "OLCRTC_GATE_BITRIX24_SESSION"],
+                         sorted(k for k in call["env"] if "ROOMS" in k or "SESSION" in k))
+        self.assertNotIn(B24_UIDH, r.stdout + r.stderr)
+        for held, missing in (({"GATE_BITRIX24_ROOMS": B24_ROOM}, "GATE_BITRIX24_SESSION"),
+                              ({"GATE_BITRIX24_SESSION": B24_SESSION}, "GATE_BITRIX24_ROOMS")):
+            r, calls = self.run_rust("bitrix24", "datachannel", **held)
+            self.assertEqual((1, []), (r.returncode, calls))
+            self.assertIn(f"the bitrix24 leg needs {missing}", r.stderr)
+            for value in (B24_UIDH, B24_LABEL, B24_ALIAS):
+                self.assertNotIn(value, r.stdout + r.stderr)
+
+    def test_another_carriers_leg_gets_neither_of_the_new_secrets(self):
+        r, (call,) = self.run_rust("dion", "vp8channel", **self.ALL_LIVE)
+        self.assertEqual(0, r.returncode, r.stderr)
+        self.assertEqual(["OLCRTC_GATE_DION_ROOMS"], sorted(k for k in call["env"] if "ROOMS" in k or "SESSION" in k))
+
+    def test_the_live_cells_of_vkteams_and_bitrix24_are_folded_in(self):
+        self.put_live("vkteams", self.live_report("vkteams", transport="vp8channel"))
+        self.put_live("bitrix24", self.live_report("bitrix24"))
+        rep = self.fold_live(self.go_report(), "vkteams,bitrix24")
+        legs = {leg["provider"]: (leg["report"], leg["passed"]) for leg in rep["legs"] if leg.get("live")}
+        self.assertEqual({"vkteams": ("present", 4), "bitrix24": ("present", 4)}, legs)
+
     def test_only_the_live_gate_builds_the_relay_hook(self):
         # The gate judges what ships: the relay hook is a test feature, and only the one build step that
         # serves the S8R cell names it. No release, no core build, no other workflow has it.
@@ -2310,14 +2698,52 @@ class RustClient(unittest.TestCase):
         for name in ("GATE_TELEMOST_ROOMS", "GATE_WBSTREAM_ROOMS", "GATE_WBSTREAM_TOKEN"):
             self.assertNotIn(name, live)
         for line in (l.strip() for l in live.splitlines() if "secrets." in l):
-            m = re.fullmatch(r"(GATE_[A-Z_]+): \$\{\{ matrix\.provider == '([a-z]+)' && secrets\.(GATE_[A-Z_]+) \|\| '' \}\}", line)
+            m = re.fullmatch(r"(GATE_[A-Z0-9_]+): \$\{\{ matrix\.provider == '([a-z0-9]+)' && secrets\.(GATE_[A-Z0-9_]+) \|\| '' \}\}", line)
             self.assertIsNotNone(m, line)
             self.assertEqual(m.group(1), m.group(3), line)
-            self.assertEqual({**Wiring.OWNER, "GATE_DION_ROOMS": "dion", "GATE_KTALK_ROOMS": "ktalk"}[m.group(1)],
-                             m.group(2), line)
-        self.assertIn("matrix.provider == 'dion' && secrets.GATE_DION_ROOMS", live)
-        self.assertIn("matrix.provider == 'ktalk' && secrets.GATE_KTALK_ROOMS", live)
-        self.assertEqual(2, live.count("        default: dion,ktalk\n"), "the call's and the hand run's default")
+            self.assertEqual({**Wiring.OWNER, **self.LIVE_OWNER}[m.group(1)], m.group(2), line)
+        for name, carrier in self.LIVE_OWNER.items():
+            self.assertIn(f"matrix.provider == '{carrier}' && secrets.{name}", live)
+        self.assertEqual(2, live.count("        default: dion,ktalk,vkteams,bitrix24\n"),
+                         "the call's and the hand run's default")
+
+    # Whose leg holds each secret of the carriers that have a live Rust leg alone.
+    LIVE_OWNER = {"GATE_DION_ROOMS": "dion", "GATE_KTALK_ROOMS": "ktalk", "GATE_VKTEAMS_ROOMS": "vkteams",
+                  "GATE_BITRIX24_ROOMS": "bitrix24", "GATE_BITRIX24_SESSION": "bitrix24"}
+
+    def test_every_step_of_a_live_leg_that_holds_its_secrets_holds_them_all(self):
+        # A step short of one runs, masks or scrubs without it.
+        live = (REPO / ".github" / "workflows" / "gate-rust-live.yml").read_text()
+        call = live.split("\n    secrets:\n", 1)[1].split("\n  workflow_dispatch:\n", 1)[0]
+        declared = sorted(re.findall(r"^      (GATE_[A-Z0-9_]+):\n        required: false$", call, re.M))
+        for name in Wiring.LIVE_RELEASE:
+            self.assertIn(name, declared)
+        steps = re.split(r"\n      - (?=name: |uses: |id: )", live.split("\n  leg:\n", 1)[1])
+        holders = [st for st in steps if "secrets." in st]
+        self.assertEqual(["name: Mask the leg's secrets", "name: Check the leg's secrets",
+                          "name: The suite in the live room, with the Rust client", "name: Scrub the leg's artifacts"],
+                         [st.lstrip(" -").split("\n", 1)[0] for st in holders])
+        # The same names in every one: the hand run's carriers and all a caller can hand over.
+        held = [sorted(re.findall(r"^          (GATE_[A-Z0-9_]+): .*secrets\.", st, re.M)) for st in holders]
+        self.assertEqual([held[0]] * len(holders), held)
+        self.assertLessEqual(set(declared), set(held[0]))
+
+    def test_every_carrier_of_the_live_leg_alone_is_named_wherever_it_must_be(self):
+        resolve = (HERE / "gate-resolve.sh").read_text()
+        alone = re.search(r"^readonly RUST_ONLY_PROVIDERS=\(([^)]*)\)$", resolve, re.M).group(1).split()
+        self.assertEqual(["dion", "ktalk", "vkteams", "bitrix24"], alone)
+        live = (REPO / ".github" / "workflows" / "gate-rust-live.yml").read_text()
+        planned = re.search(r"^          for p in ([a-z0-9 ]+); do$", live, re.M).group(1).split()
+        self.assertEqual(sorted(merge.RUST_LIVE_PROVIDERS), sorted(planned))
+        run = (HERE / "gate-run.sh").read_text().split("cmd_run_rust() {", 1)[1]
+        accepted = re.search(r"^ +([a-z0-9| ]+)\) ;;\n +\*\) die \"GATE_PROVIDER must be", run, re.M).group(1)
+        self.assertEqual(sorted(planned), sorted(p.strip() for p in accepted.split("|")))
+        doc = (REPO / "docs" / "release-gate.md").read_text()
+        for carrier in alone:
+            self.assertIn(carrier, planned)
+            self.assertIn(f"`{carrier}`", doc)
+            self.assertIn(f"`GATE_{carrier.upper()}_ROOMS`", doc)
+        self.assertIn("`GATE_BITRIX24_SESSION`", doc)
         self.assertIn("Carriers, comma-separated (dion, ktalk", live)
         self.assertIn("group: ghostlane-gate-${{ matrix.provider }}", live)
         self.assertIn("gate-scrub.py", live)
