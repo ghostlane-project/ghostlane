@@ -24,19 +24,15 @@ APPS = {
 }
 
 
-def adb(*words, text=True, timeout=60):
-    return subprocess.run(["adb"] + list(words), capture_output=True, text=text, timeout=timeout).stdout
-
-
-def shell(command, timeout=60):
-    return adb("shell", command, timeout=timeout).replace("\r", "")
+def shell(command, text=True, timeout=60):
+    """A command on the Android, past its network: with a VPN up, adb's own answers would go into it."""
+    return subprocess.run(["docker", "exec", "droid", "sh", "-c", command], capture_output=True, text=text, timeout=timeout).stdout
 
 
 def shot(name):
     with open("%s/%s.png" % (OUT, name), "wb") as f:
-        f.write(adb("exec-out", "screencap", "-p", text=False))
-    shell("uiautomator dump /sdcard/ui.xml")
-    text = adb("exec-out", "cat", "/sdcard/ui.xml")
+        f.write(shell("screencap -p", text=False))
+    text = shell("rm -f /data/local/tmp/ui.xml; uiautomator dump /data/local/tmp/ui.xml > /dev/null 2>&1; cat /data/local/tmp/ui.xml")
     with open("%s/%s.xml" % (OUT, name), "w") as f:
         f.write(text)
     return text
@@ -313,6 +309,8 @@ def measure(tries, seconds):
                 print(app, number, "measured in %d s" % (time.monotonic() - began), flush=True)
             except Exception as e:
                 results[app]["failed"].append(str(e))
+                with open("%s/%s-%d.log" % (OUT, app, number), "w") as f:
+                    f.write(shell("logcat -d -t 600"))
                 print(app, number, "failed:", type(e).__name__, str(e)[:100], flush=True)
             shell("am force-stop " + APPS[app][0])
             time.sleep(2)
