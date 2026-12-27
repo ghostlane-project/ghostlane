@@ -21,15 +21,17 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { no: 1, trials: "N 1 2 3 4 P" }
-          - { no: 2, trials: "P 4 3 2 1 N" }
-          - { no: 3, trials: "3 P N 4 1 2" }
+          - { no: 1, trials: "X Y X Y" }
+          - { no: 2, trials: "Y X Y X" }
+          - { no: 3, trials: "X X Y X" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       - name: Build the pairs
         shell: bash
+        env:
+          LAB_TRACE: 1
         run: bash lab/far/build.sh
       - name: Rooms
         shell: bash
@@ -38,3 +40,9 @@ jobs:
           ROOM_NO: ${{ matrix.no }}
           TRIALS: ${{ matrix.trials }}
         run: bash lab/far/run.sh vkteams $TRIALS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: far-vkteams-${{ matrix.no }}
+          path: lab/far/out
+          retention-days: 5

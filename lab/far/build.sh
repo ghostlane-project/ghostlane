@@ -16,6 +16,7 @@ build() { # <name> <commit> [patch...]
 if [ "${LAB_TRACE:-}" = 1 ]; then
   git checkout -qf 2308d777bd493671cd26a22593b179b30e135552; git clean -fdq; git apply "$here/trace4.patch"
   CGO_ENABLED=0 go build -tags olcrtc_testhooks -trimpath -ldflags "-s -w" -o "$here/bin/olcrtc-trace" ./cmd/olcrtc
+  build c3 be732b55
   exit 0
 fi
 cat > "$here/nack.py" <<'PY'

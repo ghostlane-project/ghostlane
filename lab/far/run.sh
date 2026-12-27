@@ -20,9 +20,15 @@ for x in "$@"; do
     K) s=$b-still; c=$b-tick; l="new, client's old clock" ;;
     [1-4]) s=$b-still; c=$b-c$x; l="new server, client step $x" ;;
     P) s=$b-still; c=$b-nack; l="new, asks as before" ;;
+    X) s=$b-trace; c=$s; l="traced, new" ;;
+    Y) s=$b-trace; c=$b-c3; l="traced, client before" ;;
   esac
   env "${e[@]}" "CLIENT_ENV=OLC_LAB_PHONE=1" KEEP="$here/keep/$n-$x" timeout 120 python3 -I "$here/roomlive.py" "$provider" "$s" "${c:-$s}" - "$l" "$f" 2>&1 | grep -v "^---" | tail -n 1 | cut -c1-420
-  for t in srv cli; do [ ! -s "$here/keep/$n-$x/$t.trace" ] || cp "$here/keep/$n-$x/$t.trace" "$here/out/$n-$x-$t.trace"; done
+  for t in srv cli; do
+    for k in trace ear rtcp; do [ ! -s "$here/keep/$n-$x/$t.$k" ] || cp "$here/keep/$n-$x/$t.$k" "$here/out/$n-$x-$t.$k"; done
+    # The lanes' own words, which name nobody.
+    grep -a "vp8channel: " "$here/keep/$n-$x/$t.log" | grep -aE "answered|acknowledged|answers again|under way" | sed -E 's/(peer|lane) [0-9a-zA-Z:_-]{6,}/\1/g' > "$here/out/$n-$x-$t.lanes" || true
+  done
   [ ! -s "$here/keep/$n-$x/marks.txt" ] || cp "$here/keep/$n-$x/marks.txt" "$here/out/$n-$x-marks.txt"
   rm -rf "$here/keep"
 done
