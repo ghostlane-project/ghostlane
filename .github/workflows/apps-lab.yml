@@ -33,10 +33,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          set -uo pipefail
+          set +e -uo pipefail
           get() { gh release download "$2" --repo "$1" --pattern "$3" --output "$4" --clobber; ls -la "$4" | awk '{print $5, $9}'; }
           gh release view v1.0.557 --repo ghostlane-project/ghostlane --json assets --jq '.assets[].name' | grep apk
-          get ghostlane-project/ghostlane v1.0.557 '*arm64*.apk' a1.apk || get ghostlane-project/ghostlane v1.0.557 '*.apk' a1.apk
+          get ghostlane-project/ghostlane v1.0.557 Ghostlane-1.0.557-android-release.apk a1.apk
           get Happ-proxy/happ-android 4.13.0 Happ.apk a2.apk
           get LXST-CODE/v2RayTun android-v5.27.84 '*arm64-v8a*.apk' a3.apk
           get DigneZzZ/v2raytun 5.25.81 '*universal.apk' a3b.apk
