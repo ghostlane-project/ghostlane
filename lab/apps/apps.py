@@ -24,9 +24,13 @@ APPS = {
 }
 
 
+# what a program written in Java needs around it, taken from the one all of Android's come from
+ENVIRONMENT = "export $(tr '\\0' '\\n' < /proc/$(pidof zygote64)/environ | grep -E '^[A-Z0-9]+[A-Z0-9_]*='); "
+
+
 def shell(command, text=True, timeout=60):
     """A command on the Android, past its network: with a VPN up, adb's own answers would go into it."""
-    return subprocess.run(["docker", "exec", "droid", "sh", "-c", command], capture_output=True, text=text, timeout=timeout).stdout
+    return subprocess.run(["docker", "exec", "droid", "sh", "-c", ENVIRONMENT + command], capture_output=True, text=text, timeout=timeout).stdout
 
 
 def shot(name):
@@ -296,6 +300,10 @@ def one(app, port, number, seconds):
 def measure(tries, seconds):
     port = servers(os.path.abspath("work"))
     time.sleep(1)
+    # An app may ask the server for the name inside the TLS hello and not for the address. Here they are one place.
+    with open("/etc/hosts", "a") as f:
+        f.write("%s example.com\n" % speed.PAYLOAD_IP)
+    print("the screen can be read:", len(nodes(shot("0-home"))) > 0, flush=True)
     print("the VPN's device:", shell("ls -l /dev/tun").strip(), flush=True)
     print("past every app nothing arrives:", inside("answer", port) is not True, flush=True)
     shell("settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 0")
