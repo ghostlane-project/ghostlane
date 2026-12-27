@@ -1,0 +1,46 @@
+name: apps lab
+# A trial: can an Android of this machine's own processor carry a VPN app, for measuring whole apps?
+on:
+  push:
+    branches: [lab/apps]
+permissions:
+  contents: read
+concurrency:
+  group: apps-lab
+  cancel-in-progress: true
+jobs:
+  probe:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 25
+    steps:
+      - name: The kernel's binder
+        run: |
+          set -uo pipefail
+          uname -r; nproc; free -m | sed -n 2p
+          sudo modprobe binder_linux devices=binder,hwbinder,vndbinder || { sudo apt-get update -q > /dev/null; sudo apt-get install -y -q "linux-modules-extra-$(uname -r)" | tail -1; sudo modprobe binder_linux devices=binder,hwbinder,vndbinder; }
+          lsmod | grep binder; grep binder /proc/filesystems; ls -l /dev/net/tun; getconf PAGESIZE
+      - name: Android
+        run: |
+          set -uo pipefail
+          sudo docker run -d --name droid --privileged -v "$RUNNER_TEMP/data:/data" -p 127.0.0.1:5555:5555 redroid/redroid:14.0.0-latest androidboot.redroid_gpu_mode=guest androidboot.redroid_width=720 androidboot.redroid_height=1280 > /dev/null
+          sudo apt-get install -y -q adb > /dev/null 2>&1; adb version | head -1
+          for _ in $(seq 60); do adb connect 127.0.0.1:5555 > /dev/null 2>&1; [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 2; done
+          adb shell getprop ro.product.cpu.abilist; adb shell getprop ro.build.version.release; adb shell id
+          sudo docker ps -a --format '{{.Status}}'; sudo docker logs droid 2>&1 | tail -5
+      - name: Our app
+        run: |
+          set -uo pipefail
+          url=$(curl -sL "https://api.github.com/repos/ghostlane-project/ghostlane/releases/tags/v1.0.557" -H "Authorization: Bearer ${{ github.token }}" | python3 -I -c "
+          import json,sys
+          print(next(a['browser_download_url'] for a in json.load(sys.stdin)['assets'] if a['name'].endswith('.apk') and ('arm64' in a['name'] or 'universal' in a['name'])))")
+          echo "$url"; curl -sL -o app.apk "$url"; ls -la app.apk
+          adb install -r app.apk; pkg=$(adb shell pm list packages -3 | tr -d '\r' | sed 's/package://' | head -1); echo "$pkg"
+          adb shell appops set "$pkg" ACTIVATE_VPN allow; adb shell appops get "$pkg" ACTIVATE_VPN
+          adb shell monkey -p "$pkg" -c android.intent.category.LAUNCHER 1 | tail -1; sleep 12
+          adb shell dumpsys meminfo "$pkg" | grep -E "TOTAL PSS|Native Heap|TOTAL:" | head; adb shell dumpsys activity activities | grep -m1 -E "topResumedActivity|mResumedActivity"
+          adb exec-out screencap -p > screen.png; ls -la screen.png
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: probe
+          path: screen.png
