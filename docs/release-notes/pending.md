@@ -1,6 +1,6 @@
 ### Rooms
 
-- A room carries up to three times as much on a good network, and no longer nearly stops on one that loses packets. The whole gain comes once the server has been updated too.
+- A room is two to three times as fast on a good network, and no longer nearly stops on one that loses packets. The whole gain comes once the server has been updated too.
 - A large download or upload no longer keeps the next page waiting for seconds.
 - A room that ends the connection just as Ghostlane joins is joined again by itself.
 
