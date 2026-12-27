@@ -11,10 +11,13 @@ concurrency:
 jobs:
   probe:
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 25
+    timeout-minutes: 30
     env:
       ANDROID_SERIAL: 127.0.0.1:5555
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - name: The kernel's binder
         run: |
           set -uo pipefail
@@ -35,25 +38,16 @@ jobs:
         run: |
           set +e -uo pipefail
           get() { gh release download "$2" --repo "$1" --pattern "$3" --output "$4" --clobber; ls -la "$4" | awk '{print $5, $9}'; }
-          gh release view v1.0.557 --repo ghostlane-project/ghostlane --json assets --jq '.assets[].name' | grep apk
           get ghostlane-project/ghostlane v1.0.557 Ghostlane-1.0.557-android-release.apk a1.apk
           get Happ-proxy/happ-android 4.13.0 Happ.apk a2.apk
           get LXST-CODE/v2RayTun android-v5.27.84 '*arm64-v8a*.apk' a3.apk
-          get DigneZzZ/v2raytun 5.25.81 '*universal.apk' a3b.apk
           get 2dust/v2rayNG 2.4.9 'v2rayNG_2.4.9_arm64-v8a.apk' a4.apk
           get hiddify/hiddify-app v5.9.15 Hiddify-Android-arm64.apk a5.apk
-          sudo apt-get install -y -q apksigner > /dev/null 2>&1
-          for a in a3 a3b; do echo "$a $(apksigner verify --print-certs $a.apk 2>/dev/null | grep -m1 -i 'SHA-256')"; done
-          for a in a1 a2 a3 a4 a5; do
-            before=$(adb shell pm list packages -3 | tr -d '\r' | sort)
-            adb install -r $a.apk 2>&1 | tail -1
-            pkg=$(comm -13 <(echo "$before") <(adb shell pm list packages -3 | tr -d '\r' | sort) | sed 's/package://' | head -1); echo "$a $pkg"
-            adb shell appops set "$pkg" ACTIVATE_VPN allow; adb shell pm grant "$pkg" android.permission.POST_NOTIFICATIONS
-            adb shell monkey -p "$pkg" -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1; sleep 12
-            adb exec-out screencap -p > shots/$a.png; adb shell uiautomator dump /sdcard/$a.xml > /dev/null 2>&1; adb pull /sdcard/$a.xml shots/ > /dev/null 2>&1
-            adb shell dumpsys activity activities | grep -m1 -oE "topResumedActivity=.*"; adb shell pidof "$pkg"
-            adb shell am force-stop "$pkg"
-          done
+          for a in a1 a2 a3 a4 a5; do adb install -r $a.apk 2>&1 | tail -1; done
+          mkdir -p engines; gh release download v26.12.22 --repo XTLS/Xray-core --pattern Xray-linux-arm64-v8a.zip --output x.zip && unzip -q -o x.zip xray -d engines
+      - name: Explore
+        run: |
+          sudo --preserve-env=ANDROID_SERIAL,HOME timeout 500 python3 lab/apps/apps.py explore; sudo chown -R "$USER" shots
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:
