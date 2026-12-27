@@ -13,7 +13,6 @@ build() { # <name> <commit> [patch...]
   printf 'package main\n\nimport (\n\t"os"\n\n\t"github.com/openlibrecommunity/olcrtc/internal/hostprofile"\n)\n\nfunc init() {\n\tif os.Getenv("OLC_LAB_PHONE") != "" {\n\t\thostprofile.UseConstrainedBuffers()\n\t}\n}\n' > cmd/olcrtc/zz_lab_phone.go
   CGO_ENABLED=0 go build -tags olcrtc_testhooks -trimpath -ldflags "-s -w" -o "$here/bin/olcrtc-$name" ./cmd/olcrtc
 }
-build today 04e465c935cdce13cd1a966f5f88fa2b3a06a0fa
-build before be732b5597f61f58ec77c1208e2c3a573b619f76
-build now 2308d777bd493671cd26a22593b179b30e135552 lanetrace.py labrange.py
+build clock 5142572e6707de1024be4fdb2b17b1be6af99d23
+build still 3ff4de88359d9deedc32ec41568d255b47e88148
 ls -la "$here/bin"
