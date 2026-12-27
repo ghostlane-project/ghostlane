@@ -28,6 +28,13 @@ or `aes-128-cfb`, works where the server also takes VMess AEAD, which is what Gh
 speaks: it leaves `aid` out and asks for the `auto` cipher. A server that takes only the old
 handshake does not answer.
 
+A VLESS link with `encryption=mlkem768x25519plus.…`, Xray's VLESS Encryption (Xray 25.8.29
+and later), is dialled with it, with Reality, TLS or neither: such a line may use
+`security=none` to a public server, and keeps its `flow` on the transports other than TCP too.
+HTTP/2 still needs Reality or TLS and takes no `flow`. A value the core cannot read leaves that
+one server refused; it is never dialled without the encryption. The router export offers such a
+server as a link or in Xray's form, since sing-box has no VLESS Encryption.
+
 A **SOCKS5** proxy (`socks5://user:password@host:port`, or `socks://` as v2rayN writes
 it) is for a program that does the encryption itself, such as one that listens on this
 device, or for a proxy on a network you trust. What the app sends to it is not
