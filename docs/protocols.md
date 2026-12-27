@@ -23,6 +23,11 @@ A link may put a `/` between the port and the `?`, as Hysteria 2's own links do.
 Hysteria2 link with no port means 443. One that lists ports for port hopping
 (`443,20000-50000`) is dialled on the first of them: Ghostlane does not hop between ports.
 
+A VMess link with an older panel's `aid` above 0, or with a cipher such as `none`, `zero`
+or `aes-128-cfb`, works where the server also takes VMess AEAD, which is what Ghostlane
+speaks: it leaves `aid` out and asks for the `auto` cipher. A server that takes only the old
+handshake does not answer.
+
 A **SOCKS5** proxy (`socks5://user:password@host:port`, or `socks://` as v2rayN writes
 it) is for a program that does the encryption itself, such as one that listens on this
 device, or for a proxy on a network you trust. What the app sends to it is not

@@ -100,6 +100,19 @@ class RouterExportDumpTest {
         }
     }
 
+    /** sing-box refuses a cipher word it does not know, and an `alter_id` above 0 turns its old handshake on. */
+    @Test fun anOldVmessLinkReachesASingBoxRouterAsAeadWithACipherItKnows() {
+        for ((scy, written) in listOf("none" to "auto", "aes-128-cfb" to "auto", "AES-128-GCM" to "aes-128-gcm")) {
+            val link = "vmess://" + java.util.Base64.getEncoder().encodeToString(
+                """{"add":"127.0.0.1","port":"443","id":"11111111-1111-1111-1111-111111111111","aid":"64","scy":"$scy","net":"tcp"}""".toByteArray()
+            )
+            val text = assertNotNull(RouterExport.singBoxOutbound(assertNotNull(LinkParser.parse(link))), scy)
+            val outbound = Json.parseToJsonElement(text).jsonObject
+            assertEquals(null, outbound["alter_id"], scy)
+            assertEquals(written, outbound["security"]!!.jsonPrimitive.content, scy)
+        }
+    }
+
     @Test fun visionStaysOffAnythingButTcp() {
         val xhttp = RouterExport.xray(LinkParser.parse(links.getValue("vless-xhttp"))!!)
         val user = xhttp["settings"]!!.jsonObject["vnext"]!!.let { it as kotlinx.serialization.json.JsonArray }[0]

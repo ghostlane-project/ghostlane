@@ -14,6 +14,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
+import org.olcbox.app.net.core.lines.Vmess
 
 /**
  * A location in the forms a router takes. OpenWrt's Podkop reads a share link (its
@@ -355,8 +356,8 @@ object RouterExport {
             is OutboundSpec.Vmess -> addJsonObject {
                 put("type", "vmess"); put("tag", "out")
                 put("server", spec.host); put("server_port", spec.port)
-                put("uuid", spec.uuid); put("security", spec.security)
-                if (spec.alterId > 0) put("alter_id", spec.alterId)
+                // No alter_id, which would turn the old handshake on, and a cipher word sing-box knows.
+                put("uuid", spec.uuid); put("security", Vmess.cipher(spec))
                 spec.tls?.let { putSbTls(it) }
                 putSbTransport(spec.transport)
             }

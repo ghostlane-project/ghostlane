@@ -28,12 +28,9 @@ internal object Vmess : CoreLine {
     const val GRPC_TLS = "vmess-grpc-tls"
     const val HTTP_UPGRADE_TLS = "vmess-httpupgrade-tls"
 
-    /** The body ciphers the core speaks: `auto` is AES-128-GCM where the CPU has AES, else ChaCha20-Poly1305. */
-    val CIPHERS = setOf("auto", "aes-128-gcm", "chacha20-poly1305")
+    /** The body ciphers written as a link says them: `auto` is AES-128-GCM where the CPU has AES, else ChaCha20-Poly1305. */
+    private val CIPHERS = setOf("auto", "aes-128-gcm", "chacha20-poly1305")
 
-    const val LEGACY = "a legacy VMess line (alterId above 0), which the core does not speak: it speaks VMess AEAD alone"
-    const val CIPHER =
-        "a VMess body cipher other than auto, aes-128-gcm and chacha20-poly1305 (none, zero or a legacy one), which the core does not speak"
     const val ID = "a VMess id that is neither a UUID nor 1 to 30 bytes of text, which the core does not read"
     const val PORT = "a port outside 1 to 65535"
 
@@ -57,17 +54,16 @@ internal object Vmess : CoreLine {
     }
 
     /**
-     * Refused: legacy VMess (an alterId above 0), a body cipher the core
-     * does not speak, an id the core cannot read as one (Xray's own rule:
-     * a UUID, or 1 to 30 bytes of text it hashes into one), and a port that
-     * is none. A link that waives certificate checks is carried: the core
-     * honours `allowInsecure` on VMess and warns, naming the outbound.
+     * Refused: an id the core cannot read as one (Xray's own rule: a UUID,
+     * or 1 to 30 bytes of text it hashes into one), and a port that is none.
+     * An alterId above 0 and an older cipher word are not: servers try AEAD
+     * first, also for a user with an alterId, so the line is written as AEAD.
+     * A link that waives certificate checks is carried: the core honours
+     * `allowInsecure` on VMess and warns, naming the outbound.
      */
     override fun refusal(spec: OutboundSpec): String? {
         spec as OutboundSpec.Vmess
         return when {
-            spec.alterId > 0 -> LEGACY
-            cipher(spec) !in CIPHERS -> CIPHER
             !readsId(spec.uuid) -> ID
             spec.port !in 1..65535 -> PORT
             else -> null
@@ -94,9 +90,9 @@ internal object Vmess : CoreLine {
 
     /**
      * One server and one user, with no alterId (the core reads only zero)
-     * and the link's cipher. TLS is the link's: its server name, its `fp`
-     * read as the core names hellos, its ALPN as it gives it, and
-     * `allowInsecure` only when the link waives the checks.
+     * and the link's cipher as [cipher] has it. TLS is the link's: its server
+     * name, its `fp` read as the core names hellos, its ALPN as it gives it,
+     * and `allowInsecure` only when the link waives the checks.
      */
     override fun JsonObjectBuilder.putOutbound(spec: OutboundSpec) {
         spec as OutboundSpec.Vmess
@@ -127,8 +123,12 @@ internal object Vmess : CoreLine {
         }
     }
 
-    /** The link's `scy` as the core reads it: trimmed, lower case, and empty as `auto`. */
-    private fun cipher(spec: OutboundSpec.Vmess): String = spec.security.trim().lowercase().ifEmpty { "auto" }
+    /**
+     * The link's `scy` as a config is given it: trimmed and lower case, and
+     * any word but [CIPHERS] as `auto`. A core refuses a word it does not
+     * know, and newer Xray servers reject `none` and `zero`.
+     */
+    internal fun cipher(spec: OutboundSpec.Vmess): String = spec.security.trim().lowercase().takeIf { it in CIPHERS } ?: "auto"
 
     private val ID_GROUPS = intArrayOf(8, 4, 4, 4, 12)
 

@@ -1,4 +1,4 @@
-266be17676cd678e99806e7d04a81c70e6b876796a91c80ab1b174c718625f72  sharedUI/src/commonTest/resources/vectors/core-inputs.json
+fcfadd67fdd84ea1de118a05456372373a9f81d5a877cf14ad86f01b59dd43a0  sharedUI/src/commonTest/resources/vectors/core-inputs.json
 c4f1c7437fbf1d7ea85fb6db2af8e3b8c20e4234ff5c81535ab6bbd27900fba5  sharedUI/src/commonTest/resources/vectors/core-plans/proxy-and-lan-172.json
 bbc24648d4ddca0cf14cd895b8564fd455af4b10a85368be4e0c0fb49d619730  sharedUI/src/commonTest/resources/vectors/core-plans/proxy-and-lan-verbose.json
 df9003d52061dcf4af76075b1c5c49b7792a5c1a23514b01ab5241fa8520f4d2  sharedUI/src/commonTest/resources/vectors/core-plans/proxy-login-ipv6.json
