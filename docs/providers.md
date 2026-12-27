@@ -10,6 +10,8 @@ Ghostlane is a client. It runs the list you serve and reports nothing about your
 2. **Check that the list opens.** Paste its address in the app. A list served for another client usually opens as it is: links, Xray or sing-box configs, a Clash config.
 3. **Send a name and an end date**, if your panel does not yet: `profile-title` and `subscription-userinfo`. Remnawave sends both. 3x-ui sends the second; for the name, fill in the title in its subscription settings.
 
+A [button made for another app](server-lists.md#a-link-made-for-another-app) works too. On Android a press on one for v2rayNG, Hiddify, sing-box, Clash, Clash Meta or FlClashX can open Ghostlane, and Android asks which app when there are several; on an iPhone and on a computer the customer copies the link and pastes it.
+
 That is all it takes. The rest is what you can add:
 
 | You want | Send | More |

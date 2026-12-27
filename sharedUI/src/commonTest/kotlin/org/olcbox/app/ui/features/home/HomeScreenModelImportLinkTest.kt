@@ -357,6 +357,71 @@ class HomeScreenModelImportLinkTest {
         assertTrue(repository.getAllLocations().isEmpty())
     }
 
+    /**
+     * On Android a press on a panel's "add to another app" button can open
+     * Ghostlane. It is asked about like a link of ours, also when the press is
+     * what started the app: nothing is asked of the model before the link.
+     */
+    @Test fun aButtonMadeForAnotherAppAsksBeforeItImports() = runTest {
+        val requests = intArrayOf(0)
+        val vm = viewModelOver(listRequestCounter(requests))
+        val address = "https://lists.example.test/sub"
+        val encoded = "https%3A%2F%2Flists.example.test%2Fsub"
+        val buttons = listOf(
+            "v2rayng://install-config?url=$encoded",
+            "v2rayng://install-sub?url=$encoded&name=Example",
+            "hiddify://import/$address#Example",
+            "clash://install-config?url=$encoded",
+            "clashmeta://install-config?url=$encoded",
+            "flclashx://install-config?url=$encoded",
+            "sing-box://import-remote-profile?url=$encoded#Example",
+            "happ://add/$address",
+            "v2raytun://import/$address",
+        )
+        for (button in buttons) {
+            vm.onImportLink(uri = button, onComplete = {}, onError = {})
+            val pending = vm.pendingImport.value
+            assertEquals(address, pending?.text, button)
+            assertEquals("lists.example.test", pending?.preview?.host, button)
+            assertEquals(org.olcbox.app.net.ImportPreview.Kind.List, pending?.preview?.kind, button)
+            vm.cancelPendingImport()
+        }
+        assertEquals(0, requests[0])
+        assertNull(source.stored)
+    }
+
+    @Test fun theYesToAnotherAppsButtonFetchesTheListItNames() = runTest {
+        val asked = mutableListOf<String>()
+        val vm = viewModelOver(
+            LocationsRepositoryImpl(source, HttpClient(MockEngine { asked += it.url.toString(); respond(realityLink) }))
+        )
+        val outcome = CompletableDeferred<String>()
+        vm.onImportLink(
+            uri = "clash://install-config?url=https%3A%2F%2Flists.example.test%2Fsub",
+            onComplete = { outcome.complete("ok") },
+            onError = { outcome.complete("error: $it") }
+        )
+        assertEquals(emptyList(), asked)
+        vm.confirmPendingImport()
+        assertEquals("ok", awaitForReal(outcome))
+        assertEquals("https://lists.example.test/sub", asked.first())
+        assertEquals(listOf("DE"), repository.getAllLocations().map { it.name })
+    }
+
+    /** Another app's hidden link or routing profile holds no address to ask about. */
+    @Test fun whatCannotBeReadOfAnotherAppsLinkIsStillRefused() = runTest {
+        val requests = intArrayOf(0)
+        val vm = viewModelOver(listRequestCounter(requests))
+        for (link in listOf("happ://crypt5/AbCd", "happ://routing/onadd/eyJ9", "v2rayng://routing/add", "clash://quit")) {
+            val outcome = CompletableDeferred<String>()
+            vm.onImportLink(uri = link, onComplete = { outcome.complete("ok") }, onError = { outcome.complete("error: $it") })
+            assertEquals("error: Not a Ghostlane import link", awaitForReal(outcome), link)
+            assertNull(vm.pendingImport.value, link)
+        }
+        assertEquals(0, requests[0])
+        assertNull(source.stored)
+    }
+
     // ── a list's host refusing this device ────────────────────────────────
 
     private val ours = "https://example.com/ours"
