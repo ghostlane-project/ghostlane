@@ -20,8 +20,8 @@ for x in "$@"; do
     K) s=$b-still; c=$b-tick; l="new, client's old clock" ;;
     [1-4]) s=$b-still; c=$b-c$x; l="new server, client step $x" ;;
     P) s=$b-still; c=$b-nack; l="new, asks as before" ;;
-    X) s=$b-trace; c=$s; l="traced, new" ;;
-    Y) s=$b-trace; c=$b-c3; l="traced, client before" ;;
+    X) s=$b-trace; c=$s; l="repaired, both ends" ;;
+    Y) s=$b-trace; c=$b-c3; l="repaired, client before" ;;
   esac
   env "${e[@]}" "CLIENT_ENV=OLC_LAB_PHONE=1" KEEP="$here/keep/$n-$x" timeout 120 python3 -I "$here/roomlive.py" "$provider" "$s" "${c:-$s}" - "$l" "$f" 2>&1 | grep -v "^---" | tail -n 1 | cut -c1-420
   for t in srv cli; do
