@@ -1,5 +1,6 @@
 package org.olcbox.app.data.sets
 
+import kotlinx.io.Sink
 import org.olcbox.app.data.model.NamePattern
 
 /** A geodata file that is not one, or that goes past what the app reads of it. */
@@ -14,39 +15,46 @@ internal fun interface ByteStream {
     suspend fun read(into: ByteArray, offset: Int, length: Int): Int
 }
 
+/** Where the records of the wanted entries go, one at a time, as the file comes. */
+internal interface GeoRecordSink {
+    /** One record of the entry [code]: [bytes] from [from] to [to], to be read only until this returns. */
+    fun record(code: String, bytes: ByteArray, from: Int, to: Int)
+
+    /** The entry [code] means every address but the ones it lists (`reverse_match`); it may say so last. */
+    fun reversed(code: String) {}
+}
+
 /**
  * Takes named entries out of a geosite or geoip file (v2fly's `GeoSiteList`
- * and `GeoIPList`) while it is being downloaded.
+ * and `GeoIPList`) while it is being downloaded, and hands their records to
+ * [into] as they come: no entry is ever held, however large.
  *
  * Such a file is one entry after another, each behind its length and beginning
  * with its name, so an entry nobody asked for is passed over without being
- * kept, and nothing after the last one asked for is read. Where the server
+ * read, and nothing after the last one asked for is read. Where the server
  * serves a file from an offset, a large entry is not even downloaded: [read]
  * returns false and the next request begins at [position]. Files people use
- * are 95 MB of which one profile wants six.
+ * are 95 MB of which one profile wants six, or one of 43 MB.
  */
 internal class GeoCutter(
     codes: Set<String>,
+    private val into: GeoRecordSink,
     private val limits: Limits = Limits()
 ) {
     data class Limits(
-        /** The largest entry kept. */
-        val entry: Int = 8 * 1024 * 1024,
-        /** All that is kept of one file. */
-        val kept: Int = 24 * 1024 * 1024,
+        /** The largest entry taken. */
+        val entry: Int = 64 * 1024 * 1024,
+        /** All that is taken of one file. */
+        val kept: Int = 128 * 1024 * 1024,
         /** All that is read of one file, over every request. */
-        val read: Long = 64L * 1024 * 1024,
+        val read: Long = 128L * 1024 * 1024,
         /** The least there must be left of an entry for a new request to be cheaper than reading on. */
         val jump: Long = 768L * 1024
     )
 
     private val wanted = codes.mapTo(mutableSetOf()) { it.uppercase() }
-    private val entries = mutableMapOf<String, ByteArray>()
-    private var kept = 0
+    private var kept = 0L
     private var read = 0L
-
-    /** What was taken: an entry's records, by its name in capitals. */
-    val found: Map<String, ByteArray> get() = entries
 
     /** Where the next entry begins: where a request that goes on from here starts. */
     var position: Long = 0
@@ -63,7 +71,7 @@ internal class GeoCutter(
             val tag = input.byteOrEnd()
             if (tag < 0) return true
             if (tag != ENTRY_TAG) throw GeoFileException("not a geodata file")
-            val length = input.varint()
+            val length = input.length()
             if (length < 0 || length > MAX_ENTRY) throw GeoFileException("an entry of an impossible length")
             val end = input.taken + length
             val code = input.code(end)
@@ -74,8 +82,8 @@ internal class GeoCutter(
                     // Too large to carry: known, and left out.
                     input.skip(left)
                 } else {
-                    entries[code] = input.bytes(left.toInt())
-                    kept += left.toInt()
+                    kept += left
+                    input.records(code, end)
                 }
             } else if (canJump && left - input.buffered >= limits.jump) {
                 position += end
@@ -87,9 +95,9 @@ internal class GeoCutter(
         return true
     }
 
-    /** The stream behind a buffer, counted. */
+    /** The stream behind a buffer, counted. A record stands in the buffer whole. */
     private inner class Input(private val stream: ByteStream) {
-        private val buffer = ByteArray(64 * 1024)
+        private val buffer = ByteArray(MAX_RECORD)
         private var from = 0
         private var to = 0
 
@@ -97,6 +105,23 @@ internal class GeoCutter(
         var taken = 0L
             private set
         val buffered: Int get() = to - from
+
+        /** Whether the number [number] read last was one. */
+        private var whole = false
+
+        /** Puts the next [count] bytes, no more than the buffer holds, side by side in it. */
+        private suspend fun gather(count: Int) {
+            if (to - from >= count) return
+            buffer.copyInto(buffer, 0, from, to)
+            to -= from
+            from = 0
+            while (to < count) {
+                val got = stream.read(buffer, to, buffer.size - to)
+                if (got < 0) throw cutShort()
+                tally(got)
+                to += got
+            }
+        }
 
         private suspend fun fill(): Boolean {
             if (from < to) return true
@@ -125,7 +150,7 @@ internal class GeoCutter(
 
         private suspend fun byte(): Int = byteOrEnd().also { if (it < 0) throw cutShort() }
 
-        suspend fun varint(): Long {
+        suspend fun length(): Long {
             var value = 0L
             var shift = 0
             while (shift < 64) {
@@ -140,32 +165,77 @@ internal class GeoCutter(
         /** The name of the entry that ends at [end], when it begins with one. */
         suspend fun code(end: Long): String? {
             if (taken >= end || byte() != CODE_TAG) return null
-            val length = varint()
+            val length = length()
             if (length !in 0..MAX_CODE || taken + length > end) return null
-            return bytes(length.toInt()).decodeToString().uppercase()
+            gather(length.toInt())
+            val code = buffer.decodeToString(from, from + length.toInt()).uppercase()
+            pass(length.toInt())
+            return code
         }
 
-        suspend fun bytes(count: Int): ByteArray {
-            val bytes = ByteArray(count)
-            var filled = 0
-            while (filled < count) {
-                if (from == to && count - filled >= buffer.size) {
-                    // A large entry goes to its place without the buffer between.
-                    val got = stream.read(bytes, filled, count - filled)
-                    if (got < 0) throw cutShort()
-                    tally(got)
-                    filled += got
-                    taken += got
-                    continue
+        private fun pass(count: Int) {
+            from += count
+            taken += count
+        }
+
+        /** A number out of the buffer, no further than [end]. */
+        private fun number(end: Long): Long {
+            var value = 0L
+            var shift = 0
+            whole = false
+            while (taken < end && shift < 64) {
+                val byte = buffer[from++].toInt()
+                taken++
+                value = value or ((byte and 0x7f).toLong() shl shift)
+                if (byte >= 0) {
+                    whole = true
+                    break
                 }
-                if (!fill()) throw cutShort()
-                val part = minOf(to - from, count - filled)
-                buffer.copyInto(bytes, filled, from, from + part)
-                from += part
-                filled += part
-                taken += part
+                shift += 7
             }
-            return bytes
+            return value
+        }
+
+        /**
+         * Hands on the records of the entry [code], which ends at [end]. What is
+         * no field ends the entry, and the next one is read all the same.
+         *
+         * Nothing here is made for one record: an entry has millions of them.
+         */
+        suspend fun records(code: String, end: Long) {
+            while (taken < end) {
+                // A field's number and the length behind it, side by side.
+                val head = minOf(HEAD, end - taken).toInt()
+                if (to - from < head) gather(head)
+                val tag = number(end)
+                if (!whole) break
+                val field = (tag ushr 3).toInt()
+                val wire = (tag and 7).toInt()
+                if (wire == 0) {
+                    val value = number(end)
+                    if (!whole) break
+                    if (field == 3 && value != 0L) into.reversed(code)
+                } else if (wire == 1 || wire == 5) {
+                    val width = if (wire == 1) 8L else 4L
+                    if (width > end - taken) break
+                    skip(width)
+                } else if (wire == 2) {
+                    val length = number(end)
+                    if (!whole || length < 0 || length > end - taken) break
+                    // A record longer than the buffer is one the core would refuse.
+                    if (field == 2 && length <= MAX_RECORD) {
+                        val size = length.toInt()
+                        if (to - from < size) gather(size)
+                        into.record(code, buffer, from, from + size)
+                        pass(size)
+                    } else {
+                        skip(length)
+                    }
+                } else {
+                    break
+                }
+            }
+            skip(end - taken)
         }
 
         suspend fun skip(count: Long) {
@@ -173,9 +243,8 @@ internal class GeoCutter(
             while (left > 0) {
                 if (!fill()) throw cutShort()
                 val part = minOf((to - from).toLong(), left).toInt()
-                from += part
+                pass(part)
                 left -= part
-                taken += part
             }
         }
 
@@ -187,6 +256,10 @@ internal class GeoCutter(
         const val CODE_TAG = 0x0a
         const val MAX_CODE = 256L
         const val MAX_ENTRY = 1L shl 31
+        const val MAX_RECORD = 64 * 1024
+
+        /** The longest two numbers can be. */
+        const val HEAD = 20L
     }
 }
 
@@ -200,36 +273,6 @@ internal class GeoRecords(val bytes: ByteArray, val count: Int) {
         val NOWHERE: GeoRecords by lazy {
             val range = ProtoWriter(16).apply { field(1, ByteArray(4) { -1 }, 0, 4); varintField(2, 32) }.bytes()
             GeoRecords(ProtoWriter(16).apply { field(2, range, 0, range.size) }.bytes(), 1)
-        }
-
-        /**
-         * The names of a geosite entry that carry every one of [attributes], or
-         * null when they are more than [limit]. A record the core would refuse
-         * the whole file for (no name, a pattern it may not read) is left out.
-         */
-        fun names(entry: ByteArray, attributes: List<String>, limit: Int): GeoRecords? {
-            val out = ProtoWriter(entry.size)
-            var count = 0
-            val records = ProtoReader(entry)
-            while (records.next()) {
-                if (records.field != 2 || !records.isBytes) continue
-                val record = ProtoReader(entry, records.start, records.end)
-                var type = 0L
-                var from = 0
-                var to = 0
-                val missing = attributes.toMutableSet()
-                while (record.next()) {
-                    when {
-                        record.field == 1 && !record.isBytes -> type = record.value
-                        record.field == 2 && record.isBytes -> { from = record.start; to = record.end }
-                        record.field == 3 && record.isBytes && missing.isNotEmpty() ->
-                            attributeKey(entry, record.start, record.end)?.let { missing -= it }
-                    }
-                }
-                if (missing.isNotEmpty() || !out.name(type, entry, from, to)) continue
-                if (++count > limit) return null
-            }
-            return GeoRecords(out.bytes(), count)
         }
 
         /** The one name an item of the profile spells out itself; null when it names none. */
@@ -246,66 +289,14 @@ internal class GeoRecords(val bytes: ByteArray, val count: Int) {
             return if (out.name(type, value, 0, value.size)) GeoRecords(out.bytes(), 1) else null
         }
 
-        /**
-         * The ranges of a geoip entry, or null when they are more than [limit]
-         * or stand for every address but these. With [narrow] a range that is a
-         * good part of the whole network is left out: no list of a country or a
-         * service has one, and straight out it would leave little of a tunnel.
-         */
-        fun addresses(entry: ByteArray, limit: Int, narrow: Boolean = false): GeoRecords? {
-            val out = ProtoWriter(entry.size)
-            var count = 0
-            val records = ProtoReader(entry)
-            while (records.next()) {
-                // `reverse_match`: the entry means the opposite of what it lists.
-                if (records.field == 3 && !records.isBytes && records.value != 0L) return null
-                if (records.field != 2 || !records.isBytes) continue
-                val record = ProtoReader(entry, records.start, records.end)
-                var size = 0
-                var prefix = 0L
-                while (record.next()) {
-                    if (record.field == 1 && record.isBytes) size = record.end - record.start
-                    if (record.field == 2 && !record.isBytes) prefix = record.value
-                }
-                if (prefix !in 0..(if (size == 4) 32L else 128L) || (size != 4 && size != 16)) continue
-                if (narrow && prefix < (if (size == 4) 4 else 8)) continue
-                if (++count > limit) return null
-                out.field(2, entry, records.start, records.end)
-            }
-            return GeoRecords(out.bytes(), count)
-        }
-
-        /** A geodata file of [entries], each under its name. */
-        fun file(entries: List<Pair<String, List<GeoRecords>>>): ByteArray {
-            val out = ProtoWriter(entries.sumOf { (_, records) -> records.sumOf { it.bytes.size } + 64 })
-            for ((code, records) in entries) {
-                val name = code.uppercase().encodeToByteArray()
-                val head = ProtoWriter(name.size + 8).apply { field(1, name, 0, name.size) }.bytes()
-                out.head(1, head.size + records.sumOf { it.bytes.size })
-                out.raw(head, 0, head.size)
-                records.forEach { out.raw(it.bytes, 0, it.bytes.size) }
-            }
-            return out.bytes()
-        }
-
         private const val KEYWORD = 0L
         private const val PATTERN = 1L
         private const val DOMAIN = 2L
         private const val FULL = 3L
         private const val MAX_NAME = 253
 
-        private fun attributeKey(bytes: ByteArray, start: Int, end: Int): String? {
-            val attribute = ProtoReader(bytes, start, end)
-            while (attribute.next()) {
-                if (attribute.field == 1 && attribute.isBytes) {
-                    return bytes.decodeToString(attribute.start, attribute.end).lowercase()
-                }
-            }
-            return null
-        }
-
         /** Writes one name record, or says it is none the core takes. */
-        private fun ProtoWriter.name(type: Long, bytes: ByteArray, from: Int, to: Int): Boolean {
+        fun ProtoWriter.name(type: Long, bytes: ByteArray, from: Int, to: Int): Boolean {
             if (type !in KEYWORD..FULL || from >= to) return false
             var value = bytes
             var start = from
@@ -330,8 +321,97 @@ internal class GeoRecords(val bytes: ByteArray, val count: Int) {
     }
 }
 
+/**
+ * The names of a geosite entry that carry every one of [attributes], a record
+ * at a time. A record the core would refuse the whole file for (no name, a
+ * pattern it may not read) is left out.
+ */
+internal class NameRecords(attributes: List<String>) {
+    private val asked = attributes.distinct().toTypedArray()
+    private val found = BooleanArray(asked.size)
+    private val record = ProtoReader(EMPTY)
+    private val attribute = ProtoReader(EMPTY)
+
+    /** Writes the record of [bytes] from [from] to [to] to [out], or says it is none of these names. */
+    fun take(bytes: ByteArray, from: Int, to: Int, out: ProtoWriter): Boolean {
+        record.over(bytes, from, to)
+        var type = 0L
+        var start = 0
+        var end = 0
+        var missing = asked.size
+        if (missing > 0) found.fill(false)
+        while (record.next()) {
+            if (record.field == 1 && !record.isBytes) {
+                type = record.value
+            } else if (record.field == 2 && record.isBytes) {
+                start = record.start
+                end = record.end
+            } else if (record.field == 3 && record.isBytes && missing > 0) {
+                missing -= mark(bytes, record.start, record.end)
+            }
+        }
+        return missing == 0 && with(GeoRecords) { out.name(type, bytes, start, end) }
+    }
+
+    /** Marks what the attribute from [from] to [to] is of those asked for; how many of them it is. */
+    private fun mark(bytes: ByteArray, from: Int, to: Int): Int {
+        attribute.over(bytes, from, to)
+        while (attribute.next()) {
+            if (attribute.field != 1 || !attribute.isBytes) continue
+            for (at in asked.indices) {
+                if (!found[at] && spells(bytes, attribute.start, attribute.end, asked[at])) {
+                    found[at] = true
+                    return 1
+                }
+            }
+            break
+        }
+        return 0
+    }
+
+    /** Whether the key from [from] to [to], in small letters, is [asked]; keys are ASCII. */
+    private fun spells(bytes: ByteArray, from: Int, to: Int, asked: String): Boolean {
+        if (to - from != asked.length) return false
+        for (at in asked.indices) {
+            var char = bytes[from + at].toInt()
+            if (char in 'A'.code..'Z'.code) char += 'a'.code - 'A'.code
+            if (char != asked[at].code) return false
+        }
+        return true
+    }
+
+    private companion object {
+        val EMPTY = ByteArray(0)
+    }
+}
+
+/**
+ * The ranges of a geoip entry, a record at a time. With [narrow] a range that
+ * is a good part of the whole network is left out: no list of a country or a
+ * service has one, and straight out it would leave little of a tunnel.
+ */
+internal class AddressRecords(private val narrow: Boolean) {
+    private val record = ProtoReader(ByteArray(0))
+
+    /** Writes the record of [bytes] from [from] to [to] to [out], or says it is no range. */
+    fun take(bytes: ByteArray, from: Int, to: Int, out: ProtoWriter): Boolean {
+        record.over(bytes, from, to)
+        var size = 0
+        var prefix = 0L
+        while (record.next()) {
+            if (record.field == 1 && record.isBytes) size = record.end - record.start
+            if (record.field == 2 && !record.isBytes) prefix = record.value
+        }
+        if (size != 4 && size != 16) return false
+        if (prefix < 0 || prefix > (if (size == 4) 32 else 128)) return false
+        if (narrow && prefix < (if (size == 4) 4 else 8)) return false
+        out.field(2, bytes, from, to)
+        return true
+    }
+}
+
 /** The fields of one protobuf message, one after another; stops at the first thing that is not one. */
-internal class ProtoReader(private val bytes: ByteArray, from: Int = 0, private val to: Int = bytes.size) {
+internal class ProtoReader(private var bytes: ByteArray, from: Int = 0, private var to: Int = bytes.size) {
     private var at = from
     var field = 0
         private set
@@ -348,19 +428,28 @@ internal class ProtoReader(private val bytes: ByteArray, from: Int = 0, private 
     var value = 0L
         private set
 
+    /** Starts over on the message of [bytes] from [from] to [to], for a reader used again. */
+    fun over(bytes: ByteArray, from: Int, to: Int) {
+        this.bytes = bytes
+        this.to = to
+        at = from
+    }
+
     fun next(): Boolean {
         if (at >= to) return false
-        val tag = varint() ?: return stop()
+        val tag = varint()
+        if (!whole) return stop()
         field = (tag ushr 3).toInt()
         when ((tag and 7).toInt()) {
             0 -> {
                 isBytes = false
-                value = varint() ?: return stop()
+                value = varint()
+                if (!whole) return stop()
             }
             1 -> { isBytes = false; value = 0; at += 8 }
             2 -> {
-                val length = varint() ?: return stop()
-                if (length < 0 || length > to - at) return stop()
+                val length = varint()
+                if (!whole || length < 0 || length > to - at) return stop()
                 isBytes = true
                 start = at
                 end = at + length.toInt()
@@ -377,25 +466,40 @@ internal class ProtoReader(private val bytes: ByteArray, from: Int = 0, private 
         return false
     }
 
-    private fun varint(): Long? {
+    /** Whether the number [varint] read last was one. No nullable number: that would be an object for each. */
+    private var whole = false
+
+    private fun varint(): Long {
         var value = 0L
         var shift = 0
+        whole = false
         while (at < to && shift < 64) {
             val byte = bytes[at++].toInt()
             value = value or ((byte and 0x7f).toLong() shl shift)
-            if (byte >= 0) return value
+            if (byte >= 0) {
+                whole = true
+                break
+            }
             shift += 7
         }
-        return null
+        return value
     }
 }
 
 /** A protobuf message being written. */
 internal class ProtoWriter(size: Int) {
     private var buffer = ByteArray(size.coerceAtLeast(16))
-    private var length = 0
+    /** How much is written and not yet drained. */
+    var length = 0
+        private set
 
     fun bytes(): ByteArray = buffer.copyOf(length)
+
+    /** Hands what is written to [out] and starts over, in the same memory. */
+    fun drain(out: Sink) {
+        out.write(buffer, 0, length)
+        length = 0
+    }
 
     /** The head of a field that holds [size] bytes, which are written next. */
     fun head(field: Int, size: Int) {

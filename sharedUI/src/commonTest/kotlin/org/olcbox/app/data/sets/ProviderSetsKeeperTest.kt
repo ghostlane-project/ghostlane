@@ -2,6 +2,10 @@ package org.olcbox.app.data.sets
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
+import kotlinx.io.Buffer
+import kotlinx.io.RawSink
+import kotlinx.io.RawSource
+import kotlinx.io.readByteArray
 import org.olcbox.app.data.model.LocationBundleV4
 import org.olcbox.app.data.model.LocationEntry
 import org.olcbox.app.data.model.LocationMetadata
@@ -34,6 +38,22 @@ class ProviderSetsKeeperTest {
         override fun delete(name: String) {
             files.remove(name)
         }
+        override fun sink(name: String, append: Boolean): RawSink? {
+            if (full) return null
+            if (!append || name !in files) files[name] = ByteArray(0)
+            return object : RawSink {
+                override fun write(source: Buffer, byteCount: Long) {
+                    files[name] = files.getValue(name) + source.readByteArray(byteCount.toInt())
+                }
+                override fun flush() = Unit
+                override fun close() = Unit
+            }
+        }
+        override fun source(name: String): RawSource? = files[name]?.let { bytes -> Buffer().apply { write(bytes) } }
+        override fun move(from: String, to: String): Boolean {
+            files[to] = files.remove(from) ?: return false
+            return true
+        }
         override fun handToCore(name: String, target: String): String? {
             assertEquals("listed.dat", target)
             core = files[name] ?: return null
@@ -45,17 +65,26 @@ class ProviderSetsKeeperTest {
     private class Files(var names: ByteArray, var addresses: ByteArray) : GeoFiles {
         var tag = "\"1\""
         var broken: Exception? = null
+        /** What the download ends with after every record has come. */
+        var brokenAfter: Exception? = null
         val asked = mutableListOf<String>()
         val proxies = mutableListOf<SubscriptionFetchProxy?>()
 
-        override suspend fun entries(url: String, codes: Set<String>, tag: String?, proxy: SubscriptionFetchProxy?): GeoAnswer {
+        override suspend fun entries(
+            url: String,
+            codes: Set<String>,
+            tag: String?,
+            proxy: SubscriptionFetchProxy?,
+            into: GeoRecordSink
+        ): GeoAnswer {
             asked += "$url ${codes.sorted()} $tag"
             proxies += proxy
             broken?.let { throw it }
             if (tag == this.tag) return GeoAnswer.Unchanged
-            val cutter = GeoCutter(codes)
+            val cutter = GeoCutter(codes, into)
             cutter.read(GeoFixtures.Bytes(if (url.endsWith("sites")) names else addresses, 4_096), canJump = false)
-            return GeoAnswer.Entries(cutter.found, this.tag)
+            brokenAfter?.let { throw it }
+            return GeoAnswer.Entries(this.tag)
         }
     }
 
@@ -66,7 +95,8 @@ class ProviderSetsKeeperTest {
         addresses = GeoFixtures.addresses("home", "198.51.100.0" to 24L)
     )
     private var now = 1_000_000_000L
-    private fun keeper(maxNames: Int = 1000, maxAddresses: Int = 1000) = ProviderSetsKeeper(store, files, { now }, maxNames, maxAddresses)
+    private fun keeper(maxNames: Int = 1000, maxAddresses: Int = 1000, bytes: Long = Long.MAX_VALUE) =
+        ProviderSetsKeeper(store, files, { now }, SetsRoom(maxNames, maxAddresses, bytes))
     private val keeper = keeper()
 
     private val sets = ProviderSets(
@@ -308,6 +338,112 @@ class ProviderSetsKeeperTest {
         small.keep(bundle(whole))
         assertEquals(true, small.ready(whole)?.wholeTunnel)
         assertEquals(1, small.ready(whole)?.missing)
+    }
+
+    @Test fun oneEntryServesEveryItemThatNamesIt() = runTest {
+        val twice = ProviderSets(
+            namesUrl = sets.namesUrl,
+            block = listOf("geosite:video"),
+            tunnel = listOf("geosite:video@cn"),
+            direct = listOf("geosite:video")
+        )
+        keeper.keep(bundle(twice))
+        keeper.handToCore(twice.key())
+        val file = GeoFixtures.read(assertNotNull(store.core))
+        assertEquals(listOf("domain:video.example"), file["TUNNEL"])
+        assertEquals(listOf("domain:video.example", "domain:tube.example"), file["DIRECT"])
+        assertEquals(file["DIRECT"], file["BLOCK"])
+        assertEquals(3, keeper.ready(twice)?.carried)
+    }
+
+    /** More than the scratch file is written in at once, and in the order the items are named. */
+    @Test fun aLargeSetAndTheOneBehindItStandOneAfterTheOther() = runTest {
+        files.names = GeoFixtures.sites("many", *Array(3_000) { Name(GeoFixtures.DOMAIN, "n$it.example") }) +
+            GeoFixtures.sites("ads", Name(GeoFixtures.DOMAIN, "ads.example"))
+        val large = ProviderSets(namesUrl = sets.namesUrl, tunnel = listOf("geosite:many", "keyword:between", "geosite:ads"))
+        val roomy = keeper(maxNames = 5_000)
+        roomy.keep(bundle(large))
+        roomy.handToCore(large.key())
+        assertEquals(
+            List(3_000) { "domain:n$it.example" } + "keyword:between" + "domain:ads.example",
+            GeoFixtures.read(assertNotNull(store.core))["TUNNEL"]
+        )
+    }
+
+    /** `reverse_match` may stand after the ranges, which by then are written: the item is void all the same. */
+    @Test fun aSetThatMeansEveryOtherAddressIsLeftOutWhereverItSaysSo() = runTest {
+        val not = ProtoWriter(8).apply { varintField(3, 1) }.bytes()
+        files.addresses = GeoFixtures.entry("home", List(3_000) { GeoFixtures.range("192.0.2.0", 24) }, after = not)
+        val only = ProviderSets(addressesUrl = sets.addressesUrl, tunnel = listOf("geoip:home"))
+        val roomy = keeper(maxAddresses = 5_000)
+        roomy.keep(bundle(only))
+        roomy.handToCore(only.key())
+        assertEquals(listOf("255.255.255.255/32"), GeoFixtures.read(assertNotNull(store.core))["TUNNEL-IP"])
+        assertEquals(0, roomy.ready(only)?.carried)
+        assertEquals(1, roomy.ready(only)?.missing)
+        assertNoScratch()
+    }
+
+    @Test fun rangesPastTheRoomAreLeftOutWhole() = runTest {
+        files.addresses = GeoFixtures.addresses("home", "198.51.100.0" to 24L, "192.0.2.0" to 24L)
+        val only = ProviderSets(addressesUrl = sets.addressesUrl, direct = listOf("geoip:home"))
+        val small = keeper(maxAddresses = 1)
+        small.keep(bundle(only))
+        assertEquals(1, small.ready(only)?.missing)
+        assertEquals(emptySet(), small.ready(only)?.addresses)
+        assertNoScratch()
+    }
+
+    /** An iPhone's room is in bytes too: the largest public site list leaves room for some 35,000 ranges. */
+    @Test fun theIphonesRoomIsSharedByNamesAndRanges() {
+        val room = SetsRoom.IPHONE
+        assertEquals(SetsRoom(1_800_000, 120_000, 18_000_000), room)
+        fun fits(ranges: Int): Boolean {
+            val both = ProviderSets(tunnel = listOf("geosite:all", "geoip:all"))
+            val pieces = SetItems(both, store, "k", room)
+            val name = GeoFixtures.name(Name(GeoFixtures.DOMAIN, "a.example"))
+            val range = GeoFixtures.range("192.0.2.0", 24)
+            repeat(1_774_040) { pieces.names.record("ALL", name, 0, name.size) }
+            repeat(ranges) { pieces.addresses.record("ALL", range, 0, range.size) }
+            val cut = pieces.write("k.new")
+            pieces.discard()
+            assertEquals(1_774_040, cut.names[RouteStep.Tunnel])
+            return cut.addresses[RouteStep.Tunnel] == ranges
+        }
+        assertTrue(fits(35_677))
+        assertFalse(fits(35_678))
+    }
+
+    private fun assertNoScratch() =
+        assertEquals(emptyList(), store.files.keys.filterNot { it.endsWith(".dat") || it.endsWith(".json") || it.endsWith(".wait") })
+
+    @Test fun nothingOfACutIsLeftBehind() = runTest {
+        files.names = GeoFixtures.sites("video", *Array(3_000) { Name(GeoFixtures.DOMAIN, "n$it.example", "cn") })
+        val large = bundle(sets)
+        val roomy = keeper(maxNames = 5_000)
+        // The download ends in the middle: after records have gone to their files.
+        files.brokenAfter = GeoFileException("cut short")
+        roomy.keep(large)
+        assertNull(roomy.ready(sets))
+        assertNoScratch()
+        files.brokenAfter = CancellationException("the app closed")
+        now += day
+        assertFailsWith<CancellationException> { roomy.keep(large) }
+        assertNoScratch()
+        files.brokenAfter = null
+        now += day
+        roomy.keep(large)
+        assertNotNull(roomy.ready(sets))
+        assertNoScratch()
+    }
+
+    @Test fun whatAKilledAppLeftIsDeletedByTheNextKeep() = runTest {
+        keeper.keep(bundle(sets))
+        val key = sets.key()
+        for (name in listOf("$key.0.part", "$key.12.part", "$key.dat.new", "$key.json.partial")) store.files[name] = ByteArray(1)
+        keeper.keep(bundle(sets))
+        assertNoScratch()
+        assertNotNull(keeper.ready(sets))
     }
 
     @Test fun aRunningTunnelsPortIsUsedForTheDownload() = runTest {

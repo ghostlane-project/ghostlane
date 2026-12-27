@@ -1,5 +1,7 @@
 package org.olcbox.app.data.sets
 
+import kotlinx.io.RawSink
+import kotlinx.io.RawSource
 import java.io.File
 import java.io.FileOutputStream
 import java.io.InputStream
@@ -28,6 +30,16 @@ class FileProviderSetsStore(
     override fun delete(name: String) {
         File(dir, name).delete()
     }
+
+    override fun sink(name: String, append: Boolean): RawSink? {
+        dir.mkdirs()
+        return fileSink(File(dir, name).absolutePath, append)
+    }
+
+    override fun source(name: String): RawSource? = fileSource(File(dir, name).absolutePath)
+
+    override fun move(from: String, to: String): Boolean =
+        runCatching { replace(File(dir, from), File(dir, to)) }.getOrDefault(false)
 
     override fun handToCore(name: String, target: String): String? {
         val source = File(dir, name)

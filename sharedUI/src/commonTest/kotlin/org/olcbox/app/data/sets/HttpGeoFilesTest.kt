@@ -32,6 +32,7 @@ class HttpGeoFilesTest {
     private val file = first + large + last
 
     private val asked = mutableListOf<HttpRequestData>()
+    private val taken = GeoFixtures.Taken()
 
     private fun files(answer: MockRequestHandleScope.(HttpRequestData) -> HttpResponseData) = HttpGeoFiles(
         client = { HttpClient(MockEngine { request -> asked += request; answer(request) }) }
@@ -54,8 +55,9 @@ class HttpGeoFilesTest {
     }
 
     @Test fun aLargeEntryIsJumpedOverWhereTheServerServesAFileFromAnOffset() = runTest {
-        val answer = files { serve(it, tag, ranges = true) }.entries(url, setOf("FIRST", "LAST"), null, null)
-        assertEquals(setOf("FIRST", "LAST"), assertIs<GeoAnswer.Entries>(answer).entries.keys)
+        val answer = files { serve(it, tag, ranges = true) }.entries(url, setOf("FIRST", "LAST"), null, null, taken)
+        assertIs<GeoAnswer.Entries>(answer)
+        assertEquals(setOf("FIRST", "LAST"), taken.found.keys)
         assertEquals(tag, answer.tag)
         assertEquals(2, asked.size)
         assertNull(asked[0].headers[HttpHeaders.Range])
@@ -72,8 +74,9 @@ class HttpGeoFilesTest {
                 short, HttpStatusCode.OK,
                 headersOf(HttpHeaders.ETag to listOf(tag), HttpHeaders.AcceptRanges to listOf("bytes"), HttpHeaders.ContentLength to listOf("${short.size}"))
             )
-        }.entries(url, setOf("FIRST", "MISSING"), null, null)
-        assertEquals(setOf("FIRST"), assertIs<GeoAnswer.Entries>(answer).entries.keys)
+        }.entries(url, setOf("FIRST", "MISSING"), null, null, taken)
+        assertIs<GeoAnswer.Entries>(answer)
+        assertEquals(setOf("FIRST"), taken.found.keys)
         assertEquals(1, asked.size)
     }
 
@@ -81,8 +84,9 @@ class HttpGeoFilesTest {
     @Test fun aFileThatCannotBeGoneOnWithIsReadThrough() = runTest {
         for ((etag, ranges) in listOf("W/\"v1\"" to true, null to true, tag to false)) {
             asked.clear()
-            val answer = files { serve(it, etag, ranges) }.entries(url, setOf("LAST"), null, null)
-            assertEquals(setOf("LAST"), assertIs<GeoAnswer.Entries>(answer).entries.keys)
+            val answer = files { serve(it, etag, ranges) }.entries(url, setOf("LAST"), null, null, taken)
+            assertIs<GeoAnswer.Entries>(answer)
+            assertEquals(setOf("LAST"), taken.found.keys)
             assertEquals(1, asked.size, "$etag $ranges")
         }
     }
@@ -91,32 +95,32 @@ class HttpGeoFilesTest {
         val answer = files { request ->
             assertEquals(tag, request.headers[HttpHeaders.IfNoneMatch])
             respond("", HttpStatusCode.NotModified)
-        }.entries(url, setOf("FIRST"), tag, null)
+        }.entries(url, setOf("FIRST"), tag, null, taken)
         assertEquals(GeoAnswer.Unchanged, answer)
     }
 
     @Test fun aFileThatChangedBetweenTwoRequestsIsRefused() = runTest {
         // If-Range not met: the server answers with the whole of the new file.
         val changing = files { if (it.headers[HttpHeaders.Range] != null) respond(file) else serve(it, tag, ranges = true) }
-        assertFailsWith<GeoFileException> { changing.entries(url, setOf("LAST"), null, null) }
+        assertFailsWith<GeoFileException> { changing.entries(url, setOf("LAST"), null, null, taken) }
         // Another offset than the one asked for.
         val wrong = files {
             if (it.headers[HttpHeaders.Range] == null) serve(it, tag, ranges = true)
             else respond(last, HttpStatusCode.PartialContent, headersOf(HttpHeaders.ContentRange, "bytes 0-9/10"))
         }
-        assertFailsWith<GeoFileException> { wrong.entries(url, setOf("LAST"), null, null) }
+        assertFailsWith<GeoFileException> { wrong.entries(url, setOf("LAST"), null, null, taken) }
     }
 
     @Test fun anAnswerThatIsNoFileIsRefused() = runTest {
-        assertFailsWith<GeoFileException> { files { respond("gone", HttpStatusCode.NotFound) }.entries(url, setOf("FIRST"), null, null) }
-        assertFailsWith<GeoFileException> { files { respond("<html></html>") }.entries(url, setOf("FIRST"), null, null) }
+        assertFailsWith<GeoFileException> { files { respond("gone", HttpStatusCode.NotFound) }.entries(url, setOf("FIRST"), null, null, taken) }
+        assertFailsWith<GeoFileException> { files { respond("<html></html>") }.entries(url, setOf("FIRST"), null, null, taken) }
         // "Not modified" to a question that named no file.
-        assertFailsWith<GeoFileException> { files { respond("", HttpStatusCode.NotModified) }.entries(url, setOf("FIRST"), null, null) }
+        assertFailsWith<GeoFileException> { files { respond("", HttpStatusCode.NotModified) }.entries(url, setOf("FIRST"), null, null, taken) }
     }
 
     /** Whoever serves the file is told nothing of the person, the device, the list or the sets. */
     @Test fun theRequestSaysNothingOfWhoAsksOrForWhat() = runTest {
-        files { serve(it, tag, ranges = true) }.entries(url, setOf("FIRST", "LAST"), null, null)
+        files { serve(it, tag, ranges = true) }.entries(url, setOf("FIRST", "LAST"), null, null, taken)
         assertTrue(asked.isNotEmpty())
         for (request in asked) {
             assertEquals(url, request.url.toString())

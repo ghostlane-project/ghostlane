@@ -14,17 +14,22 @@ internal sealed interface GeoAnswer {
     /** The file is the one [Entries.tag] named. */
     data object Unchanged : GeoAnswer
 
-    /** The records of the entries that were found, by name in capitals; [tag] is what the server calls this file. */
-    class Entries(val entries: Map<String, ByteArray>, val tag: String?) : GeoAnswer
-
-    companion object {
-        val NONE = Entries(emptyMap(), null)
-    }
+    /** The records of the entries that were found have been handed on; [tag] is what the server calls this file. */
+    class Entries(val tag: String?) : GeoAnswer
 }
 
 internal interface GeoFiles {
-    /** The entries [codes] of the file at [url], unless it is still the one [tag] names. Throws when it cannot be had. */
-    suspend fun entries(url: String, codes: Set<String>, tag: String?, proxy: SubscriptionFetchProxy?): GeoAnswer
+    /**
+     * The records of the entries [codes] of the file at [url], handed to [into] as they come,
+     * unless it is still the one [tag] names. Throws when it cannot be had.
+     */
+    suspend fun entries(
+        url: String,
+        codes: Set<String>,
+        tag: String?,
+        proxy: SubscriptionFetchProxy?,
+        into: GeoRecordSink
+    ): GeoAnswer
 }
 
 /**
@@ -42,10 +47,16 @@ internal class HttpGeoFiles(
     private val client: (SubscriptionFetchProxy?) -> HttpClient = ::createGeoFilesHttpClient,
     private val limits: GeoCutter.Limits = GeoCutter.Limits()
 ) : GeoFiles {
-    override suspend fun entries(url: String, codes: Set<String>, tag: String?, proxy: SubscriptionFetchProxy?): GeoAnswer {
+    override suspend fun entries(
+        url: String,
+        codes: Set<String>,
+        tag: String?,
+        proxy: SubscriptionFetchProxy?,
+        into: GeoRecordSink
+    ): GeoAnswer {
         val http = client(proxy)
         try {
-            val cutter = GeoCutter(codes, limits)
+            val cutter = GeoCutter(codes, into, limits)
             var file: String? = null
             var size: Long? = null
             var jumps = false
@@ -85,9 +96,9 @@ internal class HttpGeoFiles(
                 }
                 when (going) {
                     Going.Unchanged -> return GeoAnswer.Unchanged
-                    Going.Done -> return GeoAnswer.Entries(cutter.found, file)
+                    Going.Done -> return GeoAnswer.Entries(file)
                     // Over the last entry there is nothing to go on to.
-                    Going.On -> if (cutter.position == size) return GeoAnswer.Entries(cutter.found, file)
+                    Going.On -> if (cutter.position == size) return GeoAnswer.Entries(file)
                 }
             }
             throw GeoFileException("the file takes more requests than the app makes")
