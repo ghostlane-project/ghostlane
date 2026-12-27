@@ -1,0 +1,126 @@
+name: Speed
+
+# How fast the engine is beside three others, and beside the release before it (docs/speed.md). The release calls it
+# with the program it has just built, puts the table on its page and stops when a line no longer works; by hand it
+# measures a release that is out, in a fork as well. No secret, nothing written: the numbers are an artifact and the
+# run's summary.
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: The version whose program is in this run's Ghostlane-cli-linux
+        type: string
+        required: true
+    outputs:
+      broken:
+        description: true when a line another engine carries failed on this one
+        value: ${{ jobs.table.outputs.broken }}
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The release to measure, such as 1.0.557 (the latest one when left empty)
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    name: ${{ matrix.lines }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # Each on a machine of its own, together no longer than one of them.
+        lines: ["reality,plain", "lists,xhttp", "hysteria2,websocket", "grpc,trojan", "vmess,shadowsocks"]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: The program this run built
+        if: github.event_name != 'workflow_dispatch' || github.workflow != 'Speed'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: Ghostlane-cli-linux
+          path: built
+
+      - name: The programs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 -I scripts/speed/speed.py fetch engines
+          if [ -d built ]; then
+            mkdir now
+            tar -xzf "$(find built -name "ghostlane-cli-$VERSION-linux-amd64.tar.gz")" -C now
+          else
+            python3 -I scripts/speed/speed.py release now ${VERSION:+--version "$VERSION"}
+          fi
+          python3 -I scripts/speed/speed.py release before ${VERSION:+--version "$VERSION"} --before
+
+      - name: Measure
+        run: |
+          set -euo pipefail
+          previous=()
+          if [ -d before ]; then previous=(--previous before/ghostlane-engine); fi
+          sudo python3 -I scripts/speed/speed.py measure --engines engines \
+            --ghostlane "$(find now -name ghostlane-engine -type f)" "${previous[@]}" \
+            --lines "${{ matrix.lines }}" --out results.json
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: ${{ !cancelled() }}
+        with:
+          name: speed-numbers-${{ strategy.job-index }}
+          path: results.json
+      # The settings every program got, and what it said.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: ${{ !cancelled() }}
+        with:
+          name: speed-settings-${{ strategy.job-index }}
+          path: |
+            speed-work/*.json
+            speed-work/*.log
+
+  table:
+    needs: measure
+    # A part that failed leaves its lines out; the first one is asked for by card.py itself.
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      broken: ${{ steps.judge.outputs.broken }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: speed-numbers-*
+          path: numbers
+      - name: Against the release before
+        id: judge
+        run: python3 -I scripts/speed/barometer.py numbers/*/results.json >> "$GITHUB_STEP_SUMMARY"
+      - name: The table
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          if [ -z "$VERSION" ]; then VERSION="$(python3 -I scripts/speed/speed.py latest)"; fi
+          mkdir table
+          python3 -I scripts/speed/card.py "$VERSION" "$RUN" numbers/*/results.json > table/speed-table.md
+          cat table/speed-table.md >> "$GITHUB_STEP_SUMMARY"
+          # Every try as it was measured, with the versions and the sums of what was measured.
+          jq -s --arg version "$VERSION" --arg run "$RUN" --slurpfile engines scripts/speed/engines.json \
+            '{version: $version, run: $run, engines: $engines[0], parts: .}' numbers/*/results.json \
+            > table/ghostlane-speed-results.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: speed-table
+          path: table

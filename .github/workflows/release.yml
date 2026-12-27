@@ -1789,6 +1789,18 @@ jobs:
             cli/dist/ghostlane-cli-*
             cli/dist/install.sh
 
+  # How fast the engine just built is, beside three others and the release before
+  # (docs/speed.md): the table on the release's page. A measurement that fails
+  # leaves the page without its table; only a line that no longer works holds the
+  # release.
+  speed:
+    needs: [release_version, build-cli]
+    permissions:
+      contents: read
+    uses: ./.github/workflows/speed.yml
+    with:
+      version: ${{ needs.release_version.outputs.version }}
+
   # The router CLI (openspec change ghostlane-router-client): the Rust program
   # and the core's engine with the rooms for mipsel (most cheap routers,
   # Keenetic and OpenWrt) and aarch64, built with the core's own router recipe
@@ -2934,6 +2946,7 @@ jobs:
       - build-cli-router
       - build-android
       - build-ios
+      - speed
     # Only a full build publishes. A partial run would otherwise replace the nightly
     # release with whichever platforms happened to be selected, silently dropping the
     # rest.
@@ -2963,7 +2976,8 @@ jobs:
       && needs.build-cli.result == 'success'
       && needs.build-cli-router.result == 'success'
       && needs.build-android.result == 'success'
-      && needs.build-ios.result == 'success' }}
+      && needs.build-ios.result == 'success'
+      && needs.speed.outputs.broken != 'true' }}
     concurrency:
       group: publish-${{ github.repository }}-${{ needs.release_version.outputs.nightly_tag }}
       cancel-in-progress: false
@@ -3019,6 +3033,19 @@ jobs:
             echo "::warning::this release skipped the gate (gate: skip); its notes say so, and why"
           fi
           { echo "### Gate"; echo; cat "$md"; } > gate-section.md
+
+      # The table is words on the page; every try behind it is an asset.
+      - name: The speed table
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: speed-table
+          path: speed-table
+      - name: Every try behind the speed table
+        if: ${{ hashFiles('speed-table/ghostlane-speed-results.json') != '' }}
+        run: |
+          mkdir dist/speed
+          cp speed-table/ghostlane-speed-results.json dist/speed/
 
       # Download links that do not change: every installer a person fetches
       # from a button is also an asset under a name without the version, so
@@ -3145,6 +3172,10 @@ jobs:
             # removed after it ships, so it never repeats.
             if [ -f docs/release-notes/pending.md ]; then
               cat docs/release-notes/pending.md
+              echo
+            fi
+            if [ -s speed-table/speed-table.md ]; then
+              cat speed-table/speed-table.md
               echo
             fi
             echo
