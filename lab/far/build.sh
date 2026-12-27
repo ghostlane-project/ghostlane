@@ -14,9 +14,8 @@ build() { # <name> <commit> [patch...]
   CGO_ENABLED=0 go build -tags olcrtc_testhooks -trimpath -ldflags "-s -w" -o "$here/bin/olcrtc-$name" ./cmd/olcrtc
 }
 if [ "${LAB_TRACE:-}" = 1 ]; then
-  build trace cf2bfcec
-  build c3 be732b55
-  build today 04e465c935cdce13cd1a966f5f88fa2b3a06a0fa
+  build before 7728e9de
+  build after cf2bfcec
   exit 0
 fi
 cat > "$here/nack.py" <<'PY'

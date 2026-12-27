@@ -14,16 +14,9 @@ concurrency:
 
 jobs:
   room:
-    name: vkteams ${{ matrix.no }}
+    name: mtslink
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { no: 1, trials: "X T X" }
-          - { no: 2, trials: "T X Y" }
-          - { no: 3, trials: "Y X X" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -36,13 +29,5 @@ jobs:
       - name: Rooms
         shell: bash
         env:
-          ROOMS: ${{ secrets.GATE_VKTEAMS_ROOMS }}
-          ROOM_NO: ${{ matrix.no }}
-          TRIALS: ${{ matrix.trials }}
-        run: bash lab/far/run.sh vkteams $TRIALS
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        if: always()
-        with:
-          name: far-vkteams-${{ matrix.no }}
-          path: lab/far/out
-          retention-days: 5
+          ROOMS: ${{ secrets.GATE_MTSLINK_ROOMS }}
+        run: python3 -I lab/far/up.py mtslink 900 before/before after/after after/after before/before
