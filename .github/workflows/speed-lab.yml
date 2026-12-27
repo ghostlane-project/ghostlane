@@ -14,7 +14,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lines: ["reality,plain", "lists,xhttp", "hysteria2,websocket", "grpc,trojan", "vmess,shadowsocks", "quick"]
+        # One line again on three machines: is its single download slower than before?
+        lines: ["shadowsocks"]
+        machine: [1, 2, 3]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
