@@ -28,3 +28,4 @@
 - Less memory and processor time under load: an XHTTP download on a computer takes 21 MB instead of 27, one over Hysteria 2 takes 9 MB instead of 13.
 - The largest public site lists, of 1.8 million names, now work, also from a provider's routing profile. Before, a profile with such a list was only half applied. In memory the list takes about 15 MB.
 - On Android, a rare crash as the VPN stops is gone.
+- Every release page now shows how fast Ghostlane's engine is, beside three other engines and beside the release before, with the script that measures it.
