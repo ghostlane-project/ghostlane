@@ -198,12 +198,9 @@ flavour is already part of every verdict.
   named by its leg. The Go legs' Jitsi seichannel and vp8channel cells have no Rust
   counterpart.
 - The live step is the core's overlay (`olc/interop`, `TestGateRustLive`), so the
-  core's pin must hold the commit that lets it run Jitsi, MTS Link and VK Calls
-  (xray-rust `cdf76e2f`, branch `p6/t/GX-live-carriers`, until a pin move carries it).
-  VK Teams needs one commit more, "interop: the live step runs VK Teams too"
-  (xray-rust `3a537746`), which the pin `d402ec12` does not hold: until the pin
-  moves to a core that does, the release gate's `vkteams` leg fails. A leg whose
-  core refuses the carrier fails as `did not run`.
+  core's pin must hold the commits that let it run a carrier (VK Teams, for one,
+  since xray-rust `3a537746`). A leg whose core refuses the carrier fails as
+  `did not run`.
 - **The relay cell.** The gate judges what ships, so S0 to S3 of every carrier run on
   the engine built as the app ships it, with no test feature. Kontur Talk's relay
   cell, S8R, needs the engine's test relay, so `gate-rust-live.yml` makes a second build with it, as an incremental
