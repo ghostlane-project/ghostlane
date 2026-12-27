@@ -1,7 +1,10 @@
 package org.olcbox.app.data.sets
 
+import kotlinx.io.RawSink
+import kotlinx.io.RawSource
 import java.io.File
 import java.io.FileOutputStream
+import java.io.InputStream
 
 /**
  * The sets kept in [dir], handed to the core in [coreDir].
@@ -28,9 +31,21 @@ class FileProviderSetsStore(
         File(dir, name).delete()
     }
 
+    override fun sink(name: String, append: Boolean): RawSink? {
+        dir.mkdirs()
+        return fileSink(File(dir, name).absolutePath, append)
+    }
+
+    override fun source(name: String): RawSource? = fileSource(File(dir, name).absolutePath)
+
+    override fun move(from: String, to: String): Boolean =
+        runCatching { replace(File(dir, from), File(dir, to)) }.getOrDefault(false)
+
     override fun handToCore(name: String, target: String): String? {
         val source = File(dir, name)
         if (!source.isFile) return null
+        // The core keeps the list it compiled while the file is the same one, and compiling takes it seconds.
+        if (same(source, File(coreDir, target))) return coreDir.absolutePath
         val placed = place(coreDir, target) { out -> source.inputStream().use { it.copyTo(out) } }
         return coreDir.absolutePath.takeIf { placed }
     }
@@ -44,7 +59,35 @@ class FileProviderSetsStore(
         }.getOrDefault(false).also { if (!it) partial.delete() }
     }
 
+    private fun same(one: File, other: File): Boolean = runCatching {
+        other.isFile && one.length() == other.length() &&
+            one.inputStream().use { left -> other.inputStream().use { right -> sameBytes(left, right) } }
+    }.getOrDefault(false)
+
+    private fun sameBytes(left: InputStream, right: InputStream): Boolean {
+        val here = ByteArray(COMPARED)
+        val there = ByteArray(COMPARED)
+        while (true) {
+            val got = left.fill(here)
+            if (got != right.fill(there)) return false
+            for (at in 0 until got) if (here[at] != there[at]) return false
+            if (got < here.size) return true
+        }
+    }
+
+    /** Reads until [into] is full or the stream ends; how many bytes it holds. */
+    private fun InputStream.fill(into: ByteArray): Int {
+        var filled = 0
+        while (filled < into.size) {
+            val got = read(into, filled, into.size - filled)
+            if (got < 0) break
+            filled += got
+        }
+        return filled
+    }
+
     private companion object {
         const val PARTIAL = ".partial"
+        const val COMPARED = 64 * 1024
     }
 }

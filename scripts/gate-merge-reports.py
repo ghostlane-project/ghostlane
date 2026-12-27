@@ -68,7 +68,7 @@ RUST_REPORT = "gate-report.json"
 # and the engine's target name its reports carry. The cells are the Go legs' own
 # (platform engine-linux), with the client rust, so a fake's cell never shares
 # an id with one.
-RUST_LIVE_PROVIDERS = ("jitsi", "salutejazz", "vkcalls", "mtslink", "dion", "ktalk")
+RUST_LIVE_PROVIDERS = ("jitsi", "salutejazz", "vkcalls", "mtslink", "dion", "ktalk", "vkteams", "bitrix24")
 RUST_LIVE_TARGET = "local"
 MAX_REASON = 500
 

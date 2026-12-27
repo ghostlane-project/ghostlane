@@ -18,12 +18,9 @@ const WS_TLS: &str = "vmess-ws-tls";
 const GRPC_TLS: &str = "vmess-grpc-tls";
 const HTTP_UPGRADE_TLS: &str = "vmess-httpupgrade-tls";
 
-/// The body ciphers the core speaks.
+/// The body ciphers written as a link says them.
 const CIPHERS: [&str; 3] = ["auto", "aes-128-gcm", "chacha20-poly1305"];
 
-const LEGACY: &str = "a legacy VMess line (alterId above 0), which the core does not speak: it speaks VMess AEAD alone";
-const CIPHER: &str = "a VMess body cipher other than auto, aes-128-gcm and chacha20-poly1305 (none, zero or a legacy one), \
-     which the core does not speak";
 const ID: &str =
     "a VMess id that is neither a UUID nor 1 to 30 bytes of text, which the core does not read";
 const PORT: &str = "a port outside 1 to 65535";
@@ -35,13 +32,14 @@ fn own(spec: &Spec) -> &crate::spec::Vmess {
     }
 }
 
-/// The link's `scy` as the core reads it: trimmed, lower case, and empty as `auto`.
+/// The link's `scy` as a config is given it: trimmed and lower case, and any
+/// word but [`CIPHERS`] as `auto`.
 fn cipher(spec: &crate::spec::Vmess) -> String {
     let c = trim(&spec.security).to_lowercase();
-    if c.is_empty() {
-        "auto".to_string()
-    } else {
+    if CIPHERS.contains(&c.as_str()) {
         c
+    } else {
+        "auto".to_string()
     }
 }
 
@@ -106,15 +104,11 @@ impl Line for Vmess {
         }
     }
 
-    /// Refused: legacy VMess, a body cipher the core does not speak, an id it
-    /// cannot read, and a port that is none.
+    /// Refused: an id the core cannot read, and a port that is none. An
+    /// alterId and an older cipher word are written as AEAD with `auto`.
     fn refusal(&self, spec: &Spec) -> Option<String> {
         let s = own(spec);
-        let why = if s.alter_id > 0 {
-            LEGACY
-        } else if !CIPHERS.contains(&cipher(s).as_str()) {
-            CIPHER
-        } else if !reads_id(&s.uuid) {
+        let why = if !reads_id(&s.uuid) {
             ID
         } else if !(1..=65535).contains(&s.port) {
             PORT
@@ -169,5 +163,45 @@ impl Line for Vmess {
             );
         }
         out.put("streamSettings", stream);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::spec::{Spec, Transport, Vmess};
+    use crate::{build, refusal, SocksLogin};
+
+    fn line(alter_id: i32, security: &str) -> Spec {
+        Spec::Vmess(Vmess {
+            uuid: "44444444-4444-4444-4444-444444444444".to_string(),
+            host: "127.0.0.1".to_string(),
+            port: 10086,
+            alter_id,
+            security: security.to_string(),
+            tls: None,
+            transport: Transport::Tcp,
+            tag: "vm".to_string(),
+        })
+    }
+
+    /// The app's rule: the old handshake's alterId and cipher words change
+    /// nothing in what is written.
+    #[test]
+    fn an_old_alter_id_or_cipher_word_is_written_as_aead_with_auto() {
+        let login = SocksLogin::new("u", "p");
+        let written = |spec: &Spec| build(spec, &login, 10808, false).expect("a config");
+        let modern = written(&line(0, "auto"));
+        for (alter_id, security) in [
+            (1, "auto"),
+            (64, "none"),
+            (0, "zero"),
+            (2, "aes-128-cfb"),
+            (0, "AES-256-GCM"),
+        ] {
+            let old = line(alter_id, security);
+            assert_eq!(refusal(&old), None, "{alter_id} {security}");
+            assert_eq!(written(&old), modern, "{alter_id} {security}");
+        }
+        assert!(written(&line(0, " AES-128-GCM ")).contains("\"security\":\"aes-128-gcm\""));
     }
 }

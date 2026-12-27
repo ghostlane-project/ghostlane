@@ -66,7 +66,11 @@ class LinkVectorsTest {
             "allow-insecure-ordinary-tls", "keys-ignore-security-options", "security-silent-defaults",
             "refuse-grpc", "refuse-ws", "refuse-httpupgrade", "refuse-http", "refuse-h2",
             "refuse-no-userinfo", "refuse-no-port", "refuse-no-host", "refuse-bad-port", "refuse-not-vless",
+            "slash-after-port", "refuse-path", "refuse-slash-no-port",
             "hy2-full", "hy2-insecure-no-obfs", "hy2-password-escaped", "hy2-refuse-no-password", "hy2-refuse-not-hy2",
+            "hy2-slash-after-port", "hy2-no-port", "hy2-port-list", "hy2-ipv6-no-port",
+            "hy2-refuse-path", "hy2-refuse-path-no-port", "hy2-refuse-bad-port-list",
+            "hy2-gecko", "hy2-gecko-any-case", "hy2-gecko-no-password",
             "partner-telemost", "partner-wbstream", "partner-salutejazz", "partner-vkcalls",
             "partner-mtslink", "partner-dion", "partner-dion-slug", "partner-ktalk", "partner-vkteams",
             "partner-bitrix24", "proofkit-label", "no-label", "client-segment",
@@ -77,7 +81,7 @@ class LinkVectorsTest {
             "providers", "transports", "labels",
         )
         assertEquals(emptySet<String>(), expected - names, "a Go link case is missing from links.json")
-        assertEquals(56, names.count { !it.startsWith("envelope-") }, "the number of exported link cases")
+        assertEquals(72, names.count { !it.startsWith("envelope-") }, "the number of exported link cases")
     }
 
     @Test fun theAppsParserOpensEveryParsedShareLink() {
@@ -108,7 +112,7 @@ class LinkVectorsTest {
      */
     @Test fun everyConfigIsReadAsTheLinksTheVectorSays() {
         val cases = read("configs.json").list("cases")
-        assertEquals(29, cases.size)
+        assertEquals(32, cases.size)
         for (vector in cases) {
             val name = vector.str("name")
             val body = if ("text" in vector) vector.str("text") else vector.getValue("config").toString()

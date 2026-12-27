@@ -51,6 +51,8 @@ needs to know of the line:
   udp       true: besides the page, the line's datagrams: a `<line>, udp` cell (and its mutated one) sends UDP through
             the client's SOCKS5 UDP ASSOCIATE to an address the server redirects to a UDP echo on loopback, and
             they must come back as they went.
+  since     "<release>": the first server release that speaks this line. Its cells against an older one are not run
+            and say so; with no release in the run that speaks it, the line fails.
   known     {"<row>": "<reason>"}: a cell of this line (a row of the table; its mutated row follows it) that fails
             today and is said so: it passes the run while it fails, and fails the run when it starts to pass. The
             run prints it as a warning with both ends' configs and logs. Never for a cell a refusal by design covers.
@@ -137,6 +139,8 @@ A cell gets three tries over the same pair of processes when it must reach
 the page (a REALITY server may spend its first connection on the target),
 one when it must not. Every cell is named: one that cannot run (no dump, a
 builder refusal, a process that did not start) is a failure, never a skip.
+The one exception is a server older than what the line speaks (`since` in its
+file): that cell is not run and the table says so.
 A shape the builder writes that no "page" line carries is a failure too.
 
 Prints a table (server releases across, lines down), appends it to
@@ -169,9 +173,10 @@ ENGINES = ("xray", "sing-box")
 SUFFIX = ".server.json"
 NAME = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 PLACEHOLDER = re.compile(r"\{([a-z_]+)\}")
+RELEASE = re.compile(r"^[0-9]+(\.[0-9]+)+$")
 LINK_VALUES = ("port", "public_key", "other_public_key", "pin", "pin_colons", "other_pin_colons")
 SERVER_VALUES = LINK_VALUES + ("private_key", "target", "target_host", "target_port", "cert_file", "key_file")
-KEYS = {"about", "shape", "link", "expect", "against", "mutant", "network", "tls_name", "trust", "inbounds", "udp", "known"}
+KEYS = {"about", "shape", "link", "expect", "against", "mutant", "network", "tls_name", "trust", "inbounds", "udp", "known", "since"}
 LINE_OUTBOUND = "out"  # CoreConfig.LINE: the tag of the line's outbound in a dump
 VMESS = "vmess://"
 THROUGH = "http://203.0.113.10"
@@ -285,6 +290,8 @@ def check_line(name, line):
     known = line.get("known", {})
     if not (isinstance(known, dict) and all(isinstance(k, str) and isinstance(v, str) and v for k, v in known.items())):
         raise Refused("%s: `known` maps a cell's row to the reason it fails today" % where)
+    if "since" in line and not (isinstance(line["since"], str) and RELEASE.match(line["since"])):
+        raise Refused("%s: `since` is a server release, like \"26.7.11\"" % where)
     if line.get("trust") not in (None, "pin"):
         raise Refused("%s: `trust` is \"pin\" or absent" % where)
     if not isinstance(line["inbounds"], list) or not line["inbounds"]:
@@ -1066,6 +1073,11 @@ def tail(path, lines=40):
         return "(no log)\n"
 
 
+def speaks(version, line):
+    """Whether the server release <version> is one that speaks <line> (its `since`)."""
+    return "since" not in line or [int(n) for n in version.split(".")] >= [int(n) for n in line["since"].split(".")]
+
+
 def known_of(line, row):
     """(reason, by the base's mark) for the cell <row> of <line>, or (None, False)."""
     known = line.get("known") or {}
@@ -1086,6 +1098,7 @@ class Cell:
         self.attempts, self.seconds, self.note = 0, 0.0, ""
         self.dir = None
         self.known, self.known_by_base = None, False   # the reason this cell fails today, and whether its line's mark gave it
+        self.since = None       # the release that brought what the line speaks, when this one is older
 
     def verdict(self, cells):
         """(ok, text). A cell its line's `known` marks as failing is held to that: it passes the run while it
@@ -1102,6 +1115,8 @@ class Cell:
 
     def judge(self, cells):
         """(ok, text), the cell as it stands, marks apart."""
+        if self.since:
+            return True, "not run: this server speaks it since %s" % self.since
         if self.reached is None:
             return False, "FAILED: " + (self.why or "not run")
         if self.expect == "page":
@@ -1333,7 +1348,9 @@ def run(work, dumps, client, servers, out=sys.stdout, geodata=GEODATA, engine="x
                 cell.known, cell.known_by_base = known_of(line, row)
                 cells[(version, row)] = cell
                 what = dumped[name]
-                if isinstance(what, str):
+                if not speaks(version, line):
+                    cell.since = line["since"]
+                elif isinstance(what, str):
                     cell.why = what
                 else:
                     raw, config, socks, mutant = what
@@ -1371,6 +1388,9 @@ def run(work, dumps, client, servers, out=sys.stdout, geodata=GEODATA, engine="x
                              entry["line"].get("network", "tcp"), probe, beside, engine=engine)
                 say("%-8s %-36s %s" % (version, r, cell.verdict(cells)[1]))
 
+    for entry in plan:
+        if not any(speaks(version, entry["line"]) for version, _ in servers):
+            problems.append("no server release of this run speaks %s (since %s): nothing proves it" % (entry["name"], entry["line"]["since"]))
     # A shape the builder writes that no line carries to the page on every server.
     if manifest is not None:
         elsewhere = line_shapes(LINES_DIR if engine == "sing-box" else SING_BOX_DIR)
@@ -1677,6 +1697,14 @@ def selftest():
     refused("`udp` on a line that must not reach the page", lambda: check_line("l", dict(
         good, expect="refused", against="m", mutant=None, udp=True)))
     refused("a `known` that is no row's reason", lambda: check_line("l", dict(good, known={"l": ""})))
+    refused("a `since` that is no release", lambda: check_line("l", dict(good, since="v26.7")))
+    # Numbers and not text: 26.11.9 is after 26.7.11.
+    newer = {"since": "26.7.11"}
+    check("a release before a line's `since` does not speak it, one after it does", not speaks("26.4.25", newer)
+          and speaks("26.7.11", newer) and speaks("26.11.9", newer) and speaks("1.0", {}))
+    old = Cell("26.4.25", "l", "l", "page")
+    old.since = "26.7.11"
+    check("a cell of a server older than its line is not run, and says so", old.verdict({}) == (True, "not run: this server speaks it since 26.7.11"))
     # A cell marked as failing passes the run while it fails, and fails it once it passes; its mutant follows it.
     marked = {"known": {"l": "why"}}
     base, mutant = Cell("v", "l", "l", "page"), Cell("v", "l (mutated)", "l", "refused", "l")

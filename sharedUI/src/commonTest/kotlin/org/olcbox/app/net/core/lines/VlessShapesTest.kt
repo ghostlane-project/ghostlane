@@ -10,6 +10,7 @@ import org.olcbox.app.net.core.CoreConfig
 import org.olcbox.app.net.core.CoreFixtures
 import org.olcbox.app.net.core.CoreLines
 import org.olcbox.app.net.core.CoreRefusal
+import org.olcbox.app.net.core.CoreSupport
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -247,6 +248,85 @@ class VlessShapesTest {
             for (transport in listOf("&type=tcp", "&type=grpc&serviceName=g", "&type=xhttp&path=%2Fx")) {
                 assertNull(CoreRefusal.of(spec("vless://$tlsId@$server:443?security=tls&sni=vless.example.com$transport#t")), server)
             }
+        }
+    }
+
+    // Made-up keys: an X25519 public key, and ML-KEM-768 keys of all zeros and of all ones.
+    private val x25519 = "QJSw0V3u70mgqRGsIpGLfre2psc4D7dLYtWY94D3SVI"
+    private val mlkem = "A".repeat(1579)
+    private val encryption = "mlkem768x25519plus.native.0rtt.$x25519"
+
+    @Test fun anEncryptedLineWithNoTlsGoesToAPublicServer() {
+        for (server in listOf("192.0.2.8", "203.0.113.5", "[2001:db8::1]", "10.0.0.1")) {
+            for (transport in listOf("&type=tcp", "&type=ws&path=%2Fp", "&type=grpc&serviceName=g", "&type=httpupgrade&path=%2Fu", "&type=xhttp&path=%2Fx")) {
+                for (flow in listOf("", "&flow=xtls-rprx-vision")) {
+                    val link = "vless://$noneId@$server:80?security=none&encryption=$encryption$transport$flow#e"
+                    assertNull(CoreRefusal.of(spec(link)), link)
+                    val written = outbound(link).getValue("settings").toString()
+                    val vision = if (flow.isEmpty()) "" else ""","flow":"xtls-rprx-vision-udp443""""
+                    assertTrue("""[{"id":"$noneId","encryption":"$encryption"$vision}]""" in written, written)
+                }
+            }
+        }
+    }
+
+    @Test fun encryptionIsWrittenOnEveryKindOfLine() {
+        for (link in listOf(
+            "$tls&type=tcp", "$tls&type=xhttp&path=%2Fx", "$tls&type=ws&path=%2Fv", "$tls&type=httpupgrade&path=%2Fu",
+            "$tls&type=http&path=%2Fh", "$reality&type=tcp", "$reality&type=grpc&serviceName=g",
+        )) {
+            val encrypted = link.replace("encryption=none", "encryption=$encryption")
+            assertNull(CoreRefusal.of(spec(encrypted)), encrypted)
+            assertTrue(""""encryption":"$encryption"""" in outbound(encrypted).toString(), encrypted)
+        }
+    }
+
+    /** What the core's reader takes: the modes, the two round trips, up to 32 paddings and 8 keys. */
+    @Test fun aWellFormedEncryptionIsCarried() {
+        val paddings = "100-111-1111.75-0-111.50-0-3333"
+        for (value in listOf(
+            "native.0rtt.$x25519", "xorpub.1rtt.$x25519", "random.0rtt.$mlkem", "native.1rtt.$x25519.$mlkem",
+            "native.0rtt.$paddings.$x25519", "native.0rtt.100-35-35.$x25519", "native.0rtt.100-000000000035-35.$x25519", "native.0rtt.100-65553-35.$x25519",
+            "native.0rtt.100-35-35.100-1000-0.$x25519", "native.0rtt." + List(8) { x25519 }.joinToString("."),
+            "native.0rtt.100-35-35." + "0-0-0.".repeat(31) + x25519,
+        )) {
+            val link = "vless://$noneId@192.0.2.8:443?security=none&encryption=mlkem768x25519plus.$value#e"
+            assertNull(CoreRefusal.of(spec(link)), value)
+        }
+    }
+
+    @Test fun aMalformedEncryptionIsRefusedOnEveryKindOfLine() {
+        // Points of small order, which no handshake can use: 0, 1, the two of order eight, p - 1, p and p + 1.
+        val lowOrder = listOf(
+            "A".repeat(43), "AQ" + "A".repeat(41), "4Ot6fDtBuK4WVuP68Z_EatoJjeucMrH9hmIFFl9JuAA",
+            "X5yVvKNQjCSx0LFVnIPvWwREXMRYHI6G2CJO3dCfEVc", "7P_______________________________________38",
+            "7f_______________________________________38", "7v_______________________________________38",
+        )
+        val malformed = listOf(
+            "", "native", "native.0rtt", "Native.0rtt.$x25519", "plain.0rtt.$x25519", "native.2rtt.$x25519",
+            "native.0RTT.$x25519", "native.0rtt.tooshort",
+            // Keys: the wrong length, padded, the standard alphabet, spare bits set, one too many, something after.
+            "native.0rtt.${x25519.dropLast(1)}", "native.0rtt.${x25519}A", "native.0rtt.$x25519=",
+            "native.0rtt./${x25519.drop(1)}", "native.0rtt.${x25519.dropLast(1)}J", "native.0rtt." + List(9) { x25519 }.joinToString("."),
+            "native.0rtt.$x25519.100-35-35", "native.0rtt.$x25519.", "native.0rtt." + "_".repeat(1578) + "8",
+            // Paddings: the shape, the first one's floor, the sizes, the gaps and their count.
+            "native.0rtt..$x25519", "native.0rtt.100-35.$x25519", "native.0rtt.100-35-35-1.$x25519",
+            "native.0rtt.100--35.$x25519", "native.0rtt.100-%2B35-35.$x25519", "native.0rtt.101-35-35.$x25519", "native.0rtt.100-0000000000035-35.$x25519",
+            "native.0rtt.99-35-35.$x25519", "native.0rtt.100-34-99.$x25519", "native.0rtt.100-35-65554.$x25519",
+            "native.0rtt.100-35-4294967296.$x25519", "native.0rtt.100-35-35.100-0-1001.$x25519",
+            "native.0rtt.100-35-35." + "100-1000-1000.0-0-0.".repeat(6) + x25519,
+            "native.0rtt.100-35-35." + "0-0-0.".repeat(32) + x25519,
+        ) + lowOrder.map { "native.0rtt.$it" }
+        for (value in malformed) {
+            val link = "vless://$noneId@192.0.2.8:443?security=none&encryption=mlkem768x25519plus.$value#e"
+            assertEquals(CoreSupport.BROKEN_ENCRYPTION, CoreRefusal.of(spec(link)), value)
+            assertFailsWith<IllegalArgumentException>(value) { CoreConfig.build(spec(link), CoreFixtures.login) }
+        }
+        for (link in listOf(
+            "$tls&type=tcp", "$tls&type=ws&path=%2Fv", "$tls&type=http&path=%2Fh", "$reality&type=tcp",
+        )) {
+            val broken = link.replace("encryption=none", "encryption=mlkem768x25519plus.native.0rtt")
+            assertEquals(CoreSupport.BROKEN_ENCRYPTION, CoreRefusal.of(spec(broken)), broken)
         }
     }
 

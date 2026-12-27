@@ -257,6 +257,17 @@ class LineSupervisionTest {
         )
     }
 
+    // What another program dials for a room enters a Windows tunnel that is up. A server gets a
+    // route past it, a room's many addresses cannot, so the tunnel goes down for the join.
+    @Test
+    fun aRoomWhoseConnectionsAreTakenOverIsJoinedBeforeTheWindowsTunnel() {
+        fun change(mode: DesktopMode, roomTakenOver: Boolean) =
+            LineSupervision.changeOfLine(built(mode), mode, routing, socks, tunRunning = true, roomTakenOver = roomTakenOver)
+        assertEquals(LineChange.RoomBeforeTheTun, change(DesktopMode.WindowsTun, roomTakenOver = true))
+        assertEquals(LineChange.BehindTun, change(DesktopMode.WindowsTun, roomTakenOver = false))
+        assertEquals(LineChange.BehindTun, change(DesktopMode.SystemProxy, roomTakenOver = true), "no tunnel to enter")
+    }
+
     // The endpoint is what the tun, or the system's proxy setting, was pointed
     // at when the session started. Every later line has to be exactly this.
     private fun endpoint(

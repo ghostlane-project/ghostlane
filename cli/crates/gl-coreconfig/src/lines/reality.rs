@@ -4,7 +4,9 @@
 use super::{not_mine, Line};
 use crate::json::Object;
 use crate::spec::{Spec, Transport, Vless};
-use crate::support::{flow_refusal, hello_name, pin_vless, put_reality, put_transport, put_vless};
+use crate::support::{
+    encryption_refusal, flow_refusal, hello_name, pin_vless, put_reality, put_transport, put_vless,
+};
 use crate::text::is_blank;
 
 pub struct Reality;
@@ -75,7 +77,9 @@ impl Line for Reality {
         if s.insecure {
             return Some(crate::WAIVED_CHECKS.to_string());
         }
-        if let Some(why) = flow_refusal(s.flow.as_deref()) {
+        if let Some(why) =
+            flow_refusal(s.flow.as_deref()).or_else(|| encryption_refusal(s.encryption.as_deref()))
+        {
             return Some(why);
         }
         is_blank(&s.sni).then(|| "a Reality line with no server name".to_string())

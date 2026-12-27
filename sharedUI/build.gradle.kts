@@ -414,6 +414,7 @@ kotlin {
             implementation(libs.compose.material.icons.core)
             implementation(libs.kermit)
             implementation(libs.kotlinx.coroutines.core)
+            implementation(libs.kotlinx.io.core)
             implementation(libs.ktor.client.core)
             implementation(libs.ktor.client.content.negotiation)
             implementation(libs.ktor.client.serialization)
@@ -524,6 +525,10 @@ val stageCheckNative = tasks.register<Copy>("stageCheckNative") {
     }
     providers.environmentVariable("GHOSTLANE_ENGINE_BINARY").orNull?.takeIf { it.isNotBlank() }?.let { binary ->
         from(binary) { rename { engineName } }
+    }
+    // Windows's hev.exe and wintun.dll, for a check that runs the app's own manager.
+    providers.environmentVariable("HEV_WINDOWS_DIR").orNull?.takeIf { it.isNotBlank() }?.let { directory ->
+        from(directory) { include("hev.exe", "wintun.dll") }
     }
 }
 

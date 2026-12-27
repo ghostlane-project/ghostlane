@@ -1,8 +1,10 @@
 package org.olcbox.app.vpn
 
 import org.olcbox.app.ui.features.home.NOTICES
+import org.olcbox.app.vpn.OlcrtcFailure.TakenOver
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 class OlcrtcFailureTest {
 
@@ -47,6 +49,54 @@ class OlcrtcFailureTest {
             "Desktop macOS TUN is up but no traffic reached the internet through it",
             "No traffic reached the internet through the tunnel"
         )) assertEquals(OlcrtcFailure.NOTHING_BACK, OlcrtcFailure.describe(raw))
+    }
+
+    /**
+     * The engine's own words (ghostlane-engine, `escape.rs`), as a room's start ends with them and
+     * as the log has them behind a line that carried nothing.
+     */
+    @Test
+    fun aConnectionAnotherProgramTakesOverNamesTheFileToExcept() {
+        val said = "another program on this computer takes over the connections of ghostlane-engine"
+        for (raw in listOf(
+            "olcRTC failed before desktop proxy was enabled: ended (failed): carrier: dial 192.0.2.1:443: " +
+                "$said: The requested address is not valid in its context. (os error 10049)",
+            "Desktop Windows TUN is up but no traffic reached the internet through it: $said"
+        )) assertEquals(OlcrtcFailure.TAKEN_OVER, OlcrtcFailure.describe(raw), raw)
+    }
+
+    /** The two lines of the engine's log, as `escape.rs` writes them. */
+    @Test
+    fun theLogTellsConnectionsThatGoThroughAnotherProgramFromThoseThatDoNot() {
+        val said = "ghostlane-engine: engine: another program on this computer takes over the connections of ghostlane-engine"
+        assertEquals(TakenOver.GoesThrough, OlcrtcFailure.takenOver("$said: they go out through it"))
+        assertEquals(
+            TakenOver.Stuck,
+            OlcrtcFailure.takenOver(
+                "$said (an antivirus or a proxy program, for example): " +
+                    "add C:\\Program Files\\Ghostlane Runtime\\ghostlane-engine.exe to its exceptions"
+            )
+        )
+        assertNull(OlcrtcFailure.takenOver("ghostlane-engine: ready: socks on 127.0.0.1:10808"))
+    }
+
+    /** Only the log said it: named where a failure's own words give no reason, and only there. */
+    @Test
+    fun whatTheLogSaidOfAnotherProgramIsTheReasonWhereNoOtherIsKnown() {
+        fun shown(raw: String, how: TakenOver) = OlcrtcFailure.describe(OlcrtcFailure.becauseTakenOver(raw, how))
+        val silent = "Desktop Windows TUN is up but no traffic reached the internet through it"
+        val certificate =
+            "olcRTC failed before desktop proxy was enabled: ended (failed): carrier: invalid peer certificate: UnknownIssuer"
+        assertEquals(OlcrtcFailure.TAKEN_OVER, shown(silent, TakenOver.Stuck))
+        assertEquals(OlcrtcFailure.TAKEN_OVER, shown(certificate, TakenOver.Stuck))
+
+        // They do go out through that program: a server that does not answer is not its fault,
+        // a certificate that is not the server's is.
+        assertEquals(OlcrtcFailure.NOTHING_BACK, shown(silent, TakenOver.GoesThrough))
+        assertEquals(OlcrtcFailure.TAKEN_OVER, shown(certificate, TakenOver.GoesThrough))
+
+        val nobody = "olcRTC failed before desktop proxy was enabled: no peer in room"
+        for (how in TakenOver.entries) assertEquals(OlcrtcFailure.NO_PEER, shown(nobody, how))
     }
 
     @Test

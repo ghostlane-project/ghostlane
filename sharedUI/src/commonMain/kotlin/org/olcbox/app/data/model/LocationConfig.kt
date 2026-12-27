@@ -111,7 +111,7 @@ data class LocationConfig(
             val spec = rawLink?.let { LinkParser.parse(it) } as? OutboundSpec.Hysteria2
             listOfNotNull(
                 "Hysteria2",
-                "Salamander".takeIf { !spec?.obfsPassword.isNullOrBlank() }
+                (if (spec?.gecko == true) "Gecko" else "Salamander").takeIf { !spec?.obfsPassword.isNullOrBlank() }
             )
         }
         LocationKind.Trojan -> {

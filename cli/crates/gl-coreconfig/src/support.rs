@@ -1,6 +1,9 @@
 //! What more than one kind of line reads or writes the same way: the app's
 //! `CoreSupport` and `CoreStream`.
 
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use base64::Engine;
+
 use crate::json::{strings, Json, Object};
 use crate::spec::{Transport, Vless};
 use crate::text::{if_blank, trim};
@@ -59,6 +62,120 @@ pub fn hello_name(fp: Option<&str>) -> String {
 pub fn pin(raw: &str) -> Option<String> {
     let hex = trim(raw).replace(':', "").to_lowercase();
     (hex.len() == 64 && hex.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))).then_some(hex)
+}
+
+/// Why a link with a VLESS encryption the core cannot read is refused. It
+/// names nothing of the value.
+const BROKEN_ENCRYPTION: &str =
+    "the link's VLESS encryption is malformed: a mode, a padding or a server key in it is not one the core reads";
+
+/// Why the core would refuse a VLESS link's encryption, or None: a line
+/// without one, or a value its reader takes. The rules are that reader's
+/// (`xray-vless-encryption`, `Encryption::from_str` and `Padding::parse`):
+/// `mlkem768x25519plus.<mode>.<round trip>[.<padding>…].<key>[.<key>…]`.
+pub fn encryption_refusal(encryption: Option<&str>) -> Option<String> {
+    encryption
+        .filter(|value| !reads_encryption(value))
+        .map(|_| BROKEN_ENCRYPTION.to_string())
+}
+
+fn reads_encryption(value: &str) -> bool {
+    let parts: Vec<&str> = value.split('.').collect();
+    if parts.len() < 4
+        || parts[0] != "mlkem768x25519plus"
+        || !["native", "xorpub", "random"].contains(&parts[1])
+        || !["1rtt", "0rtt"].contains(&parts[2])
+    {
+        return false;
+    }
+    let rest = &parts[3..];
+    // The keys begin at the first part too long to be a padding.
+    let Some(first_key) = rest.iter().position(|part| part.len() >= 20) else {
+        return false;
+    };
+    let (padding, keys) = rest.split_at(first_key);
+    keys.len() <= 8 && reads_padding(padding) && keys.iter().all(|key| is_server_key(key))
+}
+
+/// `probability-from-to`, at most 32 of them: lengths and gaps in turn, the
+/// first a length that is always sent and is at least 35.
+fn reads_padding(parts: &[&str]) -> bool {
+    if parts.len() > 32 {
+        return false;
+    }
+    let (mut lengths, mut gaps) = (0u64, 0u64);
+    for (index, part) in parts.iter().enumerate() {
+        let fields: Vec<&str> = part.split('-').collect();
+        let numbers: Vec<u32> = fields
+            .iter()
+            .filter(|field| field.bytes().all(|b| b.is_ascii_digit()))
+            .filter_map(|field| field.parse().ok())
+            .collect();
+        let &[chance, one, other] = numbers.as_slice() else {
+            return false;
+        };
+        let most = one.max(other);
+        if fields.len() != 3
+            || chance > 100
+            || (index == 0 && (chance != 100 || one.min(other) < 35))
+        {
+            return false;
+        }
+        if index % 2 == 0 {
+            lengths += u64::from(most);
+        } else if most > 1000 {
+            return false;
+        } else {
+            gaps += u64::from(most);
+        }
+    }
+    lengths <= 65553 && gaps <= 5000
+}
+
+/// A server's public key as a link carries it, unpadded URL-safe base64:
+/// X25519 (32 bytes) or ML-KEM-768 (1184). The decoder is the core's, so
+/// padding and spare bits set in the last character are refused as there.
+fn is_server_key(text: &str) -> bool {
+    if text.len() != 43 && text.len() != 1579 {
+        return false;
+    }
+    match URL_SAFE_NO_PAD.decode(text) {
+        Ok(key) if key.len() == 32 => !is_small_order(&key),
+        Ok(key) => is_ml_kem_key(&key),
+        Err(_) => false,
+    }
+}
+
+/// The X25519 points of small order, which no handshake can use.
+const SMALL_ORDER: [&str; 7] = [
+    "0000000000000000000000000000000000000000000000000000000000000000",
+    "0100000000000000000000000000000000000000000000000000000000000000",
+    "e0eb7a7c3b41b8ae1656e3faf19fc46ada098deb9c32b1fd866205165f49b800",
+    "5f9c95bca3508c24b1d0b1559c83ef5b04445cc4581c8e86d8224eddd09f1157",
+    "ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
+    "edffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
+    "eeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
+];
+
+/// Whether an X25519 key is a point of small order; its top bit does not count.
+fn is_small_order(key: &[u8]) -> bool {
+    let mut point = key.to_vec();
+    point[31] &= 0x7f;
+    let hex: String = point.iter().map(|byte| format!("{byte:02x}")).collect();
+    SMALL_ORDER.contains(&hex.as_str())
+}
+
+/// Whether each 12-bit coefficient of an ML-KEM-768 key, the first 1152 of
+/// its bytes, is under the modulus.
+fn is_ml_kem_key(key: &[u8]) -> bool {
+    key[..1152].chunks_exact(3).all(|three| {
+        let (low, middle, high) = (
+            u16::from(three[0]),
+            u16::from(three[1]),
+            u16::from(three[2]),
+        );
+        (low | (middle & 0x0f) << 8) < 3329 && (middle >> 4 | high << 4) < 3329
+    })
 }
 
 /// Why the core would refuse a VLESS link's flow: it knows Vision and no other.
@@ -122,7 +239,7 @@ pub fn put_vless(spec: &Vless, out: &mut Object) {
     out.put("protocol", "vless");
     let mut user = Object::new();
     user.put("id", &spec.uuid);
-    user.put("encryption", "none");
+    user.put("encryption", spec.encryption.as_deref().unwrap_or("none"));
     if spec.flow.is_some() {
         user.put("flow", "xtls-rprx-vision-udp443");
     }
@@ -245,6 +362,90 @@ mod tests {
         );
         assert_eq!(pin(&openssl[..openssl.len() - 3]), None);
         assert_eq!(pin("zz"), None);
+    }
+
+    /// The app's lists (`VlessShapesTest`), so that both readers take and
+    /// refuse the same values.
+    #[test]
+    fn an_encryption_is_read_as_the_core_reads_it() {
+        const KEY: &str = "QJSw0V3u70mgqRGsIpGLfre2psc4D7dLYtWY94D3SVI";
+        let mlkem = "A".repeat(1579);
+        let paddings = "100-111-1111.75-0-111.50-0-3333";
+        let read = |value: &str| encryption_refusal(Some(&format!("mlkem768x25519plus.{value}")));
+
+        assert_eq!(encryption_refusal(None), None);
+        for value in [
+            format!("native.0rtt.{KEY}"),
+            format!("xorpub.1rtt.{KEY}"),
+            format!("random.0rtt.{mlkem}"),
+            format!("native.1rtt.{KEY}.{mlkem}"),
+            format!("native.0rtt.{paddings}.{KEY}"),
+            format!("native.0rtt.100-35-35.{KEY}"),
+            format!("native.0rtt.100-000000000035-35.{KEY}"),
+            format!("native.0rtt.100-65553-35.{KEY}"),
+            format!("native.0rtt.100-35-35.100-1000-0.{KEY}"),
+            format!("native.0rtt.{}", [KEY; 8].join(".")),
+            format!("native.0rtt.100-35-35.{}{KEY}", "0-0-0.".repeat(31)),
+        ] {
+            assert_eq!(read(&value), None, "{value}");
+        }
+
+        let mut malformed: Vec<String> = ["", "native", "native.0rtt", "native.0rtt.tooshort"]
+            .map(String::from)
+            .to_vec();
+        malformed.extend([
+            format!("Native.0rtt.{KEY}"),
+            format!("plain.0rtt.{KEY}"),
+            format!("native.2rtt.{KEY}"),
+            format!("native.0RTT.{KEY}"),
+            // Keys: the wrong length, padded, the standard alphabet, spare bits set, one too many, something after.
+            format!("native.0rtt.{}", &KEY[..42]),
+            format!("native.0rtt.{KEY}A"),
+            format!("native.0rtt.{KEY}="),
+            format!("native.0rtt./{}", &KEY[1..]),
+            format!("native.0rtt.{}J", &KEY[..42]),
+            format!("native.0rtt.{}", [KEY; 9].join(".")),
+            format!("native.0rtt.{KEY}.100-35-35"),
+            format!("native.0rtt.{KEY}."),
+            format!("native.0rtt.{}8", "_".repeat(1578)),
+            format!("native.0rtt.{}\u{e9}", &KEY[..41]),
+            // Paddings: the shape, the first one's floor, the sizes, the gaps and their count.
+            format!("native.0rtt..{KEY}"),
+            format!("native.0rtt.100-35.{KEY}"),
+            format!("native.0rtt.100-35-35-1.{KEY}"),
+            format!("native.0rtt.100--35.{KEY}"),
+            format!("native.0rtt.100-+35-35.{KEY}"),
+            format!("native.0rtt.101-35-35.{KEY}"),
+            format!("native.0rtt.100-0000000000035-35.{KEY}"),
+            format!("native.0rtt.99-35-35.{KEY}"),
+            format!("native.0rtt.100-34-99.{KEY}"),
+            format!("native.0rtt.100-35-65554.{KEY}"),
+            format!("native.0rtt.100-35-4294967296.{KEY}"),
+            format!("native.0rtt.100-35-35.100-0-1001.{KEY}"),
+            format!(
+                "native.0rtt.100-35-35.{}{KEY}",
+                "100-1000-1000.0-0-0.".repeat(6)
+            ),
+            format!("native.0rtt.100-35-35.{}{KEY}", "0-0-0.".repeat(32)),
+        ]);
+        // Points of small order: 0, 1, the two of order eight, p - 1, p and p + 1.
+        for point in [
+            "A".repeat(43),
+            format!("AQ{}", "A".repeat(41)),
+            "4Ot6fDtBuK4WVuP68Z_EatoJjeucMrH9hmIFFl9JuAA".to_string(),
+            "X5yVvKNQjCSx0LFVnIPvWwREXMRYHI6G2CJO3dCfEVc".to_string(),
+            "7P_______________________________________38".to_string(),
+            "7f_______________________________________38".to_string(),
+            "7v_______________________________________38".to_string(),
+        ] {
+            malformed.push(format!("native.0rtt.{point}"));
+        }
+        for value in malformed {
+            assert_eq!(read(&value).as_deref(), Some(BROKEN_ENCRYPTION), "{value}");
+        }
+        for value in ["", "none", "mlkem768x25519"] {
+            assert!(encryption_refusal(Some(value)).is_some(), "{value}");
+        }
     }
 
     #[test]

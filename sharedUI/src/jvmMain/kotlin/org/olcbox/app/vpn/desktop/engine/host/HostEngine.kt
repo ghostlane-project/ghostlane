@@ -259,6 +259,7 @@ private class HostLine(
         if (request.autoDetectInterface && line.bind == null) {
             log("$NAME: no default interface was found, so the line's sockets are not bound to one")
         }
+        request.beforeLaunch(line.spec.host)
         val session = HostSession.text(line.core, bind = line.bind, geodataDir = line.geodataDir)
         val onEvent = { event: HostEvent -> HostEvents.logLine(event)?.let { log("$NAME: $it") } ?: Unit }
         val onStderr = { text: String -> log("$NAME: $text") }

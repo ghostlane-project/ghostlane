@@ -439,7 +439,7 @@ struct Share {
     label: String,
 }
 
-fn split_share(raw: &str, scheme: &str) -> Result<Share, String> {
+fn split_share(raw: &str, scheme: &str, hysteria: bool) -> Result<Share, String> {
     let mut body = &raw[scheme.len()..];
     let mut label = String::new();
     if let Some(at) = body.find('#') {
@@ -457,14 +457,12 @@ fn split_share(raw: &str, scheme: &str) -> Result<Share, String> {
     let at = body.rfind('@').ok_or("no credentials before @")?;
     let user = &body[..at];
     let host_port = &body[at + 1..];
-    let colon = host_port.rfind(':').ok_or("no host:port")?;
-    if colon == 0 || user.is_empty() {
+    let (host, port) = gl_links::share::cut_host_port(host_port, hysteria).ok_or("no host:port")?;
+    if host.is_empty() || user.is_empty() {
         return Err("empty host or credentials".to_string());
     }
-    let port: u16 = host_port[colon + 1..]
-        .parse()
-        .map_err(|_| "bad port".to_string())?;
-    let host = host_port[..colon].trim_matches(['[', ']']).to_string();
+    let port: u16 = port.parse().map_err(|_| "bad port".to_string())?;
+    let host = host.trim_matches(['[', ']']).to_string();
     if host.is_empty() {
         return Err("empty host or credentials".to_string());
     }
@@ -521,7 +519,7 @@ fn fragment_label(raw: &str) -> String {
 }
 
 fn parse_vless(raw: &str) -> Result<VlessLine, String> {
-    let share = split_share(raw, "vless://").map_err(|why| format!("vless line: {why}"))?;
+    let share = split_share(raw, "vless://", false).map_err(|why| format!("vless line: {why}"))?;
     let transport = share
         .query
         .get("type")
@@ -553,7 +551,7 @@ fn parse_hy2(raw: &str) -> Result<Hy2Line, String> {
     } else {
         "hy2://"
     };
-    let share = split_share(raw, scheme).map_err(|why| format!("hysteria2 line: {why}"))?;
+    let share = split_share(raw, scheme, true).map_err(|why| format!("hysteria2 line: {why}"))?;
     let label = if share.label.is_empty() {
         share.host.clone()
     } else {
@@ -966,5 +964,60 @@ mod bitrix24_tests {
             Some("bitrix24")
         );
         assert!(normalize_provider("bitrix").is_none());
+    }
+}
+
+#[cfg(test)]
+mod address_tests {
+    use super::*;
+
+    fn one(raw: &str) -> Entry {
+        entries("u", &[raw.to_string()]).remove(0)
+    }
+
+    /// This list's own parser, not `gl-links`': what `list` shows and `connect`
+    /// takes.
+    #[test]
+    fn a_slash_or_hysteria2s_own_port_forms_are_read() {
+        for (raw, host, port) in [
+            (
+                "vless://u@example.com:443/?security=reality",
+                "example.com",
+                443,
+            ),
+            ("hysteria2://pw@example.com:443/?sni=s", "example.com", 443),
+            ("hy2://pw@example.com", "example.com", 443),
+            ("hy2://pw@example.com/?sni=s", "example.com", 443),
+            ("hy2://pw@192.0.2.1:8443,20000-50000/", "192.0.2.1", 8443),
+            ("hy2://pw@192.0.2.1:20000-50000", "192.0.2.1", 20000),
+            ("hy2://pw@[2001:db8::1]", "2001:db8::1", 443),
+            ("hy2://pw@[2001:db8::1]:8443/", "2001:db8::1", 8443),
+        ] {
+            let entry = one(raw);
+            assert!(entry.connectable(), "{raw}: {}", entry.problem);
+            let got = entry
+                .vless
+                .map(|line| (line.host, line.port))
+                .or(entry.hy2.map(|line| (line.host, line.port)));
+            assert_eq!(got, Some((host.to_string(), port)), "{raw}");
+        }
+    }
+
+    #[test]
+    fn a_path_or_a_missing_port_is_still_refused() {
+        for raw in [
+            "vless://u@example.com:443/path",
+            "vless://u@example.com:443//",
+            "vless://u@example.com/",
+            "vless://u@example.com:443,8443",
+            "hy2://pw@example.com:443/path",
+            "hy2://pw@example.com/path",
+            "hy2://pw@example.com:443,x",
+            "hy2://pw@example.com:",
+            "hy2://pw@[2001:db8::1]x",
+            "hy2://pw@",
+        ] {
+            assert!(!one(raw).connectable(), "{raw}");
+        }
     }
 }

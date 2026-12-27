@@ -26,10 +26,14 @@ name: Rust core for Android
 #     the session down with the process and back in a new one by the app's next
 #     start (or by Android if it restarted the service), a fetch through the tun
 #     before and after; whether Android restarted it is stated as a fact, not
-#     asked (D16: the core is a library in the app's process).
-# Job `k3` puts every class, the kill's down-and-back cell and the Android's
-# restart fact on every leg in one table and fails on any class or down-and-back
-# cell that did not pass, a leg that left no result included.
+#     asked (D16: the core is a library in the app's process);
+#   - scripts/rust-core-android-rest.sh: four sessions on such a line one after
+#     another, the app open on the screen, and then what its process still costs
+#     with nothing asked of it: processor time, threads, open files.
+# Job `k3` puts every class, the kill's down-and-back cell, the Android's
+# restart fact and the rest after the sessions on every leg in one table and
+# fails on any class, down-and-back or rest cell that did not pass, a leg that
+# left no result included.
 #
 # The soak (job `soak`, only by workflow_dispatch with soak=true): one session
 # on that line for soak_minutes (120) on API 35 under traffic, `dumpsys
@@ -51,6 +55,7 @@ on:
       - scripts/build-ghostlane-core-android.sh
       - 'scripts/rust-core-android-*.sh'
       - scripts/rust-core-android-host.py
+      - scripts/android-emulator-heap.sh
       - scripts/xray-servers.txt
       - scripts/fetch-xray-servers.sh
       - 'lab/rust-core-android/**'
@@ -449,8 +454,8 @@ jobs:
           echo "XRAY_SERVER=${first#*=}" >> "$GITHUB_ENV"
           echo "the kill's server: ${first}"
 
-      # One line: the kill runs whatever the classes did, and the leg fails if either failed.
-      - name: "Every class of the e2e package, then kill -9 and restart (API ${{ matrix.leg.api }}, ${{ matrix.leg.pages }})"
+      # One line: the kill and the rest run whatever came before them, and the leg fails if any failed.
+      - name: "Every class of the e2e package, kill -9 and restart, then the rest (API ${{ matrix.leg.api }}, ${{ matrix.leg.pages }})"
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         env:
           SESSION_DIAG: '1'
@@ -464,7 +469,8 @@ jobs:
           disk-size: ${{ matrix.leg.disk }}
           # adbd as the shell (uid 2000) where the image starts it as root: the
           # app lists name the shell's package, and root is in none of them.
-          script: adb unroot > /dev/null 2>&1; sleep 5; adb wait-for-device; adb shell id; bash scripts/rust-core-android-e2e.sh out/apks out/leg/e2e; e=$?; bash scripts/rust-core-android-kill.sh out/apks out/leg/kill; k=$?; echo "e2e=$e kill=$k" | tee out/leg/exit.txt; [ "$e" -eq 0 ] && [ "$k" -eq 0 ]
+          # Then an Android with a phone's heap: API 29 boots with 16 MiB at times.
+          script: adb unroot > /dev/null 2>&1; sleep 5; adb wait-for-device; adb shell id; bash scripts/android-emulator-heap.sh; bash scripts/rust-core-android-e2e.sh out/apks out/leg/e2e; e=$?; bash scripts/rust-core-android-kill.sh out/apks out/leg/kill; k=$?; bash scripts/rust-core-android-rest.sh out/apks out/leg/rest; r=$?; echo "e2e=$e kill=$k rest=$r" | tee out/leg/exit.txt; [ "$e" -eq 0 ] && [ "$k" -eq 0 ] && [ "$r" -eq 0 ]
 
       - name: Summary
         if: always()
@@ -476,6 +482,7 @@ jobs:
             cat out/leg/e2e/classes.txt 2> /dev/null || echo "no class ran"
             grep -E '^(OK|FAILURES|Tests run)' out/leg/e2e/am.txt 2> /dev/null | tr -d '\r'
             grep '^RESULT' out/leg/kill/results.txt 2> /dev/null || echo "no kill result"
+            grep '^RESULT' out/leg/rest/results.txt 2> /dev/null || echo "no rest result"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
           exit 0
@@ -488,7 +495,7 @@ jobs:
           retention-days: 14
 
   k3:
-    name: "K3: every class and the kill on every leg"
+    name: "K3: every class, the kill and the rest on every leg"
     needs: [app, e2e]
     if: ${{ !cancelled() && needs.app.result == 'success' }}
     runs-on: ubuntu-latest
@@ -524,6 +531,7 @@ jobs:
           classes.sort()
           legs = os.environ["LEGS"].split()
           KILL_BACK, KILL_RESTART = "kill -9, down and back", "kill -9, Android's restart"
+          REST = "at rest after four sessions"
           cells, bad = {}, 0
           for leg in legs:
               d = os.path.join("out/k3", "k3-" + leg)
@@ -572,7 +580,13 @@ jobs:
                   # No verdict was reached about it (the session may not have
                   # started at all): still a fact, never a failing cell.
                   cells[(KILL_RESTART, leg)] = "not observed (fact)"
-          rows = classes + [KILL_BACK, KILL_RESTART]
+              rest = os.path.join(d, "rest", "results.txt")
+              text = open(rest, errors="replace").read() if os.path.exists(rest) else ""
+              fails = [l[len("RESULT FAIL "):] for l in text.splitlines() if l.startswith("RESULT FAIL ")]
+              ok = re.search(r"^RESULT at rest: ok", text, re.M)
+              cells[(REST, leg)] = "pass" if ok else ("FAIL: " + fails[0][:60]) if fails else "not finished" if text else "no result"
+              bad += 0 if ok else 1
+          rows = classes + [KILL_BACK, KILL_RESTART, REST]
           out = ["### K3: every class of the e2e package and the kill, on every leg", "",
                  "| | " + " | ".join(legs) + " |", "|---|" + "---|" * len(legs)]
           for r in rows:

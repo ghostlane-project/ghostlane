@@ -8,7 +8,7 @@ Which protocols Ghostlane connects over, which engine carries each, and how the 
 | VLESS + Reality, over TCP, gRPC or HTTP/2 (`type=http`) | the Rust core |
 | [WebTunnel](#webtunnel): a tunnel that looks like a visit to an ordinary website | the Rust core |
 | VLESS over TLS, incl. behind a CDN, over TCP, WebSocket, HTTPUpgrade or HTTP/2; a link's `allowInsecure` is honoured, and `security=none` is VLESS with no TLS | the Rust core |
-| Hysteria2, with Salamander obfuscation | the Rust core |
+| Hysteria2, with Salamander obfuscation or its newer form, Gecko | the Rust core |
 | Trojan | the Rust core |
 | Shadowsocks, AEAD and 2022 | the Rust core |
 | VMess | the Rust core |
@@ -18,6 +18,22 @@ Which protocols Ghostlane connects over, which engine carries each, and how the 
 A link that asks for something the app cannot carry is left out at import
 rather than added as a server that can never connect: a Shadowsocks plugin or
 stream cipher, Trojan over Reality, VMess over mKCP or QUIC, SOCKS5 over TLS.
+
+A link may put a `/` between the port and the `?`, as Hysteria 2's own links do. A
+Hysteria2 link with no port means 443. One that lists ports for port hopping
+(`443,20000-50000`) is dialled on the first of them: Ghostlane does not hop between ports.
+
+A VMess link with an older panel's `aid` above 0, or with a cipher such as `none`, `zero`
+or `aes-128-cfb`, works where the server also takes VMess AEAD, which is what Ghostlane
+speaks: it leaves `aid` out and asks for the `auto` cipher. A server that takes only the old
+handshake does not answer.
+
+A VLESS link with `encryption=mlkem768x25519plus.…`, Xray's VLESS Encryption (Xray 25.8.29
+and later), is dialled with it, with Reality, TLS or neither: such a line may use
+`security=none` to a public server, and keeps its `flow` on the transports other than TCP too.
+HTTP/2 still needs Reality or TLS and takes no `flow`. A value the core cannot read leaves that
+one server refused; it is never dialled without the encryption. The router export offers such a
+server as a link or in Xray's form, since sing-box has no VLESS Encryption.
 
 A **SOCKS5** proxy (`socks5://user:password@host:port`, or `socks://` as v2rayN writes
 it) is for a program that does the encryption itself, such as one that listens on this

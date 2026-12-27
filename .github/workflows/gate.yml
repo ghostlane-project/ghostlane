@@ -91,10 +91,17 @@ on:
         required: false
       GATE_MTSLINK_ROOMS:
         required: false
-      # The Rust client's live DION and Kontur Talk legs only (rust_live): no suite leg holds them.
+      # The Rust client's live legs of DION, Kontur Talk, VK Teams and Bitrix24 only (rust_live): no
+      # suite leg holds them.
       GATE_DION_ROOMS:
         required: false
       GATE_KTALK_ROOMS:
+        required: false
+      GATE_VKTEAMS_ROOMS:
+        required: false
+      GATE_BITRIX24_ROOMS:
+        required: false
+      GATE_BITRIX24_SESSION:
         required: false
   workflow_dispatch:
     inputs:
@@ -419,13 +426,16 @@ jobs:
     if: ${{ needs.resolve.outputs.skip != 'true' && !inputs.dry && !(!inputs.mode && startsWith(github.ref, 'refs/heads/rust/')) }}
     uses: ./.github/workflows/gate-rust-live.yml
     with:
-      providers: dion,ktalk
+      providers: dion,ktalk,vkteams,bitrix24
       # The carriers whose leg runs on the own runner (the variable names them; DION's network cuts flows
       # from many foreign hosting ranges: docs/release-gate.md "Where the legs run").
       own_runner_providers: ${{ needs.resolve.outputs.rust_own }}
     secrets:
       GATE_DION_ROOMS: ${{ secrets.GATE_DION_ROOMS }}
       GATE_KTALK_ROOMS: ${{ secrets.GATE_KTALK_ROOMS }}
+      GATE_VKTEAMS_ROOMS: ${{ secrets.GATE_VKTEAMS_ROOMS }}
+      GATE_BITRIX24_ROOMS: ${{ secrets.GATE_BITRIX24_ROOMS }}
+      GATE_BITRIX24_SESSION: ${{ secrets.GATE_BITRIX24_SESSION }}
 
   verdict:
     name: Verdict
@@ -562,7 +572,7 @@ jobs:
           set -euo pipefail
           mkdir -p rustlive
           python3 olcbox/scripts/gate-merge-reports.py rust-live --report gate/gate-report.json \
-            --live-dir rustlive --providers dion,ktalk
+            --live-dir rustlive --providers dion,ktalk,vkteams,bitrix24
 
       - name: The previous release's report
         id: prev

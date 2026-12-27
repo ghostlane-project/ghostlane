@@ -8,16 +8,26 @@ How it is written, because two rejections were about this text:
 - It is what changed for an iPhone since the version that is **live on the
   store**, not since the last TestFlight build. The live one is in
   `curl -s "https://itunes.apple.com/lookup?bundleId=org.proofkit.app&country=us"`
-  (`version`, `releaseNotes`). When this was written (2026-12-25) it was
-  1.0.533, with 1.0.544 in review, and the text below is for the release
-  after 1.0.544: it counts only what came after that one.
-  Once a later version is live, the lines for what that version already
-  carried come out.
+  (`version`, `releaseNotes`). When this was written (2026-12-27) it was
+  1.0.544, and the text below counts what came after that one. Once 1.0.556
+  or 1.0.557 is live, everything but *Rooms*, *Servers* and the last line of
+  *Fixes* comes out: those versions already carried it.
 - Only what someone with an iPhone can see. Nothing about other platforms,
   and none of what the iOS build does not show.
 - Not the release body and not `pending.md`: those are for every platform.
 
 ---
+
+Rooms
+• A room is two to three times as fast on a good network, and no longer nearly stops on a poor one.
+• A large download no longer keeps the next page waiting.
+• A room whose connection drops is back in seconds.
+• Rooms work over one more meeting service.
+
+Servers
+• Servers that went missing from a list without a word now appear.
+• More servers connect: VLESS with encryption, older VMess, Hysteria2 with the newer obfuscation.
+• Long VMess downloads no longer break off.
 
 A clearer app
 • One calm column and one button: Connect, Connected, Disconnect.
@@ -31,10 +41,10 @@ A clearer app
 Connecting
 • When the server you tap does not answer, the app connects through another one from the same list, of the same country first, and says so.
 • A server's country is also read from the flag in its name.
-• Rooms work over one more meeting service.
 • The app finds a DNS server that works by itself: for your server's address, for sites that go past the VPN, and inside a room whichever country its server is in.
 
 Fixes
 • The app no longer freezes when you dismiss the explanation before your first connection.
 • A VPN profile that still had the app's first name in Settings is renamed at the next connection.
 • A list with no end date no longer says that its traffic resets in thousands of days.
+• The tunnel takes less memory, which iOS allows it little of.

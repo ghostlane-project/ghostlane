@@ -10,7 +10,7 @@ import org.olcbox.app.net.core.CoreLine
 import org.olcbox.app.net.core.CoreSupport
 import org.olcbox.app.net.core.putTls
 
-/** Hysteria2, with or without Salamander. */
+/** Hysteria2, with or without Salamander or Gecko. */
 internal object Hysteria2 : CoreLine {
     const val SLUG = "hysteria2"
 
@@ -20,7 +20,7 @@ internal object Hysteria2 : CoreLine {
 
     /**
      * Refused: a pin that is not a SHA-256 in hex, a password the core will
-     * not send, and a Salamander password outside 4 to 4096 bytes. A link
+     * not send, and an obfuscation's password outside 4 to 4096 bytes. A link
      * asked to skip verification (`insecure=1`) with no pin is carried: the
      * core honours `allowInsecure` over QUIC.
      */
@@ -61,6 +61,9 @@ internal object Hysteria2 : CoreLine {
      * hides that handshake on the wire, so it would cost the extension memory
      * and hide nothing. Every ProofKit Hysteria2 line carries Salamander.
      * Without it the hello is visible, and the parrot stays on.
+     *
+     * Gecko is Salamander's mask with sizes for the pieces the handshake is
+     * cut into: the core knows it by `packetSize`.
      */
     override fun JsonObjectBuilder.putOutbound(spec: OutboundSpec) {
         spec as OutboundSpec.Hysteria2
@@ -85,7 +88,10 @@ internal object Hysteria2 : CoreLine {
                     putJsonArray("udp") {
                         addJsonObject {
                             put("type", "salamander")
-                            putJsonObject("settings") { put("password", obfs) }
+                            putJsonObject("settings") {
+                                put("password", obfs)
+                                if (spec.gecko) put("packetSize", OutboundSpec.Hysteria2.GECKO_SIZES)
+                            }
                         }
                     }
                     putJsonObject("quicParams") { put("disableChromeParrot", true) }

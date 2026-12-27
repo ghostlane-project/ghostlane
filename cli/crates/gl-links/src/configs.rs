@@ -15,6 +15,9 @@ use crate::yaml;
 
 type Object = Map<String, Value>;
 
+/// The obfuscations of Hysteria 2 a link can say, and none.
+const OBFUSCATIONS: [&str; 3] = ["", "salamander", "gecko"];
+
 /// The links of the servers in `text`, or none when it is not a list of configs.
 pub fn links_of(text: &str) -> Option<Vec<String>> {
     let body = text.trim();
@@ -191,9 +194,14 @@ fn xray_server(outbound: &Object) -> Option<Server> {
         return None;
     }
     let mut obfs = String::new();
+    let mut gecko = false;
     for mask in objects(obj(stream, "finalmask"), "udp") {
         match lower(mask, "type").as_str() {
-            "salamander" => obfs = text(obj(mask, "settings"), "password"),
+            "salamander" => {
+                let settings = obj(mask, "settings");
+                obfs = text(settings, "password");
+                gecko = says_sizes(&text(settings, "packetSize"));
+            }
             "noise" => {}
             _ if protocol == "hysteria2" => return None,
             _ => {}
@@ -250,6 +258,7 @@ fn xray_server(outbound: &Object) -> Option<Server> {
         flow: text(user, "flow"),
         alter_id: text(user, "alterId"),
         obfs,
+        gecko,
         tls,
         transport,
     }
@@ -313,7 +322,7 @@ fn sing_box_server(outbound: &Object) -> Option<Server> {
         return None;
     }
     let obfs = obj(outbound, "obfs");
-    if !matches!(lower(obfs, "type").as_str(), "" | "salamander") {
+    if !OBFUSCATIONS.contains(&lower(obfs, "type").as_str()) {
         return None;
     }
     let tls = obj(outbound, "tls");
@@ -372,6 +381,7 @@ fn sing_box_server(outbound: &Object) -> Option<Server> {
         flow: text(outbound, "flow"),
         alter_id: text(outbound, "alter_id"),
         obfs: text(obfs, "password"),
+        gecko: lower(obfs, "type") == "gecko",
         tls,
         transport,
     }
@@ -441,7 +451,7 @@ fn clash_server(proxy: &Object) -> Option<Server> {
     if protocol == "vless" && !matches!(lower(proxy, "encryption").as_str(), "" | "none") {
         return None;
     }
-    if protocol == "hysteria2" && !matches!(lower(proxy, "obfs").as_str(), "" | "salamander") {
+    if protocol == "hysteria2" && !OBFUSCATIONS.contains(&lower(proxy, "obfs").as_str()) {
         return None;
     }
     let transport = match protocol {
@@ -488,6 +498,7 @@ fn clash_server(proxy: &Object) -> Option<Server> {
         } else {
             text(proxy, "obfs-password")
         },
+        gecko: lower(proxy, "obfs") == "gecko",
         tls,
         transport,
     }
@@ -588,6 +599,8 @@ struct Server {
     flow: String,
     alter_id: String,
     obfs: String,
+    /// `obfs` is the password of Gecko, not of Salamander.
+    gecko: bool,
     tls: Option<Tls>,
     transport: Transport,
 }
@@ -636,10 +649,10 @@ impl Server {
                 ("sni", &tls.sni),
                 (
                     "obfs",
-                    if self.obfs.is_empty() {
-                        ""
-                    } else {
-                        "salamander"
+                    match (self.obfs.is_empty(), self.gecko) {
+                        (true, _) => "",
+                        (false, true) => "gecko",
+                        (false, false) => "salamander",
                     },
                 ),
                 ("obfs-password", &self.obfs),
@@ -801,6 +814,13 @@ fn port(o: &Object, key: &str) -> Option<u16> {
     let first = texts(o, key).into_iter().next()?;
     let digits = first.split([':', '-']).next()?;
     digits.parse().ok().filter(|port| *port != 0)
+}
+
+/// Salamander's `packetSize`: a size or a range of them, and Gecko where its
+/// upper bound is above 0.
+fn says_sizes(size: &str) -> bool {
+    size.split('-')
+        .any(|end| end.trim().parse::<i32>().is_ok_and(|end| end > 0))
 }
 
 /// The Host a transport asks for, in a field of its own or among its headers.

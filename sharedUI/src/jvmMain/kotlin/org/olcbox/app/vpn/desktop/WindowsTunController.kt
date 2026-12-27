@@ -34,12 +34,51 @@ internal data class SparedMove(
     val keep: List<WindowsRouteRecord>,
 )
 
+/**
+ * The /32 routes of the spared addresses, laid outside the tunnel's adapter.
+ * The journal names each before it is made and none that was there already:
+ * the sweep takes away what the journal names, and such a one is another
+ * program's.
+ */
+internal class WindowsSparedRoutes(
+    private val journal: WindowsTunJournal,
+    private val addLog: (String) -> Unit,
+    private val run: suspend (String) -> String = { windowsPowerShell(it, timeoutSeconds = 60) },
+) {
+    /** Runs [script]: the journal's routes are what [before] makes of them until it has ended well, and [after] from then on. */
+    suspend fun lay(
+        script: String,
+        before: (List<WindowsRouteRecord>) -> List<WindowsRouteRecord>,
+        after: (List<WindowsRouteRecord>) -> List<WindowsRouteRecord>,
+    ) {
+        journal.update { it.copy(routes = before(it.routes)) }
+        val said = try {
+            run(script)
+        } catch (failure: IllegalStateException) {
+            // One that fails or is ended part way has said which it found laid before that.
+            leaveOthers(failure.message.orEmpty())
+            throw failure
+        }
+        journal.update { it.copy(routes = after(it.routes)) }
+        leaveOthers(said)
+    }
+
+    /** Takes out of the journal the routes a script said it found laid: they are not this tunnel's to remove. */
+    private fun leaveOthers(said: String) {
+        val others = WindowsTunController.routesFound(said)
+        if (others.isEmpty()) return
+        journal.update { it.copy(routes = it.routes.filter { route -> route.prefix !in others }) }
+        addLog("Windows TUN: the route to the server was there already; it is used and left in place")
+    }
+}
+
 internal class WindowsTunController(
     private val addLog: (String) -> Unit,
     internal val journal: WindowsTunJournal = WindowsTunJournal(Path.of("windows-tun.json")),
 ) {
     private val sweeper = WindowsSweeper(journal, addLog)
     private val guard = WindowsDnsGuard(journal, addLog)
+    private val sparedRoutes = WindowsSparedRoutes(journal, addLog)
 
     @Volatile
     private var running: Process? = null
@@ -69,11 +108,11 @@ internal class WindowsTunController(
     suspend fun startTunnel(hev: Path, plan: WindowsTunPlan): Process {
         sweep()
         val physical = physicalRoute()
-        val spared = plan.spared.map { address ->
-            require(IPV4.matches(address)) { "a spared address is an IPv4 address: $address" }
-            WindowsRouteRecord("$address/32", physical.index, physical.gateway)
-        }
-        journal.write(WindowsTunRecord(adapter = plan.adapter, hev = hev.toAbsolutePath().toString(), routes = spared))
+        plan.spared.forEach { require(IPV4.matches(it)) { "a spared address is an IPv4 address: $it" } }
+        val spared = plan.spared.filter(::wantsRoute).map { WindowsRouteRecord("$it/32", physical.index, physical.gateway) }
+        // No route yet: the sweep takes away every one the journal names, and until
+        // the script has said which were there already, one may be another program's.
+        journal.write(WindowsTunRecord(adapter = plan.adapter, hev = hev.toAbsolutePath().toString()))
         // Beside hev, which is in the directory only administrators can write: its config and its log
         // are as much the elevated process's as the program is.
         val directory = hev.toAbsolutePath().parent
@@ -93,7 +132,7 @@ internal class WindowsTunController(
         try {
             windowsPowerShell(adapterUpScript(plan), timeoutSeconds = 90)
             check(process.isAlive) { "hev ended" }
-            windowsPowerShell(routesUpScript(plan, physical, spared), timeoutSeconds = 60)
+            sparedRoutes.lay(routesUpScript(plan, physical, spared), before = { spared }, after = { spared })
             if (plan.dnsGuard) guard.apply(plan.adapter, MAPDNS_ADDRESS)
             check(ownsDefaultRoutes(plan.adapter)) { "the adapter ${plan.adapter} does not carry the default route" }
         } catch (failure: Throwable) {
@@ -130,14 +169,23 @@ internal class WindowsTunController(
         val now = physicalRoute()
         val move = planSparedMove(record.routes, now, addresses)
         if (move.remove.isNotEmpty() || move.add.isNotEmpty()) {
-            journal.update { it.copy(routes = it.routes + move.add) }
-            windowsPowerShell(moveSparedScript(move, now), timeoutSeconds = 60)
-            journal.update { it.copy(routes = move.keep + move.add) }
+            sparedRoutes.lay(moveSparedScript(move, now), before = { it + move.add }, after = { move.keep + move.add })
             addLog("Windows TUN: the spared routes follow the way out to ${now.alias} (${now.gateway}): " +
                 "${move.remove.size} taken, ${move.add.size} laid")
         }
         physical = now
         move
+    }
+
+    /**
+     * [address], the server of a line that comes later in the session, is left
+     * on the physical way in the place of the one before it. With no tunnel up
+     * nothing is done, and nothing is asked of the system for an address that
+     * is there already ([sparesOnly]).
+     */
+    suspend fun spare(address: String) {
+        if (running == null || !wantsRoute(address) || journal.read()?.sparesOnly(address) == true) return
+        followWayOut(listOf(address))
     }
 
     /** What an earlier run left, taken away; what was taken, one line each. */
@@ -407,9 +455,41 @@ internal class WindowsTunController(
                 )
             }
         )
-        private fun sparedRouteLine(route: WindowsRouteRecord, physical: PhysicalRoute): String =
-            "New-NetRoute -DestinationPrefix ${route.prefix.powershellString()} -InterfaceIndex ${route.interfaceIndex} " +
-                "-NextHop ${physical.gateway.powershellString()} -RouteMetric 1 -PolicyStore ActiveStore | Out-Null"
+
+        /**
+         * Lays [route], or says it was there ([routesFound] reads that).
+         * Windows refuses to make the same route twice, and another program
+         * may hold it: a second VPN with the same server does. It serves as
+         * well as one of ours.
+         */
+        private fun sparedRouteLine(route: WindowsRouteRecord, physical: PhysicalRoute): String {
+            val key = "-DestinationPrefix ${route.prefix.powershellString()} -InterfaceIndex ${route.interfaceIndex} " +
+                "-NextHop ${physical.gateway.powershellString()}"
+            return "try { New-NetRoute $key -RouteMetric 1 -PolicyStore ActiveStore | Out-Null } " +
+                "catch { if (-not (Get-NetRoute $key -ErrorAction SilentlyContinue)) { throw }; ${(ROUTE_FOUND + route.prefix).powershellString()} }"
+        }
+
+        private const val ROUTE_FOUND = "found the route "
+
+        /** The prefixes of the routes a script found laid and did not make. */
+        fun routesFound(said: String): Set<String> =
+            said.lines().map { it.trim() }.filter { it.startsWith(ROUTE_FOUND) }.map { it.removePrefix(ROUTE_FOUND) }.toSet()
+
+        /**
+         * Whether a server at [address] is kept out of the tunnel by a route.
+         * None is laid for one of the tunnel's own answers, nor for this
+         * machine: what goes there never leaves it, by the gateway it is not
+         * reached, and Windows takes a route for 127.0.0.1 and then refuses to
+         * remove it, so the next tunnel would find it there.
+         */
+        fun wantsRoute(address: String): Boolean =
+            IPV4.matches(address) && !isMapdnsAddress(address) && !isThisMachine(address)
+
+        private fun isThisMachine(address: String): Boolean = address.startsWith("127.") ||
+            runCatching { java.net.NetworkInterface.getByInetAddress(java.net.InetAddress.getByName(address)) != null }.getOrDefault(false)
+
+        /** Whether [address] is the one address left on the physical way. */
+        fun WindowsTunRecord.sparesOnly(address: String): Boolean = routes.map { it.prefix } == listOf("$address/32")
 
         /** Whether [address] is in the range the tunnel's resolver hands out (it is no server's address). */
         fun isMapdnsAddress(address: String): Boolean {
@@ -426,7 +506,7 @@ internal class WindowsTunController(
          */
         fun planSparedMove(current: List<WindowsRouteRecord>, physical: PhysicalRoute, addresses: List<String>?): SparedMove {
             val prefixes = addresses.orEmpty()
-                .filter { IPV4.matches(it) && !isMapdnsAddress(it) }.map { "$it/32" }.distinct()
+                .filter(::wantsRoute).map { "$it/32" }.distinct()
                 .ifEmpty { current.map { it.prefix }.distinct() }
             val wanted = prefixes.map { WindowsRouteRecord(it, physical.index, physical.gateway) }
             val keep = current.filter { it in wanted }.distinct()
@@ -439,10 +519,12 @@ internal class WindowsTunController(
                 appendLine("§ErrorActionPreference = 'Stop'")
                 appendLine("function Step(§what, [scriptblock]§block) { try { & §block } catch { [Console]::Error.WriteLine(§what + ' failed: ' + §_.Exception.Message); exit 1 } }")
                 for (route in move.remove) {
+                    // By its hop too: another program's route to the same server by another one stays.
+                    val hop = route.nextHop?.let { "-NextHop ${it.powershellString()} " }.orEmpty()
                     appendLine(
                         "Step ${("Remove-NetRoute " + route.prefix + " if " + route.interfaceIndex).powershellString()} { " +
                             "Remove-NetRoute -DestinationPrefix ${route.prefix.powershellString()} -InterfaceIndex ${route.interfaceIndex} " +
-                            "-Confirm:§false -ErrorAction SilentlyContinue }"
+                            "$hop-Confirm:§false -ErrorAction SilentlyContinue }"
                     )
                 }
                 for (route in move.add) {

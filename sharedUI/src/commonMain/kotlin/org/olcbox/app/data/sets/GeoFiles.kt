@@ -7,6 +7,8 @@ import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsChannel
 import io.ktor.http.HttpHeaders
 import io.ktor.utils.io.readAvailable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import org.olcbox.app.data.repository.SubscriptionFetchProxy
 
 /** What asking for entries of a geo file came to. */
@@ -14,17 +16,22 @@ internal sealed interface GeoAnswer {
     /** The file is the one [Entries.tag] named. */
     data object Unchanged : GeoAnswer
 
-    /** The records of the entries that were found, by name in capitals; [tag] is what the server calls this file. */
-    class Entries(val entries: Map<String, ByteArray>, val tag: String?) : GeoAnswer
-
-    companion object {
-        val NONE = Entries(emptyMap(), null)
-    }
+    /** The records of the entries that were found have been handed on; [tag] is what the server calls this file. */
+    class Entries(val tag: String?) : GeoAnswer
 }
 
 internal interface GeoFiles {
-    /** The entries [codes] of the file at [url], unless it is still the one [tag] names. Throws when it cannot be had. */
-    suspend fun entries(url: String, codes: Set<String>, tag: String?, proxy: SubscriptionFetchProxy?): GeoAnswer
+    /**
+     * The records of the entries [codes] of the file at [url], handed to [into] as they come,
+     * unless it is still the one [tag] names. Throws when it cannot be had.
+     */
+    suspend fun entries(
+        url: String,
+        codes: Set<String>,
+        tag: String?,
+        proxy: SubscriptionFetchProxy?,
+        into: GeoRecordSink
+    ): GeoAnswer
 }
 
 /**
@@ -36,16 +43,24 @@ internal expect fun createGeoFilesHttpClient(proxy: SubscriptionFetchProxy?): Ht
 
 internal const val GEO_CONNECT_TIMEOUT_MS = 15_000L
 internal const val GEO_SOCKET_TIMEOUT_MS = 30_000L
-internal const val GEO_REQUEST_TIMEOUT_MS = 10L * 60 * 1000
+
+/** For the whole of a file: 43 MB over a line of 12 KB/s. One that stands still ends far sooner, by the time above. */
+internal const val GEO_REQUEST_TIMEOUT_MS = 60L * 60 * 1000
 
 internal class HttpGeoFiles(
     private val client: (SubscriptionFetchProxy?) -> HttpClient = ::createGeoFilesHttpClient,
     private val limits: GeoCutter.Limits = GeoCutter.Limits()
 ) : GeoFiles {
-    override suspend fun entries(url: String, codes: Set<String>, tag: String?, proxy: SubscriptionFetchProxy?): GeoAnswer {
+    override suspend fun entries(
+        url: String,
+        codes: Set<String>,
+        tag: String?,
+        proxy: SubscriptionFetchProxy?,
+        into: GeoRecordSink
+    ): GeoAnswer {
         val http = client(proxy)
         try {
-            val cutter = GeoCutter(codes, limits)
+            val cutter = GeoCutter(codes, into, limits)
             var file: String? = null
             var size: Long? = null
             var jumps = false
@@ -85,9 +100,9 @@ internal class HttpGeoFiles(
                 }
                 when (going) {
                     Going.Unchanged -> return GeoAnswer.Unchanged
-                    Going.Done -> return GeoAnswer.Entries(cutter.found, file)
+                    Going.Done -> return GeoAnswer.Entries(file)
                     // Over the last entry there is nothing to go on to.
-                    Going.On -> if (cutter.position == size) return GeoAnswer.Entries(cutter.found, file)
+                    Going.On -> if (cutter.position == size) return GeoAnswer.Entries(file)
                 }
             }
             throw GeoFileException("the file takes more requests than the app makes")
@@ -100,7 +115,22 @@ internal class HttpGeoFiles(
 
     private suspend fun GeoCutter.takeFrom(answer: HttpResponse, canJump: Boolean): Going {
         val body = answer.bodyAsChannel()
-        return if (read({ into, offset, length -> body.readAvailable(into, offset, length) }, canJump)) Going.Done else Going.On
+        // How much there is to come, where that is said of the bytes that come.
+        val whole = answer.headers[HttpHeaders.ContentLength]?.toLongOrNull()
+            ?.takeIf { (answer.headers[HttpHeaders.ContentEncoding] ?: "identity") == "identity" }
+        var came = 0L
+        val stream = ByteStream { into, offset, length ->
+            val got = body.readAvailable(into, offset, length)
+            if (got >= 0) {
+                came += got
+            } else if (body.closedCause != null || (whole != null && came < whole)) {
+                // A connection that broke can read like the end of the file, which would then lack what is behind.
+                currentCoroutineContext().ensureActive()
+                throw GeoFileException("the connection broke in the file", lasting = false)
+            }
+            got
+        }
+        return if (read(stream, canJump)) Going.Done else Going.On
     }
 
     private companion object {

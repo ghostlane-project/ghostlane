@@ -14,6 +14,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
+import org.olcbox.app.net.core.lines.Vmess
 
 /**
  * A location in the forms a router takes. OpenWrt's Podkop reads a share link (its
@@ -32,18 +33,24 @@ object RouterExport {
 
     /**
      * A sing-box outbound, exactly what the app's own sing-box would dial; null for
-     * XHTTP, which sing-box does not speak (Podkop cannot carry it either — XKeen can).
+     * XHTTP, which sing-box does not speak (Podkop cannot carry it either — XKeen can),
+     * and for VLESS encryption, which is Xray's.
      */
     fun singBoxOutbound(spec: OutboundSpec): String? =
-        if (spec is OutboundSpec.Vless && spec.transport is TransportSpec.Xhttp) null
+        if (spec is OutboundSpec.Vless && (spec.transport is TransportSpec.Xhttp || spec.encryption != null)) null
         else print(singBox(spec))
 
     /**
      * An Xray outbound for the same server; null for the HTTP transport, which
-     * Xray dropped in favour of XHTTP and a router's Xray would refuse.
+     * Xray dropped in favour of XHTTP and a router's Xray would refuse, and for a
+     * Hysteria2 server whose certificate nothing vouches for: every Xray that speaks
+     * Hysteria2 refuses to start without the check, and takes a pin in its place.
      */
-    fun xrayOutbound(spec: OutboundSpec): String? =
-        if (transportOf(spec) is TransportSpec.Http) null else print(xray(spec))
+    fun xrayOutbound(spec: OutboundSpec): String? = when {
+        transportOf(spec) is TransportSpec.Http -> null
+        spec is OutboundSpec.Hysteria2 && spec.insecure && spec.certPinSha256.isNullOrBlank() -> null
+        else -> print(xray(spec))
+    }
 
     private fun transportOf(spec: OutboundSpec): TransportSpec? = when (spec) {
         is OutboundSpec.Vless -> spec.transport
@@ -54,10 +61,16 @@ object RouterExport {
 
     /**
      * The oldest Xray that reads [spec]'s outbound, where that is newer than any Xray
-     * a router is likely to carry: native Hysteria2 arrived in Xray 26.3. Null when
-     * any current Xray does.
+     * a router is likely to carry: native Hysteria2 arrived in Xray 26.3, Gecko in
+     * 26.6 (one before it takes the config and speaks plain Salamander). Null when any
+     * current Xray does.
      */
-    fun xrayMinimumVersion(spec: OutboundSpec): String? = if (spec is OutboundSpec.Hysteria2) "26.3" else null
+    fun xrayMinimumVersion(spec: OutboundSpec): String? =
+        if (spec !is OutboundSpec.Hysteria2) null else if (spec.gecko) "26.6" else "26.3"
+
+    /** The same of sing-box: one before 1.14 knows no Gecko and refuses the outbound. */
+    fun singBoxMinimumVersion(spec: OutboundSpec): String? =
+        if (spec is OutboundSpec.Hysteria2 && spec.gecko) "1.14" else null
 
     internal fun xray(spec: OutboundSpec): JsonObject = buildJsonObject {
         put("tag", TAG)
@@ -70,9 +83,11 @@ object RouterExport {
                             put("address", spec.host); put("port", spec.port)
                             putJsonArray("users") {
                                 addJsonObject {
-                                    put("id", spec.uuid); put("encryption", "none")
-                                    // Vision is a TCP thing; XHTTP with it fails at runtime.
-                                    if (!spec.flow.isNullOrBlank() && spec.transport == TransportSpec.Tcp) put("flow", spec.flow)
+                                    put("id", spec.uuid); put("encryption", spec.encryption ?: "none")
+                                    // Vision is a TCP thing, and XHTTP with it fails at runtime,
+                                    // unless the line is encrypted.
+                                    val flows = spec.transport == TransportSpec.Tcp || spec.encryption != null
+                                    if (!spec.flow.isNullOrBlank() && flows) put("flow", spec.flow)
                                 }
                             }
                         }
@@ -140,7 +155,7 @@ object RouterExport {
                         addJsonObject {
                             put("address", spec.host); put("port", spec.port)
                             putJsonArray("users") {
-                                addJsonObject { put("id", spec.uuid); put("alterId", spec.alterId); put("security", spec.security) }
+                                addJsonObject { put("id", spec.uuid); put("alterId", spec.alterId); put("security", Vmess.cipher(spec)) }
                             }
                         }
                     }
@@ -151,8 +166,8 @@ object RouterExport {
                 }
             }
             // Xray's native Hysteria2: the credential is hysteriaSettings.auth, Salamander
-            // lives under finalmask.udp, and the pin is one lowercase-hex string — the
-            // same shape ProofKit's own Xray client profile uses.
+            // lives under finalmask.udp (Gecko is the same mask with sizes), and the pin is
+            // one lowercase-hex string — the same shape ProofKit's own Xray client profile uses.
             is OutboundSpec.Hysteria2 -> {
                 put("protocol", "hysteria")
                 putJsonObject("settings") { put("version", 2); put("address", spec.host); put("port", spec.port) }
@@ -163,7 +178,6 @@ object RouterExport {
                     putJsonObject("tlsSettings") {
                         put("serverName", spec.sni)
                         putJsonArray("alpn") { add("h3") }
-                        if (spec.insecure) put("allowInsecure", true)
                         spec.certPinSha256?.takeIf { it.isNotBlank() }?.let { put("pinnedPeerCertSha256", it.lowercase()) }
                     }
                     spec.obfsPassword?.takeIf { it.isNotBlank() }?.let { password ->
@@ -171,7 +185,10 @@ object RouterExport {
                             putJsonArray("udp") {
                                 addJsonObject {
                                     put("type", "salamander")
-                                    putJsonObject("settings") { put("password", password) }
+                                    putJsonObject("settings") {
+                                        put("password", password)
+                                        if (spec.gecko) put("packetSize", OutboundSpec.Hysteria2.GECKO_SIZES)
+                                    }
                                 }
                             }
                         }
@@ -319,7 +336,7 @@ object RouterExport {
                 put("password", spec.password)
                 if (spec.obfsPassword != null) {
                     putJsonObject("obfs") {
-                        put("type", "salamander"); put("password", spec.obfsPassword)
+                        put("type", if (spec.gecko) "gecko" else "salamander"); put("password", spec.obfsPassword)
                     }
                 }
                 putJsonObject("tls") {
@@ -355,8 +372,8 @@ object RouterExport {
             is OutboundSpec.Vmess -> addJsonObject {
                 put("type", "vmess"); put("tag", "out")
                 put("server", spec.host); put("server_port", spec.port)
-                put("uuid", spec.uuid); put("security", spec.security)
-                if (spec.alterId > 0) put("alter_id", spec.alterId)
+                // No alter_id, which would turn the old handshake on, and a cipher word sing-box knows.
+                put("uuid", spec.uuid); put("security", Vmess.cipher(spec))
                 spec.tls?.let { putSbTls(it) }
                 putSbTransport(spec.transport)
             }

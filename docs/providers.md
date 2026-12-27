@@ -10,6 +10,8 @@ Ghostlane is a client. It runs the list you serve and reports nothing about your
 2. **Check that the list opens.** Paste its address in the app. A list served for another client usually opens as it is: links, Xray or sing-box configs, a Clash config.
 3. **Send a name and an end date**, if your panel does not yet: `profile-title` and `subscription-userinfo`. Remnawave sends both. 3x-ui sends the second; for the name, fill in the title in its subscription settings.
 
+A [button made for another app](server-lists.md#a-link-made-for-another-app) works too. On Android a press on one for v2rayNG, Hiddify, sing-box, Clash, Clash Meta or FlClashX can open Ghostlane, and Android asks which app when there are several; on an iPhone and on a computer the customer copies the link and pastes it.
+
 That is all it takes. The rest is what you can add:
 
 | You want | Send | More |
@@ -168,12 +170,12 @@ Android, iOS and desktop apply the plan within their [routing limits](routing.md
 
 `Geositeurl` and `Geoipurl` say where the sets are. A profile that names no file means the usual ones, [v2ray-rules-dat](https://github.com/Loyalsoldier/v2ray-rules-dat). An address that is not `https://`, or has a login in it, is not asked, and its sets are left out.
 
-- The app keeps only the sets the profile names. A file of 95 MB may be named: where its server answers `Range` requests and sends a strong `ETag`, as GitHub releases do, large sets nobody asked for are not even downloaded. A server without either is read through, up to 64 MB.
+- The app keeps only the sets the profile names. A file of 95 MB may be named: where its server answers `Range` requests and sends a strong `ETag`, as GitHub releases do, large sets nobody asked for are not even downloaded. A server without either is read through, up to 128 MB.
 - The sets are downloaded after the list, through the tunnel when it is up. A connection never waits for them: it starts without them, and they apply from the next connection on.
-- They are asked for again after a week, and at once when `LastUpdated` is later than it was. A file that has not changed costs one short answer. While the customer has the list's routing switched off nothing is asked for.
+- They are asked for again after a week, and at once when `LastUpdated` is later than it was. A file that has not changed costs one short answer. With the largest public site list a phone downloads about 43 MB, and again only after one of the profile's two files has changed. While the customer has the list's routing switched off nothing is asked for.
 - A file that cannot be reached is tried again after ten minutes, then less and less often, at least every hour. One that was reached and is of no use (missing, over the limit, not a geo file) is left alone for up to a day.
 - An address range wider than a /4 (in IPv6, a /8) inside a direct or blocked set is left out: such a file would send nearly everything past the tunnel, or nowhere.
-- One profile may bring 300,000 names and as many ranges, and on iPhone 300,000 names and 120,000 ranges. A set that does not fit is left out whole. Sets for the tunnel are given room first, then the direct ones, then the blocked ones.
+- One profile may bring 2,000,000 names and 300,000 ranges. On iPhone it is 1,800,000 names and 120,000 ranges, and all together no more than 18,000,000 bytes, a name counted as 9, a range as 57, a keyword as 200 and a pattern as 16,384: a list of 1,774,040 names leaves room for about 35,000 ranges. At most 80,000 of the names may be keywords and patterns, 2,000 of them patterns, and all of the profile's sets together may take 120 MB as they stand in the files. A set that does not fit is left out whole. Sets for the tunnel are given room first, then the direct ones, then the blocked ones.
 - In an olcRTC room on Android and iPhone the sets do not apply: a room takes the mode and the profile's plain rules, direct, proxied and blocked, in the profile's order.
 
 The request for a file says `Ghostlane` and nothing else: not the customer, the device, the list or the sets.

@@ -14,10 +14,12 @@ import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import org.olcbox.app.data.model.ProviderSets
 import org.olcbox.app.data.model.RouteStep
-import org.olcbox.app.data.sets.GeoAnswer
+import org.olcbox.app.data.sets.FileProviderSetsStore
 import org.olcbox.app.data.sets.GeoCutter
 import org.olcbox.app.data.sets.GeoFixtures
-import org.olcbox.app.data.sets.ProviderSetsKeeper
+import org.olcbox.app.data.sets.GeoRecordSink
+import org.olcbox.app.data.sets.SetItems
+import org.olcbox.app.data.sets.SetsRoom
 import org.olcbox.app.net.core.CoreConfig
 import org.olcbox.app.net.core.CoreFixtures
 import org.olcbox.app.net.core.CoreLines
@@ -301,12 +303,16 @@ class InteropDumpTest {
             direct = listOf("geosite:home", "geoip:home"),
         )
         val file = runBlocking {
-            suspend fun taken(bytes: ByteArray, vararg codes: String): GeoAnswer.Entries {
-                val cutter = GeoCutter(codes.toSet())
-                cutter.read(GeoFixtures.Bytes(bytes, 64), canJump = false)
-                return GeoAnswer.Entries(cutter.found, null)
-            }
-            ProviderSetsKeeper.build(sets, taken(names, "ads", "video", "home"), taken(addresses, "bad", "home", "no-such-set")).file
+            val dir = Files.createTempDirectory("listed").toFile()
+            val store = FileProviderSetsStore(dir, dir.resolve("core"))
+            val pieces = SetItems(sets, store, "listed", SetsRoom())
+            suspend fun taken(bytes: ByteArray, into: GeoRecordSink, vararg codes: String) =
+                GeoCutter(codes.toSet(), into).read(GeoFixtures.Bytes(bytes, 64), canJump = false)
+            taken(names, pieces.names, "ads", "video", "home")
+            taken(addresses, pieces.addresses, "bad", "home", "no-such-set")
+            pieces.write("listed.dat")
+            pieces.discard()
+            dir.resolve("listed.dat").readBytes().also { dir.deleteRecursively() }
         }
         val every = RouteStep.entries.toSet()
         val listed = ListedSets(

@@ -294,6 +294,9 @@ Every file under `.github/workflows/` is named here, with what it is for.
   runs `release-guard.sh` and `gate-resolve.sh` against a stand-in for GitHub, and plants each
   violation in a copy. A dry run must be unable to sign, upload or publish.
 - `release.yml`: the release build, by hand only. Never dispatched from a task branch.
+- `speed.yml`: the engine's speed beside three others and beside the release before (`docs/speed.md`).
+  Called by `release.yml`, by hand for a release that is out. A line of ours that broke holds the
+  release, a number never does.
 - `gate.yml`: the release gate against live rooms; called by `release.yml`, by hand, daily and
   on a pin change off `rust/`. Dry on any `rust/` branch. Its `fakes` job is `gate-fakes.yml`, K4's: the engine's
   suite with `ghostlane-engine` as the client `rust` against the fake carriers, no room and no
@@ -307,8 +310,8 @@ Every file under `.github/workflows/` is named here, with what it is for.
 - `gate-rust-live.yml`: K4's live legs, the `rust_live` job of `gate.yml`: `ghostlane-engine` built from
   the core at the pin (or `pin=<sha>`) runs the engine's suite as the client `rust`, S0 to S3, in the
   rooms of the legs it is asked for, with the Go legs' thresholds; the cells fold into the gate report
-  (`gate-merge-reports.py rust-live`). The release gate asks for DION and Kontur Talk (`providers: dion,ktalk`, secrets
-  `GATE_DION_ROOMS`, `GATE_KTALK_ROOMS`; Kontur Talk's relay cell S8R runs on a second build with the engine's test relay, made for that leg alone); the Jitsi, SaluteJazz, VK Calls and MTS Link legs are held. By hand it joins the live rooms at once.
+  (`gate-merge-reports.py rust-live`). The release gate asks for DION, Kontur Talk, VK Teams and Bitrix24 (`providers: dion,ktalk,vkteams,bitrix24`, secrets
+  `GATE_DION_ROOMS`, `GATE_KTALK_ROOMS`, `GATE_VKTEAMS_ROOMS`, `GATE_BITRIX24_ROOMS`, `GATE_BITRIX24_SESSION`; Kontur Talk's relay cell S8R runs on a second build with the engine's test relay, made for that leg alone); the Jitsi, SaluteJazz, VK Calls and MTS Link legs are held. By hand it joins the live rooms at once.
 - `hev-tunnel.yml`: the tun2socks for iOS, built by hand once per pin (macOS minutes cost ten
   times Linux's).
 - `cli-repo.yml`, `play-listing.yml`: by hand, for publication to the

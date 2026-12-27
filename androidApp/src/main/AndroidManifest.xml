@@ -79,6 +79,31 @@
                 <data android:host="import" />
                 <data android:host="crypt2" />
             </intent-filter>
+            <!--
+                A button a page wrote for another app, such as
+                clash://install-config?url=…: the list's address is read out of
+                it and the person is asked as for our own link. Android asks
+                which app to open when more than one takes the scheme. Only the
+                hosts that carry an address, so a hidden link or a routing
+                profile stays with its app. A filter of its own: inside one
+                filter every scheme takes every host.
+            -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="v2rayng" />
+                <data android:scheme="hiddify" />
+                <data android:scheme="clash" />
+                <data android:scheme="clashmeta" />
+                <data android:scheme="flclashx" />
+                <data android:scheme="sing-box" />
+                <data android:host="add" />
+                <data android:host="import" />
+                <data android:host="install-config" />
+                <data android:host="install-sub" />
+                <data android:host="import-remote-profile" />
+            </intent-filter>
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />

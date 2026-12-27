@@ -71,6 +71,9 @@ object ServerConfigs {
         }
     }
 
+    /** The obfuscations of Hysteria 2 a link can say, and none. */
+    private val OBFUSCATIONS = setOf("", "salamander", "gecko")
+
     private class Config(val remarks: String, val servers: List<Server>)
 
     private fun readConfig(config: JsonObject): Config {
@@ -120,9 +123,13 @@ object ServerConfigs {
             return null
         }
         var obfs = ""
+        var gecko = false
         for (mask in stream.obj("finalmask").objects("udp")) {
             when (mask.text("type").lowercase()) {
-                "salamander" -> obfs = mask.obj("settings").text("password")
+                "salamander" -> mask.obj("settings").let {
+                    obfs = it.text("password")
+                    gecko = saysSizes(it.text("packetSize"))
+                }
                 "noise" -> Unit
                 else -> if (protocol == "hysteria2") return null
             }
@@ -157,10 +164,14 @@ object ServerConfigs {
             flow = user.text("flow"),
             alterId = user.text("alterId"),
             obfs = obfs,
+            gecko = gecko,
             tls = tls,
             transport = if (protocol == "hysteria2") Transport("tcp") else xrayTransport(stream) ?: return null,
         ).takeIf { it.canBeSaid() }
     }
+
+    /** Salamander's `packetSize`: a size or a range of them, and Gecko where its upper bound is above 0. */
+    private fun saysSizes(size: String): Boolean = size.split('-').any { (it.trim().toIntOrNull() ?: 0) > 0 }
 
     private fun xrayTls(tls: JsonObject) = Tls(
         sni = tls.text("serverName"),
@@ -200,7 +211,7 @@ object ServerConfigs {
         }
         if (outbound.text("plugin").isNotEmpty()) return null
         val obfs = outbound.obj("obfs")
-        if (obfs.text("type").lowercase() !in setOf("", "salamander")) return null
+        if (obfs.text("type").lowercase() !in OBFUSCATIONS) return null
         val tls = outbound.obj("tls").takeIf { it.flag("enabled") }?.let {
             val reality = it.obj("reality").takeIf { keys -> keys.flag("enabled") }
             Tls(
@@ -232,6 +243,7 @@ object ServerConfigs {
             flow = outbound.text("flow"),
             alterId = outbound.text("alter_id"),
             obfs = obfs.text("password"),
+            gecko = obfs.text("type").lowercase() == "gecko",
             tls = tls,
             transport = transport,
         ).takeIf { it.canBeSaid() }
@@ -262,7 +274,7 @@ object ServerConfigs {
             return null
         }
         if (protocol == "vless" && proxy.text("encryption").lowercase() !in setOf("", "none")) return null
-        if (protocol == "hysteria2" && proxy.text("obfs").lowercase() !in setOf("", "salamander")) return null
+        if (protocol == "hysteria2" && proxy.text("obfs").lowercase() !in OBFUSCATIONS) return null
         val transport = when (protocol) {
             "ss", "hysteria2" -> Transport("tcp")
             else -> clashTransport(proxy) ?: return null
@@ -296,6 +308,7 @@ object ServerConfigs {
             flow = proxy.text("flow"),
             alterId = proxy.text("alterId"),
             obfs = if (proxy.text("obfs").isEmpty()) "" else proxy.text("obfs-password"),
+            gecko = proxy.text("obfs").lowercase() == "gecko",
             tls = tls,
             transport = transport,
         ).takeIf { it.canBeSaid() }
@@ -357,6 +370,8 @@ object ServerConfigs {
         val flow: String,
         val alterId: String,
         val obfs: String,
+        /** [obfs] is the password of Gecko, not of Salamander. */
+        val gecko: Boolean = false,
         val tls: Tls?,
         val transport: Transport,
     ) {
@@ -380,7 +395,7 @@ object ServerConfigs {
                 "ss" -> emptyList()
                 "hysteria2" -> listOf(
                     "sni" to tls?.sni,
-                    "obfs" to if (obfs.isEmpty()) "" else "salamander",
+                    "obfs" to if (obfs.isEmpty()) "" else if (gecko) "gecko" else "salamander",
                     "obfs-password" to obfs,
                     "insecure" to if (tls?.insecure == true) "1" else "",
                     "pinSHA256" to tls?.pin,

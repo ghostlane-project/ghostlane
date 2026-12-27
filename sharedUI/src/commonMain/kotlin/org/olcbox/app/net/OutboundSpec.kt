@@ -61,6 +61,14 @@ sealed interface OutboundSpec {
          * rule ([IosCore]). Last and defaulted, as the two above.
          */
         val alpn: List<String> = emptyList(),
+        /**
+         * Xray's VLESS Encryption as the link writes it, case kept
+         * (`mlkem768x25519plus.…`, the server's public keys in it), or null for
+         * a line without it. A value the core cannot read is kept too, so that
+         * the line is refused and never dialled without it. Last and defaulted,
+         * as the ones above.
+         */
+        val encryption: String? = null,
     ) : OutboundSpec
 
     data class Hysteria2(
@@ -68,7 +76,8 @@ sealed interface OutboundSpec {
         override val host: String,
         override val port: Int,
         val sni: String,
-        val obfsPassword: String?, // Salamander
+        /** Salamander's password, or Gecko's ([gecko]); null for a line without either. */
+        val obfsPassword: String?,
         val insecure: Boolean,
         override val tag: String,
         /**
@@ -77,7 +86,23 @@ sealed interface OutboundSpec {
          * construction keeps compiling.
          */
         val certPinSha256: String? = null,
-    ) : OutboundSpec
+        /**
+         * The obfuscation is Gecko: Salamander, and under it the packets of the
+         * handshake cut into pieces of random sizes. A server of one does not
+         * understand a client of the other. False without an [obfsPassword].
+         * Last and defaulted, as the one above.
+         */
+        val gecko: Boolean = false,
+    ) : OutboundSpec {
+        companion object {
+            /**
+             * What a client of Hysteria's own sends Gecko's pieces in when it is
+             * told no sizes, and a link has no place for them. Whatever sizes a
+             * server was given, it reads these: they are the sender's business.
+             */
+            const val GECKO_SIZES = "512-1200"
+        }
+    }
 
     data class Trojan(
         val password: String,

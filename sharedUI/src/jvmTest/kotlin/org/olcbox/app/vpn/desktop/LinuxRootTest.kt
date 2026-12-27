@@ -171,8 +171,9 @@ class LinuxRootTest {
         val hev = work.resolve("waiting-hev")
         Files.writeString(
             hev,
-            "#!/usr/bin/env python3\nimport signal, sys, time\n" +
-                "def stop(*a):\n    print('hev stopped on SIGINT', flush=True)\n    sys.exit(0)\n" +
+            "#!/usr/bin/env python3\nimport os, signal, time\n" +
+                // not print: the signal can come while the line below is still being printed, which Python refuses
+                "def stop(*a):\n    os.write(1, b'hev stopped on SIGINT\\n')\n    os._exit(0)\n" +
                 "signal.signal(signal.SIGINT, stop)\nprint('hev up', flush=True)\n" +
                 "while True:\n    time.sleep(0.05)\n"
         )

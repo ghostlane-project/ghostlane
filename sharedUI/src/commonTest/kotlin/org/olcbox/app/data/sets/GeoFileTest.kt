@@ -21,21 +21,22 @@ class GeoFileTest {
     private val last = GeoFixtures.sites("Last", Name(GeoFixtures.KEYWORD, "ads"))
     private val file = many("first", 300) + small + large + last + many("after", 100)
 
-    private fun records(entry: ByteArray?) = GeoFixtures.read(GeoRecords.file(listOf("x" to listOf(GeoRecords.names(assertNotNull(entry), emptyList(), 1000)!!))))
+    private fun records(entry: ByteArray?) = GeoFixtures.read(GeoFixtures.file(listOf("x" to listOf(GeoFixtures.names(assertNotNull(entry))))))
 
     @Test fun anEntryIsFoundWhateverPortionsTheFileComesIn() = runTest {
         for (portion in listOf(1, 7, 4_096, 65_536, Int.MAX_VALUE)) {
-            val cutter = GeoCutter(setOf("small", "LAST", "missing"))
+            val taken = GeoFixtures.Taken()
+            val cutter = GeoCutter(setOf("small", "LAST", "missing"), taken)
             assertTrue(cutter.read(GeoFixtures.Bytes(file, portion), canJump = false))
-            assertEquals(setOf("SMALL", "LAST"), cutter.found.keys, "$portion")
-            assertEquals(listOf("domain:a.example", "full:b.example"), records(cutter.found["SMALL"])["X"])
-            assertEquals(listOf("keyword:ads"), records(cutter.found["LAST"])["X"])
+            assertEquals(setOf("SMALL", "LAST"), taken.found.keys, "$portion")
+            assertEquals(listOf("domain:a.example", "full:b.example"), records(taken.found["SMALL"])["X"])
+            assertEquals(listOf("keyword:ads"), records(taken.found["LAST"])["X"])
         }
     }
 
     @Test fun nothingIsReadBehindTheLastEntryAskedFor() = runTest {
         val bytes = GeoFixtures.Bytes(file, 512)
-        assertTrue(GeoCutter(setOf("small")).read(bytes, canJump = false))
+        assertTrue(GeoCutter(setOf("small"), GeoFixtures.Taken()).read(bytes, canJump = false))
         val upTo = file.size - large.size - last.size - many("after", 100).size
         assertTrue(bytes.served <= upTo + 512, "${bytes.served} of $upTo")
     }
@@ -43,7 +44,8 @@ class GeoFileTest {
     /** Over an entry worth a request of its own the reading stops, and goes on from where the next begins. */
     @Test fun aLargeEntryNobodyAskedForIsJumpedOver() = runTest {
         assertTrue(large.size > 1_500_000)
-        val cutter = GeoCutter(setOf("small", "last"))
+        val taken = GeoFixtures.Taken()
+        val cutter = GeoCutter(setOf("small", "last"), taken)
         val first = GeoFixtures.Bytes(file, 16_384)
         assertFalse(cutter.read(first, canJump = true))
         val end = file.size - last.size - many("after", 100).size
@@ -51,21 +53,29 @@ class GeoFileTest {
         assertTrue(first.served < file.size / 4, "${first.served}")
         val second = GeoFixtures.Bytes(file, 16_384, at = end)
         assertTrue(cutter.read(second, canJump = true))
-        assertEquals(setOf("SMALL", "LAST"), cutter.found.keys)
+        assertEquals(setOf("SMALL", "LAST"), taken.found.keys)
     }
 
     @Test fun anEntryLargerThanTheAppKeepsIsLeftOutAndTheRestIsNot() = runTest {
-        val cutter = GeoCutter(setOf("large", "last"), GeoCutter.Limits(entry = 1024 * 1024))
+        val taken = GeoFixtures.Taken()
+        val cutter = GeoCutter(setOf("large", "last"), taken, GeoCutter.Limits(entry = 1024 * 1024))
         assertTrue(cutter.read(GeoFixtures.Bytes(file, 65_536), canJump = false))
-        assertEquals(setOf("LAST"), cutter.found.keys)
-        val together = GeoCutter(setOf("first", "small"), GeoCutter.Limits(kept = small.size))
-        together.read(GeoFixtures.Bytes(file, 65_536), canJump = false)
+        assertEquals(setOf("LAST"), taken.found.keys)
+        // It is not downloaded where it can be jumped over, nor when nothing behind it is wanted.
+        val jumping = GeoCutter(setOf("large", "last"), GeoFixtures.Taken(), GeoCutter.Limits(entry = 1024 * 1024))
+        assertFalse(jumping.read(GeoFixtures.Bytes(file, 65_536), canJump = true))
+        val all = GeoFixtures.Bytes(file, 65_536)
+        assertTrue(GeoCutter(setOf("large"), GeoFixtures.Taken(), GeoCutter.Limits(entry = 1024 * 1024)).read(all, canJump = false))
+        assertTrue(all.served < 300_000, "${all.served}")
+        val together = GeoFixtures.Taken()
+        GeoCutter(setOf("first", "small"), together, GeoCutter.Limits(kept = small.size))
+            .read(GeoFixtures.Bytes(file, 65_536), canJump = false)
         assertEquals(setOf("SMALL"), together.found.keys)
     }
 
     @Test fun aFileThatIsNoneIsRefused() = runTest {
         suspend fun refused(bytes: ByteArray, limits: GeoCutter.Limits = GeoCutter.Limits()) = assertFailsWith<GeoFileException> {
-            GeoCutter(setOf("nothing"), limits).read(GeoFixtures.Bytes(bytes, 4_096), canJump = false)
+            GeoCutter(setOf("nothing"), GeoFixtures.Taken(), limits).read(GeoFixtures.Bytes(bytes, 4_096), canJump = false)
         }
         refused("<!doctype html><title>Not found</title>".encodeToByteArray())
         // Cut short in an entry, and with a length that never ends.
@@ -76,13 +86,51 @@ class GeoFileTest {
     }
 
     @Test fun anEmptyFileHasNothingInIt() = runTest {
-        val cutter = GeoCutter(setOf("small"))
-        assertTrue(cutter.read(GeoFixtures.Bytes(ByteArray(0), 16), canJump = true))
-        assertTrue(cutter.found.isEmpty())
+        val taken = GeoFixtures.Taken()
+        assertTrue(GeoCutter(setOf("small"), taken).read(GeoFixtures.Bytes(ByteArray(0), 16), canJump = true))
+        assertTrue(taken.found.isEmpty())
     }
 
-    private suspend fun taken(entry: ByteArray, code: String): ByteArray =
-        GeoCutter(setOf(code)).also { it.read(GeoFixtures.Bytes(entry, 4_096), canJump = false) }.found.getValue(code.uppercase())
+    private suspend fun taken(entry: ByteArray, code: String, portion: Int = 4_096): ByteArray =
+        GeoFixtures.Taken().also { GeoCutter(setOf(code), it).read(GeoFixtures.Bytes(entry, portion), canJump = false) }
+            .found.getValue(code.uppercase())
+
+    /** The stream may be cut anywhere, also between two numbers of a record's head and inside its name. */
+    @Test fun recordsCutAtEveryPlaceComeOutWhole() = runTest {
+        val entry = GeoFixtures.sites("cut", *Array(40) { Name(GeoFixtures.DOMAIN, "n$it.example", "cn") })
+        val whole = taken(entry, "cut", Int.MAX_VALUE)
+        assertEquals(40, GeoFixtures.names(whole).count)
+        for (at in 1 until entry.size) {
+            val parts = GeoFixtures.Taken()
+            var from = 0
+            GeoCutter(setOf("cut"), parts).read({ into, offset, length ->
+                if (from == entry.size) return@read -1
+                val count = minOf(length, (if (from < at) at else entry.size) - from)
+                entry.copyInto(into, offset, from, from + count)
+                from += count
+                count
+            }, canJump = false)
+            assertContentEquals(whole, parts.found.getValue("CUT"), "cut at $at")
+        }
+        for (portion in listOf(1, 2, 3, 5, 19, 20, 21)) assertContentEquals(whole, taken(entry, "cut", portion), "$portion")
+    }
+
+    /** The core would refuse such a record, and nothing that long is ever held. */
+    @Test fun aRecordLongerThanSixtyFourKilobytesIsLeftOut() = runTest {
+        val entry = GeoFixtures.sites(
+            "long",
+            Name(GeoFixtures.DOMAIN, "before.example"),
+            Name(GeoFixtures.DOMAIN, "x".repeat(70_000)),
+            Name(GeoFixtures.PATTERN, "y".repeat(200_000)),
+            Name(GeoFixtures.DOMAIN, "after.example")
+        )
+        for (portion in listOf(4_096, Int.MAX_VALUE)) {
+            assertEquals(
+                listOf("domain:before.example", "domain:after.example"),
+                records(taken(entry, "long", portion))["X"]
+            )
+        }
+    }
 
     /** The core refuses a whole file over one such record, and the tunnel with it. */
     @Test fun recordsTheCoreWouldRefuseAreLeftOut() = runTest {
@@ -98,11 +146,11 @@ class GeoFileTest {
             Name(GeoFixtures.PATTERN, "^ads\\d+\\."),
             Name(GeoFixtures.KEYWORD, "ads")
         )
-        val names = assertNotNull(GeoRecords.names(taken(entry, "odd"), emptyList(), 100))
+        val names = GeoFixtures.names(taken(entry, "odd"))
         assertEquals(3, names.count)
         assertEquals(
             listOf("domain:good.example", "regexp:^ads[0-9]+\\.", "keyword:ads"),
-            GeoFixtures.read(GeoRecords.file(listOf("odd" to listOf(names))))["ODD"]
+            GeoFixtures.read(GeoFixtures.file(listOf("odd" to listOf(names))))["ODD"]
         )
     }
 
@@ -114,10 +162,11 @@ class GeoFileTest {
             Name(GeoFixtures.DOMAIN, "neither.example")
         )
         val taken = taken(entry, "google")
-        assertEquals(3, GeoRecords.names(taken, emptyList(), 100)?.count)
-        assertEquals(2, GeoRecords.names(taken, listOf("cn"), 100)?.count)
-        assertEquals(1, GeoRecords.names(taken, listOf("cn", "ads"), 100)?.count)
-        assertEquals(0, GeoRecords.names(taken, listOf("!cn"), 100)?.count)
+        assertEquals(3, GeoFixtures.names(taken).count)
+        assertEquals(2, GeoFixtures.names(taken, listOf("cn")).count)
+        assertEquals(1, GeoFixtures.names(taken, listOf("cn", "ads")).count)
+        assertEquals(1, GeoFixtures.names(taken, listOf("ads", "cn", "ads")).count)
+        assertEquals(0, GeoFixtures.names(taken, listOf("!cn")).count)
     }
 
     @Test fun rangesAreCopiedAndImpossibleOnesLeftOut() = runTest {
@@ -131,10 +180,33 @@ class GeoFileTest {
                 GeoFixtures.range(ByteArray(5), 8)
             )
         )
-        val ranges = assertNotNull(GeoRecords.addresses(taken(entry, "some"), 100))
+        val ranges = GeoFixtures.addresses(taken(entry, "some"))
         assertEquals(2, ranges.count)
-        assertEquals("192.0.2.0/24", GeoFixtures.read(GeoRecords.file(listOf("some-ip" to listOf(ranges)))).getValue("SOME-IP").first())
-        assertNull(GeoRecords.addresses(taken(entry, "some"), 1), "more than there is room for")
+        assertEquals("192.0.2.0/24", GeoFixtures.read(GeoFixtures.file(listOf("some-ip" to listOf(ranges)))).getValue("SOME-IP").first())
+    }
+
+    /** The core refuses a whole configuration over a record with anything in it but an address and a prefix. */
+    @Test fun aRangeIsWrittenAnew() = runTest {
+        val plain = GeoFixtures.range("192.0.2.0", 24)
+        val more = ProtoWriter(256).apply { raw(plain, 0, plain.size); field(9, ByteArray(200), 0, 200) }.bytes()
+        val torn = plain + byteArrayOf(0x1a, 0x7f)
+        val narrowest = GeoFixtures.range(ByteArray(16) { 1 }, 128)
+        val entry = GeoFixtures.entry("some", listOf(more, torn, plain, narrowest))
+        val written = ProtoWriter(64).apply { repeat(3) { field(2, plain, 0, plain.size) }; field(2, narrowest, 0, narrowest.size) }.bytes()
+        assertContentEquals(written, GeoFixtures.addresses(taken(entry, "some")).bytes)
+    }
+
+    /** What stops being an entry half way may have lost anything: it says so, and the one behind it is read. */
+    @Test fun anEntryThatBreaksOffSaysSo() = runTest {
+        val whole = GeoFixtures.name(Name(GeoFixtures.DOMAIN, "a.example"))
+        // A field past the entry's end, a group (which nobody writes any more), a number that does not end.
+        for (after in listOf(GeoFixtures.BREAK, byteArrayOf(0x0b), ByteArray(3) { -1 }, byteArrayOf(0x09, 1))) {
+            val taken = GeoFixtures.Taken()
+            val both = GeoFixtures.entry("torn", listOf(whole), after) + GeoFixtures.entry("next", listOf(whole))
+            GeoCutter(setOf("torn", "next"), taken).read(GeoFixtures.Bytes(both, 7), canJump = false)
+            assertEquals(setOf("TORN", "NEXT"), taken.found.keys)
+            assertEquals(setOf("TORN"), taken.broken)
+        }
     }
 
     /** A file that says "everything" would send everything straight out, or nowhere. */
@@ -147,22 +219,24 @@ class GeoFileTest {
             )
         )
         val taken = taken(entry, "all")
-        assertEquals(2, GeoRecords.addresses(taken, 100, narrow = true)?.count)
-        assertEquals(5, GeoRecords.addresses(taken, 100)?.count)
+        assertEquals(2, GeoFixtures.addresses(taken, narrow = true).count)
+        assertEquals(5, GeoFixtures.addresses(taken).count)
     }
 
     /** `reverse_match`: every address but these. Read as a list it would say the opposite. */
-    @Test fun anEntryOfEveryAddressButItsOwnIsNotCarried() = runTest {
+    @Test fun anEntryOfEveryAddressButItsOwnSaysSo() = runTest {
         val not = ProtoWriter(8).apply { varintField(3, 1) }.bytes()
         val entry = GeoFixtures.entry("not", listOf(GeoFixtures.range("192.0.2.0", 24)), after = not)
-        assertNull(GeoRecords.addresses(taken(entry, "not"), 100))
+        val taken = GeoFixtures.Taken()
+        GeoCutter(setOf("not"), taken).read(GeoFixtures.Bytes(entry, 3), canJump = false)
+        assertEquals(setOf("NOT"), taken.reversed)
     }
 
     @Test fun anItemThatNamesItselfNeedsNoFile() {
         val named = listOf("full:exact.example", "keyword:bank", "regexp:^ads\\d", "domain:ir").map { assertNotNull(GeoRecords.name(it), it) }
         assertEquals(
             mapOf("BLOCK" to listOf("full:exact.example", "keyword:bank", "regexp:^ads[0-9]", "domain:ir"), "DIRECT" to emptyList()),
-            GeoFixtures.read(GeoRecords.file(listOf("block" to named, "direct" to emptyList())))
+            GeoFixtures.read(GeoFixtures.file(listOf("block" to named, "direct" to emptyList())))
         )
         assertNull(GeoRecords.name("geosite:cn"))
     }

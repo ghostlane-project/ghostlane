@@ -115,7 +115,9 @@ fun RouterExportSheet(entries: List<RouterEntry>, onCopy: (String) -> Unit, onDi
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             val forms = listOfNotNull(
                                 LINK to entry.link,
-                                RouterExport.singBoxOutbound(entry.spec)?.let { SING_BOX to it },
+                                RouterExport.singBoxOutbound(entry.spec)?.let { outbound ->
+                                    (RouterExport.singBoxMinimumVersion(entry.spec)?.let { "$SING_BOX $it+" } ?: SING_BOX) to outbound
+                                },
                                 RouterExport.xrayOutbound(entry.spec)?.let { outbound ->
                                     (RouterExport.xrayMinimumVersion(entry.spec)?.let { "$XRAY $it+" } ?: XRAY) to outbound
                                 }
@@ -147,8 +149,8 @@ private const val SING_BOX = "sing-box"
 private const val XRAY = "Xray"
 
 /** `VLESS · Reality · XHTTP`: what a router's own form will ask for, in its words. */
-private fun OutboundSpec.routerLabel(): String = when (this) {
-    is OutboundSpec.Vless -> listOf("VLESS", if (publicKey.isNotBlank()) "Reality" else "TLS", transport.routerLabel())
+internal fun OutboundSpec.routerLabel(): String = when (this) {
+    is OutboundSpec.Vless -> listOf("VLESS", if (publicKey.isNotBlank()) "Reality" else if (plain) "No TLS" else "TLS", transport.routerLabel())
     is OutboundSpec.Hysteria2 -> listOf("Hysteria2")
     is OutboundSpec.Trojan -> listOf("Trojan", transport.routerLabel())
     is OutboundSpec.Shadowsocks -> listOf("Shadowsocks", method)

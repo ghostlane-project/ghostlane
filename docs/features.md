@@ -13,6 +13,9 @@ Everything the Ghostlane app does, feature by feature and platform by platform. 
 - A list made for another client: its link (`happ://add/…`, `clash://…`,
   `sing-box://…` and others) and its body, when that is a set of Xray or
   sing-box configs or a Clash config (see [Server lists](server-lists.md)).
+  On Android a press on a button made for v2rayNG, Hiddify, sing-box, Clash,
+  Clash Meta or FlClashX can open the app, and Android asks which app when there
+  are several; on an iPhone and on a computer the link is copied and pasted.
 - A list with no servers says why: ended, out of traffic, paused, closed, or no
   place for this device.
 - What the provider says about your plan: quota, expiry, a short note, its own

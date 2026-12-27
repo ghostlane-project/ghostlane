@@ -24,7 +24,7 @@ import org.olcbox.app.net.core.putVless
  *
  * With no TLS (`security=none`) the link is this kind's and is refused
  * ([NEEDS_TLS]): HTTP/2 over a clear connection is no line anyone serves.
- * A link with Vision is refused too ([NO_FLOW]): Vision runs on raw TCP only.
+ * A link with Vision is refused too ([NO_FLOW]): Vision has no place over HTTP/2.
  */
 internal object VlessHttp2 : CoreLine {
     const val TLS = "vless-http2-tls"
@@ -52,7 +52,8 @@ internal object VlessHttp2 : CoreLine {
     }
 
     /**
-     * Refused: no TLS ([NEEDS_TLS]), a flow ([NO_FLOW]), and for a Reality
+     * Refused: no TLS ([NEEDS_TLS]), a flow ([NO_FLOW]), a VLESS encryption
+     * the core cannot read, and for a Reality
      * line what [Reality] refuses (waived certificate checks, no server
      * name). A link over TLS that waives the certificate check is carried:
      * the waiver is the link's own.
@@ -63,6 +64,7 @@ internal object VlessHttp2 : CoreLine {
         return when {
             spec.plain && !reality -> NEEDS_TLS
             spec.flow != null -> NO_FLOW
+            CoreSupport.encryptionRefusal(spec.encryption) != null -> CoreSupport.encryptionRefusal(spec.encryption)
             reality && spec.insecure -> CoreRefusal.WAIVED_CHECKS
             reality && spec.sni.isBlank() -> "a Reality line with no server name"
             else -> null

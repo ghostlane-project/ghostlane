@@ -5,7 +5,20 @@
 # build-ghostlane-core-ios.sh. Moving the core is a change of this one line
 # (the UniFFI Swift is generated from the library at each build).
 #
-# Now: ghostlane-project/xray-rust d402ec12 (the head merged into the fork's ghostlane):
+# Now: ghostlane-project/xray-rust 5807988b (the head merged into the fork's ghostlane by #34):
+# d402ec12 + the original project's 0.12.0 and its main of 2026-12-26 (#29); the desktop
+# engine follows the computer to another network (#30); a DION join lost as its media comes
+# up is heard (#31); on Windows a connection another program takes over goes out through
+# that program, and a UDP carrier outlives its server's restart (#32); rooms send and read
+# every packet of a frame alone, keep the line's queue short and have the whole window under
+# way, and a lost packet costs its frame alone (#33); a VMess transfer goes on past 65,536
+# records, a site list of 1.8 million names loads, and 32-bit ARM builds again (#34). The
+# rooms' engine is olcrtc f48fbe08 (v0.21.0 and its live checks). iOS closure: changed (every
+# crate of the workspace and most libraries under it), the library is 6143024 bytes larger
+# (263103504; Core build 52166947435): over the 131072 of one move, raised for this one by
+# name (IOS_SIZE_MAX_GROWTH=6291456). Linked and stripped it is 1122448 bytes larger on arm64
+# Android.
+# Before it: ghostlane-project/xray-rust d402ec12 (the fork's ghostlane):
 # 1764d66e + a name asked beside the tunnel gets an answer from a DNS server that works:
 # the network's own is asked first and its word stands, the others at once when it refuses,
 # fails or cannot be reached, and beside it while it is late (#27). iOS closure: changed
@@ -216,5 +229,5 @@
 # end logged at info + ghostlane-core's `boring` feature (1.0.476: VK Calls'
 # SFU refused str0m's own DTLS hello with handshake_failure) + the VK, MTS and DTLS diagnostics at info (1.0.477: VK's hello unanswered; 1.0.478: no data channel opened, audio only; 1.0.479: none still) + sctp-proto vendored, reading the INIT ACK's Unrecognized Parameter VK's SFU sends (the channels open) + a VK signalling socket silent for 30 s is ended and the call rejoined; the debugging diagnostics back at debug (store build).
 GHOSTLANE_CORE_REPO="${GHOSTLANE_CORE_REPO:-ghostlane-project/xray-rust}"
-GHOSTLANE_CORE_COMMIT=d402ec1204f0e84053a0a0216c2a6e960075e3d2
+GHOSTLANE_CORE_COMMIT=5807988b23bc6c0e4f0dba8ab88cec2a1a704a8b
 GHOSTLANE_CORE_TOOLCHAIN="${GHOSTLANE_CORE_TOOLCHAIN:-1.96.0}"

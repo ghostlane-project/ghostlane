@@ -107,16 +107,30 @@ internal fun windowsPowerShellBlocking(script: String, timeoutSeconds: Long = 15
         windowsPowerShellCommand(script)
     ).redirectErrorStream(true).start()
     process.outputStream.close()
-    val output = StringBuilder()
+    return outcome(process, "PowerShell", timeoutSeconds)
+}
+
+/** What [process], called [name], printed once it has ended well; a failure says what it had printed by then. */
+internal fun outcome(process: Process, name: String, timeoutSeconds: Long): String {
+    val output = StringBuffer()
     val reader = Thread {
-        output.append(process.inputStream.bufferedReader(Charsets.UTF_8).readText())
-    }.also { it.start() }
-    if (!process.waitFor(timeoutSeconds, TimeUnit.SECONDS)) {
-        process.destroyForcibly()
-        error("PowerShell timed out after $timeoutSeconds s")
-    }
+        // Kept as it comes: one that is ended half way has said something too.
+        runCatching {
+            process.inputStream.bufferedReader(Charsets.UTF_8).use { text ->
+                val piece = CharArray(4096)
+                while (true) {
+                    val count = text.read(piece)
+                    if (count < 0) break
+                    output.append(piece, 0, count)
+                }
+            }
+        }
+    }.also { it.isDaemon = true; it.start() }
+    val ended = process.waitFor(timeoutSeconds, TimeUnit.SECONDS)
+    if (!ended) process.destroyForcibly()
     reader.join(2_000)
     val text = output.toString().trim()
-    check(process.exitValue() == 0) { text.ifBlank { "PowerShell failed with code ${process.exitValue()}" } }
+    if (!ended) error("$name timed out after $timeoutSeconds s\n$text".trim())
+    check(process.exitValue() == 0) { text.ifBlank { "$name failed with code ${process.exitValue()}" } }
     return text
 }

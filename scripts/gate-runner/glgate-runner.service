@@ -12,10 +12,12 @@ User=glgate
 Group=glgate
 UMask=0077
 ExecStart=/var/lib/glgate/sbin/outer.sh
+# A runner ends with its job, and that counts as a restart like any other: after
+# the fifth job the longest wait below is what passes between two of them.
 Restart=always
 RestartSec=10
 RestartSteps=5
-RestartMaxDelaySec=300
+RestartMaxDelaySec=30
 KillMode=control-group
 TimeoutStopSec=20
 

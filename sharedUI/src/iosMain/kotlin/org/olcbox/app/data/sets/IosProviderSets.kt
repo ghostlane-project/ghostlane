@@ -6,6 +6,8 @@ import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.usePinned
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.io.RawSink
+import kotlinx.io.RawSource
 import org.olcbox.app.net.core.CoreBlockedOnly
 import platform.Foundation.NSCachesDirectory
 import platform.Foundation.NSData
@@ -22,7 +24,7 @@ import platform.posix.rename
 
 /** Where this iPhone keeps the sets of its lists' routing profiles. */
 object IosProviderSets {
-    private val keeper by lazy { ProviderSetsKeeper(IosProviderSetsStore(), IPHONE_NAMES, IPHONE_ADDRESSES) }
+    private val keeper by lazy { ProviderSetsKeeper(IosProviderSetsStore(), SetsRoom.IPHONE) }
 
     /** The one keeper of the process: two of them would download the same files beside each other. */
     fun keeper(): ProviderSetsKeeper = keeper
@@ -37,14 +39,6 @@ object IosProviderSets {
         val name = CoreBlockedOnly.FILE.name
         store.readForCore(name)?.let(CoreBlockedOnly::isTheList) == true || store.writeForCore(name, CoreBlockedOnly.bytes())
     }
-
-    /**
-     * What an iPhone's tunnel has room for: it has 50 MB for everything, and
-     * the two largest lists people use together, 275,000 names and 89,000
-     * ranges, take 12 MB of them.
-     */
-    private const val IPHONE_NAMES = 300_000
-    private const val IPHONE_ADDRESSES = 120_000
 }
 
 /**
@@ -103,6 +97,14 @@ internal class IosProviderSetsStore : ProviderSetsStore {
     override fun delete(name: String) {
         dir?.let { files.removeItemAtPath("$it/$name", null) }
     }
+
+    override fun sink(name: String, append: Boolean): RawSink? =
+        dir?.takeIf(::made)?.let { fileSink("$it/$name", append) }
+
+    override fun source(name: String): RawSource? = dir?.let { fileSource("$it/$name") }
+
+    override fun move(from: String, to: String): Boolean =
+        dir?.let { rename("$it/$from", "$it/$to") == 0 } == true
 
     override fun handToCore(name: String, target: String): String? {
         val source = dir?.let { "$it/$name" }?.takeIf { files.fileExistsAtPath(it) } ?: return null

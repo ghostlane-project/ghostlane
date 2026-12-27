@@ -1,6 +1,7 @@
 package org.olcbox.app.data.sets
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -9,6 +10,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.io.RawSink
+import kotlinx.io.RawSource
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -20,7 +23,10 @@ import org.olcbox.app.net.ListedSets
 import org.olcbox.app.net.ReadySets
 import org.olcbox.app.util.nowMillis
 
-/** A folder of the app's own, for what can be downloaded again. Every call may fail; none throws. */
+/**
+ * A folder of the app's own, for what can be downloaded again. Every call may
+ * fail; none throws, though writing to a [sink] or reading a [source] may.
+ */
 interface ProviderSetsStore {
     fun names(): List<String>
     /** The size of [name], or null when there is none. */
@@ -29,6 +35,12 @@ interface ProviderSetsStore {
     /** Writes [bytes] in one step: a reader sees the old file or the new one. False when it could not. */
     fun write(name: String, bytes: ByteArray): Boolean
     fun delete(name: String)
+    /** [name] to be written piece by piece, from its beginning or behind what it has; null when it cannot be. */
+    fun sink(name: String, append: Boolean = false): RawSink?
+    /** [name] to be read piece by piece, or null when there is none. */
+    fun source(name: String): RawSource?
+    /** Puts the finished file [from] in the place of [to] in one step; false when it could not. */
+    fun move(from: String, to: String): Boolean
     /** Puts a copy of [name] into the folder the core reads geodata from, as [target], in one step; the folder's path, or null. */
     fun handToCore(name: String, target: String): String?
 }
@@ -50,12 +62,12 @@ class ProviderSetsKeeper internal constructor(
     private val store: ProviderSetsStore,
     private val files: GeoFiles,
     private val nowEpochMs: () -> Long = ::nowMillis,
-    private val maxNames: Int = MAX_NAMES,
-    private val maxAddresses: Int = MAX_ADDRESSES
+    private val room: SetsRoom = SetsRoom(),
+    private val dispatcher: CoroutineDispatcher = Dispatchers.IO
 ) {
-    /** Keeps the sets in [store], at most [maxNames] names and [maxAddresses] ranges for one profile. */
-    constructor(store: ProviderSetsStore, maxNames: Int = MAX_NAMES, maxAddresses: Int = MAX_ADDRESSES) :
-        this(store, HttpGeoFiles(), ::nowMillis, maxNames, maxAddresses)
+    /** Keeps the sets in [store], at most [room] for one profile. */
+    constructor(store: ProviderSetsStore, room: SetsRoom = SetsRoom()) :
+        this(store, HttpGeoFiles(), ::nowMillis, room)
 
     private val working = Mutex()
     private val failures = mutableMapOf<String, Failure>()
@@ -99,7 +111,7 @@ class ProviderSetsKeeper internal constructor(
             .filterNot { it.isEmpty() }
             .distinct()
             .associateBy { it.key() }
-        withContext(Dispatchers.IO) {
+        withContext(dispatcher) {
             working.withLock {
                 for (name in store.names()) {
                     if (name.substringBeforeLast('.') !in wanted) store.delete(name)
@@ -110,7 +122,7 @@ class ProviderSetsKeeper internal constructor(
                     val here = cutOf(key)
                     val stale = here == null ||
                         (sets.updated ?: 0) > (here.updated ?: 0) ||
-                        (renew && now - here.cutAt !in 0 until RENEW_AFTER_MS)
+                        (renew && (now - here.cutAt !in 0 until RENEW_AFTER_MS || here.isOutgrown))
                     if (!stale) continue
                     val failed = failureOf(key)
                     if (failed?.waits(now, proxy != null, sets.updated) == true) continue
@@ -150,31 +162,53 @@ class ProviderSetsKeeper internal constructor(
 
     private suspend fun cut(key: String, sets: ProviderSets, here: Cut?, proxy: SubscriptionFetchProxy?) {
         val items = RouteStep.entries.flatMap { sets.of(it) }
-        val names = files.asked(sets.namesUrl, items.codes("geosite:"), here?.namesTag, proxy)
-        val addresses = files.asked(sets.addressesUrl, items.codes("geoip:"), here?.addressesTag, proxy)
-        if (here != null && names !is GeoAnswer.Entries && addresses !is GeoAnswer.Entries) {
-            // Neither file is another one than it was.
-            check(store.write(key + INFO, here.copy(cutAt = nowEpochMs(), updated = sets.updated).encoded()))
-            return
+        val pieces = SetItems(sets, store, key, room)
+        // The same file is worth another look where there was no room for all that was wanted of it.
+        val known = here?.takeUnless { it.isOutgrown }
+        try {
+            val names = files.asked(sets.namesUrl, items.codes("geosite:"), known?.namesTag, proxy, pieces.names)
+            val addresses = files.asked(sets.addressesUrl, items.codes("geoip:"), known?.addressesTag, proxy, pieces.addresses)
+            if (known != null && names !is GeoAnswer.Entries && addresses !is GeoAnswer.Entries) {
+                // Neither file is another one than it was.
+                SetItems.kept { check(store.write(key + INFO, known.copy(cutAt = nowEpochMs(), updated = sets.updated).encoded())) }
+                return
+            }
+            // One file changed: the sets of both go into the one file kept, so both are needed.
+            val allNames = names.entries()
+                ?: files.asked(sets.namesUrl, items.codes("geosite:"), null, proxy, pieces.names).entries()
+            val allAddresses = addresses.entries()
+                ?: files.asked(sets.addressesUrl, items.codes("geoip:"), null, proxy, pieces.addresses).entries()
+            val built = pieces.write(key + NEW)
+            val cut = built.copy(
+                cutAt = nowEpochMs(),
+                updated = sets.updated,
+                namesTag = allNames?.tag,
+                addressesTag = allAddresses?.tag,
+                roomAge = ROOM_AGE
+            )
+            SetItems.kept {
+                // What describes the file goes last: without it the file is not there.
+                store.delete(key + INFO)
+                if (!store.move(key + NEW, key + DATA)) {
+                    // Something holds the file of before, which is as good as it was.
+                    here?.let { store.write(key + INFO, it.encoded()) }
+                    error("the file cannot be replaced")
+                }
+                check(store.write(key + INFO, cut.encoded()))
+            }
+        } finally {
+            pieces.discard()
+            store.delete(key + NEW)
         }
-        // One file changed: the sets of both go into the one file kept, so both are needed.
-        val allNames = names.entries() ?: files.asked(sets.namesUrl, items.codes("geosite:"), null, proxy).entries()
-        val allAddresses = addresses.entries() ?: files.asked(sets.addressesUrl, items.codes("geoip:"), null, proxy).entries()
-        val built = build(sets, allNames ?: GeoAnswer.NONE, allAddresses ?: GeoAnswer.NONE, maxNames, maxAddresses)
-        // What describes the file goes last: without it the file is not there.
-        store.delete(key + INFO)
-        check(store.write(key + DATA, built.file))
-        val cut = built.cut.copy(
-            cutAt = nowEpochMs(),
-            updated = sets.updated,
-            namesTag = allNames?.tag,
-            addressesTag = allAddresses?.tag
-        )
-        check(store.write(key + INFO, cut.encoded()))
     }
 
-    private suspend fun GeoFiles.asked(url: String, codes: Set<String>, tag: String?, proxy: SubscriptionFetchProxy?): GeoAnswer? =
-        if (codes.isEmpty()) null else entries(url, codes, tag, proxy)
+    private suspend fun GeoFiles.asked(
+        url: String,
+        codes: Set<String>,
+        tag: String?,
+        proxy: SubscriptionFetchProxy?,
+        into: GeoRecordSink
+    ): GeoAnswer? = if (codes.isEmpty()) null else entries(url, codes, tag, proxy, into)
 
     private fun GeoAnswer?.entries(): GeoAnswer.Entries? = this as? GeoAnswer.Entries
 
@@ -197,8 +231,13 @@ class ProviderSetsKeeper internal constructor(
         @SerialName("carried") val carried: Int = 0,
         @SerialName("missing") val missing: Int = 0,
         /** The missing ones among those that go through the tunnel. */
-        @SerialName("missing_tunnel") val missingTunnel: Int = 0
-    )
+        @SerialName("missing_tunnel") val missingTunnel: Int = 0,
+        /** The [ROOM_AGE] it was made under. */
+        @SerialName("room") val roomAge: Int = 1
+    ) {
+        /** Something found no room in it, and there may be more room now. */
+        val isOutgrown: Boolean get() = missing > 0 && roomAge < ROOM_AGE
+    }
 
     /** What stood in the way of a download, and since when. */
     @Serializable
@@ -222,10 +261,10 @@ class ProviderSetsKeeper internal constructor(
         }
     }
 
-    internal class Built(val file: ByteArray, val cut: Cut)
-
     companion object {
         private const val DATA = ".dat"
+        /** The next file while it is being written. */
+        private const val NEW = ".dat.new"
         private const val INFO = ".json"
         private const val RENEW_AFTER_MS = 7L * 24 * 60 * 60 * 1000
         private const val FAILURE = ".wait"
@@ -236,78 +275,30 @@ class ProviderSetsKeeper internal constructor(
         private const val RETRY_ANSWERED_MS = 24L * 60 * 60 * 1000
 
         /**
-         * The most names and ranges kept for one profile. The core holds about
-         * 25 bytes for a name; an iPhone's tunnel has 50 MB for everything, and
-         * a configuration 500,000 names with the app's own lists among them.
+         * The most names and ranges kept for one profile; an iPhone has less,
+         * [SetsRoom.IPHONE]. The largest public site list has 1,774,040 names,
+         * and the core takes 4,000,000 held this way in one configuration.
          */
-        const val MAX_NAMES = 300_000
+        const val MAX_NAMES = 2_000_000
         const val MAX_ADDRESSES = 300_000
 
+        /**
+         * The most keywords and patterns among those names. The core keeps at
+         * most 500,000 names of a configuration as text: these, and every kind
+         * of name an entry has fewer than 65,536 of, which the three entries
+         * of names a profile's file has can bring 393,210 of.
+         */
+        const val MAX_TEXTS = 80_000
+
+        /** The most patterns among those: the core makes a program of each, 16 KB by its own reckoning. */
+        const val MAX_PATTERNS = 2_000
+
+        /** The most the scratch files of one profile take on the disk; the core reads a file of 128 MiB at most. */
+        const val MAX_DISK = 120_000_000L
+
+        /** Counts the changes of what a profile has room for; 1 was 300,000 names at most. */
+        private const val ROOM_AGE = 2
+
         private val JSON = Json { ignoreUnknownKeys = true }
-
-        /** The order room is given in: what decides where traffic goes before what only blocks. */
-        private val ROOM_ORDER = listOf(RouteStep.Tunnel, RouteStep.Direct, RouteStep.Block)
-
-        /** One file of everything [sets] name, from the entries taken out of their files. */
-        internal fun build(
-            sets: ProviderSets,
-            names: GeoAnswer.Entries,
-            addresses: GeoAnswer.Entries,
-            maxNames: Int = MAX_NAMES,
-            maxAddresses: Int = MAX_ADDRESSES
-        ): Built {
-            val nameRecords = mutableMapOf<RouteStep, MutableList<GeoRecords>>()
-            val addressRecords = mutableMapOf<RouteStep, MutableList<GeoRecords>>()
-            var namesLeft = maxNames
-            var addressesLeft = maxAddresses
-            var carried = 0
-            var missing = 0
-            var missingTunnel = 0
-            for (step in ROOM_ORDER) {
-                for (item in sets.of(step)) {
-                    val value = item.substringAfter(':')
-                    val records = when {
-                        item.startsWith("geoip:") -> addresses.entries[value.uppercase()]
-                            ?.let { GeoRecords.addresses(it, addressesLeft, narrow = step != RouteStep.Tunnel) }
-                            ?.also { addressRecords.getOrPut(step) { mutableListOf() } += it; addressesLeft -= it.count }
-                        item.startsWith("geosite:") -> names.entries[value.substringBefore('@').uppercase()]
-                            ?.let { GeoRecords.names(it, value.split('@').drop(1), namesLeft) }
-                            ?.also { nameRecords.getOrPut(step) { mutableListOf() } += it; namesLeft -= it.count }
-                        namesLeft > 0 -> GeoRecords.name(item)
-                            ?.also { nameRecords.getOrPut(step) { mutableListOf() } += it; namesLeft -= it.count }
-                        else -> null
-                    }
-                    if (records != null && records.count > 0) {
-                        carried++
-                    } else {
-                        missing++
-                        if (step == RouteStep.Tunnel) missingTunnel++
-                    }
-                }
-            }
-            // Every entry is written, also one with nothing in it: a configuration written for the
-            // file before this one still finds what it names. The core refuses a list of no address,
-            // so one that would be empty holds an address no rule of a list is asked for.
-            val file = GeoRecords.file(
-                RouteStep.entries.flatMap { step ->
-                    listOf(
-                        ListedSets.nameCode(step) to nameRecords[step].orEmpty(),
-                        ListedSets.addressCode(step) to
-                            addressRecords[step].orEmpty().filter { it.count > 0 }.ifEmpty { listOf(GeoRecords.NOWHERE) }
-                    )
-                }
-            )
-            return Built(
-                file,
-                Cut(
-                    bytes = file.size.toLong(),
-                    names = nameRecords.mapValues { (_, records) -> records.sumOf { it.count } },
-                    addresses = addressRecords.mapValues { (_, records) -> records.sumOf { it.count } },
-                    carried = carried,
-                    missing = missing,
-                    missingTunnel = missingTunnel
-                )
-            )
-        }
     }
 }

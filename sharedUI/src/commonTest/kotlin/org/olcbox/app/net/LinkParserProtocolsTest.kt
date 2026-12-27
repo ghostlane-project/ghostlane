@@ -152,6 +152,56 @@ class LinkParserProtocolsTest {
         )) assertNull(LinkParser.parse(link), link)
     }
 
+    /** Hysteria's own link writer, and panels, put a path's `/` between the port and the query. */
+    @Test fun aSlashAfterThePortIsNoPartOfIt() {
+        val vless = assertIs<OutboundSpec.Vless>(
+            LinkParser.parse("vless://u@example.com:443/?security=reality&sni=s.example&pbk=P#V")
+        )
+        assertEquals("example.com" to 443, vless.host to vless.port)
+        val trojan = assertIs<OutboundSpec.Trojan>(LinkParser.parse("trojan://secret@192.0.2.1:8443/?sni=s.example#T"))
+        assertEquals("192.0.2.1" to 8443, trojan.host to trojan.port)
+        val hysteria = assertIs<OutboundSpec.Hysteria2>(LinkParser.parse("hysteria2://pw@example.com:443/?sni=s.example#H"))
+        assertEquals("example.com" to 443, hysteria.host to hysteria.port)
+        assertEquals("s.example", hysteria.sni)
+    }
+
+    /** Hysteria 2's own scheme: no port is 443, and of a port hopping list the first is dialled. */
+    @Test fun aHysteria2LinkMayLeaveThePortOutOrWriteAList() {
+        for ((link, address) in listOf(
+            "hysteria2://pw@example.com" to ("example.com" to 443),
+            "hy2://pw@example.com/?sni=s.example" to ("example.com" to 443),
+            "hy2://pw@192.0.2.1#H" to ("192.0.2.1" to 443),
+            "hy2://pw@192.0.2.1:8443,20000-50000/?sni=s" to ("192.0.2.1" to 8443),
+            "hy2://pw@192.0.2.1:20000-50000" to ("192.0.2.1" to 20000),
+            // An IPv6 address keeps its brackets, as it does with a port.
+            "hy2://pw@[2001:db8::1]" to ("[2001:db8::1]" to 443),
+            "hy2://pw@[2001:db8::1]/?sni=s" to ("[2001:db8::1]" to 443),
+            "hy2://pw@[2001:db8::1]:8443/" to ("[2001:db8::1]" to 8443),
+        )) {
+            val spec = assertIs<OutboundSpec.Hysteria2>(LinkParser.parse(link), link)
+            assertEquals(address, spec.host to spec.port, link)
+        }
+    }
+
+    @Test fun aPathOrAMissingPortIsStillNoServer() {
+        for (link in listOf(
+            "vless://u@example.com:443/path?security=tls",
+            "vless://u@example.com:443//?security=tls",
+            "vless://u@example.com/?security=tls",
+            "vless://u@[2001:db8::1]?security=tls",
+            "vless://u@example.com:443,8443?security=tls",
+            "trojan://secret@192.0.2.1:443/path",
+            "trojan://secret@192.0.2.1",
+            "hysteria2://pw@example.com:443/path?sni=s",
+            "hysteria2://pw@example.com/path?sni=s",
+            "hysteria2://pw@example.com:443,x",
+            "hysteria2://pw@example.com:443-",
+            "hysteria2://pw@example.com:",
+            "hysteria2://pw@[2001:db8::1]x",
+            "hysteria2://pw@",
+        )) assertNull(LinkParser.parse(link), link)
+    }
+
     @Test fun theImporterTakesEveryScheme() {
         listOf("vless://x", "hysteria2://x", "hy2://x", "trojan://x", "ss://x", "vmess://x", "socks://x", "socks5://x").forEach {
             assertTrue(LinkParser.supports(it), it)

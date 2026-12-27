@@ -39,9 +39,59 @@ internal object GeoFixtures {
         return ProtoWriter(bytes.size + 8).apply { field(1, bytes, 0, bytes.size) }.bytes()
     }
 
+    /** Behind an entry's records: a field that says it is longer than what is left of the entry. */
+    val BREAK = byteArrayOf(0x12, 0x7f, 0x01)
+
     fun sites(code: String, vararg names: Name): ByteArray = entry(code, names.map(::name))
 
     fun addresses(code: String, vararg ranges: Pair<String, Long>): ByteArray = entry(code, ranges.map { range(it.first, it.second) })
+
+    /** What a [GeoCutter] handed on: each entry's records, one after another as they stood in it. */
+    class Taken : GeoRecordSink {
+        private val entries = LinkedHashMap<String, ProtoWriter>()
+        val reversed = mutableSetOf<String>()
+        val broken = mutableSetOf<String>()
+        val found: Map<String, ByteArray> get() = entries.mapValues { it.value.bytes() }
+
+        override fun record(code: String, bytes: ByteArray, from: Int, to: Int) {
+            entries.getOrPut(code) { ProtoWriter(256) }.field(2, bytes, from, to)
+        }
+
+        override fun reversed(code: String) {
+            reversed += code
+        }
+
+        override fun broken(code: String) {
+            broken += code
+        }
+    }
+
+    /** The names among the records of [entry] that carry every one of [attributes]. */
+    fun names(entry: ByteArray, attributes: List<String> = emptyList()): GeoRecords =
+        kept(entry, NameRecords(attributes)::take)
+
+    fun addresses(entry: ByteArray, narrow: Boolean = false): GeoRecords = kept(entry, AddressRecords(narrow)::take)
+
+    private fun kept(entry: ByteArray, take: (ByteArray, Int, Int, ProtoWriter) -> Boolean): GeoRecords {
+        val out = ProtoWriter(256)
+        var count = 0
+        val records = ProtoReader(entry)
+        while (records.next()) if (take(entry, records.start, records.end, out)) count++
+        return GeoRecords(out.bytes(), count)
+    }
+
+    /** A geodata file of [entries], each under its name. */
+    fun file(entries: List<Pair<String, List<GeoRecords>>>): ByteArray {
+        var bytes = ByteArray(0)
+        for ((code, records) in entries) {
+            val inner = ProtoWriter(64)
+            code.uppercase().encodeToByteArray().let { inner.field(1, it, 0, it.size) }
+            records.forEach { inner.raw(it.bytes, 0, it.bytes.size) }
+            val entry = inner.bytes()
+            bytes += ProtoWriter(entry.size + 8).apply { field(1, entry, 0, entry.size) }.bytes()
+        }
+        return bytes
+    }
 
     /** Every entry of a file the app wrote: names as `type:value`, addresses as `a.b.c.d/n`. */
     fun read(file: ByteArray): Map<String, List<String>> {

@@ -40,6 +40,10 @@ v2rayNG, Stash, Shadowrocket and the forks of Clash. The address is read on the
 device and asked of nobody but the list's own host. What comes back has to be a
 list the app reads; many panels send one to an app they do not know.
 
+On Android a press on a button made for v2rayNG, Hiddify, sing-box, Clash, Clash
+Meta or FlClashX can open Ghostlane, and Android asks which app when there are
+several. On an iPhone and on a computer such a link is copied and pasted.
+
 A hidden link of another app (`happ://crypt5/…`) is another matter: only its
 maker knows what is in it, so Ghostlane opens only those whose provider arranged
 it.
@@ -64,7 +68,8 @@ of such a config can be pasted too, for its servers.
   servers are listed one by one, without those the list also names on their own.
 - A server is left out when a share link could not say what it needs: a chain
   through another server, an HTTP disguise over TCP, mKCP, QUIC as a transport,
-  VLESS encryption, a Shadowsocks plugin, ECH.
+  VLESS encryption, a Shadowsocks plugin, ECH. VLESS encryption is read from a
+  [share link](protocols.md) only.
 - Of a Clash config the servers under `proxies` are read, anchors and merges
   (`<<`) included. Those a `proxy-providers` entry points to are a list of their
   own: add its address.

@@ -76,6 +76,7 @@ class HostEngineTest {
         autoDetect: Boolean = false,
         bind: String? = null,
         runner: LineRunner? = null,
+        beforeLaunch: suspend (String) -> Unit = {},
     ) = LineRequest(
         spec = requireNotNull(LinkParser.parse(link)),
         kind = "Vless",
@@ -88,6 +89,7 @@ class HostEngineTest {
         bindInterface = bind,
         anotherPort = { error("a line of one process asks for no second port") },
         runner = runner,
+        beforeLaunch = beforeLaunch,
     )
 
     private val noName: ServerAddress = { host, _, _ -> error("asked for $host") }
@@ -476,6 +478,25 @@ class HostEngineTest {
         assertTrue("ghostlane-engine: core: standing in" in said, said)
         assertTrue("ghostlane-engine: ended (stdin_closed)" in said, said)
         assertEquals(emptyList(), sessions.toFile().listFiles().orEmpty().toList(), "a session file outlived its run")
+    }
+
+    /** Whoever asked for the line hears which address it will dial, and the line's program waits for them. */
+    @Test
+    fun theServersAddressIsToldBeforeTheLinesProgramRuns() = runTest {
+        if (!posix()) return@runTest
+        val program = standIn(protocol = 1, run = SERVES)
+        val engine = HostEngine(host, binary = { program }, serverAddress = { _, _, _ -> "192.0.2.9" }, sessionParent = sessions)
+        for ((link, address) in listOf(named to "192.0.2.9", reality to "192.0.2.7")) {
+            val told = mutableListOf<Pair<String, Boolean>>()
+            val asked = request(link, beforeLaunch = { server ->
+                delay(50)
+                told += server to engine.line.anyRunning()
+            })
+            engine.line.start(asked)
+            assertEquals(listOf(address to false), told, "the address, and whether the program ran already")
+            assertTrue(engine.line.anyRunning())
+            engine.line.stopNow()
+        }
     }
 
     /**
