@@ -1,0 +1,666 @@
+diff --git a/cmd/olcrtc/zz_lab_phone.go b/cmd/olcrtc/zz_lab_phone.go
+new file mode 100644
+index 00000000..01618690
+--- /dev/null
++++ b/cmd/olcrtc/zz_lab_phone.go
+@@ -0,0 +1,13 @@
++package main
++
++import (
++	"os"
++
++	"github.com/openlibrecommunity/olcrtc/internal/hostprofile"
++)
++
++func init() {
++	if os.Getenv("OLC_LAB_PHONE") != "" {
++		hostprofile.UseConstrainedBuffers()
++	}
++}
+diff --git a/internal/engine/dion/dion.go b/internal/engine/dion/dion.go
+index e28e0d56..16f7eeda 100644
+--- a/internal/engine/dion/dion.go
++++ b/internal/engine/dion/dion.go
+@@ -27,6 +27,7 @@ import (
+ 	"github.com/pion/webrtc/v4"
+ 
+ 	authdion "github.com/openlibrecommunity/olcrtc/internal/auth/dion"
++	"github.com/openlibrecommunity/olcrtc/internal/labrtcp"
+ 	"github.com/openlibrecommunity/olcrtc/internal/engine"
+ 	"github.com/openlibrecommunity/olcrtc/internal/logger"
+ 	"github.com/openlibrecommunity/olcrtc/internal/protect"
+@@ -319,6 +320,7 @@ func (s *Session) readRTCP(sender *webrtc.RTPSender) {
+ 		if err != nil {
+ 			return
+ 		}
++		labrtcp.Note(packets)
+ 		for _, packet := range packets {
+ 			switch packet.(type) {
+ 			case *rtcp.PictureLossIndication, *rtcp.FullIntraRequest:
+diff --git a/internal/engine/mtslink/mtslink.go b/internal/engine/mtslink/mtslink.go
+index 50467ccb..6ae339f0 100644
+--- a/internal/engine/mtslink/mtslink.go
++++ b/internal/engine/mtslink/mtslink.go
+@@ -28,6 +28,8 @@
+ package mtslink
+ 
+ import (
++	"os"
++	"github.com/pion/interceptor/pkg/nack"
+ 	"context"
+ 	"errors"
+ 	"fmt"
+@@ -40,6 +42,7 @@ import (
+ 	"github.com/pion/rtcp"
+ 	"github.com/pion/webrtc/v4"
+ 
++	"github.com/openlibrecommunity/olcrtc/internal/labrtcp"
+ 	"github.com/openlibrecommunity/olcrtc/internal/engine"
+ 	"github.com/openlibrecommunity/olcrtc/internal/logger"
+ 	"github.com/openlibrecommunity/olcrtc/internal/protect"
+@@ -213,6 +216,9 @@ func (s *Session) newAPI() (*webrtc.API, error) {
+ 		{Type: "nack"}, {Type: "nack", Parameter: "pli"}, {Type: "ccm", Parameter: "fir"},
+ 		{Type: "goog-remb"}, {Type: "transport-cc"},
+ 	}
++	if os.Getenv("OLC_LAB_NOTWCC") != "" {
++		feedback = feedback[:3]
++	}
+ 	for _, c := range []struct {
+ 		params webrtc.RTPCodecParameters
+ 		kind   webrtc.RTPCodecType
+@@ -264,7 +270,17 @@ func (s *Session) newAPI() (*webrtc.API, error) {
+ 		settings.SetNetworkTypes(types)
+ 	}
+ 	registry := &interceptor.Registry{}
+-	if err := webrtc.RegisterDefaultInterceptorsWithOptions(
++	if os.Getenv("OLC_LAB_NOTWCC") != "" {
++		if err := webrtc.ConfigureNackWithOptions(media, registry, []nack.GeneratorOption{nack.GeneratorInterval(30 * time.Millisecond), nack.GeneratorMaxNacksPerPacket(5)}); err != nil {
++			return nil, err
++		}
++		if err := webrtc.ConfigureRTCPReports(registry); err != nil {
++			return nil, err
++		}
++		if err := webrtc.ConfigureSimulcastExtensionHeaders(media); err != nil {
++			return nil, err
++		}
++	} else if err := webrtc.RegisterDefaultInterceptorsWithOptions(
+ 		media, registry, engine.DefaultInterceptorOptions()...,
+ 	); err != nil {
+ 		return nil, fmt.Errorf("mtslink: interceptors: %w", err)
+@@ -352,6 +368,7 @@ func (s *Session) readRTCP(sender *webrtc.RTPSender) {
+ 		if err != nil {
+ 			return
+ 		}
++		labrtcp.Note(packets)
+ 		for _, packet := range packets {
+ 			switch packet.(type) {
+ 			case *rtcp.PictureLossIndication, *rtcp.FullIntraRequest:
+diff --git a/internal/engine/mtslink/signal.go b/internal/engine/mtslink/signal.go
+index e91dc0a9..6ef16e32 100644
+--- a/internal/engine/mtslink/signal.go
++++ b/internal/engine/mtslink/signal.go
+@@ -1,6 +1,7 @@
+ package mtslink
+ 
+ import (
++	"os"
+ 	"context"
+ 	"errors"
+ 	"fmt"
+@@ -56,7 +57,11 @@ func offerURL(join, audioPlayerMid string) (string, error) {
+ 		return "", fmt.Errorf("%w: the join URL does not parse", ErrNoEndpoint)
+ 	}
+ 	q := u.Query()
+-	q.Set("twcc", "true")
++	if os.Getenv("OLC_LAB_NOTWCC") != "" {
++		q.Set("twcc", "false")
++	} else {
++		q.Set("twcc", "true")
++	}
+ 	q.Set("originMid", audioPlayerMid)
+ 	q.Set("preferredPublishCodec", publishCodec)
+ 	u.RawQuery = q.Encode()
+diff --git a/internal/labrtcp/labrtcp.go b/internal/labrtcp/labrtcp.go
+new file mode 100644
+index 00000000..042222ec
+--- /dev/null
++++ b/internal/labrtcp/labrtcp.go
+@@ -0,0 +1,72 @@
++// Package labrtcp writes down what a relay reports about the published track; lab only.
++package labrtcp
++
++import (
++	"fmt"
++	"os"
++	"sync"
++	"time"
++
++	"github.com/pion/rtcp"
++)
++
++var (
++	mu      sync.Mutex
++	file    *os.File
++	from    time.Time
++	next    time.Time
++	nacked  int
++	reports int
++	worst   uint8
++	sum     int
++	jitter  uint32
++	total   uint32
++	other   = map[string]int{}
++)
++
++// Note counts one compound packet; every second a line goes to OLC_LAB_RTCP.
++func Note(packets []rtcp.Packet) {
++	mu.Lock()
++	defer mu.Unlock()
++	if file == nil {
++		name := os.Getenv("OLC_LAB_RTCP")
++		if name == "" {
++			return
++		}
++		f, err := os.Create(name)
++		if err != nil {
++			return
++		}
++		file, from = f, time.Now()
++		next = from.Add(time.Second)
++	}
++	for _, p := range packets {
++		switch p := p.(type) {
++		case *rtcp.TransportLayerNack:
++			for _, pair := range p.Nacks {
++				nacked += len(pair.PacketList())
++			}
++		case *rtcp.ReceiverReport:
++			for _, r := range p.Reports {
++				reports++
++				sum += int(r.FractionLost)
++				worst = max(worst, r.FractionLost)
++				jitter = max(jitter, r.Jitter)
++				total = max(total, r.TotalLost)
++			}
++		default:
++			other[fmt.Sprintf("%T", p)]++
++		}
++	}
++	if now := time.Now(); now.After(next) {
++		mean := 0.0
++		if reports > 0 {
++			mean = float64(sum) / float64(reports) / 2.56
++		}
++		fmt.Fprintf(file, "%6.1f s nacked %5d | reports %3d, lost: mean %5.1f %%, worst %5.1f %%, all told %d | jitter %5.1f ms | %v\n",
++			now.Sub(from).Seconds(), nacked, reports, mean, float64(worst)/2.56, total, float64(jitter)/90, other)
++		nacked, reports, sum, worst, jitter = 0, 0, 0, 0, 0
++		clear(other)
++		next = now.Add(time.Second)
++	}
++}
+diff --git a/internal/transport/vp8channel/inbound.go b/internal/transport/vp8channel/inbound.go
+index 06ebaebd..b4bb1b54 100644
+--- a/internal/transport/vp8channel/inbound.go
++++ b/internal/transport/vp8channel/inbound.go
+@@ -19,6 +19,10 @@ func (p *streamTransport) handleIncomingFrame(frame []byte) {
+ 		return
+ 	}
+ 	kcpPayload := frame[epochHdrLen:]
++	if p.labSeen != nil {
++		p.labSeen(frame)
++		return
++	}
+ 	if src == p.localEpochValue() || src == (p.localEpochValue()|controlEpochFlag) {
+ 		return // own loopback (data or control)
+ 	}
+diff --git a/internal/transport/vp8channel/kcp.go b/internal/transport/vp8channel/kcp.go
+index f309c64a..1473c6e1 100644
+--- a/internal/transport/vp8channel/kcp.go
++++ b/internal/transport/vp8channel/kcp.go
+@@ -269,6 +269,7 @@ func (r *kcpRuntime) readLoop(onData func([]byte)) {
+ //
+ // ai-generated: the window.
+ func (r *kcpRuntime) deliver(payload []byte) {
++	labEarKCP(payload)
+ 	r.conn.deliver(payload)
+ 	if r.named.Load() == 0 {
+ 		return
+diff --git a/internal/transport/vp8channel/lane.go b/internal/transport/vp8channel/lane.go
+index c989a17f..280b458c 100644
+--- a/internal/transport/vp8channel/lane.go
++++ b/internal/transport/vp8channel/lane.go
+@@ -134,10 +134,25 @@ func (l *dataLane) flush(p *streamTransport, write func([]byte) bool) bool {
+ 	case l.pace.grow(now, cmp.Or(p.growEvery, defaultGrowEvery), p.fullRate()):
+ 		l.resize(p)
+ 	}
+-	acked := l.sendAcks(p, write)
+-	sent := l.send(p, now, write)
++	var acked, sent bool
++	switch {
++	case labOne && l.queued() && (l.ackPending != nil || len(l.acks) > 0):
++		sent = l.labSendBoth(p, now, write)
++	default:
++		if labTS && l.queued() {
++			labDur.Store(int64(time.Millisecond))
++		}
++		acked = l.sendAcks(p, write)
++		if labTS && l.queued() && acked {
++			labDur.Store(int64(p.frameInterval - time.Millisecond))
++		} else {
++			labDur.Store(0)
++		}
++		sent = l.send(p, now, write)
++		labDur.Store(0)
++	}
+ 	if l.seen != nil {
+-		if share, changed := l.frames.judge(&l.seen.delivery, p.fullPackets()); changed {
++		if share, changed := l.frames.judge(&l.seen.delivery, p.fullPackets()); changed && !labNoCap {
+ 			l.resize(p)
+ 			logger.Infof("vp8channel: %s: %d%% of pushed packets answered, %s", l.name, int(share*100), l.frameNote())
+ 		}
+@@ -150,6 +165,7 @@ func (l *dataLane) flush(p *streamTransport, write func([]byte) bool) bool {
+ 		}
+ 		l.seen.tookPackets(unsentTicks * l.tickPackets(p))
+ 	}
++	l.labTrace(p, now)
+ 	return sent || acked
+ }
+ 
+@@ -269,11 +285,11 @@ func (l *dataLane) resize(p *streamTransport) {
+ 		return
+ 	}
+ 	segments := l.roomFor(p)
+-	if l.trip != nil {
++	if l.trip != nil && !labNoLine {
+ 		segments = l.line.window(segments)
+ 	}
+ 	rate := l.pace.rate
+-	if l.frames.limit > 0 {
++	if l.frames.limit > 0 && !labNoCap {
+ 		frameRate := float64(l.frames.limit*kcpMTU) * float64(time.Second) / float64(p.frameInterval)
+ 		if rate == 0 || frameRate < rate {
+ 			rate = frameRate
+@@ -289,7 +305,7 @@ func (l *dataLane) resize(p *streamTransport) {
+ // the window changed. In a dark spell there is none to look at: KCP goes on
+ // naming the last one it measured, and the window grew by it all the while.
+ func (l *dataLane) followLine(p *streamTransport, now int64) bool {
+-	if l.trip == nil {
++	if l.trip == nil || labNoLine {
+ 		return false
+ 	}
+ 	if l.darkSince != 0 {
+@@ -380,6 +396,9 @@ func (l *dataLane) queued() bool { return l.pending != nil || len(l.out) > 0 }
+ // the pace lets nothing out.
+ func (l *dataLane) allowed(p *streamTransport, now int64) int {
+ 	limit, allow := cmp.Or(l.frames.limit, p.fullPackets()), l.pace.allow(now)
++	if labNoCap {
++		limit = p.fullPackets()
++	}
+ 	switch {
+ 	case allow < 0:
+ 		return limit
+diff --git a/internal/transport/vp8channel/line.go b/internal/transport/vp8channel/line.go
+index d8ccd500..36068ef5 100644
+--- a/internal/transport/vp8channel/line.go
++++ b/internal/transport/vp8channel/line.go
+@@ -72,6 +72,8 @@ type lineWindow struct {
+ 	// one, and cutAt the round trip they began at.
+ 	before int
+ 	cutAt  time.Duration
++
++	labHigh, labVaries time.Duration
+ }
+ 
+ // window is the window where the peer takes most.
+@@ -95,7 +97,7 @@ func (w *lineWindow) judge(now int64, trip time.Duration, underway, most int) bo
+ 	}
+ 	w.heldAt = cmp.Or(w.heldAt, now)
+ 	if time.Duration(now-w.heldAt) < trip {
+-		w.since, w.low = now, 0
++		w.since, w.low, w.labHigh = now, 0, 0
+ 		return false
+ 	}
+ 	settled := time.Duration(now-w.since) - lineSettle
+@@ -103,21 +105,23 @@ func (w *lineWindow) judge(now int64, trip time.Duration, underway, most int) bo
+ 		return false
+ 	}
+ 	w.low = min(cmp.Or(w.low, trip), trip)
++	w.labHigh = max(w.labHigh, trip)
+ 	if w.low >= w.least+lineClear && settled < lineLook {
+ 		return false
+ 	}
+ 	w.heldAt = 0
++	w.labVaries = max(w.labHigh-w.low, w.labVaries*7/8)
+ 	w.limit = min(w.next(limit, underway), most)
+ 	return w.limit != limit
+ }
+ 
+ // next is the window after one of limit segments with underway not answered.
+ func (w *lineWindow) next(limit, underway int) int {
+-	over, aim := w.low-w.least, w.least+lineAim
+-	if over <= lineQueued {
++	over, aim := w.low-w.least, w.least+lineAim+w.labWide()
++	if over <= lineQueued+w.labWide() {
+ 		w.before = 0
+ 		switch {
+-		case over >= lineClear, w.queued && limit < 2*minCapWindow:
++		case over >= lineClear+w.labWide(), w.queued && limit < 2*minCapWindow:
+ 			w.queued = true
+ 			return limit + limit/8
+ 		case w.queued:
+@@ -146,3 +150,7 @@ func (w *lineWindow) pathIsLonger(limit int, aim time.Duration) bool {
+ 	made := max(w.cutAt*time.Duration(limit)/time.Duration(w.before), aim)
+ 	return limit <= max(w.before/2, minCapWindow) && w.low > (w.cutAt+made)/2
+ }
++
++func (w *lineWindow) labWide() time.Duration {
++	return min(w.labVaries*time.Duration(labRng)/100, time.Duration(labRngMax)*time.Millisecond)
++}
+diff --git a/internal/transport/vp8channel/rtp_reader.go b/internal/transport/vp8channel/rtp_reader.go
+index 09f0c0c9..6ac1318f 100644
+--- a/internal/transport/vp8channel/rtp_reader.go
++++ b/internal/transport/vp8channel/rtp_reader.go
+@@ -558,6 +558,7 @@ func newTrackReader(c *carrier) *trackReader {
+ // push adds a packet of the track and hands on the frames it completes, each
+ // valid until onFrame returns.
+ func (r *trackReader) push(pkt *rtp.Packet, onFrame func([]byte)) {
++	labEarPacket(pkt)
+ 	build := func(state frameAssembler) func(*rtp.Packet) {
+ 		return func(ordered *rtp.Packet) {
+ 			if frame := state.processRTPPacket(ordered); frame != nil {
+diff --git a/internal/transport/vp8channel/transport.go b/internal/transport/vp8channel/transport.go
+index 18070e43..f1436463 100644
+--- a/internal/transport/vp8channel/transport.go
++++ b/internal/transport/vp8channel/transport.go
+@@ -225,6 +225,8 @@ type streamTransport struct {
+ 	// write charges it; the bulk writers ask it first.
+ 	// ai-generated: this field (olcrtc#26).
+ 	limiter *common.PublishLimiter
++	labQuiet atomic.Bool
++	labSeen  func([]byte)
+ 	// sendWindow is the KCP send window every plane of this transport runs
+ 	// with: a round trip of the ceiling when there is one, the relay's own
+ 	// appetite when there is not. ai-generated: this field (olcrtc#26).
+diff --git a/internal/transport/vp8channel/writer.go b/internal/transport/vp8channel/writer.go
+index 78511e2f..70286877 100644
+--- a/internal/transport/vp8channel/writer.go
++++ b/internal/transport/vp8channel/writer.go
+@@ -99,7 +99,7 @@ func (p *streamTransport) writeLocked(data []byte, keyframe bool) bool {
+ 	} else {
+ 		written = p.track.WriteSample(media.Sample{
+ 			Data:     data,
+-			Duration: p.frameInterval,
++			Duration: labDuration(p.frameInterval),
+ 		}) == nil
+ 	}
+ 	if written {
+@@ -306,6 +306,9 @@ func (p *streamTransport) writerLoop() {
+ 		case <-p.closeCh:
+ 			return
+ 		case <-ticker.C:
++			if p.labQuiet.Load() {
++				continue
++			}
+ 			// Priority 0: keep a decodable keyframe flowing for the SFU.
+ 			w.forceKeepalive()
+ 			// Priority 1+2: drain all control frames before any bulk data.
+diff --git a/internal/transport/vp8channel/zz_lab_ear.go b/internal/transport/vp8channel/zz_lab_ear.go
+new file mode 100644
+index 00000000..4059365f
+--- /dev/null
++++ b/internal/transport/vp8channel/zz_lab_ear.go
+@@ -0,0 +1,139 @@
++package vp8channel
++
++import (
++	"encoding/binary"
++	"fmt"
++	"os"
++	"slices"
++	"sync"
++	"time"
++
++	"github.com/pion/rtp"
++)
++
++// What one end hears, a line a second to OLC_LAB_EAR: what is missing from the
++// tracks when it is their turn, what of it comes later, and how long KCP's
++// packets were on their way against the quickest of the session.
++type labEarTrack struct {
++	begun         bool
++	top           uint16
++	missing       map[uint16]time.Time
++	in, gap, late int
++	never, bytes  int
++}
++
++var (
++	labEarMu     sync.Mutex
++	labEarFile   *os.File
++	labEarOff    = os.Getenv("OLC_LAB_EAR") == ""
++	labEarFrom   = time.Now()
++	labEarNext   time.Time
++	labEarTracks = map[uint32]*labEarTrack{}
++	labEarLeast  = map[byte]int32{}
++	labEarWays   = map[byte][]int32{}
++	labEarSegs   = map[byte]int{}
++	labEarFilled []int32
++)
++
++func labEarPacket(pkt *rtp.Packet) {
++	if labEarOff {
++		return
++	}
++	labEarMu.Lock()
++	defer labEarMu.Unlock()
++	now := time.Now()
++	t := labEarTracks[pkt.SSRC]
++	if t == nil {
++		t = &labEarTrack{missing: map[uint16]time.Time{}}
++		labEarTracks[pkt.SSRC] = t
++	}
++	t.in++
++	t.bytes += len(pkt.Payload)
++	seq := pkt.SequenceNumber
++	switch {
++	case !t.begun:
++		t.begun, t.top = true, seq
++	case seq == t.top:
++	case seqLess(t.top, seq):
++		for s := t.top + 1; s != seq; s++ {
++			t.missing[s] = now
++			t.gap++
++		}
++		t.top = seq
++	default:
++		if since, ok := t.missing[seq]; ok {
++			t.late++
++			labEarFilled = append(labEarFilled, int32(now.Sub(since).Milliseconds()))
++			delete(t.missing, seq)
++		}
++	}
++	for s, since := range t.missing {
++		if now.Sub(since) > time.Second {
++			t.never++
++			delete(t.missing, s)
++		}
++	}
++	labEarLine(now)
++}
++
++func labEarKCP(payload []byte) {
++	if labEarOff {
++		return
++	}
++	labEarMu.Lock()
++	defer labEarMu.Unlock()
++	now := uint32(time.Now().UnixMilli())
++	for len(payload) >= 24 {
++		cmd, ts, size := payload[4], binary.LittleEndian.Uint32(payload[8:]), int(binary.LittleEndian.Uint32(payload[20:]))
++		if cmd == 81 || cmd == 82 {
++			way := int32(now - ts)
++			if least, ok := labEarLeast[cmd]; !ok || way < least {
++				labEarLeast[cmd] = way
++			}
++			labEarWays[cmd] = append(labEarWays[cmd], way)
++			labEarSegs[cmd]++
++		}
++		if size < 0 || 24+size > len(payload) {
++			return
++		}
++		payload = payload[24+size:]
++	}
++}
++
++func labEarLine(now time.Time) {
++	if labEarNext.IsZero() {
++		labEarNext = now.Add(time.Second)
++		labEarFile, _ = os.Create(os.Getenv("OLC_LAB_EAR"))
++		return
++	}
++	if now.Before(labEarNext) || labEarFile == nil {
++		return
++	}
++	labEarNext = now.Add(time.Second)
++	fmt.Fprintf(labEarFile, "%s %6.1f s", now.UTC().Format("15:04:05"), now.Sub(labEarFrom).Seconds())
++	for ssrc, t := range labEarTracks {
++		if t.in > 20 {
++			fmt.Fprintf(labEarFile, " | track %04x: %5d in, %5.1f Mbit/s, missing %4d, came later %4d, never %4d", ssrc&0xffff, t.in, float64(t.bytes)*8/1e6, t.gap, t.late, t.never)
++		}
++		t.in, t.bytes, t.gap, t.late, t.never = 0, 0, 0, 0, 0
++	}
++	if len(labEarFilled) > 0 {
++		slices.Sort(labEarFilled)
++		fmt.Fprintf(labEarFile, " (median %d ms later)", labEarFilled[len(labEarFilled)/2])
++		labEarFilled = nil
++	}
++	for _, cmd := range []byte{81, 82} {
++		w := labEarWays[cmd]
++		if len(w) == 0 {
++			continue
++		}
++		slices.Sort(w)
++		name := "data"
++		if cmd == 82 {
++			name = "answers"
++		}
++		fmt.Fprintf(labEarFile, " | %s: %5d, behind the quickest: least %d, median %d, most %d ms", name, len(w), w[0]-labEarLeast[cmd], w[len(w)/2]-labEarLeast[cmd], w[len(w)-1]-labEarLeast[cmd])
++		labEarWays[cmd] = nil
++	}
++	fmt.Fprintln(labEarFile)
++}
+diff --git a/internal/transport/vp8channel/zz_lab_trace.go b/internal/transport/vp8channel/zz_lab_trace.go
+new file mode 100644
+index 00000000..0744511b
+--- /dev/null
++++ b/internal/transport/vp8channel/zz_lab_trace.go
+@@ -0,0 +1,109 @@
++package vp8channel
++
++import (
++	"fmt"
++	"os"
++	"strconv"
++	"sync"
++	"sync/atomic"
++	"time"
++
++	kcp "github.com/xtaci/kcp-go/v5"
++)
++
++var (
++	labNoLine = os.Getenv("OLC_LAB_NOLINE") != ""
++	labNoCap  = os.Getenv("OLC_LAB_NOCAP") != ""
++	labPath   = os.Getenv("OLC_LAB_TRACE")
++	labRng    = labNum("OLC_LAB_RNG", 0)
++	labRngMax = labNum("OLC_LAB_RNGMAX", 240)
++	labOne    = os.Getenv("OLC_LAB_ONE") != ""
++	labTS     = os.Getenv("OLC_LAB_TS") != ""
++	labStill  = os.Getenv("OLC_LAB_STILL") != ""
++	labDur    atomic.Int64
++	labMu     sync.Mutex
++	labNext   int64
++	labWas    kcp.Snmp
++	labFile   *os.File
++)
++
++func (l *dataLane) labTrace(p *streamTransport, now int64) {
++	if labPath == "" || l.seen == nil || l.seen.underway() == 0 {
++		return
++	}
++	labMu.Lock()
++	defer labMu.Unlock()
++	if now < labNext {
++		return
++	}
++	labNext = now + int64(200*time.Millisecond)
++	if labFile == nil {
++		labFile, _ = os.OpenFile(labPath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
++	}
++	s := kcp.DefaultSnmp.Copy()
++	trip := time.Duration(0)
++	if l.trip != nil {
++		trip = l.trip()
++	}
++	fmt.Fprintf(labFile, "%7d under %4d window %4d of %4d (queued %v before %d) trip %4d varies %3d least %4d low %4d | frame cap %2d pace %4d KiB/s dark %v out %3d | segs %5d again %4d (fast %4d early %3d lost %3d) in %5d twice %4d\n",
++		now/1e6, l.seen.underway(), l.line.window(l.roomFor(p)), l.roomFor(p), l.line.queued, l.line.before, trip.Milliseconds(), l.line.labVaries.Milliseconds(), l.line.least.Milliseconds(), l.line.low.Milliseconds(),
++		l.frames.limit, int(l.pace.rate)>>10, l.darkSince != 0, len(l.out),
++		s.OutSegs-labWas.OutSegs, s.RetransSegs-labWas.RetransSegs, s.FastRetransSegs-labWas.FastRetransSegs, s.EarlyRetransSegs-labWas.EarlyRetransSegs, s.LostSegs-labWas.LostSegs, s.InSegs-labWas.InSegs, s.RepeatSegs-labWas.RepeatSegs)
++	labWas = *s
++}
++
++func labNum(name string, def int) int {
++	if n, err := strconv.Atoi(os.Getenv(name)); err == nil {
++		return n
++	}
++	return def
++}
++
++func labDuration(d time.Duration) time.Duration {
++	if own := labDur.Load(); own != 0 {
++		return time.Duration(own)
++	}
++	if labStill {
++		return 12 * time.Microsecond
++	}
++	return d
++}
++
++// labSendBoth writes the waiting acknowledgements and this tick's data in one sample.
++func (l *dataLane) labSendBoth(p *streamTransport, now int64, write func([]byte) bool) bool {
++	first := l.ackPending
++	l.ackPending = nil
++	if first == nil {
++		first = <-l.acks
++	}
++	sample, pending := p.batchSampleFrom(l.acks, first, l.ackBuf[:0])
++	l.ackPending = pending
++	limit := l.allowed(p, now)
++	for n := 0; n < limit; n++ {
++		frame := l.take()
++		if frame == nil {
++			break
++		}
++		if len(frame.data) <= epochHdrLen {
++			frame.release()
++			continue
++		}
++		payload := frame.data[epochHdrLen:]
++		if len(sample)+2+len(payload) > defaultMaxPayloadSize {
++			l.pending = frame
++			break
++		}
++		sample = appendBatchPacket(sample, payload)
++		frame.release()
++	}
++	if write(sample) && l.notePushes(sample) && l.pushSince == 0 {
++		l.pushSince = now
++	}
++	l.heldBack = false
++	l.pace.wrote(now, len(sample))
++	queued := l.queued()
++	l.pace.held = l.pace.held || (l.pace.rate > 0 && queued)
++	l.frames.held = l.frames.held || (limit == l.frames.limit && queued)
++	l.ackBuf = sample[:0]
++	return true
++}
