@@ -13,9 +13,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lines: ["reality,hysteria2", "xhttp,websocket", "grpc,trojan", "vmess,shadowsocks"]
+        lines: ["reality,lists", "hysteria2,xhttp", "websocket,grpc", "trojan,vmess", "shadowsocks"]
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -27,19 +27,25 @@ jobs:
           set -euo pipefail
           . scripts/speed/lab.env
           python3 -I scripts/speed/speed.py fetch engines
-          mkdir package && cd package
-          name="ghostlane-cli-${VERSION}-linux-amd64.tar.gz"
-          base="https://github.com/ghostlane-project/ghostlane/releases/download/v${VERSION}"
-          curl -fsSLO --retry 5 --retry-all-errors "$base/$name"
-          curl -fsSLO --retry 5 --retry-all-errors "$base/ghostlane-cli-${VERSION}-SHA256SUMS"
-          grep " $name\$" "ghostlane-cli-${VERSION}-SHA256SUMS" | sha256sum -c -
-          tar -xzf "$name"
+          for of in "package $VERSION" "before $PREVIOUS"; do
+            read -r folder number <<< "$of"
+            mkdir "$folder"
+            name="ghostlane-cli-${number}-linux-amd64.tar.gz"
+            base="https://github.com/ghostlane-project/ghostlane/releases/download/v${number}"
+            (
+              cd "$folder"
+              curl -fsSLO --retry 5 --retry-all-errors "$base/$name"
+              curl -fsSLO --retry 5 --retry-all-errors "$base/ghostlane-cli-${number}-SHA256SUMS"
+              grep " $name\$" "ghostlane-cli-${number}-SHA256SUMS" | sha256sum -c -
+              tar -xzf "$name"
+            )
+          done
       - name: Measure
         run: |
           set -euo pipefail
           . scripts/speed/lab.env
           lscpu | grep -E "Model name|Thread|Core"
-          sudo python3 -I scripts/speed/speed.py measure --engines engines --ghostlane package/ghostlane-engine \
+          sudo python3 -I scripts/speed/speed.py measure --engines engines --ghostlane package/ghostlane-engine --previous before/ghostlane-engine \
             --lines "${{ matrix.lines }}" --tries "$TRIES" --seconds "$SECONDS_EACH" --out results.json
       - name: Encrypt
         if: always()
