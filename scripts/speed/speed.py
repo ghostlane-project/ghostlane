@@ -405,7 +405,7 @@ def payload(port, folder):
     `U` and `K` are read to their end, which for `K` is all it is: a connection that is there. A connection that begins
     with a TLS hello has its handshake first, and inside it two short exchanges, the second of them its order."""
     data = Records()
-    cert, key = folder + "/payload.crt", folder + "/payload.key"
+    cert, key = ("%s/payload-%d.%s" % (folder, port, kind) for kind in ("crt", "key"))  # two of these run at once
     openssl("req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes", "-days", "2", "-subj", "/CN=payload",
             "-keyout", key, "-out", cert)
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
@@ -850,9 +850,10 @@ def answering(port, folder, cpus):
 def ceiling(ports, seconds):
     """What the load moves with no engine between: a number of the table near it says more about this program."""
     Way.socks = None
-    for _ in range(200):
-        if answers(ports[0]) and answers(ports[1]):
-            break
+    until = time.monotonic() + 20
+    while not (answers(ports[0]) and answers(ports[1])):
+        if time.monotonic() > until:
+            raise SystemExit("what the engines are to carry does not answer")
         time.sleep(0.05)
     return {name: value for name, value in moving(None, ports, seconds, None, True).items() if name.endswith("_gbit")}
 
