@@ -112,7 +112,7 @@ TALK_PATTERNS = (
 )
 
 
-# An address as a log spells it; address_of tells one from a time or a version.
+# An address as a log spells it; names_a_machine tells one from a time or a version.
 ADDRESS_RE = re.compile(
     rb"(?<![0-9])(?:[0-9]{1,3}\.){3}[0-9]{1,3}(?![0-9])"
     rb"|(?<![0-9])(?:[0-9]{1,3}-){3}[0-9]{1,3}(?![0-9])"

@@ -2,7 +2,15 @@
 
 - A room is two to three times as fast on a good network, and no longer nearly stops on one that loses packets. The whole gain comes once the server has been updated too.
 - A large download or upload no longer keeps the next page waiting for seconds.
+- A room whose connection drops is back in seconds.
 - A room that ends the connection just as Ghostlane joins is joined again by itself.
+
+### Servers
+
+- Servers that were left out of a list without a word now appear: a slash after the port, and a Hysteria 2 address with no port or with several, are read as they are meant.
+- VMess servers from older lists connect, whatever alterId or cipher name they come with, as long as the server takes today's handshake too. A long VMess transfer no longer breaks off after about half a gigabyte.
+- VLESS servers that use VLESS Encryption can be added from a link.
+- On Android, a provider's "add" button made for v2rayNG, Hiddify, sing-box, Clash, Clash Meta or FlClashX can open Ghostlane. It asks before it adds the list.
 
 ### On computers
 
