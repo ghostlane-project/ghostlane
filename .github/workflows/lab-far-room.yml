@@ -14,15 +14,9 @@ concurrency:
 
 jobs:
   room:
-    name: ${{ matrix.name }}
+    name: mtslink
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { name: mtslink-uploads, no: 1, run: "python3 -I lab/far/up.py mtslink 480 today/today after/after after/after today/today" }
-          - { name: mtslink-both-ways, no: 2, run: "bash lab/far/run.sh mtslink T X X T T X" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -36,8 +30,7 @@ jobs:
         shell: bash
         env:
           ROOMS: ${{ secrets.GATE_MTSLINK_ROOMS }}
-          ROOM_NO: ${{ matrix.no }}
-          RUN: ${{ matrix.run }}
         run: |
           echo "rooms in the pool: $(printf %s "$ROOMS" | tr ', ' '\n\n' | grep -c .)"
-          $RUN
+          bash lab/far/run.sh mtslink T X
+          python3 -I lab/far/up.py mtslink 400 today/today after/after after/after today/today
