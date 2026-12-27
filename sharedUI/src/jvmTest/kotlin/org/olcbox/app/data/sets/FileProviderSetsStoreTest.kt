@@ -48,6 +48,22 @@ class FileProviderSetsStoreTest {
         assertEquals(setOf("refilter.dat", "listed.dat"), core.list()?.toSet())
     }
 
+    /** The core keeps the list it compiled while the file is the same one, so the same bytes are not put again. */
+    @Test
+    fun theCoresFileStaysWhereItAlreadyHoldsTheSameBytes() {
+        var placed = 0
+        val counted = FileProviderSetsStore(dir, core) { from, to -> placed++; DesktopProviderSets.replace(from, to) }
+        val bytes = ByteArray(200_000) { it.toByte() }
+        assertTrue(counted.write("a.dat", bytes))
+        repeat(2) { assertEquals(core.absolutePath, counted.handToCore("a.dat", "listed.dat")) }
+        assertEquals(2, placed, "the file itself, and the core's copy once")
+        // Another byte near the end, at the same length.
+        assertTrue(counted.write("a.dat", bytes.copyOf().also { it[199_999] = 0 }))
+        assertEquals(core.absolutePath, counted.handToCore("a.dat", "listed.dat"))
+        assertEquals(4, placed)
+        assertContentEquals(counted.read("a.dat"), File(core, "listed.dat").readBytes())
+    }
+
     /** With the replacing move the desktop uses, on every system. */
     @Test
     fun aFileInPlaceIsReplaced() {
