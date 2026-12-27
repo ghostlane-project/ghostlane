@@ -6,7 +6,9 @@
 use super::{not_mine, Line};
 use crate::json::{strings, Object};
 use crate::spec::{Spec, Transport, Vless};
-use crate::support::{hello_name, pin_vless, put_reality, put_tls, put_vless, TlsOut};
+use crate::support::{
+    encryption_refusal, hello_name, pin_vless, put_reality, put_tls, put_vless, TlsOut,
+};
 use crate::text::is_blank;
 
 pub struct VlessHttp2;
@@ -51,8 +53,8 @@ impl Line for VlessHttp2 {
         })
     }
 
-    /// Refused: no TLS, a flow, and for a Reality line waived certificate
-    /// checks and no server name.
+    /// Refused: no TLS, a flow, an encryption the core cannot read, and for a
+    /// Reality line waived certificate checks and no server name.
     fn refusal(&self, spec: &Spec) -> Option<String> {
         let s = own(spec);
         let reality = !is_blank(&s.public_key);
@@ -61,6 +63,9 @@ impl Line for VlessHttp2 {
         }
         if s.flow.is_some() {
             return Some(NO_FLOW.to_string());
+        }
+        if let Some(why) = encryption_refusal(s.encryption.as_deref()) {
+            return Some(why);
         }
         if reality && s.insecure {
             return Some(crate::WAIVED_CHECKS.to_string());

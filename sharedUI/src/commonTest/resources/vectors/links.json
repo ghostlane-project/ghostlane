@@ -332,6 +332,83 @@
     },
     {
       "expect": {
+        "encryption": "mlkem768x25519plus.native.0rtt.QJSw0V3u70mgqRGsIpGLfre2psc4D7dLYtWY94D3SVI",
+        "fingerprint": "chrome",
+        "flow": "xtls-rprx-vision",
+        "host": "192.0.2.1",
+        "insecure": false,
+        "label": "DE",
+        "plain": true,
+        "port": 443,
+        "publicKey": "",
+        "shortID": "",
+        "sni": "",
+        "transport": {
+          "host": "",
+          "kind": "tcp",
+          "mode": "",
+          "path": ""
+        },
+        "uuid": "00000000-0000-4000-8000-000000000000"
+      },
+      "group": "vless",
+      "line": "vless://00000000-0000-4000-8000-000000000000@192.0.2.1:443?security=none&encryption=mlkem768x25519plus.native.0rtt.QJSw0V3u70mgqRGsIpGLfre2psc4D7dLYtWY94D3SVI&flow=xtls-rprx-vision&type=tcp#DE",
+      "name": "encryption-with-vision",
+      "note": "Xray's VLESS Encryption, kept with its case"
+    },
+    {
+      "expect": {
+        "encryption": "mlkem768x25519plus.native.0rtt.QJSw0V3u70mgqRGsIpGLfre2psc4D7dLYtWY94D3SVI",
+        "fingerprint": "chrome",
+        "flow": "xtls-rprx-vision",
+        "host": "192.0.2.1",
+        "insecure": false,
+        "label": "DE",
+        "plain": true,
+        "port": 443,
+        "publicKey": "",
+        "shortID": "",
+        "sni": "",
+        "transport": {
+          "host": "",
+          "kind": "xhttp",
+          "mode": "auto",
+          "path": "/"
+        },
+        "uuid": "00000000-0000-4000-8000-000000000000"
+      },
+      "group": "vless",
+      "line": "vless://00000000-0000-4000-8000-000000000000@192.0.2.1:443?security=none&encryption=mlkem768x25519plus.native.0rtt.QJSw0V3u70mgqRGsIpGLfre2psc4D7dLYtWY94D3SVI&flow=xtls-rprx-vision&type=xhttp#DE",
+      "name": "encryption-keeps-flow-on-xhttp",
+      "note": "an encrypted line keeps Vision off raw TCP too"
+    },
+    {
+      "expect": {
+        "fingerprint": "chrome",
+        "flow": "",
+        "host": "192.0.2.1",
+        "insecure": false,
+        "label": "DE",
+        "plain": true,
+        "port": 443,
+        "publicKey": "",
+        "shortID": "",
+        "sni": "",
+        "transport": {
+          "host": "",
+          "kind": "xhttp",
+          "mode": "auto",
+          "path": "/"
+        },
+        "uuid": "00000000-0000-4000-8000-000000000000"
+      },
+      "group": "vless",
+      "line": "vless://00000000-0000-4000-8000-000000000000@192.0.2.1:443?security=none&encryption=none&flow=xtls-rprx-vision&type=xhttp#DE",
+      "name": "another-encryption-word-is-ignored",
+      "note": "any other word changes nothing, so XHTTP has no flow"
+    },
+    {
+      "expect": {
         "fingerprint": "chrome",
         "flow": "",
         "host": "h.example",

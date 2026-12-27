@@ -107,6 +107,12 @@ object LinkParser {
         // handshakes HTTP/1.1 (OutboundSpec.Vless.alpn).
         val ordinaryTls = tlsOf(p.query, fallbackSni = "")
         val upgrade = transport is TransportSpec.Ws || transport is TransportSpec.HttpUpgrade
+        // VLESS Encryption is known by its own scheme, and its keys by their
+        // case; any other word means a line without it, as it always has.
+        val encryption = p.query["encryption"]?.takeIf { it.startsWith("mlkem768x25519plus.") }
+        // Vision runs on raw TCP, and an encrypted line carries it on the other
+        // stream transports too; HTTP/2 has no place for it.
+        val flows = transport is TransportSpec.Tcp || (encryption != null && transport !is TransportSpec.Http)
         return OutboundSpec.Vless(
             uuid = p.userinfo,
             host = p.host,
@@ -115,12 +121,13 @@ object LinkParser {
             publicKey = publicKey,
             shortId = p.query["sid"].orEmpty(),
             fingerprint = p.query["fp"] ?: "chrome",
-            flow = if (transport is TransportSpec.Tcp) p.query["flow"]?.takeIf { it.isNotBlank() } else null,
+            flow = if (flows) p.query["flow"]?.takeIf { it.isNotBlank() } else null,
             transport = transport,
             tag = p.tag.ifBlank { p.host },
             plain = publicKey.isBlank() && p.query["security"]?.trim()?.lowercase() == "none",
             insecure = publicKey.isBlank() && ordinaryTls.insecure,
             alpn = if (publicKey.isBlank() && upgrade) ordinaryTls.alpn else emptyList(),
+            encryption = encryption,
         )
     }
 

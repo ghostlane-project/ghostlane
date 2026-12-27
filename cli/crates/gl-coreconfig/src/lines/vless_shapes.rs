@@ -8,7 +8,8 @@ use super::{not_mine, Line};
 use crate::json::Object;
 use crate::spec::{Spec, Transport, Vless};
 use crate::support::{
-    flow_refusal, hello_name, pin_vless, put_tls, put_transport, put_vless, TlsOut,
+    encryption_refusal, flow_refusal, hello_name, pin_vless, put_tls, put_transport, put_vless,
+    TlsOut,
 };
 use crate::text::is_blank;
 
@@ -81,18 +82,22 @@ impl Line for VlessShapes {
         }
     }
 
-    /// Refused: a flow other than Vision, Vision with no TLS, and no
-    /// TLS to a server the core does not send VLESS in the clear to. Waived
+    /// Refused: a flow other than Vision, an encryption the core cannot
+    /// read, and for a line with neither TLS nor encryption, Vision and a
+    /// server the core does not send VLESS in the clear to. Waived
     /// certificate checks are carried, and written as the link asks.
     fn refusal(&self, spec: &Spec) -> Option<String> {
         let s = own(spec);
-        if let Some(why) = flow_refusal(s.flow.as_deref()) {
+        if let Some(why) =
+            flow_refusal(s.flow.as_deref()).or_else(|| encryption_refusal(s.encryption.as_deref()))
+        {
             return Some(why);
         }
-        if s.plain && s.flow.is_some() {
+        let in_the_clear = s.plain && s.encryption.is_none();
+        if in_the_clear && s.flow.is_some() {
             return Some(VISION_NEEDS_TLS.to_string());
         }
-        if s.plain && !is_private_server(&s.host) {
+        if in_the_clear && !is_private_server(&s.host) {
             return Some(PLAIN_NEEDS_PRIVATE_SERVER.to_string());
         }
         None

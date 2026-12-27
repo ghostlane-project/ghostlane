@@ -31,6 +31,11 @@ pub struct VlessLine {
     pub label: String,
     pub plain: bool,
     pub insecure: bool,
+    /// Xray's VLESS Encryption as the link writes it, case kept; empty for a
+    /// line without it. A value the core cannot read is kept too, so that the
+    /// line is refused and never dialled without it.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub encryption: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -211,7 +216,14 @@ pub fn parse_vless(line: &str) -> Result<VlessLine, Refusal> {
         }
         other => return Err(Refusal::UnsupportedTransport(other.to_string())),
     };
-    let flow = if transport.kind == "tcp" {
+    // VLESS Encryption is known by its own scheme, and its keys by their case;
+    // any other word means a line without it.
+    let encryption = Some(query_value(q, "encryption"))
+        .filter(|value| value.starts_with("mlkem768x25519plus."))
+        .unwrap_or_default()
+        .to_string();
+    // Vision runs on raw TCP, and an encrypted line carries it on XHTTP too.
+    let flow = if transport.kind == "tcp" || !encryption.is_empty() {
         query_value(q, "flow").trim().to_string()
     } else {
         String::new()
@@ -229,6 +241,7 @@ pub fn parse_vless(line: &str) -> Result<VlessLine, Refusal> {
         label,
         plain,
         insecure,
+        encryption,
     })
 }
 
@@ -259,4 +272,51 @@ pub fn parse_hy2(line: &str) -> Result<Hy2Line, Refusal> {
         insecure: truthy(query_value(q, "insecure")),
         label,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ENCRYPTION: &str =
+        "mlkem768x25519plus.native.0rtt.QJSw0V3u70mgqRGsIpGLfre2psc4D7dLYtWY94D3SVI";
+
+    fn read(query: &str) -> VlessLine {
+        parse_vless(&format!("vless://u@192.0.2.1:443?security=none&{query}#E")).expect("a line")
+    }
+
+    #[test]
+    fn vless_encryption_is_kept_as_the_link_writes_it() {
+        assert_eq!(
+            read(&format!("encryption={ENCRYPTION}")).encryption,
+            ENCRYPTION
+        );
+        let broken = read("encryption=mlkem768x25519plus.what");
+        assert_eq!(broken.encryption, "mlkem768x25519plus.what");
+        for other in [
+            "",
+            "none",
+            "auto",
+            "aes-128-gcm",
+            "mlkem768x25519plus",
+            "MLKEM768X25519PLUS.native",
+        ] {
+            assert_eq!(
+                read(&format!("encryption={other}")).encryption,
+                "",
+                "{other}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_encrypted_line_keeps_its_flow_on_xhttp() {
+        let flow = |query: String| read(&query).flow;
+        for transport in ["tcp", "xhttp"] {
+            let query = format!("flow=xtls-rprx-vision&type={transport}&encryption={ENCRYPTION}");
+            assert_eq!(flow(query), "xtls-rprx-vision", "{transport}");
+        }
+        let query = "flow=xtls-rprx-vision&type=xhttp&encryption=none";
+        assert_eq!(flow(query.to_string()), "");
+    }
 }

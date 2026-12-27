@@ -264,6 +264,33 @@
       "helloNote": "the link asks for the 360 hello, which the core has no REALITY form of: the Chrome hello is used instead"
     },
     {
+      "name": "reality-encryption",
+      "kind": "Reality",
+      "shape": "reality",
+      "link": "vless://11111111-1111-1111-1111-111111111111@127.0.0.1:443?security=reality&encryption=mlkem768x25519plus.native.0rtt.QJSw0V3u70mgqRGsIpGLfre2psc4D7dLYtWY94D3SVI&pbk=jNXHt1yRo0vDuchQlIP6Z0ZvjT3KtzVI-T4E7RoLJS0&sid=ab12cd34&fp=chrome&sni=www.microsoft.com&flow=xtls-rprx-vision&type=tcp#reality-encryption",
+      "spec": {
+        "kind": "vless",
+        "uuid": "11111111-1111-1111-1111-111111111111",
+        "host": "127.0.0.1",
+        "port": 443,
+        "sni": "www.microsoft.com",
+        "publicKey": "jNXHt1yRo0vDuchQlIP6Z0ZvjT3KtzVI-T4E7RoLJS0",
+        "shortId": "ab12cd34",
+        "fingerprint": "chrome",
+        "flow": "xtls-rprx-vision",
+        "transport": {
+          "type": "tcp"
+        },
+        "tag": "reality-encryption",
+        "plain": false,
+        "insecure": false,
+        "alpn": [],
+        "encryption": "mlkem768x25519plus.native.0rtt.QJSw0V3u70mgqRGsIpGLfre2psc4D7dLYtWY94D3SVI"
+      },
+      "reference": "core-reality-encryption",
+      "helloNote": null
+    },
+    {
       "name": "shadowsocks-aes-128-gcm",
       "kind": "Shadowsocks",
       "shape": "shadowsocks",
@@ -769,6 +796,36 @@
       "helloNote": null
     },
     {
+      "name": "vless-tls-xhttp-encryption",
+      "kind": "VlessShapes",
+      "shape": "vless-tls-xhttp",
+      "link": "vless://44444444-4444-4444-4444-444444444444@127.0.0.1:443?security=tls&encryption=mlkem768x25519plus.native.0rtt.QJSw0V3u70mgqRGsIpGLfre2psc4D7dLYtWY94D3SVI&sni=vless.example.com&fp=chrome&flow=xtls-rprx-vision&type=xhttp&path=%2Fx#vless-tls-xhttp-encryption",
+      "spec": {
+        "kind": "vless",
+        "uuid": "44444444-4444-4444-4444-444444444444",
+        "host": "127.0.0.1",
+        "port": 443,
+        "sni": "vless.example.com",
+        "publicKey": "",
+        "shortId": "",
+        "fingerprint": "chrome",
+        "flow": "xtls-rprx-vision",
+        "transport": {
+          "type": "xhttp",
+          "path": "/x",
+          "host": "vless.example.com",
+          "mode": "auto"
+        },
+        "tag": "vless-tls-xhttp-encryption",
+        "plain": false,
+        "insecure": false,
+        "alpn": [],
+        "encryption": "mlkem768x25519plus.native.0rtt.QJSw0V3u70mgqRGsIpGLfre2psc4D7dLYtWY94D3SVI"
+      },
+      "reference": "core-vless-tls-xhttp-encryption",
+      "helloNote": null
+    },
+    {
       "name": "vless-none",
       "kind": "VlessShapes",
       "shape": "vless-none",
@@ -792,6 +849,33 @@
         "alpn": []
       },
       "reference": "ios-core-vless-none",
+      "helloNote": null
+    },
+    {
+      "name": "vless-encryption-vision",
+      "kind": "VlessShapes",
+      "shape": "vless-none",
+      "link": "vless://66666666-6666-6666-6666-666666666666@192.0.2.10:443?security=none&encryption=mlkem768x25519plus.native.0rtt.QJSw0V3u70mgqRGsIpGLfre2psc4D7dLYtWY94D3SVI&flow=xtls-rprx-vision&type=tcp#vless-encryption-vision",
+      "spec": {
+        "kind": "vless",
+        "uuid": "66666666-6666-6666-6666-666666666666",
+        "host": "192.0.2.10",
+        "port": 443,
+        "sni": "",
+        "publicKey": "",
+        "shortId": "",
+        "fingerprint": "chrome",
+        "flow": "xtls-rprx-vision",
+        "transport": {
+          "type": "tcp"
+        },
+        "tag": "vless-encryption-vision",
+        "plain": true,
+        "insecure": false,
+        "alpn": [],
+        "encryption": "mlkem768x25519plus.native.0rtt.QJSw0V3u70mgqRGsIpGLfre2psc4D7dLYtWY94D3SVI"
+      },
+      "reference": "core-vless-encryption-vision",
       "helloNote": null
     },
     {
@@ -3568,6 +3652,330 @@
         "tag": "vm-raw-tls"
       },
       "refusal": "the Rust core has no Vmess line of this shape"
+    },
+    {
+      "name": "encrypted-vision-with-no-tls-to-a-public-server",
+      "spec": {
+        "kind": "vless",
+        "uuid": "55555555-5555-5555-5555-555555555555",
+        "host": "192.0.2.8",
+        "port": 443,
+        "sni": "",
+        "publicKey": "",
+        "shortId": "",
+        "fingerprint": "chrome",
+        "flow": "xtls-rprx-vision",
+        "transport": {
+          "type": "tcp"
+        },
+        "tag": "encrypted-vision-with-no-tls-to-a-public-server",
+        "plain": true,
+        "insecure": false,
+        "alpn": [],
+        "encryption": "mlkem768x25519plus.native.0rtt.QJSw0V3u70mgqRGsIpGLfre2psc4D7dLYtWY94D3SVI"
+      },
+      "refusal": null
+    },
+    {
+      "name": "encrypted-over-websocket-with-no-tls-to-a-public-server",
+      "spec": {
+        "kind": "vless",
+        "uuid": "55555555-5555-5555-5555-555555555555",
+        "host": "192.0.2.8",
+        "port": 443,
+        "sni": "",
+        "publicKey": "",
+        "shortId": "",
+        "fingerprint": "chrome",
+        "flow": null,
+        "transport": {
+          "type": "ws",
+          "path": "/p",
+          "host": "cdn.example.com"
+        },
+        "tag": "encrypted-over-websocket-with-no-tls-to-a-public-server",
+        "plain": true,
+        "insecure": false,
+        "alpn": [],
+        "encryption": "mlkem768x25519plus.xorpub.1rtt.QJSw0V3u70mgqRGsIpGLfre2psc4D7dLYtWY94D3SVI"
+      },
+      "refusal": null
+    },
+    {
+      "name": "encrypted-with-paddings-and-two-keys",
+      "spec": {
+        "kind": "vless",
+        "uuid": "55555555-5555-5555-5555-555555555555",
+        "host": "192.0.2.8",
+        "port": 443,
+        "sni": "",
+        "publicKey": "",
+        "shortId": "",
+        "fingerprint": "chrome",
+        "flow": null,
+        "transport": {
+          "type": "tcp"
+        },
+        "tag": "encrypted-with-paddings-and-two-keys",
+        "plain": true,
+        "insecure": false,
+        "alpn": [],
+        "encryption": "mlkem768x25519plus.random.0rtt.100-111-1111.75-0-111.50-0-3333.QJSw0V3u70mgqRGsIpGLfre2psc4D7dLYtWY94D3SVI.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+      },
+      "refusal": null
+    },
+    {
+      "name": "encryption-of-another-mode",
+      "spec": {
+        "kind": "vless",
+        "uuid": "55555555-5555-5555-5555-555555555555",
+        "host": "192.0.2.8",
+        "port": 443,
+        "sni": "",
+        "publicKey": "",
+        "shortId": "",
+        "fingerprint": "chrome",
+        "flow": null,
+        "transport": {
+          "type": "tcp"
+        },
+        "tag": "encryption-of-another-mode",
+        "plain": true,
+        "insecure": false,
+        "alpn": [],
+        "encryption": "mlkem768x25519plus.plain.0rtt.QJSw0V3u70mgqRGsIpGLfre2psc4D7dLYtWY94D3SVI"
+      },
+      "refusal": "the link's VLESS encryption is malformed: a mode, a padding or a server key in it is not one the core reads"
+    },
+    {
+      "name": "encryption-of-no-round-trip",
+      "spec": {
+        "kind": "vless",
+        "uuid": "55555555-5555-5555-5555-555555555555",
+        "host": "192.0.2.8",
+        "port": 443,
+        "sni": "",
+        "publicKey": "",
+        "shortId": "",
+        "fingerprint": "chrome",
+        "flow": null,
+        "transport": {
+          "type": "tcp"
+        },
+        "tag": "encryption-of-no-round-trip",
+        "plain": true,
+        "insecure": false,
+        "alpn": [],
+        "encryption": "mlkem768x25519plus.native.2rtt.QJSw0V3u70mgqRGsIpGLfre2psc4D7dLYtWY94D3SVI"
+      },
+      "refusal": "the link's VLESS encryption is malformed: a mode, a padding or a server key in it is not one the core reads"
+    },
+    {
+      "name": "encryption-with-no-key",
+      "spec": {
+        "kind": "vless",
+        "uuid": "55555555-5555-5555-5555-555555555555",
+        "host": "192.0.2.8",
+        "port": 443,
+        "sni": "",
+        "publicKey": "",
+        "shortId": "",
+        "fingerprint": "chrome",
+        "flow": null,
+        "transport": {
+          "type": "tcp"
+        },
+        "tag": "encryption-with-no-key",
+        "plain": true,
+        "insecure": false,
+        "alpn": [],
+        "encryption": "mlkem768x25519plus.native.0rtt"
+      },
+      "refusal": "the link's VLESS encryption is malformed: a mode, a padding or a server key in it is not one the core reads"
+    },
+    {
+      "name": "encryption-with-a-key-too-short",
+      "spec": {
+        "kind": "vless",
+        "uuid": "55555555-5555-5555-5555-555555555555",
+        "host": "192.0.2.8",
+        "port": 443,
+        "sni": "",
+        "publicKey": "",
+        "shortId": "",
+        "fingerprint": "chrome",
+        "flow": null,
+        "transport": {
+          "type": "tcp"
+        },
+        "tag": "encryption-with-a-key-too-short",
+        "plain": true,
+        "insecure": false,
+        "alpn": [],
+        "encryption": "mlkem768x25519plus.native.0rtt.QJSw0V3u70mgqRGsIpGLfre2psc4D7dLYtWY94D3SV"
+      },
+      "refusal": "the link's VLESS encryption is malformed: a mode, a padding or a server key in it is not one the core reads"
+    },
+    {
+      "name": "encryption-with-a-padded-key",
+      "spec": {
+        "kind": "vless",
+        "uuid": "55555555-5555-5555-5555-555555555555",
+        "host": "192.0.2.8",
+        "port": 443,
+        "sni": "",
+        "publicKey": "",
+        "shortId": "",
+        "fingerprint": "chrome",
+        "flow": null,
+        "transport": {
+          "type": "tcp"
+        },
+        "tag": "encryption-with-a-padded-key",
+        "plain": true,
+        "insecure": false,
+        "alpn": [],
+        "encryption": "mlkem768x25519plus.native.0rtt.QJSw0V3u70mgqRGsIpGLfre2psc4D7dLYtWY94D3SVI="
+      },
+      "refusal": "the link's VLESS encryption is malformed: a mode, a padding or a server key in it is not one the core reads"
+    },
+    {
+      "name": "encryption-with-spare-bits-set-in-a-key",
+      "spec": {
+        "kind": "vless",
+        "uuid": "55555555-5555-5555-5555-555555555555",
+        "host": "192.0.2.8",
+        "port": 443,
+        "sni": "",
+        "publicKey": "",
+        "shortId": "",
+        "fingerprint": "chrome",
+        "flow": null,
+        "transport": {
+          "type": "tcp"
+        },
+        "tag": "encryption-with-spare-bits-set-in-a-key",
+        "plain": true,
+        "insecure": false,
+        "alpn": [],
+        "encryption": "mlkem768x25519plus.native.0rtt.QJSw0V3u70mgqRGsIpGLfre2psc4D7dLYtWY94D3SVJ"
+      },
+      "refusal": "the link's VLESS encryption is malformed: a mode, a padding or a server key in it is not one the core reads"
+    },
+    {
+      "name": "encryption-with-a-key-of-small-order",
+      "spec": {
+        "kind": "vless",
+        "uuid": "55555555-5555-5555-5555-555555555555",
+        "host": "192.0.2.8",
+        "port": 443,
+        "sni": "",
+        "publicKey": "",
+        "shortId": "",
+        "fingerprint": "chrome",
+        "flow": null,
+        "transport": {
+          "type": "tcp"
+        },
+        "tag": "encryption-with-a-key-of-small-order",
+        "plain": true,
+        "insecure": false,
+        "alpn": [],
+        "encryption": "mlkem768x25519plus.native.0rtt.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+      },
+      "refusal": "the link's VLESS encryption is malformed: a mode, a padding or a server key in it is not one the core reads"
+    },
+    {
+      "name": "encryption-with-an-ml-kem-key-out-of-range",
+      "spec": {
+        "kind": "vless",
+        "uuid": "55555555-5555-5555-5555-555555555555",
+        "host": "192.0.2.8",
+        "port": 443,
+        "sni": "",
+        "publicKey": "",
+        "shortId": "",
+        "fingerprint": "chrome",
+        "flow": null,
+        "transport": {
+          "type": "tcp"
+        },
+        "tag": "encryption-with-an-ml-kem-key-out-of-range",
+        "plain": true,
+        "insecure": false,
+        "alpn": [],
+        "encryption": "mlkem768x25519plus.native.0rtt.__________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________8"
+      },
+      "refusal": "the link's VLESS encryption is malformed: a mode, a padding or a server key in it is not one the core reads"
+    },
+    {
+      "name": "encryption-with-a-first-padding-too-small",
+      "spec": {
+        "kind": "vless",
+        "uuid": "55555555-5555-5555-5555-555555555555",
+        "host": "192.0.2.8",
+        "port": 443,
+        "sni": "",
+        "publicKey": "",
+        "shortId": "",
+        "fingerprint": "chrome",
+        "flow": null,
+        "transport": {
+          "type": "tcp"
+        },
+        "tag": "encryption-with-a-first-padding-too-small",
+        "plain": true,
+        "insecure": false,
+        "alpn": [],
+        "encryption": "mlkem768x25519plus.native.0rtt.100-34-99.QJSw0V3u70mgqRGsIpGLfre2psc4D7dLYtWY94D3SVI"
+      },
+      "refusal": "the link's VLESS encryption is malformed: a mode, a padding or a server key in it is not one the core reads"
+    },
+    {
+      "name": "encryption-with-gaps-too-long",
+      "spec": {
+        "kind": "vless",
+        "uuid": "55555555-5555-5555-5555-555555555555",
+        "host": "192.0.2.8",
+        "port": 443,
+        "sni": "",
+        "publicKey": "",
+        "shortId": "",
+        "fingerprint": "chrome",
+        "flow": null,
+        "transport": {
+          "type": "tcp"
+        },
+        "tag": "encryption-with-gaps-too-long",
+        "plain": true,
+        "insecure": false,
+        "alpn": [],
+        "encryption": "mlkem768x25519plus.native.0rtt.100-35-35.100-0-1001.QJSw0V3u70mgqRGsIpGLfre2psc4D7dLYtWY94D3SVI"
+      },
+      "refusal": "the link's VLESS encryption is malformed: a mode, a padding or a server key in it is not one the core reads"
+    },
+    {
+      "name": "encryption-with-too-many-paddings",
+      "spec": {
+        "kind": "vless",
+        "uuid": "55555555-5555-5555-5555-555555555555",
+        "host": "192.0.2.8",
+        "port": 443,
+        "sni": "",
+        "publicKey": "",
+        "shortId": "",
+        "fingerprint": "chrome",
+        "flow": null,
+        "transport": {
+          "type": "tcp"
+        },
+        "tag": "encryption-with-too-many-paddings",
+        "plain": true,
+        "insecure": false,
+        "alpn": [],
+        "encryption": "mlkem768x25519plus.native.0rtt.100-35-35.0-0-0.0-0-0.0-0-0.0-0-0.0-0-0.0-0-0.0-0-0.0-0-0.0-0-0.0-0-0.0-0-0.0-0-0.0-0-0.0-0-0.0-0-0.0-0-0.0-0-0.0-0-0.0-0-0.0-0-0.0-0-0.0-0-0.0-0-0.0-0-0.0-0-0.0-0-0.0-0-0.0-0-0.0-0-0.0-0-0.0-0-0.0-0-0.QJSw0V3u70mgqRGsIpGLfre2psc4D7dLYtWY94D3SVI"
+      },
+      "refusal": "the link's VLESS encryption is malformed: a mode, a padding or a server key in it is not one the core reads"
     }
   ],
   "pins": [

@@ -61,6 +61,14 @@ sealed interface OutboundSpec {
          * rule ([IosCore]). Last and defaulted, as the two above.
          */
         val alpn: List<String> = emptyList(),
+        /**
+         * Xray's VLESS Encryption as the link writes it, case kept
+         * (`mlkem768x25519plus.…`, the server's public keys in it), or null for
+         * a line without it. A value the core cannot read is kept too, so that
+         * the line is refused and never dialled without it. Last and defaulted,
+         * as the ones above.
+         */
+        val encryption: String? = null,
     ) : OutboundSpec
 
     data class Hysteria2(

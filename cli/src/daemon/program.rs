@@ -119,6 +119,7 @@ pub fn spec_from_link(raw: &str) -> Result<Spec, String> {
             plain: line.plain,
             insecure: line.insecure,
             alpn: Vec::new(),
+            encryption: non_empty(&line.encryption),
         }));
     }
     if raw.starts_with("hysteria2://") || raw.starts_with("hy2://") {
@@ -247,6 +248,7 @@ fn placeholder() -> Spec {
         plain: true,
         insecure: false,
         alpn: Vec::new(),
+        encryption: None,
     })
 }
 
@@ -980,6 +982,24 @@ mod answer_tests {
             matches!(&spec, Spec::Hysteria2(line) if line.host == "192.0.2.1" && line.port == 443),
             "{spec:?}"
         );
+    }
+
+    /// An encrypted line reaches the core as the link says it: the value,
+    /// and Vision on XHTTP; with no TLS it may go to a public address.
+    #[test]
+    fn an_encrypted_link_is_written_with_its_encryption() {
+        const ENCRYPTION: &str =
+            "mlkem768x25519plus.native.0rtt.QJSw0V3u70mgqRGsIpGLfre2psc4D7dLYtWY94D3SVI";
+        let spec = spec_from_link(&format!(
+            "vless://u@192.0.2.1:443?security=none&encryption={ENCRYPTION}&flow=xtls-rprx-vision&type=xhttp"
+        ))
+        .expect("a spec");
+        let login = SocksLogin::new("u", "p");
+        let text = core_config(&spec, 31_000, &login, None, None).expect("a config");
+        let doc: Value = serde_json::from_str(&text).expect("json");
+        let user = &doc["outbounds"][0]["settings"]["vnext"][0]["users"][0];
+        assert_eq!(user["encryption"], json!(ENCRYPTION));
+        assert_eq!(user["flow"], json!("xtls-rprx-vision-udp443"));
     }
 
     /// The front's own core carries an XHTTP line: the line's stream settings

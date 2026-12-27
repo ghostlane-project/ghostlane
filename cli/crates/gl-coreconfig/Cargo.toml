@@ -12,7 +12,9 @@ path = "src/lib.rs"
 
 # serde for the spec and the plan, which the CLI keeps and the vectors carry
 # as JSON. The JSON the core is given is written here, in the app's bytes.
+# base64 reads a VLESS encryption's keys, with the decoder the core uses.
 [dependencies]
+base64 = "0.22"
 serde = { version = "1", features = ["derive"] }
 
 [dev-dependencies]
