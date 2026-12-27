@@ -18,6 +18,6 @@ if [ "${LAB_TRACE:-}" = 1 ]; then
   CGO_ENABLED=0 go build -tags olcrtc_testhooks -trimpath -ldflags "-s -w" -o "$here/bin/olcrtc-trace" ./cmd/olcrtc
   exit 0
 fi
-build clock 5142572e6707de1024be4fdb2b17b1be6af99d23
+build today 04e465c935cdce13cd1a966f5f88fa2b3a06a0fa
 build still 3ff4de88359d9deedc32ec41568d255b47e88148
 ls -la "$here/bin"

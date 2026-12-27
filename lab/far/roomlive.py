@@ -135,9 +135,10 @@ try:
         ups.append(sent * 8 / secs / 1e6)
     mark("end")
     bad = len(re.findall(r"(?i)reconnect|rejoin|panic|torn down|tearing down", read("srv.log") + read("cli.log")))
-    print("%-9s %-24s down %s | with pages %5.1f, pages %s | six at once %5.1f, pages %s | up %s | alone %.2f s | rejoins %d" % (
+    print("%-9s %-24s down %s | with pages %5.1f, pages %s | six at once %5.1f, pages %s | up %s | alone %.2f s | rejoins %d | dark: server %d, client %d" % (
         provider, label, " ".join("%5.1f" % r for r in rates), both, show(seen), six, show(wide), " ".join("%5.1f" % r for r in ups),
-        statistics.median([x for x in idle if x] or [0]), bad), flush=True)
+        statistics.median([x for x in idle if x] or [0]), bad,
+        read("srv.log").count("nothing acknowledged"), read("cli.log").count("nothing acknowledged")), flush=True)
 except AssertionError as e:
     print("%-9s %-28s FAILED: %s" % (provider, label, e), flush=True)
 finally:

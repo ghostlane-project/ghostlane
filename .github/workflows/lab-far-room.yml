@@ -14,33 +14,27 @@ concurrency:
 
 jobs:
   room:
-    name: ${{ matrix.provider }}
+    name: vkteams ${{ matrix.no }}
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        provider: [mtslink]
+        include:
+          - { no: 1, trials: "T S T S T S" }
+          - { no: 2, trials: "S T S T S T" }
+          - { no: 3, trials: "T S N T S N" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       - name: Build the pairs
         shell: bash
-        env:
-          LAB_TRACE: 1
         run: bash lab/far/build.sh
       - name: Rooms
         shell: bash
         env:
-          PROVIDER: ${{ matrix.provider }}
-          ROOMS: ${{ matrix.provider == 'mtslink' && secrets.GATE_MTSLINK_ROOMS || matrix.provider == 'dion' && secrets.GATE_DION_ROOMS || '' }}
-        run: |
-          curl -s -m 5 https://ipinfo.io/json | python3 -I -c 'import json,sys; d=json.load(sys.stdin); print("the machine is in", d.get("region"), d.get("country"))' || true
-          python3 -I lab/far/slow.py "$PROVIDER" 720 as/as as/no no/no
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        if: always()
-        with:
-          name: far-${{ matrix.provider }}
-          path: lab/far/out
-          retention-days: 5
+          ROOMS: ${{ secrets.GATE_VKTEAMS_ROOMS }}
+          ROOM_NO: ${{ matrix.no }}
+          TRIALS: ${{ matrix.trials }}
+        run: bash lab/far/run.sh vkteams $TRIALS
