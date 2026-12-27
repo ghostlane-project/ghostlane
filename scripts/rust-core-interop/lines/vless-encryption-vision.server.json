@@ -1,0 +1,31 @@
+{
+  "about": "VLESS encryption with no TLS (security=none) over raw TCP, with Vision",
+  "shape": "vless-none",
+  "expect": "page",
+  "link": "vless://66666666-6666-6666-6666-666666666666@127.0.0.1:{port}?security=none&encryption=mlkem768x25519plus.native.0rtt.QJSw0V3u70mgqRGsIpGLfre2psc4D7dLYtWY94D3SVI&flow=xtls-rprx-vision&type=tcp#interop-vless-encryption-vision",
+  "mutant": {
+    "pointer": "/outbounds/0/settings/vnext/0/users/0/id",
+    "value": "66666666-6666-6666-6666-666666666663"
+  },
+  "inbounds": [
+    {
+      "tag": "in",
+      "listen": "127.0.0.1",
+      "port": "{port}",
+      "protocol": "vless",
+      "settings": {
+        "clients": [
+          {
+            "id": "66666666-6666-6666-6666-666666666666",
+            "flow": "xtls-rprx-vision"
+          }
+        ],
+        "decryption": "mlkem768x25519plus.native.600s.IIRUSlGCiK11b6HHGq07rH3JY5XPSJUYVE44JsJVklE"
+      },
+      "streamSettings": {
+        "network": "raw",
+        "security": "none"
+      }
+    }
+  ]
+}

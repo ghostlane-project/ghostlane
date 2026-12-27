@@ -64,7 +64,8 @@ of such a config can be pasted too, for its servers.
   servers are listed one by one, without those the list also names on their own.
 - A server is left out when a share link could not say what it needs: a chain
   through another server, an HTTP disguise over TCP, mKCP, QUIC as a transport,
-  VLESS encryption, a Shadowsocks plugin, ECH.
+  VLESS encryption, a Shadowsocks plugin, ECH. VLESS encryption is read from a
+  [share link](protocols.md) only.
 - Of a Clash config the servers under `proxies` are read, anchors and merges
   (`<<`) included. Those a `proxy-providers` entry points to are a list of their
   own: add its address.

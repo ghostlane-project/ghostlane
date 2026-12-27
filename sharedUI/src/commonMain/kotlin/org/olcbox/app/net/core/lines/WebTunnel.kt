@@ -27,13 +27,13 @@ internal object WebTunnel : CoreLine {
     }
 
     /**
-     * Refused: a flow other than Vision. A link that waives certificate
+     * Refused: a flow other than Vision, and a VLESS encryption the core cannot read. A link that waives certificate
      * checks (`allowInsecure`) is carried: the core honours the key only when
      * the config sets it, and warns ([CoreSupport.waiverNote]).
      */
     override fun refusal(spec: OutboundSpec): String? {
         spec as OutboundSpec.Vless
-        return CoreSupport.flowRefusal(spec.flow)
+        return CoreSupport.flowRefusal(spec.flow) ?: CoreSupport.encryptionRefusal(spec.encryption)
     }
 
     override fun pinHost(spec: OutboundSpec, address: String): OutboundSpec =

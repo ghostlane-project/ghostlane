@@ -332,6 +332,124 @@
     },
     {
       "expect": {
+        "encryption": "mlkem768x25519plus.native.0rtt.QJSw0V3u70mgqRGsIpGLfre2psc4D7dLYtWY94D3SVI",
+        "fingerprint": "chrome",
+        "flow": "xtls-rprx-vision",
+        "host": "192.0.2.1",
+        "insecure": false,
+        "label": "DE",
+        "plain": true,
+        "port": 443,
+        "publicKey": "",
+        "shortID": "",
+        "sni": "",
+        "transport": {
+          "host": "",
+          "kind": "tcp",
+          "mode": "",
+          "path": ""
+        },
+        "uuid": "00000000-0000-4000-8000-000000000000"
+      },
+      "group": "vless",
+      "line": "vless://00000000-0000-4000-8000-000000000000@192.0.2.1:443?security=none&encryption=mlkem768x25519plus.native.0rtt.QJSw0V3u70mgqRGsIpGLfre2psc4D7dLYtWY94D3SVI&flow=xtls-rprx-vision&type=tcp#DE",
+      "name": "encryption-with-vision",
+      "note": "Xray's VLESS Encryption, kept with its case"
+    },
+    {
+      "expect": {
+        "encryption": "mlkem768x25519plus.native.0rtt.QJSw0V3u70mgqRGsIpGLfre2psc4D7dLYtWY94D3SVI",
+        "fingerprint": "chrome",
+        "flow": "xtls-rprx-vision",
+        "host": "192.0.2.1",
+        "insecure": false,
+        "label": "DE",
+        "plain": true,
+        "port": 443,
+        "publicKey": "",
+        "shortID": "",
+        "sni": "",
+        "transport": {
+          "host": "",
+          "kind": "xhttp",
+          "mode": "auto",
+          "path": "/"
+        },
+        "uuid": "00000000-0000-4000-8000-000000000000"
+      },
+      "group": "vless",
+      "line": "vless://00000000-0000-4000-8000-000000000000@192.0.2.1:443?security=none&encryption=mlkem768x25519plus.native.0rtt.QJSw0V3u70mgqRGsIpGLfre2psc4D7dLYtWY94D3SVI&flow=xtls-rprx-vision&type=xhttp#DE",
+      "name": "encryption-keeps-flow-on-xhttp",
+      "note": "an encrypted line keeps Vision off raw TCP too"
+    },
+    {
+      "expect": {
+        "fingerprint": "chrome",
+        "flow": "",
+        "host": "192.0.2.1",
+        "insecure": false,
+        "label": "DE",
+        "plain": true,
+        "port": 443,
+        "publicKey": "",
+        "shortID": "",
+        "sni": "",
+        "transport": {
+          "host": "",
+          "kind": "xhttp",
+          "mode": "auto",
+          "path": "/"
+        },
+        "uuid": "00000000-0000-4000-8000-000000000000"
+      },
+      "group": "vless",
+      "line": "vless://00000000-0000-4000-8000-000000000000@192.0.2.1:443?security=none&encryption=none&flow=xtls-rprx-vision&type=xhttp#DE",
+      "name": "another-encryption-word-is-ignored",
+      "note": "any other word changes nothing, so XHTTP has no flow"
+    },
+    {
+      "expect": {
+        "fingerprint": "chrome",
+        "flow": "",
+        "host": "h.example",
+        "insecure": false,
+        "label": "DE",
+        "plain": false,
+        "port": 443,
+        "publicKey": "P",
+        "shortID": "1",
+        "sni": "s",
+        "transport": {
+          "host": "",
+          "kind": "tcp",
+          "mode": "",
+          "path": ""
+        },
+        "uuid": "00000000-0000-4000-8000-000000000000"
+      },
+      "group": "vless",
+      "line": "vless://00000000-0000-4000-8000-000000000000@h.example:443/?security=reality&sni=s&pbk=P&sid=1#DE",
+      "name": "slash-after-port",
+      "note": "a link writer may put a path's slash before the query"
+    },
+    {
+      "expect": {
+        "refusal": "vless line: bad port"
+      },
+      "group": "vless",
+      "line": "vless://00000000-0000-4000-8000-000000000000@h:443/path?security=reality&sni=s&pbk=P&sid=1",
+      "name": "refuse-path"
+    },
+    {
+      "expect": {
+        "refusal": "vless line: no host:port"
+      },
+      "group": "vless",
+      "line": "vless://00000000-0000-4000-8000-000000000000@h/?security=reality&sni=s&pbk=P&sid=1",
+      "name": "refuse-slash-no-port"
+    },
+    {
+      "expect": {
         "host": "203.0.113.101",
         "insecure": false,
         "label": "🇷🇺 EKB · Hy2",
@@ -390,6 +508,93 @@
       "group": "hy2",
       "line": "hysteria2://user%3Ap+w%2Fd%25@h:443?sni=s",
       "name": "hy2-password-escaped"
+    },
+    {
+      "expect": {
+        "host": "h.example",
+        "insecure": false,
+        "label": "DE",
+        "obfsPassword": "",
+        "password": "p",
+        "pinSHA256": "",
+        "port": 443,
+        "sni": "s"
+      },
+      "group": "hy2",
+      "line": "hysteria2://p@h.example:443/?sni=s#DE",
+      "name": "hy2-slash-after-port",
+      "note": "the form Hysteria 2's own link scheme writes"
+    },
+    {
+      "expect": {
+        "host": "h.example",
+        "insecure": false,
+        "label": "DE",
+        "obfsPassword": "",
+        "password": "p",
+        "pinSHA256": "",
+        "port": 443,
+        "sni": "s"
+      },
+      "group": "hy2",
+      "line": "hysteria2://p@h.example/?sni=s#DE",
+      "name": "hy2-no-port",
+      "note": "Hysteria 2's scheme: no port is 443"
+    },
+    {
+      "expect": {
+        "host": "203.0.113.9",
+        "insecure": false,
+        "label": "203.0.113.9",
+        "obfsPassword": "",
+        "password": "p",
+        "pinSHA256": "",
+        "port": 8443,
+        "sni": "s"
+      },
+      "group": "hy2",
+      "line": "hy2://p@203.0.113.9:8443,20000-50000/?sni=s",
+      "name": "hy2-port-list",
+      "note": "a port hopping list: the first port is dialled"
+    },
+    {
+      "expect": {
+        "host": "2001:db8::1",
+        "insecure": false,
+        "label": "DE",
+        "obfsPassword": "",
+        "password": "p",
+        "pinSHA256": "",
+        "port": 443,
+        "sni": "s"
+      },
+      "group": "hy2",
+      "line": "hy2://p@[2001:db8::1]?sni=s#DE",
+      "name": "hy2-ipv6-no-port"
+    },
+    {
+      "expect": {
+        "refusal": "hysteria2 line: bad port"
+      },
+      "group": "hy2",
+      "line": "hysteria2://p@h:443/path?sni=s",
+      "name": "hy2-refuse-path"
+    },
+    {
+      "expect": {
+        "refusal": "hysteria2 line: no host:port"
+      },
+      "group": "hy2",
+      "line": "hysteria2://p@h/path?sni=s",
+      "name": "hy2-refuse-path-no-port"
+    },
+    {
+      "expect": {
+        "refusal": "hysteria2 line: bad port"
+      },
+      "group": "hy2",
+      "line": "hysteria2://p@h:443,x?sni=s",
+      "name": "hy2-refuse-bad-port-list"
     },
     {
       "expect": {

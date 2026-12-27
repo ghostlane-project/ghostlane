@@ -4,7 +4,8 @@ use super::{not_mine, Line};
 use crate::json::Object;
 use crate::spec::{Spec, Transport, Vless};
 use crate::support::{
-    flow_refusal, hello_name, pin_vless, put_tls, put_transport, put_vless, TlsOut,
+    encryption_refusal, flow_refusal, hello_name, pin_vless, put_tls, put_transport, put_vless,
+    TlsOut,
 };
 use crate::text::is_blank;
 
@@ -41,11 +42,13 @@ impl Line for WebTunnel {
         }
     }
 
-    /// Refused: a flow other than Vision. A link that waives certificate
+    /// Refused: a flow other than Vision, and an encryption the core cannot
+    /// read. A link that waives certificate
     /// checks (`allowInsecure`) is carried: the core honours the key only
     /// when the config sets it, and warns.
     fn refusal(&self, spec: &Spec) -> Option<String> {
-        flow_refusal(own(spec).flow.as_deref())
+        let s = own(spec);
+        flow_refusal(s.flow.as_deref()).or_else(|| encryption_refusal(s.encryption.as_deref()))
     }
 
     fn pin_host(&self, spec: &Spec, address: &str) -> Spec {

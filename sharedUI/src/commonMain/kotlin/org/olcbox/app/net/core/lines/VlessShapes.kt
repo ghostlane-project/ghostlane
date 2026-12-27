@@ -15,7 +15,8 @@ import org.olcbox.app.net.core.putVless
  * VLESS with no Reality key: over ordinary TLS on raw TCP (with Vision or
  * without a flow), gRPC and XHTTP, and with no TLS at all (`security=none`)
  * on raw TCP, WebSocket, gRPC, HTTP upgrade and XHTTP, which the core sends
- * only to a private, loopback or link-local server. Ordinary TLS over
+ * only to a private, loopback or link-local server unless the line has VLESS
+ * encryption of its own. Ordinary TLS over
  * WebSocket and HTTP upgrade is [WebTunnel]'s, and a link with a Reality key
  * is [Reality]'s.
  *
@@ -72,20 +73,22 @@ internal object VlessShapes : CoreLine {
     }
 
     /**
-     * Refused: a flow other than Vision, Vision
-     * with no TLS ([VISION_NEEDS_TLS]), and no TLS to a server the core
-     * does not send VLESS in the clear to ([PLAIN_NEEDS_PRIVATE_SERVER]). A
+     * Refused: a flow other than Vision, an encryption the core cannot read,
+     * and for a line with neither TLS nor encryption, Vision
+     * ([VISION_NEEDS_TLS]) and a server the core does not send VLESS in the
+     * clear to ([PLAIN_NEEDS_PRIVATE_SERVER]). A
      * link that waives the certificate check is carried: the waiver is the
      * link's own, and the core honours it where the config sets it, with a
      * warning that names the outbound.
      */
     override fun refusal(spec: OutboundSpec): String? {
         spec as OutboundSpec.Vless
-        val flow = CoreSupport.flowRefusal(spec.flow)
+        val unreadable = CoreSupport.flowRefusal(spec.flow) ?: CoreSupport.encryptionRefusal(spec.encryption)
+        val inTheClear = spec.plain && spec.encryption == null
         return when {
-            flow != null -> flow
-            spec.plain && spec.flow != null -> VISION_NEEDS_TLS
-            spec.plain && !isPrivateServer(spec.host) -> PLAIN_NEEDS_PRIVATE_SERVER
+            unreadable != null -> unreadable
+            inTheClear && spec.flow != null -> VISION_NEEDS_TLS
+            inTheClear && !isPrivateServer(spec.host) -> PLAIN_NEEDS_PRIVATE_SERVER
             else -> null
         }
     }

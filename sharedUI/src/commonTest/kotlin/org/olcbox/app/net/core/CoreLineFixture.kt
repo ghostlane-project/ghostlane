@@ -17,7 +17,7 @@ import org.olcbox.app.net.core.index.coreFixtureIndex
 class CoreCase(
     /** The case's name, one of a kind among every kind's cases. */
     val name: String,
-    /** The link, with a loopback address and made-up keys. */
+    /** The link, with a loopback or documentation address and made-up keys. */
     val link: String,
     /**
      * The reference config's name without `.json`: `ios-core-<name>` for the

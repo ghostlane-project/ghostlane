@@ -82,6 +82,33 @@ class LinkParserTest {
         assertNull(spec.flow)
     }
 
+    /** Xray's VLESS Encryption: only its own scheme counts, and its keys are read with their case. */
+    @Test fun vlessEncryptionIsKeptAsTheLinkWritesIt() {
+        val value = "mlkem768x25519plus.native.0rtt.QJSw0V3u70mgqRGsIpGLfre2psc4D7dLYtWY94D3SVI"
+        val kept = assertIs<OutboundSpec.Vless>(LinkParser.parse("vless://u@192.0.2.1:443?security=none&encryption=$value#E"))
+        assertEquals(value, kept.encryption)
+        // A broken value of the scheme is kept too: the writer refuses it, and the line is never dialled without it.
+        val broken = assertIs<OutboundSpec.Vless>(LinkParser.parse("vless://u@192.0.2.1:443?encryption=mlkem768x25519plus.what#E"))
+        assertEquals("mlkem768x25519plus.what", broken.encryption)
+        for (other in listOf("", "none", "auto", "aes-128-gcm", "mlkem768x25519plus", "MLKEM768X25519PLUS.native")) {
+            val spec = assertIs<OutboundSpec.Vless>(LinkParser.parse("vless://u@192.0.2.1:443?security=tls&encryption=$other#E"))
+            assertNull(spec.encryption, other)
+        }
+    }
+
+    @Test fun anEncryptedLineKeepsItsFlowOnTheStreamTransports() {
+        val encryption = "&encryption=mlkem768x25519plus.native.0rtt.QJSw0V3u70mgqRGsIpGLfre2psc4D7dLYtWY94D3SVI"
+        fun flow(type: String, more: String): String? = assertIs<OutboundSpec.Vless>(
+            LinkParser.parse("vless://u@192.0.2.1:443?security=tls&flow=xtls-rprx-vision&type=$type$more#F")
+        ).flow
+        for (type in listOf("tcp", "ws", "httpupgrade", "grpc", "xhttp")) {
+            assertEquals("xtls-rprx-vision", flow(type, encryption), type)
+        }
+        // Without encryption Vision stays a TCP thing, and over HTTP/2 it has no place either way.
+        for (type in listOf("ws", "httpupgrade", "grpc", "xhttp")) assertNull(flow(type, "&encryption=none"), type)
+        for (type in listOf("http", "h2")) assertNull(flow(type, encryption), type)
+    }
+
     @Test fun emptyAndUnknownTransportsRemainReadableAsTcp() {
         val prefix = "vless://44444444-4444-4444-4444-444444444444@host:443"
         val empty = LinkParser.parse("$prefix?type=&sni=host")

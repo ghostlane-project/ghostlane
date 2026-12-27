@@ -93,6 +93,7 @@ class CoreInputVectorsTest {
                 put("fingerprint", spec.fingerprint); put("flow", spec.flow); put("transport", encode(spec.transport))
                 put("tag", spec.tag); put("plain", spec.plain); put("insecure", spec.insecure)
                 putJsonArray("alpn") { spec.alpn.forEach { add(it) } }
+                spec.encryption?.let { put("encryption", it) }
             }
             is OutboundSpec.Hysteria2 -> {
                 put("kind", "hysteria2"); put("password", spec.password); put("host", spec.host); put("port", spec.port)
@@ -139,6 +140,7 @@ class CoreInputVectorsTest {
             publicKey = o.text("publicKey"), shortId = o.text("shortId"), fingerprint = o.text("fingerprint"),
             flow = o.textOrNull("flow"), transport = transport(o.getValue("transport").jsonObject), tag = o.text("tag"),
             plain = o.flag("plain"), insecure = o.flag("insecure"), alpn = o.texts("alpn"),
+            encryption = if ("encryption" in o) o.text("encryption") else null,
         )
         "hysteria2" -> OutboundSpec.Hysteria2(
             password = o.text("password"), host = o.text("host"), port = o.number("port"), sni = o.text("sni"),

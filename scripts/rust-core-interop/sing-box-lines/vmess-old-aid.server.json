@@ -1,0 +1,26 @@
+{
+  "about": "a VMess link of the old handshake's time (aid 64, scy none) against a user set up with alterId 64: the server takes AEAD too (sing-box server)",
+  "shape": "vmess-raw",
+  "expect": "page",
+  "link": "vmess://{\"v\":\"2\",\"ps\":\"interop-vmess-old-aid\",\"add\":\"127.0.0.1\",\"port\":\"{port}\",\"id\":\"44444444-4444-4444-4444-444444444444\",\"aid\":\"64\",\"scy\":\"none\",\"net\":\"tcp\",\"type\":\"none\",\"tls\":\"\"}",
+  "mutant": {
+    "pointer": "/outbounds/0/settings/vnext/0/users/0/id",
+    "value": "44444444-4444-4444-4444-444444444445"
+  },
+  "inbounds": [
+    {
+      "type": "vmess",
+      "tag": "in",
+      "listen": "127.0.0.1",
+      "listen_port": "{port}",
+      "users": [
+        {
+          "name": "u",
+          "uuid": "44444444-4444-4444-4444-444444444444",
+          "alterId": 64
+        }
+      ]
+    }
+  ],
+  "udp": true
+}

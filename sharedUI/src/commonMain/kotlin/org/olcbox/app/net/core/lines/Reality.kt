@@ -75,6 +75,7 @@ internal object Reality : CoreLine {
         return when {
             spec.insecure -> CoreRefusal.WAIVED_CHECKS
             CoreSupport.flowRefusal(spec.flow) != null -> CoreSupport.flowRefusal(spec.flow)
+            CoreSupport.encryptionRefusal(spec.encryption) != null -> CoreSupport.encryptionRefusal(spec.encryption)
             spec.sni.isBlank() -> "a Reality line with no server name"
             else -> null
         }

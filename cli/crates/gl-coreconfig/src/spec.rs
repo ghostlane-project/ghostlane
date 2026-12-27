@@ -150,6 +150,10 @@ pub struct Vless {
     pub insecure: bool,
     /// The link's `alpn`, read for WebSocket and HTTP upgrade over ordinary TLS only.
     pub alpn: Vec<String>,
+    /// Xray's VLESS Encryption as the link writes it (`mlkem768x25519plus.…`);
+    /// absent for a line without it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub encryption: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

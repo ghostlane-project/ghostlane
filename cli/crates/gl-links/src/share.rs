@@ -31,6 +31,11 @@ pub struct VlessLine {
     pub label: String,
     pub plain: bool,
     pub insecure: bool,
+    /// Xray's VLESS Encryption as the link writes it, case kept; empty for a
+    /// line without it. A value the core cannot read is kept too, so that the
+    /// line is refused and never dialled without it.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub encryption: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -75,8 +80,42 @@ struct Parts {
     tag: String,
 }
 
+/// host:port as a link writes it, cut into the host and the port's text; none
+/// where there is no port. One `/` after it is the path a link writer puts
+/// before `?`, and no part of the address. Hysteria 2's own scheme lets the
+/// port be left out, for 443, or be a list to hop through, of which the first
+/// is dialled: nothing here hops.
+pub fn cut_host_port(authority: &str, hysteria: bool) -> Option<(&str, &str)> {
+    let text = authority.strip_suffix('/').unwrap_or(authority);
+    let colon = text.rfind(':');
+    // The colons inside an IPv6 address's brackets are not the port's.
+    if hysteria && colon <= text.rfind(']') {
+        let bare = !text.contains('/') && (!text.contains(']') || text.ends_with(']'));
+        return bare.then_some((text, "443"));
+    }
+    let colon = colon?;
+    let port = &text[colon + 1..];
+    let port = if hysteria { first_port(port) } else { port };
+    Some((&text[..colon], port))
+}
+
+/// The first port of a list such as `443,20000-50000`; text that is no such
+/// list comes back as it is.
+fn first_port(ports: &str) -> &str {
+    let list = ports.split(',').all(|item| {
+        item.split('-').count() <= 2
+            && item
+                .split('-')
+                .all(|port| port.parse::<u16>().is_ok_and(|port| port > 0))
+    });
+    match ports.split([',', '-']).next() {
+        Some(first) if list => first,
+        _ => ports,
+    }
+}
+
 /// `scheme://userinfo@host:port?query#tag`, the app's `LinkParser.splitLink`.
-fn split_link(s: &str, scheme: &str) -> Result<Parts, String> {
+fn split_link(s: &str, scheme: &str, hysteria: bool) -> Result<Parts, String> {
     let body = s.strip_prefix(scheme).unwrap_or(s);
     let (body, tag) = match body.split_once('#') {
         Some((before, tag)) => (before, url_decode(tag).trim().to_string()),
@@ -88,17 +127,15 @@ fn split_link(s: &str, scheme: &str) -> Result<Parts, String> {
     };
     let at = body.rfind('@').ok_or("no credentials before @")?;
     let (userinfo, host_port) = (&body[..at], &body[at + 1..]);
-    let colon = host_port.rfind(':').ok_or("no host:port")?;
-    if colon == 0 {
+    let (host, port) = cut_host_port(host_port, hysteria).ok_or("no host:port")?;
+    if host.is_empty() {
         return Err("no host:port".to_string());
     }
-    let port: i32 = host_port[colon + 1..]
-        .parse()
-        .map_err(|_| "bad port".to_string())?;
+    let port: i32 = port.parse().map_err(|_| "bad port".to_string())?;
     if !(1..=65535).contains(&port) {
         return Err("bad port".to_string());
     }
-    let host = host_port[..colon].trim_matches(['[', ']']);
+    let host = host.trim_matches(['[', ']']);
     if host.is_empty() || userinfo.is_empty() {
         return Err("empty host or credentials".to_string());
     }
@@ -122,8 +159,8 @@ pub fn parse_vless(line: &str) -> Result<VlessLine, Refusal> {
     if !line.starts_with("vless://") {
         return Err(Refusal::NotVless);
     }
-    let p =
-        split_link(line, "vless://").map_err(|why| Refusal::Line(format!("vless line: {why}")))?;
+    let p = split_link(line, "vless://", false)
+        .map_err(|why| Refusal::Line(format!("vless line: {why}")))?;
     let q = &p.query;
     let typ = query_value(q, "type").trim().to_lowercase();
     let typ = if typ.is_empty() { "tcp" } else { &typ };
@@ -179,7 +216,14 @@ pub fn parse_vless(line: &str) -> Result<VlessLine, Refusal> {
         }
         other => return Err(Refusal::UnsupportedTransport(other.to_string())),
     };
-    let flow = if transport.kind == "tcp" {
+    // VLESS Encryption is known by its own scheme, and its keys by their case;
+    // any other word means a line without it.
+    let encryption = Some(query_value(q, "encryption"))
+        .filter(|value| value.starts_with("mlkem768x25519plus."))
+        .unwrap_or_default()
+        .to_string();
+    // Vision runs on raw TCP, and an encrypted line carries it on XHTTP too.
+    let flow = if transport.kind == "tcp" || !encryption.is_empty() {
         query_value(q, "flow").trim().to_string()
     } else {
         String::new()
@@ -197,6 +241,7 @@ pub fn parse_vless(line: &str) -> Result<VlessLine, Refusal> {
         label,
         plain,
         insecure,
+        encryption,
     })
 }
 
@@ -209,8 +254,8 @@ pub fn parse_hy2(line: &str) -> Result<Hy2Line, Refusal> {
     } else {
         return Err(Refusal::NotHy2);
     };
-    let p =
-        split_link(line, scheme).map_err(|why| Refusal::Line(format!("hysteria2 line: {why}")))?;
+    let p = split_link(line, scheme, true)
+        .map_err(|why| Refusal::Line(format!("hysteria2 line: {why}")))?;
     let q = &p.query;
     let label = if p.tag.is_empty() {
         p.host.clone()
@@ -227,4 +272,51 @@ pub fn parse_hy2(line: &str) -> Result<Hy2Line, Refusal> {
         insecure: truthy(query_value(q, "insecure")),
         label,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ENCRYPTION: &str =
+        "mlkem768x25519plus.native.0rtt.QJSw0V3u70mgqRGsIpGLfre2psc4D7dLYtWY94D3SVI";
+
+    fn read(query: &str) -> VlessLine {
+        parse_vless(&format!("vless://u@192.0.2.1:443?security=none&{query}#E")).expect("a line")
+    }
+
+    #[test]
+    fn vless_encryption_is_kept_as_the_link_writes_it() {
+        assert_eq!(
+            read(&format!("encryption={ENCRYPTION}")).encryption,
+            ENCRYPTION
+        );
+        let broken = read("encryption=mlkem768x25519plus.what");
+        assert_eq!(broken.encryption, "mlkem768x25519plus.what");
+        for other in [
+            "",
+            "none",
+            "auto",
+            "aes-128-gcm",
+            "mlkem768x25519plus",
+            "MLKEM768X25519PLUS.native",
+        ] {
+            assert_eq!(
+                read(&format!("encryption={other}")).encryption,
+                "",
+                "{other}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_encrypted_line_keeps_its_flow_on_xhttp() {
+        let flow = |query: String| read(&query).flow;
+        for transport in ["tcp", "xhttp"] {
+            let query = format!("flow=xtls-rprx-vision&type={transport}&encryption={ENCRYPTION}");
+            assert_eq!(flow(query), "xtls-rprx-vision", "{transport}");
+        }
+        let query = "flow=xtls-rprx-vision&type=xhttp&encryption=none";
+        assert_eq!(flow(query.to_string()), "");
+    }
 }

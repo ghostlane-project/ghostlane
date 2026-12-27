@@ -14,6 +14,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
+import org.olcbox.app.net.core.lines.Vmess
 
 /**
  * A location in the forms a router takes. OpenWrt's Podkop reads a share link (its
@@ -32,10 +33,11 @@ object RouterExport {
 
     /**
      * A sing-box outbound, exactly what the app's own sing-box would dial; null for
-     * XHTTP, which sing-box does not speak (Podkop cannot carry it either — XKeen can).
+     * XHTTP, which sing-box does not speak (Podkop cannot carry it either — XKeen can),
+     * and for VLESS encryption, which is Xray's.
      */
     fun singBoxOutbound(spec: OutboundSpec): String? =
-        if (spec is OutboundSpec.Vless && spec.transport is TransportSpec.Xhttp) null
+        if (spec is OutboundSpec.Vless && (spec.transport is TransportSpec.Xhttp || spec.encryption != null)) null
         else print(singBox(spec))
 
     /**
@@ -70,9 +72,11 @@ object RouterExport {
                             put("address", spec.host); put("port", spec.port)
                             putJsonArray("users") {
                                 addJsonObject {
-                                    put("id", spec.uuid); put("encryption", "none")
-                                    // Vision is a TCP thing; XHTTP with it fails at runtime.
-                                    if (!spec.flow.isNullOrBlank() && spec.transport == TransportSpec.Tcp) put("flow", spec.flow)
+                                    put("id", spec.uuid); put("encryption", spec.encryption ?: "none")
+                                    // Vision is a TCP thing, and XHTTP with it fails at runtime,
+                                    // unless the line is encrypted.
+                                    val flows = spec.transport == TransportSpec.Tcp || spec.encryption != null
+                                    if (!spec.flow.isNullOrBlank() && flows) put("flow", spec.flow)
                                 }
                             }
                         }
@@ -355,8 +359,8 @@ object RouterExport {
             is OutboundSpec.Vmess -> addJsonObject {
                 put("type", "vmess"); put("tag", "out")
                 put("server", spec.host); put("server_port", spec.port)
-                put("uuid", spec.uuid); put("security", spec.security)
-                if (spec.alterId > 0) put("alter_id", spec.alterId)
+                // No alter_id, which would turn the old handshake on, and a cipher word sing-box knows.
+                put("uuid", spec.uuid); put("security", Vmess.cipher(spec))
                 spec.tls?.let { putSbTls(it) }
                 putSbTransport(spec.transport)
             }

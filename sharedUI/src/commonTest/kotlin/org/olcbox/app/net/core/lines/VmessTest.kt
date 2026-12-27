@@ -68,22 +68,24 @@ class VmessTest {
         assertNull(Vmess.shape(requireNotNull(LinkParser.parse("trojan://pw@127.0.0.1:443#t"))))
     }
 
-    @Test fun anAlterIdAboveZeroIsRefusedWithASentence() {
+    /** Servers try AEAD first, also for a user with an alterId, so an alterId is no reason to refuse the line. */
+    @Test fun anAlterIdAboveZeroIsCarriedAndNotWritten() {
+        val modern = CoreConfig.build(spec("aid" to "0", "net" to "tcp"), CoreFixtures.login)
         for (aid in listOf("1", "2", "64")) {
-            val legacy = spec("aid" to aid, "net" to "tcp")
-            assertEquals(Vmess.LEGACY, CoreRefusal.of(legacy), aid)
-            assertTrue("alterId" in Vmess.LEGACY && "AEAD" in Vmess.LEGACY)
+            val old = spec("aid" to aid, "net" to "tcp")
+            assertNull(CoreRefusal.of(old), aid)
+            assertEquals(modern, CoreConfig.build(old, CoreFixtures.login), aid)
         }
-        assertNull(CoreRefusal.of(spec("aid" to "0", "net" to "tcp")))
         // No alterId is written, not even zero: the core reads AEAD from its absence.
         assertNull(user(raw)["alterId"])
     }
 
-    @Test fun aBodyCipherTheCoreDoesNotSpeakIsRefused() {
-        for (scy in listOf("none", "zero", "aes-128-cfb", "aes-128-ctr", "chacha20-ietf-poly1305", "aes-256-gcm")) {
-            assertEquals(Vmess.CIPHER, CoreRefusal.of(spec("scy" to scy, "net" to "tcp")), scy)
-        }
-        for ((scy, written) in listOf("auto" to "auto", "" to "auto", "AES-128-GCM" to "aes-128-gcm", " chacha20-poly1305 " to "chacha20-poly1305")) {
+    @Test fun aBodyCipherTheCoreDoesNotSpeakIsWrittenAsAuto() {
+        for ((scy, written) in listOf(
+            "auto" to "auto", "" to "auto", "AES-128-GCM" to "aes-128-gcm", " chacha20-poly1305 " to "chacha20-poly1305",
+            "none" to "auto", "zero" to "auto", "aes-128-cfb" to "auto", "aes-128-ctr" to "auto",
+            "chacha20-ietf-poly1305" to "auto", "AES-256-GCM" to "auto",
+        )) {
             val spec = spec("scy" to scy, "net" to "tcp")
             assertNull(CoreRefusal.of(spec), scy)
             assertEquals(JsonPrimitive(written), user(spec)["security"], scy)
