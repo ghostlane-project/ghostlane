@@ -1,0 +1,42 @@
+name: lab-far-room
+
+# Speeds of the engine's pairs in the gate's rooms, from a machine far from the relay. Prints numbers only. Not for merging.
+on:
+  push:
+    branches: [lab/far-room]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lab-far-room
+  cancel-in-progress: false
+
+jobs:
+  room:
+    name: ${{ matrix.provider }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        provider: [mtslink, dion]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Build the pairs
+        shell: bash
+        run: bash lab/far/build.sh
+      - name: Rooms
+        shell: bash
+        env:
+          PROVIDER: ${{ matrix.provider }}
+          ROOMS: ${{ matrix.provider == 'mtslink' && secrets.GATE_MTSLINK_ROOMS || matrix.provider == 'dion' && secrets.GATE_DION_ROOMS || '' }}
+        run: bash lab/far/run.sh "$PROVIDER" T B G R100 N T B G R100 N R150
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: far-${{ matrix.provider }}
+          path: lab/far/out
+          retention-days: 5
