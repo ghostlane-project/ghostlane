@@ -310,7 +310,7 @@ would have hit.
 | `GATE_TELEMOST_ROOMS` | telemost | yes | Telemost room ids or links. The gate joins the **first** |
 | `GATE_WBSTREAM_ROOMS` | wbstream | yes | WB Stream room ids. A room link works too: the engine keeps its last path segment. The gate joins the **first** |
 | `GATE_WBSTREAM_TOKEN` | wbstream | yes | A WB Stream account access token. WB refuses a guest as the first participant of an idle room (`403 guests cannot create rooms`), so the suite's server signs in with it. The client stays a guest, as the app is |
-| `GATE_JITSI_HOSTS` | jitsi | no | Bare Jitsi host names, for example `meet.example.org`: no scheme, no port, no path. When set, they replace the engine's `docs/jitsi.instances.yaml` |
+| `GATE_JITSI_HOSTS` | jitsi | no | Jitsi hosts, for example `meet.example.org`, or `meet.example.org:8443` for one that does not answer on 443: no scheme, no path. When set, they replace the engine's `docs/jitsi.instances.yaml`. The leg's logs and reports leave without the names and without any public address, which an ICE trace would name the host by |
 | `GATE_VKCALLS_ROOMS` | vkcalls | yes | VK Calls join links, `https://vk.ru/call/join/<id>`. The gate joins the **first**. VK hands a call's first lone guest a peer-to-peer (DIRECT) call, where the engine cannot run; a call that has had three guests at once is served through VK's SFU for good, so warm a new link that way before it goes in here, and only ever leave it as its organizer, never end it for everyone (that kills the link for guests) |
 | `GATE_DION_ROOMS` | dion (the Rust client's live leg only; no Go suite leg) | yes | DION event links, `https://dion.vc/event/<slug>`, `dion://<slug>` or the bare slug, nothing behind the slug. The gate joins the **first**; the release gate's one live Rust leg runs on it, so no second run may join it at once |
 | `GATE_KTALK_ROOMS` | ktalk (the Rust client's live leg only; no Go suite leg) | yes | Kontur Talk room links, `https://<space>.ktalk.ru/<room>`: `https`, the host in lower case, nothing behind the room. The gate joins the **first**; the leg's two runs (S0 to S3, then S8R) use it one after the other, so no second run may join it at once. The space and the room are the secret, and so is the host |
@@ -332,13 +332,14 @@ Rules:
 - **Format.** Commas or newlines separate entries, and whitespace is trimmed.
   Every room id and host must be at least 6 characters, and the token at least
   16. A mask shorter than that shreds every log line it matches, so a shorter
-  value fails the check instead of running unmasked. A Jitsi host with a port
-  fails the check too: a Go error prints the host without its port
-  (`lookup <host>`), and only the entry as given is masked and scrubbed. An
-  MTS Link entry is the join link as it is, `https://<host>/j/<owner>/<event>`,
-  with each of its two ids at least 6 characters: the mask and the scrubber
-  take them from the last two path segments, so a link with `/session/<id>`
-  behind the event, which the engine would also read, fails the check.
+  value fails the check instead of running unmasked. A Jitsi entry is a host,
+  with a port or without: a Go error prints the name alone (`lookup <host>`), so
+  the name has to be 6 characters without its port, and it is masked and
+  scrubbed on its own too. An MTS Link entry is the join link as it is,
+  `https://<host>/j/<owner>/<event>`, with each of its two ids at least 6
+  characters: the mask and the scrubber take them from the last two path
+  segments, so a link with `/session/<id>` behind the event, which the engine
+  would also read, fails the check.
 - **Two runs at once.** A live Rust leg is in the concurrency group
   `ghostlane-gate-<carrier>`: a second run's leg waits for the first. GitHub keeps
   one job waiting in a group, so a third replaces the waiting one, which ends
@@ -354,16 +355,21 @@ Rules:
   secrets, and the token reaches the wbstream leg only. `resolve`, `unit` and
   `verdict` hold none.
 - **Masking.** In each leg, the first step that holds the secrets registers
-  every entry, its query-less form, its last path segment, each Jitsi host and
-  the token with `::add-mask::` (`scripts/gate-mask.sh`), and of an MTS Link
-  entry the segment before the last as well: the id of the account the room
-  belongs to. GitHub masks only a secret's whole value, and a pool is a whole
-  list.
+  every entry, its query-less form, its last path segment, each Jitsi host with
+  its port and without and the addresses it has, and the token with
+  `::add-mask::` (`scripts/gate-mask.sh`), and of an MTS Link entry the segment
+  before the last as well: the id of the account the room belongs to. GitHub
+  masks only a secret's whole value, and a pool is a whole list.
 - **What is uploaded.** Everything a leg uploads is scrubbed first
   (`scripts/gate-scrub.py`):
   - the secrets become `<room>`, `<jitsi-host>` and `<token>`, and a Bitrix24
     portal and its session `<bitrix24-host>`, `<session>` and `<cookie>`, in
     raw, JSON-escaped and percent-encoded forms;
+  - every public address in a `jitsi` leg's files becomes `<jitsi-address>`: an
+    ICE trace names the host by it. Other legs' files keep theirs, which say what
+    relay a leg stood on;
+  - the public address of the machine a leg ran on, which a trace calls `srflx`,
+    becomes `<runner-address>`;
   - 64-hex keys become `<key>`;
   - the suite's own `gate-<12 hex>` room and channel names become `gate-<room>`;
   - JSON Web Tokens (a relay's session credentials) become `<jwt>`;

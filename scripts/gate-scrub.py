@@ -19,7 +19,8 @@ this runs over them first (spec section 10, engine plan A9):
    portal's host and its first label become <bitrix24-host>), its
    query-less form and its last path segment (a room link's id) become <room>,
    and so does the segment before the last of an MTS Link entry (the account
-   the room belongs to); GATE_JITSI_HOSTS entries become <jitsi-host>;
+   the room belongs to); GATE_JITSI_HOSTS entries, with their port and without,
+   become <jitsi-host>;
    GATE_WBSTREAM_TOKEN becomes <token>; GATE_BITRIX24_SESSION, a Cookie
    header's value, becomes <session>, and each cookie value of eight
    characters or more <cookie>, as given and percent-decoded. Each also in its
@@ -36,6 +37,12 @@ this runs over them first (spec section 10, engine plan A9):
 3. gate-<12 hex> becomes gate-<room>: the suite's Jitsi rooms and channel ids.
 4. A JSON Web Token becomes <jwt>: the session credentials a relay hands out
    (LiveKit, which serves WB Stream, is one) admit whoever holds them.
+5. Under a jitsi leg's directory every public address, IPv4 with dashes too,
+   becomes <jitsi-address>: an ICE trace names the host by it. Another service's
+   relays keep theirs, which their traces are read for.
+6. A public address that a trace calls server-reflexive (srflx) is that of the
+   machine the leg ran on, our own runner's among them, and becomes
+   <runner-address> wherever the file has it.
 
 Only .json, .md, .log, .csv and .txt files stay; everything else under the
 directory is deleted (a server YAML holds a room, a key and the WB token; the
@@ -48,6 +55,7 @@ itself matched.
 """
 
 import argparse
+import ipaddress
 import json
 import os
 import re
@@ -83,6 +91,8 @@ MIN_LABEL = 3
 # A Bitrix24 entry is https://<portal>/video/<alias>: the portal's host and its
 # label are a company's. The alias can be as short as four characters.
 BITRIX24_LISTS = ("GATE_BITRIX24_ROOMS",)
+# A Jitsi entry is <host> or <host>:<port>.
+HOST_LISTS = ("GATE_JITSI_HOSTS",)
 # The portal session the Bitrix24 server signs in with, a Cookie header's value.
 SESSION = "GATE_BITRIX24_SESSION"
 MIN_COOKIE = 8
@@ -102,6 +112,22 @@ TALK_PATTERNS = (
 )
 
 
+# An address as a log spells it; address_of tells one from a time or a version.
+ADDRESS_RE = re.compile(
+    rb"(?<![0-9])(?:[0-9]{1,3}\.){3}[0-9]{1,3}(?![0-9])"
+    rb"|(?<![0-9])(?:[0-9]{1,3}-){3}[0-9]{1,3}(?![0-9])"
+    rb"|(?<![0-9A-Za-z:.])(?:[0-9A-Fa-f]{0,4}:){2,7}[0-9A-Fa-f]{0,4}(?![0-9A-Za-z:])")
+# What a STUN server saw a run come from, in a trace and in a candidate line.
+SRFLX_RE = re.compile(
+    rb"\bsrflx[ \t]+((?:[0-9]{1,3}\.){3}[0-9]{1,3})(?![0-9])"
+    rb"|(?<![0-9])((?:[0-9]{1,3}\.){3}[0-9]{1,3})[ \t]+[0-9]+[ \t]+typ[ \t]+srflx\b")
+# What names no machine of the internet's: a trace is unreadable without these.
+INSIDE = tuple(ipaddress.ip_network(net) for net in (
+    "0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "169.254.0.0/16", "172.16.0.0/12", "192.168.0.0/16",
+    "224.0.0.0/3", "::/127", "fc00::/7", "fe80::/10", "ff00::/8"))
+JITSI_LEG_RE = re.compile(r"(?:^|[/-])jitsi(?:[/-]|$)")
+
+
 def entries(value):
     """Trimmed, non-empty entries; commas and newlines both separate."""
     return [e.strip() for e in re.split(r"[,\r\n]", value or "") if e.strip()]
@@ -112,9 +138,9 @@ def forms(entry, owned=False):
 
     An entry of an OWNED list has the segment before the last as well.
 
-    A Jitsi host has only itself: gate-resolve.sh check refuses one with a
-    scheme, a port or a path, which is what keeps the bare host that a Go
-    error prints ("lookup <host>") equal to the entry scrubbed here.
+    A Jitsi host has itself and itself without its port, which is what a Go
+    error prints ("lookup <host>"); gate-resolve.sh check refuses one with a
+    scheme or a path.
     """
     out = {entry}
     base = re.split(r"[?#]", entry, maxsplit=1)[0]
@@ -194,6 +220,8 @@ def secret_table(env):
     for name, placeholder in LISTS:
         for entry in entries(env.get(name, "")):
             extra = dion_forms(entry) if name in DION_LISTS else set()
+            if name in HOST_LISTS:
+                extra = {entry.partition(":")[0]}
             for form in forms(entry, owned=name in OWNED) | extra:
                 for spelled in encodings(form):
                     table.setdefault(spelled.encode().lower(), placeholder)
@@ -222,19 +250,46 @@ def matcher_for(table):
     return re.compile(b"|".join(re.escape(a) for a in alternatives), re.IGNORECASE)
 
 
-def scrub(data, matcher, table):
+def names_a_machine(spelled):
+    """Whether what ADDRESS_RE found is an address of the internet's."""
+    try:
+        address = ipaddress.ip_address(spelled.decode().replace("-", "."))
+    except ValueError:
+        return False
+    return not any(address in net for net in INSIDE)
+
+
+def runner_addresses(data):
+    """The public addresses a file says its run was seen at."""
+    return {spelled for found in SRFLX_RE.finditer(data) for spelled in found.groups()
+            if spelled and names_a_machine(spelled)}
+
+
+def withheld_addresses(rel):
+    """Whether a file's addresses are the host's: a jitsi leg's are."""
+    return JITSI_LEG_RE.search(rel) is not None
+
+
+def scrub(data, matcher, table, addresses=False):
     for pattern, replacement in TALK_PATTERNS:
         data = pattern.sub(replacement, data)
     if matcher is not None:
         data = matcher.sub(lambda m: table[m.group(0).lower()], data)
     data = KEY_RE.sub(b"<key>", data)
     data = ROOM_RE.sub(b"gate-<room>", data)
+    for own in runner_addresses(data):
+        data = re.sub(rb"(?<![0-9])" + re.escape(own) + rb"(?![0-9])", b"<runner-address>", data)
+    if addresses:
+        data = ADDRESS_RE.sub(lambda m: b"<jitsi-address>" if names_a_machine(m.group(0)) else m.group(0), data)
     return JWT_RE.sub(b"<jwt>", data)
 
 
-def residue(data, matcher):
-    """(secrets, keys, room names, tokens) still in data."""
+def residue(data, matcher, addresses=False):
+    """(secrets, keys, room names, tokens) still in data; an address that is withheld counts with the secrets."""
     secrets = len(matcher.findall(data)) if matcher is not None else 0
+    secrets += len(runner_addresses(data))
+    if addresses:
+        secrets += sum(names_a_machine(found.group(0)) for found in ADDRESS_RE.finditer(data))
     # A Talk shape that is left counts with the tokens: the report's wording stays one.
     tokens = len(JWT_RE.findall(data)) + sum(len(p.findall(data)) for p, _ in TALK_PATTERNS)
     return secrets, len(KEY_RE.findall(data)), len(ROOM_RE.findall(data)), tokens
@@ -261,7 +316,7 @@ def scrub_tree(root, matcher, table):
             removed += 1
             continue
         data = path.read_bytes()
-        clean = scrub(data, matcher, table)
+        clean = scrub(data, matcher, table, withheld_addresses(rel))
         if clean != data:
             path.write_bytes(clean)
             scrubbed += 1
@@ -288,7 +343,7 @@ def verify_tree(root, matcher):
         if not allowed(path):
             problems.append(f"{rel}: may not be uploaded (only {', '.join(sorted(KEEP))} files may)")
             continue
-        secrets, keys, rooms, jwts = residue(path.read_bytes(), matcher)
+        secrets, keys, rooms, jwts = residue(path.read_bytes(), matcher, withheld_addresses(rel))
         if secrets or keys or rooms or jwts:
             problems.append(f"{rel}: {secrets} secret value(s), {keys} key(s), {rooms} room name(s), "
                             f"{jwts} token(s) remain")

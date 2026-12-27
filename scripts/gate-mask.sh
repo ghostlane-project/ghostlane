@@ -25,15 +25,18 @@
 # percent-encoded too. GATE_BITRIX24_SESSION, a Cookie header's value, is masked
 # whole and each cookie value of eight characters or more on its own, each as
 # given, percent-decoded and percent-encoded.
+# A Jitsi entry (<host> or <host>:<port>) is masked as given and without its
+# port, and so are the addresses the host has now, IPv4 with dashes too: an
+# error prints the name alone, an ICE trace the address.
 #
 # Nothing shorter than six characters is registered, since a mask that short
 # shreds every log line it matches; only a space's or a portal's label and a
 # Bitrix24 alias, which their services make shorter, are masked from three.
 # gate-resolve.sh check refuses anything shorter before anything runs with it,
 # so it never reaches the suite unmasked. It also
-# refuses a Jitsi host with a scheme, a port or a path, so a host entry is
-# exactly the string an error prints ("lookup <host>"), and an MTS Link entry
-# that is anything but its join link, so its last two segments are its ids.
+# refuses a Jitsi host with a scheme or a path, so what stands before an entry's
+# colon is exactly the string an error prints ("lookup <host>"), and an MTS Link
+# entry that is anything but its join link, so its last two segments are its ids.
 #
 # Prints nothing but ::add-mask:: lines. Workflow-command data is unescaped by
 # the runner (%25, %0D, %0A), so those three are escaped first; an unescaped %
@@ -106,6 +109,27 @@ mask_dion() {
   done
 }
 mask_dion "${GATE_DION_ROOMS:-}"
+
+# mask_jitsi <list>: each host without its port, and the addresses it has.
+mask_jitsi() {
+  local list="${1//$'\r'/,}"
+  list="${list//$'\n'/,}"
+  local -a parts
+  local e host address
+  IFS=',' read -r -a parts <<<"${list}"
+  for e in "${parts[@]}"; do
+    e="${e#"${e%%[![:space:]]*}"}"
+    e="${e%"${e##*[![:space:]]}"}"
+    host="${e%%:*}"
+    [ -n "${host}" ] || continue
+    [ "${host}" = "${e}" ] || mask "${host}"
+    while read -r address; do
+      mask "${address}"
+      [ "${address//./-}" = "${address}" ] || mask "${address//./-}"
+    done < <(getent ahosts "${host}" 2>/dev/null | awk '{ print $1 }' | sort -u)
+  done
+}
+mask_jitsi "${GATE_JITSI_HOSTS:-}"
 
 # mask_ktalk <list>: every spelling of each room's link. gate-resolve.sh check
 # holds an entry to https://<lower-case host>/<room>, so the cuts below are exact.

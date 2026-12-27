@@ -726,24 +726,23 @@ class Check(unittest.TestCase):
         self.assertIn("GATE_TELEMOST_ROOMS, entry 2", r.stderr)
         self.assert_no_value(r)
 
-    def test_a_jitsi_host_must_be_a_bare_host_and_is_optional(self):
+    def test_a_jitsi_host_is_a_name_with_or_without_a_port_and_is_optional(self):
         self.assertEqual(0, self.check("jitsi").returncode)
-        r = self.check("jitsi", GATE_JITSI_HOSTS=f"https://{JITSI_HOST}/room")
-        self.assertEqual(1, r.returncode)
-        self.assertIn("GATE_JITSI_HOSTS, entry 1: not a bare host name", r.stderr)
-        self.assert_no_value(r)
-
-    def test_a_jitsi_host_with_a_port_is_refused(self):
-        # The mask and the scrubber take an entry as it is, and a Go error
-        # prints the host without its port ("lookup <host>"), so host:port
-        # would have left the bare host in the log and the report.
         r = self.check("jitsi", GATE_JITSI_HOSTS=f"meet2.example.invalid, {JITSI_HOST}:8443")
-        self.assertEqual(1, r.returncode)
-        self.assertIn("GATE_JITSI_HOSTS, entry 2: not a bare host name (no scheme, no port, no path)", r.stderr)
-        self.assert_no_value(r)
+        self.assertEqual(0, r.returncode, r.stderr)
+        for entry in (f"https://{JITSI_HOST}/room", f"{JITSI_HOST}/room", f"{JITSI_HOST}:8443/room", f"{JITSI_HOST}:",
+                      f"{JITSI_HOST}:0", f"{JITSI_HOST}:65536", f"{JITSI_HOST}:84x", f"{JITSI_HOST}:1:2"):
+            r = self.check("jitsi", GATE_JITSI_HOSTS=f"meet2.example.invalid, {entry}")
+            self.assertEqual(1, r.returncode, entry)
+            self.assertIn("GATE_JITSI_HOSTS, entry 2: not a host name, with its port or without (no scheme, no path)",
+                          r.stderr)
+            self.assert_no_value(r)
+
+    def test_a_jitsi_host_is_long_enough_to_mask_without_its_port(self):
+        # A Go error prints the name alone ("lookup <host>").
         r = self.check("jitsi", GATE_JITSI_HOSTS="ab.io:8443")
         self.assertEqual(1, r.returncode)
-        self.assertIn("GATE_JITSI_HOSTS, entry 1: not a bare host name", r.stderr)
+        self.assertIn("GATE_JITSI_HOSTS, entry 1: the host is shorter than 6 characters", r.stderr)
         self.assertNotIn("ab.io", r.stdout + r.stderr)
 
     def test_the_salutejazz_leg_needs_no_secret(self):
@@ -990,6 +989,25 @@ class Mask(unittest.TestCase):
         self.assertIn(JITSI_HOST, masked)
         self.assertNotIn("abc", masked)
         self.assertEqual("", r.stderr)
+
+    def test_a_jitsi_host_is_masked_without_its_port_and_by_its_addresses(self):
+        # An error prints the name alone, an ICE trace the address, and a name
+        # made of an address spells it with dashes.
+        getent = self.box.bin / "getent"
+        getent.write_text(f"""#!/bin/sh
+[ "$1 $2" = "ahosts {JITSI_HOST}" ] || exit 2
+echo "203.0.113.77   STREAM {JITSI_HOST}"
+echo "203.0.113.77   DGRAM"
+echo "2001:db8::77   STREAM"
+""")
+        getent.chmod(0o755)
+        r = self.box.run("gate-mask.sh", env=self.box.env(
+            GATE_JITSI_HOSTS=f" {JITSI_HOST}:8443 , nowhere.example.invalid"))
+        self.assertEqual(0, r.returncode, r.stderr)
+        self.assertEqual("", r.stderr)
+        self.assertEqual({f"{JITSI_HOST}:8443", JITSI_HOST, "203.0.113.77", "203-0-113-77", "2001:db8::77",
+                          "nowhere.example.invalid"},
+                         {line[len("::add-mask::"):] for line in r.stdout.splitlines()})
 
     def test_a_percent_is_escaped_so_the_runner_masks_the_value_itself(self):
         r = self.box.run("gate-mask.sh", env=self.box.env(GATE_WBSTREAM_TOKEN="fake%41token-value"))
@@ -1386,6 +1404,51 @@ class Scrub(unittest.TestCase):
         for placeholder in ("<room>", "<token>", "<key>", "<jitsi-host>", "gate-<room>", "<jwt>"):
             self.assertIn(placeholder, log.read_text())
         self.assertEqual(0, self.run_scrub("--check-only", env=self.ENV).returncode)
+
+    def test_a_jitsi_host_goes_without_its_port_and_with_every_public_address(self):
+        # The suite's trace names the bridge's address, not the host's name.
+        leg = self.dir / "jitsi" / "mobile" / "jitsi-datachannel"
+        leg.mkdir(parents=True)
+        log = leg / "srv.log"
+        kept = ("127.0.0.53:53", "10.1.0.4", "172.20.0.5:10000", "192.168.1.2", "169.254.0.7", "100.64.0.9", "[::1]:80",
+                "fe80::1", "fd00::5", "0.0.0.0", "239.1.2.3", "13:31:04", "2026/12/27", "v1.26.5", "999.1.1.1")
+        log.write_text(
+            f"dial tcp: lookup {JITSI_HOST} on 127.0.0.53:53: no such host\nGET https://{JITSI_HOST}:8443/config.js\n"
+            "candidate:1 1 udp 2130706431 203.0.113.77 10000 typ host\nudp4 host 203.0.113.77:10000 (resolved)\n"
+            "valid for *.203-0-113-77.example.invalid\nudp6 [2001:db8::77]:10000 and 2001:DB8:0:0::77, raddr=203.0.113.77\n"
+            + " ".join(kept) + "\n")
+        env = {"GATE_JITSI_HOSTS": f"{JITSI_HOST}:8443"}
+        self.assertEqual(1, self.run_scrub("--check-only").returncode, "the address alone fails the check, without a secret")
+        r = self.run_scrub(env=env)
+        self.assertEqual(0, r.returncode, r.stderr)
+        text = log.read_text()
+        for value in (JITSI_HOST, "203.0.113.77", "203-0-113-77", "db8"):
+            self.assertNotIn(value.lower(), text.lower())
+        for value in kept:
+            self.assertIn(value, text)
+        self.assertIn("candidate:1 1 udp 2130706431 <jitsi-address> 10000 typ host", text)
+        self.assertEqual(0, self.run_scrub("--check-only", env=env).returncode)
+
+    def test_another_services_relay_keeps_its_address(self):
+        # Which relay a leg stood on is what its trace is read for.
+        log = self.dir / "mobile" / "telemost-vp8channel" / "srv.log"
+        log.write_text("udp4 host 203.0.113.77:10000\n")
+        self.assertEqual(0, self.run_scrub(env=self.ENV).returncode)
+        self.assertEqual("udp4 host 203.0.113.77:10000\n", log.read_text())
+
+    def test_the_machine_a_leg_ran_on_leaves_no_address(self):
+        # Our own runner's: a STUN answer names it and the trace calls it srflx.
+        log = self.dir / "mobile" / "telemost-vp8channel" / "srv.log"
+        for name_one in ("Ping STUN from udp4 srflx 203.0.113.77:33136 related 10.0.2.100:54519",
+                         "a=candidate:1 1 udp 1694498815 203.0.113.77 33136 typ srflx raddr 0.0.0.0 rport 33136"):
+            log.write_text(f"mapped 203.0.113.77:33136\n{name_one} to udp4 host 198.51.100.4:3478\n"
+                           "not it: 203.0.113.7 and 203.0.113.177, inside: udp4 srflx 10.0.0.9:1\n")
+            self.assertEqual(1, self.run_scrub("--check-only").returncode, name_one)
+            r = self.run_scrub(env=self.ENV)
+            self.assertEqual(0, r.returncode, r.stderr)
+            self.assertEqual(f"mapped <runner-address>:33136\n{name_one} to udp4 host 198.51.100.4:3478\n".replace(
+                "203.0.113.77", "<runner-address>")
+                + "not it: 203.0.113.7 and 203.0.113.177, inside: udp4 srflx 10.0.0.9:1\n", log.read_text())
 
     def test_json_escaped_and_percent_encoded_forms_are_caught(self):
         report = self.dir / "mobile" / "gate-report.json"

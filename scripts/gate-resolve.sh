@@ -341,7 +341,7 @@ describe() {
     GATE_TELEMOST_ROOMS) echo "Telemost room ids or links, comma-separated; the gate joins the first" ;;
     GATE_WBSTREAM_ROOMS) echo "WB Stream room ids, comma-separated; the gate joins the first" ;;
     GATE_WBSTREAM_TOKEN) echo "a WB Stream account access token; WB refuses a guest as the first participant of an idle room" ;;
-    GATE_JITSI_HOSTS) echo "Jitsi host names, comma-separated" ;;
+    GATE_JITSI_HOSTS) echo "Jitsi hosts, <name> or <name>:<port>, comma-separated" ;;
     GATE_VKCALLS_ROOMS) echo "VK Calls join links (https://vk.ru/call/join/<id>), comma-separated; the gate joins the first, which must already be a SERVER-topology call" ;;
     GATE_MTSLINK_ROOMS) echo "MTS Link join links (https://my.mts-link.ru/j/<owner>/<event>), comma-separated; the gate joins the first, which must be a permanent meeting's" ;;
     GATE_KTALK_ROOMS) echo "Kontur Talk room links (https://<space>.ktalk.ru/<room>, lower case, https only), comma-separated; the Rust client's live leg joins the first" ;;
@@ -481,15 +481,17 @@ check_list() {
         fi
         ;;
       host)
-        # A bare host and nothing else: gate-mask.sh and gate-scrub.py take the
-        # entry as it is, and a Go error prints the host without a port
-        # ("lookup <host>", "certificate is valid for ..., not <host>"). A
-        # host:port entry would leave that bare host unmasked and unscrubbed.
-        if [[ ! "${e}" =~ ^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$ ]]; then
-          err "${name}, entry ${i}: not a bare host name (no scheme, no port, no path)"
+        # A host, with its port when it does not answer on 443, and nothing
+        # else. A Go error prints the name without the port ("lookup <host>",
+        # "certificate is valid for ..., not <host>"): gate-mask.sh and
+        # gate-scrub.py take it from exactly this shape, so the name alone has
+        # to be long enough.
+        if [[ ! "${e}" =~ ^([A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?)(:([1-9][0-9]{0,4}))?$ ]] ||
+          [ "${BASH_REMATCH[4]:-443}" -gt 65535 ]; then
+          err "${name}, entry ${i}: not a host name, with its port or without (no scheme, no path)"
           bad=1
-        elif [ "${#e}" -lt "${MIN}" ]; then
-          err "${name}, entry ${i}: shorter than ${MIN} characters, too short to mask in a log"
+        elif [ "${#BASH_REMATCH[1]}" -lt "${MIN}" ]; then
+          err "${name}, entry ${i}: the host is shorter than ${MIN} characters, too short to mask in a log"
           bad=1
         fi
         ;;
