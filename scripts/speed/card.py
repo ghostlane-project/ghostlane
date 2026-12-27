@@ -182,7 +182,7 @@ def card(version, run_url, results, engines, most=None):
     before = against_before(results, measured)
     if before:
         parts += folded("Against the release before", [
-            before, "", "Speed: more is better. Processor time and memory: less is better. A few per cent either way is the measurement."])
+            before, "", "Speed: more is better. Processor time and memory: less is better. One number that differs by up to a fifth may be the measurement: the same program differs that much from one run to the next."])
     parts += folded("How it is measured", [
         "Again for every release, on GitHub's machines: the source every Ghostlane app is built from, and the others, each in its own release "
         "for Linux and set up as its documentation says, with nothing tuned. One program runs at a time and has one processor thread. The server "
