@@ -3,6 +3,7 @@
 One line is one way to reach a server. Every engine gets the settings its own documentation gives for that
 line, with nothing tuned: a SOCKS5 port on 127.0.0.1 without a password, no sniffing, no log, one outbound."""
 import json
+import os
 
 TLS_NAME = "speed.example.com"
 REALITY_NAME = "reality.example.com"
@@ -68,43 +69,48 @@ def server_inbound(line, port, keys):
             "streamSettings": xray_stream(line, keys, server=True)}
 
 
-def xray_config(line, port, keys, socks_port):
-    """The client's settings for Xray-core."""
+def outbound(line, keys):
+    """The kind of the client's outbound, who it signs in as, and its stream: Xray-core and Ghostlane name them alike."""
     if line == "hysteria2":
-        kind, settings = "hysteria", {"version": 2, "address": "127.0.0.1", "port": port}
         stream = {"network": "hysteria", "security": "tls",
                   "tlsSettings": {"serverName": TLS_NAME, "pinnedPeerCertSha256": keys["cert_sha256"]},
                   "hysteriaSettings": {"version": 2, "auth": keys["password"]}}
-    else:
-        stream = xray_stream(line, keys, server=False)
-        if line == "trojan":
-            kind, settings = "trojan", {"servers": [{"address": "127.0.0.1", "port": port, "password": keys["password"]}]}
-        elif line == "shadowsocks":
-            kind, settings = "shadowsocks", {"servers": [
-                {"address": "127.0.0.1", "port": port, "method": SS_METHOD, "password": keys["ss_key"]}]}
-        else:
-            if line == "vmess":
-                kind, user = "vmess", {"id": keys["uuid"], "security": "aes-128-gcm"}
-            else:
-                kind, user = "vless", {"id": keys["uuid"], "encryption": "none"}
-            if line == "reality":
-                user["flow"] = "xtls-rprx-vision"
-            settings = {"vnext": [{"address": "127.0.0.1", "port": port, "users": [user]}]}
+        return "hysteria", {"version": 2}, stream
+    stream = xray_stream(line, keys, server=False)
+    if line == "trojan":
+        return "trojan", {"password": keys["password"]}, stream
+    if line == "shadowsocks":
+        return "shadowsocks", {"method": SS_METHOD, "password": keys["ss_key"]}, stream
+    if line == "vmess":
+        return "vmess", {"id": keys["uuid"], "security": "aes-128-gcm"}, stream
+    user = {"id": keys["uuid"], "encryption": "none"}
+    if line == "reality":
+        user["flow"] = "xtls-rprx-vision"
+    return "vless", user, stream
+
+
+def xray_config(line, port, keys, socks_port):
+    kind, user, stream = outbound(line, keys)
     return {
         "log": {"loglevel": "none"},
         "inbounds": [{"tag": "in", "listen": "127.0.0.1", "port": socks_port, "protocol": "socks",
                       "settings": {"auth": "noauth", "udp": False}, "sniffing": {"enabled": False}}],
-        "outbounds": [{"tag": "out", "protocol": kind, "settings": settings, "streamSettings": stream}],
+        "outbounds": [{"tag": "out", "protocol": kind, "settings": dict(user, address="127.0.0.1", port=port), "streamSettings": stream}],
     }
 
 
 def ghostlane_session(line, port, keys, socks_port):
-    """The session file Ghostlane's apps hand their engine: its version, and the core's settings."""
+    """The session file Ghostlane's apps hand their engine: its version, and the core's settings as the apps write them."""
     core = xray_config(line, port, keys, socks_port)
     core["log"] = {"loglevel": "warning", "access": "none"}
-    if line == "shadowsocks":  # the flat form is the one the apps write
-        core["outbounds"][0]["settings"] = core["outbounds"][0]["settings"]["servers"][0]
-        del core["outbounds"][0]["streamSettings"]
+    out = core["outbounds"][0]
+    kind, user, _ = outbound(line, keys)
+    if kind in ("vless", "vmess"):
+        out["settings"] = {"vnext": [{"address": "127.0.0.1", "port": port, "users": [user]}]}
+    elif kind == "trojan":
+        out["settings"] = {"servers": [out["settings"]]}
+    elif kind == "shadowsocks":
+        del out["streamSettings"]
     return {"version": 1, "core": core}
 
 
@@ -169,7 +175,7 @@ def command(engine, program, line, port, keys, socks_port, folder):
     """Writes the engine's settings into `folder` and returns the command that runs it."""
     build = {"ghostlane": ghostlane_session, "xray": xray_config, "singbox": singbox_config, "mihomo": mihomo_config}[engine]
     path = "%s/%s.json" % (folder, engine)
-    with open(path, "w") as f:
+    with open(path, "w", opener=lambda name, flags: os.open(name, flags, 0o600)) as f:
         json.dump(build(line, port, keys, socks_port), f)
     return {"ghostlane": [program, "run", "--session", path], "xray": [program, "run", "-c", path],
             "singbox": [program, "run", "-c", path], "mihomo": [program, "-f", path, "-d", folder]}[engine]

@@ -318,8 +318,8 @@ def start_server(line, programs, keys, port, folder, cpus):
     else:
         path = folder + "/server.json"
         settings = {"log": {"loglevel": "warning"}, "inbounds": [speed_lines.server_inbound(line, port, keys)],
-                    # an Xray server refuses addresses like the payload's unless its list says something else
-                    "outbounds": [{"protocol": "freedom", "settings": {"ipsBlocked": ["192.0.2.0/24"]}}]}
+                    # unless it is told so, an Xray server takes nobody to an address like the payload's
+                    "outbounds": [{"protocol": "freedom", "settings": {"firewall": [{"action": "allow"}]}}]}
         command = [programs + "/xray", "run", "-c", path]
     with open(path, "w") as f:
         json.dump(settings, f)
