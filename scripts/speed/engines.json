@@ -1,0 +1,37 @@
+{
+  "ghostlane": {
+    "title": "Ghostlane"
+  },
+  "singbox": {
+    "title": "sing-box",
+    "repo": "SagerNet/sing-box",
+    "version": "1.14.11",
+    "url": "https://github.com/SagerNet/sing-box/releases/download/v1.14.11/sing-box-1.14.11-linux-amd64.tar.gz",
+    "sha256": "4ee312005becc6cdb9315508f42238d2908eac62cde895d2000aa278ec7feeec",
+    "member": "sing-box"
+  },
+  "xray": {
+    "title": "Xray-core",
+    "repo": "XTLS/Xray-core",
+    "version": "26.12.22",
+    "url": "https://github.com/XTLS/Xray-core/releases/download/v26.12.22/Xray-linux-64.zip",
+    "sha256": "70d9c5eaee8950b117c1a00ee118ae1e65d3bfd4217c7447a4b37b0cb9d7d34e",
+    "member": "xray"
+  },
+  "mihomo": {
+    "title": "mihomo",
+    "repo": "MetaCubeX/mihomo",
+    "version": "1.19.36",
+    "url": "https://github.com/MetaCubeX/mihomo/releases/download/v1.19.36/mihomo-linux-amd64-v1.19.36.gz",
+    "sha256": "05b3d60ccfd828ce62f5b70e1e24f15b8e4cda312e4795d82775ed3ce0c0ffcf",
+    "member": ""
+  },
+  "hysteria": {
+    "title": "Hysteria 2 (the server of its line)",
+    "repo": "apernet/hysteria",
+    "version": "2.14.1",
+    "url": "https://github.com/apernet/hysteria/releases/download/app/v2.14.1/hysteria-linux-amd64",
+    "sha256": "365d2ad2c8c3c5318930ed85f9ed2c204154af4159da327d44253f66fc200115",
+    "member": ""
+  }
+}

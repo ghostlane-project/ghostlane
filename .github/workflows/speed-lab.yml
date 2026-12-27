@@ -1,0 +1,57 @@
+name: speed lab
+# A trial of scripts/speed. The numbers leave the machine encrypted; the log says only what ran.
+on:
+  push:
+    branches: [lab/speed]
+permissions:
+  contents: read
+concurrency:
+  group: speed-lab
+  cancel-in-progress: true
+jobs:
+  measure:
+    strategy:
+      fail-fast: false
+      matrix:
+        lines: ["reality,hysteria2", "xhttp,websocket", "grpc,trojan", "vmess,shadowsocks"]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: The programs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          . scripts/speed/lab.env
+          python3 -I scripts/speed/speed.py fetch engines
+          mkdir package && cd package
+          name="ghostlane-cli-${VERSION}-linux-amd64.tar.gz"
+          base="https://github.com/ghostlane-project/ghostlane/releases/download/v${VERSION}"
+          curl -fsSLO --retry 5 --retry-all-errors "$base/$name"
+          curl -fsSLO --retry 5 --retry-all-errors "$base/ghostlane-cli-${VERSION}-SHA256SUMS"
+          grep " $name\$" "ghostlane-cli-${VERSION}-SHA256SUMS" | sha256sum -c -
+          tar -xzf "$name"
+      - name: Measure
+        run: |
+          set -euo pipefail
+          . scripts/speed/lab.env
+          lscpu | grep -E "Model name|Thread|Core"
+          sudo python3 -I scripts/speed/speed.py measure --engines engines --ghostlane package/ghostlane-engine \
+            --lines "${{ matrix.lines }}" --tries "$TRIES" --seconds "$SECONDS_EACH" --out results.json
+      - name: Encrypt
+        if: always()
+        run: |
+          set -euo pipefail
+          mkdir -p sealed
+          openssl rand -hex 32 | tr -d "\n" > key
+          sudo tar -cf - results.json speed-work/*.log | openssl enc -aes-256-ctr -pbkdf2 -salt -out sealed/results.enc -pass file:key
+          openssl pkeyutl -encrypt -pubin -inkey scripts/speed/results.pub -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 -in key -out sealed/key.enc
+          shred -u key
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: sealed-${{ strategy.job-index }}
+          path: sealed
