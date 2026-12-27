@@ -28,9 +28,9 @@
   },
   "hysteria": {
     "title": "Hysteria 2 (the server of its line)",
-    "repo": "apernet/hysteria",
+    "repo": "HyNetworks/hysteria",
     "version": "2.14.1",
-    "url": "https://github.com/apernet/hysteria/releases/download/app/v2.14.1/hysteria-linux-amd64",
+    "url": "https://github.com/HyNetworks/hysteria/releases/download/app/v2.14.1/hysteria-linux-amd64",
     "sha256": "365d2ad2c8c3c5318930ed85f9ed2c204154af4159da327d44253f66fc200115",
     "member": ""
   },

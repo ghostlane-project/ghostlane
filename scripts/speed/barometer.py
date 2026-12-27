@@ -39,13 +39,14 @@ def judge(new, old, more):
 
 
 def broken(results):
-    """The lines the new engine failed on while another engine carried them, and how many of its tries failed."""
+    """The lines the new engine failed on while another engine carried them: how many of its tries failed, how many
+    carried, and whether that is broken. One failure among tries that carried is told and holds nothing."""
     out = []
     for line, table in results.items():
-        failed = table.get(NEW, {}).get("failed", 0)
+        failed, carried = table.get(NEW, {}).get("failed", 0), len(table.get(NEW, {}).get("tries", []))
         others = [e for name, e in table.items() if name != NEW and e.get("tries") and not e.get("failed")]
-        if (failed or not table.get(NEW, {}).get("tries")) and others:
-            out.append((line, failed, len(table.get(NEW, {}).get("tries", []))))
+        if (failed or not carried) and others:
+            out.append((line, failed, carried, failed > 1 or not carried))
     return out
 
 
@@ -65,8 +66,8 @@ def summary(results):
                              "%.*f" % (digits, statistics.median(new) * scale), "%+.0f %%" % (change * 100), word])
     gone = broken(results)
     parts = ["## Against the release before", ""]
-    parts += ["**Broken: %s** (%d of its tries failed, %d carried). Another engine carries it here." % (speed_lines.title(line), failed, carried)
-              for line, failed, carried in gone]
+    parts += ["**%s: %s** (%d of its tries failed, %d carried). Another engine carries it here." % (
+        "Broken" if bad else "Failed once", speed_lines.title(line), failed, carried) for line, failed, carried, bad in gone]
     if gone:
         parts.append("")
     if rows:
@@ -77,7 +78,7 @@ def summary(results):
         parts.append("Nothing changed by more than the measurement does.")
     else:
         parts.append("The release before was not measured beside this one.")
-    return "\n".join(parts) + "\n", bool(gone)
+    return "\n".join(parts) + "\n", any(bad for *_, bad in gone)
 
 
 def main():

@@ -1,7 +1,8 @@
 """The lines the speed table measures, each as its server and as the settings of every engine.
 
 One line is one way to reach a server. Every engine gets the settings its own documentation gives for that
-line, with nothing tuned: a SOCKS5 port on 127.0.0.1 without a password, no sniffing, no log, one outbound."""
+line, with nothing tuned: a SOCKS5 port on 127.0.0.1 without a password, no sniffing, errors alone in the log, one
+outbound. The routing lists go to each in the form its own project made for large ones."""
 import json
 import os
 
@@ -114,7 +115,7 @@ def outbound(line, keys):
 def xray_config(line, port, keys, socks_port, lists=None):
     kind, user, stream = outbound(line, keys)
     config = {
-        "log": {"loglevel": "none"},
+        "log": {"loglevel": "error", "access": "none"},
         "inbounds": [{"tag": "in", "listen": "127.0.0.1", "port": socks_port, "protocol": "socks",
                       "settings": {"auth": "noauth", "udp": False}, "sniffing": {"enabled": False}}],
         "outbounds": [{"tag": "out", "protocol": kind, "settings": dict(user, address="127.0.0.1", port=port), "streamSettings": stream}],
@@ -130,7 +131,6 @@ def xray_config(line, port, keys, socks_port, lists=None):
 def ghostlane_session(line, port, keys, socks_port, lists=None):
     """The session file Ghostlane's apps hand their engine: its version, and the core's settings as the apps write them."""
     core = xray_config(line, port, keys, socks_port, lists)
-    core["log"] = {"loglevel": "warning", "access": "none"}
     out = core["outbounds"][0]
     kind, user, _ = outbound(line, keys)
     if kind in ("vless", "vmess"):
@@ -165,7 +165,7 @@ def singbox_config(line, port, keys, socks_port, lists=None):
         out.update(type="shadowsocks", method=SS_METHOD, password=keys["ss_key"])
     elif line == "hysteria2":
         out.update(type="hysteria2", password=keys["password"], tls={"enabled": True, "server_name": TLS_NAME, "insecure": True})
-    config = {"log": {"disabled": True},
+    config = {"log": {"level": "error"},
               "inbounds": [{"type": "socks", "tag": "in", "listen": "127.0.0.1", "listen_port": socks_port}],
               "outbounds": [out], "route": {"final": "out"}}
     if lists:
@@ -186,7 +186,9 @@ def mihomo_config(line, port, keys, socks_port, lists=None):
         proxy.update(reality, type="vless", uuid=keys["uuid"], network="tcp", flow="xtls-rprx-vision")
     elif line == "xhttp":
         proxy.update(reality, type="vless", uuid=keys["uuid"], network="xhttp", alpn=["h2"],
-                     **{"xhttp-opts": {"host": REALITY_NAME, "path": PATH, "mode": "auto"}})
+                     # mihomo opens a connection for every request unless it is told to share them; these are Xray's own defaults
+                     **{"xhttp-opts": {"host": REALITY_NAME, "path": PATH, "mode": "auto", "reuse-settings": {
+                         "max-connections": "3", "h-max-request-times": "600-900", "h-max-reusable-secs": "1800-3000"}}})
     elif line == "grpc":
         proxy.update(reality, type="vless", uuid=keys["uuid"], network="grpc", **{"grpc-opts": {"grpc-service-name": SERVICE}})
     elif line == "websocket":
@@ -202,11 +204,13 @@ def mihomo_config(line, port, keys, socks_port, lists=None):
         proxy.update({"type": "ss", "cipher": SS_METHOD, "password": keys["ss_key"]})
     elif line == "hysteria2":
         proxy.update({"type": "hysteria2", "password": keys["password"], "sni": TLS_NAME, "skip-cert-verify": True})
-    config = {"socks-port": socks_port, "allow-lan": False, "bind-address": "127.0.0.1", "mode": "rule", "log-level": "silent",
+    config = {"socks-port": socks_port, "allow-lan": False, "bind-address": "127.0.0.1", "mode": "rule", "log-level": "error",
               "ipv6": False, "proxies": [proxy], "rules": ["MATCH,out"]}
     if lists:
-        config.update({"geodata-mode": True, "geo-auto-update": False,
-                       "rules": ["GEOSITE,%s,DIRECT" % NAMES, "GEOIP,%s,DIRECT,no-resolve" % ADDRESSES, "MATCH,out"]})
+        config.update({"geo-auto-update": False,
+                       "rule-providers": {name: {"type": "file", "behavior": behavior, "format": "mrs", "path": "%s/%s.mrs" % (lists, name)}
+                                          for name, behavior in (("names", "domain"), ("addresses", "ipcidr"))},
+                       "rules": ["RULE-SET,names,DIRECT", "RULE-SET,addresses,DIRECT,no-resolve", "MATCH,out"]})
     return config
 
 
@@ -214,10 +218,10 @@ def command(engine, program, line, port, keys, socks_port, folder, lists):
     """Writes the engine's settings into `folder` and returns the command that runs it. `lists` holds the routing lists."""
     build = {"ghostlane": ghostlane_session, "previous": ghostlane_session, "xray": xray_config,
              "singbox": singbox_config, "mihomo": mihomo_config}[engine]
+    path = "%s/%s-%s.json" % (folder, line, engine)
     if line != LISTS:
         lists = None
     line = server_line(line)
-    path = "%s/%s.json" % (folder, engine)
     with open(path, "w", opener=lambda name, flags: os.open(name, flags, 0o600)) as f:
         json.dump(build(line, port, keys, socks_port, lists), f)
     if engine == "xray":

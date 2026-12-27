@@ -4,7 +4,7 @@ import copy
 import json
 import os
 import re
-import socket
+import subprocess
 import sys
 import tempfile
 import threading
@@ -49,16 +49,41 @@ class Card(unittest.TestCase):
         self.assertRegex(self.row(text, "Upload, Gbit/s"), r"\| 3\.0 \| 3\.0 \| \*\*4\.0\*\* \| \*\*(3\.9|4\.0)\*\* \|")
 
     def test_the_sentence_is_there_only_when_it_is_true(self):
-        self.assertIn("Ghostlane is 2.2 times as fast as the next engine, and a gigabyte costs it 50 % of the processor time.", a_card(results()))
-        self.assertNotIn("as fast as the next", a_card(results(xray=engine(many_gbit=6.5))))
-        self.assertNotIn("as fast as the next", a_card(results(xray=engine(down_cpu=1.05))))
+        self.assertIn("Ghostlane is 2.2 times as fast on VLESS + Reality as the next engine, and a gigabyte costs it 50 % of the processor time.", a_card(results()))
+        self.assertNotIn("times as fast", a_card(results(xray=engine(many_gbit=6.5))))
+        self.assertNotIn("times as fast", a_card(results(xray=engine(down_cpu=1.05))))
 
     def test_what_an_engine_does_not_have_is_a_dash(self):
         text = a_card(results(singbox={"tries": [], "failed": 2}))
         self.assertIn("| – |", self.row(text, "One download, Gbit/s"))
 
-    def test_without_our_own_first_line_there_is_no_table(self):
-        self.assertIsNone(a_card(results(ghostlane={"tries": [], "failed": 2})))
+    def test_a_line_we_failed_on_stays_on_the_page_with_a_dash(self):
+        found = results()
+        found["trojan"] = dict(copy.deepcopy(found["reality"]), ghostlane={"tries": [], "failed": 2})
+        self.assertIn("| Trojan + TLS | – | **3.0** |", a_card(found))
+
+    def test_a_release_without_our_own_first_line_has_no_table(self):
+        with tempfile.TemporaryDirectory() as folder:
+            with open(folder + "/results.json", "w") as f:
+                json.dump({"lines": results(ghostlane={"tries": [], "failed": 2})}, f)
+            done = subprocess.run([sys.executable, "-I", os.path.join(HERE, "card.py"), "1.0.999", "https://example.com/run",
+                                   folder + "/results.json"], capture_output=True, text=True)
+        self.assertEqual((1, ""), (done.returncode, done.stdout))
+
+    def test_the_command_on_the_page_measures_the_release_of_the_page(self):
+        text = a_card(results())
+        self.assertIn("--branch v1.0.999 ", text)
+        self.assertIn("speed.py run --version 1.0.999 --quick", text)
+        self.assertNotIn("/blob/main/", text)
+
+    def test_what_the_load_itself_can_do_is_said_for_the_machine_of_the_first_table(self):
+        with tempfile.TemporaryDirectory() as folder:
+            files = []
+            for line, speeds in (("trojan", (30.0, 31.0, 32.0)), ("reality", (140.0, 141.0, 150.0))):
+                files.append("%s/%s.json" % (folder, line))
+                with open(files[-1], "w") as f:
+                    json.dump({"ceiling": dict(zip(("down_gbit", "up_gbit", "many_gbit"), speeds)), "lines": {line: results()["reality"]}}, f)
+            self.assertIn("moved 140 Gbit/s down, 141 up and 150 in eight downloads", card.whole("1.0.999", None, files, speed.engines()))
 
     def test_words_of_a_result_never_reach_the_page(self):
         found = results()
@@ -92,6 +117,14 @@ class Barometer(unittest.TestCase):
         self.assertIn("**Broken: VLESS + Reality**", text)
         self.assertTrue(stop)
 
+    def test_one_failed_try_is_told_and_holds_nothing(self):
+        text, stop = barometer.summary(results(ghostlane=engine(failed=1, tries=4)))
+        self.assertIn("**Failed once: VLESS + Reality** (1 of its tries failed, 4 carried)", text)
+        self.assertFalse(stop)
+
+    def test_two_failed_tries_stop_the_release(self):
+        self.assertTrue(barometer.summary(results(ghostlane=engine(failed=2, tries=3)))[1])
+
     def test_a_line_nobody_carries_says_nothing_of_us(self):
         nothing = {"tries": [], "failed": 2}
         self.assertFalse(barometer.summary({"reality": {e: copy.deepcopy(nothing) for e in ("ghostlane", "singbox", "xray", "mihomo")}})[1])
@@ -104,7 +137,6 @@ class Carried(unittest.TestCase):
     def setUpClass(cls):
         cls.folder = tempfile.TemporaryDirectory()
         cls.ip, speed.PAYLOAD_IP = speed.PAYLOAD_IP, "127.0.0.1"
-        cls.socks, speed.socks = speed.socks, lambda port, timeout: socket.create_connection(("127.0.0.1", port), timeout=timeout)
         cls.port = speed.free_ports(1)[0]
         threading.Thread(target=speed.payload, args=(cls.port, cls.folder.name), daemon=True).start()
         for _ in range(200):
@@ -115,7 +147,7 @@ class Carried(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
-        speed.PAYLOAD_IP, speed.socks = cls.ip, cls.socks
+        speed.PAYLOAD_IP = cls.ip
         cls.folder.cleanup()
 
     def test_what_follows_a_handshake_looks_like_tls_to_whoever_carries_it(self):
@@ -144,7 +176,33 @@ class Carried(unittest.TestCase):
                 self.assertEqual(speed.PAGE, len(speed.read_exactly(speed.raw(conn), speed.PAGE)))
 
 
+def message(*parts):
+    """A protobuf message of (number, value) pairs."""
+    out = b""
+    for number, value in parts:
+        if isinstance(value, int):
+            out += bytes([number << 3, value])
+        else:
+            out += bytes([number << 3 | 2, len(value)]) + value
+    return out
+
+
+class Lists(unittest.TestCase):
+    def test_a_list_is_found_by_its_name_among_the_others(self):
+        other = message((1, b"OTHER"), (2, message((1, 2), (2, b"no.example"))))
+        ours = message((1, b"RU-Blocked"), (2, message((1, 2), (2, b"a.example"))), (2, message((1, 3), (2, b"b.example"))))
+        with tempfile.TemporaryDirectory() as folder:
+            with open(folder + "/geosite.dat", "wb") as f:
+                f.write(message((1, other), (1, ours)))
+            found = speed.entry(folder + "/geosite.dat", "ru-blocked")
+        self.assertEqual([(2, b"a.example"), (3, b"b.example")], [(one[1], bytes(one[2])) for one in found])
+
+
 class Releases(unittest.TestCase):
+    def test_a_list_of_sums_that_is_not_signed_is_refused(self):
+        with self.assertRaises(SystemExit):
+            speed.signed(b"sums", b"\0" * 64)
+
     def test_the_one_before(self):
         known = ["1.0.557", "1.0.99", "1.0.555", "1.1.0"]
         self.assertEqual("1.0.557", speed.before("1.0.558", known))
@@ -159,7 +217,7 @@ class Settings(unittest.TestCase):
                 for line in [*lines.LINES, lines.PLAIN, lines.LISTS]:
                     command = lines.command(name, "program", line, 4430, KEYS, 1080, folder, "/lists")
                     self.assertIn("program", command)
-                    path = "%s/%s.json" % (folder, name)
+                    path = "%s/%s-%s.json" % (folder, line, name)
                     self.assertEqual(0o600, os.stat(path).st_mode & 0o777)
                     with open(path) as f:
                         text = json.dumps(json.load(f))
