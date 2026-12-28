@@ -360,6 +360,7 @@ describe() {
     GATE_VKTEAMS_ROOMS) echo "VK Teams join links (https://calls.myteam.mail.ru/join/<hash>), comma-separated; the Rust client's live leg joins the first" ;;
     GATE_BITRIX24_ROOMS) echo "Bitrix24 conference links (https://<portal>/video/<alias>), comma-separated; the Rust client's live leg joins the first" ;;
     GATE_BITRIX24_SESSION) echo "a signed-in session of the portal, a Cookie header's value (NAME=value; NAME=value)" ;;
+    GATE_BITRIX24_GUESTS) echo "guests of the portal the client comes back as, comma-separated values of the cookie BITRIX_CALL_HASH" ;;
   esac
 }
 

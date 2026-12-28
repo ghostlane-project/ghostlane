@@ -23,7 +23,8 @@ this runs over them first (spec section 10, engine plan A9):
    become <jitsi-host>;
    GATE_WBSTREAM_TOKEN becomes <token>; GATE_BITRIX24_SESSION, a Cookie
    header's value, becomes <session>, and each cookie value of eight
-   characters or more <cookie>, as given and percent-decoded. Each also in its
+   characters or more <cookie>, as given and percent-decoded;
+   GATE_BITRIX24_GUESTS entries become <guest>. Each also in its
    JSON-escaped forms (Go escapes <, > and & as \\u003c, \\u003e, \\u0026) and
    percent-encoded, and matched without regard to case. The values come from the
    environment, the names the leg's steps carry them under; this prints none of
@@ -76,6 +77,7 @@ LISTS = (
     ("GATE_KTALK_ROOMS", b"<room>"),
     ("GATE_VKTEAMS_ROOMS", b"<room>"),
     ("GATE_BITRIX24_ROOMS", b"<room>"),
+    ("GATE_BITRIX24_GUESTS", b"<guest>"),
     ("GATE_JITSI_HOSTS", b"<jitsi-host>"),
 )
 # An MTS Link entry is .../j/<owner>/<event>: the segment before the last, the
