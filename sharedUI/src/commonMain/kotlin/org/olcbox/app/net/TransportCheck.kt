@@ -5,7 +5,6 @@ import io.ktor.client.request.get
 import io.ktor.client.request.head
 import io.ktor.client.request.header
 import io.ktor.client.statement.readRawBytes
-import io.ktor.http.Url
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -26,6 +25,10 @@ object TransportCheck {
     const val BULK_BYTES = 65_536
     const val TIMEOUT_MS = 10_000L
     private const val PASSED = ""
+
+    /** What a miss calls the two questions: the log hides the names of hosts. */
+    private const val SMALL = "the small request"
+    private const val BULK = "the 64 KB request"
     private const val MAX_WHY = 160
 
     /** [client] is proxied through the candidate's core; its owner closes it. */
@@ -37,16 +40,16 @@ object TransportCheck {
      * waits for the verdict, and only one of them is the line's fault.
      */
     suspend fun miss(client: HttpClient): String? {
-        var asked = Url(LATENCY_URL).host
+        var asked = SMALL
         return try {
             val said = withTimeoutOrNull(TIMEOUT_MS) {
                 val head = client.head(LATENCY_URL) { header("Cache-Control", "no-cache, no-store") }
-                if (head.status.value != 204) return@withTimeoutOrNull "$asked answered ${head.status.value}"
-                asked = Url(BULK_URL).host
+                if (head.status.value != 204) return@withTimeoutOrNull "$asked was answered ${head.status.value}"
+                asked = BULK
                 val bulk = client.get(BULK_URL) { header("Cache-Control", "no-cache, no-store") }
-                if (bulk.status.value !in 200..299) return@withTimeoutOrNull "$asked answered ${bulk.status.value}"
+                if (bulk.status.value !in 200..299) return@withTimeoutOrNull "$asked was answered ${bulk.status.value}"
                 val got = bulk.readRawBytes().size
-                if (got < BULK_BYTES) "$asked sent $got of $BULK_BYTES bytes" else PASSED
+                if (got < BULK_BYTES) "$asked brought $got of $BULK_BYTES bytes" else PASSED
             } ?: "$asked did not finish in $TIMEOUT_MS ms"
             said.takeIf { it != PASSED }
         } catch (e: CancellationException) {

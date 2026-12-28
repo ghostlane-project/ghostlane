@@ -215,7 +215,7 @@ class TransportProbeCoreTest {
         }
         assertFalse(passed)
         val why = core.misses.single()
-        assertTrue(why.startsWith("www.gstatic.com: "), why)
+        assertTrue(why.startsWith("the small request: "), why)
         assertTrue(core.refusals.isEmpty())
         assertEquals(1, core.stops.get())
     }

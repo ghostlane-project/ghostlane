@@ -534,11 +534,11 @@ class SmartConnectTest {
 
     @Test fun aMissSaysWhichQuestionFailedAndHow() = runTest { withContext(Dispatchers.Default) {
         assertNull(TransportCheck.miss(client()))
-        assertEquals("www.gstatic.com answered 200", TransportCheck.miss(client(headStatus = HttpStatusCode.OK)))
-        assertEquals("speed.cloudflare.com sent 16384 of 65536 bytes", TransportCheck.miss(client(bulkBytes = 16 * 1024)))
-        assertEquals("speed.cloudflare.com answered 429", TransportCheck.miss(client(bulkStatus = HttpStatusCode.TooManyRequests)))
+        assertEquals("the small request was answered 200", TransportCheck.miss(client(headStatus = HttpStatusCode.OK)))
+        assertEquals("the 64 KB request brought 16384 of 65536 bytes", TransportCheck.miss(client(bulkBytes = 16 * 1024)))
+        assertEquals("the 64 KB request was answered 429", TransportCheck.miss(client(bulkStatus = HttpStatusCode.TooManyRequests)))
         assertEquals(
-            "www.gstatic.com: IllegalStateException: refused",
+            "the small request: IllegalStateException: refused",
             TransportCheck.miss(HttpClient(MockEngine { throw IllegalStateException("refused") }))
         )
     } }
