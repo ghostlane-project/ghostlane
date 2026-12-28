@@ -20,8 +20,13 @@ data class FlowQuestion(
  * new flow is. Android answers a VPN only about the apps it carries
  * (ConnectivityService.getConnectionOwnerUid): the owner of a left-out app's
  * connection is UNKNOWN to it, never its uid. A flow is therefore carried when
- * its owner is named, and an unnamed one of this phone is refused. Shared uids,
- * other profiles and the own app follow from that, as Android applied the lists.
+ * its owner is named, and an unnamed one is refused. Shared uids, other profiles
+ * and the own app follow from that, as Android applied the lists. What a hotspot
+ * sends into the VPN arrives under the tun's own address and has no owner either.
+ *
+ * Limits: a TCP socket tied to the tun by name is named for no one; a UDP owner
+ * may be found by its port alone; a socket closed as soon as it has written has
+ * no owner left to name; with a private DNS set, port 853 is open to any app.
  */
 object FlowOwner {
     const val TCP = 6
@@ -41,10 +46,8 @@ object FlowOwner {
         }
 
     /**
-     * [allowList]: only the listed apps use the VPN. [fromThisPhone]: the flow's
-     * source is an address of this phone; another device's, whose connection is
-     * shared into the VPN, has no owner here. [strictPrivateDns]: the person set
-     * a private DNS server, which Android asks itself over TLS and, with only the
+     * [allowList]: only the listed apps use the VPN. [strictPrivateDns]: the
+     * person set a private DNS server, which Android asks itself over TLS and, with only the
      * listed apps in, as nobody the VPN is told about.
      */
     fun carries(
@@ -52,11 +55,9 @@ object FlowOwner {
         protocol: Int,
         destinationPort: Int,
         allowList: Boolean,
-        fromThisPhone: () -> Boolean,
         strictPrivateDns: () -> Boolean
     ): Boolean =
         owner != UNKNOWN ||
-            !fromThisPhone() ||
             (allowList && protocol == TCP && destinationPort == DNS_OVER_TLS_PORT && strictPrivateDns())
 
     /** A question as olcbox_flow_gate.c writes it; null when it is not whole. */

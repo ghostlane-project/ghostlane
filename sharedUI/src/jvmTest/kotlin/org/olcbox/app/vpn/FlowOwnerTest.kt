@@ -18,9 +18,8 @@ class FlowOwnerTest {
         protocol: Int = FlowOwner.TCP,
         port: Int = 443,
         allowList: Boolean = false,
-        fromThisPhone: Boolean = true,
         strictPrivateDns: Boolean = false
-    ) = FlowOwner.carries(owner, protocol, port, allowList, { fromThisPhone }, { strictPrivateDns })
+    ) = FlowOwner.carries(owner, protocol, port, allowList) { strictPrivateDns }
 
     @Test
     fun nothingIsAskedWhenNoAppIsLeftOut() {
@@ -38,7 +37,7 @@ class FlowOwnerTest {
     // Android names the owner only of a connection of an app the VPN carries.
     @Test
     fun aNamedOwnerIsCarriedWithoutAnotherQuestion() {
-        assertTrue(FlowOwner.carries(10123, FlowOwner.TCP, 443, true, { fail("asked") }, { fail("asked") }))
+        assertTrue(FlowOwner.carries(10123, FlowOwner.TCP, 443, true) { fail("asked") })
         assertTrue(carries(0, protocol = FlowOwner.UDP))
     }
 
@@ -47,11 +46,6 @@ class FlowOwnerTest {
         assertFalse(carries(FlowOwner.UNKNOWN))
         assertFalse(carries(FlowOwner.UNKNOWN, protocol = FlowOwner.UDP))
         assertFalse(carries(FlowOwner.UNKNOWN, allowList = true))
-    }
-
-    @Test
-    fun whatComesFromAnotherDeviceIsCarried() {
-        assertTrue(carries(FlowOwner.UNKNOWN, fromThisPhone = false))
     }
 
     // Android's own DNS over TLS is no listed app's, so with "only these apps" its

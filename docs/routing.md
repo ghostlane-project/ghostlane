@@ -51,6 +51,17 @@ as likely to be unreachable as anything else. The bypass modes use v2fly's
 whole address ranges of some large services, so other sites hosted there ride
 the tunnel too.
 
+## Apps left out of the VPN (Android)
+
+On Android 10 and newer, when you choose which apps use the VPN, an app left
+out cannot send its connections through it: the app asks Android whose each new
+connection is, and refuses one that Android does not name. With only selected
+apps, the system downloader is let in as well, so a listed app's downloads
+work. A connection that an app ties to the VPN interface by its name, as some
+torrent clients can be told to, is not named either and is refused while any app
+is left out. A hotspot sent into the VPN (some system builds and root tools can)
+needs all apps in the VPN.
+
 ## Where it applies
 
 | Platform | What applies |

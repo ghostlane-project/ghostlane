@@ -107,7 +107,6 @@ import java.io.DataOutputStream
 import java.io.File
 import java.net.InetAddress
 import java.net.InetSocketAddress
-import java.net.NetworkInterface
 import java.net.ServerSocket
 import java.net.Socket
 import java.util.concurrent.atomic.AtomicBoolean
@@ -1399,7 +1398,7 @@ class OlcboxVpnService : VpnService() {
                 answerFlowQuestionNative(question.ticket, carried)
                 if (!carried && !refusalLogged) {
                     refusalLogged = true
-                    addLog("Split tunneling: refused a connection of an app left out of the VPN")
+                    addLog("Split tunneling: refused a connection whose app Android does not name")
                 }
             }
         }
@@ -1414,7 +1413,6 @@ class OlcboxVpnService : VpnService() {
             protocol = question.protocol,
             destinationPort = question.destination.port,
             allowList = allowList,
-            fromThisPhone = { NetworkInterface.getByInetAddress(question.app.address) != null },
             strictPrivateDns = {
                 currentNetwork?.let { connectivityManager.getLinkProperties(it) }?.privateDnsServerName != null
             }
@@ -1497,6 +1495,12 @@ class OlcboxVpnService : VpnService() {
                     addLog("Split tunneling has no valid proxy apps")
                     OlcrtcFailure.APPS_GONE
                 } else {
+                    // The system downloader fetches a listed app's file on that app's
+                    // network and under its own uid: left out, it has no owner here.
+                    // Other apps' downloads stay on their own networks.
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        runCatching { builder.addAllowedApplication(SYSTEM_DOWNLOADER_PACKAGE) }
+                    }
                     addLog("Split tunneling: $applied selected apps use TUN")
                     null
                 }
@@ -2780,6 +2784,7 @@ class OlcboxVpnService : VpnService() {
         private const val SOCKET_CONNECT_TIMEOUT_MS = 150
         private const val WAKE_LOCK_REFRESH_INTERVAL_MS = 30_000L
         private const val WAKE_LOCK_TIMEOUT_MS = 2 * 60 * 1000L
+        private const val SYSTEM_DOWNLOADER_PACKAGE = "com.android.providers.downloads"
         private const val TUN_MTU = 1500
 
         /** Under filesDir, so a cache sweep cannot take the lists out from under a running core. */

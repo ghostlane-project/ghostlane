@@ -7,6 +7,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
+import java.net.ServerSocket
 import java.util.concurrent.atomic.AtomicInteger
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -37,6 +38,10 @@ class RustLeftOutE2ETest {
     private val echo = DatagramSocket(0, InetAddress.getByName("127.0.0.1"))
     private val datagrams = AtomicInteger()
 
+    /** Where the core leads [UNREACHABLE]:443: it counts the TLS greetings of downloads. */
+    private val download = ServerSocket(0, 16, InetAddress.getByName("127.0.0.1"))
+    private val downloads = AtomicInteger()
+
     @Before
     fun setUp() {
         d.consent()
@@ -52,6 +57,16 @@ class RustLeftOutE2ETest {
                 }
             }
         }.also { it.isDaemon = true }.start()
+        Thread {
+            while (!download.isClosed) {
+                runCatching {
+                    download.accept().use {
+                        it.soTimeout = 5_000
+                        if (it.getInputStream().read() == TLS_HANDSHAKE) downloads.incrementAndGet()
+                    }
+                }
+            }
+        }.also { it.isDaemon = true }.start()
         RustCore.testConfig = { port, tunLogin ->
             val user = tunLogin ?: login
             """{"log":{"loglevel":"warning","access":"none"},
@@ -59,8 +74,10 @@ class RustLeftOutE2ETest {
                 "settings":{"auth":"password","accounts":[{"user":"${user.username}","pass":"${user.password}"}],"udp":true}}],
               "outbounds":[{"tag":"direct","protocol":"freedom"},
                 {"tag":"tcp","protocol":"freedom","settings":{"redirect":"127.0.0.1:${server.port}"}},
-                {"tag":"udp","protocol":"freedom","settings":{"redirect":"127.0.0.1:${echo.localPort}"}}],
+                {"tag":"udp","protocol":"freedom","settings":{"redirect":"127.0.0.1:${echo.localPort}"}},
+                {"tag":"download","protocol":"freedom","settings":{"redirect":"127.0.0.1:${download.localPort}"}}],
               "routing":{"domainStrategy":"AsIs","rules":[
+                {"type":"field","ip":["$UNREACHABLE"],"network":"tcp","port":"443","outboundTag":"download"},
                 {"type":"field","ip":["$UNREACHABLE"],"network":"tcp","outboundTag":"tcp"},
                 {"type":"field","ip":["$UNREACHABLE"],"network":"udp","outboundTag":"udp"}]}}"""
         }
@@ -75,6 +92,8 @@ class RustLeftOutE2ETest {
             RustCore.testConfig = null
             echo.close()
             server.close()
+            download.close()
+            d.asShell("content delete --uri $DOWNLOADS")
         }
     }
 
@@ -151,6 +170,46 @@ class RustLeftOutE2ETest {
         assertKeptOut(tryEveryWay("not listed"))
     }
 
+    /**
+     * A download the shell asks of Android's DownloadManager, as any app does. The downloader
+     * opens it on the shell's network but under its own uid. https: the downloader refuses
+     * clear text to the shell, and the TLS greeting is proof enough of the way it came.
+     */
+    private fun askForADownload() {
+        d.asShell("content delete --uri $DOWNLOADS")
+        val out = d.asShell(
+            "content insert --uri $DOWNLOADS" +
+                " --bind uri:s:https://$UNREACHABLE/file --bind is_public_api:b:true" +
+                " --bind destination:i:2 --bind visibility:i:0 --bind notificationpackage:s:$SHELL_PACKAGE" +
+                " --bind allow_metered:b:true --bind allow_roaming:b:true --bind allowed_network_types:i:-1"
+        )
+        d.say("RESULT download asked: ${out.trim()} status ${downloadStatus()}")
+    }
+
+    /** The status column of the shell's one download; null when there is none. */
+    private fun downloadStatus(): Int? =
+        Regex("status=(\\d+)").find(d.asShell("content query --uri $DOWNLOADS --projection status"))
+            ?.groupValues?.get(1)?.toInt()
+
+    @Test
+    fun aListedAppsDownloadGoesThroughTheTunnelAndNoOtherDoes() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
+        connect("proxy_selected", proxy = listOf(d.testPackage))
+        askForADownload()
+        // Past "pending", so the downloader did try: a job that never ran proves nothing.
+        d.waitFor("the download of an app not listed to be tried", 60_000) {
+            downloadStatus().let { it != null && it != STATUS_PENDING }
+        }
+        Thread.sleep(10_000)
+        assertEquals("a download of an app not listed came through the tunnel", 0, downloads.get())
+        d.asShell("content delete --uri $DOWNLOADS")
+        d.stopVpnAndWait()
+
+        connect("proxy_selected", proxy = listOf(SHELL_PACKAGE))
+        askForADownload()
+        d.waitFor("a listed app's download to come through the tunnel", 60_000) { downloads.get() > 0 }
+    }
+
     @Test
     fun aCarriedAppStillGetsThroughWithAListOn() {
         connect("bypass_selected", bypass = listOf(d.testPackage))
@@ -159,5 +218,13 @@ class RustLeftOutE2ETest {
 
         connect("proxy_selected", proxy = listOf(SHELL_PACKAGE))
         assertCarried(tryEveryWay("listed"))
+    }
+
+    private companion object {
+        const val DOWNLOADS = "content://downloads/my_downloads"
+
+        /** Downloads.Impl.STATUS_PENDING. */
+        const val STATUS_PENDING = 190
+        const val TLS_HANDSHAKE = 0x16
     }
 }
