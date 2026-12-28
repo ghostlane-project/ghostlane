@@ -36,7 +36,7 @@ the app does not have (`type=kcp`), is listed, and says why when you connect it
 instead of being tried without it.
 
 A Hysteria2 link may ask to go through a relay:
-`hysteria2://password@203.0.113.9:443?sni=example.com&relay=dion:<room>`. The core asks the
+`hysteria2://password@203.0.113.9:443?sni=example.com&relay=<service>:<room>`. The core asks the
 named service for a relay each time it dials, and the server is an ordinary Hysteria2 server.
 The room is as secret as the password. A link naming a service the app does not know, or no
 room, says so instead of being dialled without the relay.
