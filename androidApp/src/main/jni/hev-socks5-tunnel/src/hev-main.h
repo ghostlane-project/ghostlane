@@ -83,6 +83,36 @@ void hev_socks5_tunnel_quit (void);
 void hev_socks5_tunnel_stats (size_t *tx_packets, size_t *tx_bytes,
                               size_t *rx_packets, size_t *rx_bytes);
 
+/**
+ * HevSocks5FlowGate:
+ *
+ * Asks whether a new TCP connection or UDP flow may be carried. Addresses are
+ * @addr_len bytes (4 or 16), @protocol is 6 (TCP) or 17 (UDP). All
+ * three are called on the tunnel's thread, from inside a task or lwIP's
+ * callbacks, so none of them may wait.
+ */
+typedef struct _HevSocks5FlowGate HevSocks5FlowGate;
+
+struct _HevSocks5FlowGate
+{
+    /* Puts the question. A ticket above zero, or zero to refuse. */
+    int (*ask) (int protocol, int addr_len, const void *app,
+                unsigned short app_port, const void *dest,
+                unsigned short dest_port);
+    /* 1 to carry, 0 to refuse, below zero while there is no answer yet. */
+    int (*answer) (int ticket);
+    /* The ticket is not looked at again. */
+    void (*done) (int ticket);
+};
+
+/**
+ * hev_socks5_tunnel_set_flow_gate:
+ * @gate: the gate, or NULL to carry everything
+ *
+ * Set before the tunnel runs.
+ */
+void hev_socks5_tunnel_set_flow_gate (const HevSocks5FlowGate *gate);
+
 #ifdef __cplusplus
 }
 #endif

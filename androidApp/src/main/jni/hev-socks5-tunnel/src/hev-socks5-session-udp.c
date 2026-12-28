@@ -178,7 +178,7 @@ udp_recv_handler (void *arg, struct udp_pcb *pcb, struct pbuf *p,
         return;
     }
 
-    if (self->frames > UDP_POOL_SIZE) {
+    if (self->data.refused || self->frames > UDP_POOL_SIZE) {
         pbuf_free (p);
         return;
     }
