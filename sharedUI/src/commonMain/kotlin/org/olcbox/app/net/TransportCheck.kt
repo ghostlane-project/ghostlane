@@ -5,6 +5,7 @@ import io.ktor.client.request.get
 import io.ktor.client.request.head
 import io.ktor.client.request.header
 import io.ktor.client.statement.readRawBytes
+import io.ktor.http.Url
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -24,19 +25,35 @@ object TransportCheck {
     const val BULK_URL = "https://speed.cloudflare.com/__down?bytes=65536"
     const val BULK_BYTES = 65_536
     const val TIMEOUT_MS = 10_000L
+    private const val PASSED = ""
+    private const val MAX_WHY = 160
 
     /** [client] is proxied through the candidate's core; its owner closes it. */
-    suspend fun passes(client: HttpClient): Boolean = try {
-        withTimeoutOrNull(TIMEOUT_MS) {
-            val head = client.head(LATENCY_URL) { header("Cache-Control", "no-cache, no-store") }
-            if (head.status.value != 204) return@withTimeoutOrNull false
-            val bulk = client.get(BULK_URL) { header("Cache-Control", "no-cache, no-store") }
-            bulk.status.value in 200..299 && bulk.readRawBytes().size >= BULK_BYTES
-        } ?: false
-    } catch (e: CancellationException) {
-        throw e
-    } catch (_: Exception) {
-        false
+    suspend fun passes(client: HttpClient): Boolean = miss(client) == null
+
+    /**
+     * Why the transport does not pass, for the log, or null when it does. A line that
+     * carries nothing and a test site that turned this address away look alike to who
+     * waits for the verdict, and only one of them is the line's fault.
+     */
+    suspend fun miss(client: HttpClient): String? {
+        var asked = Url(LATENCY_URL).host
+        return try {
+            val said = withTimeoutOrNull(TIMEOUT_MS) {
+                val head = client.head(LATENCY_URL) { header("Cache-Control", "no-cache, no-store") }
+                if (head.status.value != 204) return@withTimeoutOrNull "$asked answered ${head.status.value}"
+                asked = Url(BULK_URL).host
+                val bulk = client.get(BULK_URL) { header("Cache-Control", "no-cache, no-store") }
+                if (bulk.status.value !in 200..299) return@withTimeoutOrNull "$asked answered ${bulk.status.value}"
+                val got = bulk.readRawBytes().size
+                if (got < BULK_BYTES) "$asked sent $got of $BULK_BYTES bytes" else PASSED
+            } ?: "$asked did not finish in $TIMEOUT_MS ms"
+            said.takeIf { it != PASSED }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            "$asked: ${e::class.simpleName}: ${e.message.orEmpty().take(MAX_WHY)}"
+        }
     }
 }
 

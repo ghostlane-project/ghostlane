@@ -140,6 +140,8 @@ internal object RustProbe {
 
         override fun refused(spec: OutboundSpec, why: String) = log("The Rust core does not probe this line: $why")
 
+        override fun missed(why: String) = log("A probed line did not pass: $why")
+
         /**
          * The network [resolver]'s addresses are the resolvers of: not a VPN, with the
          * internet. Else the default network when it is no VPN, else any such network.

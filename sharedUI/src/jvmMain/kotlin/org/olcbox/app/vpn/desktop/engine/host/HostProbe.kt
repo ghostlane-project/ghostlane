@@ -282,6 +282,8 @@ internal class HostProbe(
 
         override fun refused(spec: OutboundSpec, why: String) = log("$NAME does not probe this line: $why")
 
+        override fun missed(why: String) = log("A probed line did not pass: $why")
+
         private fun release(run: HostProcess) {
             running -= run
             run.stop()

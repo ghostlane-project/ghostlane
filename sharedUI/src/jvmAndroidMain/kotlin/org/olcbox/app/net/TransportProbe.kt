@@ -71,6 +71,9 @@ internal object TransportProbe {
         /** [spec] was not started: the core would refuse it, [why] says why. */
         fun refused(spec: OutboundSpec, why: String) {}
 
+        /** The line was started and did not carry what was asked through it: [why], for the log. */
+        fun missed(why: String) {}
+
         override suspend fun start(spec: OutboundSpec, config: String): Core = start(spec, config, null)
     }
 
@@ -115,7 +118,7 @@ internal object TransportProbe {
         autoDetectInterface: Boolean,
         bindInterface: String?,
         starter: Starter
-    ): Boolean = passesWith(location, serverResolver, autoDetectInterface, bindInterface, starter) { throughTransportCheck(it) }
+    ): Boolean = passesWith(location, serverResolver, autoDetectInterface, bindInterface, starter) { throughTransportCheck(it, starter) }
 
     /**
      * The probe, with what it asks through the core's port given: [ask] is
@@ -171,7 +174,7 @@ internal object TransportProbe {
         return null
     }
 
-    private suspend fun throughTransportCheck(proxy: SubscriptionFetchProxy): Boolean {
+    private suspend fun throughTransportCheck(proxy: SubscriptionFetchProxy, starter: Starter): Boolean {
         val client = createProxyHttpClient(
             proxy,
             connectTimeoutMs = 5_000,
@@ -182,7 +185,9 @@ internal object TransportProbe {
             ownLogin = true
         )
         return try {
-            TransportCheck.passes(client)
+            val why = TransportCheck.miss(client)
+            if (why != null) (starter as? RustStarter)?.missed(why)
+            why == null
         } finally {
             client.close()
         }
