@@ -243,7 +243,7 @@ up() {
   local n
   [ -f "$st/open" ] || process
   n=$(pid)
-  echo x >> "$st/sessions"; : > "$st/tun"; : > "$st/service"
+  echo x >> "$st/sessions"; : > "$st/tun"; : > "$st/service"; rm -f "$st/collected"
   printf 'D/OlcboxVpnService(%s): Rust core ready on 127.0.0.1:1\nD/OlcboxVpnService(%s): VPN tunnel established\n' "$n" "$n" >> "$st/log"
 }
 down() { rm -f "$st/tun"; [ -f "$st/open" ] || rm -f "$st/pid"; }
@@ -253,8 +253,11 @@ at_rest() {
   n=$(wc -l 2> /dev/null < "$st/sessions" || echo 0)
   [ "${FAKE_LEAVES:-}" = work ] && work=$((n * 300))
   [ "${FAKE_LEAVES:-}" = file ] && files=$((files + n))
+  # A file nobody uses any more is there until the runtime has collected.
+  [ "${FAKE_LEAVES:-}" = garbage ] && [ ! -f "$st/collected" ] && files=$((files + n))
   printf 'ticks %s\nfiles %s\nthread main\nthread binder:1_%s\n' "$((work + 1))" "$files" "$n"
   if [ "${FAKE_LEAVES:-}" = thread ]; then for i in $(seq 1 "$n"); do echo "thread left-$i"; done; fi
+  if [ "${FAKE_LEAVES:-}" = file ]; then for i in $(seq 1 "$n"); do echo "file socket:[$i]"; done; fi
 }
 case "$1" in
   install | push) echo Success ;;
@@ -279,6 +282,7 @@ case "$1" in
       "dumpsys activity services "*) [ -f "$st/service" ] && echo "  * ServiceRecord{1 u0 org.proofkit.app/org.olcbox.app.vpn.service.OlcboxVpnService}" ;;
       "am start -W "*) process; : > "$st/open"; echo "Status: ok" ;;
       "su 0 sh /data/local/tmp/pk-rest.sh $(pid)") at_rest ;;
+      "su 0 kill -10 $(pid)") : > "$st/collected" ;;
       *DEBUG_START_VPN* | "su 0 am start"*) up; echo "Broadcast completed: result=0" ;;
       *DEBUG_STOP_VPN*) down; rm -f "$st/service" ;;
       "su 0 kill -9 "* | "kill -9 "* | "su 0 kill -6 "*)
@@ -342,10 +346,10 @@ rest_leg() {
   echo "$rc" > "$d.rc"
 }
 rest_runs=()
-for run in norestart restart work thread file; do rest_leg "$run" & rest_runs+=($!); done
+for run in norestart restart garbage work thread file; do rest_leg "$run" & rest_runs+=($!); done
 wait "${rest_runs[@]}"
 rest_said() { grep '^RESULT' "$(rest_dir "$1")/results.txt" | tail -n 3 | tr '\n' ' '; }
-for run in norestart restart; do
+for run in norestart restart garbage; do
   [ "$(cat "$(rest_dir "$run").rc")" -eq 0 ] && ok "the rest passes where four sessions left nothing behind" \
     || bad "the rest was red where nothing was left behind: $(rest_said "$run")"
 done
@@ -358,7 +362,7 @@ rest_is_red() {
 }
 rest_is_red work "with every session ended the app still works"
 rest_is_red thread "every session left a thread behind: left-N 1 -> 4"
-rest_is_red file "every session left a file open: 91, then 94"
+rest_is_red file "every session left a file open: 91, then 94: socket:.N. 1 -> 4"
 # What it runs on the device, here on a process that works and on one that rests.
 python3 -c 'while True: pass' &
 works=$!
