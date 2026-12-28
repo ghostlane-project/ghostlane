@@ -5,7 +5,7 @@ jobs:
   order:
     runs-on: windows-latest
     timeout-minutes: 12
-    strategy: { fail-fast: false, matrix: { include: [ { name: "now", line: "SOCKS 127.0.0.1:PORT; SOCKS5 127.0.0.1:PORT" }, { name: "turned", line: "SOCKS5 127.0.0.1:PORT; SOCKS 127.0.0.1:PORT" }, { name: "socks5 alone", line: "SOCKS5 127.0.0.1:PORT" }, { name: "http", line: "PROXY 127.0.0.1:PORT" } ] } }
+    strategy: { fail-fast: false, matrix: { include: [ { name: "login, now", line: "SOCKS user:pass@127.0.0.1:PORT; SOCKS5 user:pass@127.0.0.1:PORT" }, { name: "login, turned", line: "SOCKS5 user:pass@127.0.0.1:PORT; SOCKS user:pass@127.0.0.1:PORT" }, { name: "no login", line: "SOCKS5 127.0.0.1:PORT; SOCKS 127.0.0.1:PORT" } ] } }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with: { persist-credentials: false }

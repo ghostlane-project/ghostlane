@@ -28,4 +28,13 @@ def loop(p,f):
     s=socket.socket(); s.bind(("127.0.0.1",p)); s.listen(50)
     while True:
         c,_=s.accept(); threading.Thread(target=f,args=(c,),daemon=True).start()
+def door(c):
+    # The site itself, on the machine's own address: whoever comes here came past the proxy.
+    try: c.recv(4096); say("PAST THE PROXY, at the site itself"); page(c,b"THE-SITE")
+    finally: c.close()
+def out():
+    s=socket.socket(); s.bind(("0.0.0.0",port+2)); s.listen(50)
+    while True:
+        c,_=s.accept(); threading.Thread(target=door,args=(c,),daemon=True).start()
+threading.Thread(target=out,daemon=True).start()
 threading.Thread(target=loop,args=(port+1,pac),daemon=True).start(); loop(port,serve)

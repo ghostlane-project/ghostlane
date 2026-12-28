@@ -11,10 +11,11 @@ Add-Type -Namespace W -Name I -MemberDefinition @'
 [DllImport("wininet.dll",SetLastError=true)] public static extern bool InternetReadFile(IntPtr h,byte[] b,int n,out int r);
 '@
 [W.I]::InternetSetOption(0,39,0,0) | Out-Null; [W.I]::InternetSetOption(0,37,0,0) | Out-Null
-function Said($who,$got){ Start-Sleep 1; $a=@(Get-Content $log | Where-Object { $_ -match 'example|ADDRESS' } | Select-Object -Unique | Select-Object -First 3) -join ', '
-  $way = if($got -match 'FROM-THE-PROXY'){'through the proxy'}elseif($got -match 'Example Domain'){'PAST THE PROXY'}else{'no page: '+("$got" -replace '\s+',' ').Substring(0,[Math]::Min(90,("$got" -replace '\s+',' ').Length))}
+function Said($who,$got){ Start-Sleep 1; $a=@(Get-Content $log | Where-Object { $_ -match ('PAST|'+[regex]::Escape($ip)) } | Select-Object -Unique | Select-Object -First 3) -join ', '
+  $way = if($got -match 'FROM-THE-PROXY'){'through the proxy'}elseif($got -match 'THE-SITE'){'PAST THE PROXY'}else{'no page: '+("$got" -replace '\s+',' ').Substring(0,[Math]::Min(90,("$got" -replace '\s+',' ').Length))}
   "RESULT | $name | $who | $way | asked: $a"; Clear-Content $log }
-$u='http://example.com/'
+$ip=(Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*' } | Select-Object -First 1).IPAddress
+$u="http://$($ip):$($port+2)/example"
 $chrome="$env:ProgramFiles\Google\Chrome\Application\chrome.exe"; $edge="${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"; $ff="$env:ProgramFiles\Mozilla Firefox\firefox.exe"
 foreach($b in @(@('chrome',$chrome),@('edge',$edge))){ $o="$env:TEMP\o-$port-$($b[0]).txt"
   $p=Start-Process $b[1] -ArgumentList '--headless=new','--disable-gpu','--no-first-run',"--user-data-dir=$env:TEMP\$($b[0])$port",'--timeout=12000','--dump-dom',$u -RedirectStandardOutput $o -PassThru -WindowStyle Hidden
