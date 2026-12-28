@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The test APK is also an app of its own for RustLeftOutE2ETest: one that downloads. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <application>
+        <receiver
+            android:name="org.olcbox.app.DownloadAsk"
+            android:exported="true" />
+    </application>
+</manifest>

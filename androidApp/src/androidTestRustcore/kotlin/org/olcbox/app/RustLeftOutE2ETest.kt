@@ -39,7 +39,7 @@ class RustLeftOutE2ETest {
     private val datagrams = AtomicInteger()
 
     /** Where the core leads [UNREACHABLE]:443: it counts the TLS greetings of downloads. */
-    private val download = ServerSocket(0, 16, InetAddress.getByName("127.0.0.1"))
+    private val downloadServer = ServerSocket(0, 16, InetAddress.getByName("127.0.0.1"))
     private val downloads = AtomicInteger()
 
     @Before
@@ -58,9 +58,9 @@ class RustLeftOutE2ETest {
             }
         }.also { it.isDaemon = true }.start()
         Thread {
-            while (!download.isClosed) {
+            while (!downloadServer.isClosed) {
                 runCatching {
-                    download.accept().use {
+                    downloadServer.accept().use {
                         it.soTimeout = 5_000
                         if (it.getInputStream().read() == TLS_HANDSHAKE) downloads.incrementAndGet()
                     }
@@ -75,7 +75,7 @@ class RustLeftOutE2ETest {
               "outbounds":[{"tag":"direct","protocol":"freedom"},
                 {"tag":"tcp","protocol":"freedom","settings":{"redirect":"127.0.0.1:${server.port}"}},
                 {"tag":"udp","protocol":"freedom","settings":{"redirect":"127.0.0.1:${echo.localPort}"}},
-                {"tag":"download","protocol":"freedom","settings":{"redirect":"127.0.0.1:${download.localPort}"}}],
+                {"tag":"download","protocol":"freedom","settings":{"redirect":"127.0.0.1:${downloadServer.localPort}"}}],
               "routing":{"domainStrategy":"AsIs","rules":[
                 {"type":"field","ip":["$UNREACHABLE"],"network":"tcp","port":"443","outboundTag":"download"},
                 {"type":"field","ip":["$UNREACHABLE"],"network":"tcp","outboundTag":"tcp"},
@@ -92,8 +92,7 @@ class RustLeftOutE2ETest {
             RustCore.testConfig = null
             echo.close()
             server.close()
-            download.close()
-            d.asShell("content delete --uri $DOWNLOADS")
+            downloadServer.close()
         }
     }
 
@@ -170,44 +169,47 @@ class RustLeftOutE2ETest {
         assertKeptOut(tryEveryWay("not listed"))
     }
 
-    /**
-     * A download the shell asks of Android's DownloadManager, as any app does. The downloader
-     * opens it on the shell's network but under its own uid. https: the downloader refuses
-     * clear text to the shell, and the TLS greeting is proof enough of the way it came.
-     */
-    private fun askForADownload() {
-        d.asShell("content delete --uri $DOWNLOADS")
+    /** Tells [DownloadAsk], the test APK under a uid of its own, and gives its answer. */
+    private fun downloader(extra: String): String {
         val out = d.asShell(
-            "content insert --uri $DOWNLOADS" +
-                " --bind uri:s:https://$UNREACHABLE/file --bind is_public_api:b:true" +
-                " --bind destination:i:2 --bind visibility:i:0 --bind notificationpackage:s:$SHELL_PACKAGE" +
-                " --bind allow_metered:b:true --bind allow_roaming:b:true --bind allowed_network_types:i:-1"
+            // Also while the package is stopped, and at once: in the foreground's queue.
+            "am broadcast --include-stopped-packages --receiver-foreground" +
+                " -n ${d.testPackage}/org.olcbox.app.DownloadAsk $extra"
         )
-        d.say("RESULT download asked: ${out.trim()} status ${downloadStatus()}")
+        return Regex("data=\"([^\"]*)\"").find(out)?.groupValues?.get(1) ?: error("no answer: ${out.trim()}")
     }
 
-    /** The status column of the shell's one download; null when there is none. */
-    private fun downloadStatus(): Int? =
-        Regex("status=(\\d+)").find(d.asShell("content query --uri $DOWNLOADS --projection status"))
-            ?.groupValues?.get(1)?.toInt()
+    /**
+     * Asks Android's DownloadManager for a file, as any app does, and waits until the downloader
+     * has tried: one that never ran proves nothing. The downloader opens the connection on the
+     * app's network but under its own uid. https: the TLS greeting is proof enough of the way it
+     * came, and no certificate is needed. Gives the download's number.
+     */
+    private fun download(label: String): String {
+        // A new app nobody opened may wait long for its jobs.
+        d.asShell("am set-standby-bucket ${d.testPackage} active")
+        val id = downloader("--es url https://$UNREACHABLE/file").substringAfter("id=")
+        d.waitFor("the download of $label to be tried", 60_000) {
+            downloads.get() > 0 || downloader("--es id $id").let { "status=" in it && "status=$PENDING " !in it }
+        }
+        d.say("RESULT the download of $label: ${downloader("--es id $id")}")
+        return id
+    }
 
     @Test
     fun aListedAppsDownloadGoesThroughTheTunnelAndNoOtherDoes() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
-        connect("proxy_selected", proxy = listOf(d.testPackage))
-        askForADownload()
-        // Past "pending", so the downloader did try: a job that never ran proves nothing.
-        d.waitFor("the download of an app not listed to be tried", 60_000) {
-            downloadStatus().let { it != null && it != STATUS_PENDING }
-        }
+        connect("proxy_selected", proxy = listOf(SHELL_PACKAGE))
+        val left = download("an app not listed")
         Thread.sleep(10_000)
         assertEquals("a download of an app not listed came through the tunnel", 0, downloads.get())
-        d.asShell("content delete --uri $DOWNLOADS")
+        downloader("--es id $left --es remove yes")
         d.stopVpnAndWait()
 
-        connect("proxy_selected", proxy = listOf(SHELL_PACKAGE))
-        askForADownload()
-        d.waitFor("a listed app's download to come through the tunnel", 60_000) { downloads.get() > 0 }
+        connect("proxy_selected", proxy = listOf(d.testPackage))
+        val listed = download("a listed app")
+        d.waitFor("a listed app's download to come through the tunnel", 30_000) { downloads.get() > 0 }
+        downloader("--es id $listed --es remove yes")
     }
 
     @Test
@@ -221,10 +223,8 @@ class RustLeftOutE2ETest {
     }
 
     private companion object {
-        const val DOWNLOADS = "content://downloads/my_downloads"
-
-        /** Downloads.Impl.STATUS_PENDING. */
-        const val STATUS_PENDING = 190
+        /** DownloadManager.STATUS_PENDING. */
+        const val PENDING = 1
         const val TLS_HANDSHAKE = 0x16
     }
 }
