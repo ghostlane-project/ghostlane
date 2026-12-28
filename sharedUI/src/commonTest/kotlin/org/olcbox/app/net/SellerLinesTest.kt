@@ -161,7 +161,7 @@ class SellerLinesTest {
 
     @Test fun aVlessTransportTheAppHasNotIsSaidAndNeverDialledAsTcp() {
         val base = "vless://11111111-1111-1111-1111-111111111111@203.0.113.9:443?security=tls&sni=s.example.com"
-        for (type in listOf("kcp", "quic", "splithttp", "nonsense")) {
+        for (type in listOf("kcp", "quic", "nonsense")) {
             val line = spec("$base&type=$type")
             assertTrue("type=$type" in assertNotNull(CoreRefusal.of(line)), type)
             assertNull(RouterExport.singBoxOutbound(line))
@@ -171,6 +171,18 @@ class SellerLinesTest {
             assertNull(CoreRefusal.of(spec(base + type)), type)
         }
         assertEquals(written(base), written("$base&type=raw"))
+    }
+
+    @Test fun aTransportsSecondNameIsTheTransport() {
+        val base = "vless://11111111-1111-1111-1111-111111111111@203.0.113.9:443" +
+            "?security=tls&sni=s.example.com&path=%2Fp&serviceName=svc&host=h.example.com"
+        for ((second, name) in listOf("websocket" to "ws", "splithttp" to "xhttp", "gun" to "grpc", "WebSocket" to "ws")) {
+            assertEquals(spec("$base&type=$name"), spec("$base&type=$second"), second)
+            assertNull(CoreRefusal.of(spec("$base&type=$second")), second)
+        }
+        val trojan = "trojan://secret@203.0.113.9:443?sni=s.example.com&path=%2Fp&serviceName=svc"
+        assertEquals(spec("$trojan&type=ws"), spec("$trojan&type=websocket"))
+        assertEquals(spec("$trojan&type=grpc"), spec("$trojan&type=gun"))
     }
 
     // Router export

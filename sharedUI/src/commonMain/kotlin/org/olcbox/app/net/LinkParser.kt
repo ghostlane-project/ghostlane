@@ -83,7 +83,7 @@ object LinkParser {
 
     private fun parseVless(s: String): OutboundSpec.Vless? {
         val p = splitLink(s, "vless://") ?: return null
-        val type = p.query["type"]?.trim().orEmpty().ifEmpty { "tcp" }.lowercase()
+        val type = transportName(p.query["type"].orEmpty()).ifEmpty { "tcp" }
         val transport = when (type) {
             "xhttp" -> TransportSpec.Xhttp(
                 path = p.query["path"] ?: "/",
@@ -130,6 +130,14 @@ object LinkParser {
             encryption = encryption,
             unsupported = unknownTransport(type) ?: OutboundSpec.UNCARRIED_MASK.takeIf { masksOf(p.query, hysteria = false) == null },
         )
+    }
+
+    /** A transport's name as this app writes it: Xray and sing-box each take a second name for three of them. */
+    private fun transportName(written: String): String = when (val name = written.trim().lowercase()) {
+        "websocket" -> "ws"
+        "splithttp" -> "xhttp"
+        "gun" -> "grpc"
+        else -> name
     }
 
     private val VLESS_TYPES = setOf("tcp", "raw", "xhttp", "grpc", "ws", "httpupgrade", "http", "h2")
@@ -185,7 +193,7 @@ object LinkParser {
         if (p.userinfo.isBlank()) return null
         // Reality on Trojan is not what sing-box's Trojan speaks: refused, not dialled as TLS.
         if (p.query["security"]?.lowercase() == "reality") return null
-        val transport = streamTransport(p.query["type"]?.trim()?.lowercase().orEmpty().ifEmpty { "tcp" }, p.query) ?: return null
+        val transport = streamTransport(transportName(p.query["type"].orEmpty()), p.query) ?: return null
         return OutboundSpec.Trojan(
             password = percentDecode(p.userinfo),
             host = p.host,
