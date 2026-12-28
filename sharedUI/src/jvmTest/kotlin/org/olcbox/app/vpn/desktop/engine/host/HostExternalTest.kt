@@ -67,6 +67,7 @@ class HostExternalTest {
         binary = { scratch.resolve("ghostlane-engine") },
         module = module,
         stateDir = { scratch.resolve("ext-module") },
+        guestStore = { "/data/olcbox/room-guests.json" },
     )
 
     @Test
@@ -181,6 +182,8 @@ class HostExternalTest {
         assertEquals("example", session.getValue("room").jsonObject.getValue("provider").jsonPrimitive.content)
         assertEquals("eth0", session.getValue("bind").jsonObject.getValue("interface").jsonPrimitive.content)
         assertTrue("core" !in session, "the module is given the room half alone")
+        // The module is another program with a contract of its own: a field it does not know would be refused.
+        assertFalse("guest_store" in session.toString())
         assertTrue(launch.saysReady("""{"event":"ready","inbounds":[{"tag":"room","address":"127.0.0.1:10808"}]}"""))
         assertTrue(launch.said("""{"event":"log","source":"core","level":"info","line":"hello"}""").startsWith("the external module: "))
     }

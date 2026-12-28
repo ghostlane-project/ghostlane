@@ -11,6 +11,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import org.olcbox.app.data.model.LocationConfig
+import org.olcbox.app.desktop.DesktopPaths
 import org.olcbox.app.net.DirectDns
 import org.olcbox.app.net.OlcrtcDtls
 import org.olcbox.app.net.OutboundSpec
@@ -45,6 +46,7 @@ import java.util.concurrent.atomic.AtomicReference
  * A room's one-shot joins the room for real. The only carrier any test of
  * this reaches is the `none` carrier of the engine's own interop pipe.
  *
+ * [guestStore] is the file a room's one-shot names for its guest.
  * [binary] is the program ([HostAssets.resolve]); [serverAddress] the address
  * of a server named by a hostname, asked the way the probe's line leaves
  * ([HostServerNames]); [sessionParent] where the session files go (the
@@ -57,6 +59,7 @@ internal class HostProbe(
     private val serverAddress: ServerAddress = HostServerNames(HostNameAsker(binary, sessionParent)::ask)::address,
     private val log: (String) -> Unit = {},
     private val slackMs: Long = SLACK_MS,
+    private val guestStore: () -> String? = DesktopPaths::roomGuestFile,
 ) {
     /** How a question ended: the milliseconds, or null with why. */
     data class Result(val millis: Long?, val reason: String?)
@@ -82,7 +85,7 @@ internal class HostProbe(
          * The room half of the session. The handshake profile is written only
          * when one is asked for; the frame settings only for a VP8 carrier.
          */
-        fun half(): JsonObject = buildJsonObject {
+        fun half(guestStore: String? = null): JsonObject = buildJsonObject {
             put("provider", provider)
             transport?.let { put("transport", it) }
             put("rooms", JsonArray(rooms.map { JsonPrimitive(it) }))
@@ -95,6 +98,7 @@ internal class HostProbe(
                     put("batch", vp8Batch)
                 }
             }
+            guestStore?.let { put("guest_store", it) }
         }
 
         companion object {
@@ -130,7 +134,7 @@ internal class HostProbe(
     fun check(room: Room, timeoutMs: Long): Result = room.refusal?.let { Result(null, it) } ?: oneShot(
         question = HostQuestion.OlcCheck,
         command = "olc-check",
-        session = HostSession.text(core = null, room = room.half().toString()),
+        session = HostSession.text(core = null, room = room.half(guestStore()).toString()),
         flags = listOf("--timeout-ms", timeoutMs.toString()),
         timeoutMs = timeoutMs,
     )
@@ -142,7 +146,7 @@ internal class HostProbe(
     fun ping(room: Room, timeoutMs: Long, url: String): Result = room.refusal?.let { Result(null, it) } ?: oneShot(
         question = HostQuestion.OlcPing,
         command = "olc-ping",
-        session = HostSession.text(core = null, room = room.half().toString()),
+        session = HostSession.text(core = null, room = room.half(guestStore()).toString()),
         flags = listOf("--url", url, "--timeout-ms", timeoutMs.toString()),
         timeoutMs = timeoutMs,
     )
