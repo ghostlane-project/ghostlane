@@ -5,7 +5,17 @@
 # build-ghostlane-core-ios.sh. Moving the core is a change of this one line
 # (the UniFFI Swift is generated from the library at each build).
 #
-# Now: ghostlane-project/xray-rust 5807988b (the head merged into the fork's ghostlane by #34):
+# Now: ghostlane-project/xray-rust ef9a5807 (the head merged into the fork's ghostlane by #37):
+# 5807988b + the original project's main of 2026-12-26 to its end (#36): the VLESS encryption
+# ticket runs out on the wall clock too, Vision follows the inner TLS records across writes, a
+# burst of names waits for a place in place of failing; and three changes still open there (#37):
+# Hysteria 2 sends the application's first bytes with the request, QUIC merges what waits
+# behind a lost packet in blocks of 64 KiB, uploads share a memory budget on phones. The
+# rooms' engine is the same. iOS closure: changed (quinn, quinn-proto, xray-core-rs, xray-ffi,
+# xray-proxy, xray-transport, xray-utls, xray-vless-encryption), the library is 137928 bytes
+# larger (263241432; Core build 52242118662): over the 131072 of one move, raised for this one
+# by name (IOS_SIZE_MAX_GROWTH=163840).
+# Before it: ghostlane-project/xray-rust 5807988b (the head merged into the fork's ghostlane by #34):
 # d402ec12 + the original project's 0.12.0 and its main of 2026-12-26 (#29); the desktop
 # engine follows the computer to another network (#30); a DION join lost as its media comes
 # up is heard (#31); on Windows a connection another program takes over goes out through
@@ -229,5 +239,5 @@
 # end logged at info + ghostlane-core's `boring` feature (1.0.476: VK Calls'
 # SFU refused str0m's own DTLS hello with handshake_failure) + the VK, MTS and DTLS diagnostics at info (1.0.477: VK's hello unanswered; 1.0.478: no data channel opened, audio only; 1.0.479: none still) + sctp-proto vendored, reading the INIT ACK's Unrecognized Parameter VK's SFU sends (the channels open) + a VK signalling socket silent for 30 s is ended and the call rejoined; the debugging diagnostics back at debug (store build).
 GHOSTLANE_CORE_REPO="${GHOSTLANE_CORE_REPO:-ghostlane-project/xray-rust}"
-GHOSTLANE_CORE_COMMIT=5807988b23bc6c0e4f0dba8ab88cec2a1a704a8b
+GHOSTLANE_CORE_COMMIT=ef9a580781ee084eebe870edf3798ba1acdab9f3
 GHOSTLANE_CORE_TOOLCHAIN="${GHOSTLANE_CORE_TOOLCHAIN:-1.96.0}"
