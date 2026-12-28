@@ -67,6 +67,10 @@ class IosLocationsDataSourceImpl(
         )
     }
 
+    override suspend fun hasStoredBundle(): Boolean = withContext(Dispatchers.Default) {
+        fileExists(bundlePath) || fileExists(legacyBundlePath)
+    }
+
     override suspend fun saveLocationBundle(bundle: LocationBundleV4): Unit = withContext(Dispatchers.Default) {
         ensureDirectory(appDir)
         writeText(

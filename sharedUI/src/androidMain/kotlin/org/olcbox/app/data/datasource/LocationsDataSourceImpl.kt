@@ -41,6 +41,11 @@ class LocationsDataSourceImpl(
         }.getOrNull()
     }
 
+    override suspend fun hasStoredBundle(): Boolean = withContext(Dispatchers.IO) {
+        File(context.filesDir, LOCATIONS_BUNDLE_FILE_NAME).exists() ||
+            File(context.filesDir, LEGACY_LOCATIONS_BUNDLE_FILE_NAME).exists()
+    }
+
     override suspend fun saveLocationBundle(bundle: LocationBundleV4): Unit = withContext(Dispatchers.IO) {
         val normalized = bundle.normalized()
         // In one step: the VPN service reads this file without waiting for the

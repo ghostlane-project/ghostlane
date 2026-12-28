@@ -12,6 +12,20 @@ Settings → Routing, stored beside the server lists:
 | Bypass China | The same, for Chinese destinations. |
 | Only blocked sites through the tunnel | The inverse: sites blocked in Russia, and services that shut Russian users out, ride the tunnel; everything else goes straight out. |
 
+## The mode a new install starts with
+
+On Android, iOS and macOS a new install whose system region is Russia, Iran or
+China starts with that country's bypass mode, because banks and state sites
+there often refuse a foreign address. Every other install starts with all
+traffic through the tunnel. The region is the system's region setting, not the
+language or the SIM, and nothing is asked of the network. Windows and Linux
+always start with everything through the tunnel: a bypass does not act in every
+connection there (see [where it applies](#where-it-applies)).
+
+Only an install with nothing stored is new: an update, a restored backup and a
+settings file that cannot be read keep what they have. Your choice in Settings,
+and a list's routing profile while it is on, work as before.
+
 In any mode you can add rules of your own: a domain, which covers its
 subdomains, or an address or prefix that always goes direct or always through
 the tunnel. They win over the mode's lists.

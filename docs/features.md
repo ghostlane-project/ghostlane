@@ -62,7 +62,8 @@ Everything the Ghostlane app does, feature by feature and platform by platform. 
 
 - Routing: everything through the tunnel; Russia, Iran or China and the local
   network direct; or only blocked sites through the tunnel. Rules of your own on
-  top (see [Routing](routing.md)).
+  top (see [Routing](routing.md)). On Android, iOS and macOS a new install in
+  Russia, Iran or China starts with that country's sites direct.
 - Your provider's own routing, sent with the list: what goes direct, what goes
   through the tunnel and what is blocked, with site lists from its geo files. A
   switch turns it off for that list.

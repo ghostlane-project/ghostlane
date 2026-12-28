@@ -1,6 +1,7 @@
 package org.olcbox.app.vpn
 
 import org.olcbox.app.vpn.desktop.MacOsTunnelDaemon
+import org.olcbox.app.data.device.routingRegionFor
 import org.olcbox.app.data.model.RoutingMode
 import org.olcbox.app.desktop.DesktopOs
 import kotlin.test.Test
@@ -44,6 +45,18 @@ class DesktopConnectionModePreferenceTest {
         for (os in listOf(DesktopOs.MacOS, DesktopOs.Windows, DesktopOs.Other)) {
             assertNull(routingNoteFor(os), "$os")
             assertEquals(RoutingMode.entries, routingModesFor(os), "$os")
+        }
+    }
+
+    /**
+     * A new install takes its country's bypass only where the mode acts in every
+     * connection: the Mac's proxy and tunnel. The Windows tunnel carries
+     * everything, and the Linux tunnel routes in rooms alone.
+     */
+    @Test fun onlyTheMacStartsWithTheCountrysSitesDirect() {
+        assertEquals("RU", routingRegionFor(DesktopOs.MacOS, "RU"))
+        for (os in listOf(DesktopOs.Windows, DesktopOs.Linux, DesktopOs.Other)) {
+            assertNull(routingRegionFor(os, "RU"), "$os")
         }
     }
 

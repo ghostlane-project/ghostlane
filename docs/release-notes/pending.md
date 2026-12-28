@@ -12,3 +12,7 @@
 ### On every system
 
 - When a server is tried before connecting and does not pass, the log says which request failed and how.
+
+### Routing
+
+- On Android, iOS and macOS a new install whose system region is Russia, Iran or China starts with that country's sites and the local network going directly, so banks and state sites see the address they expect. An app already installed keeps its mode, and Settings changes it as before.

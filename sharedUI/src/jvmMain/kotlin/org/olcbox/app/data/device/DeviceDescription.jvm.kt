@@ -1,6 +1,9 @@
 package org.olcbox.app.data.device
 
 import java.util.concurrent.TimeUnit
+import org.olcbox.app.desktop.DesktopOs
+import org.olcbox.app.desktop.DesktopPaths
+import java.util.Locale
 
 /**
  * The system the desktop app runs on, its version as the JVM reads it and, on
@@ -51,3 +54,14 @@ private fun macModel(): String? = runCatching {
 }.getOrNull()?.takeIf { it.isNotEmpty() }
 
 private const val MODEL_TIMEOUT_MS = 2_000L
+
+internal actual fun platformRoutingRegion(): String? =
+    routingRegionFor(DesktopPaths.os, Locale.getDefault().country)
+
+/**
+ * [region] on the Mac, whose proxy and tunnel both apply a bypass mode. The
+ * Windows tunnel carries everything and the Linux tunnel routes in olcRTC rooms
+ * alone, so a new install there starts with everything through the tunnel.
+ */
+internal fun routingRegionFor(os: DesktopOs, region: String): String? =
+    region.takeIf { os == DesktopOs.MacOS }

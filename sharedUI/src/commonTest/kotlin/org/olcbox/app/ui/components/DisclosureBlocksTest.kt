@@ -65,6 +65,16 @@ class DisclosureBlocksTest {
         }
     }
 
+    /**
+     * A new install may start with its country's sites direct, so the notice
+     * does not say that everything goes to the server.
+     */
+    @Test
+    fun theDisclosureSaysWhatGoesDirect() {
+        assertTrue("except what the routing setting sends direct" in DISCLOSURE_BODY)
+        assertTrue("nowhere else" !in DISCLOSURE_BODY)
+    }
+
     @Test
     fun aParagraphWithNoHeadingAboveItStillBecomesABlock() {
         val blocks = disclosureBlocks("One line.\n\nTWO\n\nThree.")
