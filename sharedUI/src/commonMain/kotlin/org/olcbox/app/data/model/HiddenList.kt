@@ -1,5 +1,8 @@
 package org.olcbox.app.data.model
 
+import org.olcbox.app.net.TransportKind
+import org.olcbox.app.net.transportKind
+
 /**
  * Whether a list's settings are hidden from the person: its server detail, its
  * share and QR, its router export. One rule for every reason a list is hidden.
@@ -30,12 +33,23 @@ fun RefusedList.settingsHidden(): Boolean =
  * speaks ("VLESS · Reality").
  */
 fun LocationConfig.shownName(hidden: Boolean): String {
-    val name = displayName().trim()
+    val name = relayName(displayName().trim())
     if (!hidden) return name
     val addresses = failoverRooms() + id.trim() + id.trim().substringBeforeLast(':')
     return if (addresses.none { it.equals(name, ignoreCase = true) }) name
     else protocolLabels().joinToString(" · ")
 }
+
+/**
+ * A list names a relay line after the route it stands beside, `ES Direct · Relay`, and that name joins the two
+ * (TransportGroup). A person reads `ES · Relay`: the line goes through a relay, so it is not a direct one.
+ */
+private fun LocationConfig.relayName(name: String): String =
+    if (name.endsWith(" Direct · Relay") && transportKind() == TransportKind.Relay) {
+        name.removeSuffix(" Direct · Relay") + " · Relay"
+    } else {
+        name
+    }
 
 /** [shownName] for a server as stored. */
 fun LocationEntry.shownName(): String =
