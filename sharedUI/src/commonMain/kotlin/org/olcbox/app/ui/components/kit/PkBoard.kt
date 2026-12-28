@@ -23,6 +23,7 @@ import multiplatform_app.sharedui.generated.resources.wire_hysteria2
 import multiplatform_app.sharedui.generated.resources.wire_olcrtc
 import multiplatform_app.sharedui.generated.resources.wire_open
 import multiplatform_app.sharedui.generated.resources.wire_reality
+import multiplatform_app.sharedui.generated.resources.wire_relay
 import multiplatform_app.sharedui.generated.resources.wire_stream
 import multiplatform_app.sharedui.generated.resources.wire_stream_no_handshake
 import multiplatform_app.sharedui.generated.resources.wire_unknown
@@ -1048,6 +1049,7 @@ fun boardWords(): BoardWords = BoardWords(
     wireUnknown = stringResource(Res.string.wire_unknown),
     wireOlcrtc = stringResource(Res.string.wire_olcrtc),
     wireHysteria2 = stringResource(Res.string.wire_hysteria2),
+    wireRelay = stringResource(Res.string.wire_relay),
     wireXhttp = stringResource(Res.string.wire_xhttp),
     wireGrpc = stringResource(Res.string.wire_grpc),
     wireReality = stringResource(Res.string.wire_reality),

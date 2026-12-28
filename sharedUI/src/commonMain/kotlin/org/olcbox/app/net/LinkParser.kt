@@ -163,6 +163,9 @@ object LinkParser {
         val masks = masksOf(p.query, hysteria = true)
         val linkObfs = p.query["obfs-password"]?.takeIf { it.isNotBlank() }
         val obfsPassword = linkObfs ?: masks?.obfs?.takeIf { it.isNotEmpty() }
+        // `relay=service:room`, the link's own word before fm's mask.
+        val asked = p.query["relay"]
+        val relay = if (asked == null) masks?.relay else Relay.of(asked.substringBefore(':'), asked.substringAfter(':', ""))
         return OutboundSpec.Hysteria2(
             password = percentDecode(p.userinfo),
             host = p.host,
@@ -179,8 +182,18 @@ object LinkParser {
             gecko = obfsPassword != null &&
                 (linkObfs != null && p.query["obfs"]?.trim().equals("gecko", ignoreCase = true) ||
                     masks?.gecko == true && obfsPassword == masks.obfs),
-            hop = masks?.hop ?: p.query["mport"]?.let { PortHop.of(it) } ?: p.portList?.let { PortHop.of(it) },
-            unsupported = OutboundSpec.UNCARRIED_MASK.takeIf { masks == null },
+            // A relay line goes to one port: the relay is asked to reach no other.
+            hop = if (relay != null) {
+                null
+            } else {
+                masks?.hop ?: p.query["mport"]?.let { PortHop.of(it) } ?: p.portList?.let { PortHop.of(it) }
+            },
+            unsupported = when {
+                masks == null -> OutboundSpec.UNCARRIED_MASK
+                asked != null && relay == null -> OutboundSpec.UNCARRIED_RELAY
+                else -> null
+            },
+            relay = relay,
         )
     }
 

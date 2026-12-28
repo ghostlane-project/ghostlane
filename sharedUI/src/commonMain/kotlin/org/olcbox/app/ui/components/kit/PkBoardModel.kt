@@ -40,6 +40,7 @@ fun wireShape(config: LocationConfig?, words: BoardWords = BoardWords()): String
         TransportKind.Vmess -> words.wireStream
         TransportKind.Shadowsocks -> words.wireStreamNoHandshake
         TransportKind.Socks -> words.wireOpen
+        TransportKind.Relay -> words.wireRelay
     }
 }
 
@@ -437,6 +438,7 @@ data class BoardWords(
     val wireUnknown: String = "an encrypted connection",
     val wireOlcrtc: String = "Looks like a %1\$s media session",
     val wireHysteria2: String = "obfuscated QUIC over UDP",
+    val wireRelay: String = "QUIC through a relay",
     val wireXhttp: String = "Looks like ordinary HTTP requests",
     val wireGrpc: String = "Looks like HTTP/2 gRPC requests",
     val wireReality: String = "Looks like a TLS handshake to a real website",

@@ -1,4 +1,5 @@
-//! Hysteria2, with or without Salamander or Gecko, on one port or hopping among several.
+//! Hysteria2, with or without Salamander or Gecko, on one port or hopping among
+//! several, straight to the server or through a relay.
 
 use super::{not_mine, Line};
 use crate::json::{Json, Object};
@@ -105,7 +106,7 @@ impl Line for Hysteria2 {
         hysteria.put("version", 2);
         hysteria.put("auth", &s.password);
         stream.put("hysteriaSettings", hysteria);
-        if s.obfs_password.is_some() || s.hop.is_some() {
+        if s.obfs_password.is_some() || s.hop.is_some() || s.relay.is_some() {
             let mut udp: Vec<Json> = Vec::new();
             if let Some(obfs) = &s.obfs_password {
                 let mut salamander_settings = Object::new();
@@ -130,6 +131,22 @@ impl Line for Hysteria2 {
                 udphop.put("type", "udphop");
                 udphop.put("settings", hop_settings);
                 udp.push(udphop.into());
+            }
+            // The core's own mask, last: it stands for the socket.
+            if let Some(relay) = &s.relay {
+                let mut relay_settings = Object::new();
+                relay_settings.put("service", &relay.service);
+                relay_settings.put("room", &relay.room);
+                if !relay.resolvers.is_empty() {
+                    relay_settings.put(
+                        "resolvers",
+                        relay.resolvers.iter().map(Json::from).collect::<Vec<_>>(),
+                    );
+                }
+                let mut mask = Object::new();
+                mask.put("type", "relay");
+                mask.put("settings", relay_settings);
+                udp.push(mask.into());
             }
             let mut mask = Object::new();
             mask.put("udp", Json::Array(udp));

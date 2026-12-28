@@ -75,6 +75,11 @@ The URL goes in as it is, or percent-encoded. A tap on it opens the app and adds
 
 The body is best a list of links, plain or base64: `vless://`, `hysteria2://` or `hy2://`, `trojan://`, `ss://`, `vmess://` and `olcrtc://`. Which transports each one may ask for is on the [Protocols](protocols.md) page; a link that asks for something the app cannot carry is left out at import, not shown as a server that never connects. Whole configs are read too, and the servers taken out of them: Xray's JSON, a sing-box config, a Clash config. What is left out of those is on the [Server lists](server-lists.md#a-list-of-whole-configs) page. The rules of a Clash config are read too, without its `RULE-SET`s: a [routing profile](#routing-you-can-send-with-a-list) says more, and goes first.
 
+A Hysteria2 line may carry `relay=dion:<room>`, for example
+`hysteria2://password@203.0.113.9:443?sni=example.com&relay=dion:<room>`: the app reaches your
+ordinary Hysteria2 server through a relay it asks that service for. Only Ghostlane reads it, so
+give other apps a list without such lines. The app tries a relay line after your direct ones.
+
 With the body, these response headers:
 
 | Header | What the customer sees |

@@ -27,6 +27,8 @@ pub enum Kind {
     Olcrtc,
     Vless,
     Hysteria2,
+    /// Hysteria 2 through a relay (`relay=`), a kind of its own.
+    Relay,
 }
 
 impl Kind {
@@ -36,6 +38,7 @@ impl Kind {
             Kind::Olcrtc => "olcrtc",
             Kind::Vless => "vless",
             Kind::Hysteria2 => "hysteria2",
+            Kind::Relay => "relay",
         }
     }
 }
@@ -62,6 +65,7 @@ pub struct Hy2Line {
     pub host: String,
     pub port: u16,
     pub label: String,
+    pub relayed: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -272,7 +276,11 @@ pub fn entries(sub_url: &str, lines: &[String]) -> Vec<Entry> {
         } else if raw.starts_with("hysteria2://") || raw.starts_with("hy2://") {
             match parse_hy2(raw) {
                 Ok(line) => (
-                    Kind::Hysteria2,
+                    if line.relayed {
+                        Kind::Relay
+                    } else {
+                        Kind::Hysteria2
+                    },
                     line.label.clone(),
                     Parsed::Hy2(line),
                     String::new(),
@@ -563,6 +571,11 @@ fn parse_hy2(raw: &str) -> Result<Hy2Line, String> {
             gl_links::share::UNCARRIED_MASK
         ));
     }
+    let relay = gl_links::share::link_relay(
+        share.query.get("relay").map(String::as_str),
+        share.query.get("fm").map_or("", String::as_str),
+    )
+    .map_err(|why| format!("hysteria2 line: {why}"))?;
     let label = if share.label.is_empty() {
         share.host.clone()
     } else {
@@ -573,6 +586,7 @@ fn parse_hy2(raw: &str) -> Result<Hy2Line, String> {
         host: share.host,
         port: share.port,
         label,
+        relayed: relay.is_some(),
     })
 }
 
@@ -600,6 +614,20 @@ pub fn countries(entries: &[Entry]) -> Vec<String> {
         .filter(|(_, group)| group.iter().any(|entry| entry.connectable()))
         .map(|(country, _)| country)
         .collect()
+}
+
+/// A country's lines with the relay ones after every direct line, and so
+/// before a room that follows them; the list's own order otherwise.
+fn relays_after_direct(group: Vec<&Entry>) -> Vec<&Entry> {
+    let (relays, mut ordered): (Vec<&Entry>, Vec<&Entry>) = group
+        .into_iter()
+        .partition(|entry| entry.kind == Kind::Relay);
+    let after = ordered
+        .iter()
+        .rposition(|entry| matches!(entry.kind, Kind::Vless | Kind::Hysteria2))
+        .map_or(0, |at| at + 1);
+    ordered.splice(after..after, relays);
+    ordered
 }
 
 /// A selector is an index, an exact label or a country. Nothing is guessed.
@@ -636,7 +664,7 @@ pub fn select<'a>(entries: &'a [Entry], selector: &str) -> Result<Vec<&'a Entry>
     }
     for (country, group) in group_by_country(entries) {
         if country.eq_ignore_ascii_case(selector) {
-            return Ok(group);
+            return Ok(relays_after_direct(group));
         }
     }
     if selector.contains("://") {
@@ -981,6 +1009,34 @@ mod bitrix24_tests {
 #[cfg(test)]
 mod address_tests {
     use super::*;
+
+    #[test]
+    fn a_relay_line_is_shown_as_one_and_tried_after_the_direct_ones() {
+        let lines = [
+            "hy2://pw@192.0.2.1:443?relay=dion:room-abc#DE relay",
+            "hy2://pw@192.0.2.1:443#DE hy2",
+            "vless://u@192.0.2.1:443?security=none#DE vless",
+            "olcrtc://dion?vp8channel@room-1#0000000000000000000000000000000000000000000000000000000000000000$DE room",
+            "hy2://pw@192.0.2.1:443?relay=other:room-abc#FR",
+        ]
+        .map(String::from);
+        let entries = entries("u", &lines);
+        assert_eq!(entries[0].kind.as_str(), "relay");
+        assert!(entries[0].connectable(), "{}", entries[0].problem);
+        assert!(!entries[4].connectable());
+        assert!(
+            entries[4].problem.contains("relay"),
+            "{}",
+            entries[4].problem
+        );
+        assert!(entries[3].connectable(), "{}", entries[3].problem);
+        let picked: Vec<&str> = select(&entries, "DE")
+            .expect("a country")
+            .iter()
+            .map(|entry| entry.label.as_str())
+            .collect();
+        assert_eq!(picked, ["DE hy2", "DE vless", "DE relay", "DE room"]);
+    }
 
     fn one(raw: &str) -> Entry {
         entries("u", &[raw.to_string()]).remove(0)

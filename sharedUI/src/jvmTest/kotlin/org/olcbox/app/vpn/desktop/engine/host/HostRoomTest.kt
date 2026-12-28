@@ -181,6 +181,16 @@ class HostRoomTest {
     }
 
     @Test
+    fun theRoomsSessionNamesTheFileItsGuestIsKeptIn() {
+        if (!posix()) return
+        val program = standIn(protocol = 1)
+        val launch = HostRoom(binary = { program }, guestStore = { "/data/olcbox/room-guests.json" }).launch(program, request())
+        val half = Json.parseToJsonElement(launch.config()).jsonObject.getValue("room").jsonObject
+        assertEquals("/data/olcbox/room-guests.json", half.getValue("guest_store").jsonPrimitive.content)
+        assertNull(session(request()).getValue("room").jsonObject["guest_store"], "no file, no field")
+    }
+
+    @Test
     fun aProgramOfAnotherProtocolIsNotLaunched() {
         if (!posix()) return
         val program = standIn(protocol = 2)

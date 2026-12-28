@@ -25,12 +25,12 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import org.olcbox.app.data.model.LocationConfig
-import org.olcbox.app.net.LinkParser
 import org.olcbox.app.net.DirectDns
 import org.olcbox.app.net.TransportProbe
 import org.olcbox.app.net.LocationKind
 import org.olcbox.app.net.OlcrtcDtls
 import org.olcbox.app.net.PathLatency
+import org.olcbox.app.net.pingEndpoint
 import org.olcbox.app.data.datasource.LocationsDataSourceImpl
 import org.olcbox.app.data.identity.PersistentDeviceIdentityProvider
 import org.olcbox.app.data.repository.SubscriptionFetchProxy
@@ -292,11 +292,7 @@ class AndroidVpnManager(private val context: Context) : VpnManager {
         return serverEndpoint(config) != null
     }
 
-    private fun serverEndpoint(config: LocationConfig): Pair<String, Int>? =
-        config.rawLink
-            ?.let { LinkParser.parse(it) }
-            ?.takeIf { it.host.isNotBlank() }
-            ?.let { it.host to it.port }
+    private fun serverEndpoint(config: LocationConfig): Pair<String, Int>? = config.pingEndpoint()
 
     override suspend fun ping(locationConfig: LocationConfig): Long? {
         // Other entries retain their address probes. Only the active entry

@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 /// Who is asked behind the machine's own: the apps' list
 /// (`RoutingDefaults.PUBLIC_DNS`), in its order.
-const PUBLIC_DNS: [IpAddr; 6] = [
+pub(crate) const PUBLIC_DNS: [IpAddr; 6] = [
     IpAddr::V4(Ipv4Addr::new(77, 88, 8, 8)),
     IpAddr::V4(Ipv4Addr::new(9, 9, 9, 9)),
     IpAddr::V4(Ipv4Addr::new(1, 1, 1, 1)),

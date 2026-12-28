@@ -59,6 +59,52 @@ pub struct Hy2Line {
     /// The server's ports to hop through; none for the one port.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub hop: Option<PortHop>,
+    /// The relay the line goes through; none for one that goes straight to the server.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub relay: Option<Relay>,
+}
+
+/// The relay of a Hysteria 2 line, the app's `Relay`: the core asks `service`
+/// for one at each dial, with `room`, as secret as the line's password.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Relay {
+    pub service: String,
+    pub room: String,
+}
+
+/// The services this version knows.
+const RELAY_SERVICES: [&str; 1] = ["dion"];
+const RELAY_ROOM_LENGTH: usize = 512;
+
+impl Relay {
+    /// `service` by its name in any case and `room` as it is written; none for a
+    /// service not known, and for a room that is empty, longer than 512
+    /// characters or holds a space or a control character.
+    pub(crate) fn of(service: &str, room: &str) -> Option<Relay> {
+        let service = service.to_lowercase();
+        let carried = RELAY_SERVICES.contains(&service.as_str())
+            && !room.is_empty()
+            && room.chars().count() <= RELAY_ROOM_LENGTH
+            && !room.chars().any(|c| c.is_whitespace() || c.is_control());
+        carried.then(|| Relay {
+            service,
+            room: room.to_string(),
+        })
+    }
+}
+
+/// The app's words for a line that asks for a relay it cannot be given.
+pub const UNCARRIED_RELAY: &str =
+    "the link asks for a relay the app does not know, or names no room for it, and a line that went past the relay is not dialled";
+
+/// A link's relay: its own `relay=service:room`, else the one `fm=` asks for.
+/// An error is the refusal of the line.
+pub fn link_relay(asked: Option<&str>, fm: &str) -> Result<Option<Relay>, &'static str> {
+    let Some(asked) = asked else {
+        return Ok(link_masks(fm, true).and_then(|masks| masks.relay));
+    };
+    let (service, room) = asked.split_once(':').unwrap_or((asked, ""));
+    Relay::of(service, room).map(Some).ok_or(UNCARRIED_RELAY)
 }
 
 /// The app's words for a line whose server asks for a mask nobody here carries.
@@ -322,6 +368,13 @@ pub fn parse_hy2(line: &str) -> Result<Hy2Line, Refusal> {
     // The link's own word, and fm's sizes where it speaks of the same password.
     let said = link_obfs.is_some() && query_value(q, "obfs").trim().eq_ignore_ascii_case("gecko");
     let gecko = !obfs_password.is_empty() && (said || masks.gecko && obfs_password == masks.obfs);
+    let asked = q
+        .iter()
+        .any(|(key, _)| key == "relay")
+        .then(|| query_value(q, "relay"));
+    let relay =
+        link_relay(asked, query_value(q, "fm")).map_err(|why| Refusal::Line(why.to_string()))?;
+    // A relay line goes to one port: the relay is asked to reach no other.
     let hop = masks
         .hop
         .or_else(|| PortHop::of(query_value(q, "mport"), ""))
@@ -329,7 +382,8 @@ pub fn parse_hy2(line: &str) -> Result<Hy2Line, Refusal> {
             p.port_list
                 .as_deref()
                 .and_then(|list| PortHop::of(list, ""))
-        });
+        })
+        .filter(|_| relay.is_none());
     Ok(Hy2Line {
         password: percent_decode(&p.userinfo),
         host: p.host,
@@ -338,6 +392,7 @@ pub fn parse_hy2(line: &str) -> Result<Hy2Line, Refusal> {
         obfs_password,
         gecko,
         hop,
+        relay,
         pin_sha256: query_value(q, "pinSHA256").to_string(),
         insecure: truthy(query_value(q, "insecure")),
         label,

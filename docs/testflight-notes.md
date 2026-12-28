@@ -5,16 +5,16 @@ Kept under TestFlight's 4000-character limit. English, to match the app.
 
 ---
 
-1.0.533 is 1.0.531 with one fix: rooms marked "Teams" in a list were refused with "unsupported provider". They now connect.
+Hysteria2 servers with port hopping connect, pages start to open sooner over Hysteria2, and a meeting room knows your phone when it comes back.
 
 WHAT TO TEST
 
-1. Teams rooms. Update your list (the arrow beside it), choose a room marked Teams, tap TAKE A SEAT and use the phone as usual for ten minutes: pages, a video, a messenger call. Switch between Wi-Fi and mobile data once.
+1. Hysteria2. Connect to a server of this kind and open several pages one after another: each should start at once. If your server moves between ports, stay on it for ten minutes and use the phone as usual.
 
-2. Left alone. Stay connected with the screen off for half an hour, then open a page: it must load without connecting again by hand.
+2. Rooms. Connect to a room, disconnect, connect again, three or four times. Then switch between Wi-Fi and mobile data once: the room should be back in seconds. While a big download runs, open a page: it should not wait for seconds.
 
-3. Everything else. Connect to a room of another kind and to a Reality or Hysteria2 server: all as in 1.0.531.
+3. Your list. Refresh it and check your servers. If one does not pass, open Application Logs: the log should say which request failed and how.
 
-4. A list's own routing (new in 1.0.531). With a list that brings a routing profile, the sites it sends direct open outside the tunnel; Settings → Routing turns the profile off for that list.
+4. Left alone. Stay connected with the screen off for half an hour, then open a page: it should load without connecting again by hand.
 
-If something fails, open Application Logs, copy them, and send them with the time it happened.
+If something fails, open Application Logs, save the log, and send it with the time it happened and the name of the server.

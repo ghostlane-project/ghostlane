@@ -56,6 +56,9 @@ internal object TransportProbe {
     interface RustStarter : Starter {
         suspend fun start(spec: OutboundSpec, config: String, bindInterface: String?): Core
 
+        /** Who the core asks for a relay's names ([Relay.resolvers]); none where the system's resolver will do. */
+        fun relayResolvers(resolver: DirectDns?, bindInterface: String?): List<String> = emptyList()
+
         /**
          * [host]'s address on the network the line leaves by, or null when
          * there is none to give. [resolver] is the resolver of that network, the one
@@ -164,11 +167,12 @@ internal object TransportProbe {
     private suspend fun rustLine(
         spec: OutboundSpec, serverResolver: DirectDns?, bindInterface: String?, starter: RustStarter
     ): OutboundSpec? {
-        val line = if (XrayConfig.isIpLiteral(spec.host)) {
+        val pinned = if (XrayConfig.isIpLiteral(spec.host)) {
             spec
         } else {
             starter.serverAddress(spec.host, serverResolver, bindInterface)?.let { CoreLines.pinHost(spec, it) } ?: spec
         }
+        val line = CoreLines.relayResolvers(pinned, starter.relayResolvers(serverResolver, bindInterface))
         val why = CoreRefusal.of(line) ?: return line
         starter.refused(spec, why)
         return null

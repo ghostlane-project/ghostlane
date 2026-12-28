@@ -101,6 +101,8 @@ on:
         required: false
       GATE_BITRIX24_SESSION:
         required: false
+      GATE_BITRIX24_GUESTS:
+        required: false
   workflow_dispatch:
     inputs:
       engine_ref:
@@ -441,6 +443,7 @@ jobs:
       GATE_VKTEAMS_ROOMS: ${{ secrets.GATE_VKTEAMS_ROOMS }}
       GATE_BITRIX24_ROOMS: ${{ secrets.GATE_BITRIX24_ROOMS }}
       GATE_BITRIX24_SESSION: ${{ secrets.GATE_BITRIX24_SESSION }}
+      GATE_BITRIX24_GUESTS: ${{ secrets.GATE_BITRIX24_GUESTS }}
 
   verdict:
     name: Verdict

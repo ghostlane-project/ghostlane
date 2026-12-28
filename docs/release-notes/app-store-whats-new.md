@@ -8,10 +8,11 @@ How it is written, because two rejections were about this text:
 - It is what changed for an iPhone since the version that is **live on the
   store**, not since the last TestFlight build. The live one is in
   `curl -s "https://itunes.apple.com/lookup?bundleId=org.proofkit.app&country=us"`
-  (`version`, `releaseNotes`). When this was written (2026-12-27) it was
-  1.0.544, and the text below counts what came after that one. Once 1.0.556
-  or 1.0.557 is live, everything but *Rooms*, *Servers* and the last line of
-  *Fixes* comes out: those versions already carried it.
+  (`version`, `releaseNotes`). When this was written (2026-12-28) it was
+  1.0.544, and the text below counts what came after that one. Once 1.0.556,
+  1.0.557 or 1.0.558 is live, everything 1.0.558 carried comes out: what is
+  left is the last two lines of *Rooms*, the last three of *Servers* and the
+  last line of *Fixes*.
 - Only what someone with an iPhone can see. Nothing about other platforms,
   and none of what the iOS build does not show.
 - Not the release body and not `pending.md`: those are for every platform.
@@ -22,12 +23,16 @@ Rooms
 • A room is two to three times as fast on a good network, and no longer nearly stops on a poor one.
 • A large download no longer keeps the next page waiting.
 • A room whose connection drops is back in seconds.
-• Rooms work over one more meeting service.
+• Rooms work over more meeting services.
+• A room no longer fills up with old guests of the same phone.
 
 Servers
 • Servers that went missing from a list without a word now appear.
 • More servers connect: VLESS with encryption, older VMess, Hysteria2 with the newer obfuscation.
 • Long VMess downloads no longer break off.
+• Hysteria2 servers with port hopping work, and pages start to open sooner over Hysteria2.
+• A link that asks for something the app does not have says so when you connect it, instead of never answering.
+• When a server does not pass a check, the log says which request failed and how.
 
 A clearer app
 • One calm column and one button: Connect, Connected, Disconnect.
@@ -48,3 +53,4 @@ Fixes
 • A VPN profile that still had the app's first name in Settings is renamed at the next connection.
 • A list with no end date no longer says that its traffic resets in thousands of days.
 • The tunnel takes less memory, which iOS allows it little of.
+• The first connection after the phone wakes from sleep no longer fails on servers with VLESS encryption.

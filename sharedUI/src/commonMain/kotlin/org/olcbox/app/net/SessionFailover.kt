@@ -88,6 +88,7 @@ object SessionFailover {
         val turns = (0 until (exits.maxOfOrNull { it.size } ?: 0)).flatMap { turn ->
             TransportGroup.newAddressesFirst(exits.mapNotNull { it.getOrNull(turn) }, tried)
         }
-        return (sameExit + turns).take(MAX_CORE_LINES)
+        // Relay lines after every direct one, in the order they came.
+        return (sameExit + turns).sortedBy { it.location.transportKind() == TransportKind.Relay }.take(MAX_CORE_LINES)
     }
 }

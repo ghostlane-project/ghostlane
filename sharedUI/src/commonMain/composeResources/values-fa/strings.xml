@@ -592,6 +592,7 @@
     <string name="wire_grpc">شبیه درخواست‌های HTTP/2 gRPC</string>
     <string name="wire_https">شبیه HTTPS معمولی</string>
     <string name="wire_hysteria2">QUIC پوشیده روی UDP</string>
+    <string name="wire_relay">QUIC از طریق رله</string>
     <string name="wire_olcrtc">شبیه یک نشست رسانه‌ای %1$s</string>
     <string name="wire_open">یک پراکسی بدون رمزگذاری</string>
     <string name="wire_reality">شبیه دست‌دهی TLS با یک وب‌سایت واقعی</string>

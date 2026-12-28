@@ -49,8 +49,9 @@ import org.olcbox.app.ios.IosLineProbeRequest
 import org.olcbox.app.ios.IosLogWriter
 import org.olcbox.app.ios.IosPacketTunnelBridge
 import org.olcbox.app.ios.IosPacketTunnelStartRequest
-import org.olcbox.app.net.LinkParser
 import org.olcbox.app.net.LocationKind
+import org.olcbox.app.net.TransportKind
+import org.olcbox.app.net.pingEndpoint
 import org.olcbox.app.net.SocksLogin
 import org.olcbox.app.net.TransportCheck
 import org.olcbox.app.net.TunnelVerifier
@@ -323,11 +324,7 @@ class IosVpnManager(
      * olcRTC does not: it is addressed by a room on somebody else's SFU, so
      * there is no host to reach and its own prober is the only measurement.
      */
-    private fun serverHost(config: LocationConfig): String? =
-        config.rawLink
-            ?.let { LinkParser.parse(it) }
-            ?.host
-            ?.takeIf { it.isNotBlank() }
+    private fun serverHost(config: LocationConfig): String? = config.pingEndpoint()?.first
 
     override suspend fun ping(locationConfig: LocationConfig): Long? {
         val config = locationConfig.normalized()
@@ -528,7 +525,7 @@ class IosVpnManager(
             reconnectAttempt = 0
             lastReadyMark = timeSource.markNow()
             startWatchdog()
-            if (location.kind == LocationKind.Hysteria2 && udpFailoverArmed) {
+            if (location.transportKind() == TransportKind.Hysteria2 && udpFailoverArmed) {
                 scope.launch { checkHysteria2Carries(location, requestedGeneration) }
             }
         } else {
@@ -1123,7 +1120,7 @@ class IosVpnManager(
             // gets to run: a restart in between is what it has to notice.
             val takenAt = generation
             activeConfig
-                ?.takeIf { it.kind == LocationKind.Hysteria2 && udpFailoverArmed }
+                ?.takeIf { it.transportKind() == TransportKind.Hysteria2 && udpFailoverArmed }
                 ?.let { taken -> scope.launch { checkHysteria2Carries(taken, takenAt) } }
             true
         }

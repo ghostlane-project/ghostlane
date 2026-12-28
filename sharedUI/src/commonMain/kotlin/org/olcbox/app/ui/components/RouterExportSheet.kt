@@ -50,13 +50,16 @@ data class RouterEntry(val name: String, val link: String, val spec: OutboundSpe
  */
 fun offersRouterExport(item: SubscriptionShareItem): Boolean = !pkSubscriptionIsSecret(item.url, item.originLink, item.hidden)
 
-/** The servers of the list at [url] a router can carry; an olcRTC room needs the app, so it has none. */
+/**
+ * The servers of the list at [url] a router can carry. An olcRTC room and a
+ * relay line need the app, so they have none.
+ */
 fun routerEntries(locations: List<LocationItem>, url: String): List<RouterEntry> =
     locations
         .filter { it.subscriptionUrl?.trim() == url.trim() }
         .mapNotNull { item ->
             val link = item.config?.rawLink?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
-            val spec = LinkParser.parse(link) ?: return@mapNotNull null
+            val spec = LinkParser.parse(link)?.takeUnless(RouterExport::needsRelay) ?: return@mapNotNull null
             RouterEntry(item.fullName, link, spec)
         }
 

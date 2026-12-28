@@ -785,6 +785,187 @@
     },
     {
       "expect": {
+        "host": "203.0.113.9",
+        "insecure": false,
+        "label": "DE",
+        "obfsPassword": "",
+        "password": "p",
+        "pinSHA256": "",
+        "port": 443,
+        "sni": "s",
+        "relay": {
+          "service": "dion",
+          "room": "room-abc"
+        }
+      },
+      "group": "hy2",
+      "line": "hysteria2://p@203.0.113.9:443?sni=s&relay=dion:room-abc#DE",
+      "name": "hy2-relay",
+      "note": "the line goes through a relay the core asks for"
+    },
+    {
+      "expect": {
+        "host": "203.0.113.9",
+        "insecure": false,
+        "label": "DE",
+        "obfsPassword": "pw12",
+        "password": "p",
+        "pinSHA256": "",
+        "port": 443,
+        "sni": "s",
+        "relay": {
+          "service": "dion",
+          "room": "room-abc"
+        }
+      },
+      "group": "hy2",
+      "line": "hysteria2://p@203.0.113.9:443?sni=s&obfs=salamander&obfs-password=pw12&relay=dion:room-abc#DE",
+      "name": "hy2-relay-salamander"
+    },
+    {
+      "expect": {
+        "host": "203.0.113.9",
+        "insecure": false,
+        "label": "DE",
+        "obfsPassword": "",
+        "password": "p",
+        "pinSHA256": "",
+        "port": 443,
+        "sni": "s",
+        "relay": {
+          "service": "dion",
+          "room": "https://example.com/event/room-abc"
+        }
+      },
+      "group": "hy2",
+      "line": "hysteria2://p@203.0.113.9:443?sni=s&relay=DION%3Ahttps%3A%2F%2Fexample.com%2Fevent%2Froom-abc#DE",
+      "name": "hy2-relay-percent",
+      "note": "percent-decoded; a service's name in any case; a room as a link"
+    },
+    {
+      "expect": {
+        "host": "203.0.113.9",
+        "insecure": false,
+        "label": "DE",
+        "obfsPassword": "",
+        "password": "p",
+        "pinSHA256": "",
+        "port": 443,
+        "sni": "s",
+        "relay": {
+          "service": "dion",
+          "room": "room-abc"
+        }
+      },
+      "group": "hy2",
+      "line": "hysteria2://p@203.0.113.9:443?sni=s&mport=443,20000-30000&relay=dion:room-abc#DE",
+      "name": "hy2-relay-mport",
+      "note": "a relay line hops through no ports"
+    },
+    {
+      "expect": {
+        "host": "203.0.113.9",
+        "insecure": false,
+        "label": "DE",
+        "obfsPassword": "",
+        "password": "p",
+        "pinSHA256": "",
+        "port": 443,
+        "sni": "s",
+        "relay": {
+          "service": "dion",
+          "room": "room-abc"
+        }
+      },
+      "group": "hy2",
+      "line": "hysteria2://p@203.0.113.9:443?sni=s&fm=%7B%22udp%22%3A%5B%7B%22type%22%3A%22relay%22%2C%22settings%22%3A%7B%22service%22%3A%22Dion%22%2C%22room%22%3A%22room-abc%22%7D%7D%5D%7D#DE",
+      "name": "hy2-fm-relay"
+    },
+    {
+      "expect": {
+        "host": "203.0.113.9",
+        "insecure": false,
+        "label": "DE",
+        "obfsPassword": "",
+        "password": "p",
+        "pinSHA256": "",
+        "port": 443,
+        "sni": "s",
+        "relay": {
+          "service": "dion",
+          "room": "room-abc"
+        }
+      },
+      "group": "hy2",
+      "line": "hysteria2://p@203.0.113.9:443?sni=s&fm=%7B%22udp%22%3A%5B%7B%22type%22%3A%22udphop%22%2C%22settings%22%3A%7B%22remotePorts%22%3A%2220000-30000%22%7D%7D%2C%7B%22type%22%3A%22relay%22%2C%22settings%22%3A%7B%22service%22%3A%22dion%22%2C%22room%22%3A%22room-abc%22%7D%7D%5D%7D#DE",
+      "name": "hy2-fm-relay-and-hop"
+    },
+    {
+      "expect": {
+        "refusal": "the link asks for a relay the app does not know, or names no room for it, and a line that went past the relay is not dialled"
+      },
+      "group": "hy2",
+      "line": "hysteria2://p@203.0.113.9:443?sni=s&relay=other:room-abc#DE",
+      "name": "hy2-refuse-relay-unknown"
+    },
+    {
+      "expect": {
+        "refusal": "the link asks for a relay the app does not know, or names no room for it, and a line that went past the relay is not dialled"
+      },
+      "group": "hy2",
+      "line": "hysteria2://p@203.0.113.9:443?sni=s&relay=dion:#DE",
+      "name": "hy2-refuse-relay-no-room"
+    },
+    {
+      "expect": {
+        "refusal": "the link asks for a relay the app does not know, or names no room for it, and a line that went past the relay is not dialled"
+      },
+      "group": "hy2",
+      "line": "hysteria2://p@203.0.113.9:443?sni=s&relay=dion#DE",
+      "name": "hy2-refuse-relay-no-colon"
+    },
+    {
+      "expect": {
+        "refusal": "the link asks for a relay the app does not know, or names no room for it, and a line that went past the relay is not dialled"
+      },
+      "group": "hy2",
+      "line": "hysteria2://p@203.0.113.9:443?sni=s&relay=#DE",
+      "name": "hy2-refuse-relay-empty"
+    },
+    {
+      "expect": {
+        "refusal": "the link asks for a relay the app does not know, or names no room for it, and a line that went past the relay is not dialled"
+      },
+      "group": "hy2",
+      "line": "hysteria2://p@203.0.113.9:443?sni=s&relay=dion:room%20abc#DE",
+      "name": "hy2-refuse-relay-space"
+    },
+    {
+      "expect": {
+        "refusal": "the link asks for a relay the app does not know, or names no room for it, and a line that went past the relay is not dialled"
+      },
+      "group": "hy2",
+      "line": "hysteria2://p@203.0.113.9:443?sni=s&relay=dion:room%0Aabc#DE",
+      "name": "hy2-refuse-relay-control"
+    },
+    {
+      "expect": {
+        "refusal": "the link asks for a relay the app does not know, or names no room for it, and a line that went past the relay is not dialled"
+      },
+      "group": "hy2",
+      "line": "hysteria2://p@203.0.113.9:443?sni=s&relay=dion:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa#DE",
+      "name": "hy2-refuse-relay-long"
+    },
+    {
+      "expect": {
+        "refusal": "the link asks for a disguise (finalmask) the app does not carry, and the server would not understand a line without it"
+      },
+      "group": "hy2",
+      "line": "hysteria2://p@203.0.113.9:443?sni=s&fm=%7B%22udp%22%3A%5B%7B%22type%22%3A%22relay%22%2C%22settings%22%3A%7B%22service%22%3A%22turn%22%2C%22servers%22%3A%5B%22turn%3Aturn.example.com%22%5D%2C%22username%22%3A%22u%22%2C%22password%22%3A%22w%22%7D%7D%5D%7D#DE",
+      "name": "hy2-refuse-fm-relay-turn"
+    },
+    {
+      "expect": {
         "refusal": "the link asks for a disguise (finalmask) the app does not carry, and the server would not understand a line without it"
       },
       "group": "vless",

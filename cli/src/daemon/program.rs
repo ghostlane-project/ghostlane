@@ -24,7 +24,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use coreconfig::spec::{Hysteria2, PortHop, Vless};
+use coreconfig::spec::{Hysteria2, PortHop, Relay, Vless};
 use coreconfig::{
     build_plan, pin_host, text::is_ip_literal, Own, Plan, SocksLogin, Spec, Transport,
 };
@@ -138,6 +138,11 @@ pub fn spec_from_link(raw: &str) -> Result<Spec, String> {
                 ports: hop.ports,
                 interval: hop.interval,
             }),
+            relay: line.relay.map(|relay| Relay {
+                service: relay.service,
+                room: relay.room,
+                resolvers: Vec::new(),
+            }),
         }));
     }
     Err("this line cannot be connected by this version".to_string())
@@ -152,6 +157,20 @@ fn resolved(spec: Spec) -> Result<Spec, String> {
     }
     let address = names::address(spec.host()).ok_or("the server's name does not resolve")?;
     Ok(pin_host(&spec, &address.to_string()))
+}
+
+/// In a tunnel a relay's names are asked of the public resolvers: the engine's
+/// uid is let past the tun, a system resolver's process is not.
+fn in_mode(mut spec: Spec, mode: &str) -> Spec {
+    if let Spec::Hysteria2(Hysteria2 {
+        relay: Some(relay), ..
+    }) = &mut spec
+    {
+        if mode == "tun" {
+            relay.resolvers = names::PUBLIC_DNS.iter().map(ToString::to_string).collect();
+        }
+    }
+    spec
 }
 
 /// What the proxy's own inbound is.
@@ -292,6 +311,7 @@ fn options(state_dir: &Path, log: &Log) -> Result<Options, String> {
     let program = engine_child::locate_here()?;
     let mut options = Options::new(program, state_dir.join("sessions"));
     options.module = engine_child::locate_module_here();
+    options.guest_store = Some(state_dir.join("room-guests.json"));
     options.ready_timeout = Duration::from_secs(60);
     options.log = Arc::clone(log);
     Ok(options)
@@ -352,7 +372,7 @@ fn start_front(
             )),
         )?
     } else {
-        let spec = resolved(spec_from_link(&p.line)?)?;
+        let spec = in_mode(resolved(spec_from_link(&p.line)?)?, &p.mode);
         core_config(&spec, probe_port, &login, user.as_ref(), None)?
     };
     let core = engine_child::start_core(
@@ -987,6 +1007,18 @@ mod answer_tests {
             matches!(&spec, Spec::Hysteria2(line) if line.host == "192.0.2.1" && line.port == 443),
             "{spec:?}"
         );
+    }
+
+    #[test]
+    fn a_relay_line_in_a_tunnel_names_who_is_asked_for_its_names() {
+        let link = "hysteria2://pw@203.0.113.9:443?sni=s.example&relay=dion:room-abc#DE";
+        let login = SocksLogin::new("u", "p");
+        let written = |mode: &str| {
+            let spec = in_mode(spec_from_link(link).expect("a line"), mode);
+            core_config(&spec, 31_000, &login, None, None).expect("a config")
+        };
+        assert!(!written("proxy").contains("resolvers"));
+        assert!(written("tun").contains(r#""resolvers":["77.88.8.8","9.9.9.9","1.1.1.1","#));
     }
 
     /// An encrypted line reaches the core as the link says it: the value,

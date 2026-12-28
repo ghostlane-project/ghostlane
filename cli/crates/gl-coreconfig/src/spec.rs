@@ -176,6 +176,20 @@ pub struct Hysteria2 {
     /// The server's ports to hop through; absent for a line on one port.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hop: Option<PortHop>,
+    /// The relay the line goes through; absent for a line that goes straight to the server.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub relay: Option<Relay>,
+}
+
+/// The app's `Relay`, as the core's `relay` mask takes it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Relay {
+    pub service: String,
+    pub room: String,
+    /// Who is asked for the names on the way to the relay; none for the system's resolver.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub resolvers: Vec<String>,
 }
 
 /// The app's `PortHop`, as the core's `udphop` mask takes it.

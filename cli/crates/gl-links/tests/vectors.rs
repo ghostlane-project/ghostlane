@@ -115,13 +115,15 @@ fn every_link_case_is_parsed_or_refused_as_the_vector_says() {
             }
             _ => continue,
         };
-        // A hop the vector does not say is a hop the port must not read.
-        if group == "hy2" && got.get("hop") != want.get("hop") {
-            failures.push(format!(
-                "{name}: hop is {:?} in the port and {:?} in the vector",
-                got.get("hop"),
-                want.get("hop")
-            ));
+        // A hop or a relay the vector does not say is one the port must not read.
+        for key in ["hop", "relay"] {
+            if group == "hy2" && got.get(key) != want.get(key) {
+                failures.push(format!(
+                    "{name}: {key} is {:?} in the port and {:?} in the vector",
+                    got.get(key),
+                    want.get(key)
+                ));
+            }
         }
         for (key, expected) in want.as_object().expect("an object of expected fields") {
             if got.get(key) != Some(expected) {

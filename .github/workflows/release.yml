@@ -384,6 +384,7 @@ jobs:
       GATE_VKTEAMS_ROOMS: ${{ secrets.GATE_VKTEAMS_ROOMS }}
       GATE_BITRIX24_ROOMS: ${{ secrets.GATE_BITRIX24_ROOMS }}
       GATE_BITRIX24_SESSION: ${{ secrets.GATE_BITRIX24_SESSION }}
+      GATE_BITRIX24_GUESTS: ${{ secrets.GATE_BITRIX24_GUESTS }}
 
   # The Windows app: ghostlane-engine at the pin, hev (for MSVC) and Wintun in
   # the jar, no Go core. Every PE we build (WINDOWS_PES_WE_BUILD) is signed

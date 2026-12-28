@@ -15,7 +15,8 @@ name: Gate, Rust client live
 # live Rust legs are held, and a hand run (workflow_dispatch) can still name
 # them. A room is the first entry of the carrier's secret (GATE_DION_ROOMS,
 # GATE_KTALK_ROOMS, GATE_VKTEAMS_ROOMS, GATE_BITRIX24_ROOMS); Bitrix24's server
-# also needs the portal session (GATE_BITRIX24_SESSION).
+# also needs the portal session (GATE_BITRIX24_SESSION), and its client comes back
+# as one guest (GATE_BITRIX24_GUESTS): a conference takes only so many in its life.
 #
 # The gate judges what ships: the engine of a leg is the one the app ships, with two
 # exceptions, each a build of its own kept under its own name. Kontur Talk's relay
@@ -59,6 +60,8 @@ on:
       GATE_BITRIX24_ROOMS:
         required: false
       GATE_BITRIX24_SESSION:
+        required: false
+      GATE_BITRIX24_GUESTS:
         required: false
   workflow_dispatch:
     inputs:
@@ -238,6 +241,7 @@ jobs:
           GATE_VKTEAMS_ROOMS: ${{ matrix.provider == 'vkteams' && secrets.GATE_VKTEAMS_ROOMS || '' }}
           GATE_BITRIX24_ROOMS: ${{ matrix.provider == 'bitrix24' && secrets.GATE_BITRIX24_ROOMS || '' }}
           GATE_BITRIX24_SESSION: ${{ matrix.provider == 'bitrix24' && secrets.GATE_BITRIX24_SESSION || '' }}
+          GATE_BITRIX24_GUESTS: ${{ matrix.provider == 'bitrix24' && secrets.GATE_BITRIX24_GUESTS || '' }}
         run: olcbox/scripts/gate-mask.sh
 
       - name: Check the leg's secrets
@@ -249,6 +253,7 @@ jobs:
           GATE_VKTEAMS_ROOMS: ${{ matrix.provider == 'vkteams' && secrets.GATE_VKTEAMS_ROOMS || '' }}
           GATE_BITRIX24_ROOMS: ${{ matrix.provider == 'bitrix24' && secrets.GATE_BITRIX24_ROOMS || '' }}
           GATE_BITRIX24_SESSION: ${{ matrix.provider == 'bitrix24' && secrets.GATE_BITRIX24_SESSION || '' }}
+          GATE_BITRIX24_GUESTS: ${{ matrix.provider == 'bitrix24' && secrets.GATE_BITRIX24_GUESTS || '' }}
         run: olcbox/scripts/gate-resolve.sh check "$GATE_PROVIDER"
 
       - name: Check the core out at the pin
@@ -278,6 +283,7 @@ jobs:
           GATE_VKTEAMS_ROOMS: ${{ matrix.provider == 'vkteams' && secrets.GATE_VKTEAMS_ROOMS || '' }}
           GATE_BITRIX24_ROOMS: ${{ matrix.provider == 'bitrix24' && secrets.GATE_BITRIX24_ROOMS || '' }}
           GATE_BITRIX24_SESSION: ${{ matrix.provider == 'bitrix24' && secrets.GATE_BITRIX24_SESSION || '' }}
+          GATE_BITRIX24_GUESTS: ${{ matrix.provider == 'bitrix24' && secrets.GATE_BITRIX24_GUESTS || '' }}
         run: |
           set -euo pipefail
           engine="$RUNNER_TEMP/engine-bin/ghostlane-engine"
@@ -303,6 +309,7 @@ jobs:
           GATE_VKTEAMS_ROOMS: ${{ matrix.provider == 'vkteams' && secrets.GATE_VKTEAMS_ROOMS || '' }}
           GATE_BITRIX24_ROOMS: ${{ matrix.provider == 'bitrix24' && secrets.GATE_BITRIX24_ROOMS || '' }}
           GATE_BITRIX24_SESSION: ${{ matrix.provider == 'bitrix24' && secrets.GATE_BITRIX24_SESSION || '' }}
+          GATE_BITRIX24_GUESTS: ${{ matrix.provider == 'bitrix24' && secrets.GATE_BITRIX24_GUESTS || '' }}
         run: python3 olcbox/scripts/gate-scrub.py "$GATE_ARTIFACTS"
 
       - name: Leg summary

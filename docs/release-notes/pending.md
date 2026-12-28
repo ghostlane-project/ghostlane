@@ -15,6 +15,7 @@
 ### On every system
 
 - When a server is tried before connecting and does not pass, the log says which request failed and how.
+- A meeting room no longer fills up with old guests of the same phone or computer: a connect and a check come back as the guest the room already knows.
 
 ### Routing
 

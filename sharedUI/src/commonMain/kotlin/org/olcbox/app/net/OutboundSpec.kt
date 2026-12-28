@@ -43,6 +43,8 @@ sealed interface OutboundSpec {
     companion object {
         const val UNCARRIED_MASK =
             "the link asks for a disguise (finalmask) the app does not carry, and the server would not understand a line without it"
+        const val UNCARRIED_RELAY =
+            "the link asks for a relay the app does not know, or names no room for it, and a line that went past the relay is not dialled"
     }
 
     data class Vless(
@@ -108,6 +110,8 @@ sealed interface OutboundSpec {
         /** The server's ports to hop through, or null for the one port. Last and defaulted. */
         val hop: PortHop? = null,
         override val unsupported: String? = null,
+        /** The relay the line goes through, or null for one that goes straight to the server. Last and defaulted. */
+        val relay: Relay? = null,
     ) : OutboundSpec {
         companion object {
             /**
@@ -170,6 +174,42 @@ sealed interface OutboundSpec {
         override val port: Int,
         override val tag: String,
     ) : OutboundSpec
+}
+
+/**
+ * The relay of a Hysteria 2 line, as the core's `relay` mask takes it: at each
+ * dial the core asks [service] for a relay, with [room] as what lets it in. The
+ * room is as secret as the line's password.
+ */
+data class Relay(
+    val service: String,
+    val room: String,
+    /**
+     * Who is asked for the names on the way to the relay, as addresses, all at
+     * once, past any tunnel; empty for the system's resolver. A platform sets
+     * them before a build ([org.olcbox.app.net.core.CoreLines.relayResolvers]):
+     * no link says them.
+     */
+    val resolvers: List<String> = emptyList(),
+) {
+    companion object {
+        /** The services this version knows. */
+        private val SERVICES = setOf("dion")
+        private const val ROOM_LENGTH = 512
+
+        /**
+         * [service] by its name in any case and [room] as it is written, or null
+         * for a service the app does not know, and for a room that is empty,
+         * longer than 512 characters or holds a space or a control character.
+         */
+        fun of(service: String, room: String): Relay? {
+            val name = service.lowercase()
+            val carried = name in SERVICES && room.isNotEmpty() &&
+                room.count { !it.isLowSurrogate() } <= ROOM_LENGTH &&
+                room.none { it.isWhitespace() || it.isISOControl() }
+            return Relay(name, room).takeIf { carried }
+        }
+    }
 }
 
 /** A Hysteria 2 server's ports to hop through, as the core's `udphop` mask takes them. */

@@ -222,6 +222,9 @@ pub struct Options {
     pub dir: PathBuf,
     /// The external module's program, `ghostlane-ext`, when this build has one.
     pub module: Option<PathBuf>,
+    /// Where the engine keeps a meeting room's guest between starts: a room
+    /// takes only so many guests in its whole life.
+    pub guest_store: Option<PathBuf>,
     /// How long a start may take before `ready`.
     pub ready_timeout: Duration,
     /// How long `stop` waits for the process before it kills it.
@@ -236,6 +239,7 @@ impl Options {
             program,
             dir,
             module: None,
+            guest_store: None,
             ready_timeout: Duration::from_secs(30),
             stop_grace: Duration::from_secs(3),
             log: Arc::new(|_| {}),
@@ -356,6 +360,7 @@ pub fn room_session(
     params: &OlcrtcParams,
     login: &(String, String),
     bind_interface: Option<&str>,
+    guest_store: Option<&Path>,
 ) -> Value {
     let line = &params.line;
     let mut room = json!({
@@ -371,6 +376,9 @@ pub fn room_session(
     }
     if !params.device_id.is_empty() {
         room["device_id"] = json!(params.device_id);
+    }
+    if let Some(path) = guest_store {
+        room["guest_store"] = json!(path.to_string_lossy());
     }
     let mut session = json!({"version": PROTOCOL, "room": room});
     if let Some(interface) = bind_interface {
@@ -683,7 +691,12 @@ pub fn start_room(
     login: (String, String),
     bind_interface: Option<&str>,
 ) -> Result<EngineChild, String> {
-    let session = room_session(params, &login, bind_interface);
+    let session = room_session(
+        params,
+        &login,
+        bind_interface,
+        options.guest_store.as_deref(),
+    );
     start(options, &session, ROOM_TAG, login)
 }
 
@@ -701,7 +714,8 @@ pub fn start_external(
         .as_deref()
         .ok_or("the external module is not in this build")?;
     std::fs::create_dir_all(state_dir).map_err(|e| format!("{}: {e}", state_dir.display()))?;
-    let session = room_session(params, &login, bind_interface);
+    // no guest file: the module's program does not know the field
+    let session = room_session(params, &login, bind_interface, None);
     let extra = [
         std::ffi::OsString::from("--state-dir"),
         state_dir.as_os_str().to_owned(),
@@ -1208,7 +1222,16 @@ mod tests {
             device_id_path: PathBuf::from("/nowhere"),
             device_id: "dev".into(),
         };
-        let session = room_session(&params, &("u".into(), "p".into()), None);
+        let guests = Path::new("/var/lib/ghostlane/room-guests.json");
+        let kept = room_session(&params, &("u".into(), "p".into()), None, Some(guests));
+        assert_eq!(
+            kept["room"]["guest_store"],
+            "/var/lib/ghostlane/room-guests.json"
+        );
+        let line = core_session("{}", None, None).unwrap();
+        assert!(!line.to_string().contains("guest_store"));
+        let session = room_session(&params, &("u".into(), "p".into()), None, None);
+        assert!(session["room"].get("guest_store").is_none());
         assert_eq!(session["version"], 1);
         assert!(session.get("core").is_none());
         assert_eq!(session["room"]["rooms"][0], "tcp://127.0.0.1:1/r");

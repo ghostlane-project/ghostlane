@@ -5,7 +5,16 @@
 # build-ghostlane-core-ios.sh. Moving the core is a change of this one line
 # (the UniFFI Swift is generated from the library at each build).
 #
-# Now: ghostlane-project/xray-rust ef9a5807 (the head merged into the fork's ghostlane by #37):
+# Now: ghostlane-project/xray-rust b1781527 (merged into the fork's ghostlane by #40, whose one
+# later commit formats a line): ef9a5807 + a Bitrix24 conference's guest is kept in a file and
+# comes back as the same guest (#39), and a Hysteria 2 line can run through a TURN relay, with
+# its own resolvers for the names on the way (#40). The rooms' engine is olcrtc a2131d94
+# (v0.21.0 and the same kept guest in its client and its gate). iOS closure: changed
+# (ghostlane-core, olc-bitrix24, olc-client, olc-dion, olc-ffi, olc-net, xray-config,
+# xray-core-rs, xray-ffi, xray-transport), the library is 1958128 bytes larger (265199560; Core
+# build 52344309401): over the 131072 of one move, raised for this one by name
+# (IOS_SIZE_MAX_GROWTH=2097152). Linked and stripped it is 316048 bytes larger on arm64 Android.
+# Before it: ghostlane-project/xray-rust ef9a5807 (the head merged into the fork's ghostlane by #37):
 # 5807988b + the original project's main of 2026-12-26 to its end (#36): the VLESS encryption
 # ticket runs out on the wall clock too, Vision follows the inner TLS records across writes, a
 # burst of names waits for a place in place of failing; and three changes still open there (#37):
@@ -239,5 +248,5 @@
 # end logged at info + ghostlane-core's `boring` feature (1.0.476: VK Calls'
 # SFU refused str0m's own DTLS hello with handshake_failure) + the VK, MTS and DTLS diagnostics at info (1.0.477: VK's hello unanswered; 1.0.478: no data channel opened, audio only; 1.0.479: none still) + sctp-proto vendored, reading the INIT ACK's Unrecognized Parameter VK's SFU sends (the channels open) + a VK signalling socket silent for 30 s is ended and the call rejoined; the debugging diagnostics back at debug (store build).
 GHOSTLANE_CORE_REPO="${GHOSTLANE_CORE_REPO:-ghostlane-project/xray-rust}"
-GHOSTLANE_CORE_COMMIT=ef9a580781ee084eebe870edf3798ba1acdab9f3
+GHOSTLANE_CORE_COMMIT=b1781527680e87a8de1c60ba9ff490c12916f49f
 GHOSTLANE_CORE_TOOLCHAIN="${GHOSTLANE_CORE_TOOLCHAIN:-1.96.0}"

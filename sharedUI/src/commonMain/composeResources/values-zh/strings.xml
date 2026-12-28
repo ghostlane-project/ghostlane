@@ -592,6 +592,7 @@
     <string name="wire_grpc">看起来像 HTTP/2 gRPC 请求</string>
     <string name="wire_https">看起来像普通 HTTPS</string>
     <string name="wire_hysteria2">基于 UDP 的混淆 QUIC</string>
+    <string name="wire_relay">经中继转发的 QUIC</string>
     <string name="wire_olcrtc">看起来像 %1$s 媒体会话</string>
     <string name="wire_open">不加密的代理</string>
     <string name="wire_reality">看起来像与真实网站的 TLS 握手</string>

@@ -1,6 +1,7 @@
 import Foundation
 
-/// Fills in the resolvers "direct" traffic uses under Bypass Russia.
+/// Fills in the resolvers "direct" traffic uses under Bypass Russia, and those
+/// a relay line asks for the names on the way to its relay (`IosCore.start`).
 ///
 /// The Kotlin builder cannot know them: the network's resolvers can only be read
 /// before `setTunnelNetworkSettings`, from inside the extension, after the

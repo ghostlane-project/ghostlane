@@ -2166,6 +2166,112 @@
     "hysteria2://pw@203.0.113.9:20000?mport=20000-30000#B",
     "hysteria2://pw@203.0.113.9:20000?mport=20000-30000#C"
    ]
+  },
+  {
+   "name": "xray-hysteria2-relay",
+   "config": [
+    {
+     "remarks": "Relay",
+     "outbounds": [
+      {
+       "tag": "proxy",
+       "protocol": "hysteria",
+       "settings": {
+        "address": "hy.example",
+        "port": 443,
+        "version": 2
+       },
+       "streamSettings": {
+        "network": "hysteria",
+        "security": "tls",
+        "hysteriaSettings": {
+         "version": 2,
+         "auth": "a"
+        },
+        "tlsSettings": {
+         "serverName": "hy.example"
+        },
+        "finalmask": {
+         "udp": [
+          {
+           "type": "salamander",
+           "settings": {
+            "password": "pw12"
+           }
+          },
+          {
+           "type": "relay",
+           "settings": {
+            "service": "dion",
+            "room": "room-abc"
+           }
+          }
+         ],
+         "quicParams": {
+          "udpHop": {
+           "ports": "20000-30000"
+          }
+         }
+        }
+       }
+      }
+     ]
+    },
+    {
+     "remarks": "Own relay",
+     "outbounds": [
+      {
+       "tag": "proxy",
+       "protocol": "hysteria",
+       "settings": {
+        "address": "hy.example",
+        "port": 443,
+        "version": 2
+       },
+       "streamSettings": {
+        "network": "hysteria",
+        "security": "tls",
+        "hysteriaSettings": {
+         "version": 2,
+         "auth": "a"
+        },
+        "tlsSettings": {
+         "serverName": "hy.example"
+        },
+        "finalmask": {
+         "udp": [
+          {
+           "type": "salamander",
+           "settings": {
+            "password": "pw12"
+           }
+          },
+          {
+           "type": "relay",
+           "settings": {
+            "service": "turn",
+            "servers": [
+             "turn:turn.example.com"
+            ],
+            "username": "u",
+            "password": "w"
+           }
+          }
+         ],
+         "quicParams": {
+          "udpHop": {
+           "ports": "20000-30000"
+          }
+         }
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "links": [
+    "hysteria2://a@hy.example:443?sni=hy.example&obfs=salamander&obfs-password=pw12&relay=dion%3Aroom-abc#Relay"
+   ]
   }
  ]
 }
