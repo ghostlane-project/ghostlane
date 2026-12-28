@@ -518,19 +518,24 @@ fn fragment_label(raw: &str) -> String {
         .unwrap_or_else(|| format!("{scheme}://\u{2026}"))
 }
 
+/// Whether the link's server asks for a disguise nothing here carries.
+fn uncarried(share: &Share, hysteria: bool) -> bool {
+    let fm = share.query.get("fm").map_or("", String::as_str);
+    gl_links::share::uncarried_mask(fm, hysteria)
+}
+
 fn parse_vless(raw: &str) -> Result<VlessLine, String> {
     let share = split_share(raw, "vless://", false).map_err(|why| format!("vless line: {why}"))?;
-    let transport = share
-        .query
-        .get("type")
-        .map_or("tcp", String::as_str)
-        .trim()
-        .to_ascii_lowercase();
+    let transport =
+        gl_links::share::transport_name(share.query.get("type").map_or("tcp", String::as_str));
     let transport = match transport.as_str() {
         "" | "tcp" | "raw" => "tcp".to_string(),
         "xhttp" => "xhttp".to_string(),
         other => return Err(format!("transport not supported: vless over {other}")),
     };
+    if uncarried(&share, false) {
+        return Err(format!("vless line: {}", gl_links::share::UNCARRIED_MASK));
+    }
     let label = if share.label.is_empty() {
         share.host.clone()
     } else {
@@ -552,12 +557,18 @@ fn parse_hy2(raw: &str) -> Result<Hy2Line, String> {
         "hy2://"
     };
     let share = split_share(raw, scheme, true).map_err(|why| format!("hysteria2 line: {why}"))?;
+    if uncarried(&share, true) {
+        return Err(format!(
+            "hysteria2 line: {}",
+            gl_links::share::UNCARRIED_MASK
+        ));
+    }
     let label = if share.label.is_empty() {
         share.host.clone()
     } else {
         share.label
     };
-    let _ = (share.user, share.query);
+    let _ = share.user;
     Ok(Hy2Line {
         host: share.host,
         port: share.port,
@@ -977,6 +988,24 @@ mod address_tests {
 
     /// This list's own parser, not `gl-links`': what `list` shows and `connect`
     /// takes.
+    #[test]
+    fn a_line_is_listed_as_it_can_be_connected() {
+        let base = "vless://u@192.0.2.1:443?security=tls&sni=s";
+        let mask = "fm=%7B%22tcp%22%3A%5B%7B%22type%22%3A%22sudoku%22%7D%5D%7D";
+        let listed = |raw: String| entries("u", &[raw]).remove(0);
+        assert!(listed(format!("{base}&type=splithttp")).connectable());
+        assert!(listed(format!("{base}&{mask}"))
+            .problem
+            .contains("finalmask"));
+        let udp = "fm=%7B%22udp%22%3A%5B%7B%22type%22%3A%22sudoku%22%7D%5D%7D";
+        let hysteria = listed(format!("hy2://pw@192.0.2.1:443?{udp}"));
+        assert!(
+            hysteria.problem.contains("finalmask"),
+            "{}",
+            hysteria.problem
+        );
+    }
+
     #[test]
     fn a_slash_or_hysteria2s_own_port_forms_are_read() {
         for (raw, host, port) in [

@@ -4,7 +4,9 @@
 use std::fmt;
 
 use serde::Serialize;
+use serde_json::{Map, Value};
 
+use crate::configs::{masks_of, Masks, PortHop};
 use crate::text::{parse_query, percent_decode, query_value, truthy, url_decode};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -54,7 +56,14 @@ pub struct Hy2Line {
     /// one does not understand a client of the other.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub gecko: bool,
+    /// The server's ports to hop through; none for the one port.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hop: Option<PortHop>,
 }
+
+/// The app's words for a line whose server asks for a mask nobody here carries.
+pub const UNCARRIED_MASK: &str =
+    "the link asks for a disguise (finalmask) the app does not carry, and the server would not understand a line without it";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Refusal {
@@ -82,13 +91,42 @@ struct Parts {
     port: i32,
     query: Vec<(String, String)>,
     tag: String,
+    /// Hysteria 2's list of ports as the authority writes it; none for one port.
+    port_list: Option<String>,
+}
+
+/// A transport's name as the app writes it: Xray and sing-box each take a
+/// second name for three of them.
+pub fn transport_name(written: &str) -> String {
+    match written.trim().to_lowercase().as_str() {
+        "websocket" => "ws".to_string(),
+        "splithttp" => "xhttp".to_string(),
+        "gun" => "grpc".to_string(),
+        other => other.to_string(),
+    }
+}
+
+/// The masks of the link's `fm=`, the `finalmask` of Xray as JSON, read as a
+/// config's are; text that is no JSON object asks for none. None when the
+/// server asks for one that is not carried.
+fn link_masks(fm: &str, hysteria: bool) -> Option<Masks> {
+    let finalmask = match serde_json::from_str(fm) {
+        Ok(Value::Object(finalmask)) => finalmask,
+        _ => Map::new(),
+    };
+    masks_of(&finalmask, hysteria)
+}
+
+/// Whether a link's `fm=` asks for a mask that is not carried.
+pub fn uncarried_mask(fm: &str, hysteria: bool) -> bool {
+    link_masks(fm, hysteria).is_none()
 }
 
 /// host:port as a link writes it, cut into the host and the port's text; none
 /// where there is no port. One `/` after it is the path a link writer puts
 /// before `?`, and no part of the address. Hysteria 2's own scheme lets the
 /// port be left out, for 443, or be a list to hop through, of which the first
-/// is dialled: nothing here hops.
+/// is the line's port.
 pub fn cut_host_port(authority: &str, hysteria: bool) -> Option<(&str, &str)> {
     let text = authority.strip_suffix('/').unwrap_or(authority);
     let colon = text.rfind(':');
@@ -135,6 +173,12 @@ fn split_link(s: &str, scheme: &str, hysteria: bool) -> Result<Parts, String> {
     if host.is_empty() {
         return Err("no host:port".to_string());
     }
+    let written = host_port.strip_suffix('/').unwrap_or(host_port);
+    let port_list = written
+        .rsplit_once(':')
+        .map(|(_, list)| list)
+        .filter(|list| hysteria && !list.contains(']') && list.contains([',', '-']))
+        .map(str::to_string);
     let port: i32 = port.parse().map_err(|_| "bad port".to_string())?;
     if !(1..=65535).contains(&port) {
         return Err("bad port".to_string());
@@ -149,6 +193,7 @@ fn split_link(s: &str, scheme: &str, hysteria: bool) -> Result<Parts, String> {
         port,
         query,
         tag,
+        port_list,
     })
 }
 
@@ -166,7 +211,7 @@ pub fn parse_vless(line: &str) -> Result<VlessLine, Refusal> {
     let p = split_link(line, "vless://", false)
         .map_err(|why| Refusal::Line(format!("vless line: {why}")))?;
     let q = &p.query;
-    let typ = query_value(q, "type").trim().to_lowercase();
+    let typ = transport_name(query_value(q, "type"));
     let typ = if typ.is_empty() { "tcp" } else { &typ };
     let mut fingerprint = query_value(q, "fp").to_string();
     if fingerprint.is_empty() {
@@ -220,6 +265,9 @@ pub fn parse_vless(line: &str) -> Result<VlessLine, Refusal> {
         }
         other => return Err(Refusal::UnsupportedTransport(other.to_string())),
     };
+    if uncarried_mask(query_value(q, "fm"), false) {
+        return Err(Refusal::Line(UNCARRIED_MASK.to_string()));
+    }
     // VLESS Encryption is known by its own scheme, and its keys by their case;
     // any other word means a line without it.
     let encryption = Some(query_value(q, "encryption"))
@@ -266,15 +314,30 @@ pub fn parse_hy2(line: &str) -> Result<Hy2Line, Refusal> {
     } else {
         p.tag.clone()
     };
-    let obfs_password = query_value(q, "obfs-password");
-    let gecko = query_value(q, "obfs").trim().eq_ignore_ascii_case("gecko");
+    let masks = link_masks(query_value(q, "fm"), true)
+        .ok_or_else(|| Refusal::Line(UNCARRIED_MASK.to_string()))?;
+    // The link's own password goes first, then fm's.
+    let link_obfs = Some(query_value(q, "obfs-password")).filter(|o| !o.trim().is_empty());
+    let obfs_password = link_obfs.unwrap_or(&masks.obfs).to_string();
+    // The link's own word, and fm's sizes where it speaks of the same password.
+    let said = link_obfs.is_some() && query_value(q, "obfs").trim().eq_ignore_ascii_case("gecko");
+    let gecko = !obfs_password.is_empty() && (said || masks.gecko && obfs_password == masks.obfs);
+    let hop = masks
+        .hop
+        .or_else(|| PortHop::of(query_value(q, "mport"), ""))
+        .or_else(|| {
+            p.port_list
+                .as_deref()
+                .and_then(|list| PortHop::of(list, ""))
+        });
     Ok(Hy2Line {
         password: percent_decode(&p.userinfo),
         host: p.host,
         port: p.port,
         sni: query_value(q, "sni").to_string(),
-        obfs_password: obfs_password.to_string(),
-        gecko: gecko && !obfs_password.trim().is_empty(),
+        obfs_password,
+        gecko,
+        hop,
         pin_sha256: query_value(q, "pinSHA256").to_string(),
         insecure: truthy(query_value(q, "insecure")),
         label,

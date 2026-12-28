@@ -175,8 +175,10 @@ object LinkParser {
             certPinSha256 = p.query["pinSHA256"]?.takeIf { it.isNotBlank() },
             insecure = p.query["insecure"] == "1" || p.query["insecure"] == "true",
             tag = p.tag.ifBlank { p.host },
+            // The link's own word, and fm's sizes where it speaks of the same password.
             gecko = obfsPassword != null &&
-                if (linkObfs != null) p.query["obfs"]?.trim().equals("gecko", ignoreCase = true) else masks?.gecko == true,
+                (linkObfs != null && p.query["obfs"]?.trim().equals("gecko", ignoreCase = true) ||
+                    masks?.gecko == true && obfsPassword == masks.obfs),
             hop = masks?.hop ?: p.query["mport"]?.let { PortHop.of(it) } ?: p.portList?.let { PortHop.of(it) },
             unsupported = OutboundSpec.UNCARRIED_MASK.takeIf { masks == null },
         )
@@ -257,7 +259,7 @@ object LinkParser {
         val port = str("port").toIntOrNull() ?: return null
         val uuid = str("id")
         if (host.isBlank() || uuid.isBlank()) return null
-        val net = str("net").lowercase().ifEmpty { "tcp" }
+        val net = transportName(str("net")).ifEmpty { "tcp" }
         if (net == "tcp" && str("type").lowercase().let { it.isNotEmpty() && it != "none" }) return null
         val query = mapOf("path" to str("path"), "host" to str("host"), "serviceName" to str("path"))
         val transport = when (net) {

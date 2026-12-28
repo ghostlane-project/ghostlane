@@ -171,6 +171,7 @@ object ServerConfigs {
         var obfs = ""
         var gecko = false
         var hop: PortHop? = null
+        var hopMask = false
         for (mask in finalmask.objects("udp")) {
             val settings = mask.obj("settings")
             when (mask.text("type").lowercase()) {
@@ -179,15 +180,24 @@ object ServerConfigs {
                     gecko = saysSizes(settings.text("packetSize"))
                 }
                 // A mode of local hops alone keeps the port: nothing of it is the server's.
-                "udphop" -> if (hop == null && settings.text("mode").let { it.isEmpty() || it.contains("remote", ignoreCase = true) }) {
-                    hop = PortHop.of(settings.text("remotePorts"), settings.text("interval"))
+                "udphop" -> {
+                    hopMask = true
+                    if (hop == null && settings.text("mode").let { it.isEmpty() || it.contains("remote", ignoreCase = true) }) {
+                        hop = PortHop.of(settings.text("remotePorts"), settings.text("interval"))
+                    }
                 }
                 "noise" -> Unit
                 else -> if (hysteria) return null
             }
         }
+        // The older spelling of a hop, which the core still takes.
+        if (!hopMask) {
+            val older = finalmask.obj("quicParams").obj("udpHop")
+            hop = PortHop.of(older.text("ports"), older.text("interval"))
+        }
         // A fragment is cut by the client alone; any other mask the server has to know.
-        if (finalmask.objects("tcp").any { it.text("type").lowercase() != "fragment" }) return null
+        // Hysteria 2 runs over QUIC and never meets a TCP one.
+        if (!hysteria && finalmask.objects("tcp").any { it.text("type").lowercase() != "fragment" }) return null
         return Masks(obfs, gecko, hop)
     }
 

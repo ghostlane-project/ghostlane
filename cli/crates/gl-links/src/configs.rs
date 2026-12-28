@@ -289,22 +289,23 @@ fn xray_transport(stream: &Object) -> Option<Transport> {
 }
 
 /// What a link can say of Xray's `finalmask`.
-struct Masks {
-    obfs: String,
-    gecko: bool,
-    hop: Option<PortHop>,
+pub(crate) struct Masks {
+    pub(crate) obfs: String,
+    pub(crate) gecko: bool,
+    pub(crate) hop: Option<PortHop>,
 }
 
 /// The masks of an Xray `finalmask`, the app's `ServerConfigs.masksOf`; none
 /// when one of them is something the server has to know and a link does not
 /// say. For Hysteria 2 that is any UDP mask but Salamander, port hopping and
 /// noise; the other protocols' lines run over TCP.
-fn masks_of(finalmask: &Object, hysteria: bool) -> Option<Masks> {
+pub(crate) fn masks_of(finalmask: &Object, hysteria: bool) -> Option<Masks> {
     let mut masks = Masks {
         obfs: String::new(),
         gecko: false,
         hop: None,
     };
+    let mut hop_mask = false;
     for mask in objects(finalmask, "udp") {
         let settings = obj(mask, "settings");
         match lower(mask, "type").as_str() {
@@ -314,6 +315,7 @@ fn masks_of(finalmask: &Object, hysteria: bool) -> Option<Masks> {
             }
             // A mode of local hops alone keeps the port.
             "udphop" => {
+                hop_mask = true;
                 let mode = lower(settings, "mode");
                 if masks.hop.is_none() && (mode.is_empty() || mode.contains("remote")) {
                     masks.hop =
@@ -325,10 +327,17 @@ fn masks_of(finalmask: &Object, hysteria: bool) -> Option<Masks> {
             _ => {}
         }
     }
+    // The older spelling of a hop, which the core still takes.
+    if !hop_mask {
+        let older = obj(obj(finalmask, "quicParams"), "udpHop");
+        masks.hop = PortHop::of(&text(older, "ports"), &text(older, "interval"));
+    }
     // A fragment is cut by the client alone; any other mask the server has to know.
-    if objects(finalmask, "tcp")
-        .iter()
-        .any(|mask| lower(mask, "type") != "fragment")
+    // Hysteria 2 runs over QUIC and never meets a TCP one.
+    if !hysteria
+        && objects(finalmask, "tcp")
+            .iter()
+            .any(|mask| lower(mask, "type") != "fragment")
     {
         return None;
     }
@@ -336,9 +345,13 @@ fn masks_of(finalmask: &Object, hysteria: bool) -> Option<Masks> {
 }
 
 /// A Hysteria 2 server's ports to hop through, the app's `PortHop`.
-struct PortHop {
-    ports: String,
-    interval: Option<String>,
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct PortHop {
+    /// Ports and ranges of them, `443,8443-8445`.
+    pub ports: String,
+    /// Seconds, or a range of them; none for the core's own.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub interval: Option<String>,
 }
 
 impl PortHop {
@@ -347,7 +360,7 @@ impl PortHop {
         self.ports.split([',', '-']).next()?.parse().ok()
     }
 
-    fn of(ports: &str, interval: &str) -> Option<PortHop> {
+    pub(crate) fn of(ports: &str, interval: &str) -> Option<PortHop> {
         let mut count = 0u32;
         let mut written = Vec::new();
         for item in ports.split(',').map(str::trim).filter(|i| !i.is_empty()) {
@@ -376,12 +389,17 @@ impl PortHop {
 /// The interval as the core reads it, or none: none given, none read, or one
 /// under 5 seconds.
 fn seconds(interval: &str) -> Option<String> {
+    // The app's bound on a stranger's text, and the core's on the number (i32).
+    if interval.len() > 32 {
+        return None;
+    }
     let mut bounds = interval
         .trim()
         .split('-')
         .map(|bound| duration(bound.trim()))
         .collect::<Option<Vec<u32>>>()?;
-    if bounds.len() > 2 || bounds.iter().any(|bound| *bound < 5) {
+    let carried = 5..=i32::MAX as u32;
+    if bounds.len() > 2 || bounds.iter().any(|bound| !carried.contains(bound)) {
         return None;
     }
     bounds.sort_unstable();

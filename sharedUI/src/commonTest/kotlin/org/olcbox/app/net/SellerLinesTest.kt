@@ -2,12 +2,15 @@ package org.olcbox.app.net
 
 import org.olcbox.app.net.core.CoreConfig
 import org.olcbox.app.net.core.CoreRefusal
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
+@OptIn(ExperimentalEncodingApi::class)
 /** What sellers' panels write for Hysteria 2 and VLESS: port hopping, `fm=`, and transports the app has not. */
 class SellerLinesTest {
     private val plain = "hysteria2://pw@203.0.113.9:443?sni=s.example.com"
@@ -183,6 +186,27 @@ class SellerLinesTest {
         val trojan = "trojan://secret@203.0.113.9:443?sni=s.example.com&path=%2Fp&serviceName=svc"
         assertEquals(spec("$trojan&type=ws"), spec("$trojan&type=websocket"))
         assertEquals(spec("$trojan&type=grpc"), spec("$trojan&type=gun"))
+    }
+
+    // What no panel means
+
+    @Test fun anIntervalWithNoEndIsNoInterval() {
+        assertEquals(null, PortHop.of("20000-30000", "1s".repeat(50_000))?.interval)
+        assertEquals(null, PortHop.of("20000-30000", "1m".repeat(20) + "-30")?.interval)
+        for (past in listOf("2147483648", "4294967295", "9999999999999999999h", "2562047788015h2562047788015h")) {
+            assertEquals(null, PortHop.of("20000-30000", past)?.interval, past)
+        }
+        assertEquals("2147483647", PortHop.of("20000-30000", "2147483647")?.interval)
+    }
+
+    @Test fun aVmessTransportGoesByItsSecondNameToo() {
+        fun vmess(net: String) = "vmess://" + Base64.Default.encode(
+            """{"v":"2","add":"203.0.113.9","port":"443","id":"11111111-1111-1111-1111-111111111111","net":"$net","path":"/p","host":"h.example.com"}"""
+                .encodeToByteArray()
+        )
+        for ((second, name) in listOf("websocket" to "ws", "gun" to "grpc")) {
+            assertEquals(spec(vmess(name)), spec(vmess(second)), second)
+        }
     }
 
     // Router export

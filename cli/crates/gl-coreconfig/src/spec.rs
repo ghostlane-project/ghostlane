@@ -173,6 +173,20 @@ pub struct Hysteria2 {
     /// handshake cut into pieces of random sizes. Absent for any other line.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub gecko: bool,
+    /// The server's ports to hop through; absent for a line on one port.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hop: Option<PortHop>,
+}
+
+/// The app's `PortHop`, as the core's `udphop` mask takes it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PortHop {
+    /// Ports and ranges of them, `443,8443-8445`.
+    pub ports: String,
+    /// Seconds, or a range of them; none for the core's own 30.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub interval: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

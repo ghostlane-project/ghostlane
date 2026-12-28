@@ -204,6 +204,8 @@ data class PortHop(
 
         /** The interval as the core reads it, or null: none given, none read, or one under 5 seconds. */
         private fun seconds(text: String): String? {
+            // A stranger's text: the pattern below recurses once for each of its parts.
+            if (text.length > INTERVAL_TEXT) return null
             val bounds = text.trim().split('-').map { duration(it.trim()) ?: return null }
             if (bounds.size > 2 || bounds.any { it < 5 }) return null
             return bounds.sorted().distinct().joinToString("-")
@@ -215,10 +217,13 @@ data class PortHop(
             if (!DURATION.matches(text)) return null
             return DURATION_PART.findAll(text).sumOf { part ->
                 val (number, unit) = part.destructured
-                (number.toLongOrNull() ?: return null) * if (unit == "h") 3600 else if (unit == "m") 60 else 1
+                // Bounded before it is multiplied, so that the sum cannot wrap round.
+                val count = number.toIntOrNull() ?: return null
+                count.toLong() * if (unit == "h") 3600 else if (unit == "m") 60 else 1
             }.takeIf { it <= Int.MAX_VALUE }?.toInt()
         }
 
+        private const val INTERVAL_TEXT = 32
         private val DURATION = Regex("([0-9]+[hms])+")
         private val DURATION_PART = Regex("([0-9]+)([hms])")
     }

@@ -100,6 +100,23 @@ fn login(v: &Value) -> SocksLogin {
     serde_json::from_value(v.clone()).expect("a login")
 }
 
+/// Lines that hop between ports are no kind's fixture: the spec and the
+/// config the app writes for it.
+#[test]
+fn every_hop_is_written_as_the_app_writes_it() {
+    let v = vectors();
+    let login = login(&v["login"]);
+    let port = v["socksPort"].as_i64().expect("socksPort") as i32;
+    let mut failures = Vec::new();
+    for hop in list(&v, "hops") {
+        let written = build(&spec(&hop["spec"]), &login, port, false).expect("a config");
+        if let Some(why) = difference(text(hop, "config").as_bytes(), &written) {
+            failures.push(format!("{}: {why}", text(hop, "name")));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
 #[test]
 fn the_kinds_are_the_apps() {
     let v = vectors();

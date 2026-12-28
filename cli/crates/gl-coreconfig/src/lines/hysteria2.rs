@@ -1,4 +1,4 @@
-//! Hysteria2, with or without Salamander or Gecko.
+//! Hysteria2, with or without Salamander or Gecko, on one port or hopping among several.
 
 use super::{not_mine, Line};
 use crate::json::{Json, Object};
@@ -105,20 +105,39 @@ impl Line for Hysteria2 {
         hysteria.put("version", 2);
         hysteria.put("auth", &s.password);
         stream.put("hysteriaSettings", hysteria);
-        if let Some(obfs) = &s.obfs_password {
-            let mut salamander_settings = Object::new();
-            salamander_settings.put("password", obfs);
-            if s.gecko {
-                salamander_settings.put("packetSize", GECKO_SIZES);
+        if s.obfs_password.is_some() || s.hop.is_some() {
+            let mut udp: Vec<Json> = Vec::new();
+            if let Some(obfs) = &s.obfs_password {
+                let mut salamander_settings = Object::new();
+                salamander_settings.put("password", obfs);
+                if s.gecko {
+                    salamander_settings.put("packetSize", GECKO_SIZES);
+                }
+                let mut salamander = Object::new();
+                salamander.put("type", "salamander");
+                salamander.put("settings", salamander_settings);
+                udp.push(salamander.into());
             }
-            let mut salamander = Object::new();
-            salamander.put("type", "salamander");
-            salamander.put("settings", salamander_settings);
-            let mut quic = Object::new();
-            quic.put("disableChromeParrot", true);
+            // Last of the UDP masks: the core dials only an outermost one.
+            if let Some(hop) = &s.hop {
+                let mut hop_settings = Object::new();
+                hop_settings.put("mode", "intervalRemote");
+                hop_settings.put("remotePorts", &hop.ports);
+                if let Some(interval) = &hop.interval {
+                    hop_settings.put("interval", interval);
+                }
+                let mut udphop = Object::new();
+                udphop.put("type", "udphop");
+                udphop.put("settings", hop_settings);
+                udp.push(udphop.into());
+            }
             let mut mask = Object::new();
-            mask.put("udp", Json::Array(vec![salamander.into()]));
-            mask.put("quicParams", quic);
+            mask.put("udp", Json::Array(udp));
+            if s.obfs_password.is_some() {
+                let mut quic = Object::new();
+                quic.put("disableChromeParrot", true);
+                mask.put("quicParams", quic);
+            }
             stream.put("finalmask", mask);
         }
         out.put("streamSettings", stream);

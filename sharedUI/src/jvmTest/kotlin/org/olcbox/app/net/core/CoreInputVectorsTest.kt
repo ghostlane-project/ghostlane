@@ -15,7 +15,10 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
+import org.olcbox.app.net.LinkParser
 import org.olcbox.app.net.OutboundSpec
+import org.olcbox.app.net.PortHop
 import org.olcbox.app.net.SocksLogin
 import org.olcbox.app.net.TlsSpec
 import org.olcbox.app.net.TransportSpec
@@ -100,6 +103,9 @@ class CoreInputVectorsTest {
                 put("sni", spec.sni); put("obfsPassword", spec.obfsPassword); put("insecure", spec.insecure)
                 put("tag", spec.tag); put("certPinSha256", spec.certPinSha256)
                 if (spec.gecko) put("gecko", true)
+                spec.hop?.let { hop ->
+                    putJsonObject("hop") { put("ports", hop.ports); hop.interval?.let { put("interval", it) } }
+                }
             }
             is OutboundSpec.Trojan -> {
                 put("kind", "trojan"); put("password", spec.password); put("host", spec.host); put("port", spec.port)
@@ -147,6 +153,7 @@ class CoreInputVectorsTest {
             password = o.text("password"), host = o.text("host"), port = o.number("port"), sni = o.text("sni"),
             obfsPassword = o.textOrNull("obfsPassword"), insecure = o.flag("insecure"), tag = o.text("tag"),
             certPinSha256 = o.textOrNull("certPinSha256"), gecko = "gecko" in o && o.flag("gecko"),
+            hop = o["hop"]?.jsonObject?.let { h -> PortHop(h.text("ports"), if ("interval" in h) h.text("interval") else null) },
         )
         "trojan" -> OutboundSpec.Trojan(
             password = o.text("password"), host = o.text("host"), port = o.number("port"),
@@ -288,6 +295,20 @@ class CoreInputVectorsTest {
                 val reference = File(references, "${case.text("reference")}.json").readText()
                 assertEquals(reference, CoreConfig.build(spec, login, socksPort = port), "the builder's config")
             }.exceptionOrNull()?.let { "${case.text("name")}: ${it.message?.take(4000)}" }
+        }
+        assertEquals(emptyList<String>(), failures)
+    }
+
+    /** Lines that hop between ports are no kind's fixture: the link, the spec read from it and the config. */
+    @Test fun everyHopIsReadAndWrittenAsTheVectorSays() {
+        val login = login(vectors.getValue("login"))
+        val port = vectors.number("socksPort")
+        val failures = vectors.list("hops").mapNotNull { vector ->
+            runCatching {
+                val spec = spec(vector.getValue("spec"))
+                assertEquals(spec, LinkParser.parse(vector.text("link")), "the link")
+                assertEquals(vector.text("config"), CoreConfig.build(spec, login, socksPort = port), "the builder's config")
+            }.exceptionOrNull()?.let { "${vector.text("name")}: ${it.message?.take(4000)}" }
         }
         assertEquals(emptyList<String>(), failures)
     }

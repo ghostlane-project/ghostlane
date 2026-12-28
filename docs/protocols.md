@@ -26,7 +26,8 @@ Hysteria2 hops between the server's ports where the server says which: a link's
 `mport=20000-30000` (or `443,8443-8445`), a list of ports where the port stands
 (`443,20000-50000`), the `udphop` mask of its `fm=`, Clash's `ports` and
 `hop-interval`, sing-box's `server_ports` and `hop_interval`, and Xray's
-`udphop` mask. An interval under 5 seconds is left out, and the core's 30 used.
+`udphop` mask or its older `quicParams.udpHop`. An interval under 5 seconds is
+left out, and the core's 30 used. The CLI reads a link the same way.
 
 A `vless`, `trojan` or `hysteria2` link may carry Xray's `finalmask` as JSON in
 `fm=`, as 3x-ui writes it. Salamander, Gecko and port hopping are read from it. A
