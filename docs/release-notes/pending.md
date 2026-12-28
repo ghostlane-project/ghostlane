@@ -9,6 +9,7 @@
 
 ### On phones
 
+- Android 10 and newer: an app you leave out of the VPN can no longer send its connections through it.
 - Many uploads at once, a photo backup for example, share a limit on memory, as downloads already did.
 
 ### On every system
