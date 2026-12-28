@@ -23,6 +23,7 @@ import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.os.PowerManager
 import android.util.Log
+import androidx.annotation.RequiresApi
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import kotlinx.coroutines.CoroutineScope
@@ -74,6 +75,8 @@ import org.olcbox.app.vpn.AndroidSocksProxySettings
 import org.olcbox.app.vpn.AndroidSplitTunnelMode
 import org.olcbox.app.vpn.BridgeTarget
 import org.olcbox.app.vpn.ExpiryNotifier
+import org.olcbox.app.vpn.FlowOwner
+import org.olcbox.app.vpn.FlowQuestion
 import org.olcbox.app.vpn.HevTunnelConfig
 import org.olcbox.app.vpn.NativeTunnelRun
 import org.olcbox.app.vpn.SessionPort
@@ -107,13 +110,16 @@ import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.concurrent.thread
 import kotlin.coroutines.coroutineContext
 import org.olcbox.app.log.LogScrubber
 
 class OlcboxVpnService : VpnService() {
 
-    private external fun startTun2socksNative(configPath: String, fd: Int): Int
+    private external fun startTun2socksNative(configPath: String, fd: Int, gateRun: Long): Int
+    private external fun takeFlowQuestionNative(gateRun: Long): ByteArray?
+    private external fun answerFlowQuestionNative(ticket: Int, carried: Boolean)
     private external fun stopTun2socksNative()
     private external fun getTun2socksStatsNative(): LongArray
 
@@ -1335,11 +1341,12 @@ class OlcboxVpnService : VpnService() {
             val nativeFd = ParcelFileDescriptor.dup(pfd.fileDescriptor).detachFd()
             val configFile = writeTun2socksConfig()
             bridgeTarget = currentBridgeTarget()
+            val gateRun = answerFlowQuestions(tunSpec)
             tun2socksStarted = true
             tun2socksStopRequested.set(false)
             val run = thread(name = "OlcboxTun2Socks", isDaemon = true) {
                 try {
-                    val result = startTun2socksNative(configFile.absolutePath, nativeFd)
+                    val result = startTun2socksNative(configFile.absolutePath, nativeFd, gateRun)
                     if (result == NativeTunnelRun.RUN_IN_PROGRESS) {
                         // The native side holds the same line as the check
                         // above, by a flag of its own: hev was not entered and
@@ -1370,6 +1377,47 @@ class OlcboxVpnService : VpnService() {
             false
         }
     }
+
+    /**
+     * The number under which the run about to start asks whose each new flow is
+     * ([FlowOwner]), and the thread that answers it until the run ends. 0, and
+     * nothing is asked, when the interface [spec] leaves no app out, and below
+     * Android 10, which cannot tell.
+     */
+    private fun answerFlowQuestions(spec: TunSpec?): Long {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || spec == null) return 0
+        val installed = { name: String -> runCatching { packageManager.getPackageInfo(name, 0) }.isSuccess }
+        if (!FlowOwner.leavesAppsOut(spec, packageName, installed)) return 0
+        val run = flowRuns.incrementAndGet()
+        val allowList = spec.splitMode == AndroidSplitTunnelMode.ProxySelected.value
+        thread(name = "OlcboxFlowOwner", isDaemon = true) {
+            var refusalLogged = false
+            while (true) {
+                val question = FlowOwner.question(takeFlowQuestionNative(run) ?: break) ?: continue
+                val carried = carriesFlow(question, allowList)
+                answerFlowQuestionNative(question.ticket, carried)
+                if (!carried && !refusalLogged) {
+                    refusalLogged = true
+                    addLog("Split tunneling: refused a connection whose app Android does not name")
+                }
+            }
+        }
+        return run
+    }
+
+    /** A question Android fails to answer (this is not the active VPN) refuses nothing. */
+    @RequiresApi(Build.VERSION_CODES.Q)
+    private fun carriesFlow(question: FlowQuestion, allowList: Boolean): Boolean = runCatching {
+        FlowOwner.carries(
+            owner = connectivityManager.getConnectionOwnerUid(question.protocol, question.app, question.destination),
+            protocol = question.protocol,
+            destinationPort = question.destination.port,
+            allowList = allowList,
+            strictPrivateDns = {
+                currentNetwork?.let { connectivityManager.getLinkProperties(it) }?.privateDnsServerName != null
+            }
+        )
+    }.getOrDefault(true)
 
     /**
      * Asks Android for an interface built with [spec]: the app lists as the
@@ -1447,6 +1495,12 @@ class OlcboxVpnService : VpnService() {
                     addLog("Split tunneling has no valid proxy apps")
                     OlcrtcFailure.APPS_GONE
                 } else {
+                    // The system downloader fetches a listed app's file on that app's
+                    // network and under its own uid: left out, it has no owner here.
+                    // Other apps' downloads stay on their own networks.
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        runCatching { builder.addAllowedApplication(SYSTEM_DOWNLOADER_PACKAGE) }
+                    }
                     addLog("Split tunneling: $applied selected apps use TUN")
                     null
                 }
@@ -2667,6 +2721,9 @@ class OlcboxVpnService : VpnService() {
          */
         private val tun2socksRun = NativeTunnelRun()
 
+        /** Numbers the runs that ask about their flows (olcbox_flow_gate.h). */
+        private val flowRuns = AtomicLong()
+
         @Volatile
         private var nativeLibrariesLoaded = false
         private var nativeLibrariesLoadError: Throwable? = null
@@ -2727,6 +2784,7 @@ class OlcboxVpnService : VpnService() {
         private const val SOCKET_CONNECT_TIMEOUT_MS = 150
         private const val WAKE_LOCK_REFRESH_INTERVAL_MS = 30_000L
         private const val WAKE_LOCK_TIMEOUT_MS = 2 * 60 * 1000L
+        private const val SYSTEM_DOWNLOADER_PACKAGE = "com.android.providers.downloads"
         private const val TUN_MTU = 1500
 
         /** Under filesDir, so a cache sweep cannot take the lists out from under a running core. */

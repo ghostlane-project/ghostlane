@@ -44,6 +44,11 @@ class JvmLocationsDataSourceImpl(
         }.getOrNull()
     }
 
+    override suspend fun hasStoredBundle(): Boolean = withContext(Dispatchers.IO) {
+        // Only a file known to be absent is absent, as for the device id below.
+        !(Files.notExists(bundleFile) && Files.notExists(legacyBundleFile))
+    }
+
     override suspend fun saveLocationBundle(bundle: LocationBundleV4): Unit = withContext(Dispatchers.IO) {
         Files.createDirectories(appDir)
         val text = json.encodeToString(LocationBundleV4.serializer(), bundle.normalized())

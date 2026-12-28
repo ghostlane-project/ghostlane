@@ -1,6 +1,7 @@
 package org.olcbox.app.net
 
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import kotlin.io.encoding.Base64
@@ -33,6 +34,8 @@ object LinkParser {
         val port: Int,
         val query: Map<String, String>,
         val tag: String,
+        /** Hysteria 2's list of ports as the authority writes it, null for one port. */
+        val portList: String? = null,
     )
 
     private fun splitLink(s: String, scheme: String, hysteria: Boolean = false): Parts? {
@@ -46,18 +49,18 @@ object LinkParser {
         val atIdx = authority.lastIndexOf('@')
         if (atIdx < 0) return null
         val userinfo = authority.substring(0, atIdx)
-        val (host, portText) = cutHostPort(authority.substring(atIdx + 1), hysteria) ?: return null
+        val (host, written) = cutHostPort(authority.substring(atIdx + 1), hysteria) ?: return null
+        val portText = if (hysteria) firstPort(written) else written
         val port = portText.toIntOrNull() ?: return null
         if (host.isBlank()) return null
-        return Parts(userinfo, host, port, query, tag)
+        return Parts(userinfo, host, port, query, tag, written.takeIf { hysteria && portText != written })
     }
 
     /**
      * host:port as a link writes it, cut into the host and the port's text; null
      * where there is no port. One `/` after it is the path a link writer puts
      * before `?`, and no part of the address. Hysteria 2's own scheme lets the
-     * port be left out, for 443, or be a list to hop through, of which the first
-     * is dialled: nothing here hops.
+     * port be left out, for 443, or be a list to hop through.
      */
     private fun cutHostPort(authority: String, hysteria: Boolean): Pair<String, String>? {
         val text = authority.removeSuffix("/")
@@ -68,8 +71,7 @@ object LinkParser {
             return if (bare) text to "443" else null
         }
         if (colon < 0) return null
-        val port = text.substring(colon + 1)
-        return text.substring(0, colon) to if (hysteria) firstPort(port) else port
+        return text.substring(0, colon) to text.substring(colon + 1)
     }
 
     /** The first port of a list such as `443,20000-50000`; text that is no such list comes back as it is. */
@@ -81,7 +83,7 @@ object LinkParser {
 
     private fun parseVless(s: String): OutboundSpec.Vless? {
         val p = splitLink(s, "vless://") ?: return null
-        val type = p.query["type"]?.trim().orEmpty().ifEmpty { "tcp" }.lowercase()
+        val type = transportName(p.query["type"].orEmpty()).ifEmpty { "tcp" }
         val transport = when (type) {
             "xhttp" -> TransportSpec.Xhttp(
                 path = p.query["path"] ?: "/",
@@ -92,10 +94,8 @@ object LinkParser {
                 p.query["serviceName"] ?: p.query["servicename"].orEmpty()
             )
             "ws", "httpupgrade", "http", "h2" -> streamTransport(type, p.query)!!
-            "tcp", "raw" -> TransportSpec.Tcp
-            // Keep older unsupported rows readable and stored. They remain
-            // visible instead of disappearing during normalization after an
-            // application update; transport support is added explicitly above.
+            // Anything else is kept readable and stored, so the row does not
+            // vanish, and is refused at connect (`unsupported`).
             else -> TransportSpec.Tcp
         }
         val publicKey = p.query["pbk"].orEmpty()
@@ -128,12 +128,41 @@ object LinkParser {
             insecure = publicKey.isBlank() && ordinaryTls.insecure,
             alpn = if (publicKey.isBlank() && upgrade) ordinaryTls.alpn else emptyList(),
             encryption = encryption,
+            unsupported = unknownTransport(type) ?: OutboundSpec.UNCARRIED_MASK.takeIf { masksOf(p.query, hysteria = false) == null },
         )
+    }
+
+    /** A transport's name as this app writes it: Xray and sing-box each take a second name for three of them. */
+    private fun transportName(written: String): String = when (val name = written.trim().lowercase()) {
+        "websocket" -> "ws"
+        "splithttp" -> "xhttp"
+        "gun" -> "grpc"
+        else -> name
+    }
+
+    private val VLESS_TYPES = setOf("tcp", "raw", "xhttp", "grpc", "ws", "httpupgrade", "http", "h2")
+
+    private fun unknownTransport(type: String): String? {
+        if (type in VLESS_TYPES) return null
+        val named = if (type.length <= 16 && type.all { it.isLetterOrDigit() || it == '-' }) " (type=$type)" else ""
+        return "the link asks for a transport the app does not have$named"
+    }
+
+    /**
+     * The masks of the link's `fm=`, the `finalmask` of Xray as JSON, read as
+     * a config's are; none for text that is no JSON object, and null when the
+     * server asks for one the app does not carry.
+     */
+    private fun masksOf(query: Map<String, String>, hysteria: Boolean): ServerConfigs.Masks? {
+        val finalmask = query["fm"]?.let { runCatching { Json.parseToJsonElement(it) }.getOrNull() } as? JsonObject
+        return ServerConfigs.masksOf(finalmask ?: JsonObject(emptyMap()), hysteria)
     }
 
     private fun parseHy2(s: String, scheme: String): OutboundSpec.Hysteria2? {
         val p = splitLink(s, scheme, hysteria = true) ?: return null
-        val obfsPassword = p.query["obfs-password"]?.takeIf { it.isNotBlank() }
+        val masks = masksOf(p.query, hysteria = true)
+        val linkObfs = p.query["obfs-password"]?.takeIf { it.isNotBlank() }
+        val obfsPassword = linkObfs ?: masks?.obfs?.takeIf { it.isNotEmpty() }
         return OutboundSpec.Hysteria2(
             password = percentDecode(p.userinfo),
             host = p.host,
@@ -146,7 +175,12 @@ object LinkParser {
             certPinSha256 = p.query["pinSHA256"]?.takeIf { it.isNotBlank() },
             insecure = p.query["insecure"] == "1" || p.query["insecure"] == "true",
             tag = p.tag.ifBlank { p.host },
-            gecko = obfsPassword != null && p.query["obfs"]?.trim().equals("gecko", ignoreCase = true),
+            // The link's own word, and fm's sizes where it speaks of the same password.
+            gecko = obfsPassword != null &&
+                (linkObfs != null && p.query["obfs"]?.trim().equals("gecko", ignoreCase = true) ||
+                    masks?.gecko == true && obfsPassword == masks.obfs),
+            hop = masks?.hop ?: p.query["mport"]?.let { PortHop.of(it) } ?: p.portList?.let { PortHop.of(it) },
+            unsupported = OutboundSpec.UNCARRIED_MASK.takeIf { masks == null },
         )
     }
 
@@ -161,7 +195,7 @@ object LinkParser {
         if (p.userinfo.isBlank()) return null
         // Reality on Trojan is not what sing-box's Trojan speaks: refused, not dialled as TLS.
         if (p.query["security"]?.lowercase() == "reality") return null
-        val transport = streamTransport(p.query["type"]?.trim()?.lowercase().orEmpty().ifEmpty { "tcp" }, p.query) ?: return null
+        val transport = streamTransport(transportName(p.query["type"].orEmpty()), p.query) ?: return null
         return OutboundSpec.Trojan(
             password = percentDecode(p.userinfo),
             host = p.host,
@@ -169,6 +203,7 @@ object LinkParser {
             tls = tlsOf(p.query, fallbackSni = p.host),
             transport = transport,
             tag = p.tag.ifBlank { p.host },
+            unsupported = OutboundSpec.UNCARRIED_MASK.takeIf { masksOf(p.query, hysteria = false) == null },
         )
     }
 
@@ -224,7 +259,7 @@ object LinkParser {
         val port = str("port").toIntOrNull() ?: return null
         val uuid = str("id")
         if (host.isBlank() || uuid.isBlank()) return null
-        val net = str("net").lowercase().ifEmpty { "tcp" }
+        val net = transportName(str("net")).ifEmpty { "tcp" }
         if (net == "tcp" && str("type").lowercase().let { it.isNotEmpty() && it != "none" }) return null
         val query = mapOf("path" to str("path"), "host" to str("host"), "serviceName" to str("path"))
         val transport = when (net) {

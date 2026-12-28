@@ -599,12 +599,15 @@
         "password": "p",
         "pinSHA256": "",
         "port": 8443,
-        "sni": "s"
+        "sni": "s",
+        "hop": {
+          "ports": "8443,20000-50000"
+        }
       },
       "group": "hy2",
       "line": "hy2://p@203.0.113.9:8443,20000-50000/?sni=s",
       "name": "hy2-port-list",
-      "note": "a port hopping list: the first port is dialled"
+      "note": "a port hopping list: the first port is dialled first"
     },
     {
       "expect": {
@@ -644,6 +647,172 @@
       "group": "hy2",
       "line": "hysteria2://p@h:443,x?sni=s",
       "name": "hy2-refuse-bad-port-list"
+    },
+    {
+      "expect": {
+        "host": "203.0.113.9",
+        "insecure": false,
+        "label": "DE",
+        "obfsPassword": "",
+        "password": "p",
+        "pinSHA256": "",
+        "port": 443,
+        "sni": "s",
+        "hop": {
+          "ports": "20000-30000"
+        }
+      },
+      "group": "hy2",
+      "line": "hysteria2://p@203.0.113.9:443?sni=s&mport=20000-30000#DE",
+      "name": "hy2-mport"
+    },
+    {
+      "expect": {
+        "host": "203.0.113.9",
+        "insecure": false,
+        "label": "DE",
+        "obfsPassword": "obfspw",
+        "password": "p",
+        "pinSHA256": "",
+        "port": 443,
+        "sni": "s",
+        "hop": {
+          "ports": "443,8443-8445",
+          "interval": "10-30"
+        }
+      },
+      "group": "hy2",
+      "line": "hysteria2://p@203.0.113.9:443?sni=s&mport=1000-2000&fm=%7B%22udp%22%3A%5B%7B%22type%22%3A%22salamander%22%2C%22settings%22%3A%7B%22password%22%3A%22obfspw%22%7D%7D%2C%7B%22type%22%3A%22udphop%22%2C%22settings%22%3A%7B%22mode%22%3A%22intervalRemote%22%2C%22remotePorts%22%3A%22443%2C8443-8445%22%2C%22interval%22%3A%2210-30%22%7D%7D%5D%7D#DE",
+      "name": "hy2-fm-hop",
+      "note": "fm's hop goes before mport"
+    },
+    {
+      "expect": {
+        "host": "203.0.113.9",
+        "insecure": false,
+        "label": "DE",
+        "obfsPassword": "obfspw",
+        "password": "p",
+        "pinSHA256": "",
+        "port": 443,
+        "sni": "s",
+        "gecko": true
+      },
+      "group": "hy2",
+      "line": "hysteria2://p@203.0.113.9:443?sni=s&obfs=salamander&obfs-password=obfspw&fm=%7B%22udp%22%3A%5B%7B%22type%22%3A%22salamander%22%2C%22settings%22%3A%7B%22password%22%3A%22obfspw%22%2C%22packetSize%22%3A%22512-1200%22%7D%7D%5D%7D#DE",
+      "name": "hy2-fm-gecko-password-said-twice",
+      "note": "the same password in both: fm says the sizes"
+    },
+    {
+      "expect": {
+        "host": "203.0.113.9",
+        "insecure": false,
+        "label": "DE",
+        "obfsPassword": "",
+        "password": "p",
+        "pinSHA256": "",
+        "port": 443,
+        "sni": "s",
+        "hop": {
+          "ports": "20000-30000",
+          "interval": "30"
+        }
+      },
+      "group": "hy2",
+      "line": "hysteria2://p@203.0.113.9:443?sni=s&fm=%7B%22quicParams%22%3A%7B%22udpHop%22%3A%7B%22ports%22%3A%2220000-30000%22%2C%22interval%22%3A30%7D%7D%7D#DE",
+      "name": "hy2-fm-older-hop",
+      "note": "Xray's older spelling"
+    },
+    {
+      "expect": {
+        "host": "203.0.113.9",
+        "insecure": false,
+        "label": "DE",
+        "obfsPassword": "",
+        "password": "p",
+        "pinSHA256": "",
+        "port": 443,
+        "sni": "s"
+      },
+      "group": "hy2",
+      "line": "hysteria2://p@203.0.113.9:443?sni=s&fm=%7B%22tcp%22%3A%5B%7B%22type%22%3A%22header-custom%22%2C%22settings%22%3A%7B%7D%7D%5D%7D#DE",
+      "name": "hy2-fm-tcp-mask",
+      "note": "QUIC never uses a TCP mask"
+    },
+    {
+      "expect": {
+        "host": "203.0.113.9",
+        "insecure": false,
+        "label": "DE",
+        "obfsPassword": "",
+        "password": "p",
+        "pinSHA256": "",
+        "port": 443,
+        "sni": "s",
+        "hop": {
+          "ports": "20000-30000"
+        }
+      },
+      "group": "hy2",
+      "line": "hysteria2://p@203.0.113.9:443?sni=s&mport=20000-30000&fm=%7B%22udp%22%3A%5B%7B%22type%22%3A%22udphop%22%2C%22settings%22%3A%7B%22mode%22%3A%22intervalRemote%22%2C%22remotePorts%22%3A%2220000-30000%22%2C%22interval%22%3A%221s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s1s%22%7D%7D%5D%7D#DE",
+      "name": "hy2-interval-without-end"
+    },
+    {
+      "expect": {
+        "host": "203.0.113.9",
+        "insecure": false,
+        "label": "DE",
+        "obfsPassword": "",
+        "password": "p",
+        "pinSHA256": "",
+        "port": 443,
+        "sni": "s",
+        "hop": {
+          "ports": "20000-30000"
+        }
+      },
+      "group": "hy2",
+      "line": "hysteria2://p@203.0.113.9:443?sni=s&fm=%7B%22udp%22%3A%5B%7B%22type%22%3A%22udphop%22%2C%22settings%22%3A%7B%22mode%22%3A%22intervalRemote%22%2C%22remotePorts%22%3A%2220000-30000%22%2C%22interval%22%3A%222147483648%22%7D%7D%5D%7D#DE",
+      "name": "hy2-interval-past-the-core"
+    },
+    {
+      "expect": {
+        "refusal": "the link asks for a disguise (finalmask) the app does not carry, and the server would not understand a line without it"
+      },
+      "group": "hy2",
+      "line": "hysteria2://p@203.0.113.9:443?sni=s&fm=%7B%22udp%22%3A%5B%7B%22type%22%3A%22sudoku%22%2C%22settings%22%3A%7B%7D%7D%5D%7D#DE",
+      "name": "hy2-refuse-fm-mask"
+    },
+    {
+      "expect": {
+        "refusal": "the link asks for a disguise (finalmask) the app does not carry, and the server would not understand a line without it"
+      },
+      "group": "vless",
+      "line": "vless://00000000-0000-4000-8000-000000000000@203.0.113.9:443?security=tls&sni=s&fm=%7B%22tcp%22%3A%5B%7B%22type%22%3A%22sudoku%22%2C%22settings%22%3A%7B%7D%7D%5D%7D#DE",
+      "name": "refuse-fm-mask"
+    },
+    {
+      "expect": {
+        "host": "203.0.113.9",
+        "port": 443,
+        "transport": {
+          "host": "s",
+          "kind": "xhttp",
+          "mode": "auto",
+          "path": "/p"
+        }
+      },
+      "group": "vless",
+      "line": "vless://00000000-0000-4000-8000-000000000000@203.0.113.9:443?security=tls&sni=s&type=splithttp&path=%2Fp#DE",
+      "name": "xhttp-second-name"
+    },
+    {
+      "expect": {
+        "refusal": "transport not supported"
+      },
+      "group": "vless",
+      "line": "vless://00000000-0000-4000-8000-000000000000@h:443?type=websocket&path=/",
+      "name": "refuse-websocket"
     },
     {
       "expect": {

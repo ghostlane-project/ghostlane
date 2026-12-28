@@ -209,7 +209,11 @@ android {
         // instrumented sources cannot silently stop being compiled.
         getByName("androidTest") {
             java.srcDirs("src/androidTest/kotlin")
-            if (ghostlaneCoreDir != null) kotlin.srcDir("src/androidTestRustcore/kotlin")
+            if (ghostlaneCoreDir != null) {
+                kotlin.srcDir("src/androidTestRustcore/kotlin")
+                java.srcDir("src/androidTestRustcore/java")
+                manifest.srcFile("src/androidTestRustcore/AndroidManifest.xml")
+            }
         }
         // CorePackagingTest answers the flip's questions on the JVM: what the
         // build defaults to, and what an APK/AAB handed to it actually carries.

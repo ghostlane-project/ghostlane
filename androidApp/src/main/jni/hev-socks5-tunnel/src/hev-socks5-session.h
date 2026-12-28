@@ -27,6 +27,10 @@ struct _HevSocks5SessionData
     HevListNode node;
     HevTask *task;
     HevSocks5Session *self;
+    /* The flow gate's ticket, and what it said (hev_socks5_tunnel_set_flow_gate). */
+    int ticket;
+    int is_udp;
+    int refused;
 };
 
 struct _HevSocks5SessionIface

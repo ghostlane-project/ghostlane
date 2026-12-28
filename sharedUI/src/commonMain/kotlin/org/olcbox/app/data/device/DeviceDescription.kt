@@ -21,6 +21,14 @@ data class DeviceDescription(
  */
 internal expect fun deviceDescription(): DeviceDescription
 
+/**
+ * The region the system is set to, as two letters ("RU"), on a platform where
+ * a bypass mode acts in every connection; null where one does not, so a new
+ * install there starts with everything through the tunnel. Not the language,
+ * not the SIM, nothing asked of the network.
+ */
+internal expect fun platformRoutingRegion(): String?
+
 /** The longest a device header's value may be, in characters. */
 internal const val DEVICE_HEADER_MAX_CHARS = 64
 

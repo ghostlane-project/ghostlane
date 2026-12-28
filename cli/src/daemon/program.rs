@@ -24,7 +24,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use coreconfig::spec::{Hysteria2, Vless};
+use coreconfig::spec::{Hysteria2, PortHop, Vless};
 use coreconfig::{
     build_plan, pin_host, text::is_ip_literal, Own, Plan, SocksLogin, Spec, Transport,
 };
@@ -134,6 +134,10 @@ pub fn spec_from_link(raw: &str) -> Result<Spec, String> {
             tag: line.label,
             cert_pin_sha256: non_empty(&line.pin_sha256),
             gecko: line.gecko,
+            hop: line.hop.map(|hop| PortHop {
+                ports: hop.ports,
+                interval: hop.interval,
+            }),
         }));
     }
     Err("this line cannot be connected by this version".to_string())

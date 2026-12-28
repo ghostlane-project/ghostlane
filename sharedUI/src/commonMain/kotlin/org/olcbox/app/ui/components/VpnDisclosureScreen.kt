@@ -246,7 +246,7 @@ internal const val DISCLOSURE_BODY = """Ghostlane connects using your device's s
 
 WHAT IT DOES
 
-While connected, network traffic from this device is routed through the server you selected from your own server list. This is what a VPN is, and it is the only reason this app asks for VPN permission.
+While connected, network traffic from this device is routed through the server you selected from your own server list, except what the routing setting sends direct. This is what a VPN is, and it is the only reason this app asks for VPN permission.
 
 Your device will ask you to allow this separately, in its own dialog, the first time you connect. You can end the connection at any time from this app or from system settings.
 
@@ -258,7 +258,7 @@ Your server lists and the app's own log stay on this device.
 
 WHERE YOUR TRAFFIC GOES
 
-To the server you selected, and nowhere else. That server is operated by whoever gave you the server list, and what it does with your traffic is governed by them. Ghostlane does not run it and does not sell one.
+To the server you selected. The exception is what the routing setting sends direct: under a mode for a country, its sites and your local network are reached from this device without the server. That server is operated by whoever gave you the server list, and what it does with your traffic is governed by them. Ghostlane does not run it and does not sell one.
 
 Traffic is encrypted between this device and that server.
 

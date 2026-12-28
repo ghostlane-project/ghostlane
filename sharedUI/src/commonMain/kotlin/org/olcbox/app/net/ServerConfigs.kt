@@ -122,20 +122,7 @@ object ServerConfigs {
         ) {
             return null
         }
-        var obfs = ""
-        var gecko = false
-        for (mask in stream.obj("finalmask").objects("udp")) {
-            when (mask.text("type").lowercase()) {
-                "salamander" -> mask.obj("settings").let {
-                    obfs = it.text("password")
-                    gecko = saysSizes(it.text("packetSize"))
-                }
-                "noise" -> Unit
-                else -> if (protocol == "hysteria2") return null
-            }
-        }
-        // A fragment is cut by the client alone; any other mask the server has to know.
-        if (stream.obj("finalmask").objects("tcp").any { it.text("type").lowercase() != "fragment" }) return null
+        val masks = masksOf(stream.obj("finalmask"), protocol == "hysteria2") ?: return null
         val tls = when (stream.text("security").lowercase()) {
             "", "none" -> if (protocol == "hysteria2") xrayTls(stream.obj("tlsSettings")) else null
             "tls" -> xrayTls(stream.obj("tlsSettings"))
@@ -163,11 +150,55 @@ object ServerConfigs {
             method = if (protocol == "ss") user.text("method") else user.text("security"),
             flow = user.text("flow"),
             alterId = user.text("alterId"),
-            obfs = obfs,
-            gecko = gecko,
+            obfs = masks.obfs,
+            gecko = masks.gecko,
+            hop = masks.hop,
             tls = tls,
             transport = if (protocol == "hysteria2") Transport("tcp") else xrayTransport(stream) ?: return null,
         ).takeIf { it.canBeSaid() }
+    }
+
+    /** What a link can say of Xray's `finalmask`. */
+    internal class Masks(val obfs: String, val gecko: Boolean, val hop: PortHop?)
+
+    /**
+     * The masks of an Xray `finalmask`, from a config or from a link's `fm=`;
+     * null when one of them is something the server has to know and the app
+     * does not carry. For [hysteria] that is any UDP mask but Salamander, port
+     * hopping and noise; the other protocols' lines run over TCP.
+     */
+    internal fun masksOf(finalmask: JsonObject, hysteria: Boolean): Masks? {
+        var obfs = ""
+        var gecko = false
+        var hop: PortHop? = null
+        var hopMask = false
+        for (mask in finalmask.objects("udp")) {
+            val settings = mask.obj("settings")
+            when (mask.text("type").lowercase()) {
+                "salamander" -> {
+                    obfs = settings.text("password")
+                    gecko = saysSizes(settings.text("packetSize"))
+                }
+                // A mode of local hops alone keeps the port: nothing of it is the server's.
+                "udphop" -> {
+                    hopMask = true
+                    if (hop == null && settings.text("mode").let { it.isEmpty() || it.contains("remote", ignoreCase = true) }) {
+                        hop = PortHop.of(settings.text("remotePorts"), settings.text("interval"))
+                    }
+                }
+                "noise" -> Unit
+                else -> if (hysteria) return null
+            }
+        }
+        // The older spelling of a hop, which the core still takes.
+        if (!hopMask) {
+            val older = finalmask.obj("quicParams").obj("udpHop")
+            hop = PortHop.of(older.text("ports"), older.text("interval"))
+        }
+        // A fragment is cut by the client alone; any other mask the server has to know.
+        // Hysteria 2 runs over QUIC and never meets a TCP one.
+        if (!hysteria && finalmask.objects("tcp").any { it.text("type").lowercase() != "fragment" }) return null
+        return Masks(obfs, gecko, hop)
     }
 
     /** Salamander's `packetSize`: a size or a range of them, and Gecko where its upper bound is above 0. */
@@ -244,6 +275,11 @@ object ServerConfigs {
             alterId = outbound.text("alter_id"),
             obfs = obfs.text("password"),
             gecko = obfs.text("type").lowercase() == "gecko",
+            hop = if (protocol == "hysteria2") {
+                PortHop.of(outbound.texts("server_ports").joinToString(",") { it.replace(':', '-') }, outbound.text("hop_interval"))
+            } else {
+                null
+            },
             tls = tls,
             transport = transport,
         ).takeIf { it.canBeSaid() }
@@ -297,11 +333,17 @@ object ServerConfigs {
                 shortId = keys.text("short-id"),
             )
         }
+        // Mihomo takes `/` between the ports as it takes a comma.
+        val hop = if (protocol == "hysteria2") {
+            PortHop.of(proxy.texts("ports").joinToString(",").replace('/', ','), proxy.text("hop-interval"))
+        } else {
+            null
+        }
         return Server(
             protocol = protocol,
             name = proxy.text("name"),
             host = proxy.text("server"),
-            port = proxy.port("port") ?: proxy.port("ports") ?: return null,
+            port = proxy.port("port") ?: hop?.first ?: proxy.port("ports") ?: return null,
             credential = proxy.text(if (protocol == "vless" || protocol == "vmess") "uuid" else "password")
                 .ifEmpty { return null },
             method = proxy.text("cipher"),
@@ -309,6 +351,7 @@ object ServerConfigs {
             alterId = proxy.text("alterId"),
             obfs = if (proxy.text("obfs").isEmpty()) "" else proxy.text("obfs-password"),
             gecko = proxy.text("obfs").lowercase() == "gecko",
+            hop = hop,
             tls = tls,
             transport = transport,
         ).takeIf { it.canBeSaid() }
@@ -372,6 +415,8 @@ object ServerConfigs {
         val obfs: String,
         /** [obfs] is the password of Gecko, not of Salamander. */
         val gecko: Boolean = false,
+        /** Hysteria 2's ports to hop through. */
+        val hop: PortHop? = null,
         val tls: Tls?,
         val transport: Transport,
     ) {
@@ -399,6 +444,11 @@ object ServerConfigs {
                     "obfs-password" to obfs,
                     "insecure" to if (tls?.insecure == true) "1" else "",
                     "pinSHA256" to tls?.pin,
+                    "mport" to hop?.ports,
+                    // `mport` has no place for the interval: it goes as the mask.
+                    "fm" to hop?.interval?.let { interval ->
+                        """{"udp":[{"type":"udphop","settings":{"mode":"intervalRemote","remotePorts":"${hop.ports}","interval":"$interval"}}]}"""
+                    },
                 )
                 else -> streamQuery()
             }.filter { !it.second.isNullOrEmpty() }

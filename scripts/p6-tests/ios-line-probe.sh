@@ -88,6 +88,8 @@ class Stub(socketserver.BaseRequestHandler):
         head = b"HTTP/1.1 200 OK\r\nContent-Length: %d\r\n\r\n" % BULK
         if host == "small.test":
             self.request.sendall(b"HTTP/1.1 204 No Content\r\n\r\n")
+        elif host == "forbidden.test":
+            self.request.sendall(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n")
         elif host == "whole.test":
             self.request.sendall(head + bytes(BULK))
         elif host == "crumbs.test":

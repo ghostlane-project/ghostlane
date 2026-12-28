@@ -193,27 +193,7 @@ fn xray_server(outbound: &Object) -> Option<Server> {
     {
         return None;
     }
-    let mut obfs = String::new();
-    let mut gecko = false;
-    for mask in objects(obj(stream, "finalmask"), "udp") {
-        match lower(mask, "type").as_str() {
-            "salamander" => {
-                let settings = obj(mask, "settings");
-                obfs = text(settings, "password");
-                gecko = says_sizes(&text(settings, "packetSize"));
-            }
-            "noise" => {}
-            _ if protocol == "hysteria2" => return None,
-            _ => {}
-        }
-    }
-    // A fragment is cut by the client alone; any other mask the server has to know.
-    if objects(obj(stream, "finalmask"), "tcp")
-        .iter()
-        .any(|mask| lower(mask, "type") != "fragment")
-    {
-        return None;
-    }
+    let masks = masks_of(obj(stream, "finalmask"), protocol == "hysteria2")?;
     let tls = match lower(stream, "security").as_str() {
         "" | "none" => (protocol == "hysteria2").then(|| xray_tls(obj(stream, "tlsSettings"))),
         "tls" => Some(xray_tls(obj(stream, "tlsSettings"))),
@@ -257,8 +237,9 @@ fn xray_server(outbound: &Object) -> Option<Server> {
         ),
         flow: text(user, "flow"),
         alter_id: text(user, "alterId"),
-        obfs,
-        gecko,
+        obfs: masks.obfs,
+        gecko: masks.gecko,
+        hop: masks.hop,
         tls,
         transport,
     }
@@ -305,6 +286,151 @@ fn xray_transport(stream: &Object) -> Option<Transport> {
         },
         _ => return None,
     })
+}
+
+/// What a link can say of Xray's `finalmask`.
+pub(crate) struct Masks {
+    pub(crate) obfs: String,
+    pub(crate) gecko: bool,
+    pub(crate) hop: Option<PortHop>,
+}
+
+/// The masks of an Xray `finalmask`, the app's `ServerConfigs.masksOf`; none
+/// when one of them is something the server has to know and a link does not
+/// say. For Hysteria 2 that is any UDP mask but Salamander, port hopping and
+/// noise; the other protocols' lines run over TCP.
+pub(crate) fn masks_of(finalmask: &Object, hysteria: bool) -> Option<Masks> {
+    let mut masks = Masks {
+        obfs: String::new(),
+        gecko: false,
+        hop: None,
+    };
+    let mut hop_mask = false;
+    for mask in objects(finalmask, "udp") {
+        let settings = obj(mask, "settings");
+        match lower(mask, "type").as_str() {
+            "salamander" => {
+                masks.obfs = text(settings, "password");
+                masks.gecko = says_sizes(&text(settings, "packetSize"));
+            }
+            // A mode of local hops alone keeps the port.
+            "udphop" => {
+                hop_mask = true;
+                let mode = lower(settings, "mode");
+                if masks.hop.is_none() && (mode.is_empty() || mode.contains("remote")) {
+                    masks.hop =
+                        PortHop::of(&text(settings, "remotePorts"), &text(settings, "interval"));
+                }
+            }
+            "noise" => {}
+            _ if hysteria => return None,
+            _ => {}
+        }
+    }
+    // The older spelling of a hop, which the core still takes.
+    if !hop_mask {
+        let older = obj(obj(finalmask, "quicParams"), "udpHop");
+        masks.hop = PortHop::of(&text(older, "ports"), &text(older, "interval"));
+    }
+    // A fragment is cut by the client alone; any other mask the server has to know.
+    // Hysteria 2 runs over QUIC and never meets a TCP one.
+    if !hysteria
+        && objects(finalmask, "tcp")
+            .iter()
+            .any(|mask| lower(mask, "type") != "fragment")
+    {
+        return None;
+    }
+    Some(masks)
+}
+
+/// A Hysteria 2 server's ports to hop through, the app's `PortHop`.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct PortHop {
+    /// Ports and ranges of them, `443,8443-8445`.
+    pub ports: String,
+    /// Seconds, or a range of them; none for the core's own.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub interval: Option<String>,
+}
+
+impl PortHop {
+    /// The first of the ports.
+    fn first(&self) -> Option<u16> {
+        self.ports.split([',', '-']).next()?.parse().ok()
+    }
+
+    pub(crate) fn of(ports: &str, interval: &str) -> Option<PortHop> {
+        let mut count = 0u32;
+        let mut written = Vec::new();
+        for item in ports.split(',').map(str::trim).filter(|i| !i.is_empty()) {
+            let ends = item
+                .split('-')
+                .map(|end| end.trim().parse::<u16>().ok().filter(|port| *port > 0))
+                .collect::<Option<Vec<u16>>>()?;
+            let (first, last) = (*ends.first()?, *ends.last()?);
+            if ends.len() > 2 || first > last {
+                return None;
+            }
+            count += u32::from(last - first) + 1;
+            if count > 65_535 {
+                return None;
+            }
+            let ends: Vec<String> = ends.iter().map(u16::to_string).collect();
+            written.push(ends.join("-"));
+        }
+        (!written.is_empty()).then(|| PortHop {
+            ports: written.join(","),
+            interval: seconds(interval),
+        })
+    }
+}
+
+/// The interval as the core reads it, or none: none given, none read, or one
+/// under 5 seconds.
+fn seconds(interval: &str) -> Option<String> {
+    // The app's bound on a stranger's text, and the core's on the number (i32).
+    if interval.len() > 32 {
+        return None;
+    }
+    let mut bounds = interval
+        .trim()
+        .split('-')
+        .map(|bound| duration(bound.trim()))
+        .collect::<Option<Vec<u32>>>()?;
+    let carried = 5..=i32::MAX as u32;
+    if bounds.len() > 2 || bounds.iter().any(|bound| !carried.contains(bound)) {
+        return None;
+    }
+    bounds.sort_unstable();
+    bounds.dedup();
+    let bounds: Vec<String> = bounds.iter().map(u32::to_string).collect();
+    Some(bounds.join("-"))
+}
+
+/// `30`, or a duration as sing-box writes one (`30s`, `1m30s`), in whole seconds.
+fn duration(text: &str) -> Option<u32> {
+    if let Ok(seconds) = text.parse() {
+        return Some(seconds);
+    }
+    let mut total = 0u32;
+    let mut number = String::new();
+    for c in text.chars() {
+        let unit = match c {
+            '0'..='9' => {
+                number.push(c);
+                continue;
+            }
+            'h' => 3600,
+            'm' => 60,
+            's' => 1,
+            _ => return None,
+        };
+        let part = number.parse::<u32>().ok()?.checked_mul(unit)?;
+        total = total.checked_add(part)?;
+        number.clear();
+    }
+    (!text.is_empty() && number.is_empty()).then_some(total)
 }
 
 // sing-box
@@ -382,6 +508,12 @@ fn sing_box_server(outbound: &Object) -> Option<Server> {
         alter_id: text(outbound, "alter_id"),
         obfs: text(obfs, "password"),
         gecko: lower(obfs, "type") == "gecko",
+        hop: (protocol == "hysteria2")
+            .then(|| {
+                let ports = texts(outbound, "server_ports").join(",").replace(':', "-");
+                PortHop::of(&ports, &text(outbound, "hop_interval"))
+            })
+            .flatten(),
         tls,
         transport,
     }
@@ -483,12 +615,21 @@ fn clash_server(proxy: &Object) -> Option<Server> {
         }
         Some(out)
     };
+    // Mihomo takes `/` between the ports as it takes a comma.
+    let hop = (protocol == "hysteria2")
+        .then(|| {
+            let ports = texts(proxy, "ports").join(",").replace('/', ",");
+            PortHop::of(&ports, &text(proxy, "hop-interval"))
+        })
+        .flatten();
     let has_id = matches!(protocol, "vless" | "vmess");
     Server {
         protocol,
         name: text(proxy, "name"),
         host: text(proxy, "server"),
-        port: port(proxy, "port").or_else(|| port(proxy, "ports"))?,
+        port: port(proxy, "port")
+            .or_else(|| hop.as_ref().and_then(PortHop::first))
+            .or_else(|| port(proxy, "ports"))?,
         credential: filled(text(proxy, if has_id { "uuid" } else { "password" }))?,
         method: text(proxy, "cipher"),
         flow: text(proxy, "flow"),
@@ -499,6 +640,7 @@ fn clash_server(proxy: &Object) -> Option<Server> {
             text(proxy, "obfs-password")
         },
         gecko: lower(proxy, "obfs") == "gecko",
+        hop,
         tls,
         transport,
     }
@@ -601,6 +743,8 @@ struct Server {
     obfs: String,
     /// `obfs` is the password of Gecko, not of Salamander.
     gecko: bool,
+    /// Hysteria 2's ports to hop through.
+    hop: Option<PortHop>,
     tls: Option<Tls>,
     transport: Transport,
 }
@@ -643,6 +787,19 @@ impl Server {
         let tls = self.tls.as_ref().unwrap_or(&bare);
         let one = |set: bool| if set { "1" } else { "" };
         let alpn = tls.alpn.join(",");
+        let mport = self.hop.as_ref().map_or("", |hop| hop.ports.as_str());
+        // `mport` has no place for the interval: it goes as the mask.
+        let fm = self
+            .hop
+            .as_ref()
+            .and_then(|hop| {
+                let interval = hop.interval.as_ref()?;
+                Some(format!(
+                    r#"{{"udp":[{{"type":"udphop","settings":{{"mode":"intervalRemote","remotePorts":"{}","interval":"{interval}"}}}}]}}"#,
+                    hop.ports
+                ))
+            })
+            .unwrap_or_default();
         let fields: Vec<(&str, &str)> = match self.protocol {
             "ss" => Vec::new(),
             "hysteria2" => vec![
@@ -658,6 +815,8 @@ impl Server {
                 ("obfs-password", &self.obfs),
                 ("insecure", one(tls.insecure)),
                 ("pinSHA256", &tls.pin),
+                ("mport", mport),
+                ("fm", &fm),
             ],
             _ => vec![
                 (

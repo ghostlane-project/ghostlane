@@ -38,6 +38,7 @@ import org.olcbox.app.crypt.HiddenLinks
 import org.olcbox.app.data.device.DeviceDescription
 import org.olcbox.app.data.device.asciiHeader
 import org.olcbox.app.data.device.deviceDescription
+import org.olcbox.app.data.device.platformRoutingRegion
 import org.olcbox.app.data.identity.DeviceIdentityProvider
 import org.olcbox.app.data.identity.PersistentDeviceIdentityProvider
 import org.olcbox.app.data.model.DeviceRefusal
@@ -45,6 +46,7 @@ import org.olcbox.app.data.model.LocationBundleV4
 import org.olcbox.app.data.model.LocationConfig
 import org.olcbox.app.data.model.LocationEntry
 import org.olcbox.app.data.model.SubscriptionSettings
+import org.olcbox.app.data.model.startingRoutingMode
 import org.olcbox.app.data.model.RatingRecord
 import org.olcbox.app.data.model.RoutingSettings
 import org.olcbox.app.data.model.LocationMetadata
@@ -79,6 +81,12 @@ private const val MAX_UNIX_SECONDS = 253_402_300_799L
 
 interface LocationsDataSource {
     suspend fun loadLocationBundle(): LocationBundleV4?
+
+    /**
+     * Whether a bundle is stored at all, one that cannot be read included:
+     * none at all is what a new install has. The stores answer by their file.
+     */
+    suspend fun hasStoredBundle(): Boolean = loadLocationBundle() != null
     suspend fun saveLocationBundle(bundle: LocationBundleV4)
     suspend fun loadLegacyLocations(): List<Pair<String, String>>
     suspend fun loadLegacyActiveLocationId(): String?
@@ -120,7 +128,9 @@ class LocationsRepositoryImpl(
     private val nowEpochMs: () -> Long = { kotlin.time.Clock.System.now().toEpochMilliseconds() },
     private val cryptCodec: CryptCodec? = CryptCodec.default(),
     private val hiddenLinks: HiddenLinks? = HiddenLinks.default(),
-    private val partnerLinkResolver: PartnerLinkResolver? = HttpPartnerLinkResolver(httpClient)
+    private val partnerLinkResolver: PartnerLinkResolver? = HttpPartnerLinkResolver(httpClient),
+    /** The region a new install takes its starting mode from; see [platformRoutingRegion]. */
+    private val routingRegion: () -> String? = ::platformRoutingRegion
 ) : LocationsRepository {
     private data class ImportSource(
         val content: String,
@@ -284,7 +294,12 @@ class LocationsRepositoryImpl(
             dataSource.saveLocationBundle(adopted)
             return adopted
         }
-        return stored ?: legacy
+        if (stored != null) return stored
+        // Only a new install takes its starting mode from the region. A bundle
+        // that is there and cannot be read is not one, and neither is storage
+        // from before the bundle. Not saved here: the first save keeps it.
+        if (dataSource.hasStoredBundle() || dataSource.loadLegacyLocations().isNotEmpty()) return legacy
+        return legacy.copy(routing = RoutingSettings(mode = startingRoutingMode(routingRegion())))
     }
 
     override suspend fun saveBundle(bundle: LocationBundleV4) {

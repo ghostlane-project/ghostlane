@@ -69,6 +69,9 @@ object RustE2eDevice {
     /** Whether this instrumentation's shell is root (an image whose adbd runs as root, API 23's). */
     private val shellIsRoot: Boolean by lazy { shell("id").startsWith("uid=0(") }
 
+    /** [cmd] as uid 2000 even where the instrumentation's shell is root. */
+    fun asShell(cmd: String): String = shell(if (shellIsRoot) "su 2000 $cmd" else cmd)
+
     /**
      * [ShellNet] as a process of the shell's (uid 2000, the package the app lists name): the
      * test APK for the class, the app's APK for the Kotlin library. Under a root shell it is
@@ -77,7 +80,7 @@ object RustE2eDevice {
     fun shellNet(vararg args: String): String {
         val classPath = instrumentation.context.packageCodePath + ":" + context.packageCodePath
         val command = "app_process -Djava.class.path=$classPath /system/bin ${ShellNet::class.java.name} ${args.joinToString(" ")}"
-        return shell(if (shellIsRoot) "su 2000 $command" else command)
+        return asShell(command)
     }
 
     /** A GET made by the shell's uid; true when an answer held [needle]. */

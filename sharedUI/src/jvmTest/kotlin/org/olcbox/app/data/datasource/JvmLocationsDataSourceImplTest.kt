@@ -1,18 +1,37 @@
 package org.olcbox.app.data.datasource
 
 import kotlinx.coroutines.test.runTest
+import org.olcbox.app.data.LEGACY_LOCATIONS_BUNDLE_FILE_NAME
+import org.olcbox.app.data.LOCATIONS_BUNDLE_FILE_NAME
 import org.olcbox.app.data.model.LocationBundleV4
 import org.olcbox.app.data.model.LocationConfig
 import org.olcbox.app.data.model.LocationEntry
+import org.olcbox.app.data.model.RoutingMode
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class JvmLocationsDataSourceImplTest {
+
+    @Test
+    fun aStoredBundleIsThereEvenWhenItCannotBeRead() = runTest {
+        for (name in listOf(LOCATIONS_BUNDLE_FILE_NAME, LEGACY_LOCATIONS_BUNDLE_FILE_NAME)) {
+            val dir = Files.createTempDirectory("olcbox-broken-bundle")
+            val source = JvmLocationsDataSourceImpl(dir)
+            assertFalse(source.hasStoredBundle())
+            Files.writeString(dir.resolve(name), "not a bundle")
+
+            assertNull(source.loadLocationBundle())
+            assertTrue(source.hasStoredBundle(), name)
+            val repository = LocationsRepositoryImpl(source, routingRegion = { "RU" })
+            assertEquals(RoutingMode.Global, repository.getRoutingSettings().mode, name)
+        }
+    }
 
     @Test
     fun storesLocationBundleInProvidedDirectory() = runTest {

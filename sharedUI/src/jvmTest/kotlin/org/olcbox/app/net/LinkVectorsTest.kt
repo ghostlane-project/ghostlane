@@ -8,6 +8,7 @@ import org.olcbox.app.vpn.rooms.Crypt1RoomVector
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -71,6 +72,9 @@ class LinkVectorsTest {
             "hy2-slash-after-port", "hy2-no-port", "hy2-port-list", "hy2-ipv6-no-port",
             "hy2-refuse-path", "hy2-refuse-path-no-port", "hy2-refuse-bad-port-list",
             "hy2-gecko", "hy2-gecko-any-case", "hy2-gecko-no-password",
+            "hy2-mport", "hy2-fm-hop", "hy2-fm-gecko-password-said-twice", "hy2-fm-older-hop", "hy2-fm-tcp-mask",
+            "hy2-interval-without-end", "hy2-interval-past-the-core", "hy2-refuse-fm-mask", "refuse-fm-mask",
+            "xhttp-second-name", "refuse-websocket",
             "partner-telemost", "partner-wbstream", "partner-salutejazz", "partner-vkcalls",
             "partner-mtslink", "partner-dion", "partner-dion-slug", "partner-ktalk", "partner-vkteams",
             "partner-bitrix24", "proofkit-label", "no-label", "client-segment",
@@ -81,7 +85,7 @@ class LinkVectorsTest {
             "providers", "transports", "labels",
         )
         assertEquals(emptySet<String>(), expected - names, "a Go link case is missing from links.json")
-        assertEquals(72, names.count { !it.startsWith("envelope-") }, "the number of exported link cases")
+        assertEquals(83, names.count { !it.startsWith("envelope-") }, "the number of exported link cases")
     }
 
     @Test fun theAppsParserOpensEveryParsedShareLink() {
@@ -90,6 +94,28 @@ class LinkVectorsTest {
             if (group != "vless" && group != "hy2") continue
             if ("refusal" in vector.getValue("expect").jsonObject) continue
             assertNotNull(LinkParser.parse(vector.str("line")), vector.str("name"))
+        }
+    }
+
+    /** The CLI's port reads a link's ports, disguise and masks as the app does: the vectors say both. */
+    @Test fun theAppReadsHopsAndMasksAsTheVectorsSay() {
+        for (vector in links.list("cases")) {
+            val name = vector.str("name")
+            val expect = (vector["expect"] as? JsonObject) ?: continue
+            val masked = (expect["refusal"] as? JsonPrimitive)?.content == OutboundSpec.UNCARRIED_MASK
+            if (masked) {
+                assertEquals(OutboundSpec.UNCARRIED_MASK, LinkParser.parse(vector.str("line"))?.unsupported, name)
+            }
+            if (vector.str("group") != "hy2" || "refusal" in expect) continue
+            val spec = LinkParser.parse(vector.str("line")) as OutboundSpec.Hysteria2
+            assertNull(spec.unsupported, name)
+            assertEquals(expect.getValue("port").jsonPrimitive.content.toInt(), spec.port, name)
+            assertEquals(expect.str("obfsPassword"), spec.obfsPassword.orEmpty(), name)
+            assertEquals("gecko" in expect && expect.flag("gecko"), spec.gecko, name)
+            val hop = (expect["hop"] as? JsonObject)?.let {
+                PortHop(it.str("ports"), if ("interval" in it) it.str("interval") else null)
+            }
+            assertEquals(hop, spec.hop, name)
         }
     }
 
@@ -112,7 +138,7 @@ class LinkVectorsTest {
      */
     @Test fun everyConfigIsReadAsTheLinksTheVectorSays() {
         val cases = read("configs.json").list("cases")
-        assertEquals(32, cases.size)
+        assertEquals(34, cases.size)
         for (vector in cases) {
             val name = vector.str("name")
             val body = if ("text" in vector) vector.str("text") else vector.getValue("config").toString()

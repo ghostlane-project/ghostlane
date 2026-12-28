@@ -72,6 +72,16 @@ enum class RoutingMode {
 }
 
 /**
+ * The mode a new install starts with: the own country's sites direct where
+ * [region] is one with a list, everything through the tunnel elsewhere. Banks
+ * and state sites often refuse a foreign address, and few people find the
+ * setting. An install that has a stored bundle never asks this.
+ */
+fun startingRoutingMode(region: String?): RoutingMode =
+    RoutingMode.entries.firstOrNull { it.region != null && it.region.equals(region, ignoreCase = true) }
+        ?: RoutingMode.Global
+
+/**
  * Carried inside [LocationBundleV4] for the reason [SubscriptionSettings] is:
  * one persisted copy per device, identical on every platform. A field with a
  * default reads back cleanly from a bundle written before it existed.

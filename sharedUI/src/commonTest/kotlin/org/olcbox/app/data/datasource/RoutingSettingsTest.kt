@@ -5,14 +5,94 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.olcbox.app.data.model.LocationBundleV4
+import org.olcbox.app.data.model.LocationConfig
+import org.olcbox.app.data.model.LocationEntry
+import org.olcbox.app.data.model.LocationMetadata
+import org.olcbox.app.data.model.ProviderRoutingPlan
 import org.olcbox.app.data.model.RoutingMode
 import org.olcbox.app.data.model.RoutingSettings
+import org.olcbox.app.data.model.SubscriptionMetadata
 import org.olcbox.app.data.model.SubscriptionSettings
+import org.olcbox.app.data.model.tunnelRouting
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class RoutingSettingsTest {
+    @Test fun aNewInstallStartsWithItsCountrysSitesDirect() = runTest {
+        for ((region, mode) in listOf(
+            "RU" to RoutingMode.BypassRussia,
+            "IR" to RoutingMode.BypassIran,
+            "CN" to RoutingMode.BypassChina,
+            "ru" to RoutingMode.BypassRussia,
+            "US" to RoutingMode.Global,
+            "" to RoutingMode.Global,
+            null to RoutingMode.Global
+        )) {
+            val repository = LocationsRepositoryImpl(MemoryLocationsDataSource(), routingRegion = { region })
+            assertEquals(mode, repository.getRoutingSettings().mode, "region $region")
+        }
+    }
+
+    @Test fun theStartingModeIsKeptByTheFirstSaveAndTheRegionNoLongerAsked() = runTest {
+        val source = MemoryLocationsDataSource()
+        LocationsRepositoryImpl(source, routingRegion = { "IR" }).setOnboardingSeen(1L)
+        val later = LocationsRepositoryImpl(source, routingRegion = { "CN" })
+        assertEquals(RoutingMode.BypassIran, later.getRoutingSettings().mode)
+    }
+
+    @Test fun thePersonsOwnChoiceStaysOverTheStartingMode() = runTest {
+        val repository = LocationsRepositoryImpl(MemoryLocationsDataSource(), routingRegion = { "RU" })
+        repository.saveRoutingSettings(repository.getRoutingSettings().copy(mode = RoutingMode.Global))
+        assertEquals(RoutingMode.Global, repository.getRoutingSettings().mode)
+    }
+
+    @Test fun anImportOnANewInstallKeepsTheStartingMode() = runTest {
+        val repository = LocationsRepositoryImpl(MemoryLocationsDataSource(), routingRegion = { "RU" })
+        assertTrue(repository.importText("""{"version":5,"locations":[{"storage_id":"a","name":"A","server":"room-a","password":"key-a","turn":{"type":"wbstream"}}]}"""))
+        assertEquals(RoutingMode.BypassRussia, repository.getRoutingSettings().mode)
+    }
+
+    @Test fun anInstallWithABundleKeepsItsModeWhateverTheRegion() = runTest {
+        // Written before routing existed: it reads as Global and stays so.
+        val old = Json { ignoreUnknownKeys = true }
+            .decodeFromString<LocationBundleV4>("""{"version":5,"locations":[]}""")
+        val repository = LocationsRepositoryImpl(MemoryLocationsDataSource(stored = old), routingRegion = { "RU" })
+        assertEquals(RoutingMode.Global, repository.getRoutingSettings().mode)
+    }
+
+    @Test fun aBundleThatCannotBeReadIsNotANewInstall() = runTest {
+        val source = MemoryLocationsDataSource(unreadable = true)
+        val repository = LocationsRepositoryImpl(source, routingRegion = { "RU" })
+        assertEquals(RoutingMode.Global, repository.getRoutingSettings().mode)
+    }
+
+    @Test fun anInstallFromBeforeTheBundleIsNotANewOne() = runTest {
+        for (legacy in listOf(
+            """{"name":"B","server":"room-b","password":"key-b","turn":{"type":"wbstream"}}""",
+            // Its file is there and names no server that can be read.
+            "{}"
+        )) {
+            val source = MemoryLocationsDataSource(legacy = listOf("legacy_b" to legacy))
+            val repository = LocationsRepositoryImpl(source, routingRegion = { "RU" })
+            assertEquals(RoutingMode.Global, repository.getRoutingSettings().mode, legacy)
+        }
+    }
+
+    @Test fun aListsPlanLiesOverTheStartingModeAsOverAChosenOne() = runTest {
+        val bundle = LocationsRepositoryImpl(MemoryLocationsDataSource(), routingRegion = { "RU" }).getBundle()
+        val entry = LocationEntry.from(
+            storageId = "a",
+            location = LocationConfig("A", "room-a", "key-a", LocationConfig.PROVIDER_SALUTEJAZZ),
+            subscriptionUrl = "https://example.com/list",
+            metadata = LocationMetadata(
+                subscription = SubscriptionMetadata(routing = ProviderRoutingPlan(mode = RoutingMode.BypassIran))
+            )
+        )
+        assertEquals(RoutingMode.BypassIran, bundle.tunnelRouting(entry).mode)
+        assertEquals(RoutingMode.BypassRussia, bundle.tunnelRouting(null).mode)
+    }
+
     @Test fun defaultIsEverythingThroughTheTunnel() = runTest {
         val settings = LocationsRepositoryImpl(MemoryLocationsDataSource()).getRoutingSettings()
         assertEquals(RoutingMode.Global, settings.mode)
@@ -147,8 +227,10 @@ class RoutingSettingsTest {
 /** The bundle in memory and nothing else; the repository's other collaborators keep their defaults. */
 private class MemoryLocationsDataSource(
     var stored: LocationBundleV4? = null,
-    private val legacy: List<Pair<String, String>> = emptyList()
+    private val legacy: List<Pair<String, String>> = emptyList(),
+    private val unreadable: Boolean = false
 ) : LocationsDataSource {
+    override suspend fun hasStoredBundle(): Boolean = unreadable || stored != null
     override suspend fun loadLocationBundle(): LocationBundleV4? = stored
     override suspend fun saveLocationBundle(bundle: LocationBundleV4) { stored = bundle }
     override suspend fun loadLegacyLocations(): List<Pair<String, String>> = legacy

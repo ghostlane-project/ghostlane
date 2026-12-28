@@ -24,7 +24,8 @@ trap 'rm -rf "$work"' EXIT
 
 cases=("$@")
 if [ "${#cases[@]}" -eq 0 ]; then
-  cases=(restart reuse first leftover many-runs carrying fragment early-exit fresh-session dead-tun second-start)
+  cases=(restart reuse first leftover many-runs carrying fragment early-exit fresh-session dead-tun second-start \
+         gate-restart gate-unanswered gate-dropped gate-oldest)
 fi
 
 # What the wrapper answers a start beside a run with is a number the service
@@ -61,6 +62,7 @@ hev="$work/hev"
   -o "$work/harness" \
   "$root/scripts/android-hev-restart/harness.c" \
   "$jni/olcbox_tun2socks_run.c" \
+  "$jni/olcbox_flow_gate.c" \
   "$hev/bin/libhev-socks5-tunnel.a" \
   "$hev/third-part/lwip/bin/liblwip.a" \
   "$hev/third-part/hev-task-system/bin/libhev-task-system.a" \

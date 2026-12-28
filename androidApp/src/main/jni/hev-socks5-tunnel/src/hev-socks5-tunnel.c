@@ -11,6 +11,7 @@
 #include <assert.h>
 #include <signal.h>
 #include <string.h>
+#include <time.h>
 #include <sys/ioctl.h>
 
 #include <lwip/tcp.h>
@@ -28,6 +29,7 @@
 #include <hev-memory-allocator.h>
 
 #include "hev-exec.h"
+#include "hev-main.h"
 #include "hev-config.h"
 #include "hev-logger.h"
 #include "hev-tunnel.h"
@@ -59,6 +61,91 @@ static HevTask *task_event;
 static HevTask *task_lwip_io;
 static HevTask *task_lwip_timer;
 static HevList session_set;
+static const HevSocks5FlowGate *flow_gate;
+
+/* How long a new flow waits for the gate's answer, then it is given up. */
+#define FLOW_ANSWER_MS 1000
+/* How long a refused UDP flow is kept, so that its packets are not asked again. */
+#define FLOW_REFUSED_UDP_MS 10000
+
+void
+hev_socks5_tunnel_set_flow_gate (const HevSocks5FlowGate *gate)
+{
+    flow_gate = gate;
+}
+
+static void
+ask_flow (HevSocks5SessionData *sd, int protocol, const ip_addr_t *app,
+          u16_t app_port, const ip_addr_t *dest, u16_t dest_port)
+{
+    const void *from, *to;
+    int len;
+
+    if (!flow_gate)
+        return;
+
+    if (IP_IS_V6 (app)) {
+        from = ip_2_ip6 (app)->addr;
+        to = ip_2_ip6 (dest)->addr;
+        len = 16;
+    } else {
+        from = &ip_2_ip4 (app)->addr;
+        to = &ip_2_ip4 (dest)->addr;
+        len = 4;
+    }
+
+    sd->is_udp = protocol == IP_PROTO_UDP;
+    sd->ticket = flow_gate->ask (protocol, len, from, app_port, to, dest_port);
+}
+
+static long long
+monotonic_ms (void)
+{
+    struct timespec ts;
+
+    clock_gettime (CLOCK_MONOTONIC, &ts);
+    return (long long)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+}
+
+/*
+ * Waits, in the session's own task, for what the gate says of its flow: the
+ * other tasks run on meanwhile. 1 to carry, 0 refused, below zero when no
+ * answer came in time, which is not a refusal.
+ */
+static int
+flow_carried (HevSocks5SessionData *sd)
+{
+    HevSocks5 *socks = HEV_SOCKS5 (sd->self);
+    long long deadline;
+    int res = -1;
+
+    if (!flow_gate)
+        return 1;
+
+    deadline = monotonic_ms () + FLOW_ANSWER_MS;
+    /* A timeout of zero is the session terminated: there is nothing to dial. */
+    while (run && hev_socks5_get_timeout (socks)) {
+        res = flow_gate->answer (sd->ticket);
+        if (res >= 0 || monotonic_ms () >= deadline)
+            break;
+        hev_task_sleep (1);
+    }
+    flow_gate->done (sd->ticket);
+
+    return hev_socks5_get_timeout (socks) ? res : -1;
+}
+
+static void
+hold_refused_udp (HevSocks5SessionData *sd)
+{
+    HevSocks5 *socks = HEV_SOCKS5 (sd->self);
+    long long deadline = monotonic_ms () + FLOW_REFUSED_UDP_MS;
+
+    sd->refused = 1;
+    /* A timeout of zero is the session terminated, at the session limit. */
+    while (run && hev_socks5_get_timeout (socks) && monotonic_ms () < deadline)
+        hev_task_sleep (1000);
+}
 
 static int
 task_io_yielder (HevTaskYieldType type, void *data)
@@ -152,8 +239,21 @@ static void
 hev_socks5_session_task_entry (void *data)
 {
     HevSocks5Session *s = data;
+    HevSocks5SessionData *sd;
 
-    hev_socks5_session_run (s);
+    sd = container_of (hev_socks5_session_get_node (s), HevSocks5SessionData,
+                       node);
+
+    /*
+     * A TCP connection not carried is reset by the session's end below. A UDP
+     * flow that was refused is held; one nobody answered for ends here, so
+     * its next packet asks again.
+     */
+    int carried = flow_carried (sd);
+    if (carried > 0)
+        hev_socks5_session_run (s);
+    else if (carried == 0 && sd->is_udp)
+        hold_refused_udp (sd);
 
     hev_socks5_tunnel_delete_session (hev_socks5_session_get_node (s));
     hev_object_unref (HEV_OBJECT (s));
@@ -186,6 +286,9 @@ tcp_accept_handler (void *arg, struct tcp_pcb *pcb, err_t err)
 
     hev_socks5_session_set_task (HEV_SOCKS5_SESSION (tcp), task);
     node = hev_socks5_session_get_node (HEV_SOCKS5_SESSION (tcp));
+    ask_flow (container_of (node, HevSocks5SessionData, node), IP_PROTO_TCP,
+              &pcb->remote_ip, pcb->remote_port, &pcb->local_ip,
+              pcb->local_port);
     hev_socks5_tunnel_insert_session (node);
     hev_task_run (task, hev_socks5_session_task_entry, tcp);
     hev_task_wakeup (task_lwip_timer);
@@ -263,6 +366,8 @@ udp_recv_handler (void *arg, struct udp_pcb *pcb, struct pbuf *p,
 
     hev_socks5_session_set_task (HEV_SOCKS5_SESSION (udp), task);
     node = hev_socks5_session_get_node (HEV_SOCKS5_SESSION (udp));
+    ask_flow (container_of (node, HevSocks5SessionData, node), IP_PROTO_UDP,
+              &pcb->remote_ip, pcb->remote_port, addr, port);
     hev_socks5_tunnel_insert_session (node);
     hev_task_run (task, hev_socks5_session_task_entry, udp);
     hev_task_wakeup (task_lwip_timer);
