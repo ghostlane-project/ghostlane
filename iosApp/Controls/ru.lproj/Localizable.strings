@@ -1,0 +1,8 @@
+/* The VPN switch in Control Centre: VpnControl.swift and VpnProfile.swift. */
+"Turns the VPN on and off." = "Включает и выключает VPN.";
+"On" = "Включено";
+"Off" = "Выключено";
+"Connecting" = "Подключение";
+"VPN" = "VPN";
+"Connected" = "Подключено";
+"Open Ghostlane and connect once first." = "Сначала откройте Ghostlane и подключитесь один раз.";

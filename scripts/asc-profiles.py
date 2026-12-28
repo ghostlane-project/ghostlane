@@ -11,6 +11,11 @@ App Store Connect API from the team's distribution certificates, by name:
         --profile "ProofKit App Store=org.proofkit.app" \
         --profile "ProofKit PacketTunnel App Store=org.proofkit.app.PacketTunnel"
 
+An App ID that the team does not have yet is registered when `--register` names
+it, so a new extension costs no visit to the developer portal:
+
+        --register "org.proofkit.app.Controls=ProofKit Controls"
+
 A profile that exists and is ACTIVE is reused. One that is INVALID — the
 certificate it was made with is gone or expired — is deleted and made again.
 Every current Apple Distribution certificate of the team goes into a new
@@ -114,16 +119,35 @@ def current_distribution_certificates(client) -> list:
     return certs
 
 
-def bundle_id_resource(client, identifier: str) -> dict:
+def find_bundle_id(client, identifier: str):
     # The filter is a match on the identifier, not necessarily an exact one:
     # asking for org.proofkit.app can return org.proofkit.app.PacketTunnel too.
     candidates = client.get_all(f"/bundleIds?filter[identifier]={identifier}&filter[platform]=IOS&limit=200")
     for candidate in candidates:
         if candidate["attributes"].get("identifier") == identifier:
             return candidate
+    return None
+
+
+def bundle_id_resource(client, identifier: str) -> dict:
+    found = find_bundle_id(client, identifier)
+    if found is not None:
+        return found
     raise SystemExit(
         f"no App ID {identifier} in this team; register it under Certificates, Identifiers & Profiles first"
     )
+
+
+def ensure_bundle_id(client, identifier: str, name: str) -> None:
+    """Register the App ID when the team does not have it."""
+    if find_bundle_id(client, identifier) is not None:
+        print(f"{identifier} is registered")
+        return
+    client.post(
+        "/bundleIds",
+        {"data": {"type": "bundleIds", "attributes": {"identifier": identifier, "name": name, "platform": "IOS"}}},
+    )
+    print(f"registered {identifier}")
 
 
 def ensure_capability(client, identifier: str, capability_type: str) -> bool:
@@ -217,6 +241,13 @@ def parse_capability_arg(value: str):
     return identifier.strip(), capability.strip().upper()
 
 
+def parse_register_arg(value: str):
+    identifier, sep, name = value.partition("=")
+    if not sep or not identifier.strip() or not name.strip():
+        raise argparse.ArgumentTypeError(f"expected BUNDLE_ID=NAME, got {value!r}")
+    return identifier.strip(), name.strip()
+
+
 def parse_profile_arg(value: str):
     name, sep, identifier = value.partition("=")
     if not sep or not name.strip() or not identifier.strip():
@@ -231,6 +262,14 @@ def main(argv=None) -> int:
     parser.add_argument("--key-path", required=True, help="the .p8 private key")
     parser.add_argument("--profile", action="append", required=True, type=parse_profile_arg, metavar="NAME=BUNDLE_ID")
     parser.add_argument(
+        "--register",
+        action="append",
+        default=[],
+        type=parse_register_arg,
+        metavar="BUNDLE_ID=NAME",
+        help="register the App ID when the team does not have it",
+    )
+    parser.add_argument(
         "--capability",
         action="append",
         default=[],
@@ -242,6 +281,8 @@ def main(argv=None) -> int:
 
     with open(args.key_path) as f:
         client = Client(args.key_id, args.issuer_id, f.read())
+    for identifier, name in args.register:
+        ensure_bundle_id(client, identifier, name)
     changed = {identifier for identifier, capability in args.capability if ensure_capability(client, identifier, capability)}
     certificates = current_distribution_certificates(client)
     print(f"distribution certificates in the team: {len(certificates)}")

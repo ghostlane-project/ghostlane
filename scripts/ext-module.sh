@@ -581,10 +581,11 @@ check() {
   if find "$app/PlugIns" -path "*.appex/Frameworks" 2> /dev/null | grep -q .; then
     die "an extension holds a Frameworks folder (ITMS-90206)"
   fi
-  # The module is reached by dlopen only: the app's and the extension's own
+  # The module is reached by dlopen only: the app's and the extensions' own
   # binaries define none of the slot's functions.
   local bin defined
-  for bin in "$app/$(basename "$app" .app)" "$app/PlugIns/PacketTunnel.appex/PacketTunnel"; do
+  for bin in "$app/$(basename "$app" .app)" "$app/PlugIns/PacketTunnel.appex/PacketTunnel" \
+    "$app/PlugIns/Controls.appex/Controls"; do
     [ -f "$bin" ] || continue
     defined="$(nm -gU "$bin" 2> /dev/null | grep -c ' _glext_' || true)"
     [ "${defined:-0}" -eq 0 ] || die "$(basename "$bin") defines $defined of the slot's functions"

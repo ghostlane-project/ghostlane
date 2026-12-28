@@ -3,6 +3,7 @@ import NetworkExtension
 import SwiftUI
 import SharedUI
 import UIKit
+import WidgetKit
 import os
 
 @main
@@ -281,6 +282,18 @@ final class PacketTunnelController: ObservableObject {
     /// with the switch chosen in the app and no on-demand in the profile.
     nonisolated(unsafe) private(set) static var systemOnDemand = false
 
+    /// Whether the last stop was made by the Control Centre switch
+    /// (iosApp/Controls), which marks it in the profile with its time: a stop
+    /// after the tunnel was last seen up. Kotlin's watchdog asks, so as not to
+    /// take that stop for a tunnel that died and bring it back.
+    nonisolated static var systemStoppedByControl: Bool { controlStoppedAt > lastUp }
+
+    /// That mark, as the profile was last loaded, or 0.
+    nonisolated(unsafe) private static var controlStoppedAt: TimeInterval = 0
+
+    /// When the tunnel last seen up was established, in seconds since 1970.
+    nonisolated(unsafe) private static var lastUp: TimeInterval = 0
+
     private var manager: NETunnelProviderManager?
     // Touched from deinit, which is not actor-isolated, so it cannot be either.
     private nonisolated(unsafe) var observer: NSObjectProtocol?
@@ -300,7 +313,14 @@ final class PacketTunnelController: ObservableObject {
             // it here rather than carrying the connection into the task.
             let text = Self.describe(connection.status)
             Self.adopt(connection.status, connectedDate: connection.connectedDate)
-            Task { @MainActor in self?.status = text }
+            let down = connection.status == .disconnecting || connection.status == .disconnected
+            Task { @MainActor in
+                self?.status = text
+                // The Control Centre switch writes the profile from a process
+                // of its own, so what is loaded here may be old by now.
+                if down { await self?.readProfileAgain() }
+                Self.reloadControl()
+            }
         }
 
         // A notification is only ever a *change*, and the changes that matter
@@ -354,6 +374,7 @@ final class PacketTunnelController: ObservableObject {
         // tunnel on an ordinary Wi-Fi↔cellular handover.
         let up = status == .connected || status == .reasserting
         systemConnected = up
+        if up { lastUp = (connectedDate ?? Date()).timeIntervalSince1970 }
         systemConnectedSinceMs = up
             ? Int64(((connectedDate ?? Date()).timeIntervalSince1970 * 1000).rounded())
             : 0
@@ -362,6 +383,23 @@ final class PacketTunnelController: ObservableObject {
     /// Reads `systemOnDemand` off the profile. After every load of it.
     private func noteProfile() {
         Self.systemOnDemand = manager?.isEnabled == true && manager?.isOnDemandEnabled == true
+        let proto = manager?.protocolConfiguration as? NETunnelProviderProtocol
+        Self.controlStoppedAt = proto?.providerConfiguration?["stoppedByControl"] as? Double ?? 0
+    }
+
+    /// The profile as it is now: a save from an object that is behind fails,
+    /// and one that still says on-demand off would leave the kill switch off.
+    private func readProfileAgain() async {
+        guard let manager else { return }
+        try? await manager.loadFromPreferences()
+        noteProfile()
+    }
+
+    /// The Control Centre switch reads the system's status when it is asked to.
+    private static func reloadControl() {
+        if #available(iOS 18.0, *) {
+            ControlCenter.shared.reloadControls(ofKind: "org.proofkit.app.control.vpn")
+        }
     }
 
     /// Adopts whatever the system is doing right now, rather than waiting to be
@@ -383,7 +421,8 @@ final class PacketTunnelController: ObservableObject {
         let connection = manager.connection
         Self.adopt(connection.status, connectedDate: connection.connectedDate)
         status = Self.describe(connection.status)
-        noteProfile()
+        await readProfileAgain()
+        Self.reloadControl()
     }
 
     /// Whether the phone has the app's profile, as far as it has been read.
@@ -469,6 +508,7 @@ final class PacketTunnelController: ObservableObject {
     /// one that is up, or that iOS is bringing up from these same files, is
     /// that tunnel.
     func replace(killSwitch: Bool, onlyIfDown: Bool) async {
+        await readProfileAgain()
         // Read here, with no await before the stop that acts on it.
         let before = manager?.connection.status ?? .invalid
         let down = before == .disconnected || before == .invalid
@@ -516,6 +556,7 @@ final class PacketTunnelController: ObservableObject {
     /// same rule that would undo a Disconnect. `apply(killSwitch:)` turns it on
     /// again at the next start that asks for it.
     func stop() async {
+        await readProfileAgain()
         guard let manager else { return }
         // Twice at most. A save from an object the system's copy has moved on
         // from fails, and the load that follows a failure makes the next one
@@ -1121,6 +1162,9 @@ final class SwiftPacketTunnelBridge: NSObject, @unchecked Sendable, IosPacketTun
 
     /// See `systemOnDemand`.
     func restartsByItself() -> Bool { PacketTunnelController.systemOnDemand }
+
+    /// See `systemStoppedByControl`.
+    func stoppedByControl() -> Bool { PacketTunnelController.systemStoppedByControl }
 
     /// See `systemConnectedSinceMs`. Zero when nothing is up, which Kotlin
     /// reads as "no session".

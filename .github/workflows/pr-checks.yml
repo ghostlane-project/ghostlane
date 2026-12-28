@@ -155,7 +155,7 @@ jobs:
           # Kotlin and its vectors are here.
           # A here-string: a pipe into grep -q can end in SIGPIPE under
           # pipefail once grep has its match.
-          if grep -qE '^iosApp/(PacketTunnel|Tests)/|^iosApp/iosApp\.xcodeproj/|^iosApp/iosApp/PrivacyInfo\.xcprivacy$|^sharedUI/src/commonMain/kotlin/org/olcbox/app/crypt/|^sharedUI/src/commonTest/resources/vectors/crypt1\.json$|^scripts/test-ios-[a-z-]+\.sh$|^scripts/(fetch-cores-ios|fetch-hev-ios|cores-pins|hev-pins|ghostlane-core-pin|build-ghostlane-core-ios|xcode-pin|check-ios-sdk)\.sh$|^\.github/actions/select-xcode/' <<< "$changed"; then
+          if grep -qE '^iosApp/(PacketTunnel|Controls|Tests)/|^iosApp/iosApp\.xcodeproj/|^iosApp/iosApp/PrivacyInfo\.xcprivacy$|^sharedUI/src/commonMain/kotlin/org/olcbox/app/crypt/|^sharedUI/src/commonTest/resources/vectors/crypt1\.json$|^scripts/test-ios-[a-z-]+\.sh$|^scripts/(fetch-cores-ios|fetch-hev-ios|cores-pins|hev-pins|ghostlane-core-pin|build-ghostlane-core-ios|xcode-pin|check-ios-sdk)\.sh$|^\.github/actions/select-xcode/' <<< "$changed"; then
             echo 'ios_extension=true' >> "$GITHUB_OUTPUT"
             echo "The iPhone's tunnel extension is built and its tests run: this change touches it." >> "$GITHUB_STEP_SUMMARY"
           else
@@ -164,7 +164,7 @@ jobs:
           # The iPhone app itself: its Swift stands on the names Kotlin gives
           # it, and only a build of the two together says whether they agree.
           # Until 2026-12-25 that was the release's own build.
-          if grep -qE '^iosApp/(iosApp|iosApp\.xcodeproj)/|^sharedUI/src/iosMain/' <<< "$changed"; then
+          if grep -qE '^iosApp/(iosApp|Controls|iosApp\.xcodeproj)/|^sharedUI/src/iosMain/' <<< "$changed"; then
             echo 'ios_app=true' >> "$GITHUB_OUTPUT"
             echo 'The iPhone app is built for the simulator: this change touches it.' >> "$GITHUB_STEP_SUMMARY"
           else
@@ -760,18 +760,30 @@ jobs:
           PY
       # The target, not its scheme: an extension's scheme builds its host app
       # too, and the app's first phase runs Gradle.
-      - name: Build the extension, unsigned
+      - name: Build the extensions, unsigned
         run: |
           set -euo pipefail
           xcodebuild \
             -project iosApp/iosApp.xcodeproj \
             -target PacketTunnel \
+            -target Controls \
             -sdk iphoneos \
             -configuration Release \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
             build
+      # The Control Centre switch: its texts in every language, and the
+      # intent's metadata, without which the system cannot run it.
+      - name: The controls extension is whole
+        run: |
+          set -euo pipefail
+          appex=iosApp/build/Release-iphoneos/Controls.appex
+          for lang in en ru fa zh-Hans; do
+            test -f "$appex/$lang.lproj/Localizable.strings" || { echo "::error::no $lang texts in $appex"; exit 1; }
+          done
+          test -d "$appex/Metadata.appintents" || { echo "::error::no App Intents metadata in $appex"; exit 1; }
+          bash scripts/check-ios-sdk.sh "$appex/Info.plist"
       # No Go in the extension: neither the Go runtime nor gomobile's glue.
       - name: The extension carries no Go
         run: |

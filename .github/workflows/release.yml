@@ -2642,9 +2642,12 @@ jobs:
             --key-id "$MACOS_NOTARY_KEY_ID" \
             --issuer-id "$MACOS_NOTARY_ISSUER_ID" \
             --key-path "$RUNNER_TEMP/asc.p8" \
+            --register "org.proofkit.app.Controls=ProofKit Controls" \
             --capability "org.proofkit.app=ASSOCIATED_DOMAINS" \
+            --capability "org.proofkit.app.Controls=NETWORK_EXTENSIONS" \
             --profile "ProofKit App Store=org.proofkit.app" \
-            --profile "ProofKit PacketTunnel App Store=org.proofkit.app.PacketTunnel"
+            --profile "ProofKit PacketTunnel App Store=org.proofkit.app.PacketTunnel" \
+            --profile "ProofKit Controls App Store=org.proofkit.app.Controls"
 
       - name: Archive and upload to TestFlight
         if: needs.plan.outputs.signed == 'true' && steps.signing.outputs.signed == 'true'
@@ -2657,7 +2660,7 @@ jobs:
           set -euo pipefail
           archive="build/ios-archive/ProofKit.xcarchive"
 
-          # Manual signing with the distribution identity for both targets; the
+          # Manual signing with the distribution identity for every target; the
           # profile each one takes is looked up by its own name, since a build
           # setting on the command line applies to every target at once.
           xcodebuild \
@@ -2675,6 +2678,7 @@ jobs:
             'PROVISIONING_PROFILE_SPECIFIER=$(PROFILE_$(TARGET_NAME))' \
             "PROFILE_iosApp=ProofKit App Store" \
             "PROFILE_PacketTunnel=ProofKit PacketTunnel App Store" \
+            "PROFILE_Controls=ProofKit Controls App Store" \
             archive
 
           # The app and every extension inside it must carry the same version —
@@ -2728,6 +2732,8 @@ jobs:
               <string>ProofKit App Store</string>
               <key>org.proofkit.app.PacketTunnel</key>
               <string>ProofKit PacketTunnel App Store</string>
+              <key>org.proofkit.app.Controls</key>
+              <string>ProofKit Controls App Store</string>
             </dict>
             <key>uploadSymbols</key>
             <true/>
@@ -2773,7 +2779,7 @@ jobs:
           # Without these two the build falls back to the literals in the
           # pbxproj, which is how the App Store came to show 1.0.0 for a build
           # whose own about screen said 1.0.24x. Passed on the command line so
-          # they reach *every* target: the app and PacketTunnel must agree, and a
+          # they reach *every* target: the app and its extensions must agree, and a
           # mismatch between them fails the install on a device rather than the
           # build.
           xcodebuild \

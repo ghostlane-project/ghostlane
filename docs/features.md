@@ -87,6 +87,9 @@ Everything the Ghostlane app does, feature by feature and platform by platform. 
   own death, and names the apps that setting leaves without network.
   Automation apps such as Tasker can connect and disconnect by intent, behind a
   setting that is off by default (see [Automation](automation.md)).
+- iPhone, iOS 18 and newer: a VPN switch for Control Centre, the Lock Screen
+  and the Action button, which turns the last connection on and off without
+  opening the app.
 - iPhone: Connect and Disconnect in Shortcuts and Siri, so the VPN can come up
   with an app you open and go down when you leave it
   (see [Automation](automation.md)).

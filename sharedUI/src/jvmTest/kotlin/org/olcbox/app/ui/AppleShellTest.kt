@@ -31,7 +31,8 @@ class AppleShellTest {
     @Test fun thePersonReadsTheAppsName() {
         assertEquals("Ghostlane", value("CFBundleName"))
         val names = Regex("""INFOPLIST_KEY_CFBundleDisplayName = (.+);""").findAll(project).map { it.groupValues[1] }.toList()
-        assertEquals(listOf("Ghostlane", "Ghostlane"), names)
+        // The two extensions, Debug and Release each.
+        assertEquals(List(4) { "Ghostlane" }, names)
     }
 
     @Test fun everyPermissionQuestionIsInEveryLanguage() {
