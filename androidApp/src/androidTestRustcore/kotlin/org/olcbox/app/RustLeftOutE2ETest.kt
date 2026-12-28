@@ -126,7 +126,11 @@ class RustLeftOutE2ETest {
     private fun assertCarried(outcomes: Map<String, String>) {
         // The helper cannot ask Android 7 for a network by its handle: its process dies there.
         val lost = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) listOf("SILENT") else listOf("SILENT", "UNAVAILABLE")
-        assertEquals("ways a carried app lost", emptyList<String>(), outcomes.filterValues { it in lost }.keys.toList())
+        // A TCP socket tied to the interface by its name: Android names no owner for it, whoever
+        // it belongs to, so it is refused to a carried app as to a left-out one. No app needs it:
+        // a carried app's plain socket goes to the VPN by itself.
+        val nobodys = "device/tcp"
+        assertEquals("ways a carried app lost", emptyList<String>(), (outcomes - nobodys).filterValues { it in lost }.keys.toList())
         // A plain socket, the ordinary app: connected for TCP, unconnected for UDP.
         assertEquals(true, d.shellFetch(UNREACHABLE, 80, "/plain", server.nonce))
         val nonce = "UDP-plain-${System.nanoTime()}"
