@@ -30,6 +30,12 @@ enum LineProbeClientTests {
         func big(_ host: String) -> LineProbeClient.Question {
             LineProbeClient.Question(host: host, path: "/__down?bytes=65536", status: 200, atLeast: bulk)
         }
+        /// `host`, and another to ask when it refuses.
+        func spared(_ host: String, _ spare: String) -> LineProbeClient.Question {
+            var question = big(host)
+            question.spare = [big(spare)]
+            return question
+        }
         func client(_ timeout: TimeInterval = 5, password: String = "stub-password") -> LineProbeClient {
             LineProbeClient(port: port, user: "stub-user", password: password, timeout: timeout)
         }
@@ -46,6 +52,10 @@ enum LineProbeClientTests {
         check("another status does not pass", !client().passes([
             LineProbeClient.Question(host: "whole.test", path: "/", status: 204, atLeast: 0),
         ]))
+        check("a site that turns the address away does not pass", !client().passes([big("forbidden.test")]))
+        check("and another is asked for the same", client().passes([small, spared("forbidden.test", "whole.test")]))
+        check("which has to answer whole", !client().passes([spared("forbidden.test", "short.test")]))
+        check("a body that ends early is not asked for again", !client().passes([spared("short.test", "whole.test")]))
         check("a refused CONNECT does not pass", !client().passes([big("refused.test")]))
         check("something that is not HTTP does not pass", !client().passes([big("noise.test")]))
         check("a wrong login does not pass", !client(password: "another").passes([small]))

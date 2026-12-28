@@ -508,12 +508,15 @@ class SmartConnectTest {
     private fun client(
         bulkBytes: Int = TransportCheck.BULK_BYTES,
         headStatus: HttpStatusCode = HttpStatusCode.NoContent,
-        bulkStatus: HttpStatusCode = HttpStatusCode.OK
+        bulkStatus: HttpStatusCode = HttpStatusCode.OK,
+        spareBytes: Int = 87_533,
+        spareStatus: HttpStatusCode = HttpStatusCode.OK
     ) =
         HttpClient(MockEngine { request ->
             when (request.url.host) {
                 "www.gstatic.com" -> respond("", headStatus)
                 "speed.cloudflare.com" -> respond(ByteArray(bulkBytes), bulkStatus)
+                "ajax.googleapis.com" -> respond(ByteArray(spareBytes), spareStatus)
                 else -> respond("", HttpStatusCode.NotFound)
             }
         })
@@ -536,10 +539,31 @@ class SmartConnectTest {
         assertNull(TransportCheck.miss(client()))
         assertEquals("the small request was answered 200", TransportCheck.miss(client(headStatus = HttpStatusCode.OK)))
         assertEquals("the 64 KB request brought 16384 of 65536 bytes", TransportCheck.miss(client(bulkBytes = 16 * 1024)))
-        assertEquals("the 64 KB request was answered 429", TransportCheck.miss(client(bulkStatus = HttpStatusCode.TooManyRequests)))
         assertEquals(
             "the small request: IllegalStateException: refused",
             TransportCheck.miss(HttpClient(MockEngine { throw IllegalStateException("refused") }))
+        )
+    } }
+
+    // A line's address the first site turns away: the line carried that answer.
+    @Test fun aSiteThatRefusesTheAddressIsNotTheLinesFault() = runTest { withContext(Dispatchers.Default) {
+        val refused = HttpStatusCode.Forbidden
+        assertNull(TransportCheck.miss(client(bulkBytes = 100, bulkStatus = refused)))
+        assertEquals(
+            "the 64 KB request to the spare site brought 16384 of 65536 bytes",
+            TransportCheck.miss(client(bulkStatus = refused, spareBytes = 16 * 1024))
+        )
+        assertEquals(
+            "the 64 KB request to the spare site was answered 429",
+            TransportCheck.miss(client(bulkStatus = refused, spareStatus = HttpStatusCode.TooManyRequests))
+        )
+    } }
+
+    // The freeze is the line's: no other site is asked after it.
+    @Test fun aTransferThatStopsShortIsNotAskedAgain() = runTest { withContext(Dispatchers.Default) {
+        assertEquals(
+            "the 64 KB request brought 16384 of 65536 bytes",
+            TransportCheck.miss(client(bulkBytes = 16 * 1024))
         )
     } }
 

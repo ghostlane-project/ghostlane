@@ -18,17 +18,24 @@ import kotlinx.coroutines.withTimeoutOrNull
  * address carry its first 16-20 KB and then freezes it, silently, so a HEAD passes
  * exactly where browsing then stalls. The check asks for a 204 and then for 64 KB
  * whole, through the same client.
+ *
+ * A site that answers the second question with a refusal (403, 429) has turned the
+ * exit's address away: the line carried its answer. So another site is asked.
  */
 object TransportCheck {
     const val LATENCY_URL = ChannelLatency.URL
     const val BULK_URL = "https://speed.cloudflare.com/__down?bytes=65536"
     const val BULK_BYTES = 65_536
+
+    /** Asked for the same when [BULK_URL] refuses: a file of 87 KB, never changed. */
+    const val SPARE_BULK_URL = "https://ajax.googleapis.com/ajax/libs/jquery/3.7.1/jquery.min.js"
     const val TIMEOUT_MS = 10_000L
     private const val PASSED = ""
 
     /** What a miss calls the two questions: the log hides the names of hosts. */
     private const val SMALL = "the small request"
     private const val BULK = "the 64 KB request"
+    private const val SPARE_BULK = "the 64 KB request to the spare site"
     private const val MAX_WHY = 160
 
     /** [client] is proxied through the candidate's core; its owner closes it. */
@@ -45,11 +52,18 @@ object TransportCheck {
             val said = withTimeoutOrNull(TIMEOUT_MS) {
                 val head = client.head(LATENCY_URL) { header("Cache-Control", "no-cache, no-store") }
                 if (head.status.value != 204) return@withTimeoutOrNull "$asked was answered ${head.status.value}"
-                asked = BULK
-                val bulk = client.get(BULK_URL) { header("Cache-Control", "no-cache, no-store") }
-                if (bulk.status.value !in 200..299) return@withTimeoutOrNull "$asked was answered ${bulk.status.value}"
-                val got = bulk.readRawBytes().size
-                if (got < BULK_BYTES) "$asked brought $got of $BULK_BYTES bytes" else PASSED
+                var refused = PASSED
+                for ((name, url) in listOf(BULK to BULK_URL, SPARE_BULK to SPARE_BULK_URL)) {
+                    asked = name
+                    val bulk = client.get(url) { header("Cache-Control", "no-cache, no-store") }
+                    if (bulk.status.value !in 200..299) {
+                        refused = "$asked was answered ${bulk.status.value}"
+                        continue
+                    }
+                    val got = bulk.readRawBytes().size
+                    return@withTimeoutOrNull if (got < BULK_BYTES) "$asked brought $got of $BULK_BYTES bytes" else PASSED
+                }
+                refused
             } ?: "$asked did not finish in $TIMEOUT_MS ms"
             said.takeIf { it != PASSED }
         } catch (e: CancellationException) {

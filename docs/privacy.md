@@ -80,7 +80,8 @@ None of this leaves the device unless you export and send it yourself.
 - **Smart connect**, before connecting to a server
   published over more than one kind of connection (on by default; off in the
   server-list settings). Through each kind it tries: one request to
-  `www.gstatic.com/generate_204` and a 64 KB download from `speed.cloudflare.com`.
+  `www.gstatic.com/generate_204` and a 64 KB download from `speed.cloudflare.com`,
+  or from `ajax.googleapis.com` when that site refuses the server's address.
   Outside any tunnel: one request each to `www.gstatic.com/generate_204` and
   `ya.ru`, to recognise a network that lets only domestic sites through.
 - **Room checks** for olcRTC rooms. The app asks `proofkit.org` how full each

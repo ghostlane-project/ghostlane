@@ -29,13 +29,21 @@ final class LineProbeClient: @unchecked Sendable {
         /// connection carry 16 to 20 KB and then freezes it without a word, so
         /// a line that passes a small answer is not yet one that works.
         let atLeast: Int
+        /// Asked instead when the host answers with another status: it has
+        /// turned the exit's address away, and the line carried that answer.
+        var spare: [Question] = []
     }
 
     /// What smart connect asks everywhere (`TransportCheck` in the shared
     /// Kotlin): a 204, then 64 KB whole.
     static let smartConnect = [
         Question(host: "www.gstatic.com", path: "/generate_204", status: 204, atLeast: 0),
-        Question(host: "speed.cloudflare.com", path: "/__down?bytes=65536", status: 200, atLeast: 65_536),
+        Question(
+            host: "speed.cloudflare.com", path: "/__down?bytes=65536", status: 200, atLeast: 65_536,
+            spare: [Question(
+                host: "ajax.googleapis.com", path: "/ajax/libs/jquery/3.7.1/jquery.min.js", status: 200, atLeast: 65_536
+            )]
+        ),
     ]
 
     private let port: UInt16
@@ -73,7 +81,13 @@ final class LineProbeClient: @unchecked Sendable {
 
     /// Whether every question was answered as it should be, in time.
     func passes(_ questions: [Question]) -> Bool {
-        !questions.isEmpty && questions.allSatisfy(answered)
+        !questions.isEmpty && questions.allSatisfy { question in
+            switch answer(to: question) {
+            case .right: return true
+            case .refused: return question.spare.contains { answer(to: $0) == .right }
+            case .none: return false
+            }
+        }
     }
 
     /// The system's answers for `host`, IPv4 ones first; none when it does not
@@ -125,33 +139,36 @@ final class LineProbeClient: @unchecked Sendable {
 
     // MARK: One question
 
-    private func answered(_ question: Question) -> Bool {
-        guard let fd = connected() else { return false }
+    private enum Answer { case right, refused, none }
+
+    private func answer(to question: Question) -> Answer {
+        guard let fd = connected() else { return .none }
         defer { close(fd) }
-        guard greeted(fd), asked(fd, for: question.host) else { return false }
+        guard greeted(fd), asked(fd, for: question.host) else { return .none }
         let request = "GET \(question.path) HTTP/1.1\r\nHost: \(question.host)\r\n"
             + "Cache-Control: no-cache, no-store\r\nConnection: close\r\n\r\n"
-        guard send(fd, Array(request.utf8)) else { return false }
+        guard send(fd, Array(request.utf8)) else { return .none }
 
         var head: [UInt8] = []
         let end = Array("\r\n\r\n".utf8)
         var bodyStart: Int?
         while bodyStart == nil {
-            guard head.count < Self.maxHead, let more = receive(fd, atMost: 4096), !more.isEmpty else { return false }
+            guard head.count < Self.maxHead, let more = receive(fd, atMost: 4096), !more.isEmpty else { return .none }
             let from = max(0, head.count - end.count + 1)
             head += more
             bodyStart = Self.index(of: end, in: head, from: from).map { $0 + end.count }
         }
         // "HTTP/1.1 204 No Content"
         let line = String(decoding: head.prefix { $0 != 13 }, as: UTF8.self).split(separator: " ")
-        guard line.count >= 2, line[0].hasPrefix("HTTP/1."), Int(line[1]) == question.status else { return false }
+        guard line.count >= 2, line[0].hasPrefix("HTTP/1."), let status = Int(line[1]) else { return .none }
+        guard status == question.status else { return .refused }
 
         var body = head.count - (bodyStart ?? head.count)
         while body < question.atLeast {
-            guard let more = receive(fd, atMost: 16 * 1024), !more.isEmpty else { return false }
+            guard let more = receive(fd, atMost: 16 * 1024), !more.isEmpty else { return .none }
             body += more.count
         }
-        return true
+        return .right
     }
 
     /// A connection to the core's port, tried again while the core is not
