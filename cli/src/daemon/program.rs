@@ -292,6 +292,7 @@ fn options(state_dir: &Path, log: &Log) -> Result<Options, String> {
     let program = engine_child::locate_here()?;
     let mut options = Options::new(program, state_dir.join("sessions"));
     options.module = engine_child::locate_module_here();
+    options.guest_store = Some(state_dir.join("room-guests.json"));
     options.ready_timeout = Duration::from_secs(60);
     options.log = Arc::clone(log);
     Ok(options)
