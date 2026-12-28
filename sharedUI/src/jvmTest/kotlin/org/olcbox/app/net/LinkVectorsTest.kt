@@ -74,6 +74,10 @@ class LinkVectorsTest {
             "hy2-gecko", "hy2-gecko-any-case", "hy2-gecko-no-password",
             "hy2-mport", "hy2-fm-hop", "hy2-fm-gecko-password-said-twice", "hy2-fm-older-hop", "hy2-fm-tcp-mask",
             "hy2-interval-without-end", "hy2-interval-past-the-core", "hy2-refuse-fm-mask", "refuse-fm-mask",
+            "hy2-relay", "hy2-relay-salamander", "hy2-relay-percent", "hy2-relay-mport", "hy2-fm-relay",
+            "hy2-fm-relay-and-hop", "hy2-refuse-relay-unknown", "hy2-refuse-relay-no-room",
+            "hy2-refuse-relay-no-colon", "hy2-refuse-relay-empty", "hy2-refuse-relay-space",
+            "hy2-refuse-relay-control", "hy2-refuse-relay-long", "hy2-refuse-fm-relay-turn",
             "xhttp-second-name", "refuse-websocket",
             "partner-telemost", "partner-wbstream", "partner-salutejazz", "partner-vkcalls",
             "partner-mtslink", "partner-dion", "partner-dion-slug", "partner-ktalk", "partner-vkteams",
@@ -85,7 +89,7 @@ class LinkVectorsTest {
             "providers", "transports", "labels",
         )
         assertEquals(emptySet<String>(), expected - names, "a Go link case is missing from links.json")
-        assertEquals(83, names.count { !it.startsWith("envelope-") }, "the number of exported link cases")
+        assertEquals(97, names.count { !it.startsWith("envelope-") }, "the number of exported link cases")
     }
 
     @Test fun theAppsParserOpensEveryParsedShareLink() {
@@ -102,9 +106,9 @@ class LinkVectorsTest {
         for (vector in links.list("cases")) {
             val name = vector.str("name")
             val expect = (vector["expect"] as? JsonObject) ?: continue
-            val masked = (expect["refusal"] as? JsonPrimitive)?.content == OutboundSpec.UNCARRIED_MASK
-            if (masked) {
-                assertEquals(OutboundSpec.UNCARRIED_MASK, LinkParser.parse(vector.str("line"))?.unsupported, name)
+            val refusal = (expect["refusal"] as? JsonPrimitive)?.content
+            if (refusal == OutboundSpec.UNCARRIED_MASK || refusal == OutboundSpec.UNCARRIED_RELAY) {
+                assertEquals(refusal, LinkParser.parse(vector.str("line"))?.unsupported, name)
             }
             if (vector.str("group") != "hy2" || "refusal" in expect) continue
             val spec = LinkParser.parse(vector.str("line")) as OutboundSpec.Hysteria2
@@ -116,6 +120,8 @@ class LinkVectorsTest {
                 PortHop(it.str("ports"), if ("interval" in it) it.str("interval") else null)
             }
             assertEquals(hop, spec.hop, name)
+            val relay = (expect["relay"] as? JsonObject)?.let { Relay(it.str("service"), it.str("room")) }
+            assertEquals(relay, spec.relay, name)
         }
     }
 
@@ -138,7 +144,7 @@ class LinkVectorsTest {
      */
     @Test fun everyConfigIsReadAsTheLinksTheVectorSays() {
         val cases = read("configs.json").list("cases")
-        assertEquals(34, cases.size)
+        assertEquals(35, cases.size)
         for (vector in cases) {
             val name = vector.str("name")
             val body = if ("text" in vector) vector.str("text") else vector.getValue("config").toString()

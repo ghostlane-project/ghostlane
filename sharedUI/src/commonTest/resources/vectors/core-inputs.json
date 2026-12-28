@@ -5050,5 +5050,67 @@
       },
       "config": "{\"log\":{\"loglevel\":\"warning\",\"access\":\"none\"},\"dns\":{\"queryStrategy\":\"UseIPv4\",\"fakeIp\":{\"enabled\":true,\"ipv4Pool\":\"198.18.0.0/15\"}},\"inbounds\":[{\"tag\":\"in\",\"protocol\":\"socks\",\"listen\":\"127.0.0.1\",\"port\":10810,\"settings\":{\"auth\":\"password\",\"accounts\":[{\"user\":\"ios-tun-user\",\"pass\":\"ios-tun-password\"}],\"udp\":true},\"sniffing\":{\"enabled\":true,\"destOverride\":[\"http\",\"tls\",\"quic\"],\"routeOnly\":true}}],\"outbounds\":[{\"tag\":\"out\",\"protocol\":\"hysteria\",\"settings\":{\"version\":2,\"address\":\"127.0.0.1\",\"port\":443},\"streamSettings\":{\"network\":\"hysteria\",\"security\":\"tls\",\"tlsSettings\":{\"serverName\":\"www.microsoft.com\",\"allowInsecure\":true},\"hysteriaSettings\":{\"version\":2,\"auth\":\"PASSWORD123\"},\"finalmask\":{\"udp\":[{\"type\":\"udphop\",\"settings\":{\"mode\":\"intervalRemote\",\"remotePorts\":\"443,20000-30000\"}}]}}},{\"tag\":\"dns-out\",\"protocol\":\"dns\",\"settings\":{\"rules\":[{\"action\":\"return\",\"qType\":65,\"rCode\":5},{\"action\":\"forward\",\"qType\":\"2-27,29-64,66-65535\",\"address\":\"1.1.1.1\",\"port\":53,\"outboundTag\":\"out\"}]}}],\"routing\":{\"domainStrategy\":\"AsIs\",\"rules\":[{\"type\":\"field\",\"inboundTag\":[\"in\"],\"network\":\"tcp,udp\",\"port\":53,\"outboundTag\":\"dns-out\"}]}}"
     }
+  ],
+  "relays": [
+    {
+      "name": "a-relay",
+      "link": "hysteria2://PASSWORD123@127.0.0.1:443?sni=www.microsoft.com&insecure=1&relay=dion:room-abc#RU-relay",
+      "spec": {
+        "kind": "hysteria2",
+        "password": "PASSWORD123",
+        "host": "127.0.0.1",
+        "port": 443,
+        "sni": "www.microsoft.com",
+        "obfsPassword": null,
+        "insecure": true,
+        "tag": "RU-relay",
+        "certPinSha256": null,
+        "relay": {
+          "service": "dion",
+          "room": "room-abc"
+        }
+      },
+      "config": "{\"log\":{\"loglevel\":\"warning\",\"access\":\"none\"},\"dns\":{\"queryStrategy\":\"UseIPv4\",\"fakeIp\":{\"enabled\":true,\"ipv4Pool\":\"198.18.0.0/15\"}},\"inbounds\":[{\"tag\":\"in\",\"protocol\":\"socks\",\"listen\":\"127.0.0.1\",\"port\":10810,\"settings\":{\"auth\":\"password\",\"accounts\":[{\"user\":\"ios-tun-user\",\"pass\":\"ios-tun-password\"}],\"udp\":true},\"sniffing\":{\"enabled\":true,\"destOverride\":[\"http\",\"tls\",\"quic\"],\"routeOnly\":true}}],\"outbounds\":[{\"tag\":\"out\",\"protocol\":\"hysteria\",\"settings\":{\"version\":2,\"address\":\"127.0.0.1\",\"port\":443},\"streamSettings\":{\"network\":\"hysteria\",\"security\":\"tls\",\"tlsSettings\":{\"serverName\":\"www.microsoft.com\",\"allowInsecure\":true},\"hysteriaSettings\":{\"version\":2,\"auth\":\"PASSWORD123\"},\"finalmask\":{\"udp\":[{\"type\":\"relay\",\"settings\":{\"service\":\"dion\",\"room\":\"room-abc\"}}]}}},{\"tag\":\"dns-out\",\"protocol\":\"dns\",\"settings\":{\"rules\":[{\"action\":\"return\",\"qType\":65,\"rCode\":5},{\"action\":\"forward\",\"qType\":\"2-27,29-64,66-65535\",\"address\":\"1.1.1.1\",\"port\":53,\"outboundTag\":\"out\"}]}}],\"routing\":{\"domainStrategy\":\"AsIs\",\"rules\":[{\"type\":\"field\",\"inboundTag\":[\"in\"],\"network\":\"tcp,udp\",\"port\":53,\"outboundTag\":\"dns-out\"}]}}"
+    },
+    {
+      "name": "salamander-and-a-relay",
+      "link": "hysteria2://PASSWORD123@127.0.0.1:443?sni=www.microsoft.com&obfs=salamander&obfs-password=OBFSPW&insecure=1&relay=dion%3Aroom-abc#RU-relay",
+      "spec": {
+        "kind": "hysteria2",
+        "password": "PASSWORD123",
+        "host": "127.0.0.1",
+        "port": 443,
+        "sni": "www.microsoft.com",
+        "obfsPassword": "OBFSPW",
+        "insecure": true,
+        "tag": "RU-relay",
+        "certPinSha256": null,
+        "relay": {
+          "service": "dion",
+          "room": "room-abc"
+        }
+      },
+      "config": "{\"log\":{\"loglevel\":\"warning\",\"access\":\"none\"},\"dns\":{\"queryStrategy\":\"UseIPv4\",\"fakeIp\":{\"enabled\":true,\"ipv4Pool\":\"198.18.0.0/15\"}},\"inbounds\":[{\"tag\":\"in\",\"protocol\":\"socks\",\"listen\":\"127.0.0.1\",\"port\":10810,\"settings\":{\"auth\":\"password\",\"accounts\":[{\"user\":\"ios-tun-user\",\"pass\":\"ios-tun-password\"}],\"udp\":true},\"sniffing\":{\"enabled\":true,\"destOverride\":[\"http\",\"tls\",\"quic\"],\"routeOnly\":true}}],\"outbounds\":[{\"tag\":\"out\",\"protocol\":\"hysteria\",\"settings\":{\"version\":2,\"address\":\"127.0.0.1\",\"port\":443},\"streamSettings\":{\"network\":\"hysteria\",\"security\":\"tls\",\"tlsSettings\":{\"serverName\":\"www.microsoft.com\",\"allowInsecure\":true},\"hysteriaSettings\":{\"version\":2,\"auth\":\"PASSWORD123\"},\"finalmask\":{\"udp\":[{\"type\":\"salamander\",\"settings\":{\"password\":\"OBFSPW\"}},{\"type\":\"relay\",\"settings\":{\"service\":\"dion\",\"room\":\"room-abc\"}}],\"quicParams\":{\"disableChromeParrot\":true}}}},{\"tag\":\"dns-out\",\"protocol\":\"dns\",\"settings\":{\"rules\":[{\"action\":\"return\",\"qType\":65,\"rCode\":5},{\"action\":\"forward\",\"qType\":\"2-27,29-64,66-65535\",\"address\":\"1.1.1.1\",\"port\":53,\"outboundTag\":\"out\"}]}}],\"routing\":{\"domainStrategy\":\"AsIs\",\"rules\":[{\"type\":\"field\",\"inboundTag\":[\"in\"],\"network\":\"tcp,udp\",\"port\":53,\"outboundTag\":\"dns-out\"}]}}"
+    },
+    {
+      "name": "a-relay-drops-the-hop",
+      "link": "hysteria2://PASSWORD123@127.0.0.1:443?sni=www.microsoft.com&insecure=1&mport=443,20000-30000&relay=dion:room-abc#RU-relay",
+      "spec": {
+        "kind": "hysteria2",
+        "password": "PASSWORD123",
+        "host": "127.0.0.1",
+        "port": 443,
+        "sni": "www.microsoft.com",
+        "obfsPassword": null,
+        "insecure": true,
+        "tag": "RU-relay",
+        "certPinSha256": null,
+        "relay": {
+          "service": "dion",
+          "room": "room-abc"
+        }
+      },
+      "config": "{\"log\":{\"loglevel\":\"warning\",\"access\":\"none\"},\"dns\":{\"queryStrategy\":\"UseIPv4\",\"fakeIp\":{\"enabled\":true,\"ipv4Pool\":\"198.18.0.0/15\"}},\"inbounds\":[{\"tag\":\"in\",\"protocol\":\"socks\",\"listen\":\"127.0.0.1\",\"port\":10810,\"settings\":{\"auth\":\"password\",\"accounts\":[{\"user\":\"ios-tun-user\",\"pass\":\"ios-tun-password\"}],\"udp\":true},\"sniffing\":{\"enabled\":true,\"destOverride\":[\"http\",\"tls\",\"quic\"],\"routeOnly\":true}}],\"outbounds\":[{\"tag\":\"out\",\"protocol\":\"hysteria\",\"settings\":{\"version\":2,\"address\":\"127.0.0.1\",\"port\":443},\"streamSettings\":{\"network\":\"hysteria\",\"security\":\"tls\",\"tlsSettings\":{\"serverName\":\"www.microsoft.com\",\"allowInsecure\":true},\"hysteriaSettings\":{\"version\":2,\"auth\":\"PASSWORD123\"},\"finalmask\":{\"udp\":[{\"type\":\"relay\",\"settings\":{\"service\":\"dion\",\"room\":\"room-abc\"}}]}}},{\"tag\":\"dns-out\",\"protocol\":\"dns\",\"settings\":{\"rules\":[{\"action\":\"return\",\"qType\":65,\"rCode\":5},{\"action\":\"forward\",\"qType\":\"2-27,29-64,66-65535\",\"address\":\"1.1.1.1\",\"port\":53,\"outboundTag\":\"out\"}]}}],\"routing\":{\"domainStrategy\":\"AsIs\",\"rules\":[{\"type\":\"field\",\"inboundTag\":[\"in\"],\"network\":\"tcp,udp\",\"port\":53,\"outboundTag\":\"dns-out\"}]}}"
+    }
   ]
 }

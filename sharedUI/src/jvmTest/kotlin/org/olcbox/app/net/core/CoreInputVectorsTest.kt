@@ -19,6 +19,7 @@ import kotlinx.serialization.json.putJsonObject
 import org.olcbox.app.net.LinkParser
 import org.olcbox.app.net.OutboundSpec
 import org.olcbox.app.net.PortHop
+import org.olcbox.app.net.Relay
 import org.olcbox.app.net.SocksLogin
 import org.olcbox.app.net.TlsSpec
 import org.olcbox.app.net.TransportSpec
@@ -106,6 +107,7 @@ class CoreInputVectorsTest {
                 spec.hop?.let { hop ->
                     putJsonObject("hop") { put("ports", hop.ports); hop.interval?.let { put("interval", it) } }
                 }
+                spec.relay?.let { relay -> putJsonObject("relay") { put("service", relay.service); put("room", relay.room) } }
             }
             is OutboundSpec.Trojan -> {
                 put("kind", "trojan"); put("password", spec.password); put("host", spec.host); put("port", spec.port)
@@ -154,6 +156,7 @@ class CoreInputVectorsTest {
             obfsPassword = o.textOrNull("obfsPassword"), insecure = o.flag("insecure"), tag = o.text("tag"),
             certPinSha256 = o.textOrNull("certPinSha256"), gecko = "gecko" in o && o.flag("gecko"),
             hop = o["hop"]?.jsonObject?.let { h -> PortHop(h.text("ports"), if ("interval" in h) h.text("interval") else null) },
+            relay = o["relay"]?.jsonObject?.let { r -> Relay(r.text("service"), r.text("room")) },
         )
         "trojan" -> OutboundSpec.Trojan(
             password = o.text("password"), host = o.text("host"), port = o.number("port"),
@@ -300,10 +303,15 @@ class CoreInputVectorsTest {
     }
 
     /** Lines that hop between ports are no kind's fixture: the link, the spec read from it and the config. */
-    @Test fun everyHopIsReadAndWrittenAsTheVectorSays() {
+    @Test fun everyHopIsReadAndWrittenAsTheVectorSays() = readAndWritten("hops")
+
+    /** Nor are lines that go through a relay. */
+    @Test fun everyRelayLineIsReadAndWrittenAsTheVectorSays() = readAndWritten("relays")
+
+    private fun readAndWritten(list: String) {
         val login = login(vectors.getValue("login"))
         val port = vectors.number("socksPort")
-        val failures = vectors.list("hops").mapNotNull { vector ->
+        val failures = vectors.list(list).mapNotNull { vector ->
             runCatching {
                 val spec = spec(vector.getValue("spec"))
                 assertEquals(spec, LinkParser.parse(vector.text("link")), "the link")

@@ -54,6 +54,22 @@ class LogScrubberTest {
         assertEquals("GET <host>/api", s.scrub("GET proofkit.org/api"))
     }
 
+    /** A relay line's room is its secret, as the password is: in a link and in a config. */
+    @Test fun aRelaysRoomGoes() {
+        for (line in listOf(
+            "import hysteria2://pw@203.0.113.9:443?relay=dion:zzsecretzz#DE",
+            "import hy2://pw@[2001:db8::1]:443?sni=s.example&relay=dion%3Azzsecretzz",
+            "import hy2://pw@192.168.1.1:443?RELAY=dion:zzsecretzz&sni=s.example",
+            "import hy2://pw@192.168.1.1:443?fm=%7B%22udp%22%3A%5B%7B%22type%22%3A%22relay%22%2C%22room%22%3A%22zzsecretzz%22%7D%5D%7D",
+            "{\"type\":\"relay\",\"settings\":{\"service\":\"dion\",\"room\":\"zzsecretzz\"}}",
+            "{\"room\": \"zz\\\"secretzz\"}",
+        )) {
+            val out = s.scrub(line)
+            assertFalse(out.contains("secretzz"), out)
+        }
+        assertEquals("relay=<id>&sni=x", s.scrub("relay=dion:abc&sni=x"))
+    }
+
     @Test fun anOrdinaryLineComesBackUntouched() {
         // The regressions that matter are the ones that eat text nobody was hiding.
         for (line in listOf(
