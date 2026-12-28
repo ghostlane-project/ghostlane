@@ -189,7 +189,10 @@ object IosCore {
         val asked = location.rawLink?.let { LinkParser.parse(it) }
             ?: return IosStart.Refused(refused(location, NO_LINK))
         val named = CoreLines.of(asked) != null && !XrayConfig.isIpLiteral(asked.host)
-        val spec = if (named) CoreLines.pinHost(asked, HOST_PIN_PLACEHOLDER) else asked
+        val pinned = if (named) CoreLines.pinHost(asked, HOST_PIN_PLACEHOLDER) else asked
+        // Inside the tunnel the system's resolver is the tunnel's own. The
+        // placeholders are the extension's to fill in (`DirectResolver.substitute`).
+        val spec = CoreLines.relayResolvers(pinned, CoreDns.directResolvers(DirectDns.Placeholder))
         val choice = choose(spec)
         val line = choice.line
         if (choice.engine != IosEngine.RUST || line == null) {
@@ -248,7 +251,9 @@ object IosCore {
      */
     fun probeConfig(location: LocationConfig, login: SocksLogin, port: Int): String? {
         val start = start(location) as? IosStart.Core ?: return null
-        return handOver(start, build(start.spec, login, Routing.Global, null, verboseLogs = false, socksPort = port))
+        // Asked before the tunnel is: the system's resolver answers, and nothing fills a placeholder in.
+        val spec = CoreLines.relayResolvers(start.spec, emptyList())
+        return handOver(start, build(spec, login, Routing.Global, null, verboseLogs = false, socksPort = port))
     }
 
     /** Why a location whose link the app does not read is refused. */

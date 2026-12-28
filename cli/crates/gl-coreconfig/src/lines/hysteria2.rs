@@ -137,6 +137,12 @@ impl Line for Hysteria2 {
                 let mut relay_settings = Object::new();
                 relay_settings.put("service", &relay.service);
                 relay_settings.put("room", &relay.room);
+                if !relay.resolvers.is_empty() {
+                    relay_settings.put(
+                        "resolvers",
+                        relay.resolvers.iter().map(Json::from).collect::<Vec<_>>(),
+                    );
+                }
                 let mut mask = Object::new();
                 mask.put("type", "relay");
                 mask.put("settings", relay_settings);

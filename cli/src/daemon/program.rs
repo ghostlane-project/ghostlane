@@ -141,6 +141,7 @@ pub fn spec_from_link(raw: &str) -> Result<Spec, String> {
             relay: line.relay.map(|relay| Relay {
                 service: relay.service,
                 room: relay.room,
+                resolvers: Vec::new(),
             }),
         }));
     }
@@ -156,6 +157,20 @@ fn resolved(spec: Spec) -> Result<Spec, String> {
     }
     let address = names::address(spec.host()).ok_or("the server's name does not resolve")?;
     Ok(pin_host(&spec, &address.to_string()))
+}
+
+/// In a tunnel a relay's names are asked of the public resolvers: the engine's
+/// uid is let past the tun, a system resolver's process is not.
+fn in_mode(mut spec: Spec, mode: &str) -> Spec {
+    if let Spec::Hysteria2(Hysteria2 {
+        relay: Some(relay), ..
+    }) = &mut spec
+    {
+        if mode == "tun" {
+            relay.resolvers = names::PUBLIC_DNS.iter().map(ToString::to_string).collect();
+        }
+    }
+    spec
 }
 
 /// What the proxy's own inbound is.
@@ -356,7 +371,7 @@ fn start_front(
             )),
         )?
     } else {
-        let spec = resolved(spec_from_link(&p.line)?)?;
+        let spec = in_mode(resolved(spec_from_link(&p.line)?)?, &p.mode);
         core_config(&spec, probe_port, &login, user.as_ref(), None)?
     };
     let core = engine_child::start_core(

@@ -74,4 +74,10 @@ object CoreLines {
         if (XrayConfig.isIpLiteral(spec.host)) return spec
         return of(spec)?.pinHost(spec, address) ?: spec
     }
+
+    /** [spec] whose relay, when it goes through one, asks [resolvers] for the names on the way to it ([Relay.resolvers]). */
+    fun relayResolvers(spec: OutboundSpec, resolvers: List<String>): OutboundSpec {
+        val relay = (spec as? OutboundSpec.Hysteria2)?.relay ?: return spec
+        return spec.copy(relay = relay.copy(resolvers = resolvers))
+    }
 }

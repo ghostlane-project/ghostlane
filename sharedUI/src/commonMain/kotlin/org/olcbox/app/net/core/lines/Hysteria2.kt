@@ -1,5 +1,6 @@
 package org.olcbox.app.net.core.lines
 
+import kotlinx.serialization.json.add
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.put
@@ -105,7 +106,12 @@ internal object Hysteria2 : CoreLine {
                         spec.relay?.let { relay ->
                             addJsonObject {
                                 put("type", "relay")
-                                putJsonObject("settings") { put("service", relay.service); put("room", relay.room) }
+                                putJsonObject("settings") {
+                                    put("service", relay.service); put("room", relay.room)
+                                    if (relay.resolvers.isNotEmpty()) {
+                                        putJsonArray("resolvers") { relay.resolvers.forEach { add(it) } }
+                                    }
+                                }
                             }
                         }
                     }

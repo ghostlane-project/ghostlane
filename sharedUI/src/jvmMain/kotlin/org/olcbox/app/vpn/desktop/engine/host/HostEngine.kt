@@ -9,6 +9,7 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import org.olcbox.app.desktop.DesktopOs
 import org.olcbox.app.desktop.DesktopPaths
+import org.olcbox.app.net.DirectDns
 import org.olcbox.app.net.HandedRouting
 import org.olcbox.app.net.OutboundSpec
 import org.olcbox.app.net.Routing
@@ -17,6 +18,7 @@ import org.olcbox.app.net.XrayConfig
 import org.olcbox.app.net.XrayGeodata
 import org.olcbox.app.net.withSetsHanded
 import org.olcbox.app.net.core.CoreConfig
+import org.olcbox.app.net.core.CoreDns
 import org.olcbox.app.net.core.CoreInbound
 import org.olcbox.app.net.core.CoreLines
 import org.olcbox.app.net.core.CoreRefusal
@@ -151,7 +153,8 @@ internal object HostSession {
         CoreLines.of(asked) ?: refuse(CoreRefusal.noLine(asked))
         val bind = request.bindInterface ?: if (request.autoDetectInterface) defaultInterface() else null
         val named = !XrayConfig.isIpLiteral(asked.host)
-        val spec = if (named) CoreLines.pinHost(asked, serverAddress(asked.host, request.serverResolver, bind)) else asked
+        val pinned = if (named) CoreLines.pinHost(asked, serverAddress(asked.host, request.serverResolver, bind)) else asked
+        val spec = CoreLines.relayResolvers(pinned, relayResolvers(request.serverResolver, bind))
         CoreRefusal.of(spec)?.let { refuse(it) }
         // The sets of the list in use are read from the engine's geodata directory, as Re:filter's
         // list is for "only blocked sites".
@@ -174,6 +177,18 @@ internal object HostSession {
             refuse(e.message ?: "the core refuses this config")
         }
         return Line(spec, core, bind, named, lan, geodataPath, handed.setsLeftOut)
+    }
+
+    /**
+     * Who a relay's line asks for the names on the way to the relay: inside a
+     * tunnel, or bound past one, the system's resolver may be the tunnel's own,
+     * so the network's and the public ones are named. A system proxy's line
+     * leaves it to the system.
+     */
+    fun relayResolvers(resolver: DirectDns?, bind: String?): List<String> {
+        val named = resolver as? DirectDns.Servers
+        if (bind == null && named == null) return emptyList()
+        return CoreDns.directResolvers(named ?: DirectDns.Servers(emptyList()))
     }
 
     /** The session file: protocol 1, the halves given, and the interface to bind to. */

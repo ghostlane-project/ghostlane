@@ -187,6 +187,9 @@ pub struct Hysteria2 {
 pub struct Relay {
     pub service: String,
     pub room: String,
+    /// Who is asked for the names on the way to the relay; none for the system's resolver.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub resolvers: Vec<String>,
 }
 
 /// The app's `PortHop`, as the core's `udphop` mask takes it.

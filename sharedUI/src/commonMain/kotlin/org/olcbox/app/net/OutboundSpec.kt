@@ -181,7 +181,17 @@ sealed interface OutboundSpec {
  * dial the core asks [service] for a relay, with [room] as what lets it in. The
  * room is as secret as the line's password.
  */
-data class Relay(val service: String, val room: String) {
+data class Relay(
+    val service: String,
+    val room: String,
+    /**
+     * Who is asked for the names on the way to the relay, as addresses, all at
+     * once, past any tunnel; empty for the system's resolver. A platform sets
+     * them before a build ([org.olcbox.app.net.core.CoreLines.relayResolvers]):
+     * no link says them.
+     */
+    val resolvers: List<String> = emptyList(),
+) {
     companion object {
         /** The services this version knows. */
         private val SERVICES = setOf("dion")

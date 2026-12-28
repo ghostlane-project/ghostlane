@@ -40,6 +40,9 @@ A Hysteria2 link may ask to go through a relay:
 named service for a relay each time it dials, and the server is an ordinary Hysteria2 server.
 The room is as secret as the password. A link naming a service the app does not know, or no
 room, says so instead of being dialled without the relay.
+Where the system's resolver would be the tunnel's own (the iPhone, the desktop's and the CLI's
+tunnel), the names on the way to the relay are asked of public resolvers, and in the app of your
+network's too.
 
 A VMess link with an older panel's `aid` above 0, or with a cipher such as `none`, `zero`
 or `aes-128-cfb`, works where the server also takes VMess AEAD, which is what Ghostlane
@@ -77,7 +80,7 @@ Any server that speaks VLESS over HTTPUpgrade behind TLS can serve it. The app s
 line as **WebTunnel**, with a filter of its own. The name is the one the Tor Project gave its
 bridges of this shape; the app does not connect to Tor bridges.
 
-A list that names one server's lines `DE`, `DE · Hysteria2`, `DE · WebTunnel` and `DE · XHTTP`
+A list that names one server's lines `DE`, `DE · Hysteria2`, `DE · WebTunnel`, `DE · XHTTP` and `DE · Relay`
 gets all of them tried as one server by smart connect.
 
 ## olcRTC and the meeting services

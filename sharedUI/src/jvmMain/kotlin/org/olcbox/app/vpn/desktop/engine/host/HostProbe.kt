@@ -230,6 +230,9 @@ internal class HostProbe(
     private inner class Starter : TransportProbe.RustStarter {
         private val running = ConcurrentHashMap.newKeySet<HostProcess>()
 
+        override fun relayResolvers(resolver: DirectDns?, bindInterface: String?): List<String> =
+            HostSession.relayResolvers(resolver, bindInterface)
+
         override suspend fun start(spec: OutboundSpec, config: String, bindInterface: String?): TransportProbe.Core {
             // The run the native start made, kept here as well: when the caller is
             // cancelled while the start waits, the wait ends all the same and
