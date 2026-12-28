@@ -63,7 +63,7 @@ static HevTask *task_lwip_timer;
 static HevList session_set;
 static const HevSocks5FlowGate *flow_gate;
 
-/* How long a new flow waits for the gate's answer, then it is refused. */
+/* How long a new flow waits for the gate's answer, then it is given up. */
 #define FLOW_ANSWER_MS 1000
 /* How long a refused UDP flow is kept, so that its packets are not asked again. */
 #define FLOW_REFUSED_UDP_MS 10000
@@ -109,11 +109,13 @@ monotonic_ms (void)
 
 /*
  * Waits, in the session's own task, for what the gate says of its flow: the
- * other tasks run on meanwhile.
+ * other tasks run on meanwhile. 1 to carry, 0 refused, below zero when no
+ * answer came in time, which is not a refusal.
  */
 static int
 flow_carried (HevSocks5SessionData *sd)
 {
+    HevSocks5 *socks = HEV_SOCKS5 (sd->self);
     long long deadline;
     int res = -1;
 
@@ -121,7 +123,8 @@ flow_carried (HevSocks5SessionData *sd)
         return 1;
 
     deadline = monotonic_ms () + FLOW_ANSWER_MS;
-    while (run) {
+    /* A timeout of zero is the session terminated: there is nothing to dial. */
+    while (run && hev_socks5_get_timeout (socks)) {
         res = flow_gate->answer (sd->ticket);
         if (res >= 0 || monotonic_ms () >= deadline)
             break;
@@ -129,7 +132,7 @@ flow_carried (HevSocks5SessionData *sd)
     }
     flow_gate->done (sd->ticket);
 
-    return res > 0;
+    return hev_socks5_get_timeout (socks) ? res : -1;
 }
 
 static void
@@ -241,10 +244,15 @@ hev_socks5_session_task_entry (void *data)
     sd = container_of (hev_socks5_session_get_node (s), HevSocks5SessionData,
                        node);
 
-    /* A refused TCP connection is reset by the session's end below. */
-    if (flow_carried (sd))
+    /*
+     * A TCP connection not carried is reset by the session's end below. A UDP
+     * flow that was refused is held; one nobody answered for ends here, so
+     * its next packet asks again.
+     */
+    int carried = flow_carried (sd);
+    if (carried > 0)
         hev_socks5_session_run (s);
-    else if (sd->is_udp)
+    else if (carried == 0 && sd->is_udp)
         hold_refused_udp (sd);
 
     hev_socks5_tunnel_delete_session (hev_socks5_session_get_node (s));

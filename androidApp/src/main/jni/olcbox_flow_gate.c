@@ -36,6 +36,12 @@ static Slot *slot_of(int ticket)
     return slot->state != FREE && slot->ticket == ticket ? slot : 0;
 }
 
+// Whether ticket a was given out before ticket b: they count up, in 31 bits.
+static int before(int a, int b)
+{
+    return (int32_t) (((uint32_t) a - (uint32_t) b) << 1) < 0;
+}
+
 static int ask(int protocol, int addr_len, const void *app, unsigned short app_port,
                const void *dest, unsigned short dest_port)
 {
@@ -142,14 +148,18 @@ int olcbox_flow_gate_take(int64_t run, uint8_t question[OLCBOX_FLOW_QUESTION_MAX
     pthread_mutex_lock(&lock);
     while (run > closed_run && run != refused_run && run >= current_run) {
         if (run == current_run && asked > 0) {
+            // The oldest first: its flow has the least time left.
+            Slot *next = 0;
             for (int i = 0; i < SLOTS; i++) {
-                if (slots[i].state == ASKED) {
-                    slots[i].state = TAKEN;
-                    asked--;
-                    length = slots[i].length;
-                    memcpy(question, slots[i].question, length);
-                    break;
+                if (slots[i].state == ASKED && (next == 0 || before(slots[i].ticket, next->ticket))) {
+                    next = &slots[i];
                 }
+            }
+            if (next != 0) {
+                next->state = TAKEN;
+                asked--;
+                length = next->length;
+                memcpy(question, next->question, length);
             }
             break;
         }

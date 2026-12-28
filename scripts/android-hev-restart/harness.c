@@ -40,6 +40,13 @@
 //   fresh-session  A stop that arrives with a connection whose session has not
 //                  run yet. The native thread still returns at once.
 //   dead-tun       A stop after the tun's reads began to fail. The same.
+//   gate-restart   With the flow gate on (olcbox_flow_gate.c): a stop with
+//                  questions open, then a start again.
+//   gate-unanswered  No answer in time ends a connection and holds no UDP
+//                  flow; a refusal holds it.
+//   gate-dropped   A connection the app resets while its question is open is
+//                  not dialled.
+//   gate-oldest    The oldest question is taken first.
 //   second-start   A start while a run is in progress, through the function
 //                  the JNI entry calls (olcbox_tun2socks_run.c). It is refused
 //                  and the run goes on. In the field: SIGABRT in netif_add.
@@ -66,6 +73,7 @@
 #include <lwip/udp.h>
 
 #include "hev-main.h"
+#include "olcbox_flow_gate.h"
 #include "olcbox_tun2socks_run.h"
 
 // How long a stopped run may take to return. With nothing wrong it is a few
@@ -724,7 +732,7 @@ static void start_wrapped(struct run *run) {
     if (pthread_create(&run->thread, NULL, wrapped_run_entry, run) != 0) failed("no thread for a run");
 }
 
-static void second_start(void) {
+static void write_config_file(void) {
     const char *dir = getenv("TMPDIR");
     snprintf(config_path, sizeof config_path, "%s/hev-restart-XXXXXX", dir && dir[0] ? dir : "/tmp");
     int file = mkstemp(config_path);
@@ -732,6 +740,10 @@ static void second_start(void) {
         failed("the configuration could not be written to %s: %s", config_path, strerror(errno));
     }
     close(file);
+}
+
+static void second_start(void) {
+    write_config_file();
 
     struct run run;
     start_wrapped(&run);
@@ -757,7 +769,157 @@ static void second_start(void) {
     app_opens(FIRST_PORT + 101);
     wait_for_synack(FIRST_PORT + 101);
     stop(&run, "the run started after it");
-    unlink(config_path);
+}
+
+// The flow gate, answered as the service answers it: a thread of the app's
+// takes each question and says, by the app's port, carry, refuse or nothing.
+enum { LEAVE_OPEN, CARRY, REFUSE };
+
+static atomic_int gate_policy[PORTS];
+static atomic_int gate_asked[PORTS];
+static atomic_int gate_ticket[PORTS];
+
+struct answering {
+    pthread_t thread;
+    int64_t run;
+    struct run native;
+};
+
+static void *answering_entry(void *arg) {
+    struct answering *self = arg;
+    uint8_t question[OLCBOX_FLOW_QUESTION_MAX];
+    while (olcbox_flow_gate_take(self->run, question) > 0) {
+        // IPv4: ticket (4), protocol, length, address (4), the app's port (2).
+        int ticket = (int)get32(question);
+        int port = (question[10] << 8 | question[11]) - FIRST_PORT;
+        if (port < 0 || port >= PORTS) continue;
+        atomic_store(&gate_ticket[port], ticket);
+        atomic_fetch_add(&gate_asked[port], 1);
+        int policy = atomic_load(&gate_policy[port]);
+        if (policy != LEAVE_OPEN) olcbox_flow_gate_answer(ticket, policy == CARRY);
+    }
+    return NULL;
+}
+
+static void *gated_run_entry(void *arg) {
+    struct answering *self = arg;
+    self->native.result = olcbox_tun2socks_run(config_path, dup(tun_hev), self->run);
+    atomic_store(&self->native.returned, 1);
+    return NULL;
+}
+
+static void start_gated(struct answering *self, int64_t run) {
+    self->run = run;
+    atomic_store(&self->native.returned, 0);
+    if (pthread_create(&self->native.thread, NULL, gated_run_entry, self) != 0) failed("no thread for a run");
+    if (pthread_create(&self->thread, NULL, answering_entry, self) != 0) failed("no thread to answer the gate");
+}
+
+static void stop_gated(struct answering *self, const char *when) {
+    stop(&self->native, when);
+    // The run is over, so the thread that answers for it ends.
+    pthread_join(self->thread, NULL);
+}
+
+static void wait_for_question(int port, int times) {
+    long long until = now_ms() + STEP_BOUND_MS;
+    while (atomic_load(&gate_asked[port - FIRST_PORT]) < times) {
+        if (now_ms() > until) failed("port %d was asked about %d times, not %d", port,
+                                     atomic_load(&gate_asked[port - FIRST_PORT]), times);
+        read_tun(5);
+    }
+}
+
+static int socks_connection_waits(int ms) {
+    struct pollfd listener = {socks_listener, POLLIN, 0};
+    return poll(&listener, 1, ms) > 0;
+}
+
+// A connection opened through to the question about it.
+static void app_connects(int port) {
+    app_opens(port);
+    wait_for_synack(port);
+    app_acknowledges(port);
+}
+
+// A stop with questions open, then a start again in the same process.
+static void gate_restart(void) {
+    struct answering one, two;
+    atomic_store(&gate_policy[1], CARRY);
+    start_gated(&one, 1);
+    app_connects(FIRST_PORT + 1);
+    wait_for_sessions(1);
+    app_connects(FIRST_PORT + 2);
+    app_sends_datagram(FIRST_PORT + 3);
+    wait_for_question(FIRST_PORT + 2, 1);
+    wait_for_question(FIRST_PORT + 3, 1);
+    stop_gated(&one, "questions open");
+    nothing_is_left("a stop with questions open");
+
+    atomic_store(&gate_policy[101], CARRY);
+    start_gated(&two, 2);
+    // The late answer of the run before is nobody's.
+    olcbox_flow_gate_answer(atomic_load(&gate_ticket[2]), 1);
+    app_connects(FIRST_PORT + 101);
+    wait_for_sessions(2);
+    stop_gated(&two, "the run after it");
+    nothing_is_left("the second stop");
+}
+
+// No answer in time is not a refusal: the connection ends, and a UDP flow is
+// asked about again at its next packet. A refused UDP flow is not.
+static void gate_unanswered(void) {
+    struct answering run;
+    atomic_store(&gate_policy[3], REFUSE);
+    start_gated(&run, 1);
+    app_connects(FIRST_PORT + 1);
+    app_sends_datagram(FIRST_PORT + 2);
+    app_sends_datagram(FIRST_PORT + 3);
+    wait_for_question(FIRST_PORT + 2, 1);
+    wait_for_question(FIRST_PORT + 3, 1);
+    long long until = now_ms() + STEP_BOUND_MS;
+    while (!reset_seen[1]) {
+        if (now_ms() > until) failed("the connection nobody answered for was not reset");
+        read_tun(20);
+    }
+    sleep_ms(300);
+    app_sends_datagram(FIRST_PORT + 3);
+    app_sends_datagram(FIRST_PORT + 2);
+    wait_for_question(FIRST_PORT + 2, 2);
+    if (atomic_load(&gate_asked[3]) != 1) failed("a refused UDP flow was asked about again");
+    if (socks_connection_waits(200)) failed("a flow that was not carried was dialled");
+    stop_gated(&run, "flows nobody answered for");
+}
+
+// A connection the app drops while its question is open is not dialled.
+static void gate_dropped(void) {
+    struct answering run;
+    start_gated(&run, 1);
+    app_connects(FIRST_PORT + 1);
+    wait_for_question(FIRST_PORT + 1, 1);
+    app_sends(FIRST_PORT + 1, app_seq(FIRST_PORT + 1) + 1, 0, FLAG_RST);
+    sleep_ms(100);
+    olcbox_flow_gate_answer(atomic_load(&gate_ticket[1]), 1);
+    if (socks_connection_waits(1500)) failed("a connection the app had dropped was dialled");
+    stop_gated(&run, "a connection dropped while asked about");
+}
+
+// The oldest question first, whichever slot of the table holds it.
+static void gate_oldest(void) {
+    const uint8_t app[4] = {10, 0, 88, 88}, dest[4] = {93, 184, 216, 34};
+    uint8_t question[OLCBOX_FLOW_QUESTION_MAX];
+    olcbox_flow_gate_open(1);
+    // Up to the table's last slot, so that the next but one is in its first.
+    for (int i = 0; i < 2046; i++) {
+        olcbox_flow_gate.done(olcbox_flow_gate.ask(IPPROTO_TCP, 4, app, 1, dest, 443));
+    }
+    int older = olcbox_flow_gate.ask(IPPROTO_TCP, 4, app, 1, dest, 443);
+    int newer = olcbox_flow_gate.ask(IPPROTO_TCP, 4, app, 2, dest, 443);
+    if (olcbox_flow_gate_take(1, question) == 0 || (int)get32(question) != older) {
+        failed("question %d was taken before the older %d", (int)get32(question), older);
+    }
+    if (olcbox_flow_gate_take(1, question) == 0 || (int)get32(question) != newer) failed("the newer question was lost");
+    olcbox_flow_gate_close(1);
 }
 
 int main(int argc, char **argv) {
@@ -776,6 +938,10 @@ int main(int argc, char **argv) {
         {"fresh-session", fresh_session},
         {"dead-tun", dead_tun},
         {"second-start", second_start},
+        {"gate-restart", gate_restart},
+        {"gate-unanswered", gate_unanswered},
+        {"gate-dropped", gate_dropped},
+        {"gate-oldest", gate_oldest},
     };
     int tun[2];
 
@@ -795,7 +961,9 @@ int main(int argc, char **argv) {
 
     for (size_t i = 0; argc == 2 && i < sizeof cases / sizeof cases[0]; i++) {
         if (strcmp(argv[1], cases[i].name) != 0) continue;
+        if (strncmp(cases[i].name, "gate-", 5) == 0) write_config_file();
         cases[i].run();
+        if (config_path[0]) unlink(config_path);
         printf("ok: %s\n", cases[i].name);
         return 0;
     }
