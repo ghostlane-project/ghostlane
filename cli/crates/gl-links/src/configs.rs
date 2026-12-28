@@ -10,6 +10,7 @@ use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use base64::Engine;
 use serde_json::{Map, Value};
 
+use crate::share::Relay;
 use crate::text::percent_encode;
 use crate::yaml;
 
@@ -240,6 +241,7 @@ fn xray_server(outbound: &Object) -> Option<Server> {
         obfs: masks.obfs,
         gecko: masks.gecko,
         hop: masks.hop,
+        relay: masks.relay,
         tls,
         transport,
     }
@@ -293,17 +295,20 @@ pub(crate) struct Masks {
     pub(crate) obfs: String,
     pub(crate) gecko: bool,
     pub(crate) hop: Option<PortHop>,
+    pub(crate) relay: Option<Relay>,
 }
 
 /// The masks of an Xray `finalmask`, the app's `ServerConfigs.masksOf`; none
 /// when one of them is something the server has to know and a link does not
-/// say. For Hysteria 2 that is any UDP mask but Salamander, port hopping and
-/// noise; the other protocols' lines run over TCP.
+/// say. For Hysteria 2 that is any UDP mask but Salamander, port hopping,
+/// noise and a relay of a service that is known (no hop with it); the other
+/// protocols' lines run over TCP.
 pub(crate) fn masks_of(finalmask: &Object, hysteria: bool) -> Option<Masks> {
     let mut masks = Masks {
         obfs: String::new(),
         gecko: false,
         hop: None,
+        relay: None,
     };
     let mut hop_mask = false;
     for mask in objects(finalmask, "udp") {
@@ -323,6 +328,16 @@ pub(crate) fn masks_of(finalmask: &Object, hysteria: bool) -> Option<Masks> {
                 }
             }
             "noise" => {}
+            // One relay, of a service that takes a room: `turn`, with its servers, is not carried.
+            "relay" if hysteria => {
+                if masks.relay.is_some() {
+                    return None;
+                }
+                masks.relay = Some(Relay::of(
+                    &text(settings, "service"),
+                    &text(settings, "room"),
+                )?);
+            }
             _ if hysteria => return None,
             _ => {}
         }
@@ -340,6 +355,9 @@ pub(crate) fn masks_of(finalmask: &Object, hysteria: bool) -> Option<Masks> {
             .any(|mask| lower(mask, "type") != "fragment")
     {
         return None;
+    }
+    if masks.relay.is_some() {
+        masks.hop = None;
     }
     Some(masks)
 }
@@ -514,6 +532,7 @@ fn sing_box_server(outbound: &Object) -> Option<Server> {
                 PortHop::of(&ports, &text(outbound, "hop_interval"))
             })
             .flatten(),
+        relay: None,
         tls,
         transport,
     }
@@ -641,6 +660,7 @@ fn clash_server(proxy: &Object) -> Option<Server> {
         },
         gecko: lower(proxy, "obfs") == "gecko",
         hop,
+        relay: None,
         tls,
         transport,
     }
@@ -745,6 +765,8 @@ struct Server {
     gecko: bool,
     /// Hysteria 2's ports to hop through.
     hop: Option<PortHop>,
+    /// The relay a Hysteria 2 line goes through.
+    relay: Option<Relay>,
     tls: Option<Tls>,
     transport: Transport,
 }
@@ -800,6 +822,11 @@ impl Server {
                 ))
             })
             .unwrap_or_default();
+        let relay = self
+            .relay
+            .as_ref()
+            .map(|relay| format!("{}:{}", relay.service, relay.room))
+            .unwrap_or_default();
         let fields: Vec<(&str, &str)> = match self.protocol {
             "ss" => Vec::new(),
             "hysteria2" => vec![
@@ -817,6 +844,7 @@ impl Server {
                 ("pinSHA256", &tls.pin),
                 ("mport", mport),
                 ("fm", &fm),
+                ("relay", &relay),
             ],
             _ => vec![
                 (

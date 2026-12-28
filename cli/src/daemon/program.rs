@@ -24,7 +24,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use coreconfig::spec::{Hysteria2, PortHop, Vless};
+use coreconfig::spec::{Hysteria2, PortHop, Relay, Vless};
 use coreconfig::{
     build_plan, pin_host, text::is_ip_literal, Own, Plan, SocksLogin, Spec, Transport,
 };
@@ -137,6 +137,10 @@ pub fn spec_from_link(raw: &str) -> Result<Spec, String> {
             hop: line.hop.map(|hop| PortHop {
                 ports: hop.ports,
                 interval: hop.interval,
+            }),
+            relay: line.relay.map(|relay| Relay {
+                service: relay.service,
+                room: relay.room,
             }),
         }));
     }

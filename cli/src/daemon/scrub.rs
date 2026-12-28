@@ -7,7 +7,41 @@ pub fn scrub(text: &str) -> String {
     let text = hide_uuid(&text);
     let text = hide_urls(&text);
     let text = hide_sub_paths(&text);
+    let text = hide_relay_masks(&text);
     hide_credentials(&text)
+}
+
+/// A relay line's room is as secret as a password. In a core config it is a
+/// `"room"` text, and in a link's `fm=` it is percent-encoded JSON.
+fn hide_relay_masks(text: &str) -> String {
+    replace_matches(text, |bytes, at| {
+        let rest = bytes.get(at..)?;
+        if rest.len() >= 3 && rest[..3].eq_ignore_ascii_case(b"fm=") {
+            let mut end = at + 3;
+            while end < bytes.len() && !b"&# \t\n\r\"'<>".contains(&bytes[end]) {
+                end += 1;
+            }
+            let value = String::from_utf8_lossy(&bytes[at + 3..end]).to_ascii_lowercase();
+            return value.contains("relay").then(|| (end, "fm=…".to_string()));
+        }
+        let after = at + rest.starts_with(b"\"room\"").then_some(6)?;
+        let skip = |from: usize| {
+            from + bytes[from..]
+                .iter()
+                .take_while(|b| b.is_ascii_whitespace())
+                .count()
+        };
+        let colon = skip(after);
+        let quote = (bytes.get(colon) == Some(&b':')).then(|| skip(colon + 1))?;
+        if bytes.get(quote) != Some(&b'"') {
+            return None;
+        }
+        let mut end = quote + 1;
+        while end < bytes.len() && bytes[end] != b'"' {
+            end += if bytes[end] == b'\\' { 2 } else { 1 };
+        }
+        (end < bytes.len()).then(|| (end + 1, "\"room\":\"…\"".to_string()))
+    })
 }
 
 fn is_hex(byte: u8) -> bool {
@@ -133,7 +167,7 @@ fn hide_sub_paths(text: &str) -> String {
 fn hide_credentials(text: &str) -> String {
     replace_matches(text, |bytes, at| {
         let rest = bytes.get(at..)?;
-        let names: [&[u8]; 4] = [b"token=", b"key=", b"password=", b"pass="];
+        let names: [&[u8]; 5] = [b"token=", b"key=", b"password=", b"pass=", b"relay="];
         let name = names.iter().find(|name| {
             rest.len() >= name.len() && rest[..name.len()].eq_ignore_ascii_case(name)
         })?;
@@ -170,6 +204,20 @@ fn replace_matches(text: &str, find: impl Fn(&[u8], usize) -> Option<(usize, Str
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_relays_room_is_hidden_in_a_link_and_a_config() {
+        for line in [
+            "hy2://pw@192.0.2.1:443?relay=dion:zzsecretzz#DE",
+            "hy2://pw@192.0.2.1:443?sni=s&RELAY=dion%3Azzsecretzz",
+            "hy2://pw@192.0.2.1:443?fm=%7B%22type%22%3A%22relay%22%2C%22room%22%3A%22zzsecretzz%22%7D",
+            r#"{"service":"dion","room":"zzsecretzz"}"#,
+            r#"{"room" : "zz\"secretzz"}"#,
+        ] {
+            let out = scrub(line);
+            assert!(!out.contains("secretzz"), "{out}");
+        }
+    }
 
     #[test]
     fn a_name_that_is_not_ascii_comes_out_as_it_went_in() {

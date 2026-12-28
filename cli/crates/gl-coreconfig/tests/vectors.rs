@@ -104,11 +104,21 @@ fn login(v: &Value) -> SocksLogin {
 /// config the app writes for it.
 #[test]
 fn every_hop_is_written_as_the_app_writes_it() {
+    written_as_the_app_writes("hops");
+}
+
+/// Nor are lines that go through a relay.
+#[test]
+fn every_relay_line_is_written_as_the_app_writes_it() {
+    written_as_the_app_writes("relays");
+}
+
+fn written_as_the_app_writes(name: &str) {
     let v = vectors();
     let login = login(&v["login"]);
     let port = v["socksPort"].as_i64().expect("socksPort") as i32;
     let mut failures = Vec::new();
-    for hop in list(&v, "hops") {
+    for hop in list(&v, name) {
         let written = build(&spec(&hop["spec"]), &login, port, false).expect("a config");
         if let Some(why) = difference(text(hop, "config").as_bytes(), &written) {
             failures.push(format!("{}: {why}", text(hop, "name")));
