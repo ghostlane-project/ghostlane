@@ -107,7 +107,12 @@ class CoreInputVectorsTest {
                 spec.hop?.let { hop ->
                     putJsonObject("hop") { put("ports", hop.ports); hop.interval?.let { put("interval", it) } }
                 }
-                spec.relay?.let { relay -> putJsonObject("relay") { put("service", relay.service); put("room", relay.room) } }
+                spec.relay?.let { relay ->
+                    putJsonObject("relay") {
+                        put("service", relay.service); put("room", relay.room)
+                        if (relay.resolvers.isNotEmpty()) putJsonArray("resolvers") { relay.resolvers.forEach { add(it) } }
+                    }
+                }
             }
             is OutboundSpec.Trojan -> {
                 put("kind", "trojan"); put("password", spec.password); put("host", spec.host); put("port", spec.port)
@@ -156,7 +161,9 @@ class CoreInputVectorsTest {
             obfsPassword = o.textOrNull("obfsPassword"), insecure = o.flag("insecure"), tag = o.text("tag"),
             certPinSha256 = o.textOrNull("certPinSha256"), gecko = "gecko" in o && o.flag("gecko"),
             hop = o["hop"]?.jsonObject?.let { h -> PortHop(h.text("ports"), if ("interval" in h) h.text("interval") else null) },
-            relay = o["relay"]?.jsonObject?.let { r -> Relay(r.text("service"), r.text("room")) },
+            relay = o["relay"]?.jsonObject?.let { r ->
+                Relay(r.text("service"), r.text("room"), r["resolvers"]?.jsonArray?.map { it.jsonPrimitive.content }.orEmpty())
+            },
         )
         "trojan" -> OutboundSpec.Trojan(
             password = o.text("password"), host = o.text("host"), port = o.number("port"),
@@ -314,7 +321,8 @@ class CoreInputVectorsTest {
         val failures = vectors.list(list).mapNotNull { vector ->
             runCatching {
                 val spec = spec(vector.getValue("spec"))
-                assertEquals(spec, LinkParser.parse(vector.text("link")), "the link")
+                // Who is asked for a relay's names is the platform's to say: no link does.
+                assertEquals(CoreLines.relayResolvers(spec, emptyList()), LinkParser.parse(vector.text("link")), "the link")
                 assertEquals(vector.text("config"), CoreConfig.build(spec, login, socksPort = port), "the builder's config")
             }.exceptionOrNull()?.let { "${vector.text("name")}: ${it.message?.take(4000)}" }
         }

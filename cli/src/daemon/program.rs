@@ -993,6 +993,18 @@ mod answer_tests {
         );
     }
 
+    #[test]
+    fn a_relay_line_in_a_tunnel_names_who_is_asked_for_its_names() {
+        let link = "hysteria2://pw@203.0.113.9:443?sni=s.example&relay=dion:room-abc#DE";
+        let login = SocksLogin::new("u", "p");
+        let written = |mode: &str| {
+            let spec = in_mode(spec_from_link(link).expect("a line"), mode);
+            core_config(&spec, 31_000, &login, None, None).expect("a config")
+        };
+        assert!(!written("proxy").contains("resolvers"));
+        assert!(written("tun").contains(r#""resolvers":["77.88.8.8","9.9.9.9","1.1.1.1","#));
+    }
+
     /// An encrypted line reaches the core as the link says it: the value,
     /// and Vision on XHTTP; with no TLS it may go to a public address.
     #[test]

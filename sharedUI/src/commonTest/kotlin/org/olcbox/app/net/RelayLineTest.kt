@@ -2,10 +2,12 @@ package org.olcbox.app.net
 
 import org.olcbox.app.data.model.LocationConfig
 import org.olcbox.app.data.model.LocationEntry
+import org.olcbox.app.net.core.CoreDns
 import org.olcbox.app.ui.components.routerEntries
 import org.olcbox.app.ui.features.locations.LocationItem
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
@@ -42,6 +44,24 @@ class RelayLineTest {
         location = LocationConfig(name = "DE · olcRTC", id = "room-1", key = "k".repeat(64)),
         subscriptionUrl = sub
     )
+
+    @Test fun aListsNameForARelayLineIsOneExitWithItsOtherLines() {
+        val names = listOf("DE Direct", "DE Direct · Hysteria2", "DE Direct · Relay")
+        assertEquals(listOf("DE Direct"), names.map { TransportGroup.baseName(it) }.distinct())
+    }
+
+    /** The iPhone's extension fills the placeholders in once it knows the network's resolvers. */
+    @Test fun aRelayLinesStartOnTheIPhoneNamesWhoIsAskedForItsNames() {
+        val start = IosCore.start(relay.location) as IosStart.Core
+        assertEquals(
+            listOf(CoreDns.DIRECT_DNS_PLACEHOLDER, RoutingDefaults.DIRECT_DNS_SECOND_PLACEHOLDER) + RoutingDefaults.PUBLIC_DNS,
+            (start.spec as OutboundSpec.Hysteria2).relay?.resolvers
+        )
+        // A probe is asked before the tunnel is, and nothing fills a placeholder in for it.
+        val probe = IosCore.probeConfig(relay.location, SocksLogin("u", "p"), 1080)
+        assertNotNull(probe)
+        assertFalse("resolvers" in probe)
+    }
 
     @Test fun aRelayLineIsAKindOfItsOwn() {
         assertEquals(TransportKind.Relay, relay.location.transportKind())

@@ -50,7 +50,10 @@ class TransportProbeCoreTest {
     private class FakeRustCore(
         private val serves: Boolean = true,
         private val address: String? = null,
+        private val resolvers: List<String> = emptyList(),
     ) : TransportProbe.RustStarter {
+        override fun relayResolvers(resolver: DirectDns?, bindInterface: String?): List<String> = resolvers
+
         val started = mutableListOf<Started>()
         val refusals = mutableListOf<String>()
         val misses = mutableListOf<String>()
@@ -193,6 +196,18 @@ class TransportProbeCoreTest {
     // The core is handed its own config for the line, the session's writer's
     // on the probe's port with the probe's login, and the probe asks through
     // that port with that login. Then the core is stopped.
+    /** A probe beside the tun asks for a relay's names as the session's own core does. */
+    @Test
+    fun aRelayLinesProbeNamesWhoTheStarterSaysIsAsked() = runBlocking {
+        val core = FakeRustCore(serves = false, resolvers = listOf("192.0.2.53"))
+        val location = LocationConfig(
+            name = "DE", id = "relay", kind = LocationKind.Hysteria2,
+            rawLink = "hysteria2://pw@203.0.113.9:443?sni=s.example&relay=dion:room-abc#DE"
+        )
+        TransportProbe.passes(location, starter = core)
+        assertTrue("\"resolvers\":[\"192.0.2.53\"]" in core.started.single().config)
+    }
+
     @Test fun theRustCoreIsHandedItsOwnConfigAndAskedThroughItsPort() {
         val core = FakeRustCore()
         assertTrue(probe(core))
