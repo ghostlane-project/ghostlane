@@ -133,6 +133,8 @@ enum OlcrtcEngine {
         // to the attempt it is reporting on.
         logWriter.reset()
         setLogWriter(logWriter)
+        // Before the first join of this process.
+        RoomGuests.keep(setGuestStore)
         currentLock.lock()
         current = (parameters, resolvers)
         currentLock.unlock()

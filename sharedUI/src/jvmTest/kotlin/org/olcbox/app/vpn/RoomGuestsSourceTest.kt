@@ -6,9 +6,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * Android's side of the file a room's guest is kept in, read from the source:
- * the core's bindings are in no test build. Files are read relative to
- * `sharedUI/`, where the tests run.
+ * The phones' side of the file a room's guest is kept in, read from the source:
+ * the core's bindings are in no test build, and Swift is not compiled here.
+ * Files are read relative to `sharedUI/`, where the tests run.
  */
 class RoomGuestsSourceTest {
     private val core = File("../androidApp/src/rustcore/kotlin/org/olcbox/app/rustcore")
@@ -45,5 +45,21 @@ class RoomGuestsSourceTest {
     fun noOtherFileMakesARuntime() {
         val makers = core.listFiles().orEmpty().filter { "OlcrtcRuntime()" in it.readText() }.map { it.name }.sorted()
         assertEquals(listOf("RustCoreEngine.kt", "RustRoomCheck.kt"), makers)
+    }
+
+    @Test
+    fun theIphoneTellsItsCoreBeforeACheckAndBeforeAStart() {
+        val app = File("../iosApp/iosApp/SwiftOlcRtcManager.swift").readText()
+        before(app.substringAfter("private func probe("), "RoomGuests.keep(setGuestStore)", "run(runtime)")
+        val tunnel = File("../iosApp/PacketTunnel/OlcrtcEngine.swift").readText()
+        before(tunnel.substringAfter("static func start("), "RoomGuests.keep(setGuestStore)", "try launch(")
+    }
+
+    /** The app and the extension are two processes: one group, one file. */
+    @Test
+    fun theIphonesFileIsInTheAppGroup() {
+        val text = File("../iosApp/PacketTunnel/RoomGuests.swift").readText()
+        assertTrue("group.org.proofkit.app" in text)
+        assertTrue("static let file = \"${RoomGuests.FILE_NAME}\"" in text)
     }
 }
