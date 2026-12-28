@@ -1,9 +1,14 @@
 package org.olcbox.app
 
+import android.net.Network
+import android.os.ParcelFileDescriptor
+import java.io.FileDescriptor
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
+import java.net.Inet4Address
 import java.net.InetSocketAddress
+import java.net.NetworkInterface
 import java.net.Socket
 import java.nio.charset.StandardCharsets
 
@@ -25,9 +30,17 @@ import java.nio.charset.StandardCharsets
  *       when every one was answered
  *   udp <host> <port> <payload> <timeout ms>
  *       one datagram out, one back; `UDP ok <answer>` (exit 0) or `UDP fail ...`
+ *   bound <way> <tcp|udp> <host> <port> <needle> <timeout ms>
+ *       the same, from a socket tied to the VPN first; <way> is `device`
+ *       (SO_BINDTODEVICE tun0), `address` (bind to tun0's address) or
+ *       `network:<handle>` (Network.bindSocket), or `none` for a plain socket.
+ *       One line: `RESULT THROUGH` (the answer held <needle>), `RESULT STOPPED`
+ *       (the system refused to tie the socket), `RESULT SILENT` (tied, sent, no
+ *       answer) or `RESULT UNAVAILABLE` (this helper could not try). A udp
+ *       <needle> is what is sent.
  *
- * Written against the Java library alone: a process started this way has no
- * application around it, and the Kotlin library is only on the class path
+ * Written against the Java library and a few framework classes that need no
+ * application: a process started this way has no application around it, and the Kotlin library is only on the class path
  * because the app's APK is.
  */
 object ShellNet {
@@ -47,6 +60,8 @@ object ShellNet {
             code = load(args[1], Integer.parseInt(args[2]), args[3], Integer.parseInt(args[4]), Integer.parseInt(args[5]))
         } else if ("udp".equals(mode) && args.size >= 5) {
             code = udp(args[1], Integer.parseInt(args[2]), args[3], Integer.parseInt(args[4]))
+        } else if ("bound".equals(mode) && args.size >= 7) {
+            code = bound(args[1], args[2], args[3], Integer.parseInt(args[4]), args[5], Integer.parseInt(args[6]))
         } else {
             usage()
             return
@@ -59,7 +74,88 @@ object ShellNet {
         System.err.println("usage: ShellNet fetch <host> <port> <path> <timeout ms> <tries> <needle>")
         System.err.println("       ShellNet load <host> <port> <path> <timeout ms> <count>")
         System.err.println("       ShellNet udp <host> <port> <payload> <timeout ms>")
+        System.err.println("       ShellNet bound <way> <tcp|udp> <host> <port> <needle> <timeout ms>")
         System.exit(2)
+    }
+
+    private fun bound(way: String, protocol: String, host: String, port: Int, needle: String, timeoutMs: Int): Int {
+        var tcp: Socket? = null
+        var udp: DatagramSocket? = null
+        try {
+            val address = if (way == "address") {
+                NetworkInterface.getByName("tun0")?.inetAddresses?.toList()?.firstOrNull { it is Inet4Address }
+                    ?: return said("UNAVAILABLE", "tun0 has no address to be seen")
+            } else {
+                null
+            }
+            try {
+                if (protocol == "tcp") {
+                    tcp = Socket()
+                    // Makes the descriptor exist, for the options below.
+                    tcp.reuseAddress = false
+                    if (address != null) tcp.bind(InetSocketAddress(address, 0))
+                } else {
+                    udp = if (address != null) DatagramSocket(InetSocketAddress(address, 0)) else DatagramSocket()
+                }
+                if (way == "device") {
+                    val fd = if (tcp != null) ParcelFileDescriptor.fromSocket(tcp) else ParcelFileDescriptor.fromDatagramSocket(udp)
+                    fd.use { bindToDevice(it.fileDescriptor, "tun0") }
+                } else if (way.startsWith("network:")) {
+                    val network = Network.fromNetworkHandle(way.substringAfter(':').toLong())
+                    if (tcp != null) network.bindSocket(tcp) else network.bindSocket(udp!!)
+                }
+            } catch (e: NoSuchMethodException) {
+                return said("UNAVAILABLE", e.toString())
+            } catch (e: Exception) {
+                return said("STOPPED", (e.cause ?: e).toString())
+            }
+            return try {
+                val answer = ByteArray(2048)
+                var size = 0
+                if (tcp != null) {
+                    tcp.soTimeout = timeoutMs
+                    tcp.connect(InetSocketAddress(host, port), timeoutMs)
+                    tcp.getOutputStream().write("GET /$needle HTTP/1.0\r\nHost: $host\r\n\r\n".toByteArray())
+                    val input = tcp.getInputStream()
+                    while (size < answer.size) {
+                        val n = input.read(answer, size, answer.size - size)
+                        if (n < 0) break
+                        size += n
+                    }
+                } else {
+                    udp!!.soTimeout = timeoutMs
+                    val out = needle.toByteArray()
+                    udp.send(DatagramPacket(out, out.size, InetAddress.getByName(host), port))
+                    val back = DatagramPacket(answer, answer.size)
+                    udp.receive(back)
+                    size = back.length
+                }
+                if (indexOf(answer, size, needle.toByteArray()) >= 0) {
+                    said("THROUGH", printable(answer, size, 80))
+                } else {
+                    said("SILENT", "an answer without the needle: " + printable(answer, size, 80))
+                }
+            } catch (e: Exception) {
+                said("SILENT", e.toString())
+            }
+        } finally {
+            tcp?.close()
+            udp?.close()
+        }
+    }
+
+    private fun said(outcome: String, detail: String): Int {
+        println("RESULT $outcome $detail")
+        return 0
+    }
+
+    /** SO_BINDTODEVICE has no public call; a process started by app_process may use the hidden one. */
+    private fun bindToDevice(fd: FileDescriptor, device: String) {
+        val types = arrayOf(FileDescriptor::class.java, Int::class.javaPrimitiveType, Int::class.javaPrimitiveType, String::class.java)
+        Class.forName("android.system.Os")
+            .getDeclaredMethod("setsockoptIfreq", *types)
+            .apply { isAccessible = true }
+            .invoke(null, fd, 1 /* SOL_SOCKET */, 25 /* SO_BINDTODEVICE */, device)
     }
 
     private fun fetch(host: String, port: Int, path: String, timeoutMs: Int, tries: Int, needle: String): Int {
