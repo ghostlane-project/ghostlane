@@ -1,6 +1,0 @@
-• Rooms are two to three times as fast, and back in seconds after a drop.
-• Servers that went missing from a list without a word now appear.
-• More servers connect: VLESS with encryption, older VMess, Hysteria2 with the newer obfuscation.
-• Long VMess downloads no longer break off.
-• A provider's "add" button made for another app can open Ghostlane. It asks first.
-• Less memory in use, and a rare crash as the VPN stops is gone.

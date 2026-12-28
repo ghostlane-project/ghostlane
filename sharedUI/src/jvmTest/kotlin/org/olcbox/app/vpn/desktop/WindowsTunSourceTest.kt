@@ -23,7 +23,7 @@ class WindowsTunSourceTest {
      * connections over, what it dials for a line has to get past the tunnel, whenever that line came.
      */
     @Test fun aLaterLinesServerIsLetPastTheTunnelToo() {
-        val manager = File("src/jvmMain/kotlin/org/olcbox/app/vpn/DesktopVpnManager.kt").readText()
+        val manager = File("src/jvmMain/kotlin/org/olcbox/app/vpn/DesktopVpnManager.kt").readText().replace("\r\n", "\n") // Windows checks it out with both
         fun part(from: String, to: String) = manager.substringAfter(from).substringBefore(to).also { assertTrue(it.length < 6_000, from) }
 
         assertTrue("beforeLaunch = ::spareServerPastTun" in part("            LineRequest(", "\n        )\n"), "before the line's program runs")

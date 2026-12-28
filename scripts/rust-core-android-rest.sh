@@ -13,7 +13,10 @@
 # The app stays on the screen because Android freezes the process of an app that
 # is not, and a frozen process rests whatever its threads were at. It is looked at
 # by root on the device, four times for 3 s, and the quietest look counts: the
-# runtime's own compiler and collector work now and then, and end.
+# runtime's own compiler and collector work now and then, and end. The runtime is
+# told to collect twice before each look (SIGUSR1): a file that Java holds and
+# nobody uses any more is closed by the collector, which on a resting app may not
+# run for minutes, and only one that is still open after it was left behind.
 #
 # Every step is a RESULT line in <out dir>/results.txt. Non-zero when a session did
 # not come up, carried nothing or did not end, or when it left something behind.
@@ -42,6 +45,7 @@ for look in 1 2 3 4; do
 done
 echo "ticks $least"
 echo "files $(ls /proc/$p/fd | wc -l)"
+for f in /proc/$p/fd/*; do echo "file $(readlink $f)"; done
 for t in /proc/$p/task/*; do echo "thread $(cat $t/comm)"; done
 EOS
 adb push "$out/pk-rest.sh" /data/local/tmp/pk-rest.sh > /dev/null 2>&1 || fail "no script on the device"
@@ -51,6 +55,7 @@ look() {
   local pid
   pid=$(app_pid)
   [ -n "$pid" ] || fail "$1: no process for $pkg"
+  for _ in 1 2; do dev su 0 kill -10 "$pid" > /dev/null; sleep 2; done
   dev su 0 sh /data/local/tmp/pk-rest.sh "$pid" > "$out/$1.txt"
   grep -q '^ticks [0-9]' "$out/$1.txt" || fail "$1: the process $pid could not be looked at: $(head -c 300 "$out/$1.txt")"
   echo "$pid" > "$out/$1.pid"
@@ -77,26 +82,28 @@ spent=$(($(ticks_of last) - $(ticks_of before)))
 [ "$spent" -lt "$busy" ] ||
   fail "with every session ended the app still works: $(ticks_of last) hundredths of a second in 3 s, $(ticks_of before) before the first session"
 
-# The threads there are more of by name than after the first session, one or more for each
-# session since; without the pools that grow and shrink by themselves.
-left=$(python3 -I - "$out/first.txt" "$out/last.txt" "$((sessions - 1))" << 'PY'
+# more <kind> <at least>: the threads or files, by name, that there are so many more of
+# than after the first session; without the pools that grow and shrink by themselves.
+more() {
+  python3 -I - "$out/first.txt" "$out/last.txt" "$1" "$2" << 'PY'
 import collections, re, sys
 
 POOLS = re.compile(r"^(binder:|Binder:|HwBinder:|DefaultDispatch)")
 
 
-def threads(path):
-    names = [l[len("thread "):].strip() for l in open(path, errors="replace") if l.startswith("thread ")]
+def named(path, kind):
+    names = [l[len(kind) + 1:].strip() for l in open(path, errors="replace") if l.startswith(kind + " ")]
     return collections.Counter(re.sub(r"[0-9]+", "N", n) for n in names if not POOLS.match(n))
 
 
-first, last = threads(sys.argv[1]), threads(sys.argv[2])
-print(", ".join("%s %d -> %d" % (n, first[n], c) for n, c in sorted(last.items()) if c - first[n] >= int(sys.argv[3])))
+first, last = (named(p, sys.argv[3]) for p in sys.argv[1:3])
+print(", ".join("%s %d -> %d" % (n, first[n], c) for n, c in sorted(last.items()) if c - first[n] >= int(sys.argv[4])))
 PY
-)
+}
+left=$(more thread $((sessions - 1)))
 [ -z "$left" ] || fail "every session left a thread behind: $left"
-more=$(($(files_of last) - $(files_of first)))
-[ "$more" -lt $((sessions - 1)) ] || fail "every session left a file open: $(files_of first), then $(files_of last)"
+[ $(($(files_of last) - $(files_of first))) -lt $((sessions - 1)) ] ||
+  fail "every session left a file open: $(files_of first), then $(files_of last): $(more file 1)"
 say "at rest: ok, $sessions sessions left nothing behind"
 
 finish 0
