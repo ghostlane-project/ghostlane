@@ -505,11 +505,15 @@ class SmartConnectTest {
     // In real time, as ChannelLatencyTest runs: under runTest's virtual clock the
     // checks' own deadlines would pass before MockEngine answers on its thread.
 
-    private fun client(bulkBytes: Int = TransportCheck.BULK_BYTES, headStatus: HttpStatusCode = HttpStatusCode.NoContent) =
+    private fun client(
+        bulkBytes: Int = TransportCheck.BULK_BYTES,
+        headStatus: HttpStatusCode = HttpStatusCode.NoContent,
+        bulkStatus: HttpStatusCode = HttpStatusCode.OK
+    ) =
         HttpClient(MockEngine { request ->
             when (request.url.host) {
                 "www.gstatic.com" -> respond("", headStatus)
-                "speed.cloudflare.com" -> respond(ByteArray(bulkBytes), HttpStatusCode.OK)
+                "speed.cloudflare.com" -> respond(ByteArray(bulkBytes), bulkStatus)
                 else -> respond("", HttpStatusCode.NotFound)
             }
         })
@@ -526,6 +530,17 @@ class SmartConnectTest {
 
     @Test fun anythingButA204Fails() = runTest { withContext(Dispatchers.Default) {
         assertFalse(TransportCheck.passes(client(headStatus = HttpStatusCode.OK)))
+    } }
+
+    @Test fun aMissSaysWhichQuestionFailedAndHow() = runTest { withContext(Dispatchers.Default) {
+        assertNull(TransportCheck.miss(client()))
+        assertEquals("the small request was answered 200", TransportCheck.miss(client(headStatus = HttpStatusCode.OK)))
+        assertEquals("the 64 KB request brought 16384 of 65536 bytes", TransportCheck.miss(client(bulkBytes = 16 * 1024)))
+        assertEquals("the 64 KB request was answered 429", TransportCheck.miss(client(bulkStatus = HttpStatusCode.TooManyRequests)))
+        assertEquals(
+            "the small request: IllegalStateException: refused",
+            TransportCheck.miss(HttpClient(MockEngine { throw IllegalStateException("refused") }))
+        )
     } }
 
     @Test fun aFailingProxyFails() = runTest { withContext(Dispatchers.Default) {

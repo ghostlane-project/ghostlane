@@ -53,6 +53,7 @@ class TransportProbeCoreTest {
     ) : TransportProbe.RustStarter {
         val started = mutableListOf<Started>()
         val refusals = mutableListOf<String>()
+        val misses = mutableListOf<String>()
         val stops = AtomicInteger()
 
         /** Each name the probe asked of the starter, with the resolver it was to be asked of. */
@@ -92,6 +93,10 @@ class TransportProbeCoreTest {
 
         override fun refused(spec: OutboundSpec, why: String) {
             refusals += why
+        }
+
+        override fun missed(why: String) {
+            misses += why
         }
     }
 
@@ -199,6 +204,20 @@ class TransportProbeCoreTest {
         assertNull(start.bindInterface)
         assertEquals(1, core.stops.get())
         assertTrue(core.refusals.isEmpty())
+    }
+
+    // The app's own question, through a core that takes the login and then hangs up:
+    // the line does not pass, and the starter is told which question failed.
+    @Test fun aLineThatCarriesNothingIsReportedWithTheReason() {
+        val core = FakeRustCore()
+        val passed = runBlocking {
+            withTimeout(20_000) { TransportProbe.passes(location(realityLink), serverResolver = underneath, starter = core) }
+        }
+        assertFalse(passed)
+        val why = core.misses.single()
+        assertTrue(why.startsWith("the small request: "), why)
+        assertTrue(core.refusals.isEmpty())
+        assertEquals(1, core.stops.get())
     }
 
     // Each probe makes a login of its own.
