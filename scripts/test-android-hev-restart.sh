@@ -61,6 +61,7 @@ hev="$work/hev"
   -o "$work/harness" \
   "$root/scripts/android-hev-restart/harness.c" \
   "$jni/olcbox_tun2socks_run.c" \
+  "$jni/olcbox_flow_gate.c" \
   "$hev/bin/libhev-socks5-tunnel.a" \
   "$hev/third-part/lwip/bin/liblwip.a" \
   "$hev/third-part/hev-task-system/bin/libhev-task-system.a" \

@@ -714,7 +714,7 @@ static char config_path[512];
 
 static void *wrapped_run_entry(void *arg) {
     struct run *run = arg;
-    run->result = olcbox_tun2socks_run(config_path, dup(tun_hev));
+    run->result = olcbox_tun2socks_run(config_path, dup(tun_hev), 0);
     atomic_store(&run->returned, 1);
     return NULL;
 }
@@ -741,7 +741,7 @@ static void second_start(void) {
     // What a second native thread does when the service has forgotten the
     // first: the same call, with a descriptor of its own.
     int handed = dup(tun_hev);
-    int result = olcbox_tun2socks_run(config_path, handed);
+    int result = olcbox_tun2socks_run(config_path, handed, 0);
     if (result != OLCBOX_TUN2SOCKS_RUN_IN_PROGRESS) {
         failed("a start beside a run in progress returned %d, not %d", result, OLCBOX_TUN2SOCKS_RUN_IN_PROGRESS);
     }
