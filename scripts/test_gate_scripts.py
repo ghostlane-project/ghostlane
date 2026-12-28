@@ -8,6 +8,7 @@ cores-pins.sh is replaced by a fake pin, so none of this depends on the real
 pin or on anything outside the machine. Every secret here is made up.
 """
 
+import hashlib
 import http.server
 import io
 import importlib.util
@@ -468,6 +469,15 @@ class Resolve(unittest.TestCase):
         self.assertIn("rust_own: ${{ steps.r.outputs.rust_own }}", resolve)
         rust_live = gate.split("\n  rust_live:\n", 1)[1].split("\n  verdict:\n", 1)[0]
         self.assertIn("own_runner_providers: ${{ needs.resolve.outputs.rust_own }}", rust_live)
+
+    def test_the_jitsi_leg_stays_on_githubs_runner_whatever_the_variable_says(self):
+        # Its server is a set of containers the job starts with sudo; the
+        # project's own runner gives a job neither.
+        r = self.resolve(pin_routes(), GATE_EVENT="schedule", GITHUB_REF="refs/heads/main",
+                         GATE_OWN_RUNNER_PROVIDERS="jitsi,mtslink")
+        self.assertEqual(0, r.returncode, r.stderr)
+        self.assertEqual({"jitsi": HOSTED, "mtslink": OWN}, self.runners(outputs(r.stdout)))
+        self.assertIn("the jitsi leg stays on GitHub's runner", r.stderr)
 
     def test_a_name_in_the_variable_that_is_no_provider_fails_the_run(self):
         r = self.resolve(pin_routes(), GATE_EVENT="schedule", GITHUB_REF="refs/heads/main",
@@ -963,6 +973,120 @@ class Check(unittest.TestCase):
         self.assertEqual(0, r.returncode, r.stderr)
         self.assertEqual(0, self.check("telemost", GATE_TELEMOST_ROOMS=f"{TELEMOST_URL},{TELEMOST_SPARE}").returncode)
         self.assertEqual(0, self.check("jitsi", GATE_JITSI_HOSTS=f"{JITSI_HOST}, meet2.example.invalid").returncode)
+
+
+# What `gate-jitsi.sh up` calls that must not run here: the network, the
+# containers and root. openssl is the real one.
+JITSI_STUBS = {
+    "ip": 'echo "1.1.1.1 via 10.1.2.1 dev eth0 src 10.1.2.3 uid 1001"',
+    "curl": 'while [ $# -gt 0 ]; do [ "$1" = -o ] && : >"$2"; shift; done',
+    "sha256sum": 'case "$1" in -c) cat >/dev/null ;; *) exec /usr/bin/sha256sum "$@" ;; esac',
+    "tar": 'while [ $# -gt 0 ]; do [ "$1" = -C ] && d="$2"; shift; done\n'
+           'printf "CONFIG=x\\nHTTP_PORT=1\\nHTTPS_PORT=2\\n" >"$d/env.example"; : >"$d/gen-passwords.sh"',
+    "docker": 'case "$*" in "compose logs"*) echo "${STUB_JICOFO-Added new videobridge}" ;; esac',
+    "sudo": ":",
+    "sleep": ":",
+}
+
+
+class JitsiInJob(unittest.TestCase):
+    """gate-jitsi.sh: the jitsi leg's own server, and the workflows that start it."""
+
+    def setUp(self):
+        self.box = Sandbox()
+        shutil.copy2(HERE / "gate-jitsi.sh", self.box.scripts / "gate-jitsi.sh")
+        for name, body in JITSI_STUBS.items():
+            stub = self.box.bin / name
+            stub.write_text(f"#!/usr/bin/env bash\n{body}\n")
+            stub.chmod(0o755)
+        self.github_env = self.box.root / "github.env"
+        self.work = self.box.root / "gate-jitsi"
+
+    def tearDown(self):
+        self.box.close()
+
+    def up(self, **env):
+        return self.box.run("gate-jitsi.sh", "up", env=self.box.env(
+            RUNNER_TEMP=str(self.box.root), GITHUB_ENV=str(self.github_env), **env))
+
+    def test_up_hands_the_job_the_host_and_the_test_roots_pin(self):
+        r = self.up()
+        self.assertEqual(0, r.returncode, r.stderr)
+        env = dict(line.split("=", 1) for line in self.github_env.read_text().splitlines())
+        self.assertEqual({"GATE_JITSI_HOSTS", "OLC_TLS_TEST_PIN"}, set(env))
+        self.assertEqual("gate.10-1-2-3.sslip.io:18443", env["GATE_JITSI_HOSTS"])
+        self.assertRegex(env["OLC_TLS_TEST_PIN"], r"^[0-9a-f]{64}$")
+        # The name the leg reads is one its check takes.
+        checked = self.box.run("gate-resolve.sh", "check", "jitsi",
+                               env=self.box.env(GATE_JITSI_HOSTS=env["GATE_JITSI_HOSTS"]))
+        self.assertEqual(0, checked.returncode, checked.stderr)
+
+    def test_the_server_presents_the_pinned_root_after_its_certificate(self):
+        # The Rust client's test pin trusts a CA only when the server sends it
+        # in its chain (the core's shaped_tls); a leaf alone is refused.
+        r = self.up()
+        self.assertEqual(0, r.returncode, r.stderr)
+        pin = self.github_env.read_text().split("OLC_TLS_TEST_PIN=")[1].strip()
+        served = (self.work / "config" / "web" / "keys" / "cert.crt").read_text()
+        chain = [c + "-----END CERTIFICATE-----\n" for c in served.split("-----END CERTIFICATE-----\n") if c.strip()]
+        self.assertEqual(2, len(chain))
+        der = subprocess.run(["openssl", "x509", "-outform", "DER"], input=chain[1].encode(), capture_output=True,
+                             check=True).stdout
+        self.assertEqual(pin, hashlib.sha256(der).hexdigest())
+        verified = subprocess.run(["openssl", "verify", "-CAfile", str(self.work / "tls" / "ca.crt"),
+                                   "-verify_hostname", "gate.10-1-2-3.sslip.io"],
+                                  input=chain[0].encode(), capture_output=True)
+        self.assertEqual(0, verified.returncode, verified.stderr)
+
+    def test_a_server_that_does_not_get_ready_fails_and_hands_the_job_nothing(self):
+        r = self.up(STUB_JICOFO="")
+        self.assertEqual(1, r.returncode)
+        self.assertIn("did not get ready", r.stderr)
+        self.assertFalse(self.github_env.exists())
+
+    def legs(self):
+        """The two jobs that walk a jitsi leg, as their text."""
+        wf = HERE.parent / ".github" / "workflows"
+        suite = (wf / "gate.yml").read_text().split("\n  suite:\n", 1)[1].split("\n  fakes:\n", 1)[0]
+        leg = (wf / "gate-rust-live.yml").read_text().split("\n  leg:\n", 1)[1]
+        return {"gate.yml suite": suite, "gate-rust-live.yml leg": leg}
+
+    def step(self, job, run):
+        steps = [s for s in job.split("\n      - ") if run in s]
+        self.assertEqual(1, len(steps), run)
+        return steps[0]
+
+    def test_each_jitsi_leg_starts_its_server_before_anything_reads_the_host(self):
+        for label, job in self.legs().items():
+            start = self.step(job, "olcbox/scripts/gate-jitsi.sh up")
+            self.assertIn("if: matrix.provider == 'jitsi'\n", start, label)
+            at = job.index("olcbox/scripts/gate-jitsi.sh up")
+            self.assertLess(job.index("name: Checkout ghostlane"), at, label)
+            self.assertLess(at, job.index("name: Mask the leg's secrets"), label)
+            said = self.step(job, "olcbox/scripts/gate-jitsi.sh logs")
+            self.assertIn("if: ${{ failure() && matrix.provider == 'jitsi' }}\n", said, label)
+            self.assertLess(job.index("gate-run.sh run"), job.index("gate-jitsi.sh logs"), label)
+
+    def test_no_workflow_takes_a_jitsi_host_from_the_repository(self):
+        # A step's env would override what the job's own server wrote.
+        for name in ("gate.yml", "gate-rust-live.yml", "release.yml"):
+            text = (HERE.parent / ".github" / "workflows" / name).read_text()
+            self.assertNotIn("GATE_JITSI_HOSTS:", text, name)
+            self.assertNotIn("secrets.GATE_JITSI_HOSTS", text, name)
+
+    def test_only_the_rust_jitsi_leg_runs_the_build_that_trusts_the_test_root(self):
+        live = (HERE.parent / ".github" / "workflows" / "gate-rust-live.yml").read_text()
+        engine = live.split("\n  engine:\n", 1)[1].split("\n  leg:\n", 1)[0]
+        shipped = self.step(engine, "--features boring\n")
+        self.assertNotIn("tls-test-pin", shipped)
+        build = self.step(engine, "--features boring,olc-net/tls-test-pin")
+        self.assertIn("if: contains(inputs.providers, 'jitsi')\n", build)
+        self.assertIn('engine-bin/ghostlane-engine-tlspin"', build)
+        self.assertEqual(1, live.count("tls-test-pin\n"))
+        run = self.step(live.split("\n  leg:\n", 1)[1], "gate-run.sh run-rust")
+        self.assertIn('engine="$RUNNER_TEMP/engine-bin/ghostlane-engine"\n', run)
+        self.assertIn('if [ "$GATE_PROVIDER" = jitsi ]; then engine="$RUNNER_TEMP/engine-bin/ghostlane-engine-tlspin"; fi\n', run)
+        self.assertIn('gate-run.sh run-rust "$RUNNER_TEMP/core" "$engine" "$GATE_LEG_DIR"', run)
 
 
 class Mask(unittest.TestCase):
@@ -2062,7 +2186,7 @@ class Wiring(unittest.TestCase):
 
     workflows = REPO / ".github" / "workflows"
     OWNER = {"GATE_TELEMOST_ROOMS": "telemost", "GATE_WBSTREAM_ROOMS": "wbstream",
-             "GATE_WBSTREAM_TOKEN": "wbstream", "GATE_JITSI_HOSTS": "jitsi", "GATE_VKCALLS_ROOMS": "vkcalls",
+             "GATE_WBSTREAM_TOKEN": "wbstream", "GATE_VKCALLS_ROOMS": "vkcalls",
              "GATE_MTSLINK_ROOMS": "mtslink"}
     # The secrets of the live Rust legs the release gate walks: no suite leg holds them.
     LIVE_RELEASE = ("GATE_DION_ROOMS", "GATE_KTALK_ROOMS", "GATE_VKTEAMS_ROOMS", "GATE_BITRIX24_ROOMS",
@@ -2719,7 +2843,8 @@ class RustClient(unittest.TestCase):
         self.assertIn("--features boring,ice-test-relay", builds[0])
         # It is the ktalk leg's build alone, and the build that ships has no test feature.
         self.assertIn("ktalk", builds[0])
-        shipped = [st for st in steps if "cargo build" in st and "ice-test-relay" not in st]
+        shipped = [st for st in steps
+                   if "cargo build" in st and "ice-test-relay" not in st and "tls-test-pin" not in st]
         self.assertEqual(1, len(shipped))
         self.assertIn("--features boring\n", shipped[0] + "\n")
         # Its binary has a path of its own, and gate-run.sh runs only S8R on it.
