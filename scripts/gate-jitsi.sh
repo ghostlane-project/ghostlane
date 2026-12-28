@@ -47,7 +47,7 @@ up() {
   host="gate.${address//./-}.sslip.io"
 
   mkdir -p "${work}/kit"
-  curl -fsSL --retry 5 -o "${work}/kit.tgz" "https://github.com/jitsi/docker-jitsi-meet/archive/refs/tags/${RELEASE}.tar.gz"
+  curl -fsSL --retry 5 --retry-all-errors -o "${work}/kit.tgz" "https://github.com/jitsi/docker-jitsi-meet/archive/refs/tags/${RELEASE}.tar.gz"
   echo "${SUM}  ${work}/kit.tgz" | sha256sum -c --quiet -
   tar xzf "${work}/kit.tgz" -C "${work}/kit" --strip-components=1
   mkdir -p "$cfg"/{web/keys,prosody/config,prosody/prosody-plugins-custom,jicofo,jvb,storage/web,storage/prosody,storage/transcripts,tmp/web-load-test}
