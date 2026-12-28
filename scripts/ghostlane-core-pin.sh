@@ -8,8 +8,9 @@
 # Now: ghostlane-project/xray-rust b1781527 (merged into the fork's ghostlane by #40, whose one
 # later commit formats a line): ef9a5807 + a Bitrix24 conference's guest is kept in a file and
 # comes back as the same guest (#39), and a Hysteria 2 line can run through a TURN relay, with
-# its own resolvers for the names on the way (#40). The rooms' engine is the same. iOS closure:
-# changed (ghostlane-core, olc-bitrix24, olc-client, olc-dion, olc-ffi, olc-net, xray-config,
+# its own resolvers for the names on the way (#40). The rooms' engine is olcrtc a2131d94
+# (v0.21.0 and the same kept guest in its client and its gate). iOS closure: changed
+# (ghostlane-core, olc-bitrix24, olc-client, olc-dion, olc-ffi, olc-net, xray-config,
 # xray-core-rs, xray-ffi, xray-transport), the library is 1958128 bytes larger (265199560; Core
 # build 52344309401): over the 131072 of one move, raised for this one by name
 # (IOS_SIZE_MAX_GROWTH=2097152). Linked and stripped it is 316048 bytes larger on arm64 Android.
