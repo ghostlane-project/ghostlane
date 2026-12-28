@@ -190,6 +190,48 @@ esac
         assertEquals(2, calls().count { it.startsWith("ARGS ") })
     }
 
+    // ---- the guest's file ----
+
+    private fun guests(program: Path) =
+        HostProbe(binary = { program }, sessionParent = sessions, guestStore = { "/data/olcbox/room-guests.json" })
+
+    @Test
+    fun aCheckAndAPingNameTheFileARoomsGuestIsKeptIn() {
+        if (!posix()) return
+        val program = standIn(commands = mapOf("olc-check" to listOf(ok("olc_check", 1)), "olc-ping" to listOf(ok("olc_ping", 1))))
+        for (ask in listOf<HostProbe.() -> Unit>({ check(room(), 1_000) }, { ping(room(), 1_000, "https://example.com/204") })) {
+            guests(program).ask()
+            val half = session().getValue("room").jsonObject
+            assertEquals("/data/olcbox/room-guests.json", half.getValue("guest_store").jsonPrimitive.content)
+        }
+    }
+
+    @Test
+    fun theFileIsInTheAppsOwnDataDirectory() {
+        if (!posix()) return
+        val property = "olcbox.appDataDir"
+        val before = System.getProperty(property)
+        System.setProperty(property, scratch.resolve("data").toString())
+        try {
+            val program = standIn(commands = mapOf("olc-check" to listOf(ok("olc_check", 1))))
+            probe(program).check(room(), 1_000)
+            assertEquals(
+                scratch.resolve("data").resolve("room-guests.json").toString(),
+                session().getValue("room").jsonObject.getValue("guest_store").jsonPrimitive.content,
+            )
+        } finally {
+            if (before == null) System.clearProperty(property) else System.setProperty(property, before)
+        }
+    }
+
+    @Test
+    fun aSessionWithoutARoomNamesNoGuestFile() {
+        if (!posix()) return
+        val program = standIn(commands = mapOf("probe" to listOf(ok("probe", 1))))
+        guests(program).probe("{}", "https://example.com/204", 1_000, null)
+        assertFalse("guest_store" in session().toString())
+    }
+
     // ---- a location as a room ----
 
     private fun location(provider: String, transport: String, vp8Fps: Int = 25, vp8Batch: Int = 8) = LocationConfig(

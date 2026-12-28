@@ -46,8 +46,9 @@ object RustRoomCheck : RoomCheckBackend {
         )
     }
 
-    private fun probe(request: RoomRequest, run: (OlcrtcRuntime) -> Long): Long =
-        OlcrtcRuntime().let { runtime ->
+    private fun probe(request: RoomRequest, run: (OlcrtcRuntime) -> Long): Long {
+        RustRoomGuests.keep()
+        return OlcrtcRuntime().let { runtime ->
             try {
                 runtime.setDtlsProfile(request.dtlsProfile)
                 run(runtime)
@@ -55,4 +56,5 @@ object RustRoomCheck : RoomCheckBackend {
                 runtime.close()
             }
         }
+    }
 }

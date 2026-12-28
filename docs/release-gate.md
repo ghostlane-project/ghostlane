@@ -314,6 +314,7 @@ would have hit.
 | `GATE_VKTEAMS_ROOMS` | vkteams (the Rust client's live leg only; no Go suite leg) | yes | VK Teams join links, `https://calls.myteam.mail.ru/join/<hash>`, of calls that let guests in. The gate joins the **first**; no second run may join it at once |
 | `GATE_BITRIX24_ROOMS` | bitrix24 (the Rust client's live leg only; no Go suite leg) | yes | Bitrix24 conference links, `https://<portal>/video/<alias>`. The gate hosts and joins the **first**. Each time a server joins, the portal gives it a new pair and the one before it for the same conference stops working, so the conference must be one that no other run and no server uses, in this repository or any other |
 | `GATE_BITRIX24_SESSION` | bitrix24, as above | yes | A signed-in session of that portal, a `Cookie` header's value on one line, without the word `Cookie`. The stored login (`BITRIX_SM_UIDH` and `BITRIX_SM_UIDL`) is enough and lasts about a year; `PHPSESSID` runs out within a day. A portal that refuses it fails the leg |
+| `GATE_BITRIX24_GUESTS` | bitrix24, as above | no | Guests of that portal the client comes back as: values of the cookie `BITRIX_CALL_HASH`, comma-separated; four are enough. A conference counts every guest that ever joined it and refuses new ones at about 200, for good; without the secret each client of each run is one more. The portal knows a guest for 360 days |
 | `GATE_MTSLINK_ROOMS` | mtslink | yes | MTS Link join links, `https://my.mts-link.ru/j/<owner>/<event>`, and nothing behind the event. The gate joins the **first**. The meeting must be a permanent one («постоянная встреча»), which a guest enters with no organizer inside |
 
 The two `wbstream` secrets are required by their leg, and that leg runs only
@@ -386,6 +387,7 @@ Set them from standard input, never on a command line:
     gh secret set GATE_VKTEAMS_ROOMS      --repo ghostlane-project/ghostlane
     gh secret set GATE_BITRIX24_ROOMS     --repo ghostlane-project/ghostlane
     gh secret set GATE_BITRIX24_SESSION   --repo ghostlane-project/ghostlane
+    gh secret set GATE_BITRIX24_GUESTS    --repo ghostlane-project/ghostlane
 
 ### Disjoint from the engine repository
 

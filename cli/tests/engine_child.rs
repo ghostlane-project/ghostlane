@@ -112,6 +112,7 @@ probe)
 esac
 file="$3"
 stat -c %a "$file" > "$file.mode"
+cp "$file" "$file.kept"
 if grep -q scn-refuse "$file"; then
   echo '{"event":"ended","reason":"failed","code":"config","message":"the line is refused"}'
   exit 1
@@ -169,6 +170,35 @@ fn session_files(dir: &Path) -> Vec<PathBuf> {
 
 fn core(scenario: &str) -> String {
     json!({"x-scenario": scenario}).to_string()
+}
+
+#[test]
+fn a_room_is_started_with_the_file_its_guest_is_kept_in() {
+    let mut stand = stand();
+    let guests = stand.scratch.join("room-guests.json");
+    stand.options.guest_store = Some(guests.clone());
+    let params = OlcrtcParams {
+        line: OlcrtcLine {
+            provider: "none".into(),
+            transport: String::new(),
+            room: "tcp://127.0.0.1:1/scn-refuse".into(),
+            key: "00".repeat(32),
+            label: "t".into(),
+        },
+        socks_port: 30_000,
+        device_id_path: stand.scratch.join("device-id"),
+        device_id: "dev".into(),
+    };
+    assert!(engine::start_room(&stand.options, &params, ("u".into(), "p".into()), None).is_err());
+    let kept: Vec<PathBuf> = std::fs::read_dir(stand.scratch.join("run"))
+        .unwrap()
+        .filter_map(Result::ok)
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x == "kept"))
+        .collect();
+    let session: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&kept[0]).unwrap()).unwrap();
+    assert_eq!(session["room"]["guest_store"], guests.to_str().unwrap());
 }
 
 #[test]

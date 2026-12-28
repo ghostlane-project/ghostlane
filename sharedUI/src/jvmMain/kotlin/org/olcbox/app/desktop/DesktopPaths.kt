@@ -1,5 +1,6 @@
 package org.olcbox.app.desktop
 
+import org.olcbox.app.vpn.RoomGuests
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.Path
@@ -25,6 +26,16 @@ internal object DesktopPaths {
 
     val arch: String
         get() = System.getProperty("os.arch").lowercase()
+
+    /**
+     * The `guest_store` of a room's session ([RoomGuests]), or null when the app
+     * has no directory of its own. One file serves the tunnel's engine and the
+     * check's: every one of them runs as the person, on the Mac through the
+     * tunnel helper too (it sets the user before it runs the program), and on
+     * Windows elevated, where the directory's inherited rights let the
+     * unelevated app's engine replace what the elevated one wrote.
+     */
+    fun roomGuestFile(): String? = runCatching { appDataDir().resolve(RoomGuests.FILE_NAME).toString() }.getOrNull()
 
     fun appDataDir(): Path {
         // A portable development build keeps this in its launcher JVM options,

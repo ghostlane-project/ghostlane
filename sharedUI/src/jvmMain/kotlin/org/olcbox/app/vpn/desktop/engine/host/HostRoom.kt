@@ -7,6 +7,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import org.olcbox.app.data.model.LocationConfig
+import org.olcbox.app.desktop.DesktopPaths
 import org.olcbox.app.net.HandedRouting
 import org.olcbox.app.net.IosCore
 import org.olcbox.app.net.Routing
@@ -46,6 +47,7 @@ internal class HostRoom(
     private val defaultInterface: () -> String? = { null },
     private val module: () -> Path? = HostExternal::resolve,
     private val stateDir: () -> Path = { HostExternal.stateDir() },
+    private val guestStore: () -> String? = DesktopPaths::roomGuestFile,
 ) : RoomEngine {
     @Volatile private var checked: Path? = null
 
@@ -85,7 +87,7 @@ internal class HostRoom(
         val (ruled, setsDir) = runBlocking { HostRoomSession.withSets(request, HostGeodata::setsDir) }
         if (ruled !== request) log(HandedRouting.LEFT_OUT)
         val geodataDir = if (HostRoomSession.blockedOnly(ruled)) runBlocking { HostGeodata.refilterDir() } else setsDir
-        val session = HostRoomSession.text(ruled, bind, geodataDir)
+        val session = HostRoomSession.text(ruled, bind, geodataDir, guestStore())
         return object : RoomLaunch {
             override val provider: String = OlcRtcProvider.desktopProviderArg(request.location.bypassProvider)
             override fun config(): String = session
@@ -155,9 +157,11 @@ internal object HostRoomSession {
      * core half when the request has one, and the interface to bind to.
      * [geodataDir] is the session's geodata directory with Re:filter's list in
      * it ([HostGeodata]); a front under "only blocked sites" is refused without it.
+     * [guestStore] is the file the room's guest is kept in; the external module's
+     * session names none, its program not knowing the field.
      * Throws IllegalStateException with a sentence for a front the core refuses.
      */
-    fun text(request: RoomRequest, bind: String?, geodataDir: String? = null): String {
+    fun text(request: RoomRequest, bind: String?, geodataDir: String? = null, guestStore: String? = null): String {
         val roomLogin = SocksLogin(request.socksUser, request.socksPass)
         val core = request.front?.let { front ->
             val plan = CoreInbound.Plan(CoreInbound.Proxy(front.port, front.login))
@@ -167,7 +171,7 @@ internal object HostRoomSession {
             }
             CoreRoomFront.build(plan, roomLogin, front.routing, front.geodata, front.verboseLogs, refilterDat = refilterDat)
         }
-        return HostSession.text(core = core, room = half(request, roomLogin, fronted = core != null).toString(), bind = bind, geodataDir = geodataDir)
+        return HostSession.text(core = core, room = half(request, roomLogin, fronted = core != null, guestStore).toString(), bind = bind, geodataDir = geodataDir)
     }
 
     /**
@@ -187,8 +191,8 @@ internal object HostRoomSession {
         request.front?.let { (CoreRouting.effective(it.routing) as? Routing.RuleBased)?.policy == Routing.Policy.BlockedOnly } ?: false
 
     /** The room half: what [HostProbe.Room] joins, with the resolver, the SOCKS port and its login. */
-    fun half(request: RoomRequest, login: SocksLogin, fronted: Boolean): JsonObject {
-        val room = HostProbe.Room.of(request.location, request.deviceId, request.dtlsProfile).half()
+    fun half(request: RoomRequest, login: SocksLogin, fronted: Boolean, guestStore: String? = null): JsonObject {
+        val room = HostProbe.Room.of(request.location, request.deviceId, request.dtlsProfile).half(guestStore)
         return buildJsonObject {
             room.forEach { (name, value) -> if (name != "device_id" || request.deviceId.isNotBlank()) put(name, value) }
             if (request.dnsServer.isNotBlank()) put("dns", request.dnsServer)

@@ -75,6 +75,9 @@ final class SwiftOlcRtcManager: NSObject, @unchecked Sendable, IosOlcRtcBridge {
         do {
             let runtime = OlcrtcRuntime()
             try runtime.setDtlsProfile(request.dtlsProfile)
+            // Before the room is joined: the extension's path, so a check
+            // and the tunnel are known to the room as this one phone.
+            RoomGuests.keep(setGuestStore)
             let millis = try run(runtime)
             return IosLongResult(success: true, valueMillis: millis, message: nil)
         } catch {

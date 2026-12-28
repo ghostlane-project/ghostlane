@@ -78,7 +78,9 @@ B24_LOGIN = "made%40example.com"
 B24_NOTE = "mk+ab/cd=ef"
 B24_SESSION = (f"BITRIX_SM_UIDH={B24_UIDH}; BITRIX_SM_UIDL={B24_LOGIN}; BITRIX_SM_NOTE={B24_NOTE}; "
                "BITRIX_SM_SOUND=Y; lang=ru")
-B24_SECRETS = {"GATE_BITRIX24_ROOMS": f"{B24_ROOM},{B24_SPARE}", "GATE_BITRIX24_SESSION": B24_SESSION}
+B24_GUESTS = "FakeGuestHash0001,FakeGuestHash0002"
+B24_SECRETS = {"GATE_BITRIX24_ROOMS": f"{B24_ROOM},{B24_SPARE}", "GATE_BITRIX24_SESSION": B24_SESSION,
+               "GATE_BITRIX24_GUESTS": B24_GUESTS}
 SESSION_KEY = "ab" * 32
 JITSI_ROOM = "gate-0123456789ab"
 FAKE_JWT = "eyJhbGciOiJub25lIn0.eyJmYWtlIjoidGVzdCJ9.ZmFrZS1zaWduYXR1cmU"
@@ -1271,6 +1273,11 @@ class MaskBitrix24(unittest.TestCase):
         for value in ("Y", "ru", "lang", "BITRIX_SM_UIDH"):
             self.assertNotIn(value, masked)
 
+    def test_mask_masks_each_guest(self):
+        masked = self.masked(GATE_BITRIX24_GUESTS=f" {B24_GUESTS},\nFakeGuestHash0003")
+        for value in (*B24_GUESTS.split(","), "FakeGuestHash0003"):
+            self.assertIn(value, masked)
+
     def test_mask_reads_a_session_that_holds_a_comma_as_one(self):
         session = 'PHPSESSID="quoted,value0001"; bare-value-0001'
         masked = self.masked(GATE_BITRIX24_SESSION=session)
@@ -2190,7 +2197,7 @@ class Wiring(unittest.TestCase):
              "GATE_MTSLINK_ROOMS": "mtslink"}
     # The secrets of the live Rust legs the release gate walks: no suite leg holds them.
     LIVE_RELEASE = ("GATE_DION_ROOMS", "GATE_KTALK_ROOMS", "GATE_VKTEAMS_ROOMS", "GATE_BITRIX24_ROOMS",
-                    "GATE_BITRIX24_SESSION")
+                    "GATE_BITRIX24_SESSION", "GATE_BITRIX24_GUESTS")
     # The steps of a suite leg that hold its secrets.
     HOLDERS = ("Mask the leg's secrets", "Check the leg's secrets", "Run the cli flavour (default build)",
                "Run the mobile flavour (lean build)", "Scrub the leg's artifacts")
@@ -2760,7 +2767,8 @@ class RustClient(unittest.TestCase):
 
     # Every secret of every live leg, as a step that held them all would have it.
     ALL_LIVE = {"GATE_DION_ROOMS": DION_ROOM, "GATE_KTALK_ROOMS": KTALK_ROOM, "GATE_VKTEAMS_ROOMS": VKTEAMS_ROOM,
-                "GATE_BITRIX24_ROOMS": f" {B24_ROOM} , {B24_SPARE}", "GATE_BITRIX24_SESSION": f" {B24_SESSION}\n"}
+                "GATE_BITRIX24_ROOMS": f" {B24_ROOM} , {B24_SPARE}", "GATE_BITRIX24_SESSION": f" {B24_SESSION}\n",
+                "GATE_BITRIX24_GUESTS": f" {B24_GUESTS}\n".replace(",", " , ")}
 
     def run_rust(self, provider, transport, **secrets):
         box = Sandbox()
@@ -2803,9 +2811,16 @@ class RustClient(unittest.TestCase):
         self.assertFalse([a for a in argv if B24_LABEL in a or B24_ALIAS in a or B24_UIDH in a], argv)
         self.assertEqual(B24_ROOM, call["env"]["OLCRTC_GATE_BITRIX24_ROOMS"])
         self.assertEqual(B24_SESSION, call["env"]["OLCRTC_GATE_BITRIX24_SESSION"])
-        self.assertEqual(["OLCRTC_GATE_BITRIX24_ROOMS", "OLCRTC_GATE_BITRIX24_SESSION"],
-                         sorted(k for k in call["env"] if "ROOMS" in k or "SESSION" in k))
-        self.assertNotIn(B24_UIDH, r.stdout + r.stderr)
+        self.assertEqual(B24_GUESTS, call["env"]["OLCRTC_GATE_BITRIX24_GUESTS"])
+        self.assertEqual(["OLCRTC_GATE_BITRIX24_GUESTS", "OLCRTC_GATE_BITRIX24_ROOMS", "OLCRTC_GATE_BITRIX24_SESSION"],
+                         sorted(k for k in call["env"] if k.startswith("OLCRTC_GATE_BITRIX24_")))
+        self.assertFalse([k for k in call["env"] if k.startswith("GATE_BITRIX24_")])
+        for value in (B24_UIDH, *B24_GUESTS.split(",")):
+            self.assertNotIn(value, r.stdout + r.stderr)
+        r, (call,) = self.run_rust("bitrix24", "datachannel",
+                                   **{k: v for k, v in self.ALL_LIVE.items() if k != "GATE_BITRIX24_GUESTS"})
+        self.assertEqual(0, r.returncode, r.stderr)
+        self.assertNotIn("OLCRTC_GATE_BITRIX24_GUESTS", call["env"])
         for held, missing in (({"GATE_BITRIX24_ROOMS": B24_ROOM}, "GATE_BITRIX24_SESSION"),
                               ({"GATE_BITRIX24_SESSION": B24_SESSION}, "GATE_BITRIX24_ROOMS")):
             r, calls = self.run_rust("bitrix24", "datachannel", **held)
@@ -2817,7 +2832,7 @@ class RustClient(unittest.TestCase):
     def test_another_carriers_leg_gets_neither_of_the_new_secrets(self):
         r, (call,) = self.run_rust("dion", "vp8channel", **self.ALL_LIVE)
         self.assertEqual(0, r.returncode, r.stderr)
-        self.assertEqual(["OLCRTC_GATE_DION_ROOMS"], sorted(k for k in call["env"] if "ROOMS" in k or "SESSION" in k))
+        self.assertEqual(["OLCRTC_GATE_DION_ROOMS"], sorted(k for k in call["env"] if "ROOMS" in k or "SESSION" in k or "GUESTS" in k))
 
     def test_the_live_cells_of_vkteams_and_bitrix24_are_folded_in(self):
         self.put_live("vkteams", self.live_report("vkteams", transport="vp8channel"))
@@ -2872,7 +2887,8 @@ class RustClient(unittest.TestCase):
 
     # Whose leg holds each secret of the carriers that have a live Rust leg alone.
     LIVE_OWNER = {"GATE_DION_ROOMS": "dion", "GATE_KTALK_ROOMS": "ktalk", "GATE_VKTEAMS_ROOMS": "vkteams",
-                  "GATE_BITRIX24_ROOMS": "bitrix24", "GATE_BITRIX24_SESSION": "bitrix24"}
+                  "GATE_BITRIX24_ROOMS": "bitrix24", "GATE_BITRIX24_SESSION": "bitrix24",
+                  "GATE_BITRIX24_GUESTS": "bitrix24"}
 
     def test_every_step_of_a_live_leg_that_holds_its_secrets_holds_them_all(self):
         # A step short of one runs, masks or scrubs without it.

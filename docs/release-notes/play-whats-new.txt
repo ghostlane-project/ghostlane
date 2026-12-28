@@ -1,0 +1,6 @@
+• An app you leave out of the VPN can no longer send its connections through it (Android 10 and newer).
+• Hysteria2: servers with port hopping work, and pages start to open sooner.
+• When a server does not pass a check, the log says why.
+• A meeting room no longer fills up with old guests of the same phone.
+• Many uploads at once take less memory.
+• The first connection after sleep no longer fails on servers with VLESS encryption.

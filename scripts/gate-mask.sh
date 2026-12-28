@@ -24,7 +24,8 @@
 # first label and the alias are masked, each as given and lower-cased, the links
 # percent-encoded too. GATE_BITRIX24_SESSION, a Cookie header's value, is masked
 # whole and each cookie value of eight characters or more on its own, each as
-# given, percent-decoded and percent-encoded.
+# given, percent-decoded and percent-encoded. A GATE_BITRIX24_GUESTS entry, a
+# guest of the portal, is masked as given.
 # A Jitsi entry (<host> or <host>:<port>) is masked as given and without its
 # port, and so are the addresses the host has now, IPv4 with dashes too: an
 # error prints the name alone, an ICE trace the address.
@@ -88,6 +89,7 @@ mask_list "${GATE_JITSI_HOSTS:-}"
 mask_list "${GATE_VKCALLS_ROOMS:-}"
 mask_list "${GATE_MTSLINK_ROOMS:-}" owner
 mask_list "${GATE_DION_ROOMS:-}"
+mask_list "${GATE_BITRIX24_GUESTS:-}"
 
 # mask_dion <list>: the slug of each entry, as dion://<slug> and as the event link
 # too (mask_list has masked the entry, its query-less form and its last segment).

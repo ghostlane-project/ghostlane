@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Compiles RoomList.swift, RoomMemoryRecord.swift and RoomHandover.swift with their test and runs
-# it, then DeviceHeaders.swift with its own: what the room keeper reads of a
+# it, then DeviceHeaders.swift with its own, and RoomGuests.swift with its own (a Mac): what the room keeper reads of a
 # list, and how its refresh names the device and reads a host's refusal. Then
 # ListCrypt.swift, which opens a list that answers encrypted, against the
 # crypt1 vectors, where the toolchain has CommonCrypto (a Mac: both CI jobs
@@ -38,6 +38,18 @@ $swiftc \
   "$root/iosApp/Tests/DeviceHeadersTests.swift" \
   -o "$test_dir/device-headers-tests"
 "$test_dir/device-headers-tests" "$root"
+
+# The room guest's file: its backup mark is Apple's, so only on a Mac.
+if [ "$(uname -s)" = Darwin ]; then
+  $swiftc \
+    -parse-as-library \
+    "$root/iosApp/PacketTunnel/RoomGuests.swift" \
+    "$root/iosApp/Tests/RoomGuestsTests.swift" \
+    -o "$test_dir/room-guests-tests"
+  "$test_dir/room-guests-tests"
+else
+  echo "room guests: skipped, not a Mac"
+fi
 
 # The list key: CommonCrypto's AES-CBC and HMAC, so only where it is, and
 # always on a Mac, where a failure to build it is a failure. The root is read

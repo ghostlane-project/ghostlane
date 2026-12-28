@@ -275,6 +275,7 @@ object RustCoreEngine : RustCoreBackend, RustProbeBackend, RustGeodataBackend {
         // A carrier or a lane the Rust client does not carry is refused before the runtime is told
         // anything, in the sentence the session and the iPhone give (OlcSession.refusal's rule).
         RustCarriers.refusal(params.provider, params.transport)?.let { throw IllegalStateException(it) }
+        RustRoomGuests.keep()
         val rt = runtime()
         val protectFd = protect
         val sessionOpened = onSessionOpened
