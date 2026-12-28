@@ -153,25 +153,28 @@ object ServerConfigs {
             obfs = masks.obfs,
             gecko = masks.gecko,
             hop = masks.hop,
+            relay = masks.relay,
             tls = tls,
             transport = if (protocol == "hysteria2") Transport("tcp") else xrayTransport(stream) ?: return null,
         ).takeIf { it.canBeSaid() }
     }
 
     /** What a link can say of Xray's `finalmask`. */
-    internal class Masks(val obfs: String, val gecko: Boolean, val hop: PortHop?)
+    internal class Masks(val obfs: String, val gecko: Boolean, val hop: PortHop?, val relay: Relay?)
 
     /**
      * The masks of an Xray `finalmask`, from a config or from a link's `fm=`;
      * null when one of them is something the server has to know and the app
      * does not carry. For [hysteria] that is any UDP mask but Salamander, port
-     * hopping and noise; the other protocols' lines run over TCP.
+     * hopping, noise and a relay of a service the app knows (no hop with it);
+     * the other protocols' lines run over TCP.
      */
     internal fun masksOf(finalmask: JsonObject, hysteria: Boolean): Masks? {
         var obfs = ""
         var gecko = false
         var hop: PortHop? = null
         var hopMask = false
+        var relay: Relay? = null
         for (mask in finalmask.objects("udp")) {
             val settings = mask.obj("settings")
             when (mask.text("type").lowercase()) {
@@ -187,6 +190,11 @@ object ServerConfigs {
                     }
                 }
                 "noise" -> Unit
+                // One relay, of a service that takes a room: `turn`, with its servers, is not carried.
+                "relay" -> if (hysteria) {
+                    if (relay != null) return null
+                    relay = Relay.of(settings.text("service"), settings.text("room")) ?: return null
+                }
                 else -> if (hysteria) return null
             }
         }
@@ -198,7 +206,7 @@ object ServerConfigs {
         // A fragment is cut by the client alone; any other mask the server has to know.
         // Hysteria 2 runs over QUIC and never meets a TCP one.
         if (!hysteria && finalmask.objects("tcp").any { it.text("type").lowercase() != "fragment" }) return null
-        return Masks(obfs, gecko, hop)
+        return Masks(obfs, gecko, hop.takeIf { relay == null }, relay)
     }
 
     /** Salamander's `packetSize`: a size or a range of them, and Gecko where its upper bound is above 0. */
@@ -417,6 +425,8 @@ object ServerConfigs {
         val gecko: Boolean = false,
         /** Hysteria 2's ports to hop through. */
         val hop: PortHop? = null,
+        /** The relay a Hysteria 2 line goes through. */
+        val relay: Relay? = null,
         val tls: Tls?,
         val transport: Transport,
     ) {
@@ -449,6 +459,7 @@ object ServerConfigs {
                     "fm" to hop?.interval?.let { interval ->
                         """{"udp":[{"type":"udphop","settings":{"mode":"intervalRemote","remotePorts":"${hop.ports}","interval":"$interval"}}]}"""
                     },
+                    "relay" to relay?.let { "${it.service}:${it.room}" },
                 )
                 else -> streamQuery()
             }.filter { !it.second.isNullOrEmpty() }

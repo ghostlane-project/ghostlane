@@ -28,6 +28,11 @@ class LogScrubber(private val salt: Long) {
         // the narrower rules below.
         out = CRYPT_LINK.replace(out, "<link>")
         out = UUID.replace(out, "<id>")
+        // A relay line's room, in a link and in a core config, before the rules
+        // that know a link by its host: a LAN or IPv6 host leaves its query.
+        out = RELAY_PARAM.replace(out) { it.groupValues[1] + "=<id>" }
+        out = RELAY_FM.replace(out, "fm=<hidden>")
+        out = ROOM_JSON.replace(out, "\"room\":\"<id>\"")
         // A room is named in a line by a label the core chose: a SaluteJazz code, a
         // Telemost id, or the host of a MTS Link or VK Calls link followed by
         // "/<hidden>". Only a UUID was masked, so these stayed. What follows the
@@ -183,6 +188,10 @@ class LogScrubber(private val salt: Long) {
                 """[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b"""
         )
 
+        private val RELAY_PARAM = Regex("""(?i)\b(relay)=[^\s&#"'<>]+""")
+        /** `fm=` of a link that names a relay: its mask holds the room, percent-encoded. */
+        private val RELAY_FM = Regex("""(?i)\bfm=[^\s&#"'<>]*relay[^\s&#"'<>]*""")
+        private val ROOM_JSON = Regex("""(?i)"room"\s*:\s*"(?:\\.|[^"\\])*"""")
         private val ROOM_FIELD = Regex("""\b(rooms?)=([^\s,;)\]]+)""")
         private val PROFILE_FIELD = Regex("""\bprofile "([^"\n]*)"""")
         private val ROOM_JOINED = Regex("""(?<=interop-p2p: )joined \S+ as\b""")

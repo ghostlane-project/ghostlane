@@ -11,7 +11,10 @@ import org.olcbox.app.net.core.CoreSupport
 import org.olcbox.app.net.core.addUdpHop
 import org.olcbox.app.net.core.putTls
 
-/** Hysteria2, with or without Salamander or Gecko, on one port or hopping among several. */
+/**
+ * Hysteria2, with or without Salamander or Gecko, on one port or hopping among
+ * several, straight to the server or through a relay.
+ */
 internal object Hysteria2 : CoreLine {
     const val SLUG = "hysteria2"
 
@@ -85,7 +88,7 @@ internal object Hysteria2 : CoreLine {
                 put("auth", spec.password)
             }
             val obfs = spec.obfsPassword
-            if (obfs != null || spec.hop != null) {
+            if (obfs != null || spec.hop != null || spec.relay != null) {
                 putJsonObject("finalmask") {
                     putJsonArray("udp") {
                         if (obfs != null) {
@@ -98,6 +101,13 @@ internal object Hysteria2 : CoreLine {
                             }
                         }
                         spec.hop?.let { addUdpHop(it) }
+                        // The core's own mask, last: it stands for the socket.
+                        spec.relay?.let { relay ->
+                            addJsonObject {
+                                put("type", "relay")
+                                putJsonObject("settings") { put("service", relay.service); put("room", relay.room) }
+                            }
+                        }
                     }
                     if (obfs != null) putJsonObject("quicParams") { put("disableChromeParrot", true) }
                 }

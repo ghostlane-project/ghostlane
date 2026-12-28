@@ -24,6 +24,11 @@ enum class TransportKind {
     Vmess,
     /** A plain SOCKS5 proxy: nothing on the way to it is encrypted. */
     Socks,
+    /**
+     * Hysteria2 through a relay (`relay=`). A kind of its own: what the app
+     * learns of Hysteria2 on a network says nothing of it.
+     */
+    Relay,
     Olcrtc;
 
     /** Short label for the UI. */
@@ -39,13 +44,15 @@ enum class TransportKind {
         Shadowsocks -> "Shadowsocks"
         Vmess -> "VMess"
         Socks -> "SOCKS5"
+        Relay -> "Relay"
         Olcrtc -> "olcRTC"
     }
 }
 
 fun LocationConfig.transportKind(): TransportKind = when (kind) {
     LocationKind.Olcrtc -> TransportKind.Olcrtc
-    LocationKind.Hysteria2 -> TransportKind.Hysteria2
+    LocationKind.Hysteria2 ->
+        if (hysteria2()?.relay != null) TransportKind.Relay else TransportKind.Hysteria2
     LocationKind.Trojan -> TransportKind.Trojan
     LocationKind.Shadowsocks -> TransportKind.Shadowsocks
     LocationKind.Vmess -> TransportKind.Vmess
@@ -66,12 +73,26 @@ fun LocationConfig.transportKind(): TransportKind = when (kind) {
     }
 }
 
+private fun LocationConfig.hysteria2(): OutboundSpec.Hysteria2? =
+    rawLink?.let { LinkParser.parse(it) } as? OutboundSpec.Hysteria2
+
+/**
+ * The server and port a ping of a line that nothing is connected to asks, or
+ * null where there is none: a link that does not parse, and a relay line, whose
+ * server is not to be reached but through the relay.
+ */
+fun LocationConfig.pingEndpoint(): Pair<String, Int>? =
+    rawLink?.let { LinkParser.parse(it) }
+        ?.takeIf { it.host.isNotBlank() && (it as? OutboundSpec.Hysteria2)?.relay == null }
+        ?.let { it.host to it.port }
+
 object TransportSelector {
 
     /**
      * Reality first: fastest and usually passes. Hysteria2 next: fast wherever UDP
      * survives. WebTunnel before XHTTP: one stream, where XHTTP is a request at
-     * a time. XHTTP last: the most DPI-resistant and the slowest.
+     * a time. XHTTP last: the most DPI-resistant and the slowest. A relay line
+     * after every direct one: it goes a longer way, through somebody else.
      */
     private val DEFAULT_ORDER = listOf(
         TransportKind.Reality,
@@ -83,7 +104,8 @@ object TransportSelector {
         TransportKind.Trojan,
         TransportKind.Vmess,
         TransportKind.Shadowsocks,
-        TransportKind.Plain
+        TransportKind.Plain,
+        TransportKind.Relay
     )
 
     /**

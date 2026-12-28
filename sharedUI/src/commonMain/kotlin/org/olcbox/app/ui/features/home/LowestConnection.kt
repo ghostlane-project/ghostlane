@@ -26,6 +26,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.olcbox.app.data.model.LocationEntry
 import org.olcbox.app.data.repository.LocationsRepository
 import org.olcbox.app.net.LocationKind
+import org.olcbox.app.net.TransportKind
+import org.olcbox.app.net.transportKind
 
 /**
  * App-side selection only: one normal platform connection at a time. The owner
@@ -79,7 +81,8 @@ internal class LowestConnection(
             )
         }
         var attempts = 0
-        for (candidate in ranked) {
+        // A relay line after every direct one, however quick its answer.
+        for (candidate in ranked.sortedBy { it.location.transportKind() == TransportKind.Relay }) {
             currentCoroutineContext().ensureActive()
             if (repository.getActiveLocationId() != expectedId) return
             if (!repository.getSubscriptionSettings().lowestEnabledFor(subscription)) return

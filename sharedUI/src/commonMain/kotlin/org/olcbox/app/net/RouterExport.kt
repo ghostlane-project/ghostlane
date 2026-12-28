@@ -38,7 +38,7 @@ object RouterExport {
      * and for VLESS encryption, which is Xray's.
      */
     fun singBoxOutbound(spec: OutboundSpec): String? =
-        if (spec.unsupported != null ||
+        if (spec.unsupported != null || needsRelay(spec) ||
             spec is OutboundSpec.Vless && (spec.transport is TransportSpec.Xhttp || spec.encryption != null)
         ) null
         else print(singBox(spec))
@@ -50,11 +50,19 @@ object RouterExport {
      * Hysteria2 refuses to start without the check, and takes a pin in its place.
      */
     fun xrayOutbound(spec: OutboundSpec): String? = when {
-        spec.unsupported != null -> null
+        spec.unsupported != null || needsRelay(spec) -> null
         transportOf(spec) is TransportSpec.Http -> null
         spec is OutboundSpec.Hysteria2 && spec.insecure && spec.certPinSha256.isNullOrBlank() -> null
         else -> print(xray(spec))
     }
+
+    /**
+     * A line that goes through a relay, or asks for one the app does not know:
+     * no other program knows the mask, and one that reads such a link without it
+     * would go past the relay.
+     */
+    internal fun needsRelay(spec: OutboundSpec): Boolean =
+        spec is OutboundSpec.Hysteria2 && (spec.relay != null || spec.unsupported == OutboundSpec.UNCARRIED_RELAY)
 
     private fun transportOf(spec: OutboundSpec): TransportSpec? = when (spec) {
         is OutboundSpec.Vless -> spec.transport

@@ -111,7 +111,12 @@ data class LocationConfig(
             val spec = rawLink?.let { LinkParser.parse(it) } as? OutboundSpec.Hysteria2
             listOfNotNull(
                 "Hysteria2",
-                (if (spec?.gecko == true) "Gecko" else "Salamander").takeIf { !spec?.obfsPassword.isNullOrBlank() }
+                // A relay line is told by its relay: that is what sets it apart from its neighbours.
+                if (spec?.relay != null) {
+                    "Relay"
+                } else {
+                    (if (spec?.gecko == true) "Gecko" else "Salamander").takeIf { !spec?.obfsPassword.isNullOrBlank() }
+                }
             )
         }
         LocationKind.Trojan -> {

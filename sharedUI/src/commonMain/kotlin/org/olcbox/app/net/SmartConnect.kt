@@ -105,7 +105,9 @@ object SmartConnect {
         val asked = TransportGroup.siblings(active, all).mapNotNullTo(mutableSetOf()) { TransportGroup.dialledHost(it) }
         val (newOwn, seenOwn) = TransportGroup.byNewAddress(own, asked)
         val (newRest, seenRest) = TransportGroup.byNewAddress(rest, asked)
-        return (newOwn + newRest + seenOwn + seenRest).take(MAX_BEYOND)
+        return (newOwn + newRest + seenOwn + seenRest)
+            .sortedBy { it.location.transportKind() == TransportKind.Relay }
+            .take(MAX_BEYOND)
     }
 
     /** What came of asking a server's transports. */

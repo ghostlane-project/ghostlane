@@ -592,6 +592,7 @@
     <string name="wire_grpc">Выглядит как запросы HTTP/2 gRPC</string>
     <string name="wire_https">Выглядит как обычный HTTPS</string>
     <string name="wire_hysteria2">замаскированный QUIC поверх UDP</string>
+    <string name="wire_relay">QUIC через ретранслятор</string>
     <string name="wire_olcrtc">Выглядит как медиасессия %1$s</string>
     <string name="wire_open">прокси без шифрования</string>
     <string name="wire_reality">Выглядит как TLS-рукопожатие с настоящим сайтом</string>
