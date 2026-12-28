@@ -67,9 +67,8 @@ SIGNED = "needs.plan.outputs.signed == 'true'"
 HARMLESS = ("OLCBOX_CRYPT_KEY_V1", "OLCBOX_CRYPT_KEY_V2", "OLCBOX_ADMIN_PASS_SHA256")
 # The gate's rooms. release.yml may hand them to gate.yml and to nothing else,
 # and gate.yml must be unable to use them in a dry run.
-ROOMS = ("GATE_TELEMOST_ROOMS", "GATE_WBSTREAM_ROOMS", "GATE_WBSTREAM_TOKEN", "GATE_JITSI_HOSTS",
-         "GATE_VKCALLS_ROOMS", "GATE_MTSLINK_ROOMS", "GATE_DION_ROOMS", "GATE_KTALK_ROOMS", "GATE_VKTEAMS_ROOMS",
-         "GATE_BITRIX24_ROOMS", "GATE_BITRIX24_SESSION")
+ROOMS = ("GATE_TELEMOST_ROOMS", "GATE_WBSTREAM_ROOMS", "GATE_WBSTREAM_TOKEN", "GATE_VKCALLS_ROOMS",
+         "GATE_MTSLINK_ROOMS", "GATE_DION_ROOMS", "GATE_KTALK_ROOMS", "GATE_VKTEAMS_ROOMS", "GATE_BITRIX24_ROOMS", "GATE_BITRIX24_SESSION")
 GATE_USES = "./.github/workflows/gate.yml"
 # The one reason a dry run's skipped report carries (scripts/gate-resolve.sh).
 DRY_REASON = "dry run: nothing is signed, uploaded to a store or published, and no live room is joined"
@@ -77,8 +76,8 @@ DRY_REASON = "dry run: nothing is signed, uploaded to a store or published, and 
 # the caller's own word, and the ref for a run nobody called.
 LEG_GUARDS = ("needs.resolve.outputs.skip != 'true'", "!inputs.dry",
               "!(!inputs.mode && startsWith(github.ref, 'refs/heads/rust/'))")
-# A leg needs no secret: the salutejazz leg makes its own rooms, and jitsi's
-# host list is optional. So a job is a leg by what it runs as well.
+# A leg needs no secret: the salutejazz leg makes its own rooms, and the jitsi
+# leg starts its own server. So a job is a leg by what it runs as well.
 # scripts/gate-run.sh is the one way from gate.yml into the engine's suite
 # (scripts/test_gate_scripts.py keeps the engine's own names out of the
 # workflow), `run` is its entry that joins a room, and these are its entries
@@ -957,9 +956,9 @@ def selftest(release, gate, scripts):
         ("a build of another commit",
          lambda d: j(d)["build-linux"]["steps"][0]["with"].update({"ref": "main"}), "checks out another commit"),
     )
-    # A leg needs no secret: the salutejazz leg makes its own rooms, and jitsi's
-    # host list is optional. So a job is a leg by what it runs, and these hold
-    # no secret at all.
+    # A leg needs no secret: the salutejazz leg makes its own rooms, and the
+    # jitsi leg starts its own server. So a job is a leg by what it runs, and
+    # these hold no secret at all.
     def leg(entry="run", **more):
         return dict({"runs-on": "ubuntu-latest", "needs": "resolve", "env": {"GATE_PROVIDER": "salutejazz"},
                      "steps": [{"run": 'olcbox/scripts/gate-run.sh %s cli "$RUNNER_TEMP/cli"' % entry}]}, **more)

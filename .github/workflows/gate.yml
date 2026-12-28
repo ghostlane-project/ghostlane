@@ -85,8 +85,6 @@ on:
         required: false
       GATE_WBSTREAM_TOKEN:
         required: false
-      GATE_JITSI_HOSTS:
-        required: false
       GATE_VKCALLS_ROOMS:
         required: false
       GATE_MTSLINK_ROOMS:
@@ -287,6 +285,14 @@ jobs:
           path: olcbox
           sparse-checkout: scripts
 
+      # The jitsi leg's own server, gone with the job. Its host and the test
+      # root's pin reach the later steps through $GITHUB_ENV, so no step below
+      # may set GATE_JITSI_HOSTS.
+      - name: Start a Jitsi Meet for this leg
+        if: matrix.provider == 'jitsi'
+        timeout-minutes: 5
+        run: olcbox/scripts/gate-jitsi.sh up
+
       # The checkout above holds no secret; this is the first step that does,
       # and all it does is register every value with the masker. Each leg gets
       # its own provider's secrets alone: the WB token reaches the wbstream leg
@@ -297,7 +303,6 @@ jobs:
           GATE_TELEMOST_ROOMS: ${{ matrix.provider == 'telemost' && secrets.GATE_TELEMOST_ROOMS || '' }}
           GATE_WBSTREAM_ROOMS: ${{ matrix.provider == 'wbstream' && secrets.GATE_WBSTREAM_ROOMS || '' }}
           GATE_WBSTREAM_TOKEN: ${{ matrix.provider == 'wbstream' && secrets.GATE_WBSTREAM_TOKEN || '' }}
-          GATE_JITSI_HOSTS: ${{ matrix.provider == 'jitsi' && secrets.GATE_JITSI_HOSTS || '' }}
           GATE_VKCALLS_ROOMS: ${{ matrix.provider == 'vkcalls' && secrets.GATE_VKCALLS_ROOMS || '' }}
           GATE_MTSLINK_ROOMS: ${{ matrix.provider == 'mtslink' && secrets.GATE_MTSLINK_ROOMS || '' }}
         run: olcbox/scripts/gate-mask.sh
@@ -331,7 +336,6 @@ jobs:
           GATE_TELEMOST_ROOMS: ${{ matrix.provider == 'telemost' && secrets.GATE_TELEMOST_ROOMS || '' }}
           GATE_WBSTREAM_ROOMS: ${{ matrix.provider == 'wbstream' && secrets.GATE_WBSTREAM_ROOMS || '' }}
           GATE_WBSTREAM_TOKEN: ${{ matrix.provider == 'wbstream' && secrets.GATE_WBSTREAM_TOKEN || '' }}
-          GATE_JITSI_HOSTS: ${{ matrix.provider == 'jitsi' && secrets.GATE_JITSI_HOSTS || '' }}
           GATE_VKCALLS_ROOMS: ${{ matrix.provider == 'vkcalls' && secrets.GATE_VKCALLS_ROOMS || '' }}
           GATE_MTSLINK_ROOMS: ${{ matrix.provider == 'mtslink' && secrets.GATE_MTSLINK_ROOMS || '' }}
         run: olcbox/scripts/gate-resolve.sh check "$GATE_PROVIDER"
@@ -342,7 +346,6 @@ jobs:
           GATE_TELEMOST_ROOMS: ${{ matrix.provider == 'telemost' && secrets.GATE_TELEMOST_ROOMS || '' }}
           GATE_WBSTREAM_ROOMS: ${{ matrix.provider == 'wbstream' && secrets.GATE_WBSTREAM_ROOMS || '' }}
           GATE_WBSTREAM_TOKEN: ${{ matrix.provider == 'wbstream' && secrets.GATE_WBSTREAM_TOKEN || '' }}
-          GATE_JITSI_HOSTS: ${{ matrix.provider == 'jitsi' && secrets.GATE_JITSI_HOSTS || '' }}
           GATE_VKCALLS_ROOMS: ${{ matrix.provider == 'vkcalls' && secrets.GATE_VKCALLS_ROOMS || '' }}
           GATE_MTSLINK_ROOMS: ${{ matrix.provider == 'mtslink' && secrets.GATE_MTSLINK_ROOMS || '' }}
         run: olcbox/scripts/gate-run.sh run cli "$GATE_LEG_DIR/cli"
@@ -356,10 +359,13 @@ jobs:
           GATE_TELEMOST_ROOMS: ${{ matrix.provider == 'telemost' && secrets.GATE_TELEMOST_ROOMS || '' }}
           GATE_WBSTREAM_ROOMS: ${{ matrix.provider == 'wbstream' && secrets.GATE_WBSTREAM_ROOMS || '' }}
           GATE_WBSTREAM_TOKEN: ${{ matrix.provider == 'wbstream' && secrets.GATE_WBSTREAM_TOKEN || '' }}
-          GATE_JITSI_HOSTS: ${{ matrix.provider == 'jitsi' && secrets.GATE_JITSI_HOSTS || '' }}
           GATE_VKCALLS_ROOMS: ${{ matrix.provider == 'vkcalls' && secrets.GATE_VKCALLS_ROOMS || '' }}
           GATE_MTSLINK_ROOMS: ${{ matrix.provider == 'mtslink' && secrets.GATE_MTSLINK_ROOMS || '' }}
         run: olcbox/scripts/gate-run.sh run mobile "$GATE_LEG_DIR/mobile"
+
+      - name: What the leg's Jitsi said
+        if: ${{ failure() && matrix.provider == 'jitsi' }}
+        run: olcbox/scripts/gate-jitsi.sh logs 150
 
       # The repository is public and so are its artifacts: nothing is uploaded
       # that this has not scrubbed and then verified clean. It takes the
@@ -372,7 +378,6 @@ jobs:
           GATE_TELEMOST_ROOMS: ${{ matrix.provider == 'telemost' && secrets.GATE_TELEMOST_ROOMS || '' }}
           GATE_WBSTREAM_ROOMS: ${{ matrix.provider == 'wbstream' && secrets.GATE_WBSTREAM_ROOMS || '' }}
           GATE_WBSTREAM_TOKEN: ${{ matrix.provider == 'wbstream' && secrets.GATE_WBSTREAM_TOKEN || '' }}
-          GATE_JITSI_HOSTS: ${{ matrix.provider == 'jitsi' && secrets.GATE_JITSI_HOSTS || '' }}
           GATE_VKCALLS_ROOMS: ${{ matrix.provider == 'vkcalls' && secrets.GATE_VKCALLS_ROOMS || '' }}
           GATE_MTSLINK_ROOMS: ${{ matrix.provider == 'mtslink' && secrets.GATE_MTSLINK_ROOMS || '' }}
         run: python3 olcbox/scripts/gate-scrub.py "$GATE_ARTIFACTS"

@@ -17,9 +17,13 @@ name: Gate, Rust client live
 # GATE_KTALK_ROOMS, GATE_VKTEAMS_ROOMS, GATE_BITRIX24_ROOMS); Bitrix24's server
 # also needs the portal session (GATE_BITRIX24_SESSION).
 #
-# The gate judges what ships: every cell but one runs on the engine as it ships. The
-# exception is Kontur Talk's relay cell (S8R), which needs the engine's test relay and
-# so a second build, made for that leg alone and kept under its own name.
+# The gate judges what ships: the engine of a leg is the one the app ships, with two
+# exceptions, each a build of its own kept under its own name. Kontur Talk's relay
+# cell (S8R) needs the engine's test relay. The jitsi leg joins a Jitsi started
+# inside its own job (scripts/gate-jitsi.sh), under a test root of the job's: the
+# Rust client carries its own roots, so that leg runs a build that also trusts the
+# one certificate OLC_TLS_TEST_PIN names (`tls-test-pin`, the signalling's TLS
+# alone). The jitsi leg runs on GitHub's machines only.
 #
 # gate.yml calls it (job `rust_live`) with the three guards of its own legs, so a
 # dry run, a skip by request and a run nobody called on a branch under rust/ join no
@@ -169,6 +173,16 @@ jobs:
           cargo build --locked --release -p ghostlane-engine --features boring,ice-test-relay
           cp target/release/ghostlane-engine "$GITHUB_WORKSPACE/engine-bin/ghostlane-engine-relay"
 
+      # The jitsi leg's alone, as above: the same engine that also trusts the
+      # job's test root (see the head of this file).
+      - name: Build the engine that trusts the job's test root (the jitsi leg only)
+        if: contains(inputs.providers, 'jitsi')
+        working-directory: ${{ runner.temp }}/core
+        run: |
+          set -euo pipefail
+          cargo build --locked --release -p ghostlane-engine --features boring,olc-net/tls-test-pin
+          cp target/release/ghostlane-engine "$GITHUB_WORKSPACE/engine-bin/ghostlane-engine-tlspin"
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: gate-rust-live-engine
@@ -206,10 +220,17 @@ jobs:
           path: olcbox
           sparse-checkout: scripts
 
+      # The jitsi leg's own server, gone with the job. Its host and the test
+      # root's pin reach the later steps through $GITHUB_ENV, so no step below
+      # may set GATE_JITSI_HOSTS.
+      - name: Start a Jitsi Meet for this leg
+        if: matrix.provider == 'jitsi'
+        timeout-minutes: 5
+        run: olcbox/scripts/gate-jitsi.sh up
+
       # The first step that holds the leg's secrets: it registers them with the masker.
       - name: Mask the leg's secrets
         env:
-          GATE_JITSI_HOSTS: ${{ matrix.provider == 'jitsi' && secrets.GATE_JITSI_HOSTS || '' }}
           GATE_VKCALLS_ROOMS: ${{ matrix.provider == 'vkcalls' && secrets.GATE_VKCALLS_ROOMS || '' }}
           GATE_MTSLINK_ROOMS: ${{ matrix.provider == 'mtslink' && secrets.GATE_MTSLINK_ROOMS || '' }}
           GATE_DION_ROOMS: ${{ matrix.provider == 'dion' && secrets.GATE_DION_ROOMS || '' }}
@@ -221,7 +242,6 @@ jobs:
 
       - name: Check the leg's secrets
         env:
-          GATE_JITSI_HOSTS: ${{ matrix.provider == 'jitsi' && secrets.GATE_JITSI_HOSTS || '' }}
           GATE_VKCALLS_ROOMS: ${{ matrix.provider == 'vkcalls' && secrets.GATE_VKCALLS_ROOMS || '' }}
           GATE_MTSLINK_ROOMS: ${{ matrix.provider == 'mtslink' && secrets.GATE_MTSLINK_ROOMS || '' }}
           GATE_DION_ROOMS: ${{ matrix.provider == 'dion' && secrets.GATE_DION_ROOMS || '' }}
@@ -251,7 +271,6 @@ jobs:
       - name: The suite in the live room, with the Rust client
         timeout-minutes: 55
         env:
-          GATE_JITSI_HOSTS: ${{ matrix.provider == 'jitsi' && secrets.GATE_JITSI_HOSTS || '' }}
           GATE_VKCALLS_ROOMS: ${{ matrix.provider == 'vkcalls' && secrets.GATE_VKCALLS_ROOMS || '' }}
           GATE_MTSLINK_ROOMS: ${{ matrix.provider == 'mtslink' && secrets.GATE_MTSLINK_ROOMS || '' }}
           GATE_DION_ROOMS: ${{ matrix.provider == 'dion' && secrets.GATE_DION_ROOMS || '' }}
@@ -261,17 +280,22 @@ jobs:
           GATE_BITRIX24_SESSION: ${{ matrix.provider == 'bitrix24' && secrets.GATE_BITRIX24_SESSION || '' }}
         run: |
           set -euo pipefail
-          chmod +x "$RUNNER_TEMP/engine-bin/ghostlane-engine"
+          engine="$RUNNER_TEMP/engine-bin/ghostlane-engine"
+          if [ "$GATE_PROVIDER" = jitsi ]; then engine="$RUNNER_TEMP/engine-bin/ghostlane-engine-tlspin"; fi
+          chmod +x "$engine"
           # The relay build exists only when the run names ktalk; only that leg reads the fourth argument.
           [ ! -f "$RUNNER_TEMP/engine-bin/ghostlane-engine-relay" ] || chmod +x "$RUNNER_TEMP/engine-bin/ghostlane-engine-relay"
-          olcbox/scripts/gate-run.sh run-rust "$RUNNER_TEMP/core" "$RUNNER_TEMP/engine-bin/ghostlane-engine" "$GATE_LEG_DIR" \
+          olcbox/scripts/gate-run.sh run-rust "$RUNNER_TEMP/core" "$engine" "$GATE_LEG_DIR" \
             "$RUNNER_TEMP/engine-bin/ghostlane-engine-relay"
+
+      - name: What the leg's Jitsi said
+        if: ${{ failure() && matrix.provider == 'jitsi' }}
+        run: olcbox/scripts/gate-jitsi.sh logs 150
 
       - name: Scrub the leg's artifacts
         id: scrub
         if: always()
         env:
-          GATE_JITSI_HOSTS: ${{ matrix.provider == 'jitsi' && secrets.GATE_JITSI_HOSTS || '' }}
           GATE_VKCALLS_ROOMS: ${{ matrix.provider == 'vkcalls' && secrets.GATE_VKCALLS_ROOMS || '' }}
           GATE_MTSLINK_ROOMS: ${{ matrix.provider == 'mtslink' && secrets.GATE_MTSLINK_ROOMS || '' }}
           GATE_DION_ROOMS: ${{ matrix.provider == 'dion' && secrets.GATE_DION_ROOMS || '' }}

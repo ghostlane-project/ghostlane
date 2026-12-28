@@ -22,7 +22,7 @@ hand.
 | --- | --- | --- |
 | `resolve` | Resolves the engine revision to a full commit, checks that it carries `internal/gate` and `cmd/gate-report`, and decides the mode and the legs | none |
 | `unit` (x2) | `go test -race ./...` of the engine, default build and lean build | none |
-| `suite` (x2) | One leg per provider: `jitsi`, `mtslink`; `telemost`, `wbstream`, `salutejazz` and `vkcalls` only when a manual run names them (Telemost: [olcrtc#58](https://github.com/ghostlane-project/olcrtc/issues/58); SaluteJazz and VK Calls: see below) | that provider's own (`salutejazz`, when named, has none) |
+| `suite` (x2) | One leg per provider: `jitsi`, `mtslink`; `telemost`, `wbstream`, `salutejazz` and `vkcalls` only when a manual run names them (Telemost: [olcrtc#58](https://github.com/ghostlane-project/olcrtc/issues/58); SaluteJazz and VK Calls: see below) | that provider's own (`jitsi`, and `salutejazz` when named, have none) |
 | `fakes` | The Rust client: the shipped `ghostlane-engine`, built from the core at the pin, runs the engine's suite as the client `rust` against the five fake carriers (SaluteJazz, VK Calls, MTS Link, DION, Kontur Talk). No room, no secret. It runs in every run that is not skipped by request, a dry run included | none |
 | `rust_live` (x1) | The Rust client in the live rooms (`gate-rust-live.yml`): the shipped `ghostlane-engine` runs the engine's suite as the client `rust`, scenarios S0 to S3 and the Go legs' thresholds, in the first room of the pool. The release gate runs `dion`, `ktalk`, `vkteams` and `bitrix24` (`gate.yml` passes `providers: dion,ktalk,vkteams,bitrix24`); `ktalk` has one cell more, S8R, the relay cell, which runs on a second build of the engine with the test relay (below). The legs for `jitsi`, `salutejazz`, `vkcalls` and `mtslink` are held and a hand run of `gate-rust-live.yml` can name them. Same three guards as `suite`, and the same per-carrier concurrency group | `GATE_DION_ROOMS`, `GATE_KTALK_ROOMS`, `GATE_VKTEAMS_ROOMS`, `GATE_BITRIX24_ROOMS` and `GATE_BITRIX24_SESSION`, handed by `gate.yml`'s call, each to its own carrier's leg |
 | `verdict` | Merges the legs, folds in the Rust client, compares with the previous release, renders the markdown, leak-checks it, uploads `Ghostlane-gate-report`, decides | none |
@@ -156,8 +156,8 @@ flavour is already part of every verdict.
   harness's pin and runs its live step (`TestGateRustLive`) with the Rust client
   alone (the shim of the fakes in front of the engine), S0 to S3, in the first
   entry of the carrier's pool (`GATE_DION_ROOMS`, `GATE_KTALK_ROOMS`, `GATE_VKTEAMS_ROOMS` and
-  `GATE_BITRIX24_ROOMS` for the release gate's four legs; `GATE_JITSI_HOSTS`, `GATE_VKCALLS_ROOMS`, `GATE_MTSLINK_ROOMS` for a hand run of
-  the held legs; SaluteJazz makes its room). A `GATE_DION_ROOMS` entry is DION's
+  `GATE_BITRIX24_ROOMS` for the release gate's four legs; `GATE_VKCALLS_ROOMS`, `GATE_MTSLINK_ROOMS` for a hand run of
+  the held legs; SaluteJazz makes its room, and Jitsi's leg starts its own server). A `GATE_DION_ROOMS` entry is DION's
   event link (`https://dion.vc/event/<slug>`), or `dion://<slug>`, or the bare slug;
   the gate joins the first. Its mask and scrub cover the link, the slug,
   `dion://<slug>` and the link built from the slug (`gate-resolve.sh check dion`
@@ -202,7 +202,8 @@ flavour is already part of every verdict.
   since xray-rust `3a537746`). A leg whose core refuses the carrier fails as
   `did not run`.
 - **The relay cell.** The gate judges what ships, so S0 to S3 of every carrier run on
-  the engine built as the app ships it, with no test feature. Kontur Talk's relay
+  the engine built as the app ships it, with no test feature (Jitsi's leg apart:
+  "The jitsi leg's own server"). Kontur Talk's relay
   cell, S8R, needs the engine's test relay, so `gate-rust-live.yml` makes a second build with it, as an incremental
   build on the first, only when the run names `ktalk`, and keeps it as a second
   file (`ghostlane-engine-relay`). `gate-run.sh run-rust` takes it as a fourth
@@ -307,7 +308,6 @@ would have hit.
 | `GATE_TELEMOST_ROOMS` | telemost | yes | Telemost room ids or links. The gate joins the **first** |
 | `GATE_WBSTREAM_ROOMS` | wbstream | yes | WB Stream room ids. A room link works too: the engine keeps its last path segment. The gate joins the **first** |
 | `GATE_WBSTREAM_TOKEN` | wbstream | yes | A WB Stream account access token. WB refuses a guest as the first participant of an idle room (`403 guests cannot create rooms`), so the suite's server signs in with it. The client stays a guest, as the app is |
-| `GATE_JITSI_HOSTS` | jitsi | no | Jitsi hosts, for example `meet.example.org`, or `meet.example.org:8443` for one that does not answer on 443: no scheme, no path. When set, they replace the engine's `docs/jitsi.instances.yaml`. The leg's logs and reports leave without the names and without any public address, which an ICE trace would name the host by |
 | `GATE_VKCALLS_ROOMS` | vkcalls | yes | VK Calls join links, `https://vk.ru/call/join/<id>`. The gate joins the **first**. VK hands a call's first lone guest a peer-to-peer (DIRECT) call, where the engine cannot run; a call that has had three guests at once is served through VK's SFU for good, so warm a new link that way before it goes in here, and only ever leave it as its organizer, never end it for everyone (that kills the link for guests) |
 | `GATE_DION_ROOMS` | dion (the Rust client's live leg only; no Go suite leg) | yes | DION event links, `https://dion.vc/event/<slug>`, `dion://<slug>` or the bare slug, nothing behind the slug. The gate joins the **first**; the release gate's one live Rust leg runs on it, so no second run may join it at once |
 | `GATE_KTALK_ROOMS` | ktalk (the Rust client's live leg only; no Go suite leg) | yes | Kontur Talk room links, `https://<space>.ktalk.ru/<room>`: `https`, the host in lower case, nothing behind the room. The gate joins the **first**; the leg's two runs (S0 to S3, then S8R) use it one after the other, so no second run may join it at once. The space and the room are the secret, and so is the host |
@@ -319,6 +319,9 @@ would have hit.
 The two `wbstream` secrets are required by their leg, and that leg runs only
 when a manual run names it: a release needs neither.
 
+The `jitsi` leg has no secret: it starts its own server ("The jitsi leg's own
+server", below).
+
 The `salutejazz` leg, when a manual run names it, has no secret. Its rooms are made at run time, so no mask
 can know them in advance: the engine's own scrubber withholds each room, its
 code and its password in every log and report the suite writes, as it does the
@@ -329,10 +332,7 @@ Rules:
 - **Format.** Commas or newlines separate entries, and whitespace is trimmed.
   Every room id and host must be at least 6 characters, and the token at least
   16. A mask shorter than that shreds every log line it matches, so a shorter
-  value fails the check instead of running unmasked. A Jitsi entry is a host,
-  with a port or without: a Go error prints the name alone (`lookup <host>`), so
-  the name has to be 6 characters without its port, and it is masked and
-  scrubbed on its own too. An MTS Link entry is the join link as it is,
+  value fails the check instead of running unmasked. An MTS Link entry is the join link as it is,
   `https://<host>/j/<owner>/<event>`, with each of its two ids at least 6
   characters: the mask and the scrubber take them from the last two path
   segments, so a link with `/session/<id>` behind the event, which the engine
@@ -381,7 +381,6 @@ Set them from standard input, never on a command line:
     gh secret set GATE_TELEMOST_ROOMS --repo ghostlane-project/ghostlane
     gh secret set GATE_WBSTREAM_ROOMS --repo ghostlane-project/ghostlane
     gh secret set GATE_WBSTREAM_TOKEN --repo ghostlane-project/ghostlane
-    gh secret set GATE_JITSI_HOSTS    --repo ghostlane-project/ghostlane   # optional
     gh secret set GATE_VKCALLS_ROOMS  --repo ghostlane-project/ghostlane
     gh secret set GATE_MTSLINK_ROOMS  --repo ghostlane-project/ghostlane
     gh secret set GATE_VKTEAMS_ROOMS      --repo ghostlane-project/ghostlane
@@ -444,11 +443,34 @@ takes about 15 to 20 minutes, and every build waits for it. The ceilings are:
 
 These are calibration values. Revisit them after the first runs.
 
+## The jitsi leg's own server
+
+The `jitsi` legs (the suite's, and the Rust client's when a hand run names it)
+join a Jitsi Meet that lives inside their own job: `scripts/gate-jitsi.sh up`
+starts docker-jitsi-meet at a fixed release on the runner, right after the
+checkout, and it goes with the job. No server is kept, no secret is set and no
+address is withheld from anybody else. A leg that fails prints the last lines of
+the containers (`gate-jitsi.sh logs`).
+
+- The host is an `sslip.io` name of the runner's own private address. The script
+  hands it to the later steps as `GATE_JITSI_HOSTS` through `$GITHUB_ENV`, so no
+  step may set that name in its own `env`. The masker and the scrubber treat it
+  as any Jitsi host.
+- Its certificate is signed by a root made for the job, which the machine's
+  store is told to trust: that is enough for the Go clients and the Go server.
+- The Rust client carries its own roots. For its `jitsi` leg
+  `gate-rust-live.yml` builds one more engine, with `olc-net/tls-test-pin`, which
+  trusts the one certificate `OLC_TLS_TEST_PIN` names (the job's root, which the
+  server sends after its own certificate). It changes the signalling's TLS
+  alone. Every other leg runs the engine as it ships.
+- It needs `sudo` and Docker, so the `jitsi` leg runs on GitHub's machines even
+  when `GATE_OWN_RUNNER_PROVIDERS` names it.
+
 ## Where the legs run
 
 A leg runs on GitHub's runner unless the repository variable
 `GATE_OWN_RUNNER_PROVIDERS` names its provider (a comma-separated list, for
-example `salutejazz,mtslink`; a name that is no default leg is accepted and gives a leg only when a manual run names it). A named leg runs on the project's own runner,
+example `salutejazz,mtslink`; a name that is no default leg is accepted and gives a leg only when a manual run names it; `jitsi` is accepted and ignored, see above). A named leg runs on the project's own runner,
 `gl-gate-1` (labels `self-hosted`, `gl-gate`), on a server of the project's in
 Germany. `scripts/gate-resolve.sh` decides for each leg and the suite job takes
 its `runs-on` from the leg.
@@ -577,7 +599,9 @@ notifies whoever last edited the cron line. The pin did not change, so
 something outside the app did:
 
 - **A room rotted.** Replace the entry the failing leg names (see above).
-- **Public Jitsi instances died.** Set `GATE_JITSI_HOSTS`.
+- **The job's Jitsi did not get ready.** The step's log says why: a release
+  archive or an image that could not be fetched, or a container that stopped
+  (`scripts/gate-jitsi.sh` pins the release and its checksum).
 - **A relay changed.** If a provider changed its API or its limits, the
   **shipped** app is probably broken for users right now. Treat it as an
   incident, not as a flaky test.

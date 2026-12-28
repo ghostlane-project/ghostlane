@@ -302,8 +302,10 @@ cmd_run() {
 # <dir>/live-<provider>/gate-report.json; it is copied to <dir>/gate-report.json,
 # where gate-merge-reports.py rust-live reads it.
 #
-# The gate judges what ships: the binary of S0-S3, of every carrier, is the build
-# the app ships, with no test feature. Kontur Talk's relay cell, S8R, needs the
+# The gate judges what ships: the binary of S0-S3 is the build the app ships, with
+# no test feature, for every carrier but Jitsi, whose leg joins a server started in
+# its own job and so runs a build that also trusts that job's test root (the live
+# workflow builds it and passes it as the engine). Kontur Talk's relay cell, S8R, needs the
 # engine's test relay, which only a second build has (the live workflow builds it for
 # that leg alone); it runs on <relay binary> and nothing else does. Its report is
 # written under <dir>/relay and joined into <dir>/gate-report.json (a relay run that

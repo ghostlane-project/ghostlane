@@ -291,6 +291,17 @@ resolve() {
     done
   fi
 
+  # jitsi's server is containers the job starts with sudo (gate-jitsi.sh); the
+  # project's own runner gives a job neither.
+  case " ${own[*]:-} " in
+    *" jitsi "*) echo "gate: the jitsi leg stays on GitHub's runner: it starts its server with sudo and Docker" >&2 ;;
+  esac
+  local -a on_own=()
+  for p in "${own[@]}"; do
+    [ "${p}" = jitsi ] || on_own+=("${p}")
+  done
+  own=("${on_own[@]}")
+
   local legs
   legs="$(jq -cn --argjson own "${OWN_RUNNER}" --argjson hosted "${HOSTED_RUNNER}" --arg on_own " ${own[*]:-} " \
     '{include: [$ARGS.positional[] | . as $p
