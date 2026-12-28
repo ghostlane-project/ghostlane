@@ -1,0 +1,13 @@
+name: Lab, proxy file order
+on: { push: { branches: ['lab/pac-order'] } }
+permissions: { contents: read }
+jobs:
+  order:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    strategy: { fail-fast: false, matrix: { include: [ { name: "now", line: "SOCKS 127.0.0.1:PORT; SOCKS5 127.0.0.1:PORT" }, { name: "turned", line: "SOCKS5 127.0.0.1:PORT; SOCKS 127.0.0.1:PORT" }, { name: "socks5 alone", line: "SOCKS5 127.0.0.1:PORT" }, { name: "http", line: "PROXY 127.0.0.1:PORT" } ] } }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { persist-credentials: false }
+      - shell: pwsh
+        run: ./run.ps1 "${{ matrix.name }}" "${{ matrix.line }}" 21080
