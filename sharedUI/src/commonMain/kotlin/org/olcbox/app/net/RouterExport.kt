@@ -14,6 +14,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
+import org.olcbox.app.net.core.addUdpHop
 import org.olcbox.app.net.core.lines.Vmess
 
 /**
@@ -37,7 +38,9 @@ object RouterExport {
      * and for VLESS encryption, which is Xray's.
      */
     fun singBoxOutbound(spec: OutboundSpec): String? =
-        if (spec is OutboundSpec.Vless && (spec.transport is TransportSpec.Xhttp || spec.encryption != null)) null
+        if (spec.unsupported != null ||
+            spec is OutboundSpec.Vless && (spec.transport is TransportSpec.Xhttp || spec.encryption != null)
+        ) null
         else print(singBox(spec))
 
     /**
@@ -47,6 +50,7 @@ object RouterExport {
      * Hysteria2 refuses to start without the check, and takes a pin in its place.
      */
     fun xrayOutbound(spec: OutboundSpec): String? = when {
+        spec.unsupported != null -> null
         transportOf(spec) is TransportSpec.Http -> null
         spec is OutboundSpec.Hysteria2 && spec.insecure && spec.certPinSha256.isNullOrBlank() -> null
         else -> print(xray(spec))
@@ -62,15 +66,23 @@ object RouterExport {
     /**
      * The oldest Xray that reads [spec]'s outbound, where that is newer than any Xray
      * a router is likely to carry: native Hysteria2 arrived in Xray 26.3, Gecko in
-     * 26.6 (one before it takes the config and speaks plain Salamander). Null when any
-     * current Xray does.
+     * 26.6 (one before it takes the config and speaks plain Salamander), the
+     * `udphop` mask in 26.9.9. Null when any current Xray does.
      */
-    fun xrayMinimumVersion(spec: OutboundSpec): String? =
-        if (spec !is OutboundSpec.Hysteria2) null else if (spec.gecko) "26.6" else "26.3"
+    fun xrayMinimumVersion(spec: OutboundSpec): String? = when {
+        spec !is OutboundSpec.Hysteria2 -> null
+        spec.hop != null -> "26.9.9"
+        spec.gecko -> "26.6"
+        else -> "26.3"
+    }
 
-    /** The same of sing-box: one before 1.14 knows no Gecko and refuses the outbound. */
-    fun singBoxMinimumVersion(spec: OutboundSpec): String? =
-        if (spec is OutboundSpec.Hysteria2 && spec.gecko) "1.14" else null
+    /** The same of sing-box: one before 1.14 knows no Gecko, one before 1.11 no `server_ports`. */
+    fun singBoxMinimumVersion(spec: OutboundSpec): String? = when {
+        spec !is OutboundSpec.Hysteria2 -> null
+        spec.gecko -> "1.14"
+        spec.hop != null -> "1.11"
+        else -> null
+    }
 
     internal fun xray(spec: OutboundSpec): JsonObject = buildJsonObject {
         put("tag", TAG)
@@ -180,16 +192,20 @@ object RouterExport {
                         putJsonArray("alpn") { add("h3") }
                         spec.certPinSha256?.takeIf { it.isNotBlank() }?.let { put("pinnedPeerCertSha256", it.lowercase()) }
                     }
-                    spec.obfsPassword?.takeIf { it.isNotBlank() }?.let { password ->
+                    val password = spec.obfsPassword?.takeIf { it.isNotBlank() }
+                    if (password != null || spec.hop != null) {
                         putJsonObject("finalmask") {
                             putJsonArray("udp") {
-                                addJsonObject {
-                                    put("type", "salamander")
-                                    putJsonObject("settings") {
-                                        put("password", password)
-                                        if (spec.gecko) put("packetSize", OutboundSpec.Hysteria2.GECKO_SIZES)
+                                if (password != null) {
+                                    addJsonObject {
+                                        put("type", "salamander")
+                                        putJsonObject("settings") {
+                                            put("password", password)
+                                            if (spec.gecko) put("packetSize", OutboundSpec.Hysteria2.GECKO_SIZES)
+                                        }
                                     }
                                 }
+                                spec.hop?.let { addUdpHop(it) }
                             }
                         }
                     }
@@ -332,7 +348,17 @@ object RouterExport {
             }
             is OutboundSpec.Hysteria2 -> addJsonObject {
                 put("type", "hysteria2"); put("tag", "out")
-                put("server", spec.host); put("server_port", spec.port)
+                put("server", spec.host)
+                val hop = spec.hop
+                if (hop == null) {
+                    put("server_port", spec.port)
+                } else {
+                    // sing-box takes ranges alone, `from:to`, and no `server_port` beside them.
+                    putJsonArray("server_ports") {
+                        hop.ports.split(',').forEach { add(it.substringBefore('-') + ":" + it.substringAfter('-')) }
+                    }
+                    hop.interval?.let { put("hop_interval", it.substringBefore('-') + "s") }
+                }
                 put("password", spec.password)
                 if (spec.obfsPassword != null) {
                     putJsonObject("obfs") {

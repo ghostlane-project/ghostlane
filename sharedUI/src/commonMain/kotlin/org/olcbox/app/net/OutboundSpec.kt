@@ -34,6 +34,17 @@ sealed interface OutboundSpec {
     val port: Int
     val tag: String
 
+    /**
+     * Why no core can carry what the link asks for, as the sentence a person is
+     * told, or null. Such a line is kept and shown, and never dialled.
+     */
+    val unsupported: String? get() = null
+
+    companion object {
+        const val UNCARRIED_MASK =
+            "the link asks for a disguise (finalmask) the app does not carry, and the server would not understand a line without it"
+    }
+
     data class Vless(
         val uuid: String,
         override val host: String,
@@ -69,6 +80,7 @@ sealed interface OutboundSpec {
          * as the ones above.
          */
         val encryption: String? = null,
+        override val unsupported: String? = null,
     ) : OutboundSpec
 
     data class Hysteria2(
@@ -93,6 +105,9 @@ sealed interface OutboundSpec {
          * Last and defaulted, as the one above.
          */
         val gecko: Boolean = false,
+        /** The server's ports to hop through, or null for the one port. Last and defaulted. */
+        val hop: PortHop? = null,
+        override val unsupported: String? = null,
     ) : OutboundSpec {
         companion object {
             /**
@@ -111,6 +126,7 @@ sealed interface OutboundSpec {
         val tls: TlsSpec,
         val transport: TransportSpec,
         override val tag: String,
+        override val unsupported: String? = null,
     ) : OutboundSpec
 
     /** SIP002 Shadowsocks: an AEAD or 2022 [method] (see [Shadowsocks.METHODS]), no plugin. */
@@ -154,4 +170,56 @@ sealed interface OutboundSpec {
         override val port: Int,
         override val tag: String,
     ) : OutboundSpec
+}
+
+/** A Hysteria 2 server's ports to hop through, as the core's `udphop` mask takes them. */
+data class PortHop(
+    /** Ports and ranges of them, `443,8443-8445`. */
+    val ports: String,
+    /** Seconds, or a range of them (`10-30`), none under 5; null for the core's own 30. */
+    val interval: String? = null,
+) {
+    /** The first of [ports]. */
+    val first: Int get() = ports.takeWhile { it.isDigit() }.toInt()
+
+    companion object {
+        /**
+         * [ports] as a list such as `443,8443-8445`, with [interval] as whoever
+         * wrote the server spelt it (`30`, `10-30`, `1m30s`). Null when the list
+         * is none the core takes: a port outside 1 to 65535, a range backwards,
+         * more than 65535 of them.
+         */
+        fun of(ports: String, interval: String = ""): PortHop? {
+            var count = 0
+            val written = ports.split(',').map { it.trim() }.filter { it.isNotEmpty() }.map { item ->
+                val ends = item.split('-').map { it.trim().toIntOrNull() ?: return null }
+                if (ends.size > 2 || ends.any { it !in 1..65535 } || ends.first() > ends.last()) return null
+                count += ends.last() - ends.first() + 1
+                if (count > 65535) return null
+                ends.joinToString("-")
+            }
+            if (written.isEmpty()) return null
+            return PortHop(written.joinToString(","), seconds(interval))
+        }
+
+        /** The interval as the core reads it, or null: none given, none read, or one under 5 seconds. */
+        private fun seconds(text: String): String? {
+            val bounds = text.trim().split('-').map { duration(it.trim()) ?: return null }
+            if (bounds.size > 2 || bounds.any { it < 5 }) return null
+            return bounds.sorted().distinct().joinToString("-")
+        }
+
+        /** `30`, or a duration as sing-box writes one (`30s`, `1m30s`), in whole seconds. */
+        private fun duration(text: String): Int? {
+            text.toIntOrNull()?.let { return it }
+            if (!DURATION.matches(text)) return null
+            return DURATION_PART.findAll(text).sumOf { part ->
+                val (number, unit) = part.destructured
+                (number.toLongOrNull() ?: return null) * if (unit == "h") 3600 else if (unit == "m") 60 else 1
+            }.takeIf { it <= Int.MAX_VALUE }?.toInt()
+        }
+
+        private val DURATION = Regex("([0-9]+[hms])+")
+        private val DURATION_PART = Regex("([0-9]+)([hms])")
+    }
 }

@@ -4,6 +4,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -119,6 +120,8 @@ class LinkParserTest {
         val unknown = "$prefix?type=kcp&sni=host"
         val preserved = assertIs<OutboundSpec.Vless>(LinkParser.parse(unknown))
         assertEquals(TransportSpec.Tcp, preserved.transport)
+        assertNotNull(preserved.unsupported)
+        assertNull(empty.unsupported)
     }
 
     @Test fun parsesHysteria2() {

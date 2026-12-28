@@ -1,10 +1,13 @@
 package org.olcbox.app.net.core
 
+import kotlinx.serialization.json.JsonArrayBuilder
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.add
+import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
+import org.olcbox.app.net.PortHop
 import org.olcbox.app.net.TransportSpec
 
 /*
@@ -83,6 +86,22 @@ internal fun JsonObjectBuilder.putTls(
         if (fingerprint != null) put("fingerprint", fingerprint)
         if (alpn.isNotEmpty()) putJsonArray("alpn") { alpn.forEach { add(it) } }
         if (pin != null) put("pinnedPeerCertSha256", pin)
+    }
+}
+
+/**
+ * The `udphop` mask: the connection moves among [hop]'s ports on the server,
+ * from its first packet on. It has to be the last of the UDP masks: the core
+ * dials only an outermost one.
+ */
+internal fun JsonArrayBuilder.addUdpHop(hop: PortHop) {
+    addJsonObject {
+        put("type", "udphop")
+        putJsonObject("settings") {
+            put("mode", "intervalRemote")
+            put("remotePorts", hop.ports)
+            if (hop.interval != null) put("interval", hop.interval)
+        }
     }
 }
 

@@ -32,6 +32,7 @@ object CoreRefusal {
 
     /** Why the core would refuse [spec], or null when it takes it. */
     fun of(spec: OutboundSpec, lines: List<CoreLine> = CoreLines.all): String? {
+        spec.unsupported?.let { return it }
         val line = CoreLines.of(spec, lines) ?: return noLine(spec)
         if (!XrayConfig.isIpLiteral(spec.host)) return HOSTNAME
         return line.refusal(spec)

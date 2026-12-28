@@ -1833,7 +1833,7 @@
     "trojan://pw@t.example:443?security=tls&sni=t.example&type=grpc&serviceName=g#T",
     "ss://YWVzLTI1Ni1nY206c2VjcmV0@1.2.3.4:8388#S",
     "vmess://eyJ2IjoiMiIsInBzIjoiViIsImFkZCI6InYuZXhhbXBsZSIsInBvcnQiOiI4MCIsImlkIjoiYjgzMTM4MWQtNjMyNC00ZDUzLWFkNGYtOGNkYTQ4YjMwODExIiwiYWlkIjoiMCIsInNjeSI6ImF1dG8iLCJuZXQiOiJodHRwIiwidHlwZSI6Im5vbmUiLCJob3N0IjoiaC5leGFtcGxlIiwicGF0aCI6Ii9oIiwidGxzIjoiIiwic25pIjoiIiwiYWxwbiI6IiIsImZwIjoiIn0=",
-    "hysteria2://pw@h.example:20000?sni=h.example&obfs=salamander&obfs-password=o&insecure=1#H"
+    "hysteria2://pw@h.example:20000?sni=h.example&obfs=salamander&obfs-password=o&insecure=1&mport=20000-30000#H"
    ]
   },
   {
@@ -2027,8 +2027,8 @@
     "vmess://eyJ2IjoiMiIsInBzIjoiT2xkIiwiYWRkIjoidm0uZXhhbXBsZSIsInBvcnQiOiI0NDMiLCJpZCI6ImI4MzEzODFkLTYzMjQtNGQ1My1hZDRmLThjZGE0OGIzMDgxMSIsImFpZCI6IjAiLCJzY3kiOiJhdXRvIiwibmV0IjoiaHR0cCIsInR5cGUiOiJub25lIiwiaG9zdCI6ImEuZXhhbXBsZSxiLmV4YW1wbGUiLCJwYXRoIjoiL2gyIiwidGxzIjoidGxzIiwic25pIjoiIiwiYWxwbiI6IiIsImZwIjoiIn0=",
     "vmess://eyJ2IjoiMiIsInBzIjoiUGxhaW4iLCJhZGQiOiJ2bS5leGFtcGxlIiwicG9ydCI6IjgwIiwiaWQiOiJiODMxMzgxZC02MzI0LTRkNTMtYWQ0Zi04Y2RhNDhiMzA4MTEiLCJhaWQiOiIwIiwic2N5IjoiYWVzLTEyOC1nY20iLCJuZXQiOiJ3cyIsInR5cGUiOiJub25lIiwiaG9zdCI6IiIsInBhdGgiOiIvIiwidGxzIjoiIiwic25pIjoiIiwiYWxwbiI6IiIsImZwIjoiIn0=",
     "ss://MjAyMi1ibGFrZTMtYWVzLTEyOC1nY206QUFBQSsvPT06QkJCQj09@ss.example:8388#SS",
-    "hysteria2://a%3Ab%2Fc@hy.example:443?sni=hy.sni.example&obfs=salamander&obfs-password=ob%20fs&pinSHA256=AB%3ACD#Hy2",
-    "hysteria2://pw@hy.example:20000?insecure=1#Range"
+    "hysteria2://a%3Ab%2Fc@hy.example:443?sni=hy.sni.example&obfs=salamander&obfs-password=ob%20fs&pinSHA256=AB%3ACD&mport=20000-30000#Hy2",
+    "hysteria2://pw@hy.example:20000?insecure=1&mport=20000-30000#Range"
    ]
   },
   {

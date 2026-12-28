@@ -8,9 +8,10 @@ import kotlinx.serialization.json.putJsonObject
 import org.olcbox.app.net.OutboundSpec
 import org.olcbox.app.net.core.CoreLine
 import org.olcbox.app.net.core.CoreSupport
+import org.olcbox.app.net.core.addUdpHop
 import org.olcbox.app.net.core.putTls
 
-/** Hysteria2, with or without Salamander or Gecko. */
+/** Hysteria2, with or without Salamander or Gecko, on one port or hopping among several. */
 internal object Hysteria2 : CoreLine {
     const val SLUG = "hysteria2"
 
@@ -83,18 +84,22 @@ internal object Hysteria2 : CoreLine {
                 put("version", 2)
                 put("auth", spec.password)
             }
-            spec.obfsPassword?.let { obfs ->
+            val obfs = spec.obfsPassword
+            if (obfs != null || spec.hop != null) {
                 putJsonObject("finalmask") {
                     putJsonArray("udp") {
-                        addJsonObject {
-                            put("type", "salamander")
-                            putJsonObject("settings") {
-                                put("password", obfs)
-                                if (spec.gecko) put("packetSize", OutboundSpec.Hysteria2.GECKO_SIZES)
+                        if (obfs != null) {
+                            addJsonObject {
+                                put("type", "salamander")
+                                putJsonObject("settings") {
+                                    put("password", obfs)
+                                    if (spec.gecko) put("packetSize", OutboundSpec.Hysteria2.GECKO_SIZES)
+                                }
                             }
                         }
+                        spec.hop?.let { addUdpHop(it) }
                     }
-                    putJsonObject("quicParams") { put("disableChromeParrot", true) }
+                    if (obfs != null) putJsonObject("quicParams") { put("disableChromeParrot", true) }
                 }
             }
         }

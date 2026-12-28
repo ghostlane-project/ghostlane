@@ -20,8 +20,19 @@ rather than added as a server that can never connect: a Shadowsocks plugin or
 stream cipher, Trojan over Reality, VMess over mKCP or QUIC, SOCKS5 over TLS.
 
 A link may put a `/` between the port and the `?`, as Hysteria 2's own links do. A
-Hysteria2 link with no port means 443. One that lists ports for port hopping
-(`443,20000-50000`) is dialled on the first of them: Ghostlane does not hop between ports.
+Hysteria2 link with no port means 443.
+
+Hysteria2 hops between the server's ports where the server says which: a link's
+`mport=20000-30000` (or `443,8443-8445`), a list of ports where the port stands
+(`443,20000-50000`), the `udphop` mask of its `fm=`, Clash's `ports` and
+`hop-interval`, sing-box's `server_ports` and `hop_interval`, and Xray's
+`udphop` mask. An interval under 5 seconds is left out, and the core's 30 used.
+
+A `vless`, `trojan` or `hysteria2` link may carry Xray's `finalmask` as JSON in
+`fm=`, as 3x-ui writes it. Salamander, Gecko and port hopping are read from it. A
+line whose server asks for another disguise, and a VLESS line with a transport
+the app does not have (`type=kcp`), is listed, and says why when you connect it
+instead of being tried without it.
 
 A VMess link with an older panel's `aid` above 0, or with a cipher such as `none`, `zero`
 or `aes-128-cfb`, works where the server also takes VMess AEAD, which is what Ghostlane
