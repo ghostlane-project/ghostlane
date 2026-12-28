@@ -56,7 +56,10 @@ private fun macModel(): String? = runCatching {
 private const val MODEL_TIMEOUT_MS = 2_000L
 
 internal actual fun platformRoutingRegion(): String? =
-    routingRegionFor(DesktopPaths.os, Locale.getDefault().country)
+    routingRegionFor(DesktopPaths.os, systemRegion())
+
+/** The region setting's country: [Locale.getDefault] follows the interface's language instead. */
+internal fun systemRegion(): String = Locale.getDefault(Locale.Category.FORMAT).country
 
 /**
  * [region] on the Mac, whose proxy and tunnel both apply a bypass mode. The

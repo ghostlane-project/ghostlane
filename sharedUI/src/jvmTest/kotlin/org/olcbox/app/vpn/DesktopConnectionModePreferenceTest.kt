@@ -2,8 +2,10 @@ package org.olcbox.app.vpn
 
 import org.olcbox.app.vpn.desktop.MacOsTunnelDaemon
 import org.olcbox.app.data.device.routingRegionFor
+import org.olcbox.app.data.device.systemRegion
 import org.olcbox.app.data.model.RoutingMode
 import org.olcbox.app.desktop.DesktopOs
+import java.util.Locale
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -53,6 +55,21 @@ class DesktopConnectionModePreferenceTest {
      * connection: the Mac's proxy and tunnel. The Windows tunnel carries
      * everything, and the Linux tunnel routes in rooms alone.
      */
+    // The region setting and the language are two settings on a Mac.
+    @Test
+    fun theRegionIsTheRegionSettingsAndNotTheLanguages() {
+        val language = Locale.getDefault()
+        val formats = Locale.getDefault(Locale.Category.FORMAT)
+        try {
+            Locale.setDefault(Locale.US)
+            Locale.setDefault(Locale.Category.FORMAT, Locale.forLanguageTag("en-RU"))
+            assertEquals("RU", systemRegion())
+        } finally {
+            Locale.setDefault(language)
+            Locale.setDefault(Locale.Category.FORMAT, formats)
+        }
+    }
+
     @Test fun onlyTheMacStartsWithTheCountrysSitesDirect() {
         assertEquals("RU", routingRegionFor(DesktopOs.MacOS, "RU"))
         for (os in listOf(DesktopOs.Windows, DesktopOs.Linux, DesktopOs.Other)) {

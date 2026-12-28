@@ -18,7 +18,8 @@ On Android, iOS and macOS a new install whose system region is Russia, Iran or
 China starts with that country's bypass mode, because banks and state sites
 there often refuse a foreign address. Every other install starts with all
 traffic through the tunnel. The region is the system's region setting, not the
-language or the SIM, and nothing is asked of the network. Windows and Linux
+SIM; on Android it is the region of the language chosen in the system settings.
+Nothing is asked of the network. Windows and Linux
 always start with everything through the tunnel: a bypass does not act in every
 connection there (see [where it applies](#where-it-applies)).
 
