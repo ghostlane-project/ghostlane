@@ -284,7 +284,7 @@ cli.device-id                        | c | docs/cli.md::**The device id.** | A d
 cli.no-secrets-in-logs               | c | docs/cli.md::list tokens never appear in logs | Keys and list tokens never appear in logs or in status
 cli.failover.lines                   | c | docs/cli.md::tried in the list's order with failover | The next line of the selection is tried when one fails
 cli.failover.probe                   | c | docs/cli.md::`probe n/3 failed` | Three failed liveness probes move to the next carrier
-cli.failover.no-traffic              | c | docs/cli.md::`room carries no traffic` | A room that carries nothing in 45 s moves to the next carrier
+cli.failover.no-traffic              | c | docs/cli.md::`no traffic through the line` | A room that carries nothing in 45 s moves to the next carrier
 cli.backoff                          | c | docs/cli.md::(10 s to 5 min) | A failed selection is retried with backoff from 10 s to 5 min
 cli.list.unsupported-note            | c | docs/cli.md::listed with a note | A line the version does not connect is listed with a note
 cli.install.script                   | c | docs/cli.md::install.sh | The signed installer script, with --version, --base-url, --family and --no-service

@@ -46,7 +46,7 @@ failed liveness probes in a row, moves it to the next; the last working line is
 tried first next time.
 `connect 6` names one line by its number in `list`.
 
-Not in this version: VLESS over grpc/ws/httpupgrade, trojan, shadowsocks,
+Not supported: VLESS over grpc/ws/httpupgrade, trojan, shadowsocks,
 vmess, socks5; IPv6 through the tunnel. Full guide:
 https://github.com/ghostlane-project/ghostlane/blob/main/docs/cli.md
 

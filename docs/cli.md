@@ -158,7 +158,7 @@ What the client takes from a list and its headers:
 | Xray, sing-box and Clash configs | takes the servers out of them |
 | `profile-title`, `subscription-userinfo` | shows the name, and the traffic when there is a limit; no end date |
 | `profile-update-interval` | refreshes as often as it says, or every 24 h |
-| A refusal (`sub-closed`, `x-hwid-*`) | shows the provider's `announce`, or its own words, and keeps no lines |
+| A refusal (`sub-closed`, `x-hwid-*`) | shows the provider's `announce`, or its own words (for `sub-closed` only the word, such as `ended`), and keeps no lines |
 | Notes, buttons, the block, routing, spare rooms (`##rooms`), `fallback-url`, `new-url` | does not use them |
 
 A list larger than 4 MiB is refused.
@@ -377,13 +377,13 @@ keeps the state in `/etc/ghostlane` and the socket at
 - `status` says `failed` with a last error: the list could not be fetched, or
   no room of the selection answered. The daemon keeps retrying with backoff
   (10 s to 5 min) while the selection stands.
-- `room carries no traffic`: the room was joined but nothing came back within
-  45 s; the next carrier is tried. A room that is full or rotated shows up the
-  same way.
+- `no traffic through the line`: the room or server was reached but nothing came
+  back within 45 s; the next line of the selection is tried. A room that is full
+  or rotated shows up the same way.
 - `probe n/3 failed` in the log: the liveness probe through the tunnel failed;
-  three in a row move to the next carrier of the group.
+  three in a row move to the next line of the selection.
 
-## Not in this version
+## What it does not do
 
 VLESS over grpc/ws/httpupgrade, trojan, shadowsocks, vmess, socks5; IPv6 through
 the tunnel; per-application split tunnelling. Encrypted (crypt1) lists need a
