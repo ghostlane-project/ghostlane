@@ -39,7 +39,7 @@ A Hysteria2 link may ask to go through a relay:
 `hysteria2://password@203.0.113.9:443?sni=example.com&relay=<service>:<room>`. The core asks the
 named service for a relay each time it dials, and the server is an ordinary Hysteria2 server.
 The room is as secret as the password. A link naming a service the app does not know, or no
-room, says so instead of being dialled without the relay.
+room, says so instead of being dialled without the relay. The service sees the address you connect from and how much traffic passes, not what is in it.
 
 A VMess link with an older panel's `aid` above 0, or with a cipher such as `none`, `zero`
 or `aes-128-cfb`, works where the server also takes VMess AEAD, which is what Ghostlane

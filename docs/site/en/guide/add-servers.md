@@ -18,6 +18,10 @@ A link made for another app works too. Paste it as it is. On Android you can als
 
 Lists also refresh by themselves while the app runs, at your interval or a shorter one your provider asks for. A refresh that fails keeps the old list. To pass your list to another device, open **Settings**, **My server lists**, **QR/share**.
 
+Pasting, scanning, opening a file or pressing a link only adds: your other lists stay as they are. A file that is a saved copy of a list is asked about on its own (**Restore saved servers?**), and restoring it can replace servers you have, so restore only a file you saved yourself.
+
+One list brings at most 2000 servers, and none that points at your own device. The app says what it left out, and why. A list at an `http://` address outside your own network can be changed by anyone on the way: the app asks before adding it, and sends nothing about your device to it.
+
 ## Links from another app or a code
 
 When a link comes from another app or from a scanned code, the app first asks **Add server list?** and shows where the list comes from. Nothing is fetched until you press **Add**.

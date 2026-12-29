@@ -21,7 +21,7 @@ Android shows a notification with a **Stop** button while connected (not on TV):
 Android phones can also warn you that a list is about to expire.
 
 - Android tile: open Quick Settings, press the edit button, add **Ghostlane**. Until you have allowed the VPN, it opens the app.
-- iPhone and iPad, iOS 18 and newer: add the **Ghostlane** switch to Control Centre, the Lock Screen or the Action button.
+- iPhone and iPad, iOS 18 and newer: add the **Ghostlane** switch to Control Centre, the Lock Screen or the Action button. On a locked iPhone you unlock it to turn the VPN off.
 - Computers: the tray or menu bar icon offers the state, **Open**, **Connect** or **Disconnect**, **Settings** and **Quit**. Closing the window keeps Ghostlane running there. Where there is no tray, closing while connected asks **Disconnect and quit** or **Keep running**, and **Quit** is in Settings. Windows and Linux notify you if the VPN drops while the window is hidden.
 
 ## iPhone: Shortcuts and Siri
@@ -32,7 +32,7 @@ On iOS 16.4 and later the Shortcuts app has three actions under Ghostlane, with 
 - By voice. "Connect Ghostlane", "Disconnect Ghostlane".
 - By a button. Put "Connect or disconnect" on the Action button, on Back Tap or on the home screen.
 
-**Connect** does what the big button does: the server selected in the app, with [smart connect](main-screen.md) when it is on. The app stays closed. The action answers "Connected", or says why it did not connect, and a shortcut stops at that. When a connection takes longer than twenty seconds the action answers "Still connecting" and the app goes on in the background.
+**Connect** does what the big button does: the server selected in the app, with [smart connect](main-screen.md) when it is on. The app stays closed. **Disconnect** and **Connect or disconnect** ask you to unlock a locked iPhone first. The action answers "Connected", or says why it did not connect, and a shortcut stops at that. When a connection takes longer than twenty seconds the action answers "Still connecting" and the app goes on in the background.
 
 Connect once in the app first: the iPhone asks whether the app may add a VPN, and only an open app can ask that. After a restart, unlock the iPhone once.
 
