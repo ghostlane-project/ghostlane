@@ -76,8 +76,9 @@ fn pick(found: &[IpAddr]) -> Option<IpAddr> {
 /// that lost ends by itself and nobody reads it.
 ///
 /// Nothing but stand-ins ([`stands_in`]) is no knowledge: a resolver that
-/// filters names says that where another would refuse. It is what is said when
-/// nobody has better, for a name that is this machine's own.
+/// filters names says that where another would refuse, and the tun answers with
+/// an address of its own pool. It is what is said when nobody has better, for a
+/// name that is this machine's own.
 fn first_to_know(askers: Vec<Asker>, slow: Duration) -> Vec<IpAddr> {
     let until = Instant::now() + GIVE_UP;
     let (said, heard) = mpsc::channel::<Vec<IpAddr>>();
@@ -115,9 +116,14 @@ fn first_to_know(askers: Vec<Asker>, slow: Duration) -> Vec<IpAddr> {
     stand_ins
 }
 
-/// Whether `address` is nobody's server: 0.0.0.0 or this machine, in either family.
+/// Whether `address` is nobody's server: 0.0.0.0 or this machine, in either
+/// family, or one of the fake pool (`gl_coreconfig::FAKE_IP_POOL`,
+/// 198.18.0.0/15). systemd-resolved asks through the tun while it is up, so the
+/// machine's own resolver says such an address to the daemon too, whose
+/// connections the tun lets past.
 fn stands_in(address: &IpAddr) -> bool {
-    address.is_unspecified() || address.is_loopback()
+    let fake = matches!(address, IpAddr::V4(a) if matches!(a.octets(), [198, 18 | 19, ..]));
+    fake || address.is_unspecified() || address.is_loopback()
 }
 
 /// How many threads were started: none on a machine that has no more.
@@ -506,6 +512,20 @@ mod tests {
             assert_eq!(query(name, TYPE_A, 1), None, "{name}");
         }
         assert!(query("localhost.example", TYPE_A, 1).is_some());
+    }
+
+    /// The tun answers a name with an address of the core's own pool, which
+    /// leads nowhere for a program the tun lets past, as this one is.
+    #[test]
+    fn an_address_of_the_tunnels_own_pool_is_no_answer() {
+        for address in ["198.18.0.5", "198.19.255.254"] {
+            let fake: IpAddr = address.parse().unwrap();
+            let askers: Vec<Asker> = vec![Box::new(move || vec![fake]), Box::new(|| known(2))];
+            assert_eq!(first_to_know(askers, Duration::from_secs(30)), known(2));
+        }
+        for address in ["198.17.255.255", "198.20.0.0"] {
+            assert!(!stands_in(&address.parse().unwrap()), "{address}");
+        }
     }
 
     #[test]
