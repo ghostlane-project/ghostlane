@@ -52,14 +52,14 @@ import.vless.alpn                    | a,i,m,l,w | sharedUI/src/commonMain/kotli
 import.hysteria2.params              | a,i,m,l,w,c | sharedUI/src/commonMain/kotlin/org/olcbox/app/net/LinkParser.kt::obfs-password | Hysteria2 parameters: Salamander password, pinSHA256, insecure, server name
 import.refuse.unsupported            | a,i,m,l,w | docs/protocols.md::is left out at | A link the app cannot carry is left out at import (an SS plugin, Trojan over Reality, VMess over kcp or QUIC)
 import.tag.utf8                      | a,i,m,l,w,c | sharedUI/src/commonMain/kotlin/org/olcbox/app/net/LinkParser.kt::private fun urlDecode | A server's name is percent-decoded as UTF-8
-list.header.profile-title            | a,i,m,l,w | docs/server-lists.md::`profile-title` | The provider's name for the list
-list.header.subscription-userinfo    | a,i,m,l,w | docs/server-lists.md::`subscription-userinfo` | Traffic and expiry of the plan
-list.header.support-url              | a,i,m,l,w | docs/server-lists.md::`support-url` | The provider's support link
-list.header.profile-web-page-url     | a,i,m,l,w | docs/server-lists.md::`profile-web-page-url` | The provider's web page
-list.header.profile-update-interval  | a,i,m,l,w,c | docs/server-lists.md::`profile-update-interval` | How often the provider wants the list asked again
-list.header.announce                 | a,i,m,l,w,c | docs/server-lists.md::`announce` | A short note shown under the list (a refusal's sentence on the CLI)
-list.header.fallback-url             | a,i,m,l,w | docs/server-lists.md::`fallback-url` | A spare address asked when the usual one does not answer, https only
-list.header.new-url                  | a,i,m,l,w | docs/server-lists.md::`new-url` or `new-domain` | The list moved for good, https only
+list.header.profile-title            | a,i,m,l,w | docs/providers.md::`profile-title` | The provider's name for the list
+list.header.subscription-userinfo    | a,i,m,l,w | docs/providers.md::`subscription-userinfo` | Traffic and expiry of the plan
+list.header.support-url              | a,i,m,l,w | docs/providers.md::`support-url` | The provider's support link
+list.header.profile-web-page-url     | a,i,m,l,w | docs/providers.md::`profile-web-page-url` | The provider's web page
+list.header.profile-update-interval  | a,i,m,l,w,c | docs/providers.md::`profile-update-interval` | How often the provider wants the list asked again
+list.header.announce                 | a,i,m,l,w,c | docs/providers.md::`announce` | A short note shown under the list (a refusal's sentence on the CLI)
+list.header.fallback-url             | a,i,m,l,w | docs/providers.md::`fallback-url` | A spare address asked when the usual one does not answer, https only
+list.header.new-url                  | a,i,m,l,w | docs/providers.md::`new-url` or `new-domain` | The list moved for good, https only
 list.device-headers                  | a,i,m,l,w,c | sharedUI/src/commonMain/kotlin/org/olcbox/app/data/datasource/LocationsDatasource.kt::x-hwid | A fetch names the device to the host (x-hwid, x-device-os, x-ver-os, x-device-model)
 list.seller.info-block               | a,i,m,l,w,c | sharedUI/src/commonMain/kotlin/org/olcbox/app/data/datasource/SellerControls.kt::sellerInfoBlock | A seller's block under the list (sub-info-text, -color, -button-text, -button-link, Happ's spelling): https answers only, text cut by characters, a colour of the three, a button link only if https, 0 takes it down, absent keeps it; drawn under the list on Android and the desktop, not on the iPhone
 list.seller.expire                   | a,i,m,l,w,c | sharedUI/src/commonMain/kotlin/org/olcbox/app/data/datasource/SellerControls.kt::sellerControls | sub-expire with its https button link, and notification-subs-expire, read from an https answer and kept with the list: the block says so in the list's last three days and after its end, with a Renew button; Android posts a notice in each of the last three days while the app runs, no other platform posts one; nothing is drawn on the iPhone
@@ -286,7 +286,7 @@ cli.failover.lines                   | c | docs/cli.md::tried in the list's orde
 cli.failover.probe                   | c | docs/cli.md::`probe n/3 failed` | Three failed liveness probes move to the next carrier
 cli.failover.no-traffic              | c | docs/cli.md::`room carries no traffic` | A room that carries nothing in 45 s moves to the next carrier
 cli.backoff                          | c | docs/cli.md::(10 s to 5 min) | A failed selection is retried with backoff from 10 s to 5 min
-cli.list.unsupported-note            | c | docs/cli.md::are listed with a note | A line the version does not connect is listed with a note
+cli.list.unsupported-note            | c | docs/cli.md::listed with a note | A line the version does not connect is listed with a note
 cli.install.script                   | c | docs/cli.md::install.sh | The signed installer script, with --version, --base-url, --family and --no-service
 cli.pkg.deb                          | c | docs/cli.md::deb | A deb package
 cli.pkg.rpm                          | c | docs/cli.md::rpm | An rpm package
