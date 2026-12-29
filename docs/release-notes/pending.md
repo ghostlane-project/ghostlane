@@ -1,3 +1,7 @@
+### Every system
+
+- While a meeting room reconnects, the names of the sites you open wait for it. Before, a name could now and then be asked of your network.
+
 ### Windows
 
 - In a meeting room with the system-wide tunnel, the names of the sites you open are asked for through the tunnel only, as they already were with other servers.
