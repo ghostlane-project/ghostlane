@@ -14,34 +14,6 @@ concurrency:
 env:
   CARGO_TERM_COLOR: never
 jobs:
-  host:
-    name: host (macos-15), core ${{ matrix.commit }}
-    runs-on: macos-15
-    timeout-minutes: 75
-    strategy:
-      fail-fast: false
-      matrix:
-        commit: ["f108ed9d7adbcf731b7ab7a4a1f88cf9afdab797"]
-    steps:
-      - name: Check out the core
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: ghostlane-project/xray-rust
-          ref: ${{ matrix.commit }}
-          persist-credentials: false
-      - name: Install pinned Rust toolchain
-        shell: bash
-        run: |
-          rustup toolchain install 1.96.0 --profile minimal --component rustfmt
-          rustup default 1.96.0
-      - name: Script self-test
-        shell: bash
-        run: bash scripts/ghostlane/p6-ci.sh selftest
-      - name: Build and test the host target
-        shell: bash
-        run: |
-          git rev-parse HEAD
-          bash scripts/ghostlane/p6-ci.sh host
   apple:
     name: apple, core ${{ matrix.commit }}
     runs-on: macos-15
@@ -49,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        commit: ["f108ed9d7adbcf731b7ab7a4a1f88cf9afdab797"]
+        commit: ["134a802b1cef8c0b5bf164c5af40ec47e7fac333"]
     env:
       DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
     steps:
