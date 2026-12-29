@@ -521,10 +521,10 @@ class RustCoreVpnE2ETest {
         }
     }
 
-    /** The app always writes a login into its start intent; a core line stays open on loopback as the Go core line did, so other apps that send none still connect. */
+    /** Every app on the phone can reach a port on loopback: a core line asks for the login of the proxy's settings page, as a room's port does. */
     @Test
-    fun proxyModeOnACoreLineStaysOpenWhateverLoginTheAppSets() {
-        val nonce = "PROXYOPEN-${System.nanoTime()}"
+    fun proxyModeOnACoreLineAsksForTheLoginTheAppSets() {
+        val nonce = "PROXYLOGIN-${System.nanoTime()}"
         val user = "u${System.nanoTime() % 100000}"
         val pass = "p${System.nanoTime() % 100000}x"
         PlainVlessServer(nonce).use { server ->
@@ -533,9 +533,14 @@ class RustCoreVpnE2ETest {
             try {
                 RustE2eDevice.startVpn(proxyIntent(port, user, pass))
                 waitFor("proxy mode to connect on the core", 90_000) { OlcboxVpnState.status.value is VpnStatus.Connected }
-                val reply = socksGet(port, null, null)
-                assertTrue("a client with no login is carried: '$reply'", reply.contains(nonce))
-                say("RESULT proxy mode with the app's login set: a client with none is carried, as on the Go core line")
+                val without = runCatching { socksGet(port, null, null) }.exceptionOrNull()
+                assertTrue("a client with no login is refused: $without", without is IOException)
+                val wrong = runCatching { socksGet(port, user, "not-$pass") }.exceptionOrNull()
+                assertTrue("a client with another password is refused: $wrong", wrong is IOException)
+                assertEquals("neither reached the far end", 0, server.served.get())
+                val reply = socksGet(port, user, pass)
+                assertTrue("a client with the login is carried: '$reply'", reply.contains(nonce))
+                say("RESULT proxy mode with the app's login set: refused with none (${without?.message}) and with another password (${wrong?.message}), carried with it")
             } finally {
                 stopAndWait()
             }

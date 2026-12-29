@@ -17,11 +17,12 @@
 #      tun0 goes with it and the shell's GET is no longer answered;
 #   3. Android's restart within 90 s, if it happens: the RESULT line says
 #      "android-restart: yes" in a new process on the Rust core, or
-#      "android-restart: none". On API 29 to 35 Android has not restarted it:
-#      the system's VPN unbinds the service when tun0 goes, before the process's
-#      death is handled, and the service is left started with no process
-#      ("Exception when unbinding service", then no "Scheduling restart");
-#      what Android said is printed then. Either result passes this check;
+#      "android-restart: none". On API 24 Android has restarted it. On API 29
+#      to 35 it has not: the system's VPN unbinds the service when tun0 goes,
+#      before the process's death is handled, and the service is left started
+#      with no process ("Exception when unbinding service", then no "Scheduling
+#      restart"); what Android said is printed then. Either result passes this
+#      check;
 #   4. down and back: the session comes back in a new process on the Rust core
 #      (by Android if it restarted, else by the next start, the one the app's
 #      Connect sends), tun0 comes back and the shell's GET is answered again;
@@ -52,7 +53,7 @@ say "the session's process: $pid1"
 # The service as Android holds it before the kill: started, foreground, its starts.
 dev dumpsys activity services "$pkg" > "$out/services-before-kill.txt"
 grep -E 'ServiceRecord|startRequested|isForeground|deliveredStarts|restart' "$out/services-before-kill.txt" | head -n 12 | cut -c1-200
-established=$(log_count 'VPN tunnel established')
+established=$(sessions_up)
 on_rust=$(log_count 'Rust core ready on')
 killed_by=
 dev su 0 kill -9 "$pid1" > /dev/null
@@ -121,7 +122,7 @@ say "down-and-back: ok, back $by (Android's restart was $android, not a requirem
 # What a crash of the core inside the app's process is to Android: SIGABRT, which the
 # process's crash handler reports to the system before the process dies. Said, not a
 # verdict: whether Android starts the service again after it.
-established=$(log_count 'VPN tunnel established')
+established=$(sessions_up)
 dev su 0 kill -6 "$pid2" > /dev/null
 for _ in $(seq 1 20); do alive "$pid2" || break; sleep 1; done
 if alive "$pid2"; then
