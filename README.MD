@@ -108,7 +108,7 @@ with SHA256 sums and a build provenance attestation.
 | [WebTunnel](docs/protocols.md#webtunnel) | a visit to an ordinary website |
 | VLESS with Reality or TLS, XHTTP, Hysteria2, Trojan, Shadowsocks, VMess, SOCKS5 | the protocol your server runs |
 
-Which services let a guest in today, and what each platform carries: [protocols](docs/protocols.md).
+Which services let a guest in, and what each protocol needs: [protocols](docs/protocols.md).
 
 ## Security and privacy
 
