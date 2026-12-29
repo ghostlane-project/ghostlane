@@ -130,13 +130,13 @@ class MacRoutingTest {
         assertEquals(3, manager.split("coreDirectDns(").size - 1, "the definition and the two askers")
     }
 
-    /** A source test too: whom each line of a session asks for its server's name, on which interface, and what the block lets out. */
+    /** A source test too: whom each line of a session asks for its server's name, on which interface, and what the tunnel keeps out. */
     @Test
     fun everyLineOfASessionIsToldWhomToAskForItsServersName() {
         val manager = File("src/jvmMain/kotlin/org/olcbox/app/vpn/DesktopVpnManager.kt").readText()
         fun part(from: String, to: String) = manager.substringAfter(from).substringBefore(to).also { assertTrue(it.length < 8_000, from) }
 
-        val first = part("suspend fun startFirstLine() {", "if (!tunFirst) startFirstLine()")
+        val first = part("suspend fun startFirstLine() {", "if (requestGeneration != generation)")
         assertTrue("resolvers = ownResolvers" in first, "a first line is not told the network's resolvers")
         assertTrue("dnsServer = ownResolvers?.let(DesktopDnsResolver::engineServers)" in first, "nor is a room")
         assertTrue("if (desktopMode == DesktopMode.SystemProxy) null else machinesResolvers" in manager)
@@ -145,20 +145,19 @@ class MacRoutingTest {
         assertTrue("DesktopMode.MacTun -> MacOsTunController.defaultInterfaceName()" in looked, "a Mac's probe asks inside the tunnel")
 
         val tunnel = part("private suspend fun startMacTun(", "private suspend fun clearOwnProxyLeftovers()")
-        assertTrue("named?.let(engine.line::lastAddressOf) else lineServer" in tunnel)
-        assertTrue("serverAddress = address" in tunnel, "the block does not let out the address the line dials")
+        assertTrue("serverAddress = lineServer" in tunnel, "behind another VPN, the address the line dials is kept out")
 
         val spared = part("private fun windowsSpared(", "\n    }\n")
         assertTrue("lineServer" in spared, "the Windows tunnel spares another address than the line dials")
     }
 
-    /** A source test as well: under the Mac's kill switch the block refuses what the app runs itself, so no line of a session is left to the app. */
+    /** A source test as well: the Mac tunnel's hold refuses what the app runs itself, so no line of a session is left to the app. */
     @Test
-    fun everyLineOfAMacSessionIsRunByTheHelperUnderTheKillSwitch() {
+    fun everyLineOfAMacTunnelSessionIsRunByTheHelper() {
         val manager = File("src/jvmMain/kotlin/org/olcbox/app/vpn/DesktopVpnManager.kt").readText()
         fun count(what: String) = manager.split(what).size - 1
 
-        assertEquals(1, count("val lineByHelper = order.lineByHelper"))
+        assertEquals(1, count("val lineByHelper = desktopMode == DesktopMode.MacTun"))
         assertEquals(2, count("byHelper = lineByHelper"), "a first line: a room and a core")
         assertEquals(2, count("byHelper = line.runByHelper()"), "a line that comes later: a room and a core")
         assertEquals(1, count("LineRequest("), "a line is asked for in one place")
@@ -168,7 +167,7 @@ class MacRoutingTest {
         assertTrue(look.length < 2_000)
         assertTrue(
             "!(line.desktopMode == DesktopMode.MacTun && macOsTunController.blockStands)" in look,
-            "a probe is the app's own program: behind the block every other server would fail it"
+            "a probe is the app's own program: behind the hold every other server would fail it"
         )
     }
 }
