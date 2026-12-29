@@ -8,11 +8,10 @@ How it is written, because two rejections were about this text:
 - It is what changed for an iPhone since the version that is **live on the
   store**, not since the last TestFlight build. The live one is in
   `curl -s "https://itunes.apple.com/lookup?bundleId=org.proofkit.app&country=us"`
-  (`version`, `releaseNotes`). When this was written (2026-12-28) it was
-  1.0.544, and the text below counts what came after that one. Once 1.0.556,
-  1.0.557 or 1.0.558 is live, everything 1.0.558 carried comes out: what is
-  left is the last two lines of *Rooms*, the last three of *Servers* and the
-  last line of *Fixes*.
+  (`version`, `releaseNotes`). When this was written (2026-12-29) it was
+  1.0.544, and the text below counts what came after that one. Once 1.0.559
+  is live, what is left is the last line of *Rooms* and the last line of
+  *Connecting*.
 - Only what someone with an iPhone can see. Nothing about other platforms,
   and none of what the iOS build does not show.
 - Not the release body and not `pending.md`: those are for every platform.
@@ -25,6 +24,7 @@ Rooms
 • A room whose connection drops is back in seconds.
 • Rooms work over more meeting services.
 • A room no longer fills up with old guests of the same phone.
+• While a room reconnects, the names of the sites you open wait for it.
 
 Servers
 • Servers that went missing from a list without a word now appear.
@@ -47,6 +47,7 @@ Connecting
 • When the server you tap does not answer, the app connects through another one from the same list, of the same country first, and says so.
 • A server's country is also read from the flag in its name.
 • The app finds a DNS server that works by itself: for your server's address, for sites that go past the VPN, and inside a room whichever country its server is in.
+• A switch for Control Centre connects and disconnects without opening the app (iOS 18 and newer).
 
 Fixes
 • The app no longer freezes when you dismiss the explanation before your first connection.

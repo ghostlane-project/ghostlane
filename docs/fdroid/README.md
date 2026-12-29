@@ -5,7 +5,7 @@ signs it with its own key. The recipe is `org.proofkit.app.yml` in this folder.
 
 ## Submit it, once
 
-1. The recipe names `v1.0.559`. When a later release is out, put its number into
+1. The recipe names `v1.0.560`. When a later release is out, put its number into
    `versionName`, `versionCode`, `commit`, `CurrentVersion` and
    `CurrentVersionCode`.
 2. Sign up at <https://gitlab.com>.
