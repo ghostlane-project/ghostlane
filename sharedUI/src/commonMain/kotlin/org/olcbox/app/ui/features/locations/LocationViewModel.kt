@@ -76,6 +76,7 @@ class LocationViewModel(
     /** Keys the status service has said it does not know, until the lists change. */
     private val unknownKeys = mutableSetOf<String>()
     private var askedOf: Set<Pair<String?, String>> = emptySet()
+    private var askedBy: OwnRequestWay? = null
 
     var locations = mutableStateListOf<LocationItem>()
         private set
@@ -631,11 +632,21 @@ class LocationViewModel(
      *
      * Best-effort and non-blocking: failures leave the previous answer in place rather
      * than clearing it, because a momentary network blip should not make every node
-     * look unknown while the user is reading the list. Cancels any in-flight pass, so
-     * a fast reload cannot leave two writers racing over one map.
+     * look unknown while the user is reading the list. A pass that is asking the same
+     * keys the same way is left to finish: cancelled, its answers would be lost and
+     * every key asked again. Any other one in flight is cancelled, so a fast reload
+     * cannot leave two writers racing over one map.
      */
     fun refreshOlcrtcSlots() {
+        val lists = locations.mapNotNull { item -> item.config?.let { item.subscriptionUrl to it.key } }.toSet()
+        val way = ownRequestWay()
+        if (olcrtcSlotsJob?.isActive == true && lists == askedOf && way == askedBy) return
         olcrtcSlotsJob?.cancel()
+        if (lists != askedOf) {
+            askedOf = lists
+            unknownKeys.clear()
+        }
+        askedBy = way
         olcrtcSlotsJob = viewModelScope.launch {
             val targets = OlcrtcProbePlan.targets(locations)
             // Everyone with a list is asked for occupancy; only these may have a
@@ -643,14 +654,8 @@ class LocationViewModel(
             val revocable = OlcrtcProbePlan.revocable(locations, OlcrtcStatusClient.DEFAULT_BASE_URL)
             if (targets.isEmpty()) return@launch
 
-            val lists = locations.mapNotNull { item -> item.config?.let { item.subscriptionUrl to it.key } }.toSet()
-            if (lists != askedOf) {
-                askedOf = lists
-                unknownKeys.clear()
-            }
             // While a session is up the question goes through it, or is not asked:
             // beside the tunnel it would name the rooms to whoever watches the line.
-            val way = ownRequestWay()
             if (way == OwnRequestWay.Closed) return@launch
             val through = (way as? OwnRequestWay.Through)?.let { createProxyHttpClient(it.proxy, ownLogin = true) }
             val ask = through?.let { OlcrtcStatusClient(it) } ?: olcrtcStatus
@@ -658,20 +663,25 @@ class LocationViewModel(
             val fetched = mutableMapOf<String, OlcrtcSlots>()
             val gone = mutableSetOf<String>()
             val alive = mutableSetOf<String>()
-            for ((storageId, key) in targets) {
-                val status = if (key in unknownKeys) OlcrtcNodeStatus.KeyGone else ask.statusFor(key)
-                if (status == OlcrtcNodeStatus.KeyGone) unknownKeys += key
-                when (status) {
-                    is OlcrtcNodeStatus.Occupancy -> {
-                        fetched[storageId] = status.slots
-                        alive += storageId
+            try {
+                for ((storageId, key) in targets) {
+                    // A session that came up or ended meanwhile has a pass of its own.
+                    if (ownRequestWay() != way) return@launch
+                    val status = if (key in unknownKeys) OlcrtcNodeStatus.KeyGone else ask.statusFor(key)
+                    if (status == OlcrtcNodeStatus.KeyGone) unknownKeys += key
+                    when (status) {
+                        is OlcrtcNodeStatus.Occupancy -> {
+                            fetched[storageId] = status.slots
+                            alive += storageId
+                        }
+                        OlcrtcNodeStatus.KeyGone -> if (storageId in revocable) gone += storageId
+                        // No answer changes nothing either way.
+                        OlcrtcNodeStatus.Unavailable -> Unit
                     }
-                    OlcrtcNodeStatus.KeyGone -> if (storageId in revocable) gone += storageId
-                    // No answer changes nothing either way.
-                    OlcrtcNodeStatus.Unavailable -> Unit
                 }
+            } finally {
+                through?.close()
             }
-            through?.close()
             olcrtcRevoked = OlcrtcProbePlan.nextRevoked(
                 previous = olcrtcRevoked,
                 // Only the rooms whose 404 carries meaning. A room outside this

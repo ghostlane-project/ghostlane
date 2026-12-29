@@ -6,6 +6,8 @@ import io.ktor.client.request.parameter
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpStatusCode
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import org.olcbox.app.crypt.PlatformCrypto
@@ -156,6 +158,8 @@ class OlcrtcStatusClient(
                 else -> OlcrtcNodeStatus.Unavailable
             }
         } catch (_: Throwable) {
+            // Whoever asked has stopped waiting: that is no answer about the key.
+            currentCoroutineContext().ensureActive()
             OlcrtcNodeStatus.Unavailable
         }
     }

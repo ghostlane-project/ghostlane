@@ -46,9 +46,21 @@ class OccupancyThroughLineTest {
         assertEquals(0, askedAfterThreePasses(OwnRequestWay.Closed))
     }
 
-    private suspend fun askedAfterThreePasses(way: OwnRequestWay): Int {
+    /** The board opens, its lists load and its tick starts within a moment: one question all the same. */
+    @Test
+    fun aPassInFlightIsNotStartedAgain() = runTest {
+        assertEquals(1, askedAfterThreePasses(OwnRequestWay.Direct, answersAfterMs = 500))
+    }
+
+    private suspend fun askedAfterThreePasses(way: OwnRequestWay, answersAfterMs: Long = 0): Int {
         var asked = 0
-        val client = HttpClient(MockEngine { asked++; respond("", HttpStatusCode.NotFound) })
+        val client = HttpClient(
+            MockEngine {
+                asked++
+                withContext(Dispatchers.Default) { delay(answersAfterMs) }
+                respond("", HttpStatusCode.NotFound)
+            }
+        )
         val store = Store(
             LocationBundleV4(
                 locations = listOf(
