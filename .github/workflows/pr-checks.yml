@@ -369,7 +369,7 @@ jobs:
           sh cli/packaging/install-nfpm.sh "$RUNNER_TEMP/nfpm"
           cd cli
           make dist VERSION=0.0.0 ARCHES=amd64 NFPM="$RUNNER_TEMP/nfpm/nfpm"
-          systemd-analyze verify packaging/ghostlane.service || true
+          systemd-analyze verify packaging/ghostlane.service packaging/ghostlane-names.service || true
           ls -la dist
       # K1: no Go in any package, and no file of them on the allow list.
       - name: No Go in the packages

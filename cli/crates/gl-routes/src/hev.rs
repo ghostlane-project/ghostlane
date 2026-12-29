@@ -10,7 +10,7 @@ use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use crate::Manager;
+use crate::{names, Manager};
 
 pub const TUN_NAME: &str = "ghostlane0";
 const TUN_MTU: u32 = 1500;
@@ -32,6 +32,7 @@ pub struct HevParams {
 pub struct Hev {
     child: Mutex<Option<Child>>,
     manager: Arc<Manager>,
+    names_note: Option<&'static str>,
 }
 
 fn quoted(value: &str) -> String {
@@ -70,8 +71,9 @@ fn device_exists(name: &str) -> bool {
 }
 
 impl Hev {
-    /// Starts hev, waits for the device, puts the rules in. On any failure
-    /// nothing is left.
+    /// Starts hev, waits for the device, sees that names are asked through it,
+    /// puts the rules in. On any failure nothing is left; names that are not
+    /// asked through it are no failure ([`Hev::names_note`]).
     pub fn start(manager: Arc<Manager>, params: &HevParams) -> Result<Hev, String> {
         let text = config(params)?;
         std::fs::create_dir_all(&params.work_dir)
@@ -94,9 +96,10 @@ impl Hev {
         let child = command
             .spawn()
             .map_err(|e| format!("start {}: {e}", params.binary.display()))?;
-        let hev = Hev {
+        let mut hev = Hev {
             child: Mutex::new(Some(child)),
             manager,
+            names_note: None,
         };
         let deadline = Instant::now() + Duration::from_secs(5);
         loop {
@@ -117,10 +120,17 @@ impl Hev {
             }
             std::thread::sleep(Duration::from_millis(25));
         }
+        // before the rules: no name leaves in the gap
+        hev.names_note = names::through_tunnel(&mut names::Machine::new(), TUN_NAME);
         hev.manager
             .install_tun_rules(TUN_NAME, params.bypass_uid)
             .map_err(|e| format!("tun rules: {e}"))?;
         Ok(hev)
+    }
+
+    /// A line for the log, when names are still asked outside the tunnel.
+    pub fn names_note(&self) -> Option<&'static str> {
+        self.names_note
     }
 
     /// The rules out first, then hev: nothing is left pointing at a dead device.

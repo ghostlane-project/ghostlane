@@ -146,8 +146,9 @@ proven through a local proxy first, so a dead server never gets the tun.
             privileges; 'status' prints the environment lines to paste.
   --tun     routes the whole machine through the tunnel. Inbound services
             (SSH, web, databases) keep answering on the public address; private
-            ranges stay direct; IPv6 is refused rather than leaked. Needs the
-            service's CAP_NET_ADMIN (the installed unit has it).
+            ranges go into the tunnel too (an olcRTC room dials them directly);
+            IPv6 is refused rather than leaked. Needs the service's
+            CAP_NET_ADMIN (the installed unit has it).
   --kill-switch  with --tun: while the selection stands and no line is up
             (boot, a failover, a dead server), traffic that is not for the
             tunnel is refused instead of leaking. The LAN, Docker networks and

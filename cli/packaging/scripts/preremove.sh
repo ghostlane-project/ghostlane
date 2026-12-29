@@ -11,6 +11,8 @@ openrc_dir="${GHOSTLANE_OPENRC_DIR:-/run/openrc}"
 if [ -d "$systemd_dir" ] && command -v systemctl >/dev/null 2>&1; then
   systemctl stop ghostlane.service >/dev/null 2>&1 || true
   systemctl disable ghostlane.service >/dev/null 2>&1 || true
+  systemctl stop ghostlane-names.service >/dev/null 2>&1 || true
+  systemctl disable ghostlane-names.service >/dev/null 2>&1 || true
 elif [ -d "$openrc_dir" ] && command -v rc-update >/dev/null 2>&1; then
   rc-service ghostlane stop >/dev/null 2>&1 || true
   rc-update del ghostlane default >/dev/null 2>&1 || true

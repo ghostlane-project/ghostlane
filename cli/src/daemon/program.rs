@@ -391,7 +391,11 @@ fn start_front(
             pass: p.probe_pass.clone(),
             bypass_uid: Some(uid),
         };
-        Some(Hev::start(Arc::clone(manager), &params)?)
+        let hev = Hev::start(Arc::clone(manager), &params)?;
+        if let Some(note) = hev.names_note() {
+            log(note);
+        }
+        Some(hev)
     } else {
         None
     };
@@ -661,7 +665,11 @@ pub fn deps(settings: &Settings, log: Log) -> Deps {
         let (state_dir, log) = (state_dir.clone(), Arc::clone(&log));
         Box::new(
             move |params: &OlcrtcParams| -> Result<Box<dyn Engine>, String> {
-                let options = options(&state_dir, &log)?;
+                let mut options = options(&state_dir, &log)?;
+                if params.tun {
+                    // before the tun is up: it changes what the machine says
+                    options.dns = Some(names::engine_dns());
+                }
                 let login = engine_child::random_login()?;
                 // a line of a provider this program does not carry is the external
                 // module's: its program runs the same session

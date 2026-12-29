@@ -150,6 +150,11 @@ case "$FAMILY" in
     fi
     sed 's#/usr/bin/ghostlane#/usr/local/bin/ghostlane#' "$stage/ghostlane.service" > "$tmp/unit"
     as_root install -m 0644 "$tmp/unit" "$ROOT/etc/systemd/system/ghostlane.service"
+    # the unit that has systemd-resolved ask through the tun; the tarball of an
+    # earlier release has none
+    if [ -f "$stage/ghostlane-names.service" ]; then
+      as_root install -m 0644 "$stage/ghostlane-names.service" "$ROOT/etc/systemd/system/ghostlane-names.service"
+    fi
     for f in README.md LICENSE COPYRIGHT; do
       [ -f "$stage/$f" ] && as_root install -m 0644 "$stage/$f" "$ROOT/usr/local/share/doc/ghostlane-cli/$f"
     done
@@ -175,7 +180,12 @@ case "$FAMILY" in
         || as_root adduser -S -G ghostlane -h /var/lib/ghostlane -s /sbin/nologin ghostlane
     fi
     if [ "$NO_SERVICE" -eq 0 ] && [ -d "$systemd_dir" ]; then
-      as_root systemctl daemon-reload; as_root systemctl enable --now ghostlane.service || true
+      as_root systemctl daemon-reload
+      # enabled only: the device starts it
+      if [ -f "$ROOT/etc/systemd/system/ghostlane-names.service" ]; then
+        as_root systemctl enable ghostlane-names.service || true
+      fi
+      as_root systemctl enable --now ghostlane.service || true
     elif [ "$NO_SERVICE" -eq 0 ] && [ -d "$openrc_dir" ] && [ -f "$ROOT/etc/init.d/ghostlane" ]; then
       as_root rc-update add ghostlane default || true; as_root rc-service ghostlane start || true
     fi

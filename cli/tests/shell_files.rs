@@ -29,3 +29,13 @@ fn the_packaged_shell_files_are_these() {
         );
     }
 }
+
+/// In tun mode private ranges go into the tun: only a room's engine dials them
+/// directly. The help says what the rules do.
+#[test]
+fn the_help_does_not_say_that_private_ranges_stay_direct() {
+    let (_, man) = &files()[3];
+    let text = man.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(!text.contains("ranges stay direct"), "{text}");
+    assert!(text.contains("private ranges go into the tunnel too"));
+}
