@@ -1,8 +1,9 @@
 //! The policy rules the daemon adds beside the engine's: one
 //! `from <host address> lookup main` per global address of the host, ahead of
 //! the engine's rules, so replies of inbound connections keep their normal
-//! route while everything the host originates goes through the tun; the kill
-//! switch; and the clean-up of what a crashed run left.
+//! route while what the host originates goes through the tun, except for a
+//! program that binds to such an address itself; the kill switch; and the
+//! clean-up of what a crashed run left.
 //!
 //! The rules are written over a rtnetlink socket (`netlink.rs`): no `ip`, no
 //! netlink crate. Held to the Go program's `internal/routes` by

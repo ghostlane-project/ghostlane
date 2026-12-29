@@ -62,8 +62,9 @@ None of this leaves the device unless you export and send it yourself.
   server is also told the device identifier when a session starts.
 - **DNS servers**, to look names up. Names that do not go through the tunnel
   (your VPN server's own, the ones the app downloads your server list and its
-  updates from, a room's meeting service, sites you open directly) are asked of
-  your network's own servers. When these refuse, fail or are late, public ones
+  updates from, a room's meeting service, sites you open directly, and with
+  "Only blocked sites through the tunnel" every name its lists do not have) are
+  asked of your network's own servers. When these refuse, fail or are late, public ones
   are asked: Yandex, Quad9, Cloudflare or Google. With a private DNS provider
   chosen on an Android phone, your VPN server's name and the app's downloads are
   asked of that provider alone. On iPhone and iPad the system asks for the

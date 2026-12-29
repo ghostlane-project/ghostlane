@@ -10,7 +10,7 @@ Settings → Routing, stored beside the server lists:
 | Bypass Russia | Russian sites, Russian top-level domains and the local network go straight out; everything else rides the tunnel, name resolution included. |
 | Bypass Iran | The same, for Iranian destinations. |
 | Bypass China | The same, for Chinese destinations. |
-| Only blocked sites through the tunnel | The inverse: sites blocked in Russia, and services that shut Russian users out, ride the tunnel; everything else goes straight out. |
+| Only blocked sites through the tunnel | The inverse: sites blocked in Russia, and services that shut Russian users out, ride the tunnel; everything else goes straight out. A name that no list has is asked of your network's own servers, to tell by its address where it goes: your provider sees that name, whichever way the site then opens. |
 
 ## The mode a new install starts with
 

@@ -157,7 +157,10 @@ or XHTTP line carries them to its server like the rest. What stays as it was:
   policy rule per public address of the host, `from <address> lookup main`,
   ahead of the tun's rules. Replies of accepted connections (SSH, web, a
   database) keep their normal route, also with strict reverse-path filtering.
-  The rules follow address changes and go away with the tun.
+  The rules follow address changes and go away with the tun. They go by the
+  address alone: a program told to open its own connections from the host's
+  address (`curl --interface`, a client with a bind setting) goes direct too,
+  also with the kill switch.
 - **The daemon's own traffic** to the carriers never enters the tun: the
   service runs as user `ghostlane` and the tun excludes that uid. A service that
   runs as root (a container, `ghostlane run` by hand) excludes root's: all that
