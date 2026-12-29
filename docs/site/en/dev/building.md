@@ -131,6 +131,8 @@ on Linux. It does not make `ghostlane-engine`.
 - Android native ABIs: `armeabi-v7a`, `arm64-v8a`, `x86_64`, picked with
   `-Polcbox.android.abiFilters`. The release builds a universal APK and a
   separate `armeabi-v7a` one.
+- The symbols of the Android native libraries are not shipped in the APK; a
+  release run keeps them in its `android-native-symbols` artifact.
 - The `github` flavor carries the in-app updater, which looks at this
   repository's releases; the `play` flavor drops it along with the two
   permissions Play refuses.

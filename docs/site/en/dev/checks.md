@@ -19,4 +19,17 @@ A release is built only after real traffic has moved through real services.
 | K11 | The 32-bit ARM program and its engine run |
 | K12 | The shipped core parses and starts every reference config |
 
+## Leak checks
+
+Every release also asks, for each system it builds (iPhone and iPad aside), whether anything leaves the machine beside the tunnel while the app says it is connected. The check captures the physical network adapter and fails on a question that reaches it.
+
+| Workflow | What it asks | What it does not cover |
+| --- | --- | --- |
+| `linux-leaks.yml` | The app and the installed console package, asked as a user, as root, from a container and by two browsers, while connected and while lines change | Other distributions than the runner's |
+| `mac-leaks.yml` | The app's tunnel controller with its helper and hev, real browsers, the engine or hev killed, proxy mode | A signed release package; Apple chips only when asked |
+| `windows-leaks.yml` | The real controller, hold and engine on a network that pushes its own routes, with browsers | The installer |
+| `android-leaks.yml` | Emulators of API 29 and 35, every app in the tunnel, the app killed and started again | A real phone |
+
+An iPhone or iPad needs a real phone, so no workflow checks it. `gate: skip` leaves the leak checks out with the gate, and the release says so. A signed release also needs its page of news in English and Russian (`scripts/release-guard.sh notes`).
+
 Where each check lives and how to read a red one: [the Rust core and the checks](../../../dev/rust-core.md), [the release gate](../../../dev/release-gate.md). Each release page also carries a [speed table](../../../speed.md) with how to repeat it.

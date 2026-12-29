@@ -111,7 +111,9 @@ tells the outcome.
 **For programs.** `--json` prints what the service answered; a refusal is then
 `code: message` on stderr. The exit codes are 0 done, 1 refused or failed, 2 a
 command line that says nothing usable, 3 the service is not running or does not
-take commands from this user. In the answer to `status`, `runs_as_root` stands
+take commands from this user, 4 a `connect` that is followed on a terminal ended
+with the line up in tun mode but names going outside the tunnel (in a script,
+read `names_outside` in `status --json`). In the answer to `status`, `runs_as_root` stands
 where the service runs as root (see the tun mode below). The text without
 `--json` is for people and may change. `NO_COLOR` turns colour off; there is
 none outside a terminal.
@@ -197,9 +199,10 @@ or XHTTP line carries them to its server like the rest. What stays as it was:
   ahead of the tun's rules. Replies of accepted connections (SSH, web, a
   database) keep their normal route, also with strict reverse-path filtering.
   The rules follow address changes and go away with the tun. They go by the
-  address alone: a program told to open its own connections from the host's
-  address (`curl --interface`, a client with a bind setting) goes direct too,
-  also with the kill switch.
+  address alone, so the tun also puts in an nftables table that refuses what a
+  program bound to the host's address or to an interface (`curl --interface`, a
+  client with a bind setting) starts towards the outside. The packages recommend
+  `nftables`; without it such a program goes direct, and the log says so.
 - **The daemon's own traffic** to the carriers never enters the tun: the
   service runs as user `ghostlane` and the tun excludes that uid. A service that
   runs as root (a container, `ghostlane run` by hand) excludes root's: all that
@@ -212,13 +215,18 @@ or XHTTP line carries them to its server like the rest. What stays as it was:
   `connect DE --tun --kill-switch` adds a kill switch to the selection: while
   it stands and no line is up (at boot before the first room answers, between
   failovers, during a dead-server backoff), connections that are not for the
-  tunnel are refused at once (`EHOSTUNREACH`) instead of leaking. What `main`
-  routes specifically keeps working (the LAN, Docker networks, link-local,
-  static routes), inbound services keep answering, and the daemon reaches the
-  carriers. `disconnect` and a clean stop of the service open the box again;
-  after a crash the next start replaces the leftover rules at once. A
+  tunnel are refused at once (`EHOSTUNREACH`) instead of leaking. The local
+  network's private and link-local ranges keep working where the machine has a
+  route of its own to them (Docker's networks among them); any other route does
+  not pass, and neither do ports 53 and 853. Inbound services keep answering, and
+  the daemon reaches the carriers.
+  `disconnect` and a clean stop of the service open the box again; after a crash
+  the next start replaces the leftover rules at once. A
   connection opened directly before the switch keeps its path. `status`
   shows `kill switch on`.
+- **The tun stays while lines change.** Until the next line answers, what it
+  takes waits or is refused. While a line is up, a list is fetched through it;
+  a list on this machine or at a private address is read directly.
 - **A dead server never gets the tun.** A Reality or Hysteria2 line is first
   proven through a local proxy-only front; only then are the rules and the
   tun created. Rooms and XHTTP lines are proven through their engine first.
@@ -230,17 +238,15 @@ or XHTTP line carries them to its server like the rest. What stays as it was:
   (resolver 1.1.1.1, for every name), by `ghostlane-names.service`: a unit that
   runs as root when the device appears, since the service's user may not set
   it. It forgets when the device goes. A daemon that runs as root (`ghostlane
-  run` by hand) does not have resolved told, since root's programs, which it
-  leaves outside the tun, would lose their names; the log says that names are
-  still asked outside the tunnel. An olcRTC room's engine is given the
+  run` by hand) tells resolved itself. An olcRTC room's engine is given the
   machine's own resolvers, read before the tun, and public ones behind them.
   `resolvectl status ghostlane0` shows it (`DNS Servers: 1.1.1.1`,
   `DNS Domain: ~.`). Where it was not told within 3 s of the device appearing,
   the connect goes on and the log says that names are still asked outside the
   tunnel. A domain that the network's own link claims (its search domain) is
   still asked of that link's resolver.
-- Nothing else is touched: not `/etc/resolv.conf`, not global sysctls, not
-  nftables.
+- Nothing else is touched: not `/etc/resolv.conf`, not global sysctls, and no
+  nftables table but the two of its own (`ghostlane_tun`, `ghostlane_ks`).
 
 ## The service
 
