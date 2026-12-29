@@ -61,6 +61,20 @@ olcrtc://<carrier>?<transport>@<room>#<key>$<name>
 
 The server side of a room is [olcRTC](https://github.com/ghostlane-project/olcrtc), which you run yourself.
 
+### The server's own key
+
+Everyone who holds the room's key could answer in the room like a server. A server with olcRTC 0.22.0 or newer can prove that it is yours, and the link says whom to expect:
+
+```text
+olcrtc://ktalk?datachannel@acme.ktalk.ru/first#<key>%server-key=<server key>$DE · olcRTC
+```
+
+1. In the server's configuration set `crypto.identity_file` to a file name. The server makes the file on its first start.
+2. Run `olcrtc -server-key server.yaml`. It prints the server's key, 64 hex characters.
+3. Write it into the link behind the room's key, as above. Rooms in `##rooms:` take the key of their line.
+
+The app then connects to that server only, and says so when another one answers. Keep a copy of the file: with a new one the server has another key, and the link has to change. Ghostlane before 1.0.562 reads past the server's key.
+
 ## Comment lines and spare rooms
 
 Under an `olcrtc://` line you can add lines that begin with `##`:
