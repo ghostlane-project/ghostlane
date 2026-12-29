@@ -13,7 +13,9 @@
 #   - from release 1.0.537 on, the app puts a link to the person before it
 #     fetches anything: for 15 s after a click the list is not asked for, then
 #     the question is answered in the real window (Tab to Add, then Return;
-#     from 1.0.553 on Tab comes to Cancel first and to Add second),
+#     from 1.0.553 on Tab comes to Cancel first and to Add second; in
+#     1.0.553 to 1.0.559 the keyboard does not reach the question of a window
+#     a link raised, and Add is pressed with the mouse),
 #     and only then is the list asked for and kept. A release
 #     before it has no question: it asks within those 15 s and is let through.
 #     Screenshots before and after each answer go to $LINK_CLICK_WORK/shots.
@@ -167,12 +169,20 @@ report() {
 
 # From 1.0.537 a link from outside is put to the person first.
 tag="${LINK_CLICK_TAG:-}"
+# from 1.0.537: the release tried is that one or a later one.
+from() { [ -n "$tag" ] && [ "$(printf '%s\n' "${tag#v}" "$1" | sort -V | head -n 1)" = "$1" ]; }
 must_ask=no
-if [ -n "$tag" ] && [ "$(printf '%s\n' "${tag#v}" 1.0.537 | sort -V | head -n 1)" = 1.0.537 ]; then must_ask=yes; fi
+if from 1.0.537; then must_ask=yes; fi
 say "release ${tag:-unknown}: the question is $([ "$must_ask" = yes ] && echo required || echo not required)"
 # The buttons stand in the order Cancel, Add since 1.0.553; before it Add was first.
 tabs=(Tab)
-if [ -n "$tag" ] && [ "$(printf '%s\n' "${tag#v}" 1.0.553 | sort -V | head -n 1)" = 1.0.553 ]; then tabs=(Tab Tab); fi
+if from 1.0.553; then tabs=(Tab Tab); fi
+# The releases whose question the keyboard does not reach on Linux; mended in 1.0.560.
+by_mouse=no
+if from 1.0.553 && ! from 1.0.560; then
+    by_mouse=yes
+    say "release $tag: the keyboard does not reach the question in this release, Add is pressed with the mouse"
+fi
 shot() { import -window root "$shots/$1.png" > /dev/null 2>&1 || say "no screenshot $1"; }
 window_up() { [ -n "$(xdotool search --onlyvisible --name '' 2> /dev/null | head -n 1)" ]; }
 keys() { xdotool mousemove 640 400; xdotool key --clearmodifiers "$@"; }
@@ -198,11 +208,19 @@ answer() {
     done
     shot "$label-1-question"
     note "$label: nothing was fetched for 15 s after the click"
-    # Tab moves the focus to Add, Return presses it. Nothing else is tried:
+    # The focus is moved to Add, Return presses it. Nothing else is tried:
     # a Cancel would drop the link and leave nothing to prove.
-    for key in "${tabs[@]}"; do keys "$key"; sleep 1; done
-    shot "$label-2-focused"
-    keys Return
+    if [ "$by_mouse" = yes ]; then
+        # the middle of Add, on the 1280x800 screen this check makes
+        xdotool mousemove 712 487
+        sleep 1
+        shot "$label-2-focused"
+        xdotool click 1
+    else
+        for key in "${tabs[@]}"; do keys "$key"; sleep 1; done
+        shot "$label-2-focused"
+        keys Return
+    fi
     shot "$label-3-answered"
     question=yes
 }
