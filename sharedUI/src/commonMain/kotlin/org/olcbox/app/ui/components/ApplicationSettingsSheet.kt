@@ -29,6 +29,7 @@ import multiplatform_app.sharedui.generated.resources.sub_ping_on_launch
 import multiplatform_app.sharedui.generated.resources.sub_smart_connect
 import multiplatform_app.sharedui.generated.resources.sub_smart_connect_note
 import multiplatform_app.sharedui.generated.resources.sub_smart_connect_session_note
+import multiplatform_app.sharedui.generated.resources.sub_smart_connect_session_note_ios
 import multiplatform_app.sharedui.generated.resources.logs_scrubbed
 import multiplatform_app.sharedui.generated.resources.lan_health_checking
 import multiplatform_app.sharedui.generated.resources.lan_health_healthy
@@ -399,7 +400,9 @@ fun ApplicationSettingsSheet(
      * Ends the app: given by a desktop session with no tray, where nothing else
      * does. Null everywhere else, and the row is then absent.
      */
-    onQuit: (() -> Unit)? = null
+    onQuit: (() -> Unit)? = null,
+    /** A desktop session in proxy mode ([smartConnectSessionNote]). */
+    localProxyOnly: Boolean = false
 ) {
     var route by remember {
         mutableStateOf(
@@ -460,6 +463,7 @@ fun ApplicationSettingsSheet(
                     onUpdatesClick = { route = SharedSettingsRoute.Updates },
                     hideDockWhenClosed = hideDockWhenClosed,
                     onHideDockWhenClosedChanged = onHideDockWhenClosedChanged,
+                    localProxyOnly = localProxyOnly,
                     connectionRows = {
                         // With one way to carry traffic there is nothing to open.
                         if (connectionModeOptions.size < 2) {
@@ -678,6 +682,19 @@ internal fun SettingsPage(
 internal val SETTINGS_MARGIN = 20.dp
 
 /**
+ * What smart connect's note adds about a session that is up, or null where the
+ * session does not go to another server when its own stops answering: a local
+ * proxy counts no traffic, so a quiet server goes unnoticed there
+ * ([org.olcbox.app.net.SilentLine]). On an iPhone the tunnel moves by itself,
+ * mostly with the app asleep, and the app says so when it is next opened.
+ */
+internal fun smartConnectSessionNote(os: String, localProxyOnly: Boolean): StringResource? = when {
+    os == "ios" -> Res.string.sub_smart_connect_session_note_ios
+    localProxyOnly -> null
+    else -> Res.string.sub_smart_connect_session_note
+}
+
+/**
  * The first page of the settings, the same on every platform and grouped by what
  * a person looks for. [connectionRows] are the platform's own.
  */
@@ -691,6 +708,8 @@ internal fun SettingsHub(
     onUpdatesClick: () -> Unit,
     hideDockWhenClosed: Boolean?,
     onHideDockWhenClosedChanged: (Boolean) -> Unit,
+    /** The session is a local proxy and no tunnel: nothing counts what it carries. */
+    localProxyOnly: Boolean = false,
     connectionRows: @Composable ColumnScope.() -> Unit,
     listsCount: Int,
     onListsClick: () -> Unit,
@@ -714,17 +733,11 @@ internal fun SettingsHub(
             checked = subscriptionSettings.pingOnLaunch,
             onCheckedChange = { onSubscriptionSettingsChanged(subscriptionSettings.copy(pingOnLaunch = it)) }
         )
-        // The second sentence says the app moves when the server stops answering,
-        // and only Android can keep that word: its service watches the tunnel's
-        // traffic and notices a server that has gone quiet. A desktop session
-        // moves too, but only from a line the app is already retrying; a server
-        // that goes quiet under a running core it does not notice. iOS makes no
-        // move at all.
-        val moves = currentUpdatePlatform().os == "android"
+        val sessionNote = smartConnectSessionNote(currentUpdatePlatform().os, localProxyOnly)
         ConnectionSwitchRow(
             title = stringResource(Res.string.sub_smart_connect),
             note = stringResource(Res.string.sub_smart_connect_note) +
-                if (moves) " " + stringResource(Res.string.sub_smart_connect_session_note) else "",
+                if (sessionNote != null) " " + stringResource(sessionNote) else "",
             checked = subscriptionSettings.smartConnect,
             onCheckedChange = { onSubscriptionSettingsChanged(subscriptionSettings.copy(smartConnect = it)) }
         )

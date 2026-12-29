@@ -11,7 +11,11 @@ import multiplatform_app.sharedui.generated.resources.connect_start_failed
 import multiplatform_app.sharedui.generated.resources.import_busy
 import multiplatform_app.sharedui.generated.resources.import_empty
 import multiplatform_app.sharedui.generated.resources.import_failed
+import multiplatform_app.sharedui.generated.resources.import_added_left_out
 import multiplatform_app.sharedui.generated.resources.import_left_out
+import multiplatform_app.sharedui.generated.resources.left_out_damaged
+import multiplatform_app.sharedui.generated.resources.left_out_not_supported
+import multiplatform_app.sharedui.generated.resources.left_out_this_device
 import multiplatform_app.sharedui.generated.resources.import_needs_released_build
 import multiplatform_app.sharedui.generated.resources.import_not_a_link
 import multiplatform_app.sharedui.generated.resources.import_nothing_valid
@@ -1241,7 +1245,23 @@ class HomeScreenViewModel(
                 }
                 loadCurrentConfigNow()
                 onComplete()
-                if (report.leftOut) onError(getString(Res.string.import_left_out, MAX_LIST_SERVERS))
+                // One sentence or two, said once: how many came, how many lines
+                // did not and why, and that a longer list was cut.
+                val refused = report.refusedLines
+                val notes = buildList {
+                    if (refused.total > 0) {
+                        val why = listOfNotNull(
+                            refused.notSupported.takeIf { it > 0 }
+                                ?.let { getString(Res.string.left_out_not_supported, it) },
+                            refused.damaged.takeIf { it > 0 }?.let { getString(Res.string.left_out_damaged, it) },
+                            refused.thisDevice.takeIf { it > 0 }
+                                ?.let { getString(Res.string.left_out_this_device, it) }
+                        ).joinToString(" · ")
+                        add(getString(Res.string.import_added_left_out, report.added, refused.total, why))
+                    }
+                    if (report.leftOut) add(getString(Res.string.import_left_out, MAX_LIST_SERVERS))
+                }
+                if (notes.isNotEmpty()) onError(notes.joinToString(" "))
             } catch (e: Exception) {
                 val message = e.message ?: getString(Res.string.import_failed)
                 _state.update {

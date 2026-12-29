@@ -327,6 +327,7 @@ internal fun AppSettingsSheet(
                     scrollState = hubScroll,
                     subscriptionSettings = subscriptionSettings,
                     onSubscriptionSettingsChanged = onSubscriptionSettingsChanged,
+                    localProxyOnly = selectedMode != AndroidConnectionMode.Tun,
                     appUpdatesSummary = if (showUpdates) everyHoursText(updateSettings.intervalHours) else null,
                     onUpdatesClick = { route = AppSettingsRoute.Updates },
                     hideDockWhenClosed = null,

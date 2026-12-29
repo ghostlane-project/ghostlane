@@ -26,7 +26,6 @@ import multiplatform_app.sharedui.generated.resources.label_transport
 import multiplatform_app.sharedui.generated.resources.plan_traffic
 import multiplatform_app.sharedui.generated.resources.servers_added_from_file
 import multiplatform_app.sharedui.generated.resources.server_list_added
-import multiplatform_app.sharedui.generated.resources.server_list_not_found
 import multiplatform_app.sharedui.generated.resources.server_list_removed
 import multiplatform_app.sharedui.generated.resources.share_location_title
 import multiplatform_app.sharedui.generated.resources.share_server_list_title
@@ -314,7 +313,6 @@ private fun IosApp(
         val addedFromFileText = stringResource(Res.string.servers_added_from_file)
         val importedFromQrText = stringResource(Res.string.imported_from_qr)
         val serverListRemovedText = stringResource(Res.string.server_list_removed)
-        val serverListNotFoundText = stringResource(Res.string.server_list_not_found)
         val locationShareTitle = stringResource(Res.string.share_location_title)
         val serverListShareTitle = stringResource(Res.string.share_server_list_title)
         val scanHint = stringResource(Res.string.qr_scan_hint)
@@ -513,10 +511,10 @@ private fun IosApp(
                         dependencies.homeViewModel.replayOnboarding()
                     },
                     onSubscriptionDeleteClick = { url ->
-                        dependencies.homeViewModel.deleteSubscription(url) { removed ->
+                        dependencies.homeViewModel.deleteSubscription(url) {
                             reloadLocationsAfterImport {
                                 platformBridge.showMessage(
-                                    if (removed > 0) serverListRemovedText else serverListNotFoundText
+                                    serverListRemovedText
                                 )
                             }
                         }

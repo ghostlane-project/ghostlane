@@ -14,6 +14,7 @@ import org.olcbox.app.data.model.LocationConfig
 import org.olcbox.app.data.model.LocationEntry
 import org.olcbox.app.data.model.LocationMetadata
 import org.olcbox.app.data.model.SubscriptionMetadata
+import org.olcbox.app.data.repository.RefusedLines
 import org.olcbox.app.net.LinkParser
 import org.olcbox.app.net.LocationKind
 import org.olcbox.app.net.OutboundSpec
@@ -23,11 +24,15 @@ import org.olcbox.app.net.ServerConfigs
 /** The most servers one list brings in; a list may name more, and the rest are left out. */
 internal const val MAX_LIST_SERVERS = 2_000
 
+private val LINK_SCHEME = Regex("^([A-Za-z][A-Za-z0-9+.-]*)://")
+
 internal data class ParsedImport(
     val bundle: LocationBundleV4,
     val mode: ImportMode,
     /** The list named more than [MAX_LIST_SERVERS] servers. */
-    val leftOut: Boolean = false
+    val leftOut: Boolean = false,
+    /** Lines with a link that brought no server. */
+    val refusedLines: RefusedLines = RefusedLines()
 )
 
 internal enum class ImportMode {
@@ -123,7 +128,8 @@ internal object ListReader {
         val kept = all.filterNot { ServerAddress.isThisDevice(it.location) }
         if (kept.isEmpty()) return null
         return parsed.copy(
-            bundle = parsed.bundle.copy(activeLocationId = kept.first().storageId, locations = kept)
+            bundle = parsed.bundle.copy(activeLocationId = kept.first().storageId, locations = kept),
+            refusedLines = parsed.refusedLines.copy(thisDevice = all.size - kept.size)
         ).limited()
     }
 
@@ -152,20 +158,20 @@ internal object ListReader {
         // Scheme dispatch: a subscription body may mix olcrtc:// lines with
         // xray-side vless://+hysteria2:// lines. Parse each family and merge so a
         // single import yields all locations (olcrtc entries first).
-        lines(text, subscriptionUrl, updateIntervalHours)?.let { return ParsedImport(it, ImportMode.Additive) }
+        lines(text, subscriptionUrl, updateIntervalHours)?.let { return fromLines(it, text) }
 
         // Standard subscription format (Happ / v2rayNG): the whole body is base64
         // of the scheme-line list. Only reached when direct parsing found nothing,
         // and the codec only accepts decodes that contain scheme links.
         SubscriptionBodyCodec.decodeBase64(text)?.let { decoded ->
-            lines(decoded, subscriptionUrl, updateIntervalHours)?.let { return ParsedImport(it, ImportMode.Additive) }
+            lines(decoded, subscriptionUrl, updateIntervalHours)?.let { return fromLines(it, decoded) }
         }
 
         // A list that is whole configs of another client (Xray's JSON, sing-box's):
         // its servers as links.
         ServerConfigs.linksOf(text)?.let { links ->
-            return parseSingBoxText(links.joinToString("\n"), StorageIds(), subscriptionUrl)
-                ?.let { ParsedImport(it, ImportMode.Additive) }
+            val joined = links.joinToString("\n")
+            return parseSingBoxText(joined, StorageIds(), subscriptionUrl)?.let { fromLines(it, joined) }
         }
 
         if (!text.startsWith("{") || !text.endsWith("}")) return null
@@ -191,6 +197,34 @@ internal object ListReader {
                 ImportMode.Additive
             )
         }
+    }
+
+    private fun fromLines(bundle: LocationBundleV4, text: String) =
+        ParsedImport(bundle, ImportMode.Additive, refusedLines = refusedIn(text))
+
+    /**
+     * The lines of [text] that are links and are no server: of a kind nothing
+     * here reads, or of one it reads and cannot. Words around the links, the
+     * list's own `#` lines and web addresses are not counted, and neither is
+     * the placeholder a panel writes in place of a list.
+     */
+    private fun refusedIn(text: String): RefusedLines {
+        var notSupported = 0
+        var damaged = 0
+        text.lineSequence().map { it.normalizedImportText() }.forEach { line ->
+            val scheme = LINK_SCHEME.find(line)?.groupValues?.get(1)?.lowercase() ?: return@forEach
+            when {
+                scheme == "http" || scheme == "https" -> Unit
+                // An encrypted line is one this build does not open, not a broken one.
+                line.startsWith(OLCRTC_URI_PREFIX) -> if (parseOlcRtcUri(line) == null) {
+                    if (line.startsWith("${OLCRTC_URI_PREFIX}crypt1/")) notSupported++ else damaged++
+                }
+                !LinkParser.supports(line) -> notSupported++
+                line.startsWith("socks") && isPlaceholderLine(line) -> Unit
+                LinkParser.parse(line) == null -> damaged++
+            }
+        }
+        return RefusedLines(notSupported = notSupported, damaged = damaged)
     }
 
     private fun outboundToLocation(spec: OutboundSpec, rawLine: String): LocationConfig {

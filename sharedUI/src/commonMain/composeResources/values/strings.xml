@@ -445,7 +445,6 @@
     <string name="seller_renew">Renew</string>
     <string name="server_list_added">Server list added</string>
     <string name="server_list_loading">Loading the server list…</string>
-    <string name="server_list_not_found">Server list not found</string>
     <string name="share_no_server_list">No server list was found in this text.</string>
     <string name="server_list_qr">Server list QR</string>
     <string name="server_list_removed">Server list removed</string>
@@ -476,6 +475,7 @@
     <string name="show_password">Show password</string>
     <string name="show_system_apps">Show system apps</string>
     <string name="session_moved_to">This server stopped answering. Moved to %1$s</string>
+    <string name="hysteria2_blocked_switched">Hysteria2 does not work on this network. Switched to %1$s.</string>
     <string name="connect_failed_because">Could not connect: %1$s</string>
     <string name="smart_blocked_checking">%1$s is blocked here, checking %2$s…</string>
     <string name="smart_checking">Checking %1$s…</string>
@@ -548,6 +548,7 @@
     <string name="sub_smart_connect">Smart connect</string>
     <string name="sub_smart_connect_note">If a server can be reached in several ways, the first one that works is used, and olcRTC of the same country is tried last. If your server does not answer, another one from the same list may be used.</string>
     <string name="sub_smart_connect_session_note">While connected, when the server stops answering, the app moves to another server of the same country from the same list, and says so.</string>
+    <string name="sub_smart_connect_session_note_ios">While connected, when the server stops answering, the tunnel moves to another server of the same country from the same list. The app says which when you open it.</string>
     <string name="sub_update_interval">Update interval</string>
     <string name="sub_update_on_open">Update on open</string>
     <string name="sub_updating">Updating</string>
@@ -566,7 +567,6 @@
     <string name="close_ask_quit">Disconnect and quit</string>
     <string name="close_ask_keep">Keep running</string>
     <string name="settings_quit_note">Disconnects the VPN and closes Ghostlane</string>
-    <string name="unknown_error">unknown error</string>
     <string name="unpinned_named">Unpinned: %1$s</string>
     <string name="unsaved_change">Unsaved change</string>
     <string name="update_allow_install">Allow Ghostlane to install updates, then tap Download again</string>
@@ -577,6 +577,7 @@
     <string name="update_check_failed">Update check failed</string>
     <string name="update_checking">Checking for updates...</string>
     <string name="update_download_failed">Download failed: %1$s</string>
+    <string name="update_download_unchecked">The update could not be downloaded and checked. Check the network and try again.</string>
     <string name="update_downloading">Downloading %1$s...</string>
     <string name="update_installing">Installing %1$s</string>
     <string name="update_not_this_app">The downloaded file is not a newer build of this app, so it was not installed.</string>
@@ -664,6 +665,10 @@
     <string name="import_confirm_own_list_body">Add the server list from:\n%1$s</string>
     <string name="import_confirm_unprotected">This address is not protected: anyone on the way can change the servers in this list.</string>
     <string name="import_left_out">Only the first %1$d servers were added. The list names more.</string>
+    <string name="import_added_left_out">Added: %1$d. Left out: %2$d (%3$s).</string>
+    <string name="left_out_not_supported">not supported: %1$d</string>
+    <string name="left_out_damaged">damaged: %1$d</string>
+    <string name="left_out_this_device">names this device: %1$d</string>
     <string name="import_restore_title">Restore saved servers?</string>
     <string name="import_restore_confirm">Restore</string>
     <string name="import_restore_body">This file is a saved copy of a server list with %1$d servers:\n%2$s\nRestoring it can replace servers you have now, and keeps the address and routing rules of each list. Restore only a file you saved yourself.</string>

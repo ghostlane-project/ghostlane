@@ -74,6 +74,14 @@ try {
     New-NetNeighbor -InterfaceIndex $index -IPAddress 'fe80::1' -LinkLayerAddress $gatewayMac -State Permanent | Out-Null
     New-NetRoute -DestinationPrefix '::/0' -InterfaceIndex $index -NextHop 'fe80::1' -PolicyStore ActiveStore | Out-Null
 
+    # The sink answers on ports that a web server of the machine may hold (IIS does on a runner).
+    $ports = 53, 80, 443, 853, 8080
+    Stop-Service -Name W3SVC, WAS -Force -ErrorAction SilentlyContinue
+    $held = @(Get-NetTCPConnection -State Listen -LocalPort $ports -ErrorAction SilentlyContinue)
+    foreach ($h in $held) { Say "port $($h.LocalPort) on $($h.LocalAddress) is held by $((Get-Process -Id $h.OwningProcess -ErrorAction SilentlyContinue).ProcessName) ($($h.OwningProcess))" }
+    # Process 4 is the system's own HTTP listener, for whichever service asked for it.
+    if ($held | Where-Object { $_.OwningProcess -eq 4 }) { net stop http /y | Out-Null }
+
     $ready = Join-Path $out 'sink.ready'
     $sink = Start-Process -FilePath python -PassThru -NoNewWindow -ArgumentList @(
         '-I', "`"$(Join-Path $checks 'sink.py')`"", '--answer', '198.51.100.200', '--out', "`"$(Join-Path $out 'sink.jsonl')`"",

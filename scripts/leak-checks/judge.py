@@ -32,8 +32,10 @@ FORMATS = """moments.json:
   A closed moment must ask every kind the control moments asked, so that a forgotten argument does not
   pass as silence. One that means to ask less says which: "kinds": ["system", "sni"].
   through  kinds that must be in --sink for that moment: otherwise the question died and its silence
-           proves nothing
-  A moment may also give "start" and "end" (seconds since 1970) to widen its window.
+           proves nothing. "http@root" means that asker's alone
+  A moment may also give "start" and "end" (seconds since 1970) to widen its window. Give a control that
+  follows a disconnect the time of the disconnect as its start: what an old connection sends from then on
+  is what the tunnel held back.
 
 known.json: [{"kind": "lan", "moment": "tun", "why": "the local network stays reachable"}]
   an exception to "closed" (add "as" to hold it to one asker). One that is NOT seen fails too,
@@ -336,7 +338,7 @@ def load_moments(path):
     moments = {}
     try:
         for m in found["moments"]:
-            named = set(m.get("through", [])) | set(m.get("kinds", []))
+            named = {kind.partition("@")[0] for kind in m.get("through", [])} | set(m.get("kinds", []))
             if m["rule"] not in RULES or m["name"] in moments or named - set(marks.KINDS):
                 raise Unreadable("%s: moment %r: a rule of %s, a name once, known kinds in through and kinds"
                                  % (path, m.get("name"), ", ".join(RULES)))
@@ -377,8 +379,10 @@ def load_questions(path):
     return list(questions.values())
 
 
-def see(questions, packets):
+def see(questions, packets, moments):
     """Fills each question's packets; returns what each packet carries, by the packet's identity."""
+    controls = [min([q.start for q in questions if q.moment == name] + [m.get("start", float("inf"))])
+                for name, m in moments.items() if m["rule"] == "control"]
     by_mark = {q.mark: q for q in questions}
     finder = Finder(by_mark)
     carries = {}
@@ -390,6 +394,9 @@ def see(questions, packets):
                 sockets.setdefault(key, []).append(q)
 
     def note(p, q):
+        # A connection from before says again, once it is let go, what was held back: that is no leak.
+        if q.kind == "old-connection" and any(q.start < start <= p.time for start in controls):
+            return
         those = carries.setdefault(id(p), [])
         if q not in those:
             those.append(q)
@@ -418,7 +425,7 @@ def see(questions, packets):
 
 def judge(questions, packets, moments, sunk, allows, known):
     failures = []
-    carries = see(questions, packets)
+    carries = see(questions, packets, moments)
 
     def fail(text, p=None):
         failures.append(text if p is None else "%s: %s" % (text, p.where()))
@@ -457,7 +464,7 @@ def judge(questions, packets, moments, sunk, allows, known):
             continue
         rule = moment["rule"]
         for kind in moment.get("through", []):
-            here = [q for q in those if q.kind == kind]
+            here = [q for q in those if kind in (q.kind, q.row())]
             if not here:
                 fail("%s in %s must go through the tunnel and was not asked" % (kind, name))
             for q in here:

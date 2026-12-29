@@ -11,6 +11,8 @@
 #           leaves the person's lists and settings: with the app running, hung or
 #           half deleted, with somebody else's proxy, with links planted in the
 #           person's folder, and started by the system
+#           Before that, the app stands in a folder of its own inside the one the
+#           person named, and only an administrator can write there
 #   Part 4  a silent update, from the last release without these steps and from
 #           this one, takes away nothing of that, from the MSI and from the EXE,
 #           with the app running
@@ -131,6 +133,9 @@ $steps = [ordered]@{
     GhostlaneSweep    = @('3137', 'WixCA', 'WixQuietExec64', '3490')
     GhostlaneLeave    = @('17473', 'WixCA', 'WixQuietExec64', '3610')
 }
+# The app gets a folder of its own, and outside Program Files only an administrator writes there.
+$ownWhen = 'NOT Installed AND NOT (INSTALLDIR ~>> "\Ghostlane\")'
+$rights = 'INSTALLDIR|CreateFolder|O:BAD:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)|INSTALLDIR ~>> "\Ghostlane\" AND NOT INSTALLDIR ~<< ProgramFiles64Folder'
 
 function Get-TableProblems([string]$msiFile, [string]$exeFile) {
     $problems = [Collections.Generic.List[string]]::new()
@@ -178,13 +183,23 @@ function Get-TableProblems([string]$msiFile, [string]$exeFile) {
         if ($places.ContainsKey('GhostlaneOpen')) { $problems.Add('action GhostlaneOpen: a sequence runs it') }
         $tick = @($db.Rows('SELECT `Argument`, `Condition` FROM `ControlEvent` WHERE `Dialog_` = ? AND `Control_` = ? AND `Event` = ?', 'ExitDialog', 'Finish', 'DoAction'))
         if ($tick.Count -ne 1 -or ($tick[0] -join '|') -cne 'GhostlaneOpen|WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 AND NOT Installed') { $problems.Add("tick: the Finish button does '$($tick | ForEach-Object { $_ -join '|' })'") }
+        if (-not $actions.ContainsKey('GhostlaneFolder')) { $problems.Add('action GhostlaneFolder: not there') }
+        elseif (($actions['GhostlaneFolder'][1..3] -join '|') -cne '35|INSTALLDIR|[INSTALLDIR]Ghostlane\') { $problems.Add("action GhostlaneFolder: is $($actions['GhostlaneFolder'][1..3] -join '|')") }
+        if (-not $places.ContainsKey('GhostlaneFolder')) { $problems.Add('place of GhostlaneFolder: not there') }
+        elseif (($places['GhostlaneFolder'][1..2] -join '|') -cne "$ownWhen|1001") { $problems.Add("place of GhostlaneFolder: is $($places['GhostlaneFolder'][1..2] -join '|')") }
+        $next = @($db.Rows('SELECT `Condition`, `Ordering` FROM `ControlEvent` WHERE `Dialog_` = ? AND `Control_` = ? AND `Argument` = ?', 'InstallDirDlg', 'Next', 'GhostlaneFolder'))
+        if ($next.Count -ne 1 -or ($next[0] -join '|') -cne "$ownWhen|2") { $problems.Add("folder: the Next button does '$($next | ForEach-Object { $_ -join '|' })'") }
+        if ($db.Rows('SELECT `Component_` FROM `CreateFolder` WHERE `Directory_` = ?', 'INSTALLDIR').Count -ne 1) { $problems.Add('folder: the package does not make it') }
+        $locks = @()
+        if ($db.Rows('SELECT `Name` FROM `_Tables` WHERE `Name` = ?', 'MsiLockPermissionsEx').Count) { $locks = @($db.Rows('SELECT `LockObject`, `Table`, `SDDLText`, `Condition` FROM `MsiLockPermissionsEx`')) }
+        if ($locks.Count -ne 1 -or ($locks[0] -join '|') -cne $rights) { $problems.Add("folder: its rights are '$($locks | ForEach-Object { $_ -join '|' })'") }
         foreach ($picture in @(@('WixUI_Bmp_Dialog', 'dialog.bmp'), @('WixUI_Bmp_Banner', 'banner.bmp'))) {
             $held = $db.Stream('SELECT `Data` FROM `Binary` WHERE `Name` = ?', $picture[0])
             if ($null -eq $held -or [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($held)) -ne (Get-FileHash -LiteralPath (Join-Path $PSScriptRoot $picture[1]) -Algorithm SHA256).Hash) {
                 $problems.Add("picture $($picture[0]): not ours")
             }
         }
-        foreach ($name in @($actions.Keys | Where-Object { $_ -like 'Ghostlane*' -and $_ -ne 'GhostlaneOpen' })) {
+        foreach ($name in @($actions.Keys | Where-Object { $_ -like 'Ghostlane*' -and $_ -notin 'GhostlaneOpen', 'GhostlaneFolder' })) {
             if (-not $steps.Contains($name)) { $problems.Add("action ${name}: nobody knows it") }
             if ($actions[$name][3] -match 'INSTALLDIR|RM_RF|AppData|Ghostlane\.exe|hev\.exe|ghostlane-e') { $problems.Add("names: $name names $($Matches[0])") }
         }
@@ -255,7 +270,8 @@ if ($Part -contains '1') {
         $absent = @('property REBOOT*', 'property MSIRMSHUTDOWN*', 'property GhostlaneSweepScript*', 'property GhostlaneLeaveScript*', 'WixCA: 3.11.2*', 'EXE: carries another MSI')
         $absent += 'property ARPHELPLINK*', 'property ARPURLINFOABOUT*', 'property ARPURLUPDATEINFO*', 'property WixShellExecTarget*'
         $absent += 'action GhostlaneOpen: not there', 'tick: *', 'picture WixUI_Bmp_Dialog: not ours', 'picture WixUI_Bmp_Banner: not ours'
-        foreach ($name in $steps.Keys) { $absent += "action ${name}: not there", "place of ${name}: not there" }
+        $absent += 'folder: the Next button*', 'folder: the package does not make it', 'folder: its rights are*'
+        foreach ($name in @($steps.Keys) + 'GhostlaneFolder') { $absent += "action ${name}: not there", "place of ${name}: not there" }
         Expect 'the published 1.0.544' (Get-TableProblems $Previous $PreviousExe) $absent
 
         # The script refuses a package it does not know, and leaves the files as they were. Of this one it
@@ -543,7 +559,9 @@ $settings = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings'
 $ourPac = 'http://127.0.0.1:10809/proxy.pac'
 $foreignPac = 'http://corp.example/wpad.pac'
 $folder = Join-Path $env:SystemDrive 'Installer Check'
-$chosen = Join-Path $folder 'Ghostlane App'
+# The folder a person names, one that is theirs and holds something already, and the app's own in it.
+$asked = Join-Path $folder 'Programs of mine'
+$chosen = Join-Path $asked 'Ghostlane'
 $standard = Join-Path $env:ProgramFiles 'Ghostlane'
 $temporary = Join-Path $env:LOCALAPPDATA 'Temp'
 $schemes = 'ghostlane', 'proofkit'
@@ -680,6 +698,26 @@ function Get-LinkCommand([string]$scheme) {
 function Get-Installed {
     @(Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue |
             Where-Object { $_.PSObject.Properties['DisplayName'] -and $_.DisplayName -eq 'Ghostlane' })
+}
+
+# Everybody but the system and the administrators only reads in a folder and starts what is there.
+function Get-FolderProblems([string]$place) {
+    # The last number is reading and starting as Windows writes them for what is made later.
+    $reads = [int][Security.AccessControl.FileSystemRights]'ReadAndExecute, Synchronize' -bor 0xA0000000
+    $seen = @{}
+    foreach ($entry in @(Get-Item -LiteralPath $place -Force) + @(Get-ChildItem -LiteralPath $place -Recurse -Force)) {
+        $acl = Get-Acl -LiteralPath $entry.FullName
+        $owner = $acl.GetOwner([Security.Principal.SecurityIdentifier]).Value
+        $may = @(foreach ($rule in $acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier])) {
+                $who = $rule.IdentityReference.Value
+                # Trusted Installer is Windows itself; the maker of a file (S-1-3-0) can only be one who may make it.
+                if ($rule.AccessControlType -ne 'Allow' -or $who -in 'S-1-5-18', 'S-1-5-32-544', 'S-1-3-0' -or $who -like 'S-1-5-80-956008885-*') { continue }
+                if ([int]$rule.FileSystemRights -band -bnot $reads) { "$who may write" }
+            })
+        if ($owner -notin 'S-1-5-18', 'S-1-5-32-544') { $may += "$owner owns it" }
+        # One line for each fault, with the first place that has it.
+        foreach ($fault in $may) { if (-not $seen.ContainsKey($fault)) { $seen[$fault] = $true; "not closed: $fault, $($entry.FullName)" } }
+    }
 }
 
 # Back to a machine that never saw the app, whatever a planted fault left.
@@ -829,10 +867,21 @@ function Start-Engine {
 function Invoke-Removal([string]$package, [string]$app = 'running', [string]$proxy = 'ours', [switch]$Links, [switch]$AsSystem, [switch]$Show) {
     Reset-Machine
     $code = Get-Property $package 'ProductCode'
+    New-Item -ItemType Directory -Force $asked | Out-Null
+    $theirs = Join-Path $asked 'something of mine.txt'
+    Set-Content -LiteralPath $theirs -Value 'mine'
+    & "$system\icacls.exe" $asked /grant '*S-1-5-32-545:(OI)(CI)M' | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "icacls: $LASTEXITCODE" }
+    $open = @($asked, $theirs | ForEach-Object { (Get-Acl -LiteralPath $_).Sddl }) -join ' '
     $before = Get-Snapshot @($code)
     $problems = [Collections.Generic.List[string]]::new()
-    $run = Invoke-Installer 'install' "$system\msiexec.exe" "/i `"$package`" INSTALLDIR=`"$chosen`""
+    # 1.0.544 puts itself right into the folder it is told.
+    $told = if ($package -eq $Previous) { $chosen } else { $asked }
+    $run = Invoke-Installer 'install' "$system\msiexec.exe" "/i `"$package`" INSTALLDIR=`"$told`""
     if ($run.Code -ne 0) { $problems.Add("the installation ended with $($run.Code)"); return $problems.ToArray() }
+    if (-not (Test-Path -LiteralPath (Join-Path $chosen 'Ghostlane.exe'))) { $problems.Add("the app is not in a folder of its own: $(@(Get-ChildItem -LiteralPath $asked -Name) -join ', ')"); return $problems.ToArray() }
+    foreach ($problem in @(Get-FolderProblems $chosen)) { $problems.Add($problem) }
+    if ((@($asked, $theirs | ForEach-Object { (Get-Acl -LiteralPath $_).Sddl }) -join ' ') -cne $open) { $problems.Add("the rights of the person's own folder are other ones") }
     Start-App $chosen
     if ($package -ne $Previous) { foreach ($problem in @(Get-LoaderProblems $chosen)) { $problems.Add($problem) } }
     if ($app -in 'stopped', 'gone') { Stop-Running @($chosen) }
@@ -902,6 +951,7 @@ function Invoke-Removal([string]$package, [string]$app = 'running', [string]$pro
     # Started by the system, the step of the person is the system's own: it finds nothing of theirs.
     if ($AsSystem) { $changes = @($changes | Where-Object { $_ -notmatch 'HKEY_CURRENT_USER|proxy: |\\Temp\\ghostlane-engine-' }) }
     foreach ($change in $changes) { $problems.Add($change) }
+    if ((Get-Content -LiteralPath $theirs -Raw -ErrorAction SilentlyContinue) -notmatch '^mine') { $problems.Add("the person's own file beside the app is gone") }
     if (-not (Test-Path -LiteralPath (Join-Path $data 'list-of-the-check.json'))) { $problems.Add("the person's list is gone") }
     if (-not $AsSystem) {
         foreach ($process in Get-Running $data) { $problems.Add("still running: $($process.Path)") }
@@ -972,6 +1022,7 @@ if ($onMachine) {
         if ($Part -contains '5') {
             Say '== part 5: the faults of a removal are found'
             Expect 'the published 1.0.544, removed' @(Test-Removal $Previous) @(
+                'not closed: S-1-5-32-545 may write, *',
                 "*left behind: $runtime", '*left behind: *Classes\ghostlane', '*left behind: *Classes\proofkit', '*driver package wintun.inf*',
                 '*firewall rule Ghostlane-DNS-*', '*firewall rule Ghostlane-LAN-*', '*name rule Ghostlane-DNS', "*and now: *$ourPac*", 'the journal of the proxy is still there',
                 '*left behind: *\ghostlane-engine-*\session.json'
@@ -1039,6 +1090,7 @@ if ($onMachine) {
             Report 'the MSI over a running 1.0.544' @(Test-Update 'update to this one' $msiexec "/i `"$Msi`"" $version)
             Start-App $standard
             Report 'the updated app runs' @(Get-LoaderProblems $standard)
+            Report 'its folder below Program Files is closed' @(Get-FolderProblems $standard)
             Report 'the next MSI over this one, running' @(Test-Update 'update to the next one' $msiexec "/i `"$later`"" $next)
             Start-App $standard
 

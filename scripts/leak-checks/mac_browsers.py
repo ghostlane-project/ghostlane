@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A real Safari, Chrome and Firefox each open a page of a name of their own, for one moment of a leak check.
 
-    mac_browsers.py --run m1 --moment tun --out asked.jsonl
+    mac_browsers.py --run m1 --moment tun --out asked.jsonl [--seconds 90]
 
 Writes a line of asked.jsonl for each, as ask.py writes them (kind http, as safari, chrome, firefox). The
 browsers take the system's settings, its proxy included. `safaridriver --enable` once before, as root.
@@ -10,6 +10,7 @@ Standard library only; python3 -I.
 import argparse
 import json
 import os
+import socket
 import subprocess
 import sys
 import tempfile
@@ -63,7 +64,12 @@ def safari(url, scratch):
             return json.load(reply)
 
     try:
-        time.sleep(1)
+        for _ in range(SECONDS * 2):
+            try:
+                socket.create_connection(("127.0.0.1", port), 0.5).close()
+                break
+            except OSError:
+                time.sleep(0.5)
         session = call("POST", "/session", {"capabilities": {"alwaysMatch": {"browserName": "safari"}}})
         session = session["value"]["sessionId"]
         try:
@@ -82,7 +88,9 @@ def main():
     parser.add_argument("--run", required=True)
     parser.add_argument("--moment", required=True)
     parser.add_argument("--out", required=True)
+    parser.add_argument("--seconds", type=int, default=SECONDS, help="how long a browser may take (a first start is slow)")
     args = parser.parse_args()
+    globals()["SECONDS"] = args.seconds
     lock = threading.Lock()
 
     def one(who, open_page):

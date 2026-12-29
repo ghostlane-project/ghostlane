@@ -84,6 +84,14 @@ class HomeScreenModelImportLinkTest {
     private val realityLink = "vless://11111111-1111-1111-1111-111111111111@1.2.3.4:443" +
         "?security=reality&encryption=none&pbk=PUBKEY&sid=ab12&fp=chrome&sni=www.example.com&flow=xtls-rprx-vision&type=tcp#DE"
 
+    @Test fun anImportSaysHowManyLinesWereLeftOutAndWhy() = runTest {
+        val vm = viewModel()
+        val said = CompletableDeferred<String>()
+        vm.onImportFullConfig("$realityLink\nssr://abc\nvless://broken", {}, { said.complete(it) })
+
+        assertEquals("Added: 1. Left out: 2 (not supported: 1 · damaged: 1).", awaitForReal(said))
+    }
+
     @Test fun stopDuringLowestRankingCancelsThePendingStart() = runTest {
         source.stored = LocationBundleV4(
             activeLocationId = "one",
