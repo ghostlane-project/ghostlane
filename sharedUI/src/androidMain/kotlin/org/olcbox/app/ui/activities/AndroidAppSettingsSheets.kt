@@ -190,7 +190,6 @@ import org.olcbox.app.ui.components.kit.PkPageList
 import org.olcbox.app.ui.icons.PkIcons
 import org.olcbox.app.ui.theme.LocalPkPalette
 import org.olcbox.app.CurrentAppInfo
-import org.olcbox.app.admin.AdminState
 import org.olcbox.app.data.share.SubscriptionShareItem
 import org.olcbox.app.update.AppUpdateSettings
 import org.olcbox.app.vpn.AndroidConnectionMode
@@ -529,16 +528,14 @@ private fun ConnectionSettingsContent(
                 modifier = Modifier.padding(horizontal = 4.dp)
             )
         }
-        // Editing the local proxy credentials/port is plumbing: admin-only.
-        if (AdminState.configuratorVisible) {
-            SharedNavigationRow(
-                title = stringResource(Res.string.socks_proxy),
-                value = "${proxySettings.host}:${proxySettings.port}",
-                icon = PkIcons.Public,
-                enabled = enabled,
-                onClick = onProxySettingsClick
-            )
-        }
+        // The port asks for a login in proxy mode, and this page is where a person reads it.
+        SharedNavigationRow(
+            title = stringResource(Res.string.socks_proxy),
+            value = "${proxySettings.host}:${proxySettings.port}",
+            icon = PkIcons.Public,
+            enabled = enabled,
+            onClick = onProxySettingsClick
+        )
         // Start, stop and toggle by intent for automation apps. Android only,
         // off until turned on; the receiver reads the same small store.
         val automationSettings = remember { AutomationSettings(context) }

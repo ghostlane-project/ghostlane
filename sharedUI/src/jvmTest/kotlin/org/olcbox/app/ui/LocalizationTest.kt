@@ -196,10 +196,9 @@ class LocalizationTest {
     }
 
     // The note under the kill switch says what the switch costs, and the cost
-    // is each platform's own. A Mac's block needs no password to take away and
-    // leaves the local network reachable; the Linux note says the opposite of
-    // both, and a Mac that showed it would be telling its user two things that
-    // are not so.
+    // is each platform's own. Both leave the local network reachable. A Mac's
+    // block needs no password to take away and Linux's does, so a Mac that
+    // showed the Linux note would be telling its user what is not so.
     @Test fun aMacsKillSwitchSaysWhatAMacsDoes() {
         val note = org.olcbox.app.ui.components.killSwitchNote("macos")
         assertEquals(Res.string.kill_switch_note_mac, note)
@@ -212,6 +211,19 @@ class LocalizationTest {
         val russian = inLocale("ru") { getString(note) }
         assertFalse("парол" in russian, russian)
         assertTrue("локальная сеть остаётся доступной" in russian, russian)
+    }
+
+    // Linux's block holds what root runs and passes the local network, as its own rules do.
+    @Test fun theLinuxKillSwitchSaysWhatLinuxDoes() {
+        for ((language, words) in mapOf(
+            "en" to Triple("the local network stays reachable", "administrator password", "root"),
+            "ru" to Triple("локальная сеть остаётся доступной", "пароль администратора", "root"),
+        )) {
+            val note = inLocale(language) { getString(Res.string.kill_switch_note) }
+            assertTrue(words.first in note, note)
+            assertTrue(words.second in note, note)
+            assertFalse(words.third in note, note)
+        }
     }
 
     // The desktop's mode texts are English in the preference and translated on screen:
