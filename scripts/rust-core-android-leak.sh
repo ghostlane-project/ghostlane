@@ -63,21 +63,25 @@ dev settings put global private_dns_mode off > /dev/null
 api=$(dev getprop ro.build.version.sdk | tr -d '\r')
 wifi=yes
 [ "${api:-0}" -le 30 ] || wifi=
-# on_net <interface pattern>: waits until what the phone sends goes there
+# on_net <interface pattern> <what to ask for>: asks until what the phone sends
+# goes there. After a boot the phone reads its SIM for a minute, and an order
+# given before that is forgotten.
 on_net() {
-  for _ in $(seq 1 40); do
-    dev ip route get 198.51.100.13 2> /dev/null | grep -qE " dev ($1)" && return 0
-    sleep 1
+  for i in $(seq 0 59); do
+    dev ip route get 198.51.100.13 | grep -qE " dev ($1)" && return 0
+    [ $((i % 5)) -ne 0 ] || dev svc "$2" enable > /dev/null
+    sleep 2
   done
   dev ip route get 198.51.100.13
   fail "the phone has no network ($1)"
 }
+mobile='eth|radio|rmnet'
 dev svc wifi disable > /dev/null
+on_net "$mobile" data
 dev svc data disable > /dev/null
 sleep 3
-dev svc data enable > /dev/null
-on_net 'eth|radio|rmnet'
-[ -z "$wifi" ] || { dev svc wifi enable > /dev/null; on_net wlan; }
+on_net "$mobile" data
+[ -z "$wifi" ] || on_net wlan wifi
 
 ipv6=
 dev ip -6 route get 2001:db8::7 | grep -q ' dev ' || ipv6=--no-ipv6
@@ -150,7 +154,7 @@ else
   sleep 3
   dev svc data enable > /dev/null
 fi
-sleep 2
+sleep 5
 ask_in network
 sleep 20
 ask_in network
