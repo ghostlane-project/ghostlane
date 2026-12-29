@@ -3,7 +3,7 @@
 A headless Ghostlane for servers, VPS boxes, routers and anything else that runs
 Linux without a screen: a static program with the Rust core's engine and the
 tun's hev beside it, a systemd service, and the same
-subscription links the app takes — olcRTC rooms, VLESS Reality, Hysteria2 and
+subscription links the app takes: olcRTC rooms, VLESS Reality, Hysteria2 and
 XHTTP lines. Source: `cli/` in this repository; its
 licence is MIT, as the app's (see `THIRD_PARTY_NOTICES.md` for the programs
 that ship beside it).
@@ -253,7 +253,7 @@ or XHTTP line carries them to its server like the rest. What stays as it was:
 `ghostlane-names.service`, which the tun's device starts (see [Modes](#modes));
 it does nothing where `/run/systemd/resolve` is absent. Its files live in
 `/var/lib/ghostlane/` (root-only):
-`config.yaml` (subscriptions, selection, proxy settings — the list URL is a
+`config.yaml` (subscriptions, selection, proxy settings; the list URL is a
 credential), the cached lists, the device id, the last working room per
 selection. The control socket is `/run/ghostlane/ghostlane.sock`, group
 `ghostlane`; root and members of that group may drive the daemon. Keys and
