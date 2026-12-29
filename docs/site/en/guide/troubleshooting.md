@@ -124,6 +124,40 @@ Android: the device has no network. The app connects again when the network is b
 
 A widget, a shortcut or another app asked to connect before the app has ever been used. Open it, connect once, then the command works.
 
+## Rooms
+
+### This room is full. Choose another one.
+
+You pressed a room that has no free seat. Choose another one.
+
+### “this room is full” on the status line
+
+Every seat of the room is taken. Choose another room, or try later.
+
+### This room's server did not answer. It may be offline, out of date, or no longer hold your key. Try another room, or refresh the server list.
+
+A server is in the room and did not answer: it may be off, out of date, or may no longer hold your key. Try another room, or refresh the list.
+
+### Nobody is serving this room right now.
+
+Nobody serves the room now. Try later, or another room.
+
+### KEY NO LONGER VALID · REFRESH THIS LIST
+
+On a room's card: the key your list holds for this room is no longer valid. Refresh the list.
+
+### Your key for this room is no longer valid. Refresh the server list, then try again.
+
+Your key for this room was withdrawn. Refresh the list, then connect again.
+
+### The key does not match this server. Import the link again.
+
+The key in the link does not fit the room's server. Refresh the list, or add the link again.
+
+### This room's server runs a different olcRTC version. Update the app, or ask your provider to update the server.
+
+The app and the room's server run different versions of olcRTC. Update the app, or ask your provider to update the server.
+
 ## What the system must allow
 
 ### Android did not allow the VPN. Press Connect again and choose OK.
@@ -416,7 +450,7 @@ The app could not ask for a new version. Check the internet and press **Check no
 
 ### Download failed: … (a new version)
 
-The new version did not download. Check the internet and try again.
+The new version did not download; the words after the colon are the reason, and "unknown error" means the system gave none. Check the internet and try again.
 
 ### Update service unavailable
 
