@@ -361,8 +361,7 @@ Ghostlane allows only with a user and a password: the three variables above.
 The state (your list, the selection, the device id) is the mount: it stays when
 you remove the container and add it again.
 
-The subscription URL goes into `cmd` in quotes. A URL with `?`, `&` and `#`
-worked as it is.
+Put the subscription URL in quotes.
 
 ### Install: from a file
 
@@ -490,7 +489,8 @@ new file.
 ## Copy one server from the app
 
 The app, except on an iPhone, can hand a server to XKeen or Podkop, which then dial it themselves.
-No Ghostlane on the router, and no failover between servers.
+No Ghostlane on the router, and no failover between servers. Rooms and servers
+behind a relay are not offered: they need Ghostlane.
 
 1. In the app open **Settings**, then **My server lists**.
 2. Press **Router** on the list.
