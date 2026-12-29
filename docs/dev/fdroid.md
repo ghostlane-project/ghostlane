@@ -1,7 +1,8 @@
 # Ghostlane on F-Droid
 
 F-Droid builds the app from a tag of this repository, on its own machine, and
-signs it with its own key. The recipe is `org.proofkit.app.yml` in this folder.
+signs it with its own key. The recipe is [org.proofkit.app.yml](../fdroid/org.proofkit.app.yml).
+`scripts/p6-tests/fdroid.sh` holds the recipe and the build to each other.
 
 ## Submit it, once
 
