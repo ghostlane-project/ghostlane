@@ -61,7 +61,7 @@ if [ "${1:-}" != as-root ]; then
 fi
 
 WORK="$2"
-WORLD_LIMIT=600
+WORLD_LIMIT=240
 # shellcheck source=../leak-checks/linux-world.sh
 . "$root/scripts/leak-checks/linux-world.sh"
 cleanup() {
@@ -113,6 +113,7 @@ ask_moment up
 go up
 ask_moment switch
 at switched
+docker run --rm python:3-slim sleep 100000
 ask_moment switched
 pkill -9 -x ghostlane-engin || lk_die "no engine to kill"
 ask_moment engine-killed
