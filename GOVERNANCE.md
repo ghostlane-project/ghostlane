@@ -6,24 +6,22 @@ wish to be run.
 
 ## The projects
 
-Two repositories, one project:
+Three repositories, one project:
 
-- **[ghostlane](https://github.com/ghostlane-project/ghostlane)** is the
-  application people install: Android, iOS, macOS, Windows and Linux from one
-  Kotlin Multiplatform codebase.
-- **[olcrtc](https://github.com/ghostlane-project/olcrtc)** is the transport
-  engine the application is built around: a tunnel that travels inside a WebRTC
-  media session. It is a Go library and command-line program, useful on its own,
-  and it is maintained here because Ghostlane depends on it.
+| Repository | What it is | Licence |
+| --- | --- | --- |
+| [ghostlane](https://github.com/ghostlane-project/ghostlane) | the app people install: Android, iOS, macOS, Windows and Linux from one Kotlin Multiplatform codebase, and the Linux command in Rust | MIT |
+| [xray-rust](https://github.com/ghostlane-project/xray-rust) | the core that carries the traffic in every build: the ordinary protocols and the olcRTC client, in Rust | MPL-2.0; its olcRTC crates Apache-2.0 |
+| [olcrtc](https://github.com/ghostlane-project/olcrtc) | the olcRTC engine in Go: a tunnel inside a WebRTC media session, which servers run | Apache-2.0 |
 
-They release separately and are pinned to each other: the application names an
-exact engine commit, and a change in the engine reaches users only when that pin
-moves. Both are open source and both are in scope for the same funding.
+The app names one exact commit of the core, so a change there reaches users only when that
+pin moves. All three are in scope for the same funding.
 
-olcRTC is a fork of [openlibrecommunity/olcrtc](https://github.com/openlibrecommunity/olcrtc),
-which is now archived; the application began as a fork of
-[alananisimov/olcbox](https://github.com/alananisimov/olcbox). Upstream
-attribution and licences are preserved in both repositories.
+All three are forks and say so: the core of
+[aimalygin/xray-rust](https://github.com/aimalygin/xray-rust), the engine of the archived
+[openlibrecommunity/olcrtc](https://github.com/openlibrecommunity/olcrtc), the app of
+[alananisimov/olcbox](https://github.com/alananisimov/olcbox). Upstream attribution and
+licences are preserved.
 
 ## Roles
 
@@ -44,13 +42,13 @@ one, it will be added here before it is used.
   once they are reviewed and the checks pass.
 - **Disagreements** are settled in the pull request or the issue, in public. If
   no agreement is reached, the maintainer decides and says why.
-- **Changes that alter what users are exposed to** — the wire protocol, the
-  default routing, what the app sends and where — are described in the pull
+- **Changes that alter what users are exposed to**: the wire protocol, the
+  default routing, what the app sends and where, are described in the pull
   request in plain language, so that a reader who is not a networking engineer
   can tell what changes for them.
-- **Releases** are cut by a maintainer when the release gate is green. The gate
-  runs real transfers through real relays; its report is attached to every
-  release.
+- **Releases** are cut by a maintainer when the release gate is green. The gate moves real
+  traffic through real services, and its report is attached to the release. A release made
+  without it, for a fault outside the app, says so and why in its notes.
 
 ## Adding maintainers
 
@@ -69,5 +67,5 @@ project treasury and receives none of it.
 
 ## Code of conduct
 
-[CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) applies to both repositories, their
+[CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) applies to all three repositories, their
 issues and their pull requests. Reports go to the maintainer.
