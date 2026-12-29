@@ -1,0 +1,149 @@
+# The Mac's leak check (scripts/leak-checks/mac.sh): the app's own tunnel
+# controller and engine start, the real helper and hev, real browsers, and
+# tcpdump on the physical interface from before the control to the end. A red
+# run says that something a person does left the Mac beside the tunnel.
+#
+# The Intel leg runs always; the arm64 leg when asked. `without_hold` switches
+# the guard off in the check's bridge to the helper, never in the app: that run
+# has to fail, which shows the check can see.
+name: Mac leak check
+
+on:
+  workflow_call:
+  workflow_dispatch:
+    inputs:
+      without_hold:
+        description: Run with no hold behind the tunnel (the run has to fail)
+        type: boolean
+        default: false
+      arm:
+        description: Run on macos-15 (arm64) as well
+        type: boolean
+        default: false
+  push:
+    branches:
+      - rust/all
+      - 'lab/mac-leaks*'
+    paths:
+      - .github/workflows/mac-leaks.yml
+      - scripts/leak-checks/**
+      - desktopApp/tunneldaemon/**
+      - scripts/macos-helper-check/**
+      - sharedUI/src/jvmMain/kotlin/org/olcbox/app/vpn/**
+      - sharedUI/src/jvmTest/kotlin/org/olcbox/app/vpn/desktop/MacLeakDriverTest.kt
+
+permissions:
+  contents: read
+
+jobs:
+  hev:
+    # As pr-checks.yml's mac-hev: the same image, Xcode, script and cache key.
+    name: hev for macOS
+    runs-on: xcode-27
+    timeout-minutes: 20
+    env:
+      HEV_SOURCE: androidApp/src/main/jni/hev-socks5-tunnel
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - id: hev
+        run: echo "tree=$(git rev-parse "HEAD:$HEV_SOURCE")" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/select-xcode
+      - id: hev-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: out/hev-macos
+          key: core-build-hev-macos-${{ steps.hev.outputs.tree }}-${{ hashFiles('scripts/build-hev-macos.sh') }}-xc${{ hashFiles('scripts/xcode-pin.sh') }}
+          lookup-only: true
+      - if: steps.hev-cache.outputs.cache-hit != 'true'
+        run: bash scripts/build-hev-macos.sh "$HEV_SOURCE" out/hev-macos
+      - if: steps.hev-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: out/hev-macos
+          key: ${{ steps.hev-cache.outputs.cache-primary-key }}
+
+  check:
+    needs: hev
+    name: Leaks (${{ matrix.runner }})
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: ${{ fromJSON(inputs.arm && '["macos-15-intel","macos-15"]' || '["macos-15-intel"]') }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    env:
+      HEV_SOURCE: androidApp/src/main/jni/hev-socks5-tunnel
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: The check's own tools
+        run: |
+          python3 -I scripts/leak-checks/test_leak_checks.py
+          python3 -I scripts/leak-checks/test_mac_bridge.py
+      - id: hev
+        run: echo "tree=$(git rev-parse "HEAD:$HEV_SOURCE")" >> "$GITHUB_OUTPUT"
+      - name: hev for macOS
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: out/hev-macos
+          key: core-build-hev-macos-${{ steps.hev.outputs.tree }}-${{ hashFiles('scripts/build-hev-macos.sh') }}-xc${{ hashFiles('scripts/xcode-pin.sh') }}
+          fail-on-cache-miss: true
+      - name: The commit of the core
+        id: pin
+        run: |
+          set -euo pipefail
+          bash scripts/ghostlane-core-resolve.sh > "$RUNNER_TEMP/core.env"
+          . "$RUNNER_TEMP/core.env"
+          echo "commit=$GHOSTLANE_CORE_COMMIT" >> "$GITHUB_OUTPUT"
+          echo "toolchain=$GHOSTLANE_CORE_TOOLCHAIN" >> "$GITHUB_OUTPUT"
+          echo "GHOSTLANE_CORE_COMMIT=$GHOSTLANE_CORE_COMMIT" >> "$GITHUB_ENV"
+          case "$(uname -m)" in
+            arm64) echo "TARGET=aarch64-apple-darwin" >> "$GITHUB_ENV" ;;
+            *) echo "TARGET=x86_64-apple-darwin" >> "$GITHUB_ENV" ;;
+          esac
+      - name: The engine at the pin, where a build kept it
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: out/apple
+          key: core-build-apple-${{ steps.pin.outputs.commit }}-rust-${{ steps.pin.outputs.toolchain }}-${{ hashFiles('scripts/build-ghostlane-core-host.sh') }}-xc${{ hashFiles('scripts/xcode-pin.sh') }}
+      - name: The engine, built here when no cache held it
+        run: |
+          set -euo pipefail
+          engine="$PWD/out/apple/bin/$TARGET/ghostlane-engine"
+          [ -s "$engine" ] || GHOSTLANE_CORE_SRC="$RUNNER_TEMP/core-src" bash scripts/build-ghostlane-core-host.sh out/apple "$TARGET"
+          echo "GHOSTLANE_ENGINE=$engine" >> "$GITHUB_ENV"
+      - uses: ./.github/actions/setup-jdk
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with:
+          packages: platform-tools
+      - run: sdkmanager "platforms;android-36" "build-tools;36.0.0" > /dev/null
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
+      - name: The helper, built to be asked over a pipe
+        run: |
+          set -euo pipefail
+          shared=()
+          for f in desktopApp/tunneldaemon/*.swift; do [ "$(basename "$f")" = main.swift ] || shared+=("$f"); done
+          swiftc -O -target "$(uname -m)-apple-macos13.0" \
+            -framework Foundation -framework Security -framework SystemConfiguration \
+            -o "$RUNNER_TEMP/helper-check" "${shared[@]}" scripts/macos-helper-check/main.swift
+          codesign --force --sign - --identifier org.olcbox.app.desktopApp.tunneld "$RUNNER_TEMP/helper-check"
+          codesign --force --sign - --identifier org.olcbox.app.hev out/hev-macos/hev-socks5-tunnel
+      - name: Nothing leaves beside the tunnel
+        env:
+          WITHOUT_HOLD: ${{ inputs.without_hold && '1' || '0' }}
+        run: |
+          HELPER="$RUNNER_TEMP/helper-check" HEV="$GITHUB_WORKSPACE/out/hev-macos/hev-socks5-tunnel" \
+            WORK="$RUNNER_TEMP/mac-leaks" bash scripts/leak-checks/mac.sh
+      - name: What was on the wire and what was asked
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: mac-leaks-${{ matrix.runner }}
+          path: |
+            ${{ runner.temp }}/mac-leaks/*.pcap
+            ${{ runner.temp }}/mac-leaks/*.jsonl
+            ${{ runner.temp }}/mac-leaks/*.log
+          retention-days: 7
