@@ -253,6 +253,11 @@
 # lines 0, 1, 2 (1.0.475: MTS Link refused "can't parse mid 7GO") + a peer's
 # end logged at info + ghostlane-core's `boring` feature (1.0.476: VK Calls'
 # SFU refused str0m's own DTLS hello with handshake_failure) + the VK, MTS and DTLS diagnostics at info (1.0.477: VK's hello unanswered; 1.0.478: no data channel opened, audio only; 1.0.479: none still) + sctp-proto vendored, reading the INIT ACK's Unrecognized Parameter VK's SFU sends (the channels open) + a VK signalling socket silent for 30 s is ended and the call rejoined; the debugging diagnostics back at debug (store build).
+# 26af98f9 (gl/room-proof, pin move for rooms' own session keys): 134a802b + names
+# stay in the room (PR 41) + a room session takes keys of its own from a server
+# that proves itself, and the server's public key as a setting of olc-ffi and the
+# engine's room half. The app calls setServerKey and setRoomServerKey, so it does
+# not build against an earlier core.
 GHOSTLANE_CORE_REPO="${GHOSTLANE_CORE_REPO:-ghostlane-project/xray-rust}"
-GHOSTLANE_CORE_COMMIT=134a802b1cef8c0b5bf164c5af40ec47e7fac333
+GHOSTLANE_CORE_COMMIT=26af98f9bcc41acb049f3f739c897c60b3eaefc9
 GHOSTLANE_CORE_TOOLCHAIN="${GHOSTLANE_CORE_TOOLCHAIN:-1.96.0}"
