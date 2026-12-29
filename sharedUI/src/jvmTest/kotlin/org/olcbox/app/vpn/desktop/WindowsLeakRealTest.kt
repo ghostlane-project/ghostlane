@@ -136,6 +136,7 @@ class WindowsLeakRealTest {
             python(
                 scripts.resolve("desktop-checks/windows-leaks-browser.py").toString(), "--run", run,
                 "--moment", moment, "--out", out.resolve(asked).toString(), "--browser", browser,
+                *(if (asked == PROXY_ASKED) arrayOf("--names-only") else emptyArray()),
             )
         }
     }
@@ -222,22 +223,24 @@ class WindowsLeakRealTest {
         writeMoments()
     }
 
+    private val PROXY_ASKED = "asked-proxy.jsonl"
+
     /** The system proxy mode: only the programs that read the setting are its matter, and their names. */
     private suspend fun proxyMode(way: String) {
         val http = listOf("http")
-        ask("pctl", "asked-proxy.jsonl", http)
-        browsers("pctl", "asked-proxy.jsonl", listOf("wininet"))
+        ask("pctl", PROXY_ASKED, http)
+        browsers("pctl", PROXY_ASKED, listOf("wininet"))
         val port = startEngine(way, 0)
         pac.start(socksPort = port)
         proxy.enable(pac.url)
         Thread.sleep(3_000)
-        ask("proxy", "asked-proxy.jsonl", http)
-        browsers("proxy", "asked-proxy.jsonl", listOf("wininet"))
+        // Only programs that read the setting are asked here: a socket of our own is not the proxy's matter.
+        browsers("proxy", PROXY_ASKED, listOf("wininet"))
         Thread.sleep(15_000)
         proxy.restore()
         pac.stop()
         killEngine()
-        ask("pafter", "asked-proxy.jsonl", http)
+        ask("pafter", PROXY_ASKED, http)
     }
 
     private fun writeMoments() {

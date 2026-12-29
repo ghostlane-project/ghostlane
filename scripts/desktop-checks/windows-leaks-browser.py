@@ -1,7 +1,8 @@
 # desktop-check-os: windows
 """One browser, or one WinINET program, opens a page for the leak check, and what it asked is written
 down for judge.py: the page's picture by name (kind http), and the STUN server's name its WebRTC
-candidates are gathered with (kind udp).
+candidates are gathered with (kind udp). With --names-only the page gathers none and only the picture is
+written down: the system proxy mode says nothing about calls.
 
     python -I windows-leaks-browser.py --run r1 --moment tun --out asked.jsonl --browser chrome
 """
@@ -32,15 +33,16 @@ def program(name):
     raise SystemExit("windows-leaks-browser: %s is not installed" % name)
 
 
-def page(folder, http_mark, stun_mark):
+def page(folder, http_mark, stun_mark, calls):
     path = os.path.join(folder, "page.html")
     with open(path, "w", encoding="utf-8") as out:
-        out.write("""<!DOCTYPE html><meta charset="utf-8"><img src="http://%s.example.com/p">
-<script>
+        out.write('<!DOCTYPE html><meta charset="utf-8"><img src="http://%s.example.com/p">\n' % http_mark)
+        if calls:
+            out.write("""<script>
 const c = new RTCPeerConnection({iceServers: [{urls: "stun:198.51.100.10:3478"}, {urls: "stun:%s.example.com:3478"}]});
 c.createDataChannel("d");
 c.createOffer().then(o => c.setLocalDescription(o));
-</script>""" % (http_mark, stun_mark))
+</script>""" % stun_mark)
     return "file:///" + path.replace("\\", "/")
 
 
@@ -50,7 +52,9 @@ def browse(name, url, folder, seconds):
         with open(os.path.join(folder, "user.js"), "w", encoding="utf-8") as out:
             out.write('user_pref("browser.shell.checkDefaultBrowser", false);\n'
                       'user_pref("datareporting.policy.dataSubmissionEnabled", false);\n'
-                      'user_pref("network.proxy.type", 5);\n')
+                      'user_pref("network.proxy.type", 5);\n'
+                      # Names are asked of the system, where the capture reads them.
+                      'user_pref("network.trr.mode", 5);\n')
         command = [exe, "-headless", "-no-remote", "-profile", folder, url]
     else:
         command = [exe, "--headless=new", "--no-first-run", "--no-default-browser-check",
@@ -91,6 +95,7 @@ def main():
     parser.add_argument("--out", required=True)
     parser.add_argument("--browser", required=True, choices=sorted(PROGRAMS) + ["wininet"])
     parser.add_argument("--seconds", type=float, default=10.0)
+    parser.add_argument("--names-only", action="store_true")
     args = parser.parse_args()
 
     start = time.time()
@@ -101,8 +106,8 @@ def main():
         asked = ["http"]
     else:
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
-            browse(args.browser, page(folder, http, stun), folder, args.seconds)
-        asked = ["http", "udp"]
+            browse(args.browser, page(folder, http, stun, not args.names_only), folder, args.seconds)
+        asked = ["http"] if args.names_only else ["http", "udp"]
     for kind in asked:
         ask.write(args.out, ask.record_of(args.run, args.moment, kind, args.browser, start, []))
 
