@@ -24,7 +24,7 @@ With the whole-device tunnel, this is what does not go through the VPN, and what
 | --- | --- |
 | Mac, **System-wide tunnel** | Only your home network, by its private addresses, and the request for this Mac's network address. This also holds while the app restarts the session. |
 | Windows | Only the app itself, your home network by its private addresses, and the programs you chose under **Apps outside the VPN**. |
-| Linux | Your home network by its private addresses. What root runs and what containers send goes into the tunnel. |
+| Linux | Your home network by its private addresses. What root runs and what containers send goes into the tunnel. A program that ties itself to the network adapter by name goes beside it; the names it asks for do not. |
 
 - On a network with a sign-in page (a hotel, an airport), sign in first, then connect.
 - Windows: reach other computers at home by address or as `name.local`. The older name lookups (LLMNR, NetBIOS) do not work while connected. A home network that uses public addresses cannot be reached.
