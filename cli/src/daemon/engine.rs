@@ -36,6 +36,8 @@ pub struct WorldState {
     pub fetches: usize,
     pub devices: Vec<Device>,
     pub engine_err: BTreeMap<String, String>,
+    /// What each room's engine was told of the tun.
+    pub engine_tun: Vec<bool>,
     pub probe_err: Option<String>,
     pub dead_probe: BTreeSet<String>,
     pub dead_from: usize,
@@ -69,6 +71,7 @@ pub fn world(body: Vec<u8>) -> World {
         fetches: 0,
         devices: Vec::new(),
         engine_err: BTreeMap::new(),
+        engine_tun: Vec::new(),
         probe_err: None,
         dead_probe: BTreeSet::new(),
         dead_from: 0,
@@ -253,6 +256,7 @@ pub fn deps(
             let error = state.engine_err.get(&params.line.provider).cloned();
             let word = format!("engine:{}@{}", params.line.provider, params.line.room);
             drop(state);
+            world.lock().expect("world").engine_tun.push(params.tun);
             world.lock().expect("world").rec(word);
             if let Some(why) = error {
                 return Err(why);

@@ -457,6 +457,7 @@ class IosVpnManager(
         if (!locationsRepository.moveActiveLocation(move.fromStorageId, move.toStorageId, SmartConnect.groupKey(entry))) return
         val location = entry.location.normalized()
         activeConfig = location
+        rememberStartedServer(move.toStorageId)
         addLog("The server stopped answering; the session went over to another one of the same country")
         _notices.emit(getString(Res.string.session_moved_to, entry.shownName()))
     }
@@ -515,6 +516,8 @@ class IosVpnManager(
         val engine = if (request.olcrtc != null) "olcrtc+hev" else "rust+hev"
         addLog("Starting packet tunnel, transport=${location.kind}, engine=$engine")
 
+        // What the Control Centre switch will start again, without the app.
+        rememberStartedServer(entry.storageId)
         val result = startTunnel(request)
         if (requestedGeneration != generation) return
 
@@ -910,11 +913,14 @@ class IosVpnManager(
             desiredConnected = true
             reconnectAttempt = 0
             lastReadyMark = timeSource.markNow()
+            // Started from outside: what it carries is what the last start of
+            // the app's was for, whatever has been selected since.
+            adoptedServerId(
+                startedId = NSUserDefaults.standardUserDefaults.stringForKey(KEY_STARTED_SERVER),
+                selectedId = locationsRepository.getActiveLocation()?.storageId,
+                knownIds = locationsRepository.getAllLocations().mapTo(mutableSetOf()) { it.storageId }
+            )?.let { locationsRepository.setActiveLocationId(it) }
             followSessionMove()
-            // Started by a process that no longer exists, so the best available
-            // answer to "what is this tunnel carrying" is what the app would
-            // start today. Wrong only if the selection changed while the app was
-            // dead, and then the next connect corrects it.
             activeConfig = locationsRepository.getActiveLocation()?.location?.normalized()
             setStatus(VpnStatus.Connected)
             addLog("Adopted a packet tunnel that was already running")
@@ -949,6 +955,7 @@ class IosVpnManager(
                 delay(WATCHDOG_INTERVAL_MS)
                 if (!desiredConnected) break
                 followSessionMove()
+                if (standDownIfStoppedByControl()) break
                 val stalled = _status.value is VpnStatus.Connected &&
                     reconnectJob?.isActive != true &&
                     !packetTunnelBridge.isRunning()
@@ -1002,6 +1009,9 @@ class IosVpnManager(
                         return@launch
                     }
                 }
+
+                // Turned off in Control Centre while this was waiting.
+                if (standDownIfStoppedByControl()) return@launch
 
                 val requestedGeneration = ++generation
                 // No stop of the app's own first, as in startVpn. And when the
@@ -1126,6 +1136,29 @@ class IosVpnManager(
         }
     }
 
+    /**
+     * A tunnel turned off with the switch in Control Centre was turned off by
+     * the person: the session is over, and nothing brings it back.
+     */
+    private suspend fun standDownIfStoppedByControl(): Boolean {
+        if (packetTunnelBridge.isRunning() || !packetTunnelBridge.stoppedByControl()) return false
+        return mutex.withLock {
+            val status = _status.value
+            if (status !is VpnStatus.Connected && status !is VpnStatus.Reconnecting) return@withLock false
+            if (!desiredConnected || packetTunnelBridge.isRunning()) return@withLock false
+            desiredConnected = false
+            udpFailoverArmed = false
+            activeConfig = null
+            setStatus(VpnStatus.Disconnected)
+            addLog("Turned off in Control Centre")
+            true
+        }
+    }
+
+    private fun rememberStartedServer(storageId: String) {
+        NSUserDefaults.standardUserDefaults.setObject(storageId, KEY_STARTED_SERVER)
+    }
+
     private fun nextReconnectDelay(): Long {
         val multiplier = 1L shl reconnectAttempt.coerceAtMost(MAX_RECONNECT_BACKOFF_POWER)
         reconnectAttempt++
@@ -1235,6 +1268,7 @@ class IosVpnManager(
 
     private companion object {
         const val KEY_SOCKS_PORT = "ios_socks_port"
+        const val KEY_STARTED_SERVER = "ios_started_server"
         const val KEY_SOCKS_USERNAME = "ios_socks_username"
         const val KEY_SOCKS_PASSWORD = "ios_socks_password"
         const val USERNAME_LENGTH = 12

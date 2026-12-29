@@ -9,8 +9,8 @@
 # whose own about screen said 1.0.24x.
 #
 # Both numbers move together and both come from the same patch, exactly as
-# Android's versionName/versionCode do. There are four occurrences of each — the
-# app and PacketTunnel, Debug and Release — and all four have to match, because
+# Android's versionName/versionCode do. There are six occurrences of each: the
+# app, PacketTunnel and Controls, Debug and Release, and all have to match, because
 # an extension whose version disagrees with its host fails to install on a
 # device rather than failing to build.
 #
@@ -56,9 +56,9 @@ rm -f "${project}.bak"
 marketing="$(grep -c "MARKETING_VERSION = ${version};" "$project" || true)"
 build_number="$(grep -c "CURRENT_PROJECT_VERSION = ${patch};" "$project" || true)"
 
-if [ "$marketing" -ne 4 ] || [ "$build_number" -ne 4 ]; then
-    echo "expected 4 of each, found ${marketing} marketing and ${build_number} build" >&2
-    echo "the project layout changed — check both targets in Debug and Release" >&2
+if [ "$marketing" -ne 6 ] || [ "$build_number" -ne 6 ]; then
+    echo "expected 6 of each, found ${marketing} marketing and ${build_number} build" >&2
+    echo "the project layout changed: check the three targets in Debug and Release" >&2
     exit 1
 fi
 

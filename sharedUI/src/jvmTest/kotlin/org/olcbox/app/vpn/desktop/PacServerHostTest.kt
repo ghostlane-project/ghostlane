@@ -70,7 +70,7 @@ class PacServerHostTest {
     fun onlyTheServersOwnAddressIsAnswered() {
         val port = freePort()
         val pac = PacServer(port = port).also { server = it }
-        pac.start(socksUsername = "user", socksPassword = "secret")
+        pac.start()
 
         for (host in listOf("127.0.0.1:$port", "localhost:$port", "LocalHost:$port")) {
             val answer = ask(port, host)

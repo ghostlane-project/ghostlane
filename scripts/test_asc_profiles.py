@@ -145,6 +145,30 @@ class EnsureCapability(unittest.TestCase):
             asc.parse_capability_arg("org.proofkit.app")
 
 
+class EnsureBundleId(unittest.TestCase):
+    def test_a_missing_app_id_is_registered_for_ios(self):
+        # The filter also returns ids that only start the same: none is ours.
+        client = FakeClient({"/bundleIds?": [{"id": "b-app", "attributes": {"identifier": "org.proofkit.app"}}]})
+        asc.ensure_bundle_id(client, "org.proofkit.app.Controls", "ProofKit Controls")
+        (path, body), = client.posted
+        self.assertEqual("/bundleIds", path)
+        self.assertEqual("bundleIds", body["data"]["type"])
+        self.assertEqual(
+            {"identifier": "org.proofkit.app.Controls", "name": "ProofKit Controls", "platform": "IOS"},
+            body["data"]["attributes"],
+        )
+
+    def test_a_registered_app_id_is_left_alone(self):
+        client = FakeClient({"/bundleIds?": [{"id": "b", "attributes": {"identifier": "org.proofkit.app.Controls"}}]})
+        asc.ensure_bundle_id(client, "org.proofkit.app.Controls", "ProofKit Controls")
+        self.assertEqual([], client.posted)
+
+    def test_the_register_argument_keeps_the_identifier_and_the_name(self):
+        self.assertEqual(("org.x.y", "X Y"), asc.parse_register_arg("org.x.y=X Y"))
+        with self.assertRaises(Exception):
+            asc.parse_register_arg("org.x.y")
+
+
 class Install(unittest.TestCase):
     def test_writes_the_decoded_profile_under_its_uuid_in_every_directory(self):
         with tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b:

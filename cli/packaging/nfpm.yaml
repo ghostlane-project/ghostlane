@@ -43,6 +43,18 @@ contents:
   - src: packaging/ghostlane.service
     dst: /usr/lib/systemd/system/ghostlane.service
     packager: apk
+  - src: packaging/ghostlane-names.service
+    dst: /lib/systemd/system/ghostlane-names.service
+    packager: deb
+  - src: packaging/ghostlane-names.service
+    dst: /usr/lib/systemd/system/ghostlane-names.service
+    packager: rpm
+  - src: packaging/ghostlane-names.service
+    dst: /usr/lib/systemd/system/ghostlane-names.service
+    packager: archlinux
+  - src: packaging/ghostlane-names.service
+    dst: /usr/lib/systemd/system/ghostlane-names.service
+    packager: apk
   - src: packaging/openrc/ghostlane
     dst: /etc/init.d/ghostlane
     packager: apk

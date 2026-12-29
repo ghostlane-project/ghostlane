@@ -24,6 +24,8 @@ next() {
 if [ -d "$systemd_dir" ] && command -v systemctl >/dev/null 2>&1; then
   systemctl daemon-reload || true
   systemctl enable ghostlane.service >/dev/null 2>&1 || true
+  # enabled only: the device starts it
+  systemctl enable ghostlane-names.service >/dev/null 2>&1 || true
   if systemctl is-active --quiet ghostlane.service; then
     systemctl restart ghostlane.service || true
   else

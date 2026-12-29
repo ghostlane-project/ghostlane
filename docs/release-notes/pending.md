@@ -1,22 +1,21 @@
-### Servers
+### Every system
 
-- Hysteria 2 servers with port hopping work: the app moves between the server's ports, as a link, a Clash, sing-box or Xray config says.
-- Links with the `fm=` setting that some panels write are read. A server that asks for a disguise or a transport the app does not have says so when you connect it, instead of never answering.
-- Pages start to open sooner over Hysteria 2: the first answer of a new connection comes in half the time. On a line of 80 ms that is 81 ms instead of 162, and 93 instead of 188 beside six downloads.
-- Right after connecting, or on another network, sites no longer fail to open because many names were asked for at once.
-- The first connection after the phone or the computer wakes from sleep no longer fails on servers with VLESS Encryption.
-- A long upload over Reality with Vision is no longer encrypted twice.
+- While a meeting room reconnects, the names of the sites you open wait for it. Before, a name could now and then be asked of your network.
 
-### On phones
+### Windows
 
-- Android 10 and newer: an app you leave out of the VPN can no longer send its connections through it.
-- Many uploads at once, a photo backup for example, share a limit on memory, as downloads already did.
+- In a meeting room with the system-wide tunnel, the names of the sites you open are asked for through the tunnel only, as they already were with other servers.
+- In proxy mode the browser hands the name of a site to the app, and no longer looks it up in your network first.
+- In proxy mode with a login set for the local proxy, browsers go through the app. Before, they went past it.
 
-### On every system
+### iPhone
 
-- When a server is tried before connecting and does not pass, the log says which request failed and how.
-- A meeting room no longer fills up with old guests of the same phone or computer: a connect and a check come back as the guest the room already knows.
+- A switch for Control Centre: connect and disconnect without opening the app (iOS 18 and newer).
 
-### Routing
+### Windows and Linux desktop
 
-- On Android, iOS and macOS a new install whose system region is Russia, Iran or China starts with that country's sites and the local network going directly, so banks and state sites see the address they expect. An app already installed keeps its mode, and Settings changes it as before.
+- When a link opens a question in a window that is already open, the keyboard answers it: Tab goes to its buttons.
+
+### Command line
+
+- On systems that look names up with systemd-resolved, Ubuntu and Fedora among them, `connect --tun` has the names of sites asked for through the tunnel. Before, they were still asked of your network. A small unit that comes with the package, `ghostlane-names.service`, does it while the service runs.

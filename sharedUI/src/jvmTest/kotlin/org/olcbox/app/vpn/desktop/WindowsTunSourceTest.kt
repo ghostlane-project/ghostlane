@@ -41,6 +41,17 @@ class WindowsTunSourceTest {
         assertTrue("roomTakenOver = takenOver != null && location.kind == LocationKind.Olcrtc" in manager)
     }
 
+    /**
+     * A source test, as the one above. A tunnel that started in a room came up without the guard, so
+     * Windows went on asking the network's own resolver for every name (ghostlane-project/ghostlane#413).
+     */
+    @Test fun namesAreGuardedInTheTunnelWhateverTheFirstLineIs() {
+        assertTrue(WindowsTunPlan(socksPort = 1).dnsGuard, "a plan guards the names unless it is told not to")
+        val manager = File("src/jvmMain/kotlin/org/olcbox/app/vpn/DesktopVpnManager.kt").readText()
+        assertTrue("WindowsTunPlan(" in manager)
+        assertTrue("dnsGuard" !in manager, "and the app never tells it not to")
+    }
+
     /** hev.yml as the version before the key wrote it, for the same plan: fixed text. */
     private val withLoginAsBefore = """tunnel:
   name: Ghostlane-Tun

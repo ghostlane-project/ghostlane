@@ -2,6 +2,7 @@ package org.olcbox.app.net
 
 import org.olcbox.app.data.model.LocationConfig
 import org.olcbox.app.data.model.LocationEntry
+import org.olcbox.app.data.model.shownName
 import org.olcbox.app.net.core.CoreDns
 import org.olcbox.app.ui.components.routerEntries
 import org.olcbox.app.ui.features.locations.LocationItem
@@ -48,6 +49,18 @@ class RelayLineTest {
     @Test fun aListsNameForARelayLineIsOneExitWithItsOtherLines() {
         val names = listOf("DE Direct", "DE Direct · Hysteria2", "DE Direct · Relay")
         assertEquals(listOf("DE Direct"), names.map { TransportGroup.baseName(it) }.distinct())
+    }
+
+    /** The list's name joins the line to its exit; the person is not told that a relayed line is direct. */
+    @Test fun aRelayLineIsShownWithoutTheWordDirect() {
+        val direct = entry("direct", "DE Direct", LocationKind.Vless, reality.location.rawLink!!)
+        val line = entry("line", "DE Direct · Relay", LocationKind.Hysteria2, relayLink)
+        assertEquals(listOf("direct", "line"), TransportGroup.siblings(direct, listOf(direct, line)).map { it.storageId })
+        assertEquals("DE · Relay", line.shownName())
+        assertEquals("DE 2 · Relay", entry("second", "DE 2 Direct · Relay", LocationKind.Hysteria2, relayLink).shownName())
+        assertEquals("My server · Relay", entry("own", "My server · Relay", LocationKind.Hysteria2, relayLink).shownName())
+        assertEquals("DE Direct · Relay", entry("plain", "DE Direct · Relay", LocationKind.Hysteria2, plainLink).shownName())
+        assertEquals("DE Direct", direct.shownName())
     }
 
     /** The iPhone's extension fills the placeholders in once it knows the network's resolvers. */

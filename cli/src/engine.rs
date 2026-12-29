@@ -225,6 +225,9 @@ pub struct Options {
     /// Where the engine keeps a meeting room's guest between starts: a room
     /// takes only so many guests in its whole life.
     pub guest_store: Option<PathBuf>,
+    /// The `dns` of a room's half: the resolvers its program asks itself.
+    /// None leaves the names to the machine's resolver.
+    pub dns: Option<String>,
     /// How long a start may take before `ready`.
     pub ready_timeout: Duration,
     /// How long `stop` waits for the process before it kills it.
@@ -240,6 +243,7 @@ impl Options {
             dir,
             module: None,
             guest_store: None,
+            dns: None,
             ready_timeout: Duration::from_secs(30),
             stop_grace: Duration::from_secs(3),
             log: Arc::new(|_| {}),
@@ -361,6 +365,7 @@ pub fn room_session(
     login: &(String, String),
     bind_interface: Option<&str>,
     guest_store: Option<&Path>,
+    dns: Option<&str>,
 ) -> Value {
     let line = &params.line;
     let mut room = json!({
@@ -379,6 +384,9 @@ pub fn room_session(
     }
     if let Some(path) = guest_store {
         room["guest_store"] = json!(path.to_string_lossy());
+    }
+    if let Some(servers) = dns {
+        room["dns"] = json!(servers);
     }
     let mut session = json!({"version": PROTOCOL, "room": room});
     if let Some(interface) = bind_interface {
@@ -696,6 +704,7 @@ pub fn start_room(
         &login,
         bind_interface,
         options.guest_store.as_deref(),
+        options.dns.as_deref(),
     );
     start(options, &session, ROOM_TAG, login)
 }
@@ -715,7 +724,7 @@ pub fn start_external(
         .ok_or("the external module is not in this build")?;
     std::fs::create_dir_all(state_dir).map_err(|e| format!("{}: {e}", state_dir.display()))?;
     // no guest file: the module's program does not know the field
-    let session = room_session(params, &login, bind_interface, None);
+    let session = room_session(params, &login, bind_interface, None, options.dns.as_deref());
     let extra = [
         std::ffi::OsString::from("--state-dir"),
         state_dir.as_os_str().to_owned(),
@@ -1221,16 +1230,29 @@ mod tests {
             socks_port: 30_000,
             device_id_path: PathBuf::from("/nowhere"),
             device_id: "dev".into(),
+            tun: true,
         };
         let guests = Path::new("/var/lib/ghostlane/room-guests.json");
-        let kept = room_session(&params, &("u".into(), "p".into()), None, Some(guests));
+        let kept = room_session(&params, &("u".into(), "p".into()), None, Some(guests), None);
         assert_eq!(
             kept["room"]["guest_store"],
             "/var/lib/ghostlane/room-guests.json"
         );
         let line = core_session("{}", None, None).unwrap();
         assert!(!line.to_string().contains("guest_store"));
-        let session = room_session(&params, &("u".into(), "p".into()), None, None);
+        let session = room_session(&params, &("u".into(), "p".into()), None, None, None);
+        assert!(
+            session["room"].get("dns").is_none(),
+            "no tun, no list: the machine's resolver is asked"
+        );
+        let told = room_session(
+            &params,
+            &("u".into(), "p".into()),
+            None,
+            None,
+            Some("192.0.2.53,9.9.9.9"),
+        );
+        assert_eq!(told["room"]["dns"], "192.0.2.53,9.9.9.9");
         assert!(session["room"].get("guest_store").is_none());
         assert_eq!(session["version"], 1);
         assert!(session.get("core").is_none());

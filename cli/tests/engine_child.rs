@@ -188,6 +188,7 @@ fn a_room_is_started_with_the_file_its_guest_is_kept_in() {
         socks_port: 30_000,
         device_id_path: stand.scratch.join("device-id"),
         device_id: "dev".into(),
+        tun: false,
     };
     assert!(engine::start_room(&stand.options, &params, ("u".into(), "p".into()), None).is_err());
     let kept: Vec<PathBuf> = std::fs::read_dir(stand.scratch.join("run"))
@@ -575,6 +576,7 @@ fn a_room_on_a_fake_hub_is_joined_and_its_end_is_the_starts_error() {
         socks_port: port,
         device_id_path: scratch.join("device-id"),
         device_id: "0123456789abcdef".into(),
+        tun: false,
     };
     let login = engine::random_login().unwrap();
     // No olcRTC server is in the hub's room, so the join never gets past its
@@ -972,6 +974,7 @@ fn example_params() -> OlcrtcParams {
         socks_port: 30_001,
         device_id_path: PathBuf::from("/nowhere"),
         device_id: "dev".into(),
+        tun: false,
     }
 }
 
@@ -1020,6 +1023,7 @@ fn a_line_of_the_module_runs_its_program_over_the_room_session_with_a_state_dire
     let mut stand = stand();
     let module = fake_module(&stand.scratch);
     stand.options.module = Some(module);
+    stand.options.dns = Some("192.0.2.53".into());
     let state = stand.scratch.join("state").join(engine::MODULE_STATE_DIR);
     let room = engine::start_external(
         &stand.options,
@@ -1053,6 +1057,7 @@ fn a_line_of_the_module_runs_its_program_over_the_room_session_with_a_state_dire
     assert_eq!(seen["room"]["provider"], "example");
     assert_eq!(seen["room"]["rooms"][0], "room-1");
     assert_eq!(seen["room"]["socks"]["port"], 30_001);
+    assert_eq!(seen["room"]["dns"], "192.0.2.53");
     assert_eq!(seen["bind"]["interface"], "eth0");
     assert_eq!(seen["room"]["socks"]["user"], "u");
     assert_eq!(seen["room"]["socks"]["password"], "p");

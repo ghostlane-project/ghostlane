@@ -283,6 +283,13 @@ interface IosPacketTunnelBridge {
     fun restartsByItself(): Boolean
 
     /**
+     * Whether the tunnel that is down was stopped by the VPN switch in Control
+     * Centre, which works the profile without the app. Such a stop is the
+     * person's own, like a Disconnect.
+     */
+    fun stoppedByControl(): Boolean
+
+    /**
      * Hands a running olcRTC tunnel the current room list. Best effort: with
      * nothing running, or a tunnel on another transport, the message goes
      * nowhere, and the extension re-reads the list itself in any case.

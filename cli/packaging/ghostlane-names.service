@@ -1,0 +1,29 @@
+# systemd-resolved asks a resolver by the link it belongs to, so its questions
+# pass by the tun's rules; this tells it to ask through ghostlane0 instead. Only
+# root may, which ghostlane.service is not. It forgets when the device goes.
+# Not for a tun of a daemon run by hand: see ExecCondition.
+[Unit]
+Description=Ghostlane tunnel: names are asked through the tun
+Documentation=https://github.com/ghostlane-project/ghostlane/blob/main/docs/cli.md
+BindsTo=sys-subsystem-net-devices-ghostlane0.device
+After=sys-subsystem-net-devices-ghostlane0.device
+ConditionPathIsDirectory=/run/systemd/resolve
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# Only for the service's tun: a daemon run as root lets root's programs past
+# it, and they would lose their names. "activating": a reconnect at boot can
+# bring the device up before the service has said it is ready.
+ExecCondition=/bin/sh -c 'case $$(/usr/bin/systemctl is-active ghostlane.service) in active|activating|reloading) ;; *) exit 1 ;; esac'
+ExecStart=/usr/bin/resolvectl dns ghostlane0 1.1.1.1
+ExecStart=/usr/bin/resolvectl domain ghostlane0 ~.
+ExecStart=/usr/bin/resolvectl default-route ghostlane0 true
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+
+[Install]
+WantedBy=sys-subsystem-net-devices-ghostlane0.device

@@ -108,6 +108,10 @@ system's resolver does does not depend on the program that owns the tun):
 addresses, question and answer both seen on `en0`; the same name asked of
 8.8.8.8 was seen on the tun and answered `198.18.0.2`, the tunnel's own.
 
+A program that asks the network's resolver itself, by its address on the local
+link, still reaches it beside the tunnel: the local network stays direct. The
+kill switch closes that too.
+
 A route does not move those questions. With a host route for the resolver
 through the tun, `route get` named the tun and the questions still left on
 `en0`: the system's resolver binds its sockets to the service's interface. What

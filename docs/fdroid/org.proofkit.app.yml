@@ -16,9 +16,9 @@ RepoType: git
 Repo: https://github.com/ghostlane-project/ghostlane.git
 
 Builds:
-  - versionName: 1.0.558
-    versionCode: 558
-    commit: v1.0.558
+  - versionName: 1.0.559
+    versionCode: 559
+    commit: v1.0.559
     subdir: androidApp
     sudo:
       - apt-get update
@@ -53,5 +53,5 @@ Builds:
 AutoUpdateMode: Version
 UpdateCheckMode: Tags ^v1\.0\.\d+$
 UpdateCheckData: '|^v1\.0\.(\d+)$||^v(.+)$'
-CurrentVersion: 1.0.558
-CurrentVersionCode: 558
+CurrentVersion: 1.0.559
+CurrentVersionCode: 559

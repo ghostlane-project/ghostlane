@@ -54,7 +54,7 @@ package: build-all
 tarballs: build-all
 	@for a in $(ARCHES); do \
 	  stage=dist/stage-$$a; rm -rf $$stage; mkdir -p $$stage; \
-	  command cp -f dist/linux-$$a/ghostlane dist/linux-$$a/ghostlane-engine dist/linux-$$a/ghostlane-hev packaging/ghostlane.service packaging/README.md LICENSE COPYRIGHT $$stage/; \
+	  command cp -f dist/linux-$$a/ghostlane dist/linux-$$a/ghostlane-engine dist/linux-$$a/ghostlane-hev packaging/ghostlane.service packaging/ghostlane-names.service packaging/README.md LICENSE COPYRIGHT $$stage/; \
 	  if [ -f dist/linux-$$a/ghostlane-ext ]; then command cp -f dist/linux-$$a/ghostlane-ext $$stage/; fi; \
 	  command cp -f packaging/openrc/ghostlane $$stage/ghostlane.openrc; \
 	  mkdir $$stage/shell && command cp -f packaging/shell/* $$stage/shell/; \

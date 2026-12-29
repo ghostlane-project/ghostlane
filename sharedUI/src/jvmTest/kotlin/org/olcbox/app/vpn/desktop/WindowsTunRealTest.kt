@@ -191,6 +191,10 @@ class WindowsTunRealTest {
             "Get-NetRoute -AddressFamily IPv4 -InterfaceAlias ${WindowsTunController.HEV_ADAPTER.powershellString()} | ForEach-Object { \$_.DestinationPrefix }"
         ).lines().map { it.trim() }.filter { it.isNotEmpty() }
         assertTrue("0.0.0.0/1" in prefixes && "128.0.0.0/1" in prefixes, "both halves are on the adapter: $prefixes")
+        val six = powershell(
+            "Get-NetRoute -AddressFamily IPv6 -InterfaceAlias ${WindowsTunController.HEV_ADAPTER.powershellString()} | ForEach-Object { \$_.DestinationPrefix }"
+        ).lines().map { it.trim() }.filter { it.isNotEmpty() }
+        assertTrue("::/1" in six && "8000::/1" in six, "IPv6 is claimed too, so none of it leaves beside the tunnel: $six")
         fun leavesBy(address: String) =
             powershell("(Find-NetRoute -RemoteIPAddress '$address' | Where-Object { \$_.InterfaceAlias } | Select-Object -First 1).InterfaceAlias").trim()
         assertEquals(WindowsTunController.HEV_ADAPTER, leavesBy("203.0.113.10"), "an address in the world takes the tunnel")

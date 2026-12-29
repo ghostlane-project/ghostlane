@@ -398,6 +398,19 @@ impl Drop for Rig {
     }
 }
 
+#[test]
+fn a_rooms_engine_is_told_whether_the_tun_is_coming() {
+    for (mode, tun) in [("proxy", false), ("tun", true)] {
+        let mut rig = Rig::partner();
+        rig.d.run();
+        assert!(rig.add(LIST_URL).ok);
+        assert!(rig.connect("DE", mode).ok);
+        rig.wait_state("up");
+        let told = rig.world.lock().expect("world").engine_tun.clone();
+        assert_eq!(told, [tun], "{mode}");
+    }
+}
+
 /// The four refusal and id constants the cases share.
 pub const REFUSALS: (&str, &str) = (REFUSAL_LIMIT, REFUSAL_NO_DEVICE);
 
