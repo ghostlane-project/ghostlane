@@ -1,4 +1,4 @@
-# desktop-check-os: windows
+# desktop-check-os: none (windows-leaks.yml runs it)
 #
 # What leaves a Windows computer beside the tunnel, on a real Windows as an
 # administrator: the physical adapter is captured (pktmon) for the whole run,

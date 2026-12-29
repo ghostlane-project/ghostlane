@@ -8,6 +8,7 @@ browsers take the system's settings, its proxy included. `safaridriver --enable`
 Standard library only; python3 -I.
 """
 import argparse
+import http.client
 import json
 import os
 import socket
@@ -70,13 +71,13 @@ def safari(url, scratch, there):
     port = 4455
     driver = subprocess.Popen(["safaridriver", "-p", str(port)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
-    def call(method, path, body=None):
+    def call(method, path, body=None, seconds=None):
         request = urllib.request.Request(
             "http://127.0.0.1:%d%s" % (port, path), method=method,
             data=None if body is None else json.dumps(body).encode(), headers={"Content-Type": "application/json"})
         # Not through the system's proxy: the driver is here.
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-        with opener.open(request, timeout=SECONDS) as reply:
+        with opener.open(request, timeout=seconds or SECONDS) as reply:
             return json.load(reply)
 
     try:
@@ -86,14 +87,16 @@ def safari(url, scratch, there):
                 break
             except OSError:
                 time.sleep(0.5)
-        session = call("POST", "/session", {"capabilities": {"alwaysMatch": {"browserName": "safari"}}})
+        session = call("POST", "/session", {"capabilities": {"alwaysMatch": {"browserName": "safari"}}}, AT_MOST)
         session = session["value"]["sessionId"]
         try:
             call("POST", "/session/%s/url" % session, {"url": url})
         except OSError:
             pass  # a page that never comes: the question was asked
-        finally:
+        try:
             call("DELETE", "/session/%s" % session)
+        except (OSError, http.client.HTTPException):
+            pass  # the driver goes below, and the browser's session with it
     finally:
         driver.kill()
         driver.wait()
@@ -113,11 +116,14 @@ def main():
     def one(who, open_page):
         mark = marks.make_mark("http", args.moment, args.run, who)
         start, reason = time.time(), None
-        try:
-            with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as scratch:
-                open_page("http://%s.%s/" % (mark, marks.SUFFIX), scratch, lambda: arrived(args.sink, mark))
-        except Exception as error:  # said in the record; the judge decides
-            reason = "%s: %s" % (type(error).__name__, error)
+        for _ in range(3):  # Safari's driver does not always come up the first time
+            reason = None
+            try:
+                with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as scratch:
+                    open_page("http://%s.%s/" % (mark, marks.SUFFIX), scratch, lambda: arrived(args.sink, mark))
+                break
+            except Exception as error:  # said in the record; the judge decides
+                reason = "%s: %s" % (type(error).__name__, error)
         record = ask.record_of(args.run, args.moment, "http", who, start, [], reason,
                                "skipped" if reason else "sent")
         with lock:

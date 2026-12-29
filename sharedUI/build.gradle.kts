@@ -580,6 +580,13 @@ tasks.withType<org.gradle.api.tasks.testing.Test>().matching { it.name == "jvmTe
     // so a machine set to another language must not change what they see.
     systemProperty("user.language", "en")
     systemProperty("user.country", "US")
+    // The certificate of a desktop check's own server (scripts/desktop-checks/windows-engine.sh). Not by
+    // JAVA_TOOL_OPTIONS: with that set the app does not start its tunnel on Windows.
+    providers.environmentVariable("DESKTOP_CHECK_TRUST").orNull?.let {
+        systemProperty("javax.net.ssl.trustStore", it)
+        systemProperty("javax.net.ssl.trustStorePassword", "changeit")
+        systemProperty("javax.net.ssl.trustStoreType", "PKCS12")
+    }
 
     // The layout tests measure text, and a text is as wide as its font. What the
     // app's own fonts do not cover — Cyrillic in the display face, for one — is

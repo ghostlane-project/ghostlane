@@ -218,6 +218,8 @@ drive switch
 sudo pkill -9 -f "org.olcbox.app/bin/hev-socks5-tunnel" || die "no hev to kill"
 sleep 1
 ask grace
+# A resolver asks an unanswered name again: after a disconnect that would read as a leak.
+sleep 15
 drive stop
 
 drive connect-kill
@@ -226,7 +228,6 @@ sudo pkill -9 -f "org.olcbox.app/bin/hev-socks5-tunnel" || die "no hev to kill"
 sleep 2
 ask held
 browsers held
-# A resolver asks an unanswered name again: after a disconnect that would read as a leak.
 sleep 15
 RELEASED=$(date +%s)
 drive stop

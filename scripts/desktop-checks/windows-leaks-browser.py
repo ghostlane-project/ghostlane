@@ -1,4 +1,4 @@
-# desktop-check-os: windows
+# desktop-check-os: none (windows-leaks.yml runs it)
 """One browser, or one WinINET program, opens a page for the leak check, and what it asked is written
 down for judge.py: the page's picture by name (kind http), and the STUN server's name its WebRTC
 candidates are gathered with (kind udp). With --names-only the page gathers none and only the picture is
