@@ -76,7 +76,7 @@ import java.nio.file.Path
  */
 internal class PhysicalInterfaceWatch(
     private val onMove: (String) -> Unit,
-    private val read: () -> String? = ::systemDefaultInterface,
+    private val read: (inUse: String?) -> String? = ::systemDefaultInterface,
     private val indexOf: (String) -> Int? = ::systemInterfaceIndex,
     private val intervalMs: Long = INTERVAL_MS,
 ) {
@@ -165,7 +165,7 @@ internal class PhysicalInterfaceWatch(
             if (!up || !asked) return
             expected
         }
-        val now = read()?.let { WayOut(it, indexOf(it)) }
+        val now = read(from?.name)?.let { WayOut(it, indexOf(it)) }
         val moved = synchronized(lock) {
             // A line started while the system was asked, or the session ended:
             // the answer is to a question nobody asks any more.
@@ -216,7 +216,7 @@ internal class PhysicalInterfaceWatch(
         fun around(
             engine: DesktopEngine,
             host: DesktopEngineHost,
-            read: () -> String? = ::systemDefaultInterface,
+            read: (inUse: String?) -> String? = ::systemDefaultInterface,
             indexOf: (String) -> Int? = ::systemInterfaceIndex,
             intervalMs: Long = INTERVAL_MS,
         ): WatchedEngine {
@@ -241,7 +241,7 @@ internal class PhysicalInterfaceWatch(
 internal class WatchedEngine(
     val inner: DesktopEngine,
     val watch: PhysicalInterfaceWatch,
-    read: () -> String?,
+    read: (inUse: String?) -> String?,
 ) : DesktopEngine by inner {
     override val line: LineEngine = WatchedLine(inner.line, watch, read)
     override val room: RoomEngine = WatchedRoom(inner.room, watch, read)
@@ -267,14 +267,14 @@ internal class WatchedEngine(
 private class WatchedRoom(
     private val inner: RoomEngine,
     private val watch: PhysicalInterfaceWatch,
-    private val read: () -> String?,
+    private val read: (inUse: String?) -> String?,
 ) : RoomEngine by inner {
     override fun launch(binary: Path, request: RoomRequest): RoomLaunch {
         if (!request.bindToWayOut) {
             watch.bound(null)
             return inner.launch(binary, request)
         }
-        val name = request.bindInterface ?: read()
+        val name = request.bindInterface ?: read(null)
         watch.bound(name, askedForWayOut = true)
         return inner.launch(binary, if (name != null && request.bindInterface == null) request.copy(bindInterface = name) else request)
     }
@@ -289,11 +289,11 @@ private class WatchedRoom(
 private class WatchedLine(
     private val inner: LineEngine,
     private val watch: PhysicalInterfaceWatch,
-    private val read: () -> String?,
+    private val read: (inUse: String?) -> String?,
 ) : LineEngine by inner {
     override suspend fun start(request: LineRequest): LineStarted {
         val way = withContext(Dispatchers.IO) {
-            val name = request.bindInterface ?: if (request.autoDetectInterface) read() else null
+            val name = request.bindInterface ?: if (request.autoDetectInterface) read(null) else null
             watch.bound(name, askedForWayOut = request.autoDetectInterface || request.bindInterface != null)
             name
         }
@@ -330,11 +330,15 @@ private fun LineRequest.boundTo(name: String) = LineRequest(
  * Windows the alias of the default route that is not the tunnel's
  * ([WindowsTunController.physicalAliasNow], the manager's own read before the
  * tun). None elsewhere.
+ *
+ * Linux and macOS answer it themselves. Windows with the tunnel up does not,
+ * and of two adapters it holds alike the one the line leaves by, [inUse], is
+ * still the answer.
  */
-private fun systemDefaultInterface(): String? = when (DesktopPaths.os) {
+private fun systemDefaultInterface(inUse: String?): String? = when (DesktopPaths.os) {
     DesktopOs.Linux -> DesktopDnsResolver.linuxDefaultInterface()
     DesktopOs.MacOS -> MacOsTunController.defaultInterfaceName()
-    DesktopOs.Windows -> WindowsTunController.physicalAliasNow()
+    DesktopOs.Windows -> WindowsTunController.physicalAliasNow(inUse)
     else -> null
 }
 

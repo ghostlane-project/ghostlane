@@ -121,6 +121,7 @@ jobs:
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
 
       - name: The app's tunnel, asked
+        timeout-minutes: 25
         if: matrix.what == 'app'
         env:
           GHOSTLANE_LEAKS: "1"
@@ -146,6 +147,7 @@ jobs:
           echo "GHOSTLANE_LEAKS_DEB=$PWD/dist/ghostlane-cli.deb" >> "$GITHUB_ENV"
 
       - name: The console's tunnel, asked
+        timeout-minutes: 25
         if: matrix.what == 'console'
         env:
           GHOSTLANE_LEAKS: "1"

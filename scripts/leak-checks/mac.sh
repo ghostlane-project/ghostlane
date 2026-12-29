@@ -291,7 +291,10 @@ echo "#### mac-leaks: the tunnel ($(uname -m)${unheld:+, the guard switched off}
 py "$here/judge.py" --capture "$work/way.pcap" --asked "$work/asked.jsonl" --moments "$work/moments.json" \
   --sink "$work/sink.jsonl" --known "$work/known.json" --summary "$summary" || failed=1
 echo "#### mac-leaks: proxy mode" >> "$summary"
+# The proxy mode makes no claim about what does not read the setting, the system's own names among
+# it: a browser's question is known by its mark.
 py "$here/judge.py" --capture "$work/proxy.pcap" --asked "$work/asked-proxy.jsonl" \
-  --moments "$work/moments-proxy.json" --sink "$work/sink.jsonl" --summary "$summary" || failed=1
+  --moments "$work/moments-proxy.json" --sink "$work/sink.jsonl" --summary "$summary" \
+  --allow 'udp:0.0.0.0/0:53' --allow 'tcp:0.0.0.0/0:53' --allow 'udp:::/0:53' --allow 'tcp:::/0:53' || failed=1
 [ "$failed" -eq 0 ] || die "something left beside the tunnel, or the check could not see"
 say "passed"

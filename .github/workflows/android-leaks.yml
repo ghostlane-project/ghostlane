@@ -155,6 +155,7 @@ jobs:
           echo "XRAY_SERVER=${first#*=}" >> "$GITHUB_ENV"
 
       - name: Leak check
+        timeout-minutes: 45
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         with:
           api-level: ${{ matrix.api }}

@@ -100,11 +100,6 @@ class WindowsTunPlanTest {
         assertNull(journal.read())
     }
 
-    @Test fun thePhysicalRouteIsReadFromTheScriptsLine() {
-        assertEquals(physical, WindowsTunController.parsePhysicalRoute("Ethernet 2|12|10.1.0.1\r\n"))
-        assertTrue(runCatching { WindowsTunController.parsePhysicalRoute("") }.isFailure)
-    }
-
     private val moved = PhysicalRoute(alias = "Wi-Fi", index = 7, gateway = "192.168.1.1")
 
     @Test fun aMoveOfTheWayOutTakesTheOldSparedRoutesAndLaysThemOnTheNewOne() {

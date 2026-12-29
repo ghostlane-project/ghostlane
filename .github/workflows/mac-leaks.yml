@@ -133,6 +133,7 @@ jobs:
           codesign --force --sign - --identifier org.olcbox.app.desktopApp.tunneld "$RUNNER_TEMP/helper-check"
           codesign --force --sign - --identifier org.olcbox.app.hev out/hev-macos/hev-socks5-tunnel
       - name: Nothing leaves beside the tunnel
+        timeout-minutes: 50
         env:
           WITHOUT_HOLD: ${{ inputs.without_hold && '1' || '0' }}
         run: |

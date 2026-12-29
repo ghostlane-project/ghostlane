@@ -193,7 +193,7 @@ class PhysicalInterfaceWatchTest {
         val engine: WatchedEngine = PhysicalInterfaceWatch.around(
             inner,
             host,
-            read = system::read,
+            read = { system.read() },
             indexOf = system::indexOf,
             intervalMs = intervalMs,
         )
@@ -315,7 +315,7 @@ class PhysicalInterfaceWatchTest {
             engine = PhysicalInterfaceWatch.around(
                 StandIn(line),
                 host,
-                read = system::read,
+                read = { system.read() },
                 indexOf = system::indexOf,
                 intervalMs = HOUR,
             )
@@ -442,7 +442,7 @@ class PhysicalInterfaceWatchTest {
         val engine = PhysicalInterfaceWatch.around(
             StandIn(line, room),
             host,
-            read = system::read,
+            read = { system.read() },
             indexOf = system::indexOf,
             intervalMs = HOUR,
         )
@@ -479,7 +479,7 @@ class PhysicalInterfaceWatchTest {
         val engine = PhysicalInterfaceWatch.around(
             StandIn(line),
             host,
-            read = system::read,
+            read = { system.read() },
             indexOf = system::indexOf,
             intervalMs = HOUR,
         )

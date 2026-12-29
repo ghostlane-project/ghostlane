@@ -2,6 +2,7 @@
 # desktop-check-paths: sharedUI/src/jvmTest/kotlin/org/olcbox/app/vpn/desktop/WindowsWatchRealTest.kt
 # desktop-check-paths: sharedUI/src/jvmMain/kotlin/org/olcbox/app/vpn/desktop/PhysicalInterfaceWatch.kt
 # desktop-check-paths: sharedUI/src/jvmMain/kotlin/org/olcbox/app/vpn/desktop/WindowsTunController.kt
+# desktop-check-paths: scripts/desktop-checks/windows-adapter-without-network.ps1
 #
 # WW, the interface watch on a real Windows as an administrator:
 # WindowsWatchRealTest (Gradle, WINDOWS_WATCH_CHECK=1) run with the hev.exe and
@@ -14,6 +15,11 @@
 #     default route with the lowest metric is put on it, and the watch tells
 #     the move to WatchAlt within seconds; with the route taken away it tells
 #     the move back. The route points nowhere, so it is held for seconds.
+#   - an adapter that is not connected (WatchDown), whose default route comes
+#     first by its metric, is not the way out: Windows passes it over, an engine
+#     held to it gets nothing through, and one held to the way out does;
+#   - of two adapters with one metric the way out is the one Windows takes, and
+#     with the tun up, when Windows names the tun, it does not change;
 #   - WR: with the tun up on a real engine and one spared /32, the move makes
 #     the /32's next hop and interface the new route's (one route, none on the
 #     old interface), the move back makes them the old one's, and after the
@@ -68,7 +74,7 @@ foreach ($case in $suite.testcase) {
 if ([int]$suite.failures -ne 0 -or [int]$suite.errors -ne 0 -or $rc -ne 0) { Die "the tests failed (exit $rc)" }
 
 $left = @()
-if (Get-NetAdapter -Name 'WatchAlt*' -ErrorAction SilentlyContinue) { $left += 'an adapter' }
+if (Get-NetAdapter -Name 'WatchAlt*', 'WatchDown*' -ErrorAction SilentlyContinue) { $left += 'an adapter' }
 if (Get-NetRoute -InterfaceAlias 'WatchAlt*' -ErrorAction SilentlyContinue) { $left += 'a route' }
 if (Get-Process -Name hev -ErrorAction SilentlyContinue) { $left += 'hev.exe' }
 if (Get-NetAdapter -Name 'Ghostlane-Tun*' -ErrorAction SilentlyContinue) { $left += 'the tun adapter' }

@@ -15,6 +15,7 @@
 
 ### Windows
 
+- On a computer with several network connections, for example a cable and Wi-Fi, the system-wide tunnel uses the one Windows uses. It could pick a Wi-Fi that was not connected, and then nothing connected.
 - The installer gives the app a folder of its own that only an administrator can change.
 - If Java options are set for your Windows account, the app asks you to remove them before it starts the tunnel.
 

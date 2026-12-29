@@ -1005,7 +1005,7 @@ class DesktopVpnManager private constructor(
                 // names) is taken away before the machine's own way out is
                 // read, and before the line asks for a name.
                 windowsTunController.sweep()
-                windowsWayOut = windowsTunController.physicalRoute().alias
+                windowsWayOut = windowsTunController.physicalRoute(say = true).alias
             }
 
             // Branch on location kind: olcrtc uses the existing engine path
@@ -3491,8 +3491,9 @@ class DesktopVpnManager private constructor(
                 DesktopOs.MacOS -> MacOsTunController.defaultInterfaceName() != null
                 DesktopOs.Windows -> {
                     // It names the interface or throws: with no route left
-                    // but the tun's own, there is none to name.
-                    windowsTunController.physicalInterface()
+                    // but the tun's own, or one of an adapter that is not
+                    // connected, there is none to name.
+                    windowsTunController.physicalRoute()
                     true
                 }
                 // No session starts there: nothing sets a system proxy.

@@ -132,6 +132,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
 
       - name: The check
+        timeout-minutes: 50
         shell: pwsh
         env:
           WITHOUT_HOLD: ${{ inputs.without_hold && '1' || '0' }}
