@@ -4,27 +4,34 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.WindowDecoration
+import org.olcbox.app.ui.theme.Look
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class DesktopWindowChromeTest {
 
-    @Test fun theMacAsksForTemplateTrayImagesAndTheSystemAppearance() {
-        assertEquals(
-            mapOf(
-                "apple.awt.enableTemplateImages" to "true",
-                "apple.laf.useScreenMenuBar" to "true",
-                "apple.awt.application.appearance" to "system"
-            ),
-            DesktopWindowChrome.processProperties(DesktopOs.MacOS)
-        )
+    @Test fun theMacAsksForTemplateTrayImagesAndTheChosenAppearance() {
+        for ((look, appearance) in listOf(
+            Look.Dark to "NSAppearanceNameDarkAqua",
+            Look.Light to "NSAppearanceNameAqua",
+            Look.System to "system"
+        )) {
+            assertEquals(
+                mapOf(
+                    "apple.awt.enableTemplateImages" to "true",
+                    "apple.laf.useScreenMenuBar" to "true",
+                    "apple.awt.application.appearance" to appearance
+                ),
+                DesktopWindowChrome.processProperties(DesktopOs.MacOS, look)
+            )
+        }
     }
 
     @Test fun nothingProcessWideChangesOffTheMac() {
-        assertTrue(DesktopWindowChrome.processProperties(DesktopOs.Windows).isEmpty())
-        assertTrue(DesktopWindowChrome.processProperties(DesktopOs.Linux).isEmpty())
-        assertTrue(DesktopWindowChrome.processProperties(DesktopOs.Other).isEmpty())
+        assertTrue(DesktopWindowChrome.processProperties(DesktopOs.Windows, Look.Light).isEmpty())
+        assertTrue(DesktopWindowChrome.processProperties(DesktopOs.Linux, Look.Light).isEmpty())
+        assertTrue(DesktopWindowChrome.processProperties(DesktopOs.Other, Look.Light).isEmpty())
     }
 
     @Test fun onTheMacTheContentStartsBelowTheTitleBarItRunsUnder() {
@@ -48,6 +55,22 @@ class DesktopWindowChromeTest {
         assertEquals(WindowDecoration.SystemDefault, DesktopWindowChrome.decoration(DesktopOs.Linux, "system"))
         assertEquals(WindowDecoration.SystemDefault, DesktopWindowChrome.decoration(DesktopOs.Windows, null))
         assertEquals(WindowDecoration.SystemDefault, DesktopWindowChrome.decoration(DesktopOs.MacOS, null))
+    }
+
+    /** The dark mode off and the light ground: a light look under a dark caption is the thing to catch. */
+    @Test fun theCaptionIsOfTheLook() {
+        fun told(dark: Boolean, knows: (Int) -> Boolean = { true }): List<Pair<Int, Int>> {
+            val told = mutableListOf<Pair<Int, Int>>()
+            WindowsCaption.paint(dark) { attribute, value ->
+                told += attribute to value
+                if (knows(attribute)) 0 else -1
+            }
+            return told
+        }
+        assertEquals(listOf(20 to 0, 35 to 0x00F9F5F4, 36 to 0x001C1412), told(dark = false))
+        assertEquals(listOf(20 to 1, 35 to 0x000D0807, 36 to 0x00F2ECE8), told(dark = true))
+        // Windows 10 before 20H1 knows the dark mode by another number.
+        assertEquals(listOf(20 to 0, 19 to 0), told(dark = false) { it != 20 }.take(2))
     }
 
     /** DWM reads 0x00BBGGRR: an ARGB int would swap red and blue, and its alpha byte is no COLORREF. */

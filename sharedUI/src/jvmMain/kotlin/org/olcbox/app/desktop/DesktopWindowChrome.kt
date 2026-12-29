@@ -1,6 +1,7 @@
 package org.olcbox.app.desktop
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -13,19 +14,22 @@ import com.sun.jna.Native
 import com.sun.jna.Pointer
 import com.sun.jna.ptr.IntByReference
 import com.sun.jna.win32.StdCallLibrary
-import org.olcbox.app.ui.theme.OlcboxDarkColorScheme
-import java.awt.Window
+import org.olcbox.app.ui.theme.AppLook
+import org.olcbox.app.ui.theme.Look
+import org.olcbox.app.ui.theme.lookColorScheme
+import org.olcbox.app.ui.theme.lookIsDark
 import java.awt.event.HierarchyEvent
 import javax.swing.JFrame
 
 /**
  * The desktop window's own chrome, made to read as part of the app.
  *
- * The app is dark and the window around it was not: the JDK pins every macOS
- * AWT application to the light Aqua appearance unless told otherwise (its Swing
- * look and feel cannot draw dark mode, JDK-8231438), so the title bar was a
- * light strip over a near-black body. Windows draws a light caption too: a dark
- * one is opt-in, window by window, and nothing opted in.
+ * The window around the app does not take the app's look by itself: the JDK pins
+ * every macOS AWT application to the light Aqua appearance unless told otherwise
+ * (its Swing look and feel cannot draw dark mode, JDK-8231438), and Windows
+ * draws a light caption unless a window opts in to a dark one. Both are told the
+ * look as the window is made ([prepare]) and again when it changes
+ * ([FollowLook]).
  *
  * - macOS: the content runs up under a transparent title bar with its title
  *   hidden, so the traffic lights sit on the app's background. The bar is still
@@ -34,8 +38,8 @@ import javax.swing.JFrame
  *   [titleBarInset] (the kit's `LocalWindowTitleBarInset`). All three client
  *   properties ship in the JDK we bundle (21): full content and the transparent
  *   bar since 12 (JDK-8211301), the hidden title since 17 (JDK-8265005).
- * - Windows: DWM is asked for a dark caption, and on Windows 11 for a caption in
- *   the app's own background colour — no custom-drawn title bar, so snapping,
+ * - Windows: DWM is asked for a dark caption or a light one, and on Windows 11
+ *   for a caption in the app's own background colour — no custom-drawn title bar, so snapping,
  *   the system menu and the caption buttons stay the system's.
  * - Linux: the window manager would draw the frame, in the desktop's colours
  *   and with no way to ask for others, so the window asks for none and the app
@@ -65,12 +69,12 @@ object DesktopWindowChrome {
      * way to compare against the JDK's defaults on a real Mac.
      */
     fun installProcessProperties() {
-        for ((key, value) in processProperties(DesktopPaths.os)) {
+        for ((key, value) in processProperties(DesktopPaths.os, AppLook.choice)) {
             if (System.getProperty(key) == null) System.setProperty(key, value)
         }
     }
 
-    internal fun processProperties(os: DesktopOs): Map<String, String> = when (os) {
+    internal fun processProperties(os: DesktopOs, look: Look): Map<String, String> = when (os) {
         DesktopOs.MacOS -> mapOf(
             // The tray icon becomes a template image: AppKit keeps its alpha
             // and tints it like every other menu bar icon — white on a dark
@@ -80,13 +84,18 @@ object DesktopWindowChrome {
             // The window's menu goes to the menu bar at the top of the screen,
             // not into the window.
             "apple.laf.useScreenMenuBar" to "true",
-            // Follow the system appearance instead of the forced light Aqua
-            // (JDK-8231438, JDK 14+): the tray's menu, the file dialogs and the
-            // traffic lights then match the rest of the Mac. Safe here because
-            // nothing on screen is a Swing component — the window is Compose,
-            // the dialogs are native and so is the menu bar above the screen. Read when AWT launches
-            // NSApplication.
-            "apple.awt.application.appearance" to "system"
+            // The app's look instead of the forced light Aqua (JDK-8231438,
+            // JDK 14+), so that the traffic lights and the file dialogs are of
+            // it from the first frame; "system" leaves them to the Mac's. Safe
+            // here because nothing on screen is a Swing component: the window
+            // is Compose, the dialogs are native and so is the menu bar above
+            // the screen. Read when AWT launches NSApplication, so a later
+            // change goes through the bridge ([MacAppKit.setLook]).
+            "apple.awt.application.appearance" to when (look) {
+                Look.Dark -> "NSAppearanceNameDarkAqua"
+                Look.Light -> "NSAppearanceNameAqua"
+                Look.System -> "system"
+            }
         )
         DesktopOs.Windows, DesktopOs.Linux, DesktopOs.Other -> emptyMap()
     }
@@ -99,22 +108,53 @@ object DesktopWindowChrome {
     fun prepare(window: JFrame) = prepare(window, DesktopPaths.os)
 
     internal fun prepare(window: JFrame, os: DesktopOs) {
+        val dark = AppLook.choice.isDark(systemDark = AppLook.choice == Look.System && desktopSystemIsDark())
         // What shows before Compose draws its first frame and at the edge that
         // a live resize uncovers, on every platform: the app's ground, not the
         // look and feel's light grey.
-        window.background = java.awt.Color(OlcboxDarkColorScheme.background.toArgb(), true)
+        window.background = ground(dark)
         when (os) {
             DesktopOs.MacOS -> window.rootPane.apply {
                 putClientProperty(FULL_WINDOW_CONTENT, true)
                 putClientProperty(TRANSPARENT_TITLE_BAR, true)
                 putClientProperty(WINDOW_TITLE_VISIBLE, false)
             }
-            DesktopOs.Windows -> WindowsCaption.applyOnceDisplayable(window)
-            DesktopOs.Linux -> if (OwnWindowFrame.isUsed(os, System.getenv(OwnWindowFrame.SWITCH))) LinuxWindowFrame.install(window)
+            DesktopOs.Windows -> {
+                WindowsCaption.dress(window, dark)
+                WindowsCaption.applyOnceDisplayable(window)
+            }
+            DesktopOs.Linux -> if (OwnWindowFrame.isUsed(os, System.getenv(OwnWindowFrame.SWITCH))) {
+                LinuxWindowFrame.install(window)
+                LinuxWindowFrame.of(window)?.dress(dark)
+            }
             DesktopOs.Other -> Unit
         }
         if (DesktopWindowIcon.isOurs(os)) DesktopWindowIcon.applyOnceDisplayable(window)
     }
+
+    /**
+     * Keeps what is around the content in the app's look, while the app is open:
+     * the choice and, when it is to follow the system, the system.
+     */
+    @Composable
+    fun FollowLook(window: JFrame) {
+        val dark = lookIsDark()
+        val choice = AppLook.choice
+        LaunchedEffect(window, dark, choice) {
+            window.background = ground(dark)
+            when (DesktopPaths.os) {
+                // The whole app's and not this window's: the file dialogs are of
+                // it too. The choice and not [dark]: to follow the system, the
+                // Mac is told nothing at all.
+                DesktopOs.MacOS -> MacAppKit.setLook(choice)
+                DesktopOs.Windows -> WindowsCaption.dress(window, dark)
+                DesktopOs.Linux -> LinuxWindowFrame.of(window)?.dress(dark)
+                DesktopOs.Other -> Unit
+            }
+        }
+    }
+
+    private fun ground(dark: Boolean) = java.awt.Color(lookColorScheme(dark).background.toArgb(), true)
 
     /** Who draws the frame around the window: what `SwingWindow(decoration = …)` is told. */
     @OptIn(ExperimentalComposeUiApi::class)
@@ -178,6 +218,9 @@ internal object WindowsCaption {
 
     private const val S_OK = 0
 
+    /** The window's own note of its look, for a peer that is made after it was said. */
+    private const val DARK = "ghostlane.dark-caption"
+
     @Suppress("FunctionName")
     private interface Dwmapi : StdCallLibrary {
         fun DwmSetWindowAttribute(hwnd: Pointer, attribute: Int, value: IntByReference, size: Int): Int
@@ -187,12 +230,18 @@ internal object WindowsCaption {
         runCatching { Native.load("dwmapi", Dwmapi::class.java) }.getOrNull()
     }
 
+    /** The caption in the look: now if the window has a peer, and at [applyOnceDisplayable] otherwise. */
+    fun dress(window: JFrame, dark: Boolean) {
+        window.rootPane.putClientProperty(DARK, dark)
+        if (window.isDisplayable) apply(window)
+    }
+
     /**
      * Applies the colours the moment the window has an HWND and before it is
      * first shown — `addNotify` reports that synchronously — so the caption
      * never paints light first. Again after any later re-creation of the peer.
      */
-    fun applyOnceDisplayable(window: Window) {
+    fun applyOnceDisplayable(window: JFrame) {
         window.addHierarchyListener { event ->
             val displayabilityChanged =
                 (event.changeFlags and HierarchyEvent.DISPLAYABILITY_CHANGED.toLong()) != 0L
@@ -200,19 +249,26 @@ internal object WindowsCaption {
         }
     }
 
-    private fun apply(window: Window) {
+    private fun apply(window: JFrame) {
         // Cosmetic through and through: a DWM that is missing or says no leaves
         // the stock caption, never a window that fails to open.
         runCatching {
             val dwm = dwmapi ?: return
             val hwnd = Native.getWindowPointer(window)
             if (hwnd == null || Pointer.nativeValue(hwnd) == 0L) return
-            if (dwm.set(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, 1) != S_OK) {
-                dwm.set(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE_BEFORE_20H1, 1)
-            }
-            dwm.set(hwnd, DWMWA_CAPTION_COLOR, colorRef(OlcboxDarkColorScheme.background))
-            dwm.set(hwnd, DWMWA_TEXT_COLOR, colorRef(OlcboxDarkColorScheme.onBackground))
+            paint(window.rootPane.getClientProperty(DARK) != false) { attribute, value -> dwm.set(hwnd, attribute, value) }
         }
+    }
+
+    /** What DWM is told of a caption in the look; [set] answers with DWM's result. */
+    internal fun paint(dark: Boolean, set: (attribute: Int, value: Int) -> Int) {
+        val immersive = if (dark) 1 else 0
+        if (set(DWMWA_USE_IMMERSIVE_DARK_MODE, immersive) != S_OK) {
+            set(DWMWA_USE_IMMERSIVE_DARK_MODE_BEFORE_20H1, immersive)
+        }
+        val scheme = lookColorScheme(dark)
+        set(DWMWA_CAPTION_COLOR, colorRef(scheme.background))
+        set(DWMWA_TEXT_COLOR, colorRef(scheme.onBackground))
     }
 
     private fun Dwmapi.set(hwnd: Pointer, attribute: Int, value: Int): Int =

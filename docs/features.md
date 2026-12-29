@@ -11,6 +11,9 @@ Everything the Ghostlane app does, feature by feature and platform by platform. 
   system. It is dark until you choose. The choice works at once, on every
   screen, and is there from the first frame of the next start. A share card's QR
   code stays dark on white in both.
+- On a computer the window's title bar follows the look too. "Like the system"
+  follows Windows, macOS and, on Linux, what the desktop's portal says; where
+  there is no portal it is dark.
 - Server lists by link, QR code or file; grouped, foldable, and refreshed on
   a schedule you choose. A `ghostlane://`, `proofkit://` or `proofkit.org/add`
   link imports one without a paste.

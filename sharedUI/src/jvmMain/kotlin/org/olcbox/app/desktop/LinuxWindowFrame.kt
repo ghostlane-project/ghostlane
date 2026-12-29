@@ -1,7 +1,7 @@
 package org.olcbox.app.desktop
 
 import androidx.compose.ui.graphics.toArgb
-import org.olcbox.app.ui.theme.OlcboxDarkColorScheme
+import org.olcbox.app.ui.theme.lookColorScheme
 import java.awt.AWTEvent
 import java.awt.BorderLayout
 import java.awt.Color
@@ -30,7 +30,7 @@ import javax.swing.plaf.basic.BasicPanelUI
 
 /**
  * The frame of the window on Linux, where the window manager would draw one in
- * the desktop's colours around a dark app: a title bar of the app's own
+ * the desktop's colours around the app's own: a title bar of the app's own
  * ([DesktopTitleBar]) above the content, a hairline around both, and edges that
  * resize.
  *
@@ -47,9 +47,7 @@ internal class LinuxWindowFrame private constructor(private val window: JFrame) 
     private val controls = FrameControls(framed)
     private val bar = DesktopTitleBar(controls)
     private val content = window.contentPane as JComponent
-    private val hairline = BorderFactory.createLineBorder(
-        Color(OlcboxDarkColorScheme.outline.toArgb()), OwnWindowFrame.BORDER
-    )
+    private var hairline = hairline(dark = true)
 
     /** The window itself, for [FrameControls]: one call of AWT or of X11 to each line, and nothing decided here. */
     private inner class Framed : FramedWindow {
@@ -81,6 +79,18 @@ internal class LinuxWindowFrame private constructor(private val window: JFrame) 
 
     /** The screen reader's names of the buttons, in the user's language. */
     fun name(names: Map<TitleBarButton, String>) = bar.name(names)
+
+    /** The bar, the hairline and the ground under Compose in the app's look. */
+    fun dress(dark: Boolean) {
+        bar.dark = dark
+        content.background = window.background
+        hairline = hairline(dark)
+        if (content.border != null) content.border = hairline
+        window.repaint()
+    }
+
+    private fun hairline(dark: Boolean) =
+        BorderFactory.createLineBorder(Color(lookColorScheme(dark).outline.toArgb()), OwnWindowFrame.BORDER)
 
     private fun install() {
         // The look and feel paints a panel in the desktop's colour, and that is

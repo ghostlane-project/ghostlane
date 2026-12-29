@@ -7,7 +7,8 @@
 # failed) sets the accessory activation policy through the code the app uses,
 # reads it back from the application object and from NSRunningApplication (the
 # system's record of the process), sets the regular policy and reads both
-# again. A call that did nothing leaves the readings where they were.
+# again. A call that did nothing leaves the readings where they were. The app's
+# appearance, set through the same bridge, is read back the same way.
 #
 # The bridge is built here with the Gradle task's own swiftc line
 # (desktopApp/gradle/native-macos.gradle.kts, buildMacosTunnelDaemonBridge),
@@ -44,7 +45,7 @@ swiftc -O -target "$(uname -m)-apple-macos13.0" -emit-library \
   -framework ServiceManagement -framework AppKit -framework Foundation \
   -o "$bridge" "$root/desktopApp/nativebridge/OlcboxTunnelDaemon.swift" || die "swiftc did not build the bridge"
 nm -gU "$bridge" > "$work/exports.txt" || die "nm could not read the bridge"
-for symbol in olcbox_dock_request olcbox_dock_policy olcbox_dock_app_policy; do
+for symbol in olcbox_dock_request olcbox_dock_policy olcbox_dock_app_policy olcbox_appearance_set olcbox_appearance; do
   grep -q " _$symbol\$" "$work/exports.txt" || die "the bridge does not export $symbol"
 done
 say "bridge built: $bridge"

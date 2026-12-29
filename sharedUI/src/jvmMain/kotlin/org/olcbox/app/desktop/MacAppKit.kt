@@ -3,10 +3,12 @@ package org.olcbox.app.desktop
 import com.sun.jna.Library
 import com.sun.jna.Native
 import com.sun.jna.NativeLibrary
+import org.olcbox.app.ui.theme.Look
 import org.olcbox.app.vpn.desktop.MacNativeBridge
 
 /**
- * The Dock's activation policy, through the app's own Swift bridge
+ * What only AppKit can be asked, the Dock's activation policy and the app's
+ * appearance, through the app's own Swift bridge
  * (`desktopApp/nativebridge/OlcboxTunnelDaemon.swift`, `olcbox_dock_*`).
  *
  * `-[NSApplication setActivationPolicy:]` has to run on AppKit's main thread.
@@ -34,16 +36,38 @@ internal object MacAppKit : ActivationBackend {
      * row absent instead of failing at the first press.
      */
     private val dock: Dock? by lazy {
-        if (DesktopPaths.os != DesktopOs.MacOS) return@lazy null
-        runCatching {
+        bridge(Dock::class.java, "olcbox_dock_request", "olcbox_dock_policy", "olcbox_dock_app_policy")
+    }
+
+    private interface Appearance : Library {
+        fun olcbox_appearance_set(look: Int)
+        fun olcbox_appearance(): Int
+    }
+
+    private val appearance: Appearance? by lazy {
+        bridge(Appearance::class.java, "olcbox_appearance_set", "olcbox_appearance")
+    }
+
+    private fun <T : Library> bridge(functions: Class<T>, vararg symbols: String): T? {
+        if (DesktopPaths.os != DesktopOs.MacOS) return null
+        return runCatching {
             val path = MacNativeBridge.path ?: return@runCatching null
             val library = NativeLibrary.getInstance(path)
-            library.getFunction("olcbox_dock_request")
-            library.getFunction("olcbox_dock_policy")
-            library.getFunction("olcbox_dock_app_policy")
-            Native.load(path, Dock::class.java)
+            symbols.forEach { library.getFunction(it) }
+            Native.load(path, functions)
         }.getOrNull()
     }
+
+    /** The order the bridge numbers the looks in. */
+    private val looks = listOf(Look.System, Look.Light, Look.Dark)
+
+    /** The title bars and the system's dialogs in [look]; returns at once. */
+    fun setLook(look: Look) {
+        appearance?.olcbox_appearance_set(looks.indexOf(look))
+    }
+
+    /** What the application object said after the last [setLook] that ran, null before one. */
+    fun look(): Look? = appearance?.let { looks.getOrNull(it.olcbox_appearance()) }
 
     val available: Boolean get() = dock != null
 

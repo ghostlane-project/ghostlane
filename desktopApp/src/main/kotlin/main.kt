@@ -767,6 +767,7 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
     ) {
         window.minimumSize = DesktopWindowPlacement.minimumSize(screens.first())
         DesktopWindowChrome.NameTitleBarButtons(window)
+        DesktopWindowChrome.FollowLook(window)
 
         if (desktopIsMac) {
             MenuBar {
