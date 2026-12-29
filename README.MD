@@ -153,7 +153,8 @@ is public. Globvent Inc. publishes the mobile apps and receives none of it: [FUN
 
 ## Licence and legal
 
-MIT, `cli/` included: [LICENSE](LICENSE). What ships inside: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+MIT, `cli/` included: [LICENSE](LICENSE). The core is MPL-2.0 (its olcRTC crates Apache-2.0),
+the engine Apache-2.0. What ships inside: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ### Legal Notice
 This software is intended for development, testing and research purposes only.
