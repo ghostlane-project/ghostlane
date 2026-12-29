@@ -213,6 +213,7 @@ world_server_down() {
 }
 
 capture_start() {
+  browsers_warm
   tcpdump -i phys0 -s 0 -U -w "$WORK/way.pcap" 2> "$WORK/tcpdump.log" &
   CAPTURE_PID=$!
   for _ in $(seq 100); do
@@ -230,6 +231,16 @@ capture_start() {
     sleep 0.1
   done
   grep -q '^ready' "$WORK/hold.out" || lk_die "ask.py hold did not open its sockets: $(tail -c 500 "$WORK/hold.log")"
+}
+
+# A browser's first start on a new machine takes longer than a moment has.
+browsers_warm() {
+  local profile
+  profile="$(sudo -u "$ASKER" mktemp -d /tmp/gl-lk-browser.XXXXXX)"
+  sudo -u "$ASKER" timeout -k 2 90 firefox --no-remote --profile "$profile" --headless \
+    --screenshot /tmp/lk-shot.png about:blank > /dev/null 2>&1 || true
+  sudo -u "$ASKER" timeout -k 2 90 google-chrome --headless=new --disable-gpu --no-first-run \
+    "--user-data-dir=$profile.chrome" --dump-dom about:blank > /dev/null 2>&1 || true
 }
 
 # A browser as a person has it: it opens the moment's own name.
@@ -272,16 +283,28 @@ ask_moment() { # moment
   browser "$moment" firefox firefox --headless --screenshot /tmp/lk-shot.png
 }
 
+# systemd-resolved asks a name nobody answered again for minutes. Before a block
+# is let go it has to forget them, or their next try reads as a leak. It starts
+# anew while the block stands, so what it does then is judged as well.
+world_names_forget() {
+  systemctl restart systemd-resolved || lk_die "systemd-resolved did not start again"
+  resolvectl dns phys0 10.231.0.1
+  resolvectl default-route phys0 true
+  resolvectl default-route "$ETH" false
+}
+
 # judge "closed moments" "moments only written down" [known.json]
+# THROUGH: what must have reached the sink in the first closed moment, kinds or
+# "kind@who" (default: http sni tcp, whoever asked).
 judge() {
   local closed="$1" noted="$2" known="$3"
   python3 -I - "$WORK/moments.json" "$closed" "$noted" <<'PY'
-import json, sys
+import json, os, sys
 path, closed, noted = sys.argv[1:4]
 moments = [{"name": "ctl", "rule": "control"}]
 moments += [{"name": name, "rule": "closed"} for name in closed.split()]
 if closed:
-    moments[1]["through"] = ["http", "sni", "tcp"]
+    moments[1]["through"] = os.environ.get("THROUGH", "http sni tcp").split()
 moments += [{"name": name, "rule": "noted"} for name in noted.split()]
 moments.append({"name": "after", "rule": "control"})
 json.dump({"moments": moments}, open(path, "w"))
@@ -335,5 +358,9 @@ world_down() {
   ip netns del "$WORLD" 2> /dev/null
   ip link del phys0 2> /dev/null
   ip link del back0 2> /dev/null
+  # A connection the runner opened by an address that is gone now would be waited
+  # for a quarter of an hour, and its job with it, before anything is reported.
+  sysctl -qw net.ipv4.tcp_retries2=5
+  ss -K src 10.231.0.2 > /dev/null 2>&1
   resolvectl flush-caches 2> /dev/null
 }
