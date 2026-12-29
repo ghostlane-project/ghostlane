@@ -18,6 +18,19 @@ val b = header("sub-info-text")
 val c = flag("x-hwid-blocked")
 val d = truth("hide-settings")
 '''
+NOTICES = '''
+private val WITHOUT_GUIDE = setOf(
+    Failure.NO_NETWORK,
+    PASSWORD_AHEAD
+)
+internal val NOTICES: Map<String, StringResource> = mapOf(
+    Failure.TOO_SLOW to Res.string.failure_too_slow,
+    // A comment.
+    Failure.NO_NETWORK to Res.string.failure_no_network,
+    PASSWORD_AHEAD to Res.string.password_ahead
+)
+'''
+MESSAGES = '<a id="failure-too-slow"></a>\n\n### Too slow, in C:\\\\X.\n\nWait.\n\n### No network.\n\nNone.\n'
 GUIDE = "# For providers\n\n## Headers\n\n`profile-title`, `sub-info-text`, `x-hwid-blocked`\n\n```\nhide-settings: 1\n```\n"
 
 
@@ -27,6 +40,10 @@ class Tree(unittest.TestCase):
         self.addCleanup(held.cleanup)
         self.root = pathlib.Path(held.name)
         words = "".join('<string name="%s">Row %s\\\'s</string>' % (k, k) for k in docs.SETTINGS_ROWS)
+        words += '<string name="failure_too_slow">Too slow, in C:\\\\X.</string><string name="failure_no_network">No network.</string>'
+        self.write(docs.NOTICES, NOTICES)
+        for rel, _ in docs.NOTICE_PAGES:
+            self.write(rel, "# Not working\n\n" + MESSAGES)
         page = "# Use\n\n" + "".join("**Row %s's**\n" % k for k in docs.SETTINGS_ROWS)
         for values, rel in (("values", "docs/site/en/guide/settings.md"), ("values-ru", "docs/site/ru/guide/settings.md"),
                             ("values-fa", "docs/site/fa/guide/settings.md")):
@@ -160,6 +177,25 @@ class Tree(unittest.TestCase):
         rel = docs.RESOURCES + "/values/strings.xml"
         self.write(rel, (self.root / rel).read_text().replace('name="kill_switch"', 'name="other"'))
         self.one(docs.check_settings, "has no kill_switch")
+
+    def test_a_message_with_no_anchor_fails(self):
+        self.write("docs/site/ru/guide/troubleshooting.md", MESSAGES.replace('<a id="failure-too-slow"></a>', ""))
+        self.one(docs.check_notices, 'docs/site/ru/guide/troubleshooting.md: <a id="failure-too-slow"></a> does not stand')
+
+    def test_an_anchor_above_another_message_fails(self):
+        anchor = '<a id="failure-too-slow"></a>\n\n'
+        self.write("docs/site/fa/guide/troubleshooting.md",
+                   MESSAGES.replace(anchor, "").replace("### No network.", anchor + "### No network."))
+        self.one(docs.check_notices, "docs/site/fa/guide/troubleshooting.md")
+
+    def test_a_message_worded_anew_fails(self):
+        rel = docs.RESOURCES + "/values/strings.xml"
+        self.write(rel, (self.root / rel).read_text().replace("Too slow, in", "Slower, in"))
+        self.one(docs.check_notices, "docs/site/en/guide/troubleshooting.md")
+
+    def test_messages_that_cannot_be_read_fail(self):
+        self.write(docs.NOTICES, "val a = 1\n")
+        self.one(docs.check_notices, "could not be read")
 
     def test_a_comment_naming_working_papers_fails(self):
         for folder in ("superpowers", "spikes"):

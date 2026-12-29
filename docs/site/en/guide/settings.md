@@ -17,6 +17,7 @@ Every setting, where it is and what it does. Press the gear at the top of the fi
 | **Split tunneling** | Which apps use the VPN | all apps | Android, TV |
 | **Apps outside the VPN** | Programs that go around it | none | Windows |
 | **More connection settings**: **Always-on VPN** | Opens Android's VPN screen | system's | Android, TV |
+| same: **SOCKS5 proxy** | The address, port and login of **Proxy** mode | `127.0.0.1`, port 10808 | Android, TV |
 | same: **Control from other apps** | Automation apps may [connect and disconnect](automation.md) | off | Android, TV |
 | same: **System-wide tunnel** | Installs the Mac helper | not installed | Mac |
 | same: **SOCKS5 and LAN sharing** | [Lends the VPN](sharing.md) to your home network | off | Mac, Windows, Linux |

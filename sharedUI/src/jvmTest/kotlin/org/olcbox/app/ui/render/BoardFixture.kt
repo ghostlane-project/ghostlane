@@ -33,6 +33,8 @@ import org.olcbox.app.ui.features.home.HomeScreenContent
 import org.olcbox.app.ui.features.home.components.buildBoardModel
 import org.olcbox.app.ui.features.home.components.locationDisplayParts
 import org.olcbox.app.ui.features.home.components.pin
+import org.olcbox.app.ui.features.home.localizedNotice
+import org.olcbox.app.ui.features.home.noticeGuideUrl
 import org.olcbox.app.ui.features.home.statusLabel
 import org.olcbox.app.ui.features.home.statusMeta
 import org.olcbox.app.ui.features.home.statusValue
@@ -41,6 +43,7 @@ import org.olcbox.app.ui.features.locations.LocationItem
 import org.olcbox.app.ui.features.locations.PingsState
 import org.olcbox.app.update.currentUpdatePlatform
 import org.olcbox.app.util.nowMillis
+import org.olcbox.app.vpn.OlcrtcFailure
 
 /**
  * A home screen made of fabricated data, for looking at and for measuring.
@@ -156,8 +159,11 @@ internal object BoardFixture {
         )
     )
 
-    /** What the band under the status strip says when a connection could not be made. */
-    const val NOTICE = "The room did not answer. It may be full or closed; pick another room or refresh the server list."
+    /**
+     * What the band under the status strip says when a connection could not be made: one of
+     * the app's own messages, three lines long and with its way into the guide.
+     */
+    const val NOTICE = OlcrtcFailure.SILENT
 
     /** A room whose key the coordinator has stopped recognising. */
     const val REVOKED = "ours-FR-VK"
@@ -258,6 +264,7 @@ internal object BoardFixture {
         onFullRoom: () -> Unit = {},
         onOpenSettings: (String) -> Unit = {},
         onOpenUrl: (String) -> Unit = {},
+        onDismissNotice: () -> Unit = {},
         /** The tag beside the brand, which the iPhone alone has ([headerTag]). */
         tag: String = "OLCRTC CORE",
         onSettings: () -> Unit = {},
@@ -368,8 +375,9 @@ internal object BoardFixture {
                 isActive = scene.connected,
                 isBusy = scene.connecting,
                 traffic = traffic,
-                notice = scene.notice,
+                notice = scene.notice?.let { localizedNotice(it) },
                 noticeDismissible = scene.notice != null,
+                noticeGuideUrl = scene.notice?.let { noticeGuideUrl(it) },
                 modeNote = scene.modeNote,
                 heading = boardHeading(model.allRooms, boardWords),
                 sort = SubscriptionSort.None,
@@ -418,7 +426,7 @@ internal object BoardFixture {
                 onFullRoom = onFullRoom,
                 onFilterSelected = {},
                 onActionClick = {},
-                onDismissNotice = {},
+                onDismissNotice = onDismissNotice,
                 onPullToRefresh = {},
                 onLocationSelected = onSelect,
                 onLowestSelected = { _, _ -> },

@@ -144,6 +144,8 @@ data class HomeChrome(
     val notice: String?,
     /** Whether [notice] is a failure the user may wave away, rather than a block. */
     val noticeDismissible: Boolean,
+    /** The guide on this very [notice]; null where the guide has nothing on it. */
+    val noticeGuideUrl: String? = null,
     val heading: String,
     /** The order of the lists, and its name as the sort button says it. */
     val sort: SubscriptionSort,
@@ -549,7 +551,8 @@ private fun HomeStatus(chrome: HomeChrome, callbacks: HomeCallbacks, withNotice:
                 Spacer(Modifier.height(11.dp))
                 RelayNotice(
                     text = notice,
-                    onDismiss = callbacks.onDismissNotice.takeIf { chrome.noticeDismissible }
+                    onDismiss = callbacks.onDismissNotice.takeIf { chrome.noticeDismissible },
+                    onGuide = chrome.noticeGuideUrl?.let { url -> { callbacks.onOpenUrl(url) } }
                 )
             }
         }
@@ -565,7 +568,8 @@ private fun HomeNotice(chrome: HomeChrome, callbacks: HomeCallbacks, below: Bool
         if (below) Spacer(Modifier.height(11.dp))
         RelayNotice(
             text = notice,
-            onDismiss = callbacks.onDismissNotice.takeIf { chrome.noticeDismissible }
+            onDismiss = callbacks.onDismissNotice.takeIf { chrome.noticeDismissible },
+            onGuide = chrome.noticeGuideUrl?.let { url -> { callbacks.onOpenUrl(url) } }
         )
         Spacer(Modifier.height(12.dp))
     }

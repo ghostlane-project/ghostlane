@@ -25,6 +25,7 @@ import multiplatform_app.sharedui.generated.resources.admin_rights_refused_no_pr
 import multiplatform_app.sharedui.generated.resources.kill_switch_blocked
 import multiplatform_app.sharedui.generated.resources.kill_switch_blocked_mac
 import multiplatform_app.sharedui.generated.resources.kill_switch_blocked_windows
+import multiplatform_app.sharedui.generated.resources.guide_url
 import multiplatform_app.sharedui.generated.resources.java_options_refused
 import multiplatform_app.sharedui.generated.resources.windows_hold_refused
 import multiplatform_app.sharedui.generated.resources.line_carries_nothing
@@ -61,6 +62,32 @@ internal fun localizedNotice(text: String): String = NOTICES[text]?.let { string
 
 /** [localizedNotice] for what is said outside a composition. */
 internal suspend fun noticeText(text: String): String = NOTICES[text]?.let { getString(it) } ?: text
+
+/**
+ * Messages with nothing to read further: the network they speak of is the one a page would come over, or the next step
+ * is on the screen already.
+ */
+private val WITHOUT_GUIDE = setOf(
+    OlcrtcFailure.NO_NETWORK,
+    KILL_SWITCH_HOLDS_TRAFFIC,
+    KILL_SWITCH_HOLDS_TRAFFIC_MAC,
+    KILL_SWITCH_HOLDS_TRAFFIC_WINDOWS,
+    ADMIN_PASSWORD_AHEAD
+)
+
+/**
+ * Where the guide's page on the app's messages explains [text]: the anchor above that message's heading, the name of its
+ * string with hyphens. It stays when the sentence is worded anew, so an older app still lands on it. Null for a text the
+ * app did not write itself. scripts/check-docs.py holds the page to these names in every language.
+ */
+internal fun noticeAnchor(text: String): String? =
+    NOTICES[text]?.takeIf { text !in WITHOUT_GUIDE }?.key?.replace('_', '-')
+
+/** The address of [noticeAnchor] in the language of the app, or in English where the guide has none. */
+@Composable
+internal fun noticeGuideUrl(text: String): String? = noticeAnchor(text)?.let { anchor ->
+    stringResource(Res.string.guide_url) + "guide/troubleshooting/#" + anchor
+}
 
 internal val NOTICES: Map<String, StringResource> = mapOf(
     OlcrtcFailure.PROTOCOL to Res.string.olcrtc_failure_protocol,

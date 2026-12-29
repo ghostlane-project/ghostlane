@@ -18,6 +18,7 @@
     <string name="action_disconnect">Отключиться</string>
     <string name="action_disconnect_caps">ОТКЛЮЧИТЬСЯ</string>
     <string name="action_dismiss">Скрыть</string>
+    <string name="notice_what_to_do">Что делать</string>
     <string name="action_download">Скачать</string>
     <string name="action_expand">Развернуть</string>
     <string name="action_hide_details">Скрыть подробности</string>

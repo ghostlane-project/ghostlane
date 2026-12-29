@@ -24,25 +24,50 @@ The reason stands under the name of the list: it has ended, its traffic is used 
 
 ## Connecting
 
+<a id="line-carries-nothing"></a>
+
 ### This server does not work on your network. Try another one.
 
-The tunnel opened and nothing came back through it: this server is blocked or broken on your network. Choose another one.
+The tunnel opened and nothing came back through it: on your network this server is blocked or broken.
+
+1. Choose another server, or another protocol of the same one.
+2. Refresh the list: your provider may have moved the server.
+3. Try another network, mobile data instead of Wi-Fi for example. If the server works there, the first network stops it.
+
+With **Smart connect** on, the app looks for a working protocol by itself.
+
+<a id="failure-generic"></a>
 
 ### Could not connect. Try another server, or open the log for details.
 
-The connection did not start and the app has no closer reason. Choose another server or another protocol of the same server. The log has the details.
+The connection did not start, and the app knows no closer reason.
+
+1. Press **Connect** once more.
+2. Choose another server, or another protocol of the same one.
+3. Refresh the list.
+4. Check that sites open without the VPN.
+
+If nothing connects, the log has the details: [what to do with it](#report-a-fault-in-the-app).
+
+<a id="failure-too-slow"></a>
 
 ### The server took too long to answer. Connect again, or try another server.
 
-The server did not answer in time. Connect again, or choose another server.
+The server said nothing in time: it is off or overloaded, or the network is slow or does not let it through.
+
+1. Press **Measure latency** on the list's title row and choose a server that answers.
+2. Refresh the list.
+3. Try another network, mobile data instead of Wi-Fi for example.
 
 ### No internet connection. Check your network and connect again.
 
 The device has no network to connect through. Check Wi-Fi or mobile data, then connect again.
 
+<a id="failure-not-prepared"></a>
+
 ### Could not prepare the connection. Refresh the server list, or try another server.
 
-The app could not get this server ready. Refresh the list, or choose another server.
+iPhone: something in this server's settings is wrong or missing, so the app did not start it. Refresh the list: your provider may have corrected it. If the message comes back, choose another server and tell your provider which one it was.
 
 ### Could not connect with Lowest latency. Tried up to … servers. Choose a server yourself or try again.
 
@@ -52,9 +77,11 @@ The app could not get this server ready. Refresh the list, or choose another ser
 
 **Lowest latency** could not start because the last connection is still closing. Wait a moment and press **Connect** again.
 
+<a id="failure-no-server"></a>
+
 ### No server is picked. Choose one from the list, then connect.
 
-No server is chosen. Choose one in the list and connect.
+Press a server in the list, then **Connect**. If the list is empty, add the link your provider gave you: [how to add servers](add-servers.md).
 
 ### “Add a server first”
 
@@ -88,29 +115,51 @@ The app could not choose a server by itself. Refresh the list and choose one you
 
 On a computer with the kill switch holding traffic, a new attempt to connect failed. The words after the colon say why.
 
+<a id="failure-still-closing"></a>
+
 ### The last connection has not closed yet. Wait a moment and connect again. If it repeats, close Ghostlane and open it.
 
-The last connection is still closing. Wait a moment and connect again. If it repeats, close the app and open it.
+Android: the last VPN is still being taken down. Wait ten seconds and press **Connect** again. If it repeats, close the app from the list of recent apps and open it. If that does not help either, restart the phone.
+
+<a id="failure-port-taken"></a>
 
 ### Another program is using what Ghostlane needs to connect. Close other VPN apps, then connect again.
 
-Another program holds something the app needs. Close other VPN and proxy apps and connect again.
+The app speaks to its engine through a port inside the device, and another program answers there. As a rule it is another VPN or proxy app.
+
+1. Close other VPN and proxy apps. On a computer, quit them from their icons by the clock too.
+2. Press **Connect** again.
+3. If it repeats, restart the device.
+
+<a id="failure-taken-over"></a>
 
 ### Another program on this PC takes over Ghostlane's connections, an antivirus for example. Add ghostlane-engine.exe from Program Files\\Ghostlane Runtime to its exceptions, or switch to Proxy in Settings.
 
-Windows only. A program on the computer, often an antivirus, takes over the app's connections. Add `ghostlane-engine.exe` (in Program Files\\Ghostlane Runtime) to its exceptions, or choose **Proxy** in Settings.
+Windows only. A program on the computer, often an antivirus, takes over the app's connections.
+
+1. Open that program's settings and find its exceptions (they may be called exclusions).
+2. Add `ghostlane-engine.exe` from the folder Program Files\\Ghostlane Runtime.
+3. Press **Connect** again.
+
+Or choose **Proxy** in Settings, **Connection mode**: the connections go through there.
+
+<a id="failure-app-incomplete"></a>
 
 ### A part of the app is missing. Install Ghostlane again.
 
-A part of the installation is missing. Install the app again; your lists stay.
+Android: this copy of the app came without a part it needs. [Download the app](install.md) again and install it over the present one. Do not remove the app first: your lists would go with it.
+
+<a id="failure-proxy-address"></a>
 
 ### In proxy mode the address must be 127.0.0.1. Change it in Settings, or use VPN mode.
 
-Android, **Proxy** mode: the proxy may listen on this phone only. Set its address to 127.0.0.1, or choose the VPN mode.
+Android, **Proxy** mode: the proxy may listen on this phone only, so that nobody else on the network can use it. In Settings open **More connection settings**, **SOCKS5 proxy**, set **Listen address** to `127.0.0.1` and connect. Or choose **TUN**: then the whole phone goes through the VPN.
+
+<a id="failure-vpn-mode-only"></a>
 
 ### This server works only in VPN mode. Switch to VPN mode in Settings.
 
-This server cannot run as a proxy. Change **Connection mode** in Settings.
+This server cannot run as a proxy. In Settings open **Connection mode** and choose **TUN** (Android) or **System-wide tunnel** (a computer), then connect. Or choose a server of another protocol.
 
 ### Could not connect. Open Ghostlane.
 
@@ -134,63 +183,120 @@ You pressed a room that has no free seat. Choose another one.
 
 Every seat of the room is taken. Choose another room, or try later.
 
+<a id="olcrtc-failure-silent"></a>
+
 ### This room's server did not answer. It may be offline, out of date, or no longer hold your key. Try another room, or refresh the server list.
 
-A server is in the room and did not answer: it may be off, out of date, or may no longer hold your key. Try another room, or refresh the list.
+A server is in the room and did not answer: it may be off, out of date, or may no longer hold your key.
+
+1. Refresh the list: if your key was changed, the new one comes with it.
+2. Try another room.
+3. If no room answers, turn on **Chrome-like olcRTC handshake** on the **Log** page and connect again: some networks stop the usual one.
+
+If only one room stays silent, tell your provider.
+
+<a id="olcrtc-failure-no-peer"></a>
 
 ### Nobody is serving this room right now.
 
-Nobody serves the room now. Try later, or another room.
+The room is there and no server is in it: your provider's server is off or is being restarted. Choose another room, or try this one again in a few minutes. If it stays empty, tell your provider.
 
 ### KEY NO LONGER VALID · REFRESH THIS LIST
 
 On a room's card: the key your list holds for this room is no longer valid. Refresh the list.
 
+<a id="olcrtc-failure-key-gone"></a>
+
 ### Your key for this room is no longer valid. Refresh the server list, then try again.
 
-Your key for this room was withdrawn. Refresh the list, then connect again.
+Your provider withdrew the key you had for this room, or gave you a new one. Refresh the list, then connect again. If the message stays, ask your provider whether your access is still on.
+
+<a id="olcrtc-failure-not-the-server"></a>
 
 ### The server in this room is not the one from your link. Refresh the server list, or try another server.
 
 Something in the room answered, but it did not prove it is the server your link names. The server may have been set up anew: refresh the list. If the message comes back, choose another server and tell your provider.
 
+<a id="olcrtc-failure-key"></a>
+
 ### The key does not match this server. Import the link again.
 
-The key in the link does not fit the room's server. Refresh the list, or add the link again.
+The key in the link does not fit the room's server. Refresh the list. If you added the room by a link of its own, copy that link from your provider again: a part of it may have been lost on the way.
+
+<a id="olcrtc-failure-protocol"></a>
 
 ### This room's server runs a different olcRTC version. Update the app, or ask your provider to update the server.
 
-The app and the room's server run different versions of olcRTC. Update the app, or ask your provider to update the server.
+The app and the room's server run different versions of olcRTC. [Update the app](update.md) first. If you have the newest one, the server is the older of the two: ask your provider to update it, and use another room or server until then.
 
 ## What the system must allow
 
+<a id="failure-android-not-allowed"></a>
+
 ### Android did not allow the VPN. Press Connect again and choose OK.
 
-Android did not give the permission, or another VPN app took it. Press **Connect** again and agree.
+Android did not give the permission, or another VPN app holds it.
+
+1. Press **Connect** again and choose **OK** in Android's question.
+2. If no question comes, open Android's settings, find **VPN** there and turn off **Always-on VPN** for the other VPN app.
+3. Press **Connect** again.
+
+<a id="failure-ios-not-allowed"></a>
 
 ### iOS did not let Ghostlane add a VPN. Press Connect again and choose Allow.
 
-iOS was not allowed to add the VPN. Press **Connect** again and choose **Allow**.
+The iPhone asks whether Ghostlane may add a VPN, and without a yes no app can connect. Press **Connect** again, choose **Allow** and enter the iPhone's passcode.
+
+<a id="failure-ios-not-started"></a>
 
 ### iOS did not start the VPN. Connect again. If it repeats, delete the Ghostlane VPN in iPhone Settings.
 
-The iPhone did not start the VPN. Connect again. If it repeats, delete the Ghostlane VPN in iPhone Settings and connect.
+1. Connect again.
+2. If it repeats, open the iPhone's Settings, **General**, **VPN & Device Management**, **VPN**. Press the mark beside Ghostlane and delete the VPN. Your lists stay.
+3. Open Ghostlane, press **Connect** and choose **Allow**.
+4. If that does not help either, restart the iPhone.
+
+<a id="failure-ios-stopped"></a>
 
 ### The connection stopped right after it started. Connect again, or try another server.
 
-The VPN stopped right after it started. Connect again, or choose another server.
+The iPhone started the VPN and it stopped at once.
+
+1. Connect again.
+2. If it repeats, choose another server, or another protocol of the same one.
+3. If every server ends like this, restart the iPhone.
+
+If that does not help, the log has the details: [what to do with it](#report-a-fault-in-the-app).
+
+<a id="admin-rights-refused"></a>
 
 ### Ghostlane needs administrator rights to protect the whole computer. Press Connect and allow it, or switch to Proxy in Settings, which needs none.
 
-Windows: the administrator question was answered with No. Press **Connect** and allow it, or choose **Proxy** in Settings.
+Windows asked whether Ghostlane may make changes, and the answer was No. Press **Connect** again and choose **Yes**. If the computer is not yours to administer, choose **Proxy** in Settings, **Connection mode**: it needs no rights, and [covers the programs that follow the system proxy](kill-switch.md#what-a-proxy-does-not-cover).
+
+<a id="admin-rights-refused-no-proxy"></a>
 
 ### Ghostlane needs administrator rights to protect the whole computer. Press Connect and allow it.
 
-Linux: the password window was closed or refused. Press **Connect** again and type your password.
+Linux: the password window was closed, or the password was not accepted. Press **Connect** again and type the password of your user. That user must be allowed to administer the computer.
+
+<a id="java-options-refused"></a>
 
 ### A Java options variable is set for this user, so the tunnel was not started with administrator rights. Remove JAVA_TOOL_OPTIONS, _JAVA_OPTIONS and JDK_JAVA_OPTIONS from your environment variables, then start Ghostlane again.
 
-Windows: a variable that hands options to Java is set among your own environment variables, so the tunnel was not started. Remove `JAVA_TOOL_OPTIONS`, `_JAVA_OPTIONS` and `JDK_JAVA_OPTIONS`, then start Ghostlane again. A variable an administrator set for the whole computer does not stop it.
+Windows: a variable that hands options to Java is set among your own environment variables, so the tunnel was not started.
+
+1. Open Start, type `environment variables` and choose **Edit environment variables for your account**.
+2. In the upper list delete `JAVA_TOOL_OPTIONS`, `_JAVA_OPTIONS` and `JDK_JAVA_OPTIONS`, whichever are there.
+3. Quit Ghostlane and start it again.
+
+A variable an administrator set for the whole computer does not stop it.
+
+<a id="windows-hold-refused"></a>
+
+### Windows did not allow the block that keeps every program inside the tunnel, so some programs may go around it. The log says why.
+
+Windows only. The VPN is up, but Windows refused the rules that stop programs from going around it. A program that picks a network adapter by itself, for example a torrent client set to use one, may go outside the VPN. Disconnect and connect again. If it repeats, an antivirus or a policy of your computer may be the reason: the log has the answer of Windows itself.
 
 ### nft is not installed (the nftables package), and without it names could leave outside the tunnel
 
@@ -216,13 +322,17 @@ Mac: the system-wide tunnel needs its helper. Press the row to install it.
 
 Mac: this copy of the app has no helper. Install the app again.
 
+<a id="failure-apps-not-picked"></a>
+
 ### No apps are chosen for the VPN. Choose them in Split tunneling, then connect.
 
-Android: **Selected apps only** is on and no app is chosen. Choose apps in **Split tunneling**, then connect.
+Android: **Selected apps only** is on and no app is chosen, so nothing would use the VPN. Open **Split tunneling** in Settings and choose apps, or choose **All apps**. Then connect.
+
+<a id="failure-apps-gone"></a>
 
 ### The chosen apps are no longer on this phone. Choose apps again in Split tunneling.
 
-Android: the chosen apps are no longer on the phone. Choose again in **Split tunneling**.
+Android: every app you chose for the VPN was removed from the phone. Open **Split tunneling** in Settings and choose other apps, or choose **All apps**. Then connect.
 
 ### Could not use your app list. Open Ghostlane.
 

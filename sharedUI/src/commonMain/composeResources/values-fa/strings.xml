@@ -18,6 +18,7 @@
     <string name="action_disconnect">قطع اتصال</string>
     <string name="action_disconnect_caps">قطع اتصال</string>
     <string name="action_dismiss">بستن</string>
+    <string name="notice_what_to_do">چه باید کرد</string>
     <string name="action_download">دانلود</string>
     <string name="action_expand">باز کردن</string>
     <string name="action_hide_details">پنهان کردن جزئیات</string>
