@@ -131,12 +131,16 @@ class WindowsLeakRealTest {
         ask(moment)
     }
 
+    /** The moments in which a browser's page goes through the tunnel or the proxy, to the far side of the check. */
+    private val arrives = setOf("tun", "proxy")
+
     private fun browsers(moment: String, asked: String = "asked.jsonl", more: List<String> = emptyList()) {
         for (browser in listOf("chrome", "edge", "firefox") + more) {
             python(
                 scripts.resolve("desktop-checks/windows-leaks-browser.py").toString(), "--run", run,
                 "--moment", moment, "--out", out.resolve(asked).toString(), "--browser", browser,
                 *(if (asked == PROXY_ASKED) arrayOf("--names-only") else emptyArray()),
+                *(if (moment in arrives) arrayOf("--sink", out.resolve("sink.jsonl").toString()) else emptyArray()),
             )
         }
     }

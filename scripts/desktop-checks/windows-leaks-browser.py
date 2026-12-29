@@ -46,7 +46,18 @@ c.createOffer().then(o => c.setLocalDescription(o));
     return "file:///" + path.replace("\\", "/")
 
 
-def browse(name, url, folder, seconds):
+def arrived(sink, mark):
+    """Whether the far side has written [mark] down; with no far side named, nothing is waited for."""
+    if not sink:
+        return True
+    try:
+        with open(sink, encoding="utf-8") as rows:
+            return mark in rows.read()
+    except OSError:
+        return False
+
+
+def browse(name, url, folder, seconds, there=lambda: True, at_most=60.0):
     exe = program(name)
     if name == "firefox":
         with open(os.path.join(folder, "user.js"), "w", encoding="utf-8") as out:
@@ -62,6 +73,10 @@ def browse(name, url, folder, seconds):
     process = subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         time.sleep(seconds)
+        # A new profile on a busy machine can take longer to open its first page.
+        until = time.time() + at_most - seconds
+        while not there() and time.time() < until:
+            time.sleep(0.5)
         if name != "firefox" and process.poll() is not None:
             raise SystemExit("windows-leaks-browser: %s ended at once (%s)" % (name, process.returncode))
     finally:
@@ -96,6 +111,7 @@ def main():
     parser.add_argument("--browser", required=True, choices=sorted(PROGRAMS) + ["wininet"])
     parser.add_argument("--seconds", type=float, default=10.0)
     parser.add_argument("--names-only", action="store_true")
+    parser.add_argument("--sink", help="the far side's file: the browser stays until its page has arrived there")
     args = parser.parse_args()
 
     start = time.time()
@@ -106,7 +122,8 @@ def main():
         asked = ["http"]
     else:
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
-            browse(args.browser, page(folder, http, stun, not args.names_only), folder, args.seconds)
+            browse(args.browser, page(folder, http, stun, not args.names_only), folder, args.seconds,
+                   lambda: arrived(args.sink, http))
         asked = ["http"] if args.names_only else ["http", "udp"]
     for kind in asked:
         ask.write(args.out, ask.record_of(args.run, args.moment, kind, args.browser, start, []))
