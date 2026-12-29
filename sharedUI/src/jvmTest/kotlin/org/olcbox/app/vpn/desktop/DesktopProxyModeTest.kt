@@ -19,13 +19,9 @@ class DesktopProxyModeTest {
 
         assertContains(pac, "isPlainHostName(host)")
         assertContains(pac, "host == \"localhost\"")
-        assertContains(pac, "SOCKS 127.0.0.1:10808; SOCKS5 127.0.0.1:10808")
-        // Order matters: macOS reads the first entry and gives up on an unknown
-        // token, so the standard "SOCKS" must come before the browser-only "SOCKS5".
-        assertTrue(
-            pac.indexOf("SOCKS 127.0.0.1") < pac.indexOf("SOCKS5 127.0.0.1"),
-            "standard SOCKS must precede SOCKS5 or macOS falls back to DIRECT"
-        )
+        // Order matters: to Chrome and Edge "SOCKS" is version 4, and for that they ask the
+        // network's own resolver for every name themselves (ghostlane-project/ghostlane#413).
+        assertContains(pac, "return \"SOCKS5 127.0.0.1:10808; SOCKS 127.0.0.1:10808\";")
     }
 
     @Test
@@ -33,29 +29,13 @@ class DesktopProxyModeTest {
         val server = PacServer(port = 0)
 
         server.start("127.0.0.1", 10808)
-        server.start("127.0.0.1", 10810, "user", "pass")
+        server.start("127.0.0.1", 10810)
 
         val pac = server.currentPacContent()
-        assertContains(pac, "SOCKS user:pass@127.0.0.1:10810; SOCKS5 user:pass@127.0.0.1:10810")
-        assertTrue("SOCKS5 127.0.0.1:10808" !in pac)
+        assertContains(pac, "SOCKS5 127.0.0.1:10810; SOCKS 127.0.0.1:10810")
+        assertTrue("10808" !in pac)
 
         server.stop()
-    }
-
-    @Test
-    fun pacEscapesSocksCredentialsInUserInfo() {
-        val pac = PacServer.generatePac(
-            socksHost = "127.0.0.1",
-            socksPort = 10808,
-            socksUsername = "user name",
-            socksPassword = "p@ss:word"
-        )
-
-        assertContains(
-            pac,
-            "SOCKS user%20name:p%40ss%3Aword@127.0.0.1:10808; " +
-                    "SOCKS5 user%20name:p%40ss%3Aword@127.0.0.1:10808"
-        )
     }
 
     @Test

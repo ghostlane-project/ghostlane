@@ -36,3 +36,13 @@ internal enum class DesktopRulesHome {
  */
 internal fun desktopRulesHome(needsRules: Boolean): DesktopRulesHome =
     if (needsRules) DesktopRulesHome.Core else DesktopRulesHome.Nowhere
+
+/**
+ * Whether a room gets a front ([org.olcbox.app.net.core.CoreRoomFront]) that no rules ask for: in
+ * proxy mode, when its port asks for the login of the settings. The system's proxy setting has no
+ * place for a login that every browser reads. Written into the Windows proxy file, it made Chrome
+ * and Edge drop the entry and go past the proxy, every site by the real address, while the app said
+ * Connected. The front asks for no login and signs in to the room itself.
+ */
+internal fun loginNeedsFront(isRoom: Boolean, byProxy: Boolean, username: String): Boolean =
+    isRoom && byProxy && username.isNotBlank()

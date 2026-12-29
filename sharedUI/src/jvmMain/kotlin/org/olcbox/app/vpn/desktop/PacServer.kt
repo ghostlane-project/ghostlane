@@ -4,7 +4,6 @@ import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import java.net.BindException
 import java.net.InetSocketAddress
-import java.nio.charset.StandardCharsets
 import java.util.concurrent.Executors
 
 class PacServer(
@@ -14,7 +13,7 @@ class PacServer(
 ) {
     private var server: HttpServer? = null
     @Volatile
-    private var socksTarget = SocksTarget(LOCAL_SOCKS_HOST, LOCAL_SOCKS_PORT, "", "")
+    private var socksTarget = SocksTarget(LOCAL_SOCKS_HOST, LOCAL_SOCKS_PORT)
     private var executor = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "OlcboxPacServer").apply { isDaemon = true }
     }
@@ -24,11 +23,9 @@ class PacServer(
 
     fun start(
         socksHost: String = LOCAL_SOCKS_HOST,
-        socksPort: Int = LOCAL_SOCKS_PORT,
-        socksUsername: String = "",
-        socksPassword: String = ""
+        socksPort: Int = LOCAL_SOCKS_PORT
     ) {
-        updateSocksTarget(socksHost, socksPort, socksUsername, socksPassword)
+        updateSocksTarget(socksHost, socksPort)
         if (server != null) return
         executor = Executors.newSingleThreadExecutor { runnable ->
             Thread(runnable, "OlcboxPacServer").apply { isDaemon = true }
@@ -65,21 +62,17 @@ class PacServer(
 
     fun updateSocksTarget(
         socksHost: String = LOCAL_SOCKS_HOST,
-        socksPort: Int = LOCAL_SOCKS_PORT,
-        socksUsername: String = "",
-        socksPassword: String = ""
+        socksPort: Int = LOCAL_SOCKS_PORT
     ) {
         socksTarget = SocksTarget(
             host = socksHost.ifBlank { LOCAL_SOCKS_HOST },
-            port = socksPort,
-            username = socksUsername,
-            password = socksPassword
+            port = socksPort
         )
     }
 
     internal fun currentPacContent(): String {
         val target = socksTarget
-        return generatePac(target.host, target.port, target.username, target.password)
+        return generatePac(target.host, target.port)
     }
 
     fun stop() {
@@ -103,9 +96,7 @@ class PacServer(
 
     private data class SocksTarget(
         val host: String,
-        val port: Int,
-        val username: String,
-        val password: String
+        val port: Int
     )
 
     companion object {
@@ -123,72 +114,23 @@ class PacServer(
             return host == "127.0.0.1:$port" || host == "localhost:$port"
         }
 
-        fun generatePac(
-            socksHost: String = LOCAL_SOCKS_HOST,
-            socksPort: Int = LOCAL_SOCKS_PORT,
-            socksUsername: String = "",
-            socksPassword: String = ""
-        ): String {
-            val target = socksProxyTarget(socksHost, socksPort, socksUsername, socksPassword)
-            // SOCKS first, SOCKS5 second. "SOCKS5" is a Chrome/Firefox extension that
-            // macOS's own stack (CFNetwork) does not recognise, and a system-wide PAC
-            // whose first entry is unknown falls through to DIRECT instead of trying
-            // the next one — the proxy reads as enabled while every request goes out
-            // untunnelled. "SOCKS" is the standard token and CFNetwork speaks SOCKS5
-            // behind it; browsers that prefer the explicit form still find it second.
+        /** The file has no login: what asks for one is put behind a front ([org.olcbox.app.vpn.desktop.engine.loginNeedsFront]). */
+        fun generatePac(socksHost: String = LOCAL_SOCKS_HOST, socksPort: Int = LOCAL_SOCKS_PORT): String {
+            val target = "${socksHost.ifBlank { LOCAL_SOCKS_HOST }}:$socksPort"
+            // SOCKS5 first, SOCKS second. To Chrome and Edge "SOCKS" is version 4, and for that
+            // they ask the network's own resolver for every name themselves, outside the tunnel
+            // (ghostlane-project/ghostlane#413); under "SOCKS5" they and Firefox send the name.
+            // WinINET does not know "SOCKS5", passes over it and takes "SOCKS", as it always has.
+            // Only Windows reads this file: macOS, whose own stack gives up at a word it does not
+            // know, is set a SOCKS proxy of its own ([MacOsProxyController]).
             return """
                 function FindProxyForURL(url, host) {
                   if (isPlainHostName(host)) return "DIRECT";
                   if (host == "localhost" || host == "127.0.0.1" || host == "::1") return "DIRECT";
                   if (shExpMatch(host, "127.*")) return "DIRECT";
-                  return "SOCKS $target; SOCKS5 $target";
+                  return "SOCKS5 $target; SOCKS $target";
                 }
             """.trimIndent()
-        }
-
-        private fun socksProxyTarget(
-            socksHost: String,
-            socksPort: Int,
-            socksUsername: String,
-            socksPassword: String
-        ): String {
-            val hostPort = "${socksHost.ifBlank { LOCAL_SOCKS_HOST }}:$socksPort"
-            if (socksUsername.isBlank()) return hostPort
-
-            val userInfo = buildString {
-                append(socksUsername.percentEncodeUserInfo())
-                if (socksPassword.isNotEmpty()) {
-                    append(':')
-                    append(socksPassword.percentEncodeUserInfo())
-                }
-            }
-            return "$userInfo@$hostPort"
-        }
-
-        private fun String.percentEncodeUserInfo(): String {
-            val bytes = toByteArray(StandardCharsets.UTF_8)
-            return buildString(bytes.size) {
-                bytes.forEach { byte ->
-                    val value = byte.toInt() and 0xff
-                    val char = value.toChar()
-                    if (char.isUnreservedUserInfoChar()) {
-                        append(char)
-                    } else {
-                        append('%')
-                        append(value.toString(16).uppercase().padStart(2, '0'))
-                    }
-                }
-            }
-        }
-
-        private fun Char.isUnreservedUserInfoChar(): Boolean {
-            return this in 'A'..'Z' ||
-                    this in 'a'..'z' ||
-                    this in '0'..'9' ||
-                    this == '-' ||
-                    this == '.' ||
-                    this == '_' ||
-                    this == '~'
         }
     }
 }

@@ -102,6 +102,7 @@ import org.olcbox.app.vpn.desktop.engine.RoomLaunch
 import org.olcbox.app.vpn.desktop.engine.RoomRequest
 import org.olcbox.app.vpn.desktop.engine.SessionHooks
 import org.olcbox.app.vpn.desktop.engine.desktopRulesHome
+import org.olcbox.app.vpn.desktop.engine.loginNeedsFront
 import org.olcbox.app.vpn.desktop.engine.host.HostAssets
 import org.olcbox.app.vpn.desktop.engine.host.HostExternal
 import org.olcbox.app.vpn.olc.ExternalModule
@@ -342,14 +343,6 @@ class DesktopVpnManager private constructor(
     /** The tun core said the system's filtering engine refused `strict_route`; see [startWindowsTun]. */
     @Volatile
     private var windowsFilterEngineRefused = false
-
-    /** The Windows tun of this session refuses port 53 beside itself; see [lineBehindTun]. */
-    @Volatile
-    private var windowsTunIsStrict = false
-
-    /** The log has said, in this session, what that costs a room's engine; an outage starts one every attempt. */
-    @Volatile
-    private var saidRoomMeetsStrictTun = false
 
     /**
      * Whether this session started a macOS tunnel at all.
@@ -947,7 +940,10 @@ class DesktopVpnManager private constructor(
             val outsideLogin = outsideAppsLogin(outsideApps)
             // Read once, before the tun comes up: with it the system's list is the tun's as well.
             val machinesResolvers by lazy { DesktopDnsResolver.ownServers() }
-            val coreRouting: Routing = if ((rulesHome == DesktopRulesHome.Core && rulesApply) || outsideApps.isNotEmpty()) {
+            val frontForLogin = loginNeedsFront(isOlcrtc, desktopMode == DesktopMode.SystemProxy, socksSettings.username)
+            val coreRouting: Routing = if (
+                (rulesHome == DesktopRulesHome.Core && rulesApply) || outsideApps.isNotEmpty() || frontForLogin
+            ) {
                 val routing = routingSettings.toRules(
                     DesktopPaths.appDataDir().resolve("rulesets").toString(),
                     coreDirectDns(machinesResolvers)
@@ -1098,7 +1094,6 @@ class DesktopVpnManager private constructor(
                     frontPort ?: effectiveSocksPort,
                     requestGeneration,
                     location,
-                    isOlcrtc,
                     // What hev has to send, as on Linux: the session's endpoint.
                     login = outsideLogin ?: LineSupervision.endpointOf(
                         isOlcrtc = isOlcrtc,
@@ -1364,27 +1359,23 @@ class DesktopVpnManager private constructor(
         socksPort: Int,
         requestGeneration: Long,
         location: LocationConfig,
-        isOlcrtc: Boolean,
         login: SocksLogin?,
         sourceInUsername: Boolean = false
     ) {
         val hev = DesktopNativeAssets.resolveHevWindowsBinary()
         val spared = windowsSpared(location)
         // Windows asks every interface's resolver for a name, so with the
-        // tunnel up each one still went to the local network's resolver in the
-        // clear. A session that starts on a core's line has the tun answer
-        // every name and refuse port 53 beside itself. One that starts in a
-        // room is left as it was: the engine asks the network's own resolver
-        // itself, which is what finds its carrier on a network that answers
-        // nobody else's, and the guard would refuse it that.
-        windowsTunIsStrict = !isOlcrtc
-        saidRoomMeetsStrictTun = false
+        // tunnel up each one would still go to the local network's resolver in
+        // the clear. The tun answers every name, and the guard ([WindowsDnsGuard])
+        // refuses the system's DNS client every other resolver, whatever the
+        // first line is. It holds that client alone: a room's engine goes on
+        // asking the network's own resolver from its own sockets, which is what
+        // finds its carrier on a network that answers nobody else's.
         val plan = WindowsTunPlan(
             socksPort = socksPort,
             spared = spared,
             username = login?.username.orEmpty(),
             password = login?.password.orEmpty(),
-            dnsGuard = windowsTunIsStrict,
             sourceInUsername = sourceInUsername
         )
         val started = windowsTunController.startTunnel(hev, plan)
@@ -1394,7 +1385,7 @@ class DesktopVpnManager private constructor(
         if (requestGeneration != generation) throw CancellationException("Desktop start superseded")
         startTunExitWatcher(started)
         addLog("Windows TUN ready; the line leaves by ${windowsWayOut ?: "the physical interface"}")
-        if (windowsTunIsStrict) addLog("Windows TUN answers every name; port 53 is refused beside it")
+        addLog("Windows TUN answers every name; the system's DNS client is refused every other resolver")
     }
 
     private fun onWindowsTunOutput(line: String) {
@@ -1514,12 +1505,7 @@ class DesktopVpnManager private constructor(
         socksSettings: DesktopSocksProxySettings,
         requestGeneration: Long
     ) {
-        pacServer.start(
-            socksHost = socksSettings.host,
-            socksPort = socksSettings.port,
-            socksUsername = socksSettings.username,
-            socksPassword = socksSettings.password
-        )
+        pacServer.start(socksHost = socksSettings.host, socksPort = socksSettings.port)
         _proxySocksPort.value = socksSettings.port
         _proxyPacUrl.value = pacServer.url
         proxyController.enable(
@@ -2103,7 +2089,6 @@ class DesktopVpnManager private constructor(
                     addLog("Windows TUN stop failed: ${it.message}")
                 }
                 windowsTunInterface = null
-                windowsTunIsStrict = false
                 windowsWayOut = null
                 runCatching { proxyController.restore() }
                     .onFailure { addLog("Windows proxy restore failed: ${it.message}") }
@@ -2962,14 +2947,6 @@ class DesktopVpnManager private constructor(
      * that loses datagrams, so a name can take a retry or several until the
      * next connect builds the tun for a room. Linux has no such setting; hev
      * answers names itself for every line.
-     *
-     * On Windows a session that started on a core also refuses port 53 beside
-     * the tun ([startWindowsTun]). A room that comes into it finds the local
-     * network's resolver closed to its engine, which is the one it asks
-     * first: it goes on to the public ones, which leave through the tun and
-     * the rule on the binaries, and on a network that answers none of them to
-     * the system's, which there is the tun's. It connects, a few seconds
-     * later than it would after a connect of its own.
      *
      * The engine's rules file is [current]'s when it has one, and written
      * only when it has none. The text is the same either way, since it comes
@@ -3890,13 +3867,6 @@ class DesktopVpnManager private constructor(
      * system's list, read now, may begin with the tun's own.
      */
     private suspend fun startLineEngine(line: SessionLine, requestGeneration: Long) {
-        if (windowsTunIsStrict && !saidRoomMeetsStrictTun) {
-            saidRoomMeetsStrictTun = true
-            addLog(
-                "Windows TUN: this session refuses port 53 beside the tunnel, so the room's engine cannot ask the " +
-                    "local network's resolver itself; it goes on to the public ones, and to the system's after them"
-            )
-        }
         val ready = CompletableDeferred<Unit>()
         val startupFailure = CompletableDeferred<String>()
         val started = startOlcRtcProcessWithFallback(
