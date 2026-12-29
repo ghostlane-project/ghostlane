@@ -120,7 +120,7 @@ class AndroidUpdateInstaller(
             mkdirs()
         }
         val fileName = ReleaseFiles.safeFileName(asset.name, listOf(".apk"))
-            ?: throw UpdateRefused(getString(Res.string.update_not_this_app))
+            ?: throw UpdateRefused(getString(Res.string.update_not_this_app), forPeople = true)
         val target = File(directory, fileName)
         val connection = openReleaseFile(asset.downloadUrl) { url ->
             if (proxy == null) {
@@ -145,7 +145,7 @@ class AndroidUpdateInstaller(
                     }
                 }
             }
-            if (refusal(target) != null) throw UpdateRefused(getString(Res.string.update_not_this_app))
+            if (refusal(target) != null) throw UpdateRefused(getString(Res.string.update_not_this_app), forPeople = true)
             accepted = true
         } finally {
             connection.disconnect()

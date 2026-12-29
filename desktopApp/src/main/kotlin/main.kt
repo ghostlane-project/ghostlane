@@ -2,6 +2,7 @@
 // to the app by it (LinuxLinkRegistration.WINDOW_CLASS).
 @file:JvmName("Ghostlane")
 
+import org.olcbox.app.update.updateDownloadProblem
 import org.olcbox.app.desktop.CloseOnBack
 import org.olcbox.app.vpn.LanHealth
 import org.olcbox.app.vpn.OwnRequestWay
@@ -408,7 +409,8 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
                 onFailure = { error ->
                     // Said in the offer, under the bar that just went: that is
                     // where the person pressed.
-                    val problem = DesktopText.DownloadFailed.load(error.message ?: DesktopText.UnknownError.load())
+                    System.err.println("Update download failed: $error")
+                    val problem = updateDownloadProblem(error)
                     // An offer hidden during the download is gone: the settings say it.
                     downloadProblem = problem.takeIf { updateOffer != null }
                     problem
@@ -953,6 +955,7 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
                         startAtConnectionMode = settingsAtConnectionMode,
                         startAtRouting = settingsAtRouting,
                         onQuit = if (trayPresent()) null else ::quit,
+                        localProxyOnly = effectiveConnectionMode?.mode == DesktopConnectionMode.Proxy,
                         onOpenUrl = ::openWebPage,
                         onReplayOnboarding = {
                             // The welcome is drawn under the settings: leave them, or
@@ -1133,10 +1136,10 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
                             }
                         },
                         onSubscriptionDeleteClick = { url ->
-                            dependencies.homeViewModel.deleteSubscription(url) { removed ->
+                            dependencies.homeViewModel.deleteSubscription(url) {
                                 reloadLocationsAfterImport {
                                     scope.launch {
-                                        if (removed > 0) say(DesktopText.ServerListRemoved.load()) else complain(DesktopText.ServerListNotFound.load())
+                                        say(DesktopText.ServerListRemoved.load())
                                     }
                                 }
                             }

@@ -550,7 +550,7 @@ class DesktopVpnManager private constructor(
         // Disconnected olcRTC rooms are deliberately not probed.
         //
         // There is no host to probe: a room is a meeting, not an address, so the only
-        // way to time one is `mobile.Ping`, which JOINS the room as a real client,
+        // way to time one is the room check, which JOINS the room as a real client,
         // waits for the session to become ready and tears it down. That is a genuine
         // peer occupying a node whose whole capacity is single digits, for a number
         // that is time-to-join rather than latency and is not comparable with the ICMP

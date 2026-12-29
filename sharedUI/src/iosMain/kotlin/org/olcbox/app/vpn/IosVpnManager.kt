@@ -28,6 +28,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import multiplatform_app.sharedui.generated.resources.Res
+import multiplatform_app.sharedui.generated.resources.hysteria2_blocked_switched
 import multiplatform_app.sharedui.generated.resources.session_moved_to
 import org.jetbrains.compose.resources.getString
 import org.olcbox.app.crypt.CryptCodec
@@ -311,7 +312,7 @@ class IosVpnManager(
         // Connected, the active location is still measurable: that path times a request
         // through the tunnel that is already up and joins nothing.
         if (_status.value is VpnStatus.Connected) return config == activeConfig
-        // Disconnected, olcRTC is not. The only way to time a room is `mobile.Ping`,
+        // Disconnected, olcRTC is not. The only way to time a room is the room check,
         // which JOINS it as a real client, waits for the session to be ready and tears
         // it down — a genuine peer occupying a node whose entire capacity is single
         // digits, to produce a time-to-join that is not comparable with the ICMP numbers
@@ -807,9 +808,7 @@ class IosVpnManager(
         udpFailoverArmed = false
         val transport = alternative.location.transportKind().label()
         addLog("hy2 carried nothing for ${silence}s (udp likely blocked); switching to $transport")
-        _notices.emit(
-            "Hysteria2 does not work on this network. Switched to $transport."
-        )
+        _notices.emit(getString(Res.string.hysteria2_blocked_switched, transport))
         locationsRepository.setActiveLocationId(alternative.storageId)
         startVpn()
     }

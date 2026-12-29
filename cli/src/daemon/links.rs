@@ -93,22 +93,13 @@ pub const REFUSAL_LIMIT: &str = "limit";
 pub const REFUSAL_NO_DEVICE: &str = "no-device";
 pub const REFUSAL_BLOCKED: &str = "blocked";
 
-/// The sentence a host's refusal carries when it sent no announcement.
+/// The sentence a host's refusal carries, the announcement's where it sent
+/// one: gl-links' words, a closed list's among them.
 pub fn refusal_text(kind: &str, announce: &str) -> String {
     if kind.is_empty() {
         return String::new();
     }
-    if !announce.trim().is_empty() {
-        return announce.trim().to_string();
-    }
-    match kind {
-        REFUSAL_LIMIT => {
-            "This list has no place for this device. Ask your provider.".to_string()
-        }
-        REFUSAL_BLOCKED => "Your provider has blocked this device. Ask your provider.".to_string(),
-        REFUSAL_NO_DEVICE => "The provider could not read this device's id. Refresh the list; if it stays so, ask your provider.".to_string(),
-        other => other.to_string(),
-    }
+    gl_links::refusal_text(kind, announce)
 }
 
 /// A fetch either answered or refused this device. A refusal is an answer:
@@ -140,10 +131,12 @@ impl std::fmt::Display for FetchError {
     }
 }
 
-/// A body may be base64 as a whole, or encrypted when the build has a key.
 /// The decryptor a build has, borrowed for one body.
 pub type DecryptRef<'a> = Option<&'a dyn Fn(&str) -> Option<Vec<u8>>>;
 
+/// The lines of a list's body, which may be base64 as a whole, or encrypted
+/// when the build has a key. A list's own `#` and `##` lines say things about
+/// it and are no servers: they are not among them.
 pub fn decode_body(body: &[u8], decrypt: DecryptRef<'_>) -> Vec<String> {
     let text = String::from_utf8_lossy(body).into_owned();
     let compact: String = text
@@ -163,7 +156,7 @@ pub fn decode_body(body: &[u8], decrypt: DecryptRef<'_>) -> Vec<String> {
         .replace("\r\n", "\n")
         .split('\n')
         .map(str::trim)
-        .filter(|line| !line.is_empty())
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
         .map(str::to_string)
         .collect()
 }
@@ -1138,5 +1131,36 @@ mod tests {
         assert_eq!(fetched[0].label, "ab");
         let typed = entries("inline:x", &lines);
         assert!(typed[0].problem.is_empty(), "{}", typed[0].problem);
+    }
+}
+
+#[cfg(test)]
+mod list_words_tests {
+    use super::*;
+
+    #[test]
+    fn a_lists_comment_lines_are_no_servers() {
+        let body =
+            b"#profile-title: Example\n  ## name: DE\nvless://a@203.0.113.9:443#DE\n# note\n";
+        assert_eq!(decode_body(body, None), ["vless://a@203.0.113.9:443#DE"]);
+    }
+
+    #[test]
+    fn a_closed_list_is_told_in_the_words_of_gl_links() {
+        for (kind, said) in [
+            ("ended", "This list has ended. Ask your provider."),
+            (
+                "traffic",
+                "This list's traffic is used up. Ask your provider.",
+            ),
+            ("paused", "Your provider has paused this list."),
+            (
+                "suspended",
+                "Your provider has closed access to this list. Ask your provider.",
+            ),
+        ] {
+            assert_eq!(refusal_text(kind, ""), said);
+        }
+        assert_eq!(refusal_text(REFUSAL_NONE, ""), "");
     }
 }

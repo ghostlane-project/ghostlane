@@ -140,8 +140,8 @@ object IosCore {
 
     /**
      * Which of the iPhone's lines [spec] is, by its shape alone; null for a
-     * link of no kind, or of a shape its kind refuses whole (VLESS over
-     * HTTP/2).
+     * link of no kind, or of a shape no config is written for (VLESS over
+     * HTTP/2 with no TLS; inside TLS or Reality the core carries it).
      */
     fun lineOf(spec: OutboundSpec): IosCoreLine? {
         val slug = CoreLines.of(spec)?.shape(spec) ?: return null

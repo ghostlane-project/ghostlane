@@ -329,7 +329,12 @@ class LocationsRepositoryImpl(
                     // A list refused before and served now leaves the refused
                     // ones as it is saved (LocationBundleV4.normalized).
                     saveBundleUnlocked(merged)
-                    ImportReport(imported = true, leftOut = resolved.parsed.leftOut)
+                    ImportReport(
+                        imported = true,
+                        leftOut = resolved.parsed.leftOut,
+                        refusedLines = resolved.parsed.refusedLines,
+                        added = resolved.parsed.bundle.locations.size
+                    )
                 }
 
                 is Resolution.Refused -> {

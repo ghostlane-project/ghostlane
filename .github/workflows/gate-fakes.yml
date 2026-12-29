@@ -2,8 +2,8 @@ name: Gate fakes
 
 # The Rust client of the release gate (decision D12, check K4): the shipped
 # `ghostlane-engine`, built from the core at the pin, runs the engine's suite as
-# the client `rust` against the three fake carriers (SaluteJazz, VK Calls, MTS
-# Link). No room and no secret: scripts/gate-fakes.sh drives the core's own
+# the client `rust` against the fake carriers that scripts/gate-fakes.sh lists
+# (its `carriers`). No room and no secret: scripts/gate-fakes.sh drives the core's own
 # olc/interop harness, and the reports it leaves are checked the way the gate's
 # verdict checks them (scripts/gate-merge-reports.py rust, then decide).
 #
