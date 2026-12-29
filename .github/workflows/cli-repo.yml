@@ -43,13 +43,14 @@ jobs:
     env:
       OLCBOX_VERSION: ${{ inputs.version }}
       REPUBLISH: ${{ inputs.republish }}
-      CLI_REPO_GPG_KEY: ${{ secrets.CLI_REPO_GPG_KEY }}
     steps:
       - name: The version reads as one, and the repository key is set
+        env:
+          HAS_CLI_REPO_GPG_KEY: ${{ secrets.CLI_REPO_GPG_KEY != '' }}
         run: |
           # the whole value, not one line of it
           [[ "${OLCBOX_VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::version must read like 1.0.471 (no v, no suffix)"; exit 1; }
-          [ -n "${CLI_REPO_GPG_KEY}" ] || { echo "::error::CLI_REPO_GPG_KEY is not set; the apt/dnf repositories are signed or not published"; exit 1; }
+          [ "${HAS_CLI_REPO_GPG_KEY}" = true ] || { echo "::error::CLI_REPO_GPG_KEY is not set; the apt/dnf repositories are signed or not published"; exit 1; }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           path: src
@@ -126,6 +127,8 @@ jobs:
           [ "$(ls -A | wc -l)" -eq 6 ] || { echo "::error::dist holds a file the signed sums did not vouch for"; ls -A; exit 1; }
           ls -la
       - name: Build the repositories
+        env:
+          CLI_REPO_GPG_KEY: ${{ secrets.CLI_REPO_GPG_KEY }}
         run: |
           set -euo pipefail
           sh src/cli/packaging/repo/install-tools.sh
