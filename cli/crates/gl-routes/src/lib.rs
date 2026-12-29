@@ -14,6 +14,7 @@ mod watch;
 
 pub mod hev;
 
+pub use names::resolvectl;
 pub use watch::Watcher;
 
 use std::collections::BTreeSet;

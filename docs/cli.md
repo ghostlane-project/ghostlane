@@ -184,12 +184,14 @@ or XHTTP line carries them to its server like the rest. What stays as it was:
   of any resolver, public or on a private range, goes into the tun and is
   answered there. systemd-resolved (Ubuntu, Fedora) is different: it asks a
   resolver by the network link it belongs to, which passes by the tun's rules.
-  So while the tun is up it is told to ask through `ghostlane0` (resolver
-  1.1.1.1, for every name), by `ghostlane-names.service`: a unit that runs as
-  root when the device appears, since the service's user may not set it. A
-  service that runs as root does it itself; root's programs, which such a
-  service leaves outside the tun, then get from resolved addresses that lead
-  only into the tunnel. It forgets when the device goes.
+  So while the service's tun is up it is told to ask through `ghostlane0`
+  (resolver 1.1.1.1, for every name), by `ghostlane-names.service`: a unit that
+  runs as root when the device appears, since the service's user may not set
+  it. It forgets when the device goes. A daemon that runs as root (`ghostlane
+  run` by hand) does not have resolved told, since root's programs, which it
+  leaves outside the tun, would lose their names; the log says that names are
+  still asked outside the tunnel. An olcRTC room's engine is given the
+  machine's own resolvers, read before the tun, and public ones behind them.
   `resolvectl status ghostlane0` shows it (`DNS Servers: 1.1.1.1`,
   `DNS Domain: ~.`). Where it was not told within 3 s of the device appearing,
   the connect goes on and the log says that names are still asked outside the

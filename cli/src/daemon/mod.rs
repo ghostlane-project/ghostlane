@@ -92,6 +92,8 @@ pub struct OlcrtcParams {
     pub socks_port: u16,
     pub device_id_path: PathBuf,
     pub device_id: String,
+    /// The room is joined for the tun.
+    pub tun: bool,
 }
 
 pub struct FrontParams {

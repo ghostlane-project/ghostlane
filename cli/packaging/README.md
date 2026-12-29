@@ -33,7 +33,7 @@ Alpine: `rc-service ghostlane status`, `/var/log/ghostlane.log`). The
 daemon runs as user `ghostlane` with CAP_NET_ADMIN; its files live under
 `/var/lib/ghostlane` (root-only; the config holds your list URL). The
 selection survives a reboot: the service reconnects at boot. Beside it
-`ghostlane-names.service` runs as root when `ghostlane0` appears and has
+`ghostlane-names.service` runs as root when the service's `ghostlane0` appears and has
 systemd-resolved, where it runs, ask names through the tunnel
 (`resolvectl status ghostlane0` shows it).
 

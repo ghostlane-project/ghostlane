@@ -271,6 +271,7 @@ grep -q 'systemd-analyze verify .*packaging/ghostlane-names.service' "$root/.git
 unit="$pk/ghostlane-names.service"
 for want in 'BindsTo=sys-subsystem-net-devices-ghostlane0.device' 'After=sys-subsystem-net-devices-ghostlane0.device' \
   'ConditionPathIsDirectory=/run/systemd/resolve' 'Type=oneshot' 'RemainAfterExit=yes' \
+  "ExecCondition=/bin/sh -c 'case \$\$(/usr/bin/systemctl is-active ghostlane.service) in active|activating|reloading) ;; *) exit 1 ;; esac'" \
   'ExecStart=/usr/bin/resolvectl dns ghostlane0 1.1.1.1' 'ExecStart=/usr/bin/resolvectl domain ghostlane0 ~.' \
   'ExecStart=/usr/bin/resolvectl default-route ghostlane0 true' 'WantedBy=sys-subsystem-net-devices-ghostlane0.device'; do
   grep -qxF -- "$want" "$unit" 2>/dev/null || bad "the unit for names lacks $want"

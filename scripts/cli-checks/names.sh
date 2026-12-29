@@ -4,9 +4,11 @@
 # question for a name leaves by the machine's own link, and it goes into the
 # tun. The device is one a small program holds open and nobody reads, with the
 # rules `install_tun_rules` lays, for the seconds of the check: what matters is
-# only by which link a question leaves. First without the unit, where the same
-# question must be seen leaving by the machine's link: a check that cannot fail
-# proves nothing.
+# only by which link a question leaves. First with the unit installed and no
+# ghostlane.service running, where it must not fire and the same question must
+# be seen leaving by the machine's link: a check that cannot fail proves
+# nothing. Then with a stand-in for that service (the unit fires only while the
+# service of its name runs).
 #
 # This takes the machine's traffic into a dead tun for some seconds, and is
 # meant for a throwaway machine (the CI runner).
@@ -39,8 +41,11 @@ dev=ghostlane0
 way="$(ip -4 route show default | awk '{print $5; exit}')"
 [ -n "$way" ] || { echo "::error::no default route"; exit 1; }
 # A machine with the program on it is left as it is.
-if ip link show "$dev" > /dev/null 2>&1 || systemctl cat "$unit" > /dev/null 2>&1; then
-  echo "::error::this machine has $dev or $unit already: the check does not touch them"
+service=ghostlane.service
+stand_in="/etc/systemd/system/$service"
+if ip link show "$dev" > /dev/null 2>&1 || systemctl cat "$unit" > /dev/null 2>&1 ||
+  systemctl cat "$service" > /dev/null 2>&1; then
+  echo "::error::this machine has $dev, $unit or $service already: the check does not touch them"
   exit 1
 fi
 
@@ -111,7 +116,8 @@ cleanup() {
   if [ -f "$work/installed" ]; then
     systemctl stop "$unit" > /dev/null 2>&1 || true
     systemctl disable "$unit" > /dev/null 2>&1 || true
-    rm -f "$installed"
+    systemctl stop "$service" > /dev/null 2>&1 || true
+    rm -f "$installed" "$stand_in"
     systemctl daemon-reload || true
   fi
   resolvectl flush-caches || true
@@ -162,19 +168,24 @@ ask() {
 }
 
 status=0
+install -m 0644 "$root/cli/packaging/$unit" "$installed"
+: > "$work/installed"
+printf '[Service]\nExecStart=/bin/sleep 600\n' > "$stand_in"
+systemctl daemon-reload
+systemctl enable "$unit"
+
 up
-ask "without the unit"
+# time for the unit to have fired, had it been going to
+sleep 3
+ask "without the service"
 if [ "$past" -eq 0 ]; then
-  echo "::error::without the unit no question left by $way: this check cannot see what it is for"
+  echo "::error::with no $service no question left by $way: the unit fired, or this check cannot see what it is for"
   resolvectl status --no-pager || true
   exit 1
 fi
 down
 
-install -m 0644 "$root/cli/packaging/$unit" "$installed"
-: > "$work/installed"
-systemctl daemon-reload
-systemctl enable "$unit"
+systemctl start "$service"
 # the device starts it
 up
 told=0

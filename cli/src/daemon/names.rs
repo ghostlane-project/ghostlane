@@ -4,9 +4,13 @@
 //! do the same (`ServerNames.kt`, `RequestNames.kt`, `HostPin.swift`).
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, ToSocketAddrs as _, UdpSocket};
+use std::path::Path;
 use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
+
+use gl_routes::hev::TUN_NAME;
+use gl_routes::resolvectl;
 
 /// Who is asked behind the machine's own: the apps' list
 /// (`RoutingDefaults.PUBLIC_DNS`), in its order.
@@ -59,6 +63,91 @@ pub fn addresses_of(host: &str) -> Vec<IpAddr> {
         askers.push(Box::new(move || ask(SocketAddr::new(server, 53), &name)));
     }
     first_to_know(askers, SLOW)
+}
+
+/// The `dns` of a room's half while the tun is up: the machine's own
+/// resolvers, then the public ones. To be read before the tun comes up. The
+/// engine asks them over its own sockets, which the tun lets past; the
+/// machine's resolver, which it asks only after them, may by then answer with
+/// the tun's addresses.
+pub(crate) fn engine_dns() -> String {
+    let said = Path::new("/run/systemd/resolve")
+        .is_dir()
+        .then(|| std::fs::read_to_string("/proc/net/route").ok())
+        .flatten()
+        .and_then(|table| default_interface(&table, TUN_NAME))
+        .and_then(|interface| resolvectl(&["dns", &interface]));
+    let file = std::fs::read_to_string("/etc/resolv.conf").unwrap_or_default();
+    dns_list(&own_resolvers(said.as_deref(), &file))
+}
+
+/// The interface the IPv4 default route of the best metric leaves by, `tun`
+/// aside, as `/proc/net/route` says it.
+fn default_interface(table: &str, tun: &str) -> Option<String> {
+    table
+        .lines()
+        .filter_map(|line| {
+            let fields: Vec<&str> = line.split_whitespace().collect();
+            let (interface, to, metric, mask) = (
+                *fields.first()?,
+                *fields.get(1)?,
+                fields.get(6)?.parse::<u32>().ok()?,
+                *fields.get(7)?,
+            );
+            (to == "00000000" && mask == "00000000" && interface != tun)
+                .then_some((metric, interface))
+        })
+        .min_by_key(|(metric, _)| *metric)
+        .map(|(_, interface)| interface.to_string())
+}
+
+/// The machine's own resolvers: what `resolvectl dns <interface>` printed
+/// (`said`), else the nameservers of `resolv_conf`. Each once; a stand-in
+/// ([`stands_in`]) and an address that needs a zone are left out.
+fn own_resolvers(said: Option<&str>, resolv_conf: &str) -> Vec<IpAddr> {
+    let resolver = |word: &str| {
+        let written = word.split('#').next()?;
+        let address = written.parse::<IpAddr>().ok()?;
+        let zoned = matches!(address, IpAddr::V6(a) if a.segments()[0] & 0xffc0 == 0xfe80);
+        (!zoned && !stands_in(&address)).then_some(address)
+    };
+    let mut found: Vec<IpAddr> = said
+        .unwrap_or_default()
+        .split_whitespace()
+        .filter_map(resolver)
+        .collect();
+    if found.is_empty() {
+        found = resolv_conf
+            .lines()
+            .filter_map(|line| {
+                let mut words = line.split_whitespace();
+                (words.next() == Some("nameserver"))
+                    .then(|| words.next())
+                    .flatten()
+            })
+            .filter_map(resolver)
+            .collect();
+    }
+    each_once(found)
+}
+
+fn each_once(addresses: impl IntoIterator<Item = IpAddr>) -> Vec<IpAddr> {
+    let mut out = Vec::new();
+    for address in addresses {
+        if !out.contains(&address) {
+            out.push(address);
+        }
+    }
+    out
+}
+
+/// The `dns` of a room's half: `own`, then the public resolvers, each once.
+fn dns_list(own: &[IpAddr]) -> String {
+    each_once(own.iter().copied().chain(PUBLIC_DNS))
+        .iter()
+        .map(ToString::to_string)
+        .collect::<Vec<_>>()
+        .join(",")
 }
 
 /// The first IPv4 address of `found`, else the first.
@@ -526,6 +615,59 @@ mod tests {
         for address in ["198.17.255.255", "198.20.0.0"] {
             assert!(!stands_in(&address.parse().unwrap()), "{address}");
         }
+    }
+
+    #[test]
+    fn the_resolvers_of_resolvectl_are_read() {
+        let said = "Link 2 (eth0): 192.0.2.53 2001:db8::53 192.0.2.53 9.9.9.9#dns.example\n";
+        let want: Vec<IpAddr> = ["192.0.2.53", "2001:db8::53", "9.9.9.9"]
+            .iter()
+            .map(|a| a.parse().unwrap())
+            .collect();
+        assert_eq!(own_resolvers(Some(said), "nameserver 127.0.0.53\n"), want);
+    }
+
+    #[test]
+    fn the_nameservers_of_resolv_conf_are_read() {
+        let file = "# made by hand\nsearch lan\nnameserver 192.0.2.1 # the router\n\
+                    nameserver\t192.0.2.2\n;nameserver 192.0.2.3\nnameserver fe80::1%eth0\n\
+                    nameserver fe80::2\nnameserver 198.18.0.2\nnameserver 0.0.0.0\n";
+        let want = vec![known(1)[0], known(2)[0]];
+        assert_eq!(own_resolvers(None, file), want);
+        // resolved names none for the link: the file is read
+        assert_eq!(own_resolvers(Some("Link 2 (eth0):\n"), file), want);
+    }
+
+    #[test]
+    fn a_loopback_stub_or_nothing_is_no_resolver() {
+        for file in ["nameserver 127.0.0.53\nnameserver ::1\n", ""] {
+            assert_eq!(own_resolvers(None, file), Vec::<IpAddr>::new());
+            assert_eq!(own_resolvers(Some(""), file), Vec::<IpAddr>::new());
+        }
+    }
+
+    #[test]
+    fn the_public_resolvers_stand_behind_the_machines_own_each_once() {
+        let own = ["192.0.2.53".parse().unwrap(), "1.1.1.1".parse().unwrap()];
+        assert_eq!(
+            dns_list(&own),
+            "192.0.2.53,1.1.1.1,77.88.8.8,9.9.9.9,2a02:6b8::feed:ff,2620:fe::fe,2606:4700:4700::1111"
+        );
+        assert!(dns_list(&[]).starts_with("77.88.8.8,9.9.9.9,"));
+    }
+
+    #[test]
+    fn the_default_routes_interface_is_read() {
+        let table = "Iface\tDestination\tGateway\tFlags\tRefCnt\tUse\tMetric\tMask\n\
+                     ghostlane0\t00000000\t00000000\t0001\t0\t0\t0\t00000000\n\
+                     wlan0\t00000000\t010200C0\t0003\t0\t0\t600\t00000000\n\
+                     eth0\t00000000\t010200C0\t0003\t0\t0\t100\t00000000\n\
+                     eth1\t000200C0\t00000000\t0001\t0\t0\t0\t00FFFFFF\n";
+        assert_eq!(
+            default_interface(table, "ghostlane0").as_deref(),
+            Some("eth0")
+        );
+        assert_eq!(default_interface("", "ghostlane0"), None);
     }
 
     #[test]

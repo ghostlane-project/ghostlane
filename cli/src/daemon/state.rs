@@ -1163,6 +1163,7 @@ impl Daemon {
                         socks_port: 30_000,
                         device_id_path: self.deps.state_dir.join("device-id"),
                         device_id: self.dev_id.clone().unwrap_or_default(),
+                        tun: bringing.mode == "tun",
                     };
                     bringing.engine_obj = Some((self.deps.start_engine)(&params)?);
                     bringing.stage = BringUpStage::ConfirmEngine;
