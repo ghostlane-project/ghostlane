@@ -1,6 +1,6 @@
 # Ghostlane privacy policy
 
-Effective 2026-10-20. Applies to the Ghostlane app on iOS, Android, macOS, Windows
+Effective 2026-12-29. Applies to the Ghostlane app on iOS, Android, macOS, Windows
 and Linux, published from this repository.
 
 ## What the app collects
@@ -33,10 +33,7 @@ device to the provider. When the app cannot read the identifier it has, it sends
 none rather than a new one.
 
 What a provider keeps is the provider's to say, and deleting it is asked of the
-provider. ProofKit's platform forgets a device 180 days after its last refresh,
-and every device on a link when the provider resets that link; a device the
-provider removed is kept as removed, so that it stays refused, for as long as the
-removal stands.
+provider.
 
 ## What stays on your device
 
@@ -79,12 +76,19 @@ None of this leaves the device unless you export and send it yourself.
   home screen is in the foreground, so the app can show the channel's response
   time.
 - **Smart connect**, before connecting to a server
-  published over more than one kind of connection (on by default; off in the
-  server-list settings). Through each kind it tries: one request to
+  published over more than one kind of connection (on by default; switched off in
+  Settings). Through each kind it tries: one request to
   `www.gstatic.com/generate_204` and a 64 KB download from `speed.cloudflare.com`,
   or from `ajax.googleapis.com` when that site refuses the server's address.
   Outside any tunnel: one request each to `www.gstatic.com/generate_204` and
   `ya.ru`, to recognise a network that lets only domestic sites through.
+- **Checks during a connection**, so that a server that stopped answering is
+  noticed. When your traffic is sent and next to nothing comes back, the app
+  sends small HTTPS requests through the tunnel: on Android and a computer to
+  `www.gstatic.com/generate_204` and, if that brings nothing, to the tunnel check
+  above; on iPhone and iPad, with Smart connect on, to `www.gstatic.com/generate_204` and
+  `cp.cloudflare.com/generate_204`. With Smart connect on, the other servers it
+  may move to are first checked the same way as before a connection.
 - **Room checks** for olcRTC rooms. The app asks `proofkit.org` how full each
   room is, naming the room by a one-way handle derived from its key (the first
   16 hex digits of its SHA-256), never the key itself. When the app measures a
