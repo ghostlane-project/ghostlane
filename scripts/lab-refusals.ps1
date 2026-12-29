@@ -1,28 +1,20 @@
 $ErrorActionPreference = 'Continue'
-function Ask($index, $how, $address, $port = 443) { python scripts/lab-refusals.py $index $how $address $port }
-Get-NetIPInterface -AddressFamily IPv4 | Format-Table InterfaceIndex, InterfaceAlias, InterfaceMetric, ConnectionState | Out-String | Write-Host
 $route = Get-NetRoute -DestinationPrefix '0.0.0.0/0' | Sort-Object { $_.RouteMetric + (Get-NetIPInterface -InterfaceIndex $_.InterfaceIndex -AddressFamily IPv4).InterfaceMetric } | Select-Object -First 1
 $main = $route.InterfaceIndex
-$me = (Get-NetIPAddress -InterfaceIndex $main -AddressFamily IPv4 | Select-Object -First 1)
-$dead = ($me.IPAddress -replace '\.\d+$', '.253')
-Write-Host "main $main gateway $($route.NextHop) dead $dead"
-Write-Host '== as it is'; Ask $main bound 1.1.1.1
-$other = Get-NetIPInterface -AddressFamily IPv4 | Where-Object { $_.InterfaceIndex -ne $main -and $_.InterfaceAlias -notlike 'Loopback*' } | Select-Object -First 1
-if ($other) { Write-Host "== an adapter with no gateway ($($other.InterfaceAlias))"; Ask $other.InterfaceIndex bound 1.1.1.1 }
-Write-Host '== a /32 on the link, no gateway'
-New-NetRoute -DestinationPrefix 9.9.9.9/32 -InterfaceIndex $main -NextHop 0.0.0.0 -PolicyStore ActiveStore | Out-Null
-Ask $main bound 9.9.9.9; Ask $main free 9.9.9.9
-Write-Host '== a /32 by a gateway that is not there'
-New-NetRoute -DestinationPrefix 8.8.4.4/32 -InterfaceIndex $main -NextHop $dead -PolicyStore ActiveStore | Out-Null
-Ask $main bound 8.8.4.4; Ask $main free 8.8.4.4
-Write-Host '== refused by the firewall'
-New-NetFirewallRule -DisplayName lab -Direction Outbound -Action Block -RemoteAddress 1.0.0.1 | Out-Null
-Ask $main bound 1.0.0.1
-Write-Host '== addresses that are nobody''s: a made-up range, the link itself, documentation'
-Ask $main bound 198.18.0.5; Ask $main bound 192.0.2.1; Ask $main bound $dead
+$me = (Get-NetIPAddress -InterfaceIndex $main -AddressFamily IPv4 | Select-Object -First 1).IPAddress
+Write-Host "main $main ($($route.InterfaceAlias)) at $me by $($route.NextHop)"
+Write-Host '== a filter at each outbound layer'
+python scripts/lab-refusals.py filters $main $me
+Write-Host '== a router that says so'
+Set-NetFirewallProfile -All -Enabled False
+python scripts/lab-refusals.py icmp $main $me
+Set-NetFirewallProfile -All -Enabled True
+$other = Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.InterfaceIndex -ne $main -and $_.InterfaceAlias -like 'vEthernet*' } | Select-Object -First 1
 if ($other) {
-  Write-Host '== both halves of the internet on the other adapter'
-  New-NetRoute -DestinationPrefix 0.0.0.0/1 -InterfaceIndex $other.InterfaceIndex -NextHop 0.0.0.0 -PolicyStore ActiveStore | Out-Null
-  Ask $main bound 1.1.1.1; Ask $main free 1.1.1.1
+  $dead = ($other.IPAddress -replace '\.\d+$', '.77')
+  Write-Host "== a neighbour and a gateway that do not answer, on $($other.InterfaceAlias) ($($other.IPAddress), asking $dead)"
+  New-NetRoute -DestinationPrefix 9.9.9.9/32 -InterfaceIndex $other.InterfaceIndex -NextHop $dead -PolicyStore ActiveStore | Out-Null
+  python scripts/lab-refusals.py neighbour $main $me $other.InterfaceIndex $dead
+  Get-NetNeighbor -InterfaceIndex $other.InterfaceIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue | Format-Table IPAddress, State | Out-String | Write-Host
 }
 exit 0
