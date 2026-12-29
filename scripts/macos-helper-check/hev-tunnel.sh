@@ -325,7 +325,8 @@ expect "the server answers as before" "$(answered -4 "http://$SERVER/")" '^a ser
 say "a session's hold from one tunnel to the next"
 ask "$(request tun utun238 passing)" > /dev/null
 expect "asked to keep it, a stop leaves the hold" "$(ask "$(request stop keep)")" '^ok=True state=idle hold=True '
-expect "and nothing goes out meanwhile" "$(curl -s -o /dev/null -m 5 --interface "$IF" "http://$SERVER/" && echo answered || echo refused)" '^refused$'
+# Asked for less long than the hold is given here, or the answer after its end would count.
+expect "and nothing goes out meanwhile" "$(curl -s -o /dev/null -m 2 --interface "$IF" "http://$SERVER/" && echo answered || echo refused)" '^refused$'
 expect "the next tunnel comes up behind it" "$(ask "$(request tun utun238 passing)")" '^ok=True state=running hold=True '
 sleep 5
 expect "and keeps it" "$(standing)" '^stands$'
