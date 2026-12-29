@@ -69,7 +69,7 @@ On Windows the Gradle build makes `hev.exe` and fetches Wintun itself
 (`scripts/build-hev-windows.sh`), so run it from the Developer prompt. `GHOSTLANE_HEV_DIR`
 names a folder that already holds both.
 
-On a Mac the system-wide tunnel needs hev as well, before you package:
+On a Mac the package needs hev as well. Build it before you package:
 
 ```bash
 bash scripts/build-hev-macos.sh androidApp/src/main/jni/hev-socks5-tunnel out/hev-macos

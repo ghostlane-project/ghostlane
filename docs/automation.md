@@ -18,7 +18,7 @@ Connect once in the app first: the iPhone asks whether the app may add a VPN, an
 
 Automation apps such as Tasker, Automate and MacroDroid can connect and disconnect the tunnel with an intent. It is a setting, and it is off until you turn it on.
 
-Open **Settings**, **More connection settings**, **Control from other apps**. It is off by default. With it off, the app does nothing when it receives one of the three intents, and does not answer.
+Open **Settings**, **More connection settings**, **Control from other apps**. With it off, the app does nothing when it receives one of the three intents, and does not answer.
 
 Turn it on only if you want an automation app to control the VPN: any app on the phone can then send the same intents, including a disconnect. There is no other check.
 
