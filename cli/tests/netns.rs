@@ -28,7 +28,7 @@ use ghostlane_cli::daemon::routes::RulesRoutes;
 use ghostlane_cli::daemon::{Daemon, Deps, Engine, Front, FrontParams, OlcrtcParams};
 use ghostlane_cli::ipc::{Request, Response, VersionInfo};
 use ghostlane_cli::store::{self, Selection, Subscription};
-use gl_routes::hev::{Hev, HevParams, TUN_NAME};
+use gl_routes::hev::{HevParams, TUN_NAME};
 use gl_routes::{
     Manager, KILL_SWITCH_DROP, KILL_SWITCH_LAN, KILL_SWITCH_SELF, OWN_ADDRESS_PRIORITY,
 };
@@ -36,6 +36,8 @@ use gocompat::time::Timestamp;
 
 const HOST: &str = "198.51.100.1";
 const PEER: &str = "198.51.100.2";
+const LAN_HOST: &str = "10.77.0.1";
+const LAN_PEER: &str = "10.77.0.2";
 /// The "SSH client on the internet": behind the peer, no route in main.
 const FAR: &str = "192.0.2.5";
 const INTERNET: &str = "203.0.113.10";
@@ -151,6 +153,9 @@ fn topology() -> Peer {
     in_peer(&["addr", "add", &format!("{PEER}/24"), "dev", "gl-veth1"]);
     in_peer(&["addr", "add", &format!("{FAR}/32"), "dev", "gl-veth1"]);
     in_peer(&["link", "set", "gl-veth1", "up"]);
+    // the local network: a private pair beside the public one
+    ip(&["addr", "add", &format!("{LAN_HOST}/24"), "dev", "gl-veth0"]);
+    in_peer(&["addr", "add", &format!("{LAN_PEER}/24"), "dev", "gl-veth1"]);
     // default via the peer, so the far client's replies have a route in main
     ip(&["route", "add", "default", "via", PEER]);
     // Strict reverse-path filtering, as on RHEL-family hosts: the reverse
@@ -261,6 +266,7 @@ fn dial_read(target: &str) -> std::io::Result<String> {
 struct FakeSocks {
     addr: String,
     stop: Arc<AtomicBool>,
+    accepting: Mutex<Option<JoinHandle<()>>>,
 }
 
 impl FakeSocks {
@@ -273,7 +279,7 @@ impl FakeSocks {
             .to_string();
         let stop = Arc::new(AtomicBool::new(false));
         let (flag, user, pass) = (Arc::clone(&stop), user.to_string(), pass.to_string());
-        thread::spawn(move || {
+        let accepting = thread::spawn(move || {
             while !flag.load(Ordering::SeqCst) {
                 match listener.accept() {
                     Ok((conn, _)) => {
@@ -287,11 +293,19 @@ impl FakeSocks {
                 }
             }
         });
-        Ok(FakeSocks { addr, stop })
+        Ok(FakeSocks {
+            addr,
+            stop,
+            accepting: Mutex::new(Some(accepting)),
+        })
     }
 
     fn close(&self) {
         self.stop.store(true, Ordering::SeqCst);
+        // the port is free when this returns: the next line takes it
+        if let Some(thread) = self.accepting.lock().expect("accepting").take() {
+            let _ = thread.join();
+        }
     }
 }
 
@@ -408,18 +422,13 @@ impl Engine for SimEngine {
 
 /// The tun (hev) and the probe inbound, one front.
 struct TunFront {
-    hev: Option<Hev>,
     probe: FakeSocks,
 }
 
 impl Front for TunFront {
     fn close(&self) -> Result<(), String> {
-        let result = match &self.hev {
-            Some(hev) => hev.close(),
-            None => Ok(()),
-        };
         self.probe.close();
-        result
+        Ok(())
     }
 }
 
@@ -466,28 +475,26 @@ fn deps(sim: &Sim) -> Deps {
     };
     let start_front = {
         let (hev, dir) = (sim.hev.clone(), sim.dir.join("hev"));
+        let tun = rules.tun();
         Box::new(move |p: &FrontParams| -> Result<Box<dyn Front>, String> {
             let probe = FakeSocks::serve(&p.probe_listen, &p.probe_user, "pp")?;
-            let hev = if p.mode == "tun" {
+            if p.mode == "tun" && !p.preflight {
+                // as the program does: the tun sends to the probe's port,
+                // which the next line listens on
                 let params = HevParams {
                     binary: hev.clone(),
                     work_dir: dir.clone(),
-                    socks_addr: upstream.clone(),
-                    user: "u".to_string(),
-                    pass: "p".to_string(),
+                    socks_addr: p.probe_listen.clone(),
+                    user: p.probe_user.clone(),
+                    pass: "pp".to_string(),
                     bypass_uid: Some(UID as u32),
                 };
-                match Hev::start(Arc::clone(&manager), &params) {
-                    Ok(hev) => Some(hev),
-                    Err(err) => {
-                        probe.close();
-                        return Err(err);
-                    }
+                if let Err(err) = tun.stand(&manager, &params) {
+                    probe.close();
+                    return Err(err);
                 }
-            } else {
-                None
-            };
-            Ok(Box::new(TunFront { hev, probe }) as Box<dyn Front>)
+            }
+            Ok(Box::new(TunFront { probe }) as Box<dyn Front>)
         })
     };
     let clock: Clock = Arc::new(Timestamp::now);
@@ -495,7 +502,8 @@ fn deps(sim: &Sim) -> Deps {
         config_path: sim.dir.join("config.yaml"),
         state_dir: sim.dir.clone(),
         socket_path: None,
-        fetch: Box::new(|_, _| Err(FetchError::other("no lists are fetched here"))),
+        fetch: Box::new(|_, _, _| Err(FetchError::other("no lists are fetched here"))),
+        names_inside: Box::new(|| true),
         device: Device {
             os: "Linux".to_string(),
             ..Device::default()
@@ -702,6 +710,14 @@ fn netns_tun_end_to_end() {
         status.contains("204"),
         "through the tun and the front: {status:?}"
     );
+    // A socket bound to the host's address starts nothing beside the tun.
+    let bound = connect_from(
+        HOST.parse().expect("host"),
+        format!("{INTERNET}:80").parse().expect("internet"),
+        Duration::from_secs(3),
+    )
+    .expect_err("bound to the host's address");
+    assert_eq!(bound.raw_os_error(), Some(libc::ECONNREFUSED), "{bound}");
     // 3. IPv6 is refused, not leaked: the tun may accept the SYN before the
     // line rejects the connection, so no data may flow either way.
     if let Ok(mut c6) = TcpStream::connect_timeout(
@@ -803,15 +819,29 @@ fn netns_kill_switch() {
     closed("at boot");
     inbound("inbound under the switch");
     let lan = TcpStream::connect_timeout(
-        &format!("{PEER}:9").parse().expect("peer"),
+        &format!("{LAN_PEER}:9").parse().expect("peer"),
         Duration::from_secs(2),
     )
     .expect_err("nothing listens on the peer's port 9");
     assert_eq!(
         lan.raw_os_error(),
         Some(libc::ECONNREFUSED),
-        "the LAN (a specific route in main) is not killed: {lan}"
+        "the LAN (a private range with a route in main) is not killed: {lan}"
     );
+    // a route in main that is not of the local network's ranges does not pass
+    let pushed = TcpStream::connect_timeout(
+        &format!("{PEER}:9").parse().expect("peer"),
+        Duration::from_secs(2),
+    )
+    .expect_err("a public range");
+    assert_eq!(pushed.raw_os_error(), Some(libc::EHOSTUNREACH), "{pushed}");
+    // nor do names to a resolver on the local network
+    let names = TcpStream::connect_timeout(
+        &format!("{LAN_PEER}:53").parse().expect("peer"),
+        Duration::from_secs(2),
+    )
+    .expect_err("port 53 of the router");
+    assert_eq!(names.raw_os_error(), Some(libc::EHOSTUNREACH), "{names}");
     // 2. the line comes up: open through the tun only
     *world.alive.lock().expect("alive") = true;
     daemon.wait_state("up");
@@ -830,7 +860,10 @@ fn netns_kill_switch() {
         assert!(Instant::now() < until, "the line never went down");
         thread::sleep(Duration::from_millis(50));
     }
-    closed("between lines");
+    // the tun stays for the next try or goes with giving up: either way
+    // nothing reaches the internet host
+    let got = dial_read(&format!("{INTERNET}:80")).unwrap_or_default();
+    assert!(got.is_empty(), "between lines nothing goes out: {got:?}");
     inbound("inbound between lines");
     // 4. disconnect gives the box back: the SYN reaches the internet host directly
     daemon.call("disconnect");

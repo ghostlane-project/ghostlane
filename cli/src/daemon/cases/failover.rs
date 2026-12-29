@@ -103,13 +103,13 @@ pub fn watcher_stops_before_clear() {
     rig.call("disconnect");
     rig.wait_state("idle");
     let events = rig.events();
-    assert_eq!(engine::count(&events, "watch"), 2, "{events}");
-    assert_eq!(engine::count(&events, "watch-stop"), 2, "{events}");
-    assert_eq!(
-        events
-            .matches("watch-stop front-close engine-stop routes:clear")
-            .count(),
-        2,
+    // one tun for both lines: its watcher and its rules outlive the change,
+    // and go after the last line's processes at the disconnect
+    assert_eq!(engine::count(&events, "watch"), 1, "{events}");
+    assert_eq!(engine::count(&events, "watch-stop"), 1, "{events}");
+    assert_eq!(engine::count(&events, "routes:tun-off"), 1, "{events}");
+    assert!(
+        events.ends_with("front-close engine-stop watch-stop routes:tun-off routes:clear"),
         "{events}"
     );
 }

@@ -34,6 +34,11 @@ pub struct WorldState {
     /// What the list host's answer says about the seller's controls.
     pub seller: gl_links::SellerControls,
     pub fetches: usize,
+    /// The line each fetch was asked through, `None` for a direct one.
+    pub vias: Vec<Option<String>>,
+    /// A name asked of the system passes the tun by.
+    pub names_leak: bool,
+    pub tun_dead: bool,
     pub devices: Vec<Device>,
     pub engine_err: BTreeMap<String, String>,
     /// What each room's engine was told of the tun.
@@ -69,6 +74,9 @@ pub fn world(body: Vec<u8>) -> World {
         refusals: BTreeMap::new(),
         seller: gl_links::SellerControls::default(),
         fetches: 0,
+        vias: Vec::new(),
+        names_leak: false,
+        tun_dead: false,
         devices: Vec::new(),
         engine_err: BTreeMap::new(),
         engine_tun: Vec::new(),
@@ -184,6 +192,12 @@ impl Routes for RecordingRoutes {
             .rec("routes:killswitch-off");
         Ok(())
     }
+    fn close_tun(&self) {
+        self.world.lock().expect("world").rec("routes:tun-off");
+    }
+    fn tun_alive(&self) -> bool {
+        !self.world.lock().expect("world").tun_dead
+    }
     fn watch(&self, _id: usize) -> Result<(), String> {
         self.world.lock().expect("world").rec("watch");
         Ok(())
@@ -199,9 +213,10 @@ impl Routes for RecordingRoutes {
 /// so the cases can check that a credential never reaches a log.
 pub fn fetch(world: &World) -> super::Fetch {
     let world = Arc::clone(world);
-    Box::new(move |url, device| {
+    Box::new(move |url, device, via| {
         let mut state = world.lock().expect("world");
         state.fetches += 1;
+        state.vias.push(via.map(|via| via.address.clone()));
         state.devices.push(device);
         let body = state
             .bodies
@@ -346,6 +361,10 @@ pub fn deps(
         }),
         probe,
         probe_inbound,
+        names_inside: {
+            let world = Arc::clone(world);
+            Box::new(move || !world.lock().expect("world").names_leak)
+        },
         clock: clock_handle,
         advance,
         logf,

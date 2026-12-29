@@ -103,6 +103,11 @@ pub fn follow_at(shell: &mut Shell<'_>, socket: &Path, pace: &Pace) -> u8 {
         };
         if status.state == "up" {
             print_up(shell, &status);
+            if status.names_outside {
+                let head = shell.paint(Tone::Bad, "up, names go outside");
+                sayln!(shell.out, "\n{head}: {}", crate::commands::NAMES_OUTSIDE);
+                return 4;
+            }
             return 0;
         }
         if status.state != "connecting" && status.state != "failed" {

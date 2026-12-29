@@ -134,6 +134,10 @@ pub struct Status {
     /// Left out where it has a user of its own, as the packages make it.
     #[serde(skip_serializing_if = "is_false")]
     pub runs_as_root: bool,
+    /// The line is up in tun mode and a name asked of this system did not go
+    /// into the tunnel.
+    #[serde(skip_serializing_if = "is_false")]
+    pub names_outside: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub line: Option<EntryView>,
     #[serde(skip_serializing_if = "Option::is_none")]
