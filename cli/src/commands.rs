@@ -91,9 +91,9 @@ const HELP_ADD: &str = r#"ghostlane add <source>
 Adds a subscription and fetches it at once. <source> is one of:
   -                   asks for the link, and does not show it; in a script, or
                       with < link.txt, the link is read from the input
-  a list URL          https://provider.example/sub/…  (the ?c=olcbox variant of a partner list)
+  a list URL          https://provider.example/sub/…  (as your provider gives it)
   a ghostlane:// link ghostlane://add?url=…  or  ghostlane://add/<url>
-  one line            'olcrtc://telemost?vp8channel@…#<key>$DE · olcRTC', a vless:// or a
+  one line            'olcrtc://dion?vp8channel@…#<key>$DE · olcRTC', a vless:// or a
                       hysteria2:// (hy2://) line, as a provider hands them out
 
 The list is refreshed on the interval the provider announces (default every
@@ -106,7 +106,7 @@ Examples:
   ghostlane add -
   ghostlane add - < link.txt
   ghostlane add 'https://sub.example/sub/a1b2c3/token?c=olcbox'
-  ghostlane add 'olcrtc://wbstream?vp8channel@room_x#<64 hex>$DE · VP8 · WB'
+  ghostlane add 'olcrtc://dion?vp8channel@room_x#<64 hex>$DE · VP8 · DION'
   ghostlane add 'vless://<uuid>@203.0.113.9:443?type=tcp&security=reality&sni=…&pbk=…&sid=…&flow=xtls-rprx-vision#DE'
 "#;
 
@@ -122,8 +122,8 @@ printed under the table.
 Example:
   ghostlane list
   #  COUNTRY  KIND    CARRIER   LABEL
-  1  DE       olcrtc  telemost  🇩🇪 DE · VP8
-  2  DE       olcrtc  wbstream  🇩🇪 DE · VP8 · WB
+  1  DE       olcrtc  dion      🇩🇪 DE · VP8
+  2  DE       olcrtc  mtslink   🇩🇪 DE · VP8 · MTS
 "#;
 
 const HELP_CONNECT: &str = r#"ghostlane connect <selector> [--tun [--kill-switch] | --proxy] [--subscription <url-prefix>]

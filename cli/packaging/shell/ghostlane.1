@@ -57,9 +57,9 @@ ghostlane add <source>
 Adds a subscription and fetches it at once. <source> is one of:
   \-                   asks for the link, and does not show it; in a script, or
                       with < link.txt, the link is read from the input
-  a list URL          https://provider.example/sub/\[u2026]  (the ?c=olcbox variant of a partner list)
+  a list URL          https://provider.example/sub/\[u2026]  (as your provider gives it)
   a ghostlane:// link ghostlane://add?url=\[u2026]  or  ghostlane://add/<url>
-  one line            \(aqolcrtc://telemost?vp8channel@\[u2026]#<key>$DE \[u00B7] olcRTC\(aq, a vless:// or a
+  one line            \(aqolcrtc://dion?vp8channel@\[u2026]#<key>$DE \[u00B7] olcRTC\(aq, a vless:// or a
                       hysteria2:// (hy2://) line, as a provider hands them out
 
 The list is refreshed on the interval the provider announces (default every
@@ -72,7 +72,7 @@ Examples:
   ghostlane add \-
   ghostlane add \- < link.txt
   ghostlane add \(aqhttps://sub.example/sub/a1b2c3/token?c=olcbox\(aq
-  ghostlane add \(aqolcrtc://wbstream?vp8channel@room_x#<64 hex>$DE \[u00B7] VP8 \[u00B7] WB\(aq
+  ghostlane add \(aqolcrtc://dion?vp8channel@room_x#<64 hex>$DE \[u00B7] VP8 \[u00B7] DION\(aq
   ghostlane add \(aqvless://<uuid>@203.0.113.9:443?type=tcp&security=reality&sni=\[u2026]&pbk=\[u2026]&sid=\[u2026]&flow=xtls\-rprx\-vision#DE\(aq
 .fi
 .TP
@@ -95,8 +95,8 @@ printed under the table.
 Example:
   ghostlane list
   #  COUNTRY  KIND    CARRIER   LABEL
-  1  DE       olcrtc  telemost  \[u1F1E9]\[u1F1EA] DE \[u00B7] VP8
-  2  DE       olcrtc  wbstream  \[u1F1E9]\[u1F1EA] DE \[u00B7] VP8 \[u00B7] WB
+  1  DE       olcrtc  dion      \[u1F1E9]\[u1F1EA] DE \[u00B7] VP8
+  2  DE       olcrtc  mtslink   \[u1F1E9]\[u1F1EA] DE \[u00B7] VP8 \[u00B7] MTS
 .fi
 .TP
 .B \-\-json
