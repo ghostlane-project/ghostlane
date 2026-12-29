@@ -44,7 +44,7 @@ On Android you can also share a link from a chat or browser to Ghostlane. To pas
 Pick a server and press **Connect**. The strip at the top shows the time, the traffic and the delay.
 
 - **Find a server.** Use **Search servers**, the protocol chips, or **Change sorting** (provider's order, latency, name). Press a list's title to fold it. **Pin to the top** keeps a server in sight even when its list is folded.
-- **Latency.** **Measure latency** on a list's title row measures its servers, **Measure** on a card one server. A room has no address, so it is measured only while you are connected to it.
+- **Latency.** **Measure latency** on a list's title row measures its servers, **MEASURE** on a card one server. A room has no address, so it is measured only while you are connected to it.
 - **Lowest latency** is a row at the top of a list. Press it and connect: the app measures for up to six seconds and takes the fastest. If that one fails, it tries the next, three at most. It does not join rooms to measure them.
 - **Smart connect** (on at first) uses the first protocol of your server that works. If none does, it takes another server from the list, of the same country first, with an olcRTC room last. If your server stops answering during a session, it moves to another of the same country. It says when it moves. On a computer in Proxy mode it does not notice a server that has only gone quiet. See [protocols](protocols.md#smart-connect).
 
@@ -78,7 +78,7 @@ A kill switch blocks traffic when the VPN is down, instead of letting it go out 
 | Linux | the same row | Connect again, or turn the switch off; both ask for the administrator password |
 | Windows | none | |
 
-On Mac and Linux the block does not survive a restart of the computer. On Linux it also does not cover programs running as root.
+On Mac and Linux the block does not survive a restart of the computer. On Linux it blocks your home network too, and does not cover programs running as root.
 
 ## Notifications, tile, tray and menu bar
 
@@ -100,7 +100,7 @@ Android phones can also warn you that a list is about to expire.
 
 - **Android tile:** open Quick Settings, press the edit button, add **Ghostlane**. Until you have allowed the VPN, it opens the app.
 - **iPhone and iPad, iOS 18 and newer:** add the **Ghostlane** switch to Control Centre, the Lock Screen or the Action button. See also [Shortcuts and Siri](automation.md).
-- **Computers:** the tray or menu bar icon offers the state, **Open**, **Connect** or **Disconnect**, **Settings** and **Quit**. Closing the window keeps Ghostlane running there. Where there is no tray, closing asks **Disconnect and quit** or **Keep running**, and **Quit** is in Settings. Windows and Linux notify you if the VPN drops while the window is hidden.
+- **Computers:** the tray or menu bar icon offers the state, **Open**, **Connect** or **Disconnect**, **Settings** and **Quit**. Closing the window keeps Ghostlane running there. Where there is no tray, closing while connected asks **Disconnect and quit** or **Keep running**, and **Quit** is in Settings. Windows and Linux notify you if the VPN drops while the window is hidden.
 
 ## Updates
 
@@ -116,7 +116,7 @@ Google Play and the App Store update the app themselves. The APK, Mac, Windows a
 | **Application updates** | How often it looks for a new version | 24 hours | APK, Mac, Windows, Linux |
 | **Leave the Dock when closed** | No Dock icon while the window is closed | off | Mac |
 | **Theme** | **Dark**, **Light** or **Like the system** | Dark | all |
-| **Connection mode** | **TUN** (Android) or **System-wide tunnel**, or **Proxy** | the whole device | Android, Mac, Windows |
+| **Connection mode** | **TUN** (Android) or **System-wide tunnel**, or **Proxy** | the whole device; on a Mac Proxy, until its helper is installed | Android, Mac, Windows |
 | **Routing** | Which sites use the VPN | everything; a country bypass on Android, iOS and Mac if your system region is Russia, Iran or China | all |
 | **Split tunneling** | Which apps use the VPN | all apps | Android, TV |
 | **Apps outside the VPN** | Programs that go around it | none | Windows |
@@ -125,7 +125,7 @@ Google Play and the App Store update the app themselves. The APK, Mac, Windows a
 | same: **System-wide tunnel** | Installs the Mac helper | not installed | Mac |
 | same: **SOCKS5 and LAN sharing** | [Lends the VPN](lan-sharing.md) to your home network | off | Mac, Windows, Linux |
 | same: **Kill switch** | Blocks traffic without the VPN | off | iPhone, Mac, Linux |
-| **My server lists** | Share, refresh, remove, or copy a server for a router | | all |
+| **My server lists** | Share, refresh, remove, or copy a server for a router | | all; the copy not on iPhone |
 | **List updates**: **Auto update**, **Update interval** | Fetches lists by itself | on, every hour | all |
 | same: **Notify about updates**, **Update on open** | A message; a fetch at each start | on; off | all |
 | same: sort, **Prevent duplicates**, **Collapsible server lists** | How lists look and merge | provider's order; on; on | all |

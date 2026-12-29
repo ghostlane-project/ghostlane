@@ -104,7 +104,7 @@ with SHA256 sums and a build provenance attestation.
 
 | Protocol | Looks like |
 | --- | --- |
-| olcRTC | a video call on a meeting service: Yandex Telemost, WB Stream, Sber SaluteJazz, VK Calls, MTS Link, DION, Kontur Talk, VK Teams, Bitrix24 or Jitsi |
+| olcRTC | a video call on a meeting service: Sber SaluteJazz, VK Calls, MTS Link, DION, Kontur Talk, VK Teams, Bitrix24 or Jitsi |
 | [WebTunnel](docs/protocols.md#webtunnel) | a visit to an ordinary website |
 | VLESS with Reality or TLS, XHTTP, Hysteria2, Trojan, Shadowsocks, VMess, SOCKS5 | the protocol your server runs |
 

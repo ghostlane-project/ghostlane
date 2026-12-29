@@ -489,7 +489,7 @@ new file.
 
 ## Copy one server from the app
 
-The app can hand a server to XKeen or Podkop, which then dial it themselves.
+The app, except on an iPhone, can hand a server to XKeen or Podkop, which then dial it themselves.
 No Ghostlane on the router, and no failover between servers.
 
 1. In the app open **Settings**, then **My server lists**.
