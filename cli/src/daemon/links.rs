@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 use std::sync::{PoisonError, RwLock};
 
 use base64::Engine as _;
+use gl_links::{server_key_of, split_transport};
 use sha2::{Digest as _, Sha256};
 
 use crate::store::{self, Cache, Headers};
@@ -49,6 +50,8 @@ pub struct OlcrtcLine {
     pub transport: String,
     pub room: String,
     pub key: String,
+    /// The server's public key; empty when the line names none.
+    pub server_key: String,
     pub label: String,
 }
 
@@ -342,8 +345,8 @@ fn parse_olcrtc(raw: &str) -> Option<OlcrtcLine> {
     let at = body[question + 1..].find('@')? + question + 1;
     let hash = body[at + 1..].find('#')? + at + 1;
     let provider = normalize_provider(&body[..question])?;
-    let tokens: Vec<&str> = body[question + 1..at].split('&').collect();
-    let transport = normalize_transport(tokens.first().copied()?)?;
+    let (name, options) = split_transport(&body[question + 1..at]);
+    let transport = normalize_transport(name)?;
     let before_label = body.len();
     let percent = body[hash + 1..].find('%').map(|at| at + hash + 1);
     let dollar = body[hash + 1..].find('$').map(|at| at + hash + 1);
@@ -353,7 +356,8 @@ fn parse_olcrtc(raw: &str) -> Option<OlcrtcLine> {
         .min()?;
     let room = body[at + 1..hash].trim();
     let key = body[hash + 1..key_end].trim();
-    if room.is_empty() || !is_hex64(key) {
+    let server_key = server_key_of(&body[hash + 1..], &options).unwrap_or_default();
+    if room.is_empty() || !is_hex64(key) || !(server_key.is_empty() || is_hex64(server_key)) {
         return None;
     }
     let label = dollar
@@ -366,6 +370,7 @@ fn parse_olcrtc(raw: &str) -> Option<OlcrtcLine> {
         transport,
         room: room.to_string(),
         key: key.to_string(),
+        server_key: server_key.to_string(),
         label,
     })
 }
@@ -1104,5 +1109,22 @@ mod address_tests {
         ] {
             assert!(!one(raw).connectable(), "{raw}");
         }
+    }
+}
+
+#[cfg(test)]
+mod server_key_tests {
+    use super::*;
+
+    #[test]
+    fn a_line_keeps_its_server_key_and_a_bad_one_is_no_line() {
+        let (key, pin) = ("0a".repeat(32), "a1".repeat(32));
+        let line = |tail: &str| format!("olcrtc://jitsi?datachannel@room#{key}{tail}$DE");
+        let read = |tail: &str| parse_olcrtc(&line(tail)).map(|l| l.server_key);
+        assert_eq!(read(""), Some(String::new()));
+        assert_eq!(read(&format!("%server-key={pin}")), Some(pin.clone()));
+        assert_eq!(read("%server-key=abc"), None);
+        let shared = format!("olcrtc://jitsi?vp8channel<vp8-fps=30>@room#{key}");
+        assert!(parse_olcrtc(&shared).is_some(), "as the apps share it");
     }
 }

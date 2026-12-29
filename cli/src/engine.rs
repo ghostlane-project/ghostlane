@@ -379,6 +379,10 @@ pub fn room_session(
     if !line.transport.is_empty() {
         room["transport"] = json!(line.transport);
     }
+    // Only when the line names one: the room half refuses a field it does not know.
+    if !line.server_key.is_empty() {
+        room["server_key"] = json!(line.server_key);
+    }
     if !params.device_id.is_empty() {
         room["device_id"] = json!(params.device_id);
     }
@@ -1225,6 +1229,7 @@ mod tests {
                 transport: String::new(),
                 room: "tcp://127.0.0.1:1/r".into(),
                 key: "00".repeat(32),
+                server_key: String::new(),
                 label: "t".into(),
             },
             socks_port: 30_000,
@@ -1234,6 +1239,17 @@ mod tests {
         };
         let guests = Path::new("/var/lib/ghostlane/room-guests.json");
         let kept = room_session(&params, &("u".into(), "p".into()), None, Some(guests), None);
+        assert!(kept["room"].get("server_key").is_none());
+        let mut pinned = OlcrtcParams {
+            line: params.line.clone(),
+            socks_port: params.socks_port,
+            device_id_path: params.device_id_path.clone(),
+            device_id: params.device_id.clone(),
+            tun: params.tun,
+        };
+        pinned.line.server_key = "a1".repeat(32);
+        let half = room_session(&pinned, &("u".into(), "p".into()), None, None, None);
+        assert_eq!(half["room"]["server_key"], "a1".repeat(32));
         assert_eq!(
             kept["room"]["guest_store"],
             "/var/lib/ghostlane/room-guests.json"

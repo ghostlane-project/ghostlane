@@ -22,5 +22,8 @@ pub use list::{
     group_by_country, parse_headers, refusal_text, select, seller_controls, AnswerRefusal, Entry,
     Expire, Group, Headers, InfoBlock, Kind, SellerControls, UserInfo,
 };
-pub use olcrtc::{normalize_provider, normalize_transport, parse_olcrtc, OlcrtcLine};
+pub use olcrtc::{
+    normalize_provider, normalize_transport, parse_olcrtc, server_key_of, split_transport,
+    OlcrtcLine,
+};
 pub use share::{parse_hy2, parse_vless, Hy2Line, Relay, Transport, VlessLine};
