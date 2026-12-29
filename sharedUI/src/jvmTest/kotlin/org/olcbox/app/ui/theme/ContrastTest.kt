@@ -1,31 +1,90 @@
 package org.olcbox.app.ui.theme
 
+import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
+import org.olcbox.app.ui.components.kit.PK_FOCUS_INNER
 import kotlin.test.Test
 import kotlin.test.assertTrue
 
-/** The small text of this app is 9 and 10 sp: it needs 4.5 to 1 on whatever it is written on. */
+/**
+ * The small text of this app is 9 and 10 sp: it needs 4.5 to 1 on whatever it is
+ * written on, in either look.
+ */
 class ContrastTest {
-    private val colors = OlcboxDarkColorScheme
-    private val palette = PkPalette()
+    private class Lit(val name: String, val colors: ColorScheme, val palette: PkPalette) {
+        /** The page, a card, and the two ways a card says it is the chosen one. */
+        val grounds: List<Pair<String, Color>> = listOf(
+            "the page" to colors.background,
+            "a card" to colors.surfaceContainer,
+            "a chosen card" to palette.accent.copy(alpha = 0.06f).compositeOver(colors.background),
+            "a chosen setting" to colors.secondaryContainer
+        )
+    }
+
+    private val looks = listOf(false, true).map { dark ->
+        Lit(if (dark) "dark" else "light", lookColorScheme(dark), lookPalette(dark))
+    }
 
     private fun contrast(a: Color, b: Color): Float {
         val (dark, light) = listOf(a.luminance(), b.luminance()).sorted()
         return (light + 0.05f) / (dark + 0.05f)
     }
 
-    @Test fun theGreysCanBeReadOnThePageAndOnACard() {
-        val selected = palette.accent.copy(alpha = 0.06f).compositeOver(colors.background)
-        for (ground in listOf(colors.background, colors.surfaceContainer, selected)) {
-            assertTrue(contrast(palette.textMuted, ground) >= 4.5f, "faint: ${contrast(palette.textMuted, ground)}")
-            // And the two greys stay apart.
-            assertTrue(contrast(palette.textDim, ground) >= contrast(palette.textMuted, ground) + 1f, "one grey, not two")
+    private fun assertReads(said: String, text: Color, ground: Color, least: Float = 4.5f) =
+        assertTrue(contrast(text, ground) >= least, "$said: ${contrast(text, ground)}, not $least")
+
+    @Test fun theGreysCanBeReadAndStayApart() {
+        for (look in looks) for ((where, ground) in look.grounds) {
+            assertReads("${look.name} faint grey on $where", look.palette.textMuted, ground)
+            assertTrue(
+                contrast(look.palette.textDim, ground) >= contrast(look.palette.textMuted, ground) + 1f,
+                "${look.name}: one grey, not two, on $where"
+            )
         }
     }
 
-    @Test fun theErrorCanBeReadOnItsCard() {
-        assertTrue(contrast(colors.onErrorContainer, colors.errorContainer) >= 4.5f)
+    @Test fun theWordsOfEveryColourCanBeRead() {
+        for (look in looks) {
+            val palette = look.palette
+            val words = listOf(
+                "accent" to palette.accent,
+                "accent2" to palette.accent2,
+                "success" to palette.success,
+                "warning" to palette.warning,
+                "danger" to palette.danger,
+                "link" to palette.link,
+                "the page's words" to look.colors.onSurface,
+                "the second words" to look.colors.onSurfaceVariant
+            )
+            for ((where, ground) in look.grounds) for ((what, colour) in words) {
+                assertReads("${look.name} $what on $where", colour, ground)
+            }
+        }
+    }
+
+    @Test fun theWordsOfTheButtonsAndOfAnErrorCanBeRead() {
+        for (look in looks) {
+            assertReads("${look.name} lime button", look.colors.onTertiary, look.palette.accentFill)
+            // The stop button's words and an error's are the same pair.
+            assertReads("${look.name} stop button", look.colors.onErrorContainer, look.colors.errorContainer)
+            assertReads("${look.name} filled button", look.colors.onPrimary, look.colors.primary, least = 3.5f)
+        }
+    }
+
+    /** A ring is not read, it is seen: 3 to 1 is what that takes. */
+    @Test fun theFocusRingIsSeenOnBothGroundsAndOnTheLimeButton() {
+        for (look in looks) {
+            for ((where, ground) in look.grounds) {
+                assertReads("${look.name} ring on $where", look.palette.accent, ground, least = 3f)
+            }
+            // On the lime button the ring or the dark line inside it does the telling.
+            val button = look.palette.accentFill
+            assertTrue(
+                maxOf(contrast(look.palette.accent, button), contrast(PK_FOCUS_INNER, button)) >= 3f,
+                "${look.name}: no ring on the lime button"
+            )
+        }
     }
 }

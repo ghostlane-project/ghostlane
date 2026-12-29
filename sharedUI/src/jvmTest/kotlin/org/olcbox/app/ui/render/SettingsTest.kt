@@ -34,7 +34,10 @@ import org.olcbox.app.ui.outsideapps.OutsideAppsActions
 import org.olcbox.app.ui.outsideapps.OutsideAppsContent
 import org.olcbox.app.ui.outsideapps.OutsideAppsState
 import org.olcbox.app.ui.outsideapps.Program
+import org.olcbox.app.ui.theme.AppLook
 import org.olcbox.app.ui.theme.AppTheme
+import org.olcbox.app.ui.theme.Look
+import org.olcbox.app.ui.theme.inLook
 import org.olcbox.app.update.AppUpdateAsset
 import org.olcbox.app.update.AppUpdateInfo
 import org.olcbox.app.update.AppUpdateSettings
@@ -176,6 +179,19 @@ class SettingsTest {
             picture("hub")
             press("Connect on launch")
             assertTrue(heard.subscription.connectOnLaunch)
+        }
+    }
+
+    @Test fun theThemeRowOffersThreeLooksAndTakesOneAtOnce() {
+        val heard = Heard()
+        inLook(Look.Dark) {
+            onScreen(height = 1500, content = { Settings(heard) }) {
+                press("Theme")
+                listOf("Dark", "Light", "Like the system").forEach { assertTrue(says(it), "no $it") }
+                press("Light")
+                assertEquals(Look.Light, AppLook.choice)
+                assertTrue(says("Light") && !says("Like the system"), "the list closed and the row says what is chosen")
+            }
         }
     }
 
