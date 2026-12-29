@@ -432,6 +432,17 @@ def check_release(doc):
                 bad.append("%s: the pin step must be told whether the run signs (GUARD_SIGNED from the guard's output)" % label)
             if "if" in pin or pin.get("continue-on-error"):
                 bad.append("%s: the pin step must run always and must be able to fail the run" % label)
+        notes = [i for i, s in enumerate(steps) if "scripts/release-guard.sh notes" in str(s.get("run"))]
+        if len(notes) != 1 or notes[0] < at[0]:
+            bad.append("%s: the plan job needs one step after the guard that runs scripts/release-guard.sh notes" % label)
+        else:
+            note = steps[notes[0]]
+            if (note.get("env") or {}).get("GUARD_SIGNED") != "${{ steps.guard.outputs.signed }}":
+                bad.append("%s: the notes step must be told whether the run signs (GUARD_SIGNED from the guard's output)" % label)
+            if "if" in note or note.get("continue-on-error"):
+                bad.append("%s: the notes step must run always and must be able to fail the run" % label)
+            if "docs/site" not in str((steps[0].get("with") or {}).get("sparse-checkout", "docs/site")):
+                bad.append("%s: the plan job's checkout must hold docs/site, which the notes step reads" % label)
     outputs = plan.get("outputs") or {}
     for key in ("signed", "play_track"):
         if outputs.get(key) != "${{ steps.guard.outputs.%s }}" % key:
@@ -701,6 +712,43 @@ def check_pin(scripts):
                     bad.append("release-guard.sh pin: %s: the refusal must name the branch" % what)
                 if "fake-token" in r.stdout + r.stderr:
                     bad.append("release-guard.sh pin: %s: the token is printed" % what)
+    return bad
+
+
+def check_notes(scripts):
+    """scripts/release-guard.sh notes: a run that signs has its page of news in both languages."""
+    guard = os.path.join(scripts, "release-guard.sh")
+    if not os.path.isfile(guard):
+        return []
+    bad = []
+    english, russian = "# 1.0.999\n\n- A light theme.\n", "# 1.0.999\n\n- Светлая тема.\n"
+    # what, GUARD_SIGNED, GUARD_VERSION, en, ru -> exit, a word of the refusal
+    cases = (
+        ("both pages pass", "true", "1.0.999", english, russian, 0, ""),
+        ("no page at all refuses a run that signs", "true", "1.0.999", None, None, 1, "docs/site/en/whats-new/1.0.999.md is not there"),
+        ("no Russian page refuses a run that signs", "true", "1.0.999", english, None, 1, "docs/site/ru/whats-new/1.0.999.md is not there"),
+        ("no English page refuses a run that signs", "true", "1.0.999", None, russian, 1, "docs/site/en/whats-new/1.0.999.md is not there"),
+        ("a page with a heading alone refuses a run that signs", "true", "1.0.999", "# 1.0.999\n", russian, 1, "no point to read"),
+        ("an English page under ru refuses a run that signs", "true", "1.0.999", english, english, 1, "not in Russian"),
+        ("the pages of another version are not this one's", "true", "1.0.998", english, russian, 1, "1.0.998.md is not there"),
+        ("a version that is no version is refused", "true", "", english, russian, 1, "not 1.0.N"),
+        ("a dry run only reports a missing page", "false", "1.0.999", None, None, 0, "is not there"),
+        ("a run that was not told it signs only reports", "", "1.0.999", english, None, 0, "is not there"),
+    )
+    for what, signed, version, en, ru, want, word in cases:
+        with tempfile.TemporaryDirectory() as tmp:
+            os.mkdir(os.path.join(tmp, "scripts"))
+            shutil.copy2(guard, os.path.join(tmp, "scripts", "release-guard.sh"))
+            for lang, text in (("en", en), ("ru", ru)):
+                if text is not None:
+                    folder = os.path.join(tmp, "docs", "site", lang, "whats-new")
+                    os.makedirs(folder)
+                    with open(os.path.join(folder, "1.0.999.md"), "w", encoding="utf-8") as f:
+                        f.write(text)
+            r = run(os.path.join(tmp, "scripts", "release-guard.sh"), "notes", cwd=tmp,
+                    env={"GUARD_SIGNED": signed, "GUARD_VERSION": version})
+            if r.returncode != want or word not in r.stderr:
+                bad.append("release-guard.sh notes: %s (exit %d, said %r)" % (what, r.returncode, r.stderr.strip()))
     return bad
 
 
@@ -1677,6 +1725,7 @@ for rel in CREDENTIALS:
         bad += check_credentials(rel, doc)
 bad += check_decide(SCRIPTS)
 bad += check_pin(SCRIPTS)
+bad += check_notes(SCRIPTS)
 bad += check_resolve(SCRIPTS)
 bad += check_report(SCRIPTS)
 if not bad:

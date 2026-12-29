@@ -126,7 +126,9 @@ jobs:
       - name: Checkout the guard
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          sparse-checkout: scripts
+          sparse-checkout: |
+            scripts
+            docs/site
 
       # First, and nothing before it but the checkout of the commit being
       # built. A refusal (a signed_head that names another commit) stops the
@@ -154,6 +156,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GUARD_SIGNED: ${{ steps.guard.outputs.signed }}
         run: scripts/release-guard.sh pin
+
+      # The page of news of this version, in English and in Russian: the site
+      # shows the documents as the release holds them.
+      - name: What the version brings is written down
+        env:
+          GUARD_SIGNED: ${{ steps.guard.outputs.signed }}
+        run: |
+          set -euo pipefail
+          patch=$((OLCBOX_RELEASE_PATCH_BASE + GITHUB_RUN_NUMBER - OLCBOX_RELEASE_RUN_NUMBER_BASE))
+          GUARD_VERSION="1.0.${patch}" scripts/release-guard.sh notes
 
       # `gate: skip` leaves out the leak checks with the gate: said on the run.
       - name: The leak checks are left out
