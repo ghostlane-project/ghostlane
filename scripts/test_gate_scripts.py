@@ -2296,7 +2296,8 @@ class Wiring(unittest.TestCase):
         release = self.read("release.yml")
         for job in ("build-windows", "build-macos", "build-linux", "build-android", "build-ios"):
             block = release.split(f"\n  {job}:\n", 1)[1]
-            self.assertRegex(block.split("\n", 1)[0], r"needs: \[release_version, plan, gate\]", job)
+            # Beside the gate a build may need its own leak check and nothing else.
+            self.assertRegex(block.split("\n", 1)[0], r"needs: \[release_version, plan, gate(, [a-z]+-leaks)?\]$", job)
         publish = release.split("\n  publish-nightly:\n", 1)[1]
         self.assertIn("      - gate\n", publish)
         self.assertIn("needs.gate.result == 'success'", publish)

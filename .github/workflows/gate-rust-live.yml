@@ -144,17 +144,7 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq cmake clang libclang-dev >/dev/null
 
-      # The same cache as gate-fakes.yml: the same build.
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: |
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
-            ~/.cargo/git/db
-            ${{ runner.temp }}/core/target
-          key: gate-fakes-${{ hashFiles('olcbox/scripts/ghostlane-core-pin.sh') }}-${{ inputs.pin }}
-          restore-keys: gate-fakes-
-
+      # No cache: a release calls this, and what it runs is built from the pin.
       - name: Build the engine as it ships
         working-directory: ${{ runner.temp }}/core
         run: cargo build --locked --release -p ghostlane-engine --features boring

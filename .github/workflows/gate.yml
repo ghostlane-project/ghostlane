@@ -229,7 +229,8 @@ jobs:
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version: ${{ needs.resolve.outputs.go_version }}
-          cache-dependency-path: olcrtc/go.sum
+          # A release calls this workflow: nothing comes from a cache.
+          cache: false
 
       - name: go test -race ./...
         env:
@@ -321,7 +322,8 @@ jobs:
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version: ${{ needs.resolve.outputs.go_version }}
-          cache-dependency-path: olcrtc/go.sum
+          # A release calls this workflow: nothing comes from a cache.
+          cache: false
 
       # Before the secrets are checked, so a leg that cannot run still says
       # which cells it owed: the merge fails each of them as "did not run".
@@ -508,7 +510,8 @@ jobs:
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version: ${{ needs.resolve.outputs.go_version }}
-          cache-dependency-path: olcrtc/go.sum
+          # A release calls this workflow: nothing comes from a cache.
+          cache: false
 
       # Merged, always. download-artifact (v5 on) extracts a pattern that
       # matches one artifact straight into `path` and several into

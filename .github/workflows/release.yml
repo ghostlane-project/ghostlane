@@ -155,6 +155,15 @@ jobs:
           GUARD_SIGNED: ${{ steps.guard.outputs.signed }}
         run: scripts/release-guard.sh pin
 
+      # `gate: skip` leaves out the leak checks with the gate: said on the run.
+      - name: The leak checks are left out
+        if: inputs.gate == 'skip'
+        env:
+          REASON: ${{ inputs.gate_reason }}
+        run: |
+          echo "**gate: skip: the leak checks were not run.** Reason given: ${REASON}" >> "$GITHUB_STEP_SUMMARY"
+          echo "::warning::this run skips the leak checks (gate: skip)"
+
       # Correction to the commit that added this: the secrets were set. The
       # claim that they were not came from reading the APK with an anchored
       # grep, and dex strings carry a length byte in front, so `^[0-9a-f]{64}$`
@@ -386,6 +395,44 @@ jobs:
       GATE_BITRIX24_SESSION: ${{ secrets.GATE_BITRIX24_SESSION }}
       GATE_BITRIX24_GUESTS: ${{ secrets.GATE_BITRIX24_GUESTS }}
 
+  # The leak checks (scripts/leak-checks/README.md), beside the gate and of the
+  # commit being released: while the app says connected, nothing leaves beside
+  # the tunnel, read off the wire on each system. A platform's build needs its
+  # own check green; `gate: skip` alone leaves them out, and the run says so.
+  # They hold no secret, so a dry run makes them too. No runner can do this for
+  # an iPhone, so its build has none.
+  windows-leaks:
+    name: Leak check, Windows
+    needs: [plan]
+    if: needs.plan.outputs.windows == 'true' && inputs.gate != 'skip'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/windows-leaks.yml
+
+  mac-leaks:
+    name: Leak check, macOS
+    needs: [plan]
+    if: needs.plan.outputs.macos_any == 'true' && inputs.gate != 'skip'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/mac-leaks.yml
+
+  linux-leaks:
+    name: Leak check, Linux
+    needs: [plan]
+    if: (needs.plan.outputs.linux == 'true' || needs.plan.outputs.cli == 'true') && inputs.gate != 'skip'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/linux-leaks.yml
+
+  android-leaks:
+    name: Leak check, Android
+    needs: [plan]
+    if: needs.plan.outputs.android == 'true' && inputs.gate != 'skip'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/android-leaks.yml
+
   # The Windows app: ghostlane-engine at the pin, hev (for MSVC) and Wintun in
   # the jar, no Go core. Every PE we build (WINDOWS_PES_WE_BUILD) is signed
   # BEFORE it is packed, since the installer, the msi and the zip carry them
@@ -396,8 +443,12 @@ jobs:
   # run too, so every check below reads the files a person gets. K1 reads the
   # exe, the msi and the zip.
   build-windows:
-    needs: [release_version, plan, gate]
-    if: needs.plan.outputs.windows == 'true'
+    needs: [release_version, plan, gate, windows-leaks]
+    # Not without its leak check: green, or left out with the gate by request.
+    if: >-
+      ${{ !cancelled() && needs.plan.outputs.windows == 'true'
+      && needs.release_version.result == 'success' && needs.gate.result == 'success'
+      && (needs.windows-leaks.result == 'success' || (inputs.gate == 'skip' && needs.windows-leaks.result == 'skipped')) }}
     runs-on: windows-latest
     timeout-minutes: 150
     # Microsoft signs for a token of this environment and no other, and only
@@ -418,6 +469,15 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           path: olcbox
+
+      - name: The signing secrets are set
+        if: needs.plan.outputs.signed == 'true'
+        shell: bash
+        env:
+          HAS_WINDOWS_SIGN_CLIENT_ID: ${{ secrets.WINDOWS_SIGN_CLIENT_ID != '' }}
+          HAS_WINDOWS_SIGN_TENANT_ID: ${{ secrets.WINDOWS_SIGN_TENANT_ID != '' }}
+          HAS_WINDOWS_SIGN_PUBLISHER: ${{ secrets.WINDOWS_SIGN_PUBLISHER != '' }}
+        run: bash olcbox/scripts/release-secrets.sh WINDOWS_SIGN_CLIENT_ID WINDOWS_SIGN_TENANT_ID WINDOWS_SIGN_PUBLISHER
 
       - name: The commit of the core
         id: pin
@@ -448,18 +508,9 @@ jobs:
           EXT_MODULE_REPO: ${{ needs.plan.outputs.signed == 'true' && secrets.EXT_MODULE_REPO || '' }}
         run: bash scripts/ext-module.sh fetch --platform desktop --target x86_64-pc-windows-msvc "$RUNNER_TEMP/ext-module"
 
-      # The Core build's key for Windows, as rust-desktop.yml reads it.
-      - name: The Core build's program for Windows
-        id: core-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: olcbox/out/windows
-          key: core-build-windows-${{ steps.pin.outputs.commit }}-rust-${{ steps.pin.outputs.toolchain }}-${{ hashFiles('olcbox/scripts/build-ghostlane-core-host.sh') }}
-
       # The BoringSSL proof of a Windows program reads the public symbols in
       # its PDB (an MSVC executable has no symbol table of its own).
       - name: A reader for the program's PDB
-        if: steps.core-cache.outputs.cache-hit != 'true'
         shell: bash
         run: |
           set -uo pipefail
@@ -478,9 +529,8 @@ jobs:
         with:
           root: olcbox
 
-      # One program, at the app's one pin. The build script is the Core
-      # build's, and keeps the same key, so a dry run of this job builds once
-      # at most.
+      # One program, at the app's one pin, built here from its source. A release
+      # takes no program from a cache: whoever can write one would ship it.
       - name: Build ghostlane-engine at the pin
         shell: bash
         working-directory: olcbox
@@ -489,12 +539,8 @@ jobs:
         run: |
           set -euo pipefail
           engine="out/windows/bin/$TARGET/ghostlane-engine.exe"
-          if [ -s "$engine" ]; then
-            echo "ghostlane-engine for $TARGET at ${GHOSTLANE_CORE_COMMIT:0:12}: restored from the Core build's cache"
-          else
-            GHOSTLANE_CORE_SRC="$(cygpath -u "$RUNNER_TEMP")/core-src" \
-              bash scripts/build-ghostlane-core-host.sh out/windows "$TARGET"
-          fi
+          GHOSTLANE_CORE_SRC="$(cygpath -u "$RUNNER_TEMP")/core-src" \
+            bash scripts/build-ghostlane-core-host.sh out/windows "$TARGET"
           [ -s "$engine" ] || { echo "the build wrote no ghostlane-engine.exe" >&2; exit 1; }
           cat out/windows/report.txt >> "$GITHUB_STEP_SUMMARY"
 
@@ -521,7 +567,6 @@ jobs:
           { echo '```'; cat "$RUNNER_TEMP/hev-windows/report.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           echo "GHOSTLANE_HEV_DIR=$(cygpath -w "$RUNNER_TEMP/hev-windows")" >> "$GITHUB_ENV"
 
-      # Unsigned when the environment holds no account (a fork): said, not failed.
       - name: Get ready to sign
         if: needs.plan.outputs.signed == 'true'
         shell: pwsh
@@ -533,8 +578,7 @@ jobs:
           SIGN_PROFILE: ghostlane
         run: |
           if ([string]::IsNullOrWhiteSpace($env:AZURE_CLIENT_ID)) {
-            Write-Host "::warning::Windows code signing is not configured; publishing unsigned assets."
-            exit 0
+            throw 'WINDOWS_SIGN_CLIENT_ID is not set: a run that signs ships nothing unsigned'
           }
           ./scripts/windows-sign-setup.ps1 (Join-Path $env:RUNNER_TEMP 'windows-sign')
 
@@ -604,7 +648,7 @@ jobs:
 
           # The version event is the engine's own word about its pin, its
           # protocol and whether it links BoringSSL. Reading it here keeps
-          # a cached program of another pin out of the installer.
+          # a program of another pin out of the installer.
           "$dest/ghostlane-engine.exe" version > "$RUNNER_TEMP/engine-version.jsonl"
           python3 -I - "$RUNNER_TEMP/engine-version.jsonl" "$GHOSTLANE_CORE_COMMIT" <<'PY'
           import json, sys
@@ -909,7 +953,9 @@ jobs:
   # publish-nightly waits for it: installers that fail here go to nobody.
   check-windows-installer:
     needs: [release_version, plan, build-windows]
-    if: needs.plan.outputs.windows == 'true'
+    # Said outright (here and below): a job with no status function is skipped
+    # when any job far above it was, a leak check left out included.
+    if: ${{ !cancelled() && needs.plan.outputs.windows == 'true' && needs.build-windows.result == 'success' }}
     runs-on: windows-latest
     timeout-minutes: 90
     permissions:
@@ -940,8 +986,12 @@ jobs:
           ./scripts/windows-installer/check.ps1 -Part $env:PART -Msi $msi -Exe $exe
 
   build-macos:
-    needs: [release_version, plan, gate]
-    if: needs.plan.outputs.macos_any == 'true'
+    needs: [release_version, plan, gate, mac-leaks]
+    # Not without its leak check: green, or left out with the gate by request.
+    if: >-
+      ${{ !cancelled() && needs.plan.outputs.macos_any == 'true'
+      && needs.release_version.result == 'success' && needs.gate.result == 'success'
+      && (needs.mac-leaks.result == 'success' || (inputs.gate == 'skip' && needs.mac-leaks.result == 'skipped')) }}
     strategy:
       fail-fast: false
       matrix: ${{ fromJson(needs.plan.outputs.macos_matrix) }}
@@ -958,6 +1008,18 @@ jobs:
         with:
           path: olcbox
 
+      - name: The signing secrets are set
+        if: needs.plan.outputs.signed == 'true'
+        shell: bash
+        env:
+          HAS_MACOS_CODESIGN_CERTIFICATE_BASE64: ${{ secrets.MACOS_CODESIGN_CERTIFICATE_BASE64 != '' }}
+          HAS_MACOS_CODESIGN_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CODESIGN_CERTIFICATE_PASSWORD != '' }}
+          HAS_MACOS_SIGN_IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY != '' }}
+          HAS_MACOS_NOTARY_ISSUER_ID: ${{ secrets.MACOS_NOTARY_ISSUER_ID != '' }}
+          HAS_MACOS_NOTARY_KEY_ID: ${{ secrets.MACOS_NOTARY_KEY_ID != '' }}
+          HAS_MACOS_NOTARY_KEY_BASE64: ${{ secrets.MACOS_NOTARY_KEY_BASE64 != '' }}
+        run: bash olcbox/scripts/release-secrets.sh MACOS_CODESIGN_CERTIFICATE_BASE64 MACOS_CODESIGN_CERTIFICATE_PASSWORD MACOS_SIGN_IDENTITY MACOS_NOTARY_ISSUER_ID MACOS_NOTARY_KEY_ID MACOS_NOTARY_KEY_BASE64
+
       - name: The commit of the core
         id: pin
         working-directory: olcbox
@@ -967,12 +1029,9 @@ jobs:
           . "$RUNNER_TEMP/core.env"
           echo "commit=$GHOSTLANE_CORE_COMMIT" >> "$GITHUB_OUTPUT"
           echo "toolchain=$GHOSTLANE_CORE_TOOLCHAIN" >> "$GITHUB_OUTPUT"
-          echo "hev=$(git rev-parse HEAD:androidApp/src/main/jni/hev-socks5-tunnel)" >> "$GITHUB_OUTPUT"
           echo "GHOSTLANE_CORE_COMMIT=$GHOSTLANE_CORE_COMMIT" >> "$GITHUB_ENV"
           cat "$RUNNER_TEMP/core.env" >> "$GITHUB_STEP_SUMMARY"
 
-      # The Core build's programs for the Macs, under its keys: a dry run of
-      # this job builds nothing when the Core build has run at the pin.
       # The arm64 leg is on the Xcode 27 image, as everything else Apple gets
       # built on; the Intel leg has no Xcode 27 image (it is arm64 only) and
       # builds the Intel helper with the Xcode of macos-15-intel.
@@ -981,18 +1040,6 @@ jobs:
         uses: ./olcbox/.github/actions/select-xcode
         with:
           root: olcbox
-
-      - name: The Core build's engine for the Macs
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: olcbox/out/apple
-          key: core-build-apple-${{ steps.pin.outputs.commit }}-rust-${{ steps.pin.outputs.toolchain }}-${{ hashFiles('olcbox/scripts/build-ghostlane-core-host.sh') }}-xc${{ hashFiles('olcbox/scripts/xcode-pin.sh') }}
-
-      - name: The Core build's hev for the Macs
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: olcbox/out/hev-macos
-          key: core-build-hev-macos-${{ steps.pin.outputs.hev }}-${{ hashFiles('olcbox/scripts/build-hev-macos.sh') }}-xc${{ hashFiles('olcbox/scripts/xcode-pin.sh') }}
 
       # The external module's program (ghostlane-ext, closed; the open side is
       # sharedUI/.../desktop/engine/host/HostExternal.kt): fetched over SSH with the
@@ -1027,8 +1074,8 @@ jobs:
         run: |
           set -euo pipefail
           if [ -z "${MACOS_CODESIGN_CERTIFICATE_BASE64:-}" ]; then
-            echo "No macOS signing secrets; the build stays unsigned (Gatekeeper will need xattr)."
-            exit 0
+            echo "::error::MACOS_CODESIGN_CERTIFICATE_BASE64 is not set: a run that signs ships nothing unsigned" >&2
+            exit 1
           fi
 
           # A dedicated keychain, so nothing leaks into the runner's login one and
@@ -1053,9 +1100,8 @@ jobs:
           security find-identity -v -p codesigning "$kc"
 
       # One program at the app's one pin, for this runner's own architecture,
-      # and hev for the helper. The Core build's cache holds both when it has
-      # run at the pin and at this hev; otherwise they are built here, and a
-      # dry run proves the fallback.
+      # and hev for the helper, both built here from their sources: a release
+      # takes no program from a cache.
       - name: Build ghostlane-engine and hev at the pin
         working-directory: olcbox
         env:
@@ -1064,19 +1110,11 @@ jobs:
           set -euo pipefail
           if [ "$MATRIX_ARCH" = "arm64" ]; then target=aarch64-apple-darwin; else target=x86_64-apple-darwin; fi
           engine="out/apple/bin/$target/ghostlane-engine"
-          if [ -s "$engine" ]; then
-            echo "ghostlane-engine for $target at ${GHOSTLANE_CORE_COMMIT:0:12}: restored from the Core build's cache"
-          else
-            GHOSTLANE_CORE_SRC="$RUNNER_TEMP/core-src" bash scripts/build-ghostlane-core-host.sh out/apple "$target"
-          fi
+          GHOSTLANE_CORE_SRC="$RUNNER_TEMP/core-src" bash scripts/build-ghostlane-core-host.sh out/apple "$target"
           [ -s "$engine" ] || { echo "the build wrote no ghostlane-engine for $target" >&2; exit 1; }
           cat out/apple/report.txt >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
 
-          if [ -s out/hev-macos/hev-socks5-tunnel ]; then
-            echo "hev for macOS: restored from the Core build's cache"
-          else
-            bash scripts/build-hev-macos.sh androidApp/src/main/jni/hev-socks5-tunnel out/hev-macos
-          fi
+          bash scripts/build-hev-macos.sh androidApp/src/main/jni/hev-socks5-tunnel out/hev-macos
           [ -s out/hev-macos/hev-socks5-tunnel ] || { echo "the build wrote no hev" >&2; exit 1; }
           lipo -archs out/hev-macos/hev-socks5-tunnel
 
@@ -1107,7 +1145,7 @@ jobs:
 
           # The version event is the engine's own word about its pin, its
           # protocol and whether it links BoringSSL. Reading it here keeps
-          # a cached program of another pin out of the DMG.
+          # a program of another pin out of the DMG.
           "$dest/ghostlane-engine" version > "$RUNNER_TEMP/engine-version.jsonl"
           python3 -I - "$RUNNER_TEMP/engine-version.jsonl" "$GHOSTLANE_CORE_COMMIT" <<'PY'
           import json, sys
@@ -1134,11 +1172,8 @@ jobs:
         run: |
           set -euo pipefail
           if [ -z "${MACOS_SIGN_IDENTITY:-}" ]; then
-            # The tunnel helper runs only a program signed by this team: a module that cannot be
-            # signed is not shipped.
-            [ "${EXT_MODULE_PRESENT:-false}" != true ] || { echo "the external module is fetched and there is no signing identity" >&2; exit 1; }
-            echo "No signing identity; leaving the engine as the Core build signed it."
-            exit 0
+            echo "::error::MACOS_SIGN_IDENTITY is not set: a run that signs ships nothing unsigned" >&2
+            exit 1
           fi
 
           # The engine arrives from the Core build carrying an ad hoc
@@ -1358,8 +1393,8 @@ jobs:
           # and leaves, a 1x runner polls for the verdict, and this machine comes
           # back only for the seconds stapling takes.
           if [ -z "${MACOS_NOTARY_KEY_BASE64:-}" ]; then
-            echo "No notary credentials; publishing a signed-but-not-notarised DMG."
-            exit 0
+            echo "::error::MACOS_NOTARY_KEY_BASE64 is not set: a run that signs ships nothing unnotarised" >&2
+            exit 1
           fi
 
           key="$RUNNER_TEMP/notary.p8"
@@ -1393,8 +1428,12 @@ jobs:
             olcbox/dist/notary-submission-id.txt
 
   build-linux:
-    needs: [release_version, plan, gate]
-    if: needs.plan.outputs.linux == 'true'
+    needs: [release_version, plan, gate, linux-leaks]
+    # Not without its leak check: green, or left out with the gate by request.
+    if: >-
+      ${{ !cancelled() && needs.plan.outputs.linux == 'true'
+      && needs.release_version.result == 'success' && needs.gate.result == 'success'
+      && (needs.linux-leaks.result == 'success' || (inputs.gate == 'skip' && needs.linux-leaks.result == 'skipped')) }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -1419,12 +1458,6 @@ jobs:
           echo "toolchain=$GHOSTLANE_CORE_TOOLCHAIN" >> "$GITHUB_OUTPUT"
           echo "GHOSTLANE_CORE_COMMIT=$GHOSTLANE_CORE_COMMIT" >> "$GITHUB_ENV"
           cat "$RUNNER_TEMP/core.env" >> "$GITHUB_STEP_SUMMARY"
-
-      - name: The Core build's program for Linux
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: olcbox/out/core
-          key: core-build-x86_64-unknown-linux-musl-${{ steps.pin.outputs.commit }}-rust-${{ steps.pin.outputs.toolchain }}-${{ hashFiles('olcbox/scripts/build-ghostlane-core-host.sh', 'olcbox/scripts/build-hev-linux.sh') }}
 
       # The external module's program (ghostlane-ext, closed; the open side is
       # sharedUI/.../desktop/engine/host/HostExternal.kt): fetched over SSH with the
@@ -1466,9 +1499,9 @@ jobs:
             https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64
           echo "2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d  /tmp/appimage-runtime" | sha256sum -c -
 
-      # One program, at the app's one pin. The build script writes every
-      # target it can to out/core and reports what it proved; the Core build
-      # keeps the same key, so a dry run of this job builds once at most.
+      # One program, at the app's one pin, built here from its source. The
+      # build script writes every target it can to out/core and reports what it
+      # proved. A release takes no program from a cache.
       - name: Build ghostlane-engine at the pin
         working-directory: olcbox
         env:
@@ -1476,13 +1509,9 @@ jobs:
         run: |
           set -euo pipefail
           engine="out/core/bin/$TARGET/ghostlane-engine"
-          if [ -s "$engine" ]; then
-            echo "ghostlane-engine for $TARGET at ${GHOSTLANE_CORE_COMMIT:0:12}: restored from the Core build's cache"
-          else
-            GHOSTLANE_CORE_SRC="$RUNNER_TEMP/core-src" \
-            GHOSTLANE_MUSL_TOOLCHAIN_DIR="$RUNNER_TEMP/musl" \
-              bash scripts/build-ghostlane-core-host.sh out/core "$TARGET"
-          fi
+          GHOSTLANE_CORE_SRC="$RUNNER_TEMP/core-src" \
+          GHOSTLANE_MUSL_TOOLCHAIN_DIR="$RUNNER_TEMP/musl" \
+            bash scripts/build-ghostlane-core-host.sh out/core "$TARGET"
           [ -s "$engine" ] || { echo "the build wrote no ghostlane-engine" >&2; exit 1; }
           cat out/core/report.txt >> "$GITHUB_STEP_SUMMARY"
 
@@ -1512,7 +1541,7 @@ jobs:
 
           # The version event is the engine's own word about its pin, its
           # protocol and whether it links BoringSSL. Reading it here keeps
-          # a cached program of another pin out of the AppImage.
+          # a program of another pin out of the AppImage.
           "$dest/ghostlane-engine" version > "$RUNNER_TEMP/engine-version.jsonl"
           python3 -I - "$RUNNER_TEMP/engine-version.jsonl" "$GHOSTLANE_CORE_COMMIT" <<'PY'
           import json, sys
@@ -1628,8 +1657,12 @@ jobs:
   # and engine under qemu-user. The artifact name starts with Ghostlane- so the
   # publish job picks it up like every other asset.
   build-cli:
-    needs: [release_version, plan, gate]
-    if: needs.plan.outputs.cli == 'true'
+    needs: [release_version, plan, gate, linux-leaks]
+    # Not without its leak check: green, or left out with the gate by request.
+    if: >-
+      ${{ !cancelled() && needs.plan.outputs.cli == 'true'
+      && needs.release_version.result == 'success' && needs.gate.result == 'success'
+      && (needs.linux-leaks.result == 'success' || (inputs.gate == 'skip' && needs.linux-leaks.result == 'skipped')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     permissions:
@@ -1641,25 +1674,21 @@ jobs:
       HEV_OUT: ${{ github.workspace }}/out/hev-linux
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      # The key reaches the two steps that need it and no other; a dry run
-      # reaches neither, and its packages and sums carry no signature.
-      - name: Signing key is set
+      # The key reaches the step that signs with it and no other; a dry run
+      # reaches it not at all, and its packages and sums carry no signature.
+      - name: The signing secrets are set
         if: needs.plan.outputs.signed == 'true'
+        shell: bash
         env:
-          CLI_RELEASE_SIGNING_KEY: ${{ secrets.CLI_RELEASE_SIGNING_KEY }}
-        run: |
-          [ -n "${CLI_RELEASE_SIGNING_KEY}" ] || { echo "::error::CLI_RELEASE_SIGNING_KEY is not set; the CLI release is signed or not built"; exit 1; }
+          HAS_CLI_RELEASE_SIGNING_KEY: ${{ secrets.CLI_RELEASE_SIGNING_KEY != '' }}
+        run: bash scripts/release-secrets.sh CLI_RELEASE_SIGNING_KEY
+
       - name: The commit of the core
-        id: pin
         run: |
           set -euo pipefail
           bash scripts/ghostlane-core-resolve.sh > "$RUNNER_TEMP/core.env"
           . "$RUNNER_TEMP/core.env"
           echo "GHOSTLANE_CORE_COMMIT=$GHOSTLANE_CORE_COMMIT" >> "$GITHUB_ENV"
-          echo "x86=core-build-x86_64-unknown-linux-musl-${GHOSTLANE_CORE_COMMIT}-rust-${GHOSTLANE_CORE_TOOLCHAIN}-${{ hashFiles('scripts/build-ghostlane-core-host.sh', 'scripts/build-hev-linux.sh') }}" >> "$GITHUB_OUTPUT"
-          echo "arm64=core-build-aarch64-unknown-linux-musl-${GHOSTLANE_CORE_COMMIT}-rust-${GHOSTLANE_CORE_TOOLCHAIN}-${{ hashFiles('scripts/build-ghostlane-core-host.sh', 'scripts/build-hev-linux.sh') }}" >> "$GITHUB_OUTPUT"
-          echo "arm7=core-build-armv7-unknown-linux-musleabihf-${GHOSTLANE_CORE_COMMIT}-rust-${GHOSTLANE_CORE_TOOLCHAIN}-${{ hashFiles('scripts/build-ghostlane-core-host.sh', 'scripts/build-hev-linux.sh') }}" >> "$GITHUB_OUTPUT"
-          echo "hev=core-build-hev-linux-$(git rev-parse HEAD:androidApp/src/main/jni/hev-socks5-tunnel)-${{ hashFiles('scripts/build-hev-linux.sh') }}" >> "$GITHUB_OUTPUT"
           cat "$RUNNER_TEMP/core.env" >> "$GITHUB_STEP_SUMMARY"
       # The external module's program (ghostlane-ext, closed), fetched over SSH with
       # the deploy key only when that secret and the desktop pin in
@@ -1675,29 +1704,9 @@ jobs:
           bash scripts/ext-module.sh fetch --platform desktop \
             --target x86_64-unknown-linux-musl --target aarch64-unknown-linux-musl --target armv7-unknown-linux-musleabihf \
             "$RUNNER_TEMP/ext-module"
-      # The Core build's programs, one cache a target (each holds its own
-      # bin/<target>); what none holds is built next.
-      - name: The Core build's engine for amd64
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: out/linux
-          key: ${{ steps.pin.outputs.x86 }}
-      - name: The Core build's engine for arm64
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: out/linux
-          key: ${{ steps.pin.outputs.arm64 }}
-      - name: The Core build's engine for armv7
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: out/linux
-          key: ${{ steps.pin.outputs.arm7 }}
-      - name: The Core build's hev
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: out/hev-linux
-          key: ${{ steps.pin.outputs.hev }}
-      - name: What the caches did not hold
+      # The engine of the three targets and hev, built here from their sources:
+      # a release takes no program from a cache.
+      - name: Build the engines and hev
         run: |
           set -euo pipefail
           sudo apt-get update -q
@@ -1732,7 +1741,11 @@ jobs:
       # export a foreign platform's image as a tar: buildx's container driver and
       # qemu can.
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4
+        with:
+          cache-image: false
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+        with:
+          cache-binary: false
       - name: No Go in the packages and the image
         env:
           EXT_MODULE_PRESENT: ${{ steps.ext_module.outputs.present }}
@@ -1795,6 +1808,7 @@ jobs:
   # release.
   speed:
     needs: [release_version, build-cli]
+    if: ${{ !cancelled() && needs.build-cli.result == 'success' }}
     permissions:
       contents: read
     uses: ./.github/workflows/speed.yml
@@ -1828,8 +1842,12 @@ jobs:
   # and stays green, so the rest of the release is not held. Moving the pin
   # to a core with scripts/ghostlane/router-build.sh turns the legs on.
   build-cli-router:
-    needs: [release_version, plan, gate]
-    if: needs.plan.outputs.cli == 'true'
+    needs: [release_version, plan, gate, linux-leaks]
+    # Not without its leak check: green, or left out with the gate by request.
+    if: >-
+      ${{ !cancelled() && needs.plan.outputs.cli == 'true'
+      && needs.release_version.result == 'success' && needs.gate.result == 'success'
+      && (needs.linux-leaks.result == 'success' || (inputs.gate == 'skip' && needs.linux-leaks.result == 'skipped')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     permissions:
@@ -1851,12 +1869,12 @@ jobs:
       CORE_OUT: ${{ github.workspace }}/out/router
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - name: Signing key is set
+      - name: The signing secrets are set
         if: needs.plan.outputs.signed == 'true'
+        shell: bash
         env:
-          CLI_RELEASE_SIGNING_KEY: ${{ secrets.CLI_RELEASE_SIGNING_KEY }}
-        run: |
-          [ -n "${CLI_RELEASE_SIGNING_KEY}" ] || { echo "::error::CLI_RELEASE_SIGNING_KEY is not set; the CLI release is signed or not built"; exit 1; }
+          HAS_CLI_RELEASE_SIGNING_KEY: ${{ secrets.CLI_RELEASE_SIGNING_KEY != '' }}
+        run: bash scripts/release-secrets.sh CLI_RELEASE_SIGNING_KEY
       - name: The core has the router recipe
         id: core
         run: |
@@ -1991,8 +2009,12 @@ jobs:
             cli/dist/ghostlane_*
 
   build-android:
-    needs: [release_version, plan, gate]
-    if: needs.plan.outputs.android == 'true'
+    needs: [release_version, plan, gate, android-leaks]
+    # Not without its leak check: green, or left out with the gate by request.
+    if: >-
+      ${{ !cancelled() && needs.plan.outputs.android == 'true'
+      && needs.release_version.result == 'success' && needs.gate.result == 'success'
+      && (needs.android-leaks.result == 'success' || (inputs.gate == 'skip' && needs.android-leaks.result == 'skipped')) }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -2014,6 +2036,28 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           path: olcbox
+
+      - name: The signing secrets are set
+        if: needs.plan.outputs.signed == 'true'
+        shell: bash
+        env:
+          HAS_ANDROID_RELEASE_KEYSTORE_BASE64: ${{ secrets.ANDROID_RELEASE_KEYSTORE_BASE64 != '' }}
+          HAS_ANDROID_RELEASE_STORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_STORE_PASSWORD != '' }}
+          HAS_ANDROID_RELEASE_KEY_ALIAS: ${{ secrets.ANDROID_RELEASE_KEY_ALIAS != '' }}
+          HAS_ANDROID_RELEASE_KEY_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEY_PASSWORD != '' }}
+          HAS_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON != '' }}
+          PLAY_TRACK: ${{ needs.plan.outputs.play_track }}
+        run: bash olcbox/scripts/release-secrets.sh ANDROID_RELEASE_KEYSTORE_BASE64 ANDROID_RELEASE_STORE_PASSWORD ANDROID_RELEASE_KEY_ALIAS ANDROID_RELEASE_KEY_PASSWORD $([ "$PLAY_TRACK" = none ] || echo PLAY_SERVICE_ACCOUNT_JSON)
+
+      # What the upload to Google Play runs on, installed before any secret is
+      # in the job: every package at one version, checked by its hash.
+      - name: Tools for the Play upload
+        if: needs.plan.outputs.signed == 'true' && needs.plan.outputs.play_track != 'none'
+        working-directory: olcbox
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/play-venv"
+          "$RUNNER_TEMP/play-venv/bin/pip" install --quiet --require-hashes --only-binary=:all: -r scripts/requirements-play.txt
 
       # The external module (libglext.so, a closed component the app looks up at
       # run time: androidApp/.../ExtModuleEngine.kt). Fetched over SSH with the
@@ -2056,17 +2100,6 @@ jobs:
           cmake --version | head -1
           clang --version | head -1
 
-      - name: Restore the cargo cache
-        id: core-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            olcbox/out/core/src/target
-          key: rust-core-android-${{ hashFiles('olcbox/scripts/ghostlane-core-pin.sh') }}
-          restore-keys: rust-core-android-
-
       # One output directory: jniLibs (three ABIs, stripped), symbols (the same
       # libraries before the strip), the UniFFI Kotlin bindings and the report
       # that pins the commit, checks BoringSSL and every LOAD segment's page size.
@@ -2083,23 +2116,17 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Save the cargo cache
-        if: always() && steps.core-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            olcbox/out/core/src/target
-          key: rust-core-android-${{ hashFiles('olcbox/scripts/ghostlane-core-pin.sh') }}
-
+      # No cache, read or written: what is built from comes from where it is pinned.
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
+        with:
+          cache-disabled: true
 
       - name: Configure Android release signing
         working-directory: olcbox
         env:
-          # Empty in a dry run. The step then takes its branch for a checkout
+          # Empty in a dry run alone (a signed run without them stopped at the
+          # first step). The step then takes its branch for a checkout
           # without the secrets (a throw-away keystore, so the APK installs and
           # the bundle is whole).
           ANDROID_RELEASE_KEYSTORE_BASE64: ${{ needs.plan.outputs.signed == 'true' && secrets.ANDROID_RELEASE_KEYSTORE_BASE64 || '' }}
@@ -2373,8 +2400,8 @@ jobs:
               sys.exit(1)
           PY
 
-      # The symbols are not shipped inside the APK: they sit beside it in the
-      # artifact, one file per ABI, for a reader of a native stack trace.
+      # The symbols are not shipped inside the APK: they are an artifact of their
+      # own, one file per ABI.
       - name: Keep the native symbols per ABI
         working-directory: olcbox
         run: |
@@ -2418,6 +2445,12 @@ jobs:
             "-Pghostlane.extmodule=${EXT_MODULE_PRESENT:-false}" \
             :androidApp:testGithubDebugUnitTest --stacktrace
 
+      # Nothing after this signs: the key leaves the runner's disk.
+      - name: Remove the signing key
+        if: always()
+        working-directory: olcbox
+        run: rm -f release-keystore.jks keystore.properties
+
       - name: Upload artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -2426,7 +2459,14 @@ jobs:
             olcbox/dist/Ghostlane-*-android-release.apk
             olcbox/dist/Ghostlane-*-android-armeabi-v7a-release.apk
             olcbox/dist/Ghostlane-*-android-play.aab
-            olcbox/dist/symbols/**
+
+      # For a reader of a native stack trace. Not named Ghostlane-*: the release
+      # takes those, and three libraries of one name would be its assets.
+      - name: Upload the native symbols
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: android-native-symbols
+          path: olcbox/dist/symbols/**
 
       # Whether a Play account is set, said without handing it to the steps
       # that follow: only the flag goes on.
@@ -2465,10 +2505,6 @@ jobs:
           set -euo pipefail
           sa="$RUNNER_TEMP/play-service-account.json"
           printf '%s' "${PLAY_SERVICE_ACCOUNT_JSON}" > "$sa"
-          # A venv for the same reason as the App Store Connect step: the
-          # runner's Python refuses to install into itself.
-          python3 -m venv "$RUNNER_TEMP/play-venv"
-          "$RUNNER_TEMP/play-venv/bin/pip" install --quiet google-api-python-client google-auth
           "$RUNNER_TEMP/play-venv/bin/python" scripts/play-upload.py \
             --service-account "$sa" \
             --package org.proofkit.app \
@@ -2521,6 +2557,29 @@ jobs:
         with:
           path: olcbox
 
+      - name: The signing secrets are set
+        if: needs.plan.outputs.signed == 'true'
+        shell: bash
+        env:
+          HAS_IOS_DIST_CERTIFICATE_BASE64: ${{ secrets.IOS_DIST_CERTIFICATE_BASE64 != '' }}
+          HAS_IOS_DIST_CERTIFICATE_PASSWORD: ${{ secrets.IOS_DIST_CERTIFICATE_PASSWORD != '' }}
+          HAS_MACOS_NOTARY_ISSUER_ID: ${{ secrets.MACOS_NOTARY_ISSUER_ID != '' }}
+          HAS_MACOS_NOTARY_KEY_ID: ${{ secrets.MACOS_NOTARY_KEY_ID != '' }}
+          HAS_MACOS_NOTARY_KEY_BASE64: ${{ secrets.MACOS_NOTARY_KEY_BASE64 != '' }}
+        run: bash olcbox/scripts/release-secrets.sh IOS_DIST_CERTIFICATE_BASE64 IOS_DIST_CERTIFICATE_PASSWORD MACOS_NOTARY_ISSUER_ID MACOS_NOTARY_KEY_ID MACOS_NOTARY_KEY_BASE64
+
+      # What the App Store Connect step runs on, installed before any secret is
+      # in the job: every package at one version, checked by its hash.
+      - name: Tools for App Store Connect
+        if: needs.plan.outputs.signed == 'true'
+        working-directory: olcbox
+        run: |
+          set -euo pipefail
+          # A venv, because the runner's Homebrew Python refuses to install into
+          # itself (PEP 668, "externally-managed-environment").
+          python3 -m venv "$RUNNER_TEMP/asc-venv"
+          "$RUNNER_TEMP/asc-venv/bin/pip" install --quiet --require-hashes --only-binary=:all: -r scripts/requirements-apple.txt
+
       # No Go in this build (I2). The runner image carries one; this puts a
       # `go` and a `gomobile` first on the PATH that fail with a name, so a
       # step that still wants Go stops the job instead of building it in. The
@@ -2571,8 +2630,11 @@ jobs:
         with:
           root: olcbox
 
+      # No cache, read or written: what is built from comes from where it is pinned.
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
+        with:
+          cache-disabled: true
 
       # Not reached in a dry run: its `signed` output is then never written,
       # and the job takes the unsigned path below, as it does for a checkout
@@ -2589,12 +2651,11 @@ jobs:
           # Signing needs two things: the Apple Distribution certificate, and an
           # App Store Connect API key allowed to manage profiles and upload
           # builds (Admin or App Manager). The key is the notary one — same team,
-          # same .p8. Without either, the job builds the unsigned IPA it always
-          # built, so a fork or a missing secret degrades rather than fails.
+          # same .p8. A run that signs without either fails: an unsigned IPA is a
+          # dry run's.
           if [ -z "${IOS_DIST_CERTIFICATE_BASE64:-}" ] || [ -z "${MACOS_NOTARY_KEY_BASE64:-}" ]; then
-            echo "No iOS signing secrets; building the unsigned IPA."
-            echo "signed=false" >> "$GITHUB_OUTPUT"
-            exit 0
+            echo "::error::IOS_DIST_CERTIFICATE_BASE64 or MACOS_NOTARY_KEY_BASE64 is not set: a run that signs ships nothing unsigned" >&2
+            exit 1
           fi
 
           # A dedicated keychain, as the macOS job does: nothing leaks into the
@@ -2634,10 +2695,6 @@ jobs:
           # Made by name from the team's distribution certificates and installed
           # where xcodebuild looks, so a renewed certificate costs a re-run, not
           # a new secret. See the script for what the key has to be allowed to do.
-          # A venv, because the runner's Homebrew Python refuses to install into
-          # itself (PEP 668, "externally-managed-environment").
-          python3 -m venv "$RUNNER_TEMP/asc-venv"
-          "$RUNNER_TEMP/asc-venv/bin/pip" install --quiet pyjwt cryptography
           "$RUNNER_TEMP/asc-venv/bin/python" scripts/asc-profiles.py \
             --key-id "$MACOS_NOTARY_KEY_ID" \
             --issuer-id "$MACOS_NOTARY_ISSUER_ID" \
@@ -2870,13 +2927,26 @@ jobs:
     # nothing; the expensive machine was released before it started.
     #
     # Not in a dry run: nothing was submitted, and the notary's key stays unread.
-    if: needs.plan.outputs.macos_any == 'true' && needs.plan.outputs.signed == 'true'
+    if: ${{ !cancelled() && needs.plan.outputs.macos_any == 'true' && needs.plan.outputs.signed == 'true' && needs.build-macos.result == 'success' }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix: ${{ fromJson(needs.plan.outputs.macos_matrix) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: The signing secrets are set
+        shell: bash
+        env:
+          HAS_MACOS_NOTARY_ISSUER_ID: ${{ secrets.MACOS_NOTARY_ISSUER_ID != '' }}
+          HAS_MACOS_NOTARY_KEY_ID: ${{ secrets.MACOS_NOTARY_KEY_ID != '' }}
+          HAS_MACOS_NOTARY_KEY_BASE64: ${{ secrets.MACOS_NOTARY_KEY_BASE64 != '' }}
+        run: bash scripts/release-secrets.sh MACOS_NOTARY_ISSUER_ID MACOS_NOTARY_KEY_ID MACOS_NOTARY_KEY_BASE64
+
+      - name: Tools for the notary
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/notary-venv"
+          "$RUNNER_TEMP/notary-venv/bin/pip" install --quiet --require-hashes --only-binary=:all: -r scripts/requirements-apple.txt
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: Ghostlane-macos-${{ matrix.arch }}-dmg
@@ -2889,16 +2959,15 @@ jobs:
         run: |
           set -euo pipefail
           if [ ! -f dist/notary-submission-id.txt ]; then
-            echo "Nothing was submitted; the DMG is unsigned or the credentials are absent."
-            exit 0
+            echo "::error::nothing was submitted for notarisation" >&2
+            exit 1
           fi
-          pip install --quiet pyjwt cryptography
-          python3 scripts/notary-wait.py "$(cat dist/notary-submission-id.txt)"
+          "$RUNNER_TEMP/notary-venv/bin/python" scripts/notary-wait.py "$(cat dist/notary-submission-id.txt)"
 
   staple-macos:
     name: Staple the ticket
     needs: [plan, release_version, notarise-wait]
-    if: needs.plan.outputs.macos_any == 'true' && needs.plan.outputs.signed == 'true'
+    if: ${{ !cancelled() && needs.plan.outputs.macos_any == 'true' && needs.plan.outputs.signed == 'true' && needs.notarise-wait.result == 'success' }}
     strategy:
       fail-fast: false
       matrix: ${{ fromJson(needs.plan.outputs.macos_matrix) }}
@@ -2917,8 +2986,8 @@ jobs:
           set -euo pipefail
           dmg="dist/Ghostlane-${OLCBOX_VERSION}-macos-${ARCH}.dmg"
           if [ ! -f dist/notary-submission-id.txt ]; then
-            echo "Not notarised; nothing to staple."
-            exit 0
+            echo "::error::nothing was notarised, so there is no ticket to staple" >&2
+            exit 1
           fi
           # Seconds of a 10x runner instead of the twenty minutes the wait used
           # to cost. Stapling matters because it puts the approval inside the
@@ -3005,6 +3074,12 @@ jobs:
           fetch-depth: 0
           fetch-tags: true
 
+      - name: The key of the checksums is set
+        shell: bash
+        env:
+          HAS_CLI_RELEASE_SIGNING_KEY: ${{ secrets.CLI_RELEASE_SIGNING_KEY != '' }}
+        run: bash scripts/release-secrets.sh CLI_RELEASE_SIGNING_KEY
+
       - name: Clear release staging dir
         run: rm -rf dist
 
@@ -3068,6 +3143,11 @@ jobs:
 
       - name: Generate checksums and release notes
         run: |
+          # One name, one file: the release's page and the sums know an asset by
+          # its name alone.
+          twice="$(find dist -type f ! -name SHA256SUMS.txt -exec basename {} \; | sort | uniq -d)"
+          [ -z "$twice" ] || { echo "::error::two assets of this run share a name: $twice" >&2; exit 1; }
+
           checksum_file="dist/SHA256SUMS.txt"
           find dist -type f ! -name "SHA256SUMS.txt" | sort | while IFS= read -r file; do
             sha256sum "$file" | awk -v name="$(basename "$file")" '{print $1 "  " name}'
@@ -3115,7 +3195,7 @@ jobs:
           # theirs comes first, and the machine's facts are folded away. A
           # skipped gate is not a detail, so it is also said in the open.
           if [ "$(jq -r '.skipped // false' dist/Ghostlane-gate-report/gate-report.json)" = "true" ]; then
-            echo "**This release was published without the connection test (gate). The reason is under Build details.**" > gate-warning.md
+            echo "**This release was published without the connection test (gate) and without the leak checks. The reason is under Build details.**" > gate-warning.md
           else
             : > gate-warning.md
           fi
@@ -3305,10 +3385,12 @@ jobs:
   publish-cli-docker:
     runs-on: ubuntu-latest
     needs: [plan, release_version, build-cli, publish-nightly]
-    if: ${{ needs.plan.outputs.signed == 'true' && needs.publish-nightly.result == 'success' && needs.build-cli.result == 'success' }}
+    if: ${{ !cancelled() && needs.plan.outputs.signed == 'true' && needs.publish-nightly.result == 'success' && needs.build-cli.result == 'success' }}
     permissions:
       contents: read
       packages: write
+      id-token: write
+      attestations: write
     env:
       OLCBOX_VERSION: ${{ needs.release_version.outputs.version }}
       IMAGE: ghcr.io/${{ github.repository_owner }}/ghostlane-cli
@@ -3321,13 +3403,18 @@ jobs:
       - name: Stage the released binaries
         run: sh cli/packaging/docker/stage.sh cli/dist "${OLCBOX_VERSION}"
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4
+        with:
+          cache-image: false
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+        with:
+          cache-binary: false
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        id: image
         with:
           context: cli
           file: cli/packaging/docker/Dockerfile
@@ -3341,6 +3428,15 @@ jobs:
             org.opencontainers.image.version=${{ env.OLCBOX_VERSION }}
             org.opencontainers.image.licenses=MIT AND MPL-2.0
 
+      # Signed for the digest, not for a tag that moves, and kept beside the
+      # image: `gh attestation verify oci://<image>@<digest>` reads it.
+      - name: Attest the image
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.image.outputs.digest }}
+          push-to-registry: true
+
   # The apt and dnf repositories on GitHub Pages (gh-pages: /apt, /rpm, the
   # public key and the two sources snippets at the root), updated in place
   # from the released packages and signed with CLI_REPO_GPG_KEY. Pages must
@@ -3349,7 +3445,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     needs: [plan, release_version, build-cli, publish-nightly]
-    if: ${{ needs.plan.outputs.signed == 'true' && needs.publish-nightly.result == 'success' && needs.build-cli.result == 'success' }}
+    if: ${{ !cancelled() && needs.plan.outputs.signed == 'true' && needs.publish-nightly.result == 'success' && needs.build-cli.result == 'success' }}
     permissions:
       contents: write
     concurrency:
@@ -3358,14 +3454,15 @@ jobs:
     env:
       OLCBOX_VERSION: ${{ needs.release_version.outputs.version }}
     steps:
-      - name: Repository key is set
-        env:
-          CLI_REPO_GPG_KEY: ${{ secrets.CLI_REPO_GPG_KEY }}
-        run: |
-          [ -n "${CLI_REPO_GPG_KEY}" ] || { echo "::error::CLI_REPO_GPG_KEY is not set; the apt/dnf repositories are signed or not published"; exit 1; }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           path: src
+      - name: The repository key is set
+        shell: bash
+        env:
+          HAS_CLI_REPO_GPG_KEY: ${{ secrets.CLI_REPO_GPG_KEY != '' }}
+        run: bash src/scripts/release-secrets.sh CLI_REPO_GPG_KEY
+
       - name: Checkout gh-pages (or start it)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
