@@ -26,7 +26,7 @@ class AppleShellTest {
     // The key would hold the whole app dark, whatever the settings say, and
     // "like the system" would read dark for ever.
     @Test fun theSystemIsNotToldOneLookForGood() {
-        assertFalse("UIUserInterfaceStyle" in plist)
+        assertFalse("<key>UIUserInterfaceStyle</key>" in plist)
     }
 
     // The launch screen is drawn before the choice can be read.
