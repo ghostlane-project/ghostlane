@@ -4,16 +4,22 @@ permissions: { contents: read }
 jobs:
   tab:
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
-    strategy: { fail-fast: false, matrix: { wm: [none, openbox, xfwm4], link: [with, without] } }
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { ref: rust/t/F43-control-center, path: app, submodules: recursive, persist-credentials: false }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { path: lab, persist-credentials: false }
+      - name: The app of the branch, without its core
+        run: |
+          cd app
+          export JAVA_HOME="$JAVA_HOME_21_X64" PATH="$JAVA_HOME_21_X64/bin:$PATH"
+          ./gradlew --no-daemon -q :desktopApp:createDistributable -x :desktopApp:verifyBundledDesktopCores -x :desktopApp:verifyDesktopNativeResources -x :desktopApp:buildHevSocks5TunnelLinux
+          ls desktopApp/build/compose/binaries/main/app
       - run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq xvfb xdotool imagemagick fuse3 openbox xfwm4 dbus-x11 > /dev/null
-          curl -fsSL -o app.AppImage https://github.com/ghostlane-project/ghostlane/releases/download/v1.0.559/Ghostlane-linux-x64.AppImage
-          chmod +x app.AppImage
-          bash tab.sh ${{ matrix.wm }} ${{ matrix.link }}
+          sudo apt-get install -y -qq xvfb xdotool imagemagick openbox xfwm4 dbus-x11 > /dev/null
+          bash lab/tab.sh "$PWD/$(ls -d app/desktopApp/build/compose/binaries/main/app/*)/bin/Ghostlane"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
-        with: { name: 'shots-${{ matrix.wm }}-${{ matrix.link }}', path: shots/, retention-days: 3 }
+        with: { name: shots, path: shots/, retention-days: 3 }
