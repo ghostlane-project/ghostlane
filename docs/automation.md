@@ -10,7 +10,7 @@ On iOS 16.4 and later the Shortcuts app has three actions under Ghostlane, with 
 - **By voice.** "Connect Ghostlane", "Disconnect Ghostlane".
 - **By a button.** Put "Connect or disconnect" on the Action button, on Back Tap or on the home screen.
 
-Connect does what the big button does: the server selected in the app, and [smart connect](features.md) when it is on. The app stays closed. The action answers "Connected", or says why it did not connect, and a shortcut stops at that. When a connection takes longer than twenty seconds the action answers "Still connecting" and the app goes on in the background.
+**Connect** does what the big button does: the server selected in the app, with [smart connect](support.md#choose-and-connect) when it is on. The app stays closed. The action answers "Connected", or says why it did not connect, and a shortcut stops at that. When a connection takes longer than twenty seconds the action answers "Still connecting" and the app goes on in the background.
 
 Connect once in the app first: the iPhone asks whether the app may add a VPN, and only an open app can ask that. After a restart, unlock the iPhone once.
 
@@ -18,9 +18,9 @@ Connect once in the app first: the iPhone asks whether the app may add a VPN, an
 
 Automation apps such as Tasker, Automate and MacroDroid can connect and disconnect the tunnel with an intent. It is a setting, and it is off until you turn it on.
 
-Settings, Connection Settings, **Control from other apps**. It is off by default. With it off, no other app can touch the connection: the app does nothing at all when it receives one of the three intents, and says nothing back to the sender, not even whether a tunnel is up.
+Open **Settings**, **More connection settings**, **Control from other apps**. With it off, the app does nothing when it receives one of the three intents, and does not answer.
 
-Turn it on only if you want an automation app to work the tunnel. Read the note under the switch: any app on the phone can then send the same intents. A stop from outside is something you should allow knowingly. The app asks for no permission for this, because an automation app could not hold one of ours; the setting is the only gate.
+Turn it on only if you want an automation app to control the VPN: any app on the phone can then send the same intents, including a disconnect. There is no other check.
 
 ## The three actions
 
@@ -32,13 +32,11 @@ Each is a broadcast to the app's receiver. No extras are read.
 | `org.proofkit.app.action.DISCONNECT` | Disconnects, when the tunnel is up or coming up. Nothing if it is down. |
 | `org.proofkit.app.action.TOGGLE` | Disconnects when the tunnel is up or coming up, connects otherwise. |
 
-The action strings are the same in every build of the app. The package is `org.proofkit.app`.
-
-A connect starts the tunnel the way the Connect button does: the same server, connection mode, proxy login and per-app split that you last saved.
+A connect uses the server, connection mode and per-app choice you last saved.
 
 ## The broadcast must name the package
 
-Android does not deliver an implicit broadcast to a receiver that is declared in an app's manifest. So the broadcast has to name the package, `org.proofkit.app`, or nothing arrives.
+The broadcast has to name the package, `org.proofkit.app`, or nothing arrives.
 
 ### Tasker
 
@@ -66,4 +64,4 @@ If the system refuses to start the tunnel from the background, the app tries to 
 
 ## No answer to the sender
 
-The receiver gives no result and no error. An automation app cannot read from it whether the tunnel came up, was already up or was refused. If a task needs to know, check the connection afterwards in the way the task already can, for example with a request to a page that shows your address.
+The app sends no result and no error. If a task needs to know, check afterwards, for example with a request to a page that shows your address.

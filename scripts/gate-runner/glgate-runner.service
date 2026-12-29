@@ -1,6 +1,6 @@
 [Unit]
 Description=Ghostlane release gate runner (a public repository's jobs, sandboxed)
-Documentation=https://github.com/ghostlane-project/ghostlane/blob/main/docs/release-gate.md
+Documentation=https://github.com/ghostlane-project/ghostlane/blob/main/docs/dev/release-gate.md
 Requires=glgate-guard.service glgate-fresh.service
 After=glgate-guard.service glgate-fresh.service network-online.target
 Wants=network-online.target

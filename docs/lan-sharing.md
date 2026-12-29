@@ -1,57 +1,53 @@
-# Sharing the tunnel with the rest of the room
+# Sharing the VPN with your home network
 
-The desktop app can let another device on the same local network use the
-tunnel it already has: a phone with no client on it, a TV, a work laptop that
-must not have a VPN installed. It is off by default, and everything below is
-what it costs to turn on.
+The Mac, Windows and Linux app can let another device on your home network use
+its VPN: a phone without the app, a TV, a work laptop that must not have a VPN
+installed. It is off by default.
+
+## Turn it on
+
+1. Connect the computer to your home network.
+2. Open **Settings**, **More connection settings**, **SOCKS5 and LAN sharing**.
+3. Under **Local network sharing**, choose the interface the other devices can
+   reach (**Use this interface**), then switch on **Share VPN over SOCKS5**.
+4. On the other device set up a SOCKS5 proxy with the **Endpoint**, **Username**
+   and **Password** shown there (**Show password**).
 
 ## What it is
 
-The session's own engine (`ghostlane-engine`) listens as a SOCKS5 proxy, with
-a login, on **one** private address of this machine — `10/8`, `172.16/12` or
-`192.168/16`, chosen from the interfaces that are up and not virtual — as one
-more inbound of the core that carries the line, or of the front before a room.
-It forwards through the same chain the app is already using, including the
-routing mode. No second program is started for it. Nothing is exposed to the internet: a public
-address, `0.0.0.0` and the tunnel's own interfaces are refused, and the
-listener is closed when the tunnel stops, when the app exits, when its health
-check fails and when sharing is switched off.
+A SOCKS5 proxy with a login, on **one** private address of the computer
+(`10/8`, `172.16/12` or `192.168/16`), port 10818. It uses the same routing as
+the app. A public address, `0.0.0.0` and the VPN's own interfaces are refused.
+It closes when the VPN stops, when the app quits, when its check fails and when
+you switch it off.
 
 ## What it costs
 
 **SOCKS5 authentication is not encrypted.** The username, the password and the
 address of every request a client makes cross the local network in the clear;
-anyone able to listen on that segment — or to answer ARP for the gateway — can
-read them and then use the credential themselves, exiting through this
-machine's node on this machine's allowance. The credential is 24 characters
-from a 56-character alphabet drawn from `SecureRandom`, so guessing it is not
-the risk; the wire is.
+anyone able to listen on that segment, or to answer ARP for the gateway, can
+read them and then use the login themselves, going out through your server on
+your plan. The password is long and random, so guessing it is not the risk; the
+wire is.
 
 So: a home or office network you control. Not a cafe, a hotel, a conference or
 a coworking space.
 
 ## What the app does about it
 
-- **The network is pinned, not merely remembered.** Turning sharing on records
-  the default gateway's address *and* its link-layer address. A network whose
-  gateway does not match is a different network even when the laptop was given
-  the same `192.168.1.x` lease, and sharing stays off until it is turned on
-  again there. A gateway the app cannot identify is also treated as a
-  different network: it fails closed.
-- **The port is proved to be ours.** Before sharing is reported healthy, the
-  app opens a second, loopback-only listener with its own random credential in
-  the same engine process and reaches its exit through it. A port held by
-  another process fails the whole configuration instead.
-- **The path is checked, and re-checked.** The exit is verified through the LAN
-  listener itself at start and every fifteen seconds after; a failure stops the
-  listener rather than leaving it accepting into a dead tunnel.
-- **On Windows** an inbound firewall rule is added for the engine's binary
-  alone, scoped to the private profile, the local subnet and that one address
-  and port. It is removed on stop, and a rule left behind by a crash is swept
-  at the next start of the app.
+- **The network is pinned, not merely remembered.** Switching sharing on records
+  your router's address and hardware address. On another network, or where the
+  router cannot be identified, sharing stays off until you switch it on again.
+- **The port is proved to be ours.** Before it reports **Working**, the app
+  checks that no other program holds the port.
+- **The path is checked, and re-checked.** The app reaches the exit through the
+  shared proxy at start and every fifteen seconds after; if that fails, the
+  proxy stops.
+- **On Windows** the app adds an inbound firewall rule for itself, limited to
+  private networks, the local subnet and that one address and port, and removes
+  it on stop (or at the next start after a crash).
 
 ## Turning it off
 
-Settings → the proxy row → **Share on the local network**. Switching it off
-closes the listener at once; regenerating the credential from the same screen
-invalidates what any device on the network was given.
+In the same place switch off **Share VPN over SOCKS5**; it closes at once.
+**Regenerate LAN credentials** makes what you gave to other devices stop working.

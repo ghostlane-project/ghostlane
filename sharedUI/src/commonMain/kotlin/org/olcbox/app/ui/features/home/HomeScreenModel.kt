@@ -266,9 +266,8 @@ class HomeScreenViewModel(
     fun connectLowest(preferredLocationIds: List<String>? = null) = startLowest(preferredLocationIds)
 
     /**
-     * Smart connect (docs/superpowers/specs/2026-09-25-smart-connect-design.md): run
-     * [active]'s plan, make the first transport that gets through the active one, then
-     * connect. In [selectionJob], so a second tap cancels it as it cancels Lowest.
+     * Smart connect: run [active]'s plan, make the first transport that gets through
+     * the active one, then connect. In [selectionJob], so a second tap cancels it as it cancels Lowest.
      */
     private fun startSmartConnect(active: LocationEntry) {
         cancelAutomaticSelection()

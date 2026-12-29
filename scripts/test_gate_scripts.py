@@ -2281,7 +2281,7 @@ class Wiring(unittest.TestCase):
         self.assertEqual(providers, [p.strip() for p in accepted.split("|")])
         described = re.search(r"description: Providers, comma-separated \(([^)]*)\)", self.read("gate.yml")).group(1)
         self.assertEqual(providers, [p.strip() for p in described.split(",")])
-        doc = (REPO / "docs" / "release-gate.md").read_text()
+        doc = (REPO / "docs" / "dev" / "release-gate.md").read_text()
         for p in providers:
             self.assertIn(f"`{p}`", doc, p)
             self.assertIn(p, resolve.split("check() {", 1)[1], f"gate-resolve.sh check has no arm for {p}")
@@ -2917,7 +2917,7 @@ class RustClient(unittest.TestCase):
         run = (HERE / "gate-run.sh").read_text().split("cmd_run_rust() {", 1)[1]
         accepted = re.search(r"^ +([a-z0-9| ]+)\) ;;\n +\*\) die \"GATE_PROVIDER must be", run, re.M).group(1)
         self.assertEqual(sorted(planned), sorted(p.strip() for p in accepted.split("|")))
-        doc = (REPO / "docs" / "release-gate.md").read_text()
+        doc = (REPO / "docs" / "dev" / "release-gate.md").read_text()
         for carrier in alone:
             self.assertIn(carrier, planned)
             self.assertIn(f"`{carrier}`", doc)
@@ -3112,42 +3112,6 @@ class RustClient(unittest.TestCase):
         self.assertNotRegex(fakes, Wiring.ENGINE_NAMES)
         self.assertIn("workflow_call:", fakes)
         self.assertIn("workflow_dispatch:", fakes)
-
-
-class StoreTexts(unittest.TestCase):
-    """scripts/p6-tests/store-drafts.sh: no store text names a meeting service."""
-
-    def test_store_drafts_refuse_ktalk(self):
-        draft = "docs/drafts/store-texts-rust.md"
-        text = (REPO / draft).read_text()
-        self.assertIn("Ghostlane now runs", text)
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            (root / "docs" / "drafts").mkdir(parents=True)
-            for word in ("Kontur", "KTALK"):
-                (root / draft).write_text(text.replace("Ghostlane now runs", f"Ghostlane via {word} now runs", 1))
-                r = subprocess.run(["bash", str(HERE / "p6-tests" / "store-drafts.sh"), str(root)],
-                                   capture_output=True, text=True, timeout=60)
-                self.assertEqual(1, r.returncode, (word, r.stdout, r.stderr))
-                self.assertIn("FAIL names a meeting service: " + word.lower(), r.stdout)
-
-    def test_store_drafts_refuse_dion(self):
-        draft = "docs/drafts/store-texts-rust.md"
-        text = (REPO / draft).read_text()
-        self.assertIn("Ghostlane now runs", text)
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            (root / "docs" / "drafts").mkdir(parents=True)
-            for word in ("DION", "dion.vc"):
-                (root / draft).write_text(text.replace("Ghostlane now runs", f"Ghostlane via {word} now runs", 1))
-                r = subprocess.run(["bash", str(HERE / "p6-tests" / "store-drafts.sh"), str(root)],
-                                   capture_output=True, text=True, timeout=60)
-                self.assertEqual(1, r.returncode, (word, r.stdout, r.stderr))
-                self.assertIn("FAIL names a meeting service: " + word.lower(), r.stdout)
-            (root / draft).write_text(text)
-            r = subprocess.run(["bash", str(HERE / "p6-tests" / "store-drafts.sh"), str(root)],
-                               capture_output=True, text=True, timeout=60)
-            self.assertEqual(0, r.returncode, (r.stdout, r.stderr))
 
 
 class Scope(unittest.TestCase):

@@ -9,8 +9,7 @@
 #
 # hev is upstream's own tree at HEV_TAG, not the one under androidApp (that
 # tree predates upstream's move to MSVC, and its Cygwin build brings the
-# adapter up and carries nothing: docs/spikes/windows-hev.md). Built so, hev.exe
-# imports only system DLLs; this script fails if msys-2.0.dll is named in it,
+# adapter up and carries nothing). Built so, hev.exe imports only system DLLs; this script fails if msys-2.0.dll is named in it,
 # and the bundle has no Cygwin runtime.
 #
 # The tree is patched before it is built (scripts/hev-patches, in name order):

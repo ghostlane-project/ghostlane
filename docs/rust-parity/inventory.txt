@@ -52,14 +52,14 @@ import.vless.alpn                    | a,i,m,l,w | sharedUI/src/commonMain/kotli
 import.hysteria2.params              | a,i,m,l,w,c | sharedUI/src/commonMain/kotlin/org/olcbox/app/net/LinkParser.kt::obfs-password | Hysteria2 parameters: Salamander password, pinSHA256, insecure, server name
 import.refuse.unsupported            | a,i,m,l,w | docs/protocols.md::is left out at | A link the app cannot carry is left out at import (an SS plugin, Trojan over Reality, VMess over kcp or QUIC)
 import.tag.utf8                      | a,i,m,l,w,c | sharedUI/src/commonMain/kotlin/org/olcbox/app/net/LinkParser.kt::private fun urlDecode | A server's name is percent-decoded as UTF-8
-list.header.profile-title            | a,i,m,l,w | docs/server-lists.md::`profile-title` | The provider's name for the list
-list.header.subscription-userinfo    | a,i,m,l,w | docs/server-lists.md::`subscription-userinfo` | Traffic and expiry of the plan
-list.header.support-url              | a,i,m,l,w | docs/server-lists.md::`support-url` | The provider's support link
-list.header.profile-web-page-url     | a,i,m,l,w | docs/server-lists.md::`profile-web-page-url` | The provider's web page
-list.header.profile-update-interval  | a,i,m,l,w,c | docs/server-lists.md::`profile-update-interval` | How often the provider wants the list asked again
-list.header.announce                 | a,i,m,l,w,c | docs/server-lists.md::`announce` | A short note shown under the list (a refusal's sentence on the CLI)
-list.header.fallback-url             | a,i,m,l,w | docs/server-lists.md::`fallback-url` | A spare address asked when the usual one does not answer, https only
-list.header.new-url                  | a,i,m,l,w | docs/server-lists.md::`new-url` or `new-domain` | The list moved for good, https only
+list.header.profile-title            | a,i,m,l,w | docs/providers.md::`profile-title` | The provider's name for the list
+list.header.subscription-userinfo    | a,i,m,l,w | docs/providers.md::`subscription-userinfo` | Traffic and expiry of the plan
+list.header.support-url              | a,i,m,l,w | docs/providers.md::`support-url` | The provider's support link
+list.header.profile-web-page-url     | a,i,m,l,w | docs/providers.md::`profile-web-page-url` | The provider's web page
+list.header.profile-update-interval  | a,i,m,l,w,c | docs/providers.md::`profile-update-interval` | How often the provider wants the list asked again
+list.header.announce                 | a,i,m,l,w,c | docs/providers.md::`announce` | A short note shown under the list (a refusal's sentence on the CLI)
+list.header.fallback-url             | a,i,m,l,w | docs/providers.md::`fallback-url` | A spare address asked when the usual one does not answer, https only
+list.header.new-url                  | a,i,m,l,w | docs/providers.md::`new-url` or `new-domain` | The list moved for good, https only
 list.device-headers                  | a,i,m,l,w,c | sharedUI/src/commonMain/kotlin/org/olcbox/app/data/datasource/LocationsDatasource.kt::x-hwid | A fetch names the device to the host (x-hwid, x-device-os, x-ver-os, x-device-model)
 list.seller.info-block               | a,i,m,l,w,c | sharedUI/src/commonMain/kotlin/org/olcbox/app/data/datasource/SellerControls.kt::sellerInfoBlock | A seller's block under the list (sub-info-text, -color, -button-text, -button-link, Happ's spelling): https answers only, text cut by characters, a colour of the three, a button link only if https, 0 takes it down, absent keeps it; drawn under the list on Android and the desktop, not on the iPhone
 list.seller.expire                   | a,i,m,l,w,c | sharedUI/src/commonMain/kotlin/org/olcbox/app/data/datasource/SellerControls.kt::sellerControls | sub-expire with its https button link, and notification-subs-expire, read from an https answer and kept with the list: the block says so in the list's last three days and after its end, with a Renew button; Android posts a notice in each of the last three days while the app runs, no other platform posts one; nothing is drawn on the iPhone
@@ -76,17 +76,17 @@ list.refresh.keeps-session           | c | docs/cli.md::A refresh never disconne
 list.remove                          | a,i,m,l,w,c | sharedUI/src/commonMain/kotlin/org/olcbox/app/data/repository/LocationsRepository.kt::deleteSubscription | Remove a whole list
 list.remove.location                 | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/data/repository/LocationsRepository.kt::deleteLocation | Remove one location from the board
 list.group-by-provider               | a,i,m,l,w | docs/protocols.md::The app groups them by provider | The board groups locations by provider and filters by protocol
-list.router-export                   | a,m,l,w | docs/features.md::Servers for your router | Each server as its link, a sing-box outbound (Podkop) or an Xray outbound (XKeen); not for encrypted lists
+list.router-export                   | a,m,l,w | docs/features.md::Copy a server for your router | Each server as its link, a sing-box outbound (Podkop) or an Xray outbound (XKeen); not for encrypted lists
 list.share.qr                        | a,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/data/share/ConfigShareService.kt::subscriptionQrText | Share a list or a room as a QR code or a link
 list.tv-phone-import                 | a | sharedUI/src/androidMain/kotlin/org/olcbox/app/ui/tv/PhoneImportSheet.kt::PhoneImportSheet | On Android TV a phone on the same home network sends a list through a one-page form
-board.occupancy                      | a,i,m,l,w | docs/features.md::carry their occupancy on the board | Rooms show how full they are; a full room or a key no longer good is said before connecting
-board.latency.tunnel                 | a,i,m,l,w | docs/features.md::through the tunnel for the | Latency of the connection in use, measured through the tunnel
+board.occupancy                      | a,i,m,l,w | docs/features.md::show how many seats are free | Rooms show how full they are; a full room or a key no longer good is said before connecting
+board.latency.tunnel                 | a,i,m,l,w | docs/support.md::the traffic and the delay | Latency of the connection in use, measured through the tunnel
 board.latency.icmp-tcp               | a,m,l,w | sharedUI/src/jvmAndroidMain/kotlin/org/olcbox/app/net/PathLatency.kt::PathLatency | Latency of a server you are not on: ICMP first, then a TCP connect to the link's port
-board.latency.olcrtc-room            | a,i,m,l,w | docs/features.md::has no address to probe | An olcRTC room is timed only while you are in it
+board.latency.olcrtc-room            | a,i,m,l,w | docs/support.md::A room has no address | An olcRTC room is timed only while you are in it
 location.manual-edit                 | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/ui/features/locations/LocationSettingsScreen.kt::LocationSettingsScreen | Add or edit a room by hand (the configurator)
 room.check                           | a,m,l,w | sharedUI/src/androidMain/kotlin/org/olcbox/app/vpn/OlcRtcConnectionChecker.kt::OlcRtcConnectionChecker | Check an olcRTC room without connecting to it
 room.failover.engine                 | a,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/data/model/LocationConfig.kt::failoverRoomIds | The engine moves to the next room of a failover group while the session is live
-room.failover.ios                    | i | docs/ios-room-failover.md::room | On iOS the tunnel extension reads the next room off the list's header and hands it to the engine, through the tunnel
+room.failover.ios                    | i | docs/dev/ios-room-failover.md::room | On iOS the tunnel extension reads the next room off the list's header and hands it to the engine, through the tunnel
 room.failure-reasons                 | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/vpn/OlcrtcFailure.kt::OlcrtcFailure | A failed room says why: a dead key, an empty room, a full room, a tunnel that carried nothing
 carrier.telemost                     | a,m,l,w,c | sharedUI/src/commonMain/kotlin/org/olcbox/app/data/model/LocationConfig.kt::PROVIDER_TELEMOST | olcRTC over Yandex Telemost
 carrier.wbstream                     | a,m,l,w,c | sharedUI/src/commonMain/kotlin/org/olcbox/app/data/model/LocationConfig.kt::PROVIDER_WB_STREAM | olcRTC over WB Stream
@@ -134,11 +134,11 @@ mode.system-vpn                      | i | docs/building.md::System VPN | The iP
 mode.proxy                           | a,m,w | docs/building.md::TUN, proxy | Proxy mode: a local SOCKS5 listener for other apps
 proxy.os-settings                    | m,w | docs/building.md::OS proxy settings | The OS proxy settings point at the listener while connected
 proxy.pac                            | m | docs/building.md::a PAC | A PAC file for the macOS proxy
-proxy.socks-settings                 | a,m,w | docs/features.md::SOCKS5 listen address | SOCKS5 listen address, port and credentials
+proxy.socks-settings                 | a,m,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/ui/components/ApplicationSettingsSheet.kt::SharedSocksProxySettingsContent | SOCKS5 listen address, port and credentials
 proxy.local-login                    | a,i | docs/features.md::ask for a login only the app knows | The local SOCKS ports between tunnel and engine ask for a login only the app knows
-proxy.random-port                    | a | docs/features.md::the port also changes with every | On Android the local port changes with every connect
-tunnel.network-migration             | a,i,m,l,w | docs/features.md::Network migration, reconnect handling | Network migration, reconnect handling and watchdog recovery
-tunnel.hold                          | a | docs/features.md::Android holds the tunnel for the whole session | The tunnel stays up across a reconnect, another server, a lost network or a restarted engine
+proxy.random-port                    | a | sharedUI/src/androidMain/kotlin/org/olcbox/app/vpn/service/OlcboxVpnService.kt::activeCorePort | On Android the local port changes with every connect
+tunnel.network-migration             | a,i,m,l,w | docs/features.md::a lost network | Network migration, reconnect handling and watchdog recovery
+tunnel.hold                          | a | docs/features.md::Android keeps the VPN interface up | The tunnel stays up across a reconnect, another server, a lost network or a restarted engine
 tunnel.supervise                     | m,l,w | docs/features.md::restarted behind | A core or engine that dies is restarted behind the tunnel, which stays as it is
 tunnel.switch-server                 | m,l,w | docs/features.md::another server chosen while connected | Another server is started behind the tunnel without taking it down
 tunnel.verify                        | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/net/TunnelVerifier.kt::TunnelVerifier | A tunnel that came up is proven by a request through it, so a connected one that carries nothing is said
@@ -150,17 +150,17 @@ ios.shortcuts                        | i | iosApp/iosApp/TunnelCommands.swift::G
 ios.memory-relief                    | i | iosApp/PacketTunnel/MemoryRelief.swift::MemoryRelief | The extension trims its memory under pressure to stay inside the system's limit
 android.always-on                    | a | README.MD::always-on VPN | Always-on VPN: the connection comes up by itself, and the settings row says whether it is on and whether connections without VPN are blocked
 android.split-tunnel                 | a | sharedUI/src/androidMain/kotlin/org/olcbox/app/vpn/AndroidSplitTunnelSettings.kt::AndroidSplitTunnelMode | Per-app tunnelling: all apps, only chosen apps, or all but chosen apps
-android.split-tunnel.preset-ru       | a | docs/features.md::preset for Russian apps | A preset for the Russian apps that refuse to work through a VPN
+android.split-tunnel.preset-ru       | a | docs/support.md::Bypass RU apps | A preset for the Russian apps that refuse to work through a VPN
 android.quick-tile                   | a | androidApp/src/main/kotlin/org/olcbox/app/QuickSettingsTileService.kt::QuickSettingsTileService | A quick-settings tile
 android.automation-intents           | a | androidApp/src/main/kotlin/org/olcbox/app/AutomationReceiver.kt::AutomationReceiver | Start, stop and toggle intents for automation apps (Tasker and the like), behind a setting that is off by default
 android.tv                           | a | README.MD::Android TV | Android TV: a launcher entry and a focus mark you can see from the sofa
-android.notification                 | a | docs/features.md::the notification | A foreground notification that says when the VPN is reconnecting
+android.notification                 | a | docs/support.md::Reconnecting. Apps on the VPN wait. | A foreground notification that says when the VPN is reconnecting
 android.abis                         | a | docs/building.md::Android native ABIs | arm64-v8a, armeabi-v7a and x86_64
 android.min-sdk                      | a | androidApp/build.gradle.kts::minSdk | Android 7 (API 24) on every build
-killswitch.ios                       | i | docs/features.md::iPhone: a kill switch | The iPhone's kill switch, off by default
-killswitch.linux                     | l | docs/features.md::Linux desktop: a kill switch | The Linux tunnel's kill switch on a dummy device, off by default
+killswitch.ios                       | i | docs/support.md::turn the VPN off in the iPhone's Settings | The iPhone's kill switch, off by default
+killswitch.linux                     | l | docs/features.md::Linux kill switch | The Linux tunnel's kill switch on a dummy device, off by default
 killswitch.macos                     | m | sharedUI/src/commonMain/kotlin/org/olcbox/app/vpn/KillSwitchNotice.kt::isKillSwitchHold | The Mac's kill switch (pf), off by default
-macos.daemon                         | m | docs/macos-tunnel-daemon.md::daemon | The root tunnel daemon the user approves in System Settings
+macos.daemon                         | m | docs/dev/macos-tunnel-daemon.md::daemon | The root tunnel daemon the user approves in System Settings
 linux.privilege-prompt               | l | docs/building.md::OLCBOX_LINUX_PRIVILEGE | The tunnel asks for the administrator's password (pkexec or sudo)
 linux.own-frame                      | l | docs/building.md::OLCBOX_LINUX_FRAME | The window's title bar and border are the app's own, and a variable gives the desktop's back
 linux.resolved-revert                | l | docs/building.md::reverts `systemd-resolved` settings | Stopping the tunnel removes the policy routes and reverts systemd-resolved
@@ -176,7 +176,7 @@ lan.pinned-network                   | m,l,w | docs/lan-sharing.md::The network 
 lan.port-proof                       | m,l,w | docs/lan-sharing.md::The port is proved to be ours | The port is proved to be ours by a second loopback listener
 lan.recheck                          | m,l,w | docs/lan-sharing.md::The path is checked, and re-checked | The exit is verified through the LAN listener at start and every fifteen seconds
 lan.windows-firewall                 | w | docs/lan-sharing.md::inbound firewall rule | A scoped inbound firewall rule, removed on stop and swept after a crash
-lan.regenerate                       | m,l,w | docs/lan-sharing.md::regenerating the credential | Regenerate the credential from the settings screen
+lan.regenerate                       | m,l,w | docs/lan-sharing.md::Regenerate LAN credentials | Regenerate the credential from the settings screen
 lan.interface-choice                 | m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/ui/components/ApplicationSettingsSheet.kt::lan_choose_interface | Choose which private address the listener uses
 routing.mode.global                  | a,i,m,l,w | docs/routing.md::All traffic through the tunnel | All traffic through the tunnel
 routing.mode.bypassrussia            | a,i,m,l,w | docs/routing.md::Bypass Russia | Bypass Russia: Russian sites and the local network go straight out
@@ -188,14 +188,14 @@ routing.rules.tunnel                 | a,i,m,l,w | docs/routing.md::always throu
 routing.lists.bundled                | a,i,m,l,w | docs/routing.md::The lists of the modes ship inside the app | The region lists ship inside the app, pinned by hash, so no mode needs the network to start
 routing.room-direct-rules            | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/net/OlcrtcDirectRules.kt::OlcrtcDirectRules | An olcRTC room applies the mode, your rules and the provider's plain ones itself, in the order a server does
 smart.transport-probe                | a,i,m,l,w | README.MD::Smart connect | Before a connect, each transport of a server is asked for a 204 and then for 64 KB whole
-smart.olcrtc-fallback                | a,i,m,l,w | docs/protocols.md::ends on olcRTC in the | Smart connect ends on olcRTC of the same country, and never changes the country
+smart.olcrtc-fallback                | a,i,m,l,w | docs/protocols.md::olcRTC comes last | Smart connect tries olcRTC last, of the same country first; without a room there, the rest of the list and then any room
 smart.whitelist-first                | a | docs/protocols.md::goes to olcRTC first | When only domestic sites answer, Android goes to olcRTC first
 smart.session-failover               | a,i,m,l,w | docs/protocols.md::After two failed reconnects | A server that dies in a session: the other transports, then the same country's servers, then olcRTC (not on the iPhone), behind the tunnel
 smart.silent-server                  | a,m,l,w | docs/protocols.md::A server can also go quiet | A server that falls silent under a running core is asked, and after two questions without an answer it is one that failed
 smart.candidate-check                | a,m,l,w | docs/protocols.md::A candidate is checked by an engine of its own first | A failover candidate is checked by an engine of its own, so a dead one costs a check and not a reconnect
 smart.linux-no-dialog                | l | docs/protocols.md::no dialog is opened for a | On Linux a failover never opens a password dialog by itself
-setting.autoSelectLowest             | a,i,m,l,w | docs/lowest-selection.md::Lowest latency | Choose the lowest-latency server automatically, per list
-setting.lowestSubscriptionUrls       | a,i,m,l,w | docs/lowest-selection.md::Lowest latency | Which lists choose their lowest-latency server
+setting.autoSelectLowest             | a,i,m,l,w | docs/support.md::Lowest latency | Choose the lowest-latency server automatically, per list
+setting.lowestSubscriptionUrls       | a,i,m,l,w | docs/support.md::Lowest latency | Which lists choose their lowest-latency server
 setting.autoUpdate                   | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/ui/components/SubscriptionSettingsScreen.kt::sub_auto_update | Refresh lists on a schedule
 setting.updateIntervalHours          | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/ui/components/SubscriptionSettingsScreen.kt::sub_update_interval | How often lists are refreshed
 setting.notifyOnUpdate               | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/ui/components/SubscriptionSettingsScreen.kt::sub_notify | Tell when a list changed
@@ -207,10 +207,10 @@ setting.preventDuplicates            | a,i,m,l,w | sharedUI/src/commonMain/kotli
 setting.collapsible                  | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/ui/components/SubscriptionSettingsScreen.kt::sub_collapsible | Lists can be folded
 setting.smartConnect                 | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/ui/components/ApplicationSettingsSheet.kt::sub_smart_connect | Smart connect on or off
 setting.lastKnownGoodTransport       | a,m,l,w | docs/protocols.md::starting with the one that worked last time | The transport that worked last time is tried first
-setting.foldedSubscriptionUrls       | a,i,m,l,w | docs/features.md::the folds are still there | Folded lists stay folded the next time the app opens
+setting.foldedSubscriptionUrls       | a,i,m,l,w | docs/support.md::Press a list's title to fold it | Folded lists stay folded the next time the app opens
 setting.providerRoutingOffUrls       | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/ui/components/RoutingSettingsScreen.kt::ProviderRoutingCardView | A list whose provider sent a routing profile: the customer's own switch, by the list's address; off, the profile is not part of any start.
-setting.pinnedLocations              | a,i,m,l,w | docs/features.md::A room pinned to the top of its list | A pinned room stays on the board when its list is folded, and survives a refresh
-setting.transportFilter              | a,i,m,l,w | docs/features.md::filtering by protocol | Filter the board by protocol
+setting.pinnedLocations              | a,i,m,l,w | docs/support.md::Pin to the top | A pinned room stays on the board when its list is folded, and survives a refresh
+setting.transportFilter              | a,i,m,l,w | docs/support.md::the protocol chips | Filter the board by protocol
 setting.mode                         | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/ui/components/RoutingSettingsScreen.kt::settings_routing | The routing mode
 setting.verboseDebugLogs             | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/ui/features/home/components/LogsSheet.kt::verboseDebugLogs | Verbose debug logs
 setting.olcrtcChromeDtls             | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/ui/components/OlcrtcHandshakeRow.kt::OlcrtcHandshakeRow | olcRTC's Chrome-style handshake
@@ -219,16 +219,16 @@ setting.tunnelRules                  | a,m,l,w | sharedUI/src/commonMain/kotlin/
 setting.killSwitch                   | i | sharedUI/src/commonMain/kotlin/org/olcbox/app/data/model/RoutingSettings.kt::killSwitch | The iPhone's kill switch setting
 setting.app-update-interval          | a,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/ui/components/ApplicationSettingsSheet.kt::updates_check_interval | How often the app looks for a new version
 app.updates                          | a,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/update/AppUpdateService.kt::AppUpdateService | The app looks for its own new version and offers it (not the Play and App Store builds)
-diag.log.export                      | a,i,m,l,w | docs/features.md::Diagnostics log with export | A diagnostics log that can be saved or shared
+diag.log.export                      | a,i,m,l,w | docs/features.md::A log you can save or share | A diagnostics log that can be saved or shared
 diag.log.scrub                       | a,i,m,l,w,c | docs/features.md::are replaced by short tags | Server addresses are replaced by short tags before a line reaches the log
-ui.language                          | a,i,m,l,w | docs/features.md::In English, Russian, Chinese and Persian | English, Russian, Chinese and Persian, following the system's language
+ui.language                          | a,i,m,l,w | docs/features.md::English, Russian, Chinese and Persian | English, Russian, Chinese and Persian, following the system's language
 ui.rtl                               | a | docs/features.md::Persian is laid out right to left | Persian is laid out right to left
 ui.one-tap-connect                   | a,i,m,l,w | README.MD::One tap to connect | One tap to connect, with the session's time and traffic on screen
 ui.onboarding                        | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/ui/features/onboarding/OnboardingScreen.kt::OnboardingScreen | A welcome screen before the first list, which settings can show again
 ui.rating                            | i | sharedUI/src/commonMain/kotlin/org/olcbox/app/data/model/RatingRecord.kt::class RatingRecord | The App Store's own rating request, after five days on which a session held
 ui.vpn-disclosure                    | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/ui/components/VpnDisclosureScreen.kt::VpnDisclosureScreen | The disclosure of what the VPN does, accepted before the first connect
 ui.configurator                      | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/admin/AdminGate.kt::AdminGate | The hidden configurator for editing rooms and the local proxy by hand
-connect.failure-reasons              | a,i,m,l,w | docs/features.md::A failure that says what failed | A failed connection says what failed
+connect.failure-reasons              | a,i,m,l,w | docs/support.md::## Messages and what to do | A failed connection says what failed
 session.traffic                      | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/ui/features/home/SessionTraffic.kt::SessionTraffic | The session's traffic counters
 cli.cmd.run                          | c | docs/cli.md::ghostlane run | run: the daemon in the foreground
 cli.cmd.version                      | c | docs/cli.md::ghostlane version | version: the version, the engine pins, whether crypt1 lists read, the release key's hash
@@ -284,9 +284,9 @@ cli.device-id                        | c | docs/cli.md::**The device id.** | A d
 cli.no-secrets-in-logs               | c | docs/cli.md::list tokens never appear in logs | Keys and list tokens never appear in logs or in status
 cli.failover.lines                   | c | docs/cli.md::tried in the list's order with failover | The next line of the selection is tried when one fails
 cli.failover.probe                   | c | docs/cli.md::`probe n/3 failed` | Three failed liveness probes move to the next carrier
-cli.failover.no-traffic              | c | docs/cli.md::`room carries no traffic` | A room that carries nothing in 45 s moves to the next carrier
+cli.failover.no-traffic              | c | docs/cli.md::`no traffic through the line` | A room that carries nothing in 45 s moves to the next carrier
 cli.backoff                          | c | docs/cli.md::(10 s to 5 min) | A failed selection is retried with backoff from 10 s to 5 min
-cli.list.unsupported-note            | c | docs/cli.md::are listed with a note | A line the version does not connect is listed with a note
+cli.list.unsupported-note            | c | docs/cli.md::listed with a note | A line the version does not connect is listed with a note
 cli.install.script                   | c | docs/cli.md::install.sh | The signed installer script, with --version, --base-url, --family and --no-service
 cli.pkg.deb                          | c | docs/cli.md::deb | A deb package
 cli.pkg.rpm                          | c | docs/cli.md::rpm | An rpm package

@@ -8,7 +8,7 @@ name: Parity ledger
 # environment variable the tree has and the inventory leaves out. It then plants
 # each of those faults in a copy and expects to be told.
 #
-# The runbook step: docs/rust-core.md is the lasting account of the checks. A
+# The runbook step: docs/dev/rust-core.md is the lasting account of the checks. A
 # check named nowhere in it fails the job. The checks are K1 to K12, every
 # workflow file under .github/workflows/ and every step of scripts/pin-move.d/;
 # a new workflow or step is told in the runbook in the commit that adds it.
@@ -30,6 +30,7 @@ on:
       - .github/workflows/parity.yml
       - README.MD
       - docs/*.md
+      - docs/dev/*.md
       - .github/workflows/*.yml
       - scripts/pin-move.d/*
       - sharedUI/src/commonMain/kotlin/org/olcbox/app/net/LinkParser.kt
@@ -52,7 +53,7 @@ jobs:
         run: python3 scripts/parity-ledger.py --self-test
       - name: The runbook names every check
         run: |
-          doc=docs/rust-core.md
+          doc=docs/dev/rust-core.md
           missing=0
           for n in $(seq 1 12); do
             grep -qw "K$n" "$doc" || { echo "::error file=$doc::check K$n is named nowhere in $doc"; missing=1; }
