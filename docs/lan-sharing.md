@@ -1,4 +1,4 @@
-# Sharing the tunnel with the rest of the room
+# Sharing the VPN with your home network
 
 The Mac, Windows and Linux app can let another device on your home network use
 its VPN: a phone without the app, a TV, a work laptop that must not have a VPN
@@ -25,7 +25,7 @@ you switch it off.
 
 **SOCKS5 authentication is not encrypted.** The username, the password and the
 address of every request a client makes cross the local network in the clear;
-anyone able to listen on that segment — or to answer ARP for the gateway — can
+anyone able to listen on that segment, or to answer ARP for the gateway, can
 read them and then use the login themselves, going out through your server on
 your plan. The password is long and random, so guessing it is not the risk; the
 wire is.
