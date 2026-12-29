@@ -297,7 +297,9 @@ def serve(args):
         "routing": {"domainStrategy": "AsIs", "rules": [{"type": "field", "ip": [PAGE_IP], "outboundTag": "page"}]},
     }
     if args.sink:
-        config["outbounds"].append({"tag": "sink", "protocol": "freedom", "settings": {"redirect": "127.0.0.1:0"}})
+        # Xray refuses loopback by itself: up to 26.4 the first key lifts that, from 26.7 on the second.
+        config["outbounds"].append({"tag": "sink", "protocol": "freedom", "settings": {
+            "redirect": "127.0.0.1:0", "ipsBlocked": [], "finalRules": [{"action": "allow", "ip": ["127.0.0.0/8"]}]}})
         config["routing"]["rules"].append(
             {"type": "field", "ip": ["198.51.100.0/24", "203.0.113.0/24", "2001:db8::/32"], "outboundTag": "sink"})
     server_json = os.path.join(work, "server.json")
