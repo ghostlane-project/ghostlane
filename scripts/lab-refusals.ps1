@@ -20,7 +20,10 @@ $main = Get-NetRoute -DestinationPrefix '0.0.0.0/0' | Select-Object -First 1
 $metric = $main.RouteMetric + (Get-NetIPInterface -InterfaceIndex $main.InterfaceIndex -AddressFamily IPv4).InterfaceMetric
 Write-Host "main $($main.InterfaceAlias), metric $metric"
 $addresses = @('1.1.1.1', '192.0.2.1', '8.8.8.8', '9.9.9.9') + (1..28 | ForEach-Object { "192.0.2.$($_ * 7)" }) + (1..28 | ForEach-Object { "$($_ * 7).44.55.66" })
-function Taken($a) { (Find-NetRoute -RemoteIPAddress $a | Select-Object -Last 1).InterfaceAlias }
+function Taken($a) {
+    try { (Find-NetRoute -RemoteIPAddress $a -ErrorAction Stop | Select-Object -Last 1).InterfaceAlias }
+    catch { "refused ($($_.FullyQualifiedErrorId))" }
+}
 foreach ($round in 1..3) {
     $adapter = [Wintun]::WintunCreateAdapter('LabAlt', 'Lab', [IntPtr]::Zero)
     if ($adapter -eq [IntPtr]::Zero) { throw 'no adapter' }
@@ -32,6 +35,7 @@ foreach ($round in 1..3) {
         Start-Sleep 3
         $first = [ordered]@{}; foreach ($a in $addresses) { $first[$a] = Taken $a }
         $first.GetEnumerator() | Group-Object Value | ForEach-Object { Write-Host "round $round`: $($_.Count) addresses by $($_.Name)" }
+        $first.GetEnumerator() | Where-Object { "$($_.Value)" -like 'refused*' } | Select-Object -First 5 | ForEach-Object { Write-Host "   $($_.Key): $($_.Value)" }
         Write-Host "   1.1.1.1 by $($first['1.1.1.1']); 192.0.2.1 by $($first['192.0.2.1']); 8.8.8.8 by $($first['8.8.8.8']); 9.9.9.9 by $($first['9.9.9.9'])"
         $changed = 0
         foreach ($again in 1..6) {
