@@ -213,6 +213,7 @@ world_server_down() {
 }
 
 capture_start() {
+  browsers_warm
   tcpdump -i phys0 -s 0 -U -w "$WORK/way.pcap" 2> "$WORK/tcpdump.log" &
   CAPTURE_PID=$!
   for _ in $(seq 100); do
@@ -230,6 +231,16 @@ capture_start() {
     sleep 0.1
   done
   grep -q '^ready' "$WORK/hold.out" || lk_die "ask.py hold did not open its sockets: $(tail -c 500 "$WORK/hold.log")"
+}
+
+# A browser's first start on a new machine takes longer than a moment has.
+browsers_warm() {
+  local profile
+  profile="$(sudo -u "$ASKER" mktemp -d /tmp/gl-lk-browser.XXXXXX)"
+  sudo -u "$ASKER" timeout -k 2 90 firefox --no-remote --profile "$profile" --headless \
+    --screenshot /tmp/lk-shot.png about:blank > /dev/null 2>&1 || true
+  sudo -u "$ASKER" timeout -k 2 90 google-chrome --headless=new --disable-gpu --no-first-run \
+    "--user-data-dir=$profile.chrome" --dump-dom about:blank > /dev/null 2>&1 || true
 }
 
 # A browser as a person has it: it opens the moment's own name.
