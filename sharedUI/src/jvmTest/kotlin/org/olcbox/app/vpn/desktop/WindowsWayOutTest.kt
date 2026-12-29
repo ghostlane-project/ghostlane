@@ -40,6 +40,11 @@ class WindowsWayOutTest {
         assertNull(choose())
     }
 
+    /** What Windows itself leaves by is a way out, whatever it says of the adapter's connection. */
+    @Test fun theAdapterWindowsTakesIsTheWayOutWhateverItsConnection() {
+        assertEquals("Mobile", choose("Mobile|21|0.0.0.0|45|Disconnected|True", hidden(cable)))
+    }
+
     /** Its gateway does not answer: Windows takes the next one, and the table still shows it first. */
     @Test fun aWayWindowsPassedOverIsNotTakenOnceTheTunnelHidesWhatWindowsTakes() {
         val silent = "Wi-Fi|7|192.168.1.1|5|Connected|False"

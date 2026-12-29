@@ -18,6 +18,8 @@
 #   - an adapter that is not connected (WatchDown), whose default route comes
 #     first by its metric, is not the way out: Windows passes it over, an engine
 #     held to it gets nothing through, and one held to the way out does;
+#   - a machine with no default route reads as no way out, and a question that
+#     fails as a failure;
 #   - of two adapters with one metric the way out is the one Windows takes, and
 #     with the tun up, when Windows names the tun, it does not change;
 #   - WR: with the tun up on a real engine and one spared /32, the move makes

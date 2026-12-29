@@ -13,6 +13,7 @@ import java.util.concurrent.TimeUnit
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFails
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
@@ -139,6 +140,15 @@ class WindowsWatchRealTest {
         assertEquals(first, way)
         assertTrue(answeredBy(way).orEmpty().startsWith("HTTP/1.1"), "a line held to the way out gets through")
         assertEquals(first, WindowsTunController.physicalAliasNow(inUse = DOWN), "a line whose adapter lost its network is told to move")
+    }
+
+    /** "No internet connection" is said of a machine with no default route, never of a question that failed. */
+    @Test fun noDefaultRouteIsAnEmptyAnswerAndAFailedQuestionIsNone() {
+        Assume.assumeTrue(on)
+        val script = WindowsTunController.PHYSICAL_ROUTE_SCRIPT
+        assertEquals(emptyList(), WindowsWayOut.parse(powershell(psScript(script.replace("0.0.0.0/0", "203.0.113.0/24")))))
+        val failed = assertFails { powershell(psScript(script.replace("Get-NetRoute", "Get-NetNothing"))) }
+        assertTrue("Get-NetNothing" in failed.message.orEmpty(), "it says what failed: ${failed.message}")
     }
 
     @Test fun ofTwoAdaptersWithOneMetricTheSystemsOwnIsTheWayOut() = runBlocking {

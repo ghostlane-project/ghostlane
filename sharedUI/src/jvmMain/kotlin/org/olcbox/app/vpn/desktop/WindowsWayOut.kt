@@ -15,7 +15,10 @@ internal data class DefaultWay(
     val metric: Int,
     val connected: Boolean,
     val system: Boolean = false,
-)
+) {
+    /** Whether a socket held to it gets out: what Windows itself takes does, whatever kind of adapter it is. */
+    val usable: Boolean get() = connected || system
+}
 
 /**
  * Which of a Windows machine's default routes is its way out: the one Windows
@@ -32,21 +35,21 @@ internal data class DefaultWay(
  * Windows chose is no such other ([passedOver]), until it has been away.
  */
 internal class WindowsWayOut {
-    /** The connected adapters Windows did not take, though their metric was no higher. */
+    /** The usable adapters Windows did not take, though their metric was no higher. */
     private var passedOver: Set<String> = emptySet()
 
     /** The way out among [ways] for a line that leaves by [inUse], or for a new one; null when there is none. */
     @Synchronized
     fun choose(ways: List<DefaultWay>, inUse: String? = null): PhysicalRoute? {
-        val connected = ways.filter { it.connected }
-        val system = connected.firstOrNull { it.system }
+        val usable = ways.filter { it.usable }
+        val system = usable.firstOrNull { it.system }
         if (system != null) {
-            passedOver = connected.filter { it != system && it.metric <= system.metric }.map { it.route.alias }.toSet()
+            passedOver = usable.filter { it != system && it.metric <= system.metric }.map { it.route.alias }.toSet()
             return system.route
         }
-        passedOver = if (inUse == null) emptySet() else passedOver intersect connected.map { it.route.alias }.toSet()
-        val current = connected.firstOrNull { it.route.alias == inUse }
-        val best = connected.filterNot { it.route.alias in passedOver }.ifEmpty { connected }.minByOrNull { it.metric }
+        passedOver = if (inUse == null) emptySet() else passedOver intersect usable.map { it.route.alias }.toSet()
+        val current = usable.firstOrNull { it.route.alias == inUse }
+        val best = usable.filterNot { it.route.alias in passedOver }.ifEmpty { usable }.minByOrNull { it.metric }
         return (if (current != null && best != null && current.metric <= best.metric) current else best)?.route
     }
 
@@ -67,7 +70,7 @@ internal class WindowsWayOut {
         fun said(ways: List<DefaultWay>, chosen: PhysicalRoute?): String {
             val leaves = chosen?.let { "Windows leaves by ${it.alias} (${it.gateway})" } ?: "Windows has no way out"
             val others = ways.filter { it.route != chosen }.joinToString {
-                "${it.route.alias} (${it.route.gateway}${if (it.connected) "" else ", not connected"})"
+                "${it.route.alias} (${it.route.gateway}${if (it.usable) "" else ", not connected"})"
             }
             return if (others.isEmpty()) leaves else "$leaves; passed over: $others"
         }
