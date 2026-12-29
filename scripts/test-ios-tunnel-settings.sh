@@ -26,6 +26,7 @@ fi
 xcrun swiftc \
   -parse-as-library \
   "$root/iosApp/PacketTunnel/TunPlatform.swift" \
+  "$root/iosApp/PacketTunnel/PhysicalInterface.swift" \
   "$root/iosApp/PacketTunnel/NetworkDiagnostics.swift" \
   "$root/iosApp/PacketTunnel/ProfileFlags.swift" \
   "$root/iosApp/PacketTunnel/SecretFile.swift" \
