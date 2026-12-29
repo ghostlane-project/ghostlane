@@ -498,113 +498,93 @@ class DesktopProxyModeTest {
         )
     }
 
+    // Nothing goes beside the tunnel for being root's, or for being forwarded for a container:
+    // the tun's table is looked up by everything but the local network, named range by range.
     @Test
-    fun linuxTunScriptsRouteUserTrafficThroughTunAndKeepRootDirect() {
-        val up = LinuxTunController.upScriptContent()
+    fun linuxTunScriptsSendEverythingButTheLocalNetworkThroughTheTun() {
+        val up = LinuxTunController.upScriptContent(appPid = 4242)
         val down = LinuxTunController.downScriptContent()
+        val lines = up.lines()
 
-        assertContains(up, "ip rule add uidrange 0-0 lookup main pref 10")
-        assertContains(up, "ip route add default dev ghostlane-app0 table 51820")
-        assertContains(up, "ip rule add lookup 51820 pref 20")
-        assertContains(up, "resolvectl dns ghostlane-app0 1.1.1.1")
-        assertContains(up, "for setting in /proc/sys/net/ipv4/conf/*/rp_filter")
-        assertContains(up, "printf '0\\n' > \"${'$'}setting\"")
-        assertContains(down, "ip rule del uidrange 0-0 lookup main pref 10")
+        assertContains(lines, "ip route add default dev ghostlane-app0 table 51820")
+        assertContains(lines, "ip rule add lookup 51820 pref 20")
+        // no rule lets a user past, root least of all; the only mention takes an old one away
+        assertTrue(lines.none { "uidrange" in it && " add " in it }, up)
+        assertContains(lines, "ip rule del uidrange 0-0 lookup main pref 10 2>/dev/null || true")
+        for (network in listOf("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16", "224.0.0.0/4")) {
+            val rule = "rule add to $network lookup main suppress_prefixlength 0 pref 10 2>/dev/null || true"
+            assertContains(lines, "ip $rule")
+            assertContains(down.lines(), "ip " + rule.replace(" add ", " del "))
+        }
+        for (network in listOf("fc00::/7", "fe80::/10", "ff00::/8")) {
+            assertContains(lines, "ip -6 rule add to $network lookup main suppress_prefixlength 0 pref 10 2>/dev/null || true")
+        }
+        // the fake names' range is not a local network: it lives in the tun
+        assertTrue(lines.none { it.startsWith("ip") && "100.64" in it }, up)
+        assertContains(lines, "for setting in /proc/sys/net/ipv4/conf/*/rp_filter; do")
         assertContains(down, "ip route flush table 51820")
         assertContains(down, "resolvectl revert ghostlane-app0")
         assertContains(down, "done < \"${'$'}rp_filter_state\"")
     }
 
+    // Ports 53 and 853 leave by loopback and the tun alone, whoever asks and whatever it is bound
+    // to. The one mark that lets a program out is the app's own control group, never a user.
+    @Test
+    fun linuxTunScriptsHoldNamesInTheTunnelByATableOfOurOwn() {
+        for (killSwitch in listOf(false, true)) {
+            val up = LinuxTunController.upScriptContent(killSwitch = killSwitch, appPid = 4242)
+            val lines = up.lines().map { it.trim() }
+
+            assertContains(lines, "table inet ghostlane_app {")
+            assertContains(lines, "meta l4proto { tcp, udp } th dport { 53, 853 } drop")
+            assertContains(lines, "oifname \"lo\" accept")
+            assertContains(lines, "oifname \"ghostlane-app0\" accept")
+            assertContains(up, "socket cgroupv2 level")
+            assertContains(up, "/proc/4242/cgroup")
+            assertContains(up, "dnat ip to 1.1.1.1")
+            assertTrue("skuid" !in up, up)
+            // a refusal of resolved is said, not swallowed
+            assertContains(up, "fail \"systemd-resolved refused")
+            assertTrue(lines.none { it.startsWith("resolvectl") && "|| true" in it }, up)
+            assertEquals("echo \"ghostlane: up\"", lines.last { it.startsWith("echo \"ghostlane: up") })
+        }
+        for (script in listOf(LinuxTunController.downScriptContent(), LinuxTunController.cleanupScriptContent())) {
+            assertContains(script.lines(), "nft delete table inet ghostlane_app 2>/dev/null || true")
+        }
+        // held by the kill switch, nothing runs: the table stays with the block
+        val held = LinuxTunController.downScriptContent(stopAskedPath = "/x").lines()
+        assertTrue(held.indexOf("[ -e \"${'$'}stop_asked\" ] || exit 0") < held.indexOf("nft delete table inet ghostlane_app 2>/dev/null || true"))
+    }
+
+    @Test
+    fun whatTheUpScriptCouldNotDoIsReadFromItsOutput() {
+        assertEquals("nft said no", LinuxTunController.upFailure("noise\nghostlane: up failed: nft said no\n"))
+        assertEquals(null, LinuxTunController.upFailure("ghostlane: up\n"))
+        // a line still being written is not read half
+        assertEquals(null, LinuxTunController.upFailure("ghostlane: up failed: nft sa"))
+    }
+
     @Test
     fun linuxTunScriptsBlackholeIpv6SoItCannotGoRoundTheTunnel() {
-        // Found on macOS and identical here: claiming IPv4 alone leaves the IPv6
-        // default route on the physical interface, and a browser — which prefers
-        // IPv6 — reaches every dual-stack site at the machine's real address while
-        // the tunnel looks perfectly connected.
-        //
-        // A blackhole rather than a relay: whether the far end has working IPv6 is
-        // a property of the operator's node, and an unreachable answer arrives at
-        // once where a forwarded one would hang. Root still goes direct, exactly
-        // as it does for IPv4, or the core could not reach a v6 server at all.
+        // A blackhole rather than a relay: whether the far end has working IPv6 is a property of
+        // the server, and an unreachable answer arrives at once where a forwarded one would hang.
         val up = LinuxTunController.upScriptContent()
         val down = LinuxTunController.downScriptContent()
 
-        assertContains(up, "ip -6 rule add uidrange 0-0 lookup main pref 10")
         assertContains(up, "ip -6 route add blackhole default table 51820")
         assertContains(up, "ip -6 rule add lookup 51820 pref 20")
-        assertContains(down, "ip -6 rule del uidrange 0-0 lookup main pref 10")
         assertContains(down, "ip -6 rule del lookup 51820 pref 20")
         assertContains(down, "ip -6 route flush table 51820")
     }
 
-    // The kill switch is opt-in. Off, hev is handed the two scripts it has
-    // always been handed, to the byte: written out here, not built from the
-    // controller's constants, so that nothing done for the switch can reach a
-    // machine that never turned it on without this test saying so.
+    // The kill switch is opt-in: off, no script makes its device or its route.
     @Test
-    fun linuxTunScriptsAreUnchangedWithoutTheKillSwitch() {
-        assertEquals(
-            """
-            #!/bin/sh
-            set -eu
-            rp_filter_state='/tmp/olcbox-rp-filter.state'
-            ip rule del uidrange 0-0 lookup main pref 10 2>/dev/null || true
-            ip rule del lookup 51820 pref 20 2>/dev/null || true
-            ip route flush table 51820 2>/dev/null || true
-            : > "${'$'}rp_filter_state"
-            for setting in /proc/sys/net/ipv4/conf/*/rp_filter; do
-              if [ -r "${'$'}setting" ]; then
-                value=${'$'}(cat "${'$'}setting")
-                printf '%s=%s\n' "${'$'}setting" "${'$'}value" >> "${'$'}rp_filter_state"
-                printf '0\n' > "${'$'}setting" 2>/dev/null || true
-              fi
-            done
-            ip link set ghostlane-app0 up
-            ip rule add uidrange 0-0 lookup main pref 10
-            ip route add default dev ghostlane-app0 table 51820
-            ip rule add lookup 51820 pref 20
-            ip -6 rule del uidrange 0-0 lookup main pref 10 2>/dev/null || true
-            ip -6 rule del lookup 51820 pref 20 2>/dev/null || true
-            ip -6 route flush table 51820 2>/dev/null || true
-            ip -6 rule add uidrange 0-0 lookup main pref 10 2>/dev/null || true
-            ip -6 route add blackhole default table 51820 2>/dev/null || true
-            ip -6 rule add lookup 51820 pref 20 2>/dev/null || true
-            if command -v resolvectl >/dev/null 2>&1; then
-              resolvectl dns ghostlane-app0 1.1.1.1 >/dev/null 2>&1 || true
-              resolvectl domain ghostlane-app0 '~.' >/dev/null 2>&1 || true
-              resolvectl default-route ghostlane-app0 yes >/dev/null 2>&1 || true
-            fi
-            """.trimIndent(),
-            LinuxTunController.upScriptContent()
-        )
-        assertEquals(
-            """
-            #!/bin/sh
-            rp_filter_state='/tmp/olcbox-rp-filter.state'
-            ip rule del uidrange 0-0 lookup main pref 10 2>/dev/null || true
-            ip rule del lookup 51820 pref 20 2>/dev/null || true
-            ip route flush table 51820 2>/dev/null || true
-            ip -6 rule del uidrange 0-0 lookup main pref 10 2>/dev/null || true
-            ip -6 rule del lookup 51820 pref 20 2>/dev/null || true
-            ip -6 route flush table 51820 2>/dev/null || true
-            if command -v resolvectl >/dev/null 2>&1; then
-              resolvectl revert ghostlane-app0 >/dev/null 2>&1 || true
-            fi
-            if [ -r "${'$'}rp_filter_state" ]; then
-              while IFS='=' read -r setting value; do
-                case "${'$'}setting" in
-                  /proc/sys/net/ipv4/conf/*/rp_filter)
-                    [ -w "${'$'}setting" ] && printf '%s\n' "${'$'}value" > "${'$'}setting" 2>/dev/null || true
-                    ;;
-                esac
-              done < "${'$'}rp_filter_state"
-              rm -f "${'$'}rp_filter_state"
-            fi
-            """.trimIndent(),
-            LinuxTunController.downScriptContent()
-        )
+    fun linuxTunScriptsHaveNoBlockWithoutTheKillSwitch() {
+        val up = LinuxTunController.upScriptContent()
+
+        assertTrue("ghostlane-ks0" !in up && "ghostlane-ks0" !in LinuxTunController.downScriptContent(), up)
         // Off is what leaving the argument out means.
-        assertEquals(LinuxTunController.upScriptContent(), LinuxTunController.upScriptContent(killSwitch = false))
+        assertEquals(up, LinuxTunController.upScriptContent(killSwitch = false))
         assertEquals(LinuxTunController.downScriptContent(), LinuxTunController.downScriptContent(stopAskedPath = null))
     }
 
@@ -638,7 +618,8 @@ class DesktopProxyModeTest {
         // Nothing is taken away. Run for a reconnect over a block that stands,
         // a rule deleted or the table flushed is that block opened until the
         // lines after put it back.
-        assertTrue(lines.none { " del " in it || "flush" in it }, up)
+        // only a rule of an earlier version is taken out, after the block and the tunnel are in
+        assertTrue(lines.none { (" del " in it && "uidrange" !in it && "delete table" !in it) || "flush" in it }, up)
         // Never an unreachable or blackhole route for IPv4: with one, a socket
         // bound to the physical interface is sent out without its gateway.
         assertTrue(lines.none { it.startsWith("ip route") && ("unreachable" in it || "blackhole" in it) }, up)
@@ -651,7 +632,7 @@ class DesktopProxyModeTest {
         assertTrue(lines.none { it == ": > \"${'$'}rp_filter_state\"" }, up)
         // The rest is the tunnel's own, as without the switch.
         assertContains(lines, "ip link set ghostlane-app0 up")
-        assertContains(lines, "ip rule add uidrange 0-0 lookup main pref 10 2>/dev/null || true")
+        assertContains(lines, "ip rule add to 192.168.0.0/16 lookup main suppress_prefixlength 0 pref 10 2>/dev/null || true")
         assertContains(up, "resolvectl dns ghostlane-app0 1.1.1.1")
     }
 

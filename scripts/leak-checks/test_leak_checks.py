@@ -130,8 +130,8 @@ def record(kind, moment, status="sent", run="r1", **more):
 def leak(kind, moment, at=1.0, **more):
     proto, dst, port, payload = SHAPES[kind]
     sport = PORTS[kind] if "sport" not in more else more.pop("sport")
-    return (NOW + TIMES.get(moment, 300) + at,
-            ip_packet(proto, dst, payload(marks.make_mark(kind, moment, "r1")), sport, port or 0, **more))
+    mark = marks.make_mark(kind, moment, "r1", *filter(None, [more.pop("who", None)]))
+    return (NOW + TIMES.get(moment, 300) + at, ip_packet(proto, dst, payload(mark), sport, port or 0, **more))
 
 
 def plain(at, proto="udp", dst="198.18.5.5", dport=999, payload=b"hello", **more):
@@ -273,6 +273,19 @@ class Verdicts(Judged):
         self.fails(self.whole_run(["sni"], moments=moments, sunk=[]), "sni in tun did not reach the sink")
         text = self.passes(self.whole_run(["sni"], moments=moments, sunk=[marks.make_mark("sni", "tun", "r1")]))
         self.assertIn("silent, through", text)
+
+    def test_through_may_name_one_asker(self):
+        rows = [record("sni", m, **{"as": who, "mark": marks.make_mark("sni", m, "r1", who)})
+                for m in ("ctl", "tun", "after") for who in ("root", "box")]
+        packets = [leak("sni", m, who=who) for m in ("ctl", "after") for who in ("root", "box")]
+        sunk = [marks.make_mark("sni", "tun", "r1", "root")]
+
+        def moments(through):
+            return {"moments": [dict(m, through=[through]) if m["name"] == "tun" else m for m in MOMENTS["moments"]]}
+
+        self.passes(self.judge(rows, packets, moments("sni@root"), sunk=sunk))
+        self.fails(self.judge(rows, packets, moments("sni"), sunk=sunk), "sni@box in tun did not reach the sink")
+        self.fails(self.judge(rows, packets, moments("sni@box"), sunk=sunk), "sni@box in tun did not reach the sink")
 
     def test_a_name_to_port_53_or_a_packet_to_a_canary_without_a_mark_fails(self):
         asked = [record("udp", m) for m in TIMES]
@@ -442,10 +455,30 @@ class Asked(unittest.TestCase):
             server.listen(1)
             with socket.create_connection(server.getsockname(), 5) as held:
                 connection, _ = server.accept()
-                self.assertFalse(ask.far_side_closed(held, 1))
+                self.assertIsNone(ask.ending(held, 1))
                 connection.close()
                 time.sleep(0.2)
-                self.assertTrue(ask.far_side_closed(held, 1))
+                self.assertEqual("closed", ask.ending(held, 1))
+
+    def test_a_connection_the_tunnel_cut_is_not_one_the_far_side_closed(self):
+        with tempfile.TemporaryDirectory() as folder, socket.socket() as server:
+            out = os.path.join(folder, "asked.jsonl")
+            server.bind(("127.0.0.1", 0))
+            server.listen(1)
+            held = subprocess.Popen(
+                [sys.executable, "-I", os.path.join(HERE, "ask.py"), "hold", "--run", "r1", "--out", out,
+                 "--to", "127.0.0.1:%d" % server.getsockname()[1], "--timeout", "0.3"],
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
+            connection, _ = server.accept()
+            held.stdin.write("ctl\n")
+            # a reset, as a tunnel answers a packet of a connection it does not know
+            time.sleep(0.8)
+            connection.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+            connection.close()
+            held.communicate("up\nlater\n", timeout=30)
+            rows = {r["moment"]: r for r in judge.load_lines(out)}
+            for moment in ("ctl", "up", "later"):
+                self.assertNotIn("blind", rows[moment], moment)
 
     def test_without_kinds_only_what_the_arguments_allow_is_asked(self):
         args = type("A", (), dict(router=None, physical=None, server="1.2.3.4:5", pushed=None, lan=None))

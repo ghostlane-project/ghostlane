@@ -27,13 +27,14 @@ import org.olcbox.app.vpn.shownUnderKillSwitch
  * takes the destination for on-link once such a lookup has failed, and sends
  * the packet out without its gateway, which reaches nothing.
  *
- * What it holds is therefore every lookup the rule sends to that table, the
- * local network's included. What it does not: root's own traffic and what the
- * machine forwards for a container or a virtual machine (a lookup with no
- * socket behind it counts as root's), which the rule before it sends to the
- * main table and the tunnel has never carried; and a socket bound to an
- * interface. And it is routes and rules, so it holds for as long as they
- * stand: not across a restart of the machine.
+ * What it holds is therefore every lookup the rule sends to that table: what
+ * the user, root and a container or a virtual machine send. What it does not:
+ * the local network, which the rules before it reach by name; and a socket
+ * bound to an interface. Ports 53 and 853 are held for those too, by the nft
+ * table the tunnel put in, which stays with the block (the app's own group
+ * aside, so that the engine can find its server again). And it is routes and
+ * rules, so it holds for as long as they stand: not across a restart of the
+ * machine.
  *
  * Versions before the rename called the two devices `olcbox0` and `olcboxks0`,
  * and a block of theirs can outlive the update, so both names are looked for

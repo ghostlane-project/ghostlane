@@ -16,6 +16,7 @@ pub mod program;
 pub mod routes;
 pub mod scrub;
 mod state;
+mod through;
 
 #[cfg(test)]
 pub mod cases;
@@ -47,6 +48,12 @@ pub trait Front {
 /// The rules of the tunnel: the own-address rules, the kill switch and the
 /// watcher that reapplies them when addresses change.
 pub trait Routes {
+    /// Takes the tun down: its device and its rules.
+    fn close_tun(&self) {}
+    /// False when a tun stands and nothing serves it.
+    fn tun_alive(&self) -> bool {
+        true
+    }
     fn global_addresses(&self) -> Result<Vec<String>, String>;
     fn sync(&self, addresses: &[String]) -> Result<(), String>;
     fn clear(&self) -> Result<(), String>;
@@ -125,7 +132,16 @@ pub struct FrontParams {
 /// every one of these; the program will give them their real bodies.
 /// The injected parts of the daemon, named so a type is not repeated in
 /// every field and in every case that builds one.
-pub type Fetch = Box<dyn Fn(&str, Device) -> Result<(Vec<u8>, Headers), FetchError>>;
+/// The SOCKS5 port of the line that is up, and its login.
+#[derive(Clone, Debug)]
+pub struct Via {
+    pub address: String,
+    pub user: String,
+    pub pass: String,
+}
+
+/// A list by its address: through `Via`, or directly when there is none.
+pub type Fetch = Box<dyn Fn(&str, Device, Option<&Via>) -> Result<(Vec<u8>, Headers), FetchError>>;
 pub type Decrypt = Box<dyn Fn(&str) -> Option<Vec<u8>>>;
 pub type StartEngine = Box<dyn Fn(&OlcrtcParams) -> Result<Box<dyn Engine>, String>>;
 pub type StartFront = Box<dyn Fn(&FrontParams) -> Result<Box<dyn Front>, String>>;
@@ -144,6 +160,8 @@ pub struct Deps {
     pub routes: Box<dyn Routes>,
     pub probe: Probe,
     pub probe_inbound: ProbeInbound,
+    /// Whether a name asked of this system goes into the tun.
+    pub names_inside: Box<dyn Fn() -> bool>,
     pub clock: Clock,
     /// The cases move the clock themselves; the program's clock moves on its
     /// own. Refresh moves it by the longest fetch of a parallel round.
@@ -167,8 +185,6 @@ pub struct Live {
     pub entry: Entry,
     pub mode: String,
     pub probe_addr: String,
-    pub own_rules: bool,
-    pub watcher: Option<usize>,
     pub probe_user: String,
     pub probe_pass: String,
     pub engine: Option<Box<dyn Engine>>,
@@ -199,6 +215,13 @@ pub struct Daemon {
     pub(crate) next_watcher: usize,
     pub(crate) configured: bool,
     pub(crate) probe_failures: usize,
+    /// The probe port the tun that stands points at: every line brought up
+    /// behind it takes the same, so the device and its rules stay.
+    pub(crate) held: Option<(String, String, String)>,
+    pub(crate) tun_watcher: Option<usize>,
+    /// The own-address rules are in, without the kill switch.
+    pub(crate) own_rules: bool,
+    pub(crate) names_outside: bool,
 }
 
 /// One connection attempt, from resolving the selection to the next round.
@@ -232,7 +255,6 @@ pub struct BringUp {
     pub probe_addr: String,
     pub probe_user: String,
     pub probe_pass: String,
-    pub own_rules: bool,
     pub deadline: i64,
     pub retry_at: i64,
 }
@@ -274,6 +296,10 @@ impl Daemon {
             next_watcher: 0,
             configured: false,
             probe_failures: 0,
+            held: None,
+            tun_watcher: None,
+            own_rules: false,
+            names_outside: false,
         }
     }
 

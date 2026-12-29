@@ -591,6 +591,8 @@ sudo -n -E env USER_PATH="$PATH" USER_HOME="$HOME" \
   OLCBOX_LINUX_PRIVILEGE=sudo \
   unshare --mount --propagation private -- \
   sh -c 'mount --rbind /run /run && mount -o remount,bind,noexec /run || exit 1
+    # `ip netns exec` mounts a new /sys: the control groups the scripts mark the app by.
+    mountpoint -q /sys/fs/cgroup || mount -t cgroup2 cgroup2 /sys/fs/cgroup || exit 1
     [ -z "$1" ] || mount --bind "$2" "$1" || exit 1; shift 2; exec "$@"' _ "$resolvectl_real" "$work/shim/resolvectl" \
   ip netns exec "$client" python3 -I "$work/as-user.py" "$(id -u)" "$(id -g)" "$root" \
   ./gradlew :sharedUI:jvmTest --rerun --offline --no-daemon --tests "$class" --stacktrace

@@ -28,7 +28,7 @@ use coreconfig::spec::{Hysteria2, PortHop, Relay, Vless};
 use coreconfig::{
     build_plan, pin_host, text::is_ip_literal, Own, Plan, SocksLogin, Spec, Transport,
 };
-use gl_routes::hev::{Hev, HevParams};
+use gl_routes::hev::HevParams;
 use gocompat::time::Timestamp;
 use serde_json::{json, Value};
 use ureq::config::Config;
@@ -38,7 +38,9 @@ use ureq::ResponseExt as _;
 
 use super::clock::Clock;
 use super::links::{self, Device, FetchError};
-use super::routes::RulesRoutes;
+use super::routes::{RulesRoutes, Tun};
+use super::through;
+use super::Via;
 use super::{names, scrub, Daemon, Deps, Engine, Front, FrontParams, Glance, OlcrtcParams};
 use crate::engine::{self as engine_child, Options};
 use crate::ipc::{self, Request, Response, Status};
@@ -320,24 +322,14 @@ fn options(state_dir: &Path, log: &Log) -> Result<Options, String> {
 /// A core in a process of its own, with the tun's hev in front of it in tun
 /// mode.
 struct CoreFront {
-    hev: Mutex<Option<Hev>>,
     core: engine_child::EngineChild,
 }
 
 impl Front for CoreFront {
     fn close(&self) -> Result<(), String> {
-        let hev = self
-            .hev
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .take();
-        // the rules out and hev gone first: nothing points at a dead core
-        let first = match hev {
-            Some(hev) => hev.close(),
-            None => Ok(()),
-        };
-        let second = Engine::stop(&self.core);
-        first.and(second)
+        // the tun is not the line's: it stays, and refuses what it takes
+        // until another core listens where it sends
+        Engine::stop(&self.core)
     }
 }
 
@@ -345,6 +337,7 @@ fn start_front(
     state_dir: &Path,
     log: &Log,
     manager: &Arc<gl_routes::Manager>,
+    tun: &Tun,
     uid: u32,
     p: &FrontParams,
 ) -> Result<Box<dyn Front>, String> {
@@ -382,7 +375,7 @@ fn start_front(
         None,
         None,
     )?;
-    let hev = if p.mode == "tun" && !p.preflight {
+    if p.mode == "tun" && !p.preflight {
         let params = HevParams {
             binary: locate_hev()?,
             work_dir: state_dir.join("hev"),
@@ -391,18 +384,11 @@ fn start_front(
             pass: p.probe_pass.clone(),
             bypass_uid: Some(uid),
         };
-        let hev = Hev::start(Arc::clone(manager), &params)?;
-        if let Some(note) = hev.names_note() {
+        if let Some(note) = tun.stand(manager, &params)? {
             log(note);
         }
-        Some(hev)
-    } else {
-        None
-    };
-    Ok(Box::new(CoreFront {
-        hev: Mutex::new(hev),
-        core,
-    }))
+    }
+    Ok(Box::new(CoreFront { core }))
 }
 
 // ---------------------------------------------------------------------------
@@ -514,6 +500,85 @@ fn list_client_asking(hosts: fn(&str) -> Vec<IpAddr>) -> ureq::Agent {
         .timeout_global(Some(Duration::from_secs(30)))
         .build();
     ureq::Agent::with_parts(config, DefaultConnector::default(), ListHosts(hosts))
+}
+
+/// The list asked through the line: see [`through`].
+fn fetch_through(
+    via: &Via,
+    user_agent: &str,
+    url: &str,
+    device: &Device,
+) -> Result<(Vec<u8>, Headers), FetchError> {
+    let door = through::Door::open(via)
+        .map_err(|e| FetchError::other(format!("list: through the line: {e}")))?;
+    let proxy = ureq::Proxy::new(door.url())
+        .map_err(|e| FetchError::other(format!("list: through the line: {e}")))?;
+    let config = ureq::Agent::config_builder()
+        .http_status_as_error(false)
+        .timeout_global(Some(Duration::from_secs(30)))
+        .proxy(Some(proxy))
+        .build();
+    // the door is on loopback: no name is asked for here
+    fetch(
+        &ureq::Agent::new_with_config(config),
+        user_agent,
+        url,
+        device,
+    )
+}
+
+/// Whether a name asked of this system goes into the tun: one nobody has
+/// cached, asked of systemd-resolved, comes back with an address of the tun's
+/// made-up range. With no systemd-resolved, programs ask their resolvers with
+/// sockets the rules take, and there is nothing to ask.
+fn names_go_inside() -> bool {
+    if resolvectl(&["status"]).is_none() {
+        return true;
+    }
+    for attempt in 0..6 {
+        if attempt > 0 {
+            std::thread::sleep(Duration::from_millis(500));
+        }
+        let mut random = [0u8; 8];
+        let _ = std::fs::File::open("/dev/urandom")
+            .and_then(|mut file| std::io::Read::read_exact(&mut file, &mut random));
+        let name = format!("gl-{:x}.example.com", u64::from_ne_bytes(random));
+        if resolvectl(&["query", &name])
+            .is_some_and(|said| said.contains(" 198.18.") || said.contains(" 198.19."))
+        {
+            return true;
+        }
+    }
+    false
+}
+
+/// What `resolvectl` said, when it ran and succeeded within 3 s.
+fn resolvectl(args: &[&str]) -> Option<String> {
+    let mut child = std::process::Command::new("resolvectl")
+        .args(args)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .ok()?;
+    let until = std::time::Instant::now() + Duration::from_secs(3);
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) if status.success() => break,
+            Ok(None) if std::time::Instant::now() < until => {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return None;
+            }
+        }
+    }
+    // short enough for the pipe's buffer: read after it ended
+    let mut said = String::new();
+    std::io::Read::read_to_string(&mut child.stdout.take()?, &mut said).ok()?;
+    Some(said)
 }
 
 /// Asks a list host for its list, naming `device`.
@@ -655,6 +720,7 @@ pub fn deps(settings: &Settings, log: Log) -> Deps {
     install_module(&state_dir);
     let rules = RulesRoutes::new(Arc::clone(&log));
     let manager = rules.manager();
+    let tun = rules.tun();
     // SAFETY: getuid cannot fail.
     let uid = unsafe { libc::getuid() };
     let agent = list_client();
@@ -685,7 +751,9 @@ pub fn deps(settings: &Settings, log: Log) -> Deps {
     };
     let start_front_dep = {
         let (state_dir, log) = (state_dir.clone(), Arc::clone(&log));
-        Box::new(move |params: &FrontParams| start_front(&state_dir, &log, &manager, uid, params))
+        Box::new(move |params: &FrontParams| {
+            start_front(&state_dir, &log, &manager, &tun, uid, params)
+        })
     };
     let clock: Clock = Arc::new(Timestamp::now);
     let logf = Arc::clone(&log);
@@ -693,7 +761,11 @@ pub fn deps(settings: &Settings, log: Log) -> Deps {
         config_path: state_dir.join("config.yaml"),
         state_dir: state_dir.clone(),
         socket_path: None,
-        fetch: Box::new(move |url, device| fetch(&agent, &user_agent, url, &device)),
+        fetch: Box::new(move |url, device, via| match via {
+            Some(via) => fetch_through(via, &user_agent, url, &device),
+            None => fetch(&agent, &user_agent, url, &device),
+        }),
+        names_inside: Box::new(names_go_inside),
         device: Device {
             os: "Linux".to_string(),
             os_version: kernel_release(),
@@ -957,6 +1029,46 @@ mod answer_tests {
     use super::*;
     use std::io::{Read as _, Write as _};
     use std::net::TcpListener;
+
+    #[test]
+    fn a_list_through_the_line_leaves_its_name_to_the_line() {
+        // a SOCKS5 server that keeps the name it was asked and answers a list
+        let line = TcpListener::bind("127.0.0.1:0").expect("listen");
+        let address = line.local_addr().expect("address").to_string();
+        let server = std::thread::spawn(move || {
+            let (mut conn, _) = line.accept().expect("accept");
+            let mut head = [0u8; 2];
+            conn.read_exact(&mut head).expect("hello");
+            let mut methods = vec![0u8; usize::from(head[1])];
+            conn.read_exact(&mut methods).expect("methods");
+            conn.write_all(&[5, 0]).expect("no login");
+            let mut request = [0u8; 5];
+            conn.read_exact(&mut request).expect("connect");
+            assert_eq!(request[3], 3, "a name, not an address");
+            let mut name = vec![0u8; usize::from(request[4]) + 2];
+            conn.read_exact(&mut name).expect("name");
+            name.truncate(name.len() - 2);
+            conn.write_all(&[5, 0, 0, 1, 0, 0, 0, 0, 0, 0]).expect("ok");
+            let mut got = Vec::new();
+            let mut byte = [0u8; 1];
+            while !got.ends_with(b"\r\n\r\n") {
+                conn.read_exact(&mut byte).expect("request");
+                got.push(byte[0]);
+            }
+            conn.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok")
+                .expect("answer");
+            String::from_utf8(name).expect("name")
+        });
+        let via = Via {
+            address,
+            user: String::new(),
+            pass: String::new(),
+        };
+        let (body, _) = fetch_through(&via, "test", "http://list.invalid/sub", &Device::default())
+            .expect("through the line");
+        assert_eq!(body, b"ok");
+        assert_eq!(server.join().expect("server"), "list.invalid");
+    }
 
     const PANELS: &str = "../sharedUI/src/commonTest/resources/vectors/panel-answers.json";
 

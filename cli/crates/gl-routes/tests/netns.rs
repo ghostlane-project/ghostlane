@@ -9,8 +9,8 @@ use std::net::IpAddr;
 use std::process::Command;
 
 use gl_routes::{
-    Manager, KILL_SWITCH_DROP, KILL_SWITCH_LAN, KILL_SWITCH_SELF, KILL_SWITCH_TABLE,
-    OWN_ADDRESS_PRIORITY,
+    Manager, KILL_SWITCH_DROP, KILL_SWITCH_LAN, KILL_SWITCH_NAMES, KILL_SWITCH_SELF,
+    KILL_SWITCH_TABLE, OWN_ADDRESS_PRIORITY,
 };
 
 /// True in the child, in its own namespace. In the parent it runs the child
@@ -139,9 +139,9 @@ fn netns_own_address_rules_and_cleanup() {
     assert_eq!(routes_of_table("-4", 2022), Vec::<String>::new());
 }
 
-/// The kill switch: 9098 main for what main routes specifically (suppress
-/// prefixlength 0), 9099 the daemon's uid to main, 9100 everything else to
-/// table 2023 whose only route is an unreachable default; v4 and v6,
+/// The kill switch: 9096 the daemon's uid to main, 9097 ports 53 and 853 to
+/// table 2023, whose only route is an unreachable default, 9098 main for the
+/// local network's ranges, 9100 everything else to table 2023; v4 and v6,
 /// idempotent.
 #[test]
 fn netns_kill_switch_rules() {
@@ -153,10 +153,19 @@ fn netns_kill_switch_rules() {
         m.install_kill_switch(998).expect("install"); // twice: no duplicates
     }
     for family in ["-4", "-6"] {
-        assert_eq!(
-            rules_with_priority(family, KILL_SWITCH_LAN),
-            ["from all lookup main suppress_prefixlength 0"],
-            "{family}"
+        let ranges = if family == "-6" { 3 } else { 6 };
+        let lan = rules_with_priority(family, KILL_SWITCH_LAN);
+        assert_eq!(lan.len(), ranges, "{family}: {lan:?}");
+        assert!(
+            lan.iter()
+                .all(|r| r.starts_with("from all to ") && r.ends_with("suppress_prefixlength 0")),
+            "{family}: {lan:?}"
+        );
+        let names = rules_with_priority(family, KILL_SWITCH_NAMES);
+        assert_eq!(names.len(), 4, "{family}: {names:?}");
+        assert!(
+            names.iter().all(|r| r.contains("dport")),
+            "{family}: {names:?}"
         );
         assert_eq!(
             rules_with_priority(family, KILL_SWITCH_SELF),
@@ -174,16 +183,34 @@ fn netns_kill_switch_rules() {
             "{family} table {KILL_SWITCH_TABLE}: {routes:?}"
         );
     }
+    // where nftables is here, the table that holds names to the tun stands too
+    if nft(&["--version"]).is_some() {
+        let table = nft(&["list", "table", "inet", "ghostlane_ks"]).expect("the table");
+        assert!(table.contains("reject"), "{table}");
+    }
     m.remove_kill_switch().expect("remove");
     assert_no_kill_switch();
+    assert!(nft(&["list", "table", "inet", "ghostlane_ks"]).is_none());
     m.install_kill_switch(998).expect("install again");
     m.cleanup_stale().expect("cleanup_stale");
     assert_no_kill_switch();
 }
 
+fn nft(args: &[&str]) -> Option<String> {
+    let out = std::process::Command::new("nft").args(args).output().ok()?;
+    out.status
+        .success()
+        .then(|| String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
 fn assert_no_kill_switch() {
     for family in ["-4", "-6"] {
-        for prio in [KILL_SWITCH_LAN, KILL_SWITCH_SELF, KILL_SWITCH_DROP] {
+        for prio in [
+            KILL_SWITCH_SELF,
+            KILL_SWITCH_NAMES,
+            KILL_SWITCH_LAN,
+            KILL_SWITCH_DROP,
+        ] {
             let left = rules_with_priority(family, prio);
             assert!(left.is_empty(), "rule {prio} left: {left:?}");
         }
