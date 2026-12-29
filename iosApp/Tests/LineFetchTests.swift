@@ -5,6 +5,11 @@ import Foundation
 /// SOCKS5 port that stands for the line, and a web server reached by a name
 /// only that port knows, and by the machine's own address as well.
 ///
+/// The system's session takes no proxy to an address of the machine itself, as
+/// it takes none to loopback. So what it does without a line is asked of
+/// servers elsewhere, which this machine reaches directly: the test needs the
+/// internet for that.
+///
 /// Arguments: the SOCKS port, the web server's port and address, and the file
 /// it writes each request's path into. With LINE_FETCH_DIRECT=1 in the
 /// environment the requests are made by the system's own session instead,
@@ -98,10 +103,20 @@ enum LineFetchTests {
             // No line, a line that refuses the login: nothing goes, though the
             // server is one this machine reaches without any line.
             let gone = LineSocks(port: 1, user: "u", password: "p")
+            let wrong = LineSocks(port: socks, user: "u", password: "other")
+            for elsewhere in ["http://captive.apple.com/hotspot-detect.html", "http://1.1.1.1/"] {
+                let direct = wait { done in
+                    let request = URLRequest(url: URL(string: elsewhere)!, timeoutInterval: 10)
+                    URLSession(configuration: .ephemeral).dataTask(with: request, completionHandler: done).resume()
+                }
+                check(direct != nil, "\(elsewhere) answers this machine directly, or nothing is proven")
+                check(fetch(elsewhere, gone, streamed: streamed) == nil, "\(way): no line, no answer of \(elsewhere)")
+                check(fetch(elsewhere, wrong, streamed: streamed) == nil, "\(way): a refused login, no answer of \(elsewhere)")
+            }
+            guard streamed else { continue }
             let beside = "http://\(address):\(web)"
             check(fetch("\(beside)/no-line-\(way)", gone, streamed: streamed) == nil, "\(way): no line, no answer")
             check(!seen("/no-line-\(way)"), "\(way): no line, and the server saw nothing")
-            let wrong = LineSocks(port: socks, user: "u", password: "other")
             check(fetch("\(beside)/wrong-login-\(way)", wrong, streamed: streamed) == nil, "\(way): a refused login, no answer")
             check(!seen("/wrong-login-\(way)"), "\(way): a refused login, and the server saw nothing")
         }
