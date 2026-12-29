@@ -1,0 +1,50 @@
+name: Dependency graph
+
+# GitHub reads Cargo, Go and Actions packages from the files by itself, and
+# nothing of what Gradle resolves. This hands it the Kotlin and Java ones, so
+# that a known hole in one of them raises an alert. Two jobs: the one that runs
+# the build's own code may write nothing, the one that may write runs none.
+
+on:
+  push:
+    branches: [main, rust/all]
+    paths:
+      - '**/*.gradle.kts'
+      - gradle/libs.versions.toml
+      - .github/workflows/dependency-graph.yml
+  schedule:
+    - cron: '41 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  resolve:
+    name: What Gradle resolves
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-jdk
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with:
+          packages: platform-tools
+      - uses: gradle/actions/dependency-submission@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
+        with:
+          dependency-graph: generate-and-upload
+          cache-disabled: true
+
+  submit:
+    name: Hand it to GitHub
+    needs: [resolve]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: gradle/actions/dependency-submission@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
+        with:
+          dependency-graph: download-and-submit
