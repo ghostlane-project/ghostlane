@@ -21,6 +21,9 @@ class ContrastTest {
             "a chosen card" to palette.accent.copy(alpha = 0.06f).compositeOver(colors.background),
             "a chosen setting" to colors.secondaryContainer
         )
+
+        /** The top of a screen, where the page's glow is strongest (pkScreenBackground). */
+        val glow: Color = colors.primary.copy(alpha = 0.10f).compositeOver(colors.background)
     }
 
     private val looks = listOf(false, true).map { dark ->
@@ -36,7 +39,7 @@ class ContrastTest {
         assertTrue(contrast(text, ground) >= least, "$said: ${contrast(text, ground)}, not $least")
 
     @Test fun theGreysCanBeReadAndStayApart() {
-        for (look in looks) for ((where, ground) in look.grounds) {
+        for (look in looks) for ((where, ground) in look.grounds + ("the glow" to look.glow)) {
             assertReads("${look.name} faint grey on $where", look.palette.textMuted, ground)
             assertTrue(
                 contrast(look.palette.textDim, ground) >= contrast(look.palette.textMuted, ground) + 1f,
@@ -61,6 +64,15 @@ class ContrastTest {
             for ((where, ground) in look.grounds) for ((what, colour) in words) {
                 assertReads("${look.name} $what on $where", colour, ground)
             }
+        }
+    }
+
+    /** The board's marked filter is written in the accent on a wash of it, and so is the badge of the server in use. */
+    @Test fun theAccentCanBeReadOnAWashOfItself() {
+        for (look in looks) for ((where, ground) in look.grounds) {
+            val palette = look.palette
+            assertReads("${look.name} filter on $where", palette.accent, palette.accentSoft.compositeOver(ground))
+            assertReads("${look.name} badge on $where", palette.accent, palette.accent.copy(alpha = 0.14f).compositeOver(ground))
         }
     }
 

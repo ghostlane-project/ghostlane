@@ -46,8 +46,8 @@ val LocalPkPalette = staticCompositionLocalOf { PkPalette() }
 
 /** The tokens on the pale ground: the same hues, dark enough to be read on it. */
 internal val PkLightPalette = PkPalette(
-    accent = Color(0xFF477500),
-    accentSoft = Color(0x1F477500),
+    accent = Color(0xFF3E6600),
+    accentSoft = Color(0x1F3E6600),
     accent2 = Color(0xFF945600),
     accent2Soft = Color(0x1F945600),
     success = Color(0xFF127A3A),
@@ -55,7 +55,7 @@ internal val PkLightPalette = PkPalette(
     warning = Color(0xFF9A5600),
     danger = Color(0xFFC21D3D),
     textDim = Color(0xFF4A5166),
-    textMuted = Color(0xFF636A80),
+    textMuted = Color(0xFF5F667C),
     gridLine = Color(0x07000000),
     tonBlue = Color(0xFF0077B8),
     seatFree = Color(0xFFDFE3EC),

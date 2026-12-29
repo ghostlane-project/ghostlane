@@ -412,7 +412,7 @@ fun PkRoomCard(
                                 softWrap = false
                             )
                         }
-                        // No "SELECTED" badge: the lime border and the lime name
+                        // No "SELECTED" badge: the border and the name in the accent
                         // already say that, three times over. "YOUR SEAT" stays
                         // because it says something else — that the session
                         // running right now is on this card. A server has no

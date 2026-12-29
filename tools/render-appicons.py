@@ -373,7 +373,7 @@ def write_vectors(root: str) -> None:
     for path, text in (
         ("androidApp/src/main/res/drawable/ic_splash.xml", splash_vector()),
         # The lime dot is not seen on a pale ground: the light look's accent there.
-        ("androidApp/src/main/res/drawable/ic_splash_light.xml", splash_vector().replace(LIME, "#477500")),
+        ("androidApp/src/main/res/drawable/ic_splash_light.xml", splash_vector().replace(LIME, "#3E6600")),
         ("sharedUI/src/androidMain/res/drawable/ic_stat_ghostlane.xml", status_vector()),
     ):
         full = os.path.join(root, path)
