@@ -144,7 +144,7 @@ class LinkVectorsTest {
      */
     @Test fun everyConfigIsReadAsTheLinksTheVectorSays() {
         val cases = read("configs.json").list("cases")
-        assertEquals(35, cases.size)
+        assertEquals(37, cases.size)
         for (vector in cases) {
             val name = vector.str("name")
             val body = if ("text" in vector) vector.str("text") else vector.getValue("config").toString()
