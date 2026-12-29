@@ -1,8 +1,10 @@
 package org.olcbox.app.ui.render
 
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
@@ -215,6 +217,8 @@ internal object BoardFixture {
         val serverName: String? = null,
         /** Something went wrong, said in the band under the status strip. */
         val notice: String? = null,
+        /** What the app has just told in passing, over the list: that it moved to another server, say. */
+        val message: String? = null,
         /** How far down the list the screen opens, in points: for a picture of what is under the fold. */
         val scrolledBy: Int = 0,
         /** The lists the settings call folded away, by address. */
@@ -431,7 +435,9 @@ internal object BoardFixture {
                 canPing = { if (shop != null) scene.connected && it == selectedConfig else it.kind == LocationKind.Olcrtc }
             ),
             scrollState = rememberScrollState(initial = with(LocalDensity.current) { scene.scrolledBy.dp.roundToPx() }),
-            snackbarHostState = remember { SnackbarHostState() },
+            snackbarHostState = remember { SnackbarHostState() }.also { host ->
+                scene.message?.let { LaunchedEffect(it) { host.showSnackbar(it, duration = SnackbarDuration.Indefinite) } }
+            },
             covered = covered,
             system = system
         )

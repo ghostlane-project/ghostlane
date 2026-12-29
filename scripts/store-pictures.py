@@ -2,31 +2,39 @@
 """The stores' and the README's pictures, out of what the app has drawn.
 
     scripts/store-pictures.py icon                 docs/play/icon-512.png, from the app's own icon
-    scripts/store-pictures.py take <renders>       puts a run of the render tests where it belongs
+    scripts/store-pictures.py take <pictures>      puts what tools/store-pictures drew where it belongs
 
-<renders> is what `StoreScreenshotsRenderTest` and `StoreArtRenderTest` wrote
-(`OLCBOX_RENDER_DIR`), or the unpacked `screen-renders` artifact of
-.github/workflows/screen-renders.yml. `take` keeps under docs/ the pictures the
-repository shows or pushes, and puts the README's gallery together:
+<pictures> is the folder tools/store-pictures/make.mjs wrote, or `store/` of the
+unpacked `screen-renders` artifact of .github/workflows/screen-renders.yml.
+`take` keeps the pictures the repository shows or pushes, and puts the README's
+gallery together:
 
-    docs/screenshots/            the App Store's set, 6.9"
-    docs/store-art/              the App Store's header and search pictures
-    docs/play/screenshots/       Google Play's phone set, 9:16
+    docs/play/screenshots/            Google Play's phone set, 9:16, in English
     docs/play/feature-graphic.png
-    docs/readme/gallery-*.webp   the same six pictures as one: a row for a wide
-                                 page, two rows of three for a phone
+    fastlane/metadata/android/en-US/  the same for F-Droid
+    docs/readme/hero-*.webp           the top of the README: wide, and for a phone
+    docs/readme/gallery-*.webp        eight of the App Store's pictures as one: two
+                                      rows of four, and four of two for a phone
+    docs/readme/support-*.webp        the card in its part about money
+    docs/badges/{guide,support-project}*.webp
 
-The other sizes are drawn too and are not kept: they are made again by the tests
-and only a store wants them. Needs Pillow.
+The README's are in two languages: `-ru` for README.MD, none for README.en.md.
+Everything else, the App Store's sets among it, is drawn again when a store wants
+it and is not kept. Needs Pillow.
 """
 import os
+import shutil
 import sys
 
 from PIL import Image, ImageDraw
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DOCS = os.path.join(REPO, 'docs')
+FDROID = os.path.join(REPO, 'fastlane', 'metadata', 'android', 'en-US', 'images')
 BG = (7, 8, 13)  # the app's background, Color.kt
+
+# The README says in words that there is no account and no advertising.
+NOT_IN_GALLERY = '08-no-account'
 
 
 def icon():
@@ -48,23 +56,36 @@ def keep(source, target):
     print(os.path.relpath(target, REPO), picture.size)
 
 
-def replace_set(renders, prefix, folder):
-    """The pictures named `prefix`NN-name.png, in place of whatever set is in `folder`."""
-    names = sorted(n for n in os.listdir(renders) if n.startswith(prefix) and n.endswith('.png'))
+def drawn(pictures, prefix, language):
+    """The pictures `prefix`NN-name-`language`.png, as (NN-name, path)."""
+    end = f'-{language}.png'
+    names = sorted(n for n in os.listdir(pictures) if n.startswith(prefix) and n.endswith(end))
     if not names:
-        raise SystemExit(f'{renders}: no {prefix}*.png')
+        raise SystemExit(f'{pictures}: no {prefix}*{end}')
+    return [(n[len(prefix):-len(end)], os.path.join(pictures, n)) for n in names]
+
+
+def replace_set(found, folder):
+    """These pictures in place of whatever set is in `folder`."""
     os.makedirs(folder, exist_ok=True)
     for old in os.listdir(folder):
         if old.endswith('.png'):
             os.remove(os.path.join(folder, old))
-    for name in names:
-        keep(os.path.join(renders, name), os.path.join(folder, name[len(prefix):]))
+    for name, source in found:
+        keep(source, os.path.join(folder, f'{name}.png'))
 
 
-def gallery(columns, width, target):
-    """The App Store's set on one transparent sheet, `width` pixels to a picture, corners rounded."""
-    folder = os.path.join(DOCS, 'screenshots')
-    pictures = [Image.open(os.path.join(folder, n)) for n in sorted(os.listdir(folder)) if n.endswith('.png')]
+def web(picture, target, width=None):
+    if width and width < picture.width:
+        picture = picture.resize((width, round(picture.height * width / picture.width)), Image.LANCZOS)
+    os.makedirs(os.path.dirname(target), exist_ok=True)
+    picture.save(target, quality=88, method=6)
+    print(os.path.relpath(target, REPO), picture.size, os.path.getsize(target))
+
+
+def gallery(found, columns, width, target):
+    """Pictures of a set on one transparent sheet, `width` pixels to a picture, corners rounded."""
+    pictures = [Image.open(source) for _, source in found]
     gap = width // 14
     height = round(width * pictures[0].height / pictures[0].width)
     rows = -(-len(pictures) // columns)
@@ -76,19 +97,28 @@ def gallery(columns, width, target):
     for index, picture in enumerate(pictures):
         at = (index % columns * (width + gap), index // columns * (height + gap))
         sheet.paste(picture.convert('RGB').resize((width, height), Image.LANCZOS), at, mask)
-    os.makedirs(os.path.dirname(target), exist_ok=True)
-    sheet.save(target, quality=88, method=6)
-    print(os.path.relpath(target, REPO), sheet.size, os.path.getsize(target))
+    web(sheet, target)
 
 
-def take(renders):
-    replace_set(renders, 'appstore-6.9in-1320x2868-', os.path.join(DOCS, 'screenshots'))
-    replace_set(renders, 'play-phone-1440x2560-', os.path.join(DOCS, 'play', 'screenshots'))
-    for shape in ('header-3840x1646', 'search-3840x2560', 'universal-5244x2950'):
-        keep(os.path.join(renders, f'appstore-{shape}.png'), os.path.join(DOCS, 'store-art', f'ghostlane-{shape}.png'))
-    keep(os.path.join(renders, 'play-feature-1024x500.png'), os.path.join(DOCS, 'play', 'feature-graphic.png'))
-    gallery(6, 400, os.path.join(DOCS, 'readme', 'gallery-wide.webp'))
-    gallery(3, 400, os.path.join(DOCS, 'readme', 'gallery-phone.webp'))
+def take(pictures):
+    phones = os.path.join(DOCS, 'play', 'screenshots')
+    replace_set(drawn(pictures, 'play-1440x2560-', 'en'), phones)
+    feature = os.path.join(DOCS, 'play', 'feature-graphic.png')
+    keep(os.path.join(pictures, 'play-feature-1024x500-en.png'), feature)
+    shutil.rmtree(os.path.join(FDROID, 'phoneScreenshots'), ignore_errors=True)
+    shutil.copytree(phones, os.path.join(FDROID, 'phoneScreenshots'))
+    shutil.copyfile(feature, os.path.join(FDROID, 'featureGraphic.png'))
+    for language in ('en', 'ru'):
+        end = '.webp' if language == 'en' else f'-{language}.webp'
+        shown = [each for each in drawn(pictures, 'appstore-1320x2868-', language) if each[0] != NOT_IN_GALLERY]
+        gallery(shown, 4, 440, os.path.join(DOCS, 'readme', f'gallery-wide{end}'))
+        gallery(shown, 2, 440, os.path.join(DOCS, 'readme', f'gallery-phone{end}'))
+        for name, target, width in (
+            ('readme-hero', 'readme/hero-wide', 2000), ('readme-hero-phone', 'readme/hero-phone', 1080),
+            ('readme-support', 'readme/support-wide', None), ('readme-support-phone', 'readme/support-phone', None),
+            ('button-guide', 'badges/guide', None), ('button-support', 'badges/support-project', None),
+        ):
+            web(Image.open(os.path.join(pictures, f'{name}-{language}.png')), os.path.join(DOCS, target + end), width)
 
 
 if __name__ == '__main__':

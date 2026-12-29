@@ -37,8 +37,8 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/play-venv"
           "$RUNNER_TEMP/play-venv/bin/pip" install --quiet --require-hashes --only-binary=:all: -r scripts/requirements-play.txt
 
-      # The feature graphic is in the repository, drawn by the app's own code
-      # (StoreArtRenderTest); only the icon is made here.
+      # The feature graphic is in the repository, drawn from the app's own screens
+      # (tools/store-pictures); only the icon is made here.
       - name: Make the store's icon from the app's own
         run: |
           set -euo pipefail

@@ -9,7 +9,7 @@
 # fails on a link scheme, routing mode, carrier, transport, setting, CLI command, flag
 # or environment variable the tree has and this list does not.
 #
-import.url                           | a,i,m,l,w,c | README.MD::by link, QR code or file | Add a server list from its https URL
+import.url                           | a,i,m,l,w,c | README.en.md::by link, QR code or file | Add a server list from its https URL
 import.url.http-refused              | c | docs/cli.md::an `http://` list is refused | A list over plain http is refused, its token would travel in the clear
 import.paste                         | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/ui/features/home/components/AddConfigurationSheet.kt::onPasteLinkClick | Paste links or a list into the app
 import.qr.scan                       | a,i | sharedUI/src/commonMain/kotlin/org/olcbox/app/ui/features/home/components/AddConfigurationSheet.kt::onScanQrClick | Scan a QR code with the camera
@@ -107,7 +107,7 @@ olcrtc.chrome-dtls                   | a,i,m,l,w | docs/site/en/guide/protocols.
 carry.vless.reality.tcp              | a,i,m,l,w,c | docs/site/en/guide/protocols.md::VLESS + Reality, over TCP, gRPC or HTTP/2 | VLESS Reality over TCP, Vision flow included
 carry.vless.reality.grpc             | a,i,m,l,w | docs/site/en/guide/protocols.md::VLESS + Reality, over TCP, gRPC or HTTP/2 | VLESS Reality over gRPC
 carry.vless.reality.http             | a,m,l,w | docs/site/en/guide/protocols.md::HTTP/2 (`type=http`) | VLESS Reality over HTTP/2
-carry.vless.reality.xhttp            | a,i,m,l,w,c | README.MD::XHTTP | VLESS Reality over XHTTP (packet-up)
+carry.vless.reality.xhttp            | a,i,m,l,w,c | README.en.md::XHTTP | VLESS Reality over XHTTP (packet-up)
 carry.vless.tls.tcp | a,i,m,l,w,c | docs/site/en/guide/protocols.md::VLESS over TLS, incl. behind a CDN | VLESS over ordinary TLS on TCP
 carry.vless.tls.ws                   | a,i,m,l,w | docs/site/en/guide/protocols.md::WebSocket | VLESS over TLS and WebSocket (WebTunnel, behind a CDN)
 carry.vless.tls.httpupgrade          | a,i,m,l,w | docs/site/en/guide/protocols.md::HTTPUpgrade | VLESS over TLS and HTTPUpgrade (WebTunnel)
@@ -121,10 +121,10 @@ carry.hysteria2.salamander           | a,i,m,l,w,c | docs/site/en/guide/protocol
 carry.hysteria2.pin                  | a,i,m,l,w,c | sharedUI/src/commonMain/kotlin/org/olcbox/app/net/LinkParser.kt::pinSHA256 | Hysteria2 verified by a pinned certificate fingerprint
 carry.hysteria2.insecure | a,m,l,w,c | sharedUI/src/commonMain/kotlin/org/olcbox/app/net/LinkParser.kt::insecure | Hysteria2 with insecure=1 and no pin
 carry.hysteria2.udp-blocked-failover | i | sharedUI/src/commonMain/kotlin/org/olcbox/app/net/UdpBlockedFailover.kt::UdpBlockedFailover | On iOS a Hysteria2 that carries nothing moves to the same exit over a TCP transport, once per connect
-carry.trojan                         | a,i,m,l,w | README.MD::Trojan | Trojan, over TCP, WebSocket, gRPC and the other transports its link names
+carry.trojan                         | a,i,m,l,w | README.en.md::Trojan | Trojan, over TCP, WebSocket, gRPC and the other transports its link names
 carry.shadowsocks                    | a,i,m,l,w | docs/site/en/guide/protocols.md::Shadowsocks, AEAD and 2022 | Shadowsocks, AEAD methods
 carry.shadowsocks.2022               | a,i,m,l,w | docs/site/en/guide/protocols.md::Shadowsocks, AEAD and 2022 | Shadowsocks 2022 methods
-carry.vmess                          | a,i,m,l,w | README.MD::VMess | VMess, with TLS and its transports
+carry.vmess                          | a,i,m,l,w | README.en.md::VMess | VMess, with TLS and its transports
 carry.socks                            | a,i,m,l,w | docs/site/en/guide/protocols.md::SOCKS5, with a login or without | A plain SOCKS5 proxy, never chosen for the user
 carry.hostname-servers               | a,i,m,l,w,c | sharedUI/src/commonMain/kotlin/org/olcbox/app/net/XrayConfig.kt::isIpLiteral | A server named by a hostname, resolved on the network underneath
 carry.dns-in-tunnel                  | a,i,m,l,w,c | docs/site/en/guide/routing.md::name resolution included | Names are resolved through the tunnel in a mode that tunnels the rest
@@ -148,12 +148,12 @@ ios.physical-interface               | i | iosApp/PacketTunnel/PhysicalInterface
 ios.direct-resolver                  | i | iosApp/PacketTunnel/DirectResolver.swift::DirectResolver | The extension resolves names on the network underneath
 ios.shortcuts                        | i | iosApp/iosApp/TunnelCommands.swift::GhostlaneShortcuts | Connect, disconnect and toggle from Shortcuts, Siri and the Action button
 ios.memory-relief                    | i | iosApp/PacketTunnel/MemoryRelief.swift::MemoryRelief | The extension trims its memory under pressure to stay inside the system's limit
-android.always-on                    | a | README.MD::always-on VPN | Always-on VPN: the connection comes up by itself, and the settings row says whether it is on and whether connections without VPN are blocked
+android.always-on                    | a | README.en.md::always-on VPN | Always-on VPN: the connection comes up by itself, and the settings row says whether it is on and whether connections without VPN are blocked
 android.split-tunnel                 | a | sharedUI/src/androidMain/kotlin/org/olcbox/app/vpn/AndroidSplitTunnelSettings.kt::AndroidSplitTunnelMode | Per-app tunnelling: all apps, only chosen apps, or all but chosen apps
 android.split-tunnel.preset-ru       | a | docs/site/en/guide/kill-switch.md::Bypass RU apps | A preset for the Russian apps that refuse to work through a VPN
 android.quick-tile                   | a | androidApp/src/main/kotlin/org/olcbox/app/QuickSettingsTileService.kt::QuickSettingsTileService | A quick-settings tile
 android.automation-intents           | a | androidApp/src/main/kotlin/org/olcbox/app/AutomationReceiver.kt::AutomationReceiver | Start, stop and toggle intents for automation apps (Tasker and the like), behind a setting that is off by default
-android.tv                           | a | README.MD::Android TV | Android TV: a launcher entry and a focus mark you can see from the sofa
+android.tv                           | a | README.en.md::Android TV | Android TV: a launcher entry and a focus mark you can see from the sofa
 android.notification                 | a | docs/site/en/guide/troubleshooting.md::Reconnecting. Apps on the VPN wait. | A foreground notification that says when the VPN is reconnecting
 android.abis                         | a | docs/site/en/dev/building.md::Android native ABIs | arm64-v8a, armeabi-v7a and x86_64
 android.min-sdk                      | a | androidApp/build.gradle.kts::minSdk | Android 7 (API 24) on every build
@@ -187,7 +187,7 @@ routing.rules.direct                 | a,i,m,l,w | docs/site/en/guide/routing.md
 routing.rules.tunnel                 | a,i,m,l,w | docs/site/en/guide/routing.md::always through | Your own rules: a domain, an address or a prefix that always goes through the tunnel
 routing.lists.bundled                | a,i,m,l,w | docs/site/en/guide/routing.md::The lists of the modes ship inside the app | The region lists ship inside the app, pinned by hash, so no mode needs the network to start
 routing.room-direct-rules            | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/net/OlcrtcDirectRules.kt::OlcrtcDirectRules | An olcRTC room applies the mode, your rules and the provider's plain ones itself, in the order a server does
-smart.transport-probe                | a,i,m,l,w | README.MD::Smart connect | Before a connect, each transport of a server is asked for a 204 and then for 64 KB whole
+smart.transport-probe                | a,i,m,l,w | README.en.md::Smart connect | Before a connect, each transport of a server is asked for a 204 and then for 64 KB whole
 smart.olcrtc-fallback                | a,i,m,l,w | docs/site/en/guide/protocols.md::olcRTC comes last | Smart connect tries olcRTC last, of the same country first; without a room there, the rest of the list and then any room
 smart.whitelist-first                | a | docs/site/en/guide/protocols.md::goes to olcRTC first | When only domestic sites answer, Android goes to olcRTC first
 smart.session-failover               | a,i,m,l,w | docs/site/en/guide/protocols.md::After two failed reconnects | A server that dies in a session: the other transports, then the same country's servers, then olcRTC (not on the iPhone), behind the tunnel
@@ -223,7 +223,7 @@ diag.log.export                      | a,i,m,l,w | docs/site/en/guide/features.m
 diag.log.scrub                       | a,i,m,l,w,c | docs/site/en/guide/features.md::are replaced by short tags | Server addresses are replaced by short tags before a line reaches the log
 ui.language                          | a,i,m,l,w | docs/site/en/guide/features.md::English, Russian, Chinese and Persian | English, Russian, Chinese and Persian, following the system's language
 ui.rtl                               | a | docs/site/en/guide/features.md::Persian is laid out right to left | Persian is laid out right to left
-ui.one-tap-connect                   | a,i,m,l,w | README.MD::One tap to connect | One tap to connect, with the session's time and traffic on screen
+ui.one-tap-connect                   | a,i,m,l,w | README.en.md::One tap to connect | One tap to connect, with the session's time and traffic on screen
 ui.onboarding                        | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/ui/features/onboarding/OnboardingScreen.kt::OnboardingScreen | A welcome screen before the first list, which settings can show again
 ui.rating                            | i | sharedUI/src/commonMain/kotlin/org/olcbox/app/data/model/RatingRecord.kt::class RatingRecord | The App Store's own rating request, after five days on which a session held
 ui.vpn-disclosure                    | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/ui/components/VpnDisclosureScreen.kt::VpnDisclosureScreen | The disclosure of what the VPN does, accepted before the first connect
@@ -301,16 +301,16 @@ cli.docker.tun                       | c | docs/cli.md::--cap-add NET_ADMIN | Tu
 cli.arch.amd64                       | c | docs/cli.md::amd64 | Linux amd64
 cli.arch.arm64                       | c | docs/cli.md::arm64 | Linux arm64
 cli.arch.arm7                        | c | docs/cli.md::arm7 | Linux armv7
-dist.android.apk-universal           | a | README.MD::Ghostlane-universal.apk | The universal APK
-dist.android.apk-armv7               | a | README.MD::`armeabi-v7a` alone | The armeabi-v7a APK
+dist.android.apk-universal           | a | README.en.md::Ghostlane-universal.apk | The universal APK
+dist.android.apk-armv7               | a | README.en.md::`armeabi-v7a` alone | The armeabi-v7a APK
 dist.android.aab                     | a | docs/site/en/dev/building.md::Android App Bundle for Play | The Android App Bundle for Play
-dist.ios.ipa                         | i | README.MD::The [App Store](https | The iOS app (App Store and TestFlight)
-dist.macos.dmg-arm64                 | m | README.MD::Ghostlane-mac-arm64.dmg | The signed and notarised DMG for Apple silicon
-dist.macos.dmg-amd64                 | m | README.MD::Ghostlane-mac-x64.dmg | The signed and notarised DMG for Intel
-dist.windows.exe                     | w | README.MD::Ghostlane-win-x64.exe | The Windows installer (EXE)
-dist.windows.msi                     | w | README.MD::Ghostlane-win-x64.msi | The Windows MSI
-dist.windows.portable                | w | README.MD::a portable zip | The Windows portable zip
-dist.linux.appimage                  | l | README.MD::AppImage | The Linux AppImage
+dist.ios.ipa                         | i | README.en.md::The [App Store](https | The iOS app (App Store and TestFlight)
+dist.macos.dmg-arm64                 | m | README.en.md::Ghostlane-mac-arm64.dmg | The signed and notarised DMG for Apple silicon
+dist.macos.dmg-amd64                 | m | README.en.md::Ghostlane-mac-x64.dmg | The signed and notarised DMG for Intel
+dist.windows.exe                     | w | README.en.md::Ghostlane-win-x64.exe | The Windows installer (EXE)
+dist.windows.msi                     | w | README.en.md::Ghostlane-win-x64.msi | The Windows MSI
+dist.windows.portable                | w | README.en.md::a portable zip | The Windows portable zip
+dist.linux.appimage                  | l | README.en.md::AppImage | The Linux AppImage
 
 # The cells of the link parser's accept matrix (protocol, security, transport) that a build writes,
 # and the features found by reading the builders that the README does not name.
