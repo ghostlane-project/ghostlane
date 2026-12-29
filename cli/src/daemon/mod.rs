@@ -160,8 +160,9 @@ pub struct Deps {
     pub routes: Box<dyn Routes>,
     pub probe: Probe,
     pub probe_inbound: ProbeInbound,
-    /// Whether a name asked of this system goes into the tun.
-    pub names_inside: Box<dyn Fn() -> bool>,
+    /// Whether a name asked of this system goes into the tun, asked at most so
+    /// many times before the answer is no.
+    pub names_inside: Box<dyn Fn(u32) -> bool>,
     pub clock: Clock,
     /// The cases move the clock themselves; the program's clock moves on its
     /// own. Refresh moves it by the longest fetch of a parallel round.

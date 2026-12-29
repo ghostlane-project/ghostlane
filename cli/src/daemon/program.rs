@@ -531,11 +531,11 @@ fn fetch_through(
 /// cached, asked of systemd-resolved, comes back with an address of the tun's
 /// made-up range. With no systemd-resolved, programs ask their resolvers with
 /// sockets the rules take, and there is nothing to ask.
-fn names_go_inside() -> bool {
+fn names_go_inside(times: u32) -> bool {
     if resolvectl(&["status"]).is_none() {
         return true;
     }
-    for attempt in 0..6 {
+    for attempt in 0..times {
         if attempt > 0 {
             std::thread::sleep(Duration::from_millis(500));
         }

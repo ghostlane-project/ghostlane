@@ -503,7 +503,7 @@ fn deps(sim: &Sim) -> Deps {
         state_dir: sim.dir.clone(),
         socket_path: None,
         fetch: Box::new(|_, _, _| Err(FetchError::other("no lists are fetched here"))),
-        names_inside: Box::new(|| true),
+        names_inside: Box::new(|_| true),
         device: Device {
             os: "Linux".to_string(),
             ..Device::default()

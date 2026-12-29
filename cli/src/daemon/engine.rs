@@ -38,6 +38,8 @@ pub struct WorldState {
     pub vias: Vec<Option<String>>,
     /// A name asked of the system passes the tun by.
     pub names_leak: bool,
+    /// How many times each look at the names could ask.
+    pub names_asked: Vec<u32>,
     pub tun_dead: bool,
     pub devices: Vec<Device>,
     pub engine_err: BTreeMap<String, String>,
@@ -76,6 +78,7 @@ pub fn world(body: Vec<u8>) -> World {
         fetches: 0,
         vias: Vec::new(),
         names_leak: false,
+        names_asked: Vec::new(),
         tun_dead: false,
         devices: Vec::new(),
         engine_err: BTreeMap::new(),
@@ -363,7 +366,11 @@ pub fn deps(
         probe_inbound,
         names_inside: {
             let world = Arc::clone(world);
-            Box::new(move || !world.lock().expect("world").names_leak)
+            Box::new(move |times| {
+                let mut world = world.lock().expect("world");
+                world.names_asked.push(times);
+                !world.names_leak
+            })
         },
         clock: clock_handle,
         advance,

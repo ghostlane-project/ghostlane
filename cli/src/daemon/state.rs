@@ -1426,8 +1426,8 @@ impl Daemon {
     }
 
     /// Asks the system for a name, while a tun stands, to see where it goes.
-    fn see_where_names_go(&mut self, mode: &str) {
-        let outside = mode == "tun" && !(self.deps.names_inside)();
+    fn see_where_names_go(&mut self, mode: &str, times: u32) {
+        let outside = mode == "tun" && !(self.deps.names_inside)(times);
         if outside && !self.names_outside {
             self.log(
                 "up, names go outside: a name asked of this system did not go into the tunnel",
@@ -1437,7 +1437,8 @@ impl Daemon {
     }
 
     fn mark_up(&mut self, selection: &Selection, live: Live) {
-        self.see_where_names_go(&live.mode);
+        // a resolver takes a moment to turn to a new tun
+        self.see_where_names_go(&live.mode, 6);
         let note = format!("up: {} ({})", live.entry.label, live.entry.kind.as_str());
         self.last_good
             .insert(last_good_key(selection), live.entry.id.clone());
@@ -1473,7 +1474,9 @@ impl Daemon {
             Ok(()) => {
                 self.probe_failures = 0;
                 let mode = live.mode.clone();
-                self.see_where_names_go(&mode);
+                // known to go outside, they are asked once: this look comes
+                // back every time, and the daemon does nothing else meanwhile
+                self.see_where_names_go(&mode, if self.names_outside { 1 } else { 6 });
                 None
             }
             Err(err) => {

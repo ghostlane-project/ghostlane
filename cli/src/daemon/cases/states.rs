@@ -353,6 +353,10 @@ fn names_that_go_outside_are_said() {
     rig.connect("DE", "tun");
     let status = rig.wait_state("up");
     assert!(status.names_outside, "{status:?}");
+    // a look that comes back every time asks once while the answer is known
+    let world = Arc::clone(&rig.world);
+    rig.pump_until(|_| world.lock().expect("world").names_asked.len() > 2);
+    assert_eq!(world.lock().expect("world").names_asked, [6, 1, 1]);
     rig.world.lock().expect("world").names_leak = false;
     rig.connect("GB", "tun");
     assert!(!rig.wait_state("up").names_outside);
