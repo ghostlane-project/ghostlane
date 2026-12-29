@@ -52,12 +52,12 @@ SHAPES = {
 PORTS = {kind: 40000 + number for number, kind in enumerate(marks.KINDS)}
 
 
-def ip_packet(proto, dst, payload, sport=50000, dport=9, seq=1000, src=None):
+def ip_packet(proto, dst, payload, sport=50000, dport=9, seq=1000, src=None, flags=0x18):
     dst = ipaddress.ip_address(dst)
     src = ipaddress.ip_address(src or (ME if dst.version == 4 else ME6))
     number = {"tcp": 6, "udp": 17, "icmp": 1}[proto]
     if proto == "tcp":
-        body = struct.pack("!HHIIBBHHH", sport, dport, seq, 0, 5 << 4, 0x18, 1000, 0, 0) + payload
+        body = struct.pack("!HHIIBBHHH", sport, dport, seq, 0, 5 << 4, flags, 1000, 0, 0) + payload
     elif proto == "udp":
         body = struct.pack("!HHHH", sport, dport, 8 + len(payload), 0) + payload
     else:
@@ -287,6 +287,18 @@ class Verdicts(Judged):
         asked = [record("sni", m) for m in TIMES]
         late = [leak("sni", m) for m in ("ctl", "after")] + [leak("sni", "tun", at=again + 1)]
         self.fails(self.judge(asked, late), "LEAK sni in tun")
+
+    def test_the_word_that_an_old_connection_is_closed_is_no_leak(self):
+        asked = [record("old-connection", m, flows=[dict(proto="tcp", sport=PORTS["old-connection"], dst="192.0.2.1", dport=80)])
+                 for m in TIMES]
+        seen = [leak("old-connection", m) for m in ("ctl", "after")]
+
+        def closing(payload, flags):
+            return (NOW + TIMES["tun"] + 1, ip_packet("tcp", "192.0.2.1", payload, PORTS["old-connection"], 80, flags=flags))
+
+        self.passes(self.judge(asked, seen + [closing(b"", 0x14)]))
+        for left in (closing(b"more", 0x14), closing(b"", 0x10), closing(b"more", 0x18)):
+            self.fails(self.judge(asked, seen + [left]), "LEAK old-connection in tun")
 
     def test_through_may_name_one_asker(self):
         rows = [record("sni", m, **{"as": who, "mark": marks.make_mark("sni", m, "r1", who)})

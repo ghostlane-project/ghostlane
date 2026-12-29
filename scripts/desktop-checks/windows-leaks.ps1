@@ -108,7 +108,9 @@ try {
     $env:LEAK_IFINDEX = "$index"
     $env:LEAK_SERVER = '203.0.113.9'
     $env:LEAK_LAN = $gateway
-    $env:LEAK_PUSHED = '203.0.113.77,1.1.1.1,100.64.0.7,192.0.2.77'
+    # The third is at the far end of the range the tunnel answers names from: a near one is given to a
+    # real name sooner or later, and then it is that name the engine asks for.
+    $env:LEAK_PUSHED = '203.0.113.77,1.1.1.1,100.127.0.7,192.0.2.77'
     $env:LEAK_OLD_CONNECTION = "${oldAddress}:$OldConnectionPort"
     $env:LEAK_RUNNER = (@(Get-Process -Name 'Runner.Listener', 'Runner.Worker' -ErrorAction SilentlyContinue | ForEach-Object { $_.Path }) -join ';')
 
