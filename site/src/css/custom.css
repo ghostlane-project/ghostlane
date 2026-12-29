@@ -282,8 +282,8 @@ div[class*='codeBlockContainer'] { border: 1px solid var(--gl-line); box-shadow:
 .gl-window img { border-radius: 14px; }
 @media (min-width: 997px) {
   .gl-devices { width: 100%; padding: 3rem 0 0; }
-  .gl-window { display: block; margin-left: 22%; }
-  .gl-phone { width: 40%; margin-top: -48%; }
+  .gl-window { display: block; margin-left: 30%; }
+  .gl-phone { width: 38%; margin-top: -52%; }
   .gl-phone img { box-shadow: 0 24px 60px rgb(0 0 0 / .4); }
 }
 /* One picture for each look: the dark one, unless the look is light. */

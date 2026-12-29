@@ -218,7 +218,7 @@ export default function Home() {
           </div>
           <div className="gl-devices">
             <div className="gl-window">
-              <ThemedImage sources={window_} alt="" width="1200" height="893" />
+              <ThemedImage sources={window_} alt="" width="1000" height="1000" />
             </div>
             <div className="gl-phone">
               <ThemedImage sources={phone} alt={words.phone} width="600" height="1301" />
