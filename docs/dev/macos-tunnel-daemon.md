@@ -84,7 +84,7 @@ not adopted.
 
 ## Install and remove
 
-**Settings**, **Connection**, **System-wide tunnel**, then approve it once in System
+**Settings**, **Connection mode**, **System-wide tunnel**, then approve it once in System
 Settings, General, Login Items. Until then the app uses proxy mode. Deleting Ghostlane.app
 removes the daemon, because the launchd plist points into the bundle.
 
