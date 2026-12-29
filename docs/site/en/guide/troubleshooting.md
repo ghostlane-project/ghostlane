@@ -150,6 +150,10 @@ On a room's card: the key your list holds for this room is no longer valid. Refr
 
 Your key for this room was withdrawn. Refresh the list, then connect again.
 
+### The server in this room is not the one from your link. Refresh the server list, or try another server.
+
+Something in the room answered, but it did not prove it is the server your link names. The server may have been set up anew: refresh the list. If the message comes back, choose another server and tell your provider.
+
 ### The key does not match this server. Import the link again.
 
 The key in the link does not fit the room's server. Refresh the list, or add the link again.

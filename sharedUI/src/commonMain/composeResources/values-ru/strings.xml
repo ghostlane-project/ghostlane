@@ -262,6 +262,7 @@
     <string name="olcrtc_failure_key">Ключ не подходит к этому серверу. Импортируйте ссылку заново.</string>
     <string name="olcrtc_failure_key_gone">Ваш ключ для этой комнаты больше не действует. Обновите список серверов и попробуйте снова.</string>
     <string name="olcrtc_failure_no_peer">Сейчас эту комнату никто не обслуживает.</string>
+    <string name="olcrtc_failure_not_the_server">В этой комнате отвечает не тот сервер, что указан в вашей ссылке. Обновите список серверов или выберите другой сервер.</string>
     <string name="line_carries_nothing">Этот сервер не работает в вашей сети. Выберите другой.</string>
     <string name="failure_generic">Не удалось подключиться. Попробуйте другой сервер; подробности в журнале.</string>
     <string name="failure_no_network">Нет интернета. Проверьте сеть и подключитесь снова.</string>

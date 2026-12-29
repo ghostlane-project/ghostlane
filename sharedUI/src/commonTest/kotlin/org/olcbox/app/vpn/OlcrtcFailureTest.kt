@@ -41,6 +41,19 @@ class OlcrtcFailureTest {
         assertEquals(OlcrtcFailure.NO_PEER, OlcrtcFailure.describe("failed: handshake: no peer in room: read welcome"))
     }
 
+    /**
+     * What answered in the room did not prove it is the server the link names. The engine's words
+     * (`ErrServerUnproven`, olc-wire's `Unproven`) end with why the wait for a better answer
+     * ended, and that is not the reason.
+     */
+    @Test
+    fun aServerThatIsNotTheLinksOneIsNamedAsSuch() {
+        for (raw in listOf(
+            "handshake: handshake client: the server did not prove itself: its welcome carries no proof",
+            "failed: handshake: the server did not prove itself: its proof does not verify (read welcome: timed out)"
+        )) assertEquals(OlcrtcFailure.NOT_THE_SERVER, OlcrtcFailure.describe(raw), raw)
+    }
+
     /** The desktop's and Android's words for a line that came up and carried nothing. */
     @Test
     fun aLineThatCarriedNothingSaysWhatToDo() {

@@ -31,6 +31,7 @@ import multiplatform_app.sharedui.generated.resources.line_carries_nothing
 import multiplatform_app.sharedui.generated.resources.olcrtc_failure_key
 import multiplatform_app.sharedui.generated.resources.olcrtc_failure_key_gone
 import multiplatform_app.sharedui.generated.resources.olcrtc_failure_no_peer
+import multiplatform_app.sharedui.generated.resources.olcrtc_failure_not_the_server
 import multiplatform_app.sharedui.generated.resources.olcrtc_failure_protocol
 import multiplatform_app.sharedui.generated.resources.olcrtc_failure_silent
 import org.jetbrains.compose.resources.StringResource
@@ -67,6 +68,7 @@ internal val NOTICES: Map<String, StringResource> = mapOf(
     OlcrtcFailure.SILENT to Res.string.olcrtc_failure_silent,
     OlcrtcFailure.KEY_GONE to Res.string.olcrtc_failure_key_gone,
     OlcrtcFailure.NO_PEER to Res.string.olcrtc_failure_no_peer,
+    OlcrtcFailure.NOT_THE_SERVER to Res.string.olcrtc_failure_not_the_server,
     OlcrtcFailure.NOTHING_BACK to Res.string.line_carries_nothing,
     OlcrtcFailure.TAKEN_OVER to Res.string.failure_taken_over,
     OlcrtcFailure.GENERIC to Res.string.failure_generic,

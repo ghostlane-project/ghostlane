@@ -39,6 +39,14 @@ object OlcrtcFailure {
     const val NO_PEER = "Nobody is serving this room right now."
 
     /**
+     * The link names its server's key, and what answered in the room could not prove it holds it:
+     * a server set up anew since the list was fetched, or somebody else in its place. The app does
+     * not know which, so it names neither.
+     */
+    const val NOT_THE_SERVER = "The server in this room is not the one from your link. " +
+        "Refresh the server list, or try another server."
+
+    /**
      * The line came up and nothing came back through it: what a server the network filters looks
      * like. The log keeps the engine's own words; the person needs the next step.
      */
@@ -151,6 +159,7 @@ object OlcrtcFailure {
         fun says(vararg words: String, text: String = first) = words.any { text.contains(it, ignoreCase = true) }
         return when {
             takenOver(raw) == TakenOver.Stuck -> TAKEN_OVER
+            says("the server did not prove itself", text = raw) -> NOT_THE_SERVER
             protocolMarkers.any { raw.contains(it, ignoreCase = true) } -> PROTOCOL
             says("peer did not answer the handshake", text = raw) -> SILENT
             says("key does not match the peer", text = raw) -> KEY
