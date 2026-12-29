@@ -1,5 +1,7 @@
 package org.olcbox.app.ios
 
+import org.olcbox.app.vpn.ownRequestWay
+import org.olcbox.app.ui.features.home.browsableLink
 import org.olcbox.app.ui.features.home.localizedSingleMessage
 import multiplatform_app.sharedui.generated.resources.Res
 import multiplatform_app.sharedui.generated.resources.action_cancel
@@ -24,7 +26,6 @@ import multiplatform_app.sharedui.generated.resources.label_transport
 import multiplatform_app.sharedui.generated.resources.plan_traffic
 import multiplatform_app.sharedui.generated.resources.servers_added_from_file
 import multiplatform_app.sharedui.generated.resources.server_list_added
-import multiplatform_app.sharedui.generated.resources.server_list_not_found
 import multiplatform_app.sharedui.generated.resources.server_list_removed
 import multiplatform_app.sharedui.generated.resources.share_location_title
 import multiplatform_app.sharedui.generated.resources.share_server_list_title
@@ -254,7 +255,7 @@ private class IosAppDependencies(
         askForRating = platformBridge::askForRating,
         providerSets = providerSets
     )
-    val locationViewModel = LocationViewModel(locationsRepository)
+    val locationViewModel = LocationViewModel(locationsRepository, ownRequestWay = { vpnManager.ownRequestWay() })
 
     fun close() {
         vpnManager.close()
@@ -268,6 +269,7 @@ private fun IosApp(
 ) {
     var currentScreen by remember { mutableStateOf<AppScreen>(AppScreen.Home) }
     var isAppSettingsOpen by remember { mutableStateOf(false) }
+    var settingsAtRouting by remember { mutableStateOf(false) }
     // No update machinery on iOS. The App Store owns updates here: its version
     // numbers are not the release feed's, an "Update available" sheet over a
     // store build is simply wrong, and pointing anyone at a download page to
@@ -311,7 +313,6 @@ private fun IosApp(
         val addedFromFileText = stringResource(Res.string.servers_added_from_file)
         val importedFromQrText = stringResource(Res.string.imported_from_qr)
         val serverListRemovedText = stringResource(Res.string.server_list_removed)
-        val serverListNotFoundText = stringResource(Res.string.server_list_not_found)
         val locationShareTitle = stringResource(Res.string.share_location_title)
         val serverListShareTitle = stringResource(Res.string.share_server_list_title)
         val scanHint = stringResource(Res.string.qr_scan_hint)
@@ -332,6 +333,11 @@ private fun IosApp(
         }
 
         Box(modifier = Modifier.fillMaxSize()) {
+            // One card for the settings and for the home screen's line about it.
+            val listRoutingCard = selectedServerProviderRoutingCard(
+                homeState.selectedLocation, routingSettings, subscriptionSettings, RoutingMode.entries,
+                dependencies.homeViewModel.providerSets
+            )
             OlcboxAppContent(
                 homeViewModel = dependencies.homeViewModel,
                 locationViewModel = dependencies.locationViewModel,
@@ -343,8 +349,8 @@ private fun IosApp(
                 onImportFileRequested = {
                     platformBridge.pickConfigText(object : IosTextCallback {
                         override fun onSuccess(text: String) {
-                            dependencies.homeViewModel.onImportFullConfig(
-                                rawText = text,
+                            dependencies.homeViewModel.onImportedFile(
+                                text = text,
                                 onComplete = {
                                     reloadLocationsAfterImport {
                                         platformBridge.showMessage(addedFromFileText)
@@ -410,11 +416,16 @@ private fun IosApp(
                 // Not on iOS: the app is a client for locations it is given,
                 // not an editor for ones typed in by hand.
                 showCustomLocation = false,
-                onOpenExternalUrl = { url -> platformBridge.openUrl(url) },
+                onOpenExternalUrl = { url -> browsableLink(url)?.let(platformBridge::openUrl) },
                 showSplitTunnelingButton = false,
                 canScanQr = true,
                 onAppSettingsClick = { isAppSettingsOpen = true },
-                onSplitTunnelingClick = {}
+                onSplitTunnelingClick = {},
+                providerRoutingCard = listRoutingCard,
+                onRoutingClick = {
+                    settingsAtRouting = true
+                    isAppSettingsOpen = true
+                }
             )
 
             if (isAppSettingsOpen) {
@@ -445,9 +456,8 @@ private fun IosApp(
                     onSubscriptionSettingsChanged = dependencies.homeViewModel::updateSubscriptionSettings,
                     routingSettings = routingSettings,
                     onRoutingSettingsChanged = dependencies.homeViewModel::updateRoutingSettings,
-                    providerRoutingCard = selectedServerProviderRoutingCard(
-                        selected, routingSettings, subscriptionSettings, RoutingMode.entries, dependencies.homeViewModel.providerSets
-                    ),
+                    providerRoutingCard = listRoutingCard,
+                    startAtRouting = settingsAtRouting,
                     onProviderRoutingChanged = { on ->
                         selected?.subscriptionUrl?.let { url ->
                             dependencies.homeViewModel.updateSubscriptionSettings(
@@ -458,7 +468,10 @@ private fun IosApp(
                     connectionModeTitle = stringResource(Res.string.system_vpn),
                     connectionModeSummary = stringResource(Res.string.system_vpn_summary),
                     showUpdates = false,
-                    onDismiss = { isAppSettingsOpen = false },
+                    onDismiss = {
+                        isAppSettingsOpen = false
+                        settingsAtRouting = false
+                    },
                     onSaveLogsClick = {
                         dependencies.homeViewModel.onSaveLogsToFile(
                             target = dependencies.homeViewModel.suggestedLogsFileName(),
@@ -490,7 +503,7 @@ private fun IosApp(
                             }
                         }
                     },
-                    onOpenUrl = { url -> platformBridge.openUrl(url) },
+                    onOpenUrl = { url -> browsableLink(url)?.let(platformBridge::openUrl) },
                     onReplayOnboarding = {
                         // The welcome is drawn under the settings: leave them, or
                         // nothing seems to happen.
@@ -498,10 +511,10 @@ private fun IosApp(
                         dependencies.homeViewModel.replayOnboarding()
                     },
                     onSubscriptionDeleteClick = { url ->
-                        dependencies.homeViewModel.deleteSubscription(url) { removed ->
+                        dependencies.homeViewModel.deleteSubscription(url) {
                             reloadLocationsAfterImport {
                                 platformBridge.showMessage(
-                                    if (removed > 0) serverListRemovedText else serverListNotFoundText
+                                    serverListRemovedText
                                 )
                             }
                         }

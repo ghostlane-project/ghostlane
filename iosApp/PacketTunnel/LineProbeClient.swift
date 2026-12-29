@@ -141,10 +141,21 @@ final class LineProbeClient: @unchecked Sendable {
 
     private enum Answer { case right, refused, none }
 
+    /// A socket whose far end is `port` of `host`, reached through the line,
+    /// which resolves the name; nil when the line did not take it in time.
+    /// Non-blocking, and the caller's to close.
+    func tunnelled(to host: String, port: UInt16) -> Int32? {
+        guard let fd = connected() else { return nil }
+        guard greeted(fd), asked(fd, for: host, port: port) else {
+            close(fd)
+            return nil
+        }
+        return fd
+    }
+
     private func answer(to question: Question) -> Answer {
-        guard let fd = connected() else { return .none }
+        guard let fd = tunnelled(to: question.host, port: 80) else { return .none }
         defer { close(fd) }
-        guard greeted(fd), asked(fd, for: question.host) else { return .none }
         let request = "GET \(question.path) HTTP/1.1\r\nHost: \(question.host)\r\n"
             + "Cache-Control: no-cache, no-store\r\nConnection: close\r\n\r\n"
         guard send(fd, Array(request.utf8)) else { return .none }
@@ -201,11 +212,12 @@ final class LineProbeClient: @unchecked Sendable {
         return receive(fd, exactly: 2)?.last == 0
     }
 
-    /// CONNECT to port 80 of `host` by name: the line's far end resolves it.
-    private func asked(_ fd: Int32, for host: String) -> Bool {
+    /// CONNECT to `host` by name: the line's far end resolves it.
+    private func asked(_ fd: Int32, for host: String, port: UInt16) -> Bool {
         let name = Array(host.utf8)
         guard (1...255).contains(name.count) else { return false }
-        guard send(fd, [5, 1, 0, 3, UInt8(name.count)] + name + [0, 80]) else { return false }
+        let number = [UInt8(port >> 8), UInt8(port & 0xff)]
+        guard send(fd, [5, 1, 0, 3, UInt8(name.count)] + name + number) else { return false }
         guard let reply = receive(fd, exactly: 4), reply[0] == 5, reply[1] == 0 else { return false }
         let rest: Int
         switch reply[3] {

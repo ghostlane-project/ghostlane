@@ -135,12 +135,13 @@ class OlcrtcRoomListTest {
     }
 
     @OptIn(ExperimentalEncodingApi::class)
-    @Test fun aPlainOrBase64ListReadsAsBeforeWithACodecInHand() {
+    @Test fun aPlainOrBase64AnswerForAnEncryptedListIsNoList() {
         val codec = Crypt1RoomVector.codec()
-        assertEquals(OlcrtcRoomList.Body.Text(body), OlcrtcRoomList.read(body, codec))
+        assertEquals(OlcrtcRoomList.Body.Unreadable, OlcrtcRoomList.read(body, codec))
         val encoded = Base64.Default.encode(body.encodeToByteArray())
-        assertEquals(OlcrtcRoomList.Body.Text(body), OlcrtcRoomList.read(encoded, codec))
-        assertEquals(OlcrtcRoomList.parse(body, key, "telemost"), OlcrtcRoomList.parse(encoded, key, "telemost", codec))
+        assertEquals(OlcrtcRoomList.Body.Unreadable, OlcrtcRoomList.read(encoded, codec))
+        assertEquals(null, OlcrtcRoomList.parse(encoded, key, "telemost", codec))
+        assertEquals(OlcrtcRoomList.Body.Text(body), OlcrtcRoomList.read(encoded))
         assertEquals(OlcrtcRoomList.Body.Unreadable, OlcrtcRoomList.read("not a subscription at all", codec))
         assertEquals("not a subscription at all", OlcrtcRoomList.decodeBody("not a subscription at all"))
     }

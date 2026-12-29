@@ -20,6 +20,29 @@ if msg version-update:semver-patch | bash "$tool" dependabot/github_actions/acti
 if printf 'no metadata\n' | bash "$tool" dependabot/gradle/x >/dev/null; then fail "an update with no type merged"; else pass "an update with no type waits"; fi
 if msg version-update:semver-patch | bash "$tool" feature/x >/dev/null; then fail "a branch that is not Dependabot's merged"; else pass "another branch waits"; fi
 
+if msg version-update:semver-patch | bash "$tool" dependabot/pip/scripts/x-1.0.1 >/dev/null; then fail "a Python package beside a store credential merged by itself"; else pass "a Python update waits"; fi
+
+# Every kind of pin this repository holds is watched, and a version is not taken
+# in its first days.
+python3 -I - "$root" <<'PY' && pass "dependabot.yml watches every ecosystem, each with a cooldown" || fail "dependabot.yml"
+import os, sys, yaml
+root = sys.argv[1]
+doc = yaml.safe_load(open(os.path.join(root, ".github/dependabot.yml")))
+seen = {}
+for u in doc["updates"]:
+    for d in u.get("directories") or [u.get("directory")]:
+        seen[(u["package-ecosystem"], d)] = u
+want = {("gradle", "/"): "build.gradle.kts", ("github-actions", "/"): ".github/workflows",
+        ("github-actions", "/.github/actions/*"): ".github/actions", ("cargo", "/cli"): "cli/Cargo.lock",
+        ("pip", "/scripts"): "scripts/requirements-play.txt",
+        ("docker", "/cli/packaging/docker"): "cli/packaging/docker/Dockerfile",
+        ("gomod", "/tools/xray-geodata"): "tools/xray-geodata/go.mod"}
+bad = ["no entry for %s in %s" % k for k, f in want.items() if os.path.exists(os.path.join(root, f)) and k not in seen]
+bad += ["%s in %s has no cooldown" % k for k, u in seen.items() if not (u.get("cooldown") or {}).get("default-days", 0) >= 7]
+print("\n".join(bad))
+sys.exit(1 if bad else 0)
+PY
+
 wf="$root/.github/workflows/dependabot-auto-merge.yml"
 grep -q 'dependabot-merge-ok.sh' "$wf" && grep -q "github.event.workflow_run.actor.login == 'dependabot\[bot\]'" "$wf" \
   && pass "the workflow asks the script and keeps the actor check" || fail "the workflow does not ask the script, or lost the actor check"

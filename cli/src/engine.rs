@@ -1042,7 +1042,7 @@ fn probe_fault(e: std::io::Error) -> String {
     }
 }
 
-fn socks_connect(
+pub(crate) fn socks_connect(
     stream: &mut TcpStream,
     host: &str,
     port: u16,

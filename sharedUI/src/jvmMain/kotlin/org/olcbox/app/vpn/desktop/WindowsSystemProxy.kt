@@ -21,7 +21,14 @@ internal data class RegistryValue(val type: String, val data: String)
  * changed as it was, with its type, and deletes one that was not there.
  *
  * Only the two values this changes are touched. The fixed proxy's server and
- * its override list are left as the user keeps them.
+ * its override list are left as the user keeps them. The connection's own
+ * settings ([connection]) are set to "use this script" and nothing else while
+ * the proxy mode runs: with automatic detection on, a network's own script
+ * would be used before ours.
+ *
+ * A run that is killed is put right at the next start, and also at once by a
+ * watcher of its own ([watcher]), so that the person is not left pointing at a
+ * port that another user of the computer could open.
  *
  * [journal] is a file that holds the values as they were, written before the
  * first value is changed and deleted once they are put back. An app that is
@@ -35,23 +42,28 @@ internal data class RegistryValue(val type: String, val data: String)
  */
 internal class WindowsSystemProxy(
     private val run: suspend (List<String>) -> String = ::runWindowsCommand,
+    private val connection: WinInetConnection? = null,
+    private val watcher: (restore: List<List<String>>, journal: Path) -> AutoCloseable? = { _, _ -> null },
 ) {
     /** The file of the values as they were; set by whoever keeps one. Null for no journal. */
     var journal: Path? = null
 
     private var backup: Map<String, RegistryValue?>? = null
+    private var watching: AutoCloseable? = null
 
     suspend fun enable(pacUrl: String) {
         // A second enable must not take our own values for the user's.
         if (backup == null) {
             recover()
-            val before = snapshot(CHANGED)
+            val before = snapshot(CHANGED) + connectionValues()
             // On disk before the first value is touched.
             writeJournal(before)
             backup = before
+            journal?.let { file -> watching = watcher(watcherCommands(before), file) }
         }
         try {
             enableCommands(pacUrl).forEach { run(it) }
+            connection?.write(ConnectionOptions(DIRECT_FLAG or SCRIPT_FLAG, pacUrl))
         } catch (e: Throwable) {
             restore()
             throw e
@@ -61,9 +73,10 @@ internal class WindowsSystemProxy(
 
     suspend fun restore() {
         val before = backup ?: return
-        restoreCommands(before).forEach { command -> runCatching { run(command) } }
-        refresh()
+        putBack(before)
         backup = null
+        watching?.close()
+        watching = null
         deleteJournal()
     }
 
@@ -75,10 +88,42 @@ internal class WindowsSystemProxy(
     suspend fun recover(): Boolean {
         if (backup != null) return false
         val before = readJournal() ?: return false
-        restoreCommands(before).forEach { command -> runCatching { run(command) } }
-        refresh()
+        putBack(before)
         deleteJournal()
         return true
+    }
+
+    private suspend fun putBack(before: Map<String, RegistryValue?>) {
+        restoreCommands(before).forEach { command -> runCatching { run(command) } }
+        val flags = before[FLAGS]?.data?.toIntOrNull()
+        if (flags != null) {
+            val script = before[SCRIPT]?.data?.takeUnless(OwnPacUrl::isOurs)
+            val wanted = if (script == null) flags and SCRIPT_FLAG.inv() else flags
+            runCatching { connection?.write(ConnectionOptions(wanted or DIRECT_FLAG, script)) }
+        }
+        refresh()
+    }
+
+    private fun connectionValues(): Map<String, RegistryValue?> {
+        val now = connection?.let { runCatching { it.read() }.getOrNull() } ?: return emptyMap()
+        return mapOf(
+            FLAGS to RegistryValue("FLAGS", now.flags.toString()),
+            SCRIPT to now.script?.let { RegistryValue("URL", it) },
+        )
+    }
+
+    /**
+     * What a watcher runs: the registry put back, the connection's settings
+     * blob among it, which it can do without the calls the app itself makes.
+     */
+    private suspend fun watcherCommands(before: Map<String, RegistryValue?>): List<List<String>> {
+        val blob = if (connection == null) null else
+            runCatching { run(listOf("reg", "query", CONNECTIONS_KEY, "/v", SETTINGS_BLOB)) }.getOrNull()
+                ?.let { parseValue(SETTINGS_BLOB, it) }
+        val own = if (blob == null) emptyList() else listOf(
+            listOf("reg", "add", CONNECTIONS_KEY, "/v", SETTINGS_BLOB, "/t", blob.type, "/d", blob.data, "/f")
+        )
+        return restoreCommands(before) + own
     }
 
     private suspend fun writeJournal(values: Map<String, RegistryValue?>) {
@@ -136,13 +181,22 @@ internal class WindowsSystemProxy(
         val CHANGED = listOf("ProxyEnable", "AutoConfigURL")
         val ALL = listOf("ProxyEnable", "ProxyServer", "ProxyOverride", "AutoConfigURL")
 
+        const val CONNECTIONS_KEY = "$KEY\\Connections"
+        const val SETTINGS_BLOB = "DefaultConnectionSettings"
+
+        /** The journal's names for the connection's own settings, which are no registry values. */
+        const val FLAGS = "Connection:Flags"
+        const val SCRIPT = "Connection:Script"
+        const val DIRECT_FLAG = 1
+        const val SCRIPT_FLAG = 4
+
         fun enableCommands(pacUrl: String): List<List<String>> = listOf(
             setCommand("ProxyEnable", RegistryValue("REG_DWORD", "0")),
             setCommand("AutoConfigURL", RegistryValue("REG_SZ", pacUrl)),
         )
 
         fun restoreCommands(before: Map<String, RegistryValue?>): List<List<String>> =
-            before.map { (name, backedUp) ->
+            before.filterKeys { it != FLAGS && it != SCRIPT }.map { (name, backedUp) ->
                 // The backed-up state is what was there before we enabled: a PAC URL
                 // of ours in it is a leftover of an older build, not the user's, and
                 // goes as if it was never set. (The live value of a session is
@@ -175,19 +229,19 @@ internal class WindowsSystemProxy(
 
 /** The call that tells WinINET its settings changed, so a running browser reads them again. */
 internal object DesktopRefresh {
-    fun command(): List<String> {
-        val script = """
-            ${'$'}signature = '[System.Runtime.InteropServices.DllImport("wininet.dll", SetLastError = true)] public static extern bool InternetSetOption(System.IntPtr hInternet, int dwOption, System.IntPtr lpBuffer, int dwBufferLength);';
+    fun command(): List<String> = listOf("powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", script())
+
+    /** With no double quote in it (`{0}` becomes one): Windows takes them out of a command line. */
+    fun script(): String = """
+            ${'$'}signature = '[System.Runtime.InteropServices.DllImport({0}wininet.dll{0}, SetLastError = true)] public static extern bool InternetSetOption(System.IntPtr hInternet, int dwOption, System.IntPtr lpBuffer, int dwBufferLength);' -f [char]34;
             Add-Type -MemberDefinition ${'$'}signature -Name WinInet -Namespace Native;
             [Native.WinInet]::InternetSetOption([System.IntPtr]::Zero, 39, [System.IntPtr]::Zero, 0) | Out-Null;
             [Native.WinInet]::InternetSetOption([System.IntPtr]::Zero, 37, [System.IntPtr]::Zero, 0) | Out-Null;
         """.trimIndent()
-        return listOf("powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", script)
-    }
 }
 
 internal suspend fun runWindowsCommand(command: List<String>): String = withContext(Dispatchers.IO) {
-    val process = ProcessBuilder(command).redirectErrorStream(true).start()
+    val process = WindowsSystem.process(command).redirectErrorStream(true).start()
     process.outputStream.close()
     val output = process.inputStream.bufferedReader().use { it.readText() }
     val exitCode = process.waitFor()

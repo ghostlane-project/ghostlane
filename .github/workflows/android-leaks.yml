@@ -1,0 +1,180 @@
+name: Android leaks
+
+# What an Android phone sends while the app says connected, or holds its
+# interface: an x86_64 emulator of API 29 and of API 35 with `-tcpdump`, every
+# app in the tunnel, the questions of scripts/leak-checks/ asked while the
+# session comes up, up, on another start, with the line's server silent, on
+# mobile data, after the process died and on the start Android makes
+# (scripts/rust-core-android-leak.sh). Each run also shows that it can see: a
+# start that leaves the interface out must be judged a leak.
+on:
+  workflow_call:
+  workflow_dispatch:
+    inputs:
+      pin:
+        description: 'Core commit to check instead of the pin'
+        required: false
+        default: ''
+  push:
+    branches:
+      - rust/all
+      - 'lab/android-leaks*'
+    paths:
+      - .github/workflows/android-leaks.yml
+      - 'scripts/leak-checks/**'
+      - 'scripts/rust-core-android-leak.*'
+      - scripts/rust-core-android-session.sh
+      - scripts/rust-core-android-host.py
+      - scripts/ghostlane-core-pin.sh
+      - scripts/build-ghostlane-core-android.sh
+      - 'androidApp/**'
+      - 'sharedUI/**'
+      - 'gradle/**'
+      - '*.gradle.kts'
+      - gradle.properties
+
+permissions:
+  contents: read
+
+# By the workflow that runs too: a release calls this one, and a push or a run
+# by hand on the same branch must not end it.
+concurrency:
+  group: android-leaks-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GHOSTLANE_CORE_PIN_OVERRIDE: ${{ github.event_name == 'workflow_dispatch' && inputs.pin || '' }}
+  # androidApp/build.gradle.kts ndkVersion (and release.yml's).
+  ANDROID_NDK_VERSION: "28.2.13676358"
+
+jobs:
+  apks:
+    name: The core, the app and its test APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: The check's own tests
+        run: python3 -I scripts/leak-checks/test_leak_checks.py
+
+      - name: Room on the disk
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/local/share/boost || true
+          df -h /
+
+      - uses: ./.github/actions/setup-jdk
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with:
+          packages: platform-tools
+
+      - name: Install Android SDK packages
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;${ANDROID_NDK_VERSION}" > /dev/null
+
+      - name: Build tools (cmake and clang for BoringSSL's build)
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends cmake clang libclang-dev
+
+      - name: Restore the cargo cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            out/core/src/target
+          key: rust-core-android-${{ hashFiles('scripts/ghostlane-core-pin.sh') }}
+          restore-keys: rust-core-android-
+
+      - name: The core
+        run: bash scripts/build-ghostlane-core-android.sh out/core > "$RUNNER_TEMP/core.log" 2>&1 || { tail -80 "$RUNNER_TEMP/core.log"; exit 1; }
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
+
+      - name: Debug APK and test APK
+        run: |
+          set -euo pipefail
+          export ANDROID_NDK_HOME="${ANDROID_HOME}/ndk/${ANDROID_NDK_VERSION}"
+          export ANDROID_NDK_ROOT="${ANDROID_NDK_HOME}"
+          log="$RUNNER_TEMP/gradle-app.log"
+          ./gradlew :androidApp:assembleGithubDebug :androidApp:assembleGithubDebugAndroidTest \
+            -PghostlaneCoreDir="$GITHUB_WORKSPACE/out/core" --stacktrace > "$log" 2>&1 || {
+            grep -E '^(e|w): |What went wrong|^> ' "$log" | head -120 || true
+            tail -60 "$log"
+            exit 1
+          }
+          mkdir -p out/apks
+          cp "$(find androidApp/build/outputs/apk/github/debug -name '*.apk' | head -1)" out/apks/
+          cp "$(find androidApp/build/outputs/apk/androidTest/github/debug -name '*.apk' | head -1)" out/apks/
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: android-leak-apks
+          path: out/apks/
+          retention-days: 7
+
+  leak:
+    name: "Leaks on API ${{ matrix.api }}"
+    needs: apks
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [29, 35]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: android-leak-apks
+          path: out/apks
+
+      - uses: ./.github/actions/setup-jdk
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with:
+          packages: platform-tools
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: The line's Xray server, by hash
+        run: |
+          set -euo pipefail
+          servers="$(bash scripts/fetch-xray-servers.sh "$RUNNER_TEMP/xray-servers" | tail -n 1)"
+          first="${servers%% *}"
+          echo "XRAY_SERVER=${first#*=}" >> "$GITHUB_ENV"
+
+      - name: Leak check
+        timeout-minutes: 45
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-boot-timeout: 900
+          ram-size: 4096M
+          disk-size: 4096M
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -tcpdump ${{ runner.temp }}/leak.pcap
+          script: adb unroot > /dev/null 2>&1; sleep 5; adb wait-for-device; bash scripts/android-emulator-heap.sh; bash scripts/rust-core-android-leak.sh out/apks out/leak "$RUNNER_TEMP/leak.pcap"
+
+      - name: Keep the capture with a red run
+        if: failure()
+        run: cp "$RUNNER_TEMP/leak.pcap" out/leak/ || true
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: android-leaks-api${{ matrix.api }}
+          path: out/leak/
+          retention-days: 14

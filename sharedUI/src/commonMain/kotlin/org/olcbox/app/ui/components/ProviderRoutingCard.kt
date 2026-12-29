@@ -46,8 +46,22 @@ data class ProviderRoutingCard(
     /** The sets the profile names, in numbers alone; null when it names none. */
     val sets: Sets? = null,
     /** Only what the profile names goes through the tunnel, at the next start. */
-    val onlyListed: Boolean = false
+    val onlyListed: Boolean = false,
+    /** The list, not the person's own routing, is what sends some traffic straight out. */
+    val sendsDirect: Boolean = direct > 0
 ) {
+    /** What the home screen says of traffic the list sends past the tunnel. */
+    enum class Past { Part, AllButListed }
+
+    /** Null when the list is switched off or sends nothing past the tunnel. */
+    val past: Past?
+        get() = when {
+            !on -> null
+            onlyListed -> Past.AllButListed
+            sendsDirect -> Past.Part
+            else -> null
+        }
+
     /** How far the profile's sets are here. Which they are is the provider's business. */
     sealed interface Sets {
         /** [count] sets that are not downloaded yet: a start leaves them out. */
@@ -142,7 +156,10 @@ internal fun providerRoutingCardFor(
             kept == null -> ProviderRoutingCard.Sets.Waiting(named)
             else -> ProviderRoutingCard.Sets.Ready(kept.carried, kept.missing)
         },
-        onlyListed = added.listed?.onlyListed == true
+        onlyListed = added.listed?.onlyListed == true,
+        sendsDirect = added.directRules.size > routing.directRules.size ||
+            planMode != null && planMode in offered && planMode != RoutingMode.Global && planMode != routing.mode ||
+            kept != null && !plan.sets?.direct.isNullOrEmpty()
     )
 }
 

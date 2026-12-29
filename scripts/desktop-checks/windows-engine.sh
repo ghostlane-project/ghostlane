@@ -471,7 +471,7 @@ set +e
 (
   cd "$root"
   REST_CHECK="$work/rest.json" HEV_WINDOWS_DIR="$hev_out" GHOSTLANE_ENGINE_BINARY="$engine" GHOSTLANE_CORE_COMMIT="$commit" \
-    JAVA_TOOL_OPTIONS="-Djavax.net.ssl.trustStore=$(cygpath -m "$work/trust.p12") -Djavax.net.ssl.trustStorePassword=changeit -Djavax.net.ssl.trustStoreType=PKCS12" \
+    DESKTOP_CHECK_TRUST="$(cygpath -m "$work/trust.p12")" \
     ./gradlew :sharedUI:jvmTest --rerun --offline --tests "$rest" --stacktrace
 )
 rest_gradle=$?

@@ -21,7 +21,7 @@ pub fn tun_mode_order() {
     rig.wait_state("idle");
     assert!(
         rig.events()
-            .ends_with("front-close engine-stop routes:clear"),
+            .ends_with("front-close engine-stop watch-stop routes:tun-off routes:clear"),
         "{}",
         rig.events()
     );
@@ -39,7 +39,7 @@ pub fn connect_replaces_running() {
     let events = rig.events();
     assert!(
         events.contains(
-            "front-close engine-stop routes:clear engine:telemost@https://telemost.yandex.ru/j/1479206118"
+            "front-close engine-stop watch-stop routes:tun-off routes:clear engine:telemost@https://telemost.yandex.ru/j/1479206118"
         ),
         "{events}"
     );
@@ -71,11 +71,9 @@ pub fn two_callers_do_not_overlap() {
         engine::count(&events, "front-close"),
         "{events}"
     );
-    assert_eq!(
-        engine::count(&events, "routes:sync"),
-        engine::count(&events, "routes:clear"),
-        "{events}"
-    );
+    // one tun through all the changes of line, taken down once
+    assert_eq!(engine::count(&events, "routes:tun-off"), 1, "{events}");
+    assert_eq!(engine::count(&events, "routes:clear"), 1, "{events}");
     assert!(events.ends_with("routes:clear"), "{events}");
 }
 
@@ -167,7 +165,8 @@ pub fn xhttp_line_in_tun_mode_is_one_core_after_its_preflight() {
     rig.call("disconnect");
     rig.wait_state("idle");
     assert!(
-        rig.events().ends_with("front-close routes:clear"),
+        rig.events()
+            .ends_with("front-close watch-stop routes:tun-off routes:clear"),
         "{}",
         rig.events()
     );
@@ -181,11 +180,12 @@ pub fn tun_rules_cleared_when_probe_inbound_fails() {
     rig.world.lock().expect("world").fail_first_probe_inbound = true;
     rig.connect("DE", "tun");
     rig.wait_state("up");
+    // the next line takes the rules that stand; the disconnect takes them out
     let events = rig.events();
-    assert!(
-        events.contains("routes:sync routes:clear engine-stop"),
-        "{events}"
-    );
+    assert!(!events.contains("routes:clear"), "{events}");
+    rig.call("disconnect");
+    rig.wait_state("idle");
+    assert!(rig.events().ends_with("routes:clear"), "{}", rig.events());
 }
 
 #[test]
@@ -311,4 +311,84 @@ pub fn connect_before_run_starts_one_loop() {
             && !events.contains("engine-stop"),
         "{status:?} / {events}"
     );
+}
+
+#[test]
+fn a_change_of_line_keeps_the_tun_and_a_disconnect_takes_it_down() {
+    let mut rig = Rig::partner();
+    rig.d.run();
+    rig.add(LIST_URL);
+    rig.connect("DE", "tun");
+    rig.wait_state("up");
+    rig.connect("GB", "tun");
+    rig.wait_state("up");
+    let events = rig.events();
+    assert!(!events.contains("routes:tun-off"), "{events}");
+    assert!(!events.contains("routes:clear"), "{events}");
+    rig.call("disconnect");
+    rig.wait_state("idle");
+    let events = rig.events();
+    assert!(events.ends_with("routes:tun-off routes:clear"), "{events}");
+}
+
+#[test]
+fn a_round_that_gave_nothing_takes_the_tun_down() {
+    let mut rig = Rig::partner();
+    rig.d.run();
+    rig.add(LIST_URL);
+    rig.connect("DE", "tun");
+    rig.wait_state("up");
+    engine::set_probe_error(&rig.world, Some("dead".to_string()));
+    rig.wait_state("failed");
+    let events = rig.events();
+    assert_eq!(engine::count(&events, "routes:tun-off"), 1, "{events}");
+}
+
+#[test]
+fn names_that_go_outside_are_said() {
+    let mut rig = Rig::partner();
+    rig.world.lock().expect("world").names_leak = true;
+    rig.d.run();
+    rig.add(LIST_URL);
+    rig.connect("DE", "tun");
+    let status = rig.wait_state("up");
+    assert!(status.names_outside, "{status:?}");
+    // a look that comes back every time asks once while the answer is known
+    let world = Arc::clone(&rig.world);
+    rig.pump_until(|_| world.lock().expect("world").names_asked.len() > 2);
+    assert_eq!(world.lock().expect("world").names_asked, [6, 1, 1]);
+    rig.world.lock().expect("world").names_leak = false;
+    rig.connect("GB", "tun");
+    assert!(!rig.wait_state("up").names_outside);
+}
+
+#[test]
+fn a_list_is_asked_through_the_line_that_is_up() {
+    let mut rig = Rig::partner();
+    rig.d.run();
+    rig.add(LIST_URL);
+    rig.connect("DE", "proxy");
+    rig.wait_state("up");
+    rig.call("refresh");
+    let world = rig.world.lock().expect("world");
+    assert_eq!(world.vias.first(), Some(&None), "with no line: directly");
+    assert!(
+        world.vias.last().is_some_and(Option::is_some),
+        "{:?}",
+        world.vias
+    );
+}
+
+#[test]
+fn a_list_at_home_is_asked_directly_with_a_line_up() {
+    let home = "https://192.168.1.5:8443/sub";
+    let mut rig = Rig::partner();
+    rig.d.run();
+    assert!(rig.add(home).ok);
+    rig.connect("DE", "proxy");
+    rig.wait_state("up");
+    rig.call("refresh");
+    let world = rig.world.lock().expect("world");
+    assert!(world.vias.len() > 1, "{:?}", world.vias);
+    assert!(world.vias.iter().all(Option::is_none), "{:?}", world.vias);
 }

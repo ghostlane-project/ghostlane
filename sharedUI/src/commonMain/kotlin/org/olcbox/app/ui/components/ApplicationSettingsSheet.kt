@@ -1,9 +1,11 @@
 package org.olcbox.app.ui.components
 
+import multiplatform_app.sharedui.generated.resources.socks_open_on_computer
 import multiplatform_app.sharedui.generated.resources.theme_system
 import multiplatform_app.sharedui.generated.resources.theme_light
 import multiplatform_app.sharedui.generated.resources.theme_dark
 import multiplatform_app.sharedui.generated.resources.settings_theme
+import org.olcbox.app.ui.components.kit.PkSecretScreen
 import org.olcbox.app.ui.theme.Look
 import org.olcbox.app.ui.theme.AppLook
 import androidx.compose.ui.semantics.semantics
@@ -20,6 +22,9 @@ import multiplatform_app.sharedui.generated.resources.settings_general
 import multiplatform_app.sharedui.generated.resources.settings_help
 import multiplatform_app.sharedui.generated.resources.help_feedback
 import multiplatform_app.sharedui.generated.resources.help_url
+import multiplatform_app.sharedui.generated.resources.guide
+import multiplatform_app.sharedui.generated.resources.guide_note
+import multiplatform_app.sharedui.generated.resources.guide_url
 import multiplatform_app.sharedui.generated.resources.privacy_policy
 import multiplatform_app.sharedui.generated.resources.source_code
 import multiplatform_app.sharedui.generated.resources.sub_connect_on_launch
@@ -27,6 +32,7 @@ import multiplatform_app.sharedui.generated.resources.sub_ping_on_launch
 import multiplatform_app.sharedui.generated.resources.sub_smart_connect
 import multiplatform_app.sharedui.generated.resources.sub_smart_connect_note
 import multiplatform_app.sharedui.generated.resources.sub_smart_connect_session_note
+import multiplatform_app.sharedui.generated.resources.sub_smart_connect_session_note_ios
 import multiplatform_app.sharedui.generated.resources.logs_scrubbed
 import multiplatform_app.sharedui.generated.resources.lan_health_checking
 import multiplatform_app.sharedui.generated.resources.lan_health_healthy
@@ -76,6 +82,7 @@ import multiplatform_app.sharedui.generated.resources.kill_switch
 import multiplatform_app.sharedui.generated.resources.kill_switch_note
 import multiplatform_app.sharedui.generated.resources.kill_switch_note_ios
 import multiplatform_app.sharedui.generated.resources.kill_switch_note_mac
+import multiplatform_app.sharedui.generated.resources.kill_switch_note_windows
 import multiplatform_app.sharedui.generated.resources.lan_choose_interface
 import multiplatform_app.sharedui.generated.resources.lan_connect_first
 import multiplatform_app.sharedui.generated.resources.lan_endpoint
@@ -388,16 +395,26 @@ fun ApplicationSettingsSheet(
     onReplayOnboarding: () -> Unit = {},
     /** Opened from a line that is about the connection mode: straight to it, with Back going up as ever. */
     startAtConnectionMode: Boolean = false,
+    /** Opened from the home screen's line about where a list sends traffic. */
+    startAtRouting: Boolean = false,
     /** Opens a web page in the system's browser: the help, the privacy policy, the source. */
     onOpenUrl: (String) -> Unit = {},
     /**
      * Ends the app: given by a desktop session with no tray, where nothing else
      * does. Null everywhere else, and the row is then absent.
      */
-    onQuit: (() -> Unit)? = null
+    onQuit: (() -> Unit)? = null,
+    /** A desktop session in proxy mode ([smartConnectSessionNote]). */
+    localProxyOnly: Boolean = false
 ) {
     var route by remember {
-        mutableStateOf(if (startAtConnectionMode) SharedSettingsRoute.ConnectionMode else SharedSettingsRoute.Hub)
+        mutableStateOf(
+            when {
+                startAtConnectionMode -> SharedSettingsRoute.ConnectionMode
+                startAtRouting -> SharedSettingsRoute.Routing
+                else -> SharedSettingsRoute.Hub
+            }
+        )
     }
 
     // The hub's place in its list is kept here, above the pages, so that coming
@@ -449,6 +466,7 @@ fun ApplicationSettingsSheet(
                     onUpdatesClick = { route = SharedSettingsRoute.Updates },
                     hideDockWhenClosed = hideDockWhenClosed,
                     onHideDockWhenClosedChanged = onHideDockWhenClosedChanged,
+                    localProxyOnly = localProxyOnly,
                     connectionRows = {
                         // With one way to carry traffic there is nothing to open.
                         if (connectionModeOptions.size < 2) {
@@ -667,6 +685,19 @@ internal fun SettingsPage(
 internal val SETTINGS_MARGIN = 20.dp
 
 /**
+ * What smart connect's note adds about a session that is up, or null where the
+ * session does not go to another server when its own stops answering: a local
+ * proxy counts no traffic, so a quiet server goes unnoticed there
+ * ([org.olcbox.app.net.SilentLine]). On an iPhone the tunnel moves by itself,
+ * mostly with the app asleep, and the app says so when it is next opened.
+ */
+internal fun smartConnectSessionNote(os: String, localProxyOnly: Boolean): StringResource? = when {
+    os == "ios" -> Res.string.sub_smart_connect_session_note_ios
+    localProxyOnly -> null
+    else -> Res.string.sub_smart_connect_session_note
+}
+
+/**
  * The first page of the settings, the same on every platform and grouped by what
  * a person looks for. [connectionRows] are the platform's own.
  */
@@ -680,6 +711,8 @@ internal fun SettingsHub(
     onUpdatesClick: () -> Unit,
     hideDockWhenClosed: Boolean?,
     onHideDockWhenClosedChanged: (Boolean) -> Unit,
+    /** The session is a local proxy and no tunnel: nothing counts what it carries. */
+    localProxyOnly: Boolean = false,
     connectionRows: @Composable ColumnScope.() -> Unit,
     listsCount: Int,
     onListsClick: () -> Unit,
@@ -703,17 +736,11 @@ internal fun SettingsHub(
             checked = subscriptionSettings.pingOnLaunch,
             onCheckedChange = { onSubscriptionSettingsChanged(subscriptionSettings.copy(pingOnLaunch = it)) }
         )
-        // The second sentence says the app moves when the server stops answering,
-        // and only Android can keep that word: its service watches the tunnel's
-        // traffic and notices a server that has gone quiet. A desktop session
-        // moves too, but only from a line the app is already retrying; a server
-        // that goes quiet under a running core it does not notice. iOS makes no
-        // move at all.
-        val moves = currentUpdatePlatform().os == "android"
+        val sessionNote = smartConnectSessionNote(currentUpdatePlatform().os, localProxyOnly)
         ConnectionSwitchRow(
             title = stringResource(Res.string.sub_smart_connect),
             note = stringResource(Res.string.sub_smart_connect_note) +
-                if (moves) " " + stringResource(Res.string.sub_smart_connect_session_note) else "",
+                if (sessionNote != null) " " + stringResource(sessionNote) else "",
             checked = subscriptionSettings.smartConnect,
             onCheckedChange = { onSubscriptionSettingsChanged(subscriptionSettings.copy(smartConnect = it)) }
         )
@@ -756,19 +783,26 @@ internal fun SettingsHub(
 
         Spacer(Modifier.height(8.dp))
         PkSectionEyebrow(stringResource(Res.string.settings_help))
+        // First, because it is what most people come here for. Each of these
+        // pages is in the app's language, or in English where there is none.
+        val guideUrl = stringResource(Res.string.guide_url)
+        SharedNavigationRow(
+            title = stringResource(Res.string.guide),
+            value = stringResource(Res.string.guide_note),
+            icon = PkIcons.Info,
+            onClick = { onOpenUrl(guideUrl) }
+        )
         SharedNavigationRow(
             title = stringResource(Res.string.settings_app_log),
             value = stringResource(Res.string.settings_app_log_value),
             icon = PkIcons.History,
             onClick = onLogClick
         )
-        // In the app's language: the Russian page for Russian, the English one
-        // for every other.
         val helpUrl = stringResource(Res.string.help_url)
         SharedNavigationRow(
             title = stringResource(Res.string.help_feedback),
             value = null,
-            icon = PkIcons.Info,
+            icon = PkIcons.Send,
             onClick = { onOpenUrl(helpUrl) }
         )
         SharedNavigationRow(
@@ -943,6 +977,11 @@ private fun SharedSocksProxySettingsContent(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
+            Text(
+                stringResource(Res.string.socks_open_on_computer),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
             if (settings.lanSharingSupported) {
                 SharedSectionLabel(stringResource(Res.string.lan_sharing))
                 ConnectionSwitchRow(
@@ -993,6 +1032,8 @@ private fun SharedSocksProxySettingsContent(
                         }
                     }
                 }
+
+                if (revealLanPassword) PkSecretScreen()
 
                 Text(
                     buildString {
@@ -1230,6 +1271,9 @@ internal fun SharedSubscriptionsSettingsContent(
     onRefreshClick: (String) -> Unit,
     onDeleteClick: (String) -> Unit
 ) {
+    // Each row says its list's address.
+    if (subscriptions.isNotEmpty()) PkSecretScreen()
+
     SettingsPage(gap = 10.dp) {
         if (subscriptions.isEmpty()) {
             SharedEmptyState(
@@ -1717,6 +1761,7 @@ private fun SubscriptionShareItem.subscriptionSummary(): String {
 internal fun killSwitchNote(os: String): StringResource = when (os) {
     "ios" -> Res.string.kill_switch_note_ios
     "macos" -> Res.string.kill_switch_note_mac
+    "windows" -> Res.string.kill_switch_note_windows
     else -> Res.string.kill_switch_note
 }
 

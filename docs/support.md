@@ -1,108 +1,45 @@
-# Ghostlane support
+# How to use Ghostlane
 
-Ghostlane is a free, open-source VPN client. You bring a server list from your
-provider; the app connects to it. It has no account and nothing to buy.
-[По-русски](support.ru.md).
+The full guide is on the site: <https://ghostlane-project.github.io/guide/install/>. Below are the answers people need most. [По-русски](support.ru.md).
 
-## Install
+Ghostlane is a free, open-source VPN app. Your provider gives you a server list and the app connects to its servers. It has no servers of its own, no account and nothing to buy.
 
-- iPhone and iPad: the [App Store](https://apps.apple.com/app/id6795355210).
-- Android and Android TV: [Google Play](https://play.google.com/store/apps/details?id=org.proofkit.app) or the [APK](https://github.com/ghostlane-project/ghostlane/releases/latest/download/Ghostlane-universal.apk).
-- Mac: [for Apple chips](https://github.com/ghostlane-project/ghostlane/releases/latest/download/Ghostlane-mac-arm64.dmg) (M1 and later) or [for Intel](https://github.com/ghostlane-project/ghostlane/releases/latest/download/Ghostlane-mac-x64.dmg).
-- Windows: the [installer](https://github.com/ghostlane-project/ghostlane/releases/latest/download/Ghostlane-win-x64.exe).
-- Linux: the [AppImage](https://github.com/ghostlane-project/ghostlane/releases/latest/download/Ghostlane-linux-x64.AppImage). Allow the file to run (Properties → Executable, or `chmod +x`) and open it.
-- Everything else: the [releases page](https://github.com/ghostlane-project/ghostlane/releases).
+## Where do I get the app?
 
-## Getting a server list into the app
+[Google Play](https://play.google.com/store/apps/details?id=org.proofkit.app), the [App Store](https://apps.apple.com/app/id6795355210), or the installers on the [releases page](https://github.com/ghostlane-project/ghostlane/releases/latest). [Install, by system](https://ghostlane-project.github.io/guide/install/).
 
-Tap **+** on the home screen, then one of:
+## How do I add my list?
 
-- **Paste a link**: a server-list URL, a single server link (`vless://`,
-  `hysteria2://`, `trojan://` and others), or an olcRTC room link. A link made
-  for another client works too: paste it as it is.
-- **Scan a QR code**: the camera opens only while you are on that screen.
-- **Open a file**: a server list saved as a file.
+Press the Ghostlane button on your provider's page, or press **+** in the app and choose **Paste a link**, **Scan a QR code** or **Open a file**. [Every way to add](https://ghostlane-project.github.io/guide/add-servers/).
 
-If your provider's page has a Ghostlane button, press it: the app opens and asks
-before it adds the list. On a TV choose **From your phone** and scan the code.
+## How do I connect?
 
-The list appears grouped by where it came from. Pick a server and tap **Connect**.
+Choose a server and press **Connect**. The first time, the system asks for permission: allow it. To stop, press **Disconnect**. [The main screen](https://ghostlane-project.github.io/guide/main-screen/).
 
-## Transports
+## Connected, but no site opens
 
-- **olcRTC**: a tunnel inside a WebRTC video call to a public meeting service.
-  Rooms have a fixed number of slots; the occupancy bar shows how full each one
-  is before you join.
-- **VLESS with Reality**, **VLESS over TLS** (including through a CDN),
-  **Hysteria2** (with Salamander or Gecko obfuscation) and **XHTTP**.
-- **WebTunnel**: from outside it is a visit to an ordinary website, with its own
-  domain and certificate. Worth trying where Reality or Hysteria2 is cut.
+Try another server or another protocol of the same server, pull the list down to refresh it, and check that sites open without the VPN. In **Proxy** mode only programs that use the system proxy are covered. [More](https://ghostlane-project.github.io/guide/troubleshooting/).
 
-Move between them as the network around you changes. If a transport does not
-connect, try another one from the same list before changing servers.
+## My list is refused or has no servers
 
-**Smart connect** does this for you: when a server is published over several
-protocols, the app checks them before it connects and takes the first that gets
-through. It is on unless you switch it off in Settings, under General.
+The reason stands under the name of the list: it has ended, its traffic is used up, your provider closed it, or there is no place for this device. Your provider decides all of these. [Every message and what to do](https://ghostlane-project.github.io/guide/troubleshooting/).
 
-## Which sites go through the tunnel
+## One server stopped working
 
-Settings → **Routing**:
+**Smart connect**, on at first, takes another protocol or server by itself. You can also choose one yourself. [Protocols](https://ghostlane-project.github.io/guide/protocols/).
 
-- **Mode**: everything through the tunnel, or a country's own sites direct.
-- **From your provider**: shown when the list brings rules of its own. The
-  switch turns them off for that list; press the line under it for the numbers.
-- **Your rules**: choose **Direct** or **Through tunnel**, type a site or paste
-  a whole list, press **+**. Yours come before everything else.
+## How do I keep one app or site off the VPN?
 
-A change reconnects the tunnel. More on the [Routing](routing.md) page.
+Sites: **Settings**, **Routing**. Apps on Android: **Settings**, **Split tunneling**. [Routing](https://ghostlane-project.github.io/guide/routing/).
 
-## A list with no servers
+## I have no internet after the VPN stopped
 
-The app says why under the list's name: it has ended, its traffic is used up,
-your provider paused it or closed access, or it has no place for this device.
-Refresh the list after your provider has put it right, and the servers are back.
-The support button on the list, where there is one, leads to your provider.
+A kill switch is holding the traffic. Connect again, or switch it off under **Settings**, **More connection settings**. [Kill switch](https://ghostlane-project.github.io/guide/kill-switch/).
 
-## Automatic server choice
+## How do I remove a list, or the app?
 
-The **Lowest latency** row at the top of a measurable server list makes that
-choice local to the list. Connect gives the probes a six-second budget, displays
-and sorts the answers that arrived, then starts with the fastest available
-server. It never joins an olcRTC room just to rank it, and it moves to the next
-server only after a connection fails outright.
+A list: the trash button on its title row, then **Remove**. The app: as any other; on a Mac or Linux turn the kill switch off first. [What stays behind](https://ghostlane-project.github.io/guide/troubleshooting/).
 
-## Latency
+## How do I report a fault?
 
-A server with an address (VLESS, XHTTP, TLS, Hysteria2) can be measured at any
-time: the dial button in the list header measures the whole list, **Measure** on the
-selected card measures one server, and the result shows at the right of the
-card's title. An olcRTC room has no address to probe; measuring one would mean
-joining it and taking a seat. So a room is measured only while you are in it:
-the strip at the top shows the delay, such as `245 ms` (a small HTTPS request
-through the tunnel, every 30 s while the home screen is open), and **Measure** on the connected card
-measures it on demand. The sort button next to the heading (provider's order, by latency,
-by name) only orders the list.
-
-## When something does not work
-
-1. Check that the server list is current: pull to refresh, or open the list's
-   settings and refresh it.
-2. Try a different transport or server from the same list.
-3. Save the log: the first button at the top of the home screen (a clock with
-   an arrow) opens **Log**; **Save** saves a file, **Share** sends it. The same
-   page is in Settings, under Help. The log is scrubbed of addresses and credentials. On iOS it also contains the packet tunnel's own
-   trace, which is the part that explains a dropped tunnel.
-4. Open an issue in this repository and attach the export. Say which platform,
-   which transport, and what the network was (Wi-Fi or cellular, which country).
-
-## Privacy
-
-The app has no account and collects nothing for itself. When it refreshes a
-server list, it tells the list's provider which device it is, so the provider can
-count the devices that use one server list. See [privacy.md](privacy.md).
-
-## Source
-
-Everything the app does is in this repository. The olcRTC engine is at
-[ghostlane-project/olcrtc](https://github.com/ghostlane-project/olcrtc).
+Ask your provider first: it runs the servers. If it looks like the app, open **Log**, press **Save** or **Share** and attach the file to an [issue](https://github.com/ghostlane-project/ghostlane/issues). Never paste your list link there. [Where else to ask](../SUPPORT.md).

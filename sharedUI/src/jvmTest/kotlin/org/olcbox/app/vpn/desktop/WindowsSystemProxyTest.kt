@@ -72,10 +72,10 @@ class WindowsSystemProxyTest {
 
     @Test fun aWriteThatFailsHalfWayPutsBackWhatWasChanged() = runTest {
         val registry = FakeRegistry(mutableMapOf("ProxyEnable" to RegistryValue("REG_DWORD", "0x1")))
-        val proxy = WindowsSystemProxy { command ->
+        val proxy = WindowsSystemProxy(run = { command ->
             if ("AutoConfigURL" in command && command[1] == "add") error("access denied")
             registry.run(command)
-        }
+        })
         runCatching { proxy.enable(pac) }.also { assertTrue(it.isFailure) }
         assertEquals(mapOf("ProxyEnable" to RegistryValue("REG_DWORD", "0x1")), registry.values)
     }

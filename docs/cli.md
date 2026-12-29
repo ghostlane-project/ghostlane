@@ -3,7 +3,7 @@
 A headless Ghostlane for servers, VPS boxes, routers and anything else that runs
 Linux without a screen: a static program with the Rust core's engine and the
 tun's hev beside it, a systemd service, and the same
-subscription links the app takes — olcRTC rooms, VLESS Reality, Hysteria2 and
+subscription links the app takes: olcRTC rooms, VLESS Reality, Hysteria2 and
 XHTTP lines. Source: `cli/` in this repository; its
 licence is MIT, as the app's (see `THIRD_PARTY_NOTICES.md` for the programs
 that ship beside it).
@@ -73,9 +73,8 @@ The same by commands:
     sudo ghostlane connect DE --proxy         # or --tun
     sudo ghostlane status
 
-The link is a subscription URL, a `ghostlane://` link or another app's
-(`happ://add/…`, `clash://install-config?url=…`), or one `olcrtc://`, `vless://`
-or `hysteria2://` line. `ghostlane add 'https://…/sub/…'` takes it in the
+What the link can be is under [What a list may hold](#what-a-list-may-hold).
+`ghostlane add 'https://…/sub/…'` takes it in the
 command as well, but there it stays in the shell's history, and `sudo` writes
 the whole command into the system's log. In a script, hand it over on the input:
 `ghostlane add - < link.txt`.
@@ -92,7 +91,7 @@ servers alike, tried in the list's order with failover between them), an
 exact label from `list` (`"🇩🇪 DE · SJ"`: that one line), or an index (`6`;
 `list` numbers the lines of every subscription continuously). A line's country
 is the code its label begins with, or else the flag in it (`🇩🇪 Germany`). Lines
-with neither, or with two different flags (a partner's `🇷🇺 EKB · Hy2 → 🇪🇺`),
+with neither, or with two different flags (such as `🇷🇺 EKB · Hy2 → 🇪🇺`),
 are selected by label or index. The selection is stored: the service reconnects it after a
 reboot; `disconnect` clears it. A selector that matches nothing today (the
 country is not in the list yet) is retried when a refresh changes the list.
@@ -112,31 +111,73 @@ tells the outcome.
 **For programs.** `--json` prints what the service answered; a refusal is then
 `code: message` on stderr. The exit codes are 0 done, 1 refused or failed, 2 a
 command line that says nothing usable, 3 the service is not running or does not
-take commands from this user. In the answer to `status`, `runs_as_root` stands
+take commands from this user, 4 a `connect` that is followed on a terminal ended
+with the line up in tun mode but names going outside the tunnel (in a script,
+read `names_outside` in `status --json`). In the answer to `status`, `runs_as_root` stands
 where the service runs as root (see the tun mode below). The text without
 `--json` is for people and may change. `NO_COLOR` turns colour off; there is
 none outside a terminal.
 
-`add` takes `-` (it asks for the link, or reads it from the input), an
-`https://` list (an `http://` list is refused: its token would travel in
-plaintext), a `ghostlane://add?url=…` link, one `olcrtc://`,
-`vless://` or `hysteria2://` line, and — when `ghostlane version` says
-`crypt1 lists available` — an encrypted `olcrtc://crypt1/…` link (its payload is
-a list URL or lines) or a list whose body is encrypted, as the app does. A
-release build carries the key; a build without it says so and refuses those.
+## Commands
 
-**Which core carries what.** Every line runs in the Rust core, as the program
-`ghostlane-engine` the daemon starts. An olcRTC room and an XHTTP line each get
-an engine process of their own, behind a login of that start. In front of it,
-or alone for VLESS Reality (tcp) and Hysteria2, runs the core that serves the
-proxy or the tun's SOCKS port, and its way out is the line or that engine's
-SOCKS port. A release may also carry the external module's program,
-`ghostlane-ext`, beside the engine (or at `GHOSTLANE_EXT`): a line on a provider
-the program does not carry, which that program takes (its `check-config` says
-so), is listed and connected like a room, run by `ghostlane-ext run --session
-<file> --state-dir <state>/ext-module` over the same session. Without it such a
-line is listed with a note, as before. Lines this version does not connect (VLESS over grpc/ws/httpupgrade,
-trojan, shadowsocks, vmess) are listed with a note.
+| Command | What it does |
+|---|---|
+| `ghostlane` | On a terminal: the menu. |
+| `ghostlane add <source>` | Adds a list or one server line and fetches it. |
+| `ghostlane list` | Every line with its number, country, kind and name; a note beside a line it cannot connect. |
+| `ghostlane connect <selector>` | Connects a country, a name or a number. `--proxy` or `--tun`, and `--kill-switch`. |
+| `ghostlane status` | The state, the line, the proxy lines, and each list with its traffic and last error. |
+| `ghostlane disconnect` | Stops the tunnel and forgets the selection. |
+| `ghostlane refresh` | Fetches every list again now. |
+| `ghostlane remove <list>` | Removes a list or a server, by its title or its address (the start of the address `status` shows is enough). Removing the one in use disconnects first. |
+| `ghostlane version` | The version, the engine, and whether this build reads encrypted lists. |
+| `ghostlane run` | The service itself, in the foreground (containers, other init systems). |
+| `ghostlane help [command]` | The help of a command, with examples. |
+
+## What a list may hold
+
+`add` takes:
+
+- `-`: it asks for the link, or reads it from the input;
+- an `https://` list (an `http://` list is refused, its token would travel in
+  the clear);
+- a `ghostlane://add/…` link, or another app's add link (`happ://add/…`,
+  `clash://install-config?url=…`);
+- one `olcrtc://`, `vless://`, `hysteria2://` or `hy2://` line;
+- an encrypted `olcrtc://crypt1/…` link or a list whose body is encrypted, when `ghostlane version` says `crypt1
+  lists available` (release builds do).
+
+It does not open `ghostlane://crypt2/…` links: ask your provider for the list's
+own address. A web add link (`https://…/add#…`) is not read either; use the
+`ghostlane://` link or the list's address.
+
+What the client takes from a list and its headers:
+
+| From the list | The command-line client |
+|---|---|
+| olcRTC rooms, VLESS with Reality (tcp), XHTTP, Hysteria2 (also through a relay, `relay=`) | connects them |
+| Trojan, Shadowsocks, VMess, SOCKS, VLESS over WebSocket, gRPC or HTTPUpgrade (so WebTunnel) | lists them with a note |
+| Xray, sing-box and Clash configs | takes the servers out of them |
+| `profile-title`, `subscription-userinfo` | shows the name, and the traffic when there is a limit; no end date |
+| `profile-update-interval` | refreshes as often as it says, or every 24 h |
+| A refusal (`sub-closed`, `x-hwid-*`) | shows the provider's `announce`, or its own words (for `sub-closed` only the word, such as `ended`), and keeps no lines |
+| Notes, buttons, the block, routing, spare rooms (`##rooms`), `fallback-url`, `new-url` | does not use them |
+
+A list larger than 4 MiB is refused.
+
+A room on Yandex Telemost or WB Stream is listed but not joined, and so is the
+`seichannel` transport.
+
+**Which core carries what.** Every line runs in the program `ghostlane-engine`,
+which the daemon starts. An olcRTC room and an XHTTP line each get an engine
+process of their own, behind a login of that start. In front of it, or alone for
+VLESS Reality and Hysteria2, runs the engine that serves the proxy or the tun's
+SOCKS port, and its way out is the line or that engine's SOCKS port. A release
+may also carry the external module's program, `ghostlane-ext`, beside the engine
+(or at `GHOSTLANE_EXT`): a line on a provider the engine does not carry, which
+that program takes (its `check-config` says so), is listed and connected like a
+room, run by `ghostlane-ext run --session <file> --state-dir <state>/ext-module`.
+Without it such a line is listed with a note.
 
 ## Modes
 
@@ -158,9 +199,10 @@ or XHTTP line carries them to its server like the rest. What stays as it was:
   ahead of the tun's rules. Replies of accepted connections (SSH, web, a
   database) keep their normal route, also with strict reverse-path filtering.
   The rules follow address changes and go away with the tun. They go by the
-  address alone: a program told to open its own connections from the host's
-  address (`curl --interface`, a client with a bind setting) goes direct too,
-  also with the kill switch.
+  address alone, so the tun also puts in an nftables table that refuses what a
+  program bound to the host's address or to an interface (`curl --interface`, a
+  client with a bind setting) starts towards the outside. The packages recommend
+  `nftables`; without it such a program goes direct, and the log says so.
 - **The daemon's own traffic** to the carriers never enters the tun: the
   service runs as user `ghostlane` and the tun excludes that uid. A service that
   runs as root (a container, `ghostlane run` by hand) excludes root's: all that
@@ -173,13 +215,18 @@ or XHTTP line carries them to its server like the rest. What stays as it was:
   `connect DE --tun --kill-switch` adds a kill switch to the selection: while
   it stands and no line is up (at boot before the first room answers, between
   failovers, during a dead-server backoff), connections that are not for the
-  tunnel are refused at once (`EHOSTUNREACH`) instead of leaking. What `main`
-  routes specifically keeps working (the LAN, Docker networks, link-local,
-  static routes), inbound services keep answering, and the daemon reaches the
-  carriers. `disconnect` and a clean stop of the service open the box again;
-  after a crash the next start replaces the leftover rules at once. A
+  tunnel are refused at once (`EHOSTUNREACH`) instead of leaking. The local
+  network's private and link-local ranges keep working where the machine has a
+  route of its own to them (Docker's networks among them); any other route does
+  not pass, and neither do ports 53 and 853. Inbound services keep answering, and
+  the daemon reaches the carriers.
+  `disconnect` and a clean stop of the service open the box again; after a crash
+  the next start replaces the leftover rules at once. A
   connection opened directly before the switch keeps its path. `status`
   shows `kill switch on`.
+- **The tun stays while lines change.** Until the next line answers, what it
+  takes waits or is refused. While a line is up, a list is fetched through it;
+  a list on this machine or at a private address is read directly.
 - **A dead server never gets the tun.** A Reality or Hysteria2 line is first
   proven through a local proxy-only front; only then are the rules and the
   tun created. Rooms and XHTTP lines are proven through their engine first.
@@ -191,17 +238,15 @@ or XHTTP line carries them to its server like the rest. What stays as it was:
   (resolver 1.1.1.1, for every name), by `ghostlane-names.service`: a unit that
   runs as root when the device appears, since the service's user may not set
   it. It forgets when the device goes. A daemon that runs as root (`ghostlane
-  run` by hand) does not have resolved told, since root's programs, which it
-  leaves outside the tun, would lose their names; the log says that names are
-  still asked outside the tunnel. An olcRTC room's engine is given the
+  run` by hand) tells resolved itself. An olcRTC room's engine is given the
   machine's own resolvers, read before the tun, and public ones behind them.
   `resolvectl status ghostlane0` shows it (`DNS Servers: 1.1.1.1`,
   `DNS Domain: ~.`). Where it was not told within 3 s of the device appearing,
   the connect goes on and the log says that names are still asked outside the
   tunnel. A domain that the network's own link claims (its search domain) is
   still asked of that link's resolver.
-- Nothing else is touched: not `/etc/resolv.conf`, not global sysctls, not
-  nftables.
+- Nothing else is touched: not `/etc/resolv.conf`, not global sysctls, and no
+  nftables table but the two of its own (`ghostlane_tun`, `ghostlane_ks`).
 
 ## The service
 
@@ -214,7 +259,7 @@ or XHTTP line carries them to its server like the rest. What stays as it was:
 `ghostlane-names.service`, which the tun's device starts (see [Modes](#modes));
 it does nothing where `/run/systemd/resolve` is absent. Its files live in
 `/var/lib/ghostlane/` (root-only):
-`config.yaml` (subscriptions, selection, proxy settings — the list URL is a
+`config.yaml` (subscriptions, selection, proxy settings; the list URL is a
 credential), the cached lists, the device id, the last working room per
 selection. The control socket is `/run/ghostlane/ghostlane.sock`, group
 `ghostlane`; root and members of that group may drive the daemon. Keys and
@@ -338,19 +383,14 @@ keeps the state in `/etc/ghostlane` and the socket at
 - `status` says `failed` with a last error: the list could not be fetched, or
   no room of the selection answered. The daemon keeps retrying with backoff
   (10 s to 5 min) while the selection stands.
-- `room carries no traffic`: the room was joined but nothing came back within
-  45 s; the next carrier is tried. A room that is full or rotated shows up the
-  same way.
+- `no traffic through the line`: the room or server was reached but nothing came
+  back within 45 s; the next line of the selection is tried. A room that is full
+  or rotated shows up the same way.
 - `probe n/3 failed` in the log: the liveness probe through the tunnel failed;
-  three in a row move to the next carrier of the group.
-- Partner lists that have been disabled answer 404: the cached lines stay,
-  `status` shows the error against the list.
-- A partner's plain list (VLESS XHTTP + Hysteria2 on relays) and its
-  `?c=olcbox` variant (rooms) can both be added; `connect` picks by label or
-  index when the labels carry neither a country code nor one flag.
+  three in a row move to the next line of the selection.
 
-## Not in this version
+## What it does not do
 
-VLESS over grpc/ws/httpupgrade, trojan, shadowsocks, vmess; IPv6 through the
-tunnel; per-application split tunnelling. Encrypted (crypt1) lists need a
+VLESS over grpc/ws/httpupgrade, trojan, shadowsocks, vmess, socks5; IPv6 through
+the tunnel; per-application split tunnelling. Encrypted (crypt1) lists need a
 release build (`ghostlane version` says whether this one reads them).

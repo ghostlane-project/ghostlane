@@ -27,7 +27,7 @@ Earlier releases also shipped sing-box (GPL-3.0-or-later), libbox, Xray-core
 (MPL-2.0, with a patch published in `scripts/patches/`), libXray and the Go
 olcRTC engine. No package ships any of them now.
 
-**MSYS2** (the MSYS2 project's toolchain and its Cygwin-based runtime, `msys-2.0.dll`, LGPL-3.0-or-later with the Cygwin linking exception) is a build tool for the Windows hev-socks5-tunnel, `hev.exe`, and is not part of the Ghostlane source. A `hev.exe` built under the MSYS environment imports `msys-2.0.dll`, and then that DLL ships beside it with its licence; the MinGW build imports only Windows system DLLs and ships no MSYS2 file. `docs/spikes/windows-hev.md` records which of the two a build was. hev-socks5-tunnel (MIT) and Wintun (above) are the two other files of the Windows tunnel bundle.
+The Windows tunnel bundle is three files: hev-socks5-tunnel (MIT) as `hev.exe`, Wintun (above) and the engine. `hev.exe` is built with clang for MSVC (`scripts/build-hev-windows.sh`) and imports only Windows system DLLs; the build fails if it names `msys-2.0.dll`, and no MSYS2 file ships.
 
 ## A closed component in some builds
 

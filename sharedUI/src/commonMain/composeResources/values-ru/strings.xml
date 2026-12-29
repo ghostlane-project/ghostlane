@@ -74,6 +74,8 @@
     <string name="empty_board_title">Здесь появятся ваши серверы</string>
     <string name="empty_board_body">Добавьте ссылку, QR-код или файл, которые дал провайдер.</string>
     <string name="empty_board_body_no_qr">Добавьте ссылку или файл, которые дал провайдер.</string>
+    <string name="empty_board_guide">Как добавить список</string>
+    <string name="empty_board_guide_url">https://ghostlane-project.github.io/ru/guide/add-servers/</string>
     <string name="board_servers">Серверы</string>
     <string name="camera_off">Доступ к камере выключен. Включите его в настройках, чтобы отсканировать код.</string>
     <string name="camera_or_paste">Или вернитесь и вставьте ссылку.</string>
@@ -146,12 +148,16 @@
     <string name="servers_added_from_file">Серверы из файла добавлены</string>
     <string name="kill_switch">Блокировка без VPN (kill switch)</string>
     <string name="kill_switch_blocked">VPN не работает, и блокировка без VPN не пропускает трафик. Подключитесь снова или выключите её в настройках подключения. И то и другое запросит пароль администратора.</string>
-    <string name="kill_switch_note">Если VPN неожиданно остановится, трафик блокируется, включая локальную сеть, а не идёт напрямую. Блокировка держится, пока вы не подключитесь снова или не выключите эту настройку; и то и другое запросит пароль администратора. Программы, запущенные от имени root, не блокируются, а после перезагрузки компьютера блокировка не сохраняется. Действует со следующего подключения.</string>
+    <string name="kill_switch_note">Если VPN неожиданно остановится, трафик блокируется, а не идёт напрямую; локальная сеть остаётся доступной. Блокировка держится, пока вы не подключитесь снова или не выключите эту настройку; и то и другое запросит пароль администратора. После перезагрузки компьютера блокировка не сохраняется. Действует со следующего подключения.</string>
     <string name="kill_switch_blocked_mac">VPN не работает, и блокировка без VPN не пропускает трафик. Подключитесь снова или выключите её в настройках подключения.</string>
     <string name="admin_rights_refused">Чтобы защитить весь компьютер, Ghostlane нужны права администратора. Нажмите «Подключиться» и разрешите или выберите в настройках режим «Прокси»: ему права не нужны.</string>
     <string name="admin_rights_refused_no_proxy">Чтобы защитить весь компьютер, Ghostlane нужны права администратора. Нажмите «Подключиться» и разрешите.</string>
     <string name="admin_password_ahead">Сейчас система спросит пароль. Он нужен Ghostlane, чтобы включить VPN.</string>
     <string name="kill_switch_note_mac">Если VPN неожиданно остановится, трафик блокируется, а не идёт напрямую; локальная сеть остаётся доступной. Блокировка держится, пока вы не подключитесь снова или не выключите эту настройку. После перезагрузки Mac блокировка не сохраняется; трафик другого VPN тоже блокируется. Включение действует со следующего подключения, а выключение действует сразу.</string>
+    <string name="kill_switch_blocked_windows">VPN не работает, и блокировка без VPN не пропускает трафик. Подключитесь снова или выключите её в настройках подключения.</string>
+    <string name="kill_switch_note_windows">В туннеле для всей системы: если VPN неожиданно остановится, трафик блокируется, а не идёт напрямую; локальная сеть остаётся доступной. Блокировка держится, пока вы не подключитесь снова, не выключите эту настройку или не закроете Ghostlane. Действует со следующего подключения.</string>
+    <string name="windows_hold_refused">Windows не разрешила блокировку, которая держит все программы внутри туннеля, поэтому некоторые программы могут идти в обход. Причина записана в журнале.</string>
+    <string name="java_options_refused">Для этого пользователя задана переменная с параметрами Java, поэтому туннель не запущен с правами администратора. Удалите JAVA_TOOL_OPTIONS, _JAVA_OPTIONS и JDK_JAVA_OPTIONS из переменных среды и запустите Ghostlane снова.</string>
     <string name="label_transport">Транспорт</string>
     <string name="lan_choose_interface">Выберите частный интерфейс, доступный устройствам-клиентам:</string>
     <string name="lan_connect_first">Прежде чем включать раздачу, подключите этот компьютер к частной локальной сети.</string>
@@ -196,6 +202,7 @@
     <string name="location_vp8_options">Параметры VP8</string>
     <string name="location_vp8_options_subtitle">Тонкая настройка потока</string>
     <string name="lock_admin">Выйти из режима администратора</string>
+    <string name="lockdown_offer">Android может блокировать любые соединения мимо VPN: тогда с телефона ничего не уйдёт, даже если приложение остановится. Включите в настройках VPN Android «Постоянная VPN» и «Блокировать соединения без VPN».</string>
     <string name="lockdown_bypass_note">Android блокирует соединения без VPN, поэтому приложения, исключённые из VPN, остаются без сети.</string>
     <string name="lockdown_unselected_note">Android блокирует соединения без VPN, поэтому все приложения, не выбранные для VPN, остаются без сети.</string>
     <string name="logs_copied">Журнал скопирован в буфер обмена</string>
@@ -221,6 +228,9 @@
     <string name="lowest_tag_caps">АВТО</string>
     <string name="measure_latency">Измерить задержку</string>
     <string name="mismatch_caption_caps">ССЫЛКА ПРОСИТ %1$s · %2$s РАБОТАЕТ ЧЕРЕЗ %3$s</string>
+    <string name="server_note_local">В вашей локальной сети</string>
+    <string name="server_note_not_encrypted">Без шифрования</string>
+    <string name="server_note_unverified">Сертификат не проверяется</string>
     <string name="mismatch_explanation">Ссылка просит %1$s, а Ghostlane подключается к комнатам %2$s через %3$s. Переключите транспорт сервера на %4$s и подключитесь снова.</string>
     <string name="mode_full_tunnel">Всё устройство</string>
     <string name="mode_proxy_description">SOCKS-прокси на этом устройстве</string>
@@ -338,6 +348,7 @@
     <string name="refresh_list_traffic_used">Трафик этого списка израсходован. Обратитесь к провайдеру.</string>
     <string name="refresh_empty">В этом списке нет серверов. Обратитесь к провайдеру.</string>
     <string name="refresh_too_large">Список слишком большой и не загружается. Обратитесь к провайдеру.</string>
+    <string name="refresh_not_encrypted">Список должен приходить зашифрованным, а пришёл открытым. Он не использован. Попробуйте другую сеть или обратитесь к провайдеру.</string>
     <string name="refresh_rejected">Сервер провайдера отклонил список%1$s. Спросите провайдера, действует ли он ещё.</string>
     <string name="refresh_server_error">На сервере, где лежит ваш список, ошибка%1$s. Попробуйте позже.</string>
     <string name="refresh_server_list">Обновить список серверов</string>
@@ -436,7 +447,6 @@
     <string name="seller_renew">Продлить</string>
     <string name="server_list_added">Список серверов добавлен</string>
     <string name="server_list_loading">Загружаем список серверов…</string>
-    <string name="server_list_not_found">Список серверов не найден</string>
     <string name="share_no_server_list">В этом тексте нет списка серверов.</string>
     <string name="server_list_qr">QR-код списка серверов</string>
     <string name="server_list_removed">Список серверов удалён</string>
@@ -451,6 +461,9 @@
     <string name="theme_light">Светлая</string>
     <string name="theme_system">Как в системе</string>
     <string name="settings_help">Помощь</string>
+    <string name="guide">Руководство</string>
+    <string name="guide_note">Как пользоваться и что значит каждое сообщение</string>
+    <string name="guide_url">https://ghostlane-project.github.io/ru/</string>
     <string name="help_feedback">Помощь и обратная связь</string>
     <string name="help_url">https://github.com/ghostlane-project/ghostlane/blob/main/docs/support.ru.md</string>
     <string name="privacy_policy">Политика конфиденциальности</string>
@@ -467,6 +480,7 @@
     <string name="show_password">Показать пароль</string>
     <string name="show_system_apps">Показывать системные</string>
     <string name="session_moved_to">Сервер перестал отвечать. Переключились на %1$s</string>
+    <string name="hysteria2_blocked_switched">Hysteria2 в этой сети не работает. Переключено на %1$s.</string>
     <string name="connect_failed_because">Не удалось подключиться: %1$s</string>
     <string name="smart_blocked_checking">%1$s здесь заблокирован, проверяем %2$s…</string>
     <string name="smart_checking">Проверяем %1$s…</string>
@@ -478,6 +492,8 @@
     <string name="socks_lan_sharing">SOCKS5 и раздача в локальной сети</string>
     <string name="socks_proxy">SOCKS5-прокси</string>
     <string name="socks_saved">Прокси SOCKS сохранён</string>
+    <string name="socks_open_on_computer">В режиме прокси этим портом могут пользоваться другие программы и другие пользователи этого компьютера. Заданный здесь логин в этом режиме его не защищает.</string>
+    <string name="socks_open_on_phone">В режиме прокси к этому порту могут обращаться другие приложения на устройстве. Чтобы пользоваться им, нужен логин ниже.</string>
     <string name="sort_alphabetical">По названию</string>
     <string name="sort_as_served_caps">КАК У ПРОВАЙДЕРА</string>
     <string name="sort_az_caps">ПО НАЗВАНИЮ</string>
@@ -517,6 +533,8 @@
     <string name="status_connected">подключено</string>
     <string name="status_connecting">подключение</string>
     <string name="status_proxy_only">Через VPN идут только программы, которые используют системный прокси</string>
+    <string name="home_list_sends_part_direct">Часть трафика идёт напрямую по правилам этого списка</string>
+    <string name="home_list_sends_all_but_listed_direct">Всё, кроме перечисленных сайтов, идёт напрямую по правилам этого списка</string>
     <string name="status_no_server_list">нет списка серверов</string>
     <string name="status_not_connected">не подключено</string>
     <string name="status_pick_server">Выберите сервер</string>
@@ -535,6 +553,7 @@
     <string name="sub_smart_connect">Умное подключение</string>
     <string name="sub_smart_connect_note">Если к серверу есть несколько способов подключения, берётся первый рабочий, а olcRTC той же страны пробуется последним. Если сервер не отвечает, может быть взят другой из того же списка.</string>
     <string name="sub_smart_connect_session_note">Во время сеанса, если сервер перестал отвечать, приложение переходит на другой сервер той же страны из того же списка и сообщает об этом.</string>
+    <string name="sub_smart_connect_session_note_ios">Во время сеанса, если сервер перестал отвечать, туннель переходит на другой сервер той же страны из того же списка. Приложение сообщает, на какой, когда вы его откроете.</string>
     <string name="sub_update_interval">Как часто обновлять</string>
     <string name="sub_update_on_open">Обновлять при открытии</string>
     <string name="sub_updating">Обновление</string>
@@ -553,7 +572,6 @@
     <string name="close_ask_quit">Отключиться и выйти</string>
     <string name="close_ask_keep">Продолжать работу</string>
     <string name="settings_quit_note">Отключает VPN и закрывает Ghostlane</string>
-    <string name="unknown_error">неизвестная ошибка</string>
     <string name="unpinned_named">Откреплено: %1$s</string>
     <string name="unsaved_change">Изменение не сохранено</string>
     <string name="update_allow_install">Разрешите Ghostlane устанавливать обновления и снова нажмите «Скачать»</string>
@@ -564,8 +582,10 @@
     <string name="update_check_failed">Не удалось проверить обновления</string>
     <string name="update_checking">Проверяем обновления...</string>
     <string name="update_download_failed">Не удалось скачать: %1$s</string>
+    <string name="update_download_unchecked">Не удалось скачать и проверить обновление. Проверьте сеть и попробуйте ещё раз.</string>
     <string name="update_downloading">Скачиваем %1$s…</string>
     <string name="update_installing">Устанавливаем %1$s</string>
+    <string name="update_not_this_app">Скачанный файл не является новой сборкой этого приложения, поэтому он не установлен.</string>
     <string name="update_replaced">Закройте Ghostlane и откройте снова, чтобы запустить новую версию.</string>
     <string name="update_replaced_title">Установлено</string>
     <string name="update_saved">Закройте Ghostlane, затем откройте этот файл:\n%1$s</string>
@@ -660,6 +680,17 @@
     <string name="import_confirm_add">Добавить</string>
     <string name="import_confirm_many_body">Другое приложение или ссылка просит добавить серверов: %1$d, с адресов:\n%2$s\nДо вашего согласия ничего не загружается.</string>
     <string name="import_confirm_more">и ещё %1$d</string>
+    <string name="import_confirm_room">комната на %1$s</string>
+    <string name="import_confirm_own_list_body">Добавить список серверов из:\n%1$s</string>
+    <string name="import_confirm_unprotected">Этот адрес не защищён: любой по пути может подменить серверы в этом списке.</string>
+    <string name="import_left_out">Добавлены только первые %1$d серверов. В списке их больше.</string>
+    <string name="import_added_left_out">Добавлено: %1$d. Пропущено: %2$d (%3$s).</string>
+    <string name="left_out_not_supported">не поддерживается: %1$d</string>
+    <string name="left_out_damaged">повреждено: %1$d</string>
+    <string name="left_out_this_device">указывает на это устройство: %1$d</string>
+    <string name="import_restore_title">Восстановить сохранённые серверы?</string>
+    <string name="import_restore_confirm">Восстановить</string>
+    <string name="import_restore_body">Это сохранённая копия списка серверов, в нём %1$d:\n%2$s\nВосстановление может заменить ваши нынешние серверы и сохраняет адреса списков и их правила маршрутизации. Восстанавливайте только файл, который сохранили сами.</string>
     <string name="import_busy">Другая ссылка ждёт вашего ответа. Сначала ответьте на неё, затем откройте эту ещё раз.</string>
     <string name="outside_apps_title">Программы мимо VPN</string>
     <string name="outside_apps_intro">Эти программы не используют VPN и выходят в сеть напрямую, через подключение самого компьютера, поэтому сайты и другие участники видят его настоящий адрес. Всё остальное по-прежнему идёт через VPN.</string>

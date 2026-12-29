@@ -135,6 +135,18 @@ internal class HostServerNames(
             ?: error("the server's name did not resolve")
     }
 
+    /**
+     * Asks the public resolvers for [host] with the app's own sockets, which
+     * the tunnel carries, and keeps what they say: where nothing the app sends
+     * passes beside the tunnel, this is the last moment at which the name of
+     * the next line's server can be asked. What the tunnel itself makes up is
+     * no answer, and with no answer what was known stays.
+     */
+    suspend fun learnThroughTunnel(host: String) {
+        val askers = each(host, RoutingDefaults.PUBLIC_DNS).map { asker -> { asker().filterNot(madeUp) } }
+        ServerNames.pick(ServerNames.firstToKnow(askers, slowMs))?.let { kept[host] = it }
+    }
+
     /** The address [host] was last given, or null: asks nobody. */
     fun lastKnown(host: String): String? = kept[host]
 

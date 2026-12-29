@@ -38,7 +38,6 @@ import multiplatform_app.sharedui.generated.resources.password_regenerated
 import multiplatform_app.sharedui.generated.resources.scan_or_copy
 import multiplatform_app.sharedui.generated.resources.server_list_added
 import multiplatform_app.sharedui.generated.resources.servers_added_from_file
-import multiplatform_app.sharedui.generated.resources.server_list_not_found
 import multiplatform_app.sharedui.generated.resources.server_list_qr
 import multiplatform_app.sharedui.generated.resources.server_list_removed
 import multiplatform_app.sharedui.generated.resources.settings_title
@@ -51,11 +50,9 @@ import multiplatform_app.sharedui.generated.resources.tray_keeps_running
 import multiplatform_app.sharedui.generated.resources.tray_open
 import multiplatform_app.sharedui.generated.resources.tray_quit
 import multiplatform_app.sharedui.generated.resources.tray_state_server
-import multiplatform_app.sharedui.generated.resources.unknown_error
 import multiplatform_app.sharedui.generated.resources.update_already_downloaded
 import multiplatform_app.sharedui.generated.resources.update_check_failed
 import multiplatform_app.sharedui.generated.resources.update_checking
-import multiplatform_app.sharedui.generated.resources.update_download_failed
 import multiplatform_app.sharedui.generated.resources.update_downloading
 import multiplatform_app.sharedui.generated.resources.update_installing
 import multiplatform_app.sharedui.generated.resources.update_replaced
@@ -87,11 +84,9 @@ enum class DesktopText(internal val resource: StringResource) {
     UpToDate(Res.string.update_up_to_date),
     UpdateCheckFailed(Res.string.update_check_failed),
     Downloading(Res.string.update_downloading),
-    DownloadFailed(Res.string.update_download_failed),
     UpdateOpening(Res.string.update_installing),
     UpdateReplaced(Res.string.update_replaced),
     UpdateSaved(Res.string.update_saved),
-    UnknownError(Res.string.unknown_error),
     Open(Res.string.tray_open),
     Connect(Res.string.action_connect),
     Disconnect(Res.string.action_disconnect),
@@ -110,7 +105,6 @@ enum class DesktopText(internal val resource: StringResource) {
     ServerListQr(Res.string.server_list_qr),
     OpenInBrowser(Res.string.open_in_browser),
     ServerListRemoved(Res.string.server_list_removed),
-    ServerListNotFound(Res.string.server_list_not_found),
     SocksSaved(Res.string.socks_saved),
     LanEnabled(Res.string.lan_enabled),
     LanSelectInterfaceFirst(Res.string.lan_select_interface_first),

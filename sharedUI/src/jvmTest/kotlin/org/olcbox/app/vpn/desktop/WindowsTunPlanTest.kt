@@ -44,6 +44,24 @@ class WindowsTunPlanTest {
         assertTrue("\$half" in script)
     }
 
+    // A network can push a route of any length. The tunnel's own resolver and name range are held by longer ones.
+    @Test fun theTunnelsOwnTargetsAreRoutedToItByName() {
+        val script = WindowsTunController.routesUpScript(plan, physical, emptyList())
+        for (prefix in listOf("1.1.1.1/32", "100.64.0.0/11", "100.96.0.0/11")) assertTrue("'$prefix'" in script, prefix)
+    }
+
+    @Test fun ipv6GetsAnAddressOnTheAdapterAndAStartWithoutItFailsUnlessTheHoldRefusesIt() {
+        val bare = WindowsTunController.routesUpScript(plan, physical, emptyList())
+        val address = bare.indexOf("New-NetIPAddress -InterfaceAlias 'Ghostlane-Tun' -IPAddress '${WindowsTunController.HEV_ADDRESS6}'")
+        val route = bare.indexOf("foreach (\$half in '::/1', '8000::/1')")
+        assertTrue(address in 0 until route, bare)
+        assertFalse("SilentlyContinue | Out-Null }" in bare.substring(route), "a route that is not taken is an error")
+        assertTrue("throw 'the adapter has no IPv6, and IPv6 would go around the tunnel'" in bare)
+        val held = WindowsTunController.routesUpScript(plan, physical, emptyList(), heldByFilters = true)
+        assertFalse("throw 'the adapter" in held)
+        assertTrue("try { New-NetIPAddress" in held)
+    }
+
     @Test fun theGuardBlocksTheDnsClientFromEveryResolverButTheTunnels() {
         assertEquals(listOf("0.0.0.0-1.1.1.0", "1.1.1.2-255.255.255.255"), WindowsDnsGuard.otherThan("1.1.1.1"))
         assertEquals(listOf("0.0.0.2-255.255.255.255"), WindowsDnsGuard.otherThan("0.0.0.1").drop(1))
@@ -74,15 +92,12 @@ class WindowsTunPlanTest {
         assertEquals(false, journal.read()!!.guard)
         val script = WindowsSweeper.removeScript(record.routes)
         assertTrue("Remove-NetRoute -DestinationPrefix \$p -InterfaceIndex \$i -NextHop '10.1.0.1' " in script, "another program's route by another hop is not ours")
-        assertTrue("if (\$?) { 'route ' + \$p }" in script, "said to be removed whether or not it was")
+        assertTrue("if (\$?) { 'route ' + \$p }" in script, "said to be removed only when it was")
+        assertTrue("{ 'left route 203.0.113.77/32' }" in script, "and looked for a second time")
+        assertTrue("'left firewall '" in script && "'left name rule '" in script)
         assertTrue("'203.0.113.77/32'" in script)
         journal.clear()
         assertNull(journal.read())
-    }
-
-    @Test fun thePhysicalRouteIsReadFromTheScriptsLine() {
-        assertEquals(physical, WindowsTunController.parsePhysicalRoute("Ethernet 2|12|10.1.0.1\r\n"))
-        assertTrue(runCatching { WindowsTunController.parsePhysicalRoute("") }.isFailure)
     }
 
     private val moved = PhysicalRoute(alias = "Wi-Fi", index = 7, gateway = "192.168.1.1")

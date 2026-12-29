@@ -10,6 +10,10 @@
 #     person, for what is theirs. Neither starts a program of the app: at that
 #     point one would run with rights its settings were not written with. Neither
 #     can hold the removal up: a failure is not fatal, and a hang has a limit;
+#   - the app gets a folder of its own, named Ghostlane, also below one a person
+#     chose, and outside Program Files that folder is closed as Program Files is:
+#     only an administrator writes there. The app runs programs from it as the
+#     administrator, and most other folders are open to everybody;
 #   - the library of jpackage's own steps gets our signature: it is the one
 #     program of the package that reaches it unsigned and that no earlier step
 #     can sign, because jpackage takes it out of itself;
@@ -220,6 +224,17 @@ $properties = [ordered]@{
 # sequence holds, so nothing but the button can run it.
 $open = [pscustomobject]@{ Name = 'GhostlaneOpen'; Type = 65; Source = 'WixCA'; Target = 'WixShellExec' }
 $openWhen = 'WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 AND NOT Installed'
+# The app's own folder (type 35: sets a folder of the package). It stands right after
+# CostFinalize, the first moment a folder can be set, beside a step of jpackage that has
+# nothing to do with it and before the one that writes the folder down for Windows; and
+# behind the wizard's Next, so that the pages after it name the folder that is meant.
+# It is for a new installation: one that is there keeps the folder it has.
+$own = [pscustomobject]@{ Name = 'GhostlaneFolder'; Type = 35; Source = 'INSTALLDIR'; Target = '[INSTALLDIR]Ghostlane\'; Sequence = 1001 }
+$ownWhen = 'NOT Installed AND NOT (INSTALLDIR ~>> "\Ghostlane\")'
+# Who may do what in it: the system and the administrators everything, everybody else reads
+# and starts. Only a folder of that name is closed, never one a person has other things in.
+$closed = 'O:BAD:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)'
+$closedWhen = 'INSTALLDIR ~>> "\Ghostlane\" AND NOT INSTALLDIR ~<< ProgramFiles64Folder'
 $pictures = [ordered]@{
     WixUI_Bmp_Dialog = Join-Path $PSScriptRoot 'windows-installer/dialog.bmp'
     WixUI_Bmp_Banner = Join-Path $PSScriptRoot 'windows-installer/banner.bmp'
@@ -304,6 +319,23 @@ try {
         $finish = @($db.Rows('SELECT `Event`, `Ordering` FROM `ControlEvent` WHERE `Dialog_` = ? AND `Control_` = ?', 'ExitDialog', 'Finish'))
         if ($finish.Count -ne 1 -or $finish[0][0] -cne 'EndDialog' -or [int]$finish[0][1] -le 1) { $missing += 'the Finish button of the last page does something else' }
         if ($db.Rows('SELECT `Directory` FROM `Directory` WHERE `Directory` = ?', 'INSTALLDIR').Count -ne 1) { $missing += 'no INSTALLDIR in the table Directory' }
+        # The folder of the app and its rights.
+        foreach ($place in 'CostFinalize < JpSetARPINSTALLLOCATION', 'CostFinalize < CreateFolders', 'CreateFolders < InstallFiles') {
+            $first, $second = $place -split ' < '
+            if (-not $order.ContainsKey($first) -or -not $order.ContainsKey($second) -or $order[$first] -ge $order[$second]) { $missing += "$first does not come before $second" }
+        }
+        if ($order['CostFinalize'] -ge $own.Sequence -or $order['JpSetARPINSTALLLOCATION'] -le $own.Sequence) { $missing += "the place $($own.Sequence) of $($own.Name) is not between the two steps it belongs between" }
+        $next = @($db.Rows('SELECT `Event`, `Argument`, `Ordering` FROM `ControlEvent` WHERE `Dialog_` = ? AND `Control_` = ?', 'InstallDirDlg', 'Next'))
+        $sets = @($next | Where-Object { $_[0] -ceq 'SetTargetPath' })
+        $looks = @($next | Where-Object { $_[1] -ceq 'JpCheckInstallDir' })
+        if ($sets.Count -ne 1 -or [int]$sets[0][2] -ne 1 -or $looks.Count -ne 1 -or [int]$looks[0][2] -le 2) { $missing += 'the page of the wizard that asks for the folder is another one' }
+        $holders = @($db.Rows('SELECT `Component` FROM `Component` WHERE `Directory_` = ?', 'INSTALLDIR') | ForEach-Object { $_[0] } | Sort-Object)
+        if ($holders.Count -eq 0) { $missing += 'nothing of the package goes straight into INSTALLDIR' }
+        $tables = @($db.Rows('SELECT `Name` FROM `_Tables`') | ForEach-Object { $_[0] })
+        if ($tables -cnotcontains 'CreateFolder') { $missing += 'no table CreateFolder' }
+        elseif ($db.Rows('SELECT `Directory_` FROM `CreateFolder` WHERE `Directory_` = ?', 'INSTALLDIR').Count -ne 0) { $missing += 'INSTALLDIR is in the table CreateFolder already' }
+        # Windows Installer takes a package with one of the two tables of rights, never with both.
+        foreach ($table in 'LockPermissions', 'MsiLockPermissionsEx') { if ($tables -ccontains $table) { $missing += "the table $table is there already" } }
         $library = $db.Stream('SELECT `Data` FROM `Binary` WHERE `Name` = ?', 'JpCaDll')
         if ($null -eq $library) { $missing += "no JpCaDll, the library of jpackage's steps" }
         $wix = $db.Stream('SELECT `Data` FROM `Binary` WHERE `Name` = ?', 'WixCA')
@@ -344,6 +376,12 @@ try {
             $db.Run('INSERT INTO `CustomAction` (`Action`, `Type`, `Source`, `Target`) VALUES (?, ?, ?, ?)', $step.Name, [int]$step.Type, $step.Source, $step.Target)
             $db.Run('INSERT INTO `InstallExecuteSequence` (`Action`, `Condition`, `Sequence`) VALUES (?, ?, ?)', $step.Name, $removal, [int]$step.Sequence)
         }
+        $db.Run('INSERT INTO `CustomAction` (`Action`, `Type`, `Source`, `Target`) VALUES (?, ?, ?, ?)', $own.Name, [int]$own.Type, $own.Source, $own.Target)
+        $db.Run('INSERT INTO `InstallExecuteSequence` (`Action`, `Condition`, `Sequence`) VALUES (?, ?, ?)', $own.Name, $ownWhen, [int]$own.Sequence)
+        $db.Run('INSERT INTO `ControlEvent` (`Dialog_`, `Control_`, `Event`, `Argument`, `Condition`, `Ordering`) VALUES (?, ?, ?, ?, ?, ?)', 'InstallDirDlg', 'Next', 'DoAction', $own.Name, $ownWhen, 2)
+        $db.Run('INSERT INTO `CreateFolder` (`Directory_`, `Component_`) VALUES (?, ?)', 'INSTALLDIR', $holders[0])
+        $db.Run('CREATE TABLE `MsiLockPermissionsEx` (`MsiLockPermissionsEx` CHAR(72) NOT NULL, `LockObject` CHAR(72) NOT NULL, `Table` CHAR(32) NOT NULL, `SDDLText` LONGCHAR NOT NULL, `Condition` CHAR(255) PRIMARY KEY `MsiLockPermissionsEx`)')
+        $db.Run('INSERT INTO `MsiLockPermissionsEx` (`MsiLockPermissionsEx`, `LockObject`, `Table`, `SDDLText`, `Condition`) VALUES (?, ?, ?, ?, ?)', $own.Name, 'INSTALLDIR', 'CreateFolder', $closed, $closedWhen)
         $db.Commit()
     } finally { $db.Dispose() }
 
@@ -365,6 +403,10 @@ try {
         }
         $row = @($db.Rows('SELECT `Argument`, `Condition` FROM `ControlEvent` WHERE `Dialog_` = ? AND `Control_` = ? AND `Event` = ?', 'ExitDialog', 'Finish', 'DoAction'))
         if ($row.Count -ne 1 -or ($row[0] -join '|') -cne "$($open.Name)|$openWhen") { throw 'the tick of the last page was not written as meant' }
+        $row = @($db.Rows('SELECT `Type`, `Source`, `Target` FROM `CustomAction` WHERE `Action` = ?', $own.Name))
+        if ($row.Count -ne 1 -or ($row[0] -join '|') -cne "$($own.Type)|$($own.Source)|$($own.Target)") { throw "the action $($own.Name) was not written as meant" }
+        $row = @($db.Rows('SELECT `LockObject`, `Table`, `SDDLText`, `Condition` FROM `MsiLockPermissionsEx`'))
+        if ($row.Count -ne 1 -or ($row[0] -join '|') -cne "INSTALLDIR|CreateFolder|$closed|$closedWhen") { throw "the rights of the app's folder were not written as meant" }
     } finally { $db.Dispose() }
     if ($Sign) { & (Join-Path $PSScriptRoot 'windows-sign.ps1') $msiFile }
 

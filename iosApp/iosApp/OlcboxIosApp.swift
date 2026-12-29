@@ -124,6 +124,8 @@ final class ComposeSceneHost: UIViewController {
     private let collectGarbage: () -> Void
     private var compose: UIViewController?
     private var placeholder: UIView?
+    /// Over the window while the app switcher could keep a picture of a key.
+    private var cover: UIView?
     // Written once in viewDidLoad on the main actor and read by deinit, which
     // is nonisolated and may not touch main-actor state of a non-Sendable
     // type; the tokens are only ever handed back to NotificationCenter.
@@ -157,6 +159,13 @@ final class ComposeSceneHost: UIViewController {
         attachCompose()
         let centre = NotificationCenter.default
         observers = [
+            // Before the system takes its picture for the app switcher.
+            centre.addObserver(
+                forName: UIApplication.willResignActiveNotification, object: nil, queue: nil
+            ) { [weak self] _ in MainActor.assumeIsolated { self?.coverSecrets() } },
+            centre.addObserver(
+                forName: UIApplication.didBecomeActiveNotification, object: nil, queue: nil
+            ) { [weak self] _ in MainActor.assumeIsolated { self?.uncover() } },
             centre.addObserver(
                 forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: nil
             ) { [weak self] _ in MainActor.assumeIsolated { self?.detachCompose() } },
@@ -177,6 +186,20 @@ final class ComposeSceneHost: UIViewController {
     override func viewIsAppearing(_ animated: Bool) {
         super.viewIsAppearing(animated)
         if let window = view.window { dressWindow(window) }
+    }
+
+    private func coverSecrets() {
+        guard cover == nil, SecretScreens.shared.shown, let window = view.window else { return }
+        let cover = UIView(frame: window.bounds)
+        cover.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        cover.backgroundColor = .systemBackground
+        window.addSubview(cover)
+        self.cover = cover
+    }
+
+    private func uncover() {
+        cover?.removeFromSuperview()
+        cover = nil
     }
 
     private func attachCompose() {
@@ -457,6 +480,9 @@ final class PacketTunnelController: ObservableObject {
             // Shown in Settings → VPN. Not a real address; the tunnel decides
             // where it goes once a transport exists.
             proto.serverAddress = Self.profileName
+            // The switch's own state is written by `apply` before a start; the
+            // routes are held from the first.
+            ProfileFlags(killSwitch: false).write(to: proto)
 
             manager.protocolConfiguration = proto
             manager.localizedDescription = Self.profileName
@@ -499,10 +525,19 @@ final class PacketTunnelController: ObservableObject {
     ///
     /// Starting an already-running tunnel does nothing at all, and the
     /// extension keeps the config it was launched with — which looks exactly
-    /// like a working VPN that does not change your IP. So what is running is
-    /// stopped first, and what "running" means is asked of the system: a flag
-    /// this object kept of its own starts was false on every fresh launch,
-    /// including one over a tunnel that was very much running.
+    /// like a working VPN that does not change your IP. And "running" is asked
+    /// of the system: a flag this object kept of its own starts was false on
+    /// every fresh launch, including one over a tunnel that was very much
+    /// running.
+    ///
+    /// A tunnel that is up, with the profile as this start wants it, is kept:
+    /// the extension is told to take up the files just written, and changes the
+    /// engine behind it (`reload`). The interface never goes, so nothing leaves
+    /// the phone beside it. What follows is for when that cannot be done: no
+    /// tunnel up, another setting of the kill switch, a line that needs other
+    /// settings of the tunnel (another kind of line, the external module), an
+    /// extension that does not know the question, or a new engine that would
+    /// not start. Then what is running is stopped first.
     ///
     /// Without the kill switch that is a stop and a start. With it, the stop
     /// must not be the one a Disconnect makes. That one switches on-demand
@@ -524,12 +559,21 @@ final class PacketTunnelController: ObservableObject {
     /// `onlyIfDown` is the app's own reconnect asking: it wants a tunnel, and
     /// one that is up, or that iOS is bringing up from these same files, is
     /// that tunnel.
-    func replace(killSwitch: Bool, onlyIfDown: Bool) async {
+    ///
+    /// `stopAsked`: whether a stop has been asked for since this start was.
+    func replace(killSwitch: Bool, onlyIfDown: Bool, stopAsked: () -> Bool) async {
         await readProfileAgain()
         // Read here, with no await before the stop that acts on it.
         let before = manager?.connection.status ?? .invalid
         let down = before == .disconnected || before == .invalid
         if onlyIfDown, !down, before != .disconnecting { return }
+
+        if before == .connected || before == .reasserting, profileIsAsWanted(killSwitch: killSwitch) {
+            switch await reload(stopAsked: stopAsked) {
+            case .done, .abandoned: return
+            case .startAnew: break
+            }
+        }
 
         if killSwitch, switchIsUp {
             if !down, let manager {
@@ -552,6 +596,77 @@ final class PacketTunnelController: ObservableObject {
         // start, which has to find the profile as this start wants it.
         await apply(killSwitch: killSwitch)
         await start()
+    }
+
+    /// Whether nothing would be written into the profile for this start.
+    private func profileIsAsWanted(killSwitch: Bool) -> Bool {
+        guard let manager, manager.isEnabled, manager.isOnDemandEnabled == killSwitch,
+              let proto = manager.protocolConfiguration as? NETunnelProviderProtocol
+        else { return false }
+        return ProfileFlags(killSwitch: killSwitch).isWritten(in: proto)
+    }
+
+    private enum Reload { case done, startAnew, abandoned }
+
+    /// The extension's answer to `reload` that is being waited for.
+    private var waitingReload: ReloadAnswer?
+
+    /// As long as a room may take to open, and a little.
+    private static let reloadTimeout: UInt64 = 45_000_000_000
+
+    /// Has the running extension take up the files just written. An extension
+    /// of an older version answers nothing, and that is a `startAnew`.
+    private func reload(stopAsked: () -> Bool) async -> Reload {
+        guard let session = manager?.connection as? NETunnelProviderSession else { return .startAnew }
+        let answer = ReloadAnswer()
+        waitingReload = answer
+        defer { waitingReload = nil }
+        // One asked for before there was anything to abandon.
+        if stopAsked() { return .abandoned }
+        let timeout = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: Self.reloadTimeout)
+            answer.give(.startAnew)
+        }
+        defer { timeout.cancel() }
+        return await withCheckedContinuation { continuation in
+            answer.wait(continuation)
+            do {
+                try session.sendProviderMessage(Data(#"{"type":"reload"}"#.utf8)) { reply in
+                    let done = reply == Data("ok".utf8)
+                    Task { @MainActor in answer.give(done ? .done : .startAnew) }
+                }
+            } catch {
+                log.error("reload not sent: \(error.localizedDescription, privacy: .public)")
+                answer.give(.startAnew)
+            }
+        }
+    }
+
+    /// A stop was asked for: whatever waits for a reload stops waiting, so the
+    /// stop is not held behind it, and starts nothing.
+    func abandonReload() {
+        waitingReload?.give(.abandoned)
+    }
+
+    /// The first answer of the several that can come.
+    @MainActor private final class ReloadAnswer {
+        private var continuation: CheckedContinuation<Reload, Never>?
+        private var early: Reload?
+
+        func wait(_ continuation: CheckedContinuation<Reload, Never>) {
+            if let early {
+                continuation.resume(returning: early)
+            } else {
+                self.continuation = continuation
+            }
+        }
+
+        func give(_ value: Reload) {
+            guard early == nil else { return }
+            early = value
+            continuation?.resume(returning: value)
+            continuation = nil
+        }
     }
 
     /// Whether the profile, as loaded, has the kill switch in it: on-demand
@@ -608,8 +723,9 @@ final class PacketTunnelController: ObservableObject {
     /// `includeAllNetworks` sends every route into the tunnel, so that with the
     /// tunnel gone traffic is dropped instead of leaving directly, and the
     /// on-demand rule has the system bring the tunnel back by itself, from the
-    /// files the last start left in the App Group. The local network stays
-    /// reachable. What it costs is in the switch's own note: a tunnel that
+    /// files the last start left in the App Group. Off, the tunnel's routes are
+    /// still held against apps that name another interface. The local network
+    /// stays reachable either way (`ProfileFlags`). What it costs is in the switch's own note: a tunnel that
     /// cannot come back is a phone without network until the VPN is turned off
     /// in Settings.
     ///
@@ -624,12 +740,12 @@ final class PacketTunnelController: ObservableObject {
               let proto = manager.protocolConfiguration as? NETunnelProviderProtocol
         else { return }
         let named = manager.localizedDescription == Self.profileName
-        if named && proto.includeAllNetworks == killSwitch && manager.isOnDemandEnabled == killSwitch { return }
+        let flags = ProfileFlags(killSwitch: killSwitch)
+        if named && flags.isWritten(in: proto) && manager.isOnDemandEnabled == killSwitch { return }
 
         manager.localizedDescription = Self.profileName
         proto.serverAddress = Self.profileName
-        proto.includeAllNetworks = killSwitch
-        proto.excludeLocalNetworks = killSwitch
+        flags.write(to: proto)
         manager.protocolConfiguration = proto
         manager.onDemandRules = killSwitch ? [NEOnDemandRuleConnect()] : nil
         manager.isOnDemandEnabled = killSwitch
@@ -1016,9 +1132,12 @@ final class SwiftPacketTunnelBridge: NSObject, @unchecked Sendable, IosPacketTun
         // `lastOperation`.
         Self.operationLock.lock()
         let before = Self.lastOperation
+        let stopsBefore = Self.stopCount
         let asked: Task<Void, Never> = Task { @MainActor in
             _ = await before?.value
-            await Self.controller.replace(killSwitch: killSwitch, onlyIfDown: onlyIfDown)
+            await Self.controller.replace(killSwitch: killSwitch, onlyIfDown: onlyIfDown) {
+                Self.asked().stops != stopsBefore
+            }
         }
         Self.lastOperation = asked
         Self.operationLock.unlock()
@@ -1053,7 +1172,7 @@ final class SwiftPacketTunnelBridge: NSObject, @unchecked Sendable, IosPacketTun
     /// Writes the file, or removes it when there is nothing to write.
     private static func handOver(_ contents: String?, to url: URL) throws {
         if let contents, !contents.isEmpty {
-            try Data(contents.utf8).write(to: url, options: .atomic)
+            try SecretFile.write(Data(contents.utf8), to: url)
         } else if FileManager.default.fileExists(atPath: url.path) {
             try FileManager.default.removeItem(at: url)
         }
@@ -1136,6 +1255,8 @@ final class SwiftPacketTunnelBridge: NSObject, @unchecked Sendable, IosPacketTun
         Self.operationLock.lock()
         defer { Self.operationLock.unlock() }
         let before = Self.lastOperation
+        // Out of turn: the stop's turn comes after a start that may be waiting.
+        Task { @MainActor in Self.controller.abandonReload() }
         let stop: Task<Void, Never> = Task { @MainActor in
             _ = await before?.value
             await Self.controller.stop()

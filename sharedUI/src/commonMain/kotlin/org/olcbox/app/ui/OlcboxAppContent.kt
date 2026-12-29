@@ -12,6 +12,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.snapshotFlow
+import org.olcbox.app.ui.components.ProviderRoutingCard
 import org.olcbox.app.admin.AdminState
 import org.olcbox.app.data.model.LocationConfig
 import org.olcbox.app.ui.components.ComputerFirstConnect
@@ -53,6 +54,10 @@ fun OlcboxAppContent(
     onSplitTunnelingClick: () -> Unit = {},
     /** A desktop's: the connection mode, from the line that says a proxy session leaves programs out. */
     onProxyModeClick: (() -> Unit)? = null,
+    /** What the selected server's list asks of routing: the home screen says when it sends traffic directly. */
+    providerRoutingCard: ProviderRoutingCard? = null,
+    /** Opens the routing screen, from that line. */
+    onRoutingClick: () -> Unit = {},
     /** A desktop's: what it says before the first connect. */
     computerFirstConnect: ComputerFirstConnect? = null,
     onOpenExternalUrl: (String) -> Unit = {},
@@ -119,6 +124,8 @@ fun OlcboxAppContent(
                     onAppSettingsClick = onAppSettingsClick,
                     onSplitTunnelingClick = onSplitTunnelingClick,
                     onProxyModeClick = onProxyModeClick,
+                    providerRoutingCard = providerRoutingCard,
+                    onRoutingClick = onRoutingClick,
                     computerFirstConnect = computerFirstConnect,
                     onOpenLocationSettings = { id ->
                         locationViewModel.startEditing(id)

@@ -35,7 +35,7 @@ class LinuxTunSessionTest {
             it,
             "#!/usr/bin/env python3\nimport os, signal, sys, time\n" +
                 "def stop(*a):\n    os.remove('$up')\n    sys.exit(0)\n" +
-                "signal.signal(signal.SIGINT, stop)\nopen('$up', 'w').close()\n" +
+                "signal.signal(signal.SIGINT, stop)\nopen('$up', 'w').close()\nprint('ghostlane: up', flush=True)\n" +
                 "while True:\n    time.sleep(0.05)\n"
         )
     }

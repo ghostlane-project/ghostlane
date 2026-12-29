@@ -79,6 +79,7 @@ enum ExtEngine {
         let stateDir = container.appendingPathComponent(stateDirectoryName, isDirectory: true)
         do {
             try FileManager.default.createDirectory(at: stateDir, withIntermediateDirectories: true)
+            SecretFile.keepOutOfBackups(stateDir)
         } catch {
             throw failure(couldNotStart)
         }

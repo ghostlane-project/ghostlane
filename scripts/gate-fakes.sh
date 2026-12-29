@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # The gate's Rust leg: the shipped `ghostlane-engine` as the client of the
-# engine's suite, against the three fake carriers (SaluteJazz, VK Calls, MTS
-# Link). The harness is the core's own olc/interop of the commit the app pins:
+# engine's suite, against the fake carriers listed below (`carriers`). The harness is the core's own olc/interop of the commit the app pins:
 # it starts the Go server at its engine pin and the fake room, and drives the
 # engine through a shim that turns the gate's client.json into the engine's
 # session file. No carrier service is reached and no secret is read, so this

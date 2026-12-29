@@ -30,15 +30,18 @@ import kotlin.test.assertTrue
  */
 class MacOsTunControllerEngineTest {
 
-    private val idle = """{"ok":true,"state":"idle","logTail":"","protocol":5,"hold":false}"""
-    private val running = """{"ok":true,"state":"running","pid":5,"logTail":"","protocol":5,"hold":false}"""
-    private val runningHeld = """{"ok":true,"state":"running","pid":5,"logTail":"","protocol":5,"hold":true}"""
-    private val idleHeld = """{"ok":true,"state":"idle","logTail":"","protocol":5,"hold":true}"""
+    private val idle = """{"ok":true,"state":"idle","logTail":"","protocol":6,"hold":false}"""
+    private val running = """{"ok":true,"state":"running","pid":5,"logTail":"","protocol":6,"hold":false}"""
+    private val runningHeld = """{"ok":true,"state":"running","pid":5,"logTail":"","protocol":6,"hold":true}"""
+    private val idleHeld = """{"ok":true,"state":"idle","logTail":"","protocol":6,"hold":true}"""
+    /** Held for a session without the kill switch. */
+    private val runningPassing = """{"ok":true,"state":"running","pid":5,"logTail":"","protocol":6,"hold":true,"passing":true}"""
+    private val idlePassing = """{"ok":true,"state":"idle","logTail":"","protocol":6,"hold":true,"passing":true}"""
     private val idleHeldBeforeHev = """{"ok":true,"state":"idle","logTail":"","protocol":4,"hold":true}"""
     /** The helper from before lines: it holds a block but runs no engine. */
     private val idleHeldBeforeLines = """{"ok":true,"state":"idle","logTail":"","protocol":3,"hold":true}"""
     private val steppingAside =
-        """{"ok":false,"error":"the tunnel helper was updated and is restarting","restarting":true,"logTail":"","protocol":5,"hold":false,"line":0}"""
+        """{"ok":false,"error":"the tunnel helper was updated and is restarting","restarting":true,"logTail":"","protocol":6,"hold":false,"line":0}"""
 
     private val addresses = listOf("203.0.113.7", "2001:db8::1")
 
@@ -47,13 +50,14 @@ class MacOsTunControllerEngineTest {
         log: MutableList<String> = mutableListOf(),
         resolved: List<String> = addresses,
         tunName: String = "utun231",
-        askTun: (String) -> List<String> = { emptyList() }
+        /** The interface the engine binds to; null behind another VPN. */
+        wayOut: String? = "en0"
     ) = MacOsTunController(
         log::add,
         TunnelDaemonClient(daemon.path),
         { resolved },
         { tunName },
-        askTun,
+        { wayOut },
         MacTunDaemonClient(daemon.path),
     )
 
@@ -104,15 +108,15 @@ class MacOsTunControllerEngineTest {
 
     @Test fun aHostThatDoesNotResolveIsNotSilentlyLeftUnexcluded() = withFakeDaemon(listOf(idle)) { daemon ->
         val log = mutableListOf<String>()
-        val tunnel = controller(daemon, log, resolved = emptyList())
+        val tunnel = controller(daemon, log, resolved = emptyList(), wayOut = null)
         assertFailsWith<IllegalStateException> { tunnel.startEngine(serverHost = "de1.example.org") }
         assertTrue(log.any { "de1.example.org" in it }, log.toString())
         assertEquals(listOf("status"), daemon.verbs)
     }
 
     /** The network's resolver may not know the server, and another one gave the line its address. */
-    @Test fun theAddressTheLineDialsIsKeptOutWithoutAskingAgain() = withFakeDaemon(listOf(idle, running)) { daemon ->
-        controller(daemon, resolved = emptyList()).startEngine(serverHost = "de1.example.org", serverAddress = "203.0.113.9")
+    @Test fun theAddressTheLineDialsIsKeptOutWithoutAskingAgain() = withFakeDaemon(listOf(idle, runningPassing)) { daemon ->
+        controller(daemon, resolved = emptyList(), wayOut = null).startEngine(serverHost = "de1.example.org", serverAddress = "203.0.113.9")
         assertEquals(listOf("203.0.113.9/32"), daemon.tun(1).strings("exclude"))
     }
 
@@ -131,7 +135,7 @@ class MacOsTunControllerEngineTest {
     // The helper is asked first, and what it says decides the verb. One that
     // speaks hev is given fields, never a config: the helper writes hev's
     // config itself, and a config could name a script it would run as root.
-    @Test fun aStartAsksTheHelperWhatItSpeaksAndThenStartsHev() = withFakeDaemon(listOf(idle, running)) { daemon ->
+    @Test fun aStartAsksTheHelperWhatItSpeaksAndThenStartsHev() = withFakeDaemon(listOf(idle, runningPassing)) { daemon ->
         val tunnel = controller(daemon)
         tunnel.startEngine()
         assertEquals(listOf("status", "tun"), daemon.verbs)
@@ -144,10 +148,15 @@ class MacOsTunControllerEngineTest {
         assertEquals(DesktopTunNames.RESOLVER, request["names"]!!.jsonPrimitive.content)
         assertEquals("172.19.0.2", request["mapdns"]!!.jsonObject["address"]!!.jsonPrimitive.content)
         assertTrue(tunnel.answersNames)
-        assertFalse(tunnel.blockStands)
+        // Every tunnel has the hold behind it; without the switch it goes with the tunnel.
+        assertEquals("false", request["hold"]!!.jsonObject["keep"]!!.jsonPrimitive.content)
+        assertEquals(emptyList(), request["hold"]!!.jsonObject.strings("pass"))
+        assertTrue(tunnel.blockStands)
+        assertFalse(tunnel.holdAfterSessionEnd(wanted = true))
+        assertFalse(tunnel.holdsTraffic)
     }
 
-    @Test fun theCorePortAndItsLoginAreWhatHevHandsTo() = withFakeDaemon(listOf(idle, running)) { daemon ->
+    @Test fun theCorePortAndItsLoginAreWhatHevHandsTo() = withFakeDaemon(listOf(idle, runningPassing)) { daemon ->
         val tunnel = controller(daemon)
         tunnel.startEngine(corePort = 19090, username = "ghostlane", password = "p4ss w'rd", serverHost = "de1.example.org")
         val socks = daemon.tun(1)["socks"]!!.jsonObject
@@ -155,10 +164,16 @@ class MacOsTunControllerEngineTest {
         assertEquals("127.0.0.1", socks["address"]!!.jsonPrimitive.content)
         assertEquals("ghostlane", socks["username"]!!.jsonPrimitive.content)
         assertEquals("p4ss w'rd", socks["password"]!!.jsonPrimitive.content)
+        // The line is bound to the way out and runs in the group: no hole for its server.
+        assertFalse("exclude" in daemon.tun(1) && daemon.tun(1).strings("exclude").isNotEmpty())
+    }
+
+    @Test fun behindAnotherVpnTheServerIsKeptOutOfTheTunnel() = withFakeDaemon(listOf(idle, runningPassing)) { daemon ->
+        controller(daemon, wayOut = null).startEngine(serverHost = "de1.example.org")
         assertEquals(listOf("203.0.113.7/32", "2001:db8::1/128"), daemon.tun(1).strings("exclude"))
     }
 
-    @Test fun aPortThatAsksForNoLoginIsHandedNone() = withFakeDaemon(listOf(idle, running)) { daemon ->
+    @Test fun aPortThatAsksForNoLoginIsHandedNone() = withFakeDaemon(listOf(idle, runningPassing)) { daemon ->
         controller(daemon).startEngine()
         assertEquals(setOf("address", "port"), daemon.tun(1)["socks"]!!.jsonObject.keys)
     }
@@ -185,7 +200,7 @@ class MacOsTunControllerEngineTest {
     }
 
     @Test fun aHelperThatStepsAsideForAnUpdateIsAskedAgainForTheTunnel() = withFakeDaemon(
-        listOf(idle, steppingAside, idle, running)
+        listOf(idle, steppingAside, idle, runningPassing)
     ) { daemon ->
         val log = mutableListOf<String>()
         controller(daemon, log).startEngine()
@@ -194,7 +209,7 @@ class MacOsTunControllerEngineTest {
         assertTrue(log.any { "the tunnel helper was updated" in it }, log.toString())
     }
 
-    @Test fun underTheSwitchTheTunIsNamedAndTheBlockLetsItsServerOut() = withFakeDaemon(
+    @Test fun underTheSwitchTheTunIsNamedAndTheHoldHasNoHoleForTheServer() = withFakeDaemon(
         listOf(idle, runningHeld)
     ) { daemon ->
         val log = mutableListOf<String>()
@@ -206,20 +221,21 @@ class MacOsTunControllerEngineTest {
         val request = daemon.tun(1)
         assertEquals("utun231", request["tun"]!!.jsonObject["name"]!!.jsonPrimitive.content)
         assertEquals("utun231", request["hold"]!!.jsonObject["interface"]!!.jsonPrimitive.content)
-        assertEquals(addresses, request["hold"]!!.jsonObject.strings("pass"))
-        assertEquals(listOf("203.0.113.7/32", "2001:db8::1/128"), request.strings("exclude"))
+        assertEquals("true", request["hold"]!!.jsonObject["keep"]!!.jsonPrimitive.content)
+        assertEquals(emptyList(), request["hold"]!!.jsonObject.strings("pass"))
+        assertFalse("exclude" in request && request.strings("exclude").isNotEmpty())
         assertTrue(tunnel.blockStands)
         assertFalse(tunnel.holdsTraffic)
         assertTrue(log.any { "kill switch in place" in it }, log.toString())
     }
 
-    @Test fun aTunnelStartedUnderTheSwitchWithNoBlockBehindItIsStoppedAndRefused() = withFakeDaemon(
+    @Test fun aTunnelStartedWithNothingHoldingTrafficIsStoppedAndRefused() = withFakeDaemon(
         listOf(idle, running, idle)
     ) { daemon ->
         val log = mutableListOf<String>()
         val tunnel = controller(daemon, log)
-        val failure = assertFailsWith<IllegalStateException> { tunnel.startEngine(killSwitch = true) }
-        assertTrue("kill switch" in failure.message.orEmpty(), failure.message)
+        val failure = assertFailsWith<IllegalStateException> { tunnel.startEngine() }
+        assertTrue("could hold" in failure.message.orEmpty(), failure.message)
         assertEquals(listOf("status", "tun", "stop"), daemon.verbs)
         assertFalse(tunnel.holdsTraffic)
         assertFalse(tunnel.blockStands)
@@ -229,7 +245,7 @@ class MacOsTunControllerEngineTest {
     // The helper loads the block first and leaves it when hev does not come up. Nobody
     // had a session in front of it, so it is not left behind an app that says "error".
     @Test fun aStartThatFailedBehindItsOwnBlockTakesTheBlockAway() = withFakeDaemon(
-        listOf(idle, """{"ok":false,"error":"hev did not bring utun231 up","logTail":"","protocol":5,"hold":true}""", idle)
+        listOf(idle, """{"ok":false,"error":"hev did not bring utun231 up","logTail":"","protocol":6,"hold":true}""", idle)
     ) { daemon ->
         val tunnel = controller(daemon)
         val failure = assertFailsWith<IllegalStateException> { tunnel.startEngine(killSwitch = true) }
@@ -243,7 +259,7 @@ class MacOsTunControllerEngineTest {
     // The block of a session that was verified, or of a run of the app that was killed, is the
     // user's to end: a connect that fails behind it leaves it where it was.
     @Test fun aStartThatFailedBehindABlockThatIsHeldLeavesIt() = withFakeDaemon(
-        listOf(idleHeld, idleHeld, """{"ok":false,"error":"hev did not bring utun231 up","logTail":"","protocol":5,"hold":true}""")
+        listOf(idleHeld, idleHeld, """{"ok":false,"error":"hev did not bring utun231 up","logTail":"","protocol":6,"hold":true}""")
     ) { daemon ->
         val tunnel = controller(daemon)
         runBlocking { tunnel.findLeftover() }
@@ -276,6 +292,47 @@ class MacOsTunControllerEngineTest {
         assertFalse(tunnel.blockStands)
     }
 
+    @Test fun aSessionStartedAgainKeepsItsHoldForTheNextTunnel() = withFakeDaemon(
+        listOf(idle, runningPassing, idlePassing, idlePassing, runningPassing, idle)
+    ) { daemon ->
+        val tunnel = controller(daemon)
+        tunnel.startEngine()
+        runBlocking { tunnel.stop(restarting = true) }
+        assertEquals("keep", daemon.request(2)["hold"]!!.jsonPrimitive.content)
+        assertTrue(tunnel.blockStands)
+        assertFalse(tunnel.holdsTraffic, "it is no kill switch's")
+        tunnel.startEngine()
+        runBlocking { tunnel.endRestart() }
+        runBlocking { tunnel.stop() }
+        assertEquals(listOf("status", "tun", "stop", "status", "tun", "stop"), daemon.verbs)
+        assertNull(daemon.request(5)["hold"])
+        assertFalse(tunnel.blockStands)
+    }
+
+    @Test fun aHoldWhoseNextTunnelDoesNotComeGoes() = withFakeDaemon(
+        listOf(idle, runningPassing, idlePassing, idle)
+    ) { daemon ->
+        val tunnel = controller(daemon)
+        tunnel.startEngine()
+        runBlocking { tunnel.stop(restarting = true) }
+        runBlocking { tunnel.endRestart() }
+        runBlocking { tunnel.endRestart() }
+        assertEquals(listOf("status", "tun", "stop", "stop"), daemon.verbs)
+        assertNull(daemon.request(3)["hold"])
+        assertFalse(tunnel.blockStands)
+    }
+
+    // The next start asks the system for the server's address there.
+    @Test fun behindAnotherVpnNoHoldIsKeptForTheNextTunnel() = withFakeDaemon(
+        listOf(idle, runningPassing, idle)
+    ) { daemon ->
+        val tunnel = controller(daemon, wayOut = null)
+        tunnel.startEngine()
+        runBlocking { tunnel.stop(restarting = true) }
+        assertNull(daemon.request(2)["hold"])
+        assertFalse(tunnel.blockStands)
+    }
+
     @Test fun aSwitchThatIsOffNowKeepsNothingOfASessionStartedWithIt() = withFakeDaemon(
         listOf(idle, runningHeld, idle)
     ) { daemon ->
@@ -288,12 +345,13 @@ class MacOsTunControllerEngineTest {
     }
 
     @Test fun aSwitchTurnedOffSinceTheTunnelStartedHoldsNothing() = withFakeDaemon(
-        listOf(idle, runningHeld, running, idle)
+        listOf(idle, runningHeld, runningPassing, idle)
     ) { daemon ->
         val tunnel = controller(daemon)
         tunnel.startEngine(killSwitch = true)
         runBlocking { tunnel.release() }
         assertEquals("release", daemon.verbs[2])
+        assertEquals("passing", daemon.request(2)["hold"]!!.jsonPrimitive.content)
         assertFalse(tunnel.holdAfterSessionEnd(wanted = true))
         runBlocking { tunnel.stop() }
         assertFalse(tunnel.holdsTraffic)
@@ -308,6 +366,34 @@ class MacOsTunControllerEngineTest {
         assertTrue(tunnel.holdsTraffic)
         tunnel.endHold()
         assertFalse(tunnel.holdsTraffic)
+    }
+
+    @Test fun aSessionsHoldLeftByAKilledRunIsTakenAway() = withFakeDaemon(listOf(idlePassing, idle)) { daemon ->
+        val tunnel = controller(daemon)
+        assertEquals(
+            MacOsTunController.Leftover(tunnelRuns = false, blockStands = false),
+            runBlocking { tunnel.findLeftover() }
+        )
+        assertEquals(listOf("status", "release"), daemon.verbs)
+        assertFalse(tunnel.holdsTraffic)
+        assertFalse(tunnel.blockStands)
+    }
+
+    // A helper from before the passing hold would keep a session's hold for good.
+    @Test fun aHelperFromBeforeThePassingHoldMakesWay() = withFakeDaemon(
+        listOf(
+            """{"ok":true,"state":"idle","logTail":"","protocol":5,"hold":false}""",
+            """{"ok":false,"error":"the tunnel helper was updated and is restarting","restarting":true,"logTail":""}""",
+            idle,
+            idle
+        )
+    ) { daemon ->
+        val tunnel = controller(daemon)
+        assertEquals(
+            MacOsTunController.Helper(blockStands = false, current = true),
+            runBlocking { tunnel.helperNow() }
+        )
+        assertEquals(listOf("status", "stop", "status", "status"), daemon.verbs)
     }
 
     @Test fun aTunnelLeftRunningBehindItsBlockIsStoppedAndTheBlockKept() = withFakeDaemon(
@@ -326,7 +412,7 @@ class MacOsTunControllerEngineTest {
     @Test fun aConnectLearnsWhetherABlockStandsAndWhatTheHelperCanDo() = withFakeDaemon(listOf(idleHeld)) { daemon ->
         val tunnel = controller(daemon)
         assertEquals(
-            MacOsTunController.Helper(blockStands = true, canHold = true, runsLines = true),
+            MacOsTunController.Helper(blockStands = true, current = true),
             runBlocking { tunnel.helperNow() }
         )
         assertEquals(listOf("status"), daemon.verbs)
@@ -342,24 +428,9 @@ class MacOsTunControllerEngineTest {
     ) { daemon ->
         val tunnel = controller(daemon)
         assertEquals(
-            MacOsTunController.Helper(blockStands = true, canHold = true, runsLines = false),
+            MacOsTunController.Helper(blockStands = true, current = false),
             runBlocking { tunnel.helperNow() }
         )
-        assertFalse(tunnel.runsLineUnder(killSwitch = true))
-    }
-
-    @Test fun theRoomsEngineIsTheHelpersUnderTheSwitchAndBehindABlock() {
-        withFakeDaemon(listOf(idle)) { daemon ->
-            val tunnel = controller(daemon)
-            runBlocking { tunnel.helperNow() }
-            assertTrue(tunnel.runsLineUnder(killSwitch = true))
-            assertFalse(tunnel.runsLineUnder(killSwitch = false))
-        }
-        withFakeDaemon(listOf(idleHeld)) { daemon ->
-            val tunnel = controller(daemon)
-            runBlocking { tunnel.helperNow() }
-            assertTrue(tunnel.runsLineUnder(killSwitch = false))
-        }
     }
 
     @Test fun aLineTheHelperRunsIsHeldAsAProcessAndReadFromTheAppsFile() {
@@ -367,7 +438,7 @@ class MacOsTunControllerEngineTest {
         val said = Files.createTempFile("line-said", ".out")
         try {
             withFakeDaemon(
-                listOf("""{"ok":true,"state":"idle","logTail":"","protocol":5,"hold":true,"line":${child.pid()},"program":"/x/olcrtc"}""")
+                listOf("""{"ok":true,"state":"idle","logTail":"","protocol":6,"hold":true,"line":${child.pid()},"program":"/x/olcrtc"}""")
             ) { daemon ->
                 val tunnel = controller(daemon)
                 val line = runBlocking {
@@ -389,7 +460,7 @@ class MacOsTunControllerEngineTest {
     // The helper says that the program did not start and no more: it is not told how the
     // program ended. The program said it, in the app's own file, before it went.
     @Test fun aLineThatEndedBeforeTheHelperLookedIsReadToItsEnd() {
-        val refusal = """{"ok":false,"error":"the line's program did not start: ","logTail":"","protocol":5,"hold":false,"line":0}"""
+        val refusal = """{"ok":false,"error":"the line's program did not start: ","logTail":"","protocol":6,"hold":false,"line":0}"""
         val said = Files.createTempFile("line-said", ".out")
         try {
             withFakeDaemon(listOf(refusal, refusal)) { daemon ->
@@ -410,37 +481,10 @@ class MacOsTunControllerEngineTest {
     }
 
     @Test fun aLineLeftByAnAppThatIsGoneIsEnded() = withFakeDaemon(
-        listOf("""{"ok":true,"state":"idle","logTail":"","protocol":5,"hold":false,"line":4711}""", idle)
+        listOf("""{"ok":true,"state":"idle","logTail":"","protocol":6,"hold":false,"line":4711}""", idle)
     ) { daemon ->
         runBlocking { controller(daemon).findLeftover() }
         assertEquals("line-stop", daemon.request(1)["verb"]!!.jsonPrimitive.content)
-    }
-
-    @Test fun aLineBehindATunWaitsUntilTheTunNamesPrograms() {
-        var asked = 0
-        val tunnel = MacOsTunController(
-            {},
-            TunnelDaemonClient(Path.of("/var/run/org.olcbox.app.tunneld.missing")),
-            { emptyList() },
-            askTun = { name ->
-                assertEquals(DesktopTunNames.NAMES_PROGRAMS_PROBE, name)
-                if (++asked < 3) emptyList() else listOf(DesktopTunNames.NAMES_PROGRAMS_ANSWER)
-            },
-        )
-        assertTrue(runBlocking { tunnel.awaitNamesPrograms(timeoutMs = 5_000) })
-        assertEquals(3, asked)
-    }
-
-    @Test fun aTunThatNeverNamesAProgramIsNotWaitedOnForEver() {
-        val log = mutableListOf<String>()
-        val tunnel = MacOsTunController(
-            log::add,
-            TunnelDaemonClient(Path.of("/var/run/org.olcbox.app.tunneld.missing")),
-            { emptyList() },
-            askTun = { emptyList() },
-        )
-        assertFalse(runBlocking { tunnel.awaitNamesPrograms(timeoutMs = 400) })
-        assertTrue(log.any { "starting the line anyway" in it }, log.toString())
     }
 
     /** A scripted daemon on a real unix socket: one reply per request, in order. */

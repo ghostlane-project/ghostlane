@@ -15,6 +15,9 @@ description: |
 vendor: Ghostlane
 homepage: https://github.com/ghostlane-project/ghostlane
 license: MIT AND MPL-2.0
+# the tables that hold what the routes cannot are written with nft
+recommends:
+  - nftables
 contents:
   - src: dist/linux-${ARCH}/ghostlane
     dst: /usr/bin/ghostlane

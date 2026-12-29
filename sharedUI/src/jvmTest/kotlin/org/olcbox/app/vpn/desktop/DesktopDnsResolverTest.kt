@@ -85,7 +85,7 @@ class DesktopDnsResolverTest {
     @Test
     fun theWatchAsksWindowsTheWayTheManagerDoes() {
         val watch = java.io.File("src/jvmMain/kotlin/org/olcbox/app/vpn/desktop/PhysicalInterfaceWatch.kt").readText()
-        assertTrue("DesktopOs.Windows -> WindowsTunController.physicalAliasNow()" in watch)
+        assertTrue("DesktopOs.Windows -> WindowsTunController.physicalAliasNow(inUse)" in watch)
         val resolver = java.io.File("src/jvmMain/kotlin/org/olcbox/app/vpn/desktop/DesktopDnsResolver.kt").readText()
         assertTrue("DesktopOs.Windows -> WindowsTunController.physicalDnsServersNow()" in resolver)
         val tun = java.io.File("src/jvmMain/kotlin/org/olcbox/app/vpn/desktop/WindowsTunController.kt").readText()

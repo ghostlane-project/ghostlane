@@ -440,6 +440,13 @@ jobs:
       - name: Provider entries
         run: python3 scripts/test_provider_entries.py
 
+      # Links, pictures and anchors, the two Russian pages' headings, the headers
+      # and settings rows the guides owe the app. The tests make each rule fail.
+      - name: Documents
+        run: |
+          python3 -I scripts/test_check_docs.py
+          python3 -I scripts/check-docs.py
+
       # What names our Windows programs; reads and builds their records without Windows.
       - name: Windows version records
         run: python3 -I scripts/test_windows_version.py
@@ -451,6 +458,10 @@ jobs:
       # What the speed table says of numbers, and that every line has settings.
       - name: Speed table
         run: python3 -I scripts/test_speed.py
+
+      # The judge of the leak checks: captures built in memory, the askers against the sink on loopback.
+      - name: Leak check tools
+        run: python3 -I scripts/leak-checks/test_leak_checks.py
 
       # The program's own checks: every script in scripts/p6-tests/ runs, each
       # one a plain bash test that exits non-zero on a failure.
@@ -726,6 +737,17 @@ jobs:
       # holds the extension's device headers to the Kotlin they copy.
       - name: The room keeper's tests
         run: scripts/test-ios-room-list.sh
+      # What is handed to iOS (routes, names, the profile's flags), and the
+      # extension's own request: through the line's port and nowhere else. The
+      # second run makes the request the usual way, and has to be refused.
+      - name: The tunnel's settings and the extension's own request
+        run: |
+          set -euo pipefail
+          scripts/test-ios-tunnel-settings.sh
+          if LINE_FETCH_DIRECT=1 scripts/test-ios-tunnel-settings.sh; then
+            echo "::error::the request passed without the line: the check proves nothing"
+            exit 1
+          fi
       # The arrangement (core.json, olcrtc.json, the refusal of Go's files),
       # the memory relief policy, the direct resolver, the interface pin and
       # the external module's loader against the test double module.

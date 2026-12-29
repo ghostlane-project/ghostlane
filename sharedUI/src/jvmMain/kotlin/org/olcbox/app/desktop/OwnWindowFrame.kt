@@ -17,7 +17,7 @@ import kotlin.math.abs
  */
 internal object OwnWindowFrame {
 
-    /** The environment variable that gives the system's frame back: `OLCBOX_LINUX_FRAME=system` (docs/building.md). */
+    /** The environment variable that gives the system's frame back: `OLCBOX_LINUX_FRAME=system` (docs/site/en/dev/building.md). */
     const val SWITCH = "OLCBOX_LINUX_FRAME"
 
     /** The hairline around the window, without which a dark window melts into a dark desktop. */

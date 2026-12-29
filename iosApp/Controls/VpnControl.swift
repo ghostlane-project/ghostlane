@@ -46,8 +46,28 @@ struct SetVpnIntent: SetValueIntent {
     @Parameter(title: "Connected")
     var value: Bool
 
+    /// One action serves both ways, so the system cannot be told to ask for
+    /// the unlock for off alone: a locked phone is refused it here, and on is
+    /// let through.
     func perform() async throws -> some IntentResult {
+        if !value, isPhoneLocked() { throw UnlockFirst() }
         try await VpnProfile.set(on: value)
         return .result()
     }
+
+    /// The system closes a file of this class while the phone is locked (some
+    /// seconds after it locks). A phone with no passcode is never locked.
+    private func isPhoneLocked() -> Bool {
+        let probe = FileManager.default.temporaryDirectory.appendingPathComponent("locked-probe")
+        do {
+            try Data([1]).write(to: probe, options: .completeFileProtection)
+            return false
+        } catch {
+            return true
+        }
+    }
+}
+
+private struct UnlockFirst: Error, CustomLocalizedStringResourceConvertible {
+    var localizedStringResource: LocalizedStringResource { "Unlock your iPhone to turn the VPN off." }
 }

@@ -4,7 +4,7 @@
 //! Every scalar keeps the text it was written with: a Reality short id of
 //! `60e12` or `0123` is an id, not a number. Anchors, aliases and merge keys
 //! (`<<`) are followed. The file is somebody else's, so what one entry may
-//! grow to through its aliases is bounded, and so is its depth.
+//! grow to through its aliases and merges is bounded, and so is its depth.
 
 use std::collections::HashMap;
 
@@ -43,6 +43,7 @@ pub fn entry(text: &str, key: &str) -> Option<Value> {
     Reader {
         nodes: &tree.nodes,
         left: MAX_NODES,
+        chars: MAX_CHARS,
     }
     .json(*value, 0)
 }
@@ -127,6 +128,8 @@ impl Tree {
 struct Reader<'a> {
     nodes: &'a [Node],
     left: usize,
+    /// The text of the scalars, counted each time an alias brings one again.
+    chars: usize,
 }
 
 impl<'a> Reader<'a> {
@@ -140,6 +143,7 @@ impl<'a> Reader<'a> {
         let nodes = self.nodes;
         Some(match &nodes[at] {
             Node::Scalar { text, plain } => {
+                self.chars = self.chars.checked_sub(text.len())?;
                 if *plain && matches!(text.as_str(), "" | "~" | "null" | "Null" | "NULL") {
                     Value::Null
                 } else {
@@ -176,9 +180,14 @@ impl<'a> Reader<'a> {
                 continue;
             };
             if *plain && text == "<<" {
-                match &nodes[*value] {
-                    Node::Sequence(items) => merged.extend(items),
-                    _ => merged.push(*value),
+                // Each mapping merged in is work, whether it brings a key or not.
+                let items = match &nodes[*value] {
+                    Node::Sequence(items) => items.as_slice(),
+                    _ => std::slice::from_ref(value),
+                };
+                for item in items {
+                    self.take(depth)?;
+                    merged.push(*item);
                 }
             } else {
                 all.insert(text.as_str(), *value);
@@ -229,6 +238,21 @@ mod tests {
         assert_eq!(entry(&format!("{text}list: *a8\n"), "list"), None);
         assert_eq!(entry("list: &l [*l]\n", "list"), None);
         assert_eq!(entry("list: &l {<<: *l}\n", "list"), None);
+    }
+
+    /// Merges of mappings that bring no key, repeated by aliases: a few
+    /// megabytes that would take hours if only keys were counted.
+    #[test]
+    fn a_merge_of_nothing_is_work_all_the_same() {
+        let list = |name: &str, count: usize| vec![name; count].join(",");
+        let text = format!(
+            "e: &e {{}}\nm: &m {{<<: [{}]}}\nlist: [{}]\n",
+            list("*e", 200_000),
+            list("*m", 100_000)
+        );
+        let started = std::time::Instant::now();
+        assert_eq!(entry(&text, "list"), None);
+        assert!(started.elapsed() < std::time::Duration::from_secs(30));
     }
 
     #[test]

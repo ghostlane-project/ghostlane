@@ -4,7 +4,7 @@
 # tree, the guard on its traffic and its units. Run as root from this
 # directory; running it again puts the files in place anew and changes nothing
 # else. It does not register the runner (register.sh) and starts nothing but
-# the guard. docs/release-gate.md, "Where the legs run", is the manual.
+# the guard. docs/dev/release-gate.md, "Where the legs run", is the manual.
 #
 # The runner serves a public repository, so the host is protected from the
 # job, not the other way round:

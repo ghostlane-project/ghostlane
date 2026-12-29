@@ -78,4 +78,22 @@ class TunnelSessionTest {
         // Revoked or stopped: the status is Disconnected and the stop has its own way out.
         assertFalse(TunnelSession.endsFailedSession(failed = false, interfaceUp = false, alwaysOn = false))
     }
+
+    @Test
+    fun aStartGivenAgainAfterTheProcessDiedIsAndroids() {
+        assertTrue(TunnelSession.startedBySystem(alwaysOnAction = false, redelivered = true))
+        assertTrue(TunnelSession.startedBySystem(alwaysOnAction = true, redelivered = false))
+        assertFalse(TunnelSession.startedBySystem(alwaysOnAction = false, redelivered = false))
+    }
+
+    @Test
+    fun aStartAndroidMadePutsTheInterfaceUpFirst() {
+        assertTrue(TunnelSession.raisesInterfaceFirst(tunMode = true, startedBySystem = true, interfaceUp = false))
+        // A person's own connect: the line first, so a dead server leaves the network as it was.
+        assertFalse(TunnelSession.raisesInterfaceFirst(tunMode = true, startedBySystem = false, interfaceUp = false))
+        assertFalse(TunnelSession.raisesInterfaceFirst(tunMode = false, startedBySystem = true, interfaceUp = false))
+        assertFalse(TunnelSession.raisesInterfaceFirst(tunMode = true, startedBySystem = true, interfaceUp = true))
+        // And up, it is held from then on, verified or not.
+        assertTrue(TunnelSession.holdsInterface(interfaceUp = true, verified = false, startedBySystem = true))
+    }
 }

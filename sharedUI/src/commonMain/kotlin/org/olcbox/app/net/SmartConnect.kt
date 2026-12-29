@@ -13,9 +13,8 @@ import org.olcbox.app.data.model.LocationEntry
 
 /**
  * What smart connect tries, in order, when the user connects an exit that a
- * subscription publishes over several transports (see
- * docs/superpowers/specs/2026-09-25-smart-connect-design.md). Pure: the probing
- * and the connecting are the caller's.
+ * subscription publishes over several transports. Pure: the probing and the
+ * connecting are the caller's.
  */
 object SmartConnect {
 
@@ -54,7 +53,6 @@ object SmartConnect {
      * In [whitelist] mode, when only domestic addresses answer, no core can get
      * out: olcRTC goes first (a last winner that is olcRTC first of all), the
      * country's and then any, and the cores follow, in case the check was wrong.
-     * See docs/superpowers/specs/2026-12-25-first-connect-design.md.
      */
     fun plan(
         active: LocationEntry,

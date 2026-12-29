@@ -118,6 +118,15 @@ class RustKillE2ETest {
         d.consent()
         d.saveProfile(link)
         saveSettings(d.newLogin())
-        d.say("RESULT armed: the Rust core, tun mode, the shell's traffic alone, the script's line")
+        // The leak check asks about the whole phone: every app in the tunnel.
+        if (args.getString("rustKillApps") == "all") {
+            runBlocking {
+                d.context.vpnPrefDataStore.edit {
+                    it.remove(KEY_ANDROID_SPLIT_TUNNEL_MODE)
+                    it.remove(KEY_ANDROID_SPLIT_TUNNEL_PROXY_APPS)
+                }
+            }
+        }
+        d.say("RESULT armed: the Rust core, tun mode, the script's line")
     }
 }

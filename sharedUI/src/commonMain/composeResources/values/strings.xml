@@ -74,6 +74,8 @@
     <string name="empty_board_title">Your servers will appear here</string>
     <string name="empty_board_body">Add the link, QR code or file your provider gave you.</string>
     <string name="empty_board_body_no_qr">Add the link or file your provider gave you.</string>
+    <string name="empty_board_guide">How to add a list</string>
+    <string name="empty_board_guide_url">https://ghostlane-project.github.io/guide/add-servers/</string>
     <string name="board_servers">Servers</string>
     <string name="camera_off">Camera access is off. Turn it on in Settings to scan a code.</string>
     <string name="camera_or_paste">Or go back and paste the link instead.</string>
@@ -146,12 +148,16 @@
     <string name="servers_added_from_file">Servers added from the file</string>
     <string name="kill_switch">Kill switch</string>
     <string name="kill_switch_blocked">The VPN is down and the kill switch is blocking traffic. Connect again, or turn the kill switch off in the connection settings to unblock it. Either one asks for the administrator password.</string>
-    <string name="kill_switch_note">If the VPN stops unexpectedly, traffic is blocked, the local network included, instead of going out directly. It stays blocked until you connect again or turn this off, and either one asks for the administrator password. Programs running as root are not held, and the block does not outlast a restart of the computer. Takes effect at the next connection.</string>
+    <string name="kill_switch_note">If the VPN stops unexpectedly, traffic is blocked instead of going out directly; the local network stays reachable. It stays blocked until you connect again or turn this off, and either one asks for the administrator password. The block does not outlast a restart of the computer. Takes effect at the next connection.</string>
     <string name="kill_switch_blocked_mac">The VPN is down and the kill switch is blocking traffic. Connect again, or turn the kill switch off in the connection settings to unblock it.</string>
     <string name="admin_rights_refused">Ghostlane needs administrator rights to protect the whole computer. Press Connect and allow it, or switch to Proxy in Settings, which needs none.</string>
     <string name="admin_rights_refused_no_proxy">Ghostlane needs administrator rights to protect the whole computer. Press Connect and allow it.</string>
     <string name="admin_password_ahead">Your system will ask for your password. Ghostlane needs it to turn the VPN on.</string>
     <string name="kill_switch_note_mac">If the VPN stops unexpectedly, traffic is blocked instead of going out directly; the local network stays reachable. It stays blocked until you connect again or turn this off. The block does not outlast a restart of the Mac, and it holds another VPN's traffic too. Turning it on takes effect at the next connection; turning it off, at once.</string>
+    <string name="kill_switch_blocked_windows">The VPN is down and the kill switch is blocking traffic on this PC. Connect again, or turn the kill switch off in the connection settings to unblock it.</string>
+    <string name="kill_switch_note_windows">In the system-wide tunnel: if the VPN stops unexpectedly, traffic is blocked instead of going out directly; the local network stays reachable. It stays blocked until you connect again, turn this off or quit Ghostlane. Takes effect at the next connection.</string>
+    <string name="windows_hold_refused">Windows did not allow the block that keeps every program inside the tunnel, so some programs may go around it. The log says why.</string>
+    <string name="java_options_refused">A Java options variable is set for this user, so the tunnel was not started with administrator rights. Remove JAVA_TOOL_OPTIONS, _JAVA_OPTIONS and JDK_JAVA_OPTIONS from your environment variables, then start Ghostlane again.</string>
     <string name="label_transport">Transport</string>
     <string name="lan_choose_interface">Choose the private interface that client devices can reach:</string>
     <string name="lan_connect_first">Connect this computer to a private LAN before enabling sharing.</string>
@@ -196,6 +202,7 @@
     <string name="location_vp8_options">VP8 options</string>
     <string name="location_vp8_options_subtitle">Fine-tune stream performance</string>
     <string name="lock_admin">Lock admin</string>
+    <string name="lockdown_offer">Android can also block every connection outside the VPN, so nothing leaves the phone if the app stops. Turn on Always-on VPN and Block connections without VPN in Android's VPN settings.</string>
     <string name="lockdown_bypass_note">Android is blocking connections without the VPN, so the apps you excluded from it have no network.</string>
     <string name="lockdown_unselected_note">Android is blocking connections without the VPN, so every app you did not select for it has no network.</string>
     <string name="logs_copied">Logs copied to clipboard</string>
@@ -221,6 +228,9 @@
     <string name="lowest_tag_caps">AUTO</string>
     <string name="measure_latency">Measure latency</string>
     <string name="mismatch_caption_caps">LINK ASKS FOR %1$s · %2$s RUNS %3$s</string>
+    <string name="server_note_local">On your own network</string>
+    <string name="server_note_not_encrypted">Not encrypted</string>
+    <string name="server_note_unverified">Certificate not checked</string>
     <string name="mismatch_explanation">This link asks for %1$s, and Ghostlane runs %2$s rooms over %3$s. Set the server's transport to %4$s, then connect.</string>
     <string name="mode_full_tunnel">Whole device</string>
     <string name="mode_proxy_description">A SOCKS proxy on this device</string>
@@ -338,6 +348,7 @@
     <string name="refresh_list_traffic_used">This list's traffic is used up. Ask your provider.</string>
     <string name="refresh_empty">This list has no servers. Ask your provider.</string>
     <string name="refresh_too_large">This list is too large to load. Ask your provider.</string>
+    <string name="refresh_not_encrypted">This list should come encrypted and does not. It was not used. Try another network, or ask your provider.</string>
     <string name="refresh_rejected">Your provider's server refused the list%1$s. Ask your provider if it is still valid.</string>
     <string name="refresh_server_error">The server that holds your list has a problem%1$s. Try again later.</string>
     <string name="refresh_server_list">Update server list</string>
@@ -436,7 +447,6 @@
     <string name="seller_renew">Renew</string>
     <string name="server_list_added">Server list added</string>
     <string name="server_list_loading">Loading the server list…</string>
-    <string name="server_list_not_found">Server list not found</string>
     <string name="share_no_server_list">No server list was found in this text.</string>
     <string name="server_list_qr">Server list QR</string>
     <string name="server_list_removed">Server list removed</string>
@@ -451,6 +461,9 @@
     <string name="theme_light">Light</string>
     <string name="theme_system">Like the system</string>
     <string name="settings_help">Help</string>
+    <string name="guide">Guide</string>
+    <string name="guide_note">How to use the app, and what each message means</string>
+    <string name="guide_url">https://ghostlane-project.github.io/</string>
     <string name="help_feedback">Help and feedback</string>
     <string name="help_url">https://github.com/ghostlane-project/ghostlane/blob/main/docs/support.md</string>
     <string name="privacy_policy">Privacy policy</string>
@@ -467,6 +480,7 @@
     <string name="show_password">Show password</string>
     <string name="show_system_apps">Show system apps</string>
     <string name="session_moved_to">This server stopped answering. Moved to %1$s</string>
+    <string name="hysteria2_blocked_switched">Hysteria2 does not work on this network. Switched to %1$s.</string>
     <string name="connect_failed_because">Could not connect: %1$s</string>
     <string name="smart_blocked_checking">%1$s is blocked here, checking %2$s…</string>
     <string name="smart_checking">Checking %1$s…</string>
@@ -478,6 +492,8 @@
     <string name="socks_lan_sharing">SOCKS5 and LAN sharing</string>
     <string name="socks_proxy">SOCKS5 proxy</string>
     <string name="socks_saved">SOCKS proxy saved</string>
+    <string name="socks_open_on_computer">In proxy mode other programs and other users of this computer can use this port. A login set here does not protect it there.</string>
+    <string name="socks_open_on_phone">Other apps on this device can reach this port in proxy mode. They need the login below to use it.</string>
     <string name="sort_alphabetical">By name</string>
     <string name="sort_as_served_caps">PROVIDER'S ORDER</string>
     <string name="sort_az_caps">BY NAME</string>
@@ -517,6 +533,8 @@
     <string name="status_connected">connected</string>
     <string name="status_connecting">connecting</string>
     <string name="status_proxy_only">Only apps that use the system proxy are covered</string>
+    <string name="home_list_sends_part_direct">Part of the traffic goes directly, by this list's rules</string>
+    <string name="home_list_sends_all_but_listed_direct">Everything except listed sites goes directly, by this list's rules</string>
     <string name="status_no_server_list">no server list</string>
     <string name="status_not_connected">not connected</string>
     <string name="status_pick_server">Pick a server</string>
@@ -535,6 +553,7 @@
     <string name="sub_smart_connect">Smart connect</string>
     <string name="sub_smart_connect_note">If a server can be reached in several ways, the first one that works is used, and olcRTC of the same country is tried last. If your server does not answer, another one from the same list may be used.</string>
     <string name="sub_smart_connect_session_note">While connected, when the server stops answering, the app moves to another server of the same country from the same list, and says so.</string>
+    <string name="sub_smart_connect_session_note_ios">While connected, when the server stops answering, the tunnel moves to another server of the same country from the same list. The app says which when you open it.</string>
     <string name="sub_update_interval">Update interval</string>
     <string name="sub_update_on_open">Update on open</string>
     <string name="sub_updating">Updating</string>
@@ -553,7 +572,6 @@
     <string name="close_ask_quit">Disconnect and quit</string>
     <string name="close_ask_keep">Keep running</string>
     <string name="settings_quit_note">Disconnects the VPN and closes Ghostlane</string>
-    <string name="unknown_error">unknown error</string>
     <string name="unpinned_named">Unpinned: %1$s</string>
     <string name="unsaved_change">Unsaved change</string>
     <string name="update_allow_install">Allow Ghostlane to install updates, then tap Download again</string>
@@ -564,8 +582,10 @@
     <string name="update_check_failed">Update check failed</string>
     <string name="update_checking">Checking for updates...</string>
     <string name="update_download_failed">Download failed: %1$s</string>
+    <string name="update_download_unchecked">The update could not be downloaded and checked. Check the network and try again.</string>
     <string name="update_downloading">Downloading %1$s...</string>
     <string name="update_installing">Installing %1$s</string>
+    <string name="update_not_this_app">The downloaded file is not a newer build of this app, so it was not installed.</string>
     <string name="update_replaced">Quit Ghostlane and open it again to start the new version.</string>
     <string name="update_replaced_title">Update installed</string>
     <string name="update_saved">Quit Ghostlane, then open this file:\n%1$s</string>
@@ -646,6 +666,17 @@
     <string name="import_confirm_add">Add</string>
     <string name="import_confirm_many_body">Another app or a link asks to add %1$d servers from:\n%2$s\nNothing is fetched until you add it.</string>
     <string name="import_confirm_more">and %1$d more</string>
+    <string name="import_confirm_room">a room on %1$s</string>
+    <string name="import_confirm_own_list_body">Add the server list from:\n%1$s</string>
+    <string name="import_confirm_unprotected">This address is not protected: anyone on the way can change the servers in this list.</string>
+    <string name="import_left_out">Only the first %1$d servers were added. The list names more.</string>
+    <string name="import_added_left_out">Added: %1$d. Left out: %2$d (%3$s).</string>
+    <string name="left_out_not_supported">not supported: %1$d</string>
+    <string name="left_out_damaged">damaged: %1$d</string>
+    <string name="left_out_this_device">names this device: %1$d</string>
+    <string name="import_restore_title">Restore saved servers?</string>
+    <string name="import_restore_confirm">Restore</string>
+    <string name="import_restore_body">This file is a saved copy of a server list with %1$d servers:\n%2$s\nRestoring it can replace servers you have now, and keeps the address and routing rules of each list. Restore only a file you saved yourself.</string>
     <string name="import_busy">Another link is waiting for your answer. Answer it first, then open this one again.</string>
     <string name="outside_apps_title">Apps outside the VPN</string>
     <string name="outside_apps_intro">These programs skip the VPN and go out through this computer directly, so sites and other peers see its real address. Everything else still uses the VPN.</string>

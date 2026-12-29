@@ -97,9 +97,8 @@ enum HevTunnel {
             // xhttp and olcRTC paths were measured with, and each session
             // kept holds a task stack here and buffers in the engine behind.
             // sing-box on its own tun had no such cut, so since 2026-11-13
-            // Reality, Hysteria2 and WebTunnel have it too
-            // (docs/ios-one-go-runtime.md, "sing-box behind hev"). An app
-            // that keeps an idle connection open without keepalives (an SSH
+            // Reality, Hysteria2 and WebTunnel have it too.
+            // An app that keeps an idle connection open without keepalives (an SSH
             // session, a long poll) sees it closed after a minute and redials.
             "  read-write-timeout: 60000",
             // UDP sessions idle for half a minute are gone: the system's

@@ -550,7 +550,7 @@ fn entry_id(sub_url: &str, label: &str, ordinal: usize) -> String {
 pub fn entries(sub_url: &str, lines: &[String]) -> Vec<Entry> {
     let mut seen: HashMap<String, usize> = HashMap::new();
     let mut out = Vec::with_capacity(lines.len());
-    for raw in lines {
+    for raw in lines.iter().take(crate::text::MAX_LIST_SERVERS) {
         let (kind, problem, label) = if raw.starts_with("olcrtc://") {
             match olcrtc::parse_olcrtc(raw) {
                 Ok(l) => (Kind::Olcrtc, String::new(), l.label),
@@ -582,6 +582,7 @@ pub fn entries(sub_url: &str, lines: &[String]) -> Vec<Entry> {
                 raw.clone(),
             )
         };
+        let label = crate::text::plain_name(&label);
         // The country is read from the label; an unsupported line's label is
         // the raw line, whose scheme gives no country.
         let country = country_of(&label);

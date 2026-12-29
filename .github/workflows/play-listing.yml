@@ -26,32 +26,33 @@ jobs:
     name: Push the listing
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    env:
-      PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - name: Refuse to run without the service account
-        if: env.PLAY_SERVICE_ACCOUNT_JSON == ''
-        run: |
-          echo "::error::PLAY_SERVICE_ACCOUNT_JSON is not set; nothing can be pushed." && exit 1
-
-      # The feature graphic is in the repository, drawn by the app's own code
-      # (StoreArtRenderTest); only the icon is made here.
-      - name: Make the store's icon from the app's own
+      # Before the service account is in the job: every package at one version,
+      # checked by its hash.
+      - name: Tools for the listing
         run: |
           set -euo pipefail
           python3 -m venv "$RUNNER_TEMP/play-venv"
-          "$RUNNER_TEMP/play-venv/bin/pip" install --quiet pillow google-api-python-client google-auth
+          "$RUNNER_TEMP/play-venv/bin/pip" install --quiet --require-hashes --only-binary=:all: -r scripts/requirements-play.txt
+
+      # The feature graphic is in the repository, drawn from the app's own screens
+      # (tools/store-pictures); only the icon is made here.
+      - name: Make the store's icon from the app's own
+        run: |
+          set -euo pipefail
           "$RUNNER_TEMP/play-venv/bin/python" scripts/store-pictures.py icon
           ls -la docs/play/icon-512.png docs/play/feature-graphic.png
 
       - name: Push the listing
         env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           WEBSITE: ${{ inputs.website }}
           DRY_RUN: ${{ inputs.dry_run }}
         run: |
           set -euo pipefail
+          [ -n "${PLAY_SERVICE_ACCOUNT_JSON}" ] || { echo "::error::PLAY_SERVICE_ACCOUNT_JSON is not set; nothing can be pushed."; exit 1; }
           sa="$RUNNER_TEMP/play-service-account.json"
           printf '%s' "${PLAY_SERVICE_ACCOUNT_JSON}" > "$sa"
           args=(--service-account "$sa" --package org.proofkit.app)

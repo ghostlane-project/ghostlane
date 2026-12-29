@@ -96,6 +96,7 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.windowInsetsPadding
+import org.olcbox.app.ui.components.kit.PkSecretScreen
 import org.olcbox.app.ui.icons.PkIcons
 import org.olcbox.app.data.model.LocationConfig
 import org.olcbox.app.ui.components.PingButton
@@ -167,6 +168,9 @@ fun LocationSettingsScreen(
     )
     val density = LocalDensity.current
     val isKeyboardVisible = WindowInsets.ime.getBottom(density) > 0
+
+    // The server's key is one of the fields.
+    PkSecretScreen()
 
     // Escape on a computer, the swipe from the edge on an iPhone: as the arrow.
     BackHandler(onBack = onBack)

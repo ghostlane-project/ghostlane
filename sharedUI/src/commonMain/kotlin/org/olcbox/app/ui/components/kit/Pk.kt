@@ -1,5 +1,7 @@
 package org.olcbox.app.ui.components.kit
 
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.draw.clip
@@ -282,7 +284,15 @@ fun PkFilterChip(
             if (selected) pk.accent else MaterialTheme.colorScheme.outlineVariant
         )
     ) {
-        Row(
+        // The count goes after the name as the name is read: a protocol's Latin
+        // name keeps "REALITY 2" on a right-to-left screen, a name in the
+        // screen's own script is mirrored with it.
+        val reading = if (label.any { it in '\u0590'..'\u08FF' || it in '\uFB1D'..'\uFEFC' }) {
+            LocalLayoutDirection.current
+        } else {
+            LayoutDirection.Ltr
+        }
+        CompositionLocalProvider(LocalLayoutDirection provides reading) { Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -299,7 +309,7 @@ fun PkFilterChip(
                     color = if (selected) pk.accent else pk.textMuted
                 )
             }
-        }
+        } }
     }
 }
 

@@ -21,7 +21,8 @@ import os
 /// written into core.json (`HostPin`).
 ///
 /// A core whose server falls silent is started anew on another server of the
-/// same country, behind the same tun (`LineKeeper`).
+/// same country, behind the same tun (`LineKeeper`). So is the engine when the
+/// app wrote another line while the tunnel is up (`replaceLine`).
 ///
 /// No Go since step C of ghostlane-rust-core: no sing-box, no Xray, no Go
 /// olcRTC, one Rust library with one runtime (one worker on iOS), one
@@ -49,6 +50,32 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
     /// outbound socket is pinned to that one when it can be (#58), so it runs
     /// from the first line of `startTunnel`, before any engine dials.
     private let pathMonitor = NWPathMonitor()
+
+    /// Where the app's requests to change the line are worked, one at a time.
+    private let reloads = DispatchQueue(label: "org.proofkit.reload")
+
+    /// What the tunnel was brought up with, for a change of line in place.
+    private struct Up {
+        var arrangement: TunArrangement
+        let resolvers: [String]
+        let container: URL
+    }
+
+    private let stateLock = NSLock()
+    private var up: Up?
+    private var stopping = false
+
+    private var isStopping: Bool {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        return stopping
+    }
+
+    private func setUp(_ value: Up?) {
+        stateLock.lock()
+        up = value
+        stateLock.unlock()
+    }
 
     /// Progress written where the app can read it.
     ///
@@ -119,15 +146,6 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         MemoryWatch.start(container: container)
         MemoryPressure.start()
 
-        // The two files a start is decided by. Each is present only for the
-        // line that needs it, and the app deletes the other, so a stale file
-        // cannot start a second engine behind a tunnel that does not use it.
-        let written = try? String(contentsOf: container.appendingPathComponent("core.json"), encoding: .utf8)
-
-        let olcrtcURL = container.appendingPathComponent("olcrtc.json")
-        let olcrtc = (try? Data(contentsOf: olcrtcURL))
-            .flatMap { try? JSONDecoder().decode(OlcrtcEngine.Parameters.self, from: $0) }
-
         // Before the tunnel's settings go on: from then on the system resolver
         // is our own tun, and the servers of the network underneath can no
         // longer be read. For every transport now, not only olcRTC — under
@@ -137,63 +155,22 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         let resolvers = ResolverSnapshot.servers()
         NetworkDiagnostics.record("resolvers from the network: \(resolvers.count)")
 
-        // A line for the external module listens with a login made up here,
-        // for this start: the module demands it and hev sends it.
-        let externalModule = olcrtc?.externalModule == true
-        let extLogin = externalModule ? ExtModule.freshLogin() : nil
-
-        // What stands behind the tun, decided once: hev's UDP mode and the
-        // start path both come from this, so the two cannot disagree.
-        let arrangement = TunArrangement.decide(
-            coreConfig: written,
-            olcrtcSocks: olcrtc.map {
-                LoopbackSocks(
-                    port: $0.socksPort,
-                    username: extLogin?.user ?? $0.socksUser,
-                    password: extLogin?.pass ?? $0.socksPass
-                )
-            },
-            externalModule: externalModule
-        )
+        let line = Self.readLine(in: container)
+        let written = line.written, olcrtc = line.olcrtc, arrangement = line.arrangement
         NetworkDiagnostics.record("arrangement: \(arrangement.engineLabel)")
         if case .refused(let reason) = arrangement {
             mark("failed: \(reason)")
             completionHandler(Self.failure(reason))
             return
         }
-        // A line whose server is named by a hostname: core.json was written
-        // for a placeholder and names the server at its head (IosCore.handOver
-        // in the app). The core would ask the system's resolver, which from
-        // the tunnel's settings on is the tunnel itself, so the name is asked
-        // here, before them, of the network's own resolver, or of one that
-        // knows it, from a socket pinned to the physical interface, and its
-        // address written in (HostPin). A name that does not resolve fails
-        // the start with the app's sentence, which names the line. A config
-        // without the head is started as written.
         let coreConfig: String?
-        if case .engineBehindHev(.core, _) = arrangement, let written {
-            let servers = DirectResolver.all(resolvers)
-            let pin: @Sendable (Int32) -> Bool = { TunPlatform.pinToPhysicalInterface($0) }
-            switch HostPin.apply(
-                to: written,
-                lookup: { HostPin.lookup($0, servers: servers, pin: pin) },
-                routes: { HostPin.routes($0, pin: pin) }
-            ) {
-            case .unchanged:
-                coreConfig = written
-            case .pinned(let pinned, let ipv6):
-                // The family, never the address: the trace keeps to names
-                // of interfaces.
-                NetworkDiagnostics.record("server name resolved outside the tunnel: an \(ipv6 ? "IPv6" : "IPv4") address")
-                coreConfig = pinned
-            case .refused(let reason):
-                NetworkDiagnostics.record("server name not resolved outside the tunnel")
-                mark("failed: \(reason)")
-                completionHandler(Self.failure(reason))
-                return
-            }
-        } else {
-            coreConfig = written
+        switch Self.pinned(arrangement: arrangement, written: written, resolvers: resolvers) {
+        case .success(let config):
+            coreConfig = config
+        case .failure(let refusal):
+            mark("failed: \(refusal.localizedDescription)")
+            completionHandler(refusal)
+            return
         }
         // Applied before the engine starts, so hev has a descriptor to take.
         setTunnelNetworkSettings(TunPlatform.tunnelSettings()) { [weak self] error in
@@ -237,27 +214,11 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
                 // The engine first, on its SOCKS port: hev forwards to that
                 // port, and a connection to a port nobody listens on fails
                 // rather than waits.
-                guard let coreConfig, !coreConfig.isEmpty else { throw Self.failure("no core.json for a Rust core start") }
-                mark("core")
-                // Under Bypass Russia core.json carries the direct resolver
-                // placeholder; only this process can fill it in. A no-op for
-                // a config without it.
-                let config = DirectResolver.substitute(in: coreConfig, resolvers: resolvers)
-                try CoreEngine.start(
-                    configJSON: config,
-                    geodata: container.appendingPathComponent(CoreEngine.geodataFolder)
-                )
+                let config = try startCore(coreConfig: coreConfig, resolvers: resolvers, container: container)
                 try startHev(socks: socks, arrangement: arrangement)
-                LineKeeper.shared.begin(
-                    config: config, written: written ?? coreConfig, port: socks.port, resolvers: resolvers, container: container
-                ) {
-                    let stats = HevTunnel.stats()
-                    return SilenceWatch.Counters(txPackets: stats.txPackets, txBytes: stats.txBytes, rxBytes: stats.rxBytes)
-                }
+                keepLine(config: config, written: written ?? config, socks: socks, resolvers: resolvers, container: container)
             case .engineBehindHev(.olcrtc, let socks):
-                guard let olcrtc else { throw Self.failure("no olcRTC parameters for an olcRTC start") }
-                mark("olcrtc")
-                try OlcrtcEngine.start(olcrtc, resolvers: resolvers)
+                try startRoom(olcrtc, resolvers: resolvers)
                 try startHev(socks: socks, arrangement: arrangement)
             case .engineBehindHev(.ext, let socks):
                 guard let olcrtc else { throw Self.failure("no olcRTC parameters for a start of the external module") }
@@ -270,6 +231,7 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
                 throw Self.failure(reason)
             }
             NetworkDiagnostics.record("core memory at ready: \(memoryStats())")
+            setUp(Up(arrangement: arrangement, resolvers: resolvers, container: container))
             completionHandler(nil)
         } catch {
             mark("failed: \(error.localizedDescription)")
@@ -280,6 +242,167 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
             OlcrtcEngine.stop()
             ExtEngine.stop()
             completionHandler(error)
+        }
+    }
+
+    /// The two files a start is decided by, and what they decide. Each file is
+    /// present only for the line that needs it, and the app deletes the other,
+    /// so a stale file cannot start a second engine behind a tunnel that does
+    /// not use it.
+    private static func readLine(
+        in container: URL
+    ) -> (written: String?, olcrtc: OlcrtcEngine.Parameters?, arrangement: TunArrangement) {
+        let written = try? String(contentsOf: container.appendingPathComponent("core.json"), encoding: .utf8)
+
+        let olcrtcURL = container.appendingPathComponent("olcrtc.json")
+        let olcrtc = (try? Data(contentsOf: olcrtcURL))
+            .flatMap { try? JSONDecoder().decode(OlcrtcEngine.Parameters.self, from: $0) }
+
+        // A line for the external module listens with a login made up here,
+        // for this start: the module demands it and hev sends it.
+        let externalModule = olcrtc?.externalModule == true
+        let extLogin = externalModule ? ExtModule.freshLogin() : nil
+
+        // What stands behind the tun, decided once: hev's UDP mode and the
+        // start path both come from this, so the two cannot disagree.
+        let arrangement = TunArrangement.decide(
+            coreConfig: written,
+            olcrtcSocks: olcrtc.map {
+                LoopbackSocks(
+                    port: $0.socksPort,
+                    username: extLogin?.user ?? $0.socksUser,
+                    password: extLogin?.pass ?? $0.socksPass
+                )
+            },
+            externalModule: externalModule
+        )
+        return (written, olcrtc, arrangement)
+    }
+
+    /// The core's config with its server's address written in.
+    ///
+    /// A line whose server is named by a hostname: core.json was written for a
+    /// placeholder and names the server at its head (IosCore.handOver in the
+    /// app). The core would ask the system's resolver, which from the tunnel's
+    /// settings on is the tunnel itself, so the name is asked here, of the
+    /// network's own resolver, or of one that knows it, from a socket pinned to
+    /// the physical interface, and its address written in (HostPin). A name
+    /// that does not resolve fails the start with the app's sentence, which
+    /// names the line. A config without the head is started as written.
+    private static func pinned(
+        arrangement: TunArrangement, written: String?, resolvers: [String]
+    ) -> Result<String?, NSError> {
+        guard case .engineBehindHev(.core, _) = arrangement, let written else { return .success(written) }
+        let servers = DirectResolver.all(resolvers)
+        let pin: @Sendable (Int32) -> Bool = { TunPlatform.pinToPhysicalInterface($0) }
+        switch HostPin.apply(
+            to: written,
+            lookup: { HostPin.lookup($0, servers: servers, pin: pin) },
+            routes: { HostPin.routes($0, pin: pin) }
+        ) {
+        case .unchanged:
+            return .success(written)
+        case .pinned(let pinned, let ipv6):
+            // The family, never the address: the trace keeps to names of
+            // interfaces.
+            NetworkDiagnostics.record("server name resolved outside the tunnel: an \(ipv6 ? "IPv6" : "IPv4") address")
+            return .success(pinned)
+        case .refused(let reason):
+            NetworkDiagnostics.record("server name not resolved outside the tunnel")
+            return .failure(Self.failure(reason))
+        }
+    }
+
+    /// Starts the core and returns the config it runs.
+    private func startCore(coreConfig: String?, resolvers: [String], container: URL) throws -> String {
+        guard let coreConfig, !coreConfig.isEmpty else { throw Self.failure("no core.json for a Rust core start") }
+        mark("core")
+        // Under Bypass Russia core.json carries the direct resolver
+        // placeholder; only this process can fill it in. A no-op for a config
+        // without it.
+        let config = DirectResolver.substitute(in: coreConfig, resolvers: resolvers)
+        try CoreEngine.start(
+            configJSON: config,
+            geodata: container.appendingPathComponent(CoreEngine.geodataFolder)
+        )
+        return config
+    }
+
+    private func startRoom(_ olcrtc: OlcrtcEngine.Parameters?, resolvers: [String]) throws {
+        guard let olcrtc else { throw Self.failure("no olcRTC parameters for an olcRTC start") }
+        mark("olcrtc")
+        try OlcrtcEngine.start(olcrtc, resolvers: resolvers)
+    }
+
+    private func keepLine(config: String, written: String, socks: LoopbackSocks, resolvers: [String], container: URL) {
+        LineKeeper.shared.begin(
+            config: config, written: written, port: socks.port, resolvers: resolvers, container: container
+        ) {
+            let stats = HevTunnel.stats()
+            return SilenceWatch.Counters(txPackets: stats.txPackets, txBytes: stats.txBytes, rxBytes: stats.rxBytes)
+        }
+    }
+
+    /// Puts the line the app has just written in the running one's place, with
+    /// the tun and hev left as they are: the phone's traffic stays the
+    /// tunnel's throughout, and waits until the new engine answers.
+    ///
+    /// "ok"; "restart" when this tunnel cannot take the line and the app has
+    /// to stop it and start another; "failed: …" when the new engine would not
+    /// start, which the app answers the same way.
+    private func replaceLine() -> String {
+        stateLock.lock()
+        let was = stopping ? nil : up
+        stateLock.unlock()
+        guard var was, HevTunnel.isRunning else { return "restart" }
+        let line = Self.readLine(in: was.container)
+        guard was.arrangement.canBeReplaced(by: line.arrangement), let socks = line.arrangement.hevSocks else {
+            NetworkDiagnostics.record("another line needs another tunnel: \(line.arrangement.engineLabel)")
+            return "restart"
+        }
+        // Asked while the old line still runs: a name that does not resolve
+        // leaves it running.
+        let coreConfig: String?
+        switch Self.pinned(arrangement: line.arrangement, written: line.written, resolvers: was.resolvers) {
+        case .success(let config): coreConfig = config
+        case .failure(let refusal): return "failed: \(refusal.localizedDescription)"
+        }
+        reasserting = true
+        defer { reasserting = false }
+        NetworkDiagnostics.record("changing the line behind the tunnel")
+        // The old engine is gone before the new one starts: the extension has
+        // about 50 MB, which is not room for two.
+        LineKeeper.shared.end()
+        LineKeeper.shared.drain()
+        CoreEngine.stop()
+        OlcrtcEngine.stop()
+        do {
+            var config: String?
+            if case .engineBehindHev(.core, _) = line.arrangement {
+                config = try startCore(coreConfig: coreConfig, resolvers: was.resolvers, container: was.container)
+            } else {
+                try startRoom(line.olcrtc, resolvers: was.resolvers)
+            }
+            // A stop that came while the engine was starting found nothing to
+            // end.
+            if isStopping {
+                CoreEngine.stop()
+                OlcrtcEngine.stop()
+                return "restart"
+            }
+            if let config {
+                keepLine(config: config, written: line.written ?? config, socks: socks, resolvers: was.resolvers, container: was.container)
+            }
+            was.arrangement = line.arrangement
+            setUp(was)
+            mark("ready")
+            NetworkDiagnostics.record("core memory after the change: \(memoryStats())")
+            return "ok"
+        } catch {
+            mark("failed: \(error.localizedDescription)")
+            CoreEngine.stop()
+            OlcrtcEngine.stop()
+            return "failed: \(error.localizedDescription)"
         }
     }
 
@@ -348,6 +471,10 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         log.info("stopTunnel reason=\(reason.rawValue, privacy: .public)")
         NetworkDiagnostics.record("stop reason=\(reason.rawValue)")
         pathMonitor.cancel()
+        stateLock.lock()
+        stopping = true
+        up = nil
+        stateLock.unlock()
         // Before anything it may be starting or asking is taken from under it.
         LineKeeper.shared.end()
         // The tun's owner first: hev stops reading the descriptor before the
@@ -362,16 +489,26 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         completionHandler()
     }
 
-    /// The app can talk to a running tunnel through this. One message so far:
-    /// the room list of the olcRTC location, when a subscription refresh in the
+    /// The app can talk to a running tunnel through this. "reload": the files of
+    /// another line are written, take them up (`replaceLine`). And the room list of the olcRTC location, when a subscription refresh in the
     /// app changed it (see RoomKeeper), with the carrier it is for. Anything
     /// else - a list without a carrier included - is answered with nothing.
     override func handleAppMessage(
         _ messageData: Data,
         completionHandler: ((Data?) -> Void)?
     ) {
-        guard let message = try? JSONSerialization.jsonObject(with: messageData) as? [String: Any],
-              message["type"] as? String == "olcrtc-rooms",
+        guard let message = try? JSONSerialization.jsonObject(with: messageData) as? [String: Any] else {
+            completionHandler?(nil)
+            return
+        }
+        if message["type"] as? String == "reload" {
+            let answer = completionHandler
+            reloads.async { [self] in
+                answer?(Data(replaceLine().utf8))
+            }
+            return
+        }
+        guard message["type"] as? String == "olcrtc-rooms",
               let carrier = message["carrierName"] as? String, !carrier.isEmpty,
               let primary = message["primaryRoom"] as? String, !primary.isEmpty
         else {

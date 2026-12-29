@@ -108,6 +108,21 @@ enum TunArrangement: Equatable {
         }
     }
 
+    /// Whether the engine of `next` can take this one's place behind the hev
+    /// that already runs, with the tunnel up throughout. hev reads its
+    /// configuration once, and a second run of it in one process is not one
+    /// to count on, so the port, the login and the UDP mode have to be the
+    /// same: a line of the core for another, a room for another room. From
+    /// one kind to the other the tunnel is stopped and started. So is the
+    /// external module's line, whose login is made anew for every start.
+    func canBeReplaced(by next: TunArrangement) -> Bool {
+        guard case .engineBehindHev(let engine, let socks) = self,
+              case .engineBehindHev(let nextEngine, let nextSocks) = next,
+              engine != .ext, nextEngine != .ext
+        else { return false }
+        return socks == nextSocks && hevUdp == next.hevUdp
+    }
+
     /// The name in the diagnostics and in the app's log: what runs, and
     /// that hev is in front of it.
     var engineLabel: String {
