@@ -1,0 +1,120 @@
+name: Documentation site
+
+# Builds site/ from docs/ (see site/README.md) and puts the result into the
+# repository that GitHub Pages serves at https://ghostlane-project.github.io/.
+#
+# A pull request only builds: a broken link fails it. Publishing needs the
+# secret DOCS_SITE_KEY, a deploy key with write access to that repository;
+# without it the site is built and nothing is sent.
+on:
+  pull_request:
+    paths: ['site/**', 'docs/**', '.github/workflows/docs-site.yml']
+  push:
+    branches: [main]
+    paths: ['site/**', 'docs/**', '.github/workflows/docs-site.yml']
+  release:
+    types: [published]
+  # A release made with the workflow's own token raises no `release` event, so
+  # the release workflow's end is listened for too.
+  workflow_run:
+    workflows: ['Build Ghostlane Releases']
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docs-site-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          # A release is published from main's site and main's workflow; the
+          # versions come from the tags, which need the whole history.
+          ref: ${{ (github.event_name == 'release' || github.event_name == 'workflow_run') && 'main' || '' }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Install
+        working-directory: site
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Test
+        working-directory: site
+        run: npm test
+
+      - name: Collect the documents
+        working-directory: site
+        run: npm run collect
+
+      - name: Build
+        working-directory: site
+        run: npm run build
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: github.event_name != 'pull_request'
+        with:
+          name: docs-site
+          path: site/build
+          include-hidden-files: true
+          retention-days: 7
+
+  publish:
+    name: Publish
+    needs: build
+    # From main only. A run by hand on another branch builds and stops here.
+    if: >-
+      github.event_name == 'release' || github.event_name == 'workflow_run' ||
+      (github.event_name != 'pull_request' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: docs-site-publish
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: docs-site
+          path: build
+
+      - name: Send it to the Pages repository
+        env:
+          DOCS_SITE_KEY: ${{ secrets.DOCS_SITE_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "$DOCS_SITE_KEY" ]; then
+            echo "::notice::DOCS_SITE_KEY is not set: the site was built and is not published"
+            exit 0
+          fi
+          umask 077
+          printf '%s\n' "$DOCS_SITE_KEY" > "$RUNNER_TEMP/docs-key"
+          # github.com's published key, so that no key is taken on trust.
+          echo 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' > "$RUNNER_TEMP/known-hosts"
+          export GIT_SSH_COMMAND="ssh -i $RUNNER_TEMP/docs-key -o IdentitiesOnly=yes -o UserKnownHostsFile=$RUNNER_TEMP/known-hosts -o StrictHostKeyChecking=yes"
+          umask 022
+          git clone -q --depth 1 git@github.com:ghostlane-project/ghostlane-project.github.io.git pages
+          cd pages
+          git checkout -q -B main
+          find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          cp -a ../build/. .
+          git add -A
+          if git diff --cached --quiet; then
+            echo "The published site is the same."
+          else
+            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+              commit -q -m "site: ${GITHUB_SHA}"
+            git push -q origin main
+          fi
+          rm -f "$RUNNER_TEMP/docs-key"
