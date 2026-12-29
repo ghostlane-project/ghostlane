@@ -148,8 +148,10 @@ privileges. `status` prints the lines to paste:
 
 **tun** routes the whole machine. The daemon starts hev-socks5-tunnel, which
 creates `ghostlane0` and hands what it takes to the engine's SOCKS port, and the
-daemon's policy rules send everything through it except private and link-local ranges.
-What stays as it was:
+daemon's policy rules send everything the machine itself opens into it, private and
+link-local destinations included. On an olcRTC room the engine then dials private,
+CGNAT and link-local ranges directly from the machine; a VLESS Reality, Hysteria2
+or XHTTP line carries them to its server like the rest. What stays as it was:
 
 - **Inbound services keep working.** Before the tun comes up the daemon adds a
   policy rule per public address of the host, `from <address> lookup main`,
@@ -178,10 +180,23 @@ What stays as it was:
 - **A dead server never gets the tun.** A Reality or Hysteria2 line is first
   proven through a local proxy-only front; only then are the rules and the
   tun created. Rooms and XHTTP lines are proven through their engine first.
+- **Names are asked through the tunnel.** A question a program sends to port 53
+  of any resolver, public or on a private range, goes into the tun and is
+  answered there. systemd-resolved (Ubuntu, Fedora) is different: it asks a
+  resolver by the network link it belongs to, which passes by the tun's rules.
+  So while the tun is up it is told to ask through `ghostlane0` (resolver
+  1.1.1.1, for every name), by `ghostlane-names.service`: a unit that runs as
+  root when the device appears, since the service's user may not set it. A
+  service that runs as root does it itself; root's programs, which such a
+  service leaves outside the tun, then get from resolved addresses that lead
+  only into the tunnel. It forgets when the device goes.
+  `resolvectl status ghostlane0` shows it (`DNS Servers: 1.1.1.1`,
+  `DNS Domain: ~.`). Where it was not told within 3 s of the device appearing,
+  the connect goes on and the log says that names are still asked outside the
+  tunnel. A domain that the network's own link claims (its search domain) is
+  still asked of that link's resolver.
 - Nothing else is touched: not `/etc/resolv.conf`, not global sysctls, not
-  nftables. DNS the host sends to a public resolver is answered through the
-  tunnel while it is up; a resolver on a private range (a home router) stays
-  direct, like the rest of the private ranges.
+  nftables.
 
 ## The service
 
@@ -190,7 +205,10 @@ What stays as it was:
 
 `ghostlane.service` runs `ghostlane run` as user `ghostlane` with
 `CAP_NET_ADMIN` (tun and rules) and `CAP_NET_BIND_SERVICE`, `ProtectSystem=strict`,
-`NoNewPrivileges`. Its files live in `/var/lib/ghostlane/` (root-only):
+`NoNewPrivileges`. Beside it the packages install and enable
+`ghostlane-names.service`, which the tun's device starts (see [Modes](#modes));
+it does nothing where `/run/systemd/resolve` is absent. Its files live in
+`/var/lib/ghostlane/` (root-only):
 `config.yaml` (subscriptions, selection, proxy settings — the list URL is a
 credential), the cached lists, the device id, the last working room per
 selection. The control socket is `/run/ghostlane/ghostlane.sock`, group

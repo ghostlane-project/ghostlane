@@ -19,9 +19,10 @@ write `sudo` in front, or join the group (`sudo usermod -aG ghostlane "$USER"`)
 and sign in again. `man ghostlane` holds every command.
 
 Modes. `--proxy` serves a local proxy only; `status` prints the `http_proxy` /
-`ALL_PROXY` lines. `--tun` creates `ghostlane0` and routes everything through
-it except private ranges and the machine's own addresses: SSH and any service
-on the public IP keep working (a policy rule ahead of sing-box's keeps their
+`ALL_PROXY` lines. `--tun` creates `ghostlane0` and routes into it what the
+machine opens, private ranges included (an olcRTC room's engine dials those
+directly; the other lines carry them to the server). The machine's own
+addresses are kept out: SSH and any service on the public IP keep working (a policy rule ahead of sing-box's keeps their
 replies on the normal route). IPv6 is refused rather than leaked. Stopping the
 service or `disconnect` removes the tun and its rules: traffic flows directly
 again — unless `--kill-switch` was given, which keeps the box closed while the
@@ -31,7 +32,10 @@ Service. `systemctl status ghostlane`, logs in `journalctl -u ghostlane` (on
 Alpine: `rc-service ghostlane status`, `/var/log/ghostlane.log`). The
 daemon runs as user `ghostlane` with CAP_NET_ADMIN; its files live under
 `/var/lib/ghostlane` (root-only; the config holds your list URL). The
-selection survives a reboot: the service reconnects at boot.
+selection survives a reboot: the service reconnects at boot. Beside it
+`ghostlane-names.service` runs as root when `ghostlane0` appears and has
+systemd-resolved, where it runs, ask names through the tunnel
+(`resolvectl status ghostlane0` shows it).
 
 Lines. `connect DE` tries the country's lines in the list's order (rooms:
 Telemost, WB Stream, MTS Link, SaluteJazz, VK Calls, DION, Kontur Talk, VK Teams, Bitrix24; then servers); a line

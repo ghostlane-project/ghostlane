@@ -32,6 +32,7 @@ for f in ghostlane ghostlane-engine ghostlane-hev; do
 done
 printf '[Unit]\nExecStart=/usr/bin/ghostlane run\n' > "$stage/ghostlane.service"
 printf '#!/sbin/openrc-run\ncommand=/usr/bin/ghostlane\n' > "$stage/ghostlane.openrc"
+printf '[Service]\nExecStart=/usr/bin/resolvectl dns ghostlane0 1.1.1.1\n' > "$stage/ghostlane-names.service"
 for f in README.md LICENSE COPYRIGHT; do echo x > "$stage/$f"; done
 cp -r "$pk/shell" "$stage/shell"
 site="$work/site"; mkdir -p "$site"
@@ -68,6 +69,7 @@ for f in ghostlane ghostlane-engine ghostlane-hev; do
   grep -q "echo $f" "$r/usr/local/bin/$f" 2>/dev/null || bad "$f not installed in /usr/local/bin"
 done
 grep -q '/usr/local/bin/ghostlane run' "$r/etc/systemd/system/ghostlane.service" 2>/dev/null || bad "the unit does not point at the installed program"
+cmp -s "$stage/ghostlane-names.service" "$r/etc/systemd/system/ghostlane-names.service" || bad "the unit for names is not installed as it is in the tarball"
 for pair in ghostlane.bash:bash-completion/completions/ghostlane _ghostlane:zsh/site-functions/_ghostlane \
   ghostlane.fish:fish/vendor_completions.d/ghostlane.fish ghostlane.1:man/man1/ghostlane.1; do
   cmp -s "$pk/shell/${pair%%:*}" "$r/usr/local/share/${pair#*:}" || bad "${pair%%:*} not installed as ${pair#*:}"
@@ -137,6 +139,14 @@ out="$(install_into "$r" "$fake" --family tar)" || bad "install on a systemd hos
 steps "install.sh over a running service" "" "$out"
 grep -q 'installed and running' <<<"$out" || bad "install.sh does not say that the service runs: $out"
 grep -q 'enable --now ghostlane.service' "$fake/calls.log" || bad "install.sh did not start the service"
+# the unit for names is enabled only: the device starts it
+grep -q '^systemctl enable ghostlane-names.service$' "$fake/calls.log" || bad "install.sh did not enable the unit for names"
+! grep -q -e 'start ghostlane-names' -e 'now ghostlane-names' "$fake/calls.log" || bad "install.sh started the unit for names"
+# and a failure to enable it fails nothing
+deaf="$work/deaf"; mkdir "$deaf"
+printf '#!/bin/sh\ncase "$*" in *ghostlane-names*) exit 1 ;; esac\n' > "$deaf/systemctl"; chmod 0755 "$deaf/systemctl"
+out="$(install_into "$r" "$deaf" --family tar)" || bad "install.sh failed when the unit for names could not be enabled: $out"
+grep -q 'installed and running' <<<"$out" || bad "install.sh over a unit for names that could not be enabled: $out"
 sick="$work/sick"; mkdir "$sick"
 printf '#!/bin/sh\ncase "$1" in is-active|start|enable) exit 1 ;; esac\n' > "$sick/systemctl"; chmod 0755 "$sick/systemctl"
 if out="$(install_into "$r" "$sick" --family tar)"; then bad "install.sh is content with a service that did not start"; fi
@@ -177,8 +187,14 @@ run_script() {
 mkdir -p "$work/systemd" "$work/openrc"
 # systemd host
 SYSTEMD="$work/systemd" OPENRC="/nonexistent/openrc"
-run_script postinstall.sh >/dev/null
+c="$(run_script postinstall.sh)"
 steps "postinstall on systemd" "" "$(cat "$work/said")"
+grep -q '^systemctl enable ghostlane-names.service$' <<<"$c" || bad "postinstall did not enable the unit for names: $c"
+! grep -q -e 'start ghostlane-names' -e 'now ghostlane-names' <<<"$c" || bad "postinstall started the unit for names: $c"
+mv "$fake/systemctl" "$work/systemctl"; cp "$deaf/systemctl" "$fake/systemctl"
+run_script postinstall.sh >/dev/null || bad "postinstall failed when the unit for names could not be enabled"
+run_script preremove.sh 0 >/dev/null || bad "preremove failed when the unit for names could not be disabled"
+mv "$work/systemctl" "$fake/systemctl"
 SUDO_USER=alice run_script postinstall.sh >/dev/null
 steps "postinstall by sudo" "sudo " "$(cat "$work/said")"
 # apk clears the environment of its scripts, and has the name in its own
@@ -196,6 +212,7 @@ done
 for arg in 0 remove; do
   c="$(run_script preremove.sh "$arg")"
   grep -q 'stop ghostlane.service' <<<"$c" && grep -q 'disable ghostlane.service' <<<"$c" || bad "preremove on a removal ($arg) did not stop and disable: $c"
+  grep -q 'disable ghostlane-names.service' <<<"$c" || bad "preremove on a removal ($arg) left the unit for names enabled: $c"
 done
 # OpenRC host
 SYSTEMD="/nonexistent/systemd" OPENRC="$work/openrc"
@@ -243,6 +260,21 @@ if command -v groff >/dev/null 2>&1; then
   said="$(groff -man -Tutf8 -ww -z "$pk/shell/ghostlane.1" 2>&1)" || bad "groff does not read the man page"
   [ -z "$said" ] || bad "the man page has faults: $said"
 fi
+
+# The unit that names the tun to systemd-resolved: in every package of nfpm, in
+# the tarball, verified in CI, and saying what it has to.
+for p in deb rpm archlinux apk; do
+  grep -A 2 'src: packaging/ghostlane-names.service$' "$pk/nfpm.yaml" | grep -q "packager: $p\$" || bad "the unit for names is not in the $p package"
+done
+grep -q 'cp -f .*packaging/ghostlane-names.service .*\$\$stage/' "$root/cli/Makefile" || bad "the Makefile does not put the unit for names into the tarball"
+grep -q 'systemd-analyze verify .*packaging/ghostlane-names.service' "$root/.github/workflows/pr-checks.yml" || bad "CI does not verify the unit for names"
+unit="$pk/ghostlane-names.service"
+for want in 'BindsTo=sys-subsystem-net-devices-ghostlane0.device' 'After=sys-subsystem-net-devices-ghostlane0.device' \
+  'ConditionPathIsDirectory=/run/systemd/resolve' 'Type=oneshot' 'RemainAfterExit=yes' \
+  'ExecStart=/usr/bin/resolvectl dns ghostlane0 1.1.1.1' 'ExecStart=/usr/bin/resolvectl domain ghostlane0 ~.' \
+  'ExecStart=/usr/bin/resolvectl default-route ghostlane0 true' 'WantedBy=sys-subsystem-net-devices-ghostlane0.device'; do
+  grep -qxF -- "$want" "$unit" 2>/dev/null || bad "the unit for names lacks $want"
+done
 
 sh -n "$pk/openrc/ghostlane" || bad "the OpenRC script does not parse"
 for want in '#!/sbin/openrc-run' 'supervisor=supervise-daemon' 'command=/usr/bin/ghostlane' 'command_args="run"' 'command_user="ghostlane:ghostlane"'; do

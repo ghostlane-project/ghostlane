@@ -391,7 +391,11 @@ fn start_front(
             pass: p.probe_pass.clone(),
             bypass_uid: Some(uid),
         };
-        Some(Hev::start(Arc::clone(manager), &params)?)
+        let hev = Hev::start(Arc::clone(manager), &params)?;
+        if let Some(note) = hev.names_note() {
+            log(note);
+        }
+        Some(hev)
     } else {
         None
     };

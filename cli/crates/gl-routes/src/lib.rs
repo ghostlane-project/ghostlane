@@ -8,6 +8,7 @@
 //! netlink crate. Held to the Go program's `internal/routes` by
 //! `tests/netns.rs` (scripts/cli-checks/netns.sh).
 
+mod names;
 mod netlink;
 mod watch;
 
