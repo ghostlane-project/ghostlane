@@ -1,9 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- What the system draws before the first frame of ours, and behind it: the
-     app's own near-black. With the system's theme that window was mid grey, a
-     jump on every start. The app is always dark, so the bars are too. -->
+     app's own ground. With the system's theme that window was mid grey, a
+     jump on every start. This is the dark one, the look everyone starts with;
+     the chosen look is put on the window as the activity is created. -->
 <resources>
     <color name="ghostlane_background">#07080D</color>
+    <color name="ghostlane_background_light">#F4F5F9</color>
 
     <style name="Theme.Ghostlane" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/ghostlane_background</item>

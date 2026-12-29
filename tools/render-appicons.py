@@ -18,6 +18,7 @@ Outputs:
                                                             wordmark is kept
   androidApp/src/main/res/playstore_icon.png                512 store icon
   androidApp/src/main/res/drawable/ic_splash.xml            Android 12+ start window
+  androidApp/src/main/res/drawable/ic_splash_light.xml      the same in the light look
   sharedUI/src/androidMain/res/drawable/ic_stat_ghostlane.xml   notification small icon
   desktopApp/appIcons/{LinuxIcon.png,WindowsIcon.ico,MacosIcon.icns}
   iosApp/iosApp/Assets.xcassets/AppIcon.appiconset          light, dark, tinted
@@ -371,6 +372,8 @@ def status_vector() -> str:
 def write_vectors(root: str) -> None:
     for path, text in (
         ("androidApp/src/main/res/drawable/ic_splash.xml", splash_vector()),
+        # The lime dot is not seen on a pale ground: the light look's accent there.
+        ("androidApp/src/main/res/drawable/ic_splash_light.xml", splash_vector().replace(LIME, "#477500")),
         ("sharedUI/src/androidMain/res/drawable/ic_stat_ghostlane.xml", status_vector()),
     ):
         full = os.path.join(root, path)
