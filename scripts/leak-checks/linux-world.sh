@@ -275,7 +275,9 @@ ask_moment() { # moment
   python3 -I "$LK_DIR/ask.py" "${common[@]}" --out "$WORK/asked.jsonl" --as root \
     --kinds "$kinds" --pushed 198.51.100.70 --physical 10.231.0.2 --interface phys0 &
   local second=$!
-  docker run --rm -v "$LK_DIR:/lk:ro" -v "$WORK:/work" python:3-slim \
+  # Its resolver is the router's, always: docker copies the first of the machine's, and on a runner that
+  # can be the hoster's own, which has a route of its own and passes no capture.
+  docker run --rm --dns 10.231.0.1 -v "$LK_DIR:/lk:ro" -v "$WORK:/work" python:3-slim \
     python3 -I /lk/ask.py "${common[@]}" --out /work/asked.jsonl --as container --kinds "$CONTAINER_KINDS" ||
     lk_die "the container could not ask"
   wait "$first" "$second" || lk_die "ask.py failed in $moment"
