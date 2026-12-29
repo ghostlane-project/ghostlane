@@ -23,8 +23,7 @@ import org.olcbox.app.net.XrayGeodata
  *  - [Tunnel]: the tun's (hev's), on 127.0.0.1, demanding the login the app
  *    made for the session;
  *  - [Proxy]: proxy mode's, for the other apps of the device, on a loopback
- *    address, demanding the user's login or none. The Go cores listen so in
- *    proxy mode: on 127.0.0.1, at the port the settings name, with no login.
+ *    address, demanding the login of the settings where there is one.
  *
  * Beside it, when the user shares the tunnel with the local network
  * (docs/lan-sharing.md), one more: [Lan], tagged [LAN_TAG], on one private
