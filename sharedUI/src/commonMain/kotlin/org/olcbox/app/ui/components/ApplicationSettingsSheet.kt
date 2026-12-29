@@ -5,6 +5,7 @@ import multiplatform_app.sharedui.generated.resources.theme_system
 import multiplatform_app.sharedui.generated.resources.theme_light
 import multiplatform_app.sharedui.generated.resources.theme_dark
 import multiplatform_app.sharedui.generated.resources.settings_theme
+import org.olcbox.app.ui.components.kit.PkSecretScreen
 import org.olcbox.app.ui.theme.Look
 import org.olcbox.app.ui.theme.AppLook
 import androidx.compose.ui.semantics.semantics
@@ -1009,6 +1010,8 @@ private fun SharedSocksProxySettingsContent(
                     }
                 }
 
+                if (revealLanPassword) PkSecretScreen()
+
                 Text(
                     buildString {
                         append(stringResource(Res.string.lan_socks_warning))
@@ -1245,6 +1248,9 @@ internal fun SharedSubscriptionsSettingsContent(
     onRefreshClick: (String) -> Unit,
     onDeleteClick: (String) -> Unit
 ) {
+    // Each row says its list's address.
+    if (subscriptions.isNotEmpty()) PkSecretScreen()
+
     SettingsPage(gap = 10.dp) {
         if (subscriptions.isEmpty()) {
             SharedEmptyState(

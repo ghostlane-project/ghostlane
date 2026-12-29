@@ -200,6 +200,7 @@
     <string name="location_vp8_options">گزینه‌های VP8</string>
     <string name="location_vp8_options_subtitle">تنظیم دقیق عملکرد جریان</string>
     <string name="lock_admin">خروج از حالت مدیر</string>
+    <string name="lockdown_offer">اندروید می‌تواند هر اتصالی بیرون از VPN را هم مسدود کند تا اگر برنامه متوقف شد چیزی از گوشی خارج نشود. در تنظیمات VPN اندروید، «VPN همیشه روشن» و «مسدود کردن اتصال‌های بدون VPN» را روشن کنید.</string>
     <string name="lockdown_bypass_note">Android اتصال‌های بدون VPN را مسدود می‌کند، پس برنامه‌هایی که از VPN کنار گذاشته‌اید شبکه ندارند.</string>
     <string name="lockdown_unselected_note">Android اتصال‌های بدون VPN را مسدود می‌کند، پس هر برنامه‌ای که برای VPN انتخاب نکرده‌اید شبکه ندارد.</string>
     <string name="logs_copied">گزارش در کلیپ‌بورد کپی شد</string>

@@ -200,6 +200,7 @@
     <string name="location_vp8_options">Параметры VP8</string>
     <string name="location_vp8_options_subtitle">Тонкая настройка потока</string>
     <string name="lock_admin">Выйти из режима администратора</string>
+    <string name="lockdown_offer">Android может блокировать любые соединения мимо VPN: тогда с телефона ничего не уйдёт, даже если приложение остановится. Включите в настройках VPN Android «Постоянная VPN» и «Блокировать соединения без VPN».</string>
     <string name="lockdown_bypass_note">Android блокирует соединения без VPN, поэтому приложения, исключённые из VPN, остаются без сети.</string>
     <string name="lockdown_unselected_note">Android блокирует соединения без VPN, поэтому все приложения, не выбранные для VPN, остаются без сети.</string>
     <string name="logs_copied">Журнал скопирован в буфер обмена</string>

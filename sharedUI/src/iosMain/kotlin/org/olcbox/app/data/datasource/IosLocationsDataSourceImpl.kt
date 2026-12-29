@@ -10,9 +10,12 @@ import org.olcbox.app.data.LOCATIONS_BUNDLE_FILE_NAME
 import org.olcbox.app.data.model.LocationBundleV4
 import platform.Foundation.NSApplicationSupportDirectory
 import platform.Foundation.NSFileManager
+import platform.Foundation.NSFileProtectionCompleteUntilFirstUserAuthentication
+import platform.Foundation.NSFileProtectionKey
 import platform.Foundation.NSString
 import platform.Foundation.NSUTF8StringEncoding
 import platform.Foundation.NSURL
+import platform.Foundation.NSURLIsExcludedFromBackupKey
 import platform.Foundation.NSUserDomainMask
 import platform.Foundation.create
 import platform.Foundation.writeToFile
@@ -105,6 +108,7 @@ class IosLocationsDataSourceImpl(
             error = null
         )
         if (!written) throw IllegalStateException("device_identity could not be written")
+        protect(deviceIdentityPath)
     }
 
     /**
@@ -129,6 +133,20 @@ class IosLocationsDataSourceImpl(
             encoding = NSUTF8StringEncoding,
             error = null
         )
+        protect(path)
+    }
+
+    /**
+     * Closed from a restart of the device until its first unlock and open
+     * after it, the system's usual class, said so that nothing widens it. It
+     * belongs to the file, and an atomic write leaves a new one.
+     */
+    private fun protect(path: String) {
+        NSFileManager.defaultManager.setAttributes(
+            mapOf<Any?, Any?>(NSFileProtectionKey to NSFileProtectionCompleteUntilFirstUserAuthentication),
+            ofItemAtPath = path,
+            error = null
+        )
     }
 
     private fun fileExists(path: String): Boolean {
@@ -144,6 +162,10 @@ class IosLocationsDataSourceImpl(
             ?: error("Application Support directory is unavailable")
         val path = base.childPath(appDirectoryName)
         ensureDirectory(path)
+        // The lists and their keys stay out of backups: the folder, and so
+        // everything in it. A new phone is given the lists again.
+        NSURL.fileURLWithPath(path, isDirectory = true)
+            .setResourceValue(true, forKey = NSURLIsExcludedFromBackupKey, error = null)
         return path
     }
 

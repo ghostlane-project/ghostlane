@@ -64,7 +64,8 @@ class QuickSettingsTileService : TileService() {
         // reconnecting are on. A stop that is under way is left alone.
         if (OlcboxVpnState.status.value is VpnStatus.Stopping) return
         if (AutomationControl.tunnelUpOrComingUp()) {
-            stopVpn()
+            // Off is not for whoever picks up a locked phone; on is harmless.
+            if (isLocked) unlockAndRun { stopVpn() } else stopVpn()
         } else {
             // VpnService.prepare() returns null when permission is already held.
             val prepIntent = VpnService.prepare(applicationContext)
