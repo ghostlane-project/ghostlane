@@ -22,7 +22,7 @@ class TunnelDaemonProtocolTest {
         // a Disconnect: nothing of the session is left, the block included.
         assertEquals("{\"verb\":\"stop\"}\n", TunnelDaemonProtocol.stopRequest())
         assertEquals("{\"verb\":\"stop\",\"hold\":\"keep\"}\n", TunnelDaemonProtocol.stopRequest(keepHold = true))
-        assertEquals("{\"verb\":\"release\"}\n", TunnelDaemonProtocol.releaseRequest())
+        assertEquals("{\"verb\":\"release\",\"hold\":\"passing\"}\n", TunnelDaemonProtocol.releaseRequest())
     }
 
     @Test

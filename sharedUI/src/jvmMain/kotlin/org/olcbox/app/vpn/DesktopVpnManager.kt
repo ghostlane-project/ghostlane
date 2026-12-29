@@ -989,23 +989,19 @@ class DesktopVpnManager private constructor(
                 }
             activeCorePort = if (isOlcrtc) null else effectiveSocksPort
 
-            // The Mac's kill switch ([MacKillSwitch]). Behind a block that
-            // stands, from a tunnel that died or from a session being
-            // restarted, nothing of a line's gets out except in the tunnel's
-            // group, and no name can be asked by the app or the system.
+            // The Mac's hold ([MacKillSwitch]). Behind it nothing of a line's
+            // gets out except in the tunnel's group, so in tunnel mode every
+            // line's program, a room's engine and a core alike, is the helper's
+            // to run. A helper that cannot run one is not connected with: the
+            // line would be refused, or the tunnel would have to run unheld.
             val helper = if (desktopMode == DesktopMode.MacTun) macOsTunController.helperNow() else null
-            // So a line's program under the switch, a room's engine and a core
-            // alike, is the helper's to run, in the group the block lets out,
-            // and is then started as it is without the switch: first, by the
-            // interface that carries the internet, whether a block stands or
-            // not. Started by the app instead (as a helper that cannot run it
-            // still has it, behind its tunnel), its sockets, which it binds to
-            // that interface, left beside the tunnel in its own name and were
-            // refused: a room with UDP alone could not be joined at all, and
-            // what a core sends past the VPN went nowhere.
-            val order = MacKillSwitch.order(helper, _socksProxySettings.value.killSwitch, isRoom = isOlcrtc)
-            val lineByHelper = order.lineByHelper
-            val tunFirst = order.tunFirst
+            if (helper != null && !helper.current) {
+                error(
+                    "the tunnel helper does not answer or is from an older build; restart the Mac, " +
+                        "then connect again"
+                )
+            }
+            val lineByHelper = desktopMode == DesktopMode.MacTun
             // Whom a line of this session asks for names, its first as those
             // of another location later: the resolvers the machine really has.
             // Never the tunnel's, which answers with addresses that exist only
@@ -1013,7 +1009,7 @@ class DesktopVpnManager private constructor(
             // name: the system's resolver is the machine's.
             val ownResolvers = if (desktopMode == DesktopMode.SystemProxy) null else machinesResolvers
 
-            /** The session's first line, before its tunnel or, under the Mac's block, behind it. */
+            /** The session's first line, started before its tunnel. */
             suspend fun startFirstLine() {
                 if (isOlcrtc) {
                     process = startOlcRtcProcessWithFallback(
@@ -1064,7 +1060,7 @@ class DesktopVpnManager private constructor(
                 }
             }
 
-            if (!tunFirst) startFirstLine()
+            startFirstLine()
 
             if (requestGeneration != generation) {
                 throw CancellationException("Desktop start superseded")
@@ -1104,40 +1100,13 @@ class DesktopVpnManager private constructor(
                     ).login,
                     sourceInUsername = outsideApps.isNotEmpty()
                 )
-                DesktopMode.MacTun -> {
-                    letsEveryLineOut = startMacTun(
-                        corePort = frontPort ?: effectiveSocksPort,
-                        frontStands = frontPort != null,
-                        isOlcrtc = isOlcrtc,
-                        socksSettings = socksSettings,
-                        location = location,
-                        lineComesAfter = tunFirst
-                    )
-                    if (tunFirst) {
-                        if (!letsEveryLineOut) {
-                            error(
-                                "the kill switch's block stands and this tunnel can let no line out of itself: " +
-                                    "the interface that carries the internet could not be found"
-                            )
-                        }
-                        addLog(
-                            "macOS TUN: the kill switch's block stands, so the tunnel is up first and the line " +
-                                "is started behind it"
-                        )
-                        // Not before the tun names the programs behind its
-                        // connections: until then the rule that lets a line's
-                        // binary out matches nothing, and what the line dials
-                        // is handed back to the line.
-                        macOsTunController.awaitNamesPrograms()
-                        if (requestGeneration != generation) {
-                            throw CancellationException("Desktop start superseded")
-                        }
-                        startFirstLine()
-                        if (requestGeneration != generation) {
-                            throw CancellationException("Desktop start superseded")
-                        }
-                    }
-                }
+                DesktopMode.MacTun -> letsEveryLineOut = startMacTun(
+                    corePort = frontPort ?: effectiveSocksPort,
+                    frontStands = frontPort != null,
+                    isOlcrtc = isOlcrtc,
+                    socksSettings = socksSettings,
+                    location = location
+                )
                 DesktopMode.SystemProxy ->
                     startSystemProxy(
                         // The cores and the front listen without authentication;
@@ -1543,14 +1512,7 @@ class DesktopVpnManager private constructor(
         frontStands: Boolean,
         isOlcrtc: Boolean,
         socksSettings: DesktopSocksProxySettings,
-        location: LocationConfig,
-        /**
-         * The line is started after this tunnel, behind it, because the kill
-         * switch's block stands ([startDesktopMode]). No name can be asked
-         * there, so a server that has one is let out by the address it was
-         * last given.
-         */
-        lineComesAfter: Boolean = false
+        location: LocationConfig
     ): Boolean {
         // The Mac's tunnel is hev behind ghostlane-engine, asked of the helper
         // in fields. The helper takes no config and no rule-set file, and has
@@ -1560,16 +1522,14 @@ class DesktopVpnManager private constructor(
         // (#139): switched off before the tunnel, bounded, never a reason to fail.
         clearOwnProxyLeftovers()
         val server = serverEndpoint(location)?.first
-        val named = server?.takeUnless(XrayConfig::isIpLiteral)
-        val address = if (lineComesAfter) named?.let(engine.line::lastAddressOf) else lineServer
         val letsEveryLineOut = macOsTunController.start(
             corePort = corePort,
             // The tun's hev signs in to the engine's port with the login the
             // olcRTC engine demands; the cores' own inbounds have no auth.
             username = if (isOlcrtc && !frontStands) socksSettings.username else "",
             password = if (isOlcrtc && !frontStands) socksSettings.password else "",
-            serverHost = server.takeUnless { lineComesAfter && named != null && address == null },
-            serverAddress = address,
+            serverHost = server,
+            serverAddress = lineServer,
             killSwitch = _socksProxySettings.value.killSwitch,
         )
         macTunActive = true
@@ -3931,8 +3891,7 @@ class DesktopVpnManager private constructor(
     }
 
     /** Whether this line's program is the Mac helper's to run: the kill switch is on, or its block stands. */
-    private fun SessionLine.runByHelper(): Boolean =
-        desktopMode == DesktopMode.MacTun && macOsTunController.runsLineUnder(_socksProxySettings.value.killSwitch)
+    private fun SessionLine.runByHelper(): Boolean = desktopMode == DesktopMode.MacTun
 
     /** What a restart leaves in place, as the log names it. */
     private fun SessionLine.heldName(): String =

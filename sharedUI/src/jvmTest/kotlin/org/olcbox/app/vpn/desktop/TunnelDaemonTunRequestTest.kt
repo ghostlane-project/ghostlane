@@ -25,7 +25,7 @@ class TunnelDaemonTunRequestTest {
         login = SocksLogin("ghostlane", "p4ss w'rd"),
         exclude = listOf("203.0.113.7/32", "2001:db8::7/128"),
         names = DaemonMapDns.ADDRESS,
-        hold = DaemonHold(interfaceName = "utun225", passes = listOf("203.0.113.7"))
+        hold = DaemonHold(interfaceName = "utun225", keep = false)
     )
 
     @Test
