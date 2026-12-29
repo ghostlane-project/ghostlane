@@ -1,0 +1,19 @@
+name: tab order
+on: { push: { branches: ['lab/tab-order'] } }
+permissions: { contents: read }
+jobs:
+  tab:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy: { fail-fast: false, matrix: { wm: [none, openbox, xfwm4], link: [with, without] } }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb xdotool imagemagick fuse3 openbox xfwm4 dbus-x11 > /dev/null
+          curl -fsSL -o app.AppImage https://github.com/ghostlane-project/ghostlane/releases/download/v1.0.559/Ghostlane-linux-x64.AppImage
+          chmod +x app.AppImage
+          bash tab.sh ${{ matrix.wm }} ${{ matrix.link }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with: { name: 'shots-${{ matrix.wm }}-${{ matrix.link }}', path: shots/, retention-days: 3 }
