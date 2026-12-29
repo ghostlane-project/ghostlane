@@ -523,6 +523,34 @@ jobs:
         if: ${{ !cancelled() }}
         run: scripts/test-ios-room-list.sh
 
+  mac-hev-kept:
+    # Whether the hev of the next job is kept already, asked on Linux. A kept
+    # tree answers any system alike, and a Mac with the pinned Xcode, which
+    # may take an hour to come, is wanted only to make one.
+    needs: scope
+    if: needs.scope.outputs.mac_helper == 'true' && !cancelled()
+    name: Is hev for macOS kept
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      HEV_SOURCE: androidApp/src/main/jni/hev-socks5-tunnel
+    outputs:
+      kept: ${{ steps.hev-cache.outputs.cache-hit }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Which tree of hev
+        id: hev
+        run: echo "tree=$(git rev-parse "HEAD:$HEV_SOURCE")" >> "$GITHUB_OUTPUT"
+      - name: Is hev for macOS kept
+        id: hev-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: out/hev-macos
+          key: core-build-hev-macos-${{ steps.hev.outputs.tree }}-${{ hashFiles('scripts/build-hev-macos.sh') }}-xc${{ hashFiles('scripts/xcode-pin.sh') }}
+          lookup-only: true
+
   mac-hev:
     # hev for the helper's checks, made as the Core build makes it
     # (core-build.yml, its Apple job): on its image and its Xcode, by the same
@@ -531,8 +559,8 @@ jobs:
     # that build kept there; a branch makes it once and keeps it for its next
     # push. Not on the newest image: the clang of its Xcode refuses the tree
     # as it stands (-Werror, -Wuninitialized-const-pointer).
-    needs: scope
-    if: needs.scope.outputs.mac_helper == 'true' && !cancelled()
+    needs: [scope, mac-hev-kept]
+    if: needs.scope.outputs.mac_helper == 'true' && needs.mac-hev-kept.outputs.kept != 'true' && !cancelled()
     name: hev for the macOS tunnel helper
     runs-on: xcode-27
     timeout-minutes: 20
