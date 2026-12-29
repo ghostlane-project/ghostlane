@@ -566,6 +566,7 @@
     <string name="update_download_failed">Не удалось скачать: %1$s</string>
     <string name="update_downloading">Скачиваем %1$s…</string>
     <string name="update_installing">Устанавливаем %1$s</string>
+    <string name="update_not_this_app">Скачанный файл не является новой сборкой этого приложения, поэтому он не установлен.</string>
     <string name="update_replaced">Закройте Ghostlane и откройте снова, чтобы запустить новую версию.</string>
     <string name="update_replaced_title">Установлено</string>
     <string name="update_saved">Закройте Ghostlane, затем откройте этот файл:\n%1$s</string>

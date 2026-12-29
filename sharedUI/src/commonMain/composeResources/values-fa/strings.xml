@@ -566,6 +566,7 @@
     <string name="update_download_failed">دانلود ناموفق بود: %1$s</string>
     <string name="update_downloading">در حال دانلود %1$s…</string>
     <string name="update_installing">در حال نصب %1$s</string>
+    <string name="update_not_this_app">فایل دریافت‌شده نسخهٔ تازه‌تر این برنامه نیست، بنابراین نصب نشد.</string>
     <string name="update_replaced">برای اجرای نسخهٔ جدید، Ghostlane را ببندید و دوباره باز کنید.</string>
     <string name="update_replaced_title">به‌روزرسانی نصب شد</string>
     <string name="update_saved">Ghostlane را ببندید و سپس این فایل را باز کنید:\n%1$s</string>

@@ -566,6 +566,7 @@
     <string name="update_download_failed">下载失败：%1$s</string>
     <string name="update_downloading">正在下载 %1$s…</string>
     <string name="update_installing">正在安装 %1$s</string>
+    <string name="update_not_this_app">下载的文件不是本应用的更新版本，因此未安装。</string>
     <string name="update_replaced">退出 Ghostlane 后重新打开，即可使用新版本。</string>
     <string name="update_replaced_title">更新已安装</string>
     <string name="update_saved">请先退出 Ghostlane，然后打开此文件：\n%1$s</string>
