@@ -6,7 +6,7 @@
 Fails, naming the file, when
   - a relative link, picture or anchor in a document leads nowhere;
   - an address of the documentation site, in a document or in the app, is not a page of it;
-  - a guide and its Russian page differ in the number or the levels of their headings,
+  - a guide, or the README, and its Russian page differ in the number or the levels of their headings,
     or a page of the site's Users section and its Persian page do;
   - a response header the app reads from a server list is missing from a provider guide
     (the names are read from the app's own code);
@@ -26,7 +26,7 @@ import xml.etree.ElementTree
 # Documents whose links are followed. Not the vendored READMEs under androidApp.
 DOCUMENTS = ("*.md", "*.MD", "docs/**/*.md", "cli/*.md", "cli/packaging/**/*.md", ".github/**/*.md")
 
-PAIRS = (("docs/support.md", "docs/support.ru.md"), ("docs/providers.md", "docs/providers.ru.md"))
+PAIRS = (("README.en.md", "README.MD"), ("docs/support.md", "docs/support.ru.md"), ("docs/providers.md", "docs/providers.ru.md"))
 # The documentation site's pages for people and for providers: one of each in every language.
 SITE_PAIRED = ("guide", "providers")
 # The Users section is in Persian too; the other sections are shown in English there.
@@ -153,6 +153,9 @@ def site_file(root, page):
         lang, rest = "en", page
     rest = rest.strip("/")
     if not rest:
+        return "docs/site"
+    # The list of versions is made by site/scripts/collect.mjs, out of the pages of them.
+    if rest == "whats-new" and glob.glob(os.path.join(glob.escape(root), "docs", "site", "en", rest, "*.md")):
         return "docs/site"
     for rel in (SITE_MADE.get(rest), "docs/site/%s/%s.md" % (lang, rest), "docs/site/en/%s.md" % rest):
         if rel and os.path.exists(os.path.join(root, rel)):

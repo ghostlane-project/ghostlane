@@ -22,7 +22,7 @@ import xml.dom.minidom
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 CONFIG = ROOT / "docs" / "providers" / "remnawave-subpage-config.json"
-README = ROOT / "README.MD"
+READMES = [ROOT / "README.MD", ROOT / "README.en.md"]
 SERVER_LISTS = ROOT / "docs" / "site" / "en" / "guide" / "add-servers.md"
 LINK_VECTORS = ROOT / "sharedUI" / "src" / "commonTest" / "resources" / "vectors" / "links.json"
 DESKTOP_DIR = ROOT / "sharedUI" / "src" / "jvmMain" / "kotlin" / "org" / "olcbox" / "app" / "desktop"
@@ -208,7 +208,7 @@ class TheConfig(unittest.TestCase):
         )
 
     def test_every_install_button_opens_a_store_the_readme_carries_or_downloads_a_file_the_release_makes(self):
-        readme = README.read_text(encoding="utf-8")
+        readmes = {path.name: path.read_text(encoding="utf-8") for path in READMES}
         # The names without a version that every release carries: the second
         # word of each pair in the script that copies them.
         made = set(re.findall(r'^  "Ghostlane-\$\{version\}-\S+ (Ghostlane-\S+)"$', STABLE_NAMES.read_text(encoding="utf-8"), re.MULTILINE))
@@ -225,7 +225,8 @@ class TheConfig(unittest.TestCase):
                     self.assertIn(name, made, "%s: no release carries a file named %s, the button would open nothing" % (platform, name))
                     downloaded.append(name)
                 else:
-                    self.assertTrue(link in readme, "%s: %s is not a store the README names" % (platform, link))
+                    for name, readme in readmes.items():
+                        self.assertTrue(link in readme, "%s: %s is not a store %s names" % (platform, link, name))
             # A page of sixty files is no place to send a provider's customer:
             # the button gives the one file that fits.
             self.assertEqual(DOWNLOADS.get(platform, []), downloaded, platform)

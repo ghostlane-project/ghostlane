@@ -5,7 +5,7 @@ The text comes from docs/play/listing.md — the code block under each of
 **App name**, **Short description** and **Full description** — so the document
 the user reads and the store agree by construction. Images come from docs/play/:
 the icon is made by scripts/store-pictures.py, the feature graphic is drawn by
-the app's own code (StoreArtRenderTest).
+tools/store-pictures from the app's own screens.
 
 What the API will not do, by Google's design: the privacy policy URL, the App
 content declarations and the category live in the console and stay a human's

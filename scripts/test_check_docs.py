@@ -41,6 +41,8 @@ class Tree(unittest.TestCase):
         self.write("docs/site/ru/providers/headers.md", GUIDE)
         self.write("docs/a.md", "# A\n\n## Two words, `code`\n\n## Twice\n\n## Twice\n\n## Где что\n")
         self.write("docs/pic.png", "x")
+        self.write("docs/site/en/whats-new/1.0.2.md", "# 1.0.2\n")
+        self.write("README.en.md", "[a](docs/a.md)\n")
         self.write("README.MD", "[a](docs/a.md#two-words-code) [b](docs/a.md#twice-1) [c](docs/a.md#где-что)\n"
                                 '<img src="docs/pic.png"> ![p](docs/pic.png) [w](https://example.com/x) [s](ghostlane://add)\n'
                                 "```\n[not](read.md)\n```\n`[nor](this.md)`\n")
@@ -88,13 +90,22 @@ class Tree(unittest.TestCase):
         site = "https://ghostlane-project.github.io/"
         self.write("docs/b.md", " ".join((
             "<%s>" % site, "[r](%sru/)" % site, "%sguide/settings/." % site, "[f](%sfa/guide/settings/)" % site,
-            "[e](%sru/dev/build/#on-linux)" % site, "[p](%sru/guide/privacy/)" % site,
+            "[e](%sru/dev/build/#on-linux)" % site, "[p](%sru/guide/privacy/)" % site, "[n](%sru/whats-new/)" % site,
             "%sghostlane/apt" % site, "[m](%ssitemap.xml)" % site)))
         self.assertEqual([], self.problems(docs.check_site_addresses))
 
     def test_an_address_of_no_page_fails_in_a_document(self):
         self.write("docs/b.md", "[x](https://ghostlane-project.github.io/ru/guide/gone/)\n")
         self.one(docs.check_site_addresses, "docs/b.md: the site has no page ru/guide/gone/")
+
+    def test_the_list_of_versions_is_no_page_without_a_version(self):
+        (self.root / "docs/site/en/whats-new/1.0.2.md").unlink()
+        self.write("docs/b.md", "[x](https://ghostlane-project.github.io/whats-new/)\n")
+        self.one(docs.check_site_addresses, "docs/b.md: the site has no page whats-new/")
+
+    def test_a_heading_of_one_readme_only_fails(self):
+        self.write("README.en.md", "## Download\n")
+        self.one(docs.check_pairs, "README.en.md and README.MD differ in their headings")
 
     def test_an_address_of_no_heading_fails(self):
         self.write("docs/b.md", "[x](https://ghostlane-project.github.io/guide/settings/#gone)\n")
