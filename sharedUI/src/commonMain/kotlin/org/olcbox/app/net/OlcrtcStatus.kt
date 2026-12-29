@@ -122,6 +122,9 @@ class OlcrtcStatusClient(
     suspend fun slotsFor(keyHex: String): OlcrtcSlots? =
         (statusFor(keyHex) as? OlcrtcNodeStatus.Occupancy)?.slots
 
+    /** Ends the client this asks with; for one made for a single pass. */
+    fun close() = httpClient.close()
+
     /**
      * What the coordinator says about this key.
      *

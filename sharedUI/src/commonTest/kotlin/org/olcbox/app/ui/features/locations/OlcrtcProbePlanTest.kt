@@ -21,7 +21,7 @@ class OlcrtcProbePlanTest {
             id = "https://meet.example/$id",
             key = key,
             kind = kind,
-            bypassProvider = "jitsi",
+            bypassProvider = "telemost",
             transport = "datachannel"
         ),
         subscriptionUrl = subscriptionUrl
@@ -38,6 +38,14 @@ class OlcrtcProbePlanTest {
             listOf(item("sub", "https://proofkit.org/sub/t"), item("custom", null), item("blank", "  "))
         )
         assertEquals(listOf("sub" to "key-sub"), targets)
+    }
+
+    @Test
+    fun aJitsiRoomIsNeverAskedAbout() {
+        val jitsi = item("own", "https://proofkit.org/sub/t").let {
+            it.copy(config = it.config?.copy(bypassProvider = "jitsi"))
+        }
+        assertEquals(emptyList(), OlcrtcProbePlan.targets(listOf(jitsi)))
     }
 
     @Test

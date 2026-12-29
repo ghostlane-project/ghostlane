@@ -1,5 +1,6 @@
 package org.olcbox.app.data.datasource
 
+import org.olcbox.app.data.model.isDirectionMark
 import org.olcbox.app.data.model.SubscriptionMetadata
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
@@ -121,8 +122,7 @@ internal fun sellerText(raw: String, limit: Int): String? {
         val width = if (c.isHighSurrogate() && i + 1 < text.length && text[i + 1].isLowSurrogate()) 2 else 1
         val piece = text.substring(i, i + width)
         i += width
-        val code = c.code
-        if (width == 1 && (code in 0x202A..0x202E || code in 0x2066..0x2069 || code == 0x200E || code == 0x200F || code == 0x061C || code == 0xFEFF)) continue
+        if (width == 1 && isDirectionMark(c)) continue
         if (width == 1 && (c.isWhitespace() || c.isISOControl())) {
             gap = pieces.isNotEmpty()
             continue

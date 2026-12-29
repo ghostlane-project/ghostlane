@@ -155,7 +155,9 @@ data class HomeChrome(
     /** A second button beside [action]: Disconnect, while the tunnel holds for a server to be picked. */
     val secondaryAction: PkAction? = null,
     /** A calm line under the strip about how this session covers the computer, or null. */
-    val modeNote: String? = null
+    val modeNote: String? = null,
+    /** A calm line that the server list sends some traffic past the tunnel, or null. */
+    val routeNote: String? = null
 )
 
 /** Everything the scrolling list needs to draw itself. */
@@ -201,6 +203,7 @@ data class HomeCallbacks(
     val onActionClick: () -> Unit,
     val onDismissNotice: () -> Unit,
     val onModeNoteClick: () -> Unit = {},
+    val onRouteNoteClick: () -> Unit = {},
     val onPullToRefresh: () -> Unit,
     val onLocationSelected: (String) -> Unit,
     val onLowestSelected: (subscriptionUrl: String, fallbackLocationId: String) -> Unit,
@@ -540,6 +543,7 @@ private fun HomeStatus(chrome: HomeChrome, callbacks: HomeCallbacks, withNotice:
             traffic = chrome.traffic
         )
         chrome.modeNote?.let { PkModeNote(it, callbacks.onModeNoteClick) }
+        chrome.routeNote?.let { PkModeNote(it, callbacks.onRouteNoteClick) }
         if (withNotice) {
             chrome.notice?.let { notice ->
                 Spacer(Modifier.height(11.dp))

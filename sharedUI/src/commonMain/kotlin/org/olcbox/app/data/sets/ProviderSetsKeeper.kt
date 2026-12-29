@@ -15,6 +15,7 @@ import kotlinx.io.RawSource
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import org.olcbox.app.data.model.providerRoutingPlan
 import org.olcbox.app.data.model.LocationBundleV4
 import org.olcbox.app.data.model.ProviderSets
 import org.olcbox.app.data.model.RouteStep
@@ -107,7 +108,7 @@ class ProviderSetsKeeper internal constructor(
     suspend fun keep(bundle: LocationBundleV4, proxy: SubscriptionFetchProxy? = null, renew: Boolean = true) {
         val wanted = bundle.locations
             .filter { bundle.settings.providerRoutingOn(it.subscriptionUrl) }
-            .mapNotNull { it.metadata?.subscription?.routing?.sets }
+            .mapNotNull { it.providerRoutingPlan()?.sets }
             .filterNot { it.isEmpty() }
             .distinct()
             .associateBy { it.key() }

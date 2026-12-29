@@ -85,6 +85,9 @@ class IosVpnManager(
     private val providerSets: ProviderSetsKeeper = IosProviderSets.keeper()
 ) : VpnManager {
 
+    /** The packet tunnel takes the whole device, the app's own requests with it. */
+    override val tunnelCarriesOwnRequests: Boolean get() = true
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val mutex = Mutex()
 

@@ -17,6 +17,7 @@ import org.olcbox.app.net.LinkParser
 import org.olcbox.app.net.LocationKind
 import org.olcbox.app.net.transportKind
 import org.olcbox.app.net.OutboundSpec
+import org.olcbox.app.ui.features.home.browsableLink
 
 @Serializable
 data class LocationConfig(
@@ -47,7 +48,7 @@ data class LocationConfig(
         val provider = normalizeProvider(bypassProvider)
         val normalizedTransport = normalizeTransport(transport, provider)
         return copy(
-            name = name.trim(),
+            name = plainText(name).trim(),
             id = id.trim(),
             key = key.trim(),
             bypassProvider = provider,
@@ -523,8 +524,9 @@ data class SubscriptionMetadata(
             updateIntervalHours = updateIntervalHours?.coerceIn(MIN_UPDATE_INTERVAL_HOURS, MAX_UPDATE_INTERVAL_HOURS),
             lastRefreshAtEpochMs = lastRefreshAtEpochMs?.takeIf { it > 0 },
             expiresAtEpochMs = expiresAtEpochMs?.takeIf { it > 0 },
-            supportUrl = supportUrl.cleanMetadataValue(),
-            webPageUrl = webPageUrl.cleanMetadataValue(),
+            // Web addresses only, whoever wrote the bundle: these are opened by a tap.
+            supportUrl = supportUrl?.let(::browsableLink),
+            webPageUrl = webPageUrl?.let(::browsableLink),
             announce = announce.cleanMetadataValue()?.take(ANNOUNCE_MAX_CHARS),
             fallbackUrl = fallbackUrl.cleanMetadataValue(),
             // The seller's words were cut when read, by characters: not cut again here by units.
@@ -783,7 +785,7 @@ data class LocationEntry(
 }
 
 private fun String?.cleanMetadataValue(): String? {
-    return this?.trim()?.takeIf { it.isNotEmpty() }
+    return this?.let(::plainText)?.trim()?.takeIf { it.isNotEmpty() }
 }
 
 @Serializable

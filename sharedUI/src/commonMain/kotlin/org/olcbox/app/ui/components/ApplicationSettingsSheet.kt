@@ -1,5 +1,6 @@
 package org.olcbox.app.ui.components
 
+import multiplatform_app.sharedui.generated.resources.socks_open_on_computer
 import multiplatform_app.sharedui.generated.resources.theme_system
 import multiplatform_app.sharedui.generated.resources.theme_light
 import multiplatform_app.sharedui.generated.resources.theme_dark
@@ -388,6 +389,8 @@ fun ApplicationSettingsSheet(
     onReplayOnboarding: () -> Unit = {},
     /** Opened from a line that is about the connection mode: straight to it, with Back going up as ever. */
     startAtConnectionMode: Boolean = false,
+    /** Opened from the home screen's line about where a list sends traffic. */
+    startAtRouting: Boolean = false,
     /** Opens a web page in the system's browser: the help, the privacy policy, the source. */
     onOpenUrl: (String) -> Unit = {},
     /**
@@ -397,7 +400,13 @@ fun ApplicationSettingsSheet(
     onQuit: (() -> Unit)? = null
 ) {
     var route by remember {
-        mutableStateOf(if (startAtConnectionMode) SharedSettingsRoute.ConnectionMode else SharedSettingsRoute.Hub)
+        mutableStateOf(
+            when {
+                startAtConnectionMode -> SharedSettingsRoute.ConnectionMode
+                startAtRouting -> SharedSettingsRoute.Routing
+                else -> SharedSettingsRoute.Hub
+            }
+        )
     }
 
     // The hub's place in its list is kept here, above the pages, so that coming
@@ -943,6 +952,11 @@ private fun SharedSocksProxySettingsContent(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
+            Text(
+                stringResource(Res.string.socks_open_on_computer),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
             if (settings.lanSharingSupported) {
                 SharedSectionLabel(stringResource(Res.string.lan_sharing))
                 ConnectionSwitchRow(

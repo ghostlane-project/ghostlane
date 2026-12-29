@@ -221,6 +221,9 @@
     <string name="lowest_tag_caps">خودکار</string>
     <string name="measure_latency">اندازه‌گیری تأخیر</string>
     <string name="mismatch_caption_caps">پیوند %1$s می‌خواهد · %2$s با %3$s کار می‌کند</string>
+    <string name="server_note_local">در شبکهٔ خودتان</string>
+    <string name="server_note_not_encrypted">بدون رمزگذاری</string>
+    <string name="server_note_unverified">گواهی بررسی نمی‌شود</string>
     <string name="mismatch_explanation">این پیوند %1$s می‌خواهد، اما Ghostlane اتاق‌های %2$s را روی %3$s اجرا می‌کند. انتقال سرور را روی %4$s بگذارید و سپس وصل شوید.</string>
     <string name="mode_full_tunnel">کل دستگاه</string>
     <string name="mode_proxy_description">پراکسی SOCKS روی این دستگاه</string>
@@ -338,6 +341,7 @@
     <string name="refresh_list_traffic_used">ترافیک این فهرست تمام شده است. از ارائه‌دهنده‌تان بپرسید.</string>
     <string name="refresh_empty">این فهرست سروری ندارد. از ارائه‌دهنده‌تان بپرسید.</string>
     <string name="refresh_too_large">این فهرست برای دریافت بیش از حد بزرگ است. از ارائه‌دهنده‌تان بپرسید.</string>
+    <string name="refresh_not_encrypted">این فهرست باید رمزگذاری‌شده برسد و این‌طور نیست. استفاده نشد. شبکهٔ دیگری را امتحان کنید یا از ارائه‌دهنده‌تان بپرسید.</string>
     <string name="refresh_rejected">سرور ارائه‌دهنده فهرست را نپذیرفت%1$s. از ارائه‌دهنده‌تان بپرسید که هنوز معتبر است یا نه.</string>
     <string name="refresh_server_error">سروری که فهرست شما را نگه می‌دارد مشکل دارد%1$s. بعداً دوباره تلاش کنید.</string>
     <string name="refresh_server_list">به‌روزرسانی فهرست سرورها</string>
@@ -478,6 +482,8 @@
     <string name="socks_lan_sharing">SOCKS5 و اشتراک در شبکهٔ محلی</string>
     <string name="socks_proxy">پراکسی SOCKS5</string>
     <string name="socks_saved">پراکسی SOCKS ذخیره شد</string>
+    <string name="socks_open_on_computer">در حالت پروکسی، برنامه‌های دیگر و کاربران دیگر این رایانه می‌توانند از این درگاه استفاده کنند. ورودی که اینجا تنظیم شده در آن حالت از آن محافظت نمی‌کند.</string>
+    <string name="socks_open_on_phone">در حالت پروکسی، برنامه‌های دیگر این دستگاه می‌توانند به این درگاه دسترسی داشته باشند. برای استفاده از آن به ورود زیر نیاز دارند.</string>
     <string name="sort_alphabetical">بر اساس نام</string>
     <string name="sort_as_served_caps">ترتیب ارائه‌دهنده</string>
     <string name="sort_az_caps">بر اساس نام</string>
@@ -517,6 +523,8 @@
     <string name="status_connected">متصل</string>
     <string name="status_connecting">در حال اتصال</string>
     <string name="status_proxy_only">فقط برنامه‌هایی که از پراکسی سیستم استفاده می‌کنند از VPN می‌روند</string>
+    <string name="home_list_sends_part_direct">بخشی از ترافیک طبق قواعد این فهرست مستقیم می‌رود</string>
+    <string name="home_list_sends_all_but_listed_direct">طبق قواعد این فهرست، همه چیز جز سایت‌های نام‌برده مستقیم می‌رود</string>
     <string name="status_no_server_list">فهرست سروری نیست</string>
     <string name="status_not_connected">متصل نیست</string>
     <string name="status_pick_server">یک سرور انتخاب کنید</string>
@@ -646,6 +654,13 @@
     <string name="import_confirm_add">افزودن</string>
     <string name="import_confirm_many_body">برنامه یا پیوند دیگری می‌خواهد %1$d سرور را از این نشانی‌ها اضافه کند:\n%2$s\nتا زمانی که تأیید نکنید چیزی دریافت نمی‌شود.</string>
     <string name="import_confirm_more">و %1$d مورد دیگر</string>
+    <string name="import_confirm_room">اتاقی در %1$s</string>
+    <string name="import_confirm_own_list_body">فهرست سرورها از اینجا افزوده شود:\n%1$s</string>
+    <string name="import_confirm_unprotected">این نشانی محافظت‌شده نیست: هر کسی در مسیر می‌تواند سرورهای این فهرست را عوض کند.</string>
+    <string name="import_left_out">فقط %1$d سرور نخست افزوده شد. فهرست سرورهای بیشتری دارد.</string>
+    <string name="import_restore_title">سرورهای ذخیره‌شده بازیابی شوند؟</string>
+    <string name="import_restore_confirm">بازیابی</string>
+    <string name="import_restore_body">این فایل نسخهٔ ذخیره‌شدهٔ فهرستی با %1$d سرور است:\n%2$s\nبازیابی آن ممکن است سرورهای کنونی شما را جایگزین کند و نشانی و قواعد مسیریابی هر فهرست را نگه می‌دارد. فقط فایلی را بازیابی کنید که خودتان ذخیره کرده‌اید.</string>
     <string name="import_busy">پیوند دیگری منتظر پاسخ شماست. ابتدا به آن پاسخ دهید، سپس این پیوند را دوباره باز کنید.</string>
     <string name="outside_apps_title">برنامه‌های خارج از VPN</string>
     <string name="outside_apps_intro">این برنامه‌ها از VPN استفاده نمی‌کنند و مستقیم از اتصال خود این رایانه به اینترنت می‌روند؛ پس سایت‌ها و طرف‌های دیگر نشانی واقعی آن را می‌بینند. بقیهٔ برنامه‌ها همچنان از VPN عبور می‌کنند.</string>

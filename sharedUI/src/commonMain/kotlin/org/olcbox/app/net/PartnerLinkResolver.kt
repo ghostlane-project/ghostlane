@@ -1,5 +1,7 @@
 package org.olcbox.app.net
 
+import org.olcbox.app.data.repository.SubscriptionFetchProxy
+import org.olcbox.app.data.datasource.createProxyHttpClient
 import io.ktor.client.HttpClient
 import io.ktor.client.request.headers
 import io.ktor.client.request.post
@@ -44,6 +46,9 @@ sealed interface PartnerLinkResult {
 
 interface PartnerLinkResolver {
     suspend fun resolve(link: String): PartnerLinkResult
+
+    /** [resolve], asked through the running line where there is a proxy into it. */
+    suspend fun resolveThrough(link: String, proxy: SubscriptionFetchProxy?): PartnerLinkResult = resolve(link)
 }
 
 class HttpPartnerLinkResolver(
@@ -53,12 +58,24 @@ class HttpPartnerLinkResolver(
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    override suspend fun resolve(link: String): PartnerLinkResult {
+    override suspend fun resolve(link: String): PartnerLinkResult = ask(httpClient, link)
+
+    override suspend fun resolveThrough(link: String, proxy: SubscriptionFetchProxy?): PartnerLinkResult {
+        if (proxy == null) return resolve(link)
+        val client = createProxyHttpClient(proxy, ownLogin = true)
+        return try {
+            ask(client, link)
+        } finally {
+            client.close()
+        }
+    }
+
+    private suspend fun ask(client: HttpClient, link: String): PartnerLinkResult {
         val trimmed = link.trim()
         if (!isPartnerLink(trimmed)) return PartnerLinkResult.NotFound
 
         val response = runCatching {
-            httpClient.post("${apiBase.trimEnd('/')}/partners/resolve-link") {
+            client.post("${apiBase.trimEnd('/')}/partners/resolve-link") {
                 headers {
                     append(HttpHeaders.ContentType, ContentType.Application.Json.toString())
                     append(HttpHeaders.UserAgent, CurrentAppInfo.userAgent)

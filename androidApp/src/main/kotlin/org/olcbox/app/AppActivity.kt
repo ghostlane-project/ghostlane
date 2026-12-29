@@ -1,5 +1,6 @@
 package org.olcbox.app
 
+import org.olcbox.app.vpn.ownRequestWay
 import org.olcbox.app.ui.tv.TelevisionAware
 import android.content.Intent
 import android.os.Build
@@ -60,7 +61,8 @@ class AppActivity : ComponentActivity() {
             providerSets = AndroidProviderSets.keeper(applicationContext)
         )
         val locationViewModel = LocationViewModel(
-            locationsRepository = locationsRepository
+            locationsRepository = locationsRepository,
+            ownRequestWay = { vpnManager.ownRequestWay() }
         )
 
         // The bars and the window in the chosen look; the theme keeps them so.

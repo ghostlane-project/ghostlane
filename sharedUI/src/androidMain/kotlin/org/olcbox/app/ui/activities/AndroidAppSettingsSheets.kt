@@ -1,5 +1,6 @@
 package org.olcbox.app.ui.activities
 
+import multiplatform_app.sharedui.generated.resources.socks_open_on_phone
 import org.olcbox.app.ui.components.limeTextButton
 import multiplatform_app.sharedui.generated.resources.logs_scrubbed
 import multiplatform_app.sharedui.generated.resources.settings_app_updates
@@ -458,7 +459,8 @@ internal fun AppSettingsSheet(
 
 internal enum class AppSettingsInitialRoute {
     Hub,
-    SplitTunneling
+    SplitTunneling,
+    Routing
 }
 
 @Composable
@@ -586,6 +588,11 @@ private fun SocksProxySettingsContent(
             enabled
 
     SettingsPage {
+        Text(
+            stringResource(Res.string.socks_open_on_phone),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
         SocksProxySettingsForm(
             host = editedHost,
             port = editedPort,
@@ -1515,6 +1522,7 @@ private fun AppSettingsInitialRoute.toRoute(): AppSettingsRoute {
     return when (this) {
         AppSettingsInitialRoute.Hub -> AppSettingsRoute.Hub
         AppSettingsInitialRoute.SplitTunneling -> AppSettingsRoute.SplitTunneling
+        AppSettingsInitialRoute.Routing -> AppSettingsRoute.Routing
     }
 }
 
