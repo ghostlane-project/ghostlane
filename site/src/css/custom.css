@@ -124,6 +124,9 @@ h1, h2, h3 { letter-spacing: -0.01em; }
   .navbar__items .navbar__link.gl-version { min-height: 44px; }
   .navbar-sidebar .menu__link { min-height: 44px; align-items: center; }
   .footer__link-separator { visibility: hidden; margin: 0 .25rem; }
+  .navbar__brand, .navbar__search-input { min-height: 44px; }
+  .navbar__search-input { height: 44px; }
+  .navbar-sidebar button, div[class*='codeBlockContainer'] button { min-width: 44px; min-height: 44px; }
   /* room for the search button, which lies over the right end of the header */
   .navbar__items--right { padding-right: 3.5rem; }
   .markdown table th, .markdown table td { min-width: 7.5rem; }
