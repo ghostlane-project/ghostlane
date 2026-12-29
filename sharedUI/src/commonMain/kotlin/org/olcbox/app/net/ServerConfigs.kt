@@ -96,6 +96,17 @@ object ServerConfigs {
     private fun JsonObject.xrayHop(): String =
         obj("streamSettings").obj("sockopt").text("dialerProxy").ifEmpty { obj("proxySettings").text("tag") }
 
+    /**
+     * What a VLESS user's `encryption` says: empty for a line without it, the
+     * value of Xray's VLESS Encryption as it stands (its keys go by their case),
+     * and null for one the app does not have.
+     */
+    private fun vlessEncryption(said: String): String? = when {
+        said.isEmpty() || said.equals("none", ignoreCase = true) -> ""
+        said.startsWith("mlkem768x25519plus.") -> said
+        else -> null
+    }
+
     /** What a tag says of its server: nothing, when it is the word every config uses. */
     private fun nameOf(tag: String): String =
         if (tag == "proxy" || listOf("proxy-", "proxy_", "bal-").any { tag.startsWith(it) }) "" else tag
@@ -116,7 +127,7 @@ object ServerConfigs {
             "hysteria", "hysteria2" -> "hysteria2"
             else -> return null
         }
-        if (protocol == "vless" && user.text("encryption").lowercase() !in setOf("", "none")) return null
+        val encryption = if (protocol == "vless") vlessEncryption(user.text("encryption")) ?: return null else ""
         if (protocol == "hysteria2" &&
             listOf(settings.text("version"), hysteria.text("version")).any { it != "" && it != "2" }
         ) {
@@ -148,6 +159,7 @@ object ServerConfigs {
                 else -> user.text("password")
             }.ifEmpty { return null },
             method = if (protocol == "ss") user.text("method") else user.text("security"),
+            encryption = encryption,
             flow = user.text("flow"),
             alterId = user.text("alterId"),
             obfs = masks.obfs,
@@ -317,7 +329,7 @@ object ServerConfigs {
         ) {
             return null
         }
-        if (protocol == "vless" && proxy.text("encryption").lowercase() !in setOf("", "none")) return null
+        val encryption = if (protocol == "vless") vlessEncryption(proxy.text("encryption")) ?: return null else ""
         if (protocol == "hysteria2" && proxy.text("obfs").lowercase() !in OBFUSCATIONS) return null
         val transport = when (protocol) {
             "ss", "hysteria2" -> Transport("tcp")
@@ -355,6 +367,7 @@ object ServerConfigs {
             credential = proxy.text(if (protocol == "vless" || protocol == "vmess") "uuid" else "password")
                 .ifEmpty { return null },
             method = proxy.text("cipher"),
+            encryption = encryption,
             flow = proxy.text("flow"),
             alterId = proxy.text("alterId"),
             obfs = if (proxy.text("obfs").isEmpty()) "" else proxy.text("obfs-password"),
@@ -418,6 +431,8 @@ object ServerConfigs {
         val port: Int,
         val credential: String,
         val method: String,
+        /** VLESS Encryption as the server gave it, empty for a line without. */
+        val encryption: String = "",
         val flow: String,
         val alterId: String,
         val obfs: String,
@@ -472,7 +487,7 @@ object ServerConfigs {
         private fun streamQuery(): List<Pair<String, String?>> {
             val reality = !tls?.publicKey.isNullOrEmpty()
             return listOf(
-                "encryption" to if (protocol == "vless") "none" else "",
+                "encryption" to if (protocol == "vless") encryption.ifEmpty { "none" } else "",
                 "security" to if (tls == null) "none" else if (reality) "reality" else "tls",
                 "sni" to tls?.sni,
                 "fp" to tls?.fingerprint,

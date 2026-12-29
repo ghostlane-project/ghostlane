@@ -1340,7 +1340,7 @@
           "users": [
            {
             "id": "b831381d-6324-4d53-ad4f-8cda48b30811",
-            "encryption": "mlkem768x25519plus.native.0rtt.AAA"
+            "encryption": "another-seal.native.0rtt.AAA"
            }
           ]
          }
@@ -1691,6 +1691,89 @@
    ],
    "links": [
     "vless://b831381d-6324-4d53-ad4f-8cda48b30811@ok.example:443?encryption=none&security=reality&sni=www.example.org&fp=firefox&pbk=PUBKEY_-1&sid=0a1b&spx=%2Fx&type=tcp#fragment"
+   ]
+  },
+  {
+   "name": "xray-vless-encryption",
+   "config": [
+    {
+     "remarks": "Reality",
+     "outbounds": [
+      {
+       "tag": "proxy",
+       "protocol": "vless",
+       "settings": {
+        "vnext": [
+         {
+          "address": "a.example",
+          "port": 443,
+          "users": [
+           {
+            "id": "b831381d-6324-4d53-ad4f-8cda48b30811",
+            "encryption": "mlkem768x25519plus.native.0rtt.AbC-_9",
+            "flow": "xtls-rprx-vision"
+           }
+          ]
+         }
+        ]
+       },
+       "streamSettings": {
+        "network": "raw",
+        "security": "reality",
+        "realitySettings": {
+         "serverName": "www.example.org",
+         "publicKey": "PUBKEY_-1",
+         "shortId": "0a1b",
+         "fingerprint": "firefox"
+        }
+       }
+      },
+      {
+       "tag": "direct",
+       "protocol": "freedom",
+       "settings": {}
+      }
+     ]
+    },
+    {
+     "remarks": "Open",
+     "outbounds": [
+      {
+       "tag": "proxy",
+       "protocol": "vless",
+       "settings": {
+        "vnext": [
+         {
+          "address": "a.example",
+          "port": 80,
+          "users": [
+           {
+            "id": "b831381d-6324-4d53-ad4f-8cda48b30811",
+            "encryption": "mlkem768x25519plus.native.0rtt.AbC-_9"
+           }
+          ]
+         }
+        ]
+       },
+       "streamSettings": {
+        "network": "xhttp",
+        "security": "none",
+        "xhttpSettings": {
+         "path": "/x"
+        }
+       }
+      },
+      {
+       "tag": "direct",
+       "protocol": "freedom",
+       "settings": {}
+      }
+     ]
+    }
+   ],
+   "links": [
+    "vless://b831381d-6324-4d53-ad4f-8cda48b30811@a.example:443?encryption=mlkem768x25519plus.native.0rtt.AbC-_9&security=reality&sni=www.example.org&fp=firefox&pbk=PUBKEY_-1&sid=0a1b&flow=xtls-rprx-vision&type=tcp#Reality",
+    "vless://b831381d-6324-4d53-ad4f-8cda48b30811@a.example:80?encryption=mlkem768x25519plus.native.0rtt.AbC-_9&security=none&type=xhttp&path=%2Fx#Open"
    ]
   },
   {
@@ -2062,10 +2145,17 @@
   },
   {
    "name": "clash-what-no-link-can-say",
-   "text": "proxies:\n- {name: no 0, type: vless, server: a.example, port: 443, uuid: b831381d-6324-4d53-ad4f-8cda48b30811, tls: true, servername: s.example, dialer-proxy: Other}\n- {name: no 1, type: vless, server: a.example, port: 443, uuid: b831381d-6324-4d53-ad4f-8cda48b30811, tls: true, servername: s.example, encryption: mlkem768x25519plus.native.0rtt.KEY}\n- {name: no 2, type: vless, server: a.example, port: 443, uuid: b831381d-6324-4d53-ad4f-8cda48b30811, tls: true, servername: s.example, network: http, http-opts: {method: GET}}\n- {name: no 3, type: vless, server: a.example, port: 443, uuid: b831381d-6324-4d53-ad4f-8cda48b30811, tls: true, servername: s.example, network: kcp}\n- {name: no 4, type: vless, server: a.example, port: 443, uuid: b831381d-6324-4d53-ad4f-8cda48b30811, tls: true, servername: s.example, reality-opts: {short-id: ab}}\n- {name: no 5, type: vless, server: a.example, port: 443, uuid: b831381d-6324-4d53-ad4f-8cda48b30811, tls: true, servername: s.example, ech-opts: {enable: true, config: AAAA}}\n- {name: no 6, type: vless, server: a.example, port: 443, uuid: b831381d-6324-4d53-ad4f-8cda48b30811, tls: true, servername: s.example, shadow-tls-opts: {password: x}}\n- {name: no 7, type: vless, server: a.example, port: 443, uuid: b831381d-6324-4d53-ad4f-8cda48b30811, tls: true, servername: s.example, certificate: ./c.pem}\n- {name: no 8, type: vless, server: a.example, port: 443, uuid: b831381d-6324-4d53-ad4f-8cda48b30811, tls: true, servername: s.example, network: xhttp, xhttp-opts: {path: /x, download-settings: {server: b.example}}}\n- {name: no 9, type: vless, server: a.example, port: 443, uuid: b831381d-6324-4d53-ad4f-8cda48b30811, tls: true, servername: s.example, network: xhttp, xhttp-opts: {path: /x, session-placement: cookie}}\n- {name: no 10, type: vless, server: a.example, port: 443, uuid: b831381d-6324-4d53-ad4f-8cda48b30811, tls: true, servername: s.example, network: xhttp, xhttp-opts: {path: /x, x-padding-obfs-mode: true}}\n- {name: no 11, type: vmess, server: a.example, port: 443, uuid: b831381d-6324-4d53-ad4f-8cda48b30811, alterId: 0, cipher: auto, tls: true, reality-opts: {public-key: K}}\n- {name: no 12, type: trojan, server: a.example, port: 443, password: p, ss-opts: {enabled: true, method: aes-128-gcm, password: q}}\n- {name: no 13, type: ss, server: a.example, port: 443, cipher: aes-128-gcm, password: p, plugin: obfs, plugin-opts: {mode: tls}}\n- {name: no 14, type: hysteria2, server: a.example, port: 443, password: p, obfs: other, obfs-password: x}\n- {name: no 15, type: tuic, server: a.example, port: 443, uuid: b831381d-6324-4d53-ad4f-8cda48b30811, password: p}\n- {name: no 16, type: snell, server: a.example, port: 443, psk: p}\n- {name: no 17, type: vless, server: a.example, port: 0, uuid: b831381d-6324-4d53-ad4f-8cda48b30811}\n- {name: no 18, type: vless, server: a.example, port: 443}\n- {name: no 19, type: vless, port: 443, uuid: b831381d-6324-4d53-ad4f-8cda48b30811}\n- just a text\n- {name: yes, type: vless, server: a.example, port: 443, uuid: b831381d-6324-4d53-ad4f-8cda48b30811, tls: true, servername: s.example, dialer-proxy: DIRECT, ech-opts: {enable: false}, encryption: none}\n- {name: open, type: vless, server: a.example, port: 80, uuid: b831381d-6324-4d53-ad4f-8cda48b30811}\n",
+   "text": "proxies:\n- {name: no 0, type: vless, server: a.example, port: 443, uuid: b831381d-6324-4d53-ad4f-8cda48b30811, tls: true, servername: s.example, dialer-proxy: Other}\n- {name: no 1, type: vless, server: a.example, port: 443, uuid: b831381d-6324-4d53-ad4f-8cda48b30811, tls: true, servername: s.example, encryption: another-seal.native.0rtt.KEY}\n- {name: no 2, type: vless, server: a.example, port: 443, uuid: b831381d-6324-4d53-ad4f-8cda48b30811, tls: true, servername: s.example, network: http, http-opts: {method: GET}}\n- {name: no 3, type: vless, server: a.example, port: 443, uuid: b831381d-6324-4d53-ad4f-8cda48b30811, tls: true, servername: s.example, network: kcp}\n- {name: no 4, type: vless, server: a.example, port: 443, uuid: b831381d-6324-4d53-ad4f-8cda48b30811, tls: true, servername: s.example, reality-opts: {short-id: ab}}\n- {name: no 5, type: vless, server: a.example, port: 443, uuid: b831381d-6324-4d53-ad4f-8cda48b30811, tls: true, servername: s.example, ech-opts: {enable: true, config: AAAA}}\n- {name: no 6, type: vless, server: a.example, port: 443, uuid: b831381d-6324-4d53-ad4f-8cda48b30811, tls: true, servername: s.example, shadow-tls-opts: {password: x}}\n- {name: no 7, type: vless, server: a.example, port: 443, uuid: b831381d-6324-4d53-ad4f-8cda48b30811, tls: true, servername: s.example, certificate: ./c.pem}\n- {name: no 8, type: vless, server: a.example, port: 443, uuid: b831381d-6324-4d53-ad4f-8cda48b30811, tls: true, servername: s.example, network: xhttp, xhttp-opts: {path: /x, download-settings: {server: b.example}}}\n- {name: no 9, type: vless, server: a.example, port: 443, uuid: b831381d-6324-4d53-ad4f-8cda48b30811, tls: true, servername: s.example, network: xhttp, xhttp-opts: {path: /x, session-placement: cookie}}\n- {name: no 10, type: vless, server: a.example, port: 443, uuid: b831381d-6324-4d53-ad4f-8cda48b30811, tls: true, servername: s.example, network: xhttp, xhttp-opts: {path: /x, x-padding-obfs-mode: true}}\n- {name: no 11, type: vmess, server: a.example, port: 443, uuid: b831381d-6324-4d53-ad4f-8cda48b30811, alterId: 0, cipher: auto, tls: true, reality-opts: {public-key: K}}\n- {name: no 12, type: trojan, server: a.example, port: 443, password: p, ss-opts: {enabled: true, method: aes-128-gcm, password: q}}\n- {name: no 13, type: ss, server: a.example, port: 443, cipher: aes-128-gcm, password: p, plugin: obfs, plugin-opts: {mode: tls}}\n- {name: no 14, type: hysteria2, server: a.example, port: 443, password: p, obfs: other, obfs-password: x}\n- {name: no 15, type: tuic, server: a.example, port: 443, uuid: b831381d-6324-4d53-ad4f-8cda48b30811, password: p}\n- {name: no 16, type: snell, server: a.example, port: 443, psk: p}\n- {name: no 17, type: vless, server: a.example, port: 0, uuid: b831381d-6324-4d53-ad4f-8cda48b30811}\n- {name: no 18, type: vless, server: a.example, port: 443}\n- {name: no 19, type: vless, port: 443, uuid: b831381d-6324-4d53-ad4f-8cda48b30811}\n- just a text\n- {name: yes, type: vless, server: a.example, port: 443, uuid: b831381d-6324-4d53-ad4f-8cda48b30811, tls: true, servername: s.example, dialer-proxy: DIRECT, ech-opts: {enable: false}, encryption: none}\n- {name: open, type: vless, server: a.example, port: 80, uuid: b831381d-6324-4d53-ad4f-8cda48b30811}\n",
    "links": [
     "vless://b831381d-6324-4d53-ad4f-8cda48b30811@a.example:443?encryption=none&security=tls&sni=s.example&type=tcp#yes",
     "vless://b831381d-6324-4d53-ad4f-8cda48b30811@a.example:80?encryption=none&security=none&type=tcp#open"
+   ]
+  },
+  {
+   "name": "clash-vless-encryption",
+   "text": "proxies:\n- {name: sealed, type: vless, server: a.example, port: 443, uuid: b831381d-6324-4d53-ad4f-8cda48b30811, tls: true, servername: s.example, flow: xtls-rprx-vision, encryption: mlkem768x25519plus.native.0rtt.AbC-_9}\n",
+   "links": [
+    "vless://b831381d-6324-4d53-ad4f-8cda48b30811@a.example:443?encryption=mlkem768x25519plus.native.0rtt.AbC-_9&security=tls&sni=s.example&flow=xtls-rprx-vision&type=tcp#sealed"
    ]
   },
   {

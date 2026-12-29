@@ -151,6 +151,17 @@ fn xray_hop(outbound: &Object) -> String {
     }
 }
 
+/// What a VLESS user's `encryption` says: empty for a line without it, the value
+/// of Xray's VLESS Encryption as it stands (its keys go by their case), and
+/// nothing for one the client does not have.
+fn vless_encryption(said: String) -> Option<String> {
+    if said.is_empty() || said.eq_ignore_ascii_case("none") {
+        Some(String::new())
+    } else {
+        said.starts_with("mlkem768x25519plus.").then_some(said)
+    }
+}
+
 /// What a tag says of its server: nothing, when it is the word every config uses.
 fn name_of(tag: String) -> String {
     let common = tag == "proxy"
@@ -184,9 +195,10 @@ fn xray_server(outbound: &Object) -> Option<Server> {
         "hysteria" | "hysteria2" => "hysteria2",
         _ => return None,
     };
-    if protocol == "vless" && !matches!(lower(user, "encryption").as_str(), "" | "none") {
-        return None;
-    }
+    let encryption = match protocol {
+        "vless" => vless_encryption(text(user, "encryption"))?,
+        _ => String::new(),
+    };
     if protocol == "hysteria2"
         && [settings, hysteria]
             .iter()
@@ -236,6 +248,7 @@ fn xray_server(outbound: &Object) -> Option<Server> {
                 "security"
             },
         ),
+        encryption,
         flow: text(user, "flow"),
         alter_id: text(user, "alterId"),
         obfs: masks.obfs,
@@ -522,6 +535,7 @@ fn sing_box_server(outbound: &Object) -> Option<Server> {
                 "security"
             },
         ),
+        encryption: String::new(),
         flow: text(outbound, "flow"),
         alter_id: text(outbound, "alter_id"),
         obfs: text(obfs, "password"),
@@ -599,9 +613,10 @@ fn clash_server(proxy: &Object) -> Option<Server> {
     {
         return None;
     }
-    if protocol == "vless" && !matches!(lower(proxy, "encryption").as_str(), "" | "none") {
-        return None;
-    }
+    let encryption = match protocol {
+        "vless" => vless_encryption(text(proxy, "encryption"))?,
+        _ => String::new(),
+    };
     if protocol == "hysteria2" && !OBFUSCATIONS.contains(&lower(proxy, "obfs").as_str()) {
         return None;
     }
@@ -651,6 +666,7 @@ fn clash_server(proxy: &Object) -> Option<Server> {
             .or_else(|| port(proxy, "ports"))?,
         credential: filled(text(proxy, if has_id { "uuid" } else { "password" }))?,
         method: text(proxy, "cipher"),
+        encryption,
         flow: text(proxy, "flow"),
         alter_id: text(proxy, "alterId"),
         obfs: if text(proxy, "obfs").is_empty() {
@@ -758,6 +774,8 @@ struct Server {
     port: u16,
     credential: String,
     method: String,
+    /// VLESS Encryption as the server gave it, empty for a line without.
+    encryption: String,
     flow: String,
     alter_id: String,
     obfs: String,
@@ -849,7 +867,11 @@ impl Server {
             _ => vec![
                 (
                     "encryption",
-                    if self.protocol == "vless" { "none" } else { "" },
+                    match (self.protocol, self.encryption.is_empty()) {
+                        ("vless", false) => &self.encryption,
+                        ("vless", true) => "none",
+                        _ => "",
+                    },
                 ),
                 (
                     "security",
