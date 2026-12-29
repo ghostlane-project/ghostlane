@@ -36,6 +36,9 @@ fun pkHighlight(shape: Shape = PK_HIGHLIGHT_SHAPE): IndicationNodeFactory = PkHi
 
 private val PK_HIGHLIGHT_SHAPE = RoundedCornerShape(12.dp)
 
+/** The dark line inside a focus ring, the same in both looks: it is for the lime button. */
+internal val PK_FOCUS_INNER = Color(0xFF07080D)
+
 private data class PkHighlight(private val shape: Shape) : IndicationNodeFactory {
     override fun create(interactionSource: InteractionSource): DelegatableNode =
         PkHighlightNode(interactionSource, shape)
@@ -70,7 +73,7 @@ private class PkHighlightNode(
         drawContent()
         if (!focused && !hovered && !pressed) return
         val accent = currentValueOf(LocalPkPalette).accent
-        // The colour of the words on it: light on this app's ground, and dark on a
+        // The colour of the words on it: light on the dark ground, and dark on a
         // lime button (PkInkedBox), where a light veil is not seen.
         val ink = currentValueOf(LocalContentColor)
         when {
@@ -83,7 +86,7 @@ private class PkHighlightNode(
             // it is for the lime button, where a lime ring alone is not there.
             val ring = 3.dp.toPx()
             line(accent, width = ring, from = 0f)
-            line(Color(0xFF07080D), width = 2.dp.toPx(), from = ring)
+            line(PK_FOCUS_INNER, width = 2.dp.toPx(), from = ring)
         }
     }
 

@@ -43,6 +43,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.google.zxing.BarcodeFormat
+import org.olcbox.app.ui.components.kit.PkWindowBars
 import com.google.zxing.MultiFormatWriter
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -62,6 +63,7 @@ internal fun AndroidConfigShareSheet(
         sheetMaxWidth = PK_COLUMN_WIDTH,
         dragHandle = { BottomSheetDefaults.DragHandle() }
     ) {
+        PkWindowBars()
         Column(
             modifier = Modifier
                 .fillMaxWidth()

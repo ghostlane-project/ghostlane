@@ -446,6 +446,10 @@
     <string name="settings_app_updates">به‌روزرسانی‌های برنامه</string>
     <string name="settings_connection">اتصال</string>
     <string name="settings_general">عمومی</string>
+    <string name="settings_theme">پوسته</string>
+    <string name="theme_dark">تیره</string>
+    <string name="theme_light">روشن</string>
+    <string name="theme_system">مانند سیستم</string>
     <string name="settings_help">راهنما</string>
     <string name="help_feedback">راهنما و بازخورد</string>
     <string name="help_url">https://github.com/ghostlane-project/ghostlane/blob/main/docs/support.md</string>

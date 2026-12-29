@@ -128,7 +128,8 @@ private fun Words(text: String) {
 /** The four corners that say "put the code here". */
 @Composable
 private fun QrCornerFrame(modifier: Modifier = Modifier) {
-    val color: Color = LocalPkPalette.current.accent
+    // Over the camera's picture, not on the page: lime in both looks.
+    val color: Color = LocalPkPalette.current.accentFill
     Canvas(modifier) {
         val arm = size.minDimension * 0.18f
         val stroke = 4.dp.toPx()

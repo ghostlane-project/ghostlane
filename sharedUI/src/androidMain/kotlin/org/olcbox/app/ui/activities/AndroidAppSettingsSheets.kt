@@ -1314,6 +1314,7 @@ private fun SplitTunnelAppRow(
     val iconBitmap = rememberAppIcon(app.packageName)
     val colors = MaterialTheme.colorScheme
     val accent = LocalPkPalette.current.accent
+    val accentFill = LocalPkPalette.current.accentFill
 
     val containerColor by animateColorAsState(
         targetValue = when {
@@ -1325,7 +1326,7 @@ private fun SplitTunnelAppRow(
     )
     val borderColor by animateColorAsState(
         targetValue = when {
-            autoSelected -> colors.tertiary.copy(alpha = 0.72f)
+            autoSelected -> accent.copy(alpha = 0.72f)
             selected -> accent
             else -> colors.outlineVariant
         },
@@ -1334,14 +1335,14 @@ private fun SplitTunnelAppRow(
     val iconContainerColor by animateColorAsState(
         targetValue = when {
             autoSelected -> colors.surfaceContainerHighest
-            selected -> accent
+            selected -> accentFill
             else -> colors.surfaceVariant
         },
         label = "splitTunnelAppRowIconContainer"
     )
     val iconContentColor by animateColorAsState(
         targetValue = when {
-            autoSelected -> colors.tertiary
+            autoSelected -> accent
             selected -> colors.onTertiary
             else -> colors.onSurfaceVariant
         },
@@ -1416,7 +1417,7 @@ private fun SplitTunnelAppRow(
                 Surface(
                     shape = RoundedCornerShape(999.dp),
                     color = colors.surfaceContainerHighest,
-                    contentColor = colors.tertiary
+                    contentColor = accent
                 ) {
                     Text(
                         text = "RU",

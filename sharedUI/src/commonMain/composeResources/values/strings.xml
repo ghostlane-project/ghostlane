@@ -446,6 +446,10 @@
     <string name="settings_app_updates">Application updates</string>
     <string name="settings_connection">Connection</string>
     <string name="settings_general">General</string>
+    <string name="settings_theme">Theme</string>
+    <string name="theme_dark">Dark</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_system">Like the system</string>
     <string name="settings_help">Help</string>
     <string name="help_feedback">Help and feedback</string>
     <string name="help_url">https://github.com/ghostlane-project/ghostlane/blob/main/docs/support.md</string>

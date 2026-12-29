@@ -920,7 +920,7 @@ private fun PkActionButton(action: PkAction, onClick: () -> Unit, modifier: Modi
     val haptics = LocalHapticFeedback.current
     val background by animateColorAsState(
         targetValue = when (action.kind) {
-            PkActionKind.Go -> palette.accent
+            PkActionKind.Go -> palette.accentFill
             PkActionKind.Stop -> MaterialTheme.colorScheme.errorContainer
             PkActionKind.Busy, PkActionKind.Blocked ->
                 MaterialTheme.colorScheme.surfaceContainerHighest

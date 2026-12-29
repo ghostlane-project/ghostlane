@@ -5,7 +5,13 @@ import androidx.compose.ui.graphics.Color
 
 /** ProofKit tokens with no Material 3 slot (site: --accent/--accent-2/--success/…). */
 data class PkPalette(
+    /** What is written or drawn on the ground: lime on the dark one, a dark green on the light. */
     val accent: Color = Color(0xFFB5F23D),
+    /**
+     * The lime of a filled button, with dark words on it, whatever the ground.
+     * Also what is drawn over a camera's picture.
+     */
+    val accentFill: Color = Color(0xFFB5F23D),
     val accentSoft: Color = Color(0x1AB5F23D),
     val accent2: Color = Color(0xFFFFB547),
     val accent2Soft: Color = Color(0x1AFFB547),
@@ -37,3 +43,25 @@ data class PkPalette(
 )
 
 val LocalPkPalette = staticCompositionLocalOf { PkPalette() }
+
+/** The tokens on the pale ground: the same hues, dark enough to be read on it. */
+internal val PkLightPalette = PkPalette(
+    accent = Color(0xFF477500),
+    accentSoft = Color(0x1F477500),
+    accent2 = Color(0xFF945600),
+    accent2Soft = Color(0x1F945600),
+    success = Color(0xFF127A3A),
+    successSoft = Color(0x1F127A3A),
+    warning = Color(0xFF9A5600),
+    danger = Color(0xFFC21D3D),
+    textDim = Color(0xFF4A5166),
+    textMuted = Color(0xFF636A80),
+    gridLine = Color(0x07000000),
+    tonBlue = Color(0xFF0077B8),
+    seatFree = Color(0xFFDFE3EC),
+    seatOther = Color(0xFF98A1BD),
+    link = Color(0xFF3D4ACB),
+    hairline = Color(0xFFE4E7EF)
+)
+
+internal fun lookPalette(dark: Boolean): PkPalette = if (dark) PkPalette() else PkLightPalette

@@ -48,6 +48,7 @@ fun PkDialog(
     content: (@Composable ColumnScope.() -> Unit)? = null
 ) {
     Dialog(onDismissRequest = onDismiss) {
+        PkWindowBars()
         Surface(
             modifier = modifier.widthIn(max = 420.dp).fillMaxWidth(),
             shape = RoundedCornerShape(26.dp),
