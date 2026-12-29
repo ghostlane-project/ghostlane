@@ -55,8 +55,9 @@ None of this leaves the device unless you export and send it yourself.
   The request says the app's name and nothing about you, your device or the list.
   Switching the list's routing off in the routing settings stops these requests.
 - **The VPN servers in that list**, to carry your traffic. What those servers do
-  with it is governed by whoever operates them, not by this app. An olcRTC
-  server is also told the device identifier when a session starts.
+  with it is governed by whoever operates them, not by this app. An olcRTC room
+  is joined at its meeting service, which sees your address as it does any guest's,
+  and the room's server is told the device identifier when a session starts.
 - **DNS servers**, to look names up. Names that do not go through the tunnel
   (your VPN server's own, the ones the app downloads your server list and its
   updates from, a room's meeting service, sites you open directly, and with
@@ -74,14 +75,15 @@ None of this leaves the device unless you export and send it yourself.
 - **A latency check** while connected: one small HTTPS request to
   `www.gstatic.com/generate_204` through the tunnel every 30 seconds while the
   home screen is in the foreground, so the app can show the channel's response
-  time.
-- **Smart connect**, before connecting to a server
-  published over more than one kind of connection (on by default; switched off in
-  Settings). Through each kind it tries: one request to
+  time. On a computer, measuring a server you are not connected to sends the same
+  request through that server.
+- **Smart connect**, before connecting (on by default; switched off in
+  Settings). Through each server and each kind of connection it tries: one request to
   `www.gstatic.com/generate_204` and a 64 KB download from `speed.cloudflare.com`,
   or from `ajax.googleapis.com` when that site refuses the server's address.
-  Outside any tunnel: one request each to `www.gstatic.com/generate_204` and
-  `ya.ru`, to recognise a network that lets only domestic sites through.
+  When the list has an olcRTC room, outside any tunnel: one request each to
+  `www.gstatic.com/generate_204` and `ya.ru`, to recognise a network that lets only
+  domestic sites through.
 - **Checks during a connection**, so that a server that stopped answering is
   noticed. When your traffic is sent and next to nothing comes back, the app
   sends small HTTPS requests through the tunnel: on Android and a computer to
@@ -91,9 +93,9 @@ None of this leaves the device unless you export and send it yourself.
   may move to are first checked the same way as before a connection.
 - **Room checks** for olcRTC rooms. The app asks `proofkit.org` how full each
   room is, naming the room by a one-way handle derived from its key (the first
-  16 hex digits of its SHA-256), never the key itself. When the app measures a
-  room on Android or a computer, it sends one request to
-  `www.google.com/generate_204` through that room.
+  16 hex digits of its SHA-256), never the key itself. When you press **Check the
+  connection** on a room's own page, the app joins the room and sends a few small
+  requests to `www.google.com/generate_204` through it.
 - **A partner link resolver**, only when you open a partner link that has to be
   turned into a server-list URL. That request carries the link.
 - **GitHub**, to check for updates on the desktop builds and on the Android build
