@@ -100,6 +100,8 @@ struct ConnectIntent: AppIntent {
 struct DisconnectIntent: AppIntent {
     static let title: LocalizedStringResource = "Disconnect"
     static let description = IntentDescription("Disconnects Ghostlane.")
+    /// Off is not for whoever picks up a locked phone; on is harmless.
+    static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
@@ -112,6 +114,8 @@ struct DisconnectIntent: AppIntent {
 struct ToggleIntent: AppIntent {
     static let title: LocalizedStringResource = "Connect or disconnect"
     static let description = IntentDescription("Disconnects Ghostlane when it is connected, and connects it when it is not.")
+    /// It may switch off, so it asks as Disconnect does.
+    static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {

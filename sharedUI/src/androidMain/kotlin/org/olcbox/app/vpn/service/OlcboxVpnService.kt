@@ -2482,15 +2482,17 @@ class OlcboxVpnService : VpnService() {
             .setContentIntent(getAppPendingIntent())
             .setPriority(NotificationCompat.PRIORITY_LOW)
         if (!over) {
+            val stop = PendingIntent.getService(
+                this,
+                0,
+                Intent(this, OlcboxVpnService::class.java).apply { action = ACTION_STOP_VPN },
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            )
             builder.addAction(
-                android.R.drawable.ic_menu_close_clear_cancel,
-                words(NotificationText.Stop),
-                PendingIntent.getService(
-                    this,
-                    0,
-                    Intent(this, OlcboxVpnService::class.java).apply { action = ACTION_STOP_VPN },
-                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-                )
+                NotificationCompat.Action.Builder(android.R.drawable.ic_menu_close_clear_cancel, words(NotificationText.Stop), stop)
+                    // From a locked phone, off asks for the unlock (Android 12 on).
+                    .setAuthenticationRequired(true)
+                    .build()
             )
         }
         return builder.build()
