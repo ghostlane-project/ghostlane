@@ -13,7 +13,10 @@
       <n> bytes that begin with the run's nonce and counts what it served.
       Writes <dir>/link, <dir>/nonce, then <dir>/ready; <dir>/hits holds the
       count. Runs until SIGTERM, or ends with 1 when Xray does; either way the
-      run's keys, the server's config and the link are removed.
+      run's keys, the server's config and the link are removed. With --sink
+      (the leak check), what goes to a test network of the documents
+      (198.51.100.0/24, 203.0.113.0/24, 2001:db8::/32) goes to 127.0.0.1 on the
+      same port, where scripts/leak-checks/sink.py listens.
   rust-core-android-host.py meminfo
       `dumpsys meminfo <package>` on stdin: prints "<pss> <rss> <native> <java>"
       in KiB, a dash for a figure the text lacks (RSS before Android 11).
@@ -293,6 +296,10 @@ def serve(args):
         ],
         "routing": {"domainStrategy": "AsIs", "rules": [{"type": "field", "ip": [PAGE_IP], "outboundTag": "page"}]},
     }
+    if args.sink:
+        config["outbounds"].append({"tag": "sink", "protocol": "freedom", "settings": {"redirect": "127.0.0.1:0"}})
+        config["routing"]["rules"].append(
+            {"type": "field", "ip": ["198.51.100.0/24", "203.0.113.0/24", "2001:db8::/32"], "outboundTag": "sink"})
     server_json = os.path.join(work, "server.json")
     write(server_json, json.dumps(config, indent=1))
     log = open(os.path.join(work, "xray.log"), "w")
@@ -443,6 +450,7 @@ def main():
     s.add_argument("--xray", required=True)
     s.add_argument("--work", required=True)
     s.add_argument("--address", default="10.0.2.2")
+    s.add_argument("--sink", action="store_true")
     sub.add_parser("meminfo")
     m = sub.add_parser("soak-summary")
     m.add_argument("--csv", required=True)

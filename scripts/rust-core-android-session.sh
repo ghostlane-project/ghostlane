@@ -175,7 +175,7 @@ session_open() {
   : > "$out/results.txt"
   [ -n "${XRAY_SERVER:-}" ] && [ -x "$XRAY_SERVER" ] || fail "XRAY_SERVER names no Xray server binary"
 
-  python3 "$session_dir/rust-core-android-host.py" serve --xray "$XRAY_SERVER" --work "$out/host" > "$out/host.log" 2>&1 &
+  python3 "$session_dir/rust-core-android-host.py" serve --xray "$XRAY_SERVER" --work "$out/host" ${host_args:-} > "$out/host.log" 2>&1 &
   host_pid=$!
   for _ in $(seq 1 60); do
     [ -f "$out/host/ready" ] && break
@@ -229,7 +229,7 @@ EOF
   case "$(dev id)" in 'uid=0('*) shell_as="su 2000" ;; esac
 
   adb logcat -G 16M > /dev/null 2>&1 || true
-  timeout 300 adb shell "am instrument -w -r -e class org.olcbox.app.RustKillE2ETest#armTheSessionForTheShell -e rustKill arm -e rustKillLink '$link' $runner" > "$out/arm.txt" 2>&1
+  timeout 300 adb shell "am instrument -w -r -e class org.olcbox.app.RustKillE2ETest#armTheSessionForTheShell -e rustKill arm -e rustKillLink '$link' ${arm_args:-} $runner" > "$out/arm.txt" 2>&1
   tr -d '\r' < "$out/arm.txt" | grep -q '^INSTRUMENTATION_STATUS_CODE: 0$' || { tail -30 "$out/arm.txt"; fail "the arm did not pass"; }
   say "armed: the Rust core, tun mode, the shell alone in the tun, the host's REALITY line"
 }
