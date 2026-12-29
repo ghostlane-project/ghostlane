@@ -55,8 +55,12 @@ jobs:
         working-directory: site
         run: npm test
 
+      # A pull request builds its own tree, so that its links are checked.
       - name: Collect the documents
         working-directory: site
+        env:
+          DOCS_WORKING: ${{ github.event_name == 'pull_request' && '1' || '' }}
+          DOCS_VERSION: ${{ vars.DOCS_VERSION }}
         run: npm run collect
 
       - name: Build

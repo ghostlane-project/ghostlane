@@ -13,10 +13,14 @@ Docusaurus, served at https://ghostlane-project.github.io/. Texts live in `docs/
 
 ## Versions
 
-`scripts/collect.mjs` makes a version of `docs/site` for each of the newest ten tags `v1.0.N` that have it. The newest is at the root, older ones under `/1.0.N/`. A change of a text reaches the site with the next release; until the first such release the site shows the working tree as "next".
+`scripts/collect.mjs` makes a version of `docs/site` for each of the newest ten tags `v1.0.N` that have it. The newest is at the root, older ones under `/1.0.N/`.
+
+The newest version is read from `main` while `main` holds that release's tag, so a corrected sentence reaches the site without a release; older versions come from their tags. Until a release holds `docs/site` the site shows the working tree, under the number in the repository variable `DOCS_VERSION` (set it to the release being made) or as "next". A pull request always builds its own tree (`DOCS_WORKING=1`).
+
+The notes of a release that is not out yet go to `docs/site/{en,ru}/whats-new/1.0.N.md` with the release itself: a page there is shown.
 
 ## Building
 
 `npm ci --ignore-scripts && npm test && npm run collect && npm run build`, in this folder; the result is `build/`. `.github/workflows/docs-site.yml` does the same and publishes from `main` when the secret `DOCS_SITE_KEY` holds a deploy key of the Pages repository.
 
-The home page is `src/pages/index.js` (both languages), the look `src/css/custom.css`. The phone pictures in `static/img/` are the app's own renders of its first screen; the fonts in `static/fonts/` are cut from the app's (see `OFL.txt`).
+The home page is `src/pages/index.js` (both languages), the look `src/css/custom.css`. The pictures of the first screen in `static/img/` (`phone-*`, `window-*`) and in `docs/site/pictures/` (`main-*`) are drawn after the app's screen, with made-up servers, so that no real service or address is in them; replace them with renders of the app under the same names. The other pictures of `docs/site/pictures/` are the app's own renders; the fonts in `static/fonts/` are cut from the app's (see `OFL.txt`).

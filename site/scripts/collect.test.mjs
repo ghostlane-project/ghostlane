@@ -15,13 +15,13 @@ function scratch(files) {
   for (const [name, text] of Object.entries(files)) put(name, text);
   const git = (...args) => execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args],
     { stdio: 'ignore' });
-  git('init', '-q');
+  git('init', '-q', '-b', 'main');
   const commit = (tag) => {
     git('add', '-A');
     git('commit', '-q', '-m', 'x', '--allow-empty');
     if (tag) git('tag', tag);
   };
-  return { repo, put, commit, site: path.join(repo, 'site') };
+  return { repo, put, git, commit, site: path.join(repo, 'site') };
 }
 
 const DOCS = {
@@ -87,11 +87,58 @@ test('versions come from the newest tags that have the documents, at most ten', 
   assert.equal(versions.length, 10);
   assert.equal(versions[0], '1.0.13');
   assert.equal(versions.at(-1), '1.0.4');
-  collect({ repo, site, warn: () => {} });
+  collect({ repo, site, warn: () => {}, env: {} });
   assert.match(read(path.join(site, 'versioned_docs/version-1.0.4/guide/add.md')), /# Add 4/);
   assert.equal(JSON.parse(read(path.join(site, 'versions.json')))[0], '1.0.13');
 });
 
 test('the home page takes the first three points as plain words', () => {
   assert.deepEqual(firstPoints('# t\n\n- a **b** [c](d)\n- `e`\n- f\n- g\n'), ['a b c', 'e', 'f']);
+});
+
+const add = (site, version) => read(path.join(site, `versioned_docs/version-${version}/guide/add.md`));
+
+test('the newest release is read from main while main holds its tag', () => {
+  const { repo, site, put, commit } = scratch(DOCS);
+  commit('v1.0.1');
+  put('docs/site/en/guide/add.md', '# Add, released\n');
+  commit('v1.0.2');
+  put('docs/site/en/guide/add.md', '# Add, corrected\n');
+  commit();
+  put('docs/site/en/guide/add.md', '# Add, not committed\n');
+  collect({ repo, site, warn: () => {}, env: {} });
+  assert.match(add(site, '1.0.2'), /# Add, corrected/);
+  assert.match(add(site, '1.0.1'), /# Add\n/);
+});
+
+test('a release main does not hold is read from its tag', () => {
+  const { repo, site, put, git, commit } = scratch(DOCS);
+  commit();
+  git('checkout', '-q', '-b', 'side');
+  put('docs/site/en/guide/add.md', '# Add, released\n');
+  commit('v1.0.2');
+  git('checkout', '-q', 'main');
+  put('docs/site/en/guide/add.md', '# Add, on main alone\n');
+  commit();
+  collect({ repo, site, warn: () => {}, env: {} });
+  assert.match(add(site, '1.0.2'), /# Add, released/);
+});
+
+test('before a release holds the documents, the working tree has the number it is given', () => {
+  const { repo, site, commit } = scratch(DOCS);
+  commit();
+  const next = () => JSON.parse(read(path.join(site, 'src/data/site.json'))).next;
+  collect({ repo, site, warn: () => {}, env: {} });
+  assert.equal(next(), 'next');
+  collect({ repo, site, warn: () => {}, env: { DOCS_VERSION: '1.0.561' } });
+  assert.equal(next(), '1.0.561');
+});
+
+test('a pull request builds its own tree, whatever is released', () => {
+  const { repo, site, put, commit } = scratch(DOCS);
+  commit('v1.0.1');
+  put('docs/site/en/guide/add.md', '# Add, proposed\n');
+  const { versions } = collect({ repo, site, warn: () => {}, env: { DOCS_WORKING: '1' } });
+  assert.deepEqual(versions, []);
+  assert.match(read(path.join(site, 'docs/guide/add.md')), /# Add, proposed/);
 });

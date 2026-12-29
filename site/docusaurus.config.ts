@@ -10,8 +10,9 @@ const GITHUB = 'https://github.com/ghostlane-project/ghostlane';
 // Written by scripts/collect.mjs: which releases are built as versions.
 const data = path.join(__dirname, 'src/data/site.json');
 if (!fs.existsSync(data)) throw new Error('run "node scripts/collect.mjs" first');
-const { versions, links } = JSON.parse(fs.readFileSync(data, 'utf8')) as {
+const { versions, next, links } = JSON.parse(fs.readFileSync(data, 'utf8')) as {
   versions: string[];
+  next: string;
   links: Record<string, string>;
 };
 
@@ -30,7 +31,7 @@ const versionOptions = released
     }
   : {
       lastVersion: 'current',
-      versions: { current: { label: 'next', banner: 'none' as const } },
+      versions: { current: { label: next, banner: 'none' as const } },
     };
 
 const config: Config = {

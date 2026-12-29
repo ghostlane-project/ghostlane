@@ -3,6 +3,10 @@
 //
 //   node scripts/collect.mjs
 //
+// DOCS_VERSION is the number of the release being made, shown while no release
+// holds docs/site. DOCS_WORKING=1 builds the working tree alone, which is how a
+// pull request gets its own pages built and their links checked.
+//
 // Everything it writes is generated and ignored by git.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -75,6 +79,21 @@ export function releaseVersions(repo, max = MAX_VERSIONS) {
     } catch { /* this release has no documents of the site */ }
   }
   return found;
+}
+
+/**
+ * `main`, when it holds the release `version`: the newest release's pages are
+ * read from there, so that a corrected sentence does not wait for a release.
+ */
+export function mainHolding(repo, version) {
+  for (const ref of ['refs/remotes/origin/main', 'refs/heads/main']) {
+    try {
+      git(repo, ['merge-base', '--is-ancestor', `v${version}`, ref]);
+      git(repo, ['cat-file', '-e', `${ref}:docs/site`]);
+      return ref;
+    } catch { /* no such branch here, or the release is not on it */ }
+  }
+  return null;
 }
 
 /** Calls `edit` on every line that is not inside a code fence. */
@@ -321,7 +340,7 @@ export function entries(menus) {
   return links;
 }
 
-export function collect({ repo, site, warn = (m) => console.warn(`warning: ${m}`) }) {
+export function collect({ repo, site, warn = (m) => console.warn(`warning: ${m}`), env = process.env }) {
   const i18n = path.join(site, 'i18n/ru/docusaurus-plugin-content-docs');
   for (const dir of ['docs', 'versioned_docs', 'versioned_sidebars']) {
     fs.rmSync(path.join(site, dir), { recursive: true, force: true });
@@ -346,11 +365,12 @@ export function collect({ repo, site, warn = (m) => console.warn(`warning: ${m}`
     { en: path.join(site, 'docs'), ru: path.join(i18n, 'current') }, warn);
   write(path.join(site, 'sidebars.generated.json'), JSON.stringify(current.menus, null, 2));
 
-  const versions = releaseVersions(repo);
+  const versions = env.DOCS_WORKING ? [] : releaseVersions(repo);
   let news = current.news;
   let menus = current.menus;
   versions.forEach((version, index) => {
-    const state = collectState(tagSource(repo, `v${version}`), listTag(`v${version}`), {
+    const ref = (index === 0 && mainHolding(repo, version)) || `v${version}`;
+    const state = collectState(tagSource(repo, ref), listTag(ref), {
       en: path.join(site, 'versioned_docs', `version-${version}`),
       ru: path.join(i18n, `version-${version}`),
     }, warn);
@@ -358,7 +378,8 @@ export function collect({ repo, site, warn = (m) => console.warn(`warning: ${m}`
     if (index === 0) ({ news, menus } = state);
   });
   if (versions.length) write(path.join(site, 'versions.json'), JSON.stringify(versions, null, 2));
-  write(path.join(site, 'src/data/site.json'), JSON.stringify({ versions, news, links: entries(menus) }, null, 2));
+  const next = env.DOCS_VERSION?.trim() || 'next';
+  write(path.join(site, 'src/data/site.json'), JSON.stringify({ versions, next, news, links: entries(menus) }, null, 2));
   return { versions, news };
 }
 
