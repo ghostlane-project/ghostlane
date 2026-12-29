@@ -258,6 +258,9 @@
 # that proves itself, and the server's public key as a setting of olc-ffi and the
 # engine's room half. The app calls setServerKey and setRoomServerKey, so it does
 # not build against an earlier core.
+# 9aae05d2 (gl/room-proof): 26af98f9 + a room session runs under its own keys alone from
+# the server's answer on, and with a server key set only that server's proven
+# answer ends the wait. The app's calls are the same.
 GHOSTLANE_CORE_REPO="${GHOSTLANE_CORE_REPO:-ghostlane-project/xray-rust}"
-GHOSTLANE_CORE_COMMIT=26af98f9bcc41acb049f3f739c897c60b3eaefc9
+GHOSTLANE_CORE_COMMIT=9aae05d29d885e4add09a92e98416b1b46a16794
 GHOSTLANE_CORE_TOOLCHAIN="${GHOSTLANE_CORE_TOOLCHAIN:-1.96.0}"
