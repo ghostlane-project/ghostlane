@@ -824,6 +824,9 @@ class DesktopVpnManager private constructor(
         if (DesktopPaths.os == DesktopOs.MacOS) {
             scope.launch {
                 mutex.withLock {
+                    // Proxies a run that was killed left pointing at a line that is gone.
+                    runCatching { proxyController.recover() }
+                        .onFailure { addLog("macOS proxy recovery failed: ${it.message}") }
                     val left = macOsTunController.findLeftover()
                     if (left.tunnelRuns) {
                         addLog("a tunnel from a previous run was still up; stopping it")
