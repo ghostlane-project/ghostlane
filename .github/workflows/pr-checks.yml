@@ -452,6 +452,10 @@ jobs:
       - name: Speed table
         run: python3 -I scripts/test_speed.py
 
+      # The judge of the leak checks: captures built in memory, the askers against the sink on loopback.
+      - name: Leak check tools
+        run: python3 -I scripts/leak-checks/test_leak_checks.py
+
       # The program's own checks: every script in scripts/p6-tests/ runs, each
       # one a plain bash test that exits non-zero on a failure.
       - name: Script tests (scripts/p6-tests)
