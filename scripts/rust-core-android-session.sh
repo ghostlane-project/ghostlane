@@ -208,9 +208,18 @@ EOF
   app=$(find "$apks" -name '*.apk' ! -name '*androidTest*' | head -1)
   test_apk=$(find "$apks" -name '*androidTest*.apk' | head -1)
   [ -f "$app" ] && [ -f "$test_apk" ] || fail "no APKs under $apks"
+  # An install streams the APK into the package service, and on API 24 that
+  # stream can stand still (twice on 2026-12-29, every try, not a word said,
+  # the service still reading when adb was stopped). A streamed one takes a few
+  # seconds, so the first try ends early and the next ones copy the file first.
   for a in "$app" "$test_apk"; do
     for try in 1 2 3; do
-      timeout 300 adb install -r -t "$a" >> "$out/install.txt" 2>&1 && break
+      if [ "$try" -eq 1 ]; then
+        timeout 90 adb install -r -t "$a" >> "$out/install.txt" 2>&1 && break
+      else
+        timeout 300 adb install --no-streaming -r -t "$a" >> "$out/install.txt" 2>&1 && break
+      fi
+      echo "try $try of $(basename "$a") did not end well" >> "$out/install.txt"
       [ "$try" -eq 3 ] && fail "install of $(basename "$a")"
       sleep 10
     done
