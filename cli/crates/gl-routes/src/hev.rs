@@ -7,6 +7,7 @@
 use std::os::unix::process::CommandExt as _;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -33,6 +34,9 @@ pub struct Hev {
     child: Mutex<Option<Child>>,
     manager: Arc<Manager>,
     names_note: Option<&'static str>,
+    /// The rules are this tun's to take out: not before they are put in, and
+    /// not once another device is to stand behind them.
+    owns_rules: std::sync::atomic::AtomicBool,
 }
 
 fn quoted(value: &str) -> String {
@@ -100,6 +104,7 @@ impl Hev {
             child: Mutex::new(Some(child)),
             manager,
             names_note: None,
+            owns_rules: Default::default(),
         };
         let deadline = Instant::now() + Duration::from_secs(5);
         loop {
@@ -125,6 +130,7 @@ impl Hev {
         hev.manager
             .install_tun_rules(TUN_NAME, params.bypass_uid)
             .map_err(|e| format!("tun rules: {e}"))?;
+        hev.owns_rules.store(true, Ordering::SeqCst);
         Ok(hev)
     }
 
@@ -133,9 +139,28 @@ impl Hev {
         self.names_note
     }
 
+    /// Whether hev still runs.
+    pub fn alive(&self) -> bool {
+        self.child
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .as_mut()
+            .is_some_and(|c| matches!(c.try_wait(), Ok(None)))
+    }
+
+    /// Ends hev and leaves the rules: what they take is refused until another
+    /// device stands behind them.
+    pub fn abandon(self) {
+        self.owns_rules.store(false, Ordering::SeqCst);
+    }
+
     /// The rules out first, then hev: nothing is left pointing at a dead device.
     pub fn close(&self) -> Result<(), String> {
-        let rules = self.manager.remove_tun_rules();
+        let rules = if self.owns_rules.swap(false, Ordering::SeqCst) {
+            self.manager.remove_tun_rules()
+        } else {
+            Ok(())
+        };
         let child = self.child.lock().unwrap_or_else(|p| p.into_inner()).take();
         if let Some(mut child) = child {
             // SAFETY: the pid is our child's, not yet waited for.
