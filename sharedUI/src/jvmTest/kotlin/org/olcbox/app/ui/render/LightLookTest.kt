@@ -8,6 +8,7 @@ import org.olcbox.app.ui.theme.inLook
 import org.olcbox.app.ui.theme.lookColorScheme
 import java.io.File
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
@@ -54,6 +55,18 @@ class LightLookTest {
         inLook(Look.Light) {
             val kept = shots.mapValues { darkShare(it.value) }.filterValues { it > 0.005f }
             assertTrue(kept.isEmpty(), "still on a dark ground: $kept")
+        }
+    }
+
+    /** The scanner's square holds a camera's picture, and lime corners are drawn over it: not on a white card. */
+    @Test fun theViewfinderStaysBlack() = inLook(Look.Light) {
+        onPhone(phone, shots.getValue("scanner")) { scene ->
+            scene.render(2_000_000_000L).use { image ->
+                val bitmap = Bitmap.makeFromImage(image)
+                val middle = bitmap.getColor(bitmap.width / 2, bitmap.height / 4)
+                bitmap.close()
+                assertEquals(0xFF000000.toInt(), middle)
+            }
         }
     }
 

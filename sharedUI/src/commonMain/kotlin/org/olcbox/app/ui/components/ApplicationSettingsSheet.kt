@@ -167,6 +167,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -1153,9 +1154,23 @@ internal fun SharedUpdatesSettingsContent(
         SharedSectionLabel(stringResource(Res.string.updates_check_interval))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             AppUpdateSettings.INTERVAL_PRESETS.forEach { hours ->
+                val pk = LocalPkPalette.current
+                val chosen = settings.intervalHours == hours
                 FilterChip(
                     modifier = Modifier.pkTvFocus(),
-                    selected = settings.intervalHours == hours,
+                    selected = chosen,
+                    // Marked like the board's filters. Material's own fill is all
+                    // but the pale ground, and the choice read as switched off.
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = pk.accentSoft,
+                        selectedLabelColor = pk.accent
+                    ),
+                    border = FilterChipDefaults.filterChipBorder(
+                        enabled = true,
+                        selected = chosen,
+                        selectedBorderColor = pk.accent,
+                        selectedBorderWidth = 1.dp
+                    ),
                     onClick = { onIntervalSelected(hours) },
                     label = { Text(stringResource(Res.string.hours_short, hours)) }
                 )

@@ -80,7 +80,9 @@ fun QrScannerLayout(
                 Surface(
                     modifier = Modifier.weight(1f, fill = false).aspectRatio(1f),
                     shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    // A camera's picture stands here, under lime corners: black
+                    // in both looks, before the first frame as well.
+                    color = Color.Black,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                 ) {
                     Box(Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp))) {
