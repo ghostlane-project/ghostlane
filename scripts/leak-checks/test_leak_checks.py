@@ -274,6 +274,20 @@ class Verdicts(Judged):
         text = self.passes(self.whole_run(["sni"], moments=moments, sunk=[marks.make_mark("sni", "tun", "r1")]))
         self.assertIn("silent, through", text)
 
+    def test_what_an_old_connection_says_again_after_the_disconnect_is_no_leak(self):
+        asked = [record("old-connection", m) for m in TIMES]
+        seen = [leak("old-connection", m) for m in ("ctl", "after")]
+        again = TIMES["after"] - TIMES["tun"]
+        released = {"moments": [dict(m, start=NOW + TIMES["after"] - 8) if m["name"] == "after" else m
+                                for m in MOMENTS["moments"]]}
+        for at, moments, verdict in ((again - 5, released, self.passes), (again + 1, MOMENTS, self.passes),
+                                     (again - 20, released, self.fails), (1.0, released, self.fails)):
+            verdict(self.judge(asked, seen + [leak("old-connection", "tun", at=at)], moments))
+        # a name asked again is told all the same
+        asked = [record("sni", m) for m in TIMES]
+        late = [leak("sni", m) for m in ("ctl", "after")] + [leak("sni", "tun", at=again + 1)]
+        self.fails(self.judge(asked, late), "LEAK sni in tun")
+
     def test_through_may_name_one_asker(self):
         rows = [record("sni", m, **{"as": who, "mark": marks.make_mark("sni", m, "r1", who)})
                 for m in ("ctl", "tun", "after") for who in ("root", "box")]
@@ -446,7 +460,7 @@ class Asked(unittest.TestCase):
             flow = next(f for f in asked_pushed.flows if f["proto"] == "tcp")
             syn = ip_packet("tcp", "127.0.0.1", b"", flow["sport"], flow["dport"], src="127.0.0.1")
             packet = judge.Packet("way", asked_pushed.start, 101, syn, len(syn))
-            judge.see(questions, [packet])
+            judge.see(questions, [packet], {})
             self.assertEqual([packet], asked_pushed.seen)
 
     def test_a_far_side_that_closed_the_held_connection_is_noticed(self):

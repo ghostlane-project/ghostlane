@@ -51,7 +51,8 @@ jobs:
       matrix:
         runner: ${{ fromJSON(inputs.arm && '["macos-15-intel","macos-15"]' || '["macos-15-intel"]') }}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
+    # the engine built here takes 40 minutes of an Intel Mac
+    timeout-minutes: 100
     env:
       HEV_SOURCE: androidApp/src/main/jni/hev-socks5-tunnel
     steps:
@@ -90,16 +91,31 @@ jobs:
             *) echo "TARGET=x86_64-apple-darwin" >> "$GITHUB_ENV" ;;
           esac
       - name: The engine at the pin, where a build kept it
+        id: engine-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: out/apple
           key: core-build-apple-${{ steps.pin.outputs.commit }}-rust-${{ steps.pin.outputs.toolchain }}-${{ hashFiles('scripts/build-ghostlane-core-host.sh') }}-xc${{ hashFiles('scripts/xcode-pin.sh') }}
+      # A key of its own, for the same reason as hev's.
+      - name: The engine at the pin, where this check kept it
+        id: engine-own
+        if: steps.engine-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: out/apple
+          key: mac-leaks-engine-${{ matrix.runner }}-${{ steps.pin.outputs.commit }}-rust-${{ steps.pin.outputs.toolchain }}-${{ hashFiles('scripts/build-ghostlane-core-host.sh') }}
       - name: The engine, built here when no cache held it
         run: |
           set -euo pipefail
           engine="$PWD/out/apple/bin/$TARGET/ghostlane-engine"
           [ -s "$engine" ] || GHOSTLANE_CORE_SRC="$RUNNER_TEMP/core-src" bash scripts/build-ghostlane-core-host.sh out/apple "$TARGET"
           echo "GHOSTLANE_ENGINE=$engine" >> "$GITHUB_ENV"
+      - name: Keep the engine of this commit
+        if: steps.engine-cache.outputs.cache-hit != 'true' && steps.engine-own.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: out/apple
+          key: ${{ steps.engine-own.outputs.cache-primary-key }}
       - uses: ./.github/actions/setup-jdk
       - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
         with:

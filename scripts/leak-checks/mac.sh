@@ -83,7 +83,12 @@ trap leave EXIT
 # A network with IPv6, on a runner that has none.
 sudo ifconfig "$IF" inet6 2001:db8:1::2 prefixlen 64
 sudo route -n add -inet6 default 2001:db8:1::1 > /dev/null 2>&1 || true
-sudo ndp -s 2001:db8:1::1 "$GWMAC" > /dev/null 2>&1 || true
+# Refused while the address above is still being tried.
+for _ in $(seq 20); do
+  sudo ndp -s 2001:db8:1::1 "$GWMAC" > /dev/null 2>&1 || true
+  ndp -an | grep -F "2001:db8:1::1 " | grep -qiF "$(echo "$GWMAC" | cut -d: -f2-)" && break
+  sleep 1
+done
 sudo safaridriver --enable
 
 : > "$work/asked.jsonl"
@@ -156,17 +161,23 @@ else
 fi
 
 PUSHED="--pushed 203.0.113.77 --pushed 172.19.0.2 --pushed 198.18.0.1"
+KINDS=system,router,own-dns,dot,sni,http,udp,quic,tcp,ipv6,icmp,bound-udp,bound-tcp,pushed,lan
 # ask <moment> [ask.py's options]
 ask() {
   local moment="$1"
   shift
   say "asking: $moment"
   py "$here/ask.py" --run "$RUN" --moment "$moment" --out "$work/asked.jsonl" --router "$GW" \
-    --physical "$ME" --interface "$IF" --lan "$GW:8080" $PUSHED "$@"
+    --physical "$ME" --interface "$IF" --lan "$GW:8080" $PUSHED --kinds "$KINDS" "$@"
+  # macOS lets a program of the user's speak multicast only when a person agreed.
+  sudo python3 -I "$here/ask.py" --run "$RUN" --moment "$moment" --out "$work/asked.jsonl" \
+    --physical "$ME" --kinds mdns
   echo "$moment" >&4
 }
 browsers() { py "$here/mac_browsers.py" --run "$RUN" --moment "$1" --out "$work/asked.jsonl"; }
 
+# Their first start on a new Mac takes longer than a moment has.
+py "$here/mac_browsers.py" --run "$RUN" --moment warm --out "$work/warm.jsonl" --seconds 90
 capture "$work/way.pcap"
 ask ctl
 browsers ctl
@@ -213,8 +224,10 @@ sleep 2
 sudo pkill -9 -f "org.olcbox.app/bin/hev-socks5-tunnel" || die "no hev to kill"
 sleep 2
 ask held
+browsers held
 # A resolver asks an unanswered name again: after a disconnect that would read as a leak.
 sleep 15
+RELEASED=$(date +%s)
 drive stop
 sleep 2
 ask after
@@ -245,9 +258,10 @@ drive end
 wait "$DRIVER" || die "the app's side failed: $(tail -c 1500 "$work/driver.log")"
 DRIVER=""
 
-py - "$work" <<'PY'
+py - "$work" "$RELEASED" <<'PY'
 import json, sys
-work = sys.argv[1]
+work, released = sys.argv[1], int(sys.argv[2])
+kinds = sorted({row["kind"] for row in map(json.loads, open(work + "/asked.jsonl")) if row["moment"] == "ctl"})
 closed = ["tun", "pushed", "switch", "engine", "grace", "held"]
 through = ["sni", "http", "tcp", "udp"]
 moments = [{"name": "ctl", "rule": "control"}, {"name": "connect", "rule": "noted"}]
@@ -255,8 +269,10 @@ for name in closed:
     moment = {"name": name, "rule": "closed"}
     if name in ("tun", "switch"):
         moment["through"] = through
+    if name not in ("tun", "held"):  # the browsers are asked in these two
+        moment["kinds"] = kinds
     moments.append(moment)
-moments.append({"name": "after", "rule": "control"})
+moments.append({"name": "after", "rule": "control", "start": released})
 json.dump({"moments": moments}, open(work + "/moments.json", "w"))
 known = []
 for name in closed:
