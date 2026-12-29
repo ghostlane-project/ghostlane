@@ -225,7 +225,7 @@ pub struct Options {
     /// Where the engine keeps a meeting room's guest between starts: a room
     /// takes only so many guests in its whole life.
     pub guest_store: Option<PathBuf>,
-    /// The `dns` of a room's half: the resolvers ghostlane-engine asks itself.
+    /// The `dns` of a room's half: the resolvers its program asks itself.
     /// None leaves the names to the machine's resolver.
     pub dns: Option<String>,
     /// How long a start may take before `ready`.
@@ -724,7 +724,7 @@ pub fn start_external(
         .ok_or("the external module is not in this build")?;
     std::fs::create_dir_all(state_dir).map_err(|e| format!("{}: {e}", state_dir.display()))?;
     // no guest file: the module's program does not know the field
-    let session = room_session(params, &login, bind_interface, None, None);
+    let session = room_session(params, &login, bind_interface, None, options.dns.as_deref());
     let extra = [
         std::ffi::OsString::from("--state-dir"),
         state_dir.as_os_str().to_owned(),

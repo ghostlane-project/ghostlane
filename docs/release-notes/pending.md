@@ -8,6 +8,10 @@
 
 - A switch for Control Centre: connect and disconnect without opening the app (iOS 18 and newer).
 
-### Linux desktop
+### Windows and Linux desktop
 
-- When a link opens a question in the window that is already open, the keyboard answers it: Tab goes to its buttons, and not to those of the window's frame.
+- When a link opens a question in a window that is already open, the keyboard answers it: Tab goes to its buttons.
+
+### Command line
+
+- On systems that look names up with systemd-resolved, Ubuntu and Fedora among them, `connect --tun` has the names of sites asked for through the tunnel. Before, they were still asked of your network. A small unit that comes with the package, `ghostlane-names.service`, does it while the service runs.

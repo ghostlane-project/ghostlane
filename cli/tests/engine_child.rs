@@ -1023,8 +1023,6 @@ fn a_line_of_the_module_runs_its_program_over_the_room_session_with_a_state_dire
     let mut stand = stand();
     let module = fake_module(&stand.scratch);
     stand.options.module = Some(module);
-    // the module's program is not given the resolvers: what it does with the
-    // field is not known here
     stand.options.dns = Some("192.0.2.53".into());
     let state = stand.scratch.join("state").join(engine::MODULE_STATE_DIR);
     let room = engine::start_external(
@@ -1059,7 +1057,7 @@ fn a_line_of_the_module_runs_its_program_over_the_room_session_with_a_state_dire
     assert_eq!(seen["room"]["provider"], "example");
     assert_eq!(seen["room"]["rooms"][0], "room-1");
     assert_eq!(seen["room"]["socks"]["port"], 30_001);
-    assert!(seen["room"].get("dns").is_none());
+    assert_eq!(seen["room"]["dns"], "192.0.2.53");
     assert_eq!(seen["bind"]["interface"], "eth0");
     assert_eq!(seen["room"]["socks"]["user"], "u");
     assert_eq!(seen["room"]["socks"]["password"], "p");
