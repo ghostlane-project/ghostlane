@@ -730,6 +730,17 @@ jobs:
       # holds the extension's device headers to the Kotlin they copy.
       - name: The room keeper's tests
         run: scripts/test-ios-room-list.sh
+      # What is handed to iOS (routes, names, the profile's flags), and the
+      # extension's own request: through the line's port and nowhere else. The
+      # second run makes the request the usual way, and has to be refused.
+      - name: The tunnel's settings and the extension's own request
+        run: |
+          set -euo pipefail
+          scripts/test-ios-tunnel-settings.sh
+          if LINE_FETCH_DIRECT=1 scripts/test-ios-tunnel-settings.sh; then
+            echo "::error::the request passed without the line: the check proves nothing"
+            exit 1
+          fi
       # The arrangement (core.json, olcrtc.json, the refusal of Go's files),
       # the memory relief policy, the direct resolver, the interface pin and
       # the external module's loader against the test double module.
