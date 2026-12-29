@@ -176,7 +176,7 @@ lan.pinned-network                   | m,l,w | docs/lan-sharing.md::The network 
 lan.port-proof                       | m,l,w | docs/lan-sharing.md::The port is proved to be ours | The port is proved to be ours by a second loopback listener
 lan.recheck                          | m,l,w | docs/lan-sharing.md::The path is checked, and re-checked | The exit is verified through the LAN listener at start and every fifteen seconds
 lan.windows-firewall                 | w | docs/lan-sharing.md::inbound firewall rule | A scoped inbound firewall rule, removed on stop and swept after a crash
-lan.regenerate                       | m,l,w | docs/lan-sharing.md::regenerating the credential | Regenerate the credential from the settings screen
+lan.regenerate                       | m,l,w | docs/lan-sharing.md::Regenerate LAN credentials | Regenerate the credential from the settings screen
 lan.interface-choice                 | m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/ui/components/ApplicationSettingsSheet.kt::lan_choose_interface | Choose which private address the listener uses
 routing.mode.global                  | a,i,m,l,w | docs/routing.md::All traffic through the tunnel | All traffic through the tunnel
 routing.mode.bypassrussia            | a,i,m,l,w | docs/routing.md::Bypass Russia | Bypass Russia: Russian sites and the local network go straight out
