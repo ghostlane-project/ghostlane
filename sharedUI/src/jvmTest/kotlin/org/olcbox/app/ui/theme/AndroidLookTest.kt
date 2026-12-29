@@ -40,6 +40,13 @@ class AndroidLookTest {
         assertEquals(dark, colour(night.getValue("Theme.Ghostlane.System")))
     }
 
+    /** The dot is the only accent on it, and lime is not seen on the pale ground. */
+    @Test fun theLightSplashsMarkIsInTheLightLooksAccent() {
+        val accent = "#%06X".format(lookPalette(dark = false).accent.toArgb() and 0xFFFFFF)
+        assertTrue("\"$accent\"" in main.resolve("res/drawable/ic_splash_light.xml").readText())
+        assertTrue("\"$accent\"" in File("../tools/render-appicons.py").readText())
+    }
+
     private fun shared(path: String): String = File("src/$path").readText()
 
     @Test fun theBarsFollowTheLookAlsoInASheetsOwnWindow() {
@@ -52,6 +59,16 @@ class AndroidLookTest {
         )) {
             assertTrue("PkWindowBars()" in shared(sheet), "$sheet leaves its bars as they were")
         }
+    }
+
+    // The activity keeps itself over a turn of the phone, and androidx then puts
+    // back the bars it was first told of.
+    @Test fun theBarsAreDressedAgainAfterANewConfiguration() {
+        val manifest = main.resolve("AndroidManifest.xml").readText()
+        assertTrue("orientation" in Regex("""AppActivity"\s+android:configChanges="([^"]*)"""").find(manifest)!!.groupValues[1])
+        val theme = shared("androidMain/kotlin/org/olcbox/app/ui/theme/Theme.android.kt")
+        val keys = Regex("""LaunchedEffect\((.*?)\) \{ activity\?\.dress\(dark\) }""").find(theme)?.groupValues?.get(1).orEmpty()
+        assertTrue("LocalConfiguration.current" in keys, "dressed again only for: $keys")
     }
 
     @Test fun theNextStartsSplashIsToldOfTheChoice() {

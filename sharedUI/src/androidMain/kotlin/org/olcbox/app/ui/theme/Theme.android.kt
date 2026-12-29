@@ -12,16 +12,22 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 
 @Composable
 internal actual fun systemIsDark(): Boolean = isSystemInDarkTheme()
 
-/** The activity's bars and window follow the look, again each time it changes. */
+/**
+ * The activity's bars and window follow the look, again each time it changes,
+ * and after every new configuration: `enableEdgeToEdge` listens for one with the
+ * style of its first call only, so a turn of the phone would put back the bars
+ * of the look the activity was created in.
+ */
 @Composable
 internal actual fun PlatformLook(dark: Boolean, content: @Composable () -> Unit) {
     val activity = LocalContext.current.activity()
-    LaunchedEffect(activity, dark) { activity?.dress(dark) }
+    LaunchedEffect(activity, dark, LocalConfiguration.current) { activity?.dress(dark) }
     content()
 }
 
