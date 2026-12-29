@@ -347,5 +347,9 @@ world_down() {
   ip netns del "$WORLD" 2> /dev/null
   ip link del phys0 2> /dev/null
   ip link del back0 2> /dev/null
+  # A connection the runner opened by an address that is gone now would be waited
+  # for a quarter of an hour, and its job with it, before anything is reported.
+  sysctl -qw net.ipv4.tcp_retries2=5
+  ss -K src 10.231.0.2 > /dev/null 2>&1
   resolvectl flush-caches 2> /dev/null
 }
