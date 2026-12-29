@@ -1,16 +1,19 @@
-# Start here
+# Start in five steps
 
-Ghostlane runs the list you serve. There is no provider id to register, and the app tells nobody about your customers.
+This page takes you from a server list to a button your customers press. Ghostlane is a client. It runs the list you serve. There is nothing to register and no provider id.
 
-1. Give your customers a button. Its link is `ghostlane://add/` with your list's address after it: `ghostlane://add/https://sub.example.com/abc123`.
-2. Check that the list opens. Paste its address in the app. A list served for another client usually opens as it is.
-3. Send a name and an end date, if your panel does not yet. See the [headers](headers.md).
+1. **Serve your list at an `https://` address.** One address for each customer. A list made for another client usually works as it is.
+2. **Try it.** In the app press **+**, then **Paste a link**. Check that your servers are there.
+3. **Send a name and an end date**, the headers `profile-title` and `subscription-userinfo`. Remnawave sends both. 3x-ui sends the second; for the name, fill in the title in its subscription settings.
+4. **Put a button on your page or in your bot.** Its link is `ghostlane://add/` and then the list's address.
+5. **Tell your customers what to press.** Copy [the text at the end](customer-text.md).
 
-> [!TIP]
-> To see what your list answers, ask it as the app does:
->
-> ```text
-> curl -sD - -o /dev/null -A 'Ghostlane/1.0.560 (olcbox)' -H 'x-hwid: test-device' https://sub.example.com/abc123
-> ```
+To check the headers, ask your list as the app does:
 
-The full description is in [For providers](../../../providers.md) in the repository.
+```text
+curl -sD - -o /dev/null -A 'Ghostlane/1.0.544 (olcbox)' -H 'x-hwid: test-device' https://sub.example.com/abc123
+```
+
+A panel that counts devices counts this one too. Remove `test-device` afterwards.
+
+The app sends no statistics about your customers. It does ask the project's own server how full an olcRTC room is, by a one-way handle of the room's key, and it sends an encrypted link of another client there to be opened ([Privacy](../../../privacy.md)).

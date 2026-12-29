@@ -63,9 +63,9 @@
 
 ## Three doors
 
-- **Use it.** Install it, add the server list your provider gave you, connect: [how to use it](docs/support.md), [по-русски](docs/support.ru.md).
-- **Offer it to your customers.** The list you already serve opens in it: [for providers](docs/providers.md), [по-русски](docs/providers.ru.md).
-- **Build it or check it.** [Build from source](docs/building.md), [security](SECURITY.md), [contributing](CONTRIBUTING.md).
+- **Use it.** Install it, add the server list your provider gave you, connect: [how to use it](https://ghostlane-project.github.io/guide/install/), [по-русски](https://ghostlane-project.github.io/ru/guide/install/).
+- **Offer it to your customers.** The list you already serve opens in it: [for providers](https://ghostlane-project.github.io/providers/start/), [по-русски](https://ghostlane-project.github.io/ru/providers/start/).
+- **Build it or check it.** [Build from source](https://ghostlane-project.github.io/dev/building/), [security](SECURITY.md), [contributing](CONTRIBUTING.md).
 
 Every document is in [the index](docs/README.md).
 
@@ -73,13 +73,13 @@ Every document is in [the index](docs/README.md).
 
 - **olcRTC, a tunnel inside a video call**: for networks that drop ordinary tunnels by their shape.
 - **One tap to connect**, with the session's time and traffic on screen.
-- **Your provider's list** by link, QR code or file, with quota and end date ([server lists](docs/server-lists.md)).
+- **Your provider's list** by link, QR code or file, with quota and end date ([server lists](https://ghostlane-project.github.io/guide/add-servers/)).
 - **Smart connect**: another transport when one does not get through, then another server of your list, with an olcRTC room last.
-- **Routing**: everything through the tunnel, one country's sites direct, or only what a list names ([routing](docs/routing.md)).
+- **Routing**: everything through the tunnel, one country's sites direct, or only what a list names ([routing](https://ghostlane-project.github.io/guide/routing/)).
 - **A kill switch** on iPhone, Mac and the Linux desktop; on Android the system's always-on VPN.
 - **Phones, computers, Android TV, Linux servers and [routers](docs/routers.md)**, in English, Russian, Chinese and Persian.
 
-The app is a client, not a service: it has no servers of its own, so a list has to come from a provider. More in [features](docs/features.md).
+The app is a client, not a service: it has no servers of its own, so a list has to come from a provider. More in [features](https://ghostlane-project.github.io/guide/features/).
 
 ## Download
 
@@ -105,10 +105,10 @@ with SHA256 sums and a build provenance attestation.
 | Protocol | Looks like |
 | --- | --- |
 | olcRTC | a video call on a meeting service: Sber SaluteJazz, VK Calls, MTS Link, DION, Kontur Talk, VK Teams, Bitrix24 or Jitsi |
-| [WebTunnel](docs/protocols.md#webtunnel) | a visit to an ordinary website |
+| [WebTunnel](https://ghostlane-project.github.io/guide/protocols/#webtunnel) | a visit to an ordinary website |
 | VLESS with Reality or TLS, XHTTP, Hysteria2, Trojan, Shadowsocks, VMess, SOCKS5 | the protocol your server runs |
 
-Which services let a guest in, and what each protocol needs: [protocols](docs/protocols.md).
+Which services let a guest in, and what each protocol needs: [protocols](https://ghostlane-project.github.io/guide/protocols/).
 
 ## Security and privacy
 

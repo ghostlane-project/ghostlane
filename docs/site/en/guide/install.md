@@ -1,36 +1,54 @@
 # Install and connect for the first time
 
-Ghostlane is a free VPN app. It has no account and no servers of its own: you add the server list your provider gives you.
+Get the app for your system, add your list and press Connect. Ghostlane is a free, open-source VPN app. Your provider gives you a server list and the app connects to its servers. It has no servers of its own, no account and nothing to buy.
 
 ## Install
 
 <!-- tabs -->
 #### Android
 
-Install from [Google Play](https://play.google.com/store/apps/details?id=org.proofkit.app), or download the [APK](https://github.com/ghostlane-project/ghostlane/releases/latest/download/Ghostlane-universal.apk). The same file works on Android TV.
+Android 7 and newer, Android TV: [Google Play](https://play.google.com/store/apps/details?id=org.proofkit.app) or the [APK](https://github.com/ghostlane-project/ghostlane/releases/latest/download/Ghostlane-universal.apk) (allow your browser to install apps).
+
+**Permission.** Read **How the VPN connection works**, press **I understand**, then **OK** in Android's window. After the first connection, Android 13 and newer also asks whether the app may show notifications.
+
+**Android TV.** As on Android, without the notification question.
 
 #### iPhone
 
-Install from the [App Store](https://apps.apple.com/app/id6795355210). It works on iPad too.
+iPhone and iPad, iOS 15 and newer: [App Store](https://apps.apple.com/app/id6795355210).
+
+**Permission.** Press **I understand**, then **Allow** in the system's window.
 
 #### Mac
 
-Download the file [for Apple chips](https://github.com/ghostlane-project/ghostlane/releases/latest/download/Ghostlane-mac-arm64.dmg) (M1 and later) or [for Intel](https://github.com/ghostlane-project/ghostlane/releases/latest/download/Ghostlane-mac-x64.dmg).
+Mac, macOS 11 and newer: [Apple chips](https://github.com/ghostlane-project/ghostlane/releases/latest/download/Ghostlane-mac-arm64.dmg) or [Intel](https://github.com/ghostlane-project/ghostlane/releases/latest/download/Ghostlane-mac-x64.dmg): open the file and drag Ghostlane to Applications.
+
+**Permission.** At first the app works as a proxy. To protect the whole Mac (macOS 13 and newer): open **Settings**, **Connection mode**, press **System-wide tunnel**, and if asked, switch Ghostlane on in System Settings › General › Login Items. Then choose **System-wide tunnel**.
 
 #### Windows
 
-Download and run the [installer](https://github.com/ghostlane-project/ghostlane/releases/latest/download/Ghostlane-win-x64.exe).
+Windows: [Installer](https://github.com/ghostlane-project/ghostlane/releases/latest/download/Ghostlane-win-x64.exe).
+
+**Permission.** Press **Continue**. Windows asks for administrator rights and Ghostlane opens again.
 
 #### Linux
 
-Download the [AppImage](https://github.com/ghostlane-project/ghostlane/releases/latest/download/Ghostlane-linux-x64.AppImage), allow it to run and open it.
+Linux: [AppImage](https://github.com/ghostlane-project/ghostlane/releases/latest/download/Ghostlane-linux-x64.AppImage): allow it to run (Properties, or `chmod +x`) and open it.
+
+**Permission.** Press **Continue**. Your system asks for your password.
 <!-- /tabs -->
 
-Other files are on the [releases page](https://github.com/ghostlane-project/ghostlane/releases).
+Other files are on the [releases page](https://github.com/ghostlane-project/ghostlane/releases). For a server without a screen or a router, see [the command line](../../../cli.md) and [routers](../../../routers.md).
 
 ## Connect
 
+At the first start the app shows a short welcome.
+
 1. [Add your servers](add-servers.md).
 2. Choose a server in the list.
-3. Press **Connect**. The first time, the system asks you to allow a VPN.
+3. Press **Connect**. The first time, the system asks for permission.
 4. To stop, press **Disconnect**.
+
+## Proxy mode covers less
+
+**Proxy** mode (**Use proxy instead** on Windows) protects only programs that use the system proxy. Other programs connect as before, and so do calls in the browser (WebRTC), through which a site can see your real address. On Android, Proxy opens a proxy on the phone and takes no traffic by itself; keep **TUN** (**Connection mode**).

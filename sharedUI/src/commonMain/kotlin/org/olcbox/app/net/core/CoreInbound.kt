@@ -27,7 +27,7 @@ import org.olcbox.app.net.XrayGeodata
  *    proxy mode: on 127.0.0.1, at the port the settings name, with no login.
  *
  * Beside it, when the user shares the tunnel with the local network
- * (docs/lan-sharing.md), one more: [Lan], tagged [LAN_TAG], on one private
+ * (docs/site/en/guide/sharing.md), one more: [Lan], tagged [LAN_TAG], on one private
  * address of the machine, demanding the login the devices there are given.
  * It is in the same core, so its clients follow the same rules over the same
  * line, datagrams too: the core opens a client's UDP relay on the address

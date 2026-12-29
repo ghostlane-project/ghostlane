@@ -28,12 +28,16 @@ class Tree(unittest.TestCase):
         self.root = pathlib.Path(held.name)
         words = "".join('<string name="%s">Row %s\\\'s</string>' % (k, k) for k in docs.SETTINGS_ROWS)
         page = "# Use\n\n" + "".join("**Row %s's**\n" % k for k in docs.SETTINGS_ROWS)
-        for values, rel in (("values", "docs/support.md"), ("values-ru", "docs/support.ru.md")):
+        for values, rel in (("values", "docs/site/en/guide/settings.md"), ("values-ru", "docs/site/ru/guide/settings.md")):
             self.write("%s/%s/strings.xml" % (docs.RESOURCES, values), "<resources>%s</resources>" % words)
             self.write(rel, page)
+        self.write("docs/support.md", "# Use\n")
+        self.write("docs/support.ru.md", "# Use\n")
         self.write(DATASOURCE, KOTLIN)
         self.write("docs/providers.md", GUIDE)
         self.write("docs/providers.ru.md", GUIDE)
+        self.write("docs/site/en/providers/headers.md", GUIDE)
+        self.write("docs/site/ru/providers/headers.md", GUIDE)
         self.write("docs/a.md", "# A\n\n## Two words, `code`\n\n## Twice\n\n## Twice\n\n## Где что\n")
         self.write("docs/pic.png", "x")
         self.write("README.MD", "[a](docs/a.md#two-words-code) [b](docs/a.md#twice-1) [c](docs/a.md#где-что)\n"
@@ -82,11 +86,19 @@ class Tree(unittest.TestCase):
         self.one(docs.check_pairs, "differ in their headings")
 
     def test_a_heading_of_another_level_fails(self):
-        self.write("docs/support.ru.md", (self.root / "docs/support.ru.md").read_text().replace("# Use", "## Use"))
+        self.write("docs/support.ru.md", "## Use\n")
         self.one(docs.check_pairs, "docs/support.md and docs/support.ru.md")
 
+    def test_a_site_page_without_its_russian_one_fails(self):
+        self.write("docs/site/en/guide/only.md", "# Only\n")
+        self.one(docs.check_pairs, "docs/site/ru/guide/only.md is missing")
+
+    def test_a_site_page_with_another_outline_fails(self):
+        self.write("docs/site/ru/providers/headers.md", GUIDE.replace("## Headers", "### Headers"))
+        self.one(docs.check_pairs, "differ in their headings")
+
     def test_a_header_a_guide_does_not_name_fails(self):
-        self.write("docs/providers.ru.md", GUIDE.replace("`sub-info-text`", "sub-info-text"))
+        self.write("docs/site/ru/providers/headers.md", GUIDE.replace("`sub-info-text`", "sub-info-text"))
         self.one(docs.check_headers, "reads the header sub-info-text")
 
     def test_a_header_new_in_the_code_fails_both_guides(self):
@@ -98,9 +110,9 @@ class Tree(unittest.TestCase):
         self.one(docs.check_headers, "stale")
 
     def test_a_row_missing_from_a_support_page_fails(self):
-        page = (self.root / "docs/support.ru.md").read_text()
-        self.write("docs/support.ru.md", page.replace("**Row kill_switch's**", "Row kill_switch's"))
-        self.one(docs.check_settings, "docs/support.ru.md: no settings row")
+        page = (self.root / "docs/site/ru/guide/settings.md").read_text()
+        self.write("docs/site/ru/guide/settings.md", page.replace("**Row kill_switch's**", "Row kill_switch's"))
+        self.one(docs.check_settings, "docs/site/ru/guide/settings.md: no settings row")
 
     def test_a_key_gone_from_the_strings_fails(self):
         rel = docs.RESOURCES + "/values/strings.xml"

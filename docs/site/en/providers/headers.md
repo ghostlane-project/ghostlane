@@ -1,25 +1,35 @@
 # Headers
 
-The app reads these from the answer of your server list.
+Every header the app reads from the answer of your list, with an example of each.
 
-| Header | What the customer sees |
-| --- | --- |
-| `profile-title` | The list's name, plain or base64. |
-| `subscription-userinfo` | Traffic used and allowed, and the day the list ends. |
-| `support-url` | A support button. |
-| `profile-web-page-url` | A button to your site. |
-| `profile-update-interval` | How often the list is fetched again, in hours. |
-| `announce` | A note of at most 200 characters under the list, on Android and the desktop; `0` takes it down. |
-| `sub-info-text` | A block under the list with your words, at most 200 characters, on Android and the desktop; `0` takes it down. [More below](../../../providers.md#the-block-under-your-list). |
-| `sub-info-color` | The block's colour: `red`, `blue` or `green`. |
-| `sub-info-button-text`, `sub-info-button-link` | A button in the block: its words, at most 25 characters, and the `https://` address it opens in the browser. |
-| `sub-expire` | `true` or `1`: in the list's last three days, and once it has ended, the block says so in the app's words. |
-| `notification-subs-expire` | `true` or `1`: the Android app posts a notice in each of the list's last three days. [More below](../../../providers.md#the-block-under-your-list). |
-| `sub-expire-button-link` | A Renew button beside those words, to an `https://` address. |
-| `hide-settings` | `true` or `1`: the app does not show the list's address and offers no share, QR code or router export for it. [More below](../../../providers.md#a-list-whose-details-you-hide). |
-| `routing`, `routing-enable` | A routing profile for the list, in Happ's spelling: which sites go direct and which through the tunnel. [More below](../../../providers.md#routing-you-can-send-with-a-list). |
-| `fallback-url` | A spare address the app asks when the list's own does not answer. The app keeps the last one it was given; `0` takes it back. |
-| `new-url`, `new-domain` | Where the list lives from now on. |
+Send these with the list, as HTTP response headers. "Console" means the command-line client, which is also what runs on [routers](../../../routers.md).
 
-> [!NOTE]
-> `fallback-url`, `new-url`, `new-domain`, the block, `hide-settings` and routing are read only from an HTTPS answer.
+| Header | Example | What the customer sees | App | Console |
+| --- | --- | --- | --- | --- |
+| `profile-title` | `Example VPN` or `base64:…` | The list's name. | yes | yes |
+| `subscription-userinfo` | `upload=0; download=5368709120; total=107374182400; expire=1798675200` | Traffic used and allowed, and the end date. Bytes and Unix seconds, whole numbers. `total=0` is unlimited, `expire=0` is no end date. | yes | traffic only, when there is a limit |
+| `profile-update-interval` | `12` | Nothing. How often the list is fetched again, in hours. [More below](limits.md). | yes | yes |
+| `support-url` | `https://example.com/help` | A support button. `http://` or `https://`. | yes | no |
+| `profile-web-page-url` | `https://example.com` | A button to your site. | yes | no |
+| `announce` | `Maintenance on Sunday` | A [note](notices.md#notices-the-block-and-reminders) under the list. | yes, not on iPhone | only in a refusal |
+| `sub-info-text` | `Renew for a month` | A [block](notices.md#notices-the-block-and-reminders) under the list. | yes, not on iPhone | no |
+| `sub-info-color` | `red`, `blue` or `green` | The block's colour. | yes, not on iPhone | no |
+| `sub-info-button-text` | `Open` | The words on the block's button. | yes, see [platforms](limits.md#where-the-platforms-differ) | no |
+| `sub-info-button-link` | `https://example.com/renew` | Where that button leads. | the same | no |
+| `sub-expire` | `true` | The block says the list is ending. | yes, not on iPhone | no |
+| `sub-expire-button-link` | `https://example.com/renew` | A **Renew** button beside it. | yes, see [platforms](limits.md#where-the-platforms-differ) | no |
+| `notification-subs-expire` | `true` | A notice on Android before the list ends. | Android phones and tablets | no |
+| `hide-settings` | `true` | The list's address is [not shown](encrypted.md#hiding-the-address-and-the-settings). | yes | no |
+| `routing` | `happ://routing/onadd/<base64>` | Which sites go [direct or through the tunnel](routing.md). | yes | no |
+| `routing-enable` | `0` | Takes the routing back. | yes | no |
+| `fallback-url` | `https://spare.example.com/abc123` | Nothing. A spare address for the list. `0` takes it back. | yes | no |
+| `new-url` | `https://new.example.com/abc123` | Nothing. The list has moved. | yes | no |
+| `new-domain` | `new.example.com` | Nothing. The same, a new host name only. | yes | no |
+| `sub-closed` | `ended` | Why there are [no servers](notices.md#a-list-that-is-closed). | yes | yes |
+| `sub-closed-until` | `1798675200` | Until when a paused list is closed. | yes | no |
+| `x-hwid-max-devices-reached`, `x-hwid-not-supported`, `x-hwid-blocked`, `x-hwid-active` | `true` | A [device limit](devices.md). | yes | yes |
+| `Retry-After` (with status `503`) | `5` | Nothing. The list is [not ready yet](notices.md#a-list-that-is-not-ready-yet). | yes | no |
+
+Read from an `https://` answer only: `sub-info-*`, `sub-expire*`, `notification-subs-expire`, `hide-settings`, `routing*`, `fallback-url`, `new-url`, `new-domain`. Over plain HTTP the list loads without them. `fallback-url`, `new-url` and `new-domain` must point to an `https://` address.
+
+The app asks the spare address when your own does not answer during a refresh. It does not ask it when the list is first added.

@@ -25,6 +25,8 @@ import xml.etree.ElementTree
 DOCUMENTS = ("*.md", "*.MD", "docs/**/*.md", "cli/*.md", "cli/packaging/**/*.md", ".github/**/*.md")
 
 PAIRS = (("docs/support.md", "docs/support.ru.md"), ("docs/providers.md", "docs/providers.ru.md"))
+# The documentation site's pages for people and for providers: one of each in every language.
+SITE_PAIRED = ("guide", "providers")
 
 # The code that reads a server list's answer, and how it names a header there.
 HEADER_SOURCES = (
@@ -35,7 +37,8 @@ HEADER_READS = (
     r'\bheaders\["([a-z][a-z0-9-]*)"\]',
     r'\b(?:header|flag|truth)\("([a-z][a-z0-9-]*)"\)',
 )
-PROVIDER_GUIDES = ("docs/providers.md", "docs/providers.ru.md")
+# A provider guide is every page of its folder together.
+PROVIDER_GUIDES = ("docs/site/en/providers", "docs/site/ru/providers")
 
 # The settings rows both support pages name, by their keys in strings.xml.
 SETTINGS_ROWS = (
@@ -49,7 +52,7 @@ SETTINGS_ROWS = (
     "privacy_policy", "source_code", "settings_replay_first_run",
 )
 RESOURCES = "sharedUI/src/commonMain/composeResources"
-SUPPORT_PAGES = (("docs/support.md", "values"), ("docs/support.ru.md", "values-ru"))
+SUPPORT_PAGES = (("docs/site/en/guide/settings.md", "values"), ("docs/site/ru/guide/settings.md", "values-ru"))
 
 WORKING_PAPERS = re.compile(r"docs/(superpowers|spikes)\b")
 MAY_NAME_THEM = ("docs/dev/", ".github/", "scripts/check-docs.py", "scripts/test_check_docs.py")
@@ -130,9 +133,24 @@ def check_links(root):
     return problems
 
 
+def site_pairs(root):
+    pairs = set()
+    for section in SITE_PAIRED:
+        for lang in ("en", "ru"):
+            for path in glob.glob(os.path.join(glob.escape(root), "docs", "site", lang, section, "*.md")):
+                name = os.path.basename(path)
+                pairs.add(tuple("docs/site/%s/%s/%s" % (other, section, name) for other in ("en", "ru")))
+    # docs/privacy.md is taken into the site as it is, in English only.
+    return sorted(pairs)
+
+
 def check_pairs(root):
     problems = []
-    for first, second in PAIRS:
+    for first, second in PAIRS + tuple(site_pairs(root)):
+        missing = [rel for rel in (first, second) if not os.path.exists(os.path.join(root, rel))]
+        if missing:
+            problems.append("%s is missing: the site has each page in English and in Russian" % ", ".join(missing))
+            continue
         a = [level for level, _ in headings(read(root, first))]
         b = [level for level, _ in headings(read(root, second))]
         if a != b:
@@ -159,7 +177,8 @@ def check_headers(root):
         return ["no response header could be read from the app's code: HEADER_SOURCES or HEADER_READS is stale"]
     problems = []
     for guide in PROVIDER_GUIDES:
-        text = read(root, guide)
+        pages = sorted(glob.glob(os.path.join(glob.escape(root), guide, "*.md")))
+        text = "\n\n".join(read(root, os.path.relpath(page, root)) for page in pages)
         # Only what is set as code counts: "routing" in a sentence names no header.
         code = "\n".join(re.findall(r"```.*?```", text, re.S))
         code += "\n" + "\n".join(re.findall(r"`[^`\n]+`", prose(text)))
