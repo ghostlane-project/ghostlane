@@ -1,6 +1,7 @@
 package org.olcbox.app.desktop
 
 import org.junit.Assume
+import org.olcbox.app.ui.theme.Look
 import org.olcbox.app.vpn.desktop.MacNativeBridge
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -49,6 +50,18 @@ class MacAppKitRealTest {
         assertTrue(MacAppKit.setPolicy(DockPolicy.Regular), "the system did not read the regular policy")
         MacAppKit.activate()
         assertEquals(DockPolicy.Regular to DockPolicy.Regular, settles(DockPolicy.Regular))
+    }
+
+    /** The title bars and dialogs follow a change of the look while the app runs. */
+    @Test
+    fun theAppearanceIsTheOneAskedFor() {
+        Assume.assumeTrue(on)
+        for (look in listOf(Look.Light, Look.Dark, Look.System)) {
+            MacAppKit.setLook(look)
+            var tries = 0
+            while (MacAppKit.look() != look && tries++ < 30) Thread.sleep(100)
+            assertEquals(look, MacAppKit.look())
+        }
     }
 
     @Test

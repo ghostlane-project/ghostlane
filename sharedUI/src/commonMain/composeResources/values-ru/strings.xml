@@ -446,6 +446,10 @@
     <string name="settings_app_updates">Обновления приложения</string>
     <string name="settings_connection">Подключение</string>
     <string name="settings_general">Общие</string>
+    <string name="settings_theme">Тема</string>
+    <string name="theme_dark">Тёмная</string>
+    <string name="theme_light">Светлая</string>
+    <string name="theme_system">Как в системе</string>
     <string name="settings_help">Помощь</string>
     <string name="help_feedback">Помощь и обратная связь</string>
     <string name="help_url">https://github.com/ghostlane-project/ghostlane/blob/main/docs/support.ru.md</string>

@@ -125,3 +125,39 @@ public func olcbox_dock_app_policy() -> Int32 {
     defer { dockLock.unlock() }
     return dockAppPolicy
 }
+
+// The look of the whole app: its windows' title bars and the system's own
+// dialogs. 0 follows the system, 1 light, 2 dark. The JDK sets the one the app
+// starts in (apple.awt.application.appearance); this is for a change while it
+// runs.
+private var appLook: Int32 = -1
+
+@_cdecl("olcbox_appearance_set")
+public func olcbox_appearance_set(_ look: Int32) {
+    DispatchQueue.main.async {
+        let app = NSApplication.shared
+        switch look {
+        case 1: app.appearance = NSAppearance(named: .aqua)
+        case 2: app.appearance = NSAppearance(named: .darkAqua)
+        default: app.appearance = nil
+        }
+        let taken: Int32
+        if let appearance = app.appearance {
+            taken = appearance.name == .darkAqua ? 2 : 1
+        } else {
+            taken = 0
+        }
+        dockLock.lock()
+        appLook = taken
+        dockLock.unlock()
+    }
+}
+
+// What the application object said after the last change that ran on the main
+// thread, -1 before any has.
+@_cdecl("olcbox_appearance")
+public func olcbox_appearance() -> Int32 {
+    dockLock.lock()
+    defer { dockLock.unlock() }
+    return appLook
+}

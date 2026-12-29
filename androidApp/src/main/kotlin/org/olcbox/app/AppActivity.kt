@@ -2,12 +2,11 @@ package org.olcbox.app
 
 import org.olcbox.app.ui.tv.TelevisionAware
 import android.content.Intent
-import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.olcbox.app.data.datasource.AndroidLocations
 import org.olcbox.app.data.exporter.AndroidLogExporter
@@ -16,7 +15,10 @@ import org.olcbox.app.data.sets.AndroidProviderSets
 import org.olcbox.app.ui.activities.AndroidMainScreen
 import org.olcbox.app.ui.features.home.HomeScreenViewModel
 import org.olcbox.app.ui.features.locations.LocationViewModel
+import org.olcbox.app.ui.theme.AppLook
 import org.olcbox.app.ui.theme.AppTheme
+import org.olcbox.app.ui.theme.Look
+import org.olcbox.app.ui.theme.dressForLook
 import org.olcbox.app.update.AppUpdateService
 import org.olcbox.app.vpn.AndroidVpnManager
 import org.olcbox.app.vpn.LaunchLink
@@ -61,13 +63,11 @@ class AppActivity : ComponentActivity() {
             locationsRepository = locationsRepository
         )
 
-        // The app is always dark: light icons on the bars whatever the phone's
-        // theme is, and no pale strip behind the navigation buttons.
-        enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
-        )
+        // The bars and the window in the chosen look; the theme keeps them so.
+        dressForLook()
         setContent {
+            val look = AppLook.choice
+            LaunchedEffect(look) { dressNextStart(look) }
             AppTheme {
                 TelevisionAware {
                     AndroidMainScreen(
@@ -87,6 +87,21 @@ class AppActivity : ComponentActivity() {
             fromRecents = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
         )
         if (fresh) takeImport(intent)
+    }
+
+    /**
+     * The splash of the next start is drawn by the system before any code of
+     * ours runs, so it is told now. Older Androids have no way to be told.
+     */
+    private fun dressNextStart(look: Look) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        splashScreen.setSplashScreenTheme(
+            when (look) {
+                Look.Dark -> R.style.Theme_Ghostlane
+                Look.Light -> R.style.Theme_Ghostlane_Light
+                Look.System -> R.style.Theme_Ghostlane_System
+            }
+        )
     }
 
     override fun onNewIntent(intent: Intent) {

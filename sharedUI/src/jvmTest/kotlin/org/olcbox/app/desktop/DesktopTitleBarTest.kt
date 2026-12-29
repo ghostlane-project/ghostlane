@@ -10,7 +10,9 @@ import org.olcbox.app.ui.render.BoardFixture
 import org.olcbox.app.ui.render.Phone
 import org.olcbox.app.ui.render.renderDir
 import org.olcbox.app.ui.render.renderPng
+import org.olcbox.app.ui.theme.Look
 import org.olcbox.app.ui.theme.OlcboxDarkColorScheme
+import org.olcbox.app.ui.theme.inLook
 import java.awt.AWTEvent
 import java.awt.BorderLayout
 import java.awt.Color
@@ -311,6 +313,23 @@ class DesktopTitleBarTest {
         assertTrue(corner.near(0x07080D, by = 16), "the corner is ${Integer.toHexString(corner)}")
     }
 
+    /** The bar is told the look while the window is open, and is then the light screen's ground. */
+    @Test fun theBarGoesOverIntoTheLightScreenToo() = inLook(Look.Light) {
+        val root = window()
+        bar.dark = false
+        val drawn = draw(root)
+        val screen = below(430, 780) { Box(Modifier.fillMaxSize().then(pkScreenBackground())) }
+        val differ = (0 until 860).filter { x -> !drawn.getRGB(x, DesktopTitleBar.HEIGHT * 2 - 1).near(screen.getRGB(x, 1)) }
+        assertEquals(emptyList(), differ, "the bar and the screen part here")
+        assertTrue(drawn.getRGB(0, 0).near(0xF4F5F9, by = 16), "the corner is ${Integer.toHexString(drawn.getRGB(0, 0))}")
+        // And its buttons are seen on it.
+        val close = bar.buttons.last()
+        val darkest = (0 until close.width * 2).minOf { x ->
+            (0 until DesktopTitleBar.HEIGHT * 2).minOf { y -> (drawn.getRGB(close.x * 2 + x, y) shr 8) and 0xFF }
+        }
+        assertTrue(darkest < 0x90, "no glyph on the light bar, the darkest green is $darkest")
+    }
+
     @Test fun aButtonLooksDifferentUnderThePointerAndWithTheFocus() {
         val root = window()
         val close = bar.buttons.last()
@@ -352,6 +371,11 @@ class DesktopTitleBarTest {
         save("inactive", window())
         bar.isWindowActive = true
         ImageIO.write(onADesktop(), "png", File(dir, "title-bar-window.png"))
+        bar.dark = false
+        save("light", window())
+        bar.buttons[1].model.isRollover = true
+        save("light-hover", window())
+        bar.buttons[1].model.isRollover = false
     }
 
     /** The whole window as it stands on a desktop, dark on one side and light on the other, with the hairline around it. */

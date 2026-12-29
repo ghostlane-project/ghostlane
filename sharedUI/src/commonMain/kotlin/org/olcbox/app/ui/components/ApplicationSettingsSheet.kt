@@ -1,5 +1,16 @@
 package org.olcbox.app.ui.components
 
+import multiplatform_app.sharedui.generated.resources.theme_system
+import multiplatform_app.sharedui.generated.resources.theme_light
+import multiplatform_app.sharedui.generated.resources.theme_dark
+import multiplatform_app.sharedui.generated.resources.settings_theme
+import org.olcbox.app.ui.theme.Look
+import org.olcbox.app.ui.theme.AppLook
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.draw.rotate
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
 import org.olcbox.app.ui.components.kit.PkDialogText
 import org.olcbox.app.ui.components.kit.PkDialog
 import androidx.compose.material3.ButtonDefaults
@@ -156,6 +167,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -721,6 +733,7 @@ internal fun SettingsHub(
                 onCheckedChange = onHideDockWhenClosedChanged
             )
         }
+        ThemeRow()
 
         Spacer(Modifier.height(8.dp))
         PkSectionEyebrow(stringResource(Res.string.settings_connection))
@@ -1141,9 +1154,23 @@ internal fun SharedUpdatesSettingsContent(
         SharedSectionLabel(stringResource(Res.string.updates_check_interval))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             AppUpdateSettings.INTERVAL_PRESETS.forEach { hours ->
+                val pk = LocalPkPalette.current
+                val chosen = settings.intervalHours == hours
                 FilterChip(
                     modifier = Modifier.pkTvFocus(),
-                    selected = settings.intervalHours == hours,
+                    selected = chosen,
+                    // Marked like the board's filters. Material's own fill is all
+                    // but the pale ground, and the choice read as switched off.
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = pk.accentSoft,
+                        selectedLabelColor = pk.accent
+                    ),
+                    border = FilterChipDefaults.filterChipBorder(
+                        enabled = true,
+                        selected = chosen,
+                        selectedBorderColor = pk.accent,
+                        selectedBorderWidth = 1.dp
+                    ),
                     onClick = { onIntervalSelected(hours) },
                     label = { Text(stringResource(Res.string.hours_short, hours)) }
                 )
@@ -1358,6 +1385,8 @@ internal fun SharedNavigationRow(
     icon: ImageVector,
     enabled: Boolean = true,
     showChevron: Boolean = true,
+    /** A row whose press opens a list of choices here, and no page: its arrow points down. */
+    opensList: Boolean = false,
     onClick: () -> Unit
 ) {
     // No round icon chip. A column of filled circles down the left of a settings
@@ -1367,7 +1396,7 @@ internal fun SharedNavigationRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .clickable(enabled = enabled, onClick = onClick),
+            .clickable(enabled = enabled, role = if (opensList) Role.DropdownList else null, onClick = onClick),
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surfaceContainer,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
@@ -1414,12 +1443,61 @@ internal fun SharedNavigationRow(
                     imageVector = PkIcons.ChevronRight,
                     contentDescription = null,
                     tint = LocalPkPalette.current.textMuted,
-                    modifier = Modifier.size(17.dp)
+                    modifier = Modifier.size(17.dp).rotate(if (opensList) 90f else 0f)
                 )
             }
         }
     }
 }
+
+/**
+ * The look, and the three it can be. In the hub itself, so every platform's
+ * settings have it, and it reads [AppLook] rather than being handed it: a choice
+ * of the app's own, which no caller has anything to do with.
+ */
+@Composable
+private fun ThemeRow() {
+    var open by remember { mutableStateOf(false) }
+    val chosen = AppLook.choice
+    Box {
+        SharedNavigationRow(
+            title = stringResource(Res.string.settings_theme),
+            value = chosen.label(),
+            icon = PkIcons.Contrast,
+            opensList = true,
+            onClick = { open = true }
+        )
+        // Under the row's start, where the value it changes is: from the far end
+        // it would run out of the page's column on a wide window.
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            Look.entries.forEach { look ->
+                DropdownMenuItem(
+                    // A television's remote: Material's own item only tints.
+                    modifier = Modifier.pkTvFocus().semantics { selected = look == chosen },
+                    text = { Text(look.label()) },
+                    trailingIcon = if (look == chosen) {
+                        { Icon(Icons.Rounded.Check, contentDescription = null, tint = LocalPkPalette.current.accent) }
+                    } else {
+                        null
+                    },
+                    onClick = {
+                        open = false
+                        AppLook.choose(look)
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun Look.label(): String = stringResource(
+    when (this) {
+        Look.Dark -> Res.string.theme_dark
+        Look.Light -> Res.string.theme_light
+        Look.System -> Res.string.theme_system
+    }
+)
 
 @Composable
 internal fun SharedInfoRow(
@@ -1494,7 +1572,7 @@ internal fun SharedSelectableSettingsCard(
                 modifier = Modifier.size(40.dp),
                 shape = CircleShape,
                 color = if (selected) {
-                    palette.accent
+                    palette.accentFill
                 } else {
                     MaterialTheme.colorScheme.surfaceVariant
                 },
@@ -1642,6 +1720,6 @@ internal fun killSwitchNote(os: String): StringResource = when (os) {
     else -> Res.string.kill_switch_note
 }
 
-/** A button of words alone in the app's lime, not the theme's indigo. */
+/** A button of words alone in the app's accent, not the theme's indigo. */
 @Composable
 internal fun limeTextButton() = ButtonDefaults.textButtonColors(contentColor = LocalPkPalette.current.accent)

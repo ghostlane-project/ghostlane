@@ -9,4 +9,21 @@
         <item name="android:windowSplashScreenBackground">@color/ghostlane_background</item>
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_splash</item>
     </style>
+
+    <!-- The splash of the next start, as AppActivity asks for it: the light
+         look's, and the one that follows the phone (dark in values-night-v31). -->
+    <style name="Theme.Ghostlane.Light" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/ghostlane_background_light</item>
+        <item name="android:statusBarColor">@color/ghostlane_background_light</item>
+        <item name="android:navigationBarColor">@color/ghostlane_background_light</item>
+        <item name="android:windowSplashScreenBackground">@color/ghostlane_background_light</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_splash_light</item>
+    </style>
+    <style name="Theme.Ghostlane.System" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/ghostlane_background_light</item>
+        <item name="android:statusBarColor">@color/ghostlane_background_light</item>
+        <item name="android:navigationBarColor">@color/ghostlane_background_light</item>
+        <item name="android:windowSplashScreenBackground">@color/ghostlane_background_light</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_splash_light</item>
+    </style>
 </resources>

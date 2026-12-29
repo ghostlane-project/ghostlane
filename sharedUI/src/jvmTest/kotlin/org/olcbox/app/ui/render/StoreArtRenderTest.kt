@@ -1,5 +1,7 @@
 package org.olcbox.app.ui.render
 
+import org.olcbox.app.ui.theme.Look
+import org.olcbox.app.ui.theme.inLook
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -101,7 +103,8 @@ class StoreArtRenderTest {
         val language = Locale.getDefault()
         Locale.setDefault(Locale.ENGLISH)
         try {
-            for (art in arts) draw(art, dir)
+            // The stores show the app as it starts, whatever this machine has chosen.
+            inLook(Look.Dark) { for (art in arts) draw(art, dir) }
         } finally {
             Locale.setDefault(language)
         }

@@ -55,15 +55,12 @@ class AndroidSystemSourceTest {
     }
 
     @Test
-    fun theStartWindowIsOursAndTheBarsAreAlwaysDark() {
+    fun theStartWindowIsOurs() {
         assertTrue("android:theme=\"@style/Theme.Ghostlane\"" in manifest)
         for (folder in listOf("values", "values-v31")) {
             assertTrue("Theme.Ghostlane" in File("$main/res/$folder/themes.xml").readText(), folder)
         }
         assertTrue("windowSplashScreenAnimatedIcon" in File("$main/res/values-v31/themes.xml").readText())
-        assertTrue("SystemBarStyle.dark(" in activity)
-        val scanner = File("src/androidMain/kotlin/org/olcbox/app/ui/activities/QrScannerActivity.kt").readText()
-        assertTrue("SystemBarStyle.dark(" in scanner)
     }
 
     @Test

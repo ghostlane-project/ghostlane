@@ -158,7 +158,7 @@ fun OnboardingScreen(
                     .fillMaxWidth()
                     .heightIn(min = 56.dp)
                     .clip(RoundedCornerShape(16.dp))
-                    .background(palette.accent)
+                    .background(palette.accentFill)
                     .clickable(onClickLabel = add, role = Role.Button) {
                         // The button's promise is the add sheet, so it opens one
                         // and does not leave the person on an empty board.

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- "Like the system" on a phone that is in its dark theme. -->
+<resources>
+    <style name="Theme.Ghostlane.System" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/ghostlane_background</item>
+        <item name="android:statusBarColor">@color/ghostlane_background</item>
+        <item name="android:navigationBarColor">@color/ghostlane_background</item>
+        <item name="android:windowSplashScreenBackground">@color/ghostlane_background</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_splash</item>
+    </style>
+</resources>

@@ -95,12 +95,13 @@
 		<false/>
 	</dict>
 	<!--
-		The app has one look, a dark one. Said here, or in Light mode the launch
-		screen is white, the clock is black on the dark ground, and the system's
-		sheets open light over the app.
+		Drawn before the app runs, and so before the look chosen in the settings
+		can be read: the dark ground for everyone, where a launch screen with no
+		colour of its own is white. UIUserInterfaceStyle is absent on purpose. It
+		would hold the whole app in one look, and "like the system" would read that
+		look back for ever. The window is given its style as it appears
+		(ComposeSceneHost in OlcboxIosApp.swift).
 	-->
-	<key>UIUserInterfaceStyle</key>
-	<string>Dark</string>
 	<key>UILaunchScreen</key>
 	<dict>
 		<key>UIColorName</key>

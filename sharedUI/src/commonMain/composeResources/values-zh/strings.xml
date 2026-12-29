@@ -446,6 +446,10 @@
     <string name="settings_app_updates">应用更新</string>
     <string name="settings_connection">连接</string>
     <string name="settings_general">通用</string>
+    <string name="settings_theme">主题</string>
+    <string name="theme_dark">深色</string>
+    <string name="theme_light">浅色</string>
+    <string name="theme_system">跟随系统</string>
     <string name="settings_help">帮助</string>
     <string name="help_feedback">帮助与反馈</string>
     <string name="help_url">https://github.com/ghostlane-project/ghostlane/blob/main/docs/support.md</string>

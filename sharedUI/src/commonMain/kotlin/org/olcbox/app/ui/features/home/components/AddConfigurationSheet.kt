@@ -286,7 +286,7 @@ fun PkSheetButton(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(15.dp))
-            .background(if (primary) palette.accent else Color.Transparent)
+            .background(if (primary) palette.accentFill else Color.Transparent)
             .then(
                 if (primary) {
                     Modifier

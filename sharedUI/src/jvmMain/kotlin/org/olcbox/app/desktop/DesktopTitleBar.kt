@@ -2,8 +2,8 @@ package org.olcbox.app.desktop
 
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.toArgb
-import org.olcbox.app.ui.theme.OlcboxDarkColorScheme
-import org.olcbox.app.ui.theme.PkPalette
+import org.olcbox.app.ui.theme.lookColorScheme
+import org.olcbox.app.ui.theme.lookPalette
 import java.awt.BasicStroke
 import java.awt.Color
 import java.awt.Component
@@ -36,7 +36,8 @@ import javax.swing.plaf.basic.BasicButtonUI
 
 /**
  * The title bar the app draws where the system would draw one in its own
- * colours: the app's ground with the glow of its screens, and the window's
+ * colours: the app's ground with the glow of its screens, in the look the app
+ * is in ([dark]), and the window's
  * buttons on the right in the kit's shapes. No title, as on a Mac: the brand is
  * the first thing below it.
  *
@@ -63,6 +64,16 @@ internal class DesktopTitleBar(private val listener: Listener) : JComponent(), A
             field = value
             repaint()
         }
+
+    /** The look of the bar, which is the app's. Its buttons are drawn again with it. */
+    var dark: Boolean = true
+        set(value) {
+            if (field == value) return
+            field = value
+            repaint()
+        }
+
+    private val colors: Colors get() = if (dark) DARK else LIGHT
 
     private var names: Map<TitleBarButton, String> = emptyMap()
 
@@ -142,7 +153,7 @@ internal class DesktopTitleBar(private val listener: Listener) : JComponent(), A
     override fun paintComponent(graphics: Graphics) {
         val g = graphics.create() as Graphics2D
         try {
-            g.color = GROUND
+            g.color = colors.ground
             g.fillRect(0, 0, width, height)
             if (width == 0) return
             paintGlow(g)
@@ -165,10 +176,10 @@ internal class DesktopTitleBar(private val listener: Listener) : JComponent(), A
         g.paint = RadialGradientPaint(
             width / 2f, height - below * 0.1f, width * 0.9f,
             floatArrayOf(0f, 1f),
-            arrayOf(GLOW, GROUND)
+            arrayOf(colors.glow, colors.ground)
         )
         g.fillRect(0, 0, width, height)
-        g.color = GRID
+        g.color = colors.grid
         // One pixel of the screen, whatever its scale, as Compose draws it.
         val line = 1.0 / g.transform.scaleX
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
@@ -233,21 +244,25 @@ internal class DesktopTitleBar(private val listener: Listener) : JComponent(), A
                 if (hovered) {
                     val down = model.isPressed && model.isArmed
                     val shape = square(0.5)
-                    g.color = if (closing) DANGER.withAlpha(if (down) 0.32f else 0.20f) else if (down) OUTLINE else RAISED
+                    g.color = when {
+                        closing -> colors.danger.withAlpha(if (down) 0.32f else 0.20f)
+                        down -> colors.outline
+                        else -> colors.raised
+                    }
                     g.fill(shape)
-                    g.color = if (closing) DANGER.withAlpha(0.45f) else OUTLINE
+                    g.color = if (closing) colors.danger.withAlpha(0.45f) else colors.outline
                     g.stroke = BasicStroke(1f)
                     g.draw(shape)
                 }
                 if (showsFocus) {
-                    g.color = ACCENT
+                    g.color = colors.accent
                     g.stroke = BasicStroke(1.5f)
                     g.draw(square(0.75))
                 }
                 g.color = when {
-                    hovered || showsFocus -> TEXT
-                    isWindowActive -> TEXT_DIM
-                    else -> TEXT_MUTED
+                    hovered || showsFocus -> colors.text
+                    isWindowActive -> colors.textDim
+                    else -> colors.textMuted
                 }
                 g.stroke = BasicStroke(1.4f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND)
                 paintGlyph(g)
@@ -298,19 +313,8 @@ internal class DesktopTitleBar(private val listener: Listener) : JComponent(), A
         private const val GRID_STEP = 48
         private const val PRESS = "window-button"
 
-        private val palette = PkPalette()
-        private val GROUND = Color(OlcboxDarkColorScheme.background.toArgb())
-        private val GLOW = Color(
-            OlcboxDarkColorScheme.primary.copy(alpha = 0.10f).compositeOver(OlcboxDarkColorScheme.background).toArgb()
-        )
-        private val GRID = Color(palette.gridLine.toArgb(), true)
-        private val RAISED = Color(OlcboxDarkColorScheme.surfaceContainerHigh.toArgb())
-        private val OUTLINE = Color(OlcboxDarkColorScheme.outline.toArgb())
-        private val TEXT = Color(OlcboxDarkColorScheme.onSurface.toArgb())
-        private val TEXT_DIM = Color(palette.textDim.toArgb())
-        private val TEXT_MUTED = Color(palette.textMuted.toArgb())
-        private val ACCENT = Color(palette.accent.toArgb())
-        private val DANGER = Color(palette.danger.toArgb())
+        private val DARK = Colors(dark = true)
+        private val LIGHT = Colors(dark = false)
 
         private fun Color.withAlpha(alpha: Float) = Color(red, green, blue, (alpha * 255).toInt())
 
@@ -322,6 +326,26 @@ internal class DesktopTitleBar(private val listener: Listener) : JComponent(), A
                 TitleBarButton.Close -> 2
             }
     }
+}
+
+/** The theme's colours of one look, as Swing takes them. */
+private class Colors(dark: Boolean) {
+    private val scheme = lookColorScheme(dark)
+    private val palette = lookPalette(dark)
+
+    val ground = Color(scheme.background.toArgb())
+    val glow = Color(scheme.primary.copy(alpha = 0.10f).compositeOver(scheme.background).toArgb())
+    val grid = Color(palette.gridLine.toArgb(), true)
+
+    // A card of the light look is white, which on its pale ground is hardly
+    // seen under the pointer: there the button is the shade a step under it.
+    val raised = Color((if (dark) scheme.surfaceContainerHigh else scheme.surfaceContainerHighest).toArgb())
+    val outline = Color(scheme.outline.toArgb())
+    val text = Color(scheme.onSurface.toArgb())
+    val textDim = Color(palette.textDim.toArgb())
+    val textMuted = Color(palette.textMuted.toArgb())
+    val accent = Color(palette.accent.toArgb())
+    val danger = Color(palette.danger.toArgb())
 }
 
 /**

@@ -80,7 +80,9 @@ fun QrScannerLayout(
                 Surface(
                     modifier = Modifier.weight(1f, fill = false).aspectRatio(1f),
                     shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    // A camera's picture stands here, under lime corners: black
+                    // in both looks, before the first frame as well.
+                    color = Color.Black,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                 ) {
                     Box(Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp))) {
@@ -128,7 +130,8 @@ private fun Words(text: String) {
 /** The four corners that say "put the code here". */
 @Composable
 private fun QrCornerFrame(modifier: Modifier = Modifier) {
-    val color: Color = LocalPkPalette.current.accent
+    // Over the camera's picture, not on the page: lime in both looks.
+    val color: Color = LocalPkPalette.current.accentFill
     Canvas(modifier) {
         val arm = size.minDimension * 0.18f
         val stroke = 4.dp.toPx()

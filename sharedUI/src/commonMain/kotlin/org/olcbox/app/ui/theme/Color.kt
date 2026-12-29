@@ -1,10 +1,13 @@
 package org.olcbox.app.ui.theme
 
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
 
-// ProofKit Cypherpunk palette (site tokens → M3 roles). Dark-only brand — there is
-// no light scheme: every AppTheme actual pins this one.
+// ProofKit Cypherpunk palette (site tokens → M3 roles). Dark is the brand's own
+// look and what everyone has until they choose; the light one below is the same
+// app on a pale ground. ContrastTest holds both.
 internal val OlcboxDarkColorScheme = darkColorScheme(
     primary = Color(0xFF6675FF),
     onPrimary = Color(0xFFFFFFFF),
@@ -40,3 +43,41 @@ internal val OlcboxDarkColorScheme = darkColorScheme(
     onErrorContainer = Color(0xFFFF9FB0),
     scrim = Color(0xFF000000)
 )
+
+internal val OlcboxLightColorScheme = lightColorScheme(
+    primary = Color(0xFF4A57E0),
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFFE3E6FF),
+    onPrimaryContainer = Color(0xFF2F3BB8),
+    inversePrimary = Color(0xFF8190FF),
+    secondary = Color(0xFF4A5166),
+    onSecondary = Color(0xFFFFFFFF),
+    secondaryContainer = Color(0xFFEAEDF4),
+    onSecondaryContainer = Color(0xFF12141C),
+    tertiary = Color(0xFFB5F23D),
+    onTertiary = Color(0xFF0C1300),
+    tertiaryContainer = Color(0xFFE6F7C2),
+    onTertiaryContainer = Color(0xFF2F4B00),
+    background = Color(0xFFF4F5F9),
+    onBackground = Color(0xFF12141C),
+    surface = Color(0xFFF4F5F9),
+    onSurface = Color(0xFF12141C),
+    surfaceVariant = Color(0xFFEAEDF4),
+    onSurfaceVariant = Color(0xFF4A5166),
+    surfaceContainerLowest = Color(0xFFFFFFFF),
+    surfaceContainerLow = Color(0xFFFAFBFD),
+    surfaceContainer = Color(0xFFFFFFFF),
+    surfaceContainerHigh = Color(0xFFFFFFFF),
+    surfaceContainerHighest = Color(0xFFE6E9F1),
+    inverseSurface = Color(0xFF12141C),
+    inverseOnSurface = Color(0xFFF4F5F9),
+    outline = Color(0xFFC3C9D9),
+    outlineVariant = Color(0xFFDCE0EA),
+    error = Color(0xFFC21D3D),
+    onError = Color(0xFFFFFFFF),
+    errorContainer = Color(0xFFFFE0E5),
+    onErrorContainer = Color(0xFF8A0F27),
+    scrim = Color(0xFF000000)
+)
+
+internal fun lookColorScheme(dark: Boolean): ColorScheme = if (dark) OlcboxDarkColorScheme else OlcboxLightColorScheme

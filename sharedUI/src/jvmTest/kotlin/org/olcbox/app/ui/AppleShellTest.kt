@@ -3,6 +3,7 @@ package org.olcbox.app.ui
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
@@ -22,10 +23,29 @@ class AppleShellTest {
         Regex("""(?m)^"(.+?)" = "(.*)";$""").findAll(app.resolve("$language.lproj/$file").readText())
             .associate { it.groupValues[1] to it.groupValues[2] }
 
-    @Test fun theSystemIsToldTheAppIsDark() {
-        assertEquals("Dark", value("UIUserInterfaceStyle"))
+    // The key would hold the whole app dark, whatever the settings say, and
+    // "like the system" would read dark for ever.
+    @Test fun theSystemIsNotToldOneLookForGood() {
+        assertFalse("<key>UIUserInterfaceStyle</key>" in plist)
+    }
+
+    // The launch screen is drawn before the choice can be read.
+    @Test fun theLaunchScreenIsTheSameInBothAppearances() {
         assertEquals("LaunchBackground", value("UIColorName"))
-        assertTrue(app.resolve("Assets.xcassets/LaunchBackground.colorset/Contents.json").exists())
+        assertFalse("appearances" in app.resolve("Assets.xcassets/LaunchBackground.colorset/Contents.json").readText())
+    }
+
+    @Test fun theWindowIsDressedInTheChosenLook() {
+        val swift = app.resolve("OlcboxIosApp.swift").readText()
+        assertTrue("session.dressWindow(window:" in swift)
+        val appearing = swift.substringAfter("override func viewIsAppearing(", "").substringBefore("\n    }")
+        assertTrue("dressWindow(window)" in appearing)
+        val kotlin = File("src/iosMain/kotlin/org/olcbox/app/ios/MainViewController.kt").readText()
+        val dressing = kotlin.substringAfter("fun dressWindow(", "").substringBefore("\n    }")
+        assertTrue("AppLook.watch" in dressing)
+        for (style in listOf("Dark", "Light", "Unspecified")) {
+            assertTrue("UIUserInterfaceStyle$style" in dressing, style)
+        }
     }
 
     @Test fun thePersonReadsTheAppsName() {

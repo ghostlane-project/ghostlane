@@ -12,12 +12,9 @@ import org.olcbox.app.ui.components.QrScannerLayout
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.Color as AndroidColor
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.activity.SystemBarStyle
-import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
@@ -41,6 +38,7 @@ import com.google.zxing.NotFoundException
 import com.google.zxing.PlanarYUVLuminanceSource
 import com.google.zxing.common.HybridBinarizer
 import org.olcbox.app.ui.theme.AppTheme
+import org.olcbox.app.ui.theme.dressForLook
 import java.nio.ByteBuffer
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -106,11 +104,8 @@ class QrScannerActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         cameraExecutor = Executors.newSingleThreadExecutor()
-        // Always dark, whatever the phone's theme: light icons on the bars.
-        enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT)
-        )
+        // A page like the others, with the camera's picture in a square of it.
+        dressForLook()
 
         if (savedInstanceState?.getBoolean(STATE_REFUSED) == true) problem = CameraProblem.Refused
 

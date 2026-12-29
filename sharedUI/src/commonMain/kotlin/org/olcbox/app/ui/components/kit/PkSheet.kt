@@ -173,6 +173,7 @@ fun PkBottomSheet(
         // The handle lives in the surface, so the surface is complete on its own.
         dragHandle = null
     ) {
+        PkWindowBars()
         PkSheetSurface(title = title, subtitle = subtitle, showHandle = dismissible, content = content)
     }
 }
