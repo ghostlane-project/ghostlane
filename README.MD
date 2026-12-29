@@ -74,7 +74,7 @@ Every document is in [the index](docs/README.md).
 - **olcRTC, a tunnel inside a video call**: for networks that drop ordinary tunnels by their shape.
 - **One tap to connect**, with the session's time and traffic on screen.
 - **Your provider's list** by link, QR code or file, with quota and end date ([server lists](docs/server-lists.md)).
-- **Smart connect**: another transport when one does not get through, then an olcRTC room in the same country.
+- **Smart connect**: another transport when one does not get through, then another server of your list, with an olcRTC room last.
 - **Routing**: everything through the tunnel, one country's sites direct, or only what a list names ([routing](docs/routing.md)).
 - **A kill switch** on iPhone, Mac and the Linux desktop; on Android the system's always-on VPN.
 - **Phones, computers, Android TV, Linux servers and [routers](docs/routers.md)**, in English, Russian, Chinese and Persian.

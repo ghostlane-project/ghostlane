@@ -120,18 +120,21 @@ exit, and it says so in the log.
 
 ## Smart connect
 
-**Smart connect** (**Settings**, on at first) checks before a connect, in the app
-on every system, for a server published over several transports. Through each one it asks for a
+**Smart connect** (**Settings**, on at first) checks a server before a connect, in the app
+on every system. Through each of its transports it asks for a
 `204` and then for 64 KB whole: Russian DPI lets a connection to a foreign
 address carry its first 16 to 20 KB and then freezes it, so one small request
 passes exactly where browsing then stalls. It takes the first transport that
 passes, starting with the one that worked last time. One that is silent for two
 and a half seconds has the next one checked beside it, three at a time at most,
-so a blocked transport does not hold the connection up. It ends on olcRTC in the
-same country. When only domestic sites answer, a mobile "whitelist" shutdown, it
+so a blocked transport does not hold the connection up.
+
+When none passes, up to eight other servers of the same list are checked, those of the
+same country first, and olcRTC comes last. Servers and rooms of other countries are tried only
+when the server's own country has no room in the list. The app says which server it took.
+When only domestic sites answer, a mobile "whitelist" shutdown, it
 goes to olcRTC first. A room on a service this version of the app does not join is
-passed over. It never changes the country, and you can turn it off in
-**Settings**.
+passed over. A server with one transport that worked last time is connected without a check.
 
 On the iPhone the check is made when you press **Connect**, not when iOS starts
 the VPN by itself.

@@ -188,7 +188,7 @@ routing.rules.tunnel                 | a,i,m,l,w | docs/routing.md::always throu
 routing.lists.bundled                | a,i,m,l,w | docs/routing.md::The lists of the modes ship inside the app | The region lists ship inside the app, pinned by hash, so no mode needs the network to start
 routing.room-direct-rules            | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/net/OlcrtcDirectRules.kt::OlcrtcDirectRules | An olcRTC room applies the mode, your rules and the provider's plain ones itself, in the order a server does
 smart.transport-probe                | a,i,m,l,w | README.MD::Smart connect | Before a connect, each transport of a server is asked for a 204 and then for 64 KB whole
-smart.olcrtc-fallback                | a,i,m,l,w | docs/protocols.md::ends on olcRTC in the | Smart connect ends on olcRTC of the same country, and never changes the country
+smart.olcrtc-fallback                | a,i,m,l,w | docs/protocols.md::olcRTC comes last | Smart connect tries olcRTC last, of the same country first; without a room there, the rest of the list and then any room
 smart.whitelist-first                | a | docs/protocols.md::goes to olcRTC first | When only domestic sites answer, Android goes to olcRTC first
 smart.session-failover               | a,i,m,l,w | docs/protocols.md::After two failed reconnects | A server that dies in a session: the other transports, then the same country's servers, then olcRTC (not on the iPhone), behind the tunnel
 smart.silent-server                  | a,m,l,w | docs/protocols.md::A server can also go quiet | A server that falls silent under a running core is asked, and after two questions without an answer it is one that failed
