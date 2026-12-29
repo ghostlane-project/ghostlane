@@ -1,5 +1,7 @@
 package org.olcbox.app.vpn.desktop
 
+import org.junit.Assume
+import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -12,6 +14,22 @@ import kotlin.test.assertTrue
  * scripts/desktop-checks/linux-tun.sh runs both with the real hev.
  */
 class LinuxTunControllerTest {
+    // The app was closed under a standing block and started again: the rules let out the group of the run
+    // before. The script that puts this run in its place touches the guard on names and nothing else.
+    @Test
+    fun aRunAfterABlockWasLeftIsLetOutToAskAndNothingIsOpened() {
+        val script = LinuxTunController.markScriptContent(appPid = 4321)
+        assertTrue("todo=4321" in script, script)
+        assertTrue("table inet ${LinuxTunController.NFT_TABLE}" in script)
+        assertTrue(Regex("^\\s*(ip|iptables|sysctl) ", RegexOption.MULTILINE).find(script) == null, script)
+        assertTrue("drop" in script, "the guard stands for everybody else")
+        Assume.assumeTrue(File("/bin/sh").exists())
+        val check = ProcessBuilder("/bin/sh", "-n").redirectErrorStream(true).start()
+        check.outputStream.use { it.write(script.toByteArray()) }
+        val said = check.inputStream.bufferedReader().readText()
+        assertEquals(0, check.waitFor(), said)
+    }
+
     // What hev was given before the Rust engine, to the byte: the Go engines'
     // tunnel is not changed by it.
     @Test

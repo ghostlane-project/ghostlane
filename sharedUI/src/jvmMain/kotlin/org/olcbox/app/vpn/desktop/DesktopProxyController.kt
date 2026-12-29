@@ -1,7 +1,5 @@
 package org.olcbox.app.vpn.desktop
 
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import org.olcbox.app.desktop.DesktopOs
 import org.olcbox.app.desktop.DesktopPaths
 
@@ -72,126 +70,6 @@ internal class UnsupportedProxyController : DesktopProxyController {
     override suspend fun restore() = Unit
 }
 
-internal data class MacOsAutoProxyState(
-    val service: String,
-    val enabled: Boolean,
-    val url: String?
-)
-
-internal class MacOsProxyController : DesktopProxyController {
-    private var backup: List<MacOsAutoProxyState>? = null
-
-    /**
-     * Configures the native SOCKS proxy rather than a PAC URL.
-     *
-     * A PAC was installed correctly (scutil confirmed it) and the tunnel carried
-     * traffic when dialled directly, yet the browser still went out untunnelled:
-     * CFNetwork reads the first proxy token in the PAC result and gives up on one it
-     * does not know, and "SOCKS5" is a Chrome/Firefox extension. Setting the SOCKS
-     * proxy directly removes that parsing step from the path entirely — the setting
-     * is unambiguous and takes credentials natively.
-     */
-    override suspend fun enable(target: DesktopProxyTarget) {
-        val services = enabledNetworkServices()
-        backup = services.map { service ->
-            readAutoProxyState(service)
-        }
-        enableCommands(services, target).forEach { runCommand(it) }
-    }
-
-    override suspend fun restore() {
-        val states = backup ?: return
-        restoreCommands(states).forEach { command ->
-            runCatching { runCommand(command) }
-        }
-        backup = null
-    }
-
-    override suspend fun clearOwnLeftovers() {
-        // Our own session's backup is held: not the moment to touch anything.
-        if (backup != null) return
-        val states = enabledNetworkServices().map { readAutoProxyState(it) }
-        staleOwnPacCommands(states).forEach { runCatching { runCommand(it) } }
-    }
-
-    private suspend fun enabledNetworkServices(): List<String> {
-        return runCommand(listOf("networksetup", "-listallnetworkservices"))
-            .lineSequence()
-            .map { it.trim() }
-            .filter { it.isNotBlank() && !it.startsWith("An asterisk") && !it.startsWith("*") }
-            .toList()
-    }
-
-    private suspend fun readAutoProxyState(service: String): MacOsAutoProxyState {
-        val output = runCommand(listOf("networksetup", "-getautoproxyurl", service))
-        val enabled = output.lineSequence()
-            .firstOrNull { it.startsWith("Enabled:", ignoreCase = true) }
-            ?.substringAfter(":")
-            ?.trim()
-            ?.equals("Yes", ignoreCase = true) == true
-        val url = output.lineSequence()
-            .firstOrNull { it.startsWith("URL:", ignoreCase = true) }
-            ?.substringAfter(":")
-            ?.trim()
-            ?.takeIf { it.isNotBlank() && it != "(null)" }
-        return MacOsAutoProxyState(service, enabled, url)
-    }
-
-    companion object {
-        /**
-         * Sets the native SOCKS proxy per service. The PAC is deliberately left off:
-         * having both set makes it ambiguous which one macOS honours, and the PAC is
-         * the one that failed.
-         */
-        fun enableCommands(services: List<String>, target: DesktopProxyTarget): List<List<String>> {
-            return services.flatMap { service ->
-                val set = mutableListOf(
-                    "networksetup", "-setsocksfirewallproxy", service,
-                    target.socksHost, target.socksPort.toString()
-                )
-                // "off" said out loud: without it macOS keeps the authenticated
-                // flag and the credentials of the last proxy that had any, and a
-                // front that takes none is then greeted with somebody else's login.
-                set += if (target.username.isNotBlank()) {
-                    listOf("on", target.username, target.password)
-                } else {
-                    listOf("off")
-                }
-                listOf(
-                    set.toList(),
-                    listOf("networksetup", "-setsocksfirewallproxystate", service, "on"),
-                    listOf("networksetup", "-setautoproxystate", service, "off")
-                )
-            }
-        }
-
-        /** Switches off the autoproxy of each service where it is enabled with a URL of ours; nothing else. */
-        fun staleOwnPacCommands(states: List<MacOsAutoProxyState>): List<List<String>> {
-            return states
-                .filter { it.enabled && OwnPacUrl.isOurs(it.url) }
-                .map { listOf("networksetup", "-setautoproxystate", it.service, "off") }
-        }
-
-        /** Turns our SOCKS proxy back off and puts any pre-existing PAC back as it was. */
-        fun restoreCommands(states: List<MacOsAutoProxyState>): List<List<String>> {
-            return states.flatMap { state ->
-                val off = listOf(
-                    listOf("networksetup", "-setsocksfirewallproxystate", state.service, "off")
-                )
-                // A PAC URL of ours is never put back: it is a leftover, not the user's.
-                off + if (state.enabled && !state.url.isNullOrBlank() && !OwnPacUrl.isOurs(state.url)) {
-                    listOf(
-                        listOf("networksetup", "-setautoproxyurl", state.service, state.url),
-                        listOf("networksetup", "-setautoproxystate", state.service, "on")
-                    )
-                } else {
-                    listOf(listOf("networksetup", "-setautoproxystate", state.service, "off"))
-                }
-            }
-        }
-    }
-}
-
 internal data class WindowsProxyState(
     val proxyEnable: String?,
     val proxyServer: String?,
@@ -206,7 +84,8 @@ internal data class WindowsProxyState(
  * are the ones its tests have always read.
  */
 internal class WindowsProxyController(
-    private val proxy: WindowsSystemProxy = WindowsSystemProxy().also { it.journal = defaultJournal() },
+    private val proxy: WindowsSystemProxy =
+        WindowsSystemProxy(connection = SystemWinInet.here(), watcher = { restore, journal -> ProxyWatcher.start(restore, journal) }).also { it.journal = defaultJournal() },
 ) : DesktopProxyController {
     // Windows keeps the PAC path: WinINET parses the result list properly and falls
     // through unknown tokens, so it was never affected by the macOS problem.
@@ -259,26 +138,6 @@ internal class WindowsProxyController(
             return listOf("reg", "add", REGISTRY_KEY, "/v", name, "/t", "REG_DWORD", "/d", value, "/f")
         }
 
-        fun refreshCommand(): List<String> {
-            val script = """
-                ${'$'}signature = '[System.Runtime.InteropServices.DllImport("wininet.dll", SetLastError = true)] public static extern bool InternetSetOption(System.IntPtr hInternet, int dwOption, System.IntPtr lpBuffer, int dwBufferLength);';
-                Add-Type -MemberDefinition ${'$'}signature -Name WinInet -Namespace Native;
-                [Native.WinInet]::InternetSetOption([System.IntPtr]::Zero, 39, [System.IntPtr]::Zero, 0) | Out-Null;
-                [Native.WinInet]::InternetSetOption([System.IntPtr]::Zero, 37, [System.IntPtr]::Zero, 0) | Out-Null;
-            """.trimIndent()
-            return listOf("powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", script)
-        }
+        fun refreshCommand(): List<String> = DesktopRefresh.command()
     }
-}
-
-private suspend fun runCommand(command: List<String>): String = withContext(Dispatchers.IO) {
-    val process = ProcessBuilder(command)
-        .redirectErrorStream(true)
-        .start()
-    val output = process.inputStream.bufferedReader().use { it.readText() }
-    val exitCode = process.waitFor()
-    if (exitCode != 0) {
-        error("${command.joinToString(" ")} failed with code $exitCode: $output")
-    }
-    output
 }

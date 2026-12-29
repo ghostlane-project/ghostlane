@@ -44,6 +44,7 @@ Architectures: amd64 arm64 armhf
 Components: main
 Description: Ghostlane CLI for Linux
 SignWith: $fpr
+ValidFor: 90d
 DIST
   for deb in "$DIST"/ghostlane-cli-"$VERSION"-linux-*.deb; do
     [ -f "$deb" ] || { echo "no deb for $VERSION in $DIST" >&2; exit 1; }
@@ -106,20 +107,34 @@ fi
 DIST=$(cd "$1" && pwd); REPO="$2"; KEY=$(cd "$(dirname "$3")" && pwd)/$(basename "$3"); VERSION="$4"
 mkdir -p "$REPO"; REPO=$(cd "$REPO" && pwd)
 
+# The images by digest: the key is mounted into what was looked at, not into
+# whatever a tag names that day.
+DEBIAN_IMAGE=debian:bookworm@sha256:b67460dbc208490b4a9bc304fbf64bdbba683ac535343686e2fe5639eeffd9e6
+ROCKY_IMAGE=rockylinux:9@sha256:03303863808e9cd79f0c58c833db3e5f9cde9f2abe16804a267b05dc54af86e4
+ALPINE_IMAGE=alpine:3.20@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc
+
 run_in() { # <image> <packages> <which>
-  # the tools' set-up is quiet when it works and shown when it does not
-  docker run --rm -v "$DIST:/dist:ro" -v "$REPO:/repo" -v "$KEY:/key.asc:ro" -v "$here/build-repos.sh:/build-repos.sh:ro" "$1" \
-    sh -c "{ $2; } >/tmp/setup.log 2>&1 || { cat /tmp/setup.log >&2; echo 'build-repos.sh: the tools did not install in $1' >&2; exit 1; }; sh /build-repos.sh --inner $3 /dist /repo /key.asc $VERSION"
+  # Two containers. The first installs the tools and sees no key. The second
+  # has the key and no network.
+  # The tools' set-up is quiet when it works and shown when it does not.
+  tools="ghostlane-repo-tools-$3-$$"
+  docker run --name "$tools" "$1" \
+    sh -c "{ $2; } >/tmp/setup.log 2>&1 || { cat /tmp/setup.log >&2; echo 'build-repos.sh: the tools did not install in $1' >&2; exit 1; }"
+  docker commit "$tools" "$tools" >/dev/null
+  docker rm "$tools" >/dev/null
+  docker run --rm --network none -v "$DIST:/dist:ro" -v "$REPO:/repo" -v "$KEY:/key.asc:ro" -v "$here/build-repos.sh:/build-repos.sh:ro" "$tools" \
+    sh /build-repos.sh --inner "$3" /dist /repo /key.asc "$VERSION"
+  docker rmi "$tools" >/dev/null
 }
 if [ -z "${REPOS_IN_CONTAINERS:-}" ] && command -v reprepro >/dev/null 2>&1; then
   sh "$0" --inner apt "$DIST" "$REPO" "$KEY" "$VERSION"
 else
-  run_in debian:bookworm "apt-get update && apt-get install -y --no-install-recommends reprepro gnupg" apt
+  run_in "$DEBIAN_IMAGE" "apt-get update && apt-get install -y --no-install-recommends reprepro gnupg" apt
 fi
 if [ -z "${REPOS_IN_CONTAINERS:-}" ] && command -v createrepo_c >/dev/null 2>&1 && command -v rpmsign >/dev/null 2>&1; then
   sh "$0" --inner rpm "$DIST" "$REPO" "$KEY" "$VERSION"
 else
-  run_in rockylinux:9 "dnf install -y createrepo_c rpm-sign gnupg2" rpm
+  run_in "$ROCKY_IMAGE" "dnf install -y createrepo_c rpm-sign gnupg2" rpm
 fi
 # the public key and the sources snippets at the root; a tiny index
 cp -f "$here/ghostlane-repo.gpg.asc" "$REPO/ghostlane-repo.gpg.asc"
@@ -129,6 +144,6 @@ cp -f "$here/index.html" "$REPO/index.html"
 touch "$REPO/.nojekyll"
 # the containers wrote as root; the caller owns the result
 if [ "$(id -u)" != 0 ] && command -v docker >/dev/null 2>&1; then
-  docker run --rm -v "$REPO:/repo" alpine:3.20 chown -R "$(id -u):$(id -g)" /repo >/dev/null 2>&1 || true
+  docker run --rm -v "$REPO:/repo" "$ALPINE_IMAGE" chown -R "$(id -u):$(id -g)" /repo >/dev/null 2>&1 || true
 fi
 echo "repositories in $REPO: apt (stable/main) and rpm, signed by the key in ghostlane-repo.gpg.asc"

@@ -13,6 +13,9 @@ they decide which sites and devices go through it.
 MikroTik RouterOS 7 has no package: it runs the
 [container image](cli.md#containers). See [MikroTik](#mikrotik-routeros-7-container).
 
+If you only want to use one server on the router, you do not need Ghostlane
+there: [copy it from the app](#copy-one-server-from-the-app).
+
 Packages, on the [Releases](https://github.com/ghostlane-project/ghostlane/releases) page:
 
 | File | For |
@@ -358,8 +361,7 @@ Ghostlane allows only with a user and a password: the three variables above.
 The state (your list, the selection, the device id) is the mount: it stays when
 you remove the container and add it again.
 
-The subscription URL goes into `cmd` in quotes. A URL with `?`, `&` and `#`
-worked as it is.
+Put the subscription URL in quotes.
 
 ### Install: from a file
 
@@ -483,6 +485,37 @@ new file.
 - **Routers without arm, arm64 or x86** (see above), and routers whose only
   storage is the internal flash.
 - A shell in the container.
+
+## Copy one server from the app
+
+The app, except on an iPhone, can hand a server to XKeen or Podkop, which then dial it themselves.
+No Ghostlane on the router, and no failover between servers. Rooms and servers
+behind a relay are not offered: they need Ghostlane.
+
+1. In the app open **Settings**, then **My server lists**.
+2. Press **Router** on the list.
+3. Under the server, press **Link**, **sing-box** or **Xray**. The text is
+   copied.
+4. Paste it into your router's tool.
+
+| Button | For |
+|---|---|
+| **Link** | Podkop's link mode. |
+| **sing-box** | Podkop's outbound mode (a sing-box outbound). |
+| **Xray** | XKeen on Keenetic (an Xray outbound, `"tag": "proxy"`). |
+
+A button is missing where that program cannot run the server:
+
+- no **sing-box** button for XHTTP and for VLESS encryption;
+- no **Xray** button for HTTP/2, and for a Hysteria2 server that skips the
+  certificate check and has no pin.
+
+Where the server needs a newer program, the button names it, for example
+`Xray 26.3+` or `sing-box 1.14+`.
+
+olcRTC rooms and relay lines have no router form: they need Ghostlane. A list
+that hides its settings, and an encrypted one, has no **Router** button.
+What you copy is the server's key: keep it to your own router.
 
 ## Without XKeen or Podkop
 

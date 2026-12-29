@@ -463,11 +463,14 @@ class OlcboxVpnService : VpnService() {
             }
         }
 
-        val bySystem = startIntent.action == SERVICE_INTERFACE
+        val alwaysOn = startIntent.action == SERVICE_INTERFACE
+        val redelivered = flags and START_FLAG_REDELIVERY != 0
+        val bySystem = TunnelSession.startedBySystem(alwaysOnAction = alwaysOn, redelivered = redelivered)
+        if (redelivered) addLog("Android gave the start again: the app had died")
         val options = loadStartOptions(startIntent)
         // Always-on is a VPN by definition: a saved proxy mode never establishes
         // the tun the system is waiting for.
-        applyStartOptions(if (bySystem) options.copy(connectionMode = AndroidConnectionMode.Tun) else options)
+        applyStartOptions(if (alwaysOn) options.copy(connectionMode = AndroidConnectionMode.Tun) else options)
         val isRestart = shouldRestartForStartCommand()
         // Android's claim lasts the session: a restart the app asks for inside
         // it (another location, an edited app list) is not a first connect again.
@@ -620,6 +623,11 @@ class OlcboxVpnService : VpnService() {
                     if (requestedGeneration != generation) return@withLock
 
                     val tunMode = connectionMode == AndroidConnectionMode.Tun
+                    // A start Android made: the interface first, and the line
+                    // behind it, as a restart inside a session.
+                    val raised = TunnelSession.raisesInterfaceFirst(tunMode, startedBySystem, vpnInterface != null) &&
+                        raiseInterface(requestedGeneration)
+                    if (requestedGeneration != generation) return@withLock
                     // The network arriving under a first connect that began
                     // without one is still that first connect.
                     val migrates = TunnelSession.migrates(isMigration, tunMode, sessionVerified, startedBySystem)
@@ -631,7 +639,7 @@ class OlcboxVpnService : VpnService() {
                             startedBySystem = startedBySystem
                         ),
                         isMigration = isMigration,
-                        isRestart = isRestart
+                        isRestart = isRestart || raised
                     )
                     val stored = storedBundle()
                     val active = stored.locations.firstOrNull { it.storageId == stored.activeLocationId }
@@ -707,6 +715,20 @@ class OlcboxVpnService : VpnService() {
             }
             endFailedSession(requestedGeneration)
         }
+    }
+
+    /**
+     * The interface of a session with nothing behind it yet. False when Android
+     * would not give one, or the app lists cannot be applied: the start then
+     * goes the usual way, which says what is wrong.
+     */
+    private fun raiseInterface(requestedGeneration: Long): Boolean {
+        updateUnderlyingNetwork(findActiveUpstreamNetwork())
+        val spec = currentTunSpec()
+        val established = establishSystemVpnTunnel(spec) as? Established.Up ?: return false
+        if (!adoptInterface(established.pfd, spec, requestedGeneration)) return false
+        addLog("The interface is up; nothing leaves outside it while the line comes")
+        return true
     }
 
     /**
@@ -2482,15 +2504,17 @@ class OlcboxVpnService : VpnService() {
             .setContentIntent(getAppPendingIntent())
             .setPriority(NotificationCompat.PRIORITY_LOW)
         if (!over) {
+            val stop = PendingIntent.getService(
+                this,
+                0,
+                Intent(this, OlcboxVpnService::class.java).apply { action = ACTION_STOP_VPN },
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            )
             builder.addAction(
-                android.R.drawable.ic_menu_close_clear_cancel,
-                words(NotificationText.Stop),
-                PendingIntent.getService(
-                    this,
-                    0,
-                    Intent(this, OlcboxVpnService::class.java).apply { action = ACTION_STOP_VPN },
-                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-                )
+                NotificationCompat.Action.Builder(android.R.drawable.ic_menu_close_clear_cancel, words(NotificationText.Stop), stop)
+                    // From a locked phone, off asks for the unlock (Android 12 on).
+                    .setAuthenticationRequired(true)
+                    .build()
             )
         }
         return builder.build()

@@ -9,6 +9,7 @@
 //! netlink crate. Held to the Go program's `internal/routes` by
 //! `tests/netns.rs` (scripts/cli-checks/netns.sh).
 
+pub mod beside;
 mod names;
 mod netlink;
 mod watch;
@@ -32,27 +33,41 @@ pub const ENGINE_RULE_LAST: u32 = ENGINE_RULE_FIRST + 10;
 pub const ENGINE_TABLE: u32 = 2022;
 
 /// The kill switch sits behind the engine's rules: while the tun is up they
-/// take everything; while it is down, main answers only for what it routes
-/// specifically (LAN, Docker, link-local: suppress_prefixlength 0) and for the
-/// daemon's own uid (carriers, servers), and all else is unreachable.
+/// take everything; while it is down the daemon's own uid keeps main
+/// (carriers, servers), ports 53 and 853 are unreachable, main answers for the
+/// local network's ranges alone where it has a route of its own for them
+/// (suppress_prefixlength 0; a route to anywhere else, pushed by a network or
+/// set by hand, does not pass), and all else is unreachable.
 /// The tun's rules: the engine's own uid keeps main (9000), everything else
-/// takes table 2022 (9010), whose IPv4 default is the tun and whose IPv6
-/// default is a blackhole: IPv6 is refused at once, not carried.
+/// takes table 2022 (9010), whose IPv4 default is the tun, with an unreachable
+/// default behind it for a tun that died, and whose IPv6 default is a
+/// blackhole: IPv6 is refused at once, not carried. For a daemon that runs as
+/// root, the names' made-up range goes into the tun ahead of root's bypass
+/// (8999): resolved is told to ask through the tun, and what it answers root's
+/// programs with leads nowhere else.
+pub const TUN_FAKE: u32 = ENGINE_RULE_FIRST - 1;
 pub const TUN_BYPASS: u32 = ENGINE_RULE_FIRST;
 pub const TUN_LOOKUP: u32 = ENGINE_RULE_LAST;
 
+pub const KILL_SWITCH_SELF: u32 = 9096;
+pub const KILL_SWITCH_NAMES: u32 = 9097;
 pub const KILL_SWITCH_LAN: u32 = 9098;
-pub const KILL_SWITCH_SELF: u32 = 9099;
 pub const KILL_SWITCH_DROP: u32 = 9100;
 pub const KILL_SWITCH_TABLE: u32 = 2023;
 
+/// `gl_coreconfig::FAKE_IP_POOL`, the range names are answered from in the tun.
+const FAKE_POOL: (Ipv4Addr, u8) = (Ipv4Addr::new(198, 18, 0, 0), 15);
+
 const RT_TABLE_MAIN: u32 = 254;
 const FR_ACT_TO_TBL: u8 = 1;
+const FRA_DST: u16 = 1;
 const FRA_SRC: u16 = 2;
 const FRA_PRIORITY: u16 = 6;
 const FRA_SUPPRESS_PREFIXLEN: u16 = 14;
 const FRA_TABLE: u16 = 15;
 const FRA_UID_RANGE: u16 = 20;
+const FRA_IP_PROTO: u16 = 22;
+const FRA_DPORT_RANGE: u16 = 24;
 const IFA_ADDRESS: u16 = 1;
 const IFA_LOCAL: u16 = 2;
 const RTA_DST: u16 = 1;
@@ -233,6 +248,9 @@ struct NewRule {
     src: Option<IpAddr>,
     suppress_prefixlen: Option<u32>,
     uid: Option<u32>,
+    dst: Option<(IpAddr, u8)>,
+    /// A protocol and a destination port of it.
+    port: Option<(u8, u16)>,
 }
 
 impl NewRule {
@@ -242,8 +260,18 @@ impl NewRule {
             Some(IpAddr::V6(_)) => 128,
             None => 0,
         };
-        let header = rule_header(self.family, src_len, self.table, FR_ACT_TO_TBL);
+        let mut header = rule_header(self.family, src_len, self.table, FR_ACT_TO_TBL);
         let mut attributes = Vec::new();
+        if let Some((dst, len)) = self.dst {
+            header[1] = len;
+            put_attr(&mut attributes, FRA_DST, &ip_bytes(dst));
+        }
+        if let Some((protocol, port)) = self.port {
+            put_attr(&mut attributes, FRA_IP_PROTO, &[protocol]);
+            let mut range = port.to_ne_bytes().to_vec();
+            range.extend_from_slice(&port.to_ne_bytes());
+            put_attr(&mut attributes, FRA_DPORT_RANGE, &range);
+        }
         put_attr(&mut attributes, FRA_PRIORITY, &self.priority.to_ne_bytes());
         put_attr(&mut attributes, FRA_TABLE, &self.table.to_ne_bytes());
         if let Some(src) = self.src {
@@ -301,6 +329,8 @@ fn own_rule(addr: IpAddr) -> NewRule {
         src: Some(addr),
         suppress_prefixlen: None,
         uid: None,
+        dst: None,
+        port: None,
     }
 }
 
@@ -452,33 +482,74 @@ fn tun_route(sock: &mut Socket, family: u8, index: u32) -> Result<(), Error> {
     .map_err(|e| Error::os(e, format!("tun route (family {family})")))
 }
 
-fn kill_switch_rules(family: u8, uid: u32) -> [NewRule; 3] {
-    [
-        NewRule {
-            family,
-            priority: KILL_SWITCH_LAN,
-            table: RT_TABLE_MAIN,
-            src: None,
+/// A rule of a priority into a table, holding nothing else yet.
+fn plain_rule(family: u8, priority: u32, table: u32) -> NewRule {
+    NewRule {
+        family,
+        priority,
+        table,
+        src: None,
+        suppress_prefixlen: None,
+        uid: None,
+        dst: None,
+        port: None,
+    }
+}
+
+fn local_ranges(family: u8) -> impl Iterator<Item = (IpAddr, u8)> {
+    let ranges: &[&str] = if family == AF_INET6 {
+        &beside::LOCAL_V6
+    } else {
+        &beside::LOCAL_V4
+    };
+    ranges.iter().filter_map(|range| {
+        let (address, len) = range.split_once('/')?;
+        Some((address.parse().ok()?, len.parse().ok()?))
+    })
+}
+
+fn kill_switch_rules(family: u8, uid: u32) -> Vec<NewRule> {
+    let mut rules = vec![NewRule {
+        uid: Some(uid),
+        ..plain_rule(family, KILL_SWITCH_SELF, RT_TABLE_MAIN)
+    }];
+    for protocol in [libc::IPPROTO_UDP as u8, libc::IPPROTO_TCP as u8] {
+        for port in [53, 853] {
+            rules.push(NewRule {
+                port: Some((protocol, port)),
+                ..plain_rule(family, KILL_SWITCH_NAMES, KILL_SWITCH_TABLE)
+            });
+        }
+    }
+    for range in local_ranges(family) {
+        rules.push(NewRule {
+            dst: Some(range),
             suppress_prefixlen: Some(0),
-            uid: None,
-        },
-        NewRule {
-            family,
-            priority: KILL_SWITCH_SELF,
-            table: RT_TABLE_MAIN,
-            src: None,
-            suppress_prefixlen: None,
-            uid: Some(uid),
-        },
-        NewRule {
-            family,
-            priority: KILL_SWITCH_DROP,
-            table: KILL_SWITCH_TABLE,
-            src: None,
-            suppress_prefixlen: None,
-            uid: None,
-        },
-    ]
+            ..plain_rule(family, KILL_SWITCH_LAN, RT_TABLE_MAIN)
+        });
+    }
+    rules.push(plain_rule(family, KILL_SWITCH_DROP, KILL_SWITCH_TABLE));
+    rules
+}
+
+/// The unreachable route behind the tun's in table 2022: a tun that died leaves
+/// its traffic refused, not on the main table.
+fn tun_backstop(sock: &mut Socket) -> Result<(), Error> {
+    let header = rtmsg(AF_INET, ENGINE_TABLE, RTN_UNREACHABLE, RT_SCOPE_UNIVERSE);
+    let mut attributes = Vec::new();
+    put_attr(&mut attributes, RTA_TABLE, &ENGINE_TABLE.to_ne_bytes());
+    put_attr(&mut attributes, RTA_PRIORITY, &u32::MAX.to_ne_bytes());
+    sock.request(
+        netlink::RTM_NEWROUTE,
+        netlink::NLM_F_REQUEST
+            | netlink::NLM_F_ACK
+            | netlink::NLM_F_CREATE
+            | netlink::NLM_F_REPLACE,
+        &header,
+        &attributes,
+    )
+    .map(drop)
+    .map_err(|e| Error::os(e, "unreachable backstop"))
 }
 
 fn open() -> Result<Socket, Error> {
@@ -611,7 +682,7 @@ impl Manager {
         let mut sock = open()?;
         let mut errors = Vec::new();
         for family in FAMILIES {
-            if let Err(e) = delete_priorities(&mut sock, family, KILL_SWITCH_LAN, KILL_SWITCH_DROP)
+            if let Err(e) = delete_priorities(&mut sock, family, KILL_SWITCH_SELF, KILL_SWITCH_DROP)
             {
                 if !skip_v6(family, &e) {
                     errors.push(e);
@@ -633,7 +704,15 @@ impl Manager {
             }
         }
         match Error::join(errors) {
-            Ok(()) => Ok(()),
+            Ok(()) => {
+                beside::put(
+                    beside::KILL_SWITCH_TABLE_NAME,
+                    uid,
+                    &self.exclude_iface,
+                    true,
+                );
+                Ok(())
+            }
             Err(e) => {
                 let _ = Self::remove_kill_switch_locked(&mut sock);
                 Err(e)
@@ -649,9 +728,10 @@ impl Manager {
     }
 
     fn remove_kill_switch_locked(sock: &mut Socket) -> Result<(), Error> {
+        beside::take(beside::KILL_SWITCH_TABLE_NAME);
         let mut errors = Vec::new();
         for family in FAMILIES {
-            if let Err(e) = delete_priorities(sock, family, KILL_SWITCH_LAN, KILL_SWITCH_DROP) {
+            if let Err(e) = delete_priorities(sock, family, KILL_SWITCH_SELF, KILL_SWITCH_DROP) {
                 if !skip_v6(family, &e) {
                     errors.push(e);
                 }
@@ -665,8 +745,9 @@ impl Manager {
         Error::join(errors)
     }
 
-    /// Puts the tun's rules in (see `TUN_LOOKUP`), replacing what is there. The
-    /// device must exist. `bypass_uid` is the engine's uid, whose traffic keeps
+    /// Puts the tun's rules in (see `TUN_LOOKUP`), over what is there: nothing
+    /// is taken out first, so a new device behind rules that stand never leaves
+    /// a moment without them. The device must exist. `bypass_uid` is the engine's uid, whose traffic keeps
     /// the main table.
     pub fn install_tun_rules(&self, tun: &str, bypass_uid: Option<u32>) -> Result<(), Error> {
         let _g = self.guard();
@@ -682,7 +763,6 @@ impl Manager {
                 message: format!("no device {tun}"),
             });
         }
-        let _ = Self::remove_tun_rules_locked(&mut sock);
         let mut errors = Vec::new();
         for family in FAMILIES {
             if let Err(e) = tun_route(&mut sock, family, index) {
@@ -691,27 +771,30 @@ impl Manager {
                 }
                 continue;
             }
+            if family == AF_INET {
+                if let Err(e) = tun_backstop(&mut sock) {
+                    errors.push(e);
+                }
+            }
             let mut rules = Vec::new();
-            if let Some(uid) = bypass_uid {
+            if bypass_uid == Some(0) && family == AF_INET {
                 rules.push(NewRule {
-                    family,
-                    priority: TUN_BYPASS,
-                    table: RT_TABLE_MAIN,
-                    src: None,
-                    suppress_prefixlen: None,
-                    uid: Some(uid),
+                    dst: Some((IpAddr::V4(FAKE_POOL.0), FAKE_POOL.1)),
+                    ..plain_rule(family, TUN_FAKE, ENGINE_TABLE)
                 });
             }
-            rules.push(NewRule {
-                family,
-                priority: TUN_LOOKUP,
-                table: ENGINE_TABLE,
-                src: None,
-                suppress_prefixlen: None,
-                uid: None,
-            });
+            if let Some(uid) = bypass_uid {
+                rules.push(NewRule {
+                    uid: Some(uid),
+                    ..plain_rule(family, TUN_BYPASS, RT_TABLE_MAIN)
+                });
+            }
+            rules.push(plain_rule(family, TUN_LOOKUP, ENGINE_TABLE));
             for rule in rules {
                 if let Err(e) = rule.add(&mut sock) {
+                    if e.errnos.contains(&libc::EEXIST) {
+                        continue;
+                    }
                     if skip_v6(family, &e) {
                         break;
                     }
@@ -720,7 +803,12 @@ impl Manager {
             }
         }
         match Error::join(errors) {
-            Ok(()) => Ok(()),
+            Ok(()) => {
+                if let Some(uid) = bypass_uid {
+                    beside::put(beside::TUN_TABLE, uid, tun, false);
+                }
+                Ok(())
+            }
             Err(e) => {
                 let _ = Self::remove_tun_rules_locked(&mut sock);
                 Err(e)
@@ -736,9 +824,10 @@ impl Manager {
     }
 
     fn remove_tun_rules_locked(sock: &mut Socket) -> Result<(), Error> {
+        beside::take(beside::TUN_TABLE);
         let mut errors = Vec::new();
         for family in FAMILIES {
-            if let Err(e) = delete_priorities(sock, family, ENGINE_RULE_FIRST, ENGINE_RULE_LAST) {
+            if let Err(e) = delete_priorities(sock, family, TUN_FAKE, ENGINE_RULE_LAST) {
                 if !skip_v6(family, &e) {
                     errors.push(e);
                 }
@@ -762,13 +851,12 @@ impl Manager {
             errors.push(e);
         }
         let mut sock = open()?;
+        beside::take(beside::TUN_TABLE);
         if let Err(e) = Self::remove_kill_switch_locked(&mut sock) {
             errors.push(e);
         }
         for family in FAMILIES {
-            if let Err(e) =
-                delete_priorities(&mut sock, family, ENGINE_RULE_FIRST, ENGINE_RULE_LAST)
-            {
+            if let Err(e) = delete_priorities(&mut sock, family, TUN_FAKE, ENGINE_RULE_LAST) {
                 if !skip_v6(family, &e) {
                     errors.push(e);
                 }

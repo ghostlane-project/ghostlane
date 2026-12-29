@@ -16,6 +16,7 @@ import multiplatform_app.sharedui.generated.resources.refresh_device_limit_reach
 import multiplatform_app.sharedui.generated.resources.refresh_device_not_supported
 import multiplatform_app.sharedui.generated.resources.refresh_empty
 import multiplatform_app.sharedui.generated.resources.refresh_too_large
+import multiplatform_app.sharedui.generated.resources.refresh_not_encrypted
 import multiplatform_app.sharedui.generated.resources.refresh_rejected
 import multiplatform_app.sharedui.generated.resources.refresh_server_error
 import multiplatform_app.sharedui.generated.resources.refresh_unchanged
@@ -60,6 +61,7 @@ suspend fun SubscriptionRefreshFailure.localizedMessage(): String {
         SubscriptionRefreshError.Unreachable -> getString(Res.string.refresh_unreachable)
         SubscriptionRefreshError.Empty -> getString(Res.string.refresh_empty)
         SubscriptionRefreshError.TooLarge -> getString(Res.string.refresh_too_large)
+        SubscriptionRefreshError.Undecryptable -> getString(Res.string.refresh_not_encrypted)
         is SubscriptionRefreshError.DeviceRefused -> error.localizedText()
     }
 }

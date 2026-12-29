@@ -88,6 +88,45 @@ class WindowsSystemRealTest {
         }
     }
 
+    @Test fun theConnectionUsesTheScriptAloneAndGetsItsOwnSettingsBack() = runBlocking {
+        Assume.assumeTrue(on)
+        val connection = assertNotNull(SystemWinInet.here())
+        val original = assertNotNull(connection.read())
+        cleanup += { connection.write(original) }
+        val detecting = ConnectionOptions(original.flags or 8, original.script)
+        connection.write(detecting)
+        val proxy = WindowsSystemProxy(connection = connection)
+        proxy.enable("http://127.0.0.1:10809/proxy.pac")
+        assertEquals(ConnectionOptions(5, "http://127.0.0.1:10809/proxy.pac"), connection.read())
+        proxy.restore()
+        val back = assertNotNull(connection.read())
+        assertEquals(detecting.flags, back.flags, "automatic detection is the person's again")
+        assertEquals(detecting.script, back.script)
+    }
+
+    @Test fun aWatcherPutsTheSettingsBackWhenItsProgramEnds() = runBlocking {
+        Assume.assumeTrue(on)
+        val inspector = WindowsSystemProxy()
+        val original = inspector.snapshot()
+        cleanup += { runBlocking { WindowsSystemProxy.restoreCommands(original).forEach { runCatching { runWindowsCommand(it) } } } }
+        val journal = Files.createTempDirectory("watcher").resolve("proxy.json")
+        Files.writeString(journal, "{}")
+        runWindowsCommand(listOf("reg", "add", WindowsSystemProxy.KEY, "/v", "AutoConfigURL", "/t", "REG_SZ", "/d", "http://127.0.0.1:10809/proxy.pac", "/f"))
+        val program = WindowsSystem.process(listOf("powershell.exe", "-NoProfile", "-Command", "Start-Sleep -Seconds 600")).start()
+        cleanup += { program.destroyForcibly() }
+        val watcher = assertNotNull(
+            ProxyWatcher.start(listOf(listOf("reg", "delete", WindowsSystemProxy.KEY, "/v", "AutoConfigURL", "/f")), journal, program.pid())
+        )
+        cleanup += { watcher.close() }
+        Thread.sleep(3_000)
+        assertTrue(Files.exists(journal), "the watcher waits while the program lives")
+        program.destroyForcibly()
+        val deadline = System.nanoTime() + 60_000_000_000L
+        while (Files.exists(journal) && System.nanoTime() < deadline) Thread.sleep(500)
+        assertFalse(Files.exists(journal), "the watcher did not finish")
+        assertEquals(null, inspector.snapshot()["AutoConfigURL"])
+    }
+
     @Test fun theRuleNamesTheEngineAndGoesAtStopAndAfterAKill() {
         Assume.assumeTrue(on)
         val engine = engineProgram()

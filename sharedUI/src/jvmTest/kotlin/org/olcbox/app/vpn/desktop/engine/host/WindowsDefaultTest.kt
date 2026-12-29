@@ -82,7 +82,7 @@ class WindowsDefaultTest {
         val line = manager.substring(manager.indexOf("val started = engine.line.start("))
             .substringBefore("lineStartDone()")
         assertTrue("bindInterface = windowsWayOut" in line, "the line's request is not given the Windows way out")
-        assertTrue("windowsWayOut = windowsTunController.physicalRoute().alias" in manager)
+        assertTrue("windowsWayOut = windowsTunController.physicalRoute(say = true).alias" in manager)
     }
 
     @Test

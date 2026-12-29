@@ -1,5 +1,6 @@
 package org.olcbox.app.ui.features.locations
 
+import org.olcbox.app.data.model.LocationConfig
 import org.olcbox.app.net.LocationKind
 
 /**
@@ -30,6 +31,8 @@ object OlcrtcProbePlan {
         locations.mapNotNull { item ->
             val config = item.config ?: return@mapNotNull null
             if (config.kind != LocationKind.Olcrtc) return@mapNotNull null
+            // A Jitsi room is on someone's own server: the status service cannot know it.
+            if (config.bypassProvider == LocationConfig.PROVIDER_JITSI) return@mapNotNull null
             if (item.subscriptionUrl.isNullOrBlank()) return@mapNotNull null
             config.key.takeIf { it.isNotBlank() }?.let { item.storageId to it }
         }

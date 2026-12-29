@@ -74,6 +74,8 @@
     <string name="empty_board_title">سرورهای شما اینجا نمایش داده می‌شوند</string>
     <string name="empty_board_body">پیوند، کد QR یا فایلی را که ارائه‌دهنده داده است اضافه کنید.</string>
     <string name="empty_board_body_no_qr">پیوند یا فایلی را که ارائه‌دهنده داده است اضافه کنید.</string>
+    <string name="empty_board_guide">روش افزودن فهرست</string>
+    <string name="empty_board_guide_url">https://ghostlane-project.github.io/fa/guide/add-servers/</string>
     <string name="board_servers">سرورها</string>
     <string name="camera_off">دسترسی به دوربین خاموش است. برای اسکن کد، آن را در تنظیمات روشن کنید.</string>
     <string name="camera_or_paste">یا برگردید و پیوند را بچسبانید.</string>
@@ -146,12 +148,16 @@
     <string name="servers_added_from_file">سرورها از فایل اضافه شدند</string>
     <string name="kill_switch">قطع اینترنت بدون VPN (kill switch)</string>
     <string name="kill_switch_blocked">VPN قطع است و «قطع اینترنت بدون VPN» ترافیک را مسدود کرده است. دوباره وصل شوید، یا برای رفع انسداد، آن را در تنظیمات اتصال خاموش کنید. هر دو کار گذرواژهٔ مدیر را می‌خواهد.</string>
-    <string name="kill_switch_note">اگر VPN ناگهان متوقف شود، ترافیک، از جمله ترافیک شبکهٔ محلی، به‌جای خروج مستقیم مسدود می‌شود. این انسداد تا وقتی دوباره وصل شوید یا این گزینه را خاموش کنید باقی می‌ماند و هر دو کار گذرواژهٔ مدیر را می‌خواهد. برنامه‌هایی که با کاربر root اجرا می‌شوند مسدود نمی‌شوند و انسداد پس از راه‌اندازی دوبارهٔ رایانه باقی نمی‌ماند. از اتصال بعدی اعمال می‌شود.</string>
+    <string name="kill_switch_note">اگر VPN ناگهان متوقف شود، ترافیک به‌جای خروج مستقیم مسدود می‌شود؛ شبکهٔ محلی در دسترس می‌ماند. این انسداد تا وقتی دوباره وصل شوید یا این گزینه را خاموش کنید باقی می‌ماند و هر دو کار گذرواژهٔ مدیر را می‌خواهد. انسداد پس از راه‌اندازی دوبارهٔ رایانه باقی نمی‌ماند. از اتصال بعدی اعمال می‌شود.</string>
     <string name="kill_switch_blocked_mac">VPN قطع است و «قطع اینترنت بدون VPN» ترافیک را مسدود کرده است. دوباره وصل شوید، یا برای رفع انسداد، آن را در تنظیمات اتصال خاموش کنید.</string>
     <string name="admin_rights_refused">Ghostlane برای محافظت از کل رایانه به دسترسی مدیر نیاز دارد. «اتصال» را بزنید و اجازه دهید، یا در تنظیمات «پراکسی» را انتخاب کنید که به آن نیازی ندارد.</string>
     <string name="admin_rights_refused_no_proxy">Ghostlane برای محافظت از کل رایانه به دسترسی مدیر نیاز دارد. «اتصال» را بزنید و اجازه دهید.</string>
     <string name="admin_password_ahead">سیستم گذرواژه‌تان را می‌پرسد. Ghostlane برای روشن کردن VPN به آن نیاز دارد.</string>
     <string name="kill_switch_note_mac">اگر VPN ناگهان متوقف شود، ترافیک به‌جای خروج مستقیم مسدود می‌شود؛ شبکهٔ محلی در دسترس می‌ماند. این انسداد تا وقتی دوباره وصل شوید یا این گزینه را خاموش کنید باقی می‌ماند. انسداد پس از راه‌اندازی دوبارهٔ Mac باقی نمی‌ماند و ترافیک VPN دیگر را هم مسدود می‌کند. روشن‌کردن از اتصال بعدی اعمال می‌شود و خاموش‌کردن بلافاصله.</string>
+    <string name="kill_switch_blocked_windows">VPN قطع است و «قطع اینترنت بدون VPN» ترافیک را مسدود کرده است. دوباره وصل شوید، یا برای رفع انسداد، آن را در تنظیمات اتصال خاموش کنید.</string>
+    <string name="kill_switch_note_windows">در تونل سراسری: اگر VPN ناگهان متوقف شود، ترافیک به‌جای خروج مستقیم مسدود می‌شود؛ شبکهٔ محلی در دسترس می‌ماند. این انسداد تا وقتی دوباره وصل شوید، این گزینه را خاموش کنید یا Ghostlane را ببندید باقی می‌ماند. از اتصال بعدی اعمال می‌شود.</string>
+    <string name="windows_hold_refused">Windows اجازهٔ انسدادی را که همهٔ برنامه‌ها را داخل تونل نگه می‌دارد نداد، بنابراین بعضی برنامه‌ها ممکن است تونل را دور بزنند. دلیل آن در گزارش آمده است.</string>
+    <string name="java_options_refused">برای این کاربر متغیر گزینه‌های Java تنظیم شده است، بنابراین تونل با دسترسی مدیر شروع نشد. JAVA_TOOL_OPTIONS و _JAVA_OPTIONS و JDK_JAVA_OPTIONS را از متغیرهای محیطی حذف کنید و Ghostlane را دوباره اجرا کنید.</string>
     <string name="label_transport">انتقال</string>
     <string name="lan_choose_interface">رابط شبکهٔ خصوصی‌ای را انتخاب کنید که دستگاه‌های کلاینت به آن دسترسی دارند:</string>
     <string name="lan_connect_first">پیش از فعال کردن اشتراک، این رایانه را به یک شبکهٔ محلی خصوصی وصل کنید.</string>
@@ -196,6 +202,7 @@
     <string name="location_vp8_options">گزینه‌های VP8</string>
     <string name="location_vp8_options_subtitle">تنظیم دقیق عملکرد جریان</string>
     <string name="lock_admin">خروج از حالت مدیر</string>
+    <string name="lockdown_offer">اندروید می‌تواند هر اتصالی بیرون از VPN را هم مسدود کند تا اگر برنامه متوقف شد چیزی از گوشی خارج نشود. در تنظیمات VPN اندروید، «VPN همیشه روشن» و «مسدود کردن اتصال‌های بدون VPN» را روشن کنید.</string>
     <string name="lockdown_bypass_note">Android اتصال‌های بدون VPN را مسدود می‌کند، پس برنامه‌هایی که از VPN کنار گذاشته‌اید شبکه ندارند.</string>
     <string name="lockdown_unselected_note">Android اتصال‌های بدون VPN را مسدود می‌کند، پس هر برنامه‌ای که برای VPN انتخاب نکرده‌اید شبکه ندارد.</string>
     <string name="logs_copied">گزارش در کلیپ‌بورد کپی شد</string>
@@ -221,6 +228,9 @@
     <string name="lowest_tag_caps">خودکار</string>
     <string name="measure_latency">اندازه‌گیری تأخیر</string>
     <string name="mismatch_caption_caps">پیوند %1$s می‌خواهد · %2$s با %3$s کار می‌کند</string>
+    <string name="server_note_local">در شبکهٔ خودتان</string>
+    <string name="server_note_not_encrypted">بدون رمزگذاری</string>
+    <string name="server_note_unverified">گواهی بررسی نمی‌شود</string>
     <string name="mismatch_explanation">این پیوند %1$s می‌خواهد، اما Ghostlane اتاق‌های %2$s را روی %3$s اجرا می‌کند. انتقال سرور را روی %4$s بگذارید و سپس وصل شوید.</string>
     <string name="mode_full_tunnel">کل دستگاه</string>
     <string name="mode_proxy_description">پراکسی SOCKS روی این دستگاه</string>
@@ -299,7 +309,7 @@
     <string name="ping_checking">در حال بررسی…</string>
     <string name="ping_connected">متصل، %1$d میلی‌ثانیه</string>
     <string name="ping_failed">پاسخی نیامد</string>
-    <string name="ping_ms">%1$d میلی‌ثانیه</string>
+    <string name="ping_ms">&#x2067;%1$d میلی‌ثانیه&#x2069;</string>
     <string name="ping_offline">آفلاین</string>
     <string name="ping_tap_to_check">بررسی اتصال</string>
     <string name="ping_title">بررسی اتصال</string>
@@ -338,6 +348,7 @@
     <string name="refresh_list_traffic_used">ترافیک این فهرست تمام شده است. از ارائه‌دهنده‌تان بپرسید.</string>
     <string name="refresh_empty">این فهرست سروری ندارد. از ارائه‌دهنده‌تان بپرسید.</string>
     <string name="refresh_too_large">این فهرست برای دریافت بیش از حد بزرگ است. از ارائه‌دهنده‌تان بپرسید.</string>
+    <string name="refresh_not_encrypted">این فهرست باید رمزگذاری‌شده برسد و این‌طور نیست. استفاده نشد. شبکهٔ دیگری را امتحان کنید یا از ارائه‌دهنده‌تان بپرسید.</string>
     <string name="refresh_rejected">سرور ارائه‌دهنده فهرست را نپذیرفت%1$s. از ارائه‌دهنده‌تان بپرسید که هنوز معتبر است یا نه.</string>
     <string name="refresh_server_error">سروری که فهرست شما را نگه می‌دارد مشکل دارد%1$s. بعداً دوباره تلاش کنید.</string>
     <string name="refresh_server_list">به‌روزرسانی فهرست سرورها</string>
@@ -436,7 +447,6 @@
     <string name="seller_renew">تمدید</string>
     <string name="server_list_added">فهرست سرورها اضافه شد</string>
     <string name="server_list_loading">در حال دریافت فهرست سرورها…</string>
-    <string name="server_list_not_found">فهرست سرورها پیدا نشد</string>
     <string name="share_no_server_list">در این متن فهرست سروری پیدا نشد.</string>
     <string name="server_list_qr">کد QR فهرست سرورها</string>
     <string name="server_list_removed">فهرست سرورها حذف شد</string>
@@ -451,6 +461,9 @@
     <string name="theme_light">روشن</string>
     <string name="theme_system">مانند سیستم</string>
     <string name="settings_help">راهنما</string>
+    <string name="guide">راهنمای کامل</string>
+    <string name="guide_note">روش استفاده از برنامه و معنای هر پیام</string>
+    <string name="guide_url">https://ghostlane-project.github.io/fa/</string>
     <string name="help_feedback">راهنما و بازخورد</string>
     <string name="help_url">https://github.com/ghostlane-project/ghostlane/blob/main/docs/support.md</string>
     <string name="privacy_policy">سیاست حریم خصوصی</string>
@@ -467,6 +480,7 @@
     <string name="show_password">نمایش گذرواژه</string>
     <string name="show_system_apps">نمایش برنامه‌های سیستمی</string>
     <string name="session_moved_to">این سرور دیگر پاسخ نمی‌دهد. به %1$s منتقل شد</string>
+    <string name="hysteria2_blocked_switched">Hysteria2 در این شبکه کار نمی‌کند. به %1$s تغییر کرد.</string>
     <string name="connect_failed_because">اتصال برقرار نشد: %1$s</string>
     <string name="smart_blocked_checking">%1$s اینجا مسدود است، در حال بررسی %2$s…</string>
     <string name="smart_checking">در حال بررسی %1$s…</string>
@@ -478,6 +492,8 @@
     <string name="socks_lan_sharing">SOCKS5 و اشتراک در شبکهٔ محلی</string>
     <string name="socks_proxy">پراکسی SOCKS5</string>
     <string name="socks_saved">پراکسی SOCKS ذخیره شد</string>
+    <string name="socks_open_on_computer">در حالت پروکسی، برنامه‌های دیگر و کاربران دیگر این رایانه می‌توانند از این درگاه استفاده کنند. ورودی که اینجا تنظیم شده در آن حالت از آن محافظت نمی‌کند.</string>
+    <string name="socks_open_on_phone">در حالت پروکسی، برنامه‌های دیگر این دستگاه می‌توانند به این درگاه دسترسی داشته باشند. برای استفاده از آن به ورود زیر نیاز دارند.</string>
     <string name="sort_alphabetical">بر اساس نام</string>
     <string name="sort_as_served_caps">ترتیب ارائه‌دهنده</string>
     <string name="sort_az_caps">بر اساس نام</string>
@@ -517,6 +533,8 @@
     <string name="status_connected">متصل</string>
     <string name="status_connecting">در حال اتصال</string>
     <string name="status_proxy_only">فقط برنامه‌هایی که از پراکسی سیستم استفاده می‌کنند از VPN می‌روند</string>
+    <string name="home_list_sends_part_direct">بخشی از ترافیک طبق قواعد این فهرست مستقیم می‌رود</string>
+    <string name="home_list_sends_all_but_listed_direct">طبق قواعد این فهرست، همه چیز جز سایت‌های نام‌برده مستقیم می‌رود</string>
     <string name="status_no_server_list">فهرست سروری نیست</string>
     <string name="status_not_connected">متصل نیست</string>
     <string name="status_pick_server">یک سرور انتخاب کنید</string>
@@ -535,6 +553,7 @@
     <string name="sub_smart_connect">اتصال هوشمند</string>
     <string name="sub_smart_connect_note">اگر به سروری از چند راه بتوان وصل شد، نخستین راهی که کار کند به کار می‌رود و olcRTC همان کشور آخر امتحان می‌شود. اگر سرور شما پاسخ ندهد، ممکن است سرور دیگری از همان فهرست به کار برود.</string>
     <string name="sub_smart_connect_session_note">در حین اتصال، اگر سرور دیگر پاسخ ندهد، برنامه به سرور دیگری از همان کشور در همان فهرست می‌رود و این را اعلام می‌کند.</string>
+    <string name="sub_smart_connect_session_note_ios">در حین اتصال، اگر سرور دیگر پاسخ ندهد، تونل به سرور دیگری از همان کشور در همان فهرست می‌رود. وقتی برنامه را باز کنید، می‌گوید به کدام.</string>
     <string name="sub_update_interval">فاصلهٔ به‌روزرسانی</string>
     <string name="sub_update_on_open">به‌روزرسانی هنگام باز شدن</string>
     <string name="sub_updating">در حال به‌روزرسانی</string>
@@ -553,7 +572,6 @@
     <string name="close_ask_quit">قطع اتصال و خروج</string>
     <string name="close_ask_keep">ادامهٔ اجرا</string>
     <string name="settings_quit_note">VPN را قطع می‌کند و Ghostlane را می‌بندد</string>
-    <string name="unknown_error">خطای ناشناخته</string>
     <string name="unpinned_named">سنجاق برداشته شد: %1$s</string>
     <string name="unsaved_change">تغییر ذخیره‌نشده</string>
     <string name="update_allow_install">به Ghostlane اجازهٔ نصب به‌روزرسانی بدهید و دوباره «دانلود» را بزنید</string>
@@ -564,8 +582,10 @@
     <string name="update_check_failed">بررسی به‌روزرسانی ناموفق بود</string>
     <string name="update_checking">در حال بررسی به‌روزرسانی...</string>
     <string name="update_download_failed">دانلود ناموفق بود: %1$s</string>
+    <string name="update_download_unchecked">به‌روزرسانی دانلود و بررسی نشد. شبکه را بررسی کنید و دوباره امتحان کنید.</string>
     <string name="update_downloading">در حال دانلود %1$s…</string>
     <string name="update_installing">در حال نصب %1$s</string>
+    <string name="update_not_this_app">فایل دریافت‌شده نسخهٔ تازه‌تر این برنامه نیست، بنابراین نصب نشد.</string>
     <string name="update_replaced">برای اجرای نسخهٔ جدید، Ghostlane را ببندید و دوباره باز کنید.</string>
     <string name="update_replaced_title">به‌روزرسانی نصب شد</string>
     <string name="update_saved">Ghostlane را ببندید و سپس این فایل را باز کنید:\n%1$s</string>
@@ -646,6 +666,17 @@
     <string name="import_confirm_add">افزودن</string>
     <string name="import_confirm_many_body">برنامه یا پیوند دیگری می‌خواهد %1$d سرور را از این نشانی‌ها اضافه کند:\n%2$s\nتا زمانی که تأیید نکنید چیزی دریافت نمی‌شود.</string>
     <string name="import_confirm_more">و %1$d مورد دیگر</string>
+    <string name="import_confirm_room">اتاقی در %1$s</string>
+    <string name="import_confirm_own_list_body">فهرست سرورها از اینجا افزوده شود:\n%1$s</string>
+    <string name="import_confirm_unprotected">این نشانی محافظت‌شده نیست: هر کسی در مسیر می‌تواند سرورهای این فهرست را عوض کند.</string>
+    <string name="import_left_out">فقط %1$d سرور نخست افزوده شد. فهرست سرورهای بیشتری دارد.</string>
+    <string name="import_added_left_out">افزوده شد: %1$d. کنار گذاشته شد: %2$d (%3$s).</string>
+    <string name="left_out_not_supported">پشتیبانی نمی‌شود: %1$d</string>
+    <string name="left_out_damaged">خراب است: %1$d</string>
+    <string name="left_out_this_device">به همین دستگاه اشاره می‌کند: %1$d</string>
+    <string name="import_restore_title">سرورهای ذخیره‌شده بازیابی شوند؟</string>
+    <string name="import_restore_confirm">بازیابی</string>
+    <string name="import_restore_body">این فایل نسخهٔ ذخیره‌شدهٔ فهرستی با %1$d سرور است:\n%2$s\nبازیابی آن ممکن است سرورهای کنونی شما را جایگزین کند و نشانی و قواعد مسیریابی هر فهرست را نگه می‌دارد. فقط فایلی را بازیابی کنید که خودتان ذخیره کرده‌اید.</string>
     <string name="import_busy">پیوند دیگری منتظر پاسخ شماست. ابتدا به آن پاسخ دهید، سپس این پیوند را دوباره باز کنید.</string>
     <string name="outside_apps_title">برنامه‌های خارج از VPN</string>
     <string name="outside_apps_intro">این برنامه‌ها از VPN استفاده نمی‌کنند و مستقیم از اتصال خود این رایانه به اینترنت می‌روند؛ پس سایت‌ها و طرف‌های دیگر نشانی واقعی آن را می‌بینند. بقیهٔ برنامه‌ها همچنان از VPN عبور می‌کنند.</string>

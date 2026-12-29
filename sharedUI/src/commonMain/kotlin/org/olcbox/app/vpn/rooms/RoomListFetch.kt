@@ -52,8 +52,11 @@ internal suspend fun fetchRoomList(
                 append(HttpHeaders.Accept, ROOM_LIST_ACCEPT)
                 append(HttpHeaders.UserAgent, CurrentAppInfo.userAgent)
                 // Never an empty one, nor one a header cannot carry.
-                if (!hwid.isNullOrEmpty() && hwid.all { it in ' '..'~' }) append("x-hwid", hwid)
-                for ((name, value) in listOf(
+                // Neither it nor the device's description over plain http, where everyone
+                // on the way reads them.
+                val secure = url.startsWith("https://", ignoreCase = true)
+                if (secure && !hwid.isNullOrEmpty() && hwid.all { it in ' '..'~' }) append("x-hwid", hwid)
+                if (secure) for ((name, value) in listOf(
                     "x-device-os" to device.os,
                     "x-ver-os" to device.osVersion,
                     "x-device-model" to device.model

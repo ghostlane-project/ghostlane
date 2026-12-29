@@ -1,5 +1,6 @@
 package org.olcbox.app.update
 
+import org.olcbox.app.data.repository.SubscriptionFetchProxy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.olcbox.app.CurrentAppInfo
@@ -62,10 +63,13 @@ class JvmUpdateInstaller(
 ) {
     suspend fun downloadAndOpen(
         info: AppUpdateInfo,
+        /** The running line's proxy: the download goes through it (VpnManager.ownRequestWay). */
+        through: SubscriptionFetchProxy? = null,
         onProgress: (Float) -> Unit = {}
     ): Result<UpdateOutcome> = runCatching {
         val asset = info.asset
-        val file = download(info) { reportProgress(it, onProgress) }
+        val line = through?.let { HttpUpdateTransport(proxy = it) } ?: transport
+        val file = download(info, line) { reportProgress(it, onProgress) }
         // Linux opens nothing that may not run, and a file manager unpacks an
         // AppImage rather than start it, so there the file is put to use instead.
         if (platform.os == "linux") return@runCatching withContext(Dispatchers.IO) { settleOnLinux(file) }
@@ -116,6 +120,7 @@ class JvmUpdateInstaller(
 
     internal suspend fun download(
         info: AppUpdateInfo,
+        line: UpdateTransport = transport,
         report: suspend (Float) -> Unit
     ): Path = withContext(Dispatchers.IO) {
         val asset = info.asset
@@ -137,8 +142,8 @@ class JvmUpdateInstaller(
         if (sums == null || signature == null) throw UpdateRefused("The release has no signed checksums")
 
         val expected = verifier.expectedSha256(
-            sums = readSmall(sums.downloadUrl, UpdateTrust.MAX_SUMS_BYTES),
-            signature = readSmall(signature.downloadUrl, UpdateTrust.MAX_SIGNATURE_BYTES),
+            sums = readSmall(line, sums.downloadUrl, UpdateTrust.MAX_SUMS_BYTES),
+            signature = readSmall(line, signature.downloadUrl, UpdateTrust.MAX_SIGNATURE_BYTES),
             assetName = name
         )
 
@@ -150,7 +155,7 @@ class JvmUpdateInstaller(
 
         try {
             val digest = MessageDigest.getInstance("SHA-256")
-            transport.open(asset.downloadUrl).use { stream ->
+            line.open(asset.downloadUrl).use { stream ->
                 if (stream.length > maxAssetBytes) throw UpdateRefused("The update is larger than allowed")
                 val total = stream.length.takeIf { it > 0L } ?: asset.sizeBytes ?: -1L
                 Files.newOutputStream(partial).use { output ->
@@ -178,9 +183,9 @@ class JvmUpdateInstaller(
         target
     }
 
-    private fun readSmall(url: String, limit: Long): ByteArray {
+    private fun readSmall(line: UpdateTransport, url: String, limit: Long): ByteArray {
         if (!UpdateTrust.isReleaseUrl(url)) throw UpdateRefused("Updates are only downloaded from this project's releases")
-        transport.open(url).use { stream ->
+        line.open(url).use { stream ->
             if (stream.length > limit) throw UpdateRefused("A release file is larger than allowed")
             return stream.input.readCapped(limit)
         }

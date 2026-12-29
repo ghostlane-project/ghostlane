@@ -1,5 +1,6 @@
 package org.olcbox.app.ui.activities
 
+import org.olcbox.app.update.updateDownloadProblem
 import org.olcbox.app.data.model.RoutingMode
 import org.olcbox.app.ui.components.RouterExportSheet
 import org.olcbox.app.ui.components.selectedServerProviderRoutingCard
@@ -14,18 +15,15 @@ import multiplatform_app.sharedui.generated.resources.location_qr
 import multiplatform_app.sharedui.generated.resources.no_browser
 import multiplatform_app.sharedui.generated.resources.qr_imported
 import multiplatform_app.sharedui.generated.resources.server_list_added
-import multiplatform_app.sharedui.generated.resources.server_list_not_found
 import multiplatform_app.sharedui.generated.resources.server_list_qr
 import multiplatform_app.sharedui.generated.resources.servers_added_from_file
 import multiplatform_app.sharedui.generated.resources.server_list_removed
 import multiplatform_app.sharedui.generated.resources.share_no_server_list
-import multiplatform_app.sharedui.generated.resources.unknown_error
 import multiplatform_app.sharedui.generated.resources.update_allow_install
 import multiplatform_app.sharedui.generated.resources.update_already_downloaded
 import multiplatform_app.sharedui.generated.resources.update_available_version
 import multiplatform_app.sharedui.generated.resources.update_check_failed
 import multiplatform_app.sharedui.generated.resources.update_checking
-import multiplatform_app.sharedui.generated.resources.update_download_failed
 import multiplatform_app.sharedui.generated.resources.update_downloading
 import multiplatform_app.sharedui.generated.resources.update_installing
 import multiplatform_app.sharedui.generated.resources.update_service_unavailable
@@ -257,7 +255,6 @@ private fun AndroidMainScreenContent(
     val addedFromFileText = stringResource(Res.string.servers_added_from_file)
     val noBrowserText = stringResource(Res.string.no_browser)
     val serverListRemovedText = stringResource(Res.string.server_list_removed)
-    val serverListNotFoundText = stringResource(Res.string.server_list_not_found)
     val locationQrTitle = stringResource(Res.string.location_qr)
     val serverListQrTitle = stringResource(Res.string.server_list_qr)
 
@@ -339,7 +336,8 @@ private fun AndroidMainScreenContent(
                 updateDownloadProgress = progress
             }
             val file = result.getOrElse { error ->
-                updateStatusText = getString(Res.string.update_download_failed, error.message ?: getString(Res.string.unknown_error))
+                android.util.Log.w("Update", "download failed", error)
+                updateStatusText = updateDownloadProblem(error)
                 updateDownloadProgress = null
                 downloadProblem = updateStatusText
                 return@launch
@@ -509,6 +507,15 @@ private fun AndroidMainScreenContent(
         navigateHomeFromLocationSettings()
     }
 
+    // One card for the settings and for the home screen's line about it.
+    val listRoutingCard = selectedServerProviderRoutingCard(
+        selected = homeState.selectedLocation,
+        routing = routingSettings,
+        settings = subscriptionSettings,
+        offered = RoutingMode.entries,
+        sets = viewModel.providerSets
+    )
+
     OlcboxAppContent(
         homeViewModel = viewModel,
         locationViewModel = locationViewModel,
@@ -579,6 +586,11 @@ private fun AndroidMainScreenContent(
         },
         onSplitTunnelingClick = {
             appSettingsInitialRoute = AppSettingsInitialRoute.SplitTunneling
+            isAppSettingsOpen = true
+        },
+        providerRoutingCard = listRoutingCard,
+        onRoutingClick = {
+            appSettingsInitialRoute = AppSettingsInitialRoute.Routing
             isAppSettingsOpen = true
         }
     )
@@ -659,13 +671,7 @@ private fun AndroidMainScreenContent(
             onSubscriptionSettingsChanged = viewModel::updateSubscriptionSettings,
             routingSettings = routingSettings,
             onRoutingSettingsChanged = viewModel::updateRoutingSettings,
-            providerRoutingCard = selectedServerProviderRoutingCard(
-                selected = homeState.selectedLocation,
-                routing = routingSettings,
-                settings = subscriptionSettings,
-                offered = RoutingMode.entries,
-                sets = viewModel.providerSets
-            ),
+            providerRoutingCard = listRoutingCard,
             onProviderRoutingChanged = { on ->
                 // The switch is the person's own, kept by the list's address. A
                 // running tunnel starts again once it is saved, as it does for a
@@ -730,11 +736,11 @@ private fun AndroidMainScreenContent(
                 }
             },
             onSubscriptionDeleteClick = { url ->
-                viewModel.deleteSubscription(url) { removed ->
+                viewModel.deleteSubscription(url) {
                     reloadLocationsAfterImport {
                         Toast.makeText(
                             context,
-                            if (removed > 0) serverListRemovedText else serverListNotFoundText,
+                            serverListRemovedText,
                             Toast.LENGTH_SHORT
                         ).show()
                     }

@@ -174,7 +174,7 @@ class SettingsTest {
                 "GENERAL", "Connect on launch", "Check servers on launch", "Smart connect", "Application updates", "Every day",
                 "CONNECTION", "Connection mode", "Routing", "More connection settings",
                 "SERVER LISTS", "My server lists", "List updates",
-                "HELP", "Log", "Help and feedback", "Privacy policy", "Source code", "Show the welcome screen"
+                "HELP", "Guide", "Log", "Help and feedback", "Privacy policy", "Source code", "Show the welcome screen"
             ).forEach { assertTrue(says(it) || says(it.lowercase().replaceFirstChar(Char::uppercase)), "no $it") }
             picture("hub")
             press("Connect on launch")
@@ -227,19 +227,27 @@ class SettingsTest {
     }
 
     @Test fun helpOpensThePagesInTheAppsLanguage() {
+        val site = "https://ghostlane-project.github.io"
         val english = Heard()
         onScreen(content = { Settings(english) }) {
+            press("Guide")
             press("Help and feedback")
             press("Privacy policy")
             press("Source code")
             press("Show the welcome screen")
         }
         val repository = "https://github.com/ghostlane-project/ghostlane"
-        assertEquals(listOf("$repository/blob/main/docs/support.md", "$repository/blob/main/docs/privacy.md", repository), english.opened)
+        assertEquals(listOf("$site/", "$repository/blob/main/docs/support.md", "$repository/blob/main/docs/privacy.md", repository), english.opened)
         assertEquals(1, english.replayed)
         val russian = Heard()
-        onScreen(language = "ru", content = { Settings(russian) }) { press("Помощь и обратная связь") }
-        assertEquals(listOf("$repository/blob/main/docs/support.ru.md"), russian.opened)
+        onScreen(language = "ru", content = { Settings(russian) }) {
+            press("Руководство")
+            press("Помощь и обратная связь")
+        }
+        assertEquals(listOf("$site/ru/", "$repository/blob/main/docs/support.ru.md"), russian.opened)
+        val persian = Heard()
+        onScreen(language = "fa", content = { Settings(persian) }) { press("راهنمای کامل") }
+        assertEquals(listOf("$site/fa/"), persian.opened)
     }
 
     @Test fun aListSaysWhenItWasRefreshedInTheDevicesOwnTime() {

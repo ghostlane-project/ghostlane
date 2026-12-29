@@ -184,10 +184,12 @@ fun RoutingSettings.withProviderPlan(
 
 /**
  * The routing plan kept with the list this server came from; null for a server
- * added by hand and for a list whose provider sent none.
+ * added by hand and for a list whose provider sent none. A plan is a list's: an
+ * entry with no list address has none in force, so that every plan in force has
+ * a card in the routing screen with its switch.
  */
 fun LocationEntry?.providerRoutingPlan(): ProviderRoutingPlan? =
-    this?.metadata?.subscription?.routing?.takeUnless { it.isEmpty() }
+    this?.takeUnless { it.subscriptionUrl.isNullOrBlank() }?.metadata?.subscription?.routing?.takeUnless { it.isEmpty() }
 
 /**
  * The routing a tunnel to [entry] starts with: the user's own, with the plan of

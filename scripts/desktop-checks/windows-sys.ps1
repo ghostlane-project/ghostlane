@@ -11,7 +11,8 @@
 #   - the firewall rule names the program, is gone after the stop, and a sweep
 #     removes the rule of a run that was killed;
 #   - a listener on a private address of this machine answers on its port with
-#     the rule in place, and again 15 seconds later.
+#     the rule in place, and again 15 seconds later;
+#   - a program in the app's job ends when the app is killed (WindowsJobTest).
 #
 # Run by rust-desktop.yml's Windows leg (once it has an engine to start from)
 # and by rust-windows-sys.yml, which needs none:
@@ -39,7 +40,8 @@ $env:WINDOWS_SYS_CHECK = '1'
 Push-Location $root
 try {
     & .\gradlew.bat ':sharedUI:jvmTest' --rerun --tests $class --tests 'org.olcbox.app.vpn.desktop.WindowsTrafficTest' `
-        --tests 'org.olcbox.app.vpn.desktop.WindowsSystemProxyTest' --tests 'org.olcbox.app.vpn.desktop.WindowsLanFirewallTest' --stacktrace
+        --tests 'org.olcbox.app.vpn.desktop.WindowsSystemProxyTest' --tests 'org.olcbox.app.vpn.desktop.WindowsLanFirewallTest' `
+        --tests 'org.olcbox.app.vpn.desktop.WindowsJobTest' --stacktrace
     $rc = $LASTEXITCODE
 } finally {
     Pop-Location

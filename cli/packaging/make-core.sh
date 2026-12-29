@@ -5,9 +5,8 @@
 # hev-socks5-tunnel (scripts/build-hev-linux.sh, under $HEV_OUT, default
 # out/hev-linux). What is there already is kept.
 #
-# The jobs restore core-build.yml's caches first; this runs after them, so that
-# a release or a pull request on a commit the Core build has not seen still
-# works. With GITHUB_OUTPUT set it writes engine_built=true|false and
+# A pull request's job restores core-build.yml's caches first and this builds
+# what they did not hold; a release restores none and this builds all of it. With GITHUB_OUTPUT set it writes engine_built=true|false and
 # hev_built=true|false, which tell a job whether there is something to keep.
 #
 # Needs what those two scripts need: cmake, clang, lld, llvm, libclang-dev and
@@ -30,12 +29,12 @@ done
 engine_built=false
 hev_built=false
 if [ "${#engines[@]}" -gt 0 ]; then
-  echo "== ghostlane-engine for ${engines[*]}: no cache held it"
+  echo "== ghostlane-engine for ${engines[*]}: not there yet"
   bash "$root/scripts/build-ghostlane-core-host.sh" "$core_out" "${engines[@]}"
   engine_built=true
 fi
 if [ "${#hevs[@]}" -gt 0 ]; then
-  echo "== hev-socks5-tunnel for ${hevs[*]}: no cache held it"
+  echo "== hev-socks5-tunnel for ${hevs[*]}: not there yet"
   bash "$root/scripts/build-hev-linux.sh" "$hev_source" "$hev_out" "${hevs[@]}"
   hev_built=true
 fi

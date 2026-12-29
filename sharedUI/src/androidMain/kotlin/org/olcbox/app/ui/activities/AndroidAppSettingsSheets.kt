@@ -1,5 +1,6 @@
 package org.olcbox.app.ui.activities
 
+import multiplatform_app.sharedui.generated.resources.socks_open_on_phone
 import org.olcbox.app.ui.components.limeTextButton
 import multiplatform_app.sharedui.generated.resources.logs_scrubbed
 import multiplatform_app.sharedui.generated.resources.settings_app_updates
@@ -29,6 +30,7 @@ import multiplatform_app.sharedui.generated.resources.always_on_vpn_value_blocki
 import multiplatform_app.sharedui.generated.resources.always_on_vpn_value_off
 import multiplatform_app.sharedui.generated.resources.always_on_vpn_value_on
 import multiplatform_app.sharedui.generated.resources.lockdown_bypass_note
+import multiplatform_app.sharedui.generated.resources.lockdown_offer
 import multiplatform_app.sharedui.generated.resources.lockdown_unselected_note
 import multiplatform_app.sharedui.generated.resources.apps_count
 import multiplatform_app.sharedui.generated.resources.apps_no_match
@@ -188,7 +190,6 @@ import org.olcbox.app.ui.components.kit.PkPageList
 import org.olcbox.app.ui.icons.PkIcons
 import org.olcbox.app.ui.theme.LocalPkPalette
 import org.olcbox.app.CurrentAppInfo
-import org.olcbox.app.admin.AdminState
 import org.olcbox.app.data.share.SubscriptionShareItem
 import org.olcbox.app.update.AppUpdateSettings
 import org.olcbox.app.vpn.AndroidConnectionMode
@@ -325,6 +326,7 @@ internal fun AppSettingsSheet(
                     scrollState = hubScroll,
                     subscriptionSettings = subscriptionSettings,
                     onSubscriptionSettingsChanged = onSubscriptionSettingsChanged,
+                    localProxyOnly = selectedMode != AndroidConnectionMode.Tun,
                     appUpdatesSummary = if (showUpdates) everyHoursText(updateSettings.intervalHours) else null,
                     onUpdatesClick = { route = AppSettingsRoute.Updates },
                     hideDockWhenClosed = null,
@@ -458,7 +460,8 @@ internal fun AppSettingsSheet(
 
 internal enum class AppSettingsInitialRoute {
     Hub,
-    SplitTunneling
+    SplitTunneling,
+    Routing
 }
 
 @Composable
@@ -489,6 +492,19 @@ private fun ConnectionSettingsContent(
             enabled = enabled,
             onClick = { openSystemVpnSettings(context) }
         )
+        // Said once, beside the row that leads there, to whoever has not got
+        // Android's own block: it holds when the app is not there to.
+        val offer = remember { !context.lockdownWasOffered() }
+        val without = systemVpnMode.killSwitch().let { it == SystemKillSwitch.Off || it == SystemKillSwitch.On }
+        if (offer && without) {
+            LaunchedEffect(Unit) { context.rememberLockdownOffer() }
+            Text(
+                text = stringResource(Res.string.lockdown_offer),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(horizontal = 4.dp)
+            )
+        }
         val offlineNote = lockdownNote(
             mode = systemVpnMode,
             proxySelected = splitTunnelSettings.mode == AndroidSplitTunnelMode.ProxySelected,
@@ -512,16 +528,14 @@ private fun ConnectionSettingsContent(
                 modifier = Modifier.padding(horizontal = 4.dp)
             )
         }
-        // Editing the local proxy credentials/port is plumbing: admin-only.
-        if (AdminState.configuratorVisible) {
-            SharedNavigationRow(
-                title = stringResource(Res.string.socks_proxy),
-                value = "${proxySettings.host}:${proxySettings.port}",
-                icon = PkIcons.Public,
-                enabled = enabled,
-                onClick = onProxySettingsClick
-            )
-        }
+        // The port asks for a login in proxy mode, and this page is where a person reads it.
+        SharedNavigationRow(
+            title = stringResource(Res.string.socks_proxy),
+            value = "${proxySettings.host}:${proxySettings.port}",
+            icon = PkIcons.Public,
+            enabled = enabled,
+            onClick = onProxySettingsClick
+        )
         // Start, stop and toggle by intent for automation apps. Android only,
         // off until turned on; the receiver reads the same small store.
         val automationSettings = remember { AutomationSettings(context) }
@@ -586,6 +600,11 @@ private fun SocksProxySettingsContent(
             enabled
 
     SettingsPage {
+        Text(
+            stringResource(Res.string.socks_open_on_phone),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
         SocksProxySettingsForm(
             host = editedHost,
             port = editedPort,
@@ -1515,6 +1534,7 @@ private fun AppSettingsInitialRoute.toRoute(): AppSettingsRoute {
     return when (this) {
         AppSettingsInitialRoute.Hub -> AppSettingsRoute.Hub
         AppSettingsInitialRoute.SplitTunneling -> AppSettingsRoute.SplitTunneling
+        AppSettingsInitialRoute.Routing -> AppSettingsRoute.Routing
     }
 }
 
@@ -1751,4 +1771,14 @@ private fun openSystemVpnSettings(context: android.content.Context) {
         }.isSuccess
         if (opened) return
     }
+}
+
+private const val OFFERS = "offers"
+private const val LOCKDOWN_OFFERED = "lockdown_offered"
+
+private fun android.content.Context.lockdownWasOffered(): Boolean =
+    getSharedPreferences(OFFERS, android.content.Context.MODE_PRIVATE).getBoolean(LOCKDOWN_OFFERED, false)
+
+private fun android.content.Context.rememberLockdownOffer() {
+    getSharedPreferences(OFFERS, android.content.Context.MODE_PRIVATE).edit().putBoolean(LOCKDOWN_OFFERED, true).apply()
 }

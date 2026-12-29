@@ -10,7 +10,8 @@ import org.olcbox.app.data.model.ProviderSets
 import org.olcbox.app.data.model.RouteStep
 import org.olcbox.app.data.model.RoutingMode
 import org.olcbox.app.net.RoutingRule
-import org.olcbox.app.net.XrayConfig
+import org.olcbox.app.net.alwaysDirect
+import org.olcbox.app.net.tooWide
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
 
@@ -170,13 +171,6 @@ private fun sellersRule(raw: String): RoutingRule? {
     if (rule is RoutingRule.Domain && raw.any { it in "/:@?#" || it.isWhitespace() }) return null
     return rule
 }
-
-private val PRIVATE_CIDRS: List<RoutingRule.Cidr> =
-    XrayConfig.PRIVATE_RANGES.mapNotNull { RoutingRule.parse(it) as? RoutingRule.Cidr }
-
-internal fun RoutingRule.Cidr.alwaysDirect(): Boolean = PRIVATE_CIDRS.any { isWithin(it) }
-
-private fun RoutingRule.Cidr.tooWide(): Boolean = prefixLength < if (isIpv6) 16 else 8
 
 /** The plan for a profile, or null when it asks for nothing and drops nothing. */
 internal fun routingPlan(profile: JsonObject, globalProxy: Boolean): ProviderRoutingPlan? {

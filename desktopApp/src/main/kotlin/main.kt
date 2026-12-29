@@ -2,8 +2,11 @@
 // to the app by it (LinuxLinkRegistration.WINDOW_CLASS).
 @file:JvmName("Ghostlane")
 
+import org.olcbox.app.update.updateDownloadProblem
 import org.olcbox.app.desktop.CloseOnBack
 import org.olcbox.app.vpn.LanHealth
+import org.olcbox.app.vpn.OwnRequestWay
+import org.olcbox.app.vpn.ownRequestWay
 import org.olcbox.app.ui.components.ApplicationUpdateDoneDialog
 import org.olcbox.app.ui.components.RouterExportSheet
 import org.olcbox.app.ui.components.selectedServerProviderRoutingCard
@@ -193,7 +196,7 @@ private class DesktopAppDependencies(ownsMachine: Boolean) {
         providerSets = DesktopProviderSets.keeper()
     )
 
-    val locationViewModel = LocationViewModel(locationsRepository)
+    val locationViewModel = LocationViewModel(locationsRepository, ownRequestWay = { vpnManager.ownRequestWay() })
 
     fun close() {
         vpnManager.close()
@@ -239,14 +242,6 @@ fun main(args: Array<String>) {
 private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHandoff) = application {
     remember { watchForImportLinks(start) }
     remember { DesktopLinkRegistration.registerInBackground() }
-    // Configure JNA to find native libraries in resources
-    System.setProperty(
-        "jna.library.path",
-        System.getProperty("jna.library.path", "") +
-                File.pathSeparator +
-                File(System.getProperty("user.dir"), "native").absolutePath
-    )
-
     val dependencies = remember { DesktopAppDependencies(ownsMachine = !handoff.anotherCopyRuns) }
 
     // Cmd+Q reaches none of the handlers below.
@@ -270,6 +265,7 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
     var showDesktopSettings by remember { mutableStateOf(false) }
     // Set by the line on the home screen that is about the mode; the settings open there.
     var settingsAtConnectionMode by remember { mutableStateOf(false) }
+    var settingsAtRouting by remember { mutableStateOf(false) }
     // "Apps outside the VPN": Windows only, from the Home button and from Connection settings.
     val outsideAppsOffered = remember { OutsideAppsPreference.offered() }
     var showOutsideApps by remember { mutableStateOf(false) }
@@ -351,8 +347,15 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
             val checkStartedAt = kotlin.time.Clock.System.now().toEpochMilliseconds()
             if (!manual && !previousSettings.isUpdateCheckDue(checkStartedAt)) return@launch
 
+            // Through the running line while a session is up, or not at all: beside
+            // the tunnel it would say which app this is to whoever watches.
+            val way = dependencies.vpnManager.ownRequestWay()
+            if (way == OwnRequestWay.Closed) {
+                if (manual) updateMessage = DesktopText.UpdateCheckFailed.load()
+                return@launch
+            }
             updateMessage = DesktopText.UpdateChecking.load()
-            val result = dependencies.updateService.check(previousSettings.channel)
+            val result = dependencies.updateService.check(previousSettings.channel, (way as? OwnRequestWay.Through)?.proxy)
             val checkedAt = kotlin.time.Clock.System.now().toEpochMilliseconds()
             val checkedSettings = previousSettings.copy(lastCheckAtEpochMs = checkedAt).normalized()
             saveUpdateSettings(checkedSettings)
@@ -386,8 +389,13 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
             updateProgress = 0f
             downloadProblem = null
             updateMessage = DesktopText.Downloading.load(info.asset.name)
-            val result = dependencies.updateInstaller.downloadAndOpen(info) { progress ->
-                updateProgress = progress
+            val way = dependencies.vpnManager.ownRequestWay()
+            val result = if (way == OwnRequestWay.Closed) {
+                Result.failure(IllegalStateException("No way through the running session"))
+            } else {
+                dependencies.updateInstaller.downloadAndOpen(info, (way as? OwnRequestWay.Through)?.proxy) { progress ->
+                    updateProgress = progress
+                }
             }
             updateMessage = result.fold(
                 onSuccess = { outcome ->
@@ -401,7 +409,8 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
                 onFailure = { error ->
                     // Said in the offer, under the bar that just went: that is
                     // where the person pressed.
-                    val problem = DesktopText.DownloadFailed.load(error.message ?: DesktopText.UnknownError.load())
+                    System.err.println("Update download failed: $error")
+                    val problem = updateDownloadProblem(error)
                     // An offer hidden during the download is gone: the settings say it.
                     downloadProblem = problem.takeIf { updateOffer != null }
                     problem
@@ -797,6 +806,14 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
             val homeState by dependencies.homeViewModel.state.collectAsState()
             val subscriptionSettings by dependencies.homeViewModel.subscriptionSettings.collectAsState()
             val routingSettings by dependencies.homeViewModel.routingSettings.collectAsState()
+            // One card for the settings and for the home screen's line about it.
+            val listRoutingCard = selectedServerProviderRoutingCard(
+                selected = homeState.selectedLocation,
+                routing = routingSettings,
+                settings = subscriptionSettings,
+                offered = desktopRoutingModes(),
+                sets = dependencies.homeViewModel.providerSets
+            )
             val socksProxySettings by dependencies.vpnManager.socksProxySettings.collectAsState()
             val proxySocksPort by dependencies.vpnManager.proxySocksPort.collectAsState()
             val proxyPacUrl by dependencies.vpnManager.proxyPacUrl.collectAsState()
@@ -911,6 +928,13 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
                         settingsAtConnectionMode = true
                         showDesktopSettings = true
                     },
+                    // Where this computer's tunnel carries everything, no list sends anything past it.
+                    providerRoutingCard = listRoutingCard
+                        .takeIf { desktopRoutingUnavailableReason(effectiveConnectionMode?.mode) == null },
+                    onRoutingClick = {
+                        settingsAtRouting = true
+                        showDesktopSettings = true
+                    },
                     // The two pages below, which are drawn over the board and leave it in place.
                     covered = showDesktopSettings || (showOutsideApps && outsideAppsOffered),
                     computerFirstConnect = ComputerFirstConnect(
@@ -929,13 +953,16 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
                 if (showDesktopSettings) {
                     ApplicationSettingsSheet(
                         startAtConnectionMode = settingsAtConnectionMode,
+                        startAtRouting = settingsAtRouting,
                         onQuit = if (trayPresent()) null else ::quit,
+                        localProxyOnly = effectiveConnectionMode?.mode == DesktopConnectionMode.Proxy,
                         onOpenUrl = ::openWebPage,
                         onReplayOnboarding = {
                             // The welcome is drawn under the settings: leave them, or
                             // nothing seems to happen.
                             showDesktopSettings = false
                             settingsAtConnectionMode = false
+                            settingsAtRouting = false
                             dependencies.homeViewModel.replayOnboarding()
                         },
                         updateSettings = updateSettings,
@@ -1052,13 +1079,7 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
                         routingNote = desktopRoutingNote()?.let { localizedDesktopText(it) },
                         onSubscriptionSettingsChanged =
                             dependencies.homeViewModel::updateSubscriptionSettings,
-                        providerRoutingCard = selectedServerProviderRoutingCard(
-                            selected = homeState.selectedLocation,
-                            routing = routingSettings,
-                            settings = subscriptionSettings,
-                            offered = desktopRoutingModes(),
-                            sets = dependencies.homeViewModel.providerSets
-                        ),
+                        providerRoutingCard = listRoutingCard,
                         onProviderRoutingChanged = { on ->
                             // The switch is the person's own, kept by the list's address.
                             // A running tunnel starts again once it is saved, as it does
@@ -1073,6 +1094,7 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
                         onDismiss = {
                             showDesktopSettings = false
                             settingsAtConnectionMode = false
+                            settingsAtRouting = false
                         },
                         onSaveLogsClick = {
                             chooseSaveFile(
@@ -1114,10 +1136,10 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
                             }
                         },
                         onSubscriptionDeleteClick = { url ->
-                            dependencies.homeViewModel.deleteSubscription(url) { removed ->
+                            dependencies.homeViewModel.deleteSubscription(url) {
                                 reloadLocationsAfterImport {
                                     scope.launch {
-                                        if (removed > 0) say(DesktopText.ServerListRemoved.load()) else complain(DesktopText.ServerListNotFound.load())
+                                        say(DesktopText.ServerListRemoved.load())
                                     }
                                 }
                             }

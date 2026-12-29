@@ -3,6 +3,7 @@
 #
 #   release-guard.sh decide   key=value lines for $GITHUB_OUTPUT (release.yml, plan)
 #   release-guard.sh pin      the core pin against the store line (release.yml, plan)
+#   release-guard.sh notes    what the version brings, written down (release.yml, plan)
 #
 # Decide reads the run from the environment the workflow step sets:
 #   GUARD_REF          github.ref
@@ -39,7 +40,12 @@
 # an ancestor of `ghostlane`, or when GitHub will not say. A dry run prints
 # the same finding and goes on.
 #
-# scripts/test-release-dry.sh holds both, and what release.yml does with them.
+# Notes reads GUARD_SIGNED and GUARD_VERSION (1.0.N) and looks for the page of
+# the version in the documents, in English and in Russian: with a point to read,
+# and in Russian letters where it says it is Russian. The site shows what the
+# release holds, so a page written afterwards would never be on it.
+#
+# scripts/test-release-dry.sh holds them, and what release.yml does with them.
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -139,8 +145,34 @@ pin() {
   echo "::notice title=Release guard::${finding}. This run is dry and goes on; a run that signs would stop here" >&2
 }
 
+notes() {
+  local version="${GUARD_VERSION:-}" lang page finding=""
+  # By bytes, so that it does not hang on the locales a machine has.
+  local three_russian_letters=$'^- .*([\xd0][\x90-\xbf]|[\xd1][\x80-\x8f]){3}'
+  [[ "${version}" =~ ^1\.0\.[0-9]+$ ]] || die "the version being released is not 1.0.N"
+  for lang in en ru; do
+    page="docs/site/${lang}/whats-new/${version}.md"
+    if [ ! -s "${here}/../${page}" ]; then
+      finding="${finding:+${finding}; }${page} is not there"
+    elif ! grep -qE '^- .*[^[:space:]]' "${here}/../${page}"; then
+      finding="${finding:+${finding}; }${page} has no point to read"
+    elif [ "${lang}" = ru ] && ! LC_ALL=C grep -qE "${three_russian_letters}" "${here}/../${page}"; then
+      finding="${finding:+${finding}; }${page} is not in Russian"
+    fi
+  done
+  if [ -z "${finding}" ]; then
+    echo "release guard: what ${version} brings is written down in both languages" >&2
+    return 0
+  fi
+  if [ "${GUARD_SIGNED:-}" = true ]; then
+    die "${finding}. A release goes out with its page of news in English and in Russian: write them, or run dry"
+  fi
+  echo "::notice title=Release guard::${finding}. This run is dry and goes on; a run that signs would stop here" >&2
+}
+
 case "${1:-}" in
   decide) decide ;;
   pin) pin ;;
-  *) die "usage: release-guard.sh decide | pin" ;;
+  notes) notes ;;
+  *) die "usage: release-guard.sh decide | pin | notes" ;;
 esac

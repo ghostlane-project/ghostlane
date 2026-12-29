@@ -14,7 +14,7 @@ use crate::store::{self, Cache, Headers, Selection, Subscription};
 
 const INLINE: &str = "inline:";
 const CRYPT1_LINK: &str = "olcrtc://crypt1/";
-/// A list's address its provider hid for the app alone (docs/providers.md).
+/// A list's address its provider hid for the app alone (docs/site/en/providers/encrypted.md).
 const HIDDEN_LINK: &str = "ghostlane://crypt2/";
 
 #[derive(Clone, Debug)]
@@ -46,6 +46,46 @@ fn entry_view(index: i64, entry: &Entry) -> EntryView {
 
 fn matches_sub(url: &str, needle: &str) -> bool {
     url == needle || url.starts_with(needle) || store::mask_url(url).starts_with(needle)
+}
+
+/// Whether the list at `sub_url` was asked for encrypted and `body` does not
+/// open, so it is no list, as the app's `CryptCodec.asksEncryptedBody`.
+fn not_opened(sub_url: &str, body: &[u8], decrypt: links::DecryptRef<'_>) -> bool {
+    if !sub_url.contains("crypt=1") {
+        return false;
+    }
+    let compact: String = String::from_utf8_lossy(body)
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .collect();
+    decrypt.and_then(|decrypt| decrypt(&compact)).is_none()
+}
+
+/// Whether the host of the list at `url` is this machine or on the network
+/// around it, by its address as written.
+fn is_near(url: &str) -> bool {
+    let authority = url
+        .split_once("://")
+        .map_or("", |(_, rest)| rest)
+        .split(['/', '?', '#', '\\'])
+        .next()
+        .unwrap_or("");
+    let host = authority.rsplit('@').next().unwrap_or("");
+    let host = match host.strip_prefix('[') {
+        Some(six) => six.split(']').next().unwrap_or(""),
+        None => host.split(':').next().unwrap_or(""),
+    };
+    gl_links::is_this_device(host) || gl_links::is_local_network(host)
+}
+
+/// What to say of a list that names more servers than one list brings in.
+fn left_out(lines: &[String]) -> String {
+    let most = gl_links::MAX_LIST_SERVERS;
+    if lines.len() > most {
+        format!("; only the first {most} are kept, the list names more")
+    } else {
+        String::new()
+    }
 }
 
 fn inline_body(url: &str) -> Option<&str> {
@@ -191,6 +231,7 @@ impl Daemon {
             view.index = 0;
             status.line = Some(view);
             status.since = self.since.to_rfc3339();
+            status.names_outside = live.mode == "tun" && self.names_outside;
             if live.mode == "proxy" {
                 let address = if self.cfg.proxy.listen.contains(':') {
                     // an IPv6 listen is bracketed, as net.JoinHostPort writes it
@@ -366,16 +407,15 @@ impl Daemon {
                     ..Response::default()
                 };
             }
-            let entries = links::entries(
-                &payload,
-                &links::decode_body(&cache.body.unwrap_or_default(), self.decrypt()),
-            );
+            let lines = links::decode_body(&cache.body.unwrap_or_default(), self.decrypt());
+            let entries = links::entries(&payload, &lines);
             let countries = links::countries(&entries);
             let usable = entries.iter().filter(|e| e.connectable()).count();
             let mut message = format!("{title}: {} entries ({usable} usable now)", entries.len());
             if !countries.is_empty() {
                 message.push_str(&format!("; countries: {}", countries.join(" ")));
             }
+            message.push_str(&left_out(&lines));
             return Response {
                 ok: true,
                 message,
@@ -434,7 +474,11 @@ impl Daemon {
             format!("added {}", entries[0].label)
         } else {
             let usable = entries.iter().filter(|e| e.connectable()).count();
-            format!("{title}: {} entries ({usable} usable now)", entries.len())
+            format!(
+                "{title}: {} entries ({usable} usable now){}",
+                entries.len(),
+                left_out(&lines)
+            )
         };
         Response {
             ok: true,
@@ -576,7 +620,16 @@ impl Daemon {
             .map(|cache| cache.headers.seller)
             .unwrap_or_default();
         let device = self.device();
-        let (body, error) = match (self.deps.fetch)(sub_url, device) {
+        // While a line is up the list is asked through it, never beside it. One
+        // on this machine or on the network around it the far end cannot reach,
+        // and asking it leaves neither.
+        let via = self.cur.as_ref().filter(|_| !is_near(sub_url));
+        let via = via.map(|live| super::Via {
+            address: live.probe_addr.clone(),
+            user: live.probe_user.clone(),
+            pass: live.probe_pass.clone(),
+        });
+        let (body, error) = match (self.deps.fetch)(sub_url, device, via.as_ref()) {
             Ok((body, answer)) => {
                 headers = answer;
                 (Some(body), None)
@@ -598,6 +651,13 @@ impl Daemon {
             }
             Err(err) => (None, Some(err)),
         };
+        // A list asked for encrypted that does not open is not the list: nothing
+        // of it is read or kept.
+        let error = error.or_else(|| {
+            not_opened(sub_url, body.as_deref()?, self.decrypt()).then(|| {
+                FetchError::other("list: it should come encrypted and does not open".to_string())
+            })
+        });
         if let Some(err) = error {
             self.sub_err
                 .insert(sub_url.to_string(), scrub_string(&err.to_string()));
@@ -812,9 +872,13 @@ impl Daemon {
     }
 
     fn begin_loop(&mut self, selection: Selection) {
+        if selection.mode != "tun" {
+            self.drop_tun();
+        }
         if selection.mode == "tun" && selection.kill_switch {
             if let Err(err) = self.install_kill_switch() {
                 self.state = "failed".to_string();
+                self.drop_tun();
                 self.last_err = format!("kill switch: {err}");
                 self.sel = Some(selection);
                 self.log(&self.last_err.clone());
@@ -888,6 +952,7 @@ impl Daemon {
             return;
         }
         self.teardown_now();
+        self.drop_tun();
         self.remove_kill_switch();
         if forget {
             self.cfg.selection = None;
@@ -901,6 +966,9 @@ impl Daemon {
     fn finish_stop(&mut self) {
         self.stop_until = None;
         self.teardown_now();
+        if self.pending_forget || self.pending_start.is_none() {
+            self.drop_tun();
+        }
         self.remove_kill_switch();
         if self.pending_forget {
             self.pending_forget = false;
@@ -919,19 +987,29 @@ impl Daemon {
         }
     }
 
+    /// Takes down the tun that was held between lines: at a disconnect, a
+    /// selection that wants none, and when a round of lines gave nothing.
+    fn drop_tun(&mut self) {
+        if let Some(watcher) = self.tun_watcher.take() {
+            let _ = (self.deps.routes).unwatch(watcher);
+        }
+        if self.held.take().is_some() {
+            (self.deps.routes).close_tun();
+        }
+        if std::mem::take(&mut self.own_rules) {
+            let _ = (self.deps.routes).clear();
+        }
+    }
+
+    /// The line's processes. A tun stays: until another line stands behind
+    /// it, what it takes waits or is refused.
     fn teardown_now(&mut self) {
         if let Some(live) = self.cur.take() {
-            if let Some(watcher) = live.watcher {
-                let _ = (self.deps.routes).unwatch(watcher);
-            }
             if let Some(front) = live.front {
                 let _ = front.close();
             }
             if let Some(engine) = live.engine {
                 let _ = engine.stop();
-            }
-            if live.own_rules {
-                let _ = (self.deps.routes).clear();
             }
         }
     }
@@ -988,6 +1066,7 @@ impl Daemon {
                 let selection = loop_state.sel.clone();
                 match self.all_entries(&selection.subscription) {
                     Err(err) => {
+                        self.drop_tun();
                         self.set_state("failed", &err.to_string(), None);
                         let backoff = loop_state.backoff_ms;
                         self.schedule_backoff(&mut loop_state, now, backoff);
@@ -998,6 +1077,7 @@ impl Daemon {
                             Err(err) => {
                                 // Nothing matches today. The next refresh that
                                 // changes a list starts the loop again.
+                                self.drop_tun();
                                 self.set_state("failed", &err, None);
                                 self.next_at = None;
                                 return;
@@ -1011,6 +1091,7 @@ impl Daemon {
                                         "no connectable line matches {}",
                                         loop_state.sel.selector
                                     );
+                                    self.drop_tun();
                                     self.set_state("failed", &why, None);
                                     self.next_at = None;
                                     return;
@@ -1036,6 +1117,7 @@ impl Daemon {
                         loop_state.phase = Phase::Resolve;
                         self.next_at = Some(now);
                     } else {
+                        self.drop_tun();
                         self.set_state("failed", "", None);
                         let backoff = loop_state.backoff_ms;
                         self.schedule_backoff(&mut loop_state, now, backoff);
@@ -1076,9 +1158,6 @@ impl Daemon {
                         if let Some(front) = bringing.front_obj.take() {
                             let _ = front.close();
                         }
-                        if bringing.own_rules {
-                            let _ = (self.deps.routes).clear();
-                        }
                         if let Some(engine) = bringing.engine_obj.take() {
                             let _ = engine.stop();
                         }
@@ -1095,17 +1174,11 @@ impl Daemon {
                 let reason = self.supervise_step(now);
                 if let Some(reason) = reason {
                     if let Some(live) = self.cur.take() {
-                        if let Some(watcher) = live.watcher {
-                            let _ = (self.deps.routes).unwatch(watcher);
-                        }
                         if let Some(front) = live.front {
                             let _ = front.close();
                         }
                         if let Some(engine) = live.engine {
                             let _ = engine.stop();
-                        }
-                        if live.own_rules {
-                            let _ = (self.deps.routes).clear();
                         }
                         let label = live.entry.label.clone();
                         self.log(&format!("{label}: {reason}, moving on"));
@@ -1145,7 +1218,6 @@ impl Daemon {
             probe_addr: String::new(),
             probe_user: String::new(),
             probe_pass: String::new(),
-            own_rules: false,
             deadline: self.now_ms() + self.deps.confirm_timeout_ms,
             retry_at: self.now_ms(),
         }
@@ -1233,14 +1305,21 @@ impl Daemon {
                 if bringing.mode == "tun" && !self.kill_switch_on() {
                     let addresses = (self.deps.routes).global_addresses()?;
                     (self.deps.routes).sync(&addresses)?;
-                    bringing.own_rules = true;
+                    self.own_rules = true;
                 }
                 bringing.stage = BringUpStage::ProbeInbound;
                 Ok(None)
             }
             BringUpStage::ProbeInbound => {
-                match (self.deps.probe_inbound)() {
+                let inbound = match &self.held {
+                    Some(held) if bringing.mode == "tun" => Ok(held.clone()),
+                    _ => (self.deps.probe_inbound)(),
+                };
+                match inbound {
                     Ok((addr, user, pass)) => {
+                        if bringing.mode == "tun" {
+                            self.held = Some((addr.clone(), user.clone(), pass.clone()));
+                        }
                         bringing.probe_addr = addr;
                         bringing.probe_user = user;
                         bringing.probe_pass = pass;
@@ -1297,21 +1376,17 @@ impl Daemon {
                     bringing.retry_at = when;
                     return Ok(None);
                 }
-                let watcher = if bringing.own_rules {
+                if self.own_rules && self.tun_watcher.is_none() {
                     let id = self.next_watcher();
                     let _ = (self.deps.routes).watch(id);
-                    Some(id)
-                } else {
-                    None
-                };
+                    self.tun_watcher = Some(id);
+                }
                 Ok(Some(Live {
                     entry: bringing.entry.clone(),
                     mode: bringing.mode.clone(),
                     probe_addr: bringing.probe_addr.clone(),
                     probe_user: bringing.probe_user.clone(),
                     probe_pass: bringing.probe_pass.clone(),
-                    own_rules: bringing.own_rules,
-                    watcher,
                     engine: bringing.engine_obj.take(),
                     front: bringing.front_obj.take(),
                 }))
@@ -1350,7 +1425,20 @@ impl Daemon {
         }
     }
 
+    /// Asks the system for a name, while a tun stands, to see where it goes.
+    fn see_where_names_go(&mut self, mode: &str, times: u32) {
+        let outside = mode == "tun" && !(self.deps.names_inside)(times);
+        if outside && !self.names_outside {
+            self.log(
+                "up, names go outside: a name asked of this system did not go into the tunnel",
+            );
+        }
+        self.names_outside = outside;
+    }
+
     fn mark_up(&mut self, selection: &Selection, live: Live) {
+        // a resolver takes a moment to turn to a new tun
+        self.see_where_names_go(&live.mode, 6);
         let note = format!("up: {} ({})", live.entry.label, live.entry.kind.as_str());
         self.last_good
             .insert(last_good_key(selection), live.entry.id.clone());
@@ -1368,6 +1456,9 @@ impl Daemon {
         let Some(live) = self.cur.as_ref() else {
             return Some("stopped".to_string());
         };
+        if live.mode == "tun" && !(self.deps.routes).tun_alive() {
+            return Some("the tun stopped".to_string());
+        }
         if let Some(engine) = &live.engine {
             let state = engine.state();
             if state != "running" {
@@ -1382,6 +1473,10 @@ impl Daemon {
         match (self.deps.probe)(&address, &user, &pass) {
             Ok(()) => {
                 self.probe_failures = 0;
+                let mode = live.mode.clone();
+                // known to go outside, they are asked once: this look comes
+                // back every time, and the daemon does nothing else meanwhile
+                self.see_where_names_go(&mode, if self.names_outside { 1 } else { 6 });
                 None
             }
             Err(err) => {
@@ -1521,4 +1616,38 @@ fn scrub_string(text: &str) -> String {
 
 fn millis_to_time(at: i64) -> Timestamp {
     Timestamp::from_unix(at / 1000, ((at % 1000) * 1_000_000) as u32)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_list_of_the_network_around_is_told_by_its_address() {
+        for near in [
+            "https://192.168.1.5/sub",
+            "https://192.168.1.5:8443/sub",
+            "https://user:secret@nas.lan/sub",
+            "https://[fd00::5]:8443/sub",
+            "https://127.0.0.1:2096/sub",
+        ] {
+            assert!(is_near(near), "{near}");
+        }
+        for far in [
+            "https://lists.example.test/a",
+            "https://192.168.1.5@lists.example.test/a",
+            "https://lists.example.test/?at=192.168.1.5",
+            "https://[2001:db8::1]/a",
+        ] {
+            assert!(!is_near(far), "{far}");
+        }
+    }
+
+    #[test]
+    fn a_list_asked_for_encrypted_is_taken_only_when_it_opens() {
+        let body = b"vless://a@b.example.test:1#s";
+        let asked = "https://lists.example.test/a?crypt=1";
+        assert!(not_opened(asked, body, None));
+        assert!(!not_opened("https://lists.example.test/a", body, None));
+    }
 }

@@ -103,6 +103,12 @@ final class LineKeeper: @unchecked Sendable {
         }
     }
 
+    /// Waits until what `end` queued is done: a `begin` right after it would
+    /// otherwise have its files removed by the clean-up of the session before.
+    func drain() {
+        queue.sync {}
+    }
+
     /// The network under the tunnel moved, or went.
     func path(usable: Bool) {
         lock.lock()
@@ -229,9 +235,9 @@ final class LineKeeper: @unchecked Sendable {
            let lines = try? JSONEncoder().encode(there.moved(to: index)) {
             let unread = (try? Data(contentsOf: movedURL)).flatMap { try? JSONDecoder().decode(SessionMove.self, from: $0) }
             let move = SessionMove(from: session.lines.active.id, to: next.active.id).after(unread)
-            try? Data(rewritten.utf8).write(to: core, options: .atomic)
-            try? lines.write(to: linesURL, options: .atomic)
-            try? JSONEncoder().encode(move).write(to: movedURL, options: .atomic)
+            try? SecretFile.write(Data(rewritten.utf8), to: core)
+            try? SecretFile.write(lines, to: linesURL)
+            if let told = try? JSONEncoder().encode(move) { try? SecretFile.write(told, to: movedURL) }
         }
         if let written = try? String(contentsOf: session.written, encoding: .utf8),
            let own = session.lines.config(written, for: next.active) {

@@ -40,14 +40,6 @@ final class RoomKeeper: NSObject, SessionListener, @unchecked Sendable {
 
     private let log = Logger(subsystem: "org.proofkit.app", category: "olcrtc-rooms")
     private let queue = DispatchQueue(label: "org.proofkit.olcrtc-rooms")
-    private lazy var http: URLSession = {
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.timeoutIntervalForRequest = 20
-        configuration.timeoutIntervalForResource = 30
-        configuration.waitsForConnectivity = false
-        return URLSession(configuration: configuration)
-    }()
-
     /// Between `begin` and `stop`. Read on the queue, written by the provider
     /// thread too, hence the lock rather than the queue.
     private let runningLock = NSLock()
@@ -221,16 +213,17 @@ final class RoomKeeper: NSObject, SessionListener, @unchecked Sendable {
         watchdog = nil
     }
 
-    /// Pulls the subscription through the tunnel and hands the engine the rooms
-    /// it names now. The request is deliberately not pinned to the physical
-    /// interface: inside the extension the default route is our own tun, and
-    /// the tun is the only way the list is reachable where this matters.
+    /// Pulls the subscription through the line and hands the engine the rooms
+    /// it names now. The request goes into the line's own SOCKS port
+    /// (`LineFetch`): a socket the extension opens by itself does not enter the
+    /// tunnel. With no line running there is no request.
     private func refresh(reason: String) {
-        guard running, !fetching, let parameters else { return }
+        guard running, !fetching, let parameters, OlcrtcEngine.isRunning else { return }
         guard let urlText = parameters.subscriptionUrl, let url = URL(string: urlText) else {
             NetworkDiagnostics.record("olcrtc rooms: no subscription url, nothing to refresh")
             return
         }
+        guard let port = UInt16(exactly: parameters.socksPort) else { return }
         guard Date().timeIntervalSince(lastRefresh) >= Self.minRefreshInterval else { return }
         lastRefresh = Date()
         fetching = true
@@ -241,10 +234,10 @@ final class RoomKeeper: NSObject, SessionListener, @unchecked Sendable {
         // Asked as a browser with no id, as it was, it is turned away by a host
         // that admits only an app that names its device.
         let request = DeviceHeaders.listRequest(url: url, headers: DeviceHeaders.forListFetch(id: parameters.clientId))
-        let task = http.dataTask(with: request) { [weak self] data, response, error in
+        let line = LineSocks(port: port, user: parameters.socksUser, password: parameters.socksPass)
+        LineFetch.get(request, through: line) { [weak self] data, response, error in
             self?.queue.async { self?.fetched(data: data, response: response, error: error) }
         }
-        task.resume()
     }
 
     private func fetched(data: Data?, response: URLResponse?, error: Error?) {
@@ -452,7 +445,7 @@ enum RoomMemory {
             at: Date().timeIntervalSince1970
         )
         if let data = try? JSONEncoder().encode(record) {
-            try? data.write(to: file, options: .atomic)
+            try? SecretFile.write(data, to: file)
         }
     }
 }

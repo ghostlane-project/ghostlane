@@ -1,8 +1,9 @@
 name: Screen renders
 
 # Draws the screens the render tests cover and keeps the pictures for a week, so a
-# person can look at them. Run by hand with a test filter, or on a change to the
-# render tests.
+# person can look at them, and puts the stores' and the README's pictures together
+# from them (tools/store-pictures). Run by hand with a test filter, or on a change
+# to the render tests or to that tool.
 on:
   workflow_dispatch:
     inputs:
@@ -12,6 +13,7 @@ on:
   pull_request:
     paths:
       - 'sharedUI/src/jvmTest/kotlin/org/olcbox/app/ui/render/**'
+      - 'tools/store-pictures/**'
       - '.github/workflows/screen-renders.yml'
 
 permissions:
@@ -69,10 +71,18 @@ jobs:
           mkdir -p "$OLCBOX_RENDER_DIR"
           ./gradlew :sharedUI:jvmTest --rerun --tests "$FILTER" --stacktrace
 
+      # Only where the screens they are made of were among what was drawn.
+      - name: Put the stores' pictures together
+        run: |
+          [ -f "$RUNNER_TEMP/renders/screens.json" ] || { echo "the store's screens were not drawn"; exit 0; }
+          node olcbox/tools/store-pictures/make.mjs --screens "$RUNNER_TEMP/renders" --out "$RUNNER_TEMP/renders/store" --chrome google-chrome
+
       - name: Upload the pictures
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: screen-renders
-          path: ${{ runner.temp }}/renders/*.png
+          path: |
+            ${{ runner.temp }}/renders/**/*.png
+            ${{ runner.temp }}/renders/screens.json
           retention-days: 7

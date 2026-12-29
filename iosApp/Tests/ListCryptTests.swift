@@ -90,9 +90,9 @@ enum ListCryptTests {
         check(RoomList.parse(wrapped, keyHex: "k", carrier: "b", open: crypt.open)?.primary == "r", "wrapped over lines")
         check(RoomList.read(blob) == .unreadable, "no key: no list")
         check(RoomList.read(blob, open: other.open) == .unreadable, "another key: no list")
-        check(RoomList.read(plain, open: crypt.open) == .text(plain), "a plain list with the key in hand")
+        check(RoomList.read(plain, open: crypt.open) == .unreadable, "a plain answer for an encrypted list: no list")
         let encoded = Data(plain.utf8).base64EncodedString()
-        check(RoomList.read(encoded, open: crypt.open) == .text(plain), "a base64 list with the key in hand")
+        check(RoomList.read(encoded, open: crypt.open) == .unreadable, "a base64 answer for an encrypted list: no list")
 
         print("ok")
     }

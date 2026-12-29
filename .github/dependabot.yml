@@ -6,6 +6,10 @@ updates:
     schedule:
       interval: "weekly"
       day: "saturday"
+    # A new version waits a week before it is proposed: a bad publish is
+    # usually withdrawn by then.
+    cooldown:
+      default-days: 7
     # The toolchain is pinned by hand and stays that way.
     #
     # Compose Multiplatform, material3 and Kotlin are on alpha and beta versions
@@ -28,7 +32,66 @@ updates:
     open-pull-requests-limit: 1
 
   - package-ecosystem: "github-actions"
-    directory: "/"
+    directories:
+      - "/"
+      - "/.github/actions/*"
     schedule:
       interval: "monthly"
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 1
+
+  - package-ecosystem: "cargo"
+    directory: "/cli"
+    schedule:
+      interval: "monthly"
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 1
+
+  # The requirements files with hashes beside the store credentials
+  # (scripts/requirements-*.txt). These wait for a person
+  # (scripts/dependabot-merge-ok.sh).
+  - package-ecosystem: "pip"
+    directory: "/scripts"
+    schedule:
+      interval: "monthly"
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 1
+
+  - package-ecosystem: "docker"
+    directory: "/cli/packaging/docker"
+    schedule:
+      interval: "monthly"
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 1
+
+  - package-ecosystem: "gomod"
+    directory: "/tools/xray-geodata"
+    schedule:
+      interval: "monthly"
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 1
+
+  # The documentation site. Its build is not among PR Checks, so patch updates
+  # are not offered: they would merge by themselves without ever being built.
+  - package-ecosystem: "npm"
+    directory: "/site"
+    schedule:
+      interval: "monthly"
+    cooldown:
+      default-days: 7
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-patch"]
+    groups:
+      docs-site:
+        patterns:
+          - "*"
+    open-pull-requests-limit: 1
+
+# Not listed: the hev submodule is moved by hand, and there is no
+# Package.resolved for Swift.

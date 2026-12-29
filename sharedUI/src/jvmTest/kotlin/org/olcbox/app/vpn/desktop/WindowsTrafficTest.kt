@@ -32,6 +32,13 @@ class WindowsTrafficTest {
         assertTrue(command.endsWith("\n(Get-NetRoute).InterfaceAlias"), command)
     }
 
+    /** Windows hands a program its arguments as one line: a double quote in the script is taken out of it. */
+    @Test fun whatIsPutBeforeEveryScriptHoldsNoDoubleQuote() {
+        val command = windowsPowerShellCommand("")
+        assertTrue('"' !in command, command)
+        assertTrue("\n\$env:PSModulePath = \$PSHOME + '\\Modules'\n" in command, command)
+    }
+
     @Test fun theScriptNamesTheAdapterAsOneQuotedString() {
         val script = WindowsAdapterTraffic.script("Olcbox's 'tun'")
         assertTrue("-Name 'Olcbox''s ''tun'''" in script, script)

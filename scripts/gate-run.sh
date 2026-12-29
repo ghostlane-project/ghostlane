@@ -6,9 +6,7 @@
 # app with the engine is an edit of this file alone. The workflow
 # (.github/workflows/gate.yml) and the other gate scripts call it.
 #
-# The contract, from the engine plan (the olcbox repository,
-# docs/superpowers/plans/2026-09-15-release-gate-engine.md: Task 13, Task 14,
-# Task 15 and "Amendments 2026-09-18" A1-A9):
+# The contract with the engine (the numbers A1-A9 below are its points):
 #
 #   paths a revision must carry   internal/gate, cmd/gate-report
 #   the suite                     go test ./internal/gate -run '^TestGate$' -v
@@ -39,7 +37,7 @@
 # the FIRST entry only, so every run of this repository uses the same room per
 # provider and the per-provider concurrency group in gate.yml is what keeps two
 # runs out of it. Later entries are spares: moving one to the front is how a
-# room that rotted is replaced (docs/release-gate.md).
+# room that rotted is replaced (docs/dev/release-gate.md).
 #
 # The Rust client's leg on the fakes (the shipped ghostlane-engine against the fake
 # carriers) is a script of its own, not an entry here: it joins no room, so a dry

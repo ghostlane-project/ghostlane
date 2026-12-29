@@ -2,9 +2,8 @@
 //! resolver belongs to, so it passes by the tun's rules and leaves by the
 //! network's own link. It has to be told to ask through the tun:
 //! `ghostlane-names.service` does that, as root, when the device of the
-//! service's tun appears; it forgets when the device goes. A daemon that runs
-//! as root does not: what root runs is let past its tun, and would be answered
-//! with addresses that lead only into it.
+//! service's tun appears; a daemon that runs as root tells it itself. It
+//! forgets when the device goes.
 
 use std::io::Read as _;
 use std::path::Path;
@@ -17,9 +16,6 @@ const STEP: Duration = Duration::from_millis(100);
 /// How long one `resolvectl` may take: a D-Bus that hangs must not hang the
 /// connect.
 const BOUND: Duration = Duration::from_secs(2);
-/// The line for the log of a daemon that runs as root.
-pub(crate) const AS_ROOT: &str = "the names of this machine are still asked of its network's own resolver, outside the tunnel: this daemon runs as root. Run ghostlane as its service to have them go through the tunnel";
-
 /// The line for the log when resolved was not told.
 pub(crate) const NOT_TOLD: &str = "names are still asked of the network's own resolver, outside the tunnel: systemd-resolved was not told to ask through ghostlane0. As root, while ghostlane.service runs, run `systemctl enable --now ghostlane-names.service`; `resolvectl status ghostlane0` shows what it was told";
 
@@ -53,8 +49,20 @@ pub(crate) fn through_tunnel(system: &mut impl System, device: &str) -> Option<&
     }
     if system.root() {
         // In a network namespace of its own (a container, a test) there is
-        // nothing to say of the machine's names.
-        return system.own_netns().then_some(AS_ROOT);
+        // nothing to tell of the machine's names.
+        if !system.own_netns() {
+            return None;
+        }
+        for args in [
+            ["dns", device, "1.1.1.1"],
+            ["domain", device, "~."],
+            ["default-route", device, "true"],
+        ] {
+            if system.resolvectl(&args, BOUND).is_err() {
+                return Some(NOT_TOLD);
+            }
+        }
+        return None;
     }
     let until = system.elapsed() + WAIT;
     loop {
@@ -230,16 +238,30 @@ mod tests {
     }
 
     #[test]
-    fn root_tells_resolved_nothing_and_says_so_at_once() {
-        // Told, root's own programs, which the tun lets past, would be
-        // answered with addresses that lead only into it.
+    fn root_tells_resolved_itself() {
         let mut machine = Fake {
             root: true,
             ..fake()
         };
-        assert_eq!(through_tunnel(&mut machine, "ghostlane0"), Some(AS_ROOT));
-        assert!(machine.ran.is_empty(), "{:?}", machine.ran);
-        assert_eq!(machine.now, Duration::ZERO);
+        assert_eq!(through_tunnel(&mut machine, "ghostlane0"), None);
+        assert_eq!(
+            machine.ran,
+            [
+                "dns ghostlane0 1.1.1.1",
+                "domain ghostlane0 ~.",
+                "default-route ghostlane0 true"
+            ]
+        );
+    }
+
+    #[test]
+    fn root_that_is_refused_says_so() {
+        let mut machine = Fake {
+            root: true,
+            fails: Some(Failed::Refused),
+            ..fake()
+        };
+        assert_eq!(through_tunnel(&mut machine, "ghostlane0"), Some(NOT_TOLD));
     }
 
     #[test]

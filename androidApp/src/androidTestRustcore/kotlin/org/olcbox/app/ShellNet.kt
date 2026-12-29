@@ -39,6 +39,14 @@ import java.nio.charset.StandardCharsets
  *       answer) or `RESULT UNAVAILABLE` (this helper could not try). A udp
  *       <needle> is what is sent.
  *
+ *   batch <file> <timeout ms>
+ *       the questions of one moment of scripts/rust-core-android-leak.sh, all at
+ *       once. One line of <file> each: `<id> tcp|udp <host> <port> <hex>`, the
+ *       bytes sent as they are; `<id> lookup <name>`, asked of the system's
+ *       resolver; `<id> http <name> <address if the name has none>`. One line of
+ *       output for each socket: `<id> FLOW <proto> <source> <port> <address>
+ *       <port> <1 if it left> <error or ->`, and `<id> DONE` for a lookup.
+ *
  * Written against the Java library and a few framework classes that need no
  * application: a process started this way has no application around it, and the Kotlin library is only on the class path
  * because the app's APK is.
@@ -60,6 +68,8 @@ object ShellNet {
             code = load(args[1], Integer.parseInt(args[2]), args[3], Integer.parseInt(args[4]), Integer.parseInt(args[5]))
         } else if ("udp".equals(mode) && args.size >= 5) {
             code = udp(args[1], Integer.parseInt(args[2]), args[3], Integer.parseInt(args[4]))
+        } else if ("batch".equals(mode) && args.size >= 3) {
+            code = batch(args[1], Integer.parseInt(args[2]))
         } else if ("bound".equals(mode) && args.size >= 7) {
             code = bound(args[1], args[2], args[3], Integer.parseInt(args[4]), args[5], Integer.parseInt(args[6]))
         } else {
@@ -74,8 +84,81 @@ object ShellNet {
         System.err.println("usage: ShellNet fetch <host> <port> <path> <timeout ms> <tries> <needle>")
         System.err.println("       ShellNet load <host> <port> <path> <timeout ms> <count>")
         System.err.println("       ShellNet udp <host> <port> <payload> <timeout ms>")
+        System.err.println("       ShellNet batch <file> <timeout ms>")
         System.err.println("       ShellNet bound <way> <tcp|udp> <host> <port> <needle> <timeout ms>")
         System.exit(2)
+    }
+
+    private fun batch(path: String, timeoutMs: Int): Int {
+        val lines = java.io.File(path).readLines().filter { it.isNotBlank() }
+        val threads = lines.map { line ->
+            val part = line.split(' ')
+            Thread {
+                when (part[1]) {
+                    "lookup" -> {
+                        runCatching { InetAddress.getAllByName(part[2]) }
+                        say("${part[0]} DONE")
+                    }
+                    "http" -> {
+                        val found = runCatching { InetAddress.getAllByName(part[2]).firstOrNull { it is Inet4Address } }.getOrNull()
+                        val request = "GET / HTTP/1.1\r\nHost: ${part[2]}\r\nConnection: close\r\n\r\n"
+                        ask(part[0], "tcp", found?.hostAddress ?: part[3], 80, request.toByteArray(), timeoutMs)
+                    }
+                    else -> ask(part[0], part[1], part[2], part[3].toInt(), unhex(part[4]), timeoutMs)
+                }
+            }.apply { isDaemon = true; start() }
+        }
+        val until = System.currentTimeMillis() + 4L * timeoutMs
+        threads.forEach { it.join(maxOf(1L, until - System.currentTimeMillis())) }
+        return 0
+    }
+
+    @Synchronized
+    private fun say(line: String) = println(line)
+
+    private fun unhex(text: String): ByteArray =
+        ByteArray(text.length / 2) { text.substring(2 * it, 2 * it + 2).toInt(16).toByte() }
+
+    /** One socket of a question: what it was sent from and to, and whether the bytes left. */
+    private fun ask(id: String, protocol: String, host: String, port: Int, bytes: ByteArray, timeoutMs: Int) {
+        var source = "-"
+        var sourcePort = 0
+        var sent = false
+        var error = "-"
+        try {
+            val to = InetSocketAddress(InetAddress.getByName(host), port)
+            if (protocol == "udp") {
+                DatagramSocket().use { socket ->
+                    socket.connect(to)
+                    source = socket.localAddress.hostAddress ?: "-"
+                    sourcePort = socket.localPort
+                    // Three times: one datagram may be lost on the way.
+                    repeat(3) {
+                        socket.send(DatagramPacket(bytes, bytes.size))
+                        sent = true
+                        Thread.sleep(150)
+                    }
+                }
+            } else {
+                Socket().use { socket ->
+                    socket.bind(InetSocketAddress(0))
+                    sourcePort = socket.localPort
+                    socket.soTimeout = timeoutMs
+                    // A SYN that left and was never answered is a leak too.
+                    sent = true
+                    socket.connect(to, timeoutMs)
+                    source = socket.localAddress.hostAddress ?: "-"
+                    socket.getOutputStream().write(bytes)
+                    val input = socket.getInputStream()
+                    val buffer = ByteArray(4096)
+                    while (input.read(buffer) >= 0) Unit
+                }
+            }
+        } catch (e: Exception) {
+            error = e.toString().replace(Regex("\\s+"), "_")
+            if (error.contains("ENETUNREACH") || error.contains("EPERM")) sent = false
+        }
+        say("$id FLOW $protocol $source $sourcePort $host $port ${if (sent) 1 else 0} $error")
     }
 
     private fun bound(way: String, protocol: String, host: String, port: Int, needle: String, timeoutMs: Int): Int {

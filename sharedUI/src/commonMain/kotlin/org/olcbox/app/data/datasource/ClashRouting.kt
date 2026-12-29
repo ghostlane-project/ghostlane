@@ -10,6 +10,7 @@ import kotlinx.serialization.json.put
 import org.olcbox.app.data.model.RouteStep
 import org.olcbox.app.net.RoutingRule
 import org.olcbox.app.net.ServerConfigs
+import org.olcbox.app.net.alwaysDirect
 
 /**
  * What a list that is a Clash config says of routing: its `rules`, read into the
@@ -77,7 +78,10 @@ private val WORDS = mapOf(RouteStep.Block to "block", RouteStep.Tunnel to "proxy
 private fun List<ClashRule>.itemsOf(step: RouteStep): JsonArray =
     buildJsonArray { for (rule in this@itemsOf) if (rule.step == step) add(JsonPrimitive(rule.item)) }
 
-private fun itemOf(type: String, value: String): String = when (type) {
+/** The longest a name can be; a rule that says more is not read. */
+private const val VALUE_MAX = 253
+
+private fun itemOf(type: String, value: String): String = if (value.length > VALUE_MAX) UNREAD else when (type) {
     "DOMAIN" -> "full:$value"
     "DOMAIN-SUFFIX" -> "domain:${value.removePrefix("+.").removePrefix(".").lowercase()}"
     "DOMAIN-KEYWORD" -> "keyword:$value"

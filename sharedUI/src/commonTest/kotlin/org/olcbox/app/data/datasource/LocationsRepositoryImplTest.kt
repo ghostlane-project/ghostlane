@@ -150,7 +150,7 @@ class LocationsRepositoryImplTest {
         assertTrue("\"bypass_provider\"" !in exported)
         val importedSource = FakeLocationsDataSource()
 
-        LocationsRepositoryImpl(importedSource).importText(exported)
+        LocationsRepositoryImpl(importedSource).importReport(exported, restore = true)
 
         val imported = importedSource.stored
         assertNotNull(imported)
@@ -534,16 +534,9 @@ class LocationsRepositoryImplTest {
         assertEquals("primary", firstMetadata.comment)
         assertEquals("RU / default name", firstMetadata.mimo)
 
-        val subscriptionMetadata = firstMetadata.subscription
-        assertNotNull(subscriptionMetadata)
-        assertEquals("Test subscription", subscriptionMetadata.name)
-        assertEquals("1778011200", subscriptionMetadata.update)
-        assertEquals("10m", subscriptionMetadata.refresh)
-        assertEquals("#4A90E2", subscriptionMetadata.color)
-        assertEquals("flag-ru", subscriptionMetadata.icon)
-        assertEquals("10mb/10gb", subscriptionMetadata.used)
-        assertEquals("9.99gb", subscriptionMetadata.available)
-        assertEquals(subscriptionMetadata, imported.locations[1].metadata?.subscription)
+        // Pasted text adds its servers. It does not make a list of itself: no name,
+        // no dates and no links of one.
+        assertTrue(imported.locations.all { it.metadata?.subscription == null && it.subscriptionUrl == null })
     }
 
     fun importUpdatesMatchingStorageIdsAndAppendsNewLocations() = runTest {
@@ -798,7 +791,7 @@ class LocationsRepositoryImplTest {
             }
         """.trimIndent()
 
-        LocationsRepositoryImpl(source).importText(input)
+        LocationsRepositoryImpl(source).importReport(input, restore = true)
 
         val imported = source.stored
         assertNotNull(imported)
@@ -977,7 +970,7 @@ class LocationsRepositoryImplTest {
             httpClient = HttpClient(engine),
             deviceIdentityProvider = StaticIdentityProvider("hwid-test"),
             describeDevice = { DeviceDescription(os = "Android", osVersion = "16", model = "Pixel 9 Pro") }
-        ).importText("http://example.test/sub.txt")
+        ).importText("https://example.test/sub.txt")
 
         val bundle = source.stored
         assertTrue(imported)
@@ -994,7 +987,7 @@ class LocationsRepositoryImplTest {
         }
         assertEquals("room", bundle.locations.single().location.id)
         assertEquals(12, bundle.locations.single().metadata?.subscription?.updateIntervalHours)
-        assertEquals("http://example.test/sub.txt", bundle.locations.single().subscriptionUrl)
+        assertEquals("https://example.test/sub.txt", bundle.locations.single().subscriptionUrl)
     }
 
     @Test
@@ -1628,11 +1621,11 @@ class LocationsRepositoryImplTest {
     @Test
     fun aRefusalsRemarkLineIsNotAServer() = runTest {
         val url = "https://example.test/partner"
-        // The line is a server to any reader of lines: without the flags, it is
-        // imported as one, named with the reason.
+        // The line points at this device, so without the flags it is no server either:
+        // a list's line may not name the machine itself.
         val reader = FakeLocationsDataSource()
-        assertTrue(repoRespondingWith(reader, MockEngine { respond(refusalLine()) }).importText(url))
-        assertEquals(listOf(refusalSentence), reader.stored!!.locations.map { it.name })
+        assertFalse(repoRespondingWith(reader, MockEngine { respond(refusalLine()) }).importText(url))
+        assertTrue(reader.stored?.locations.orEmpty().isEmpty())
 
         // With them it is the answer's way of saying no, and none of it is kept.
         val source = FakeLocationsDataSource()
@@ -2684,10 +2677,31 @@ class LocationsRepositoryImplTest {
     private val cryptUrl = "https://proofkit.org/sub/TESTTOKEN/olcrtc?crypt=1"
     private val subscriptionBody = "olcrtc://telemost?vp8channel@12345#deadbeefdeadbeef\$DE"
 
+    // What a list asked with crypt=1 answers: sealed under [cryptKeyB64]. The first is
+    // [subscriptionBody], the others two servers as whole configs and as Clash YAML.
+    private val sealedBody =
+        "AwMDAwMDAwMDAwMDAwMDAx0DBG0t64EC_1fb4TK7V3DsqcH25WH4yDPxGE0w9HC4t8wMtMT30PMuV7YN9iwIZ074ggX26Q_i" +
+            "1sCKwyhuxl5XBt8fw0mwPBkrTxW0Hsy1EjfwHr6IJEX8pDzJegW3kQ"
+    private val sealedXray =
+        "AwMDAwMDAwMDAwMDAwMDA6HHIdL74HKdZsXYI7GG4Qb7I7VWUF_bI_8dgfmGVlYZOUuAGQEmV6i0jv2nO0KogMk07rcR-_Vg" +
+            "H2-MUsSSSh-yDlJG578nuSKpQ-DguCjoelJxQ0fG5Og9SDEdwf930zrpp470eAKcZgfmOQVEyc2yQZXWakB865-F3WvDrvWU" +
+            "uzqoPF6qa7_fTuu9Si3-qhKecVLT2N0QOuAHPkFX--Arr2tuykiosV_eeF_7lOtJJqwbtiMBgj7-tTH8vGLwaeRI7d5uMiNA" +
+            "_FIRvorIWH5Pv1mpel0KOnaYwNnEr0teEMpi9k3N-j_44vSY2d9yPyUwzJs2qtr-mCe71n-lnTLHeMhmyOdG53YlRAfOAWSQ" +
+            "Rhd69xr7HnOGURIx4mwVnrZ_HCXOi9KOa3LWdaNPRuQa4aighYLLa9ZHtFCzXVCVcqIjZ79aMvyiQ2C4Drgj2UXVcR_lRQgb" +
+            "omw0IJ_nSwi8CiVtIc5QXLsDbrOOde-HTu_OMCcBtmY8YReAH6QHtccJZ57TWPEH4AQQNIUtywYEe2Z3niq45RAzNo0MRUeC" +
+            "5AU3tUo7nK0qXy1F4QvNbCGEFJ_gGkz8HaWUD8rmS5skEX1bJHFYTowpg9D5HHo36yFYFbJq-4ex0HxrQjUw5PRYYawje9Mz" +
+            "BTyfFqEN5yq-rk92_-uxIdby8w2XLfRSCCPYlQ-Ep_nP6tw4L7y-bd6vd-CSnTs6sxmaUIcsNxkJam88xz9IjhuBBlWGOpz5" +
+            "3U9xuwlqsnWGW7CqYP0QUXQyI0eaLg1dxXEfnALTBPLnAxFcfKFiEfd8LpN7E4Y_rfHDyMD48j3EKcaHxrbSlg"
+    private val sealedClash =
+        "AwMDAwMDAwMDAwMDAwMDA-2-5oUxmWo1EFGBcFQWhZdQ-CmDQVN5PzIGSyIhh3kRezTBVsaRj5cBnA2h1bOAblTbnuRs7cIZ" +
+            "JD_l5Icv0nazd00VywazhHU0L-cFcveT5-JMqbTAooxHutO76sQV_rywEBd6b-eFyD4MCXy4Gsj6AgqehxvOif-qz_WJriZN" +
+            "7sfg5Ykn3W7JS6uziTyEcRbol0KiFqL2LxNdTRm1gNW4djSo4buSNOkM2DKt0Q8ZFReXHbMXw1sENmJ6eHRt4waoFBXi3VVq" +
+            "QG98iR0fd82Gztz4M2nAOUfqlf_u_rYy"
+
     @Test
     fun aCryptLinkImportRemembersTheLinkItArrivedAs() = runTest {
         val source = FakeLocationsDataSource()
-        val engine = MockEngine { respond(subscriptionBody) }
+        val engine = MockEngine { respond(sealedBody) }
         val link = "olcrtc://crypt1/$cryptUrlBlob"
 
         val ok = LocationsRepositoryImpl(
@@ -2705,17 +2719,9 @@ class LocationsRepositoryImplTest {
     @Test
     fun anEncryptedListOfWholeConfigsStaysHidden() = runTest {
         // However its host writes the list, the servers of an encrypted one show nothing.
-        fun server(host: String) = """{"protocol":"vless","settings":{"vnext":[{"address":"$host","port":443,
-            "users":[{"id":"b831381d-6324-4d53-ad4f-8cda48b30811","encryption":"none"}]}]},
-            "streamSettings":{"network":"tcp","security":"tls","tlsSettings":{"serverName":"$host"}}}"""
-        val xray = """[{"remarks":"Berlin","outbounds":[${server("de.example.test")}]},
-            {"remarks":"Oslo","outbounds":[${server("no.example.test")}]}]"""
-        val clash = "proxies:\n" + listOf("Berlin" to "de.example.test", "Oslo" to "no.example.test").joinToString("") { (name, host) ->
-            "- {name: $name, type: trojan, server: $host, port: 443, password: secret}\n"
-        }
         val link = "olcrtc://crypt1/$cryptUrlBlob"
 
-        for (body in listOf(xray, clash)) {
+        for (body in listOf(sealedXray, sealedClash)) {
             val source = FakeLocationsDataSource()
             val ok = LocationsRepositoryImpl(
                 dataSource = source,
@@ -2757,7 +2763,7 @@ class LocationsRepositoryImplTest {
         // What the user can paste again is the happ link; the crypt1 link the
         // coordinator handed back is an implementation detail of the resolver.
         val source = FakeLocationsDataSource()
-        val engine = MockEngine { respond(subscriptionBody) }
+        val engine = MockEngine { respond(sealedBody) }
         val resolver = FakeResolver(PartnerLinkResult.Resolved("olcrtc://crypt1/$cryptUrlBlob"))
 
         val ok = LocationsRepositoryImpl(

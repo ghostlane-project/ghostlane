@@ -60,6 +60,24 @@ object TunnelSession {
     ): Boolean = tunMode && interfaceHeld && (isMigration || isRestart)
 
     /**
+     * Whether Android itself is behind this start: always-on asked for the VPN,
+     * or the process died under a session and Android gave it the start again
+     * (a redelivered start). Either way nobody is at the screen to read a
+     * failure, and the session is held from its first second.
+     */
+    fun startedBySystem(alwaysOnAction: Boolean, redelivered: Boolean): Boolean = alwaysOnAction || redelivered
+
+    /**
+     * Whether the interface goes up before the line, with nothing behind it.
+     * For a start Android made: what the phone sends waits from the first
+     * moment, and goes on waiting if the line does not come. A start a person
+     * made keeps the other order, so that a server that never worked leaves no
+     * phone without network.
+     */
+    fun raisesInterfaceFirst(tunMode: Boolean, startedBySystem: Boolean, interfaceUp: Boolean): Boolean =
+        tunMode && startedBySystem && !interfaceUp
+
+    /**
      * Whether the interface itself has to be replaced. Only when what it was
      * built with changed, which is split tunnelling edited while connected; a
      * new transport, a new location and a dead tun2socks all fit behind the

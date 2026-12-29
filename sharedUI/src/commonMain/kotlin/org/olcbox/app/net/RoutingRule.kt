@@ -160,6 +160,15 @@ sealed interface RoutingRule {
     }
 }
 
+private val PRIVATE_CIDRS: List<RoutingRule.Cidr> =
+    XrayConfig.PRIVATE_RANGES.mapNotNull { RoutingRule.parse(it) as? RoutingRule.Cidr }
+
+/** A range of the local network's, which goes straight out under any rule. */
+internal fun RoutingRule.Cidr.alwaysDirect(): Boolean = PRIVATE_CIDRS.any { isWithin(it) }
+
+/** A range too wide for a list to send past the tunnel or to block. */
+internal fun RoutingRule.Cidr.tooWide(): Boolean = prefixLength < if (isIpv6) 16 else 8
+
 /**
  * RFC 3492 encoding of one domain label, as IDNA spells a non-ASCII name on the wire:
  * `пример` is `xn--e1afmkfd`. Only the encoder — the app never has to read one back —

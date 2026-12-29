@@ -162,10 +162,11 @@ pub fn wants_colour(terminal: bool, getenv: &dyn Fn(&str) -> String) -> bool {
 }
 
 /// A name or a sentence from a list or a provider, as it may be printed: its
-/// control characters would move the cursor or recolour the terminal.
+/// control characters would move the cursor or recolour the terminal, and its
+/// direction characters would turn the line round.
 pub fn plain(text: &str) -> String {
     text.chars()
-        .filter(|&c| c == '\n' || !c.is_control())
+        .filter(|&c| c == '\n' || !(c.is_control() || gl_links::is_direction_mark(c)))
         .collect()
 }
 

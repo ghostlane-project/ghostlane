@@ -208,6 +208,13 @@ internal interface LineEngine {
     /** The address a server named [host] was last given, or null: asks nobody. */
     fun lastAddressOf(host: String): String? = null
 
+    /**
+     * Learns the address of a server named [host] through the tunnel that
+     * stands, for a line that will be started when nothing answers in it any
+     * more. Quiet: a name nobody knows is told of when the line starts.
+     */
+    suspend fun learnThroughTunnel(host: String) {}
+
     /** Whether anything of a core line runs. */
     fun anyRunning(): Boolean
 

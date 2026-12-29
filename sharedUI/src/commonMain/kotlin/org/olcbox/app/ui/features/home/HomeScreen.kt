@@ -1,11 +1,14 @@
 package org.olcbox.app.ui.features.home
 
+import org.olcbox.app.ui.components.ProviderRoutingCard
 import org.olcbox.app.ui.components.kit.PkDialogText
 import org.olcbox.app.ui.components.kit.PkDialog
 import multiplatform_app.sharedui.generated.resources.room_full_choose_another
 import org.olcbox.app.ui.components.kit.pkTvFocus
 import org.olcbox.app.ui.components.kit.boardWords
 import multiplatform_app.sharedui.generated.resources.Res
+import multiplatform_app.sharedui.generated.resources.home_list_sends_all_but_listed_direct
+import multiplatform_app.sharedui.generated.resources.home_list_sends_part_direct
 import multiplatform_app.sharedui.generated.resources.server_list_loading
 import org.jetbrains.compose.resources.stringResource
 import multiplatform_app.sharedui.generated.resources.action_cancel
@@ -13,6 +16,12 @@ import multiplatform_app.sharedui.generated.resources.action_remove
 import multiplatform_app.sharedui.generated.resources.import_confirm_add
 import multiplatform_app.sharedui.generated.resources.import_confirm_many_body
 import multiplatform_app.sharedui.generated.resources.import_confirm_more
+import multiplatform_app.sharedui.generated.resources.import_confirm_unprotected
+import multiplatform_app.sharedui.generated.resources.import_confirm_own_list_body
+import multiplatform_app.sharedui.generated.resources.import_confirm_room
+import multiplatform_app.sharedui.generated.resources.import_restore_body
+import multiplatform_app.sharedui.generated.resources.import_restore_confirm
+import multiplatform_app.sharedui.generated.resources.import_restore_title
 import multiplatform_app.sharedui.generated.resources.import_confirm_hidden_body
 import multiplatform_app.sharedui.generated.resources.import_confirm_list_body
 import multiplatform_app.sharedui.generated.resources.import_confirm_list_title
@@ -126,6 +135,9 @@ fun HomeScreen(
      * desktop's connection mode. Null on a platform that does not say it.
      */
     onProxyModeClick: (() -> Unit)? = null,
+    /** What the selected server's list asks of routing, and where the line about it goes. */
+    providerRoutingCard: ProviderRoutingCard? = null,
+    onRoutingClick: () -> Unit = {},
     /** A computer's note before the first connect. Null on a phone, which keeps its disclosure. */
     computerFirstConnect: ComputerFirstConnect? = null,
     showSplitTunnelingButton: Boolean = false,
@@ -242,34 +254,21 @@ fun HomeScreen(
     // the yes, and No leaves nothing behind.
     val pendingImport by viewModel.pendingImport.collectAsState()
     pendingImport?.let { pending ->
-        val host = pending.preview.host.orEmpty()
+        val backup = pending.restore && pending.preview.kind == ImportPreview.Kind.Backup
         PkDialog(
             title = stringResource(
-                if (pending.preview.kind == ImportPreview.Kind.Server) Res.string.import_confirm_server_title
-                else Res.string.import_confirm_list_title
+                when {
+                    backup -> Res.string.import_restore_title
+                    pending.preview.kind == ImportPreview.Kind.Server -> Res.string.import_confirm_server_title
+                    else -> Res.string.import_confirm_list_title
+                }
             ),
             onDismiss = { viewModel.cancelPendingImport() },
-            confirmLabel = stringResource(Res.string.import_confirm_add),
+            confirmLabel = stringResource(if (backup) Res.string.import_restore_confirm else Res.string.import_confirm_add),
             onConfirm = { viewModel.confirmPendingImport() },
             dismissLabel = stringResource(Res.string.action_cancel)
         ) {
-            PkDialogText(
-                when {
-                    pending.preview.kind == ImportPreview.Kind.Hidden ->
-                        stringResource(Res.string.import_confirm_hidden_body)
-                    host.isEmpty() -> stringResource(Res.string.import_confirm_unknown_body)
-                    pending.preview.count > 1 -> {
-                        val shown = pending.preview.hosts.take(IMPORT_HOSTS_SHOWN)
-                        val more = pending.preview.hosts.size - shown.size
-                        val names = shown.joinToString("\n") +
-                            if (more > 0) "\n" + stringResource(Res.string.import_confirm_more, more) else ""
-                        stringResource(Res.string.import_confirm_many_body, pending.preview.count, names)
-                    }
-                    pending.preview.kind == ImportPreview.Kind.Server ->
-                        stringResource(Res.string.import_confirm_server_body, host)
-                    else -> stringResource(Res.string.import_confirm_list_body, host)
-                }
-            )
+            PkDialogText(importQuestion(pending, backup))
         }
     }
 
@@ -647,6 +646,15 @@ fun HomeScreen(
             // counts, since only the programs that use the proxy pass through it.
             modeNote = stringResource(Res.string.status_proxy_only)
                 .takeIf { onProxyModeClick != null && state.isVpnConnected && !countsTraffic },
+            // Said before a connect as well as during one.
+            routeNote = providerRoutingCard?.past?.let { past ->
+                stringResource(
+                    when (past) {
+                        ProviderRoutingCard.Past.Part -> Res.string.home_list_sends_part_direct
+                        ProviderRoutingCard.Past.AllButListed -> Res.string.home_list_sends_all_but_listed_direct
+                    }
+                )
+            },
             heading = boardHeading(model.allRooms, boardWords),
             sort = subscriptionSettings.sort,
             sortLabel = sortLabel(subscriptionSettings.sort, boardWords),
@@ -720,6 +728,7 @@ fun HomeScreen(
             },
             onDismissNotice = { viewModel.dismissFailure() },
             onModeNoteClick = { onProxyModeClick?.invoke() },
+            onRouteNoteClick = onRoutingClick,
             onPullToRefresh = { refreshSubscriptions() },
             onLocationSelected = { id ->
                 viewModel.cancelAutomaticSelection()
@@ -1083,3 +1092,25 @@ private fun String.tied(): String = replace(' ', '\u00A0')
  * enough that a list of rooms costs a handful of requests a minute.
  */
 private const val OCCUPANCY_REFRESH_MS = 45_000L
+
+/** The words of the question before an import: what would be added, from where, and what to know of the address. */
+@Composable
+private fun importQuestion(pending: PendingImport, backup: Boolean): String {
+    val preview = pending.preview
+    val names = preview.hosts + preview.rooms.map { stringResource(Res.string.import_confirm_room, it) }
+    val shown = names.take(IMPORT_HOSTS_SHOWN)
+    val listed = shown.joinToString("\n") +
+        if (names.size > shown.size) "\n" + stringResource(Res.string.import_confirm_more, names.size - shown.size) else ""
+    val host = preview.host.orEmpty()
+    val body = when {
+        backup -> stringResource(Res.string.import_restore_body, preview.count, listed)
+        preview.kind == ImportPreview.Kind.Hidden -> stringResource(Res.string.import_confirm_hidden_body)
+        names.isEmpty() -> stringResource(Res.string.import_confirm_unknown_body)
+        preview.count > 1 -> stringResource(Res.string.import_confirm_many_body, preview.count, listed)
+        preview.kind == ImportPreview.Kind.Server ->
+            stringResource(Res.string.import_confirm_server_body, listed)
+        pending.own -> stringResource(Res.string.import_confirm_own_list_body, host)
+        else -> stringResource(Res.string.import_confirm_list_body, host)
+    }
+    return if (preview.unprotected) body + "\n\n" + stringResource(Res.string.import_confirm_unprotected) else body
+}

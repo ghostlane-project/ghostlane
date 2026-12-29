@@ -1,0 +1,155 @@
+name: Linux leaks
+
+# The leak checks of the Linux app and of the console: each takes a throwaway
+# runner's network, asks every kind of question as a user, as root and from a
+# container while the tunnel is up and while it changes, and judges a capture
+# of the way out (scripts/leak-checks/). Nothing here signs or publishes.
+#
+# `without_guard` takes the program's own guard out from outside after the
+# connect: both jobs must then be red.
+on:
+  workflow_call:
+    inputs:
+      without_guard:
+        type: boolean
+        default: false
+  workflow_dispatch:
+    inputs:
+      without_guard:
+        description: Take the guard out after the connect; the run must be red
+        type: boolean
+        default: false
+      pin:
+        description: 'Core commit to check instead of the pin'
+        required: false
+        default: ''
+  push:
+    branches: [rust/all, "lab/linux-leaks*"]
+    paths:
+      - .github/workflows/linux-leaks.yml
+      - scripts/leak-checks/**
+      - scripts/ghostlane-core-pin.sh
+      - scripts/cli-checks/leaks.sh
+      - scripts/desktop-checks/linux-leaks.sh
+      - cli/**
+      - sharedUI/src/jvmMain/kotlin/org/olcbox/app/vpn/desktop/Linux*.kt
+      - sharedUI/src/jvmTest/kotlin/org/olcbox/app/vpn/desktop/LinuxTunLeakTest.kt
+      - androidApp/src/main/jni/hev-socks5-tunnel/**
+
+permissions:
+  contents: read
+
+# By the workflow that runs too: a release calls this one, and a push or a run
+# by hand on the same branch must not end it.
+concurrency:
+  group: linux-leaks-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GHOSTLANE_CORE_PIN_OVERRIDE: ${{ github.event_name == 'workflow_dispatch' && inputs.pin || '' }}
+
+jobs:
+  leaks:
+    name: ${{ matrix.what }} leaks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [app, console]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: The commit of the core
+        id: pin
+        run: |
+          set -euo pipefail
+          bash scripts/ghostlane-core-resolve.sh "$GHOSTLANE_CORE_PIN_OVERRIDE" > "$RUNNER_TEMP/core.env"
+          . "$RUNNER_TEMP/core.env"
+          echo "commit=$GHOSTLANE_CORE_COMMIT" >> "$GITHUB_OUTPUT"
+          echo "toolchain=$GHOSTLANE_CORE_TOOLCHAIN" >> "$GITHUB_OUTPUT"
+          echo "GHOSTLANE_CORE_COMMIT=$GHOSTLANE_CORE_COMMIT" >> "$GITHUB_ENV"
+
+      - name: The engine, from a cache of this commit
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: out/linux
+          key: core-build-x86_64-unknown-linux-musl-${{ steps.pin.outputs.commit }}-rust-${{ steps.pin.outputs.toolchain }}-${{ hashFiles('scripts/build-ghostlane-core-host.sh', 'scripts/build-hev-linux.sh') }}
+          restore-keys: rust-desktop-engine-x86_64-unknown-linux-musl-${{ steps.pin.outputs.commit }}-rust-${{ steps.pin.outputs.toolchain }}-${{ hashFiles('scripts/build-ghostlane-core-host.sh', 'scripts/build-hev-linux.sh') }}
+
+      - name: The engine, built when no cache held it
+        run: |
+          set -euo pipefail
+          engine=out/linux/bin/x86_64-unknown-linux-musl/ghostlane-engine
+          if [ ! -s "$engine" ]; then
+            sudo apt-get update -q
+            sudo apt-get install -y -q --no-install-recommends cmake clang lld llvm libclang-dev
+            GHOSTLANE_CORE_SRC="$RUNNER_TEMP/core-src" GHOSTLANE_MUSL_TOOLCHAIN_DIR="$RUNNER_TEMP/musl" \
+              bash scripts/build-ghostlane-core-host.sh out/linux x86_64-unknown-linux-musl
+          fi
+          [ -s "$engine" ]
+          chmod 0755 "$engine"
+          echo "GHOSTLANE_ENGINE=$PWD/$engine" >> "$GITHUB_ENV"
+
+      - name: hev, from the app's tree
+        run: |
+          set -euo pipefail
+          cp -a androidApp/src/main/jni/hev-socks5-tunnel "$RUNNER_TEMP/hev-src"
+          make -C "$RUNNER_TEMP/hev-src" -j"$(nproc)" exec > "$RUNNER_TEMP/hev.log" 2>&1 ||
+            { tail -50 "$RUNNER_TEMP/hev.log"; exit 1; }
+          echo "GHOSTLANE_LEAKS_HEV=$RUNNER_TEMP/hev-src/bin/hev-socks5-tunnel" >> "$GITHUB_ENV"
+
+      - name: What the questions need
+        run: |
+          set -euo pipefail
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends nftables tcpdump
+          command -v google-chrome firefox docker
+          python3 -I scripts/leak-checks/test_leak_checks.py
+
+      - if: matrix.what == 'app'
+        uses: ./.github/actions/setup-jdk
+      - if: matrix.what == 'app'
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with:
+          packages: platform-tools
+      - if: matrix.what == 'app'
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0" > /dev/null
+      - if: matrix.what == 'app'
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
+
+      - name: The app's tunnel, asked
+        timeout-minutes: 25
+        if: matrix.what == 'app'
+        env:
+          GHOSTLANE_LEAKS: "1"
+          GHOSTLANE_LEAKS_WITHOUT_GUARD: ${{ inputs.without_guard && '1' || '' }}
+        run: bash scripts/desktop-checks/linux-leaks.sh
+
+      - name: The console's package
+        if: matrix.what == 'console'
+        run: |
+          set -euo pipefail
+          toolchain="$(sed -n 's/^channel *= *"\(.*\)" *$/\1/p' cli/rust-toolchain.toml)"
+          rustup toolchain install "$toolchain" --profile minimal --no-self-update
+          (cd cli && cargo build --locked --release)
+          mkdir -p cli/dist/linux-amd64
+          install -m 0755 cli/target/release/ghostlane cli/dist/linux-amd64/ghostlane
+          install -m 0755 "$GHOSTLANE_ENGINE" cli/dist/linux-amd64/ghostlane-engine
+          install -m 0755 "$GHOSTLANE_LEAKS_HEV" cli/dist/linux-amd64/ghostlane-hev
+          bash cli/packaging/install-nfpm.sh "$RUNNER_TEMP/nfpm"
+          cd cli
+          gzip -9nc packaging/shell/ghostlane.1 > dist/ghostlane.1.gz
+          sed 's/\${ARCH}/amd64/g; s/\${VERSION}/0.0.1/g; /^  # @EXT_MODULE@$/d' packaging/nfpm.yaml > dist/nfpm.yaml
+          "$RUNNER_TEMP/nfpm/nfpm" package -p deb -f dist/nfpm.yaml -t dist/ghostlane-cli.deb
+          echo "GHOSTLANE_LEAKS_DEB=$PWD/dist/ghostlane-cli.deb" >> "$GITHUB_ENV"
+
+      - name: The console's tunnel, asked
+        timeout-minutes: 35
+        if: matrix.what == 'console'
+        env:
+          GHOSTLANE_LEAKS: "1"
+          GHOSTLANE_LEAKS_WITHOUT_GUARD: ${{ inputs.without_guard && '1' || '' }}
+        run: sudo -E bash scripts/cli-checks/leaks.sh

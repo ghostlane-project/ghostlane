@@ -2,6 +2,141 @@
 //! `+` as a space, UTF-8-safe percent decoding, and a one-line sanitizer for
 //! the words a list host sends.
 
+/// The most servers one list brings in; the rest are left out.
+pub const MAX_LIST_SERVERS: usize = 2000;
+
+/// A name from a list as it is kept: without the characters that turn a text
+/// round, and with a space for every control character and line break, as the
+/// app's `plainText`.
+pub fn plain_name(text: &str) -> String {
+    text.chars()
+        .filter(|&c| !is_direction_mark(c))
+        .map(|c| {
+            if c.is_control() || matches!(c, '\u{2028}' | '\u{2029}') {
+                ' '
+            } else {
+                c
+            }
+        })
+        .collect()
+}
+
+/// A character that says which way a text runs and draws nothing.
+pub fn is_direction_mark(c: char) -> bool {
+    matches!(
+        c,
+        '\u{202a}'..='\u{202e}'
+            | '\u{2066}'..='\u{2069}'
+            | '\u{200e}'
+            | '\u{200f}'
+            | '\u{61c}'
+            | '\u{feff}'
+    )
+}
+
+/// Whether `host`, as written, is the machine itself: loopback, the
+/// unspecified address or `localhost`. Nothing is looked up.
+pub fn is_this_device(host: &str) -> bool {
+    let name = host
+        .trim()
+        .trim_start_matches('[')
+        .trim_end_matches(']')
+        .trim_end_matches('.')
+        .to_ascii_lowercase();
+    if name == "localhost" || name.ends_with(".localhost") || name == "localhost.localdomain" {
+        return true;
+    }
+    if let Some([first, ..]) = ipv4_octets(&name) {
+        return first == 127 || first == 0;
+    }
+    match name
+        .split('%')
+        .next()
+        .unwrap_or("")
+        .parse::<std::net::Ipv6Addr>()
+    {
+        Ok(address) => {
+            address.is_loopback()
+                || address.is_unspecified()
+                || address
+                    .to_ipv4_mapped()
+                    .is_some_and(|v4| v4.octets()[0] == 127 || v4.octets()[0] == 0)
+        }
+        Err(_) => false,
+    }
+}
+
+/// Whether `host`, as written, means something only on the network around the
+/// machine: a private or link-local address, a name with no dot or under a
+/// suffix of home networks, as the app's `isLocalNetwork`. Nothing is looked up.
+pub fn is_local_network(host: &str) -> bool {
+    let name = host
+        .trim()
+        .trim_start_matches('[')
+        .trim_end_matches(']')
+        .trim_end_matches('.')
+        .to_ascii_lowercase();
+    let local_v4 = |octets: [u8; 4]| {
+        let [a, b, ..] = octets;
+        a == 10
+            || (a == 172 && (16..=31).contains(&b))
+            || (a == 192 && b == 168)
+            || (a == 169 && b == 254)
+            || (a == 100 && (64..=127).contains(&b))
+    };
+    if let Some(octets) = ipv4_octets(&name) {
+        return local_v4(octets);
+    }
+    if let Ok(address) = name
+        .split('%')
+        .next()
+        .unwrap_or("")
+        .parse::<std::net::Ipv6Addr>()
+    {
+        if let Some(v4) = address.to_ipv4_mapped() {
+            return local_v4(v4.octets());
+        }
+        let first = address.segments()[0];
+        return first & 0xfe00 == 0xfc00 || first & 0xffc0 == 0xfe80;
+    }
+    if name.is_empty() || name.contains(':') {
+        return false;
+    }
+    !name.contains('.')
+        || [".local", ".lan", ".home.arpa", ".internal"]
+            .iter()
+            .any(|suffix| name.ends_with(suffix))
+}
+
+/// The octets of an IPv4 address in any form a resolver reads as a number: one
+/// to four parts, decimal, octal or hexadecimal, the last filling the rest.
+fn ipv4_octets(name: &str) -> Option<[u8; 4]> {
+    let mut numbers = Vec::new();
+    for part in name.split('.') {
+        let number = if let Some(hex) = part.strip_prefix("0x") {
+            u64::from_str_radix(hex, 16)
+        } else if part.len() > 1 && part.starts_with('0') {
+            u64::from_str_radix(part, 8)
+        } else {
+            part.parse()
+        };
+        numbers.push(number.ok()?);
+    }
+    let (last, lead) = numbers.split_last()?;
+    if lead.len() > 3 || lead.iter().any(|&n| n > 255) {
+        return None;
+    }
+    let rest = 32 - 8 * lead.len() as u32;
+    if *last >= 1u64 << rest {
+        return None;
+    }
+    let value = lead
+        .iter()
+        .enumerate()
+        .fold(*last, |value, (at, &n)| value | n << (24 - 8 * at as u32));
+    u32::try_from(value).ok().map(u32::to_be_bytes)
+}
+
 /// Percent and `+` decoding, as the app's `urlDecode`: a `%XX` is a byte, a
 /// run of escapes is decoded as UTF-8 together, and a stray `%` or a run that
 /// is not valid UTF-8 yields replacement characters rather than a refusal.

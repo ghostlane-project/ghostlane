@@ -1,0 +1,56 @@
+name: Documentation site
+
+# Builds site/ from docs/ (see site/README.md): a broken link fails it. The
+# site itself is built and published by the workflow of
+# https://github.com/ghostlane-project/ghostlane-project.github.io, which reads
+# this repository's main branch and releases and needs no key to it.
+on:
+  pull_request:
+    paths: ['site/**', 'docs/**', '.github/workflows/docs-site.yml']
+  push:
+    branches: [main]
+    paths: ['site/**', 'docs/**', '.github/workflows/docs-site.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docs-site-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          # The versions come from the tags, which need the whole history.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Install
+        working-directory: site
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Test
+        working-directory: site
+        run: npm test
+
+      # A pull request builds its own tree, so that its links are checked.
+      - name: Collect the documents
+        working-directory: site
+        env:
+          DOCS_WORKING: ${{ github.event_name == 'pull_request' && '1' || '' }}
+        run: npm run collect
+
+      - name: Build
+        working-directory: site
+        run: npm run build

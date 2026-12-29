@@ -1,32 +1,27 @@
 # Support
 
-## Something is broken
+This page says where to ask. How to use the app is in [docs/support.md](docs/support.md).
 
-Open an issue: <https://github.com/ghostlane-project/ghostlane/issues>
+| What you have | Where to take it |
+| --- | --- |
+| Your list, your plan, a server that is down | your provider |
+| A fault or a question about the app, or an idea | [an issue in the app's repository](https://github.com/ghostlane-project/ghostlane/issues) |
+| A fault in the core, the part that carries traffic in the app | the same place: the core's repository takes no issues |
+| A fault in the olcRTC server you run (the Go engine) | [an issue in the engine's repository](https://github.com/ghostlane-project/olcrtc/issues) |
+| A security problem | [SECURITY.md](SECURITY.md), never an issue |
 
-What makes a report useful, roughly in order of how much it helps:
+If you are not sure, file it against the app. It will be moved.
 
-- the app version, from the bottom of the main screen, and the platform;
-- what you did, what you expected, and what happened instead;
-- the protocol and the provider in use (olcRTC through which meeting service,
-  or VLESS, Hysteria2, XHTTP);
+## What makes a report useful
+
+- the app version (at the bottom of **Settings**) and the system;
+- what you did, what you expected, what happened;
+- the protocol, and for olcRTC the meeting service;
 - whether it worked before, and on which version;
-- the diagnostics the app can export, with anything private removed.
+- the log: **Settings**, **Log**, then **Save** or **Share**. Read it before you post it.
 
-Please do not put a server list, a subscription URL or its token in a public
-issue. They are credentials. Describe the entry instead, or redact the link.
+Never paste a server list, a list link or a room into a public issue. They let anyone who
+reads them connect.
 
-## Something is wrong in the engine
-
-The tunnel itself lives in <https://github.com/ghostlane-project/olcrtc/issues>.
-If you are not sure which side a problem is on, file it against the app and it
-will be moved.
-
-## A security problem
-
-Do not open an issue. [SECURITY.md](SECURITY.md) says how to report it.
-
-## A question
-
-Questions are welcome as issues. There is no forum or chat; this keeps answers
-searchable for the next person with the same question.
+There is no forum or chat. Questions as issues keep the answers where the next person finds
+them.

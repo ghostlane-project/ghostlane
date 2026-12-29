@@ -26,6 +26,14 @@
 #     they are packed; the checks of scripts/windows-installer/check.ps1 run in a
 #     dry run as in a signed one, those that install on a job with no secret.
 #
+#   - release.yml and every workflow it calls with secrets restore no cache and
+#     pin every action by a commit id.
+#   - each platform is built only past its leak check (the results are worked
+#     out here for every case), unless the run was asked to skip the gate.
+#   - a signed run that lacks a secret fails by name (scripts/release-secrets.sh).
+#   - no secret is a whole job's environment, and Python's packages come from
+#     requirements files with hashes, installed before any secret.
+#
 # Then it proves itself: each violation is planted in a copy and must be found.
 #
 #   scripts/test-release-dry.sh [root]     root defaults to the repository
@@ -291,6 +299,10 @@ def triggers(doc):
     return on if isinstance(on, dict) else {}
 
 
+# Said outright: without a status function a leak check left out by request would skip this job too.
+CHECK_INSTALLER = "!cancelled() && needs.plan.outputs.windows == 'true' && needs.build-windows.result == 'success'"
+
+
 def check_windows_installers(doc):
     """The MSI has to be fit for a store that installs, updates and removes it without a word, and jpackage's
     is not: what finishes it, what signs the rest and what proves both stand where they work."""
@@ -356,7 +368,7 @@ def check_windows_installers(doc):
     job = jobs.get("check-windows-installer")
     if not isinstance(job, dict):
         return bad + ["%s: is missing, so nobody installs, updates and removes the finished installers" % label]
-    if not {"plan", "build-windows"} <= set(needs_of(job)) or norm(job.get("if")) != "needs.plan.outputs.windows == 'true'" or job.get("continue-on-error"):
+    if not {"plan", "build-windows"} <= set(needs_of(job)) or unwrap(job.get("if")) != CHECK_INSTALLER or job.get("continue-on-error"):
         bad.append("%s: must need plan and build-windows and run whenever Windows is built, a dry run included" % label)
     if job.get("permissions") != {"contents": "read"} or "environment" in job or any(True for path, text in walk(job) for _ in secret_reads(path, text)):
         bad.append("%s: runs the packages it is handed as an administrator, so it reads the repository and nothing else: no environment, no secret" % label)
@@ -420,6 +432,17 @@ def check_release(doc):
                 bad.append("%s: the pin step must be told whether the run signs (GUARD_SIGNED from the guard's output)" % label)
             if "if" in pin or pin.get("continue-on-error"):
                 bad.append("%s: the pin step must run always and must be able to fail the run" % label)
+        notes = [i for i, s in enumerate(steps) if "scripts/release-guard.sh notes" in str(s.get("run"))]
+        if len(notes) != 1 or notes[0] < at[0]:
+            bad.append("%s: the plan job needs one step after the guard that runs scripts/release-guard.sh notes" % label)
+        else:
+            note = steps[notes[0]]
+            if (note.get("env") or {}).get("GUARD_SIGNED") != "${{ steps.guard.outputs.signed }}":
+                bad.append("%s: the notes step must be told whether the run signs (GUARD_SIGNED from the guard's output)" % label)
+            if "if" in note or note.get("continue-on-error"):
+                bad.append("%s: the notes step must run always and must be able to fail the run" % label)
+            if "docs/site" not in str((steps[0].get("with") or {}).get("sparse-checkout", "docs/site")):
+                bad.append("%s: the plan job's checkout must hold docs/site, which the notes step reads" % label)
     outputs = plan.get("outputs") or {}
     for key in ("signed", "play_track"):
         if outputs.get(key) != "${{ steps.guard.outputs.%s }}" % key:
@@ -692,6 +715,43 @@ def check_pin(scripts):
     return bad
 
 
+def check_notes(scripts):
+    """scripts/release-guard.sh notes: a run that signs has its page of news in both languages."""
+    guard = os.path.join(scripts, "release-guard.sh")
+    if not os.path.isfile(guard):
+        return []
+    bad = []
+    english, russian = "# 1.0.999\n\n- A light theme.\n", "# 1.0.999\n\n- Светлая тема.\n"
+    # what, GUARD_SIGNED, GUARD_VERSION, en, ru -> exit, a word of the refusal
+    cases = (
+        ("both pages pass", "true", "1.0.999", english, russian, 0, ""),
+        ("no page at all refuses a run that signs", "true", "1.0.999", None, None, 1, "docs/site/en/whats-new/1.0.999.md is not there"),
+        ("no Russian page refuses a run that signs", "true", "1.0.999", english, None, 1, "docs/site/ru/whats-new/1.0.999.md is not there"),
+        ("no English page refuses a run that signs", "true", "1.0.999", None, russian, 1, "docs/site/en/whats-new/1.0.999.md is not there"),
+        ("a page with a heading alone refuses a run that signs", "true", "1.0.999", "# 1.0.999\n", russian, 1, "no point to read"),
+        ("an English page under ru refuses a run that signs", "true", "1.0.999", english, english, 1, "not in Russian"),
+        ("the pages of another version are not this one's", "true", "1.0.998", english, russian, 1, "1.0.998.md is not there"),
+        ("a version that is no version is refused", "true", "", english, russian, 1, "not 1.0.N"),
+        ("a dry run only reports a missing page", "false", "1.0.999", None, None, 0, "is not there"),
+        ("a run that was not told it signs only reports", "", "1.0.999", english, None, 0, "is not there"),
+    )
+    for what, signed, version, en, ru, want, word in cases:
+        with tempfile.TemporaryDirectory() as tmp:
+            os.mkdir(os.path.join(tmp, "scripts"))
+            shutil.copy2(guard, os.path.join(tmp, "scripts", "release-guard.sh"))
+            for lang, text in (("en", en), ("ru", ru)):
+                if text is not None:
+                    folder = os.path.join(tmp, "docs", "site", lang, "whats-new")
+                    os.makedirs(folder)
+                    with open(os.path.join(folder, "1.0.999.md"), "w", encoding="utf-8") as f:
+                        f.write(text)
+            r = run(os.path.join(tmp, "scripts", "release-guard.sh"), "notes", cwd=tmp,
+                    env={"GUARD_SIGNED": signed, "GUARD_VERSION": version})
+            if r.returncode != want or word not in r.stderr:
+                bad.append("release-guard.sh notes: %s (exit %d, said %r)" % (what, r.returncode, r.stderr.strip()))
+    return bad
+
+
 def check_resolve(scripts):
     """scripts/gate-resolve.sh: which runs of the gate walk no leg."""
     bad = []
@@ -775,6 +835,395 @@ def check_report(scripts):
                            capture_output=True, text=True, timeout=60)
         if r.returncode != 0:
             bad.append("the verdict fails on a dry run's skipped report: %s" % r.stdout.strip())
+    return bad
+
+
+# What a release is made of and what may start it: see the head of this file.
+PINNED = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+@[0-9a-f]{40}$")
+# An action that keeps a cache unless it is told not to: the input and the value that tells it.
+CACHES_BY_DEFAULT = {
+    "gradle/actions/setup-gradle": ("cache-disabled", True),
+    "actions/setup-go": ("cache", False),
+    "docker/setup-qemu-action": ("cache-image", False),
+    "docker/setup-buildx-action": ("cache-binary", False),
+}
+# Inputs that switch a cache on.
+CACHE_INPUTS = ("cache", "cache-from", "cache-to")
+
+
+def local_path(uses):
+    """The file of a `./` workflow or action: release.yml checks this repository out into olcbox/."""
+    rel = uses[2:]
+    if rel.startswith("olcbox/"):
+        rel = rel[len("olcbox/"):]
+    return rel if rel.endswith((".yml", ".yaml")) else rel + "/action.yml"
+
+
+def released_files(load_doc):
+    """release.yml, every workflow it calls with secrets and all that one calls, and their composite actions."""
+    seen, queue = {}, [(RELEASE, False)]
+    while queue:
+        rel, inside = queue.pop()
+        if rel in seen:
+            continue
+        doc = load_doc(rel)
+        if doc is None:
+            continue
+        seen[rel] = doc
+        jobs = doc.get("jobs") if isinstance(doc.get("jobs"), dict) else {}
+        steps = [s for j in jobs.values() if isinstance(j, dict) for s in steps_of(j)]
+        steps += steps_of(doc.get("runs") or {})
+        for step in steps:
+            if str(step.get("uses", "")).startswith("./"):
+                queue.append((local_path(step["uses"]), inside))
+        for job in jobs.values():
+            if isinstance(job, dict) and str(job.get("uses", "")).startswith("./") and (inside or "secrets" in job):
+                queue.append((local_path(job["uses"]), True))
+    return seen
+
+
+def check_supply(files):
+    """A release restores no cache and runs no action that can change under its name."""
+    bad = []
+    for rel, doc in files.items():
+        jobs = doc.get("jobs") if isinstance(doc.get("jobs"), dict) else {}
+        units = [("job %s" % n, j) for n, j in jobs.items() if isinstance(j, dict)]
+        if "runs" in doc:
+            units.append(("the action", doc["runs"]))
+        for label, unit in units:
+            for step in [unit] + steps_of(unit):
+                uses = str(step.get("uses", ""))
+                if not uses or uses.startswith("./"):
+                    continue
+                at = "%s, %s" % (rel, label)
+                if not PINNED.match(uses):
+                    bad.append("%s: %s is not pinned by a full commit id" % (at, uses))
+                action = uses.split("@")[0]
+                w = step.get("with") or {}
+                if action == "actions/cache" or action.startswith("actions/cache/"):
+                    bad.append("%s: %s restores or saves a cache; a release builds from its pins" % (at, action))
+                elif action in CACHES_BY_DEFAULT:
+                    name, off = CACHES_BY_DEFAULT[action]
+                    if w.get(name) is not off:
+                        bad.append("%s: %s keeps a cache unless told not to (%s: %s)" % (at, action, name, str(off).lower()))
+                if action not in CACHES_BY_DEFAULT:
+                    for name in CACHE_INPUTS:
+                        if w.get(name) not in (None, "", False):
+                            bad.append("%s: %s is told to use a cache (%s)" % (at, action, name))
+    return bad
+
+
+# The leak check each platform's build needs. None: no runner can run one for it yet.
+LEAKS = {"build-windows": "windows-leaks", "build-macos": "mac-leaks", "build-linux": "linux-leaks",
+         "build-cli": "linux-leaks", "build-cli-router": "linux-leaks", "build-android": "android-leaks",
+         "build-ios": None}
+# And the plan output that says the platform of a check is being built.
+BUILT = {"windows-leaks": ("windows",), "mac-leaks": ("macos_any",), "linux-leaks": ("linux", "cli"),
+         "android-leaks": ("android",)}
+PLATFORMS = ("windows", "macos_any", "linux", "cli", "android", "ios")
+EXPR_TOKEN = re.compile(r"\s*('(?:[^']|'')*'|&&|\|\||==|!=|!|\(|\)|[A-Za-z_][A-Za-z0-9_.*-]*)")
+STATUS = ("success(", "failure(", "always(", "cancelled(")
+
+
+def evaluate(expr, names, functions):
+    """The part of GitHub's expression language the job conditions of release.yml use."""
+    tokens, at = [], 0
+    while at < len(expr):
+        m = EXPR_TOKEN.match(expr, at)
+        if not m:
+            if expr[at:].strip():
+                raise ValueError("cannot read %r in %r" % (expr[at:], expr))
+            break
+        tokens.append(m.group(1))
+        at = m.end()
+
+    def take(want=None):
+        token = tokens.pop(0)
+        if want is not None and token != want:
+            raise ValueError("expected %r in %r" % (want, expr))
+        return token
+
+    def either():
+        value = both()
+        while tokens and tokens[0] == "||":
+            take()
+            other = both()
+            value = value or other
+        return value
+
+    def both():
+        value = equal()
+        while tokens and tokens[0] == "&&":
+            take()
+            other = equal()
+            value = value and other
+        return value
+
+    def equal():
+        value = unary()
+        while tokens and tokens[0] in ("==", "!="):
+            op = take()
+            other = unary()
+            value = (value == other) if op == "==" else (value != other)
+        return value
+
+    def unary():
+        token = take()
+        if token == "!":
+            return not unary()
+        if token == "(":
+            value = either()
+            take(")")
+            return value
+        if token.startswith("'"):
+            return token[1:-1].replace("''", "'")
+        if token in ("true", "false"):
+            return token == "true"
+        if tokens and tokens[0] == "(":
+            take()
+            take(")")
+            return functions[token]()
+        return names.get(token, "")
+
+    value = either()
+    if tokens:
+        raise ValueError("left over %r in %r" % (tokens, expr))
+    return value
+
+
+def simulate(doc, built, gate="required", signed=True, outcome=None):
+    """Each job's result as GitHub would give it. `outcome` fixes the result of a job that runs; a job
+    named in it with 'skipped' is skipped whatever its `if` says."""
+    outcome = outcome or {}
+    jobs = doc["jobs"]
+    names = {"inputs.gate": gate}
+    for p in PLATFORMS:
+        names["needs.plan.outputs.%s" % p] = "true" if p in built else "false"
+    every = set(PLATFORMS) <= set(built)
+    names["needs.plan.outputs.signed"] = "true" if signed else "false"
+    names["needs.plan.outputs.publish"] = "true" if every and signed else "false"
+    result, ancestors = {}, {}
+    while len(result) < len(jobs):
+        ready = [n for n, j in jobs.items() if n not in result and all(d in result for d in needs_of(j))]
+        if not ready:
+            raise ValueError("the jobs' needs form a ring")
+        for name in ready:
+            job = jobs[name]
+            needs = needs_of(job)
+            ancestors[name] = set(needs).union(*[ancestors[d] for d in needs]) if needs else set()
+            cond = unwrap(job["if"]) if "if" in job else "true"
+            status = [result[a] for a in ancestors[name]]
+            functions = {"success": lambda: all(r == "success" for r in status),
+                         "failure": lambda: any(r == "failure" for r in status),
+                         "cancelled": lambda: False, "always": lambda: True}
+            runs = bool(evaluate(cond, names, functions))
+            if not any(f in cond for f in STATUS):
+                runs = runs and functions["success"]()
+            fixed = outcome.get(name)
+            result[name] = "skipped" if not runs or fixed == "skipped" else (fixed or "success")
+            names["needs.%s.result" % name] = result[name]
+    return result
+
+
+def check_leaks(doc):
+    """A platform whose leak check is not green is not built, and nothing is published; `gate: skip`
+    alone leaves the checks out, and the run says so."""
+    bad = []
+    label = "release.yml"
+    jobs = doc.get("jobs") if isinstance(doc.get("jobs"), dict) else {}
+    for name in sorted(n for n in jobs if n.startswith("build-")):
+        if name not in LEAKS:
+            bad.append("%s, job %s: name its leak check here (LEAKS), or say that there is none" % (label, name))
+        elif LEAKS[name] and LEAKS[name] not in needs_of(jobs[name]):
+            bad.append("%s, job %s: must need %s" % (label, name, LEAKS[name]))
+    for leak in sorted(BUILT):
+        job = jobs.get(leak)
+        if not isinstance(job, dict):
+            bad.append("%s: the job %s is missing" % (label, leak))
+            continue
+        uses = "./.github/workflows/%s.yml" % leak
+        if job.get("uses") != uses or "secrets" in job or "with" in job or job.get("continue-on-error"):
+            bad.append("%s, job %s: calls %s with no secret and no input, so it checks the commit being released "
+                       "with the pins that commit holds" % (label, leak, uses))
+        path = os.path.join(ROOT, local_path(uses))
+        if os.path.isfile(path):
+            with open(path, encoding="utf-8") as f:
+                called = yaml.safe_load(f)
+            if "workflow_call" not in triggers(called):
+                bad.append("%s: %s cannot be called (no workflow_call)" % (label, uses))
+    if bad:
+        return bad
+    told = [s for s in steps_of(jobs.get("plan") or {}) if "inputs.gate == 'skip'" in str(s.get("if"))
+            and "GITHUB_STEP_SUMMARY" in str(s.get("run")) and "leak" in str(s.get("run"))]
+    if len(told) != 1:
+        bad.append("%s, job plan: a step must write on the run's summary that the leak checks are skipped (gate: skip)" % label)
+    builds = [n for n in LEAKS if n in jobs]
+    after = [n for n in jobs if n.startswith(("publish-", "check-", "staple-", "notarise-")) or n == "speed"]
+    everything = list(PLATFORMS)
+    try:
+        for signed in (True, False):
+            run = "a signed run" if signed else "a dry run"
+            green = simulate(doc, everything, signed=signed)
+            want = builds + list(BUILT) + (after if signed else ["check-windows-installer", "speed"])
+            for name in want:
+                if green.get(name) != "success":
+                    bad.append("%s: %s with every check green must run %s" % (label, run, name))
+            for leak in BUILT:
+                for red in ("failure", "cancelled", "skipped"):
+                    got = simulate(doc, everything, signed=signed, outcome={leak: red})
+                    for name in builds:
+                        held = LEAKS[name] == leak
+                        if (got[name] == "success") == held:
+                            bad.append("%s: %s with %s %s: %s is %s" % (label, run, leak, red, name, got[name]))
+                    for name in [n for n in jobs if n.startswith("publish-")]:
+                        if got[name] != "skipped":
+                            bad.append("%s: %s with %s %s must publish nothing (%s runs)" % (label, run, leak, red, name))
+        skipped = simulate(doc, everything, gate="skip")
+        for name in builds + after:
+            if skipped.get(name) != "success":
+                bad.append("%s: gate: skip must still run %s" % (label, name))
+        for leak in BUILT:
+            if skipped[leak] != "skipped":
+                bad.append("%s: gate: skip must leave %s out" % (label, leak))
+        for leak, outputs_of in BUILT.items():
+            others = [p for p in PLATFORMS if p not in outputs_of]
+            got = simulate(doc, others)
+            if got[leak] != "skipped":
+                bad.append("%s: %s runs though its platform is not built" % (label, leak))
+            for name in builds:
+                if LEAKS[name] != leak and got[name] != "success" and name in (
+                        "build-windows", "build-macos", "build-android", "build-ios"):
+                    bad.append("%s: without %s's platform %s must still be built" % (label, leak, name))
+        for name in ("gate", "release_version", "plan"):
+            got = simulate(doc, everything, outcome={name: "failure"})
+            for job in builds + [n for n in jobs if n.startswith("publish-")]:
+                if got[job] != "skipped":
+                    bad.append("%s: with %s red, %s must not run" % (label, name, job))
+    except (ValueError, KeyError) as error:
+        bad.append("%s: the job conditions could not be read: %s" % (label, error))
+    return bad
+
+
+# Secrets a signed run may go without: the closed module (an open checkout releases without it) and the
+# token with a fallback.
+OPTIONAL = ("EXT_MODULE_DEPLOY_KEY", "EXT_MODULE_REPO", "RELEASE_TOKEN", "GITHUB_TOKEN")
+PREFLIGHT = "release-secrets.sh"
+
+
+def names_read(node):
+    return {name for path, text in walk(node) for name, _ in secret_reads(path, text) if name}
+
+
+def check_preflight(doc):
+    """A signed run that lacks a secret stops and names it, before the job does anything else with one."""
+    bad = []
+    for jobname, job in (doc.get("jobs") or {}).items():
+        if not isinstance(job, dict) or jobname == "gate":
+            continue
+        steps = steps_of(job)
+        needed = names_read([s for s in steps] + [job.get("env") or {}]) - set(HARMLESS) - set(OPTIONAL)
+        if not needed:
+            continue
+        label = "release.yml, job %s" % jobname
+        at = [i for i, s in enumerate(steps) if PREFLIGHT in str(s.get("run"))]
+        if len(at) != 1:
+            bad.append("%s: one step must run scripts/%s for its secrets (%s)" % (label, PREFLIGHT, ", ".join(sorted(needed))))
+            continue
+        step = steps[at[0]]
+        if step.get("continue-on-error") or not (signed_job(job) or unwrap(step.get("if", "")) == SIGNED):
+            bad.append("%s: the step that checks the secrets runs in every signed run and can fail it" % label)
+        env = step.get("env") or {}
+        for name in sorted(needed):
+            if env.get("HAS_" + name) != "${{ secrets.%s != '' }}" % name or not re.search(r"\b%s\b" % name, str(step.get("run"))):
+                bad.append("%s: the step that checks the secrets leaves out %s" % (label, name))
+        if any(names_read(s) - set(HARMLESS) - set(OPTIONAL) for s in steps[:at[0]]):
+            bad.append("%s: a step reads a secret before the secrets are checked" % label)
+    return bad
+
+
+def check_preflight_script(scripts):
+    script = os.path.join(scripts, "release-secrets.sh")
+    if not os.path.isfile(script):
+        return ["scripts/release-secrets.sh is missing"]
+    bad = []
+    with tempfile.TemporaryDirectory() as tmp:
+        cases = (("all there", {"HAS_A_KEY": "true", "HAS_B_KEY": "true"}, 0, ()),
+                 ("one missing", {"HAS_A_KEY": "true", "HAS_B_KEY": "false"}, 1, ("B_KEY",)),
+                 ("one not told", {"HAS_A_KEY": "true"}, 1, ("B_KEY",)),
+                 ("both missing", {}, 1, ("A_KEY", "B_KEY")))
+        for what, env, want, named in cases:
+            r = run(script, "A_KEY", "B_KEY", env=env, cwd=tmp)
+            if r.returncode != want or not all(n in r.stdout + r.stderr for n in named):
+                bad.append("release-secrets.sh: %s (exit %d, said %r)" % (what, r.returncode, r.stdout + r.stderr))
+        if run(script, env={}, cwd=tmp).returncode == 0:
+            bad.append("release-secrets.sh: passes when it is asked about nothing")
+    return bad
+
+
+# The workflows that hold a store's or a publisher's credential.
+CREDENTIALS = (RELEASE, ".github/workflows/play-listing.yml", ".github/workflows/cli-repo.yml",
+               ".github/workflows/cli-repo-resign.yml")
+
+
+def check_credentials(rel, doc):
+    """No secret for a whole job, and no package of Python's beside one unless its file and hash were
+    named: it is installed in a step of its own, before any secret reaches the job."""
+    bad = []
+    for path, text in walk({"env": doc.get("env") or {},
+                            "jobs": {n: {"env": j.get("env") or {}} for n, j in doc["jobs"].items()}}):
+        for name, _ in secret_reads(path, text):
+            if name not in HARMLESS:
+                bad.append("%s, %s: secrets.%s is in the environment of every step; give it to the step that needs it"
+                           % (rel, where(doc, path), name))
+    for jobname, job in doc["jobs"].items():
+        steps = steps_of(job)
+        secretive = [i for i, s in enumerate(steps)
+                     if names_read(s) - set(HARMLESS) - set(OPTIONAL) and PREFLIGHT not in str(s.get("run"))]
+        for i, step in enumerate(steps):
+            script = str(step.get("run", ""))
+            for line in script.splitlines():
+                if not re.search(r"\bpip[3]?[\"']?\s+install\b", line) or line.lstrip().startswith("#"):
+                    continue
+                label = "%s, job %s, step '%s'" % (rel, jobname, step.get("name"))
+                if "--require-hashes" not in line or "--only-binary" not in line or not re.search(r"-r \S*requirements-[a-z]+\.txt", line):
+                    bad.append("%s: pip install takes a requirements file with hashes (--require-hashes --only-binary=:all: -r ...)" % label)
+                if i in secretive:
+                    bad.append("%s: installs packages while a secret is in its environment" % label)
+                if any(k < i for k in secretive):
+                    bad.append("%s: installs packages after a secret has been in the job" % label)
+    return bad
+
+
+def check_requirements():
+    bad = []
+    for name in ("requirements-play.txt", "requirements-apple.txt"):
+        path = os.path.join(SCRIPTS, name)
+        if not os.path.isfile(path):
+            bad.append("scripts/%s is missing" % name)
+            continue
+        with open(path, encoding="utf-8") as f:
+            text = f.read().replace("\\\n", " ")
+        lines = [l.strip() for l in text.splitlines() if l.strip() and not l.lstrip().startswith("#")]
+        for line in lines:
+            if not re.match(r"^[A-Za-z0-9._-]+==[A-Za-z0-9.]+(\s*;[^-]+)?(\s+--hash=sha256:[0-9a-f]{64})+$", line):
+                bad.append("scripts/%s: not one exact version with its hashes: %s" % (name, line[:60]))
+        if not lines:
+            bad.append("scripts/%s names nothing" % name)
+    return bad
+
+
+def check_assets(doc):
+    """The sums name each file once: what is for a reader of stack traces is no release asset."""
+    bad = []
+    for jobname, job in doc["jobs"].items():
+        for step in steps_of(job):
+            w = step.get("with") or {}
+            if (str(step.get("uses", "")).startswith("actions/upload-artifact@")
+                    and str(w.get("name", "")).startswith("Ghostlane-") and "symbols" in str(w.get("path"))):
+                bad.append("release.yml, job %s: the native symbols are in an artifact the release takes" % jobname)
+    sums = [s for s in steps_of(doc["jobs"]["publish-nightly"]) if s.get("name") == "Generate checksums and release notes"]
+    if len(sums) != 1 or "uniq -d" not in str(sums[0].get("run")):
+        bad.append("release.yml, job publish-nightly: must stop when two assets share a name, before it writes their sums")
     return bad
 
 
@@ -1009,7 +1458,60 @@ def selftest(release, gate, scripts):
          lambda d: next(s for s in j(d)["verdict"]["steps"] if s.get("id") == "skipped")["env"].update({"REASON": "${{ inputs.skip_reason }}"}),
          "must take a dry run's fixed reason"),
     )
-    bad = planted(release, check_release, release_plants) + planted(gate, check_gate, gate_plants)
+    build = lambda d, n: d["jobs"][n]  # noqa: E731
+    supply = lambda d: check_supply({RELEASE: d})  # noqa: E731
+    add = lambda d, n, step: build(d, n)["steps"].append(step)  # noqa: E731
+    a40 = "@" + "a" * 40
+    supply_plants = (
+        ("a restored cache", lambda d: add(d, "build-linux", {"uses": "actions/cache/restore" + a40}), "restores or saves a cache"),
+        ("a kept cache", lambda d: add(d, "build-android", {"uses": "actions/cache" + a40}), "restores or saves a cache"),
+        ("Gradle's cache left on", lambda d: next(s for s in build(d, "build-android")["steps"] if "setup-gradle" in str(s.get("uses"))).pop("with"),
+         "keeps a cache unless told not to"),
+        ("Go's cache left on", lambda d: add(d, "build-linux", {"uses": "actions/setup-go" + a40}), "keeps a cache unless told not to"),
+        ("a cache switched on", lambda d: add(d, "build-linux", {"uses": "actions/setup-node" + a40, "with": {"cache": "npm"}}), "is told to use a cache"),
+        ("an action by its tag", lambda d: add(d, "build-linux", {"uses": "some/action@v1"}), "is not pinned by a full commit id"),
+    )
+    leak_plants = (
+        ("a build that does not need its check", lambda d: build(d, "build-android")["needs"].remove("android-leaks"), "must need android-leaks"),
+        ("a build that runs whatever its check said",
+         lambda d: build(d, "build-linux").update({"if": "!cancelled() && needs.plan.outputs.linux == 'true' && needs.gate.result == 'success' && needs.release_version.result == 'success'"}),
+         "linux-leaks failure: build-linux is success"),
+        ("a build that takes a check skipped for no reason",
+         lambda d: build(d, "build-windows").update({"if": build(d, "build-windows")["if"].replace("inputs.gate == 'skip' && ", "")}),
+         "windows-leaks skipped: build-windows is success"),
+        ("a check that runs when its platform is not built", lambda d: build(d, "mac-leaks").pop("if"), "runs though its platform is not built"),
+        ("a build that a skipped check takes with it", lambda d: build(d, "build-android").update({"if": "needs.plan.outputs.android == 'true'"}),
+         "gate: skip must still run build-android"),
+        ("a docker image that a skipped check takes with it",
+         lambda d: build(d, "publish-cli-docker").update({"if": SIGNED + " && needs.publish-nightly.result == 'success' && needs.build-cli.result == 'success'"}),
+         "gate: skip must still run publish-cli-docker"),
+        ("a check that is handed a secret", lambda d: build(d, "linux-leaks").update({"secrets": "inherit"}), "with no secret and no input"),
+        ("a skip nobody is told of", lambda d: build(d, "plan")["steps"].remove(next(s for s in build(d, "plan")["steps"] if "inputs.gate == 'skip'" in str(s.get("if")))),
+         "must write on the run's summary"),
+    )
+    preflight_plants = (
+        ("a signed build that does not ask for its key",
+         lambda d: next(s for s in build(d, "build-android")["steps"] if PREFLIGHT in str(s.get("run")))["env"].pop("HAS_ANDROID_RELEASE_KEY_ALIAS"),
+         "leaves out ANDROID_RELEASE_KEY_ALIAS"),
+        ("a signed build that asks for nothing",
+         lambda d: build(d, "build-macos")["steps"].remove(next(s for s in build(d, "build-macos")["steps"] if PREFLIGHT in str(s.get("run")))),
+         "one step must run scripts/release-secrets.sh"),
+    )
+    credential_plants = (
+        ("a store account for a whole job", lambda d: build(d, "build-android")["env"].update({"P": "${{ %s && secrets.PLAY_SERVICE_ACCOUNT_JSON || '' }}" % SIGNED}),
+         "is in the environment of every step"),
+        ("a package by name alone", lambda d: add(d, "build-linux", {"name": "p", "run": "pip install requests"}), "takes a requirements file with hashes"),
+        ("packages after a secret", lambda d: add(d, "build-android", {"name": "p", "run": "pip install --require-hashes --only-binary=:all: -r scripts/requirements-play.txt"}),
+         "installs packages after a secret"),
+    )
+    asset_plants = (
+        ("symbols among the assets", lambda d: next(s for s in build(d, "build-android")["steps"] if (s.get("with") or {}).get("name") == "Ghostlane-android-apks")["with"].update({"path": "olcbox/dist/symbols/**"}),
+         "the native symbols are in an artifact"),
+    )
+    bad = planted(release, supply, supply_plants) + planted(release, check_leaks, leak_plants)
+    bad += planted(release, check_preflight, preflight_plants) + planted(release, check_assets, asset_plants)
+    bad += planted(release, lambda d: check_credentials(RELEASE, d), credential_plants)
+    bad += planted(release, check_release, release_plants) + planted(gate, check_gate, gate_plants)
 
     # And the other way round: a leg without a secret that asks for all three
     # is let through, so the check refuses the missing guard and not the leg.
@@ -1211,8 +1713,19 @@ if dry_workflow is not None:
     bad += check_dry_workflow(dry_workflow)
 if release is not None:
     bad += check_stable_names(release, STABLE_NAMES)
+    bad += check_supply(released_files(lambda rel: load(rel, bad)))
+    bad += check_leaks(release)
+    bad += check_preflight(release)
+    bad += check_assets(release)
+bad += check_preflight_script(SCRIPTS)
+bad += check_requirements()
+for rel in CREDENTIALS:
+    doc = load(rel, bad)
+    if doc is not None:
+        bad += check_credentials(rel, doc)
 bad += check_decide(SCRIPTS)
 bad += check_pin(SCRIPTS)
+bad += check_notes(SCRIPTS)
 bad += check_resolve(SCRIPTS)
 bad += check_report(SCRIPTS)
 if not bad:
@@ -1227,5 +1740,7 @@ print("ok   a dry run reads no signing, store or publish secret, has no write pe
 print("ok   the gate walks no leg in a dry run or on a branch under rust/, and a push there starts none")
 print("ok   off main a run is dry unless signed_head is its commit; a run that signs refuses a core pin off `ghostlane`")
 print("ok   the Windows installers are finished before anything reads them, their programs are signed before they are packed, and both are checked in a dry run too")
+print("ok   a release restores no cache, pins every action, and builds a platform only past its leak check")
+print("ok   a signed run names the secret it lacks; no secret is a whole job's, and Python's packages are pinned by hash")
 print("ok   every planted violation was found")
 PY

@@ -156,14 +156,13 @@ enum RoomListTests {
         check(RoomList.read(sealed, open: refuses) == .unreadable, "another key: no list")
         check(RoomList.parse(sealed, keyHex: key, carrier: "telemost") == nil, "no key: no rooms")
 
-        // A plain list never reaches the opener; a base64 one it refuses is
-        // still read as base64: neither is mangled by a key in hand.
-        asked = []
-        check(RoomList.read(body, open: opener) == .text(body), "a plain list with a key in hand")
-        check(asked.isEmpty, "a body with lines is never handed to the opener")
-        check(RoomList.read(encoded, open: refuses) == .text(body), "a base64 list with a key in hand")
-        check(RoomList.parse(encoded, keyHex: key, carrier: "telemost", open: refuses) == RoomList.parse(body, keyHex: key, carrier: "telemost"),
-              "the same rooms either way")
+        // A list asked for encrypted that answers in the clear is no list, as it
+        // stands or in base64: anyone on the way could have written it.
+        check(RoomList.read(body, open: refuses) == .unreadable, "a plain answer with a key in hand")
+        check(RoomList.read(encoded, open: refuses) == .unreadable, "a base64 answer with a key in hand")
+        check(RoomList.parse(encoded, keyHex: key, carrier: "telemost", open: refuses) == nil, "and no rooms of it")
+        check(RoomList.read(body) == .text(body), "without a key a plain list is read as ever")
+        check(!asked.isEmpty, "the opener was asked")
         check(RoomList.read("not a subscription at all", open: refuses) == .unreadable, "prose is no list")
     }
 

@@ -51,9 +51,9 @@ class MacOsTunControllerTest {
     private val running = """{"ok":true,"state":"running","pid":5,"logTail":"","protocol":2}"""
     private val idle3 = """{"ok":true,"state":"idle","logTail":"","protocol":4,"hold":false}"""
 
-    /** The helper the app ships now: it runs hev from a `tun` request (protocol 5). */
-    private val idleHeld5 = """{"ok":true,"state":"idle","logTail":"","protocol":5,"hold":true}"""
-    private val idle5 = """{"ok":true,"state":"idle","logTail":"","protocol":5,"hold":false}"""
+    /** The helper the app ships now: it holds the traffic with every tunnel (protocol 6). */
+    private val idleHeld6 = """{"ok":true,"state":"idle","logTail":"","protocol":6,"hold":true}"""
+    private val idle6 = """{"ok":true,"state":"idle","logTail":"","protocol":6,"hold":false}"""
     private val runningHeld = """{"ok":true,"state":"running","pid":5,"logTail":"","protocol":4,"hold":true}"""
     private val idleHeld = """{"ok":true,"state":"idle","logTail":"","protocol":4,"hold":true}"""
 
@@ -98,10 +98,10 @@ class MacOsTunControllerTest {
     // that stands the tunnel has to come first, and a helper that can hold
     // none is not asked for one.
     @Test fun aConnectLearnsWhetherABlockStandsAndWhetherTheHelperCanHoldOne() {
-        withFakeDaemon(listOf(idleHeld5)) { daemon ->
+        withFakeDaemon(listOf(idleHeld6)) { daemon ->
             val controller = MacOsTunController({}, TunnelDaemonClient(daemon.path), { emptyList() })
             assertEquals(
-                MacOsTunController.Helper(blockStands = true, canHold = true, runsLines = true),
+                MacOsTunController.Helper(blockStands = true, current = true),
                 runBlocking { controller.helperNow() }
             )
             assertTrue(controller.blockStands)
@@ -110,14 +110,14 @@ class MacOsTunControllerTest {
         // is told to stop, says it has, and can hold nothing.
         withFakeDaemon(listOf(idle, idle)) { daemon ->
             val controller = MacOsTunController({}, TunnelDaemonClient(daemon.path), { emptyList() })
-            assertEquals(MacOsTunController.Helper(blockStands = false, canHold = false), runBlocking { controller.helperNow() })
+            assertEquals(MacOsTunController.Helper(blockStands = false, current = false), runBlocking { controller.helperNow() })
             assertEquals(listOf("status", "stop"), daemon.verbs)
         }
         // No helper at all: nothing stands, and nothing can be asked for.
         val absent = MacOsTunController(
             {}, TunnelDaemonClient(Path.of("/var/run/org.olcbox.app.tunneld.missing")), { emptyList() }
         )
-        assertEquals(MacOsTunController.Helper(blockStands = false, canHold = false), runBlocking { absent.helperNow() })
+        assertEquals(MacOsTunController.Helper(blockStands = false, current = false), runBlocking { absent.helperNow() })
     }
 
     // A helper from the build before hev cannot be asked for an engine's
@@ -128,14 +128,14 @@ class MacOsTunControllerTest {
         listOf(
             idleHeld,
             """{"ok":false,"error":"the tunnel helper was updated and is restarting","restarting":true,"logTail":"","hold":true}""",
-            idle5,
-            idleHeld5
+            idle6,
+            idleHeld6
         )
     ) { daemon ->
         val log = mutableListOf<String>()
         val controller = MacOsTunController(log::add, TunnelDaemonClient(daemon.path), { emptyList() })
         assertEquals(
-            MacOsTunController.Helper(blockStands = true, canHold = true, runsLines = true),
+            MacOsTunController.Helper(blockStands = true, current = true),
             runBlocking { controller.helperNow() }
         )
         assertEquals(listOf("status", "stop", "status", "status"), daemon.verbs)
@@ -150,14 +150,14 @@ class MacOsTunControllerTest {
         listOf(
             idle,
             """{"ok":false,"error":"the tunnel helper was updated and is restarting","restarting":true,"logTail":""}""",
-            idle5,
-            idleHeld5
+            idle6,
+            idleHeld6
         )
     ) { daemon ->
         val log = mutableListOf<String>()
         val controller = MacOsTunController(log::add, TunnelDaemonClient(daemon.path), { emptyList() })
         assertEquals(
-            MacOsTunController.Helper(blockStands = true, canHold = true, runsLines = true),
+            MacOsTunController.Helper(blockStands = true, current = true),
             runBlocking { controller.helperNow() }
         )
         assertEquals(listOf("status", "stop", "status", "status"), daemon.verbs)
@@ -171,17 +171,16 @@ class MacOsTunControllerTest {
         listOf(
             idleHeldBeforeLines,
             """{"ok":false,"error":"the tunnel helper was updated and is restarting","restarting":true,"logTail":"","hold":true}""",
-            idleHeld5,
-            idleHeld5
+            idleHeld6,
+            idleHeld6
         )
     ) { daemon ->
         val controller = MacOsTunController({}, TunnelDaemonClient(daemon.path), { emptyList() })
         assertEquals(
-            MacOsTunController.Helper(blockStands = true, canHold = true, runsLines = true),
+            MacOsTunController.Helper(blockStands = true, current = true),
             runBlocking { controller.helperNow() }
         )
         assertEquals("\"keep\"", daemon.request(1)["hold"].toString())
-        assertTrue(controller.runsLineUnder(killSwitch = false), "a block that stands is reason enough")
     }
 
     // And when the one on disk is no newer, it is what there is: it holds, and
@@ -196,27 +195,9 @@ class MacOsTunControllerTest {
     ) { daemon ->
         val controller = MacOsTunController({}, TunnelDaemonClient(daemon.path), { emptyList() })
         assertEquals(
-            MacOsTunController.Helper(blockStands = true, canHold = true, runsLines = false),
+            MacOsTunController.Helper(blockStands = true, current = false),
             runBlocking { controller.helperNow() }
         )
-        assertFalse(controller.runsLineUnder(killSwitch = true))
-    }
-
-    // A room's engine is the helper's to run under the switch, and where its
-    // block stands; with neither it is the app's own child, as ever.
-    @Test fun aRoomsEngineIsTheHelpersUnderTheSwitchAndBehindABlock() {
-        withFakeDaemon(listOf(idle5)) { daemon ->
-            val controller = MacOsTunController({}, TunnelDaemonClient(daemon.path), { emptyList() })
-            assertFalse(controller.runsLineUnder(killSwitch = true), "not before the helper has been asked")
-            runBlocking { controller.helperNow() }
-            assertTrue(controller.runsLineUnder(killSwitch = true))
-            assertFalse(controller.runsLineUnder(killSwitch = false))
-        }
-        withFakeDaemon(listOf(idleHeld5)) { daemon ->
-            val controller = MacOsTunController({}, TunnelDaemonClient(daemon.path), { emptyList() })
-            runBlocking { controller.helperNow() }
-            assertTrue(controller.runsLineUnder(killSwitch = false))
-        }
     }
 
     // The helper runs the engine and says which process it is; the app holds
@@ -272,7 +253,7 @@ class MacOsTunControllerTest {
             withFakeDaemon(
                 listOf(
                     steppingAside,
-                    idle3,
+                    idle6,
                     """{"ok":true,"state":"idle","logTail":"","protocol":4,"hold":false,"line":${child.pid()},"program":"/x/olcrtc"}"""
                 )
             ) { daemon ->
@@ -327,31 +308,8 @@ class MacOsTunControllerTest {
     // A helper that is carrying a tunnel is not told to stop to find out how old it is.
     @Test fun aHelperFromBeforeThatIsCarryingATunnelIsLeftCarryingIt() = withFakeDaemon(listOf(running)) { daemon ->
         val controller = MacOsTunController({}, TunnelDaemonClient(daemon.path), { emptyList() })
-        assertEquals(MacOsTunController.Helper(blockStands = false, canHold = false), runBlocking { controller.helperNow() })
+        assertEquals(MacOsTunController.Helper(blockStands = false, current = false), runBlocking { controller.helperNow() })
         assertEquals(listOf("status"), daemon.verbs)
-    }
-
-    @Test fun aLineBehindATunWaitsUntilTheTunNamesPrograms() {
-        var asked = 0
-        val controller = MacOsTunController(
-            {}, TunnelDaemonClient(Path.of("/var/run/org.olcbox.app.tunneld.missing")), { emptyList() },
-            askTun = { name ->
-                assertEquals(DesktopTunNames.NAMES_PROGRAMS_PROBE, name)
-                if (++asked < 3) emptyList() else listOf(DesktopTunNames.NAMES_PROGRAMS_ANSWER)
-            }
-        )
-        assertTrue(runBlocking { controller.awaitNamesPrograms(timeoutMs = 5_000) })
-        assertEquals(3, asked)
-    }
-
-    @Test fun aTunThatNeverNamesAProgramIsNotWaitedOnForEver() {
-        val log = mutableListOf<String>()
-        val controller = MacOsTunController(
-            log::add, TunnelDaemonClient(Path.of("/var/run/org.olcbox.app.tunneld.missing")), { emptyList() },
-            askTun = { emptyList() }
-        )
-        assertFalse(runBlocking { controller.awaitNamesPrograms(timeoutMs = 400) })
-        assertTrue(log.any { "starting the line anyway" in it }, log.toString())
     }
 
     @Test fun theTunsNameIsOneNoInterfaceHas() {

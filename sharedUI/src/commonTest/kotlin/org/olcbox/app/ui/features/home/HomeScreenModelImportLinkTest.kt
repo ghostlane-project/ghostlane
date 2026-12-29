@@ -84,6 +84,14 @@ class HomeScreenModelImportLinkTest {
     private val realityLink = "vless://11111111-1111-1111-1111-111111111111@1.2.3.4:443" +
         "?security=reality&encryption=none&pbk=PUBKEY&sid=ab12&fp=chrome&sni=www.example.com&flow=xtls-rprx-vision&type=tcp#DE"
 
+    @Test fun anImportSaysHowManyLinesWereLeftOutAndWhy() = runTest {
+        val vm = viewModel()
+        val said = CompletableDeferred<String>()
+        vm.onImportFullConfig("$realityLink\nssr://abc\nvless://broken", {}, { said.complete(it) })
+
+        assertEquals("Added: 1. Left out: 2 (not supported: 1 · damaged: 1).", awaitForReal(said))
+    }
+
     @Test fun stopDuringLowestRankingCancelsThePendingStart() = runTest {
         source.stored = LocationBundleV4(
             activeLocationId = "one",
@@ -448,7 +456,7 @@ class HomeScreenModelImportLinkTest {
         httpClient = HttpClient(MockEngine { request ->
             if (request.url.host == "partner.example.com") {
                 respond(
-                    content = "vless://00000000-0000-0000-0000-000000000000@127.0.0.1:1?type=tcp&security=none#No%20room",
+                    content = "vless://00000000-0000-0000-0000-000000000000@198.51.100.7:1?type=tcp&security=none#No%20room",
                     headers = headersOf(
                         "x-hwid-max-devices-reached" to listOf("true"),
                         "announce" to listOf("No room for this device")
@@ -675,7 +683,7 @@ class HomeScreenModelImportLinkTest {
             httpClient = HttpClient(MockEngine {
                 if (refusing) {
                     respond(
-                        content = "vless://00000000-0000-0000-0000-000000000000@127.0.0.1:1?type=tcp&security=none#No%20room",
+                        content = "vless://00000000-0000-0000-0000-000000000000@198.51.100.7:1?type=tcp&security=none#No%20room",
                         headers = headersOf(
                             "x-hwid-max-devices-reached" to listOf("true"),
                             "announce" to listOf("No room for this device")

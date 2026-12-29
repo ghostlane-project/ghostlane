@@ -7,7 +7,7 @@
 // loopback and the mapped forms), less the addresses the tun is told to keep
 // out of itself, as the fewest prefixes that cover the rest. That is the
 // shape auto_route laid on this system with a server excluded
-// (docs/macos-tunnel-daemon.md: `1`, `2/7`, `4/6`, ... split around the
+// (docs/dev/macos-tunnel-daemon.md: `1`, `2/7`, `4/6`, ... split around the
 // server's /32), and it needs no gateway: an address kept out is a hole in
 // what goes into the tun, so it leaves by whatever route the machine had
 // for it, on whichever network the machine is on now. The local network

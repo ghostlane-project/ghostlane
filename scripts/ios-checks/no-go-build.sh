@@ -51,7 +51,7 @@ for rel in (".github/workflows/ios-frameworks.yml", "scripts/build-cores-ios.sh"
 
 # 2. Nothing live names them. Docs and plans are history and are not read.
 names = re.compile(r"ios-frameworks|build-cores-ios|fetch-cores-ios|fetchCoresIos|buildOlcrtcIos")
-live_roots = [".github", "scripts", "sharedUI", "iosApp", "androidApp", "desktopApp", "cli", "Makefile", "build.gradle.kts"]
+live_roots = [".github", "scripts", "sharedUI", "iosApp", "androidApp", "desktopApp", "cli", "build.gradle.kts"]
 skip = {os.path.join("scripts", "ios-checks", "no-go-build.sh")}
 hits = []
 for top in live_roots:

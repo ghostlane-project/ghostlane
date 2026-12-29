@@ -1,0 +1,11 @@
+{
+  "theme.docs.versions.unmaintainedVersionLabel": {
+    "message": "You are reading the documentation of {siteTitle} {versionLabel}, an older version."
+  },
+  "theme.docs.versions.latestVersionSuggestionLabel": {
+    "message": "Read {latestVersionLink}."
+  },
+  "theme.docs.versions.latestVersionLinkLabel": {
+    "message": "the newest version"
+  }
+}

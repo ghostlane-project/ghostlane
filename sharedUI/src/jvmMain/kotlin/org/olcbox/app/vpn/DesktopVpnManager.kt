@@ -102,7 +102,11 @@ import org.olcbox.app.vpn.desktop.engine.RoomLaunch
 import org.olcbox.app.vpn.desktop.engine.RoomRequest
 import org.olcbox.app.vpn.desktop.engine.SessionHooks
 import org.olcbox.app.vpn.desktop.engine.desktopRulesHome
-import org.olcbox.app.vpn.desktop.engine.loginNeedsFront
+import org.olcbox.app.vpn.desktop.engine.roomNeedsFront
+import org.olcbox.app.vpn.desktop.HeldServer
+import org.olcbox.app.vpn.desktop.WindowsKillSwitch
+import org.olcbox.app.vpn.desktop.WindowsTrafficHold
+import org.olcbox.app.vpn.desktop.heldServer
 import org.olcbox.app.vpn.desktop.engine.host.HostAssets
 import org.olcbox.app.vpn.desktop.engine.host.HostExternal
 import org.olcbox.app.vpn.olc.ExternalModule
@@ -288,10 +292,22 @@ class DesktopVpnManager private constructor(
         enginesNaming = { olcRtcConfigNaming().takeIf { engine.room.rootBesideLinuxTun } },
         askingForPassword = { _askingForAdminPassword.value = it }
     )
+    /** What keeps the traffic in the Windows tunnel; see [WindowsKillSwitch] for when it outlives one. */
+    private val windowsHold = WindowsTrafficHold(::addLog)
     private val windowsTunController = WindowsTunController(
         ::addLog,
-        WindowsTunJournal(DesktopPaths.appDataDir().resolve("windows-tun.json"))
+        WindowsTunJournal(DesktopPaths.appDataDir().resolve("windows-tun.json")),
+        windowsHold
     )
+
+    /** The hold stands with no tunnel, because the kill switch kept it. */
+    @Volatile private var windowsHeldDown = false
+
+    /** A Windows tunnel carried traffic since the hold was laid. */
+    @Volatile private var windowsVerified = false
+
+    /** How often this session's tunnel program was started again behind the hold. */
+    private var windowsTunRestarts = 0
     private val macOsTunController = MacOsTunController(::addLog)
 
     /**
@@ -311,6 +327,14 @@ class DesktopVpnManager private constructor(
 
     /** What the engine's log said last, since this start, of a program that takes its connections over; null for nothing. */
     @Volatile private var takenOver: OlcrtcFailure.TakenOver? = null
+
+    /**
+     * Whether an engine has said so since the app was opened. The program that
+     * does it is the computer's and outlives a session, while a line says it
+     * only once it has dialled: the next tunnel is made with the way to its
+     * server from the start.
+     */
+    @Volatile private var takeoverKnown = false
 
     /** Whether this session has said that nothing gets out past that program ([tellOfTakenOver]). */
     private val saidTakenOver = AtomicBoolean()
@@ -486,7 +510,7 @@ class DesktopVpnManager private constructor(
 
                     setStatus(VpnStatus.Reconnecting)
                     addLog("Restarting desktop VPN for selected location")
-                    stopDesktopMode(finalStatus = false)
+                    stopDesktopMode(finalStatus = false, restarting = true)
 
                     if (requestGeneration != generation) return@withLock
                 }
@@ -526,7 +550,7 @@ class DesktopVpnManager private constructor(
         // Disconnected olcRTC rooms are deliberately not probed.
         //
         // There is no host to probe: a room is a meeting, not an address, so the only
-        // way to time one is `mobile.Ping`, which JOINS the room as a real client,
+        // way to time one is the room check, which JOINS the room as a real client,
         // waits for the session to become ready and tears it down. That is a genuine
         // peer occupying a node whose whole capacity is single digits, for a number
         // that is time-to-join rather than latency and is not comparable with the ICMP
@@ -568,7 +592,7 @@ class DesktopVpnManager private constructor(
 
     /** A kill switch's block stands with no tunnel in front of it: this machine's traffic goes nowhere. */
     private val holdsTraffic: Boolean
-        get() = linuxTunController.holdsTraffic || macOsTunController.holdsTraffic
+        get() = linuxTunController.holdsTraffic || macOsTunController.holdsTraffic || windowsHeldDown
 
     // Smart connect: the location's core, alone, on its own port and config.
     override suspend fun probeTransport(locationConfig: LocationConfig): Boolean? =
@@ -756,6 +780,7 @@ class DesktopVpnManager private constructor(
         _socksProxySettings.update { it.copy(killSwitch = enabled) }
         if (enabled) return
         val holding = holdsTraffic
+        if (windowsHeldDown) endWindowsHold()
         linuxTunController.endHold()
         if (DesktopPaths.os == DesktopOs.MacOS) {
             // The Mac's block is the helper's and needs no password to take
@@ -824,6 +849,9 @@ class DesktopVpnManager private constructor(
         if (DesktopPaths.os == DesktopOs.MacOS) {
             scope.launch {
                 mutex.withLock {
+                    // Proxies a run that was killed left pointing at a line that is gone.
+                    runCatching { proxyController.recover() }
+                        .onFailure { addLog("macOS proxy recovery failed: ${it.message}") }
                     val left = macOsTunController.findLeftover()
                     if (left.tunnelRuns) {
                         addLog("a tunnel from a previous run was still up; stopping it")
@@ -873,11 +901,17 @@ class DesktopVpnManager private constructor(
         takenOver = null
         saidTakenOver.set(false)
         setStatus(if (isRestart) VpnStatus.Reconnecting else VpnStatus.Connecting)
+        windowsTunRestarts = 0
+        // The block is the system-wide tunnel's: a session of another kind does not stand behind it.
+        if (DesktopMode.current() != DesktopMode.WindowsTun) endWindowsHold()
+        if (DesktopMode.current() != DesktopMode.MacTun) macOsTunController.endRestart()
 
         val active = locationsRepository.getActiveLocation()
         val location = active?.location?.normalized()
 
         if (active == null || location == null || !location.isComplete()) {
+            giveUpWindowsHold()
+            macOsTunController.endRestart()
             setStatus(VpnStatus.Error("No active location"))
             addLog("Add a valid location before starting desktop proxy")
             return
@@ -940,9 +974,9 @@ class DesktopVpnManager private constructor(
             val outsideLogin = outsideAppsLogin(outsideApps)
             // Read once, before the tun comes up: with it the system's list is the tun's as well.
             val machinesResolvers by lazy { DesktopDnsResolver.ownServers() }
-            val frontForLogin = loginNeedsFront(isOlcrtc, desktopMode == DesktopMode.SystemProxy, socksSettings.username)
+            val roomFront = roomNeedsFront(isOlcrtc, desktopMode == DesktopMode.SystemProxy)
             val coreRouting: Routing = if (
-                (rulesHome == DesktopRulesHome.Core && rulesApply) || outsideApps.isNotEmpty() || frontForLogin
+                (rulesHome == DesktopRulesHome.Core && rulesApply) || outsideApps.isNotEmpty() || roomFront
             ) {
                 val routing = routingSettings.toRules(
                     DesktopPaths.appDataDir().resolve("rulesets").toString(),
@@ -971,7 +1005,7 @@ class DesktopVpnManager private constructor(
                 // names) is taken away before the machine's own way out is
                 // read, and before the line asks for a name.
                 windowsTunController.sweep()
-                windowsWayOut = windowsTunController.physicalRoute().alias
+                windowsWayOut = windowsTunController.physicalRoute(say = true).alias
             }
 
             // Branch on location kind: olcrtc uses the existing engine path
@@ -989,23 +1023,19 @@ class DesktopVpnManager private constructor(
                 }
             activeCorePort = if (isOlcrtc) null else effectiveSocksPort
 
-            // The Mac's kill switch ([MacKillSwitch]). Behind a block that
-            // stands, from a tunnel that died or from a session being
-            // restarted, nothing of a line's gets out except in the tunnel's
-            // group, and no name can be asked by the app or the system.
+            // The Mac's hold ([MacKillSwitch]). Behind it nothing of a line's
+            // gets out except in the tunnel's group, so in tunnel mode every
+            // line's program, a room's engine and a core alike, is the helper's
+            // to run. A helper that cannot run one is not connected with: the
+            // line would be refused, or the tunnel would have to run unheld.
             val helper = if (desktopMode == DesktopMode.MacTun) macOsTunController.helperNow() else null
-            // So a line's program under the switch, a room's engine and a core
-            // alike, is the helper's to run, in the group the block lets out,
-            // and is then started as it is without the switch: first, by the
-            // interface that carries the internet, whether a block stands or
-            // not. Started by the app instead (as a helper that cannot run it
-            // still has it, behind its tunnel), its sockets, which it binds to
-            // that interface, left beside the tunnel in its own name and were
-            // refused: a room with UDP alone could not be joined at all, and
-            // what a core sends past the VPN went nowhere.
-            val order = MacKillSwitch.order(helper, _socksProxySettings.value.killSwitch, isRoom = isOlcrtc)
-            val lineByHelper = order.lineByHelper
-            val tunFirst = order.tunFirst
+            if (helper != null && !helper.current) {
+                error(
+                    "the tunnel helper does not answer or is from an older build; restart the Mac, " +
+                        "then connect again"
+                )
+            }
+            val lineByHelper = desktopMode == DesktopMode.MacTun
             // Whom a line of this session asks for names, its first as those
             // of another location later: the resolvers the machine really has.
             // Never the tunnel's, which answers with addresses that exist only
@@ -1013,7 +1043,7 @@ class DesktopVpnManager private constructor(
             // name: the system's resolver is the machine's.
             val ownResolvers = if (desktopMode == DesktopMode.SystemProxy) null else machinesResolvers
 
-            /** The session's first line, before its tunnel or, under the Mac's block, behind it. */
+            /** The session's first line, started before its tunnel. */
             suspend fun startFirstLine() {
                 if (isOlcrtc) {
                     process = startOlcRtcProcessWithFallback(
@@ -1064,7 +1094,11 @@ class DesktopVpnManager private constructor(
                 }
             }
 
-            if (!tunFirst) startFirstLine()
+            // A room's engine asks for its service's name, a line for its server's.
+            val asksForName = isOlcrtc || serverEndpoint(location)?.let { !XrayConfig.isIpLiteral(it.first) } == true
+            if (desktopMode == DesktopMode.LinuxTun && asksForName) linuxTunController.letThisRunAsk()
+
+            startFirstLine()
 
             if (requestGeneration != generation) {
                 throw CancellationException("Desktop start superseded")
@@ -1104,40 +1138,13 @@ class DesktopVpnManager private constructor(
                     ).login,
                     sourceInUsername = outsideApps.isNotEmpty()
                 )
-                DesktopMode.MacTun -> {
-                    letsEveryLineOut = startMacTun(
-                        corePort = frontPort ?: effectiveSocksPort,
-                        frontStands = frontPort != null,
-                        isOlcrtc = isOlcrtc,
-                        socksSettings = socksSettings,
-                        location = location,
-                        lineComesAfter = tunFirst
-                    )
-                    if (tunFirst) {
-                        if (!letsEveryLineOut) {
-                            error(
-                                "the kill switch's block stands and this tunnel can let no line out of itself: " +
-                                    "the interface that carries the internet could not be found"
-                            )
-                        }
-                        addLog(
-                            "macOS TUN: the kill switch's block stands, so the tunnel is up first and the line " +
-                                "is started behind it"
-                        )
-                        // Not before the tun names the programs behind its
-                        // connections: until then the rule that lets a line's
-                        // binary out matches nothing, and what the line dials
-                        // is handed back to the line.
-                        macOsTunController.awaitNamesPrograms()
-                        if (requestGeneration != generation) {
-                            throw CancellationException("Desktop start superseded")
-                        }
-                        startFirstLine()
-                        if (requestGeneration != generation) {
-                            throw CancellationException("Desktop start superseded")
-                        }
-                    }
-                }
+                DesktopMode.MacTun -> letsEveryLineOut = startMacTun(
+                    corePort = frontPort ?: effectiveSocksPort,
+                    frontStands = frontPort != null,
+                    isOlcrtc = isOlcrtc,
+                    socksSettings = socksSettings,
+                    location = location
+                )
                 DesktopMode.SystemProxy ->
                     startSystemProxy(
                         // The cores and the front listen without authentication;
@@ -1202,12 +1209,22 @@ class DesktopVpnManager private constructor(
                 checkUser,
                 checkPassword
             )
-            val exit = org.olcbox.app.net.TunnelVerifier.verify(
+            val spareAtStart = takeoverKnown
+            suspend fun verify() = org.olcbox.app.net.TunnelVerifier.verify(
                 socksHost = socksSettings.host,
                 socksPort = frontPort ?: effectiveSocksPort,
                 username = checkUser,
                 password = checkPassword
             )
+            var exit = verify()
+            // A core line dials for the first time here, so the first word of a
+            // program that takes its connections over comes with this check: the
+            // server gets its way past the tunnel now, and the check is made again.
+            if (exit == null && desktopMode == DesktopMode.WindowsTun && takeoverKnown && !spareAtStart) {
+                if (requestGeneration != generation) throw CancellationException("Desktop start superseded")
+                windowsSpared(location).forEach { spareServerPastTun(it, location) }
+                exit = verify()
+            }
             if (requestGeneration != generation) {
                 throw CancellationException("Desktop start superseded")
             }
@@ -1301,9 +1318,11 @@ class DesktopVpnManager private constructor(
                 addLog("Desktop start failed: ${e.message}")
             }
 
-            stopDesktopMode(finalStatus = false)
+            // A start given up for a newer request leaves the hold to that one, which starts or ends it.
+            stopDesktopMode(finalStatus = false, restarting = e is CancellationException)
 
             if (e !is CancellationException && requestGeneration == generation) {
+                giveUpWindowsHold()
                 val why = e.message ?: "Desktop start failed"
                 val failed = VpnStatus.Error(takenOver?.let { OlcrtcFailure.becauseTakenOver(why, it) } ?: why)
                 setStatus(failed)
@@ -1376,7 +1395,10 @@ class DesktopVpnManager private constructor(
             spared = spared,
             username = login?.username.orEmpty(),
             password = login?.password.orEmpty(),
-            sourceInUsername = sourceInUsername
+            sourceInUsername = sourceInUsername,
+            holdPrograms = lineBinaryPaths() +
+                listOfNotNull(ProcessHandle.current().info().command().orElse(null)),
+            server = spared.firstOrNull()?.let { heldServer(location.rawLink, it) }
         )
         val started = windowsTunController.startTunnel(hev, plan)
         tunProcess = started
@@ -1384,6 +1406,7 @@ class DesktopVpnManager private constructor(
         tunnelTraffic = WindowsAdapterTraffic(plan.adapter)
         if (requestGeneration != generation) throw CancellationException("Desktop start superseded")
         startTunExitWatcher(started)
+        if (windowsTunController.holdRefused) _notices.tryEmit(noticeText(WINDOWS_HOLD_REFUSED))
         addLog("Windows TUN ready; the line leaves by ${windowsWayOut ?: "the physical interface"}")
         addLog("Windows TUN answers every name; the system's DNS client is refused every other resolver")
     }
@@ -1474,8 +1497,15 @@ class DesktopVpnManager private constructor(
         return null
     }
 
-    /** The server's IPv4 address, the one the line at hand dials: its link's, or the one its name was given. */
+    /**
+     * The server's IPv4 address, the one the line at hand dials: its link's, or
+     * the one its name was given. Only where an engine's log has said another
+     * program takes its connections over ([takeoverKnown]): the route past the
+     * tunnel and the way past the hold are that program's, and a name alone
+     * must not earn them.
+     */
     private fun windowsSpared(location: LocationConfig): List<String> {
+        if (!takeoverKnown) return emptyList()
         val server = serverEndpoint(location)?.first ?: return emptyList()
         return listOfNotNull(if (XrayConfig.isIpLiteral(server)) server else lineServer).filter { ':' !in it }
     }
@@ -1490,10 +1520,11 @@ class DesktopVpnManager private constructor(
      * else waits for it. Not to be had, it costs the line and not the session:
      * the engine says then what stands in its way.
      */
-    private suspend fun spareServerPastTun(address: String) {
-        if (takenOver == null) return
+    private suspend fun spareServerPastTun(address: String, location: LocationConfig) {
+        if (!takeoverKnown) return
         try {
             windowsTunController.spare(address)
+            windowsTunController.permitServer(heldServer(location.rawLink, address))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -1543,14 +1574,7 @@ class DesktopVpnManager private constructor(
         frontStands: Boolean,
         isOlcrtc: Boolean,
         socksSettings: DesktopSocksProxySettings,
-        location: LocationConfig,
-        /**
-         * The line is started after this tunnel, behind it, because the kill
-         * switch's block stands ([startDesktopMode]). No name can be asked
-         * there, so a server that has one is let out by the address it was
-         * last given.
-         */
-        lineComesAfter: Boolean = false
+        location: LocationConfig
     ): Boolean {
         // The Mac's tunnel is hev behind ghostlane-engine, asked of the helper
         // in fields. The helper takes no config and no rule-set file, and has
@@ -1560,16 +1584,14 @@ class DesktopVpnManager private constructor(
         // (#139): switched off before the tunnel, bounded, never a reason to fail.
         clearOwnProxyLeftovers()
         val server = serverEndpoint(location)?.first
-        val named = server?.takeUnless(XrayConfig::isIpLiteral)
-        val address = if (lineComesAfter) named?.let(engine.line::lastAddressOf) else lineServer
         val letsEveryLineOut = macOsTunController.start(
             corePort = corePort,
             // The tun's hev signs in to the engine's port with the login the
             // olcRTC engine demands; the cores' own inbounds have no auth.
             username = if (isOlcrtc && !frontStands) socksSettings.username else "",
             password = if (isOlcrtc && !frontStands) socksSettings.password else "",
-            serverHost = server.takeUnless { lineComesAfter && named != null && address == null },
-            serverAddress = address,
+            serverHost = server,
+            serverAddress = lineServer,
             killSwitch = _socksProxySettings.value.killSwitch,
         )
         macTunActive = true
@@ -1673,7 +1695,7 @@ class DesktopVpnManager private constructor(
      * besides the system: the machine's own, read before the tun came up, null
      * in proxy mode. They are for Windows and macOS, where the system's list
      * is the tun's once it is up; under [besideTun] they are read again every
-     * time. [byHelper] is a Mac's kill switch ([MacKillSwitch]).
+     * time. [byHelper] is a Mac's tunnel: the helper runs the line ([MacKillSwitch]).
      */
     private suspend fun startDesktopCore(
         location: LocationConfig,
@@ -1721,7 +1743,7 @@ class DesktopVpnManager private constructor(
                 bindInterface = windowsWayOut,
                 anotherPort = ::allocateVerifyPort,
                 runner = macOsTunController.takeIf { byHelper },
-                beforeLaunch = ::spareServerPastTun
+                beforeLaunch = { spareServerPastTun(it, location) }
             )
         )
         lineStartDone()
@@ -2021,7 +2043,8 @@ class DesktopVpnManager private constructor(
         throw lastException ?: error("olcRTC binary failed to start")
     }
 
-    private suspend fun stopDesktopMode(finalStatus: Boolean) {
+    /** [restarting]: another start follows, whose tunnel takes over what holds the traffic now. */
+    private suspend fun stopDesktopMode(finalStatus: Boolean, restarting: Boolean = false) {
         // Whether what is taken down is a session that was verified, asked
         // before the line is forgotten: the Linux kill switch holds for those.
         val hadSession = sessionLine != null
@@ -2029,6 +2052,8 @@ class DesktopVpnManager private constructor(
         // has no line to bring back, and a watcher that sees one of its processes
         // go from now on must find nothing to restart.
         sessionLine = null
+        // A Disconnect, and a close, take the Windows block with them.
+        if (finalStatus) windowsHeldDown = false
         // And nothing left to count: the tunnel that kept count goes with it.
         tunnelTraffic = null
         // The LAN listener is externally reachable. Close it before changing the
@@ -2044,6 +2069,7 @@ class DesktopVpnManager private constructor(
             tunProcess == null &&
             !macTunActive
         ) {
+            if (finalStatus) endWindowsHold()
             cancelProcessJobs()
             return
         }
@@ -2088,6 +2114,8 @@ class DesktopVpnManager private constructor(
                 }.onFailure {
                     addLog("Windows TUN stop failed: ${it.message}")
                 }
+                // Kept through a restart and a failure: those decide for themselves.
+                if (finalStatus) endWindowsHold()
                 windowsTunInterface = null
                 windowsWayOut = null
                 runCatching { proxyController.restore() }
@@ -2117,11 +2145,13 @@ class DesktopVpnManager private constructor(
                         )
                     }
                     runCatching {
-                        macOsTunController.stop()
+                        macOsTunController.stop(restarting && DesktopMode.current() == DesktopMode.MacTun)
                     }.onFailure {
                         addLog("macOS TUN stop failed: ${it.message}")
                     }
                     macTunActive = false
+                } else if (!restarting) {
+                    macOsTunController.endRestart()
                 }
                 runCatching {
                     proxyController.restore()
@@ -2364,10 +2394,8 @@ class DesktopVpnManager private constructor(
                 currentTunProcess ?: error("TUN process is missing")
             )
             // Neither has a tun process in *this* JVM to watch: the proxy has no
-            // tun at all, and on macOS the tun belongs to the root daemon's child.
-            // A daemon-side death therefore goes unnoticed here until the next
-            // command — noted in docs/macos-tunnel-daemon.md rather than papered
-            // over with a poll that would still be a guess.
+            // tun at all, and on macOS the tun belongs to the root daemon's child,
+            // which startMacTunWatcher asks the daemon about.
             DesktopMode.MacTun,
             DesktopMode.SystemProxy -> {
                 tunProcessWatchJob?.cancel()
@@ -2594,10 +2622,69 @@ class DesktopVpnManager private constructor(
         // leaves the block where it is (no cleanup, so no password dialog
         // opening by itself), and setStatus says that traffic is held and how
         // to let it out.
+        // Windows: the tunnel's program is started again behind the hold, which lets nothing by meanwhile.
+        if (which == DeadProcess.Tun && line != null && line.desktopMode == DesktopMode.WindowsTun &&
+            windowsHold.holds && windowsTunRestarts < WINDOWS_TUN_RESTARTS
+        ) {
+            windowsTunRestarts++
+            if (restartWindowsTun(line, requestGeneration)) return
+        }
         stopDesktopMode(finalStatus = false)
 
         if (requestGeneration == generation) {
+            giveUpWindowsHold()
             setStatus(VpnStatus.Error(errorMessage))
+        }
+    }
+
+    /** True when the session needs nothing more: the tunnel is back, or a newer request has it. */
+    private suspend fun restartWindowsTun(line: SessionLine, requestGeneration: Long): Boolean {
+        setStatus(VpnStatus.Reconnecting)
+        addLog("Windows TUN: starting the tunnel again behind the hold")
+        return try {
+            windowsTunController.stopTunnel()
+            startWindowsTun(
+                line.session.endpoint.port,
+                requestGeneration,
+                line.location,
+                login = line.session.endpoint.login,
+                sourceInUsername = line.session.built.outsideApps.isNotEmpty()
+            )
+            val back = awaitWindowsTunTraffic(
+                requestGeneration,
+                line.verifiedThrough.port,
+                line.verifiedThrough.username,
+                line.verifiedThrough.password,
+                line.windowsTunInterface ?: error("the session names no adapter"),
+                System.currentTimeMillis() + WINDOWS_TUN_READY_TIMEOUT_MS
+            )
+            if (back != null) setStatus(VpnStatus.Connected)
+            back != null
+        } catch (_: CancellationException) {
+            currentCoroutineContext().ensureActive()
+            true
+        } catch (e: Exception) {
+            addLog("Windows TUN: it did not come back: ${e.message}")
+            false
+        }
+    }
+
+    /** Takes the Windows block away, whatever kept it. */
+    private fun endWindowsHold() {
+        windowsHeldDown = false
+        windowsVerified = false
+        windowsHold.release()
+    }
+
+    /** A tunnel is given up: the block stays where the kill switch says so, and goes otherwise. */
+    private fun giveUpWindowsHold() {
+        if (windowsHold.holds &&
+            WindowsKillSwitch.keeps(_socksProxySettings.value.killSwitch, windowsVerified)
+        ) {
+            windowsHeldDown = true
+            addLog("Windows TUN hold: the kill switch keeps it; nothing gets out until a connect or the switch off")
+        } else {
+            endWindowsHold()
         }
     }
 
@@ -2790,6 +2877,12 @@ class DesktopVpnManager private constructor(
                         "room as datagrams, which a room can lose: a lookup may take a retry until you " +
                         "disconnect and connect"
                 )
+            }
+
+            if (next.desktopMode == DesktopMode.LinuxTun && linuxTunController.namesStayInTunnel) {
+                // Once the old line is stopped nobody answers a question.
+                serverEndpoint(location)?.let { (host, _) -> engine.line.learnThroughTunnel(host) }
+                if (requestGeneration != generation) return false
             }
 
             // Nothing of the old line is left to bring back: not by a restart
@@ -3224,7 +3317,7 @@ class DesktopVpnManager private constructor(
             }
             // For a line that runs and carries nothing: the program that takes
             // its connections over may have been heard of only since it started.
-            windowsSpared(line.location).forEach { spareServerPastTun(it) }
+            windowsSpared(line.location).forEach { spareServerPastTun(it, line.location) }
             return true
         } catch (_: CancellationException) {
             // The steps shared with the connect say "superseded" by throwing
@@ -3398,8 +3491,9 @@ class DesktopVpnManager private constructor(
                 DesktopOs.MacOS -> MacOsTunController.defaultInterfaceName() != null
                 DesktopOs.Windows -> {
                     // It names the interface or throws: with no route left
-                    // but the tun's own, there is none to name.
-                    windowsTunController.physicalInterface()
+                    // but the tun's own, or one of an adapter that is not
+                    // connected, there is none to name.
+                    windowsTunController.physicalRoute()
                     true
                 }
                 // No session starts there: nothing sets a system proxy.
@@ -3446,8 +3540,8 @@ class DesktopVpnManager private constructor(
      * A core line is probed by a core of its own first ([probePasses]), so a
      * dead one costs a probe and leaves the session's line as it was. An
      * olcRTC room is connected, which is its only test, and so is a core line
-     * behind a Mac's kill switch: a probe's core is the app's own, and the
-     * block refuses it. In a Windows tunnel where another program takes the
+     * in a Mac's tunnel: a probe's core is the app's own, and the tunnel's
+     * hold refuses it beside the tunnel. In a Windows tunnel where another program takes the
      * connections over a core line is connected too: a probe has no route past
      * the tunnel for that program, and every server would fail it.
      */
@@ -3930,9 +4024,8 @@ class DesktopVpnManager private constructor(
         }
     }
 
-    /** Whether this line's program is the Mac helper's to run: the kill switch is on, or its block stands. */
-    private fun SessionLine.runByHelper(): Boolean =
-        desktopMode == DesktopMode.MacTun && macOsTunController.runsLineUnder(_socksProxySettings.value.killSwitch)
+    /** Whether this line's program is the Mac helper's to run: in a tunnel, so that the hold lets it out. */
+    private fun SessionLine.runByHelper(): Boolean = desktopMode == DesktopMode.MacTun
 
     /** What a restart leaves in place, as the log names it. */
     private fun SessionLine.heldName(): String =
@@ -4043,12 +4136,17 @@ class DesktopVpnManager private constructor(
         // traffic with no tunnel up, "disconnected" and every error are shown
         // as that (shownUnderKillSwitch).
         if (requested is VpnStatus.Connected) {
+            windowsHeldDown = false
+            if (sessionLine?.desktopMode == DesktopMode.WindowsTun) windowsVerified = true
             linuxTunController.endHold()
             macOsTunController.endHold()
         }
-        val status = MacKillSwitch.shown(
-            LinuxKillSwitch.shown(requested, linuxTunController.holdsTraffic),
-            macOsTunController.holdsTraffic
+        val status = WindowsKillSwitch.shown(
+            MacKillSwitch.shown(
+                LinuxKillSwitch.shown(requested, linuxTunController.holdsTraffic),
+                macOsTunController.holdsTraffic
+            ),
+            windowsHeldDown
         )
         if (status is VpnStatus.Connected && channelProbe == null) {
             channelProbe = channelProxy?.let { org.olcbox.app.net.ChannelLatency.Session(it) }
@@ -4074,8 +4172,15 @@ class DesktopVpnManager private constructor(
     /** [addLog] of what an engine printed, a line's or a room's: some of it explains a failure that comes later. */
     private fun addEngineLog(message: String) {
         addLog(message)
+        val heard = takeoverKnown
         takenOver = OlcrtcFailure.takenOver(message) ?: return
+        takeoverKnown = true
         tellOfTakenOver()
+        // Heard of inside a Windows tunnel's session: the line's server gets its way past from now.
+        val line = sessionLine
+        if (!heard && line?.desktopMode == DesktopMode.WindowsTun) {
+            scope.launch { windowsSpared(line.location).forEach { spareServerPastTun(it, line.location) } }
+        }
     }
 
     /**
@@ -4112,6 +4217,7 @@ class DesktopVpnManager private constructor(
         const val MAX_LOG_ENTRIES = 5_000
         const val CORE_SOCKS_READY_TIMEOUT_MS = 10_000L
         const val WINDOWS_TUN_READY_TIMEOUT_MS = 45_000L
+        const val WINDOWS_TUN_RESTARTS = 3
         const val WINDOWS_TUN_TOTAL_TIMEOUT_MS = 60_000L
         const val WINDOWS_TUN_START_ATTEMPTS = 3
         const val WINDOWS_TUN_RETRY_DELAY_MS = 1_200L

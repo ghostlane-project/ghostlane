@@ -20,6 +20,9 @@ sealed interface SubscriptionRefreshError {
     /** The body came through but held no locations we could import. */
     data object Empty : SubscriptionRefreshError
 
+    /** The address asks for an encrypted answer, and what came could not be decrypted. */
+    data object Undecryptable : SubscriptionRefreshError
+
     /** The body is larger than the app reads, so none of it was used. */
     data object TooLarge : SubscriptionRefreshError
 
@@ -83,6 +86,8 @@ data class SubscriptionRefreshFailure(
             "This list has no servers. Ask your provider."
         SubscriptionRefreshError.TooLarge ->
             "This list is too large to load. Ask your provider."
+        SubscriptionRefreshError.Undecryptable ->
+            "This list should come encrypted and does not. It was not used. Try another network, or ask your provider."
         is SubscriptionRefreshError.DeviceRefused -> error.message.ifBlank {
             when (error.refusal) {
                 DeviceRefusal.LimitReached -> DEVICE_LIMIT_REACHED_MESSAGE
@@ -194,5 +199,23 @@ data class ImportReport(
     val imported: Boolean,
     val refused: SubscriptionRefreshError.DeviceRefused? = null,
     /** Why a link that was asked for gave no list, when the answer says. Null for a text that holds no link. */
-    val failure: SubscriptionRefreshFailure? = null
+    val failure: SubscriptionRefreshFailure? = null,
+    /** The list named more servers than one list may bring, and the rest were left out. */
+    val leftOut: Boolean = false,
+    /** Lines with a link that brought no server, by why. */
+    val refusedLines: RefusedLines = RefusedLines(),
+    /** How many servers the import brought, where [refusedLines] counts any. */
+    val added: Int = 0
 )
+
+/** Lines of an import that are links and brought no server: counts only, never what a line says. */
+data class RefusedLines(
+    /** A kind of link the app does not read. */
+    val notSupported: Int = 0,
+    /** A kind it reads, written so that it cannot be read. */
+    val damaged: Int = 0,
+    /** A server on this device, which a list may not name. */
+    val thisDevice: Int = 0
+) {
+    val total: Int get() = notSupported + damaged + thisDevice
+}

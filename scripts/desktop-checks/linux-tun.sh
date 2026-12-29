@@ -569,13 +569,15 @@ rm -f "$results/TEST-$class.xml"
 # the client namespace, then the user again for Gradle and the test, whose own sudo -n
 # runs hev and the scripts as the app's does.
 cat > "$work/as-user.py" <<'PY'
-import os, pwd, sys
+import os, pwd, subprocess, sys
 uid, gid, cwd, argv = int(sys.argv[1]), int(sys.argv[2]), sys.argv[3], sys.argv[4:]
 keep = {"LANG", "LC_ALL", "TZ", "TMPDIR", "CI", "GITHUB_ACTIONS", "RUNNER_TEMP", "RUNNER_OS", "RUNNER_ARCH",
         "LINUX_TUN_CHECK", "GHOSTLANE_ENGINE_BINARY", "GHOSTLANE_CORE_COMMIT", "OLCBOX_LINUX_PRIVILEGE"}
 secret = ("TOKEN", "SECRET", "PASSWORD", "KEY", "CREDENTIAL")
 env = {k: v for k, v in os.environ.items()
        if (k in keep or k.startswith(("JAVA_", "ANDROID_", "GRADLE_"))) and not any(w in k.upper() for w in secret)}
+# `ip netns exec` mounted a new /sys: the control groups the scripts mark the app by.
+subprocess.run(["mount", "-t", "cgroup2", "cgroup2", "/sys/fs/cgroup"], check=True)
 user = pwd.getpwuid(uid)
 env.update(HOME=os.environ["USER_HOME"], PATH=os.environ["USER_PATH"], USER=user.pw_name, LOGNAME=user.pw_name)
 os.setgroups(os.getgrouplist(user.pw_name, gid))

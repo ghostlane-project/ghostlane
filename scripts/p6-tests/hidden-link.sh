@@ -12,7 +12,7 @@ exec node - "$root" <<'JS'
 const c = require('node:crypto'), fs = require('node:fs'), { execFileSync } = require('node:child_process');
 const root = process.argv[2], b64 = (b) => b.toString('base64');
 const read = (f) => fs.readFileSync(`${root}/${f}`, 'utf8');
-const files = ['sharedUI/src/commonMain/kotlin/org/olcbox/app/crypt/HiddenLinks.kt', 'docs/providers/hide-link.php', 'docs/providers/hide-link.py', 'docs/providers.md'];
+const files = ['sharedUI/src/commonMain/kotlin/org/olcbox/app/crypt/HiddenLinks.kt', 'docs/providers/hide-link.php', 'docs/providers/hide-link.py', 'docs/site/en/providers/encrypted.md'];
 const keys = files.map((f) => (read(f).match(/[A-Za-z0-9+/]{43}=/g) || []).join());
 if (new Set(keys).size !== 1 || !/^[^,]{44}$/.test(keys[0])) throw new Error(`not one public key: ${files.map((f, i) => `${f}: ${keys[i]}`).join('; ')}`);
 
