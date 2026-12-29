@@ -55,6 +55,11 @@ fun PingButton(
     homeViewModel: HomeScreenViewModel,
     configGetter: () -> LocationConfig? = { null }
 ) {
+    // As the list does: what cannot be timed is not offered a check that can
+    // only answer "offline" ([HomeScreenViewModel.canPing]).
+    val asked = configGetter()
+    if (asked != null && !homeViewModel.canPing(asked)) return
+
     var pingState by remember { mutableStateOf<PingState>(PingState.Idle) }
 
     val descriptionText = when (pingState) {
