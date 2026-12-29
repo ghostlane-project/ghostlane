@@ -16,7 +16,7 @@
   local_servers.py ask <host> <port> <name> A|AAAA
       one question to such a resolver; prints the rcode and the addresses.
   local_servers.py free-port
-      prints a loopback TCP port nothing listens on.
+      prints a port no address of this machine has in use, TCP or UDP.
 
 Each server binds an ephemeral port, writes it to <port-file> once it
 listens, and serves until it is killed.
@@ -188,14 +188,16 @@ def ask(host, port, name, kind):
 
 
 def free_port():
-    # Free for TCP and for UDP both: a hysteria2 server listens on UDP.
+    # Free for TCP and for UDP both: a hysteria2 server listens on UDP. Asked
+    # of every address: the servers listen on the machine's own, where a
+    # connection going out may hold a port that loopback calls free.
     for _ in range(50):
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-            s.bind(("127.0.0.1", 0))
+            s.bind(("0.0.0.0", 0))
             port = s.getsockname()[1]
         try:
             with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as u:
-                u.bind(("127.0.0.1", port))
+                u.bind(("0.0.0.0", port))
         except OSError:
             continue
         return port
