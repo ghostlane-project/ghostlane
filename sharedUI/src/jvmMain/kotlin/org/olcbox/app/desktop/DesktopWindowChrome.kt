@@ -230,6 +230,17 @@ internal object WindowsCaption {
         runCatching { Native.load("dwmapi", Dwmapi::class.java) }.getOrNull()
     }
 
+    private const val WM_NCACTIVATE = 0x0086
+
+    @Suppress("FunctionName")
+    private interface User32 : StdCallLibrary {
+        fun PostMessageW(hwnd: Pointer, message: Int, wParam: Pointer?, lParam: Pointer?): Boolean
+    }
+
+    private val user32: User32? by lazy {
+        runCatching { Native.load("user32", User32::class.java) }.getOrNull()
+    }
+
     /** The caption in the look: now if the window has a peer, and at [applyOnceDisplayable] otherwise. */
     fun dress(window: JFrame, dark: Boolean) {
         window.rootPane.putClientProperty(DARK, dark)
@@ -256,19 +267,38 @@ internal object WindowsCaption {
             val dwm = dwmapi ?: return
             val hwnd = Native.getWindowPointer(window)
             if (hwnd == null || Pointer.nativeValue(hwnd) == 0L) return
-            paint(window.rootPane.getClientProperty(DARK) != false) { attribute, value -> dwm.set(hwnd, attribute, value) }
+            val coloured = paint(window.rootPane.getClientProperty(DARK) != false) { attribute, value ->
+                dwm.set(hwnd, attribute, value)
+            }
+            if (!coloured && window.isShowing) {
+                for (active in redraw(window.isActive)) {
+                    // Posted: the window's own thread draws it, and this one does not wait.
+                    user32?.PostMessageW(hwnd, WM_NCACTIVATE, if (active) Pointer.createConstant(1) else null, null)
+                }
+            }
         }
     }
 
-    /** What DWM is told of a caption in the look; [set] answers with DWM's result. */
-    internal fun paint(dark: Boolean, set: (attribute: Int, value: Int) -> Int) {
+    /**
+     * Windows 10 takes a new dark mode and goes on showing the old caption until
+     * the window is left or entered. So it is told of both, one after the other,
+     * the true one last. Windows 11 draws a new colour at once.
+     */
+    internal fun redraw(active: Boolean): List<Boolean> = listOf(!active, active)
+
+    /**
+     * What DWM is told of a caption in the look; [set] answers with DWM's result.
+     * False where it takes no colour for one, which is Windows 10.
+     */
+    internal fun paint(dark: Boolean, set: (attribute: Int, value: Int) -> Int): Boolean {
         val immersive = if (dark) 1 else 0
         if (set(DWMWA_USE_IMMERSIVE_DARK_MODE, immersive) != S_OK) {
             set(DWMWA_USE_IMMERSIVE_DARK_MODE_BEFORE_20H1, immersive)
         }
         val scheme = lookColorScheme(dark)
-        set(DWMWA_CAPTION_COLOR, colorRef(scheme.background))
+        val coloured = set(DWMWA_CAPTION_COLOR, colorRef(scheme.background)) == S_OK
         set(DWMWA_TEXT_COLOR, colorRef(scheme.onBackground))
+        return coloured
     }
 
     private fun Dwmapi.set(hwnd: Pointer, attribute: Int, value: Int): Int =

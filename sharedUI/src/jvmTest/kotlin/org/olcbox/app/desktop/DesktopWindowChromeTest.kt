@@ -7,6 +7,7 @@ import androidx.compose.ui.window.WindowDecoration
 import org.olcbox.app.ui.theme.Look
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class DesktopWindowChromeTest {
@@ -71,6 +72,14 @@ class DesktopWindowChromeTest {
         assertEquals(listOf(20 to 1, 35 to 0x000D0807, 36 to 0x00F2ECE8), told(dark = true))
         // Windows 10 before 20H1 knows the dark mode by another number.
         assertEquals(listOf(20 to 0, 19 to 0), told(dark = false) { it != 20 }.take(2))
+    }
+
+    /** Windows 10 shows a new dark mode only at the next change of the window's activity, and has no caption colour. */
+    @Test fun aCaptionWithoutAColourIsMadeToDrawItselfAgain() {
+        assertTrue(WindowsCaption.paint(dark = false) { _, _ -> 0 }, "Windows 11 draws the colour at once")
+        assertFalse(WindowsCaption.paint(dark = false) { attribute, _ -> if (attribute == 20) 0 else -1 })
+        // Both states, so that there is a change, and the true one is the one that stays.
+        for (active in listOf(true, false)) assertEquals(listOf(!active, active), WindowsCaption.redraw(active))
     }
 
     /** DWM reads 0x00BBGGRR: an ARGB int would swap red and blue, and its alpha byte is no COLORREF. */

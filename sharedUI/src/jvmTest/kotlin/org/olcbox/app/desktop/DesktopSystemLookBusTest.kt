@@ -1,5 +1,6 @@
 package org.olcbox.app.desktop
 
+import androidx.compose.runtime.snapshots.Snapshot
 import org.freedesktop.dbus.connections.impl.DBusConnectionBuilder
 import org.freedesktop.dbus.types.UInt32
 import org.freedesktop.dbus.types.Variant
@@ -45,6 +46,14 @@ class DesktopSystemLookBusTest {
                 val service = Portal(0)
                 bus.exportObject(service.objectPath, service)
                 bus.requestBusName("org.freedesktop.portal.Desktop")
+                // Made as a composition makes it, which is where a press in the settings
+                // does: the answer it waited for is the one it draws with.
+                val composition = Snapshot.takeMutableSnapshot()
+                try {
+                    composition.enter { PortalColorScheme(address, 5_000).use { assertFalse(it.isDark) } }
+                } finally {
+                    composition.dispose()
+                }
                 PortalColorScheme(address, 5_000).use { look ->
                     assertFalse(look.isDark)
                     fun say(namespace: String, key: String, scheme: Int) = bus.sendMessage(

@@ -1,8 +1,7 @@
 package org.olcbox.app.desktop
 
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.neverEqualPolicy
 import org.freedesktop.dbus.annotations.DBusInterfaceName
 import org.freedesktop.dbus.connections.impl.DBusConnection
 import org.freedesktop.dbus.connections.impl.DBusConnectionBuilder
@@ -43,8 +42,22 @@ internal interface PortalSettings : DBusInterface {
  * own apps make of it (GNOME says it for its light style).
  */
 internal class PortalColorScheme(busAddress: String, waitMs: Long = 500) : AutoCloseable {
-    var isDark: Boolean by mutableStateOf(true)
-        private set
+    /** Only says that an answer came: what is drawn with it is drawn again. */
+    private val answers = mutableStateOf(Unit, neverEqualPolicy())
+
+    /**
+     * The answer itself, and not in [answers]. The choice in the settings makes
+     * this object in the middle of a composition, whose view of the states is
+     * older than the answer it waits for: it would be drawn dark first.
+     */
+    @Volatile
+    private var dark = true
+
+    val isDark: Boolean
+        get() {
+            answers.value
+            return dark
+        }
 
     @Volatile
     private var bus: DBusConnection? = null
@@ -75,7 +88,8 @@ internal class PortalColorScheme(busAddress: String, waitMs: Long = 500) : AutoC
         var value = answer
         while (value is Variant<*>) value = value.value
         val scheme = (value as? UInt32)?.toInt() ?: return
-        isDark = scheme == PREFERS_DARK
+        dark = scheme == PREFERS_DARK
+        answers.value = Unit
     }
 
     override fun close() {
