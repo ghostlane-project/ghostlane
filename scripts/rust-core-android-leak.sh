@@ -20,8 +20,8 @@
 #   after      control: disconnected, the capture still sees
 #
 # The same capture then proves that the check can fail: `bare` is the same dead
-# line with a start as a tap makes it, which connects before it takes the
-# interface. judge.py must find a leak there.
+# line with a start as a tap makes it, which gives up when nothing comes through
+# and takes its interface down. judge.py must find a leak there.
 #
 # It stops the emulator itself, so that the capture is whole when it is read.
 # Needs sudo (the far side listens on ports below 1024) and XRAY_SERVER.
@@ -171,6 +171,9 @@ sleep 15
 cp "$dir/asked.jsonl" "$dir/asked-bare.jsonl"
 crash
 start_as "$service.START"
+for _ in $(seq 1 60); do tun_up || break; sleep 1; done
+tun_up && fail "a start that got no answer did not give up"
+sleep 2
 ask_in bare "$dir/asked-bare.jsonl"
 sleep 15
 dev am force-stop "$pkg"
@@ -218,7 +221,7 @@ judge --asked "$dir/asked-bare.jsonl" --moments "$dir/moments-bare.json" > "$dir
 bare=$?
 cat "$dir/bare.txt"
 if [ "$bare" -ne 1 ] || ! grep -q 'LEAK .* in bare' "$dir/bare.txt"; then
-  say "FAIL the check did not see a start that leaves the interface out: it proves nothing"
+  say "FAIL the check did not see what leaves with no interface up: it proves nothing"
   verdict=1
 fi
 rm -f "$dir/host/server.json" "$dir/host/target.key" "$dir/host/target.crt" "$dir/host/link"
