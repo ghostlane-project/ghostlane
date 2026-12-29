@@ -119,7 +119,7 @@ bundledCorePathsByOs["macos"] = listOf("native/ghostlane-engine")
 // registered in a portal. A Developer ID signature and notarisation — both of
 // which every macOS build already has — are the whole requirement. That is why
 // this path can ship on a macOS 26 where sysextd refuses to activate any new
-// system extension at all; see docs/macos-tunnel-daemon.md.
+// system extension at all; see docs/dev/macos-tunnel-daemon.md.
 // ---------------------------------------------------------------------------
 if (hostDesktopOs == "macos") {
     val daemonSourceDir = layout.projectDirectory.dir("tunneldaemon")

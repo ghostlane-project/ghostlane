@@ -4,7 +4,7 @@ import org.olcbox.app.GeneratedAppInfo
 
 /**
  * crypt1 decrypt-only codec. Wire format matches the coordinator's crypt_link
- * service exactly (see docs/superpowers/plans/2026-07-18-olcbox-hidden-settings-crypt-links.md).
+ * service exactly; the vectors in commonTest/resources/vectors/crypt1.json hold it.
  * Detection is marker-only, so plain links/bodies are never mis-decrypted.
  */
 class CryptCodec(masterKey: ByteArray) {

@@ -1,0 +1,7 @@
+{
+  "link.item.label.Users": { "message": "Пользователям" },
+  "link.item.label.Providers": { "message": "Продавцам" },
+  "link.item.label.Developers": { "message": "Разработчикам" },
+  "link.item.label.What's new": { "message": "Что нового" },
+  "link.item.label.Privacy": { "message": "Конфиденциальность" }
+}

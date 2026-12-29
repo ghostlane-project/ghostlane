@@ -356,7 +356,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
   # The engine under load before anything is built from it
-  # (.github/workflows/gate.yml, docs/release-gate.md). Every build job and the
+  # (.github/workflows/gate.yml, docs/dev/release-gate.md). Every build job and the
   # publish job need it: a red or cancelled gate builds and publishes nothing.
   # Needing `plan` first means its secrets preflight fails a broken dispatch
   # before the gate spends its twenty minutes.

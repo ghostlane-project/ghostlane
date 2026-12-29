@@ -39,7 +39,7 @@ name: Release gate
 # secrets reach a step only through its env, only in the leg of their own
 # provider, and every value is masked before anything else in that job holds
 # it. No top-level concurrency: a called workflow's group would contend with
-# its caller's; the suite legs have their own (see there). docs/release-gate.md
+# its caller's; the suite legs have their own (see there). docs/dev/release-gate.md
 # is the manual.
 on:
   workflow_call:
@@ -251,7 +251,7 @@ jobs:
     # The own runner stands in Europe, where the path to the Russian meeting
     # services is several times faster than from GitHub's; it runs one job at a
     # time in a sandbox and takes a job only from the workflows in its list
-    # (scripts/gate-runner/, docs/release-gate.md "Where the legs run"). Emptying
+    # (scripts/gate-runner/, docs/dev/release-gate.md "Where the legs run"). Emptying
     # the variable puts every leg back on GitHub's.
     runs-on: ${{ matrix.runner }}
     # Setup about 3, plan up to 10, cli up to 25, mobile up to 35, scrub and
@@ -265,7 +265,7 @@ jobs:
     # rooms are pre-made and a leg always joins the first entry of its pool, so
     # two runs in one room would knock each other out. Never cancelled for a
     # newer run; note that GitHub keeps only one PENDING job per group, so a
-    # third run arriving cancels the one waiting (docs/release-gate.md).
+    # third run arriving cancels the one waiting (docs/dev/release-gate.md).
     concurrency:
       group: ghostlane-gate-${{ matrix.provider }}
       cancel-in-progress: false
@@ -437,7 +437,7 @@ jobs:
     with:
       providers: dion,ktalk,vkteams,bitrix24
       # The carriers whose leg runs on the own runner (the variable names them; DION's network cuts flows
-      # from many foreign hosting ranges: docs/release-gate.md "Where the legs run").
+      # from many foreign hosting ranges: docs/dev/release-gate.md "Where the legs run").
       own_runner_providers: ${{ needs.resolve.outputs.rust_own }}
     secrets:
       GATE_DION_ROOMS: ${{ secrets.GATE_DION_ROOMS }}

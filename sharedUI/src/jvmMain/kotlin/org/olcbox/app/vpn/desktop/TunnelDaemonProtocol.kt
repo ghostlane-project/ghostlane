@@ -86,7 +86,7 @@ internal data class DaemonTun(
     val socksAddress: String = LOOPBACK,
     val mtu: Int = MTU,
     val ipv4: String = IPV4,
-    /** Claimed so that no IPv6 leaves beside the tunnel (docs/macos-tunnel-daemon.md, IPv6). */
+    /** Claimed so that no IPv6 leaves beside the tunnel (docs/dev/macos-tunnel-daemon.md, IPv6). */
     val ipv6: String? = IPV6,
     /** hev answers the names asked of it with addresses of its own and asks the SOCKS port by name. */
     val mapDns: DaemonMapDns? = DaemonMapDns(),

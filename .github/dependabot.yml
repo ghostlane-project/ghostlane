@@ -76,5 +76,20 @@ updates:
       default-days: 7
     open-pull-requests-limit: 1
 
+  # The documentation site. Its build is not among PR Checks, so patch updates
+  # are not offered: they would merge by themselves without ever being built.
+  - package-ecosystem: "npm"
+    directory: "/site"
+    schedule:
+      interval: "monthly"
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-patch"]
+    groups:
+      docs-site:
+        patterns:
+          - "*"
+    open-pull-requests-limit: 1
+
 # Not listed: the hev submodule is moved by hand, and there is no
 # Package.resolved for Swift.

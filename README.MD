@@ -61,84 +61,25 @@
   <a href="https://xrayreality.org"><img src="docs/badges/partners/xrayreality-testing-partner.svg" width="159" align="middle" alt="Testing partner: xrayreality.org"></a>
 </p>
 
-<p align="center">
-  <a href="docs/features.md">Features</a> · <a href="docs/protocols.md">Protocols</a> · <a href="docs/routing.md">Routing</a> · <a href="docs/server-lists.md">Server lists</a> · <a href="docs/routers.md">Routers</a> · <a href="docs/automation.md">Automation</a> · <a href="docs/providers.md">For providers</a> · <a href="#download">Download</a> · <a href="docs/support.md">How to use it</a> · <a href="SUPPORT.md">Help</a> · <a href="docs/building.md">Build</a>
-</p>
+## Three doors
 
-<p align="center">
-  По-русски: <a href="docs/support.ru.md">как пользоваться приложением</a> · <a href="docs/providers.ru.md">провайдерам: как подключить своих клиентов</a>
-</p>
+- **Use it.** Install it, add the server list your provider gave you, connect: [how to use it](https://ghostlane-project.github.io/guide/install/), [по-русски](https://ghostlane-project.github.io/ru/guide/install/).
+- **Offer it to your customers.** The list you already serve opens in it: [for providers](https://ghostlane-project.github.io/providers/start/), [по-русски](https://ghostlane-project.github.io/ru/providers/start/).
+- **Build it or check it.** [Build from source](https://ghostlane-project.github.io/dev/building/), [security](SECURITY.md), [contributing](CONTRIBUTING.md).
 
-## Why it exists
-
-**olcRTC** is why this exists. Most tunnels are recognisable, and a network that inspects
-what crosses it drops them on shape rather than on content. olcRTC opens a WebRTC media
-session to a public meeting service and moves traffic inside it, so what stays on the
-wire is a call the network already carries.
-
-Ghostlane speaks the ordinary protocols too, because a call-shaped tunnel costs bandwidth
-and is not needed until it is, and the moment you need the fallback is the worst possible
-moment to be installing a second app.
-
-The app is a client, not a service: you bring a server list from your provider, and the
-app turns it into servers you can connect to. It is free, there is no account, nothing to
-sign up for, and nothing to buy here.
-
-## Getting started
-
-1. Install it from the [table below](#download).
-2. Add the server list your provider gave you: press its button, paste the link, scan the
-   QR code or open the file. A link made for another client works too.
-3. Pick a server and connect.
-
-The app has no servers of its own, so the list has to come from a provider. The two at the
-top of this page test Ghostlane with us; any other provider's list works the same way.
-
-Step by step, and what to do when something does not work: [How to use it](docs/support.md).
-
-## For providers
-
-Your customers can open the list you already serve. Put `ghostlane://add/<server-list URL>`
-behind a button, and the headers you send for other clients work here: the list's name,
-traffic and end date, a note, a block with a button, a device limit, a routing profile
-with your geo files. A list that has ended can say so. There is nothing to register and
-no provider id.
-
-Start here: [For providers](docs/providers.md), or [the same in Russian](docs/providers.ru.md).
+Every document is in [the index](docs/README.md).
 
 ## What it does
 
-- **One tap to connect**, with the session's elapsed time and traffic on screen.
-- **Rooms that show how full they are**: each olcRTC room's occupancy, before you join one.
-- **Smart connect**: another transport when one does not get through, then olcRTC in the same country.
-- **Your provider's list** by link, QR code or file, with the plan's quota and expiry. It can be a list of links, a set of Xray or sing-box configs, or a Clash config, and the link can be one made for another client. See [server lists](docs/server-lists.md).
-- **Routing**: everything through the tunnel; Russia, Iran or China direct; or only the sites a list names. Your provider can send its own rules and site lists, and yours come before them. See [routing](docs/routing.md).
-- **Large site lists on a phone**: the app takes the sets a profile names out of the geo files and gives the tunnel those alone, not the files.
-- **On a router**: the headless client runs on Keenetic with Entware, on OpenWrt and, as a container, on MikroTik RouterOS 7. It holds your list and offers one proxy port, and the router's own tools (XKeen, Podkop, RouterOS's redirect) send the devices you choose through it. See [routers](docs/routers.md).
-- **A tunnel that holds**: a kill switch on iPhone and the Linux desktop, always-on VPN on Android.
-- **No account, no analytics, no ads**. See the [privacy policy](docs/privacy.md).
+- **olcRTC, a tunnel inside a video call**: for networks that drop ordinary tunnels by their shape.
+- **One tap to connect**, with the session's time and traffic on screen.
+- **Your provider's list** by link, QR code or file, with quota and end date ([server lists](https://ghostlane-project.github.io/guide/add-servers/)).
+- **Smart connect**: another transport when one does not get through, then another server of your list, with an olcRTC room last.
+- **Routing**: everything through the tunnel, one country's sites direct, or only what a list names ([routing](https://ghostlane-project.github.io/guide/routing/)).
+- **A kill switch** on iPhone, Mac and the Linux desktop; on Android the system's always-on VPN.
+- **Phones, computers, Android TV, Linux servers and [routers](docs/routers.md)**, in English, Russian, Chinese and Persian.
 
-Android TV, exports for routers (Podkop on OpenWrt, XKeen on Keenetic), TUN and proxy
-modes where the platform has both, four languages (English, Russian, Chinese, Persian) and
-the rest, platform by platform: [docs/features.md](docs/features.md).
-
-## Protocols
-
-| Protocol | Carried by |
-| --- | --- |
-| olcRTC, a tunnel inside a WebRTC video call | the olcRTC client in Ghostlane's Rust core |
-| VLESS with Reality or TLS, Hysteria2, Trojan, Shadowsocks, VMess, SOCKS5 | the Rust core |
-| [WebTunnel](docs/protocols.md#webtunnel), a tunnel that looks like a visit to an ordinary website | the Rust core |
-| XHTTP | the Rust core |
-
-The core is [ghostlane-project/xray-rust](https://github.com/ghostlane-project/xray-rust), a
-fork of xray-rust that also holds the olcRTC client in Rust. The app names one commit of it,
-and `scripts/check-no-go.sh` reads every shipped file for a Go core. How the work moves to it
-is in [docs/rust-core.md](docs/rust-core.md).
-
-olcRTC rides ten meeting services: Yandex Telemost, WB Stream, Sber SaluteJazz, VK Calls,
-MTS Link, DION, Kontur Talk, VK Teams, Bitrix24 and Jitsi. Which of them let a guest in, and what
-the iPhone carries: [docs/protocols.md](docs/protocols.md).
+The app is a client, not a service: it has no servers of its own, so a list has to come from a provider. More in [features](https://ghostlane-project.github.io/guide/features/).
 
 ## Download
 
@@ -152,38 +93,41 @@ the iPhone carries: [docs/protocols.md](docs/protocols.md).
 | Linux servers | `ghostlane-cli`, a headless daemon: [docs/cli.md](docs/cli.md) |
 | Routers | [Releases](https://github.com/ghostlane-project/ghostlane/releases): the same daemon as packages for Entware (Keenetic) and for OpenWrt (the `.ipk` and `.apk` files that start with `ghostlane_` are for OpenWrt, not for Android), on mipsel and ARM64; MikroTik RouterOS 7 runs the container image. Which file for which router: [docs/routers.md](docs/routers.md) |
 
-TestFlight gets every release the day it is cut; the App Store follows after App Review,
-so it can be a version or two behind. `ghostlane-cli` runs in tun (optional kill switch)
-and proxy modes, and comes as deb, rpm, apk, Arch packages and tarballs for
-amd64/arm64/armv7 with a signed installer, from signed
-[apt and dnf repositories](https://ghostlane-project.github.io/ghostlane/) and as a Docker
-image (`ghcr.io/ghostlane-project/ghostlane-cli`). On a router it runs in proxy mode, with
-the engine and its olcRTC rooms. The router packages are checked under emulation and the
-MikroTik guide on a virtual router, none of them yet on a physical one: treat the first
-install as a test, and tell us what your router does.
+TestFlight gets a release first; the App Store follows after Apple's review. The Linux
+command also comes from signed [apt and dnf repositories](https://ghostlane-project.github.io/ghostlane/)
+and as a Docker image (`ghcr.io/ghostlane-project/ghostlane-cli`). The router packages are
+checked under emulation and not yet on a physical router: treat the first install as a test.
+Everything except the App Store build is made by the release workflow on GitHub and published
+with SHA256 sums and a build provenance attestation.
 
-Everything except the App Store build is produced by the release workflow on public
-GitHub Actions runners and published with SHA256 sums and a build provenance attestation.
-The APKs are the channel nobody can revoke; the Play bundle is the one Play updates, and
-it carries no self-updater for that reason. To build it yourself: [docs/building.md](docs/building.md).
+## Protocols
+
+| Protocol | Looks like |
+| --- | --- |
+| olcRTC | a video call on a meeting service: Sber SaluteJazz, VK Calls, MTS Link, DION, Kontur Talk, VK Teams, Bitrix24 or Jitsi |
+| [WebTunnel](https://ghostlane-project.github.io/guide/protocols/#webtunnel) | a visit to an ordinary website |
+| VLESS with Reality or TLS, XHTTP, Hysteria2, Trojan, Shadowsocks, VMess, SOCKS5 | the protocol your server runs |
+
+Which services let a guest in, and what each protocol needs: [protocols](https://ghostlane-project.github.io/guide/protocols/).
+
+## Security and privacy
+
+- No account, no analytics, no ads. When the app refreshes a list, it tells the list's provider which device it is: [privacy policy](docs/privacy.md).
+- A security problem goes through the private channel in [SECURITY.md](SECURITY.md), never an issue.
+- A tunnel hides what you do from the network. It does not make you anonymous.
 
 ## The project
 
-Ghostlane is open source and actively maintained: Kotlin Multiplatform and Compose, one
-codebase for Android, iOS, macOS, Windows and Linux; the headless client for servers and
-routers (`cli/`) is Rust. It grew out of the open-source
-[olcbox](https://github.com/alananisimov/olcbox) client. It is developed together with
-**[olcRTC](https://github.com/ghostlane-project/olcrtc)**, the transport engine it is
-built around; the two repositories are one project, released separately and pinned to
-each other. A release is gated on a suite that moves real traffic through real
-relays, on Jitsi, MTS Link, DION and Kontur Talk, and the report of that run is attached to the release;
-a release cut without the gate says so, and why, in its notes.
+Three repositories: the [app](https://github.com/ghostlane-project/ghostlane) (this one),
+the [core](https://github.com/ghostlane-project/xray-rust), in Rust, that carries the traffic
+in every build, and the [engine](https://github.com/ghostlane-project/olcrtc), olcRTC in Go,
+which servers run. The app grew out of [olcbox](https://github.com/alananisimov/olcbox).
 
-- How it is run, and by whom: [GOVERNANCE.md](GOVERNANCE.md) and [MAINTAINERS.md](MAINTAINERS.md). For funders and packagers: [docs/open-source-collective.md](docs/open-source-collective.md)
-- Contributing: [CONTRIBUTING.md](CONTRIBUTING.md) and the [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)
-- Getting help: bug reports, questions and feature requests go to the [issue tracker](https://github.com/ghostlane-project/ghostlane/issues). [SUPPORT.md](SUPPORT.md) says what makes a report useful and what must never be pasted into a public issue
-- Security problems: the private channel in [SECURITY.md](SECURITY.md), never an issue
-- Licence: MIT, the Linux CLI in `cli/` included (it was GPL-3.0-or-later up to 1.0.521). The copyrights and licences of what ships inside are in [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
+Before a release is built, a test moves real traffic through real meeting services: Jitsi and
+MTS Link, and with the app's own core also DION, Kontur Talk, VK Teams and Bitrix24. Its report
+is attached to the release. A release made without it says so, and why, in its notes.
+
+Questions and bugs: [SUPPORT.md](SUPPORT.md). Who runs it: [GOVERNANCE.md](GOVERNANCE.md).
 
 ## Funding
 
@@ -198,22 +142,19 @@ a release cut without the gate says so, and why, in its notes.
   </a>
 </p>
 
-The app is free and stays free: nothing in it is sold, there is no account, and no
-feature waits behind a payment. Ghostlane and olcRTC take their funding through
-**[Open Collective](https://opencollective.com/ghostlane)**, where anyone can give once
-or monthly, and every contribution and every expense is public and itemised.
-
-**Publishing and funding are separate things.** Globvent Inc. publishes the mobile
-applications on the App Store and Google Play and holds those developer accounts; that
-is its only role here. Open Source Collective holds the project's funding as fiscal host,
-and Globvent Inc. neither receives nor controls it: see [FUNDING.md](FUNDING.md).
+The app is free: nothing in it is sold. Gifts go through
+**[Open Collective](https://opencollective.com/ghostlane)**, where every contribution and expense
+is public. Globvent Inc. publishes the mobile apps and receives none of it: [FUNDING.md](FUNDING.md).
 
 > **Здесь ничего не продаётся.** Ни приложение, ни доступ, ни конфигурации, ни
 > списки серверов, ни поддержка. Проект принимает только добровольное
 > финансирование, через [Open Collective](https://opencollective.com/ghostlane), и
 > тратит его открыто: см. [FUNDING.md](FUNDING.md).
 
-## Legal
+## Licence and legal
+
+MIT, `cli/` included: [LICENSE](LICENSE). The core is MPL-2.0 (its olcRTC crates Apache-2.0),
+the engine Apache-2.0. What ships inside: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ### Legal Notice
 This software is intended for development, testing and research purposes only.

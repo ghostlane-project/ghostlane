@@ -50,3 +50,15 @@ __pycache__/
 # Logs and hand-made backups (sing-box writes its log where it is started)
 *.log
 *.bak-*
+
+# The documentation site (site/README.md): installed, built and collected files
+site/node_modules/
+site/.docusaurus/
+site/build/
+site/docs/
+site/versioned_docs/
+site/versioned_sidebars/
+site/versions.json
+site/sidebars.generated.json
+site/src/data/site.json
+site/i18n/*/docusaurus-plugin-content-docs/

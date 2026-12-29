@@ -4,7 +4,7 @@ import org.olcbox.app.data.model.LocationEntry
 
 /**
  * Where a session goes when the line it is on stops answering, and when it is
- * time to look (docs/superpowers/specs/2026-10-04-kill-switch-failover-design.md).
+ * time to look.
  * Pure: the probing and the connecting are the caller's, as in [SmartConnect].
  *
  * The country never changes and neither does the server list. A connect is

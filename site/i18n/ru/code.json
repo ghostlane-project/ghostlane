@@ -1,0 +1,45 @@
+{
+  "theme.docs.versions.unmaintainedVersionLabel": {
+    "message": "Вы читаете документацию {siteTitle} {versionLabel}, это старая версия."
+  },
+  "theme.docs.versions.latestVersionSuggestionLabel": {
+    "message": "Открыть {latestVersionLink}."
+  },
+  "theme.docs.versions.latestVersionLinkLabel": {
+    "message": "самую новую версию"
+  },
+  "theme.SearchBar.label": {
+    "message": "Поиск"
+  },
+  "theme.SearchBar.noResultsText": {
+    "message": "Ничего не найдено"
+  },
+  "theme.SearchBar.seeAll": {
+    "message": "Все результаты"
+  },
+  "theme.SearchBar.seeAllOutsideContext": {
+    "message": "Все результаты вне раздела «{context}»"
+  },
+  "theme.SearchBar.searchInContext": {
+    "message": "Все результаты в разделе «{context}»"
+  },
+  "theme.SearchPage.documentsFound.plurals": {
+    "message": "Найден {count} документ|Найдено {count} документа|Найдено {count} документов"
+  },
+  "theme.SearchPage.emptyResultsTitle": {
+    "message": "Поиск по документации"
+  },
+  "theme.SearchPage.existingResultsTitle": {
+    "message": "Результаты по запросу «{query}»"
+  },
+  "theme.SearchPage.noResultsText": {
+    "message": "Ничего не найдено"
+  },
+  "theme.SearchPage.searchContext.everywhere": {
+    "message": "Везде"
+  },
+  "theme.navbar.mobileLanguageDropdown.label": {
+    "message": "Языки",
+    "description": "The label for the mobile language switcher dropdown"
+  }
+}

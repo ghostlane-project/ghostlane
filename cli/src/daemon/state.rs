@@ -14,7 +14,7 @@ use crate::store::{self, Cache, Headers, Selection, Subscription};
 
 const INLINE: &str = "inline:";
 const CRYPT1_LINK: &str = "olcrtc://crypt1/";
-/// A list's address its provider hid for the app alone (docs/providers.md).
+/// A list's address its provider hid for the app alone (docs/site/en/providers/encrypted.md).
 const HIDDEN_LINK: &str = "ghostlane://crypt2/";
 
 #[derive(Clone, Debug)]

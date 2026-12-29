@@ -26,7 +26,7 @@ import org.olcbox.app.net.XrayGeodata
  *    address, demanding the login of the settings where there is one.
  *
  * Beside it, when the user shares the tunnel with the local network
- * (docs/lan-sharing.md), one more: [Lan], tagged [LAN_TAG], on one private
+ * (docs/site/en/guide/sharing.md), one more: [Lan], tagged [LAN_TAG], on one private
  * address of the machine, demanding the login the devices there are given.
  * It is in the same core, so its clients follow the same rules over the same
  * line, datagrams too: the core opens a client's UDP relay on the address

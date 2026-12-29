@@ -58,7 +58,7 @@ enum TunPlatform {
         // networks do, every connection to an AAAA address then left directly,
         // at the phone's own address, with the VPN shown as connected. That is
         // the leak the desktop tun had and closed the same way
-        // (docs/macos-tunnel-daemon.md, "The tun claims IPv6"). On the paths
+        // (docs/dev/macos-tunnel-daemon.md, "The tun claims IPv6"). On the paths
         // where hev fronts Xray or olcRTC the resolver is a public one and
         // answers AAAA as it finds them, so there it was the ordinary case,
         // not a corner.

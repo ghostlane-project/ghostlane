@@ -4,7 +4,7 @@ import org.olcbox.app.GeneratedAppInfo
 
 /**
  * `ghostlane://crypt2/<blob>`: a list's address that any provider hides by itself,
- * with the public key `docs/providers.md` prints, for the app alone to open.
+ * with the public key the provider guide (`docs/site/en/providers/encrypted.md`) prints, for the app alone to open.
  *
  * The blob is base64url of `public key of this link(32) | IV(16) |
  * AES-256-CBC/PKCS7 text | HMAC-SHA256(IV | text)(32)`. The provider's program
@@ -36,7 +36,7 @@ class HiddenLinks(private val key: ByteArray) {
     companion object {
         const val PREFIX = "ghostlane://crypt2/"
 
-        /** The half providers have; `docs/providers.md` and the programs beside it print it. */
+        /** The half providers have; the provider guide and the programs in `docs/providers/` print it. */
         const val PUBLIC_KEY = "wTJrFbsBqTQ+QwCODPXAPFMYMuVCopdNDJeWmvwnSjI="
         private val ENC_LABEL = "ghostlane-crypt2-enc".encodeToByteArray()
         private val MAC_LABEL = "ghostlane-crypt2-mac".encodeToByteArray()

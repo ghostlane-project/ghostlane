@@ -23,7 +23,7 @@ import xml.dom.minidom
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 CONFIG = ROOT / "docs" / "providers" / "remnawave-subpage-config.json"
 README = ROOT / "README.MD"
-SERVER_LISTS = ROOT / "docs" / "server-lists.md"
+SERVER_LISTS = ROOT / "docs" / "site" / "en" / "guide" / "add-servers.md"
 LINK_VECTORS = ROOT / "sharedUI" / "src" / "commonTest" / "resources" / "vectors" / "links.json"
 DESKTOP_DIR = ROOT / "sharedUI" / "src" / "jvmMain" / "kotlin" / "org" / "olcbox" / "app" / "desktop"
 DESKTOP_MAIN = ROOT / "desktopApp" / "src" / "main" / "kotlin" / "main.kt"
@@ -271,7 +271,16 @@ class TheConfig(unittest.TestCase):
         self.assertNotIn("has no handler registered", main)
         self.assertEqual(PLATFORMS, sorted(load()["platforms"]))
 
-PAGE = ROOT / "docs" / "providers.md"
+# The provider guide: every page of its section of the site.
+SECTION = ROOT / "docs" / "site" / "en" / "providers"
+
+
+class Section:
+    def read_text(self, encoding="utf-8"):
+        return "\n\n".join(p.read_text(encoding=encoding) for p in sorted(SECTION.glob("*.md")))
+
+
+PAGE = Section()
 READER = ROOT / "sharedUI" / "src" / "commonMain" / "kotlin" / "org" / "olcbox" / "app" / "data" / "datasource" / "LocationsDatasource.kt"
 
 # A page a provider reads, one click from the README: it sells nothing and
@@ -311,13 +320,13 @@ class ThePage(unittest.TestCase):
         self.assertIn("providers/remnawave-subpage-config.json", page)
         self.assertIn("ghostlane://add/", page)
         self.assertIn("`ghostlane://add/{{SUBSCRIPTION_LINK}}`", page)
-        section = page.split("## A Remnawave page")[1]
+        section = (SECTION / "panels.md").read_text(encoding="utf-8").split("## A Remnawave page")[1]
         for platform in PLATFORMS:
             self.assertIn("`%s`" % platform, section, "the page does not say the config has %s" % platform)
-        self.assertIn("(providers.md)", SERVER_LISTS.read_text(encoding="utf-8"))
+        self.assertIn("(../providers/button.md)", SERVER_LISTS.read_text(encoding="utf-8"))
 
     def test_the_page_says_where_the_link_opens_the_app_and_when(self):
-        page = PAGE.read_text(encoding="utf-8")
+        page = (SECTION / "button.md").read_text(encoding="utf-8")
         for platform in ("iPhone", "Android", "macOS", "Windows", "Linux"):
             self.assertIn(platform, page.split("The other forms of the link")[0], platform)
         self.assertNotIn("registers no handler", page)

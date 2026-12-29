@@ -1,0 +1,328 @@
+{
+ "en": {
+  "guide/install": [
+   "How to install Ghostlane and connect the first time",
+   "Get the VPN app for Android, iPhone, Mac, Windows or Linux, add your server list and connect."
+  ],
+  "guide/add-servers": [
+   "How to add a server list or VLESS link",
+   "Paste a link, scan a QR code or open a file: every way to add servers, and which list formats the app reads."
+  ],
+  "guide/main-screen": [
+   "How to choose a server and measure latency",
+   "The main screen: search, sorting, Lowest latency, Smart connect and olcRTC rooms."
+  ],
+  "guide/settings": [
+   "All settings of the Ghostlane VPN app",
+   "Every setting, where it is, what it does, what it is at first and on which systems."
+  ],
+  "guide/routing": [
+   "Bypass local sites: which traffic uses the VPN",
+   "Send Russian, Iranian or Chinese sites directly, only blocked sites through the tunnel, or add your own rules."
+  ],
+  "guide/kill-switch": [
+   "VPN kill switch and apps outside the VPN",
+   "How to block traffic when the VPN is down, and how to let an app go around it, on each system."
+  ],
+  "guide/sharing": [
+   "Share a VPN with other devices over SOCKS5",
+   "Let a TV, phone or work laptop on your home network use the VPN of a Mac, Windows or Linux computer."
+  ],
+  "guide/automation": [
+   "Control the VPN with Shortcuts, Tasker and widgets",
+   "Connect and disconnect from a tile, Control Centre, the tray, Siri, Shortcuts or an Android automation app."
+  ],
+  "guide/update": [
+   "How to update the Ghostlane app",
+   "How the app gets new versions from the stores or from GitHub."
+  ],
+  "guide/troubleshooting": [
+   "VPN connected but no site opens: what to do",
+   "Every message of the app, what it means and what to do, and how to remove the app."
+  ],
+  "guide/features": [
+   "What the app does on Android, iPhone, Mac, Windows",
+   "One table of the features on each system, the command line included."
+  ],
+  "guide/protocols": [
+   "Supported protocols: VLESS Reality, Hysteria2, XHTTP",
+   "Which protocols and transports the app connects over, WebTunnel and olcRTC included, and how Smart connect switches."
+  ],
+  "guide/privacy": [
+   "Privacy of the Ghostlane app",
+   "No account and no analytics: what the app stores and what it sends."
+  ],
+  "providers/start": [
+   "Offer your VPN server list to Ghostlane users",
+   "From a server list to a button your customers press, in five steps."
+  ],
+  "providers/button": [
+   "Add-subscription button and ghostlane:// link",
+   "The link that puts your list into the app, and where it opens."
+  ],
+  "providers/list": [
+   "Subscription list format the app reads",
+   "Links, Xray, sing-box and Clash lists, with an example for every scheme."
+  ],
+  "providers/headers": [
+   "Subscription response headers",
+   "Every header the app reads from the answer of your list, with examples."
+  ],
+  "providers/notices": [
+   "Show notes, expiry and renewal to customers",
+   "What you can tell a customer under the list, how to say it has ended and how to remind them."
+  ],
+  "providers/devices": [
+   "Device limits for a subscription",
+   "What the app sends about a device and the answers a device limit can give."
+  ],
+  "providers/names": [
+   "Server names, countries and Smart connect",
+   "Name your servers so that the app can move a customer to another when one is blocked."
+  ],
+  "providers/routing": [
+   "Send routing rules with a server list",
+   "Rules that say which sites go direct and which through the tunnel."
+  ],
+  "providers/routing-profiles": [
+   "Routing profile reference",
+   "What the app takes from a routing profile, rule by rule."
+  ],
+  "providers/encrypted": [
+   "Hide or encrypt a subscription link",
+   "Two ways to keep your list address off the screen."
+  ],
+  "providers/panels": [
+   "Ghostlane with Remnawave and 3x-ui panels",
+   "A config for the Remnawave subscription page and where the rest is set in 3x-ui and Remnawave."
+  ],
+  "providers/routers": [
+   "Customers on routers and Linux servers",
+   "The command-line client takes less of your list than the app: what it takes."
+  ],
+  "providers/limits": [
+   "Size and time limits of a server list",
+   "Sizes, waits and what differs between platforms."
+  ],
+  "providers/check": [
+   "Test your server list in the app",
+   "How to see what the app made of your list."
+  ],
+  "providers/customer-text": [
+   "Setup text to send your customers",
+   "A short text to give your customers."
+  ],
+  "dev/building": [
+   "Build Ghostlane from source",
+   "What each system runs, what a build needs and where the files land."
+  ],
+  "dev/architecture": [
+   "How Ghostlane works inside",
+   "What runs where when you connect, and which repository each part comes from."
+  ],
+  "dev/core-and-engine": [
+   "The core and the olcRTC engine",
+   "Which code carries the traffic and how a change reaches a release."
+  ],
+  "dev/console": [
+   "VPN subscription client for the Linux command line",
+   "The same subscription links on a Linux server, a virtual machine or a router."
+  ],
+  "dev/checks": [
+   "What is tested before a Ghostlane release",
+   "A release is built only after real traffic has moved through real services."
+  ],
+  "dev/contributing": [
+   "Contributing to Ghostlane",
+   "Which branch a change goes to and the rules it has to keep."
+  ],
+  "dev/security": [
+   "Report a security flaw in Ghostlane",
+   "How to report a flaw in private and what the software cannot protect from."
+  ],
+  "whats-new/index": [
+   "Ghostlane release notes",
+   "What changed in each version of the app, newest first."
+  ]
+ },
+ "ru": {
+  "guide/install": [
+   "Как установить Ghostlane и подключиться в первый раз",
+   "Скачайте VPN-приложение для Android, iPhone, Mac, Windows или Linux, добавьте список серверов и подключитесь."
+  ],
+  "guide/add-servers": [
+   "Как добавить список серверов или ссылку VLESS",
+   "Вставить ссылку, отсканировать QR-код или открыть файл: все способы добавить серверы и какие списки читает приложение."
+  ],
+  "guide/main-screen": [
+   "Как выбрать сервер и измерить задержку",
+   "Главный экран: поиск, сортировка, «Наименьшая задержка», «Умное подключение» и комнаты olcRTC."
+  ],
+  "guide/settings": [
+   "Все настройки VPN-приложения Ghostlane",
+   "Каждая настройка: где она, что делает, значение по умолчанию и на каких системах."
+  ],
+  "guide/routing": [
+   "Какие сайты пускать через VPN, а какие напрямую",
+   "Российские, иранские или китайские сайты напрямую, только заблокированное через туннель или свои правила."
+  ],
+  "guide/kill-switch": [
+   "Блокировка трафика без VPN и исключения для приложений",
+   "Как не пускать трафик мимо VPN и как выпустить приложение мимо него на каждой системе."
+  ],
+  "guide/sharing": [
+   "Раздать VPN на другие устройства через SOCKS5",
+   "Телевизор, телефон или рабочий ноутбук в домашней сети пользуется VPN вашего компьютера."
+  ],
+  "guide/automation": [
+   "Управление VPN из Команд, Tasker и виджетов",
+   "Подключение и отключение из плитки, Пункта управления, трея, Siri, «Команд» или приложения автоматизации Android."
+  ],
+  "guide/update": [
+   "Как обновить приложение Ghostlane",
+   "Как приложение получает новые версии из магазинов или с GitHub."
+  ],
+  "guide/troubleshooting": [
+   "VPN подключён, но сайты не открываются: что делать",
+   "Все сообщения приложения: что значат и что делать, и как удалить приложение."
+  ],
+  "guide/features": [
+   "Что умеет приложение на Android, iPhone, Mac и Windows",
+   "Одна таблица возможностей на каждой системе, включая командную строку."
+  ],
+  "guide/protocols": [
+   "Протоколы: VLESS Reality, Hysteria2, XHTTP, WebTunnel",
+   "Какие протоколы и транспорты поддерживает приложение, включая olcRTC, и как переключает «Умное подключение»."
+  ],
+  "guide/privacy": [
+   "Конфиденциальность приложения Ghostlane",
+   "Без аккаунта и аналитики: что приложение хранит и что отправляет."
+  ],
+  "providers/start": [
+   "Как дать клиентам список серверов для Ghostlane",
+   "От списка серверов до кнопки для клиентов за пять шагов."
+  ],
+  "providers/button": [
+   "Кнопка добавления подписки и ссылка ghostlane://",
+   "Ссылка, которая добавляет ваш список в приложение, и где она открывается."
+  ],
+  "providers/list": [
+   "Формат списка подписки, который читает приложение",
+   "Ссылки и списки Xray, sing-box и Clash с примером для каждой схемы."
+  ],
+  "providers/headers": [
+   "Заголовки ответа подписки",
+   "Все заголовки, которые приложение читает из ответа вашего списка, с примерами."
+  ],
+  "providers/notices": [
+   "Заметки, срок действия и продление для клиентов",
+   "Что написать под списком, как сообщить об окончании и напомнить о продлении."
+  ],
+  "providers/devices": [
+   "Ограничение числа устройств в подписке",
+   "Что приложение сообщает об устройстве и какими ответами ограничивают устройства."
+  ],
+  "providers/names": [
+   "Названия серверов, страны и «Умное подключение»",
+   "Как назвать серверы, чтобы приложение переключало клиента на другой при блокировке."
+  ],
+  "providers/routing": [
+   "Как прислать правила маршрутизации со списком",
+   "Правила: какие сайты открывать напрямую, а какие через туннель."
+  ],
+  "providers/routing-profiles": [
+   "Профили маршрутизации: справочник",
+   "Что приложение берёт из профиля routing, правило за правилом."
+  ],
+  "providers/encrypted": [
+   "Как скрыть или зашифровать ссылку подписки",
+   "Два способа не показывать адрес списка на экране."
+  ],
+  "providers/panels": [
+   "Ghostlane с панелями Remnawave и 3x-ui",
+   "Конфиг для страницы подписки Remnawave и где настроить остальное в 3x-ui и Remnawave."
+  ],
+  "providers/routers": [
+   "Клиенты на роутерах и серверах Linux",
+   "Клиент для командной строки берёт из списка меньше приложения: что именно."
+  ],
+  "providers/limits": [
+   "Ограничения списка серверов по размеру и времени",
+   "Размеры, время ожидания и различия платформ."
+  ],
+  "providers/check": [
+   "Как проверить свой список в приложении",
+   "Как увидеть, что приложение поняло из вашего списка."
+  ],
+  "providers/customer-text": [
+   "Инструкция по подключению для ваших клиентов",
+   "Короткий текст, который можно отдать клиентам."
+  ],
+  "dev/building": [
+   "Сборка Ghostlane из исходного кода",
+   "Что нужно для сборки под каждую систему и где окажутся файлы. Страница на английском."
+  ],
+  "whats-new/index": [
+   "Что нового в Ghostlane",
+   "Что изменилось в каждой версии приложения, новые сверху."
+  ]
+ },
+ "fa": {
+  "guide/install": [
+   "نصب Ghostlane و اولین اتصال",
+   "برنامهٔ VPN را برای اندروید، آیفون، مک، ویندوز یا لینوکس بگیرید، فهرست سرور را اضافه کنید و وصل شوید."
+  ],
+  "guide/add-servers": [
+   "چطور فهرست سرور یا پیوند VLESS اضافه کنیم",
+   "پیوند بچسبانید، کد QR اسکن کنید یا فایل باز کنید: همهٔ راه‌های افزودن سرور و قالب‌هایی که برنامه می‌خواند."
+  ],
+  "guide/main-screen": [
+   "چطور سرور انتخاب کنیم و تأخیر را بسنجیم",
+   "صفحهٔ اصلی: جست‌وجو، مرتب‌سازی، کمترین تأخیر، اتصال هوشمند و اتاق‌های olcRTC."
+  ],
+  "guide/settings": [
+   "همهٔ تنظیمات برنامهٔ VPN Ghostlane",
+   "هر تنظیم، جایش، کارش، مقدار اولیه و سیستم‌هایی که دارند."
+  ],
+  "guide/routing": [
+   "کدام سایت‌ها از VPN بروند و کدام مستقیم",
+   "سایت‌های ایران، روسیه یا چین مستقیم، فقط سایت‌های مسدود از تونل، یا قوانین خودتان."
+  ],
+  "guide/kill-switch": [
+   "قطع اینترنت بدون VPN و برنامه‌های خارج از VPN",
+   "چطور وقتی VPN قطع است ترافیک را ببندید و چطور برنامه‌ای را بیرون بگذارید."
+  ],
+  "guide/sharing": [
+   "اشتراک VPN با دستگاه‌های دیگر از راه SOCKS5",
+   "تلویزیون، گوشی یا لپ‌تاپ کاری در شبکهٔ خانه از VPN رایانهٔ شما استفاده کند."
+  ],
+  "guide/automation": [
+   "کنترل VPN با Shortcuts، Tasker و ویجت‌ها",
+   "وصل و قطع از کاشی، مرکز کنترل، سینی، Siri، Shortcuts یا برنامهٔ خودکارسازی اندروید."
+  ],
+  "guide/update": [
+   "چطور Ghostlane را به‌روز کنیم",
+   "برنامه نسخهٔ تازه را چطور از فروشگاه یا GitHub می‌گیرد."
+  ],
+  "guide/troubleshooting": [
+   "VPN وصل است ولی سایتی باز نمی‌شود: چه کنیم",
+   "همهٔ پیام‌های برنامه، معنایشان و کاری که باید کرد، و روش حذف برنامه."
+  ],
+  "guide/features": [
+   "قابلیت‌ها روی اندروید، آیفون، مک و ویندوز",
+   "یک جدول از کارهایی که برنامه روی هر سیستم می‌کند، از جمله خط فرمان."
+  ],
+  "guide/protocols": [
+   "پروتکل‌ها: VLESS Reality، Hysteria2، XHTTP، WebTunnel",
+   "برنامه با کدام پروتکل‌ها و انتقال‌ها وصل می‌شود، از جمله olcRTC، و اتصال هوشمند چطور جابه‌جا می‌کند."
+  ],
+  "guide/privacy": [
+   "حریم خصوصی در Ghostlane",
+   "بدون حساب و آمارگیری: برنامه چه نگه می‌دارد و چه می‌فرستد."
+  ],
+  "whats-new/index": [
+   "تازه‌های Ghostlane",
+   "آنچه در هر نسخهٔ برنامه تغییر کرده. متن تغییرها به انگلیسی است."
+  ]
+ }
+}

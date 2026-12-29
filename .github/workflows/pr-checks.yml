@@ -440,6 +440,13 @@ jobs:
       - name: Provider entries
         run: python3 scripts/test_provider_entries.py
 
+      # Links, pictures and anchors, the two Russian pages' headings, the headers
+      # and settings rows the guides owe the app. The tests make each rule fail.
+      - name: Documents
+        run: |
+          python3 -I scripts/test_check_docs.py
+          python3 -I scripts/check-docs.py
+
       # What names our Windows programs; reads and builds their records without Windows.
       - name: Windows version records
         run: python3 -I scripts/test_windows_version.py

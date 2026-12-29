@@ -3,6 +3,14 @@
 Patches, bug reports and reviews are all welcome, and none of them requires
 permission first.
 
+## Which branch
+
+Open a pull request into `rust/all`. `main` follows it at releases. A change to the core (the
+part that carries the traffic) is made in
+[xray-rust](https://github.com/ghostlane-project/xray-rust) and reaches the app when the pin
+moves ([the steps](docs/dev/rust-core.md#a-change-in-the-core)). A change to the olcRTC
+server is made in [olcrtc](https://github.com/ghostlane-project/olcrtc).
+
 ## Before a large change
 
 Open an issue and describe what you want to do. A short exchange there saves
@@ -25,47 +33,33 @@ need no ceremony: send the pull request.
   parsers (`LocationsDatasource`, `LinkParser`, `ImportLink`) lands with the
   same case in `cli/crates/gl-links` (and `gl-coreconfig` for what a link
   becomes), so the app and the CLI never read one subscription differently.
-- **No Go in what ships.** The engine is the Rust core, built at the one commit
-  named in `scripts/ghostlane-core-pin.sh`; a change that puts a Go program or
-  library into a shipped file fails `scripts/check-no-go.sh`. A change to the
-  core, the pin or the branch it moves on follows
-  [docs/rust-core.md](docs/rust-core.md).
+- **No Go in what ships.** The engine is the Rust core at the commit named in
+  `scripts/ghostlane-core-pin.sh`; `scripts/check-no-go.sh` fails a shipped file that holds
+  Go.
 - **Never commit credentials.** Not a server list, not a subscription URL, not a
   token, not a keystore, not a room id. The history is public and permanent.
 
-## Getting it to build
+## Build and check
 
-[docs/building.md](docs/building.md) has the platform matrix and the build
-instructions, including what each platform needs installed. The short version:
+[docs/building.md](docs/building.md) says what each system needs, and how to get a build that
+can connect.
 
-```bash
-./gradlew :sharedUI:jvmTest          # the shared tests, no device needed
-./gradlew :desktopApp:run            # the desktop application
-./gradlew :androidApp:assembleDebug  # an Android build
-```
+| What you changed | Run |
+| --- | --- |
+| shared Kotlin, Android, desktop | `./gradlew :sharedUI:jvmTest :desktopApp:compileKotlin :androidApp:assembleDebug` |
+| the Linux command (`cli/`) | `make -C cli build test lint` |
+| scripts and workflows | `python3 scripts/test_gate_scripts.py` |
+| documents | `python3 scripts/check-docs.py` |
 
-The iOS and macOS applications need Xcode and a Mac. The engine is the Rust core
-at the pin, built with `scripts/build-ghostlane-core-host.sh` (desktop and
-CLI), `scripts/build-ghostlane-core-android.sh` or
-`scripts/build-ghostlane-core-ios.sh`; each says in its header what it needs
-(`rustup`, `git`, `cmake`, a C compiler and libclang; the NDK for Android,
-Xcode for the iPhone). A desktop app run from Gradle finds the engine as the
-bundled resource `native/ghostlane-engine` or at the path in
-`GHOSTLANE_ENGINE_BINARY`. The Rust CLI under `cli/` builds with `cargo`
-(`make -C cli build test lint`).
+PR checks run these on your pull request, and more where your change touches it.
 
-The shared tests also lay every screen out on phones nobody here owns: widths
-from 320 points up, text sizes up to twice the default, four languages
-(`BoardFitsTest`, `ScreensFitTest`). A change that cuts a text or puts a button
-where it cannot be reached fails them. To look at what they measured:
+The shared tests also lay every screen out on small phones, with text up to twice the default
+and in four languages (`BoardFitsTest`, `ScreensFitTest`). A change that cuts a text or puts
+a button out of reach fails them. To see the pictures they measured:
 
 ```bash
 OLCBOX_RENDER_DIR=/tmp/renders ./gradlew :sharedUI:jvmTest --tests '*RenderTest*'
 ```
-
-writes a picture of each screen on each of those phones. The pictures are drawn
-with the machine's own fonts, so they show a layout, not what a phone's
-typeface makes of it.
 
 ## Sending a pull request
 

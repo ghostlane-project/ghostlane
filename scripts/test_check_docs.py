@@ -1,0 +1,141 @@
+#!/usr/bin/env python3
+"""Each rule of scripts/check-docs.py, seen to hold and seen to fail, on a small tree of its own."""
+import importlib.util
+import pathlib
+import tempfile
+import unittest
+
+HERE = pathlib.Path(__file__).resolve().parent
+SPEC = importlib.util.spec_from_file_location("check_docs", HERE / "check-docs.py")
+docs = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(docs)
+
+DATASOURCE = "sharedUI/src/commonMain/kotlin/org/olcbox/app/data/datasource/Read.kt"
+KOTLIN = '''
+// headers["only-in-a-comment"]
+val a = headers["profile-title"]
+val b = header("sub-info-text")
+val c = flag("x-hwid-blocked")
+val d = truth("hide-settings")
+'''
+GUIDE = "# For providers\n\n## Headers\n\n`profile-title`, `sub-info-text`, `x-hwid-blocked`\n\n```\nhide-settings: 1\n```\n"
+
+
+class Tree(unittest.TestCase):
+    def setUp(self):
+        held = tempfile.TemporaryDirectory()
+        self.addCleanup(held.cleanup)
+        self.root = pathlib.Path(held.name)
+        words = "".join('<string name="%s">Row %s\\\'s</string>' % (k, k) for k in docs.SETTINGS_ROWS)
+        page = "# Use\n\n" + "".join("**Row %s's**\n" % k for k in docs.SETTINGS_ROWS)
+        for values, rel in (("values", "docs/site/en/guide/settings.md"), ("values-ru", "docs/site/ru/guide/settings.md"),
+                            ("values-fa", "docs/site/fa/guide/settings.md")):
+            self.write("%s/%s/strings.xml" % (docs.RESOURCES, values), "<resources>%s</resources>" % words)
+            self.write(rel, page)
+        self.write("docs/support.md", "# Use\n")
+        self.write("docs/support.ru.md", "# Use\n")
+        self.write(DATASOURCE, KOTLIN)
+        self.write("docs/providers.md", GUIDE)
+        self.write("docs/providers.ru.md", GUIDE)
+        self.write("docs/site/en/providers/headers.md", GUIDE)
+        self.write("docs/site/ru/providers/headers.md", GUIDE)
+        self.write("docs/a.md", "# A\n\n## Two words, `code`\n\n## Twice\n\n## Twice\n\n## Где что\n")
+        self.write("docs/pic.png", "x")
+        self.write("README.MD", "[a](docs/a.md#two-words-code) [b](docs/a.md#twice-1) [c](docs/a.md#где-что)\n"
+                                '<img src="docs/pic.png"> ![p](docs/pic.png) [w](https://example.com/x) [s](ghostlane://add)\n'
+                                "```\n[not](read.md)\n```\n`[nor](this.md)`\n")
+
+    def write(self, rel, text):
+        path = self.root / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+    def problems(self, check):
+        return check(str(self.root))
+
+    def one(self, check, words):
+        found = self.problems(check)
+        self.assertEqual(1, len(found), found)
+        self.assertIn(words, found[0])
+
+    def test_the_tree_holds(self):
+        for check in docs.CHECKS:
+            self.assertEqual([], self.problems(check), check.__name__)
+
+    def test_a_link_to_no_file_fails(self):
+        self.write("docs/b.md", "[gone](gone.md)\n")
+        self.one(docs.check_links, "gone.md leads to no file")
+
+    def test_a_missing_picture_fails(self):
+        self.write("docs/b.md", '<img src="none.png">\n')
+        self.one(docs.check_links, "none.png")
+
+    def test_a_link_out_of_the_tree_fails(self):
+        self.write("docs/b.md", "[up](../../x.md)\n")
+        self.one(docs.check_links, "leads to no file")
+
+    def test_an_anchor_to_no_heading_fails(self):
+        self.write("docs/b.md", "[x](a.md#three)\n")
+        self.one(docs.check_links, "leads to no heading of docs/a.md")
+
+    def test_an_own_anchor_to_no_heading_fails(self):
+        self.write("docs/b.md", "# B\n[x](#c)\n")
+        self.one(docs.check_links, "no heading")
+
+    def test_a_heading_missing_from_the_russian_page_fails(self):
+        self.write("docs/providers.ru.md", GUIDE.replace("## Headers", "Headers"))
+        self.one(docs.check_pairs, "differ in their headings")
+
+    def test_a_heading_of_another_level_fails(self):
+        self.write("docs/support.ru.md", "## Use\n")
+        self.one(docs.check_pairs, "docs/support.md and docs/support.ru.md")
+
+    def test_a_site_page_without_its_russian_one_fails(self):
+        self.write("docs/site/en/guide/only.md", "# Only\n")
+        self.write("docs/site/fa/guide/only.md", "# Only\n")
+        self.one(docs.check_pairs, "docs/site/ru/guide/only.md is missing")
+
+    def test_a_site_page_with_another_outline_fails(self):
+        self.write("docs/site/ru/providers/headers.md", GUIDE.replace("## Headers", "### Headers"))
+        self.one(docs.check_pairs, "differ in their headings")
+
+    def test_a_users_page_without_its_persian_one_fails(self):
+        (self.root / "docs/site/fa/guide/settings.md").unlink()
+        self.assertTrue(any("docs/site/fa/guide/settings.md is missing" in p
+                            for p in docs.check_pairs(str(self.root))))
+
+    def test_a_header_a_guide_does_not_name_fails(self):
+        self.write("docs/site/ru/providers/headers.md", GUIDE.replace("`sub-info-text`", "sub-info-text"))
+        self.one(docs.check_headers, "reads the header sub-info-text")
+
+    def test_a_header_new_in_the_code_fails_both_guides(self):
+        self.write(DATASOURCE, KOTLIN + 'val e = headers["brand-new"]\n')
+        self.assertEqual(2, len(self.problems(docs.check_headers)))
+
+    def test_code_that_names_no_header_fails(self):
+        self.write(DATASOURCE, "val a = 1\n")
+        self.one(docs.check_headers, "stale")
+
+    def test_a_row_missing_from_a_support_page_fails(self):
+        page = (self.root / "docs/site/ru/guide/settings.md").read_text()
+        self.write("docs/site/ru/guide/settings.md", page.replace("**Row kill_switch's**", "Row kill_switch's"))
+        self.one(docs.check_settings, "docs/site/ru/guide/settings.md: no settings row")
+
+    def test_a_key_gone_from_the_strings_fails(self):
+        rel = docs.RESOURCES + "/values/strings.xml"
+        self.write(rel, (self.root / rel).read_text().replace('name="kill_switch"', 'name="other"'))
+        self.one(docs.check_settings, "has no kill_switch")
+
+    def test_a_comment_naming_working_papers_fails(self):
+        for folder in ("superpowers", "spikes"):
+            self.write("src/a.kt", "// see docs/%s/x.md\n" % folder)
+            self.one(docs.check_working_papers, "src/a.kt:1")
+
+    def test_docs_dev_and_github_may_name_them(self):
+        self.write("docs/dev/a.md", "docs/superpowers\n")
+        self.write(".github/workflows/a.yml", "# docs/spikes\n")
+        self.assertEqual([], self.problems(docs.check_working_papers))
+
+
+if __name__ == "__main__":
+    unittest.main()
