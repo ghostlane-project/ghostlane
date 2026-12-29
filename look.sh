@@ -18,8 +18,8 @@ down() { ip rule del priority 9010; ip rule del priority 9000; while ip rule del
 ask() { # what, command with NAME in it
   local name="q$RANDOM$RANDOM.example.com" out=/tmp/cap-out tun=/tmp/cap-tun
   resolvectl flush-caches
-  timeout 7 tcpdump -lni "$dev" port 53 >$out 2>/dev/null & timeout 7 tcpdump -lni ghostlane0 port 53 >$tun 2>/dev/null &
-  sleep 1.5; timeout 4 bash -c "${2//NAME/$name}" >/dev/null 2>&1; wait
+  timeout 7 tcpdump -lni "$dev" port 53 >$out 2>/dev/null & local a=$!; timeout 7 tcpdump -lni ghostlane0 port 53 >$tun 2>/dev/null & local b=$!
+  sleep 1.5; timeout 4 bash -c "${2//NAME/$name}" >/dev/null 2>&1; wait "$a" "$b"
   echo "RESULT | $1 | past the tunnel: $(grep -c "$name" $out) questions $(grep -m1 "$name" $out | awk '{print "to",$5}') | into the tunnel: $(grep -c "$name" $tun) $(grep -m1 "$name" $tun | awk '{print "to",$5}')"
 }
 up
