@@ -87,6 +87,7 @@ internal class WindowsTunController(
     private val sweeper = WindowsSweeper(journal, addLog)
     private val guard = WindowsDnsGuard(journal, addLog)
     private val sparedRoutes = WindowsSparedRoutes(journal, addLog)
+    private val job = WindowsJob(addLog)
 
     @Volatile
     private var running: Process? = null
@@ -147,6 +148,7 @@ internal class WindowsTunController(
                 .start()
         }
         running = process
+        job.endWithApp(process.pid())
         this.physical = physical
         journal.update { it.copy(hevPid = process.pid()) }
         try {
