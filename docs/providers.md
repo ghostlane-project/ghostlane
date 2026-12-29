@@ -320,7 +320,7 @@ A customer who has no use for the client can take one server at a time from the 
 | Your words in a refusal | the app's words instead | shown | shown | shown |
 | Support and site buttons | shown | shown | shown | none |
 | "Only blocked sites" mode | yes | yes | yes; on Windows in proxy mode, not on Linux | none |
-| Another server when one stops working | yes | yes | yes; not for a silent server in proxy mode on a computer | yes, among the lines the customer picked |
+| Another server when one stops working | yes | yes; not for a silent server in proxy mode | the same | yes, among the lines the customer picked |
 
 These are store rules and what each system allows. For customers on iPhone, say what matters with `sub-closed` and the support button.
 
