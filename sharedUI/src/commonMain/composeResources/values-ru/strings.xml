@@ -74,6 +74,8 @@
     <string name="empty_board_title">Здесь появятся ваши серверы</string>
     <string name="empty_board_body">Добавьте ссылку, QR-код или файл, которые дал провайдер.</string>
     <string name="empty_board_body_no_qr">Добавьте ссылку или файл, которые дал провайдер.</string>
+    <string name="empty_board_guide">Как добавить список</string>
+    <string name="empty_board_guide_url">https://ghostlane-project.github.io/ru/guide/add-servers/</string>
     <string name="board_servers">Серверы</string>
     <string name="camera_off">Доступ к камере выключен. Включите его в настройках, чтобы отсканировать код.</string>
     <string name="camera_or_paste">Или вернитесь и вставьте ссылку.</string>
@@ -459,6 +461,9 @@
     <string name="theme_light">Светлая</string>
     <string name="theme_system">Как в системе</string>
     <string name="settings_help">Помощь</string>
+    <string name="guide">Руководство</string>
+    <string name="guide_note">Как пользоваться и что значит каждое сообщение</string>
+    <string name="guide_url">https://ghostlane-project.github.io/ru/</string>
     <string name="help_feedback">Помощь и обратная связь</string>
     <string name="help_url">https://github.com/ghostlane-project/ghostlane/blob/main/docs/support.ru.md</string>
     <string name="privacy_policy">Политика конфиденциальности</string>

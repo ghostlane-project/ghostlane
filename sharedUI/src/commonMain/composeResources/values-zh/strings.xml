@@ -74,6 +74,8 @@
     <string name="empty_board_title">你的服务器会显示在这里</string>
     <string name="empty_board_body">添加服务商给你的链接、二维码或文件。</string>
     <string name="empty_board_body_no_qr">添加服务商给你的链接或文件。</string>
+    <string name="empty_board_guide">如何添加列表</string>
+    <string name="empty_board_guide_url">https://ghostlane-project.github.io/guide/add-servers/</string>
     <string name="board_servers">服务器</string>
     <string name="camera_off">相机权限已关闭。请在设置中开启后再扫描二维码。</string>
     <string name="camera_or_paste">或者返回并粘贴链接。</string>
@@ -459,6 +461,9 @@
     <string name="theme_light">浅色</string>
     <string name="theme_system">跟随系统</string>
     <string name="settings_help">帮助</string>
+    <string name="guide">使用指南</string>
+    <string name="guide_note">如何使用本应用，以及每条提示的含义</string>
+    <string name="guide_url">https://ghostlane-project.github.io/</string>
     <string name="help_feedback">帮助与反馈</string>
     <string name="help_url">https://github.com/ghostlane-project/ghostlane/blob/main/docs/support.md</string>
     <string name="privacy_policy">隐私政策</string>

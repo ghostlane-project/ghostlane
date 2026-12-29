@@ -22,6 +22,9 @@ import multiplatform_app.sharedui.generated.resources.settings_general
 import multiplatform_app.sharedui.generated.resources.settings_help
 import multiplatform_app.sharedui.generated.resources.help_feedback
 import multiplatform_app.sharedui.generated.resources.help_url
+import multiplatform_app.sharedui.generated.resources.guide
+import multiplatform_app.sharedui.generated.resources.guide_note
+import multiplatform_app.sharedui.generated.resources.guide_url
 import multiplatform_app.sharedui.generated.resources.privacy_policy
 import multiplatform_app.sharedui.generated.resources.source_code
 import multiplatform_app.sharedui.generated.resources.sub_connect_on_launch
@@ -780,19 +783,26 @@ internal fun SettingsHub(
 
         Spacer(Modifier.height(8.dp))
         PkSectionEyebrow(stringResource(Res.string.settings_help))
+        // First, because it is what most people come here for. Each of these
+        // pages is in the app's language, or in English where there is none.
+        val guideUrl = stringResource(Res.string.guide_url)
+        SharedNavigationRow(
+            title = stringResource(Res.string.guide),
+            value = stringResource(Res.string.guide_note),
+            icon = PkIcons.Info,
+            onClick = { onOpenUrl(guideUrl) }
+        )
         SharedNavigationRow(
             title = stringResource(Res.string.settings_app_log),
             value = stringResource(Res.string.settings_app_log_value),
             icon = PkIcons.History,
             onClick = onLogClick
         )
-        // In the app's language: the Russian page for Russian, the English one
-        // for every other.
         val helpUrl = stringResource(Res.string.help_url)
         SharedNavigationRow(
             title = stringResource(Res.string.help_feedback),
             value = null,
-            icon = PkIcons.Info,
+            icon = PkIcons.Send,
             onClick = { onOpenUrl(helpUrl) }
         )
         SharedNavigationRow(

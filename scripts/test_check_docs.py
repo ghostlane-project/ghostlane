@@ -82,6 +82,30 @@ class Tree(unittest.TestCase):
         self.write("docs/b.md", "# B\n[x](#c)\n")
         self.one(docs.check_links, "no heading")
 
+    def test_the_sites_own_pages_are_found(self):
+        self.write("docs/site/en/dev/build.md", "# Build\n\n## On Linux\n")
+        self.write("docs/privacy.md", "# Privacy\n")
+        site = "https://ghostlane-project.github.io/"
+        self.write("docs/b.md", " ".join((
+            "<%s>" % site, "[r](%sru/)" % site, "%sguide/settings/." % site, "[f](%sfa/guide/settings/)" % site,
+            "[e](%sru/dev/build/#on-linux)" % site, "[p](%sru/guide/privacy/)" % site,
+            "%sghostlane/apt" % site, "[m](%ssitemap.xml)" % site)))
+        self.assertEqual([], self.problems(docs.check_site_addresses))
+
+    def test_an_address_of_no_page_fails_in_a_document(self):
+        self.write("docs/b.md", "[x](https://ghostlane-project.github.io/ru/guide/gone/)\n")
+        self.one(docs.check_site_addresses, "docs/b.md: the site has no page ru/guide/gone/")
+
+    def test_an_address_of_no_heading_fails(self):
+        self.write("docs/b.md", "[x](https://ghostlane-project.github.io/guide/settings/#gone)\n")
+        self.one(docs.check_site_addresses, "has no heading #gone")
+
+    def test_an_address_of_no_page_fails_in_the_app(self):
+        rel = docs.RESOURCES + "/values-ru/strings.xml"
+        self.write(rel, (self.root / rel).read_text().replace(
+            "</resources>", '<string name="u">https://ghostlane-project.github.io/ru/guide/gone/</string></resources>'))
+        self.one(docs.check_site_addresses, "values-ru/strings.xml: the site has no page")
+
     def test_a_heading_missing_from_the_russian_page_fails(self):
         self.write("docs/providers.ru.md", GUIDE.replace("## Headers", "Headers"))
         self.one(docs.check_pairs, "differ in their headings")

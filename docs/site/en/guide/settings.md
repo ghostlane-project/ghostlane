@@ -25,6 +25,7 @@ Every setting, where it is and what it does. Press the gear at the top of the fi
 | **List updates**: **Auto update**, **Update interval** | Fetches lists by itself | on, every hour | all |
 | same: **Notify about updates**, **Update on open** | A message; a fetch at each start | on; off | all |
 | same: sort, **Prevent duplicates**, **Collapsible server lists** | How lists look and merge | provider's order; on; on | all |
+| **Guide** | This guide, in your language | | all |
 | **Log** | Save or share the log | | all |
 | Log page: **Detailed debug logs**, **Chrome-like olcRTC handshake** | For troubleshooting; try the second if rooms fail to connect | off | all |
 | **Help and feedback**, **Privacy policy**, **Source code**, **Show the welcome screen** | Pages and the welcome | | all |

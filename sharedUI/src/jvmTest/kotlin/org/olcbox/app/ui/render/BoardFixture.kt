@@ -253,6 +253,7 @@ internal object BoardFixture {
         shop: Shop? = null,
         onFullRoom: () -> Unit = {},
         onOpenSettings: (String) -> Unit = {},
+        onOpenUrl: (String) -> Unit = {},
         /** The tag beside the brand, which the iPhone alone has ([headerTag]). */
         tag: String = "OLCRTC CORE",
         onSettings: () -> Unit = {},
@@ -424,7 +425,7 @@ internal object BoardFixture {
                 onRefreshSubscriptionClick = {},
                 onDeleteLocationClick = {},
                 onDeleteSubscriptionClick = {},
-                onOpenUrl = {},
+                onOpenUrl = onOpenUrl,
                 onAddLocationClick = {},
                 onGetSubscriptionClick = {},
                 canPing = { if (shop != null) scene.connected && it == selectedConfig else it.kind == LocationKind.Olcrtc }

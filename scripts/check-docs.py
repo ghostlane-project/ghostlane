@@ -5,6 +5,7 @@
 
 Fails, naming the file, when
   - a relative link, picture or anchor in a document leads nowhere;
+  - an address of the documentation site, in a document or in the app, is not a page of it;
   - a guide and its Russian page differ in the number or the levels of their headings,
     or a page of the site's Users section and its Persian page do;
   - a response header the app reads from a server list is missing from a provider guide
@@ -51,12 +52,20 @@ SETTINGS_ROWS = (
     "automation_control", "connection_system_tunnel", "socks_lan_sharing", "kill_switch",
     "server_lists_sharing_title", "settings_server_list_updates", "sub_auto_update",
     "sub_update_interval", "sub_notify", "sub_update_on_open", "sub_prevent_duplicates",
-    "sub_collapsible", "settings_app_log", "logs_debug", "olcrtc_chrome_dtls", "help_feedback",
+    "sub_collapsible", "guide", "settings_app_log", "logs_debug", "olcrtc_chrome_dtls", "help_feedback",
     "privacy_policy", "source_code", "settings_replay_first_run",
 )
 RESOURCES = "sharedUI/src/commonMain/composeResources"
 SUPPORT_PAGES = (("docs/site/en/guide/settings.md", "values"), ("docs/site/ru/guide/settings.md", "values-ru"),
                  ("docs/site/fa/guide/settings.md", "values-fa"))
+
+# The documentation site. An app that was installed long ago still opens the
+# pages it was built with, so a page that moves breaks more than a document.
+SITE = re.compile(r"https://ghostlane-project\.github\.io/([^\s<>()\"'`]*)")
+# Pages the site makes from a file that is not under docs/site.
+SITE_MADE = {"guide/privacy": "docs/privacy.md"}
+# Served at the same host and not by the documentation: the package repositories, the site map.
+SITE_BESIDE = re.compile(r"ghostlane(/|$)|sitemap\.xml$")
 
 WORKING_PAPERS = re.compile(r"docs/(superpowers|spikes)\b")
 MAY_NAME_THEM = ("docs/dev/", ".github/", "scripts/check-docs.py", "scripts/test_check_docs.py")
@@ -134,6 +143,36 @@ def check_links(root):
             elif anchor and rel.lower().endswith(".md"):
                 if urllib.parse.unquote(anchor) not in anchors(read(root, rel)):
                     problems.append("%s: the link %s leads to no heading of %s" % (doc, target, rel))
+    return problems
+
+
+def site_file(root, page):
+    """The document behind a page of the site: in the language asked for, else the English one shown there."""
+    lang, _, rest = page.partition("/")
+    if lang not in ("ru", "fa"):
+        lang, rest = "en", page
+    rest = rest.strip("/")
+    if not rest:
+        return "docs/site"
+    for rel in (SITE_MADE.get(rest), "docs/site/%s/%s.md" % (lang, rest), "docs/site/en/%s.md" % rest):
+        if rel and os.path.exists(os.path.join(root, rel)):
+            return rel
+    return None
+
+
+def check_site_addresses(root):
+    problems = []
+    words = glob.glob(os.path.join(glob.escape(root), RESOURCES, "values*", "strings.xml"))
+    for rel in documents(root) + sorted(os.path.relpath(w, root).replace(os.sep, "/") for w in words):
+        for address in SITE.findall(read(root, rel)):
+            page, _, anchor = address.rstrip(".,;:*").partition("#")
+            if SITE_BESIDE.match(page):
+                continue
+            behind = site_file(root, page)
+            if behind is None:
+                problems.append("%s: the site has no page %s" % (rel, page))
+            elif anchor and urllib.parse.unquote(anchor) not in anchors(read(root, behind)):
+                problems.append("%s: the site's page %s has no heading #%s" % (rel, page, anchor))
     return problems
 
 
@@ -240,7 +279,7 @@ def check_working_papers(root):
     return problems
 
 
-CHECKS = (check_links, check_pairs, check_headers, check_settings, check_working_papers)
+CHECKS = (check_links, check_site_addresses, check_pairs, check_headers, check_settings, check_working_papers)
 
 
 def main(argv):

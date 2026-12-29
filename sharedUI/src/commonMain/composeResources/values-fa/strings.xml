@@ -74,6 +74,8 @@
     <string name="empty_board_title">سرورهای شما اینجا نمایش داده می‌شوند</string>
     <string name="empty_board_body">پیوند، کد QR یا فایلی را که ارائه‌دهنده داده است اضافه کنید.</string>
     <string name="empty_board_body_no_qr">پیوند یا فایلی را که ارائه‌دهنده داده است اضافه کنید.</string>
+    <string name="empty_board_guide">روش افزودن فهرست</string>
+    <string name="empty_board_guide_url">https://ghostlane-project.github.io/fa/guide/add-servers/</string>
     <string name="board_servers">سرورها</string>
     <string name="camera_off">دسترسی به دوربین خاموش است. برای اسکن کد، آن را در تنظیمات روشن کنید.</string>
     <string name="camera_or_paste">یا برگردید و پیوند را بچسبانید.</string>
@@ -459,6 +461,9 @@
     <string name="theme_light">روشن</string>
     <string name="theme_system">مانند سیستم</string>
     <string name="settings_help">راهنما</string>
+    <string name="guide">راهنمای کامل</string>
+    <string name="guide_note">روش استفاده از برنامه و معنای هر پیام</string>
+    <string name="guide_url">https://ghostlane-project.github.io/fa/</string>
     <string name="help_feedback">راهنما و بازخورد</string>
     <string name="help_url">https://github.com/ghostlane-project/ghostlane/blob/main/docs/support.md</string>
     <string name="privacy_policy">سیاست حریم خصوصی</string>

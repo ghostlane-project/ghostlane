@@ -9,6 +9,8 @@ import org.olcbox.app.ui.components.kit.PkTooltip
 import org.olcbox.app.ui.components.kit.LocalPkComputer
 import multiplatform_app.sharedui.generated.resources.empty_board_body_no_qr
 import multiplatform_app.sharedui.generated.resources.empty_board_body
+import multiplatform_app.sharedui.generated.resources.empty_board_guide
+import multiplatform_app.sharedui.generated.resources.empty_board_guide_url
 import multiplatform_app.sharedui.generated.resources.empty_board_title
 import multiplatform_app.sharedui.generated.resources.refresh_list_paused_until
 import org.olcbox.app.util.formatDateTime
@@ -65,6 +67,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -139,6 +142,7 @@ import org.olcbox.app.ui.features.locations.offersServerDetail
 import org.olcbox.app.ui.features.locations.components.LatencyButton
 import org.olcbox.app.ui.features.locations.components.SubscriptionRefreshButton
 import org.olcbox.app.ui.features.locations.settingsHidden
+import org.olcbox.app.ui.components.kit.pkTvFocus
 import org.olcbox.app.ui.icons.PkIcons
 import org.olcbox.app.ui.theme.LocalPkPalette
 import org.olcbox.app.util.flagOf
@@ -548,6 +552,7 @@ fun RoomBoard(
             modifier = modifier,
             canScanQr = canScanQr,
             onAddLocationClick = onAddLocationClick,
+            onOpenUrl = onOpenUrl,
             showCustomLocation = showCustomLocation
         )
         return
@@ -1062,6 +1067,7 @@ private fun SellerBlockUnderList(block: RenewalBlock?, onOpenUrl: (String) -> Un
 @Composable
 private fun RelaySetupCard(
     onAddLocationClick: () -> Unit,
+    onOpenUrl: (String) -> Unit,
     showCustomLocation: Boolean,
     canScanQr: Boolean,
     modifier: Modifier = Modifier
@@ -1094,6 +1100,26 @@ private fun RelaySetupCard(
                 style = MaterialTheme.typography.bodySmall,
                 color = palette.textDim
             )
+            // The guide's page on it, with pictures: who got here from a store
+            // may not know what a server list is.
+            val guideUrl = stringResource(Res.string.empty_board_guide_url)
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .pkTvFocus()
+                    .clickable(role = Role.Button) { onOpenUrl(guideUrl) }
+                    .heightIn(min = 44.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = stringResource(Res.string.empty_board_guide),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = palette.link,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                Icon(PkIcons.OpenInNew, contentDescription = null, tint = palette.link, modifier = Modifier.size(14.dp))
+            }
         }
 
         // No "add a server list" affordance here: the action bar at the bottom of

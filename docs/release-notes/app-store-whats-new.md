@@ -42,9 +42,9 @@ Private by default
 A clearer app
 • A light theme: Settings, Theme. It stays dark until you choose.
 • One calm column and one button: Connect, Connected, Disconnect.
-• With no server yet, the screen says what to add. Adding a list says whether it worked, and if not, why.
+• With no server yet, the screen says what to add and opens the guide on how. Adding a list says whether it worked, and if not, why.
 • A connection that fails says in your language what happened and what to try.
-• Settings are in four plain groups: General, Connection, Server lists, Help.
+• Settings are in four plain groups: General, Connection, Server lists, Help. Help opens the guide.
 • The camera screen speaks your language.
 • VoiceOver reads the buttons of every question by name.
 • A new icon you can see at small sizes.

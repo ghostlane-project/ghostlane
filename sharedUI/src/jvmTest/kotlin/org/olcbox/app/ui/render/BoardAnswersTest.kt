@@ -75,6 +75,27 @@ class BoardAnswersTest {
         }
     }
 
+    /** Who has no server yet is one press from the page that says how to add one. */
+    @Test fun anEmptyBoardOpensThePageOnAddingAList() {
+        val scene = BoardFixture.Scene(connected = false, empty = true)
+        for ((language, name, page) in listOf(
+            Triple("en", "How to add a list", "guide/add-servers/"),
+            Triple("ru", "Как добавить список", "ru/guide/add-servers/"),
+            Triple("fa", "روش افزودن فهرست", "fa/guide/add-servers/"),
+            Triple("zh", "如何添加列表", "guide/add-servers/")
+        )) {
+            val opened = mutableListOf<String>()
+            measuredOn(Phone("iphone", 393, 852, language = language), { BoardFixture.Home(scene, onOpenUrl = { opened += it }) }) {
+                onNodeWithText(name).performClick()
+                waitForIdle()
+            }
+            assertEquals(listOf("https://ghostlane-project.github.io/$page"), opened, language)
+        }
+        measuredOn(phone, { BoardFixture.Home(BoardFixture.Scene(connected = false)) }) {
+            onNodeWithText("How to add a list").assertDoesNotExist()
+        }
+    }
+
     @Test fun restingTheMouseOnAPictureSaysItsName() {
         measuredOn(Phone("desktop", 800, 640), { BoardFixture.Home(BoardFixture.Scene(connected = false)) }) {
             onNodeWithContentDescription("Add connection").performMouseInput { moveTo(center) }
