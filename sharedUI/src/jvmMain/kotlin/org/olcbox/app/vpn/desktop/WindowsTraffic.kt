@@ -101,7 +101,8 @@ internal suspend fun windowsPowerShell(script: String, timeoutSeconds: Long = 15
 internal fun windowsPowerShellCommand(script: String): String =
     "try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch {}\n" +
         // The system's own modules and no others: a module in the person's folder could stand in for one.
-        "\$env:PSModulePath = \"\$PSHOME\\Modules\"\n$script"
+        // With no double quote: Windows hands a program its arguments as one line, and takes them out of it.
+        "\$env:PSModulePath = \$PSHOME + '\\Modules'\n$script"
 
 internal fun windowsPowerShellBlocking(script: String, timeoutSeconds: Long = 15): String {
     val process = WindowsSystem.process(

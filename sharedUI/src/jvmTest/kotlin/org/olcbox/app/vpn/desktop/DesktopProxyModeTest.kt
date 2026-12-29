@@ -394,6 +394,10 @@ class DesktopProxyModeTest {
         assertContains(script, "System.Runtime.InteropServices.DllImport")
         assertContains(script, "System.IntPtr")
         assertContains(script, "InternetSetOption")
+        // Windows takes a double quote out of a command line, and the library's name would stand without one.
+        assertFalse('"' in script, script)
+        assertContains(script, "DllImport({0}wininet.dll{0}, SetLastError = true)")
+        assertContains(script, "' -f [char]34;")
     }
 
     @Test

@@ -231,8 +231,9 @@ internal class WindowsSystemProxy(
 internal object DesktopRefresh {
     fun command(): List<String> = listOf("powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", script())
 
+    /** With no double quote in it (`{0}` becomes one): Windows takes them out of a command line. */
     fun script(): String = """
-            ${'$'}signature = '[System.Runtime.InteropServices.DllImport("wininet.dll", SetLastError = true)] public static extern bool InternetSetOption(System.IntPtr hInternet, int dwOption, System.IntPtr lpBuffer, int dwBufferLength);';
+            ${'$'}signature = '[System.Runtime.InteropServices.DllImport({0}wininet.dll{0}, SetLastError = true)] public static extern bool InternetSetOption(System.IntPtr hInternet, int dwOption, System.IntPtr lpBuffer, int dwBufferLength);' -f [char]34;
             Add-Type -MemberDefinition ${'$'}signature -Name WinInet -Namespace Native;
             [Native.WinInet]::InternetSetOption([System.IntPtr]::Zero, 39, [System.IntPtr]::Zero, 0) | Out-Null;
             [Native.WinInet]::InternetSetOption([System.IntPtr]::Zero, 37, [System.IntPtr]::Zero, 0) | Out-Null;

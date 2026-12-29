@@ -138,14 +138,6 @@ internal class WindowsProxyController(
             return listOf("reg", "add", REGISTRY_KEY, "/v", name, "/t", "REG_DWORD", "/d", value, "/f")
         }
 
-        fun refreshCommand(): List<String> {
-            val script = """
-                ${'$'}signature = '[System.Runtime.InteropServices.DllImport("wininet.dll", SetLastError = true)] public static extern bool InternetSetOption(System.IntPtr hInternet, int dwOption, System.IntPtr lpBuffer, int dwBufferLength);';
-                Add-Type -MemberDefinition ${'$'}signature -Name WinInet -Namespace Native;
-                [Native.WinInet]::InternetSetOption([System.IntPtr]::Zero, 39, [System.IntPtr]::Zero, 0) | Out-Null;
-                [Native.WinInet]::InternetSetOption([System.IntPtr]::Zero, 37, [System.IntPtr]::Zero, 0) | Out-Null;
-            """.trimIndent()
-            return listOf("powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", script)
-        }
+        fun refreshCommand(): List<String> = DesktopRefresh.command()
     }
 }
