@@ -19,11 +19,16 @@ on:
         description: Take the guard out after the connect; the run must be red
         type: boolean
         default: false
+      pin:
+        description: 'Core commit to check instead of the pin'
+        required: false
+        default: ''
   push:
     branches: [rust/all, "lab/linux-leaks*"]
     paths:
       - .github/workflows/linux-leaks.yml
       - scripts/leak-checks/**
+      - scripts/ghostlane-core-pin.sh
       - scripts/cli-checks/leaks.sh
       - scripts/desktop-checks/linux-leaks.sh
       - cli/**
@@ -34,9 +39,14 @@ on:
 permissions:
   contents: read
 
+# By the workflow that runs too: a release calls this one, and a push or a run
+# by hand on the same branch must not end it.
 concurrency:
-  group: linux-leaks-${{ github.ref }}-${{ github.event_name }}
+  group: linux-leaks-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
+
+env:
+  GHOSTLANE_CORE_PIN_OVERRIDE: ${{ github.event_name == 'workflow_dispatch' && inputs.pin || '' }}
 
 jobs:
   leaks:
@@ -56,7 +66,7 @@ jobs:
         id: pin
         run: |
           set -euo pipefail
-          bash scripts/ghostlane-core-resolve.sh "" > "$RUNNER_TEMP/core.env"
+          bash scripts/ghostlane-core-resolve.sh "$GHOSTLANE_CORE_PIN_OVERRIDE" > "$RUNNER_TEMP/core.env"
           . "$RUNNER_TEMP/core.env"
           echo "commit=$GHOSTLANE_CORE_COMMIT" >> "$GITHUB_OUTPUT"
           echo "toolchain=$GHOSTLANE_CORE_TOOLCHAIN" >> "$GITHUB_OUTPUT"

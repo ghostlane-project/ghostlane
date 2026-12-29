@@ -41,8 +41,10 @@ on:
       - sharedUI/src/jvmTest/kotlin/org/olcbox/app/vpn/desktop/WindowsLeakRealTest.kt
 permissions:
   contents: read
+# By the workflow that runs too: a release calls this one, and a push or a run
+# by hand on the same branch must not end it.
 concurrency:
-  group: windows-leaks-${{ github.event.pull_request.number || github.ref }}
+  group: windows-leaks-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 env:
   GHOSTLANE_CORE_PIN_OVERRIDE: ${{ github.event_name == 'workflow_dispatch' && inputs.pin || '' }}

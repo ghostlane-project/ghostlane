@@ -10,6 +10,11 @@ name: Android leaks
 on:
   workflow_call:
   workflow_dispatch:
+    inputs:
+      pin:
+        description: 'Core commit to check instead of the pin'
+        required: false
+        default: ''
   push:
     branches:
       - rust/all
@@ -31,11 +36,14 @@ on:
 permissions:
   contents: read
 
+# By the workflow that runs too: a release calls this one, and a push or a run
+# by hand on the same branch must not end it.
 concurrency:
-  group: android-leaks-${{ github.ref }}
+  group: android-leaks-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 env:
+  GHOSTLANE_CORE_PIN_OVERRIDE: ${{ github.event_name == 'workflow_dispatch' && inputs.pin || '' }}
   # androidApp/build.gradle.kts ndkVersion (and release.yml's).
   ANDROID_NDK_VERSION: "28.2.13676358"
 

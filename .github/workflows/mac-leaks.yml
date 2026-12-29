@@ -20,6 +20,10 @@ on:
         description: Run on macos-15 (arm64) as well
         type: boolean
         default: false
+      pin:
+        description: 'Core commit to check instead of the pin'
+        required: false
+        default: ''
   push:
     branches:
       - rust/all
@@ -27,6 +31,7 @@ on:
     paths:
       - .github/workflows/mac-leaks.yml
       - scripts/leak-checks/**
+      - scripts/ghostlane-core-pin.sh
       - desktopApp/tunneldaemon/**
       - scripts/macos-helper-check/**
       - sharedUI/src/jvmMain/kotlin/org/olcbox/app/vpn/**
@@ -34,6 +39,9 @@ on:
 
 permissions:
   contents: read
+
+env:
+  GHOSTLANE_CORE_PIN_OVERRIDE: ${{ github.event_name == 'workflow_dispatch' && inputs.pin || '' }}
 
 jobs:
   check:
@@ -72,7 +80,7 @@ jobs:
         id: pin
         run: |
           set -euo pipefail
-          bash scripts/ghostlane-core-resolve.sh > "$RUNNER_TEMP/core.env"
+          bash scripts/ghostlane-core-resolve.sh "$GHOSTLANE_CORE_PIN_OVERRIDE" > "$RUNNER_TEMP/core.env"
           . "$RUNNER_TEMP/core.env"
           echo "commit=$GHOSTLANE_CORE_COMMIT" >> "$GITHUB_OUTPUT"
           echo "toolchain=$GHOSTLANE_CORE_TOOLCHAIN" >> "$GITHUB_OUTPUT"
