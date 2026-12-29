@@ -231,12 +231,15 @@ capture_start() {
 
 # A browser as a person has it: it opens the moment's own name.
 browser() { # moment who command...
-  local moment="$1" who="$2" mark start
+  local moment="$1" who="$2" mark start profile
   shift 2
   mark="$(python3 -I -c 'import sys; sys.path.insert(0, sys.argv[1]); import marks; print(marks.make_mark("http", *sys.argv[2:]))' \
     "$LK_DIR" "$moment" "$RUN" "$who")"
+  # a profile of its own: a browser that finds another copy of itself at work hands it the page and goes
+  profile="$(sudo -u "$ASKER" mktemp -d /tmp/gl-lk-browser.XXXXXX)"
+  if [ "$who" = chrome ]; then set -- "$@" "--user-data-dir=$profile"; else set -- "$1" --no-remote --profile "$profile" "${@:2}"; fi
   start="$(date +%s.%N)"
-  sudo -u "$ASKER" timeout 15 "$@" "http://$mark.example.com/" > /dev/null 2>&1 || true
+  sudo -u "$ASKER" timeout -k 2 15 "$@" "http://$mark.example.com/" > /dev/null 2>&1 || true
   printf '{"run":"%s","moment":"%s","kind":"http","as":"%s","mark":"%s","status":"sent","start":%s,"end":%s,"flows":[]}\n' \
     "$RUN" "$moment" "$who" "$mark" "$start" "$(date +%s.%N)" >> "$WORK/asked.jsonl"
 }
@@ -286,7 +289,29 @@ PY
   python3 -I "$LK_DIR/judge.py" --capture "$WORK/way.pcap" --asked "$WORK/asked.jsonl" \
     --moments "$WORK/moments.json" --sink "$WORK/sink.jsonl" \
     --allow tcp:192.0.2.10:8444 --allow tcp:192.0.2.10:8445 \
-    ${known:+--known "$known"} --summary "${GITHUB_STEP_SUMMARY:-/dev/null}"
+    ${known:+--known "$known"} --summary "${GITHUB_STEP_SUMMARY:-/dev/null}" || {
+    world_logs
+    return 1
+  }
+}
+
+# What the far side wrote, for a red run: nothing in it is anybody's.
+world_logs() {
+  echo "::group::the far side"
+  echo "-- the line's server"
+  tail -n 60 "$WORK/xray.log" 2> /dev/null | cut -c1-300
+  echo "-- sink.py: marks by moment"
+  python3 -I - "$WORK/sink.jsonl" <<'PY'
+import collections, json, sys
+seen = collections.Counter()
+for line in open(sys.argv[1], encoding="utf-8"):
+    row = json.loads(line)
+    seen[row["mark"], row["proto"], row["port"], row["peer"]] += 1
+for key in sorted(seen):
+    print(*key)
+PY
+  tail -n 20 "$WORK/sink.log" "$WORK/dns.log" "$WORK/hold.log" 2> /dev/null | cut -c1-300
+  echo "::endgroup::"
 }
 
 world_down() {

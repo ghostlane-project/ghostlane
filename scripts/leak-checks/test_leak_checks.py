@@ -442,10 +442,30 @@ class Asked(unittest.TestCase):
             server.listen(1)
             with socket.create_connection(server.getsockname(), 5) as held:
                 connection, _ = server.accept()
-                self.assertFalse(ask.far_side_closed(held, 1))
+                self.assertIsNone(ask.ending(held, 1))
                 connection.close()
                 time.sleep(0.2)
-                self.assertTrue(ask.far_side_closed(held, 1))
+                self.assertEqual("closed", ask.ending(held, 1))
+
+    def test_a_connection_the_tunnel_cut_is_not_one_the_far_side_closed(self):
+        with tempfile.TemporaryDirectory() as folder, socket.socket() as server:
+            out = os.path.join(folder, "asked.jsonl")
+            server.bind(("127.0.0.1", 0))
+            server.listen(1)
+            held = subprocess.Popen(
+                [sys.executable, "-I", os.path.join(HERE, "ask.py"), "hold", "--run", "r1", "--out", out,
+                 "--to", "127.0.0.1:%d" % server.getsockname()[1], "--timeout", "0.3"],
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
+            connection, _ = server.accept()
+            held.stdin.write("ctl\n")
+            # a reset, as a tunnel answers a packet of a connection it does not know
+            time.sleep(0.8)
+            connection.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+            connection.close()
+            held.communicate("up\nlater\n", timeout=30)
+            rows = {r["moment"]: r for r in judge.load_lines(out)}
+            for moment in ("ctl", "up", "later"):
+                self.assertNotIn("blind", rows[moment], moment)
 
     def test_without_kinds_only_what_the_arguments_allow_is_asked(self):
         args = type("A", (), dict(router=None, physical=None, server="1.2.3.4:5", pushed=None, lan=None))

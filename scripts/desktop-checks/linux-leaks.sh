@@ -49,6 +49,11 @@ if [ "${1:-}" != as-root ]; then
   side_status=$?
   set -e
   [ "$test_status" -eq 0 ] || tail -c 4000 "$work/gradle.log"
+  if [ "$side_status" -ne 0 ]; then
+    echo "::group::what the app said"
+    grep -vE 'org\.gradle|^\s*$|^(Task|Caching|Build cache|Resolving|Starting process|Successfully started)' "$work/gradle.log" | tail -n 250 | cut -c1-400
+    echo "::endgroup::"
+  fi
   sudo rm -rf "$work" "$app"
   [ "$test_status" -eq 0 ] && [ "$side_status" -eq 0 ]
   exit
@@ -100,9 +105,11 @@ pkill -9 -x hev || lk_die "no hev to kill"
 go switched
 at held
 ask_moment held
+# a system resolver asks an unanswered name again for a while: after the
+# block is let go that would read as a leak
+sleep 15
 go held
 at released
-sleep 15
 ask_moment after
 go released
 ip rule del priority 5 2> /dev/null || true

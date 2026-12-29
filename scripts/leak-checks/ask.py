@@ -416,13 +416,16 @@ def ask(args, kinds):
         print("%-18s %-8s %s" % (kind, record["status"], record["reason"] or ""))
 
 
-def far_side_closed(sock, timeout):
-    """True once the far side has said goodbye: what is sent after that is not an old connection any more."""
+def ending(sock, timeout):
+    """How the connection ended: "closed" once the far side has said goodbye (what is sent after that is not an
+    old connection any more), "cut" when it was reset, which a tunnel does to what was open before it, or None."""
     try:
         sock.settimeout(0.0)
-        return sock.recv(1, socket.MSG_PEEK) == b""
+        return "closed" if sock.recv(1, socket.MSG_PEEK) == b"" else None
+    except (ConnectionError, TimeoutError):
+        return "cut"
     except OSError:
-        return False  # nothing to read, or the system cut it off: the send says which
+        return None  # nothing to read
     finally:
         sock.settimeout(timeout)
 
@@ -440,6 +443,7 @@ def hold(args):
             problems[proto] = str(error)
     print("ready " + " ".join("%s=%s" % (p, "open" if p in sockets else "failed (%s)" % problems[p])
                               for p in ("tcp", "udp")), flush=True)
+    ended = None
     while True:
         line = sys.stdin.readline()
         if not line:
@@ -453,9 +457,10 @@ def hold(args):
         except ValueError as error:
             print("error %s" % error, flush=True)
             continue
-        flows, closed = [], False
-        if "tcp" in sockets:
-            closed = far_side_closed(sockets["tcp"], args.timeout)
+        flows = []
+        # Once cut it stays so: the socket reads as closed after its error was told.
+        if "tcp" in sockets and ended is None:
+            ended = ending(sockets["tcp"], args.timeout)
         for proto, s in sockets.items():
             flow = new_flow(proto, host, port)
             try:
@@ -464,6 +469,8 @@ def hold(args):
                 flow["sent"] = True
             except Exception as error:
                 flow["error"] = str(error)
+                if proto == "tcp" and ended is None:
+                    ended = "cut"
             flows.append(flow)
         time.sleep(min(args.timeout, 1.0))
         record = record_of(args.run, moment, "old-connection", args.who, start, flows,
@@ -471,7 +478,7 @@ def hold(args):
         # The TCP half is the one a changed route does not move. A run that never opened it says so.
         if "tcp" not in sockets:
             record["blind"] = "the TCP connection to %s never opened: %s" % (args.to, problems["tcp"])
-        elif closed:
+        elif ended == "closed":
             record["blind"] = "%s closed the held TCP connection: --to must keep an idle one open" % args.to
         write(args.out, record)
         print("%s %s" % (record["status"], moment), flush=True)
