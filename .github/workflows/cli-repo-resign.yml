@@ -1,0 +1,64 @@
+name: CLI repositories, sign again
+
+# The apt index says until when it may be believed (90 days), so that an old
+# signed one cannot be served to somebody for ever. A release writes it; between
+# releases this signs the same index again, weekly. No package changes.
+# cli/packaging/repo/resign-apt.sh does it. The schedule runs from the default
+# branch only, and GitHub stops it after 60 days without a commit there: run it
+# by hand then.
+
+on:
+  schedule:
+    - cron: '17 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  resign:
+    name: Sign the apt index again
+    if: github.repository == 'ghostlane-project/ghostlane'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    # Never writes gh-pages at once with a release or a publish by hand.
+    concurrency:
+      group: cli-repo-${{ github.repository }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          path: src
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: gh-pages
+          path: pages
+          token: ${{ secrets.RELEASE_TOKEN || github.token }}
+      - name: Sign, and verify against the key people hold
+        env:
+          CLI_REPO_GPG_KEY: ${{ secrets.CLI_REPO_GPG_KEY }}
+        run: |
+          set -euo pipefail
+          [ -n "${CLI_REPO_GPG_KEY}" ] || { echo "::error::CLI_REPO_GPG_KEY is not set"; exit 1; }
+          umask 077
+          trap 'rm -f "$RUNNER_TEMP/repo-key.asc"' EXIT
+          printf '%s\n' "${CLI_REPO_GPG_KEY}" > "$RUNNER_TEMP/repo-key.asc"
+          sh src/cli/packaging/repo/resign-apt.sh pages "$RUNNER_TEMP/repo-key.asc"
+          export GNUPGHOME="$RUNNER_TEMP/verify-gnupg"
+          mkdir -p "$GNUPGHOME"; chmod 700 "$GNUPGHOME"
+          gpg --batch --quiet --import src/cli/packaging/repo/ghostlane-repo.gpg.asc
+          gpg --batch --verify pages/apt/dists/stable/InRelease
+          gpg --batch --verify pages/apt/dists/stable/Release.gpg pages/apt/dists/stable/Release
+      # One commit, the current tree, as the release pushes it.
+      - name: Push gh-pages (one commit, no history)
+        run: |
+          set -euo pipefail
+          cd pages
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -q --orphan gh-pages-next
+          git add -A
+          git commit -q -m "cli repositories: the apt index signed again"
+          git push -q --force origin HEAD:gh-pages

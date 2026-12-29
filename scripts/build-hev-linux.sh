@@ -33,6 +33,10 @@
 set -euo pipefail
 
 ALPINE="${GHOSTLANE_MUSL_ALPINE:-3.22}"
+# The container that unpacks the sysroot, by digest for the version above; the
+# packages in it are checked by apk against Alpine's keys.
+ALPINE_IMAGE="alpine:$ALPINE"
+if [ "$ALPINE" = 3.22 ]; then ALPINE_IMAGE="alpine:3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f"; fi
 CLANG="${GHOSTLANE_MUSL_CLANG:-clang}"
 
 usage() {
@@ -87,7 +91,7 @@ toolchain() {
     # architecture's packages into a root of their own. No package script runs
     # (--no-scripts): nothing of that architecture is ever executed.
     # shellcheck disable=SC2016
-    docker run --rm -v "$dir:/out" "${GHOSTLANE_MUSL_ALPINE_IMAGE:-alpine:$ALPINE}" sh -euc '
+    docker run --rm -v "$dir:/out" "${GHOSTLANE_MUSL_ALPINE_IMAGE:-$ALPINE_IMAGE}" sh -euc '
       arch="$1" owner="$2" repo="$3" root="/out/sysroot-$1"
       rm -rf "$root"
       mkdir -p "$root/etc/apk/keys"
