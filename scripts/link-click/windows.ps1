@@ -13,7 +13,8 @@
 #   - from release 1.0.537 on, the app puts a link to the person before it
 #     fetches anything: for 15 s after a click the list is not asked for, then
 #     the question is answered in the real window (Tab to Add, then Enter, as
-#     a person at the keyboard does), and only then is the list asked for and
+#     a person at the keyboard does; from 1.0.553 on Tab comes to Cancel first
+#     and to Add second), and only then is the list asked for and
 #     kept. A release before it has no question: it asks within those 15 s and
 #     is let through. Screenshots before and after each answer go to
 #     LINK_CLICK_WORK\shots.
@@ -130,7 +131,13 @@ function Report {
 # From 1.0.537 a link from outside is put to the person first.
 $tag = $env:LINK_CLICK_TAG
 $mustAsk = $false
-if ($tag -match '^v(\d+\.\d+\.\d+)$') { $mustAsk = ([version]$Matches[1]) -ge [version]'1.0.537' }
+# The buttons stand in the order Cancel, Add since 1.0.553; before it Add was first.
+$tabs = 1
+if ($tag -match '^v(\d+\.\d+\.\d+)$') {
+    $release = [version]$Matches[1]
+    $mustAsk = $release -ge [version]'1.0.537'
+    if ($release -ge [version]'1.0.553') { $tabs = 2 }
+}
 Say "release ${tag}: the question is $(if ($mustAsk) { 'required' } else { 'not required' })"
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 Add-Type -Namespace LinkClick -Name Win -MemberDefinition @'
@@ -181,8 +188,7 @@ function Answer([string]$label, [string]$path) {
     Note "${label}: nothing was fetched for 15 s after the click"
     # Tab moves the focus to Add, Enter presses it. Nothing else is tried: a
     # Cancel would drop the link and leave nothing to prove.
-    Press '{TAB}'
-    Start-Sleep -Seconds 1
+    for ($i = 0; $i -lt $tabs; $i++) { Press '{TAB}'; Start-Sleep -Seconds 1 }
     Shot "$label-2-focused"
     Press '{ENTER}'
     Start-Sleep -Seconds 1

@@ -12,7 +12,8 @@
 #   - a click with no app running starts the app, and it adds the list;
 #   - from release 1.0.537 on, the app puts a link to the person before it
 #     fetches anything: for 15 s after a click the list is not asked for, then
-#     the question is answered in the real window (Tab to Add, then Return),
+#     the question is answered in the real window (Tab to Add, then Return;
+#     from 1.0.553 on Tab comes to Cancel first and to Add second),
 #     and only then is the list asked for and kept. A release
 #     before it has no question: it asks within those 15 s and is let through.
 #     Screenshots before and after each answer go to $LINK_CLICK_WORK/shots.
@@ -169,6 +170,9 @@ tag="${LINK_CLICK_TAG:-}"
 must_ask=no
 if [ -n "$tag" ] && [ "$(printf '%s\n' "${tag#v}" 1.0.537 | sort -V | head -n 1)" = 1.0.537 ]; then must_ask=yes; fi
 say "release ${tag:-unknown}: the question is $([ "$must_ask" = yes ] && echo required || echo not required)"
+# The buttons stand in the order Cancel, Add since 1.0.553; before it Add was first.
+tabs=(Tab)
+if [ -n "$tag" ] && [ "$(printf '%s\n' "${tag#v}" 1.0.553 | sort -V | head -n 1)" = 1.0.553 ]; then tabs=(Tab Tab); fi
 shot() { import -window root "$shots/$1.png" > /dev/null 2>&1 || say "no screenshot $1"; }
 window_up() { [ -n "$(xdotool search --onlyvisible --name '' 2> /dev/null | head -n 1)" ]; }
 keys() { xdotool mousemove 640 400; xdotool key --clearmodifiers "$@"; }
@@ -196,8 +200,7 @@ answer() {
     note "$label: nothing was fetched for 15 s after the click"
     # Tab moves the focus to Add, Return presses it. Nothing else is tried:
     # a Cancel would drop the link and leave nothing to prove.
-    keys Tab
-    sleep 1
+    for key in "${tabs[@]}"; do keys "$key"; sleep 1; done
     shot "$label-2-focused"
     keys Return
     shot "$label-3-answered"

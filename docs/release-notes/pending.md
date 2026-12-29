@@ -7,3 +7,7 @@
 ### iPhone
 
 - A switch for Control Centre: connect and disconnect without opening the app (iOS 18 and newer).
+
+### Linux desktop
+
+- When a link opens a question in the window that is already open, the keyboard answers it: Tab goes to its buttons, and not to those of the window's frame.

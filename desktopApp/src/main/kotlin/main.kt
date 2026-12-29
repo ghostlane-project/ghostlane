@@ -129,6 +129,7 @@ import org.olcbox.app.desktop.DesktopShareCard
 import org.olcbox.app.desktop.DesktopStartArguments
 import org.olcbox.app.desktop.DesktopWindowChrome
 import org.olcbox.app.desktop.LinkHandoff
+import org.olcbox.app.desktop.WindowRaise
 import org.olcbox.app.desktop.rememberDesktopTrayIcon
 import org.olcbox.app.ui.components.kit.LocalWindowTitleBarInset
 import org.olcbox.app.ui.components.kit.PkBrand
@@ -538,8 +539,7 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
         SwingUtilities.invokeLater {
             mainWindow?.let { window ->
                 window.extendedState = window.extendedState and Frame.ICONIFIED.inv()
-                window.toFront()
-                window.requestFocus()
+                WindowRaise.bringForward(window)
             }
             // A Mac does not bring an app forward for toFront alone.
             if (desktopIsMac) runCatching { Desktop.getDesktop().requestForeground(true) }
