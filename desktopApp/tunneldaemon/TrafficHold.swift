@@ -46,9 +46,9 @@
 // Two kinds of hold. A kill switch's stays when the tunnel dies by itself and
 // when the app goes. A passing one, of a session without the switch, goes with
 // its tunnel: at a stop, when the app that asked for it is gone, and a moment
-// after the tunnel died if nobody has asked for another (Daemon). Either goes
-// when this daemon is told to end (launchd's SIGTERM) and at a restart of the
-// machine. Which kind stands is written beside the daemon's state, so that a
+// after the tunnel died, or was stopped to be started again, if nobody has
+// asked for another (Daemon). Either goes when this daemon is told to end
+// (launchd's SIGTERM) and at a restart of the machine. Which kind stands is written beside the daemon's state, so that a
 // daemon started over a hold knows; nothing written means a kill switch's,
 // which is what a daemon before this one loaded.
 import Foundation

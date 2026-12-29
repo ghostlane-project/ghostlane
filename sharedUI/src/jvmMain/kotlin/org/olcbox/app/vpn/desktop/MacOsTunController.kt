@@ -70,6 +70,12 @@ internal class MacOsTunController(
     @Volatile private var held = false
 
     /**
+     * A session's hold is kept without the kill switch, from the stop of one
+     * tunnel to the start of the next ([stop], [endRestart]).
+     */
+    @Volatile private var between = false
+
+    /**
      * Whether the daemon said, the last time it said anything, that the block
      * stands. A program the app starts itself gets nothing out beside the
      * tunnel then; one the helper starts does ([startLine]).
@@ -251,6 +257,7 @@ internal class MacOsTunController(
 
     /** What a start said, whatever the tunnel was made of. */
     private suspend fun reportStart(reply: DaemonReply, killSwitch: Boolean) {
+        between = false
         if (reply is DaemonReply.Ok && !reply.holds) {
             // Asked for behind the hold and up without one. Not the tunnel
             // that was asked for, so not one to call a session over: traffic
@@ -300,11 +307,19 @@ internal class MacOsTunController(
      * Stops the tunnel and, unless the block is being held, takes the block
      * away with it: a stop is a Disconnect unless [holdAfterSessionEnd] or
      * [findLeftover] said otherwise first.
+     *
+     * [restarting]: the next tunnel is on its way, so the hold stays for it
+     * without the switch as well, and nothing goes out in between. The daemon
+     * takes it away by itself when none comes; [endRestart] does it at once.
+     * Not behind another VPN, where the next start asks the system for the
+     * server's address, which the hold would refuse.
      */
-    suspend fun stop() {
-        val reply = client.stop(keepHold = held)
+    suspend fun stop(restarting: Boolean = false) {
+        val passOn = restarting && !held && wayOut() != null
+        val reply = client.stop(keepHold = held || passOn)
         tunUp = false
         armed = false
+        between = passOn && reply.holds
         when (reply) {
             is DaemonReply.Ok -> {
                 blockStands = reply.holds
@@ -324,6 +339,13 @@ internal class MacOsTunController(
                     "connect again, or turn the kill switch off in the connection settings, to remove it"
             )
         }
+    }
+
+    /** The tunnel a hold was kept for ([stop]) does not come: the hold goes. */
+    suspend fun endRestart() {
+        if (!between) return
+        between = false
+        blockStands = client.stop().holds
     }
 
     /**

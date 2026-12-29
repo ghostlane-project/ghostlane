@@ -322,6 +322,17 @@ sleep 6
 expect "and then goes, with nobody asking for another" "$(standing)" '^gone$'
 expect "the server answers as before" "$(answered -4 "http://$SERVER/")" '^a server, [1-5][0-9][0-9]$'
 
+say "a session's hold from one tunnel to the next"
+ask "$(request tun utun238 passing)" > /dev/null
+expect "asked to keep it, a stop leaves the hold" "$(ask "$(request stop keep)")" '^ok=True state=idle hold=True '
+expect "and nothing goes out meanwhile" "$(curl -s -o /dev/null -m 5 --interface "$IF" "http://$SERVER/" && echo answered || echo refused)" '^refused$'
+expect "the next tunnel comes up behind it" "$(ask "$(request tun utun238 passing)")" '^ok=True state=running hold=True '
+sleep 5
+expect "and keeps it" "$(standing)" '^stands$'
+ask "$(request stop keep)" > /dev/null
+sleep 6
+expect "with no next tunnel it goes" "$(standing)" '^gone$'
+
 say "a kill switch turned on and off under a tunnel"
 expect "it runs behind the switch's hold" "$(ask "$(request tun utun239 hold)")" '^ok=True state=running hold=True protocol=6 tunnel=hev '
 expect "switched off, the hold stays under the tunnel" "$(ask "$(request release passing)")" '^ok=True state=running hold=True protocol=6 '

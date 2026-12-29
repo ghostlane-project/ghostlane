@@ -170,4 +170,20 @@ class MacRoutingTest {
             "a probe is the app's own program: behind the hold every other server would fail it"
         )
     }
+
+    /** And one more: a session started again keeps its hold, and every way a start can end gives it back. */
+    @Test
+    fun aSessionStartedAgainKeepsTheHoldAndAFailedStartEndsIt() {
+        val manager = File("src/jvmMain/kotlin/org/olcbox/app/vpn/DesktopVpnManager.kt").readText()
+
+        val again = manager.substringAfter("addLog(\"Restarting desktop VPN for selected location\")").lines().take(3).joinToString("\n")
+        assertTrue("stopDesktopMode(finalStatus = false, restarting = true)" in again, again)
+
+        val stop = manager.substringAfter("private suspend fun stopDesktopMode(").substringBefore("pacServer.stop()")
+        assertTrue("macOsTunController.stop(restarting && DesktopMode.current() == DesktopMode.MacTun)" in stop)
+        assertTrue("} else if (!restarting) {\n                    macOsTunController.endRestart()" in stop, "a start that failed before its tunnel")
+
+        val start = manager.substringAfter("private suspend fun startDesktopMode(").substringBefore("try {")
+        assertEquals(2, start.split("macOsTunController.endRestart()").size - 1, "another mode, and no server to start")
+    }
 }

@@ -32,9 +32,11 @@ import org.olcbox.app.vpn.shownUnderKillSwitch
  * stand: not across a restart of the Mac.
  *
  * Without the switch it goes with the tunnel: at a Disconnect, when the app is
- * gone, and a moment after the tunnel died. The kill switch's is taken away by
- * three things: a Disconnect, the switch turned off, and the helper being stopped by the system (switched off in Login Items, the app
- * deleted). Unlike on Linux none of them asks for a password, so the switch
+ * gone, and a moment after the tunnel died. A session the app starts again, for
+ * another setting or line, keeps it until the next tunnel is up or has failed.
+ * The kill switch's is taken away by three things: a Disconnect, the switch
+ * turned off, and the helper being stopped by the system (switched off in Login
+ * Items, the app deleted). Unlike on Linux none of them asks for a password, so the switch
  * turned off takes effect at once, under a running tunnel too. A tunnel that
  * died, a Cancel, a quit from a held state, a reconnect that fails: none of
  * those removes it. Nor does a session that is restarted in full into another

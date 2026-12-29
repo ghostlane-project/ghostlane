@@ -510,7 +510,7 @@ class DesktopVpnManager private constructor(
 
                     setStatus(VpnStatus.Reconnecting)
                     addLog("Restarting desktop VPN for selected location")
-                    stopDesktopMode(finalStatus = false)
+                    stopDesktopMode(finalStatus = false, restarting = true)
 
                     if (requestGeneration != generation) return@withLock
                 }
@@ -904,12 +904,14 @@ class DesktopVpnManager private constructor(
         windowsTunRestarts = 0
         // The block is the system-wide tunnel's: a session of another kind does not stand behind it.
         if (DesktopMode.current() != DesktopMode.WindowsTun) endWindowsHold()
+        if (DesktopMode.current() != DesktopMode.MacTun) macOsTunController.endRestart()
 
         val active = locationsRepository.getActiveLocation()
         val location = active?.location?.normalized()
 
         if (active == null || location == null || !location.isComplete()) {
             giveUpWindowsHold()
+            macOsTunController.endRestart()
             setStatus(VpnStatus.Error("No active location"))
             addLog("Add a valid location before starting desktop proxy")
             return
@@ -1312,7 +1314,8 @@ class DesktopVpnManager private constructor(
                 addLog("Desktop start failed: ${e.message}")
             }
 
-            stopDesktopMode(finalStatus = false)
+            // A start given up for a newer request leaves the hold to that one, which starts or ends it.
+            stopDesktopMode(finalStatus = false, restarting = e is CancellationException)
 
             if (e !is CancellationException && requestGeneration == generation) {
                 giveUpWindowsHold()
@@ -2036,7 +2039,8 @@ class DesktopVpnManager private constructor(
         throw lastException ?: error("olcRTC binary failed to start")
     }
 
-    private suspend fun stopDesktopMode(finalStatus: Boolean) {
+    /** [restarting]: another start follows, whose tunnel takes over what holds the traffic now. */
+    private suspend fun stopDesktopMode(finalStatus: Boolean, restarting: Boolean = false) {
         // Whether what is taken down is a session that was verified, asked
         // before the line is forgotten: the Linux kill switch holds for those.
         val hadSession = sessionLine != null
@@ -2137,11 +2141,13 @@ class DesktopVpnManager private constructor(
                         )
                     }
                     runCatching {
-                        macOsTunController.stop()
+                        macOsTunController.stop(restarting && DesktopMode.current() == DesktopMode.MacTun)
                     }.onFailure {
                         addLog("macOS TUN stop failed: ${it.message}")
                     }
                     macTunActive = false
+                } else if (!restarting) {
+                    macOsTunController.endRestart()
                 }
                 runCatching {
                     proxyController.restore()

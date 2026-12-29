@@ -292,6 +292,47 @@ class MacOsTunControllerEngineTest {
         assertFalse(tunnel.blockStands)
     }
 
+    @Test fun aSessionStartedAgainKeepsItsHoldForTheNextTunnel() = withFakeDaemon(
+        listOf(idle, runningPassing, idlePassing, idlePassing, runningPassing, idle)
+    ) { daemon ->
+        val tunnel = controller(daemon)
+        tunnel.startEngine()
+        runBlocking { tunnel.stop(restarting = true) }
+        assertEquals("keep", daemon.request(2)["hold"]!!.jsonPrimitive.content)
+        assertTrue(tunnel.blockStands)
+        assertFalse(tunnel.holdsTraffic, "it is no kill switch's")
+        tunnel.startEngine()
+        runBlocking { tunnel.endRestart() }
+        runBlocking { tunnel.stop() }
+        assertEquals(listOf("status", "tun", "stop", "status", "tun", "stop"), daemon.verbs)
+        assertNull(daemon.request(5)["hold"])
+        assertFalse(tunnel.blockStands)
+    }
+
+    @Test fun aHoldWhoseNextTunnelDoesNotComeGoes() = withFakeDaemon(
+        listOf(idle, runningPassing, idlePassing, idle)
+    ) { daemon ->
+        val tunnel = controller(daemon)
+        tunnel.startEngine()
+        runBlocking { tunnel.stop(restarting = true) }
+        runBlocking { tunnel.endRestart() }
+        runBlocking { tunnel.endRestart() }
+        assertEquals(listOf("status", "tun", "stop", "stop"), daemon.verbs)
+        assertNull(daemon.request(3)["hold"])
+        assertFalse(tunnel.blockStands)
+    }
+
+    // The next start asks the system for the server's address there.
+    @Test fun behindAnotherVpnNoHoldIsKeptForTheNextTunnel() = withFakeDaemon(
+        listOf(idle, runningPassing, idle)
+    ) { daemon ->
+        val tunnel = controller(daemon, wayOut = null)
+        tunnel.startEngine()
+        runBlocking { tunnel.stop(restarting = true) }
+        assertNull(daemon.request(2)["hold"])
+        assertFalse(tunnel.blockStands)
+    }
+
     @Test fun aSwitchThatIsOffNowKeepsNothingOfASessionStartedWithIt() = withFakeDaemon(
         listOf(idle, runningHeld, idle)
     ) { daemon ->

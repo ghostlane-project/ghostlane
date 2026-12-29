@@ -169,7 +169,12 @@ final class Daemon {
             return startHev(object, as: user)
         case "stop":
             stopTunnel()
-            if !keepsHold(object) { hold.release() }
+            if !keepsHold(object) {
+                hold.release()
+            } else if hold.stands && hold.passing {
+                // Kept from one tunnel to the next: it goes when none comes.
+                releaseLater()
+            }
             return reply(["ok": true, "state": "idle", "logTail": child.logTail])
         case "line":
             watch(pid)
