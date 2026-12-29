@@ -5,7 +5,8 @@
 
 Fails, naming the file, when
   - a relative link, picture or anchor in a document leads nowhere;
-  - a guide and its Russian page differ in the number or the levels of their headings;
+  - a guide and its Russian page differ in the number or the levels of their headings,
+    or a page of the site's Users section and its Persian page do;
   - a response header the app reads from a server list is missing from a provider guide
     (the names are read from the app's own code);
   - a support page lacks the title of a settings row, as that language's strings.xml words it;
@@ -27,6 +28,8 @@ DOCUMENTS = ("*.md", "*.MD", "docs/**/*.md", "cli/*.md", "cli/packaging/**/*.md"
 PAIRS = (("docs/support.md", "docs/support.ru.md"), ("docs/providers.md", "docs/providers.ru.md"))
 # The documentation site's pages for people and for providers: one of each in every language.
 SITE_PAIRED = ("guide", "providers")
+# The Users section is in Persian too; the other sections are shown in English there.
+SITE_PERSIAN = ("guide",)
 
 # The code that reads a server list's answer, and how it names a header there.
 HEADER_SOURCES = (
@@ -52,7 +55,8 @@ SETTINGS_ROWS = (
     "privacy_policy", "source_code", "settings_replay_first_run",
 )
 RESOURCES = "sharedUI/src/commonMain/composeResources"
-SUPPORT_PAGES = (("docs/site/en/guide/settings.md", "values"), ("docs/site/ru/guide/settings.md", "values-ru"))
+SUPPORT_PAGES = (("docs/site/en/guide/settings.md", "values"), ("docs/site/ru/guide/settings.md", "values-ru"),
+                 ("docs/site/fa/guide/settings.md", "values-fa"))
 
 WORKING_PAPERS = re.compile(r"docs/(superpowers|spikes)\b")
 MAY_NAME_THEM = ("docs/dev/", ".github/", "scripts/check-docs.py", "scripts/test_check_docs.py")
@@ -140,6 +144,11 @@ def site_pairs(root):
             for path in glob.glob(os.path.join(glob.escape(root), "docs", "site", lang, section, "*.md")):
                 name = os.path.basename(path)
                 pairs.add(tuple("docs/site/%s/%s/%s" % (other, section, name) for other in ("en", "ru")))
+    for section in SITE_PERSIAN:
+        for lang in ("en", "fa"):
+            for path in glob.glob(os.path.join(glob.escape(root), "docs", "site", lang, section, "*.md")):
+                name = os.path.basename(path)
+                pairs.add(tuple("docs/site/%s/%s/%s" % (other, section, name) for other in ("en", "fa")))
     # docs/privacy.md is taken into the site as it is, in English only.
     return sorted(pairs)
 
@@ -149,7 +158,7 @@ def check_pairs(root):
     for first, second in PAIRS + tuple(site_pairs(root)):
         missing = [rel for rel in (first, second) if not os.path.exists(os.path.join(root, rel))]
         if missing:
-            problems.append("%s is missing: the site has each page in English and in Russian" % ", ".join(missing))
+            problems.append("%s is missing: the documents have this page in each of its languages" % ", ".join(missing))
             continue
         a = [level for level, _ in headings(read(root, first))]
         b = [level for level, _ in headings(read(root, second))]

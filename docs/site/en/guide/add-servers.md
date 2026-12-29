@@ -22,6 +22,8 @@ Lists also refresh by themselves while the app runs, at your interval or a short
 
 When a link comes from another app or from a scanned code, the app first asks **Add server list?** and shows where the list comes from. Nothing is fetched until you press **Add**.
 
+![The question before a list is added: where it comes from, Cancel and Add](../../pictures/question-en-dark.webp) ![The question before a list is added: where it comes from, Cancel and Add](../../pictures/question-en-light.webp)
+
 A provider's page or bot can hand over a link that opens the app:
 
 ```text

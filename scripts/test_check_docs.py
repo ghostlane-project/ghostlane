@@ -28,7 +28,8 @@ class Tree(unittest.TestCase):
         self.root = pathlib.Path(held.name)
         words = "".join('<string name="%s">Row %s\\\'s</string>' % (k, k) for k in docs.SETTINGS_ROWS)
         page = "# Use\n\n" + "".join("**Row %s's**\n" % k for k in docs.SETTINGS_ROWS)
-        for values, rel in (("values", "docs/site/en/guide/settings.md"), ("values-ru", "docs/site/ru/guide/settings.md")):
+        for values, rel in (("values", "docs/site/en/guide/settings.md"), ("values-ru", "docs/site/ru/guide/settings.md"),
+                            ("values-fa", "docs/site/fa/guide/settings.md")):
             self.write("%s/%s/strings.xml" % (docs.RESOURCES, values), "<resources>%s</resources>" % words)
             self.write(rel, page)
         self.write("docs/support.md", "# Use\n")
@@ -91,11 +92,17 @@ class Tree(unittest.TestCase):
 
     def test_a_site_page_without_its_russian_one_fails(self):
         self.write("docs/site/en/guide/only.md", "# Only\n")
+        self.write("docs/site/fa/guide/only.md", "# Only\n")
         self.one(docs.check_pairs, "docs/site/ru/guide/only.md is missing")
 
     def test_a_site_page_with_another_outline_fails(self):
         self.write("docs/site/ru/providers/headers.md", GUIDE.replace("## Headers", "### Headers"))
         self.one(docs.check_pairs, "differ in their headings")
+
+    def test_a_users_page_without_its_persian_one_fails(self):
+        (self.root / "docs/site/fa/guide/settings.md").unlink()
+        self.assertTrue(any("docs/site/fa/guide/settings.md is missing" in p
+                            for p in docs.check_pairs(str(self.root))))
 
     def test_a_header_a_guide_does_not_name_fails(self):
         self.write("docs/site/ru/providers/headers.md", GUIDE.replace("`sub-info-text`", "sub-info-text"))
