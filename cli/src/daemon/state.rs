@@ -214,6 +214,7 @@ impl Daemon {
             view.index = 0;
             status.line = Some(view);
             status.since = self.since.to_rfc3339();
+            status.names_outside = live.mode == "tun" && self.names_outside;
             if live.mode == "proxy" {
                 let address = if self.cfg.proxy.listen.contains(':') {
                     // an IPv6 listen is bracketed, as net.JoinHostPort writes it
@@ -602,7 +603,13 @@ impl Daemon {
             .map(|cache| cache.headers.seller)
             .unwrap_or_default();
         let device = self.device();
-        let (body, error) = match (self.deps.fetch)(sub_url, device) {
+        // While a line is up the list is asked through it, never beside it.
+        let via = self.cur.as_ref().map(|live| super::Via {
+            address: live.probe_addr.clone(),
+            user: live.probe_user.clone(),
+            pass: live.probe_pass.clone(),
+        });
+        let (body, error) = match (self.deps.fetch)(sub_url, device, via.as_ref()) {
             Ok((body, answer)) => {
                 headers = answer;
                 (Some(body), None)
@@ -845,9 +852,13 @@ impl Daemon {
     }
 
     fn begin_loop(&mut self, selection: Selection) {
+        if selection.mode != "tun" {
+            self.drop_tun();
+        }
         if selection.mode == "tun" && selection.kill_switch {
             if let Err(err) = self.install_kill_switch() {
                 self.state = "failed".to_string();
+                self.drop_tun();
                 self.last_err = format!("kill switch: {err}");
                 self.sel = Some(selection);
                 self.log(&self.last_err.clone());
@@ -921,6 +932,7 @@ impl Daemon {
             return;
         }
         self.teardown_now();
+        self.drop_tun();
         self.remove_kill_switch();
         if forget {
             self.cfg.selection = None;
@@ -934,6 +946,9 @@ impl Daemon {
     fn finish_stop(&mut self) {
         self.stop_until = None;
         self.teardown_now();
+        if self.pending_forget || self.pending_start.is_none() {
+            self.drop_tun();
+        }
         self.remove_kill_switch();
         if self.pending_forget {
             self.pending_forget = false;
@@ -952,19 +967,29 @@ impl Daemon {
         }
     }
 
+    /// Takes down the tun that was held between lines: at a disconnect, a
+    /// selection that wants none, and when a round of lines gave nothing.
+    fn drop_tun(&mut self) {
+        if let Some(watcher) = self.tun_watcher.take() {
+            let _ = (self.deps.routes).unwatch(watcher);
+        }
+        if self.held.take().is_some() {
+            (self.deps.routes).close_tun();
+        }
+        if std::mem::take(&mut self.own_rules) {
+            let _ = (self.deps.routes).clear();
+        }
+    }
+
+    /// The line's processes. A tun stays: until another line stands behind
+    /// it, what it takes waits or is refused.
     fn teardown_now(&mut self) {
         if let Some(live) = self.cur.take() {
-            if let Some(watcher) = live.watcher {
-                let _ = (self.deps.routes).unwatch(watcher);
-            }
             if let Some(front) = live.front {
                 let _ = front.close();
             }
             if let Some(engine) = live.engine {
                 let _ = engine.stop();
-            }
-            if live.own_rules {
-                let _ = (self.deps.routes).clear();
             }
         }
     }
@@ -1021,6 +1046,7 @@ impl Daemon {
                 let selection = loop_state.sel.clone();
                 match self.all_entries(&selection.subscription) {
                     Err(err) => {
+                        self.drop_tun();
                         self.set_state("failed", &err.to_string(), None);
                         let backoff = loop_state.backoff_ms;
                         self.schedule_backoff(&mut loop_state, now, backoff);
@@ -1031,6 +1057,7 @@ impl Daemon {
                             Err(err) => {
                                 // Nothing matches today. The next refresh that
                                 // changes a list starts the loop again.
+                                self.drop_tun();
                                 self.set_state("failed", &err, None);
                                 self.next_at = None;
                                 return;
@@ -1044,6 +1071,7 @@ impl Daemon {
                                         "no connectable line matches {}",
                                         loop_state.sel.selector
                                     );
+                                    self.drop_tun();
                                     self.set_state("failed", &why, None);
                                     self.next_at = None;
                                     return;
@@ -1069,6 +1097,7 @@ impl Daemon {
                         loop_state.phase = Phase::Resolve;
                         self.next_at = Some(now);
                     } else {
+                        self.drop_tun();
                         self.set_state("failed", "", None);
                         let backoff = loop_state.backoff_ms;
                         self.schedule_backoff(&mut loop_state, now, backoff);
@@ -1109,9 +1138,6 @@ impl Daemon {
                         if let Some(front) = bringing.front_obj.take() {
                             let _ = front.close();
                         }
-                        if bringing.own_rules {
-                            let _ = (self.deps.routes).clear();
-                        }
                         if let Some(engine) = bringing.engine_obj.take() {
                             let _ = engine.stop();
                         }
@@ -1128,17 +1154,11 @@ impl Daemon {
                 let reason = self.supervise_step(now);
                 if let Some(reason) = reason {
                     if let Some(live) = self.cur.take() {
-                        if let Some(watcher) = live.watcher {
-                            let _ = (self.deps.routes).unwatch(watcher);
-                        }
                         if let Some(front) = live.front {
                             let _ = front.close();
                         }
                         if let Some(engine) = live.engine {
                             let _ = engine.stop();
-                        }
-                        if live.own_rules {
-                            let _ = (self.deps.routes).clear();
                         }
                         let label = live.entry.label.clone();
                         self.log(&format!("{label}: {reason}, moving on"));
@@ -1178,7 +1198,6 @@ impl Daemon {
             probe_addr: String::new(),
             probe_user: String::new(),
             probe_pass: String::new(),
-            own_rules: false,
             deadline: self.now_ms() + self.deps.confirm_timeout_ms,
             retry_at: self.now_ms(),
         }
@@ -1266,14 +1285,21 @@ impl Daemon {
                 if bringing.mode == "tun" && !self.kill_switch_on() {
                     let addresses = (self.deps.routes).global_addresses()?;
                     (self.deps.routes).sync(&addresses)?;
-                    bringing.own_rules = true;
+                    self.own_rules = true;
                 }
                 bringing.stage = BringUpStage::ProbeInbound;
                 Ok(None)
             }
             BringUpStage::ProbeInbound => {
-                match (self.deps.probe_inbound)() {
+                let inbound = match &self.held {
+                    Some(held) if bringing.mode == "tun" => Ok(held.clone()),
+                    _ => (self.deps.probe_inbound)(),
+                };
+                match inbound {
                     Ok((addr, user, pass)) => {
+                        if bringing.mode == "tun" {
+                            self.held = Some((addr.clone(), user.clone(), pass.clone()));
+                        }
                         bringing.probe_addr = addr;
                         bringing.probe_user = user;
                         bringing.probe_pass = pass;
@@ -1330,21 +1356,17 @@ impl Daemon {
                     bringing.retry_at = when;
                     return Ok(None);
                 }
-                let watcher = if bringing.own_rules {
+                if self.own_rules && self.tun_watcher.is_none() {
                     let id = self.next_watcher();
                     let _ = (self.deps.routes).watch(id);
-                    Some(id)
-                } else {
-                    None
-                };
+                    self.tun_watcher = Some(id);
+                }
                 Ok(Some(Live {
                     entry: bringing.entry.clone(),
                     mode: bringing.mode.clone(),
                     probe_addr: bringing.probe_addr.clone(),
                     probe_user: bringing.probe_user.clone(),
                     probe_pass: bringing.probe_pass.clone(),
-                    own_rules: bringing.own_rules,
-                    watcher,
                     engine: bringing.engine_obj.take(),
                     front: bringing.front_obj.take(),
                 }))
@@ -1383,7 +1405,19 @@ impl Daemon {
         }
     }
 
+    /// Asks the system for a name, while a tun stands, to see where it goes.
+    fn see_where_names_go(&mut self, mode: &str) {
+        let outside = mode == "tun" && !(self.deps.names_inside)();
+        if outside && !self.names_outside {
+            self.log(
+                "up, names go outside: a name asked of this system did not go into the tunnel",
+            );
+        }
+        self.names_outside = outside;
+    }
+
     fn mark_up(&mut self, selection: &Selection, live: Live) {
+        self.see_where_names_go(&live.mode);
         let note = format!("up: {} ({})", live.entry.label, live.entry.kind.as_str());
         self.last_good
             .insert(last_good_key(selection), live.entry.id.clone());
@@ -1401,6 +1435,9 @@ impl Daemon {
         let Some(live) = self.cur.as_ref() else {
             return Some("stopped".to_string());
         };
+        if live.mode == "tun" && !(self.deps.routes).tun_alive() {
+            return Some("the tun stopped".to_string());
+        }
         if let Some(engine) = &live.engine {
             let state = engine.state();
             if state != "running" {
@@ -1415,6 +1452,8 @@ impl Daemon {
         match (self.deps.probe)(&address, &user, &pass) {
             Ok(()) => {
                 self.probe_failures = 0;
+                let mode = live.mode.clone();
+                self.see_where_names_go(&mode);
                 None
             }
             Err(err) => {

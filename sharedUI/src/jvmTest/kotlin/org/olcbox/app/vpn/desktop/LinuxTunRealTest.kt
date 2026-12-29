@@ -438,8 +438,9 @@ class LinuxTunRealTest {
         val table = LinuxTunController.ROUTE_TABLE
         for (family in listOf("-4", "-6")) {
             val rules = cmd("ip", family, "rule", "show").lines()
-            if (rules.none { it.startsWith("10:") && "uidrange 0-0" in it && "lookup main" in it }) {
-                add("ip $family: root keeping the main table: $rules")
+            if (rules.any { "uidrange 0-0" in it }) add("ip $family: root has a way past the tun: $rules")
+            if (rules.none { it.startsWith("10:") && "lookup main" in it }) {
+                add("ip $family: the local network keeping the main table: $rules")
             }
             if (rules.none { it.startsWith("20:") && "lookup $table" in it }) {
                 add("ip $family: the rest looking up $table: $rules")
@@ -602,7 +603,7 @@ class LinuxTunRealTest {
     private fun leftovers(): List<String> = buildList {
         for (family in listOf("-4", "-6")) {
             cmd("ip", family, "rule", "show").lines()
-                .filter { "lookup ${LinuxTunController.ROUTE_TABLE}" in it || "uidrange 0-0" in it }
+                .filter { "lookup ${LinuxTunController.ROUTE_TABLE}" in it || "uidrange 0-0" in it || "suppress_prefixlength" in it }
                 .forEach { add("ip $family rule: ${it.trim()}") }
             routes(family).forEach { add("ip $family route in ${LinuxTunController.ROUTE_TABLE}: $it") }
         }

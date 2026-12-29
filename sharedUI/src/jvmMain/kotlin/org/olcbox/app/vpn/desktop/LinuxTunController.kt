@@ -477,22 +477,53 @@ internal class LinuxTunController(
         )
     }
 
+    /**
+     * The tun, its rule and route are there and the up script has said it is
+     * done. A script that could not do all of its work says why, and that is
+     * the failure of the connect: the rule alone may be an earlier session's
+     * block, and is no proof of this one.
+     */
     private suspend fun waitForTunReady(process: Process) {
         val deadline = System.currentTimeMillis() + readyTimeoutMs
+        val said = ByteArrayOutputStream()
+        val output = process.inputStream
+        fun read() {
+            while (output.available() > 0) {
+                val next = output.read()
+                if (next < 0) return
+                said.write(next)
+            }
+        }
         while (System.currentTimeMillis() < deadline) {
-            if (!process.isAlive) {
-                val output = process.inputStream.bufferedReader().use { it.readText() }.trim()
+            val alive = process.isAlive
+            if (alive) read() else said.write(output.readBytes())
+            val words = said.toString(Charsets.UTF_8)
+            upFailure(words)?.let { why ->
+                logSaid(words)
+                error(why.replaceFirstChar(Char::uppercase))
+            }
+            if (!alive) {
                 error(
                     buildString {
                         append("hev-socks5-tunnel exited before $TUN_NAME was ready")
-                        if (output.isNotBlank()) append(": ").append(output)
+                        if (words.isNotBlank()) append(": ").append(words.trim())
                     }
                 )
             }
-            if (interfaceExists(TUN_NAME) && routeRuleExists() && routeTableExists()) return
+            if (words.lineSequence().any { it == UP_SAID } &&
+                interfaceExists(TUN_NAME) && routeRuleExists() && routeTableExists()
+            ) {
+                logSaid(words)
+                return
+            }
             delay(TUN_READY_POLL_MS)
         }
+        logSaid(said.toString(Charsets.UTF_8))
         error("$TUN_NAME routes were not installed")
+    }
+
+    private fun logSaid(words: String) {
+        words.lineSequence().filter { it.isNotBlank() && it != UP_SAID }.forEach { addLog("Linux TUN: $it") }
     }
 
     private suspend fun interfaceExists(name: String): Boolean = withContext(Dispatchers.IO) {
@@ -681,8 +712,26 @@ internal class LinuxTunController(
         const val MAPDNS_NETWORK = "100.64.0.0"
         const val MAPDNS_NETMASK = "255.192.0.0"
         const val ROUTE_TABLE = "51820"
-        const val ROOT_BYPASS_RULE_PREF = "10"
+        /** Where the local network's rules stand, ahead of the tun's. */
+        const val LOCAL_RULE_PREF = "10"
         const val TUN_RULE_PREF = "20"
+
+        /** Private, link-local and multicast: what is reached beside the tun where the machine has a route to it. */
+        val LOCAL_NETWORKS = listOf(
+            "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16", "224.0.0.0/4",
+            "255.255.255.255/32", "fc00::/7", "fe80::/10", "ff00::/8"
+        )
+        private const val PRIVATE_V4 = "10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16"
+
+        /** The nft table that keeps names in the tunnel. */
+        const val NFT_TABLE = "ghostlane_app"
+
+        /** The control group of the app and its engine, which may ask the network's resolver. */
+        const val BESIDE_GROUP = "ghostlane-beside"
+
+        /** What the up script says when it is done, and in front of why it is not. */
+        const val UP_SAID = "ghostlane: up"
+        const val UP_FAILED = "ghostlane: up failed: "
 
         /** The kill switch's dummy device ([LinuxKillSwitch]). */
         const val KILL_SWITCH_DEVICE = "ghostlane-ks0"
@@ -780,46 +829,54 @@ internal class LinuxTunController(
         }
 
         /**
-         * IPv6 is claimed and blackholed, not carried.
+         * Nothing goes beside the tunnel for being root's: what root runs, and
+         * what the machine forwards for a container or a virtual machine, looks
+         * the tun's table up like everything else. hev talks to loopback alone.
          *
-         * Claimed because installing IPv4 rules alone leaves the machine's IPv6
-         * default route on the physical interface, and a browser — which prefers
-         * IPv6 — then reaches every dual-stack site outside the tunnel at the
-         * real address, while the tunnel looks perfectly connected and a check
-         * against an IPv4-only service keeps reporting the exit. That is not a
-         * theory: it is what macOS did until it was fixed, on the same shape.
+         * What stays off the tun is the local network, named range by range
+         * ([LOCAL_NETWORKS]) and only where the main table has a route of its
+         * own for it (`suppress_prefixlength 0`): a range the machine has no
+         * route to still goes into the tunnel.
          *
-         * Blackholed rather than relayed because whether the far end has working
-         * IPv6 is a property of each operator's node, not of this script. A
-         * blackhole answers "unreachable" at once and the caller falls back to
-         * IPv4 in milliseconds; relaying into a node without IPv6 would hang for
-         * a timeout and arrive at the same place.
+         * Ports 53 and 853 leave by loopback and the tun alone, by an nft table
+         * of ours ([NFT_TABLE]), whoever asks and whatever it is bound to: a
+         * socket bound to the network's interface passes the tun's routes, and
+         * systemd-resolved binds its questions to a link. The one exception is
+         * the mark of ours: the app and the programs it starts are put into a
+         * control group of their own below the app's own ([BESIDE_GROUP]), so
+         * the engine can ask the network's resolver for its server's name. A
+         * question to a resolver on the local network is turned into one for the
+         * tun's resolver, so a machine or a container that was told the router
+         * still finds names, through the tunnel.
          *
-         * Root keeps its direct path for IPv6 as it does for IPv4: the olcRTC
-         * engine runs as root here, and without that rule it could not reach a
-         * server that only answers over IPv6. A sing-box or Xray core runs as
-         * the user and gets out bound to the physical interface instead; a
-         * lookup bound to a device passes over this blackhole as it passes over
-         * the tun's IPv4 route.
-         *
+         * IPv6 is claimed and blackholed, not carried. Claimed because
+         * installing IPv4 rules alone leaves the machine's IPv6 default route
+         * on the physical interface, and a browser, which prefers IPv6, then
+         * reaches every dual-stack site outside the tunnel. Blackholed rather
+         * than relayed because whether the far end has working IPv6 is a
+         * property of each server. A line bound to the physical interface
+         * passes over this blackhole as it passes over the tun's IPv4 route.
          * Every `ip -6` line tolerates failure: a kernel built without IPv6 has
-         * no such tables, and refusing to bring the tunnel up over that would
-         * trade a leak nobody has for a tunnel nobody gets.
+         * no such tables.
+         *
+         * The script says [UP_SAID] when all of it is in, or [UP_FAILED] and
+         * why, and the start waits for one of the two.
          *
          * With [killSwitch] the script is another one, [killSwitchUpScript].
-         * Without it, it is what it has always been, to the byte.
          */
         fun upScriptContent(
             rpFilterStatePath: String = "/tmp/olcbox-rp-filter.state",
-            killSwitch: Boolean = false
+            killSwitch: Boolean = false,
+            appPid: Long = ProcessHandle.current().pid()
         ): String {
             val statePath = shellSingleQuote(rpFilterStatePath)
-            if (killSwitch) return killSwitchUpScript(statePath)
-            return """
+            if (killSwitch) return killSwitchUpScript(statePath, appPid)
+            val head = """
                 #!/bin/sh
                 set -eu
                 rp_filter_state=$statePath
-                ip rule del uidrange 0-0 lookup main pref $ROOT_BYPASS_RULE_PREF 2>/dev/null || true
+            """.trimIndent()
+            val clear = """
                 ip rule del lookup $ROUTE_TABLE pref $TUN_RULE_PREF 2>/dev/null || true
                 ip route flush table $ROUTE_TABLE 2>/dev/null || true
                 : > "${'$'}rp_filter_state"
@@ -831,38 +888,41 @@ internal class LinuxTunController(
                   fi
                 done
                 ip link set $TUN_NAME up
-                ip rule add uidrange 0-0 lookup main pref $ROOT_BYPASS_RULE_PREF
+            """.trimIndent()
+            val route4 = """
                 ip route add default dev $TUN_NAME table $ROUTE_TABLE
+            """.trimIndent()
+            val rule4 = """
                 ip rule add lookup $ROUTE_TABLE pref $TUN_RULE_PREF
-                ip -6 rule del uidrange 0-0 lookup main pref $ROOT_BYPASS_RULE_PREF 2>/dev/null || true
+            """.trimIndent()
+            val six = """
                 ip -6 rule del lookup $ROUTE_TABLE pref $TUN_RULE_PREF 2>/dev/null || true
                 ip -6 route flush table $ROUTE_TABLE 2>/dev/null || true
-                ip -6 rule add uidrange 0-0 lookup main pref $ROOT_BYPASS_RULE_PREF 2>/dev/null || true
                 ip -6 route add blackhole default table $ROUTE_TABLE 2>/dev/null || true
-                ip -6 rule add lookup $ROUTE_TABLE pref $TUN_RULE_PREF 2>/dev/null || true
-                if command -v resolvectl >/dev/null 2>&1; then
-                  resolvectl dns $TUN_NAME $MAPDNS_ADDRESS >/dev/null 2>&1 || true
-                  resolvectl domain $TUN_NAME '~.' >/dev/null 2>&1 || true
-                  resolvectl default-route $TUN_NAME yes >/dev/null 2>&1 || true
-                fi
             """.trimIndent()
+            val rule6 = """
+                ip -6 rule add lookup $ROUTE_TABLE pref $TUN_RULE_PREF 2>/dev/null || true
+                echo "$UP_SAID"
+            """.trimIndent()
+            return listOf(
+                head, oldRootRules(), localRules("del"), clear, guardLines(appPid), namesLines(),
+                route4, localRules("add", "-4"), rule4, six, localRules("add", "-6"), rule6
+            ).joinToString("\n")
         }
 
         /**
          * The up script with the kill switch ([LinuxKillSwitch] says what the
          * route is and why it is that one).
          *
-         * It takes nothing away. The plain script starts clean by deleting the
-         * rules and flushing the table before it puts them back, and between
-         * the two every lookup falls through to the main table. That is
-         * harmless when nothing was there, and it is the leak itself when the
-         * script runs for a reconnect over a block that is standing: the
-         * tunnel died, the block held, and the new tunnel's own script would
-         * open it for as long as the lines in between take. So every line here
-         * adds what is missing or replaces what is there (`ip route replace`,
-         * and `ip rule add`, whose "File exists" is the answer wanted), the
-         * dummy's route goes in first, and a second run leaves what the first
-         * one did.
+         * It takes nothing of the block away. The plain script starts clean by
+         * deleting the rules and flushing the table before it puts them back,
+         * and between the two every lookup falls through to the main table.
+         * That is the leak itself when the script runs for a reconnect over a
+         * block that is standing. So every line here adds what is missing or
+         * replaces what is there (`ip route replace`, and `ip rule add`, whose
+         * "File exists" is the answer wanted; the nft table is replaced in one
+         * transaction), the dummy's route goes in first, and a second run
+         * leaves what the first one did.
          *
          * The dummy's lines tolerate failure, as the `ip -6` ones do: a kernel
          * without the dummy module still gets its tunnel, without the block,
@@ -874,8 +934,8 @@ internal class LinuxTunController(
          * zeroes that session wrote. Only a setting the file does not have is
          * added to it.
          */
-        private fun killSwitchUpScript(statePath: String): String {
-            return """
+        private fun killSwitchUpScript(statePath: String, appPid: Long): String {
+            val head = """
                 #!/bin/sh
                 set -eu
                 rp_filter_state=$statePath
@@ -893,19 +953,116 @@ internal class LinuxTunController(
                   fi
                 done
                 ip link set $TUN_NAME up
-                ip rule add uidrange 0-0 lookup main pref $ROOT_BYPASS_RULE_PREF 2>/dev/null || true
-                ip route replace default dev $TUN_NAME table $ROUTE_TABLE
-                ip rule add lookup $ROUTE_TABLE pref $TUN_RULE_PREF 2>/dev/null || true
-                ip -6 rule add uidrange 0-0 lookup main pref $ROOT_BYPASS_RULE_PREF 2>/dev/null || true
-                ip -6 route replace blackhole default table $ROUTE_TABLE 2>/dev/null || true
-                ip -6 rule add lookup $ROUTE_TABLE pref $TUN_RULE_PREF 2>/dev/null || true
-                if command -v resolvectl >/dev/null 2>&1; then
-                  resolvectl dns $TUN_NAME $MAPDNS_ADDRESS >/dev/null 2>&1 || true
-                  resolvectl domain $TUN_NAME '~.' >/dev/null 2>&1 || true
-                  resolvectl default-route $TUN_NAME yes >/dev/null 2>&1 || true
-                fi
             """.trimIndent()
+            val routes = """
+                ip route replace default dev $TUN_NAME table $ROUTE_TABLE
+            """.trimIndent()
+            val rule4 = """
+                ip rule add lookup $ROUTE_TABLE pref $TUN_RULE_PREF 2>/dev/null || true
+                ip -6 route replace blackhole default table $ROUTE_TABLE 2>/dev/null || true
+            """.trimIndent()
+            val rule6 = """
+                ip -6 rule add lookup $ROUTE_TABLE pref $TUN_RULE_PREF 2>/dev/null || true
+                echo "$UP_SAID"
+            """.trimIndent()
+            return listOf(
+                head, guardLines(appPid), namesLines(), routes, localRules("add", "-4"), rule4,
+                localRules("add", "-6"), rule6, oldRootRules()
+            ).joinToString("\n")
         }
+
+        /** The rules an earlier version let root past the tunnel by: one can outlive the update. */
+        private fun oldRootRules(): String = listOf("ip", "ip -6").joinToString("\n") {
+            "$it rule del uidrange 0-0 lookup main pref $LOCAL_RULE_PREF 2>/dev/null || true"
+        }
+
+        /**
+         * The local network's rules, [verb] `add` or `del`, of one family or of
+         * both. Every line tolerates failure: a rule that is there, or is not.
+         */
+        private fun localRules(verb: String, family: String? = null): String =
+            LOCAL_NETWORKS.filter { family == null || family == familyOf(it) }.joinToString("\n") {
+                val ip = if (familyOf(it) == "-6") "ip -6" else "ip"
+                "$ip rule $verb to $it lookup main suppress_prefixlength 0 pref $LOCAL_RULE_PREF 2>/dev/null || true"
+            }
+
+        private fun familyOf(network: String): String = if (':' in network) "-6" else "-4"
+
+        /** The nft table of [upScriptContent], with the app put into the group it lets out. */
+        private fun guardLines(appPid: Long): String = """
+            fail() { printf '$UP_FAILED%s\n' "${'$'}1"; exit 1; }
+            command -v nft >/dev/null 2>&1 || fail "nft is not installed (the nftables package), and without it names could leave outside the tunnel"
+            mark=
+            group=${'$'}(awk '${'$'}3 == "cgroup2" { print ${'$'}2; exit }' /proc/mounts)
+            own=${'$'}(sed -n 's/^0:://p' /proc/$appPid/cgroup 2>/dev/null || true)
+            if [ -n "${'$'}group" ] && [ -n "${'$'}own" ]; then
+              case "${'$'}own" in
+                */$BESIDE_GROUP) beside=${'$'}own ;;
+                *) beside=${'$'}{own%/}/$BESIDE_GROUP ;;
+              esac
+              if mkdir -p "${'$'}group${'$'}beside" 2>/dev/null; then
+                todo=$appPid
+                while [ -n "${'$'}todo" ]; do
+                  next=
+                  for p in ${'$'}todo; do
+                    printf '%s\n' "${'$'}p" 2>/dev/null > "${'$'}group${'$'}beside/cgroup.procs" || true
+                    for c in ${'$'}(cat /proc/"${'$'}p"/task/*/children 2>/dev/null); do next="${'$'}next ${'$'}c"; done
+                  done
+                  todo=${'$'}next
+                done
+                beside=${'$'}{beside#/}
+                level=${'$'}(printf '%s\n' "${'$'}beside" | awk -F/ '{ print NF }')
+                mark="socket cgroupv2 level ${'$'}level \"${'$'}beside\" accept"
+              fi
+            fi
+            guard() {
+              cat <<GUARD
+            table inet $NFT_TABLE
+            delete table inet $NFT_TABLE
+            table inet $NFT_TABLE {
+              chain names {
+                type nat hook output priority -100; policy accept;
+                ${'$'}1
+                meta l4proto { tcp, udp } th dport 53 ip daddr { $PRIVATE_V4 } fib daddr type != local dnat ip to $MAPDNS_ADDRESS
+              }
+              chain forwarded_names {
+                type nat hook prerouting priority -100; policy accept;
+                meta l4proto { tcp, udp } th dport 53 ip daddr { $PRIVATE_V4 } fib daddr type != local dnat ip to $MAPDNS_ADDRESS
+              }
+              chain output {
+                type filter hook output priority 0; policy accept;
+                oifname "lo" accept
+                oifname "$TUN_NAME" accept
+                ${'$'}1
+                meta l4proto { tcp, udp } th dport { 53, 853 } drop
+              }
+              chain forward {
+                type filter hook forward priority 0; policy accept;
+                oifname "$TUN_NAME" accept
+                meta l4proto { tcp, udp } th dport { 53, 853 } drop
+              }
+            }
+            GUARD
+            }
+            if [ -z "${'$'}mark" ] || ! guard "${'$'}mark" | nft -f -; then
+              echo "ghostlane: the app could not be marked, so its own name questions stay in the tunnel too"
+              guard "" | nft -f - || fail "the firewall refused the rules that keep names in the tunnel"
+            fi
+        """.trimIndent()
+
+        /**
+         * resolved is told to ask through the tun. Where it runs, a refusal
+         * fails the start: its questions would be dropped by the table above,
+         * and nobody would know why.
+         */
+        private fun namesLines(): String = """
+            if command -v resolvectl >/dev/null 2>&1 && resolvectl status >/dev/null 2>&1; then
+              resolvectl dns $TUN_NAME $MAPDNS_ADDRESS >/dev/null 2>&1 &&
+                resolvectl domain $TUN_NAME '~.' >/dev/null 2>&1 &&
+                resolvectl default-route $TUN_NAME yes >/dev/null 2>&1 ||
+                fail "systemd-resolved refused to ask names through the tunnel, so they would not go into it"
+            fi
+        """.trimIndent()
 
         /**
          * hev's pre-down. Without [stopAskedPath] it is what it has always
@@ -929,15 +1086,16 @@ internal class LinuxTunController(
         ): String {
             if (stopAskedPath != null) return removalScript(rpFilterStatePath, stopAskedPath, endsRunDir)
             val statePath = shellSingleQuote(rpFilterStatePath)
-            return """
+            val head = """
                 #!/bin/sh
                 rp_filter_state=$statePath
-                ip rule del uidrange 0-0 lookup main pref $ROOT_BYPASS_RULE_PREF 2>/dev/null || true
+            """.trimIndent()
+            val body = """
                 ip rule del lookup $ROUTE_TABLE pref $TUN_RULE_PREF 2>/dev/null || true
                 ip route flush table $ROUTE_TABLE 2>/dev/null || true
-                ip -6 rule del uidrange 0-0 lookup main pref $ROOT_BYPASS_RULE_PREF 2>/dev/null || true
                 ip -6 rule del lookup $ROUTE_TABLE pref $TUN_RULE_PREF 2>/dev/null || true
                 ip -6 route flush table $ROUTE_TABLE 2>/dev/null || true
+                nft delete table inet $NFT_TABLE 2>/dev/null || true
                 if command -v resolvectl >/dev/null 2>&1; then
                   resolvectl revert $TUN_NAME >/dev/null 2>&1 || true
                 fi
@@ -951,7 +1109,8 @@ internal class LinuxTunController(
                   done < "${'$'}rp_filter_state"
                   rm -f "${'$'}rp_filter_state"
                 fi
-            """.trimIndent() + runDirEnd(endsRunDir)
+            """.trimIndent()
+            return listOf(head, oldRootRules(), localRules("del"), body).joinToString("\n") + runDirEnd(endsRunDir)
         }
 
         /**
@@ -1007,12 +1166,11 @@ internal class LinuxTunController(
                 """.trimIndent()
             }
             val body = """
-                ip rule del uidrange 0-0 lookup main pref $ROOT_BYPASS_RULE_PREF 2>/dev/null || true
                 ip rule del lookup $ROUTE_TABLE pref $TUN_RULE_PREF 2>/dev/null || true
                 ip route flush table $ROUTE_TABLE 2>/dev/null || true
-                ip -6 rule del uidrange 0-0 lookup main pref $ROOT_BYPASS_RULE_PREF 2>/dev/null || true
                 ip -6 rule del lookup $ROUTE_TABLE pref $TUN_RULE_PREF 2>/dev/null || true
                 ip -6 route flush table $ROUTE_TABLE 2>/dev/null || true
+                nft delete table inet $NFT_TABLE 2>/dev/null || true
                 ip link del $KILL_SWITCH_DEVICE 2>/dev/null || true
                 ip link del $OLD_KILL_SWITCH_DEVICE 2>/dev/null || true
                 if command -v resolvectl >/dev/null 2>&1; then
@@ -1029,7 +1187,7 @@ internal class LinuxTunController(
                   rm -f "${'$'}rp_filter_state"
                 fi
             """.trimIndent()
-            return head + "\n" + body + runDirEnd(endsRunDir)
+            return listOf(head, oldRootRules(), localRules("del"), body).joinToString("\n") + runDirEnd(endsRunDir)
         }
 
         /**
@@ -1139,6 +1297,10 @@ internal class LinuxTunController(
 
         /** Ends the tunnel's process and removes nothing: for a start over a tunnel left from before. */
         internal fun endTunnelScriptContent(): String = "#!/bin/sh\n" + tunnelEndLines() + "\n"
+
+        /** Why the up script could not finish, out of what it and hev printed. */
+        internal fun upFailure(output: String): String? =
+            output.split('\n').dropLast(1).firstOrNull { it.startsWith(UP_FAILED) }?.removePrefix(UP_FAILED)
 
         /** Inside single quotes YAML has one escape: a quote is written twice. */
         private fun yamlSingleQuoted(value: String): String = value.replace("'", "''")

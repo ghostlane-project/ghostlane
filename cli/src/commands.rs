@@ -978,6 +978,9 @@ pub(crate) fn print_exports(shell: &mut Shell<'_>, proxy: &ipc::ProxyView) {
     }
 }
 
+/// What to do where names go outside the tunnel.
+pub(crate) const NAMES_OUTSIDE: &str = "run Ghostlane as its service and, as root, `systemctl enable --now ghostlane-names.service`; then connect again. The log says more";
+
 pub(crate) fn print_status(shell: &mut Shell<'_>, status: Option<&Status>) {
     let Some(status) = status else {
         sayln!(shell.out, "no status");
@@ -989,8 +992,20 @@ pub(crate) fn print_status(shell: &mut Shell<'_>, status: Option<&Status>) {
         "connecting" => Tone::Wait,
         _ => Tone::Strong,
     };
-    let state = shell.paint(tone, &status.state);
-    sayln!(shell.out, "State:     {state}");
+    if status.names_outside {
+        let state = shell.paint(Tone::Bad, "up, names go outside");
+        sayln!(shell.out, "State:     {state}");
+        sayln!(shell.out, "Do:        {NAMES_OUTSIDE}");
+    } else {
+        let state = shell.paint(tone, &status.state);
+        sayln!(shell.out, "State:     {state}");
+    }
+    if status.state == "failed" && status.mode == "tun" && !status.kill_switch {
+        sayln!(
+            shell.out,
+            "Traffic:   goes directly, the tunnel is down until a line answers"
+        );
+    }
     if !status.selector.is_empty() {
         let kill_switch = if status.kill_switch {
             ", kill switch on"
