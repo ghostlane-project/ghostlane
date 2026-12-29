@@ -41,7 +41,14 @@ data class LocationConfig(
      * The engine hops to them when the room it is in ends.
      */
     @SerialName("failover_rooms")
-    val failoverRoomIds: List<String> = emptyList()
+    val failoverRoomIds: List<String> = emptyList(),
+    /**
+     * The server's public key as the location's link names it
+     * ([org.olcbox.app.vpn.rooms.OlcrtcServerKey]); empty when it names none.
+     * Nothing shows it: the core is handed it and a shared link carries it.
+     */
+    @SerialName("server_key")
+    val serverKey: String = ""
 ) {
     fun normalized(): LocationConfig {
         val provider = normalizeProvider(bypassProvider)
@@ -50,6 +57,7 @@ data class LocationConfig(
             name = name.trim(),
             id = id.trim(),
             key = key.trim(),
+            serverKey = serverKey.trim(),
             bypassProvider = provider,
             transport = normalizedTransport,
             vp8Fps = sanitizeVp8Fps(vp8Fps),
@@ -437,7 +445,9 @@ data class LocationEndpointConfig(
     val roomId: String = "",
     val key: String = "",
     @SerialName("client_id")
-    val legacyClientId: String? = null
+    val legacyClientId: String? = null,
+    @SerialName("server_key")
+    val serverKey: String = ""
 )
 
 @Serializable
@@ -720,7 +730,8 @@ data class LocationEntry(
                     ?: LocationConfig.DEFAULT_VP8_BATCH,
                 kind = kind,
                 rawLink = rawLink,
-                failoverRoomIds = failoverRooms
+                failoverRoomIds = failoverRooms,
+                serverKey = endpoint?.serverKey.orEmpty()
             ).normalized()
         }
 
@@ -736,7 +747,8 @@ data class LocationEntry(
             subscriptionOriginLink = subscriptionOriginLink?.trim()?.ifBlank { null },
             endpoint = LocationEndpointConfig(
                 roomId = config.id,
-                key = config.key
+                key = config.key,
+                serverKey = config.serverKey
             ),
             failoverRooms = config.failoverRoomIds,
             authProvider = config.bypassProvider,
@@ -765,7 +777,8 @@ data class LocationEntry(
                 subscriptionOriginLink = subscriptionOriginLink,
                 endpoint = LocationEndpointConfig(
                     roomId = config.id,
-                    key = config.key
+                    key = config.key,
+                    serverKey = config.serverKey
                 ),
                 failoverRooms = config.failoverRoomIds,
                 authProvider = config.bypassProvider,

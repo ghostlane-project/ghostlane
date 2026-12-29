@@ -119,6 +119,7 @@ enum RoomListTests {
         check(RoomList.decodeBody("not a subscription at all") == "not a subscription at all", "prose passes through")
 
         encrypted(body: body, encoded: encoded)
+        serverKeys()
 
         check(RoomList.splitRooms(" a,b  c\t,d ") == ["a", "b", "c", "d"], "split on comma and whitespace")
 
@@ -129,6 +130,20 @@ enum RoomListTests {
 
         memory()
         print("ok")
+    }
+
+    /// The server key of a line, per room.
+    static func serverKeys() {
+        let a = String(repeating: "a", count: 64)
+        let b = String(repeating: "b", count: 64)
+        let line = "olcrtc://jitsi?datachannel@R1#\(key)%server-key=\(a)$name"
+        check(RoomList.serverKey(of: line) == a, "from the % part")
+        check(RoomList.fields(of: line)?.key == key, "the room key stops before it")
+        check(RoomList.serverKey(of: "olcrtc://jitsi?datachannel@R1#\(key)$x%server-key=\(a)") == "", "not from the name")
+        let list = "\(line)\n##rooms: R2\nolcrtc://jitsi?datachannel@R3#\(key)%server-key=\(b)\nolcrtc://jitsi?datachannel@R4#\(key)"
+        let parsed = RoomList.parse(list, keyHex: key, carrier: "jitsi")
+        check(parsed?.serverKeys == ["R1": a, "R2": a, "R3": b], "each line's key, and its ##rooms")
+        check(parsed?.all == ["R1", "R2", "R3", "R4"], "the rooms as before")
     }
 
     /// Where the list key's opener stands in the reading of an answer, with a

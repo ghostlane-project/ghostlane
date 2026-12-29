@@ -16,19 +16,31 @@ import org.olcbox.app.data.datasource.SubscriptionBodyCodec
  */
 object OlcrtcRoomList {
 
-    /** The primary room and the failover rooms after it, without repeats. */
-    data class Parsed(val primary: String, val extras: List<String>) {
+    /**
+     * The primary room and the failover rooms after it, without repeats, with the server
+     * key of each room that names one ([OlcrtcServerKey]).
+     */
+    data class Parsed(val primary: String, val extras: List<String>, val serverKeys: Map<String, String> = emptyMap()) {
         /** Every room, the primary first, each once. */
         val all: List<String> get() = (listOf(primary) + extras).distinct()
 
         companion object {
-            /** [primary] and [extras] as the engine is handed them: no repeats, the primary not among the extras. */
-            fun of(primary: String, extras: List<String>): Parsed =
-                Parsed(primary, (listOf(primary) + extras).distinct().drop(1))
+            /**
+             * [primary] and [extras] as the engine is handed them: no repeats, the primary not among
+             * the extras, and of [serverKeys] those of these rooms.
+             */
+            fun of(primary: String, extras: List<String>, serverKeys: Map<String, String> = emptyMap()): Parsed {
+                val all = (listOf(primary) + extras).distinct()
+                return Parsed(primary, all.drop(1), serverKeys.filter { it.key in all && it.value.isNotBlank() })
+            }
+
+            /** [of], every room under one [serverKey]: a stored location's. */
+            fun pinned(primary: String, extras: List<String>, serverKey: String): Parsed =
+                of(primary, extras, (listOf(primary) + extras).associateWith { serverKey })
         }
     }
 
-    data class Fields(val carrier: String, val room: String, val key: String)
+    data class Fields(val carrier: String, val room: String, val key: String, val serverKey: String = "")
 
     private const val URI_PREFIX = "olcrtc://"
 
@@ -70,6 +82,9 @@ object OlcrtcRoomList {
         val text = (read(body, crypt) as? Body.Text)?.text ?: return null
         var primary: String? = null
         val extras = mutableListOf<String>()
+        val serverKeys = mutableMapOf<String, String>()
+        // The key of the last line of ours, which its `##rooms` share.
+        var lineKey = ""
         var lastLineIsOurs = false
         for (raw in text.split(*LINE_BREAKS)) {
             val line = raw.trim()
@@ -79,17 +94,22 @@ object OlcrtcRoomList {
                 val f = fields(line) ?: continue
                 if (f.key.lowercase() != wantedKey || f.carrier != wantedCarrier) continue
                 lastLineIsOurs = true
+                lineKey = f.serverKey
                 if (primary == null) primary = f.room else extras += f.room
+                serverKeys[f.room] = lineKey
             } else if (line.startsWith("##") && lastLineIsOurs) {
                 val field = line.substring(2)
                 val colon = field.indexOf(':')
                 if (colon < 0) continue
                 if (field.substring(0, colon).trim().lowercase() == "rooms") {
-                    extras += splitRooms(field.substring(colon + 1))
+                    for (room in splitRooms(field.substring(colon + 1))) {
+                        extras += room
+                        serverKeys.getOrPut(room) { lineKey }
+                    }
                 }
             }
         }
-        return primary?.let { Parsed.of(it, extras) }
+        return primary?.let { Parsed.of(it, extras, serverKeys) }
     }
 
     /** The carrier (normalized), room and key of one `olcrtc://` line, or null when a part is missing. */
@@ -104,7 +124,7 @@ object OlcrtcRoomList {
         val keyEnd = afterKey.indexOfFirst { it == '%' || it == '$' }.let { if (it < 0) afterKey.length else it }
         val key = afterKey.substring(0, keyEnd).trim()
         if (carrier.isEmpty() || room.isEmpty() || key.isEmpty()) return null
-        return Fields(carrier, room, key)
+        return Fields(carrier, room, key, OlcrtcServerKey.afterKey(afterKey).orEmpty())
     }
 
     /**

@@ -53,8 +53,9 @@ interface RustCoreBackend {
     /**
      * The room list of a running (or about to run) olcRTC client: the engine re-reads it at every
      * hop, so a list refreshed while the tunnel is up is applied here (RoomKeeper.swift's `apply`).
+     * [serverKeys] is the server key of each room that names one; a room not in it is not pinned.
      */
-    fun setRooms(primary: String, extras: List<String>)
+    fun setRooms(primary: String, extras: List<String>, serverKeys: Map<String, String> = emptyMap())
     fun isOlcRunning(): Boolean
 
     /** Drops the core's pools and asks the allocator for its free pages; the bytes given back. */
@@ -86,6 +87,8 @@ data class RustOlcParams(
     val vp8Batch: Long,
     val udp: Boolean,
     val dtlsProfile: String,
+    /** The server key of each room that names one ([org.olcbox.app.vpn.rooms.OlcrtcServerKey]). */
+    val serverKeys: Map<String, String> = emptyMap(),
 ) {
     companion object {
         /** OlcrtcEngine.swift's readyTimeoutMillis. */

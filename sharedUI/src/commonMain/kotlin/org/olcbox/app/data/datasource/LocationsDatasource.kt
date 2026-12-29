@@ -44,6 +44,7 @@ import org.olcbox.app.data.identity.PersistentDeviceIdentityProvider
 import org.olcbox.app.data.model.DeviceRefusal
 import org.olcbox.app.data.model.LocationBundleV4
 import org.olcbox.app.data.model.LocationConfig
+import org.olcbox.app.vpn.rooms.OlcrtcServerKey
 import org.olcbox.app.data.model.LocationEntry
 import org.olcbox.app.data.model.SubscriptionSettings
 import org.olcbox.app.data.model.startingRoutingMode
@@ -1836,7 +1837,8 @@ class LocationsRepositoryImpl(
                 if (transportArgs.isNotBlank()) LocationConfig.TRANSPORT_VP8CHANNEL else null
             ),
             vp8Fps = vp8Fps,
-            vp8Batch = vp8Batch
+            vp8Batch = vp8Batch,
+            serverKey = firstNotBlank(source.string("server_key"), root.string("server_key"))
         ).normalized()
 
         if (!location.isComplete()) return null
@@ -1956,6 +1958,8 @@ class LocationsRepositoryImpl(
         val provider = payload.substring(0, transportMarker).trim()
         val transportToken = payload.substring(transportMarker + 1, roomMarker).trim()
         val (transport, transportOptions) = parseTransportToken(transportToken)
+        val serverKey = OlcrtcServerKey.afterKey(payload.substring(keyMarker + 1))
+            ?: transportOptions[OlcrtcServerKey.NAME].orEmpty()
         val roomId = payload.substring(roomMarker + 1, keyMarker).trim()
         val key = payload.substring(keyMarker + 1, keyEnd).trim()
 
@@ -1968,13 +1972,14 @@ class LocationsRepositoryImpl(
             name = mimo.ifBlank { roomId },
             id = roomId,
             key = key,
+            serverKey = serverKey,
             bypassProvider = provider,
             transport = transport,
-            vp8Fps = transportOptions["vp8-fps"]
-                ?: transportOptions["fps"]
+            vp8Fps = transportOptions["vp8-fps"]?.toIntOrNull()
+                ?: transportOptions["fps"]?.toIntOrNull()
                 ?: LocationConfig.DEFAULT_VP8_FPS,
-            vp8Batch = transportOptions["vp8-batch"]
-                ?: transportOptions["batch"]
+            vp8Batch = transportOptions["vp8-batch"]?.toIntOrNull()
+                ?: transportOptions["batch"]?.toIntOrNull()
                 ?: LocationConfig.DEFAULT_VP8_BATCH
         ).normalized()
 
@@ -2022,22 +2027,25 @@ class LocationsRepositoryImpl(
         ).normalized().takeUnless { it.isEmpty() }
     }
 
-    private fun parseTransportToken(token: String): Pair<String, Map<String, Int>> {
+    /** `transport<k=v&k=v>`, as the app writes it, or `transport&k=v&k=v`, as the console reads it. */
+    private fun parseTransportToken(token: String): Pair<String, Map<String, String>> {
         val optionsStart = token.indexOf('<')
         val optionsEnd = token.lastIndexOf('>')
-        if (optionsStart < 0 || optionsEnd <= optionsStart) {
+        val (transport, listed) = if (optionsStart >= 0 && optionsEnd > optionsStart) {
+            token.substring(0, optionsStart).trim() to token.substring(optionsStart + 1, optionsEnd)
+        } else if ('&' in token) {
+            token.substringBefore('&').trim() to token.substringAfter('&')
+        } else {
             return token to emptyMap()
         }
 
-        val transport = token.substring(0, optionsStart).trim()
-        val options = token.substring(optionsStart + 1, optionsEnd)
+        val options = listed
             .split('&')
             .mapNotNull { part ->
                 val separator = part.indexOf('=')
                 if (separator <= 0) return@mapNotNull null
                 val key = part.substring(0, separator).trim().lowercase()
-                val value = part.substring(separator + 1).trim().toIntOrNull() ?: return@mapNotNull null
-                key to value
+                key to part.substring(separator + 1).trim()
             }
             .toMap()
 

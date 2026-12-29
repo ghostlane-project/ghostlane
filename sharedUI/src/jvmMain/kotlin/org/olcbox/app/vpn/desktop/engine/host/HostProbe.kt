@@ -80,6 +80,8 @@ internal class HostProbe(
         val vp8Batch: Int? = null,
         /** Why the app does not carry this room ([OlcSession.refusal]), or null: such a room is never dialled. */
         val refusal: String? = null,
+        /** The server key the location names; written only when it names one. */
+        val serverKey: String = "",
     ) {
         /**
          * The room half of the session. The handshake profile is written only
@@ -90,6 +92,7 @@ internal class HostProbe(
             transport?.let { put("transport", it) }
             put("rooms", JsonArray(rooms.map { JsonPrimitive(it) }))
             put("key", keyHex)
+            if (serverKey.isNotEmpty()) put("server_key", serverKey)
             put("device_id", deviceId)
             if (dtlsProfile != OlcrtcDtls.OFF) put("dtls_profile", dtlsProfile)
             if (vp8Fps != null && vp8Batch != null) {
@@ -114,6 +117,7 @@ internal class HostProbe(
                     provider = OlcRtcProvider.desktopProviderArg(normalized.bypassProvider),
                     rooms = normalized.failoverRooms(),
                     keyHex = normalized.key,
+                    serverKey = normalized.serverKey,
                     deviceId = deviceId,
                     transport = normalized.transport,
                     dtlsProfile = dtlsProfile,

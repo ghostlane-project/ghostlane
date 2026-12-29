@@ -49,7 +49,9 @@ data class IosOlcRtcStartRequest(
      * instead of the olcRTC client, with [carrierName], [transportName],
      * [roomId] and [keyHex] passed on unread.
      */
-    val externalModule: Boolean = false
+    val externalModule: Boolean = false,
+    /** The server key the location names; empty for none. */
+    val serverKey: String = ""
 )
 
 data class IosOlcRtcCheckRequest(
@@ -63,7 +65,9 @@ data class IosOlcRtcCheckRequest(
     val vp8Fps: Int,
     val vp8BatchSize: Int,
     /** As [IosOlcRtcStartRequest.dtlsProfile]: a probe shakes hands the way the tunnel would. */
-    val dtlsProfile: String = "off"
+    val dtlsProfile: String = "off",
+    /** The server key the location names; empty for none. */
+    val serverKey: String = ""
 )
 
 data class IosBridgeResult(
@@ -246,7 +250,9 @@ data class IosPacketTunnelStartRequest(
 data class IosOlcRtcRoomsUpdate(
     val carrierName: String,
     val primaryRoom: String,
-    val failoverRooms: List<String>
+    val failoverRooms: List<String>,
+    /** The server key of each room that names one. */
+    val serverKeys: Map<String, String>
 )
 
 /** A session that went over to another server by itself, by the locations' storage ids (LineKeeper.swift). */

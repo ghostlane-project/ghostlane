@@ -93,15 +93,23 @@ final class RoomKeeper: NSObject, SessionListener, @unchecked Sendable {
     /// for.
     static func initialRooms(for parameters: OlcrtcEngine.Parameters) -> RoomList.Parsed {
         var extras = parameters.failoverRooms ?? []
+        let serverKey = parameters.serverKey ?? ""
+        // The stored rooms are under the location's server key; a remembered
+        // one under its own, else that.
+        let stored = Set([parameters.roomId] + extras)
+        var serverKeys: [String: String] = [:]
         if let remembered = RoomMemory.load(
             carrier: parameters.carrierName,
             keyHex: parameters.keyHex,
             startHasRoomsGroup: !extras.isEmpty
         ) {
             extras += remembered.all
+            serverKeys = remembered.serverKeys
         }
-        let unique = RoomList.Parsed(primary: parameters.roomId, extras: extras).all
-        return RoomList.Parsed(primary: parameters.roomId, extras: Array(unique.dropFirst()))
+        for room in [parameters.roomId] + extras where stored.contains(room) || serverKeys[room] == nil {
+            serverKeys[room] = serverKey
+        }
+        return RoomList.of(primary: parameters.roomId, extras: extras, serverKeys: serverKeys)
     }
 
     /// Before the engine is launched, so the first session it reports is
@@ -161,7 +169,7 @@ final class RoomKeeper: NSObject, SessionListener, @unchecked Sendable {
     /// cannot join and be saved in RoomMemory under this carrier, where the
     /// next start would pick it up again. So this checks too, and a list for
     /// another carrier is neither applied nor remembered.
-    func apply(primary: String, extras: [String], carrier: String, source: String) {
+    func apply(primary: String, extras: [String], serverKeys: [String: String], carrier: String, source: String) {
         queue.async { [self] in
             guard running, let parameters else { return }
             guard RoomList.sameCarrier(carrier, parameters.carrierName) else {
@@ -169,7 +177,7 @@ final class RoomKeeper: NSObject, SessionListener, @unchecked Sendable {
                 NetworkDiagnostics.record("olcrtc rooms from the \(source) dropped: another carrier")
                 return
             }
-            apply(RoomList.Parsed(primary: primary, extras: extras), source: source)
+            apply(RoomList.of(primary: primary, extras: extras, serverKeys: serverKeys), source: source)
         }
     }
 
@@ -449,7 +457,8 @@ enum RoomMemory {
             carrier: RoomList.normalizedCarrier(carrier),
             primary: rooms.primary,
             extras: rooms.extras,
-            at: Date().timeIntervalSince1970
+            at: Date().timeIntervalSince1970,
+            serverKeys: rooms.serverKeys
         )
         if let data = try? JSONEncoder().encode(record) {
             try? data.write(to: file, options: .atomic)
