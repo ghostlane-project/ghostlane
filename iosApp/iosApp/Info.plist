@@ -99,8 +99,6 @@
 		screen is white, the clock is black on the dark ground, and the system's
 		sheets open light over the app.
 	-->
-	<key>UIUserInterfaceStyle</key>
-	<string>Dark</string>
 	<key>UILaunchScreen</key>
 	<dict>
 		<key>UIColorName</key>

@@ -72,6 +72,7 @@ private struct ComposeHostView: UIViewControllerRepresentable {
         let session = appSession
         let host = ComposeSceneHost(
             makeCompose: { session.createViewController() },
+            dressWindow: { session.dressWindow(window: $0) },
             collectGarbage: { session.collectGarbage() }
         )
         platformBridge.presenter = host
@@ -119,6 +120,7 @@ private struct ComposeHostView: UIViewControllerRepresentable {
 /// switcher and the first moment after returning show what was there.
 final class ComposeSceneHost: UIViewController {
     private let makeCompose: () -> UIViewController
+    private let dressWindow: (UIWindow) -> Void
     private let collectGarbage: () -> Void
     private var compose: UIViewController?
     private var placeholder: UIView?
@@ -134,8 +136,13 @@ final class ComposeSceneHost: UIViewController {
     /// late. All inside the background task the memory watch holds.
     private static let collectAfter: [TimeInterval] = [0.7, 2.5, 5.0, 10.0, 20.0]
 
-    init(makeCompose: @escaping () -> UIViewController, collectGarbage: @escaping () -> Void) {
+    init(
+        makeCompose: @escaping () -> UIViewController,
+        dressWindow: @escaping (UIWindow) -> Void,
+        collectGarbage: @escaping () -> Void
+    ) {
         self.makeCompose = makeCompose
+        self.dressWindow = dressWindow
         self.collectGarbage = collectGarbage
         super.init(nibName: nil, bundle: nil)
     }
@@ -145,7 +152,8 @@ final class ComposeSceneHost: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = .black
+        // Black in the dark look, white in the light one: it follows the window.
+        view.backgroundColor = .systemBackground
         attachCompose()
         let centre = NotificationCenter.default
         observers = [
@@ -160,6 +168,15 @@ final class ComposeSceneHost: UIViewController {
 
     deinit {
         observers.forEach(NotificationCenter.default.removeObserver)
+    }
+
+    /// The first moment there is a window, and still ahead of the first frame:
+    /// the window is put in the chosen look here. The window and not this
+    /// controller, so that the clock, the system's sheets and the keyboard
+    /// follow it too.
+    override func viewIsAppearing(_ animated: Bool) {
+        super.viewIsAppearing(animated)
+        if let window = view.window { dressWindow(window) }
     }
 
     private func attachCompose() {

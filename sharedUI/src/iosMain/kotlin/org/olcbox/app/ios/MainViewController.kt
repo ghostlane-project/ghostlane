@@ -60,14 +60,18 @@ import org.olcbox.app.ui.features.home.HomeScreenViewModel
 import org.olcbox.app.ui.features.locations.LocationViewModel
 import org.olcbox.app.ui.features.locations.subscriptionShareItems
 import org.olcbox.app.ui.navigation.AppScreen
+import org.olcbox.app.ui.theme.AppLook
 import org.olcbox.app.ui.theme.AppTheme
+import org.olcbox.app.ui.theme.Look
 import org.olcbox.app.net.TransportGroup
 import org.olcbox.app.net.transportKind
 import org.olcbox.app.update.AppUpdateSettings
 import org.olcbox.app.vpn.CommandOutcome
 import org.olcbox.app.vpn.IosVpnManager
 import org.olcbox.app.vpn.OutsideCommand
+import platform.UIKit.UIUserInterfaceStyle
 import platform.UIKit.UIViewController
+import platform.UIKit.UIWindow
 import kotlin.native.runtime.GC
 import kotlin.native.runtime.NativeRuntimeApi
 
@@ -129,6 +133,25 @@ class IosAppSession internal constructor(
         val built = dependencies
         return ComposeUIViewController {
             IosApp(platformBridge, built)
+        }
+    }
+
+    private var stopDressing: (() -> Unit)? = null
+
+    /**
+     * Keeps [window] in the chosen look, from this call on. What the system
+     * draws there follows the window's style, and so does what Compose reads as
+     * the system's: for "like the system" the style is left unspecified, or the
+     * screens would be told the window's own choice back.
+     */
+    fun dressWindow(window: UIWindow) {
+        stopDressing?.invoke()
+        stopDressing = AppLook.watch { look ->
+            window.overrideUserInterfaceStyle = when (look) {
+                Look.Dark -> UIUserInterfaceStyle.UIUserInterfaceStyleDark
+                Look.Light -> UIUserInterfaceStyle.UIUserInterfaceStyleLight
+                Look.System -> UIUserInterfaceStyle.UIUserInterfaceStyleUnspecified
+            }
         }
     }
 
