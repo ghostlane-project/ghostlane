@@ -1,0 +1,123 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import type { Config } from '@docusaurus/types';
+import type * as Preset from '@docusaurus/preset-classic';
+import { themes } from 'prism-react-renderer';
+import tabs from './src/remark/tabs.mjs';
+
+const GITHUB = 'https://github.com/ghostlane-project/ghostlane';
+
+// Written by scripts/collect.mjs: which releases are built as versions.
+const data = path.join(__dirname, 'src/data/site.json');
+if (!fs.existsSync(data)) throw new Error('run "node scripts/collect.mjs" first');
+const { versions } = JSON.parse(fs.readFileSync(data, 'utf8')) as { versions: string[] };
+
+// The newest release is served at the root, older ones under their number.
+// Before there is a release with documents, the working state is the only one.
+const released = versions.length > 0;
+const versionOptions = released
+  ? {
+      includeCurrentVersion: false,
+      lastVersion: versions[0],
+      versions: Object.fromEntries(versions.map((v, i) => [v, {
+        label: v,
+        path: i === 0 ? '' : v,
+        banner: i === 0 ? 'none' as const : 'unmaintained' as const,
+      }])),
+    }
+  : {
+      lastVersion: 'current',
+      versions: { current: { label: 'next', banner: 'none' as const } },
+    };
+
+const config: Config = {
+  title: 'Ghostlane',
+  tagline: 'An open-source VPN app for the servers your provider gives you',
+  url: 'https://ghostlane-project.github.io',
+  baseUrl: '/',
+  trailingSlash: true,
+  organizationName: 'ghostlane-project',
+  projectName: 'ghostlane-project.github.io',
+  favicon: 'img/favicon.png',
+  onBrokenLinks: 'throw',
+  onBrokenAnchors: 'throw',
+  i18n: {
+    defaultLocale: 'en',
+    locales: ['en', 'ru'],
+    localeConfigs: { en: { label: 'English' }, ru: { label: 'Русский' } },
+  },
+  markdown: {
+    format: 'detect',
+    hooks: { onBrokenMarkdownLinks: 'throw', onBrokenMarkdownImages: 'throw' },
+  },
+  // Without scripts every tab's text is on the page, one after another.
+  headTags: [{
+    tagName: 'noscript',
+    attributes: {},
+    innerHTML: '<style>[role="tabpanel"][hidden]{display:block !important}[role="tablist"]{display:none}</style>',
+  }],
+  presets: [[
+    'classic',
+    {
+      docs: {
+        routeBasePath: '/',
+        sidebarPath: './sidebars.ts',
+        numberPrefixParser: false,
+        breadcrumbs: false,
+        showLastUpdateTime: true,
+        remarkPlugins: [tabs],
+        ...versionOptions,
+      },
+      blog: false,
+      theme: { customCss: './src/css/custom.css' },
+      sitemap: { lastmod: null, changefreq: null, priority: null },
+    } satisfies Preset.Options,
+  ]],
+  themes: [[
+    require.resolve('@easyops-cn/docusaurus-search-local'),
+    {
+      hashed: true,
+      language: ['en', 'ru'],
+      indexBlog: false,
+      indexPages: false,
+      docsRouteBasePath: '/',
+      highlightSearchTermsOnTargetPage: false,
+      explicitSearchResultPath: true,
+      searchBarShortcutHint: false,
+    },
+  ]],
+  themeConfig: {
+    image: 'img/og.png',
+    colorMode: { defaultMode: 'dark', respectPrefersColorScheme: true },
+    navbar: {
+      title: 'Ghostlane',
+      logo: { alt: '', src: 'img/icon.png', width: 28, height: 28 },
+      items: [
+        { type: 'docSidebar', sidebarId: 'guide', label: 'For people', position: 'left' },
+        { type: 'docSidebar', sidebarId: 'providers', label: 'For providers', position: 'left' },
+        { type: 'docSidebar', sidebarId: 'dev', label: 'For builders', position: 'left' },
+        { type: 'docSidebar', sidebarId: 'whats-new', label: "What's new", position: 'left' },
+        { type: 'docsVersionDropdown', position: 'right', className: 'gl-version' },
+        { type: 'localeDropdown', position: 'right' },
+      ],
+    },
+    footer: {
+      links: [
+        { label: 'For people', to: '/guide/install/' },
+        { label: 'For providers', to: '/providers/start/' },
+        { label: 'For builders', to: '/dev/building/' },
+        { label: "What's new", to: '/whats-new/' },
+        { label: 'Privacy', to: '/guide/privacy/' },
+        { label: 'GitHub', href: GITHUB },
+      ],
+    },
+    tableOfContents: { minHeadingLevel: 2, maxHeadingLevel: 3 },
+    prism: {
+      theme: themes.github,
+      darkTheme: themes.vsDark,
+      additionalLanguages: ['bash', 'json', 'kotlin', 'properties', 'powershell'],
+    },
+  } satisfies Preset.ThemeConfig,
+};
+
+export default config;

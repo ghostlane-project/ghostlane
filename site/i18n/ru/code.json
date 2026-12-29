@@ -1,0 +1,7 @@
+{
+  "theme.docs.versions.unmaintainedVersionLabel": {
+    "message": "Вы читаете документацию {siteTitle} {versionLabel}, это старая версия."
+  },
+  "theme.docs.versions.latestVersionSuggestionLabel": { "message": "Самая новая: {latestVersionLink}." },
+  "theme.docs.versions.latestVersionLinkLabel": { "message": "версия {versionLabel}" }
+}

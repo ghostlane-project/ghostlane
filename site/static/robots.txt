@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://ghostlane-project.github.io/sitemap.xml
+Sitemap: https://ghostlane-project.github.io/ru/sitemap.xml
