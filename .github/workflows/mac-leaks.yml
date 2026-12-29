@@ -36,36 +36,7 @@ permissions:
   contents: read
 
 jobs:
-  hev:
-    # As pr-checks.yml's mac-hev: the same image, Xcode, script and cache key.
-    name: hev for macOS
-    runs-on: xcode-27
-    timeout-minutes: 20
-    env:
-      HEV_SOURCE: androidApp/src/main/jni/hev-socks5-tunnel
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - id: hev
-        run: echo "tree=$(git rev-parse "HEAD:$HEV_SOURCE")" >> "$GITHUB_OUTPUT"
-      - uses: ./.github/actions/select-xcode
-      - id: hev-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: out/hev-macos
-          key: core-build-hev-macos-${{ steps.hev.outputs.tree }}-${{ hashFiles('scripts/build-hev-macos.sh') }}-xc${{ hashFiles('scripts/xcode-pin.sh') }}
-          lookup-only: true
-      - if: steps.hev-cache.outputs.cache-hit != 'true'
-        run: bash scripts/build-hev-macos.sh "$HEV_SOURCE" out/hev-macos
-      - if: steps.hev-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: out/hev-macos
-          key: ${{ steps.hev-cache.outputs.cache-primary-key }}
-
   check:
-    needs: hev
     name: Leaks (${{ matrix.runner }})
     strategy:
       fail-fast: false
@@ -85,12 +56,18 @@ jobs:
           python3 -I scripts/leak-checks/test_mac_bridge.py
       - id: hev
         run: echo "tree=$(git rev-parse "HEAD:$HEV_SOURCE")" >> "$GITHUB_OUTPUT"
-      - name: hev for macOS
+      # As pr-checks.yml's mac-hev keeps it. Not kept yet: built here, with this
+      # runner's Xcode, and not saved under the other's key. A Mac with the
+      # pinned Xcode can be hours away, and this check asks nothing of it.
+      - name: hev for macOS, where a build kept it
+        id: hev-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: out/hev-macos
           key: core-build-hev-macos-${{ steps.hev.outputs.tree }}-${{ hashFiles('scripts/build-hev-macos.sh') }}-xc${{ hashFiles('scripts/xcode-pin.sh') }}
-          fail-on-cache-miss: true
+      - name: hev for macOS, built here when no cache held it
+        if: steps.hev-cache.outputs.cache-hit != 'true'
+        run: bash scripts/build-hev-macos.sh "$HEV_SOURCE" out/hev-macos
       - name: The commit of the core
         id: pin
         run: |
