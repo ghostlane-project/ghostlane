@@ -100,6 +100,11 @@ internal fun holdFilters(plan: HoldPlan): List<HoldFilter> = buildList {
         refuse("names elsewhere", 13, HoldCondition.RemotePort(53), HoldCondition.RemotePort(853))
         if (!layer.v6) {
             permit("DHCP", 12, HoldCondition.Protocol(UDP), HoldCondition.LocalPort(68), HoldCondition.RemotePort(67))
+            // This PC gives addresses itself to a virtual machine or to the phones on its hotspot: the
+            // question comes from 0.0.0.0, which is in no local range.
+            if (!layer.outbound) {
+                permit("DHCP asked of this PC", 12, HoldCondition.Protocol(UDP), HoldCondition.LocalPort(67), HoldCondition.RemotePort(68))
+            }
         } else {
             permit("DHCPv6", 12, HoldCondition.Protocol(UDP), HoldCondition.LocalPort(546), HoldCondition.RemotePort(547))
             permit(

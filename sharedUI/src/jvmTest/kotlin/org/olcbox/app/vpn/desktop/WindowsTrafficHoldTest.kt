@@ -66,6 +66,7 @@ class WindowsTrafficHoldTest {
                 add("14 +loopback"); add("14 +tunnel")
                 add("13 -names elsewhere")
                 if (layer.v6) { add("12 +DHCPv6"); add("12 +neighbour discovery") } else add("12 +DHCP")
+                if (layer == HoldLayer.AcceptV4) add("12 +DHCP asked of this PC")
                 if (layer.outbound) add("12 -local name questions")
                 add("11 +local network")
                 add("0 -everything else")
@@ -87,6 +88,17 @@ class WindowsTrafficHoldTest {
             filters.getValue("local name questions").conditions.map { (it as HoldCondition.RemotePort).port },
         )
         assertFalse(holdFilters(plan).any { f -> f.conditions.any { it == HoldCondition.RemotePort(5353) } }, "mDNS stays")
+    }
+
+    // A virtual machine or a phone on this PC's hotspot asks for an address before it has one.
+    @Test fun aGuestOfThisPcIsGivenAnAddress() {
+        val asked = holdFilters(plan).single { it.name == "DHCP asked of this PC" }
+        assertEquals(HoldLayer.AcceptV4, asked.layer)
+        assertTrue(asked.permit)
+        assertEquals(
+            listOf(HoldCondition.Protocol(17), HoldCondition.LocalPort(67), HoldCondition.RemotePort(68)),
+            asked.conditions,
+        )
     }
 
     @Test fun theLocalRangesAreTheOnesByAddress() {
