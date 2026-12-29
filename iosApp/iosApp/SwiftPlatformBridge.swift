@@ -125,7 +125,8 @@ final class SwiftPlatformBridge: NSObject, @preconcurrency IosPlatformBridge, UI
     }
 
     func openUrl(url: String) {
-        guard let target = URL(string: url) else { return }
+        // A web page and nothing else: an address from a list must not open another app.
+        guard let target = URL(string: url), ["http", "https"].contains(target.scheme?.lowercased() ?? "") else { return }
         DispatchQueue.main.async {
             UIApplication.shared.open(target)
         }
