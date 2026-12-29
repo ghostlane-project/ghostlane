@@ -9,6 +9,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.ktor.client.HttpClient
+import org.olcbox.app.data.datasource.createProxyHttpClient
+import org.olcbox.app.data.datasource.withProxyAuthentication
+import org.olcbox.app.data.repository.SubscriptionFetchProxy
 import org.olcbox.app.net.LocationKind
 import org.olcbox.app.net.OlcrtcNodeStatus
 import org.olcbox.app.net.OlcrtcSlots
@@ -66,7 +70,7 @@ sealed class PingsState {
 class LocationViewModel(
     private val locationsRepository: LocationsRepository,
     private val olcrtcStatus: OlcrtcStatusClient =
-        OlcrtcStatusClient(org.olcbox.app.data.datasource.createProxyHttpClient()),
+        OlcrtcStatusClient(createProxyHttpClient()),
 ) : ViewModel() {
 
     var locations = mutableStateListOf<LocationItem>()
@@ -74,6 +78,14 @@ class LocationViewModel(
 
     var selectedLocationId by mutableStateOf<String?>(null)
         private set
+
+    /**
+     * The listener of the line while there is one, which occupancy is asked
+     * through like every other request of ours: the question names rooms, and
+     * it is not the local network's to see.
+     */
+    internal var statusProxy: () -> SubscriptionFetchProxy? = { null }
+    internal var statusThrough: (SubscriptionFetchProxy) -> HttpClient = { createProxyHttpClient(it) }
 
     /**
      * The server lists whose host refused this device: no rows, and on the
@@ -638,8 +650,11 @@ class LocationViewModel(
             val fetched = mutableMapOf<String, OlcrtcSlots>()
             val gone = mutableSetOf<String>()
             val alive = mutableSetOf<String>()
+            val proxy = statusProxy()
+            val through = proxy?.let(statusThrough)
+            val asking = through?.let { OlcrtcStatusClient(it) } ?: olcrtcStatus
             for ((storageId, key) in targets) {
-                when (val status = olcrtcStatus.statusFor(key)) {
+                when (val status = withProxyAuthentication(proxy) { asking.statusFor(key) }) {
                     is OlcrtcNodeStatus.Occupancy -> {
                         fetched[storageId] = status.slots
                         alive += storageId
@@ -649,6 +664,7 @@ class LocationViewModel(
                     OlcrtcNodeStatus.Unavailable -> Unit
                 }
             }
+            through?.close()
             olcrtcRevoked = OlcrtcProbePlan.nextRevoked(
                 previous = olcrtcRevoked,
                 // Only the rooms whose 404 carries meaning. A room outside this

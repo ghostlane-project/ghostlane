@@ -102,7 +102,11 @@ import org.olcbox.app.vpn.desktop.engine.RoomLaunch
 import org.olcbox.app.vpn.desktop.engine.RoomRequest
 import org.olcbox.app.vpn.desktop.engine.SessionHooks
 import org.olcbox.app.vpn.desktop.engine.desktopRulesHome
-import org.olcbox.app.vpn.desktop.engine.loginNeedsFront
+import org.olcbox.app.vpn.desktop.engine.roomNeedsFront
+import org.olcbox.app.vpn.desktop.HeldServer
+import org.olcbox.app.vpn.desktop.WindowsKillSwitch
+import org.olcbox.app.vpn.desktop.WindowsTrafficHold
+import org.olcbox.app.vpn.desktop.heldServer
 import org.olcbox.app.vpn.desktop.engine.host.HostAssets
 import org.olcbox.app.vpn.desktop.engine.host.HostExternal
 import org.olcbox.app.vpn.olc.ExternalModule
@@ -288,10 +292,22 @@ class DesktopVpnManager private constructor(
         enginesNaming = { olcRtcConfigNaming().takeIf { engine.room.rootBesideLinuxTun } },
         askingForPassword = { _askingForAdminPassword.value = it }
     )
+    /** What keeps the traffic in the Windows tunnel; see [WindowsKillSwitch] for when it outlives one. */
+    private val windowsHold = WindowsTrafficHold(::addLog)
     private val windowsTunController = WindowsTunController(
         ::addLog,
-        WindowsTunJournal(DesktopPaths.appDataDir().resolve("windows-tun.json"))
+        WindowsTunJournal(DesktopPaths.appDataDir().resolve("windows-tun.json")),
+        windowsHold
     )
+
+    /** The hold stands with no tunnel, because the kill switch kept it. */
+    @Volatile private var windowsHeldDown = false
+
+    /** A Windows tunnel carried traffic since the hold was laid. */
+    @Volatile private var windowsVerified = false
+
+    /** How often this session's tunnel program was started again behind the hold. */
+    private var windowsTunRestarts = 0
     private val macOsTunController = MacOsTunController(::addLog)
 
     /**
@@ -568,7 +584,7 @@ class DesktopVpnManager private constructor(
 
     /** A kill switch's block stands with no tunnel in front of it: this machine's traffic goes nowhere. */
     private val holdsTraffic: Boolean
-        get() = linuxTunController.holdsTraffic || macOsTunController.holdsTraffic
+        get() = linuxTunController.holdsTraffic || macOsTunController.holdsTraffic || windowsHeldDown
 
     // Smart connect: the location's core, alone, on its own port and config.
     override suspend fun probeTransport(locationConfig: LocationConfig): Boolean? =
@@ -756,6 +772,7 @@ class DesktopVpnManager private constructor(
         _socksProxySettings.update { it.copy(killSwitch = enabled) }
         if (enabled) return
         val holding = holdsTraffic
+        if (windowsHeldDown) endWindowsHold()
         linuxTunController.endHold()
         if (DesktopPaths.os == DesktopOs.MacOS) {
             // The Mac's block is the helper's and needs no password to take
@@ -873,11 +890,15 @@ class DesktopVpnManager private constructor(
         takenOver = null
         saidTakenOver.set(false)
         setStatus(if (isRestart) VpnStatus.Reconnecting else VpnStatus.Connecting)
+        windowsTunRestarts = 0
+        // The block is the system-wide tunnel's: a session of another kind does not stand behind it.
+        if (DesktopMode.current() != DesktopMode.WindowsTun) endWindowsHold()
 
         val active = locationsRepository.getActiveLocation()
         val location = active?.location?.normalized()
 
         if (active == null || location == null || !location.isComplete()) {
+            giveUpWindowsHold()
             setStatus(VpnStatus.Error("No active location"))
             addLog("Add a valid location before starting desktop proxy")
             return
@@ -940,9 +961,9 @@ class DesktopVpnManager private constructor(
             val outsideLogin = outsideAppsLogin(outsideApps)
             // Read once, before the tun comes up: with it the system's list is the tun's as well.
             val machinesResolvers by lazy { DesktopDnsResolver.ownServers() }
-            val frontForLogin = loginNeedsFront(isOlcrtc, desktopMode == DesktopMode.SystemProxy, socksSettings.username)
+            val roomFront = roomNeedsFront(isOlcrtc, desktopMode == DesktopMode.SystemProxy)
             val coreRouting: Routing = if (
-                (rulesHome == DesktopRulesHome.Core && rulesApply) || outsideApps.isNotEmpty() || frontForLogin
+                (rulesHome == DesktopRulesHome.Core && rulesApply) || outsideApps.isNotEmpty() || roomFront
             ) {
                 val routing = routingSettings.toRules(
                     DesktopPaths.appDataDir().resolve("rulesets").toString(),
@@ -1304,6 +1325,7 @@ class DesktopVpnManager private constructor(
             stopDesktopMode(finalStatus = false)
 
             if (e !is CancellationException && requestGeneration == generation) {
+                giveUpWindowsHold()
                 val why = e.message ?: "Desktop start failed"
                 val failed = VpnStatus.Error(takenOver?.let { OlcrtcFailure.becauseTakenOver(why, it) } ?: why)
                 setStatus(failed)
@@ -1376,7 +1398,10 @@ class DesktopVpnManager private constructor(
             spared = spared,
             username = login?.username.orEmpty(),
             password = login?.password.orEmpty(),
-            sourceInUsername = sourceInUsername
+            sourceInUsername = sourceInUsername,
+            holdPrograms = lineBinaryPaths() +
+                listOfNotNull(ProcessHandle.current().info().command().orElse(null)),
+            server = spared.firstOrNull()?.let { heldServer(location.rawLink, it) }
         )
         val started = windowsTunController.startTunnel(hev, plan)
         tunProcess = started
@@ -1384,6 +1409,7 @@ class DesktopVpnManager private constructor(
         tunnelTraffic = WindowsAdapterTraffic(plan.adapter)
         if (requestGeneration != generation) throw CancellationException("Desktop start superseded")
         startTunExitWatcher(started)
+        if (windowsTunController.holdRefused) _notices.tryEmit(noticeText(WINDOWS_HOLD_REFUSED))
         addLog("Windows TUN ready; the line leaves by ${windowsWayOut ?: "the physical interface"}")
         addLog("Windows TUN answers every name; the system's DNS client is refused every other resolver")
     }
@@ -1474,8 +1500,14 @@ class DesktopVpnManager private constructor(
         return null
     }
 
-    /** The server's IPv4 address, the one the line at hand dials: its link's, or the one its name was given. */
+    /**
+     * The server's IPv4 address, the one the line at hand dials: its link's, or
+     * the one its name was given. Only where the engine's log has said another
+     * program takes its connections over: the route past the tunnel and the way
+     * past the hold are that program's, and a name alone must not earn them.
+     */
     private fun windowsSpared(location: LocationConfig): List<String> {
+        if (takenOver == null) return emptyList()
         val server = serverEndpoint(location)?.first ?: return emptyList()
         return listOfNotNull(if (XrayConfig.isIpLiteral(server)) server else lineServer).filter { ':' !in it }
     }
@@ -1490,10 +1522,11 @@ class DesktopVpnManager private constructor(
      * else waits for it. Not to be had, it costs the line and not the session:
      * the engine says then what stands in its way.
      */
-    private suspend fun spareServerPastTun(address: String) {
+    private suspend fun spareServerPastTun(address: String, location: LocationConfig) {
         if (takenOver == null) return
         try {
             windowsTunController.spare(address)
+            windowsTunController.permitServer(heldServer(location.rawLink, address))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -1721,7 +1754,7 @@ class DesktopVpnManager private constructor(
                 bindInterface = windowsWayOut,
                 anotherPort = ::allocateVerifyPort,
                 runner = macOsTunController.takeIf { byHelper },
-                beforeLaunch = ::spareServerPastTun
+                beforeLaunch = { spareServerPastTun(it, location) }
             )
         )
         lineStartDone()
@@ -2029,6 +2062,8 @@ class DesktopVpnManager private constructor(
         // has no line to bring back, and a watcher that sees one of its processes
         // go from now on must find nothing to restart.
         sessionLine = null
+        // A Disconnect, and a close, take the Windows block with them.
+        if (finalStatus) windowsHeldDown = false
         // And nothing left to count: the tunnel that kept count goes with it.
         tunnelTraffic = null
         // The LAN listener is externally reachable. Close it before changing the
@@ -2044,6 +2079,7 @@ class DesktopVpnManager private constructor(
             tunProcess == null &&
             !macTunActive
         ) {
+            if (finalStatus) endWindowsHold()
             cancelProcessJobs()
             return
         }
@@ -2088,6 +2124,8 @@ class DesktopVpnManager private constructor(
                 }.onFailure {
                     addLog("Windows TUN stop failed: ${it.message}")
                 }
+                // Kept through a restart and a failure: those decide for themselves.
+                if (finalStatus) endWindowsHold()
                 windowsTunInterface = null
                 windowsWayOut = null
                 runCatching { proxyController.restore() }
@@ -2594,10 +2632,69 @@ class DesktopVpnManager private constructor(
         // leaves the block where it is (no cleanup, so no password dialog
         // opening by itself), and setStatus says that traffic is held and how
         // to let it out.
+        // Windows: the tunnel's program is started again behind the hold, which lets nothing by meanwhile.
+        if (which == DeadProcess.Tun && line != null && line.desktopMode == DesktopMode.WindowsTun &&
+            windowsHold.holds && windowsTunRestarts < WINDOWS_TUN_RESTARTS
+        ) {
+            windowsTunRestarts++
+            if (restartWindowsTun(line, requestGeneration)) return
+        }
         stopDesktopMode(finalStatus = false)
 
         if (requestGeneration == generation) {
+            giveUpWindowsHold()
             setStatus(VpnStatus.Error(errorMessage))
+        }
+    }
+
+    /** True when the session needs nothing more: the tunnel is back, or a newer request has it. */
+    private suspend fun restartWindowsTun(line: SessionLine, requestGeneration: Long): Boolean {
+        setStatus(VpnStatus.Reconnecting)
+        addLog("Windows TUN: starting the tunnel again behind the hold")
+        return try {
+            windowsTunController.stopTunnel()
+            startWindowsTun(
+                line.session.endpoint.port,
+                requestGeneration,
+                line.location,
+                login = line.session.endpoint.login,
+                sourceInUsername = line.session.built.outsideApps.isNotEmpty()
+            )
+            val back = awaitWindowsTunTraffic(
+                requestGeneration,
+                line.verifiedThrough.port,
+                line.verifiedThrough.username,
+                line.verifiedThrough.password,
+                line.windowsTunInterface ?: error("the session names no adapter"),
+                System.currentTimeMillis() + WINDOWS_TUN_READY_TIMEOUT_MS
+            )
+            if (back != null) setStatus(VpnStatus.Connected)
+            back != null
+        } catch (_: CancellationException) {
+            currentCoroutineContext().ensureActive()
+            true
+        } catch (e: Exception) {
+            addLog("Windows TUN: it did not come back: ${e.message}")
+            false
+        }
+    }
+
+    /** Takes the Windows block away, whatever kept it. */
+    private fun endWindowsHold() {
+        windowsHeldDown = false
+        windowsVerified = false
+        windowsHold.release()
+    }
+
+    /** A tunnel is given up: the block stays where the kill switch says so, and goes otherwise. */
+    private fun giveUpWindowsHold() {
+        if (windowsHold.holds &&
+            WindowsKillSwitch.keeps(_socksProxySettings.value.killSwitch, windowsVerified)
+        ) {
+            windowsHeldDown = true
+            addLog("Windows TUN hold: the kill switch keeps it; nothing gets out until a connect or the switch off")
+        } else {
+            endWindowsHold()
         }
     }
 
@@ -3224,7 +3321,7 @@ class DesktopVpnManager private constructor(
             }
             // For a line that runs and carries nothing: the program that takes
             // its connections over may have been heard of only since it started.
-            windowsSpared(line.location).forEach { spareServerPastTun(it) }
+            windowsSpared(line.location).forEach { spareServerPastTun(it, line.location) }
             return true
         } catch (_: CancellationException) {
             // The steps shared with the connect say "superseded" by throwing
@@ -4043,12 +4140,17 @@ class DesktopVpnManager private constructor(
         // traffic with no tunnel up, "disconnected" and every error are shown
         // as that (shownUnderKillSwitch).
         if (requested is VpnStatus.Connected) {
+            windowsHeldDown = false
+            if (sessionLine?.desktopMode == DesktopMode.WindowsTun) windowsVerified = true
             linuxTunController.endHold()
             macOsTunController.endHold()
         }
-        val status = MacKillSwitch.shown(
-            LinuxKillSwitch.shown(requested, linuxTunController.holdsTraffic),
-            macOsTunController.holdsTraffic
+        val status = WindowsKillSwitch.shown(
+            MacKillSwitch.shown(
+                LinuxKillSwitch.shown(requested, linuxTunController.holdsTraffic),
+                macOsTunController.holdsTraffic
+            ),
+            windowsHeldDown
         )
         if (status is VpnStatus.Connected && channelProbe == null) {
             channelProbe = channelProxy?.let { org.olcbox.app.net.ChannelLatency.Session(it) }
@@ -4074,8 +4176,14 @@ class DesktopVpnManager private constructor(
     /** [addLog] of what an engine printed, a line's or a room's: some of it explains a failure that comes later. */
     private fun addEngineLog(message: String) {
         addLog(message)
+        val heard = takenOver != null
         takenOver = OlcrtcFailure.takenOver(message) ?: return
         tellOfTakenOver()
+        // Heard of inside a Windows tunnel's session: the line's server gets its way past from now.
+        val line = sessionLine
+        if (!heard && line?.desktopMode == DesktopMode.WindowsTun) {
+            scope.launch { windowsSpared(line.location).forEach { spareServerPastTun(it, line.location) } }
+        }
     }
 
     /**
@@ -4112,6 +4220,7 @@ class DesktopVpnManager private constructor(
         const val MAX_LOG_ENTRIES = 5_000
         const val CORE_SOCKS_READY_TIMEOUT_MS = 10_000L
         const val WINDOWS_TUN_READY_TIMEOUT_MS = 45_000L
+        const val WINDOWS_TUN_RESTARTS = 3
         const val WINDOWS_TUN_TOTAL_TIMEOUT_MS = 60_000L
         const val WINDOWS_TUN_START_ATTEMPTS = 3
         const val WINDOWS_TUN_RETRY_DELAY_MS = 1_200L

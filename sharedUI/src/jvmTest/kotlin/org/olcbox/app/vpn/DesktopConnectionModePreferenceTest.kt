@@ -80,10 +80,9 @@ class DesktopConnectionModePreferenceTest {
     /** A kill switch is offered where the app owns one: a switch shown elsewhere would do nothing. */
     @Test fun aKillSwitchIsOfferedWhereTheAppOwnsOne() {
         assertTrue(killSwitchOfferedOn(DesktopOs.Linux))
-        for (os in listOf(DesktopOs.Windows, DesktopOs.Other)) {
-            assertFalse(killSwitchOfferedOn(os), "$os")
-            assertFalse(killSwitchOfferedOn(os, macTunnelInstalled = true), "$os")
-        }
+        assertTrue(killSwitchOfferedOn(DesktopOs.Windows))
+        assertFalse(killSwitchOfferedOn(DesktopOs.Other))
+        assertFalse(killSwitchOfferedOn(DesktopOs.Other, macTunnelInstalled = true))
     }
 
     /** The Mac's block is its tunnel helper's to hold, and stands behind a tunnel only the helper can start. */

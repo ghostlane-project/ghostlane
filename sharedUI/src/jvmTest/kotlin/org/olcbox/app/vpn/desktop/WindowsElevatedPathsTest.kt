@@ -19,8 +19,7 @@ class WindowsElevatedPathsTest {
         hevPid = 4242,
         routes = listOf(
             WindowsRouteRecord("203.0.113.77/32", 12, "10.1.0.1"),
-            WindowsRouteRecord("2001:db8::/32", 7, "fe80::1"),
-            WindowsRouteRecord("0.0.0.0/1", 3)
+            WindowsRouteRecord("198.51.100.9/32", 3)
         ),
         guard = true
     )
@@ -60,6 +59,11 @@ class WindowsElevatedPathsTest {
             "a v6 length past 128" to good.copy(routes = listOf(WindowsRouteRecord("2001:db8::/129", 1))),
             "an index of zero" to good.copy(routes = listOf(WindowsRouteRecord("1.2.3.4/32", 0))),
             "a negative index" to good.copy(routes = listOf(WindowsRouteRecord("1.2.3.4/32", -4))),
+            "a default route" to good.copy(routes = listOf(WindowsRouteRecord("0.0.0.0/0", 1))),
+            "a half of everything" to good.copy(routes = listOf(WindowsRouteRecord("0.0.0.0/1", 1))),
+            "a network, not one server" to good.copy(routes = listOf(WindowsRouteRecord("10.0.0.0/8", 1))),
+            "an IPv6 route" to good.copy(routes = listOf(WindowsRouteRecord("2001:db8::1/128", 1))),
+            "a next hop of the other family" to good.copy(routes = listOf(WindowsRouteRecord("1.2.3.4/32", 1, "fe80::1"))),
             "a next hop that is a command" to good.copy(routes = listOf(WindowsRouteRecord("1.2.3.4/32", 1, "1.1.1.1; calc"))),
         )
         for ((name, record) in bad) assertNotNull(record.refusal(folder), name)

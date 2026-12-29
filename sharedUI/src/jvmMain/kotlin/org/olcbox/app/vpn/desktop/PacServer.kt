@@ -114,13 +114,15 @@ class PacServer(
             return host == "127.0.0.1:$port" || host == "localhost:$port"
         }
 
-        /** The file has no login: what asks for one is put behind a front ([org.olcbox.app.vpn.desktop.engine.loginNeedsFront]). */
+        /** The file has no login: a room is put behind a front ([org.olcbox.app.vpn.desktop.engine.roomNeedsFront]). */
         fun generatePac(socksHost: String = LOCAL_SOCKS_HOST, socksPort: Int = LOCAL_SOCKS_PORT): String {
             val target = "${socksHost.ifBlank { LOCAL_SOCKS_HOST }}:$socksPort"
-            // SOCKS5 first, SOCKS second. To Chrome and Edge "SOCKS" is version 4, and for that
-            // they ask the network's own resolver for every name themselves, outside the tunnel
-            // (ghostlane-project/ghostlane#413); under "SOCKS5" they and Firefox send the name.
-            // WinINET does not know "SOCKS5", passes over it and takes "SOCKS", as it always has.
+            // SOCKS5 first, for Chrome, Edge and Firefox: they send the name with it. WinINET does
+            // not know "SOCKS5", passes over it and takes "PROXY": the port speaks HTTP CONNECT as
+            // well, which carries the name too. "SOCKS" is version 4, for which a program asks the
+            // network's own resolver for every name itself (ghostlane-project/ghostlane#413), so it
+            // is last, for what knows neither of the others. Every listener named here therefore
+            // speaks all three: a line's core does, and a room stands behind a front that does.
             // Only Windows reads this file: macOS, whose own stack gives up at a word it does not
             // know, is set a SOCKS proxy of its own ([MacOsProxyController]).
             return """
@@ -128,7 +130,7 @@ class PacServer(
                   if (isPlainHostName(host)) return "DIRECT";
                   if (host == "localhost" || host == "127.0.0.1" || host == "::1") return "DIRECT";
                   if (shExpMatch(host, "127.*")) return "DIRECT";
-                  return "SOCKS5 $target; SOCKS $target";
+                  return "SOCKS5 $target; PROXY $target; SOCKS $target";
                 }
             """.trimIndent()
         }

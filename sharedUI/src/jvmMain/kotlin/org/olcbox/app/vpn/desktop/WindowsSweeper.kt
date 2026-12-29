@@ -75,9 +75,12 @@ internal fun WindowsTunRecord.refusal(programDirectory: String? = defaultProgram
     if (hev != null && !isInProgramDirectory(hev, programDirectory)) return "the program's folder"
     if (hevPid != null && hevPid <= 0) return "the program's process number"
     for (route in routes) {
-        if (!isRoutePrefix(route.prefix)) return "a route's prefix"
+        // The one route the app lays outside its adapter: to one server's IPv4 address.
+        if (!isRoutePrefix(route.prefix) || !route.prefix.endsWith("/32") || !isIpv4Address(route.prefix.dropLast(3))) {
+            return "a route's prefix"
+        }
         if (route.interfaceIndex <= 0) return "a route's interface index"
-        if (route.nextHop != null && !isIpv4Address(route.nextHop) && !isIpv6Address(route.nextHop)) return "a route's next hop"
+        if (route.nextHop != null && !isIpv4Address(route.nextHop)) return "a route's next hop"
     }
     return null
 }
@@ -134,7 +137,10 @@ internal fun psScript(script: String): String = script.trimIndent().replace('§'
  * by name for what a name can find (the guard's rules and name rule), so a
  * journal that is gone does not leave the guard in place.
  *
- * Run at every start, and by the stop itself, which is the same work.
+ * Run at every start, and by the stop itself, which is the same work. The
+ * journal is let go only for what a second look shows gone: without
+ * administrator rights nothing here can be taken away, and the next start that
+ * has them does it.
  */
 internal class WindowsSweeper(
     private val journal: WindowsTunJournal,
@@ -145,29 +151,60 @@ internal class WindowsSweeper(
     suspend fun sweep(): List<String> {
         val record = journal.read()
         val removed = mutableListOf<String>()
+        var programLeft = false
         if (record?.hevPid != null && record.hev != null) {
-            if (endProgram(record.hevPid, record.hev)) removed += "the tunnel's program (pid ${record.hevPid})"
+            when (endProgram(record.hevPid, record.hev)) {
+                true -> removed += "the tunnel's program (pid ${record.hevPid})"
+                false -> programLeft = true
+                null -> {}
+            }
         }
+        var looked = true
         val output = runCatching { run(removeScript(record?.routes.orEmpty())) }
-            .onFailure { addLog("Windows TUN sweep: ${it.message}") }
+            .onFailure { looked = false; addLog("Windows TUN sweep: ${it.message}") }
             .getOrDefault("")
-        output.lines().map { it.trim() }.filter { it.isNotEmpty() }.forEach { removed += it }
+        val (left, gone) = output.lines().map { it.trim() }.filter { it.isNotEmpty() }.partition { it.startsWith(LEFT) }
+        removed += gone
+        val leftRoutes = record?.routes.orEmpty().filter { "${LEFT}route ${it.prefix}" in left }
+        val guardLeft = left.any { it.startsWith("${LEFT}firewall ") || it.startsWith("${LEFT}name rule ") }
         if (record != null) {
             if (!adapterGone(record.adapter)) addLog("Windows TUN sweep: the adapter ${record.adapter} is still listed")
-            journal.clear()
+            when {
+                // Nothing is known to be gone: all of it stays written down.
+                !looked -> {}
+                leftRoutes.isEmpty() && !guardLeft && !programLeft -> journal.clear()
+                else -> journal.write(
+                    record.copy(
+                        routes = leftRoutes,
+                        guard = guardLeft,
+                        hevPid = record.hevPid.takeIf { programLeft },
+                    )
+                )
+            }
+        }
+        if (left.isNotEmpty() || programLeft) {
+            addLog(
+                "Windows TUN sweep: not everything could be taken away, which takes administrator rights: " +
+                    (left.map { it.removePrefix(LEFT) } + listOfNotNull("the tunnel's program".takeIf { programLeft }))
+                        .joinToString() + ". It is done at the next connect."
+            )
         }
         removed.forEach { addLog("Windows TUN sweep removed $it") }
         return removed
     }
 
-    /** Ends [pid] when it is still [path]; a process that is not that program is not ours. */
-    private suspend fun endProgram(pid: Long, path: String): Boolean = withContext(Dispatchers.IO) {
-        val handle = ProcessHandle.of(pid).orElse(null) ?: return@withContext false
-        val command = handle.info().command().orElse(null) ?: return@withContext false
-        if (!command.equals(path, ignoreCase = true)) return@withContext false
+    /**
+     * Ends [pid] when it is still [path]: true when it was ended, false when it
+     * lives on, null when there is no such program to end. A process that is not
+     * that program is not ours.
+     */
+    private suspend fun endProgram(pid: Long, path: String): Boolean? = withContext(Dispatchers.IO) {
+        val handle = ProcessHandle.of(pid).orElse(null) ?: return@withContext null
+        val command = handle.info().command().orElse(null) ?: return@withContext null
+        if (!command.equals(path, ignoreCase = true)) return@withContext null
         handle.destroyForcibly()
         runCatching { handle.onExit().get(10, TimeUnit.SECONDS) }
-        true
+        !handle.isAlive
     }
 
     private suspend fun adapterGone(adapter: String): Boolean {
@@ -182,7 +219,10 @@ internal class WindowsSweeper(
     }
 
     internal companion object {
-        /** What the script prints, a line for each thing it took away. */
+        /** How a line of the script begins for a thing that is still there when it looks again. */
+        const val LEFT = "left "
+
+        /** What the script prints, a line for each thing it took away and one for each still there. */
         fun removeScript(routes: List<WindowsRouteRecord>): String = psScript(
             buildString {
                 appendLine("§ErrorActionPreference = 'SilentlyContinue'")
@@ -195,6 +235,21 @@ internal class WindowsSweeper(
                     )
                 }
                 append(WindowsDnsGuard.removeLines(announce = true))
+                // The second look.
+                for (r in routes) {
+                    val hop = r.nextHop?.let { " -NextHop " + it.powershellString() }.orEmpty()
+                    appendLine(
+                        "if (Get-NetRoute -DestinationPrefix ${r.prefix.powershellString()} -InterfaceIndex ${r.interfaceIndex}$hop) " +
+                            "{ ${(LEFT + "route " + r.prefix).powershellString()} }"
+                    )
+                }
+                appendLine(
+                    "foreach (§r in @(Get-NetFirewallRule -Name '${WindowsDnsGuard.RULE_PREFIX}-*')) { '${LEFT}firewall ' + §r.Name }"
+                )
+                appendLine(
+                    "foreach (§x in @(Get-DnsClientNrptRule | Where-Object { §_.DisplayName -eq '${WindowsDnsGuard.NRPT_NAME}' })) " +
+                        "{ '${LEFT}name rule ' + §x.Name }"
+                )
             }
         )
     }

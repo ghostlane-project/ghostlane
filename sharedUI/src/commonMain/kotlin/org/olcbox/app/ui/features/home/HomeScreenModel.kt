@@ -132,6 +132,7 @@ class HomeScreenViewModel(
     val pendingImport get() = _pendingImport.asStateFlow()
     private var pendingImportCallbacks: Pair<() -> Unit, (String) -> Unit>? = null
     val logs get() = vpnManager.logs
+    internal fun lineProxy() = vpnManager.subscriptionFetchProxy()
 
     /**
      * Passed straight through rather than copied into [HomeScreenState]: it is

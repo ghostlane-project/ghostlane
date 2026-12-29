@@ -3,7 +3,7 @@ package org.olcbox.app.vpn.desktop
 import org.olcbox.app.vpn.DesktopMode
 import org.olcbox.app.vpn.desktop.engine.DesktopRulesHome
 import org.olcbox.app.vpn.desktop.engine.desktopRulesHome
-import org.olcbox.app.vpn.desktop.engine.loginNeedsFront
+import org.olcbox.app.vpn.desktop.engine.roomNeedsFront
 import org.olcbox.app.vpn.macOsModeFor
 import java.io.File
 import kotlin.test.Test
@@ -37,17 +37,19 @@ class DesktopModeSelectionTest {
         assertEquals(DesktopRulesHome.Nowhere, desktopRulesHome(needsRules = false))
     }
 
-    /** Chrome and Edge go past a proxy whose entry carries a login, every site by the real address. */
+    /**
+     * In proxy mode every room stands behind a front: a room's listener speaks SOCKS5 alone, and Chrome
+     * and Edge go past a proxy whose entry carries a login.
+     */
     @Test
-    fun aRoomThatAsksForALoginStandsBehindAFrontInProxyMode() {
-        assertTrue(loginNeedsFront(isRoom = true, byProxy = true, username = "user"))
-        assertFalse(loginNeedsFront(isRoom = true, byProxy = true, username = " "), "a blank name is no login")
-        assertFalse(loginNeedsFront(isRoom = true, byProxy = false, username = "user"), "a tunnel signs in itself")
-        assertFalse(loginNeedsFront(isRoom = false, byProxy = true, username = "user"), "a line's core asks for none")
+    fun aRoomStandsBehindAFrontInProxyMode() {
+        assertTrue(roomNeedsFront(isRoom = true, byProxy = true))
+        assertFalse(roomNeedsFront(isRoom = true, byProxy = false), "a tunnel signs in itself")
+        assertFalse(roomNeedsFront(isRoom = false, byProxy = true), "a line's core speaks both")
         // The manager cannot be started in a test: what it does with the answer is read.
         val manager = File("src/jvmMain/kotlin/org/olcbox/app/vpn/DesktopVpnManager.kt").readText()
-        assertTrue("loginNeedsFront(isOlcrtc, desktopMode == DesktopMode.SystemProxy, socksSettings.username)" in manager)
-        assertTrue("|| frontForLogin" in manager)
+        assertTrue("roomNeedsFront(isOlcrtc, desktopMode == DesktopMode.SystemProxy)" in manager)
+        assertTrue("|| roomFront" in manager)
     }
 
     @Test

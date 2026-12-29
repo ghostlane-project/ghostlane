@@ -151,6 +151,10 @@
     <string name="admin_rights_refused_no_proxy">Ghostlane 需要管理员权限才能保护整台电脑。请点按“连接”并允许。</string>
     <string name="admin_password_ahead">系统将要求输入密码。Ghostlane 需要它才能开启 VPN。</string>
     <string name="kill_switch_note_mac">如果 VPN 意外停止，流量会被拦截，而不是直接外发；局域网仍可访问。拦截会一直保持，直到你重新连接或关闭此开关。重启 Mac 后拦截不会保留；其他 VPN 的流量同样会被拦截。开启后下次连接时生效，关闭则立即生效。</string>
+    <string name="kill_switch_blocked_windows">VPN 已断开，断网保护正在拦截流量。请重新连接，或在连接设置中关闭断网保护以解除拦截。</string>
+    <string name="kill_switch_note_windows">适用于全局隧道：如果 VPN 意外停止，流量会被拦截，而不是直接外发；局域网仍可访问。拦截会一直保持，直到你重新连接、关闭此开关或退出 Ghostlane。下次连接时生效。</string>
+    <string name="windows_hold_refused">Windows 不允许设置让所有程序都留在隧道内的拦截，因此某些程序可能绕过隧道。原因见日志。</string>
+    <string name="java_options_refused">此用户设置了 Java 选项变量，因此未以管理员权限启动隧道。请从环境变量中删除 JAVA_TOOL_OPTIONS、_JAVA_OPTIONS 和 JDK_JAVA_OPTIONS，然后重新启动 Ghostlane。</string>
     <string name="label_transport">传输方式</string>
     <string name="lan_choose_interface">选择客户端设备可以访问的私有网络接口：</string>
     <string name="lan_connect_first">启用共享前，请先将这台电脑连接到私有局域网。</string>

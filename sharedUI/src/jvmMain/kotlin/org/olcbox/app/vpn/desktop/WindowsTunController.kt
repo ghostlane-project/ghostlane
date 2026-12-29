@@ -25,6 +25,12 @@ internal data class WindowsTunPlan(
     val address: String = WindowsTunController.HEV_ADDRESS,
     /** hev names each flow's program-side source in its login, so the engine can tell the program. */
     val sourceInUsername: Boolean = false,
+    /** The programs the hold ([WindowsTrafficHold]) lets out by any adapter. */
+    val holdPrograms: List<String> = emptyList(),
+    /** A server another program has to reach past the tunnel; null when the engine alone dials it. */
+    val server: HeldServer? = null,
+    /** The adapter's own IPv6 address, a local one, so that IPv6 has a way into the tunnel. */
+    val address6: String = WindowsTunController.HEV_ADDRESS6,
 )
 
 /** What a move of the way out does to the spared routes: [keep] stays, [remove] goes, [add] is laid. */
@@ -75,6 +81,8 @@ internal class WindowsSparedRoutes(
 internal class WindowsTunController(
     private val addLog: (String) -> Unit,
     internal val journal: WindowsTunJournal = WindowsTunJournal(Path.of("windows-tun.json")),
+    /** What holds the traffic in the tunnel; null for a check that runs without it. */
+    private val hold: WindowsTrafficHold? = null,
 ) {
     private val sweeper = WindowsSweeper(journal, addLog)
     private val guard = WindowsDnsGuard(journal, addLog)
@@ -87,6 +95,15 @@ internal class WindowsTunController(
     @Volatile
     private var physical: PhysicalRoute? = null
     private val moveLock = kotlinx.coroutines.sync.Mutex()
+
+    /** What the hold was last laid from, for a server that has to be let past it later. */
+    @Volatile
+    private var heldPlan: HoldPlan? = null
+
+    /** Whether the last start came up without the hold, because the platform refused it. */
+    @Volatile
+    var holdRefused = false
+        private set
 
     /**
      * The interface the machine leaves by, with the address of its next hop.
@@ -102,6 +119,9 @@ internal class WindowsTunController(
      * [WindowsTunPlan.spared] left on the physical way, and the DNS guard goes
      * in. Everything made outside the adapter is in the journal before it is
      * made; a failure part way undoes what was done and throws.
+     *
+     * The hold goes in as soon as the adapter is there, before its routes and
+     * the guard. A stop does not take it away: that is its owner's to say.
      *
      * [hev] is hev.exe with wintun.dll beside it.
      */
@@ -132,7 +152,11 @@ internal class WindowsTunController(
         try {
             windowsPowerShell(adapterUpScript(plan), timeoutSeconds = 90)
             check(process.isAlive) { "hev ended" }
-            sparedRoutes.lay(routesUpScript(plan, physical, spared), before = { spared }, after = { spared })
+            layHold(plan)
+            sparedRoutes.lay(
+                routesUpScript(plan, physical, spared, heldByFilters = hold != null && !holdRefused),
+                before = { spared }, after = { spared }
+            )
             if (plan.dnsGuard) guard.apply(plan.adapter, MAPDNS_ADDRESS)
             check(ownsDefaultRoutes(plan.adapter)) { "the adapter ${plan.adapter} does not carry the default route" }
         } catch (failure: Throwable) {
@@ -143,6 +167,35 @@ internal class WindowsTunController(
         }
         addLog("Windows TUN: the tunnel is up on ${plan.adapter}, leaving by ${physical.alias}")
         return process
+    }
+
+    /**
+     * The hold for [plan]'s adapter, in place of the one of the tunnel before
+     * it. Refused where nothing stood before, the tunnel comes up without it
+     * and [holdRefused] says so. Refused while one stands, the start fails: the
+     * old one lets nothing into this adapter.
+     */
+    private fun layHold(plan: WindowsTunPlan) {
+        val holding = hold ?: return
+        holdRefused = false
+        val luid = holding.luid(plan.adapter)
+        if (luid == null) addLog("Windows TUN hold: the system names no LUID for ${plan.adapter}")
+        val wanted = luid?.let { HoldPlan(plan.holdPrograms, it, plan.server) }
+        if (wanted != null && holding.lay(wanted)) {
+            heldPlan = wanted
+            return
+        }
+        check(!holding.holds) { "the filters that hold the traffic could not be laid for the new tunnel" }
+        holdRefused = true
+    }
+
+    /** Lets [server] past the hold, for the program that takes the engine's connections over. */
+    fun permitServer(server: HeldServer) {
+        val holding = hold?.takeIf { it.holds } ?: return
+        val now = heldPlan ?: return
+        if (now.server == server) return
+        val next = now.copy(server = server)
+        if (holding.lay(next)) heldPlan = next
     }
 
     /** Takes down what [startTunnel] made. May be called with nothing up. */
@@ -192,6 +245,12 @@ internal class WindowsTunController(
     suspend fun sweep(): List<String> = sweeper.sweep()
 
     suspend fun ensureAdministratorOrRequestRestart() {
+        // Before the question and after it: a program with administrator rights takes no options from a person's variables.
+        val options = JavaOptionVariables.offendingNow()
+        if (options.isNotEmpty()) {
+            addLog("Windows TUN: ${options.joinToString()} is set for this user")
+            error(org.olcbox.app.vpn.JAVA_OPTIONS_REFUSED)
+        }
         if (isAdministrator()) return
 
         addLog("Requesting Windows administrator privileges for TUN mode")
@@ -274,7 +333,8 @@ internal class WindowsTunController(
             restartAsAdministratorScript(
                 command = currentCommand,
                 arguments = restartArguments,
-                workingDirectory = System.getProperty("user.dir").orEmpty()
+                // The app's own folder, and not wherever this copy was started from.
+                workingDirectory = java.io.File(currentCommand).absoluteFile.parent.orEmpty()
             )
         )
         elevationFailure(exit, said)?.let { throw it }
@@ -290,13 +350,15 @@ internal class WindowsTunController(
 
     /** What [script] exited with and printed. */
     private suspend fun powerShell(script: String): Pair<Int, String> = withContext(Dispatchers.IO) {
-        val process = ProcessBuilder(
-            "powershell.exe",
-            "-NoProfile",
-            "-ExecutionPolicy",
-            "Bypass",
-            "-Command",
-            script
+        val process = WindowsSystem.process(
+            listOf(
+                "powershell.exe",
+                "-NoProfile",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-Command",
+                windowsPowerShellCommand(script)
+            )
         )
             .redirectErrorStream(true)
             .start()
@@ -365,6 +427,7 @@ internal class WindowsTunController(
         const val TUN_NAME = "Olcbox"
         const val HEV_ADAPTER = "Ghostlane-Tun"
         const val HEV_ADDRESS = "198.18.0.1"
+        const val HEV_ADDRESS6 = "fd67:686c:6e00::1"
         const val HEV_MTU = 1500
 
         /** The resolver the tunnel names: hev answers it, and it is the only one the DNS guard lets the system ask. */
@@ -432,27 +495,56 @@ internal class WindowsTunController(
         )
 
         /**
+         * The tunnel's own targets: its resolver and the range it answers names
+         * from. Routed to the adapter by name, and more closely than a network
+         * can push them, so that neither is taken from under the tunnel.
+         */
+        val OWN_PREFIXES = listOf("$MAPDNS_ADDRESS/32", "100.64.0.0/11", "100.96.0.0/11")
+
+        /**
          * The default route split in two halves on the adapter (a longer prefix
          * than the machine's own 0.0.0.0/0, so it wins without touching it),
-         * IPv6 claimed the same way and carried nowhere, and a /32 on the
-         * physical way for each address that must stay outside.
+         * [OWN_PREFIXES], IPv6 claimed the same way from an address of the
+         * adapter's own, and a /32 on the physical way for each address that
+         * must stay outside. An adapter that does not take the IPv6 halves fails
+         * the start, unless the hold refuses IPv6 elsewhere ([heldByFilters]).
          */
-        fun routesUpScript(plan: WindowsTunPlan, physical: PhysicalRoute, spared: List<WindowsRouteRecord>): String = psScript(
+        fun routesUpScript(
+            plan: WindowsTunPlan,
+            physical: PhysicalRoute,
+            spared: List<WindowsRouteRecord>,
+            heldByFilters: Boolean = false,
+        ): String = psScript(
             buildString {
                 val adapter = plan.adapter.powershellString()
                 appendLine("§ErrorActionPreference = 'Stop'")
                 appendLine("Set-NetIPInterface -InterfaceAlias $adapter -AddressFamily IPv4 -AutomaticMetric Disabled -InterfaceMetric 1")
                 for (route in spared) appendLine(sparedRouteLine(route, physical))
-                for (half in listOf("0.0.0.0/1", "128.0.0.0/1")) {
+                for (half in listOf("0.0.0.0/1", "128.0.0.0/1") + OWN_PREFIXES) {
                     appendLine(
                         "New-NetRoute -DestinationPrefix '$half' -InterfaceAlias $adapter -NextHop '0.0.0.0' " +
                             "-RouteMetric 1 -PolicyStore ActiveStore | Out-Null"
                     )
                 }
+                // The IPv6 side of a new adapter can be a moment behind its IPv4 one.
                 appendLine(
-                    "foreach (§half in '::/1', '8000::/1') { New-NetRoute -DestinationPrefix §half -InterfaceAlias $adapter " +
-                        "-NextHop '::' -RouteMetric 1 -PolicyStore ActiveStore -ErrorAction SilentlyContinue | Out-Null }"
+                    "for (§i = 0; §i -lt 20; §i++) { §six = Get-NetIPInterface -InterfaceAlias $adapter -AddressFamily IPv6 " +
+                        "-ErrorAction SilentlyContinue; if (§six) { break }; Start-Sleep -Milliseconds 500 }"
                 )
+                val six = "New-NetIPAddress -InterfaceAlias $adapter -IPAddress ${plan.address6.powershellString()} " +
+                    "-PrefixLength 128 -PolicyStore ActiveStore | Out-Null; " +
+                    "foreach (§half in '::/1', '8000::/1') { New-NetRoute -DestinationPrefix §half -InterfaceAlias $adapter " +
+                    "-NextHop '::' -RouteMetric 1 -PolicyStore ActiveStore | Out-Null }"
+                if (heldByFilters) {
+                    appendLine("try { $six } catch { 'IPv6 did not go into the adapter, and is refused outside it: ' + §_.Exception.Message }")
+                } else {
+                    // No IPv6 on the adapter while the machine has a way out by it: the start fails.
+                    appendLine("if (§six) { $six }")
+                    appendLine(
+                        "elseif (Get-NetRoute -DestinationPrefix '::/0' -ErrorAction SilentlyContinue) " +
+                            "{ throw 'the adapter has no IPv6, and IPv6 would go around the tunnel' }"
+                    )
+                }
             }
         )
 
@@ -558,7 +650,7 @@ internal class WindowsTunController(
          * By its full path: this process is elevated, and a bare name is
          * looked for in the working directory before the system's.
          */
-        fun flushResolverCacheCommand(systemRoot: String? = System.getenv("SystemRoot")): List<String> {
+        fun flushResolverCacheCommand(systemRoot: String? = WindowsSystem.windowsDirectory): List<String> {
             val windows = systemRoot?.trimEnd('\\')?.takeIf { it.isNotBlank() } ?: "C:\\Windows"
             return listOf("$windows\\System32\\ipconfig.exe", "/flushdns")
         }

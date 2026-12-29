@@ -447,6 +447,7 @@ fun HomeScreen(
     // matter, and each pass is one small request per olcRTC location. It is also what
     // feeds the sparkline on each card.
     LaunchedEffect(state.isVpnConnected) {
+        locationViewModel.statusProxy = viewModel::lineProxy
         while (true) {
             locationViewModel.refreshOlcrtcSlots()
             delay(OCCUPANCY_REFRESH_MS)

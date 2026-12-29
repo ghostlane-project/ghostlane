@@ -27,6 +27,11 @@ internal const val KILL_SWITCH_HOLDS_TRAFFIC_MAC =
     "The VPN is down and the kill switch is blocking traffic. Connect again, or turn the kill switch off " +
         "in the connection settings to unblock it."
 
+/** And on Windows, where the block is this app's own (`WindowsTrafficHold` in the desktop code). */
+internal const val KILL_SWITCH_HOLDS_TRAFFIC_WINDOWS =
+    "The VPN is down and the kill switch is blocking traffic on this PC. Connect again, or turn the kill switch off " +
+        "in the connection settings to unblock it."
+
 /**
  * Whether this status is one of those sentences. The shared screen asks, for
  * the two places where it would otherwise work against the hold: the notice is
@@ -38,7 +43,8 @@ internal fun VpnStatus.isKillSwitchHold(): Boolean =
     this is VpnStatus.Error && message.isKillSwitchHoldSentence()
 
 internal fun String?.isKillSwitchHoldSentence(): Boolean =
-    this == KILL_SWITCH_HOLDS_TRAFFIC || this == KILL_SWITCH_HOLDS_TRAFFIC_MAC
+    this == KILL_SWITCH_HOLDS_TRAFFIC || this == KILL_SWITCH_HOLDS_TRAFFIC_MAC ||
+        this == KILL_SWITCH_HOLDS_TRAFFIC_WINDOWS
 
 /**
  * The failure the screen starts a new attempt from: none, except the sentence

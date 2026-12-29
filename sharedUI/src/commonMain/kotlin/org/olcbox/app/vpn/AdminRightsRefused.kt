@@ -34,3 +34,14 @@ internal class AdminRightsRefused(sentence: String, val said: String) : Exceptio
  */
 internal fun VpnStatus.isAdminRefusal(): Boolean =
     this is VpnStatus.Error && (message == ADMIN_RIGHTS_REFUSED || message == ADMIN_RIGHTS_REFUSED_NO_PROXY)
+
+/** Said instead of the administrator question while a variable would put options into the program it starts. */
+internal const val JAVA_OPTIONS_REFUSED =
+    "A Java options variable is set for this user, so the tunnel was not started with administrator rights. " +
+        "Remove JAVA_TOOL_OPTIONS, _JAVA_OPTIONS and JDK_JAVA_OPTIONS from your environment variables, " +
+        "then start Ghostlane again."
+
+/** Said once a session when the platform refuses the Windows hold. */
+internal const val WINDOWS_HOLD_REFUSED =
+    "Windows did not allow the block that keeps every program inside the tunnel, so some programs may go " +
+        "around it. The log says why."

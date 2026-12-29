@@ -152,6 +152,10 @@
     <string name="admin_rights_refused_no_proxy">Ghostlane needs administrator rights to protect the whole computer. Press Connect and allow it.</string>
     <string name="admin_password_ahead">Your system will ask for your password. Ghostlane needs it to turn the VPN on.</string>
     <string name="kill_switch_note_mac">If the VPN stops unexpectedly, traffic is blocked instead of going out directly; the local network stays reachable. It stays blocked until you connect again or turn this off. The block does not outlast a restart of the Mac, and it holds another VPN's traffic too. Turning it on takes effect at the next connection; turning it off, at once.</string>
+    <string name="kill_switch_blocked_windows">The VPN is down and the kill switch is blocking traffic on this PC. Connect again, or turn the kill switch off in the connection settings to unblock it.</string>
+    <string name="kill_switch_note_windows">In the system-wide tunnel: if the VPN stops unexpectedly, traffic is blocked instead of going out directly; the local network stays reachable. It stays blocked until you connect again, turn this off or quit Ghostlane. Takes effect at the next connection.</string>
+    <string name="windows_hold_refused">Windows did not allow the block that keeps every program inside the tunnel, so some programs may go around it. The log says why.</string>
+    <string name="java_options_refused">A Java options variable is set for this user, so the tunnel was not started with administrator rights. Remove JAVA_TOOL_OPTIONS, _JAVA_OPTIONS and JDK_JAVA_OPTIONS from your environment variables, then start Ghostlane again.</string>
     <string name="label_transport">Transport</string>
     <string name="lan_choose_interface">Choose the private interface that client devices can reach:</string>
     <string name="lan_connect_first">Connect this computer to a private LAN before enabling sharing.</string>

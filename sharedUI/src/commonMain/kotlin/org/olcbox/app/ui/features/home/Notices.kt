@@ -24,6 +24,9 @@ import multiplatform_app.sharedui.generated.resources.admin_rights_refused
 import multiplatform_app.sharedui.generated.resources.admin_rights_refused_no_proxy
 import multiplatform_app.sharedui.generated.resources.kill_switch_blocked
 import multiplatform_app.sharedui.generated.resources.kill_switch_blocked_mac
+import multiplatform_app.sharedui.generated.resources.kill_switch_blocked_windows
+import multiplatform_app.sharedui.generated.resources.java_options_refused
+import multiplatform_app.sharedui.generated.resources.windows_hold_refused
 import multiplatform_app.sharedui.generated.resources.line_carries_nothing
 import multiplatform_app.sharedui.generated.resources.olcrtc_failure_key
 import multiplatform_app.sharedui.generated.resources.olcrtc_failure_key_gone
@@ -38,6 +41,9 @@ import org.olcbox.app.vpn.ADMIN_RIGHTS_REFUSED
 import org.olcbox.app.vpn.ADMIN_RIGHTS_REFUSED_NO_PROXY
 import org.olcbox.app.vpn.KILL_SWITCH_HOLDS_TRAFFIC
 import org.olcbox.app.vpn.KILL_SWITCH_HOLDS_TRAFFIC_MAC
+import org.olcbox.app.vpn.KILL_SWITCH_HOLDS_TRAFFIC_WINDOWS
+import org.olcbox.app.vpn.JAVA_OPTIONS_REFUSED
+import org.olcbox.app.vpn.WINDOWS_HOLD_REFUSED
 import org.olcbox.app.vpn.OlcrtcFailure
 
 /**
@@ -85,5 +91,9 @@ internal val NOTICES: Map<String, StringResource> = mapOf(
     ADMIN_PASSWORD_AHEAD to Res.string.admin_password_ahead,
     // A desktop's kill switch, holding traffic with no tunnel up: Linux's, and the Mac's.
     KILL_SWITCH_HOLDS_TRAFFIC to Res.string.kill_switch_blocked,
-    KILL_SWITCH_HOLDS_TRAFFIC_MAC to Res.string.kill_switch_blocked_mac
+    KILL_SWITCH_HOLDS_TRAFFIC_MAC to Res.string.kill_switch_blocked_mac,
+    KILL_SWITCH_HOLDS_TRAFFIC_WINDOWS to Res.string.kill_switch_blocked_windows,
+    // Windows: what stops an elevated start, and a tunnel that came up without its block.
+    JAVA_OPTIONS_REFUSED to Res.string.java_options_refused,
+    WINDOWS_HOLD_REFUSED to Res.string.windows_hold_refused
 )

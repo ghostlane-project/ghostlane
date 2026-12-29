@@ -21,7 +21,7 @@ class DesktopProxyModeTest {
         assertContains(pac, "host == \"localhost\"")
         // Order matters: to Chrome and Edge "SOCKS" is version 4, and for that they ask the
         // network's own resolver for every name themselves (ghostlane-project/ghostlane#413).
-        assertContains(pac, "return \"SOCKS5 127.0.0.1:10808; SOCKS 127.0.0.1:10808\";")
+        assertContains(pac, "return \"SOCKS5 127.0.0.1:10808; PROXY 127.0.0.1:10808; SOCKS 127.0.0.1:10808\";")
     }
 
     @Test
@@ -32,7 +32,7 @@ class DesktopProxyModeTest {
         server.start("127.0.0.1", 10810)
 
         val pac = server.currentPacContent()
-        assertContains(pac, "SOCKS5 127.0.0.1:10810; SOCKS 127.0.0.1:10810")
+        assertContains(pac, "SOCKS5 127.0.0.1:10810; PROXY 127.0.0.1:10810; SOCKS 127.0.0.1:10810")
         assertTrue("10808" !in pac)
 
         server.stop()
