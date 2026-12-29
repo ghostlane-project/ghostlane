@@ -307,6 +307,20 @@ function collectState(source, list, outputs, warn) {
   return { menus, news };
 }
 
+/**
+ * The addresses the home page and the footer lead to, taken from the menus of
+ * the version at the root, so that renaming a page does not break them.
+ */
+export function entries(menus) {
+  const first = Object.fromEntries(SECTIONS.map((s) => [s, menus[s]?.[0] ?? null]));
+  const address = (page) => `/${page.replace(/\/index$/, '')}/`;
+  const links = Object.fromEntries(Object.entries(first).filter(([, p]) => p).map(([s, p]) => [s, address(p)]));
+  const add = menus.guide?.find((p) => p === 'guide/add-servers') ?? first.guide;
+  if (add) links.add = address(add);
+  if (menus.guide?.includes('guide/privacy')) links.privacy = address('guide/privacy');
+  return links;
+}
+
 export function collect({ repo, site, warn = (m) => console.warn(`warning: ${m}`) }) {
   const i18n = path.join(site, 'i18n/ru/docusaurus-plugin-content-docs');
   for (const dir of ['docs', 'versioned_docs', 'versioned_sidebars']) {
@@ -334,16 +348,17 @@ export function collect({ repo, site, warn = (m) => console.warn(`warning: ${m}`
 
   const versions = releaseVersions(repo);
   let news = current.news;
+  let menus = current.menus;
   versions.forEach((version, index) => {
     const state = collectState(tagSource(repo, `v${version}`), listTag(`v${version}`), {
       en: path.join(site, 'versioned_docs', `version-${version}`),
       ru: path.join(i18n, `version-${version}`),
     }, warn);
     write(path.join(site, 'versioned_sidebars', `version-${version}-sidebars.json`), JSON.stringify(state.menus, null, 2));
-    if (index === 0) news = state.news;
+    if (index === 0) ({ news, menus } = state);
   });
   if (versions.length) write(path.join(site, 'versions.json'), JSON.stringify(versions, null, 2));
-  write(path.join(site, 'src/data/site.json'), JSON.stringify({ versions, news }, null, 2));
+  write(path.join(site, 'src/data/site.json'), JSON.stringify({ versions, news, links: entries(menus) }, null, 2));
   return { versions, news };
 }
 

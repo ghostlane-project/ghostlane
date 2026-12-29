@@ -19,9 +19,9 @@ const WORDS = {
     phone: 'The first screen of the app, “Add your servers”',
     who: 'Documentation',
     doors: [
-      ['guide/install/', 'For people', 'Install the app, add your servers, connect, and what to do when it does not work.'],
-      ['providers/start/', 'For providers', 'The button on your page, what the app reads from your list, and limits.'],
-      ['dev/building/', 'For builders', 'Build the app from source, and how its parts fit together.'],
+      ['guide', 'For people', 'Install the app, add your servers, connect, and what to do when it does not work.'],
+      ['providers', 'For providers', 'The button on your page, what the app reads from your list, and limits.'],
+      ['dev', 'For builders', 'Build the app from source, and how its parts fit together.'],
     ],
     downloads: 'Download',
     systems: [
@@ -44,9 +44,9 @@ const WORDS = {
     phone: 'Первый экран приложения, «Добавьте свои серверы»',
     who: 'Документация',
     doors: [
-      ['guide/install/', 'Для людей', 'Установить, добавить серверы, подключиться и что делать, если не работает.'],
-      ['providers/start/', 'Для провайдеров', 'Кнопка на вашей странице, что приложение читает из списка, лимиты.'],
-      ['dev/building/', 'Для разработчиков', 'Как собрать приложение из исходного кода. Страницы на английском.'],
+      ['guide', 'Для людей', 'Установить, добавить серверы, подключиться и что делать, если не работает.'],
+      ['providers', 'Для провайдеров', 'Кнопка на вашей странице, что приложение читает из списка, лимиты.'],
+      ['dev', 'Для разработчиков', 'Как собрать приложение из исходного кода. Страницы на английском.'],
     ],
     downloads: 'Скачать',
     systems: [
@@ -81,7 +81,7 @@ export default function Home() {
             <p className="gl-lead">{words.lead}</p>
             <p className="gl-actions">
               <a className="gl-button gl-button--fill" href="#download">{words.download}</a>
-              <Link className="gl-button" to="/guide/add-servers/">{words.add}</Link>
+              {site.links.add && <Link className="gl-button" to={site.links.add}>{words.add}</Link>}
             </p>
           </div>
           <div className="gl-phone">
@@ -92,9 +92,9 @@ export default function Home() {
         <section className="container">
           <h2 className="gl-label">{words.who}</h2>
           <ul className="gl-cards gl-cards--three">
-            {words.doors.map(([to, name, text]) => (
-              <li key={to}>
-                <Link className="gl-card gl-card--link" to={`/${to}`}>
+            {words.doors.filter(([section]) => site.links[section]).map(([section, name, text]) => (
+              <li key={section}>
+                <Link className="gl-card gl-card--link" to={site.links[section]}>
                   <h3>{name}</h3>
                   <p>{text}</p>
                 </Link>
@@ -124,7 +124,7 @@ export default function Home() {
               <ul className="gl-news">
                 {news.points.map((point) => <li key={point}>{point}</li>)}
               </ul>
-              <p className="gl-files"><Link to="/whats-new/">{words.all}</Link></p>
+              <p className="gl-files"><Link to={site.links['whats-new']}>{words.all}</Link></p>
             </div>
           </section>
         )}

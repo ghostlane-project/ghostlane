@@ -3,10 +3,10 @@
     "message": "Вы читаете документацию {siteTitle} {versionLabel}, это старая версия."
   },
   "theme.docs.versions.latestVersionSuggestionLabel": {
-    "message": "Самая новая: {latestVersionLink}."
+    "message": "Открыть {latestVersionLink}."
   },
   "theme.docs.versions.latestVersionLinkLabel": {
-    "message": "версия {versionLabel}"
+    "message": "самую новую версию"
   },
   "theme.SearchBar.label": {
     "message": "Поиск"

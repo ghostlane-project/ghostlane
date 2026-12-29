@@ -118,8 +118,10 @@ h1, h2, h3 { letter-spacing: -0.01em; }
 
 /* The version must be in the head on a phone too. */
 @media (max-width: 996px) {
-  .navbar__items .navbar__item.gl-version { display: inline-flex; align-items: center; }
-  .navbar__items .navbar__item.navbar__link.gl-version { min-height: 44px; }
+  /* one version is a plain link, several are a list: the head holds both */
+  .navbar__items .navbar__item.gl-version,
+  .navbar__items .navbar__item:has(> .gl-version) { display: inline-flex; align-items: center; }
+  .navbar__items .navbar__link.gl-version { min-height: 44px; }
   .navbar-sidebar .menu__link { min-height: 44px; align-items: center; }
   .footer__link-separator { visibility: hidden; margin: 0 .25rem; }
   /* room for the search button, which lies over the right end of the header */
@@ -223,6 +225,16 @@ div[class*='codeBlockContainer'] { border: 1px solid var(--gl-line); box-shadow:
 .theme-admonition-tip { border-left-color: var(--gl-accent); }
 .theme-admonition-warning { border-left-color: var(--gl-warn); }
 .theme-admonition [class*='admonitionHeading'] { font-family: var(--ifm-font-family-monospace); font-weight: 500; letter-spacing: .1em; }
+
+/* The version is said by the switch in the head; an older one by its bar. */
+.theme-doc-version-badge { display: none; }
+.theme-doc-version-banner {
+  background: var(--gl-card);
+  color: var(--gl-text);
+  border: 1px solid var(--gl-line);
+  border-left: 3px solid var(--gl-warn);
+  box-shadow: none;
+}
 
 /* Tabs for the systems */
 .tabs { border-bottom: 1px solid var(--gl-line); }

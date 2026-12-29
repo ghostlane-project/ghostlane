@@ -68,6 +68,9 @@ test('the working state: order, privacy in its place, English where there is no 
   assert.match(read(path.join(ru, 'dev/build.md')), /только на английском/);
   assert.match(read(path.join(ru, 'guide/install.md')), /# Установка/);
   assert.deepEqual(news.en, { version: '1.0.10', points: ['ten'] });
+  const { links: entry } = JSON.parse(read(path.join(site, 'src/data/site.json')));
+  assert.equal(entry['whats-new'], '/whats-new/');
+  assert.equal(entry.add, '/guide/install/');
   assert.equal(fs.existsSync(path.join(site, 'versions.json')), false);
 });
 

@@ -10,7 +10,10 @@ const GITHUB = 'https://github.com/ghostlane-project/ghostlane';
 // Written by scripts/collect.mjs: which releases are built as versions.
 const data = path.join(__dirname, 'src/data/site.json');
 if (!fs.existsSync(data)) throw new Error('run "node scripts/collect.mjs" first');
-const { versions } = JSON.parse(fs.readFileSync(data, 'utf8')) as { versions: string[] };
+const { versions, links } = JSON.parse(fs.readFileSync(data, 'utf8')) as {
+  versions: string[];
+  links: Record<string, string>;
+};
 
 // The newest release is served at the root, older ones under their number.
 // Before there is a release with documents, the working state is the only one.
@@ -105,11 +108,10 @@ const config: Config = {
     },
     footer: {
       links: [
-        { label: 'For people', to: '/guide/install/' },
-        { label: 'For providers', to: '/providers/start/' },
-        { label: 'For builders', to: '/dev/building/' },
-        { label: "What's new", to: '/whats-new/' },
-        { label: 'Privacy', to: '/guide/privacy/' },
+        ...[
+          ['For people', links.guide], ['For providers', links.providers], ['For builders', links.dev],
+          ["What's new", links['whats-new']], ['Privacy', links.privacy],
+        ].filter(([, to]) => to).map(([label, to]) => ({ label: label as string, to })),
         { label: 'GitHub', href: GITHUB },
       ],
     },
