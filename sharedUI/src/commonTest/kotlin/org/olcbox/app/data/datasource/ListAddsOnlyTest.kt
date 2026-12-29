@@ -118,6 +118,15 @@ class ListAddsOnlyTest {
     }
 
     @Test
+    fun aListWhoseVersionIsNoNumberIsStillRead() {
+        for (version in listOf("{}", "[4]", "null", "\"x\"")) {
+            val text = bundleText().replace("\"version\":5", "\"version\":$version")
+
+            assertEquals(1, ListReader.read(text)?.bundle?.locations?.size, version)
+        }
+    }
+
+    @Test
     fun aServerOnTheNetworkHereAndOneWithNoEncryptionCarryANote() {
         val plain = "vless://55555555-5555-5555-5555-555555555555@192.168.1.5:80?security=none&type=tcp&encryption=none#p"
         val location = ListReader.read(plain)!!.bundle.locations.single().location

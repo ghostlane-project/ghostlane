@@ -9,7 +9,6 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import org.olcbox.app.data.model.LocationBundleV4
 import org.olcbox.app.data.model.LocationConfig
 import org.olcbox.app.data.model.LocationEntry
@@ -276,7 +275,7 @@ internal object ListReader {
             }
         }?.toList() ?: return null
 
-        val version = root["version"]?.jsonPrimitive?.intOrNull ?: 3
+        val version = (root["version"] as? JsonPrimitive)?.intOrNull ?: 3
         if (version < 3 && locations.isEmpty()) return null
 
         return LocationBundleV4(
