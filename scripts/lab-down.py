@@ -48,10 +48,21 @@ while True:
     if line.strip() == "ready":
         break
 ways("an adapter that is not connected")
+print("== a longer route by the adapter that is not connected")
+print(ps("New-NetRoute -DestinationPrefix '203.0.113.0/24' -InterfaceAlias 'WatchDown' -NextHop 192.168.77.1 -PolicyStore ActiveStore | Out-Null; "
+         "Find-NetRoute -RemoteIPAddress 203.0.113.5 | ForEach-Object { [string]$_.InterfaceIndex + ' ' + $_.InterfaceAlias }; "
+         "(Get-NetRoute -DestinationPrefix '203.0.113.0/24').State")[1])
 helper.stdin.write("\n")
 helper.stdin.close()
 print("   helper ended with", helper.wait(30), helper.stdout.read().strip())
 ways("after it is gone")
+print("== a machine with no default route")
+whole, SCRIPT = SCRIPT, SCRIPT.replace("0.0.0.0/0", "203.0.113.0/24")
+ways("no such route")
+SCRIPT = whole.replace("Get-NetRoute", "Get-NetNothing")
+ways("a question that fails")
+SCRIPT = whole
+raise SystemExit(0)
 code, other, _ = ps("(Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.InterfaceAlias -like 'vEthernet*' } | Select-Object -First 1 | ForEach-Object { $_.InterfaceAlias + '|' + $_.IPAddress })")
 alias, address = other.split("|")
 dead = address.rsplit(".", 1)[0] + ".77"
