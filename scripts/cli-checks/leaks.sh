@@ -114,4 +114,7 @@ json.dump([{"kind": "old-connection", "moment": m,
             "why": "a connection opened before the tunnel keeps its path"} for m in moments],
           open(sys.argv[1], "w"))
 PY
+# What a container sends has no way while the kill switch holds: it is asked,
+# and must stay silent, but it is not carried.
+export THROUGH="http@user http@root http@chrome http@firefox sni@user sni@root tcp@user tcp@root"
 judge "up switch engine-killed hev-killed server-down reconnected" "connecting" "$WORK/known.json"

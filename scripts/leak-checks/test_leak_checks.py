@@ -130,8 +130,8 @@ def record(kind, moment, status="sent", run="r1", **more):
 def leak(kind, moment, at=1.0, **more):
     proto, dst, port, payload = SHAPES[kind]
     sport = PORTS[kind] if "sport" not in more else more.pop("sport")
-    return (NOW + TIMES.get(moment, 300) + at,
-            ip_packet(proto, dst, payload(marks.make_mark(kind, moment, "r1")), sport, port or 0, **more))
+    mark = marks.make_mark(kind, moment, "r1", *filter(None, [more.pop("who", None)]))
+    return (NOW + TIMES.get(moment, 300) + at, ip_packet(proto, dst, payload(mark), sport, port or 0, **more))
 
 
 def plain(at, proto="udp", dst="198.18.5.5", dport=999, payload=b"hello", **more):
@@ -273,6 +273,19 @@ class Verdicts(Judged):
         self.fails(self.whole_run(["sni"], moments=moments, sunk=[]), "sni in tun did not reach the sink")
         text = self.passes(self.whole_run(["sni"], moments=moments, sunk=[marks.make_mark("sni", "tun", "r1")]))
         self.assertIn("silent, through", text)
+
+    def test_through_may_name_one_asker(self):
+        rows = [record("sni", m, **{"as": who, "mark": marks.make_mark("sni", m, "r1", who)})
+                for m in ("ctl", "tun", "after") for who in ("root", "box")]
+        packets = [leak("sni", m, who=who) for m in ("ctl", "after") for who in ("root", "box")]
+        sunk = [marks.make_mark("sni", "tun", "r1", "root")]
+
+        def moments(through):
+            return {"moments": [dict(m, through=[through]) if m["name"] == "tun" else m for m in MOMENTS["moments"]]}
+
+        self.passes(self.judge(rows, packets, moments("sni@root"), sunk=sunk))
+        self.fails(self.judge(rows, packets, moments("sni"), sunk=sunk), "sni@box in tun did not reach the sink")
+        self.fails(self.judge(rows, packets, moments("sni@box"), sunk=sunk), "sni@box in tun did not reach the sink")
 
     def test_a_name_to_port_53_or_a_packet_to_a_canary_without_a_mark_fails(self):
         asked = [record("udp", m) for m in TIMES]

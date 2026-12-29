@@ -51,7 +51,8 @@ if [ "${1:-}" != as-root ]; then
   [ "$test_status" -eq 0 ] || tail -c 4000 "$work/gradle.log"
   if [ "$side_status" -ne 0 ]; then
     echo "::group::what the app said"
-    grep -vE 'org\.gradle|^\s*$|^(Task|Caching|Build cache|Resolving|Starting process|Successfully started)' "$work/gradle.log" | tail -n 250 | cut -c1-400
+    # what a test prints stands four spaces in
+    grep -E '^    [^ ]' "$work/gradle.log" | tail -n 200 | cut -c1-400
     echo "::endgroup::"
   fi
   sudo rm -rf "$work" "$app"
@@ -105,9 +106,8 @@ pkill -9 -x hev || lk_die "no hev to kill"
 go switched
 at held
 ask_moment held
-# a system resolver asks an unanswered name again for a while: after the
-# block is let go that would read as a leak
-sleep 15
+world_names_forget
+sleep 5
 go held
 at released
 ask_moment after

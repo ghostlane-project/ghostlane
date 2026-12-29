@@ -32,7 +32,7 @@ FORMATS = """moments.json:
   A closed moment must ask every kind the control moments asked, so that a forgotten argument does not
   pass as silence. One that means to ask less says which: "kinds": ["system", "sni"].
   through  kinds that must be in --sink for that moment: otherwise the question died and its silence
-           proves nothing
+           proves nothing. "http@root" means that asker's alone
   A moment may also give "start" and "end" (seconds since 1970) to widen its window.
 
 known.json: [{"kind": "lan", "moment": "tun", "why": "the local network stays reachable"}]
@@ -336,7 +336,7 @@ def load_moments(path):
     moments = {}
     try:
         for m in found["moments"]:
-            named = set(m.get("through", [])) | set(m.get("kinds", []))
+            named = {kind.partition("@")[0] for kind in m.get("through", [])} | set(m.get("kinds", []))
             if m["rule"] not in RULES or m["name"] in moments or named - set(marks.KINDS):
                 raise Unreadable("%s: moment %r: a rule of %s, a name once, known kinds in through and kinds"
                                  % (path, m.get("name"), ", ".join(RULES)))
@@ -457,7 +457,7 @@ def judge(questions, packets, moments, sunk, allows, known):
             continue
         rule = moment["rule"]
         for kind in moment.get("through", []):
-            here = [q for q in those if q.kind == kind]
+            here = [q for q in those if kind in (q.kind, q.row())]
             if not here:
                 fail("%s in %s must go through the tunnel and was not asked" % (kind, name))
             for q in here:

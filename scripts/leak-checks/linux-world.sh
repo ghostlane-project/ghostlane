@@ -272,16 +272,28 @@ ask_moment() { # moment
   browser "$moment" firefox firefox --headless --screenshot /tmp/lk-shot.png
 }
 
+# systemd-resolved asks a name nobody answered again for minutes. Before a block
+# is let go it has to forget them, or their next try reads as a leak. It starts
+# anew while the block stands, so what it does then is judged as well.
+world_names_forget() {
+  systemctl restart systemd-resolved || lk_die "systemd-resolved did not start again"
+  resolvectl dns phys0 10.231.0.1
+  resolvectl default-route phys0 true
+  resolvectl default-route "$ETH" false
+}
+
 # judge "closed moments" "moments only written down" [known.json]
+# THROUGH: what must have reached the sink in the first closed moment, kinds or
+# "kind@who" (default: http sni tcp, whoever asked).
 judge() {
   local closed="$1" noted="$2" known="$3"
   python3 -I - "$WORK/moments.json" "$closed" "$noted" <<'PY'
-import json, sys
+import json, os, sys
 path, closed, noted = sys.argv[1:4]
 moments = [{"name": "ctl", "rule": "control"}]
 moments += [{"name": name, "rule": "closed"} for name in closed.split()]
 if closed:
-    moments[1]["through"] = ["http", "sni", "tcp"]
+    moments[1]["through"] = os.environ.get("THROUGH", "http sni tcp").split()
 moments += [{"name": name, "rule": "noted"} for name in noted.split()]
 moments.append({"name": "after", "rule": "control"})
 json.dump({"moments": moments}, open(path, "w"))
