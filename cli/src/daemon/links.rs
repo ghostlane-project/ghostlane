@@ -247,7 +247,9 @@ fn entry_id(sub_url: &str, label: &str, ordinal: usize) -> String {
 pub fn entries(sub_url: &str, lines: &[String]) -> Vec<Entry> {
     let mut seen: BTreeMap<String, usize> = BTreeMap::new();
     let mut out = Vec::with_capacity(lines.len());
-    for raw in lines {
+    // A list's lines, not one the person typed, may not name this machine.
+    let fetched = !sub_url.starts_with("inline:");
+    for raw in lines.iter().take(gl_links::MAX_LIST_SERVERS) {
         let (kind, label, parsed, problem) = if let Some(room) = parse_olcrtc(raw) {
             (
                 Kind::Olcrtc,
@@ -298,6 +300,17 @@ pub fn entries(sub_url: &str, lines: &[String]) -> Vec<Entry> {
                 Parsed::None,
                 problem,
             )
+        };
+        let label = gl_links::plain_name(&label);
+        let host = match &parsed {
+            Parsed::Vless(line) => Some(line.host.as_str()),
+            Parsed::Hy2(line) => Some(line.host.as_str()),
+            _ => None,
+        };
+        let problem = if fetched && host.is_some_and(gl_links::is_this_device) {
+            "a server on this machine is not taken from a list".to_string()
+        } else {
+            problem
         };
         let country = country_of(&label);
         let ordinal = seen.entry(label.clone()).or_default();
@@ -1104,5 +1117,26 @@ mod address_tests {
         ] {
             assert!(!one(raw).connectable(), "{raw}");
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ID: &str = "55555555-5555-5555-5555-555555555555";
+
+    fn line(host: &str) -> String {
+        format!("vless://{ID}@{host}:443?security=tls&type=tcp&encryption=none#a%E2%80%AEb")
+    }
+
+    #[test]
+    fn a_fetched_line_may_not_name_this_machine_and_a_typed_one_may() {
+        let lines = vec![line("127.0.0.1")];
+        let fetched = entries("https://lists.example.test/a", &lines);
+        assert!(!fetched[0].problem.is_empty());
+        assert_eq!(fetched[0].label, "ab");
+        let typed = entries("inline:x", &lines);
+        assert!(typed[0].problem.is_empty(), "{}", typed[0].problem);
     }
 }

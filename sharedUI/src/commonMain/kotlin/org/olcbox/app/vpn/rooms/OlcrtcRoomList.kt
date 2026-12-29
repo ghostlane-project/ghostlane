@@ -46,16 +46,17 @@ object OlcrtcRoomList {
     }
 
     /**
-     * The answer as text, read as the app's list fetch reads it: lines as they are; else,
-     * when [crypt] is given (the list answers encrypted, [CryptCodec.forList]), the crypt1
-     * list it opens, its tag checked before anything is decrypted; else its base64 when
-     * that decodes to lines. A body with lines in it never reaches [crypt], and one the
-     * codec refuses is still read as base64, so a plain or base64 list reads as it always
-     * did. iosApp/PacketTunnel/RoomList.swift's `read` is this, case for case.
+     * The answer as text, read as the app's list fetch reads it. When [crypt] is given
+     * (the list answers encrypted, [CryptCodec.forList]), the crypt1 list it opens, its
+     * tag checked before anything is decrypted, and nothing else: a body that does not
+     * open is no list, whatever it reads as. Without it, lines as they are, else their
+     * base64. iosApp/PacketTunnel/RoomList.swift's `read` is this, case for case.
      */
     fun read(body: String, crypt: CryptCodec? = null): Body {
+        if (crypt != null) {
+            return crypt.decryptBody(body.filterNot { it.isWhitespace() })?.let { Body.Text(it) } ?: Body.Unreadable
+        }
         if ("://" in body) return Body.Text(body)
-        crypt?.decryptBody(body.filterNot { it.isWhitespace() })?.let { return Body.Text(it) }
         return SubscriptionBodyCodec.decodeBase64(body)?.let { Body.Text(it) } ?: Body.Unreadable
     }
 

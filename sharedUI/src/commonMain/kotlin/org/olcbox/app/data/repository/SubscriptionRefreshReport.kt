@@ -20,6 +20,9 @@ sealed interface SubscriptionRefreshError {
     /** The body came through but held no locations we could import. */
     data object Empty : SubscriptionRefreshError
 
+    /** The address asks for an encrypted answer, and what came could not be decrypted. */
+    data object Undecryptable : SubscriptionRefreshError
+
     /** The body is larger than the app reads, so none of it was used. */
     data object TooLarge : SubscriptionRefreshError
 
@@ -83,6 +86,8 @@ data class SubscriptionRefreshFailure(
             "This list has no servers. Ask your provider."
         SubscriptionRefreshError.TooLarge ->
             "This list is too large to load. Ask your provider."
+        SubscriptionRefreshError.Undecryptable ->
+            "This list should come encrypted and does not. It was not used. Try another network, or ask your provider."
         is SubscriptionRefreshError.DeviceRefused -> error.message.ifBlank {
             when (error.refusal) {
                 DeviceRefusal.LimitReached -> DEVICE_LIMIT_REACHED_MESSAGE
@@ -194,5 +199,7 @@ data class ImportReport(
     val imported: Boolean,
     val refused: SubscriptionRefreshError.DeviceRefused? = null,
     /** Why a link that was asked for gave no list, when the answer says. Null for a text that holds no link. */
-    val failure: SubscriptionRefreshFailure? = null
+    val failure: SubscriptionRefreshFailure? = null,
+    /** The list named more servers than one list may bring, and the rest were left out. */
+    val leftOut: Boolean = false
 )

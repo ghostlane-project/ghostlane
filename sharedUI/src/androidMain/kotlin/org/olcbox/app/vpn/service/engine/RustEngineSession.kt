@@ -176,8 +176,9 @@ internal class RustEngineSession(
     private suspend fun startRustLine(backend: RustCoreBackend, location: LocationConfig, upstream: Network, port: Int, tun: Boolean) {
         // A core binds no network of its own; see startTransport.
         unbindProcessFromNetwork()
-        // The tun's session demands the app's login; proxy mode runs open, as a core line does (activeCoreLogin stays null).
-        val login = if (tun) SocksLogin.of(socksUsername, socksPassword) else null
+        // The port asks for the login in both modes: in proxy mode it is the one on the
+        // proxy's settings page, so that another app on the phone cannot ride the line.
+        val login = SocksLogin.of(socksUsername, socksPassword)
         // Whether core.json names this network's resolver (the Bypass's direct side): such a
         // line is restarted on a network change rather than reset (resetRustCoreForNetwork).
         var namesNetworkResolver = false
@@ -226,10 +227,10 @@ internal class RustEngineSession(
                     refilterDat = blockedOnly
                 )
             } else {
-                // Proxy mode: the phone's other apps use the port, left open as a core line is (no
-                // login). Its config (RustProxyMode) is not handed the list's file yet.
+                // Proxy mode: the phone's other apps use the port, with the login. Its config
+                // (RustProxyMode) is not handed the list's file yet.
                 check(!blockedOnly) { PROXY_BLOCKED_ONLY_REFUSAL }
-                RustProxyMode.config(spec, port, socksListenHost, routing, geodata, verboseDebugLogs)
+                RustProxyMode.config(spec, port, socksListenHost, login, routing, geodata, verboseDebugLogs)
             }
         }
         waitForSocksPortReleased(port, socksReleaseQuickTimeoutMs)

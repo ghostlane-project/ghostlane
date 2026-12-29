@@ -2,6 +2,99 @@
 //! `+` as a space, UTF-8-safe percent decoding, and a one-line sanitizer for
 //! the words a list host sends.
 
+/// The most servers one list brings in; the rest are left out.
+pub const MAX_LIST_SERVERS: usize = 2000;
+
+/// A name from a list as it is kept: without the characters that turn a text
+/// round, and with a space for every control character and line break, as the
+/// app's `plainText`.
+pub fn plain_name(text: &str) -> String {
+    text.chars()
+        .filter(|&c| !is_direction_mark(c))
+        .map(|c| {
+            if c.is_control() || matches!(c, '\u{2028}' | '\u{2029}') {
+                ' '
+            } else {
+                c
+            }
+        })
+        .collect()
+}
+
+/// A character that says which way a text runs and draws nothing.
+pub fn is_direction_mark(c: char) -> bool {
+    matches!(
+        c,
+        '\u{202a}'..='\u{202e}'
+            | '\u{2066}'..='\u{2069}'
+            | '\u{200e}'
+            | '\u{200f}'
+            | '\u{61c}'
+            | '\u{feff}'
+    )
+}
+
+/// Whether `host`, as written, is the machine itself: loopback, the
+/// unspecified address or `localhost`. Nothing is looked up.
+pub fn is_this_device(host: &str) -> bool {
+    let name = host
+        .trim()
+        .trim_start_matches('[')
+        .trim_end_matches(']')
+        .trim_end_matches('.')
+        .to_ascii_lowercase();
+    if name == "localhost" || name.ends_with(".localhost") || name == "localhost.localdomain" {
+        return true;
+    }
+    if let Some(first) = ipv4_first_octet(&name) {
+        return first == 127 || first == 0;
+    }
+    match name
+        .split('%')
+        .next()
+        .unwrap_or("")
+        .parse::<std::net::Ipv6Addr>()
+    {
+        Ok(address) => {
+            address.is_loopback()
+                || address.is_unspecified()
+                || address
+                    .to_ipv4_mapped()
+                    .is_some_and(|v4| v4.octets()[0] == 127 || v4.octets()[0] == 0)
+        }
+        Err(_) => false,
+    }
+}
+
+/// The first octet of an IPv4 address in any form a resolver reads as a number:
+/// one to four parts, decimal, octal or hexadecimal, the last filling the rest.
+fn ipv4_first_octet(name: &str) -> Option<u8> {
+    let mut numbers = Vec::new();
+    for part in name.split('.') {
+        let number = if let Some(hex) = part.strip_prefix("0x") {
+            u64::from_str_radix(hex, 16)
+        } else if part.len() > 1 && part.starts_with('0') {
+            u64::from_str_radix(part, 8)
+        } else {
+            part.parse()
+        };
+        numbers.push(number.ok()?);
+    }
+    let (last, lead) = numbers.split_last()?;
+    if lead.len() > 3 || lead.iter().any(|&n| n > 255) {
+        return None;
+    }
+    let rest = 32 - 8 * lead.len() as u32;
+    if *last >= 1u64 << rest {
+        return None;
+    }
+    let value = lead
+        .iter()
+        .enumerate()
+        .fold(*last, |value, (at, &n)| value | n << (24 - 8 * at as u32));
+    u8::try_from(value >> 24).ok()
+}
+
 /// Percent and `+` decoding, as the app's `urlDecode`: a `%XX` is a byte, a
 /// run of escapes is decoded as UTF-8 together, and a stray `%` or a run that
 /// is not valid UTF-8 yields replacement characters rather than a refusal.

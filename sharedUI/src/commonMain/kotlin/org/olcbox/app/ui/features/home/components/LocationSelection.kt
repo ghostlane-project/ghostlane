@@ -2,6 +2,8 @@ package org.olcbox.app.ui.features.home.components
 
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.FlowRow
+import org.olcbox.app.net.ServerAddress
+import org.olcbox.app.net.ServerNote
 import org.olcbox.app.ui.components.kit.pkHighlight
 import org.olcbox.app.ui.components.kit.PkTooltip
 import org.olcbox.app.ui.components.kit.LocalPkComputer
@@ -14,6 +16,9 @@ import multiplatform_app.sharedui.generated.resources.mismatch_caption_caps
 import org.olcbox.app.ui.components.kit.boardWords
 import org.olcbox.app.ui.components.kit.fill
 import multiplatform_app.sharedui.generated.resources.Res
+import multiplatform_app.sharedui.generated.resources.server_note_local
+import multiplatform_app.sharedui.generated.resources.server_note_not_encrypted
+import multiplatform_app.sharedui.generated.resources.server_note_unverified
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import multiplatform_app.sharedui.generated.resources.add_custom
@@ -405,6 +410,22 @@ fun locationDisplayParts(item: LocationItem): Pair<String, String> {
     val name = parsed.ifBlank { item.config?.shownName(item.settingsHidden()).orEmpty() }
     val picture = emoji.ifBlank { TransportGroup.leadingCodeOf(name)?.let(::flagOf).orEmpty() }
     return picture to name
+}
+
+/** What a card says of the server's own line: on this network, in the clear, unchecked; or nothing. */
+@Composable
+private fun serverNoteLine(config: LocationConfig?): String? {
+    val notes = remember(config) { config?.let(ServerAddress::notes).orEmpty() }
+    if (notes.isEmpty()) return null
+    return notes.map { note ->
+        stringResource(
+            when (note) {
+                ServerNote.LocalNetwork -> Res.string.server_note_local
+                ServerNote.NotEncrypted -> Res.string.server_note_not_encrypted
+                ServerNote.Unverified -> Res.string.server_note_unverified
+            }
+        )
+    }.joinToString(" · ")
 }
 
 // ── the pinned chips ───────────────────────────────────────────────────────
@@ -949,7 +970,8 @@ private fun BoardRoomCard(
         isMeasuring = pingsState.isChecking(location.storageId),
         isOffline = pingsState.isOffline(location.storageId),
         keyGone = keyGone,
-        notice = TransportMismatch.caption(config, location.metadata, stringResource(Res.string.mismatch_caption_caps)),
+        notice = TransportMismatch.caption(config, location.metadata, stringResource(Res.string.mismatch_caption_caps))
+            ?: serverNoteLine(config),
         wire = wireShape(config, boardWords()),
         pinned = pinned,
         onPinToggle = onPinToggle,

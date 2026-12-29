@@ -21,7 +21,7 @@ import kotlinx.serialization.json.JsonPrimitive
  * Every scalar keeps the text it was written with: a Reality short id of
  * `60e12` or `0123` is an id, not a number. Anchors, aliases and merge keys
  * (`<<`) are followed. The file is somebody else's, so what one entry may grow
- * to through its aliases is bounded, and so is its depth.
+ * to through its aliases and merges is bounded, and so is its depth.
  *
  * The CLI's twin is `cli/crates/gl-links`, `yaml.rs`.
  */
@@ -110,6 +110,8 @@ internal object YamlTree {
 
     private class Reader {
         private var left = MAX_NODES
+        /** The text of the scalars, counted each time an alias brings one again. */
+        private var chars = MAX_CHARS
 
         private fun take(depth: Int) {
             check(--left >= 0 && depth <= MAX_DEPTH) { "too much YAML" }
@@ -118,7 +120,11 @@ internal object YamlTree {
         fun json(node: Node, depth: Int): JsonElement {
             take(depth)
             return when (node) {
-                is Scalar -> if (node.plain && node.text in NULLS) JsonNull else JsonPrimitive(node.text)
+                is Scalar -> {
+                    chars -= node.text.length
+                    check(chars >= 0) { "too much YAML" }
+                    if (node.plain && node.text in NULLS) JsonNull else JsonPrimitive(node.text)
+                }
                 is Sequence -> JsonArray(node.items.map { json(it, depth + 1) })
                 is Mapping -> JsonObject(entries(node, depth).mapValues { (_, value) -> json(value, depth + 1) })
             }
@@ -131,7 +137,15 @@ internal object YamlTree {
             for ((key, value) in mapping.entries) {
                 take(depth)
                 if (key !is Scalar) continue
-                if (key.plain && key.text == "<<") merged += (value as? Sequence)?.items ?: listOf(value) else all[key.text] = value
+                if (key.plain && key.text == "<<") {
+                    // Each mapping merged in is work, whether it brings a key or not.
+                    for (item in (value as? Sequence)?.items ?: listOf(value)) {
+                        take(depth)
+                        merged += item
+                    }
+                } else {
+                    all[key.text] = value
+                }
             }
             for (from in merged.filterIsInstance<Mapping>()) {
                 for ((key, value) in entries(from, depth + 1)) if (key !in all) all[key] = value

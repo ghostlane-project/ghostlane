@@ -9,6 +9,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import org.olcbox.app.data.datasource.createProxyHttpClient
+import org.olcbox.app.vpn.OwnRequestWay
 import org.olcbox.app.net.LocationKind
 import org.olcbox.app.net.OlcrtcNodeStatus
 import org.olcbox.app.net.OlcrtcSlots
@@ -66,8 +68,14 @@ sealed class PingsState {
 class LocationViewModel(
     private val locationsRepository: LocationsRepository,
     private val olcrtcStatus: OlcrtcStatusClient =
-        OlcrtcStatusClient(org.olcbox.app.data.datasource.createProxyHttpClient()),
+        OlcrtcStatusClient(createProxyHttpClient()),
+    /** The way the app's own requests go now (VpnManager.ownRequestWay). */
+    private val ownRequestWay: () -> OwnRequestWay = { OwnRequestWay.Direct },
 ) : ViewModel() {
+
+    /** Keys the status service has said it does not know, until the lists change. */
+    private val unknownKeys = mutableSetOf<String>()
+    private var askedOf: Set<Pair<String?, String>> = emptySet()
 
     var locations = mutableStateListOf<LocationItem>()
         private set
@@ -635,11 +643,27 @@ class LocationViewModel(
             val revocable = OlcrtcProbePlan.revocable(locations, OlcrtcStatusClient.DEFAULT_BASE_URL)
             if (targets.isEmpty()) return@launch
 
+            val lists = locations.mapNotNull { item -> item.config?.let { item.subscriptionUrl to it.key } }.toSet()
+            if (lists != askedOf) {
+                askedOf = lists
+                unknownKeys.clear()
+            }
+            // While a session is up the question goes through it, or is not asked:
+            // beside the tunnel it would name the rooms to whoever watches the line.
+            val way = ownRequestWay()
+            val through = (way as? OwnRequestWay.Through)?.let {
+                OlcrtcStatusClient(createProxyHttpClient(it.proxy, ownLogin = true))
+            }
+            if (way == OwnRequestWay.Closed) return@launch
+            val ask = through ?: olcrtcStatus
+
             val fetched = mutableMapOf<String, OlcrtcSlots>()
             val gone = mutableSetOf<String>()
             val alive = mutableSetOf<String>()
             for ((storageId, key) in targets) {
-                when (val status = olcrtcStatus.statusFor(key)) {
+                val status = if (key in unknownKeys) OlcrtcNodeStatus.KeyGone else ask.statusFor(key)
+                if (status == OlcrtcNodeStatus.KeyGone) unknownKeys += key
+                when (status) {
                     is OlcrtcNodeStatus.Occupancy -> {
                         fetched[storageId] = status.slots
                         alive += storageId
@@ -649,6 +673,7 @@ class LocationViewModel(
                     OlcrtcNodeStatus.Unavailable -> Unit
                 }
             }
+            through?.close()
             olcrtcRevoked = OlcrtcProbePlan.nextRevoked(
                 previous = olcrtcRevoked,
                 // Only the rooms whose 404 carries meaning. A room outside this

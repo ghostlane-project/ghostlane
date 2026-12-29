@@ -23,7 +23,7 @@ interface LocationsRepository {
      * put all of that on the clipboard in one tap, which undid the masking and
      * everything behind it.
      *
-     * Kept as the counterpart of [importText], and covered by its round-trip test.
+     * Kept as the counterpart of a restore ([importReport]), and covered by its round-trip test.
      */
     suspend fun exportBundle(): String
     suspend fun importText(text: String, subscriptionProxy: SubscriptionFetchProxy? = null): Boolean
@@ -34,8 +34,18 @@ interface LocationsRepository {
      * is stored all the same, with no servers and what the host said about it,
      * so the board can say whose list it is and why it is empty, and so it can
      * be asked again once the provider has made room.
+     *
+     * Text only ever adds servers: under ids of this device's, with no list
+     * address and no list's settings or routing, and the chosen server stays
+     * chosen. [restore] is for a saved bundle the person chose as a file and
+     * said yes to restoring: then it may replace the entries it names and keeps
+     * what each says of its list.
      */
-    suspend fun importReport(text: String, subscriptionProxy: SubscriptionFetchProxy? = null): ImportReport
+    suspend fun importReport(
+        text: String,
+        subscriptionProxy: SubscriptionFetchProxy? = null,
+        restore: Boolean = false
+    ): ImportReport
 
     /**
      * Asks every list's host for the list again. One refresh runs at a time,

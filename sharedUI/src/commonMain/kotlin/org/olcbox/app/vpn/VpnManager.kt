@@ -132,6 +132,12 @@ interface VpnManager {
     fun subscriptionFetchProxy(): SubscriptionFetchProxy? = null
 
     /**
+     * Whether a running tunnel carries the app's own requests by itself, so that
+     * one made with no proxy still goes through the line.
+     */
+    val tunnelCarriesOwnRequests: Boolean get() = false
+
+    /**
      * What the platform's tunnel component wrote, for the exported log only.
      *
      * On iOS the tunnel is another process, and its files reached [logs] only

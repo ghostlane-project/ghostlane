@@ -56,8 +56,6 @@ import org.olcbox.app.data.repository.ImportReport
 import org.olcbox.app.data.repository.LocationsRepository
 import org.olcbox.app.net.HttpPartnerLinkResolver
 import org.olcbox.app.net.ImportLink
-import org.olcbox.app.net.LinkParser
-import org.olcbox.app.net.ServerConfigs
 import org.olcbox.app.net.PartnerLinkResolver
 import org.olcbox.app.net.PartnerLinkResult
 import org.olcbox.app.net.isPartnerLink
@@ -185,11 +183,6 @@ class LocationsRepositoryImpl(
             deviceRefusal == null && sellerControls.isEmpty()
     }
 
-    private data class ParsedImport(
-        val bundle: LocationBundleV4,
-        val mode: ImportMode
-    )
-
     /** What asking for a list came to, when it came to anything. */
     private sealed interface Resolution {
         /** The list, read. */
@@ -226,18 +219,6 @@ class LocationsRepositoryImpl(
         val lastFailure: SubscriptionRefreshFailure?,
         val answeredAtEpochMs: Long
     )
-
-    private data class ParsedOlcRtcUri(
-        val location: LocationConfig,
-        val mimo: String? = null,
-        /** What the link asked for, when the room will run over something else. */
-        val requestedTransport: String? = null
-    )
-
-    private enum class ImportMode {
-        Additive,
-        Restore
-    }
 
     private enum class SubscriptionRequestMode {
         Identity,
@@ -320,12 +301,17 @@ class LocationsRepositoryImpl(
     override suspend fun importText(text: String, subscriptionProxy: SubscriptionFetchProxy?): Boolean =
         importReport(text, subscriptionProxy).imported
 
-    override suspend fun importReport(text: String, subscriptionProxy: SubscriptionFetchProxy?): ImportReport {
+    override suspend fun importReport(
+        text: String,
+        subscriptionProxy: SubscriptionFetchProxy?,
+        restore: Boolean
+    ): ImportReport {
         // The last word wins, as in a refresh: the list may be asked twice.
         var failure: SubscriptionRefreshFailure? = null
         val resolved = resolveParsedImport(
             text = text,
             subscriptionProxy = subscriptionProxy,
+            restore = restore,
             onFailure = { error, status ->
                 failure = SubscriptionRefreshFailure(text.trim(), error, status)
             }
@@ -343,7 +329,7 @@ class LocationsRepositoryImpl(
                     // A list refused before and served now leaves the refused
                     // ones as it is saved (LocationBundleV4.normalized).
                     saveBundleUnlocked(merged)
-                    ImportReport(imported = true)
+                    ImportReport(imported = true, leftOut = resolved.parsed.leftOut)
                 }
 
                 is Resolution.Refused -> {
@@ -528,7 +514,7 @@ class LocationsRepositoryImpl(
         val refusedLists = bundle.refusedLists
             .filter { it.subscriptionUrl.trim() !in targetUrls }
             .toMutableList()
-        val usedStorageIds = refreshedLocations.mapTo(mutableSetOf()) { it.storageId }
+        val usedStorageIds = StorageIds(refreshedLocations.mapTo(mutableSetOf()) { it.storageId })
         val activeBefore = bundle.activeLocationId
         var activeAfter = activeBefore
         var successfulRefreshes = 0
@@ -651,9 +637,8 @@ class LocationsRepositoryImpl(
 
             val reassigned = refreshed.mapIndexed { index, entry ->
                 val reusedEntry = reusedEntries[index]
-                val storageId = reusedEntry?.storageId ?: uniqueStorageId(
-                    base = "imported_${entry.location.storageSlug().ifBlank { "location_${index + 1}" }}",
-                    used = usedStorageIds
+                val storageId = reusedEntry?.storageId ?: usedStorageIds.take(
+                    "imported_${entry.location.storageSlug().ifBlank { "location_${index + 1}" }}"
                 )
                 entry.copy(
                     storageId = storageId,
@@ -977,6 +962,7 @@ class LocationsRepositoryImpl(
         text: String,
         fallbackSubscriptionInterval: Int? = null,
         subscriptionProxy: SubscriptionFetchProxy? = null,
+        restore: Boolean = false,
         onFailure: SubscriptionFailureSink? = null
     ): Resolution? {
         // A paste is often a button's link, ours or another app's, around the
@@ -995,7 +981,7 @@ class LocationsRepositoryImpl(
         // points at and hands back a crypt1 link, which the next step already knows
         // how to open. Marker-only, so nothing else takes this detour.
         val resolvedInput = if (isPartnerLink(input) && partnerLinkResolver != null) {
-            when (val result = partnerLinkResolver.resolve(input)) {
+            when (val result = partnerLinkResolver.resolveThrough(input, subscriptionProxy)) {
                 is PartnerLinkResult.Resolved -> result.link
                 PartnerLinkResult.NotFound -> {
                     onFailure?.invoke(SubscriptionRefreshError.Rejected, 404)
@@ -1043,7 +1029,7 @@ class LocationsRepositoryImpl(
             }
         } ?: return null
 
-        var parsed = parseImportSource(source, fallbackSubscriptionInterval, originLink)
+        var parsed = parseImportSource(source, fallbackSubscriptionInterval, originLink, restore)
         var fallbackFailed = false
         if (parsed == null && effective.isHttpUrl() && source.requestMode != SubscriptionRequestMode.Compatibility) {
             val fallbackSource = resolveImportSource(
@@ -1057,7 +1043,7 @@ class LocationsRepositoryImpl(
             )?.unlessRefused()
             if (fallbackSource != null) {
                 source = fallbackSource
-                parsed = parseImportSource(fallbackSource, fallbackSubscriptionInterval, originLink)
+                parsed = parseImportSource(fallbackSource, fallbackSubscriptionInterval, originLink, restore)
             }
         }
 
@@ -1160,19 +1146,25 @@ class LocationsRepositoryImpl(
     private fun parseImportSource(
         source: ImportSource,
         fallbackSubscriptionInterval: Int? = null,
-        originLink: String? = null
+        originLink: String? = null,
+        restore: Boolean = false
     ): ParsedImport? {
         val initialSubscriptionInterval = source.updateIntervalHours
             ?: fallbackSubscriptionInterval
             ?: source.subscriptionUrl?.let { SubscriptionMetadata.DEFAULT_UPDATE_INTERVAL_HOURS }
 
-        val parsed = parseImport(
+        val parsed = ListReader.read(
             source.content.normalizedImportText(),
             source.subscriptionUrl,
-            initialSubscriptionInterval
+            initialSubscriptionInterval,
+            restore
         )?.let { found ->
             val listUrl = source.subscriptionUrl
-            if (listUrl == null) found else found.asFetchedList(listUrl, initialSubscriptionInterval)
+            when {
+                listUrl != null -> found.asFetchedList(listUrl, initialSubscriptionInterval)
+                restore && found.mode == ImportMode.Restore -> found
+                else -> found.asAdded()
+            }
         } ?: return null
 
         // Stamped here rather than only on refresh.
@@ -1224,16 +1216,38 @@ class LocationsRepositoryImpl(
      * another list's entry, another list's address or a plan of its own.
      */
     private fun ParsedImport.asFetchedList(listUrl: String, intervalHours: Int?): ParsedImport {
-        val used = mutableSetOf<String>()
+        val used = StorageIds()
         val entries = bundle.locations.map { entry ->
             entry.copy(
-                storageId = uniqueStorageId("imported_${entry.location.storageSlug()}", used),
+                storageId = used.take("imported_${entry.location.storageSlug()}"),
                 subscriptionUrl = listUrl,
                 subscriptionOriginLink = null,
                 metadata = entry.metadata?.copy(subscription = null).withSubscriptionInterval(intervalHours)
             )
         }
-        return ParsedImport(
+        return copy(
+            bundle = bundle.copy(activeLocationId = entries.firstOrNull()?.storageId, locations = entries),
+            mode = ImportMode.Additive
+        )
+    }
+
+    /**
+     * What text that is not a restore may do: add servers. Whatever it says of
+     * ids, of a list's address, of the link a list came as or of a list's own
+     * settings and routing is dropped, so it can neither take the place of a
+     * stored server nor bring a plan.
+     */
+    private fun ParsedImport.asAdded(): ParsedImport {
+        val used = StorageIds()
+        val entries = bundle.locations.map { entry ->
+            entry.copy(
+                storageId = used.take("imported_${entry.location.storageSlug()}"),
+                subscriptionUrl = null,
+                subscriptionOriginLink = null,
+                metadata = entry.metadata?.copy(subscription = null)
+            )
+        }
+        return copy(
             bundle = bundle.copy(activeLocationId = entries.firstOrNull()?.storageId, locations = entries),
             mode = ImportMode.Additive
         )
@@ -1293,12 +1307,18 @@ class LocationsRepositoryImpl(
                 requestMode = requestMode
             )
         }
-        // crypt1: decrypt the body ONLY when the request URL carries ?crypt=1 (and
-        // a codec is baked). Never heuristic-guess — a plaintext subscription must
-        // never be mis-decrypted. On decrypt failure, fall back to the raw content.
+        // crypt1: decrypt the body ONLY when the request URL carries ?crypt=1.
+        // Never heuristic-guess: a plaintext subscription must never be
+        // mis-decrypted.
         val rawContent = downloaded.content.normalizedImportText()
-        val content = if (CryptCodec.asksEncryptedBody(text) && cryptCodec != null) {
-            cryptCodec.decryptBody(rawContent) ?: rawContent
+        // A body that was asked for encrypted and does not decrypt is not the
+        // list: read as it stands, whoever answered in its host's place would
+        // choose the servers.
+        val content = if (CryptCodec.asksEncryptedBody(text)) {
+            cryptCodec?.decryptBody(rawContent) ?: run {
+                onFailure?.invoke(SubscriptionRefreshError.Undecryptable, null)
+                return null
+            }
         } else {
             rawContent
         }
@@ -1333,14 +1353,14 @@ class LocationsRepositoryImpl(
         onFailure: SubscriptionFailureSink? = null,
         onRetryAfter: ((Int) -> Unit)? = null
     ): DownloadedSubscription? {
-        val hwid = if (requestMode == SubscriptionRequestMode.Identity) {
-            deviceIdentityProvider.hwid()
-        } else {
-            null
-        }
+        // The device's id and description are said over https only: over plain
+        // http everyone on the way reads them.
+        val names = requestMode == SubscriptionRequestMode.Identity &&
+            url.trim().startsWith("https://", ignoreCase = true)
+        val hwid = if (names) deviceIdentityProvider.hwid() else null
         // Beside the id, the device it is, as Happ names its own: a provider
         // that holds a list to a number of devices shows these on each one.
-        val device = if (requestMode == SubscriptionRequestMode.Identity) describeDevice() else null
+        val device = if (names) describeDevice() else null
         val client = if (subscriptionProxy == null) {
             httpClient
         } else {
@@ -1494,13 +1514,9 @@ class LocationsRepositoryImpl(
         return value.startsWith("http://") || value.startsWith("https://")
     }
 
-    private fun String.normalizedImportText(): String {
-        return trim().removePrefix(UTF8_BOM).trim()
-    }
-
     private suspend fun migrateLegacyBundle(): LocationBundleV4 {
         val legacy = dataSource.loadLegacyLocations().mapNotNull { (storageId, text) ->
-            parseSingleLocation(text, storageId)
+            ListReader.parseSingleLocation(text, storageId)
         }
 
         val active = dataSource.loadLegacyActiveLocationId()?.takeIf { id ->
@@ -1511,125 +1527,6 @@ class LocationsRepositoryImpl(
             activeLocationId = active,
             locations = legacy
         ).normalized()
-    }
-
-    private fun outboundToLocation(spec: OutboundSpec, rawLine: String): LocationConfig {
-        val kind = when (spec) {
-            is OutboundSpec.Vless -> LocationKind.Vless
-            is OutboundSpec.Hysteria2 -> LocationKind.Hysteria2
-            is OutboundSpec.Trojan -> LocationKind.Trojan
-            is OutboundSpec.Shadowsocks -> LocationKind.Shadowsocks
-            is OutboundSpec.Vmess -> LocationKind.Vmess
-            is OutboundSpec.Socks -> LocationKind.Socks
-        }
-        return LocationConfig(
-            name = spec.tag,
-            id = "${spec.host}:${spec.port}", // stable-ish identity for the storage slug
-            key = "",
-            kind = kind,
-            rawLink = rawLine.trim()
-        )
-    }
-
-    private fun parseSingBoxText(
-        text: String,
-        subscriptionUrl: String? = null,
-        @Suppress("UNUSED_PARAMETER") updateIntervalHours: Int? = null
-    ): LocationBundleV4? {
-        val usedStorageIds = mutableSetOf<String>()
-        val entries = text.lineSequence()
-            .map { it.normalizedImportText() }
-            .filter { line -> LinkParser.supports(line) }
-            // A panel that turns a device away writes its reason as a socks line
-            // at an address no server has (PlaceholderRefusal). Where the answer
-            // is no refusal by its headers, the line is no server either.
-            .filterNot { line -> line.startsWith("socks") && isPlaceholderLine(line) }
-            .mapNotNull { line ->
-                val spec = LinkParser.parse(line) ?: return@mapNotNull null
-                val location = outboundToLocation(spec, line).normalized()
-                val base = location.storageSlug().ifBlank { location.name }
-                val storageId = uniqueStorageId("imported_$base", usedStorageIds)
-                LocationEntry.from(
-                    storageId = storageId,
-                    location = location,
-                    subscriptionUrl = subscriptionUrl,
-                    metadata = null
-                )
-            }.toList()
-        if (entries.isEmpty()) return null
-        return LocationBundleV4(
-            activeLocationId = entries.firstOrNull()?.storageId,
-            locations = entries
-        )
-    }
-
-    private fun parseImport(
-        text: String,
-        subscriptionUrl: String? = null,
-        updateIntervalHours: Int? = null
-    ): ParsedImport? {
-        // Scheme dispatch: a subscription body may mix olcrtc:// lines with
-        // xray-side vless://+hysteria2:// lines. Parse each family and merge so a
-        // single import yields all locations (olcrtc entries first).
-        run {
-            val olc = parseOlcRtcText(text, subscriptionUrl, updateIntervalHours)
-            val sb = parseSingBoxText(text, subscriptionUrl, updateIntervalHours)
-            val merged = when {
-                olc != null && sb != null ->
-                    olc.copy(locations = olc.locations + sb.locations)
-                olc != null -> olc
-                sb != null -> sb
-                else -> null
-            }
-            if (merged != null) return ParsedImport(merged, ImportMode.Additive)
-        }
-
-        // Standard subscription format (Happ / v2rayNG): the whole body is base64
-        // of the scheme-line list. Only reached when direct parsing found nothing,
-        // and the codec only accepts decodes that contain scheme links.
-        SubscriptionBodyCodec.decodeBase64(text)?.let { decoded ->
-            val olc = parseOlcRtcText(decoded, subscriptionUrl, updateIntervalHours)
-            val sb = parseSingBoxText(decoded, subscriptionUrl, updateIntervalHours)
-            val merged = when {
-                olc != null && sb != null ->
-                    olc.copy(locations = olc.locations + sb.locations)
-                olc != null -> olc
-                sb != null -> sb
-                else -> null
-            }
-            if (merged != null) return ParsedImport(merged, ImportMode.Additive)
-        }
-
-        // A list that is whole configs of another client (Xray's JSON, sing-box's):
-        // its servers as links.
-        ServerConfigs.linksOf(text)?.let { links ->
-            return parseSingBoxText(links.joinToString("\n"), subscriptionUrl, updateIntervalHours)
-                ?.let { ParsedImport(it, ImportMode.Additive) }
-        }
-
-        if (!text.startsWith("{") || !text.endsWith("}")) return null
-
-        val root = runCatching {
-            json.parseToJsonElement(text).jsonObject
-        }.getOrNull() ?: return null
-
-        parseBundle(root, subscriptionUrl, updateIntervalHours)?.let {
-            return ParsedImport(it, ImportMode.Restore)
-        }
-
-        return parseSingleLocation(root, null, subscriptionUrl)?.let {
-            ParsedImport(
-                LocationBundleV4(
-                    activeLocationId = it.storageId,
-                    locations = listOf(
-                        it.copy(
-                            metadata = it.metadata.withSubscriptionInterval(updateIntervalHours)
-                        ).normalized()
-                    )
-                ),
-                ImportMode.Additive
-            )
-        }
     }
 
     private fun mergeImportedBundle(
@@ -1667,7 +1564,7 @@ class LocationsRepositoryImpl(
         }
 
         val currentStorageIds = keptLocations.mapTo(mutableSetOf()) { it.storageId }
-        val existingStorageIds = keptLocations.mapTo(mutableSetOf()) { it.storageId }
+        val existingStorageIds = StorageIds(keptLocations.mapTo(mutableSetOf()) { it.storageId })
 
         val importedByStorageId = if (replaceMatchingStorageIds) {
             imported.locations.associateBy { it.storageId }
@@ -1689,7 +1586,7 @@ class LocationsRepositoryImpl(
         imported.locations.forEach { entry ->
             if (replaceMatchingStorageIds && entry.storageId in replacedStorageIds) return@forEach
 
-            val storageId = uniqueStorageId(entry.storageId, existingStorageIds)
+            val storageId = existingStorageIds.take(entry.storageId)
             importedIdMap[entry.storageId] = storageId
             mergedLocations += entry.copy(storageId = storageId).normalized()
         }
@@ -1710,390 +1607,6 @@ class LocationsRepositoryImpl(
         )
     }
 
-    private fun parseBundle(
-        root: JsonObject,
-        subscriptionUrl: String? = null,
-        updateIntervalHours: Int? = null
-    ): LocationBundleV4? {
-        val locationsElement = root["locations"] ?: return null
-
-        val locations = runCatching {
-            locationsElement.jsonArray
-        }.getOrNull()?.mapNotNull { element ->
-            val item = element.jsonObjectOrNull() ?: return@mapNotNull null
-
-            decodeLocationEntry(item, subscriptionUrl)?.let {
-                return@mapNotNull it.copy(
-                    metadata = it.metadata.withSubscriptionInterval(updateIntervalHours)
-                ).normalized()
-            }
-
-            val storageId = item.string("storage_id")
-                ?: item.string("storageId")
-                ?: item.string("id")?.let { "imported_${it.storageSlug()}" }
-
-            parseSingleLocation(item, storageId, subscriptionUrl)?.let { entry ->
-                entry.copy(
-                    metadata = entry.metadata.withSubscriptionInterval(updateIntervalHours)
-                ).normalized()
-            }
-        } ?: return null
-
-        val version = root["version"]?.jsonPrimitive?.intOrNull ?: 3
-        if (version < 3 && locations.isEmpty()) return null
-
-        return LocationBundleV4(
-            activeLocationId = root.string("active_location_id")
-                ?: root.string("activeLocationId"),
-            locations = locations
-        )
-    }
-
-    private fun parseSingleLocation(
-        text: String,
-        fallbackStorageId: String?,
-        subscriptionUrl: String? = null
-    ): LocationEntry? {
-        val root = runCatching {
-            json.parseToJsonElement(text).jsonObject
-        }.getOrNull() ?: return null
-
-        parseBundle(root, subscriptionUrl)?.let { bundle ->
-            return bundle.normalized().locations.firstOrNull()
-        }
-
-        return parseSingleLocation(root, fallbackStorageId, subscriptionUrl)
-    }
-
-    private fun parseSingleLocation(
-        root: JsonObject,
-        fallbackStorageId: String?,
-        subscriptionUrl: String? = null
-    ): LocationEntry? {
-        decodeLocationEntry(root, subscriptionUrl)?.let { return it }
-
-        val source = root["location"]?.jsonObjectOrNull()
-            ?: root["hysteria"]?.jsonObjectOrNull()
-            ?: root
-
-        val provider = firstNotBlank(
-            source.string("auth_provider"),
-            source.string("authProvider"),
-            source.string("bypass_provider"),
-            source.string("bypassProvider"),
-            source.string("provider"),
-            root["turn"]?.jsonObjectOrNull()?.string("type"),
-            root.string("auth_provider"),
-            root.string("authProvider"),
-            root.string("bypass_provider"),
-            root.string("bypassProvider"),
-            root.string("provider")
-        )
-
-        val transportArgs = firstNotBlank(
-            source.string("transport_args"),
-            source.string("transportArgs"),
-            source.string("args"),
-            root.string("transport_args"),
-            root.string("transportArgs"),
-            root.string("args")
-        )
-
-        val vp8Fps = firstInt(
-            source.int("vp8_fps"),
-            source.int("vp8Fps"),
-            root.int("vp8_fps"),
-            root.int("vp8Fps"),
-            transportArgInt(transportArgs, "-vp8-fps")
-        ) ?: LocationConfig.DEFAULT_VP8_FPS
-
-        val vp8Batch = firstInt(
-            source.int("vp8_batch"),
-            source.int("vp8Batch"),
-            root.int("vp8_batch"),
-            root.int("vp8Batch"),
-            transportArgInt(transportArgs, "-vp8-batch")
-        ) ?: LocationConfig.DEFAULT_VP8_BATCH
-
-        val location = LocationConfig(
-            name = firstNotBlank(source.string("name"), root.string("name")),
-            id = firstNotBlank(
-                source.string("id"),
-                source.string("room_id"),
-                source.string("server"),
-                root.string("id")
-            ),
-            key = firstNotBlank(
-                source.string("key"),
-                source.string("encryption_key"),
-                source.string("password"),
-                root.string("key")
-            ),
-            bypassProvider = provider,
-            transport = firstNotBlank(
-                source.string("transport"),
-                root.string("transport"),
-                if (transportArgs.isNotBlank()) LocationConfig.TRANSPORT_VP8CHANNEL else null
-            ),
-            vp8Fps = vp8Fps,
-            vp8Batch = vp8Batch
-        ).normalized()
-
-        if (!location.isComplete()) return null
-
-        val storageId = firstNotBlank(
-            fallbackStorageId,
-            root.string("storage_id"),
-            root.string("storageId"),
-            source.string("storage_id"),
-            source.string("storageId"),
-            "imported_${location.storageSlug()}"
-        )
-
-        return LocationEntry.from(storageId, location, subscriptionUrl = subscriptionUrl)
-    }
-
-    private fun parseOlcRtcText(
-        text: String,
-        subscriptionUrl: String? = null,
-        updateIntervalHours: Int? = null
-    ): LocationBundleV4? {
-        if (!text.contains(OLCRTC_URI_PREFIX)) return null
-
-        val subscriptionFields = linkedMapOf<String, String>()
-        val locations = mutableListOf<Pair<ParsedOlcRtcUri, MutableMap<String, String>>>()
-        var localFields: MutableMap<String, String>? = null
-
-        text.lineSequence()
-            .map { it.normalizedImportText() }
-            .filter { it.isNotBlank() }
-            .forEach { line ->
-                when {
-                    line.startsWith(OLCRTC_URI_PREFIX) -> {
-                        parseOlcRtcUri(line)?.let { parsed ->
-                            val fields = linkedMapOf<String, String>()
-                            locations += parsed to fields
-                            localFields = fields
-                        }
-                    }
-
-                    line.startsWith("##") && locations.isNotEmpty() -> {
-                        val (key, value) = parseSubscriptionField(
-                            line.removePrefix("##")
-                        ) ?: return@forEach
-
-                        localFields?.set(key, value)
-                    }
-
-                    line.startsWith("#") -> {
-                        val (key, value) = parseSubscriptionField(
-                            line.removePrefix("#")
-                        ) ?: return@forEach
-
-                        subscriptionFields[key] = value
-                    }
-                }
-            }
-
-        if (locations.isEmpty()) return null
-
-        val subscriptionMetadata = buildSubscriptionMetadata(subscriptionFields)
-            .withSubscriptionInterval(updateIntervalHours)
-        val usedStorageIds = mutableSetOf<String>()
-
-        val entries = locations.mapIndexed { index, (parsed, fields) ->
-            val metadata = buildLocationMetadata(
-                fields = fields,
-                mimo = parsed.mimo,
-                subscription = subscriptionMetadata,
-                requestedTransport = parsed.requestedTransport
-            )
-            val location = parsed.location.copy(
-                name = firstNotBlank(
-                    metadata?.name,
-                    parsed.mimo,
-                    parsed.location.name
-                ),
-                failoverRoomIds = parseFailoverRooms(fields["rooms"])
-            ).normalized()
-            val base = location.storageSlug().ifBlank { "location_${index + 1}" }
-            val storageId = uniqueStorageId("imported_$base", usedStorageIds)
-            LocationEntry.from(
-                storageId = storageId,
-                location = location,
-                subscriptionUrl = subscriptionUrl,
-                metadata = metadata
-            )
-        }
-
-        return LocationBundleV4(
-            activeLocationId = entries.firstOrNull()?.storageId,
-            locations = entries
-        )
-    }
-
-    private fun parseOlcRtcUri(line: String): ParsedOlcRtcUri? {
-        val payload = line.removePrefix(OLCRTC_URI_PREFIX)
-
-        val transportMarker = payload.indexOf('?')
-        val roomMarker = payload.indexOf('@', startIndex = transportMarker + 1)
-        val keyMarker = payload.indexOf('#', startIndex = roomMarker + 1)
-
-        if (transportMarker <= 0 || roomMarker <= transportMarker || keyMarker <= roomMarker) {
-            return null
-        }
-
-        val clientMarker = payload
-            .indexOf('%', startIndex = keyMarker + 1)
-            .takeIf { it >= 0 }
-
-        val mimoMarker = payload
-            .indexOf('$', startIndex = keyMarker + 1)
-            .takeIf { it >= 0 }
-
-        val keyEnd = listOfNotNull(clientMarker, mimoMarker).minOrNull() ?: payload.length
-
-        val provider = payload.substring(0, transportMarker).trim()
-        val transportToken = payload.substring(transportMarker + 1, roomMarker).trim()
-        val (transport, transportOptions) = parseTransportToken(transportToken)
-        val roomId = payload.substring(roomMarker + 1, keyMarker).trim()
-        val key = payload.substring(keyMarker + 1, keyEnd).trim()
-
-        val mimo = mimoMarker
-            ?.let { payload.substring(it + 1) }
-            .orEmpty()
-            .trim()
-
-        val location = LocationConfig(
-            name = mimo.ifBlank { roomId },
-            id = roomId,
-            key = key,
-            bypassProvider = provider,
-            transport = transport,
-            vp8Fps = transportOptions["vp8-fps"]
-                ?: transportOptions["fps"]
-                ?: LocationConfig.DEFAULT_VP8_FPS,
-            vp8Batch = transportOptions["vp8-batch"]
-                ?: transportOptions["batch"]
-                ?: LocationConfig.DEFAULT_VP8_BATCH
-        ).normalized()
-
-        // A provider that cannot carry what the link asked for runs the room
-        // over what it can; the request is kept so the app can say so, rather
-        // than showing DataChannel for a link that plainly said vp8channel and
-        // leaving the server to wait for a peer that never comes (olcbox#15).
-        val requestedTransport = LocationConfig.transportOrNull(transport)
-            ?.takeIf { it != location.transport }
-
-        return location
-            .takeIf { it.isComplete() }
-            ?.let { ParsedOlcRtcUri(it, mimo.takeIf { value -> value.isNotBlank() }, requestedTransport) }
-    }
-
-    private fun buildSubscriptionMetadata(fields: Map<String, String>): SubscriptionMetadata? {
-        return SubscriptionMetadata(
-            name = fields["name"],
-            update = fields["update"],
-            refresh = fields["refresh"],
-            color = fields["color"],
-            icon = fields["icon"],
-            used = fields["used"],
-            available = fields["available"]
-        ).normalized().takeUnless { it.isEmpty() }
-    }
-
-    private fun buildLocationMetadata(
-        fields: Map<String, String>,
-        mimo: String?,
-        subscription: SubscriptionMetadata?,
-        requestedTransport: String? = null
-    ): LocationMetadata? {
-        return LocationMetadata(
-            name = fields["name"],
-            color = fields["color"],
-            icon = fields["icon"],
-            used = fields["used"],
-            available = fields["available"],
-            ip = fields["ip"],
-            comment = fields["comment"],
-            mimo = mimo,
-            subscription = subscription,
-            requestedTransport = requestedTransport
-        ).normalized().takeUnless { it.isEmpty() }
-    }
-
-    private fun parseTransportToken(token: String): Pair<String, Map<String, Int>> {
-        val optionsStart = token.indexOf('<')
-        val optionsEnd = token.lastIndexOf('>')
-        if (optionsStart < 0 || optionsEnd <= optionsStart) {
-            return token to emptyMap()
-        }
-
-        val transport = token.substring(0, optionsStart).trim()
-        val options = token.substring(optionsStart + 1, optionsEnd)
-            .split('&')
-            .mapNotNull { part ->
-                val separator = part.indexOf('=')
-                if (separator <= 0) return@mapNotNull null
-                val key = part.substring(0, separator).trim().lowercase()
-                val value = part.substring(separator + 1).trim().toIntOrNull() ?: return@mapNotNull null
-                key to value
-            }
-            .toMap()
-
-        return transport to options
-    }
-
-    /**
-     * The `##rooms:` header under a location line: extra room ids, comma or
-     * whitespace separated, that share the line's key, carrier and transport.
-     * A client that does not know the header ignores it and keeps the primary.
-     */
-    private fun parseFailoverRooms(value: String?): List<String> {
-        if (value.isNullOrBlank()) return emptyList()
-        return value.split(',', ' ', '\t')
-            .map { it.trim() }
-            .filter { it.isNotEmpty() }
-    }
-
-    private fun parseSubscriptionField(value: String): Pair<String, String>? {
-        val separator = value.indexOf(':')
-        if (separator <= 0) return null
-
-        val key = value.substring(0, separator).trim().lowercase()
-        val fieldValue = value.substring(separator + 1).trim()
-
-        return key to fieldValue
-    }
-
-    private fun uniqueStorageId(base: String, used: MutableSet<String>): String {
-        val normalizedBase = base.storageSlug()
-        var candidate = normalizedBase
-        var suffix = 2
-
-        while (!used.add(candidate)) {
-            candidate = "${normalizedBase}_$suffix"
-            suffix += 1
-        }
-
-        return candidate
-    }
-
-    private fun decodeLocationEntry(root: JsonObject, subscriptionUrl: String? = null): LocationEntry? {
-        return runCatching {
-            json.decodeFromJsonElement(LocationEntry.serializer(), root)
-                .let { entry ->
-                    if (entry.subscriptionUrl.isNullOrBlank() && !subscriptionUrl.isNullOrBlank()) {
-                        entry.copy(subscriptionUrl = subscriptionUrl)
-                    } else {
-                        entry
-                    }
-                }
-                .normalized()
-                .takeIf { it.location.isComplete() }
-        }.getOrNull()
-    }
-
     private fun subscriptionSignature(location: LocationConfig): String {
         val normalized = location.normalized()
         return listOf(
@@ -2102,47 +1615,6 @@ class LocationsRepositoryImpl(
             normalized.id,
             normalized.key
         ).joinToString("|")
-    }
-
-    private fun LocationConfig.storageSlug(): String {
-        return displayName().ifBlank { id }.storageSlug()
-    }
-
-    private fun String.storageSlug(): String {
-        return lowercase()
-            .replace(Regex("[^a-z0-9_-]+"), "_")
-            .trim('_')
-            .take(32)
-            .ifBlank { "location" }
-    }
-
-    private fun JsonObject.string(name: String): String? {
-        return (this[name] as? JsonPrimitive)?.contentOrNull
-    }
-
-    private fun JsonObject.int(name: String): Int? {
-        return (this[name] as? JsonPrimitive)?.intOrNull
-    }
-
-    private fun JsonElement.jsonObjectOrNull(): JsonObject? {
-        return runCatching { jsonObject }.getOrNull()
-    }
-
-    private fun firstNotBlank(vararg values: String?): String {
-        return values.firstOrNull { !it.isNullOrBlank() } ?: ""
-    }
-
-    private fun firstInt(vararg values: Int?): Int? {
-        return values.firstOrNull { it != null }
-    }
-
-    private fun transportArgInt(args: String, name: String): Int? {
-        if (args.isBlank()) return null
-
-        val parts = args.split(Regex("\\s+")).filter { it.isNotBlank() }
-        val index = parts.indexOf(name)
-
-        return parts.getOrNull(index + 1)?.toIntOrNull()
     }
 
     /**
@@ -2289,13 +1761,6 @@ class LocationsRepositoryImpl(
         }
     }
 
-    private fun SubscriptionMetadata?.withSubscriptionInterval(hours: Int?): SubscriptionMetadata? {
-        if (hours == null) return this
-        return (this ?: SubscriptionMetadata()).copy(
-            updateIntervalHours = hours
-        ).normalized()
-    }
-
     /**
      * Merges what the subscription said about itself. Absent fields leave what
      * is stored alone: a provider that stops sending a header has not withdrawn
@@ -2349,14 +1814,6 @@ class LocationsRepositoryImpl(
                 SellerRouting.TakenDown -> null
                 is SellerRouting.Plan -> said.plan
             }
-        )
-    }
-
-    private fun LocationMetadata?.withSubscriptionInterval(hours: Int?): LocationMetadata? {
-        if (hours == null) return this
-        return withSubscriptionRefreshState(
-            updateIntervalHours = hours,
-            lastRefreshAtEpochMs = this?.subscription?.lastRefreshAtEpochMs
         )
     }
 

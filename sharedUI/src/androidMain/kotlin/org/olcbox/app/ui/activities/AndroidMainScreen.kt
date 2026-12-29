@@ -509,6 +509,15 @@ private fun AndroidMainScreenContent(
         navigateHomeFromLocationSettings()
     }
 
+    // One card for the settings and for the home screen's line about it.
+    val listRoutingCard = selectedServerProviderRoutingCard(
+        selected = homeState.selectedLocation,
+        routing = routingSettings,
+        settings = subscriptionSettings,
+        offered = RoutingMode.entries,
+        sets = viewModel.providerSets
+    )
+
     OlcboxAppContent(
         homeViewModel = viewModel,
         locationViewModel = locationViewModel,
@@ -579,6 +588,11 @@ private fun AndroidMainScreenContent(
         },
         onSplitTunnelingClick = {
             appSettingsInitialRoute = AppSettingsInitialRoute.SplitTunneling
+            isAppSettingsOpen = true
+        },
+        providerRoutingCard = listRoutingCard,
+        onRoutingClick = {
+            appSettingsInitialRoute = AppSettingsInitialRoute.Routing
             isAppSettingsOpen = true
         }
     )
@@ -659,13 +673,7 @@ private fun AndroidMainScreenContent(
             onSubscriptionSettingsChanged = viewModel::updateSubscriptionSettings,
             routingSettings = routingSettings,
             onRoutingSettingsChanged = viewModel::updateRoutingSettings,
-            providerRoutingCard = selectedServerProviderRoutingCard(
-                selected = homeState.selectedLocation,
-                routing = routingSettings,
-                settings = subscriptionSettings,
-                offered = RoutingMode.entries,
-                sets = viewModel.providerSets
-            ),
+            providerRoutingCard = listRoutingCard,
             onProviderRoutingChanged = { on ->
                 // The switch is the person's own, kept by the list's address. A
                 // running tunnel starts again once it is saved, as it does for a

@@ -1,5 +1,10 @@
 package org.olcbox.app.update
 
+import java.util.concurrent.TimeUnit
+import org.olcbox.app.data.repository.SubscriptionFetchProxy
+import org.olcbox.app.data.datasource.ownSocks5
+import okhttp3.Request
+import okhttp3.OkHttpClient
 import java.io.ByteArrayInputStream
 import java.io.Closeable
 import java.io.InputStream
@@ -151,24 +156,61 @@ fun interface UpdateTransport {
 /**
  * GET over https. Every redirect is followed by hand, and only to what
  * [allowTarget] lets through: the first address by [allowStart], each one after
- * by [allowTarget].
+ * by [allowTarget]. With [proxy], the running line's, every request goes through
+ * it and the names are the proxy's to find.
  */
 class HttpUpdateTransport(
     private val allowStart: (String) -> Boolean = UpdateTrust::isReleaseUrl,
-    private val allowTarget: (String) -> Boolean = UpdateTrust::isRedirectTarget
+    private val allowTarget: (String) -> Boolean = UpdateTrust::isRedirectTarget,
+    private val proxy: SubscriptionFetchProxy? = null
 ) : UpdateTransport {
+    private val through: OkHttpClient? by lazy {
+        proxy?.let {
+            OkHttpClient.Builder()
+                .apply { ownSocks5(it) }
+                .followRedirects(false)
+                .followSslRedirects(false)
+                .connectTimeout(10, TimeUnit.SECONDS)
+                .readTimeout(60, TimeUnit.SECONDS)
+                .build()
+        }
+    }
+
+    /** One answer, its redirect not followed. */
+    private class Answer(val code: Int, val location: String?, val body: () -> UpdateStream, val drop: () -> Unit)
+
+    private fun ask(url: String): Answer {
+        val client = through
+        if (client != null) {
+            val response = client.newCall(Request.Builder().url(url).build()).execute()
+            return Answer(
+                code = response.code,
+                location = response.header("Location"),
+                body = { UpdateStream(response.body.byteStream(), response.body.contentLength()) { response.close() } },
+                drop = { response.close() }
+            )
+        }
+        val connection = URL(url).openConnection() as HttpURLConnection
+        connection.instanceFollowRedirects = false
+        connection.connectTimeout = 10_000
+        connection.readTimeout = 60_000
+        return Answer(
+            code = connection.responseCode,
+            location = connection.getHeaderField("Location"),
+            body = { UpdateStream(connection.inputStream, connection.contentLengthLong) { connection.disconnect() } },
+            drop = { connection.disconnect() }
+        )
+    }
+
     override fun open(url: String): UpdateStream {
         var current = url
         if (!allowStart(current)) throw UpdateRefused("Updates are only downloaded from this project's releases")
         repeat(MAX_HOPS) {
-            val connection = URL(current).openConnection() as HttpURLConnection
-            connection.instanceFollowRedirects = false
-            connection.connectTimeout = 10_000
-            connection.readTimeout = 60_000
-            val code = connection.responseCode
+            val answer = ask(current)
+            val code = answer.code
             if (code in 300..399) {
-                val next = connection.getHeaderField("Location")
-                connection.disconnect()
+                val next = answer.location
+                answer.drop()
                 val resolved = next?.let { runCatching { URI(current).resolve(it).toString() }.getOrNull() }
                 if (resolved == null || !allowTarget(resolved)) {
                     throw UpdateRefused("The download was sent on to an address that is not allowed")
@@ -177,10 +219,10 @@ class HttpUpdateTransport(
                 return@repeat
             }
             if (code != 200) {
-                connection.disconnect()
+                answer.drop()
                 throw UpdateRefused("The download failed with HTTP $code")
             }
-            return UpdateStream(connection.inputStream, connection.contentLengthLong) { connection.disconnect() }
+            return answer.body()
         }
         throw UpdateRefused("The download was sent on too many times")
     }

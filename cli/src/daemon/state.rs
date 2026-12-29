@@ -48,6 +48,29 @@ fn matches_sub(url: &str, needle: &str) -> bool {
     url == needle || url.starts_with(needle) || store::mask_url(url).starts_with(needle)
 }
 
+/// Whether the list at `sub_url` was asked for encrypted and `body` does not
+/// open, so it is no list, as the app's `CryptCodec.asksEncryptedBody`.
+fn not_opened(sub_url: &str, body: &[u8], decrypt: links::DecryptRef<'_>) -> bool {
+    if !sub_url.contains("crypt=1") {
+        return false;
+    }
+    let compact: String = String::from_utf8_lossy(body)
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .collect();
+    decrypt.and_then(|decrypt| decrypt(&compact)).is_none()
+}
+
+/// What to say of a list that names more servers than one list brings in.
+fn left_out(lines: &[String]) -> String {
+    let most = gl_links::MAX_LIST_SERVERS;
+    if lines.len() > most {
+        format!("; only the first {most} are kept, the list names more")
+    } else {
+        String::new()
+    }
+}
+
 fn inline_body(url: &str) -> Option<&str> {
     url.strip_prefix(INLINE)
 }
@@ -366,16 +389,15 @@ impl Daemon {
                     ..Response::default()
                 };
             }
-            let entries = links::entries(
-                &payload,
-                &links::decode_body(&cache.body.unwrap_or_default(), self.decrypt()),
-            );
+            let lines = links::decode_body(&cache.body.unwrap_or_default(), self.decrypt());
+            let entries = links::entries(&payload, &lines);
             let countries = links::countries(&entries);
             let usable = entries.iter().filter(|e| e.connectable()).count();
             let mut message = format!("{title}: {} entries ({usable} usable now)", entries.len());
             if !countries.is_empty() {
                 message.push_str(&format!("; countries: {}", countries.join(" ")));
             }
+            message.push_str(&left_out(&lines));
             return Response {
                 ok: true,
                 message,
@@ -434,7 +456,11 @@ impl Daemon {
             format!("added {}", entries[0].label)
         } else {
             let usable = entries.iter().filter(|e| e.connectable()).count();
-            format!("{title}: {} entries ({usable} usable now)", entries.len())
+            format!(
+                "{title}: {} entries ({usable} usable now){}",
+                entries.len(),
+                left_out(&lines)
+            )
         };
         Response {
             ok: true,
@@ -598,6 +624,13 @@ impl Daemon {
             }
             Err(err) => (None, Some(err)),
         };
+        // A list asked for encrypted that does not open is not the list: nothing
+        // of it is read or kept.
+        let error = error.or_else(|| {
+            not_opened(sub_url, body.as_deref()?, self.decrypt()).then(|| {
+                FetchError::other("list: it should come encrypted and does not open".to_string())
+            })
+        });
         if let Some(err) = error {
             self.sub_err
                 .insert(sub_url.to_string(), scrub_string(&err.to_string()));
@@ -1521,4 +1554,17 @@ fn scrub_string(text: &str) -> String {
 
 fn millis_to_time(at: i64) -> Timestamp {
     Timestamp::from_unix(at / 1000, ((at % 1000) * 1_000_000) as u32)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_list_asked_for_encrypted_is_taken_only_when_it_opens() {
+        let body = b"vless://a@b.example.test:1#s";
+        let asked = "https://lists.example.test/a?crypt=1";
+        assert!(not_opened(asked, body, None));
+        assert!(!not_opened("https://lists.example.test/a", body, None));
+    }
 }

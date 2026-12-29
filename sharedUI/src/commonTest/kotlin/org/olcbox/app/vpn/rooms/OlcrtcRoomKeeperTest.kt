@@ -211,10 +211,10 @@ class OlcrtcRoomKeeperTest {
         assertTrue(io.logs.none { it.contains(v.BLOB.take(16)) }, io.logs.toString())
     }
 
-    @Test fun aPlainListIsReadAsBeforeWhenTheKeeperHasACodec() = runTest {
+    @Test fun anEncryptedListThatAnswersPlainIsNotTaken() = runTest {
         val (k, io) = keeper(ok("V7", "V8"), firstSession = true, crypt = Crypt1RoomVector.codec())
         k.onSessionOpened("V1"); runCurrent()
-        assertEquals(listOf(OlcrtcRoomList.Parsed("V7", listOf("V8"))), io.applied)
+        assertTrue(io.applied.isEmpty())
     }
 
     @Test fun theAppsListIsTakenForThisCarrierAndKeyOnly() = runTest {

@@ -1,5 +1,6 @@
 package org.olcbox.app.vpn.service.engine
 
+import org.olcbox.app.net.SocksLogin
 import org.olcbox.app.net.OutboundSpec
 import org.olcbox.app.net.Routing
 import org.olcbox.app.net.XrayGeodata
@@ -11,12 +12,13 @@ import org.olcbox.app.vpn.OlcrtcFailure
  * Proxy mode (a SOCKS port for the other apps on the phone) on the Rust core.
  *
  * A core line listens as the Go cores did: on a loopback address, at the port
- * the settings name (the endpoint the app tells other apps to use), open to the
- * phone's apps: the Go core line ran with no login, and the Rust core with a login
- * refuses UDP ASSOCIATE with port 0, SOCKS4 and clients that send none. The
- * inbound is [CoreInbound.Proxy]; the tun's own ([CoreInbound.Tunnel]) is the
- * session's business. An olcRTC room needs only its own port and login, so it
- * runs as it did. The Rust session asks here before it starts anything.
+ * the settings name (the endpoint the app tells other apps to use), and demands
+ * the login of the proxy's settings page, as an olcRTC room's port does: a
+ * loopback port is open to every app on the phone. With a login the core refuses
+ * UDP ASSOCIATE with port 0, SOCKS4 and clients that send none. The inbound is
+ * [CoreInbound.Proxy]; the tun's own ([CoreInbound.Tunnel]) is the session's
+ * business. An olcRTC room needs only its own port and login. The Rust session
+ * asks here before it starts anything.
  */
 internal object RustProxyMode {
     /**
@@ -49,6 +51,7 @@ internal object RustProxyMode {
         spec: OutboundSpec,
         port: Int,
         listenHost: String,
+        login: SocksLogin?,
         routing: Routing,
         geodata: XrayGeodata.Lists?,
         verboseLogs: Boolean,
@@ -56,7 +59,7 @@ internal object RustProxyMode {
         val listen = requireNotNull(listenAddress(listenHost)) { NOT_LOOPBACK_REFUSAL }
         return CoreInbound.build(
             spec,
-            CoreInbound.Plan(CoreInbound.Proxy(port, listen = listen)),
+            CoreInbound.Plan(CoreInbound.Proxy(port, login = login, listen = listen)),
             routing = routing,
             geodata = geodata,
             verboseLogs = verboseLogs

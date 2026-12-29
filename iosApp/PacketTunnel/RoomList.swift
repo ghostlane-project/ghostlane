@@ -45,16 +45,18 @@ enum RoomList {
 
     private static let uriPrefix = "olcrtc://"
 
-    /// The answer as text, read as the app's list fetch reads it: lines as
-    /// they are; else, when `open` is given (the list answers encrypted and
-    /// the app handed its key over: ListCrypt), the list it opens, its tag
-    /// checked before anything is decrypted; else its base64 when that
-    /// decodes to lines. A body with lines in it never reaches `open`, and one
-    /// `open` refuses is still read as base64, so a plain or base64 list reads
-    /// as it always did. OlcrtcRoomList.read in Kotlin, case for case.
+    /// The answer as text, read as the app's list fetch reads it. When `open`
+    /// is given (the list answers encrypted and the app handed its key over:
+    /// ListCrypt), the list it opens, its tag checked before anything is
+    /// decrypted, and nothing else: a body that does not open is no list,
+    /// whatever it reads as. Without it, lines as they are, else their base64.
+    /// OlcrtcRoomList.read in Kotlin, case for case.
     static func read(_ body: String, open: ((String) -> String?)? = nil) -> Body {
+        if let open {
+            guard let opened = open(body.filter { !$0.isWhitespace }) else { return .unreadable }
+            return .text(opened)
+        }
         if body.contains("://") { return .text(body) }
-        if let open, let opened = open(body.filter { !$0.isWhitespace }) { return .text(opened) }
         if let decoded = base64Lines(body) { return .text(decoded) }
         return .unreadable
     }

@@ -11,6 +11,7 @@ import multiplatform_app.sharedui.generated.resources.connect_start_failed
 import multiplatform_app.sharedui.generated.resources.import_busy
 import multiplatform_app.sharedui.generated.resources.import_empty
 import multiplatform_app.sharedui.generated.resources.import_failed
+import multiplatform_app.sharedui.generated.resources.import_left_out
 import multiplatform_app.sharedui.generated.resources.import_needs_released_build
 import multiplatform_app.sharedui.generated.resources.import_not_a_link
 import multiplatform_app.sharedui.generated.resources.import_nothing_valid
@@ -32,6 +33,7 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.getString
 import org.olcbox.app.crypt.CryptCodec
 import org.olcbox.app.data.datasource.createProxyHttpClient
+import org.olcbox.app.data.datasource.MAX_LIST_SERVERS
 import org.olcbox.app.data.model.LocationEntry
 import org.olcbox.app.net.SmartConnect
 import org.olcbox.app.net.TransportGroup
@@ -131,6 +133,7 @@ class HomeScreenViewModel(
     /** An import from outside waiting for the person's yes; see [askBeforeImport]. */
     val pendingImport get() = _pendingImport.asStateFlow()
     private var pendingImportCallbacks: Pair<() -> Unit, (String) -> Unit>? = null
+    private var previewJob: Job? = null
     val logs get() = vpnManager.logs
 
     /**
@@ -1075,9 +1078,34 @@ class HomeScreenViewModel(
             if (text == null) {
                 onError(getString(Res.string.import_read_failed))
             } else {
+                onImportedFile(text, onComplete, onError)
+            }
+        }
+    }
+
+    /**
+     * The text of a file the person chose. A saved copy of the server list is
+     * asked about, with what restoring it does, and only its yes restores;
+     * anything else is added as a paste is.
+     */
+    fun onImportedFile(
+        text: String,
+        onComplete: () -> Unit,
+        onError: (String) -> Unit
+    ) {
+        viewModelScope.launch {
+            if (previewOf(text).kind == ImportPreview.Kind.Backup) {
+                askBeforeImport(text, onComplete, onError, restore = true)
+            } else {
                 onImportFullConfig(text, onComplete, onError)
             }
         }
+    }
+
+    /** Read on the screen's thread only when it is short: a whole list takes long enough to be seen. */
+    private suspend fun previewOf(text: String): ImportPreview {
+        fun read() = runCatching { ImportPreview.of(text) }.getOrElse { ImportPreview(ImportPreview.Kind.Server, null) }
+        return if (text.length <= PREVIEW_AT_ONCE_CHARS) read() else withContext(Dispatchers.Default) { read() }
     }
 
     /**
@@ -1106,23 +1134,38 @@ class HomeScreenViewModel(
      * or a page opened, a scanned code): what is to be added and where from is
      * put to the person first. Nothing is fetched or stored until
      * [confirmPendingImport]; [cancelPendingImport] leaves no trace.
+     *
+     * Two of the person's own imports are asked about too: a list address that
+     * is not protected on the way ([own]), and a saved copy chosen as a file
+     * ([restore]).
      */
     fun askBeforeImport(
         rawText: String,
         onComplete: () -> Unit,
-        onError: (String) -> Unit
+        onError: (String) -> Unit,
+        own: Boolean = false,
+        restore: Boolean = false
     ) {
         if (rawText.isBlank()) {
             viewModelScope.launch { onError(getString(Res.string.import_empty)) }
             return
         }
-        if (_pendingImport.value != null) {
+        if (_pendingImport.value != null || previewJob?.isActive == true) {
             // What the open question adds stays what the person was shown.
             viewModelScope.launch { onError(getString(Res.string.import_busy)) }
             return
         }
         pendingImportCallbacks = onComplete to onError
-        _pendingImport.value = PendingImport(rawText, ImportPreview.of(rawText))
+        previewJob = viewModelScope.launch {
+            var preview = previewOf(rawText)
+            // A saved copy that came from outside only adds, and is asked about as that.
+            if (!restore && preview.kind == ImportPreview.Kind.Backup) {
+                preview = preview.copy(
+                    kind = if (preview.count > 1) ImportPreview.Kind.List else ImportPreview.Kind.Server
+                )
+            }
+            _pendingImport.value = PendingImport(rawText, preview, own = own, restore = restore)
+        }
     }
 
     fun confirmPendingImport() {
@@ -1130,10 +1173,11 @@ class HomeScreenViewModel(
         val callbacks = pendingImportCallbacks
         _pendingImport.value = null
         pendingImportCallbacks = null
-        onImportFullConfig(pending.text, callbacks?.first ?: {}, callbacks?.second ?: {})
+        import(pending.text, pending.restore, callbacks?.first ?: {}, callbacks?.second ?: {})
     }
 
     fun cancelPendingImport() {
+        previewJob?.cancel()
         _pendingImport.value = null
         pendingImportCallbacks = null
     }
@@ -1147,13 +1191,27 @@ class HomeScreenViewModel(
             viewModelScope.launch { onError(getString(Res.string.import_empty)) }
             return
         }
+        if (ImportPreview.isUnprotected(rawText)) {
+            askBeforeImport(rawText, onComplete, onError, own = true)
+            return
+        }
+        import(rawText, restore = false, onComplete, onError)
+    }
+
+    private fun import(
+        rawText: String,
+        restore: Boolean,
+        onComplete: () -> Unit,
+        onError: (String) -> Unit
+    ) {
         viewModelScope.launch {
             val telling = tellThatImporting()
             try {
                 val report = withContext(Dispatchers.IO) {
                     locationsRepository.importReport(
                         text = rawText,
-                        subscriptionProxy = vpnManager.subscriptionFetchProxy()
+                        subscriptionProxy = vpnManager.subscriptionFetchProxy(),
+                        restore = restore
                     )
                 }
                 // The first launch can be a provider's link. Its list is on the
@@ -1184,6 +1242,7 @@ class HomeScreenViewModel(
                 }
                 loadCurrentConfigNow()
                 onComplete()
+                if (report.leftOut) onError(getString(Res.string.import_left_out, MAX_LIST_SERVERS))
             } catch (e: Exception) {
                 val message = e.message ?: getString(Res.string.import_failed)
                 _state.update {
@@ -1372,8 +1431,18 @@ class HomeScreenViewModel(
         LogsExport.build(vpnManager, logs)
 }
 
-/** What an import from outside would add, held until the person says yes. */
-data class PendingImport(val text: String, val preview: ImportPreview)
+/** What an import would add, held until the person says yes. */
+data class PendingImport(
+    val text: String,
+    val preview: ImportPreview,
+    /** The person's own paste or file, not another app's or a page's doing. */
+    val own: Boolean = false,
+    /** A saved copy the person chose as a file: the yes restores it. */
+    val restore: Boolean = false
+)
+
+/** Text up to this long is read for the question at once; a longer one away from the screen's thread. */
+private const val PREVIEW_AT_ONCE_CHARS = 16 * 1024
 
 data class HomeScreenState(
     val isVpnConnected: Boolean,
