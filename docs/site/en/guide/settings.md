@@ -20,7 +20,7 @@ Every setting, where it is and what it does. Press the gear at the top of the fi
 | same: **Control from other apps** | Automation apps may [connect and disconnect](automation.md) | off | Android, TV |
 | same: **System-wide tunnel** | Installs the Mac helper | not installed | Mac |
 | same: **SOCKS5 and LAN sharing** | [Lends the VPN](sharing.md) to your home network | off | Mac, Windows, Linux |
-| same: **Kill switch** | Blocks traffic without the VPN | off | iPhone, Mac, Linux |
+| same: **Kill switch** | Blocks traffic without the VPN | off | iPhone, Mac, Windows, Linux |
 | **My server lists** | Share, refresh, remove, or copy a server for a router | | all; the copy not on iPhone |
 | **List updates**: **Auto update**, **Update interval** | Fetches lists by itself | on, every hour | all |
 | same: **Notify about updates**, **Update on open** | A message; a fetch at each start | on; off | all |

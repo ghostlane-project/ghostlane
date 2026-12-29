@@ -19,7 +19,7 @@ What Ghostlane does on each system, in one table. How to do each thing is on the
 | Whole device through the VPN | yes | yes | yes | yes | yes | yes | tun mode |
 | Proxy mode | yes | yes | no | yes | yes | no | yes |
 | Apps outside the VPN | yes | yes | no | no | yes | no | no |
-| Kill switch | Android's own | Android's own | yes | yes | no | yes | yes |
+| Kill switch | Android's own | Android's own | yes | yes | yes | yes | yes |
 | Share the VPN with your home network | no | no | no | yes | yes | yes | no |
 | Copy a server for your router | yes | yes | no | yes | yes | yes | no |
 | Automation | intents | intents | Shortcuts, Siri | no | no | no | commands |
@@ -40,10 +40,12 @@ What Ghostlane does on each system, in one table. How to do each thing is on the
 - Android keeps the VPN interface up through a reconnect, a change of server or a lost network, so apps on the VPN wait instead of going out directly. **Always-on VPN** with **Block connections without VPN** covers the app being stopped.
 - Phones use local ports that ask for a login only the app knows, so other apps cannot use them.
 - On the iPhone the tunnel takes IPv6 as well as IPv4. An olcRTC room follows the phone from Wi-Fi to mobile data and back.
+- On Android, screens that show a key cannot be screenshotted.
+- On the iPhone, your lists and keys are not in device backups, so a new phone is given the lists again. A link or a key that the app copies leaves the clipboard after ten minutes. Turning the VPN off from a locked phone asks you to unlock it.
 
 ## The desktop
 
 - A core or engine that stops is restarted behind the tunnel, and another server chosen while connected is started behind it too, so there is no moment when traffic goes out directly. Changing the connection mode, routing or proxy settings restarts the connection.
 - With smart connect on, a server that stays down or falls silent is replaced by another of the same country. In Proxy mode a server that only falls silent is not noticed.
 - Closing the window leaves the app in the tray or menu bar. On a Mac it can also leave the Dock.
-- Linux kill switch: programs running as root, containers and virtual machines are not held, and the block does not outlast a restart. The `ghostlane` command has its own ([the command line](../../../cli.md)).
+- Linux kill switch: it holds what root runs, containers and virtual machines too, and the block does not outlast a restart. The `ghostlane` command has its own ([the command line](../../../cli.md)).
