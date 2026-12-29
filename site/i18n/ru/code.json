@@ -37,5 +37,9 @@
   },
   "theme.SearchPage.searchContext.everywhere": {
     "message": "Везде"
+  },
+  "theme.navbar.mobileLanguageDropdown.label": {
+    "message": "Языки",
+    "description": "The label for the mobile language switcher dropdown"
   }
 }

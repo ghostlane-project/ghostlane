@@ -23,7 +23,7 @@ The notes of a release that is not out yet go to `docs/site/{en,ru}/whats-new/1.
 
 `npm ci --ignore-scripts && npm test && npm run collect && npm run build`, in this folder; the result is `build/`. `.github/workflows/docs-site.yml` does the same and publishes from `main` when the secret `DOCS_SITE_KEY` holds a deploy key of the Pages repository.
 
-The home page is `src/pages/index.js` (all three languages), the look `src/css/custom.css`. Persian (`fa`) is right to left; it has the home page and the Users section, and shows the other pages in English with one Persian line on top. The fonts in `static/fonts/` are cut from the app's, and the Persian letters from Noto Sans Arabic, which the app's files do not hold (see `OFL.txt`). The search plugin has no Persian: there it looks for plain words.
+The home page is `src/pages/index.js` (all three languages), the look `src/css/custom.css`. Persian (`fa`) is right to left; it has the home page and the Users section, and shows the other pages in English with one Persian line on top. The fonts in `static/fonts/` are cut from the app's, and the Persian letters from Noto Sans Arabic, which the app's files do not hold (see `OFL.txt`). The search plugin has no Persian: there it looks for plain words. `package.json` holds `rtlcss` at a version that mirrors the page, and `scripts/mirrored.mjs` fails a build that came out unmirrored.
 
 ## Pictures
 

@@ -37,5 +37,9 @@
   },
   "theme.SearchPage.searchContext.everywhere": {
     "message": "همه‌جا"
+  },
+  "theme.navbar.mobileLanguageDropdown.label": {
+    "message": "زبان‌ها",
+    "description": "The label for the mobile language switcher dropdown"
   }
 }
