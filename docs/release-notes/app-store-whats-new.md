@@ -9,9 +9,7 @@ How it is written, because two rejections were about this text:
   store**, not since the last TestFlight build. The live one is in
   `curl -s "https://itunes.apple.com/lookup?bundleId=org.proofkit.app&country=us"`
   (`version`, `releaseNotes`). When this was written (2026-12-29) it was
-  1.0.544, and the text below counts what came after that one. Once 1.0.559
-  is live, what is left is the last line of *Rooms* and the last line of
-  *Connecting*.
+  1.0.544, and the text below counts what came after that one.
 - Only what someone with an iPhone can see. Nothing about other platforms,
   and none of what the iOS build does not show.
 - Not the release body and not `pending.md`: those are for every platform.
@@ -27,19 +25,27 @@ Rooms
 • While a room reconnects, the names of the sites you open wait for it.
 
 Servers
-• Servers that went missing from a list without a word now appear.
+• Servers that went missing from a list without a word now appear, and adding a list says how many were left out and why.
 • More servers connect: VLESS with encryption, older VMess, Hysteria2 with the newer obfuscation.
 • Long VMess downloads no longer break off.
 • Hysteria2 servers with port hopping work, and pages start to open sooner over Hysteria2.
 • A link that asks for something the app does not have says so when you connect it, instead of never answering.
 • When a server does not pass a check, the log says which request failed and how.
 
+Private by default
+• While you change servers, nothing goes past the VPN.
+• Lists and keys are not part of a backup. On a new phone, add your lists again.
+• On a locked phone the VPN is switched off only after you unlock it.
+• A link or key the app copies leaves the clipboard after ten minutes.
+• Screens that show keys are covered in the app switcher.
+
 A clearer app
+• A light theme: Settings, Theme. It stays dark until you choose.
 • One calm column and one button: Connect, Connected, Disconnect.
 • With no server yet, the screen says what to add. Adding a list says whether it worked, and if not, why.
 • A connection that fails says in your language what happened and what to try.
 • Settings are in four plain groups: General, Connection, Server lists, Help.
-• The app stays dark in Light mode too, and the camera screen speaks your language.
+• The camera screen speaks your language.
 • VoiceOver reads the buttons of every question by name.
 • A new icon you can see at small sizes.
 
