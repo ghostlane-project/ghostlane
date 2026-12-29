@@ -1,10 +1,13 @@
 The fonts in this folder are cut from fonts under the SIL Open Font License 1.1,
-to the Latin and Cyrillic letters the site needs, and carry names of their own.
+to the Latin, Cyrillic and Arabic-script letters the site needs, and carry names
+of their own.
 
 GL Sans is cut from IBM Plex Sans, Copyright 2019 IBM Corp. with Reserved Font Name "Plex".
 GL Mono is cut from IBM Plex Mono, Copyright 2017 IBM Corp. with Reserved Font Name "Plex".
 GL Display is cut from Space Grotesk, Copyright 2020 The Space Grotesk Project Authors
 (https://github.com/floriankarsten/space-grotesk).
+arabic-*.woff2 is cut from Noto Sans Arabic, Copyright 2015-2020 Google LLC
+(https://github.com/notofonts/arabic). Noto is a trademark of Google LLC.
 
 SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
 -----------------------------------------------------------

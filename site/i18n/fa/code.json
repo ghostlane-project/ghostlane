@@ -1,0 +1,41 @@
+{
+  "theme.docs.versions.unmaintainedVersionLabel": {
+    "message": "این مستندات {siteTitle} {versionLabel} است، یک نسخهٔ قدیمی‌تر."
+  },
+  "theme.docs.versions.latestVersionSuggestionLabel": {
+    "message": "{latestVersionLink} را بخوانید."
+  },
+  "theme.docs.versions.latestVersionLinkLabel": {
+    "message": "تازه‌ترین نسخه"
+  },
+  "theme.SearchBar.label": {
+    "message": "جست‌وجو"
+  },
+  "theme.SearchBar.noResultsText": {
+    "message": "چیزی پیدا نشد"
+  },
+  "theme.SearchBar.seeAll": {
+    "message": "همهٔ نتیجه‌ها"
+  },
+  "theme.SearchBar.seeAllOutsideContext": {
+    "message": "همهٔ نتیجه‌ها بیرون از «{context}»"
+  },
+  "theme.SearchBar.searchInContext": {
+    "message": "همهٔ نتیجه‌ها در «{context}»"
+  },
+  "theme.SearchPage.documentsFound.plurals": {
+    "message": "{count} سند پیدا شد"
+  },
+  "theme.SearchPage.emptyResultsTitle": {
+    "message": "جست‌وجو در مستندات"
+  },
+  "theme.SearchPage.existingResultsTitle": {
+    "message": "نتیجه‌های «{query}»"
+  },
+  "theme.SearchPage.noResultsText": {
+    "message": "چیزی پیدا نشد"
+  },
+  "theme.SearchPage.searchContext.everywhere": {
+    "message": "همه‌جا"
+  }
+}

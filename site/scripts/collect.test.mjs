@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { alerts, collect, firstPoints, links, releaseVersions, treeSource } from './collect.mjs';
+import { alerts, collect, firstPoints, links, releaseVersions, seoOf, treeSource } from './collect.mjs';
 
 function scratch(files) {
   const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'collect-'));
@@ -67,6 +67,9 @@ test('the working state: order, privacy in its place, English where there is no 
   const ru = path.join(site, 'i18n/ru/docusaurus-plugin-content-docs/current');
   assert.match(read(path.join(ru, 'dev/build.md')), /только на английском/);
   assert.match(read(path.join(ru, 'guide/install.md')), /# Установка/);
+  const fa = path.join(site, 'i18n/fa/docusaurus-plugin-content-docs/current');
+  assert.match(read(path.join(fa, 'guide/install.md')), /فقط به انگلیسی/);
+  assert.match(read(path.join(fa, 'providers/start.md')), /# Start/);
   assert.deepEqual(news.en, { version: '1.0.10', points: ['ten'] });
   const { links: entry } = JSON.parse(read(path.join(site, 'src/data/site.json')));
   assert.equal(entry['whats-new'], '/whats-new/');
@@ -90,6 +93,27 @@ test('versions come from the newest tags that have the documents, at most ten', 
   collect({ repo, site, warn: () => {}, env: {} });
   assert.match(read(path.join(site, 'versioned_docs/version-1.0.4/guide/add.md')), /# Add 4/);
   assert.equal(JSON.parse(read(path.join(site, 'versions.json')))[0], '1.0.13');
+});
+
+test('a page has words for search engines, its menu keeps the heading', () => {
+  const words = seoOf('ru', 'guide', 'install', '# Установка');
+  assert.match(words.title, /Ghostlane/);
+  assert.equal(words.sidebar_label, 'Установка');
+  assert.equal(seoOf('fa', 'providers', 'start', '# Start').title, seoOf('en', 'providers', 'start', '# Start').title);
+  assert.match(seoOf('en', 'whats-new', '1.0.560', '# 1.0.560').title, /1\.0\.560/);
+});
+
+test('an English page shown in another language leads to that language\'s heading', () => {
+  const { repo } = scratch({
+    'docs/site/en/guide/add.md': '# Add\n\n## A link\n',
+    'docs/site/fa/guide/add.md': '# افزودن\n\n## یک پیوند\n',
+    'docs/site/en/providers/start.md': '# Start\n',
+  });
+  const options = {
+    from: 'docs/site/en/providers/start.md', to: 'providers/start.md', lang: 'fa',
+    source: treeSource(repo), assets: new Map(),
+  };
+  assert.equal(links('[a](../guide/add.md#a-link)', options), '[a](../guide/add.md#یک-پیوند)');
 });
 
 test('the home page takes the first three points as plain words', () => {

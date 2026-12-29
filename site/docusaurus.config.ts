@@ -34,6 +34,18 @@ const versionOptions = released
       versions: { current: { label: next, banner: 'none' as const } },
     };
 
+// The search plugin has no Persian. There it looks for plain words, and lunr's
+// own trimmer, which takes every letter outside A to Z for punctuation, has to
+// be taught the letters of other scripts. The other languages have their own.
+const persian = process.env.DOCUSAURUS_CURRENT_LOCALE === 'fa';
+if (persian) {
+  const lunr = require('lunr');
+  const edges = /^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu;
+  const trim = (token: { update: (f: (s: string) => string) => unknown }) => token.update((s) => s.replace(edges, ''));
+  lunr.Pipeline.registerFunction(trim, 'trimmer-any-script');
+  lunr.trimmer = trim;
+}
+
 const config: Config = {
   title: 'Ghostlane',
   tagline: 'An open-source VPN app for the servers your provider gives you',
@@ -47,8 +59,14 @@ const config: Config = {
   onBrokenAnchors: 'throw',
   i18n: {
     defaultLocale: 'en',
-    locales: ['en', 'ru'],
-    localeConfigs: { en: { label: 'English' }, ru: { label: 'Русский' } },
+    locales: ['en', 'ru', 'fa'],
+    localeConfigs: {
+      // Each language says its own address: the Persian one is built apart
+      // (package.json), and a build of one language would else put it at the root.
+      en: { label: 'English', baseUrl: '/' },
+      ru: { label: 'Русский', baseUrl: '/ru/' },
+      fa: { label: 'فارسی', direction: 'rtl', baseUrl: '/fa/' },
+    },
   },
   markdown: {
     format: 'detect',
@@ -84,7 +102,7 @@ const config: Config = {
     require.resolve('@easyops-cn/docusaurus-search-local'),
     {
       hashed: true,
-      language: ['en', 'ru'],
+      language: persian ? ['en'] : ['en', 'ru'],
       indexBlog: false,
       indexPages: false,
       docsRouteBasePath: '/',
@@ -94,7 +112,7 @@ const config: Config = {
     },
   ]],
   themeConfig: {
-    image: 'img/og.png',
+    image: `img/og-${process.env.DOCUSAURUS_CURRENT_LOCALE || 'en'}.png`,
     colorMode: { defaultMode: 'dark', respectPrefersColorScheme: true },
     navbar: {
       title: 'Ghostlane',

@@ -1,0 +1,20 @@
+{
+  "title": {
+    "message": "Ghostlane"
+  },
+  "logo.alt": {
+    "message": ""
+  },
+  "item.label.Users": {
+    "message": "کاربران"
+  },
+  "item.label.Providers": {
+    "message": "ارائه‌دهندگان"
+  },
+  "item.label.Developers": {
+    "message": "توسعه‌دهندگان"
+  },
+  "item.label.What's new": {
+    "message": "تازه‌ها"
+  }
+}

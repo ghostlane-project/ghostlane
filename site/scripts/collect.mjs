@@ -13,16 +13,18 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const LANGS = ['en', 'ru'];
+export const LANGS = ['en', 'ru', 'fa'];
 export const SECTIONS = ['guide', 'providers', 'dev', 'whats-new'];
 export const MAX_VERSIONS = 10;
 const GITHUB = 'https://github.com/ghostlane-project/ghostlane';
 const PRIVACY = 'docs/privacy.md';
 const ONLY_ENGLISH = {
-  dev: 'Эта страница есть только на английском.',
-  other: 'Эта страница пока есть только на английском.',
+  ru: { dev: 'Эта страница есть только на английском.', other: 'Эта страница пока есть только на английском.' },
+  fa: { dev: 'این صفحه فقط به انگلیسی است.', other: 'این صفحه فعلاً فقط به انگلیسی است.' },
 };
-const PRIVACY_LABEL = { en: 'Privacy', ru: 'Конфиденциальность' };
+// Sections that are English on purpose in that language: no warning for them.
+const ENGLISH_ON_PURPOSE = { ru: ['dev'], fa: ['dev', 'providers', 'whats-new'] };
+const PRIVACY_LABEL = { en: 'Privacy', ru: 'Конфиденциальность', fa: 'حریم خصوصی' };
 const ALERTS = { NOTE: 'note', TIP: 'tip', IMPORTANT: 'warning', WARNING: 'warning', CAUTION: 'warning' };
 const IMAGE = /\.(png|jpe?g|webp|gif|svg)$/i;
 
@@ -96,6 +98,32 @@ export function mainHolding(repo, version) {
   return null;
 }
 
+/** The anchors of a document's headings, in order, as the site makes them. */
+function anchorsOf(text) {
+  const found = [];
+  outsideFences(text, (line) => {
+    const heading = /^#{1,6}[ \t]+(.*?)[ \t#]*$/.exec(line)?.[1];
+    if (heading !== undefined) {
+      found.push(heading.replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[`*]/g, '').toLowerCase()
+        .replace(/[^\p{L}\p{M}\p{N}\p{Pc}\- ]/gu, '').replace(/ /g, '-'));
+    }
+    return line;
+  });
+  return found;
+}
+
+/**
+ * An English page shown in another language may lead into a translated one:
+ * there the anchor is that of the heading in the same place.
+ */
+function translatedAnchor(source, lang, page, anchor) {
+  const own = `docs/site/${lang}/${page}`;
+  const english = `docs/site/en/${page}`;
+  if (!source.exists(own) || !source.exists(english)) return anchor;
+  const at = anchorsOf(source.read(english).toString('utf8')).indexOf(anchor);
+  return at < 0 ? anchor : anchorsOf(source.read(own).toString('utf8'))[at] ?? anchor;
+}
+
 /** Calls `edit` on every line that is not inside a code fence. */
 function outsideFences(text, edit) {
   let fence = null;
@@ -154,7 +182,7 @@ export function links(text, { from, to, lang, source, assets }) {
   const resolve = (target) => {
     if (/^([a-z][a-z0-9+.-]*:|#|\/\/)/i.test(target)) return target;
     const [file, anchor] = target.split('#');
-    const hash = anchor === undefined ? '' : `#${anchor}`;
+    let hash = anchor === undefined ? '' : `#${anchor}`;
     const at = path.posix.normalize(path.posix.join(path.posix.dirname(from), decodeURI(file)));
     const here = (page) => {
       const relative = path.posix.relative(path.posix.dirname(to), page);
@@ -165,10 +193,13 @@ export function links(text, { from, to, lang, source, assets }) {
     for (const tree of [root, 'docs/site/en/']) {
       if (at.startsWith(tree) && at.endsWith('.md')) {
         const page = at.slice(tree.length);
+        if (lang !== 'en' && from.startsWith('docs/site/en/') && anchor !== undefined) {
+          hash = `#${translatedAnchor(source, lang, page, anchor)}`;
+        }
         if (source.exists(at) || source.exists(`docs/site/en/${page}`)) return here(page);
       }
     }
-    const other = /^docs\/site\/(en|ru)\/(.+)\.md$/.exec(at);
+    const other = /^docs\/site\/(en|ru|fa)\/(.+)\.md$/.exec(at);
     if (other && source.exists(at)) {
       return `pathname://${other[1] === 'en' ? '' : `/${other[1]}`}/${other[2]}/${hash}`;
     }
@@ -203,6 +234,26 @@ function noteUnderTitle(text, note) {
   if (!title) return block + text;
   const end = title.index + title[0].length;
   return text.slice(0, end) + block + text.slice(end);
+}
+
+// The title and description a search engine shows for each page (seo.json).
+// A language without its own words for a page shows the English text there, and
+// takes the English words with it.
+const SEO = JSON.parse(fs.readFileSync(new URL('../seo.json', import.meta.url), 'utf8'));
+const NOTES = {
+  en: (v) => [`Ghostlane ${v}: what is new`, `What changed in version ${v} of the Ghostlane VPN app.`],
+  ru: (v) => [`Ghostlane ${v}: что нового`, `Что изменилось в версии ${v} VPN-приложения Ghostlane.`],
+};
+
+/** Front matter for search engines; the menu keeps the page's own heading. */
+export function seoOf(lang, section, page, text) {
+  const key = `${section}/${page}`;
+  const words = section === 'whats-new' && page !== 'index'
+    ? (NOTES[lang] ?? NOTES.en)(page)
+    : SEO[lang]?.[key] ?? SEO.en[key];
+  if (!words) return {};
+  const heading = /^# (.*)$/m.exec(text)?.[1].replace(/[*`]/g, '').trim();
+  return { title: words[0], description: words[1], sidebar_label: heading };
 }
 
 const newestFirst = (a, b) => b.localeCompare(a, 'en', { numeric: true });
@@ -241,6 +292,7 @@ export function firstPoints(text, count = 3) {
 const OVERVIEW = {
   en: { title: "What's new", lead: 'What changed in each version, newest first.', version: 'Version' },
   ru: { title: 'Что нового', lead: 'Что изменилось в каждой версии, новые сверху.', version: 'Версия' },
+  fa: { title: 'تازه‌ها', lead: 'آنچه در هر نسخه تغییر کرده، تازه‌ترین در بالا. متن تغییرها به انگلیسی است.', version: 'نسخهٔ' },
 };
 
 function overview(lang, versions) {
@@ -259,8 +311,8 @@ function write(file, data) {
 function collectState(source, list, outputs, warn) {
   const menus = {};
   const news = {};
-  const assets = { en: new Map(), ru: new Map() };
-  const releases = { en: [], ru: [] };
+  const assets = Object.fromEntries(LANGS.map((l) => [l, new Map()]));
+  const releases = Object.fromEntries(LANGS.map((l) => [l, []]));
 
   const put = (lang, section, page, from, extra, note) => {
     const to = `${section}/${page}.md`;
@@ -271,6 +323,7 @@ function collectState(source, list, outputs, warn) {
     // has never seen; a document not committed yet is dated now.
     const date = source.date(from) ?? new Date().toISOString();
     write(path.join(outputs[lang], to), frontMatter(text, {
+      ...seoOf(lang, section, page, text),
       custom_edit_url: `${GITHUB}/edit/main/${from}`,
       last_update: { date },
       ...extra,
@@ -293,8 +346,8 @@ function collectState(source, list, outputs, warn) {
         let note = null;
         if (lang !== 'en' && (!source.exists(from) || from === PRIVACY)) {
           from = from === PRIVACY ? PRIVACY : `docs/site/en/${section}/${page}.md`;
-          note = section === 'dev' ? ONLY_ENGLISH.dev : ONLY_ENGLISH.other;
-          if (section !== 'dev' && from !== PRIVACY) warn(`${section}/${page}: no ${lang} text, English is shown`);
+          note = section === 'dev' ? ONLY_ENGLISH[lang].dev : ONLY_ENGLISH[lang].other;
+          if (!ENGLISH_ON_PURPOSE[lang].includes(section) && from !== PRIVACY) warn(`${section}/${page}: no ${lang} text, English is shown`);
         }
         if (!source.exists(from)) throw new Error(`${from} is missing`);
         const label = from === PRIVACY ? { sidebar_label: PRIVACY_LABEL[lang] } : {};
@@ -312,7 +365,9 @@ function collectState(source, list, outputs, warn) {
           const newest = releases[lang][0]?.version;
           const date = (newest && source.date(`docs/site/en/whats-new/${newest}.md`)) || new Date().toISOString();
           write(path.join(outputs[lang], section, 'index.md'),
-            frontMatter(overview(lang, releases[lang]), { last_update: { date }, custom_edit_url: null }));
+            frontMatter(overview(lang, releases[lang]), {
+              ...seoOf(lang, section, 'index', overview(lang, releases[lang])), last_update: { date }, custom_edit_url: null,
+            }));
         }
         news[lang] = releases[lang][0] ?? null;
       }
@@ -341,15 +396,18 @@ export function entries(menus) {
 }
 
 export function collect({ repo, site, warn = (m) => console.warn(`warning: ${m}`), env = process.env }) {
-  const i18n = path.join(site, 'i18n/ru/docusaurus-plugin-content-docs');
+  const translated = LANGS.filter((l) => l !== 'en');
+  const i18n = (lang) => path.join(site, `i18n/${lang}/docusaurus-plugin-content-docs`);
+  const outputs = (en, folder) => ({ en, ...Object.fromEntries(translated.map((l) => [l, path.join(i18n(l), folder)])) });
   for (const dir of ['docs', 'versioned_docs', 'versioned_sidebars']) {
     fs.rmSync(path.join(site, dir), { recursive: true, force: true });
   }
   fs.rmSync(path.join(site, 'versions.json'), { force: true });
-  if (fs.existsSync(i18n)) {
-    for (const entry of fs.readdirSync(i18n)) {
+  for (const lang of translated) {
+    if (!fs.existsSync(i18n(lang))) continue;
+    for (const entry of fs.readdirSync(i18n(lang))) {
       if (entry === 'current' || entry.startsWith('version-')) {
-        fs.rmSync(path.join(i18n, entry), { recursive: true, force: true });
+        fs.rmSync(path.join(i18n(lang), entry), { recursive: true, force: true });
       }
     }
   }
@@ -361,8 +419,7 @@ export function collect({ repo, site, warn = (m) => console.warn(`warning: ${m}`
   const listTag = (ref) => (dir) => git(repo, ['ls-tree', '--name-only', ref, `${dir}/`]).split('\n')
     .filter((f) => f.endsWith('.md')).map((f) => path.posix.basename(f));
 
-  const current = collectState(treeSource(repo), listTree,
-    { en: path.join(site, 'docs'), ru: path.join(i18n, 'current') }, warn);
+  const current = collectState(treeSource(repo), listTree, outputs(path.join(site, 'docs'), 'current'), warn);
   write(path.join(site, 'sidebars.generated.json'), JSON.stringify(current.menus, null, 2));
 
   const versions = env.DOCS_WORKING ? [] : releaseVersions(repo);
@@ -370,10 +427,8 @@ export function collect({ repo, site, warn = (m) => console.warn(`warning: ${m}`
   let menus = current.menus;
   versions.forEach((version, index) => {
     const ref = (index === 0 && mainHolding(repo, version)) || `v${version}`;
-    const state = collectState(tagSource(repo, ref), listTag(ref), {
-      en: path.join(site, 'versioned_docs', `version-${version}`),
-      ru: path.join(i18n, `version-${version}`),
-    }, warn);
+    const state = collectState(tagSource(repo, ref), listTag(ref),
+      outputs(path.join(site, 'versioned_docs', `version-${version}`), `version-${version}`), warn);
     write(path.join(site, 'versioned_sidebars', `version-${version}-sidebars.json`), JSON.stringify(state.menus, null, 2));
     if (index === 0) ({ news, menus } = state);
   });

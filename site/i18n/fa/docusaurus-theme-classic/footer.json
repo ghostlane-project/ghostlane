@@ -1,0 +1,17 @@
+{
+  "link.item.label.Users": {
+    "message": "کاربران"
+  },
+  "link.item.label.Providers": {
+    "message": "ارائه‌دهندگان"
+  },
+  "link.item.label.Developers": {
+    "message": "توسعه‌دهندگان"
+  },
+  "link.item.label.What's new": {
+    "message": "تازه‌ها"
+  },
+  "link.item.label.Privacy": {
+    "message": "حریم خصوصی"
+  }
+}

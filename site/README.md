@@ -23,4 +23,11 @@ The notes of a release that is not out yet go to `docs/site/{en,ru}/whats-new/1.
 
 `npm ci --ignore-scripts && npm test && npm run collect && npm run build`, in this folder; the result is `build/`. `.github/workflows/docs-site.yml` does the same and publishes from `main` when the secret `DOCS_SITE_KEY` holds a deploy key of the Pages repository.
 
-The home page is `src/pages/index.js` (both languages), the look `src/css/custom.css`. The pictures of the first screen in `static/img/` (`phone-*`, `window-*`) and in `docs/site/pictures/` (`main-*`) are drawn after the app's screen, with made-up servers, so that no real service or address is in them; replace them with renders of the app under the same names. The other pictures of `docs/site/pictures/` are the app's own renders; the fonts in `static/fonts/` are cut from the app's (see `OFL.txt`).
+The home page is `src/pages/index.js` (all three languages), the look `src/css/custom.css`. Persian (`fa`) is right to left; it has the home page and the Users section, and shows the other pages in English with one Persian line on top. The fonts in `static/fonts/` are cut from the app's, and the Persian letters from Noto Sans Arabic, which the app's files do not hold (see `OFL.txt`). The search plugin has no Persian: there it looks for plain words.
+
+## Pictures
+
+The screens in `docs/site/pictures/` and `static/img/` are the app's own, drawn with made-up servers. To make them again for a release, from the repository's root:
+
+1. `OLCBOX_RENDER_DIR=$PWD/sharedUI/build/look OLCBOX_RENDER_FONTS=<folder with a colour emoji font and Noto Sans Arabic> ./gradlew :sharedUI:jvmTest --tests '*DocsPictures*'`;
+2. `python3 -I site/scripts/pictures.py` (Pillow with raqm, fontTools with brotli; another folder of renders may be given to it).

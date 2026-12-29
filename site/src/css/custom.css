@@ -9,6 +9,15 @@
 @font-face { font-family: 'GL Display'; font-weight: 600; font-display: swap; src: url('/fonts/grotesk-600-latin.woff2') format('woff2'); unicode-range: U+0000-024F,U+0300-036F,U+1E00-1EFF,U+2000-206F,U+20AC,U+2122,U+2190-2199,U+2212,U+2215,U+2318,U+2325,U+21E7,U+25CF,U+2713; }
 @font-face { font-family: 'GL Display'; font-weight: 700; font-display: swap; src: url('/fonts/grotesk-700-latin.woff2') format('woff2'); unicode-range: U+0000-024F,U+0300-036F,U+1E00-1EFF,U+2000-206F,U+20AC,U+2122,U+2190-2199,U+2212,U+2215,U+2318,U+2325,U+21E7,U+25CF,U+2713; }
 
+/* Persian and Arabic letters, for all three families. The weights are those of
+   the Latin faces: a face joins another's family only with the same ones. */
+@font-face { font-family: 'GL Sans'; font-weight: 400; font-display: swap; src: url('/fonts/arabic-400.woff2') format('woff2'); unicode-range: U+0600-06FF,U+0750-077F,U+FB50-FDFF,U+FE70-FEFF,U+200C-200F; }
+@font-face { font-family: 'GL Sans'; font-weight: 600; font-display: swap; src: url('/fonts/arabic-700.woff2') format('woff2'); unicode-range: U+0600-06FF,U+0750-077F,U+FB50-FDFF,U+FE70-FEFF,U+200C-200F; }
+@font-face { font-family: 'GL Mono'; font-weight: 400; font-display: swap; src: url('/fonts/arabic-400.woff2') format('woff2'); unicode-range: U+0600-06FF,U+0750-077F,U+FB50-FDFF,U+FE70-FEFF,U+200C-200F; }
+@font-face { font-family: 'GL Mono'; font-weight: 500; font-display: swap; src: url('/fonts/arabic-400.woff2') format('woff2'); unicode-range: U+0600-06FF,U+0750-077F,U+FB50-FDFF,U+FE70-FEFF,U+200C-200F; }
+@font-face { font-family: 'GL Display'; font-weight: 600; font-display: swap; src: url('/fonts/arabic-700.woff2') format('woff2'); unicode-range: U+0600-06FF,U+0750-077F,U+FB50-FDFF,U+FE70-FEFF,U+200C-200F; }
+@font-face { font-family: 'GL Display'; font-weight: 700; font-display: swap; src: url('/fonts/arabic-700.woff2') format('woff2'); unicode-range: U+0600-06FF,U+0750-077F,U+FB50-FDFF,U+FE70-FEFF,U+200C-200F; }
+
 /* The app's own colours: sharedUI/.../ui/theme/Color.kt and PkPalette.kt. */
 :root, html[data-theme='dark'] {
   --gl-ground: #07080d;
@@ -166,6 +175,10 @@ html[lang='ru'][class*='docs-doc-id-guide/'] .theme-doc-markdown header h1::befo
 html[lang='ru'][class*='docs-doc-id-providers/'] .theme-doc-markdown header h1::before { content: 'Продавцам'; }
 html[lang='ru'][class*='docs-doc-id-dev/'] .theme-doc-markdown header h1::before { content: 'Разработчикам'; }
 html[lang='ru'][class*='docs-doc-id-whats-new/'] .theme-doc-markdown header h1::before { content: 'Что нового'; }
+html[lang='fa'][class*='docs-doc-id-guide/'] .theme-doc-markdown header h1::before { content: 'کاربران'; }
+html[lang='fa'][class*='docs-doc-id-providers/'] .theme-doc-markdown header h1::before { content: 'ارائه‌دهندگان'; }
+html[lang='fa'][class*='docs-doc-id-dev/'] .theme-doc-markdown header h1::before { content: 'توسعه‌دهندگان'; }
+html[lang='fa'][class*='docs-doc-id-whats-new/'] .theme-doc-markdown header h1::before { content: 'تازه‌ها'; }
 
 /* Text */
 .markdown { --ifm-h1-font-size: 2.25rem; }
@@ -327,4 +340,19 @@ html[data-theme='light'] .markdown img[src*='-light'] { display: inline-block; }
 @media (max-width: 800px) {
   .gl-hero, .gl-cards--three { grid-template-columns: minmax(0, 1fr); }
   .gl-devices { width: min(260px, 100%); }
+}
+
+/* Persian, right to left. Docusaurus mirrors the layout; what must stay left
+   to right is code, keys and addresses, and joined letters take no spacing. */
+/*rtl:begin:ignore*/
+[dir='rtl'] code, [dir='rtl'] pre, [dir='rtl'] kbd { direction: ltr; unicode-bidi: isolate; }
+[dir='rtl'] pre { text-align: left; }
+/*rtl:end:ignore*/
+[dir='rtl'] * { letter-spacing: normal !important; }
+/* The search's list opens from the field towards the middle of the page: the
+   field is at the left end of the bar, and mirroring would open it outwards. */
+@media (min-width: 997px) {
+  /*rtl:begin:ignore*/
+  [dir='rtl'] .navbar__search [class*='dropdownMenu'] { left: 0 !important; right: auto !important; }
+  /*rtl:end:ignore*/
 }

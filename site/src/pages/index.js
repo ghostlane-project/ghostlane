@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import Layout from '@theme/Layout';
+import Head from '@docusaurus/Head';
 import ThemedImage from '@theme/ThemedImage';
 import Link from '@docusaurus/Link';
 import useBaseUrl from '@docusaurus/useBaseUrl';
@@ -106,6 +107,49 @@ const WORDS = {
     news: (v) => `Новое в ${v}`,
     all: 'Все версии',
   },
+  fa: {
+    title: 'Ghostlane: برنامهٔ VPN متن‌باز',
+    kicker: 'VPN متن‌باز',
+    lead: 'یک برنامهٔ VPN رایگان برای سرورهایی که ارائه‌دهنده‌تان می‌دهد، روی گوشی، رایانه، تلویزیون و روتر.',
+    download: 'دانلود',
+    add: 'افزودن سرورها',
+    phone: 'برنامه به سروری در آلمان وصل است و پایین آن فهرست کشورهاست',
+    gets: 'چه به دست می‌آورید',
+    cards: [
+      ['Input', 'هر فهرستی باز می‌شود', 'پیوند، کد QR یا فایل، حتی آنچه برای برنامهٔ دیگری ساخته شده.'],
+      ['MeetingRoom', 'داخل یک تماس تصویری پنهان می‌شود', 'olcRTC تونل را داخل تماسی در یک سرویس جلسه می‌برد.'],
+      ['Bolt', 'اتصال هوشمند', 'وقتی پروتکل یا سروری مسدود است، برنامه دیگری را برمی‌دارد.'],
+      ['SwapVert', 'قوانین خودتان', 'سایت‌های یک کشور مستقیم، یا فقط سایت‌های مسدود از تونل.'],
+      ['Shield', 'قطع اینترنت بدون VPN', 'وقتی VPN قطع است جلوی ترافیک را می‌گیرد، در اندروید، آیفون، مک و لینوکس.'],
+      ['Apps', 'هر جا که هستید', 'گوشی، رایانه، Android TV، سرور و روتر.'],
+    ],
+    who: 'از اینجا شروع کنید',
+    doors: [
+      ['guide', 'کاربران', 'نصب، افزودن سرورها، اتصال و این‌که اگر کار نکرد چه کنید.'],
+      ['providers', 'ارائه‌دهندگان', 'دکمهٔ صفحهٔ شما، آنچه برنامه از فهرست می‌خواند و محدودیت‌ها. صفحه‌ها انگلیسی‌اند.'],
+      ['dev', 'توسعه‌دهندگان', 'ساختن برنامه از کد منبع. صفحه‌ها انگلیسی‌اند.'],
+    ],
+    faq: 'پرسش و پاسخ',
+    questions: [
+      ['سرور را از کجا بیاورم؟', 'از یک ارائه‌دهنده. برنامه سرور خودش را ندارد.', '/guide/add-servers/', 'افزودن سرورها'],
+      ['باید پول بدهم؟', 'برنامه رایگان و متن‌باز است و چیزی برای خریدن ندارد. پول گرفتن یا نگرفتن ارائه‌دهنده بین شما و اوست.', '/guide/features/', 'برنامه چه می‌کند'],
+      ['فهرستی که برای برنامهٔ دیگری است کار می‌کند؟', 'معمولاً بله: برنامه پیوندها و فهرست‌های Xray، sing-box و Clash را می‌خواند.', '/guide/add-servers/', 'در فهرست چه می‌تواند باشد'],
+      ['وصل است ولی چیزی باز نمی‌شود؟', 'سرور یا پروتکل دیگر را امتحان کنید، فهرست را به‌روز کنید و مسیریابی را بررسی کنید.', '/guide/troubleshooting/', 'اگر کار نمی‌کند'],
+      ['برنامه چه چیزی جمع می‌کند؟', 'حساب کاربری و آمارگیری ندارد.', '/guide/privacy/', 'حریم خصوصی'],
+      ['چطور حذفش کنم؟', 'مثل هر برنامهٔ دیگر. در مک و لینوکس اول «قطع اینترنت بدون VPN» را خاموش کنید.', '/guide/troubleshooting/#چگونه-حذف-کنیم', 'چگونه حذف کنیم'],
+    ],
+    downloads: 'دانلود',
+    systems: [
+      ['آیفون و آیپد', [['App Store', 'https://apps.apple.com/app/id6795355210']]],
+      ['اندروید و Android TV', [['Google Play', 'https://play.google.com/store/apps/details?id=org.proofkit.app'], ['APK', `${FILE}Ghostlane-universal.apk`]]],
+      ['مک', [['پردازندهٔ Apple', `${FILE}Ghostlane-mac-arm64.dmg`], ['Intel', `${FILE}Ghostlane-mac-x64.dmg`]]],
+      ['ویندوز', [['فایل نصب', `${FILE}Ghostlane-win-x64.exe`]]],
+      ['لینوکس', [['AppImage', `${FILE}Ghostlane-linux-x64.AppImage`]]],
+      ['روتر و خط فرمان', [['همهٔ فایل‌ها', RELEASES]]],
+    ],
+    news: (v) => `تازه‌های ${v}`,
+    all: 'همهٔ نسخه‌ها',
+  },
 };
 
 // The place in `systems` of the visitor's own system, or null. Android first:
@@ -135,8 +179,32 @@ export default function Home() {
   };
   const icon = useBaseUrl('/img/icon.png');
   const systems = own === null ? words.systems : [words.systems[own], ...words.systems.filter((_, i) => i !== own)];
+  // For search engines: only what stands on this page.
+  const structured = [
+    {
+      '@context': 'https://schema.org',
+      '@type': 'SoftwareApplication',
+      name: 'Ghostlane',
+      description: words.lead,
+      applicationCategory: 'UtilitiesApplication',
+      operatingSystem: 'iOS, iPadOS, Android, macOS, Windows, Linux',
+      offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+    },
+    {
+      '@context': 'https://schema.org',
+      '@type': 'FAQPage',
+      mainEntity: words.questions.map(([question, answer]) => ({
+        '@type': 'Question', name: question, acceptedAnswer: { '@type': 'Answer', text: answer },
+      })),
+    },
+  ];
   return (
     <Layout title={words.title} description={words.lead} wrapperClassName="gl-home">
+      <Head>
+        {structured.map((data) => (
+          <script key={data['@type']} type="application/ld+json">{JSON.stringify(data)}</script>
+        ))}
+      </Head>
       <main>
         <section className="container gl-hero">
           <div>
@@ -205,7 +273,7 @@ export default function Home() {
           <section className="container">
             <h2 className="gl-label">{words.news(news.version)}</h2>
             <div className="gl-card">
-              <ul className="gl-news">
+              <ul className="gl-news" dir={currentLocale === 'fa' ? 'ltr' : undefined}>
                 {news.points.map((point) => <li key={point}>{point}</li>)}
               </ul>
               <p className="gl-files"><Link to={site.links['whats-new']}>{words.all}</Link></p>
