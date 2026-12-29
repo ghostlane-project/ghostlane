@@ -147,7 +147,7 @@ jobs:
           echo "GHOSTLANE_LEAKS_DEB=$PWD/dist/ghostlane-cli.deb" >> "$GITHUB_ENV"
 
       - name: The console's tunnel, asked
-        timeout-minutes: 25
+        timeout-minutes: 35
         if: matrix.what == 'console'
         env:
           GHOSTLANE_LEAKS: "1"

@@ -25,8 +25,8 @@ cleanup() {
   set +e
   if [ "$installed" = 1 ]; then
     journalctl -u ghostlane --no-pager -n 120
-    ghostlane disconnect
-    dpkg --purge ghostlane-cli > /dev/null
+    timeout 60 ghostlane disconnect
+    timeout 60 dpkg --purge ghostlane-cli > /dev/null
   fi
   world_down
   rm -rf "$WORK"

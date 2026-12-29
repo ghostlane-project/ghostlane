@@ -8,7 +8,8 @@
 # is its router, resolver and the internet: the canary ranges, the line's
 # server (Xray, VLESS REALITY, on 192.0.2.10:8444 and 8445, which sends all it
 # carries to sink.py) and sink.py. Connections the machine had before keep
-# their way by their source address, so that the runner stays connected.
+# their way by their source address, by a rule ahead of any tunnel's, so that
+# the runner stays connected.
 #
 # Needs: WORK (an empty directory), root, the path of an xray program in XRAY.
 # Set by world_up: RUN, LINK1, LINK2.
@@ -22,12 +23,34 @@ in_world() { ip netns exec "$WORLD" "$@"; }
 lk_say() { echo "leaks: $*"; }
 lk_die() { echo "::error::leaks: $*"; exit 1; }
 
+# What hangs while the machine's network is taken holds the runner too: it is
+# given up after an hour, and its log with it. After WORLD_LIMIT seconds the
+# watch says what was running and ends it, and world_down gives the network back.
+WORLD_LIMIT="${WORLD_LIMIT:-1200}"
+world_watch() {
+  local shell=$$ child
+  (
+    set +e
+    sleep "$WORLD_LIMIT" > /dev/null 2>&1 || exit 0
+    echo "::error::leaks: not over after $WORLD_LIMIT s. What was running:"
+    ps -eo pid,ppid,user:12,etimes,stat,args --forest | grep -v '\]$' | tail -n 150 | cut -c1-200
+    # the shell sees the signal once the command it waits for is gone
+    kill -TERM "$shell"
+    pkill -KILL -x java
+    for child in $(pgrep -P "$shell"); do [ "$child" = "$BASHPID" ] || kill -KILL "$child"; done
+    sleep 120 > /dev/null 2>&1 || exit 0
+    world_down
+    kill -KILL "$shell"
+  ) &
+  WATCH_PID=$!
+}
+
 # The pinned Xray of scripts/xray-servers.txt, unpacked into $1; prints its path.
 world_fetch_xray() {
   local version=26.4.25 sum
   sum="$(sed -n "s/^$version \([0-9a-f]\{64\}\)\$/\1/p" "$LK_DIR/../xray-servers.txt")"
   [ -n "$sum" ] || lk_die "no pinned Xray $version"
-  curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors -o "$1/xray.zip" \
+  curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors --max-time 120 -o "$1/xray.zip" \
     "https://github.com/XTLS/Xray-core/releases/download/v$version/Xray-linux-64.zip" || lk_die "Xray could not be fetched"
   echo "$sum  $1/xray.zip" | sha256sum -c - > /dev/null || lk_die "Xray's sha256 is not the pinned one"
   python3 -I -c 'import sys, zipfile; zipfile.ZipFile(sys.argv[1]).extract("xray", sys.argv[2])' "$1/xray.zip" "$1"
@@ -43,7 +66,8 @@ world_up() {
   done
   systemctl is-active --quiet systemd-resolved || lk_die "systemd-resolved does not run"
   # before the network changes
-  docker pull -q python:3-slim > /dev/null || lk_die "no container image"
+  timeout 300 docker pull -q python:3-slim > /dev/null || lk_die "no container image"
+  world_watch
 
   ETH="$(ip -4 route show default | awk '{print $5; exit}')"
   GATE="$(ip -4 route show default | awk '{print $3; exit}')"
@@ -80,7 +104,7 @@ world_up() {
   sysctl -qw net.ipv4.ip_forward=1
   # any user may ask by an ICMP socket
   sysctl -qw net.ipv4.ping_group_range="0 2147483647"
-  ip rule add from "$ETH_ADDR" lookup 100 priority 90
+  ip rule add from "$ETH_ADDR" lookup 100 priority 4
   ip rule add iif back0 lookup 100 priority 50
   ip route add default via "$GATE" dev "$ETH" table 100
   iptables -t nat -I POSTROUTING -s 10.232.9.2 -o "$ETH" -j MASQUERADE
@@ -344,13 +368,14 @@ PY
 
 world_down() {
   set +e
+  [ -n "${WATCH_PID:-}" ] && { pkill -P "$WATCH_PID"; kill "$WATCH_PID"; } 2> /dev/null
   exec 7>&- 2> /dev/null
   [ -n "${CAPTURE_PID:-}" ] && kill "$CAPTURE_PID" 2> /dev/null
   ip route del default via 10.231.0.1 dev phys0 2> /dev/null
   ip -6 route del default via fd00:231::1 dev phys0 2> /dev/null
   resolvectl revert phys0 2> /dev/null
   [ -n "${ETH:-}" ] && resolvectl default-route "$ETH" true 2> /dev/null
-  ip rule del priority 90 2> /dev/null
+  ip rule del priority 4 2> /dev/null
   ip rule del priority 50 2> /dev/null
   ip route flush table 100 2> /dev/null
   iptables -t nat -D POSTROUTING -s 10.232.9.2 -o "${ETH:-eth0}" -j MASQUERADE 2> /dev/null

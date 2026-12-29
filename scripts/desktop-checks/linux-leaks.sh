@@ -32,7 +32,7 @@ if [ "${1:-}" != as-root ]; then
   chmod 0777 "$work"
   sudo -E bash "${BASH_SOURCE[0]}" as-root "$work" &
   side=$!
-  for _ in $(seq 600); do
+  for _ in $(seq 1200); do
     [ -f "$work/world.ready" ] && break
     kill -0 "$side" 2> /dev/null || exit 1
     sleep 0.5
@@ -61,13 +61,28 @@ if [ "${1:-}" != as-root ]; then
 fi
 
 WORK="$2"
+WORLD_LIMIT=600
 # shellcheck source=../leak-checks/linux-world.sh
 . "$root/scripts/leak-checks/linux-world.sh"
 cleanup() {
   set +e
   : > "$WORK/abort"
+  tunnel_down
   world_down
 }
+# The app takes its tunnel away itself; this is for a run that was cut short.
+tunnel_down() {
+  local ip
+  [ -f "$WORK/test.done" ] || sleep 5
+  pkill -9 -x hev
+  nft delete table inet ghostlane_app
+  for ip in "ip -4" "ip -6"; do
+    while $ip rule del pref 10; do :; done
+    while $ip rule del pref 20; do :; done
+    $ip route flush table 51820
+  done
+  ip link del ghostlane-ks0
+} > /dev/null 2>&1
 trap cleanup EXIT
 trap 'exit 1' INT TERM
 XRAY="$(world_fetch_xray "$WORK")"
