@@ -134,6 +134,7 @@ in this document.
 | `rust-windows-sys.yml` | `rust/all`, by hand | K9, adapter counters, proxy, firewall rule |
 | `rust-windows-tun.yml` | `rust/all`, by hand | K9, the tunnel |
 | `rust-windows-lab.yml` | pushes to its own file, by hand | hev with Wintun, evidence only |
+| `linux-leaks.yml`, `mac-leaks.yml`, `windows-leaks.yml`, `android-leaks.yml` | from the release, `rust/all`, by hand | what leaves the machine beside the tunnel: a capture of the way out while every kind of question is asked at each moment of a session (`scripts/leak-checks/`). With the guard left out (`without_guard`, `without_hold`) the run must be red |
 | `windows-installer.yml` | pull requests to its scripts (first job), by hand | K9, the installers |
 | `gate.yml` | releases, daily, pin changes, by hand | the release gate |
 | `gate-fakes.yml` | from the gate, `rust/all`, by hand | K4 on fakes |
@@ -144,5 +145,8 @@ in this document.
 | `winget.yml` | when a release becomes full, by hand | the Windows Package Manager catalogue |
 | `hev-tunnel.yml` | by hand, once per pin | hev for iOS |
 | `cli-repo.yml` | by hand | the apt and dnf repositories |
+| `cli-repo-resign.yml` | weekly, by hand | signs the apt index again before its date ends; no package changes |
 | `play-listing.yml` | by hand | the Play listing |
 | `dependabot-auto-merge.yml` | after PR Checks | merges a dependency update |
+| `dependency-graph.yml` | `main`, `rust/all`, when the build files change | tells GitHub which Kotlin and Java packages the app uses, so that a known hole in one raises an alert |
+| `docs-site.yml` | pull requests, `main`, when the documents or the site change | the documentation site builds, no broken link ([site/README.md](../../site/README.md)) |

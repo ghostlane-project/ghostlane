@@ -82,6 +82,8 @@ updates:
     directory: "/site"
     schedule:
       interval: "monthly"
+    cooldown:
+      default-days: 7
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-patch"]
