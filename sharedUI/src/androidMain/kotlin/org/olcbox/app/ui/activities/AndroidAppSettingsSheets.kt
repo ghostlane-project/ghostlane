@@ -29,6 +29,7 @@ import multiplatform_app.sharedui.generated.resources.always_on_vpn_value_blocki
 import multiplatform_app.sharedui.generated.resources.always_on_vpn_value_off
 import multiplatform_app.sharedui.generated.resources.always_on_vpn_value_on
 import multiplatform_app.sharedui.generated.resources.lockdown_bypass_note
+import multiplatform_app.sharedui.generated.resources.lockdown_offer
 import multiplatform_app.sharedui.generated.resources.lockdown_unselected_note
 import multiplatform_app.sharedui.generated.resources.apps_count
 import multiplatform_app.sharedui.generated.resources.apps_no_match
@@ -489,6 +490,19 @@ private fun ConnectionSettingsContent(
             enabled = enabled,
             onClick = { openSystemVpnSettings(context) }
         )
+        // Said once, beside the row that leads there, to whoever has not got
+        // Android's own block: it holds when the app is not there to.
+        val offer = remember { !context.lockdownWasOffered() }
+        val without = systemVpnMode.killSwitch().let { it == SystemKillSwitch.Off || it == SystemKillSwitch.On }
+        if (offer && without) {
+            LaunchedEffect(Unit) { context.rememberLockdownOffer() }
+            Text(
+                text = stringResource(Res.string.lockdown_offer),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(horizontal = 4.dp)
+            )
+        }
         val offlineNote = lockdownNote(
             mode = systemVpnMode,
             proxySelected = splitTunnelSettings.mode == AndroidSplitTunnelMode.ProxySelected,
@@ -1751,4 +1765,14 @@ private fun openSystemVpnSettings(context: android.content.Context) {
         }.isSuccess
         if (opened) return
     }
+}
+
+private const val OFFERS = "offers"
+private const val LOCKDOWN_OFFERED = "lockdown_offered"
+
+private fun android.content.Context.lockdownWasOffered(): Boolean =
+    getSharedPreferences(OFFERS, android.content.Context.MODE_PRIVATE).getBoolean(LOCKDOWN_OFFERED, false)
+
+private fun android.content.Context.rememberLockdownOffer() {
+    getSharedPreferences(OFFERS, android.content.Context.MODE_PRIVATE).edit().putBoolean(LOCKDOWN_OFFERED, true).apply()
 }

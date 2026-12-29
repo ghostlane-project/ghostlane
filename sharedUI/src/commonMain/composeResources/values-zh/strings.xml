@@ -196,6 +196,7 @@
     <string name="location_vp8_options">VP8 选项</string>
     <string name="location_vp8_options_subtitle">微调流的性能</string>
     <string name="lock_admin">退出管理员模式</string>
+    <string name="lockdown_offer">Android 还可以阻止 VPN 之外的所有连接，这样即使应用停止，手机上的数据也不会外流。请在 Android 的 VPN 设置中开启“始终开启的 VPN”和“屏蔽未使用 VPN 的所有连接”。</string>
     <string name="lockdown_bypass_note">Android 正在拦截未经 VPN 的连接，因此被排除在 VPN 之外的应用无法联网。</string>
     <string name="lockdown_unselected_note">Android 正在拦截未经 VPN 的连接，因此所有未选入 VPN 的应用都无法联网。</string>
     <string name="logs_copied">日志已复制到剪贴板</string>
