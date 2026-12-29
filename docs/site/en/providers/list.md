@@ -4,6 +4,8 @@ What the body of your list may hold, with an example for every scheme.
 
 The body is a list of links, one to a line, plain or base64. It can also be a whole config of another client.
 
+The app takes at most 2000 servers from one list and leaves out a server that points at the customer's own device (such as `127.0.0.1`). It tells the customer what it left out. Serve the list over `https://`: for a plain `http://` address outside the customer's own network the app asks before adding it, and it sends no device headers over `http://`.
+
 ## One line per server
 
 ```text

@@ -2,13 +2,15 @@
 
 What the app sends about a device, and the answers a device limit can give.
 
-Every fetch of the list carries:
+Every fetch of an `https://` list carries:
 
 | Header | Value |
 | --- | --- |
 | `User-Agent` | `Ghostlane/<version> (olcbox)`. The command-line client sends `Ghostlane-cli/<version> (linux)`. |
 | `x-hwid` | An identifier of this installation, the same on every fetch. It is not a hardware identifier ([Privacy](../../../privacy.md)). |
 | `x-device-os`, `x-ver-os`, `x-device-model` | The system, its version and the device's model. |
+
+Over plain `http://` the app sends the `User-Agent` only, so such a list cannot count devices.
 
 A panel that limits devices refuses with one header, on any status:
 
