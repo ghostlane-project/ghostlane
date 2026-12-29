@@ -523,8 +523,13 @@ pub fn fetch(
     url: &str,
     device: &Device,
 ) -> Result<(Vec<u8>, Headers), FetchError> {
+    // A list asked over https is answered over https all the way: a redirect to
+    // plain http is refused before anything is sent over it.
     let mut request = agent
         .get(url)
+        .config()
+        .https_only(scheme_is_https(url))
+        .build()
         .header("User-Agent", user_agent)
         .header("Accept", "text/plain, */*");
     for (name, value) in
