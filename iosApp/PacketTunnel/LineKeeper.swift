@@ -103,6 +103,12 @@ final class LineKeeper: @unchecked Sendable {
         }
     }
 
+    /// Waits until what `end` queued is done: a `begin` right after it would
+    /// otherwise have its files removed by the clean-up of the session before.
+    func drain() {
+        queue.sync {}
+    }
+
     /// The network under the tunnel moved, or went.
     func path(usable: Bool) {
         lock.lock()

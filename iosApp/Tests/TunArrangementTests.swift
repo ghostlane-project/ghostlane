@@ -57,6 +57,21 @@ enum TunArrangementTests {
               "olcrtc.json: the Rust olcRTC client behind hev")
         check(TunArrangement.decide(coreConfig: nil, olcrtcSocks: nil) == .refused(TunArrangement.noLine),
               "neither file: refused")
+        // What the running tunnel takes in place: only what the hev that runs
+        // is already set for.
+        let onCore = TunArrangement.engineBehindHev(.core, coreSocks)
+        let onRoom = TunArrangement.engineBehindHev(.olcrtc, olcrtc)
+        let onExt = TunArrangement.engineBehindHev(.ext, olcrtc)
+        check(onCore.canBeReplaced(by: onCore), "a line of the core for another")
+        check(onRoom.canBeReplaced(by: onRoom), "a room for another")
+        check(!onCore.canBeReplaced(by: onRoom) && !onRoom.canBeReplaced(by: onCore), "another UDP mode and login")
+        check(!onCore.canBeReplaced(by: .engineBehindHev(.core, LoopbackSocks(port: 20810, username: "cu", password: "cp"))),
+              "another port")
+        check(!onCore.canBeReplaced(by: .engineBehindHev(.core, LoopbackSocks(port: 10810, username: "cu", password: "new"))),
+              "another password")
+        check(!onExt.canBeReplaced(by: onExt) && !onRoom.canBeReplaced(by: onExt), "the external module's line")
+        check(!onCore.canBeReplaced(by: .refused(TunArrangement.noLine)), "no line")
+
         // An olcrtc.json the app marked for the external module: the module
         // behind hev, on the port and login of that start, as plain SOCKS5.
         check(TunArrangement.decide(coreConfig: nil, olcrtcSocks: olcrtc, externalModule: true) == .engineBehindHev(.ext, olcrtc),

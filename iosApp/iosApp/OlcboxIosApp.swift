@@ -502,10 +502,19 @@ final class PacketTunnelController: ObservableObject {
     ///
     /// Starting an already-running tunnel does nothing at all, and the
     /// extension keeps the config it was launched with — which looks exactly
-    /// like a working VPN that does not change your IP. So what is running is
-    /// stopped first, and what "running" means is asked of the system: a flag
-    /// this object kept of its own starts was false on every fresh launch,
-    /// including one over a tunnel that was very much running.
+    /// like a working VPN that does not change your IP. And "running" is asked
+    /// of the system: a flag this object kept of its own starts was false on
+    /// every fresh launch, including one over a tunnel that was very much
+    /// running.
+    ///
+    /// A tunnel that is up, with the profile as this start wants it, is kept:
+    /// the extension is told to take up the files just written, and changes the
+    /// engine behind it (`reload`). The interface never goes, so nothing leaves
+    /// the phone beside it. What follows is for when that cannot be done: no
+    /// tunnel up, another setting of the kill switch, a line that needs other
+    /// settings of the tunnel (another kind of line, the external module), an
+    /// extension that does not know the question, or a new engine that would
+    /// not start. Then what is running is stopped first.
     ///
     /// Without the kill switch that is a stop and a start. With it, the stop
     /// must not be the one a Disconnect makes. That one switches on-demand
@@ -527,12 +536,21 @@ final class PacketTunnelController: ObservableObject {
     /// `onlyIfDown` is the app's own reconnect asking: it wants a tunnel, and
     /// one that is up, or that iOS is bringing up from these same files, is
     /// that tunnel.
-    func replace(killSwitch: Bool, onlyIfDown: Bool) async {
+    ///
+    /// `stopAsked`: whether a stop has been asked for since this start was.
+    func replace(killSwitch: Bool, onlyIfDown: Bool, stopAsked: () -> Bool) async {
         await readProfileAgain()
         // Read here, with no await before the stop that acts on it.
         let before = manager?.connection.status ?? .invalid
         let down = before == .disconnected || before == .invalid
         if onlyIfDown, !down, before != .disconnecting { return }
+
+        if before == .connected || before == .reasserting, profileIsAsWanted(killSwitch: killSwitch) {
+            switch await reload(stopAsked: stopAsked) {
+            case .done, .abandoned: return
+            case .startAnew: break
+            }
+        }
 
         if killSwitch, switchIsUp {
             if !down, let manager {
@@ -555,6 +573,77 @@ final class PacketTunnelController: ObservableObject {
         // start, which has to find the profile as this start wants it.
         await apply(killSwitch: killSwitch)
         await start()
+    }
+
+    /// Whether nothing would be written into the profile for this start.
+    private func profileIsAsWanted(killSwitch: Bool) -> Bool {
+        guard let manager, manager.isEnabled, manager.isOnDemandEnabled == killSwitch,
+              let proto = manager.protocolConfiguration as? NETunnelProviderProtocol
+        else { return false }
+        return ProfileFlags(killSwitch: killSwitch).isWritten(in: proto)
+    }
+
+    private enum Reload { case done, startAnew, abandoned }
+
+    /// The extension's answer to `reload` that is being waited for.
+    private var waitingReload: ReloadAnswer?
+
+    /// As long as a room may take to open, and a little.
+    private static let reloadTimeout: UInt64 = 45_000_000_000
+
+    /// Has the running extension take up the files just written. An extension
+    /// of an older version answers nothing, and that is a `startAnew`.
+    private func reload(stopAsked: () -> Bool) async -> Reload {
+        guard let session = manager?.connection as? NETunnelProviderSession else { return .startAnew }
+        let answer = ReloadAnswer()
+        waitingReload = answer
+        defer { waitingReload = nil }
+        // One asked for before there was anything to abandon.
+        if stopAsked() { return .abandoned }
+        let timeout = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: Self.reloadTimeout)
+            answer.give(.startAnew)
+        }
+        defer { timeout.cancel() }
+        return await withCheckedContinuation { continuation in
+            answer.wait(continuation)
+            do {
+                try session.sendProviderMessage(Data(#"{"type":"reload"}"#.utf8)) { reply in
+                    let done = reply == Data("ok".utf8)
+                    Task { @MainActor in answer.give(done ? .done : .startAnew) }
+                }
+            } catch {
+                log.error("reload not sent: \(error.localizedDescription, privacy: .public)")
+                answer.give(.startAnew)
+            }
+        }
+    }
+
+    /// A stop was asked for: whatever waits for a reload stops waiting, so the
+    /// stop is not held behind it, and starts nothing.
+    func abandonReload() {
+        waitingReload?.give(.abandoned)
+    }
+
+    /// The first answer of the several that can come.
+    @MainActor private final class ReloadAnswer {
+        private var continuation: CheckedContinuation<Reload, Never>?
+        private var early: Reload?
+
+        func wait(_ continuation: CheckedContinuation<Reload, Never>) {
+            if let early {
+                continuation.resume(returning: early)
+            } else {
+                self.continuation = continuation
+            }
+        }
+
+        func give(_ value: Reload) {
+            guard early == nil else { return }
+            early = value
+            continuation?.resume(returning: value)
+            continuation = nil
+        }
     }
 
     /// Whether the profile, as loaded, has the kill switch in it: on-demand
@@ -1020,9 +1109,12 @@ final class SwiftPacketTunnelBridge: NSObject, @unchecked Sendable, IosPacketTun
         // `lastOperation`.
         Self.operationLock.lock()
         let before = Self.lastOperation
+        let stopsBefore = Self.stopCount
         let asked: Task<Void, Never> = Task { @MainActor in
             _ = await before?.value
-            await Self.controller.replace(killSwitch: killSwitch, onlyIfDown: onlyIfDown)
+            await Self.controller.replace(killSwitch: killSwitch, onlyIfDown: onlyIfDown) {
+                Self.asked().stops != stopsBefore
+            }
         }
         Self.lastOperation = asked
         Self.operationLock.unlock()
@@ -1139,6 +1231,8 @@ final class SwiftPacketTunnelBridge: NSObject, @unchecked Sendable, IosPacketTun
         Self.operationLock.lock()
         defer { Self.operationLock.unlock() }
         let before = Self.lastOperation
+        // Out of turn: the stop's turn comes after a start that may be waiting.
+        Task { @MainActor in Self.controller.abandonReload() }
         let stop: Task<Void, Never> = Task { @MainActor in
             _ = await before?.value
             await Self.controller.stop()
