@@ -23,8 +23,7 @@ name: Release gate
 # folded into the report as the client `rust` beside the Go legs' own.
 #
 # The Rust client (D12, K4): the `fakes` job (gate-fakes.yml) runs the shipped ghostlane-engine
-# as the engine suite's client against the fake carriers that
-# scripts/gate-fakes.sh lists, with no room
+# as the engine suite's client against the fake carriers that job lists, with no room
 # and no secret, in every run that is not skipped by request, a dry run
 # included: it is the dry run's only leg. The verdict folds its reports into
 # the gate report as the client `rust` and fails a report that has none.

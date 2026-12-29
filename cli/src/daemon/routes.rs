@@ -131,10 +131,7 @@ impl Routes for RulesRoutes {
     }
 
     fn tun_alive(&self) -> bool {
-        self.tun
-            .held()
-            .as_ref()
-            .is_none_or(|(_, hev)| hev.alive())
+        self.tun.held().as_ref().is_none_or(|(_, hev)| hev.alive())
     }
 
     fn watch(&self, id: usize) -> Result<(), String> {
