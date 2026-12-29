@@ -1,5 +1,6 @@
 package org.olcbox.app.vpn.desktop
 
+import org.junit.Assume
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -12,6 +13,29 @@ import kotlin.test.assertTrue
  * scripts/desktop-checks/linux-tun.sh runs both with the real hev.
  */
 class LinuxTunControllerTest {
+    // Linux before 5.13 has no match for a group of cgroup v2 (Debian 11). Left at that, the app could not
+    // ask for the name of a server it changes to, nor a room's engine for its service's.
+    @Test
+    fun aFirewallThatCannotNameTheAppsGroupIsGivenTheOlderKind() {
+        for (killSwitch in listOf(false, true)) {
+            val script = LinuxTunController.upScriptContent(killSwitch = killSwitch, appPid = 4321)
+            val tried = listOf(
+                """guard "${'$'}mark" | nft -f - 2>/dev/null; then""",
+                """if ! classed || ! guard "${'$'}mark" | nft -f -; then""",
+                "the app could not be marked",
+                """guard "" | nft -f - || fail""",
+            ).map(script::indexOf)
+            assertTrue(tried.all { it >= 0 } && tried == tried.sorted(), "the marks are tried in turn: $tried")
+            assertTrue("mark=\"meta cgroup ${LinuxTunController.BESIDE_CLASS} accept\"" in script)
+            assertTrue("todo=4321" in script, "the app itself is put into the group")
+            Assume.assumeTrue(java.io.File("/bin/sh").exists())
+            val check = ProcessBuilder("/bin/sh", "-n").redirectErrorStream(true).start()
+            check.outputStream.use { it.write(script.toByteArray()) }
+            val said = check.inputStream.bufferedReader().readText()
+            assertEquals(0, check.waitFor(), said)
+        }
+    }
+
     // What hev was given before the Rust engine, to the byte: the Go engines'
     // tunnel is not changed by it.
     @Test

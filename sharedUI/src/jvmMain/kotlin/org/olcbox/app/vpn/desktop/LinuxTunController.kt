@@ -729,6 +729,14 @@ internal class LinuxTunController(
         /** The control group of the app and its engine, which may ask the network's resolver. */
         const val BESIDE_GROUP = "ghostlane-beside"
 
+        /**
+         * The same group for a system whose firewall cannot name a group of
+         * cgroup v2 (Linux before 5.13), or that has none: the class of its
+         * sockets, and where the older groups are mounted when nobody has.
+         */
+        const val BESIDE_CLASS = 1735131137L
+        const val CLASSES_DIR = "/run/ghostlane-net-cls"
+
         /** What the up script says when it is done, and in front of why it is not. */
         const val UP_SAID = "ghostlane: up"
         const val UP_FAILED = "ghostlane: up failed: "
@@ -844,7 +852,9 @@ internal class LinuxTunController(
          * systemd-resolved binds its questions to a link. The one exception is
          * the mark of ours: the app and the programs it starts are put into a
          * control group of their own below the app's own ([BESIDE_GROUP]), so
-         * the engine can ask the network's resolver for its server's name. A
+         * the engine can ask the network's resolver for its server's name, and
+         * a room's engine for its service's. Where the firewall cannot name
+         * that group, the older kind of group marks them ([BESIDE_CLASS]). A
          * question to a resolver on the local network is turned into one for the
          * tun's resolver, so a machine or a container that was told the router
          * still finds names, through the tunnel.
@@ -992,6 +1002,30 @@ internal class LinuxTunController(
         private fun guardLines(appPid: Long): String = """
             fail() { printf '$UP_FAILED%s\n' "${'$'}1"; exit 1; }
             command -v nft >/dev/null 2>&1 || fail "nft is not installed (the nftables package), and without it names could leave outside the tunnel"
+            enter() {
+              todo=$appPid
+              while [ -n "${'$'}todo" ]; do
+                next=
+                for p in ${'$'}todo; do
+                  printf '%s\n' "${'$'}p" 2>/dev/null > "${'$'}1/cgroup.procs" || true
+                  for c in ${'$'}(cat /proc/"${'$'}p"/task/*/children 2>/dev/null); do next="${'$'}next ${'$'}c"; done
+                done
+                todo=${'$'}next
+              done
+            }
+            classed() {
+              classes=${'$'}(awk '${'$'}3 == "cgroup" && ${'$'}4 ~ /(^|,)net_cls(,|${'$'})/ { print ${'$'}2; exit }' /proc/mounts)
+              if [ -z "${'$'}classes" ]; then
+                classes=$CLASSES_DIR
+                mkdir -p "${'$'}classes" || return 1
+                mount -t cgroup -o net_cls net_cls "${'$'}classes" 2>/dev/null ||
+                  mount -t cgroup -o net_cls,net_prio net_cls "${'$'}classes" 2>/dev/null || return 1
+              fi
+              mkdir -p "${'$'}classes/$BESIDE_GROUP" 2>/dev/null || return 1
+              printf '%s\n' $BESIDE_CLASS 2>/dev/null > "${'$'}classes/$BESIDE_GROUP/net_cls.classid" || return 1
+              enter "${'$'}classes/$BESIDE_GROUP"
+              mark="meta cgroup $BESIDE_CLASS accept"
+            }
             mark=
             group=${'$'}(awk '${'$'}3 == "cgroup2" { print ${'$'}2; exit }' /proc/mounts)
             own=${'$'}(sed -n 's/^0:://p' /proc/$appPid/cgroup 2>/dev/null || true)
@@ -1001,15 +1035,7 @@ internal class LinuxTunController(
                 *) beside=${'$'}{own%/}/$BESIDE_GROUP ;;
               esac
               if mkdir -p "${'$'}group${'$'}beside" 2>/dev/null; then
-                todo=$appPid
-                while [ -n "${'$'}todo" ]; do
-                  next=
-                  for p in ${'$'}todo; do
-                    printf '%s\n' "${'$'}p" 2>/dev/null > "${'$'}group${'$'}beside/cgroup.procs" || true
-                    for c in ${'$'}(cat /proc/"${'$'}p"/task/*/children 2>/dev/null); do next="${'$'}next ${'$'}c"; done
-                  done
-                  todo=${'$'}next
-                done
+                enter "${'$'}group${'$'}beside"
                 beside=${'$'}{beside#/}
                 level=${'$'}(printf '%s\n' "${'$'}beside" | awk -F/ '{ print NF }')
                 mark="socket cgroupv2 level ${'$'}level \"${'$'}beside\" accept"
@@ -1044,9 +1070,11 @@ internal class LinuxTunController(
             }
             GUARD
             }
-            if [ -z "${'$'}mark" ] || ! guard "${'$'}mark" | nft -f -; then
-              echo "ghostlane: the app could not be marked, so its own name questions stay in the tunnel too"
-              guard "" | nft -f - || fail "the firewall refused the rules that keep names in the tunnel"
+            if [ -z "${'$'}mark" ] || ! guard "${'$'}mark" | nft -f - 2>/dev/null; then
+              if ! classed || ! guard "${'$'}mark" | nft -f -; then
+                echo "ghostlane: the app could not be marked, so its own name questions stay in the tunnel too"
+                guard "" | nft -f - || fail "the firewall refused the rules that keep names in the tunnel"
+              fi
             fi
         """.trimIndent()
 

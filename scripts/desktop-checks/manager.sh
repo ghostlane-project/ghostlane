@@ -441,6 +441,8 @@ for class in "${classes[@]}"; do tests+=(--tests "$package.$class"); done
 (cd "$root" && ./gradlew --stop) > /dev/null 2>&1 || true
 for class in "${classes[@]}"; do rm -f "$results/TEST-$package.$class.xml"; done
 
+# `ip netns exec` mounts a new /sys and no control groups in it, so the app is marked here
+# the way it is on a system without cgroup v2; linux-tun.sh has them.
 # As root: a mount namespace with the stand-in over resolvectl, the client
 # namespace, then the user again for Gradle and the test, whose own sudo -n
 # runs hev and the scripts as the app's does.

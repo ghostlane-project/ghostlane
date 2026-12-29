@@ -569,13 +569,15 @@ rm -f "$results/TEST-$class.xml"
 # the client namespace, then the user again for Gradle and the test, whose own sudo -n
 # runs hev and the scripts as the app's does.
 cat > "$work/as-user.py" <<'PY'
-import os, pwd, sys
+import os, pwd, subprocess, sys
 uid, gid, cwd, argv = int(sys.argv[1]), int(sys.argv[2]), sys.argv[3], sys.argv[4:]
 keep = {"LANG", "LC_ALL", "TZ", "TMPDIR", "CI", "GITHUB_ACTIONS", "RUNNER_TEMP", "RUNNER_OS", "RUNNER_ARCH",
         "LINUX_TUN_CHECK", "GHOSTLANE_ENGINE_BINARY", "GHOSTLANE_CORE_COMMIT", "OLCBOX_LINUX_PRIVILEGE"}
 secret = ("TOKEN", "SECRET", "PASSWORD", "KEY", "CREDENTIAL")
 env = {k: v for k, v in os.environ.items()
        if (k in keep or k.startswith(("JAVA_", "ANDROID_", "GRADLE_"))) and not any(w in k.upper() for w in secret)}
+# `ip netns exec` mounted a new /sys: the control groups the scripts mark the app by.
+subprocess.run(["mount", "-t", "cgroup2", "cgroup2", "/sys/fs/cgroup"], check=True)
 user = pwd.getpwuid(uid)
 env.update(HOME=os.environ["USER_HOME"], PATH=os.environ["USER_PATH"], USER=user.pw_name, LOGNAME=user.pw_name)
 os.setgroups(os.getgrouplist(user.pw_name, gid))
@@ -591,8 +593,6 @@ sudo -n -E env USER_PATH="$PATH" USER_HOME="$HOME" \
   OLCBOX_LINUX_PRIVILEGE=sudo \
   unshare --mount --propagation private -- \
   sh -c 'mount --rbind /run /run && mount -o remount,bind,noexec /run || exit 1
-    # `ip netns exec` mounts a new /sys: the control groups the scripts mark the app by.
-    mountpoint -q /sys/fs/cgroup || mount -t cgroup2 cgroup2 /sys/fs/cgroup || exit 1
     [ -z "$1" ] || mount --bind "$2" "$1" || exit 1; shift 2; exec "$@"' _ "$resolvectl_real" "$work/shim/resolvectl" \
   ip netns exec "$client" python3 -I "$work/as-user.py" "$(id -u)" "$(id -g)" "$root" \
   ./gradlew :sharedUI:jvmTest --rerun --offline --no-daemon --tests "$class" --stacktrace
