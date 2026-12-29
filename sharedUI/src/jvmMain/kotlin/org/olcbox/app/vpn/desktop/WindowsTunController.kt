@@ -378,7 +378,7 @@ internal class WindowsTunController(
             §ErrorActionPreference = 'Stop'
             §system = (Find-NetRoute -RemoteIPAddress '192.0.2.1' -ErrorAction SilentlyContinue | Select-Object -Last 1).InterfaceIndex
             try { §routes = @(Get-NetRoute -DestinationPrefix '0.0.0.0/0') }
-            catch { if (§_.CategoryInfo.Category -ne 'ObjectNotFound') { throw }; §routes = @() }
+            catch { if (§_.FullyQualifiedErrorId -notlike 'CmdletizationQuery_NotFound*') { throw }; §routes = @() }
             §routes |
               Where-Object { §_.InterfaceAlias -ne 'Olcbox' -and §_.InterfaceAlias -notlike 'Ghostlane-*' } |
               ForEach-Object {
