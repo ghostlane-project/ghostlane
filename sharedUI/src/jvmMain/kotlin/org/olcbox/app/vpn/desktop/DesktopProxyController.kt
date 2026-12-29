@@ -206,7 +206,8 @@ internal data class WindowsProxyState(
  * are the ones its tests have always read.
  */
 internal class WindowsProxyController(
-    private val proxy: WindowsSystemProxy = WindowsSystemProxy().also { it.journal = defaultJournal() },
+    private val proxy: WindowsSystemProxy =
+        WindowsSystemProxy(connection = SystemWinInet.here(), watcher = { restore, journal -> ProxyWatcher.start(restore, journal) }).also { it.journal = defaultJournal() },
 ) : DesktopProxyController {
     // Windows keeps the PAC path: WinINET parses the result list properly and falls
     // through unknown tokens, so it was never affected by the macOS problem.
@@ -272,7 +273,7 @@ internal class WindowsProxyController(
 }
 
 private suspend fun runCommand(command: List<String>): String = withContext(Dispatchers.IO) {
-    val process = ProcessBuilder(command)
+    val process = WindowsSystem.process(command)
         .redirectErrorStream(true)
         .start()
     val output = process.inputStream.bufferedReader().use { it.readText() }

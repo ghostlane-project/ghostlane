@@ -77,6 +77,7 @@ import multiplatform_app.sharedui.generated.resources.kill_switch
 import multiplatform_app.sharedui.generated.resources.kill_switch_note
 import multiplatform_app.sharedui.generated.resources.kill_switch_note_ios
 import multiplatform_app.sharedui.generated.resources.kill_switch_note_mac
+import multiplatform_app.sharedui.generated.resources.kill_switch_note_windows
 import multiplatform_app.sharedui.generated.resources.lan_choose_interface
 import multiplatform_app.sharedui.generated.resources.lan_connect_first
 import multiplatform_app.sharedui.generated.resources.lan_endpoint
@@ -1731,6 +1732,7 @@ private fun SubscriptionShareItem.subscriptionSummary(): String {
 internal fun killSwitchNote(os: String): StringResource = when (os) {
     "ios" -> Res.string.kill_switch_note_ios
     "macos" -> Res.string.kill_switch_note_mac
+    "windows" -> Res.string.kill_switch_note_windows
     else -> Res.string.kill_switch_note
 }
 

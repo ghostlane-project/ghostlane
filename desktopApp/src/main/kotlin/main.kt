@@ -241,14 +241,6 @@ fun main(args: Array<String>) {
 private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHandoff) = application {
     remember { watchForImportLinks(start) }
     remember { DesktopLinkRegistration.registerInBackground() }
-    // Configure JNA to find native libraries in resources
-    System.setProperty(
-        "jna.library.path",
-        System.getProperty("jna.library.path", "") +
-                File.pathSeparator +
-                File(System.getProperty("user.dir"), "native").absolutePath
-    )
-
     val dependencies = remember { DesktopAppDependencies(ownsMachine = !handoff.anotherCopyRuns) }
 
     // Cmd+Q reaches none of the handlers below.

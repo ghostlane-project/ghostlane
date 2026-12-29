@@ -99,12 +99,16 @@ internal suspend fun windowsPowerShell(script: String, timeoutSeconds: Long = 15
  * told, so the line never fails the script.
  */
 internal fun windowsPowerShellCommand(script: String): String =
-    "try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch {}\n$script"
+    "try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch {}\n" +
+        // The system's own modules and no others: a module in the person's folder could stand in for one.
+        "\$env:PSModulePath = \"\$PSHOME\\Modules\"\n$script"
 
 internal fun windowsPowerShellBlocking(script: String, timeoutSeconds: Long = 15): String {
-    val process = ProcessBuilder(
-        "powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command",
-        windowsPowerShellCommand(script)
+    val process = WindowsSystem.process(
+        listOf(
+            "powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command",
+            windowsPowerShellCommand(script)
+        )
     ).redirectErrorStream(true).start()
     process.outputStream.close()
     return outcome(process, "PowerShell", timeoutSeconds)

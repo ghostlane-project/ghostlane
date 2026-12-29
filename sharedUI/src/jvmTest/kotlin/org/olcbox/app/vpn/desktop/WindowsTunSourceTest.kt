@@ -26,9 +26,9 @@ class WindowsTunSourceTest {
         val manager = File("src/jvmMain/kotlin/org/olcbox/app/vpn/DesktopVpnManager.kt").readText().replace("\r\n", "\n") // Windows checks it out with both
         fun part(from: String, to: String) = manager.substringAfter(from).substringBefore(to).also { assertTrue(it.length < 6_000, from) }
 
-        assertTrue("beforeLaunch = ::spareServerPastTun" in part("            LineRequest(", "\n        )\n"), "before the line's program runs")
+        assertTrue("beforeLaunch = { spareServerPastTun(it, location) }" in part("            LineRequest(", "\n        )\n"), "before the line's program runs")
         assertTrue(
-            "windowsSpared(line.location).forEach { spareServerPastTun(it) }" in
+            "windowsSpared(line.location).forEach { spareServerPastTun(it, line.location) }" in
                 part("private suspend fun startDeadProcesses(", "\n    }\n"),
             "a line that runs already, when that program was heard of later"
         )

@@ -15,8 +15,10 @@ package org.olcbox.app.vpn.desktop
  *    engine is another program and keeps its own way out: it asks direct names
  *    through its own sockets, bound to the physical interface.
  *
- * What a program does on its own, with its own resolver address, follows the
- * default route into the tunnel like any packet. The guard is written in the
+ * A program that asks a resolver of its own choosing is not this guard's
+ * matter: the hold ([WindowsTrafficHold]) refuses it outside the tunnel, a
+ * resolver on the local network included, whose own route is closer than the
+ * tunnel's. The guard is written in the
  * journal before it is made, and [remove] and the sweeper take it away by
  * name, so a kill leaves nothing that the next start cannot find.
  */
@@ -61,7 +63,7 @@ internal class WindowsDnsGuard(
                     appendLine("§ErrorActionPreference = 'Stop'")
                     append(removeLines(announce = false))
                     appendLine("§ErrorActionPreference = 'Stop'")
-                    appendLine("§svchost = Join-Path §env:SystemRoot 'System32\\svchost.exe'")
+                    appendLine("§svchost = " + "${WindowsSystem.system32}\\svchost.exe".powershellString())
                     for (proto in listOf("UDP", "TCP")) {
                         for ((family, addresses) in listOf("4" to "@($v4)", "6" to "@('$ALL_IPV6')")) {
                             appendLine(
@@ -102,7 +104,7 @@ internal class WindowsDnsGuard(
 
         /** The lines that take the guard away by name; with [announce] each prints what it took. */
         fun removeLines(announce: Boolean): String = buildString {
-            val say = { what: String -> if (announce) "; ('$what' + §name)" else "" }
+            val say = { what: String -> if (announce) "; if (§?) { '$what' + §name }" else "" }
             appendLine("§ErrorActionPreference = 'SilentlyContinue'")
             appendLine(
                 "foreach (§r in @(Get-NetFirewallRule -Name '$RULE_PREFIX-*')) { " +

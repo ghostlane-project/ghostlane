@@ -39,10 +39,11 @@ internal fun desktopRulesHome(needsRules: Boolean): DesktopRulesHome =
 
 /**
  * Whether a room gets a front ([org.olcbox.app.net.core.CoreRoomFront]) that no rules ask for: in
- * proxy mode, when its port asks for the login of the settings. The system's proxy setting has no
- * place for a login that every browser reads. Written into the Windows proxy file, it made Chrome
- * and Edge drop the entry and go past the proxy, every site by the real address, while the app said
- * Connected. The front asks for no login and signs in to the room itself.
+ * proxy mode, always. A room's own listener speaks SOCKS5 alone, and programs on WinINET speak
+ * HTTP CONNECT or SOCKS4 there: without the front they ask every name themselves and get nothing.
+ * And the system's proxy setting has no place for a login that every browser reads: written into
+ * the Windows proxy file it made Chrome and Edge drop the entry and go past the proxy, every site by
+ * the real address, while the app said Connected. The front asks for no login and signs in to the
+ * room itself.
  */
-internal fun loginNeedsFront(isRoom: Boolean, byProxy: Boolean, username: String): Boolean =
-    isRoom && byProxy && username.isNotBlank()
+internal fun roomNeedsFront(isRoom: Boolean, byProxy: Boolean): Boolean = isRoom && byProxy

@@ -651,11 +651,9 @@ class LocationViewModel(
             // While a session is up the question goes through it, or is not asked:
             // beside the tunnel it would name the rooms to whoever watches the line.
             val way = ownRequestWay()
-            val through = (way as? OwnRequestWay.Through)?.let {
-                OlcrtcStatusClient(createProxyHttpClient(it.proxy, ownLogin = true))
-            }
             if (way == OwnRequestWay.Closed) return@launch
-            val ask = through ?: olcrtcStatus
+            val through = (way as? OwnRequestWay.Through)?.let { createProxyHttpClient(it.proxy, ownLogin = true) }
+            val ask = through?.let { OlcrtcStatusClient(it) } ?: olcrtcStatus
 
             val fetched = mutableMapOf<String, OlcrtcSlots>()
             val gone = mutableSetOf<String>()

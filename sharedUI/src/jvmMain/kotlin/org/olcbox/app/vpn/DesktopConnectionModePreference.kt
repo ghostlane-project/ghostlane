@@ -175,7 +175,9 @@ internal fun routingModesFor(os: DesktopOs): List<RoutingMode> =
  * ([org.olcbox.app.vpn.desktop.LinuxKillSwitch]), and the Mac's
  * ([org.olcbox.app.vpn.desktop.MacKillSwitch]) once the tunnel helper is
  * installed: its block is the helper's to hold, and without the helper there
- * is no tunnel for it to stand behind. Everywhere else the row is absent.
+ * is no tunnel for it to stand behind. And Windows'
+ * ([org.olcbox.app.vpn.desktop.WindowsTrafficHold]), whose block is this app's.
+ * Everywhere else the row is absent.
  */
 fun desktopKillSwitchOffered(): Boolean = killSwitchOfferedOn(
     DesktopPaths.os,
@@ -184,9 +186,9 @@ fun desktopKillSwitchOffered(): Boolean = killSwitchOfferedOn(
 )
 
 internal fun killSwitchOfferedOn(os: DesktopOs, macTunnelInstalled: Boolean = false): Boolean = when (os) {
-    DesktopOs.Linux -> true
+    DesktopOs.Linux, DesktopOs.Windows -> true
     DesktopOs.MacOS -> macTunnelInstalled
-    DesktopOs.Windows, DesktopOs.Other -> false
+    DesktopOs.Other -> false
 }
 
 /**

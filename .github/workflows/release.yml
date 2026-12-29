@@ -1801,6 +1801,15 @@ jobs:
     with:
       version: ${{ needs.release_version.outputs.version }}
 
+  # What leaves a Windows computer beside the tunnel, on the wire
+  # (windows-leaks.yml). No publication without it.
+  windows-leaks:
+    name: Windows leaks
+    needs: [plan]
+    permissions:
+      contents: read
+    uses: ./.github/workflows/windows-leaks.yml
+
   # The router CLI (openspec change ghostlane-router-client): the Rust program
   # and the core's engine with the rooms for mipsel (most cheap routers,
   # Keenetic and OpenWrt) and aarch64, built with the core's own router recipe
@@ -2953,6 +2962,7 @@ jobs:
       - build-android
       - build-ios
       - speed
+      - windows-leaks
     # Only a full build publishes. A partial run would otherwise replace the nightly
     # release with whichever platforms happened to be selected, silently dropping the
     # rest.
@@ -2983,6 +2993,7 @@ jobs:
       && needs.build-cli-router.result == 'success'
       && needs.build-android.result == 'success'
       && needs.build-ios.result == 'success'
+      && needs.windows-leaks.result == 'success'
       && needs.speed.outputs.broken != 'true' }}
     concurrency:
       group: publish-${{ github.repository }}-${{ needs.release_version.outputs.nightly_tag }}

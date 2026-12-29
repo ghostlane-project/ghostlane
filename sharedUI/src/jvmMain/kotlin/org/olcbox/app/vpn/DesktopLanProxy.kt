@@ -308,7 +308,7 @@ internal class DesktopLanProxy(
                 DesktopOs.MacOS -> listOf("sh", "-c", "gw=\$(route -n get default | awk '/gateway:/ {print \$2; exit}'); mac=\$(arp -n \"\$gw\" | awk 'NR==1 {print \$4}'); printf '%s|%s' \"\$gw\" \"\$mac\"")
                 DesktopOs.Other -> return null
             }
-            val process = ProcessBuilder(command).redirectErrorStream(true).start()
+            val process = org.olcbox.app.vpn.desktop.WindowsSystem.process(command).redirectErrorStream(true).start()
             check(process.waitFor(5, TimeUnit.SECONDS) && process.exitValue() == 0)
             process.inputStream.bufferedReader().use { it.readText() }.trim()
                 .lowercase().takeIf { it.contains('|') && !it.endsWith('|') }

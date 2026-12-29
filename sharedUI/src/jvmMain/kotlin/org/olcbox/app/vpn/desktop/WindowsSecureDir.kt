@@ -25,13 +25,13 @@ internal object WindowsSecureDir {
     /** SYSTEM and the Administrators group, by their well-known SIDs, so no language's names matter. */
     private val FULL_CONTROL = listOf("*S-1-5-18:(OI)(CI)F", "*S-1-5-32-544:(OI)(CI)F")
 
-    fun directory(programFiles: String? = System.getenv("ProgramFiles")): Path {
+    fun directory(programFiles: String? = WindowsSystem.programFiles): Path {
         val base = programFiles?.takeIf { it.isNotBlank() } ?: error("Windows names no Program Files directory")
         return Path.of(base).resolve(NAME)
     }
 
     /** The icacls call that leaves [dir] to SYSTEM and the administrators alone. */
-    fun aclCommand(dir: Path, systemRoot: String? = System.getenv("SystemRoot")): List<String> {
+    fun aclCommand(dir: Path, systemRoot: String? = WindowsSystem.windowsDirectory): List<String> {
         val windows = systemRoot?.trimEnd('\\')?.takeIf { it.isNotBlank() } ?: "C:\\Windows"
         return listOf("$windows\\System32\\icacls.exe", dir.toString(), "/inheritance:r", "/grant:r") + FULL_CONTROL
     }
@@ -44,8 +44,7 @@ internal object WindowsSecureDir {
     /** Whether this process runs at the high integrity level, which is what an accepted UAC prompt gives. */
     val elevated: Boolean by lazy {
         runCatching {
-            val systemRoot = System.getenv("SystemRoot")?.trimEnd('\\')?.takeIf { it.isNotBlank() } ?: "C:\\Windows"
-            val process = ProcessBuilder("$systemRoot\\System32\\whoami.exe", "/groups")
+            val process = ProcessBuilder("${WindowsSystem.system32}\\whoami.exe", "/groups")
                 .redirectErrorStream(true)
                 .start()
             process.outputStream.close()
