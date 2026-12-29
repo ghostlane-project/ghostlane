@@ -16,7 +16,7 @@ env:
 jobs:
   apple:
     name: apple, core ${{ matrix.commit }}
-    runs-on: macos-15
+    runs-on: xcode-27
     timeout-minutes: 90
     strategy:
       fail-fast: false
