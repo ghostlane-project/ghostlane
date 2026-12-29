@@ -68,6 +68,22 @@ class HostServerNamesTest {
         slowMs = slowMs,
     )
 
+    // Linux before 5.13: nothing the app asks passes beside its tunnel, and once the old line is stopped
+    // nothing passes in it. The address learned before that is what the new line is given.
+    @Test
+    fun aNameLearnedThroughTheTunnelIsThereWhenNobodyAnswersAnyMore(): Unit = runBlocking {
+        var lineUp = true
+        val names = names(
+            ask = { server -> if (!lineUp) emptyList() else if (server == "1.1.1.1") listOf("100.64.0.9") else listOf("192.0.2.44") },
+            system = { listOf("100.64.0.9") },
+        )
+        names.learnThroughTunnel("next.example")
+        lineUp = false
+        names.learnThroughTunnel("next.example")
+        assertEquals("192.0.2.44", names.address("next.example", own, "eth0"))
+        assertFailsWith<IllegalStateException> { names.address("never-asked.example", own, "eth0") }
+    }
+
     @Test
     fun aBoundLineIsNotGivenAnAddressTheTunnelMadeUp(): Unit = runBlocking {
         for ((os, made) in listOf(DesktopOs.Linux to "100.64.0.5", DesktopOs.Windows to "100.127.3.4", DesktopOs.MacOS to "198.19.0.7")) {

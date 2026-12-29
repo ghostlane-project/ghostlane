@@ -1094,6 +1094,10 @@ class DesktopVpnManager private constructor(
                 }
             }
 
+            // A room's engine asks for its service's name, a line for its server's.
+            val asksForName = isOlcrtc || serverEndpoint(location)?.let { !XrayConfig.isIpLiteral(it.first) } == true
+            if (desktopMode == DesktopMode.LinuxTun && asksForName) linuxTunController.letThisRunAsk()
+
             startFirstLine()
 
             if (requestGeneration != generation) {
@@ -2873,6 +2877,12 @@ class DesktopVpnManager private constructor(
                         "room as datagrams, which a room can lose: a lookup may take a retry until you " +
                         "disconnect and connect"
                 )
+            }
+
+            if (next.desktopMode == DesktopMode.LinuxTun && linuxTunController.namesStayInTunnel) {
+                // Once the old line is stopped nobody answers a question.
+                serverEndpoint(location)?.let { (host, _) -> engine.line.learnThroughTunnel(host) }
+                if (requestGeneration != generation) return false
             }
 
             // Nothing of the old line is left to bring back: not by a restart

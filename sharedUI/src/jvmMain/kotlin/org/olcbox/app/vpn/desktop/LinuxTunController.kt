@@ -96,6 +96,18 @@ internal class LinuxTunController(
     @Volatile private var held = false
 
     /**
+     * Whether the tunnel that stands takes the app's own name questions in
+     * with everybody's: Linux before 5.13 has no way to tell the app's packets
+     * apart ([BESIDE_GROUP]). A server's name can then be asked for only while
+     * a line still answers in the tunnel.
+     */
+    @Volatile var namesStayInTunnel = false
+        private set
+
+    /** A block found at start lets out the questions of the run that put it there, not of this one. */
+    @Volatile private var marksAnotherRun = false
+
+    /**
      * Whether the block is being held with no session's tunnel in front of it,
      * which is a machine whose traffic goes nowhere. Read off the two flags and
      * not off the routing table: the manager asks on its way to publishing a
@@ -391,6 +403,7 @@ internal class LinuxTunController(
     suspend fun findLeftoverBlock(): Boolean {
         if (routesInstalled) return false
         held = blockLeftStanding()
+        marksAnotherRun = held
         if (held) {
             addLog(
                 "Linux TUN: a kill switch block from a previous run is still in place and holds this machine's " +
@@ -398,6 +411,19 @@ internal class LinuxTunController(
             )
         }
         return held
+    }
+
+    /**
+     * Before a server or a room is asked for by name: under a block that an
+     * earlier run of the app left, this run is put in the place of that one,
+     * or its questions would be dropped with everybody's and the connect that
+     * ends the block would never get that far. Root does it, which is one more
+     * password, here alone.
+     */
+    suspend fun letThisRunAsk() {
+        if (!held || !marksAnotherRun) return
+        runPrivileged(LinuxRoot.cleanup(markScriptContent(), LinuxRoot.Then.Keep))
+        marksAnotherRun = false
     }
 
     /**
@@ -523,6 +549,7 @@ internal class LinuxTunController(
     }
 
     private fun logSaid(words: String) {
+        namesStayInTunnel = words.lineSequence().any { it == UNMARKED_SAID }
         words.lineSequence().filter { it.isNotBlank() && it != UP_SAID }.forEach { addLog("Linux TUN: $it") }
     }
 
@@ -729,17 +756,13 @@ internal class LinuxTunController(
         /** The control group of the app and its engine, which may ask the network's resolver. */
         const val BESIDE_GROUP = "ghostlane-beside"
 
-        /**
-         * The same group for a system whose firewall cannot name a group of
-         * cgroup v2 (Linux before 5.13), or that has none: the class of its
-         * sockets, and where the older groups are mounted when nobody has.
-         */
-        const val BESIDE_CLASS = 1735131137L
-        const val CLASSES_DIR = "/run/ghostlane-net-cls"
-
         /** What the up script says when it is done, and in front of why it is not. */
         const val UP_SAID = "ghostlane: up"
         const val UP_FAILED = "ghostlane: up failed: "
+
+        /** What the up script says where the firewall cannot let the app's own questions out. */
+        const val UNMARKED_SAID =
+            "ghostlane: the app could not be marked, so its own name questions stay in the tunnel too"
 
         /** The kill switch's dummy device ([LinuxKillSwitch]). */
         const val KILL_SWITCH_DEVICE = "ghostlane-ks0"
@@ -852,9 +875,7 @@ internal class LinuxTunController(
          * systemd-resolved binds its questions to a link. The one exception is
          * the mark of ours: the app and the programs it starts are put into a
          * control group of their own below the app's own ([BESIDE_GROUP]), so
-         * the engine can ask the network's resolver for its server's name, and
-         * a room's engine for its service's. Where the firewall cannot name
-         * that group, the older kind of group marks them ([BESIDE_CLASS]). A
+         * the engine can ask the network's resolver for its server's name. A
          * question to a resolver on the local network is turned into one for the
          * tun's resolver, so a machine or a container that was told the router
          * still finds names, through the tunnel.
@@ -998,34 +1019,14 @@ internal class LinuxTunController(
 
         private fun familyOf(network: String): String = if (':' in network) "-6" else "-4"
 
+        /** The guard on names alone, put in anew for the app of [appPid]: [letThisRunAsk]. */
+        internal fun markScriptContent(appPid: Long = ProcessHandle.current().pid()): String =
+            "#!/bin/sh\nset -eu\n" + guardLines(appPid) + "\n"
+
         /** The nft table of [upScriptContent], with the app put into the group it lets out. */
         private fun guardLines(appPid: Long): String = """
             fail() { printf '$UP_FAILED%s\n' "${'$'}1"; exit 1; }
             command -v nft >/dev/null 2>&1 || fail "nft is not installed (the nftables package), and without it names could leave outside the tunnel"
-            enter() {
-              todo=$appPid
-              while [ -n "${'$'}todo" ]; do
-                next=
-                for p in ${'$'}todo; do
-                  printf '%s\n' "${'$'}p" 2>/dev/null > "${'$'}1/cgroup.procs" || true
-                  for c in ${'$'}(cat /proc/"${'$'}p"/task/*/children 2>/dev/null); do next="${'$'}next ${'$'}c"; done
-                done
-                todo=${'$'}next
-              done
-            }
-            classed() {
-              classes=${'$'}(awk '${'$'}3 == "cgroup" && ${'$'}4 ~ /(^|,)net_cls(,|${'$'})/ { print ${'$'}2; exit }' /proc/mounts)
-              if [ -z "${'$'}classes" ]; then
-                classes=$CLASSES_DIR
-                mkdir -p "${'$'}classes" || return 1
-                mount -t cgroup -o net_cls net_cls "${'$'}classes" 2>/dev/null ||
-                  mount -t cgroup -o net_cls,net_prio net_cls "${'$'}classes" 2>/dev/null || return 1
-              fi
-              mkdir -p "${'$'}classes/$BESIDE_GROUP" 2>/dev/null || return 1
-              printf '%s\n' $BESIDE_CLASS 2>/dev/null > "${'$'}classes/$BESIDE_GROUP/net_cls.classid" || return 1
-              enter "${'$'}classes/$BESIDE_GROUP"
-              mark="meta cgroup $BESIDE_CLASS accept"
-            }
             mark=
             group=${'$'}(awk '${'$'}3 == "cgroup2" { print ${'$'}2; exit }' /proc/mounts)
             own=${'$'}(sed -n 's/^0:://p' /proc/$appPid/cgroup 2>/dev/null || true)
@@ -1035,7 +1036,15 @@ internal class LinuxTunController(
                 *) beside=${'$'}{own%/}/$BESIDE_GROUP ;;
               esac
               if mkdir -p "${'$'}group${'$'}beside" 2>/dev/null; then
-                enter "${'$'}group${'$'}beside"
+                todo=$appPid
+                while [ -n "${'$'}todo" ]; do
+                  next=
+                  for p in ${'$'}todo; do
+                    printf '%s\n' "${'$'}p" 2>/dev/null > "${'$'}group${'$'}beside/cgroup.procs" || true
+                    for c in ${'$'}(cat /proc/"${'$'}p"/task/*/children 2>/dev/null); do next="${'$'}next ${'$'}c"; done
+                  done
+                  todo=${'$'}next
+                done
                 beside=${'$'}{beside#/}
                 level=${'$'}(printf '%s\n' "${'$'}beside" | awk -F/ '{ print NF }')
                 mark="socket cgroupv2 level ${'$'}level \"${'$'}beside\" accept"
@@ -1070,11 +1079,9 @@ internal class LinuxTunController(
             }
             GUARD
             }
-            if [ -z "${'$'}mark" ] || ! guard "${'$'}mark" | nft -f - 2>/dev/null; then
-              if ! classed || ! guard "${'$'}mark" | nft -f -; then
-                echo "ghostlane: the app could not be marked, so its own name questions stay in the tunnel too"
-                guard "" | nft -f - || fail "the firewall refused the rules that keep names in the tunnel"
-              fi
+            if [ -z "${'$'}mark" ] || ! guard "${'$'}mark" | nft -f -; then
+              echo "$UNMARKED_SAID"
+              guard "" | nft -f - || fail "the firewall refused the rules that keep names in the tunnel"
             fi
         """.trimIndent()
 

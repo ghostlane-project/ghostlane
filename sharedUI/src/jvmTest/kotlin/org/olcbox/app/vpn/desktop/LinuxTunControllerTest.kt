@@ -1,6 +1,7 @@
 package org.olcbox.app.vpn.desktop
 
 import org.junit.Assume
+import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -13,27 +14,20 @@ import kotlin.test.assertTrue
  * scripts/desktop-checks/linux-tun.sh runs both with the real hev.
  */
 class LinuxTunControllerTest {
-    // Linux before 5.13 has no match for a group of cgroup v2 (Debian 11). Left at that, the app could not
-    // ask for the name of a server it changes to, nor a room's engine for its service's.
+    // The app was closed under a standing block and started again: the rules let out the group of the run
+    // before. The script that puts this run in its place touches the guard on names and nothing else.
     @Test
-    fun aFirewallThatCannotNameTheAppsGroupIsGivenTheOlderKind() {
-        for (killSwitch in listOf(false, true)) {
-            val script = LinuxTunController.upScriptContent(killSwitch = killSwitch, appPid = 4321)
-            val tried = listOf(
-                """guard "${'$'}mark" | nft -f - 2>/dev/null; then""",
-                """if ! classed || ! guard "${'$'}mark" | nft -f -; then""",
-                "the app could not be marked",
-                """guard "" | nft -f - || fail""",
-            ).map(script::indexOf)
-            assertTrue(tried.all { it >= 0 } && tried == tried.sorted(), "the marks are tried in turn: $tried")
-            assertTrue("mark=\"meta cgroup ${LinuxTunController.BESIDE_CLASS} accept\"" in script)
-            assertTrue("todo=4321" in script, "the app itself is put into the group")
-            Assume.assumeTrue(java.io.File("/bin/sh").exists())
-            val check = ProcessBuilder("/bin/sh", "-n").redirectErrorStream(true).start()
-            check.outputStream.use { it.write(script.toByteArray()) }
-            val said = check.inputStream.bufferedReader().readText()
-            assertEquals(0, check.waitFor(), said)
-        }
+    fun aRunAfterABlockWasLeftIsLetOutToAskAndNothingIsOpened() {
+        val script = LinuxTunController.markScriptContent(appPid = 4321)
+        assertTrue("todo=4321" in script, script)
+        assertTrue("table inet ${LinuxTunController.NFT_TABLE}" in script)
+        assertTrue(Regex("^\\s*(ip|iptables|sysctl) ", RegexOption.MULTILINE).find(script) == null, script)
+        assertTrue("drop" in script, "the guard stands for everybody else")
+        Assume.assumeTrue(File("/bin/sh").exists())
+        val check = ProcessBuilder("/bin/sh", "-n").redirectErrorStream(true).start()
+        check.outputStream.use { it.write(script.toByteArray()) }
+        val said = check.inputStream.bufferedReader().readText()
+        assertEquals(0, check.waitFor(), said)
     }
 
     // What hev was given before the Rust engine, to the byte: the Go engines'

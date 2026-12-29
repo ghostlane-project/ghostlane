@@ -335,6 +335,10 @@ private class HostLine(
 
     override fun lastAddressOf(host: String): String? = names.lastKnown(host)
 
+    override suspend fun learnThroughTunnel(host: String) {
+        if (!XrayConfig.isIpLiteral(host)) names.learnThroughTunnel(host)
+    }
+
     override fun anyRunning(): Boolean = current?.isAlive() == true
 
     override fun exitCodeOrNull(): Int? = current?.exitCode()
