@@ -146,7 +146,7 @@
     <string name="servers_added_from_file">Servers added from the file</string>
     <string name="kill_switch">Kill switch</string>
     <string name="kill_switch_blocked">The VPN is down and the kill switch is blocking traffic. Connect again, or turn the kill switch off in the connection settings to unblock it. Either one asks for the administrator password.</string>
-    <string name="kill_switch_note">If the VPN stops unexpectedly, traffic is blocked, the local network included, instead of going out directly. It stays blocked until you connect again or turn this off, and either one asks for the administrator password. Programs running as root are not held, and the block does not outlast a restart of the computer. Takes effect at the next connection.</string>
+    <string name="kill_switch_note">If the VPN stops unexpectedly, traffic is blocked instead of going out directly; the local network stays reachable. It stays blocked until you connect again or turn this off, and either one asks for the administrator password. The block does not outlast a restart of the computer. Takes effect at the next connection.</string>
     <string name="kill_switch_blocked_mac">The VPN is down and the kill switch is blocking traffic. Connect again, or turn the kill switch off in the connection settings to unblock it.</string>
     <string name="admin_rights_refused">Ghostlane needs administrator rights to protect the whole computer. Press Connect and allow it, or switch to Proxy in Settings, which needs none.</string>
     <string name="admin_rights_refused_no_proxy">Ghostlane needs administrator rights to protect the whole computer. Press Connect and allow it.</string>

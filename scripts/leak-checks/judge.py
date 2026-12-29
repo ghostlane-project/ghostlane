@@ -67,6 +67,7 @@ class Packet:
         self.proto = self.src = self.dst = None
         self.sport = self.dport = self.seq = None
         self.payload = b""
+        self.reset = False
         self.fragment = None
         self.parse(link)
 
@@ -132,6 +133,7 @@ class Packet:
         if proto == 6 and len(body) >= 20:
             self.sport, self.dport, self.seq = struct.unpack("!HHI", body[:8])
             self.payload = body[(body[12] >> 4) * 4:]
+            self.reset = bool(body[13] & 4)
         elif proto == 17 and len(body) >= 8:
             self.sport, self.dport = struct.unpack("!HH", body[:4])
             self.payload = body[8:]
@@ -396,6 +398,9 @@ def see(questions, packets, moments):
     def note(p, q):
         # A connection from before says again, once it is let go, what was held back: that is no leak.
         if q.kind == "old-connection" and any(q.start < start <= p.time for start in controls):
+            return
+        # The word that it is closed carries nothing, and goes to the far side that knows it already.
+        if q.kind == "old-connection" and p.reset and not p.payload:
             return
         those = carries.setdefault(id(p), [])
         if q not in those:

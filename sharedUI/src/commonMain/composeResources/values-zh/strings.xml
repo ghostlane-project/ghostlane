@@ -145,7 +145,7 @@
     <string name="imported_from_qr">已从二维码导入</string>
     <string name="servers_added_from_file">已从文件添加服务器</string>
     <string name="kill_switch_blocked">VPN 已断开，断网保护正在拦截流量。请重新连接，或在连接设置中关闭断网保护以解除拦截。这两种操作都会要求输入管理员密码。</string>
-    <string name="kill_switch_note">如果 VPN 意外停止，流量（包括局域网流量）会被拦截，而不是直接外发。拦截会一直保持，直到你重新连接或关闭此开关，这两种操作都会要求输入管理员密码。以 root 身份运行的程序不受拦截，重启电脑后拦截也不会保留。下次连接时生效。</string>
+    <string name="kill_switch_note">如果 VPN 意外停止，流量会被拦截，而不是直接外发；局域网仍可访问。拦截会一直保持，直到你重新连接或关闭此开关，这两种操作都会要求输入管理员密码。重启电脑后拦截不会保留。下次连接时生效。</string>
     <string name="kill_switch_blocked_mac">VPN 已断开，断网保护正在拦截流量。请重新连接，或在连接设置中关闭断网保护以解除拦截。</string>
     <string name="admin_rights_refused">Ghostlane 需要管理员权限才能保护整台电脑。请点按“连接”并允许，或在设置中改用“代理”，它不需要权限。</string>
     <string name="admin_rights_refused_no_proxy">Ghostlane 需要管理员权限才能保护整台电脑。请点按“连接”并允许。</string>
