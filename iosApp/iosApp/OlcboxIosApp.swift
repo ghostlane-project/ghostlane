@@ -457,6 +457,9 @@ final class PacketTunnelController: ObservableObject {
             // Shown in Settings → VPN. Not a real address; the tunnel decides
             // where it goes once a transport exists.
             proto.serverAddress = Self.profileName
+            // The switch's own state is written by `apply` before a start; the
+            // routes are held from the first.
+            ProfileFlags(killSwitch: false).write(to: proto)
 
             manager.protocolConfiguration = proto
             manager.localizedDescription = Self.profileName
@@ -608,8 +611,9 @@ final class PacketTunnelController: ObservableObject {
     /// `includeAllNetworks` sends every route into the tunnel, so that with the
     /// tunnel gone traffic is dropped instead of leaving directly, and the
     /// on-demand rule has the system bring the tunnel back by itself, from the
-    /// files the last start left in the App Group. The local network stays
-    /// reachable. What it costs is in the switch's own note: a tunnel that
+    /// files the last start left in the App Group. Off, the tunnel's routes are
+    /// still held against apps that name another interface. The local network
+    /// stays reachable either way (`ProfileFlags`). What it costs is in the switch's own note: a tunnel that
     /// cannot come back is a phone without network until the VPN is turned off
     /// in Settings.
     ///
@@ -624,12 +628,12 @@ final class PacketTunnelController: ObservableObject {
               let proto = manager.protocolConfiguration as? NETunnelProviderProtocol
         else { return }
         let named = manager.localizedDescription == Self.profileName
-        if named && proto.includeAllNetworks == killSwitch && manager.isOnDemandEnabled == killSwitch { return }
+        let flags = ProfileFlags(killSwitch: killSwitch)
+        if named && flags.isWritten(in: proto) && manager.isOnDemandEnabled == killSwitch { return }
 
         manager.localizedDescription = Self.profileName
         proto.serverAddress = Self.profileName
-        proto.includeAllNetworks = killSwitch
-        proto.excludeLocalNetworks = killSwitch
+        flags.write(to: proto)
         manager.protocolConfiguration = proto
         manager.onDemandRules = killSwitch ? [NEOnDemandRuleConnect()] : nil
         manager.isOnDemandEnabled = killSwitch
