@@ -1,0 +1,507 @@
+name: Benchmark for iOS
+# The Go cores of v1.0.472 against the Rust core, on a Mac, for the iOS tunnel
+# extension's memory (the limit that matters on a phone is about 50 MB), start
+# and CPU, and for the size of the app, both versions. scripts/bench-ios/ has the
+# programs and says what each does; the report (bench-ios-results.md, and the
+# raw bench-ios-results.json with every repeat) is an artifact and the job
+# summary, and scripts/bench-ios/LIMITS.md, which is part of it, says what it
+# leaves out.
+#
+# Part A, the engines: the extension's own Swift hosts the Rust core (as the
+# engine host of rust-ios.yml does); the Go cores of the tag are built from the
+# tag's own pins and scripts into a program (scripts/bench-ios/build-go-host.sh).
+# Each runs in a process of its own against the same local servers, and a client
+# in another process moves 512 MiB down, 512 MiB up, then 8 streams of 64 MiB each
+# way, while the host's footprint (phys_footprint, and the kernel's peak of it)
+# and CPU are read from outside. Three repeats, the cores taking turns first.
+#
+# Part B, the sizes: the iOS app, Release, for a device, unsigned, built at this
+# tree and at v1.0.472, each from its own checkout with its own build steps
+# (release.yml's build-ios of that tree).
+#
+# A pull request runs what scripts/bench-ios/pr-mode.txt says (mode and parts);
+# a dispatch asks. No secret, nothing signed, uploaded or published.
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: quick (one line, one repeat, small transfers) or full
+        type: choice
+        options:
+          - full
+          - quick
+          - trim
+          - vmmap
+          - nocap
+        default: full
+      parts:
+        description: all, engines (Part A), sizes (Part B) or one of its two apps
+        type: choice
+        options:
+          - all
+          - engines
+          - sizes
+          - sizes-new
+          - sizes-old
+        default: all
+      pin:
+        description: Part A measures the Rust core at this commit (40 hex) instead of the pin in scripts/ghostlane-core-pin.sh
+        type: string
+        default: ''
+  pull_request:
+    branches:
+      - rust/all
+    paths:
+      - .github/workflows/bench-ios.yml
+      - 'scripts/bench-ios/**'
+      - scripts/ghostlane-core-pin.sh
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bench-ios-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  OLD_TAG: v1.0.472
+  PIN: ${{ github.event_name == 'workflow_dispatch' && inputs.pin || '' }}
+
+jobs:
+  plan:
+    name: The plan, and the scripts' own checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      mode: ${{ steps.plan.outputs.mode }}
+      parts: ${{ steps.plan.outputs.parts }}
+      whiches: ${{ steps.plan.outputs.whiches }}
+      lines: ${{ steps.plan.outputs.lines }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: What this run does
+        id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+          INPUT_MODE: ${{ inputs.mode }}
+          INPUT_PARTS: ${{ inputs.parts }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = workflow_dispatch ]; then
+            mode="$INPUT_MODE"
+            parts="$INPUT_PARTS"
+          else
+            mode="$(sed -n 's/^mode=//p' scripts/bench-ios/pr-mode.txt)"
+            parts="$(sed -n 's/^parts=//p' scripts/bench-ios/pr-mode.txt)"
+          fi
+          case "$mode" in quick | full | trim | vmmap | nocap) ;; *) echo "::error::mode $mode"; exit 1 ;; esac
+          case "$parts" in all | engines | sizes | sizes-new | sizes-old) ;; *) echo "::error::parts $parts"; exit 1 ;; esac
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          echo "parts=$parts" >> "$GITHUB_OUTPUT"
+          # The nocap variant (mode nocap) measures the XHTTP line only, on the `nocap=` commit of core-commit.txt.
+          if [ "$mode" = nocap ]; then echo 'lines=["xhttp"]' >> "$GITHUB_OUTPUT"; else echo 'lines=["reality","hysteria2","xhttp"]' >> "$GITHUB_OUTPUT"; fi
+          # A pull request measures the second commit (`before=` in core-commit.txt) only when the file has one.
+          if [ "$EVENT" = pull_request ] && grep -q '^before=' scripts/bench-ios/core-commit.txt; then
+            echo 'whiches=["now","before"]' >> "$GITHUB_OUTPUT"
+          else
+            echo 'whiches=["now"]' >> "$GITHUB_OUTPUT"
+          fi
+          echo "mode $mode, parts $parts"
+
+      - name: They parse, and shellcheck has nothing to say
+        run: |
+          set -euo pipefail
+          for script in scripts/bench-ios/run-engines.sh scripts/bench-ios/build-go-host.sh; do
+            bash -n "$script"
+          done
+          shellcheck -x scripts/bench-ios/run-engines.sh scripts/bench-ios/build-go-host.sh
+          python3 -I -m py_compile scripts/bench-ios/page.py scripts/bench-ios/measure.py scripts/bench-ios/go_config.py \
+            scripts/bench-ios/sizes.py scripts/bench-ios/report.py
+
+  engines:
+    name: Part A, the engines on a Mac (${{ matrix.line }}, ${{ matrix.which }})
+    needs: plan
+    if: contains(fromJSON('["all","engines"]'), needs.plan.outputs.parts)
+    runs-on: xcode-27
+    timeout-minutes: 240
+    # One Mac per line: each builds the same two things, measures one line, and
+    # the report puts them together. The cores of one line always share a Mac.
+    strategy:
+      fail-fast: false
+      matrix:
+        line: ${{ fromJSON(needs.plan.outputs.lines) }}
+        which: ${{ fromJSON(needs.plan.outputs.whiches) }}
+        # now: the commit of core-commit.txt (`commit=`); before: its `before=` line, measured as rust-prev, go-prev
+    env:
+      BENCH_LINES: ${{ matrix.line }}
+      BENCH_WHICH: ${{ matrix.which }}
+      BENCH_CORES: ${{ matrix.which == 'before' && 'rust go' || (needs.plan.outputs.mode == 'nocap' && 'rust-phone rust-phone-nocap rust-nocap go' || 'rust rust-phone go') }}
+      BENCH_LABEL_SUFFIX: ${{ matrix.which == 'before' && '-prev' || '' }}
+      MODE: ${{ needs.plan.outputs.mode }}
+      XRAY_VERSION: '26.7.11'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      # The tree of the old tag, for its pins, its scripts and its patches.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ env.OLD_TAG }}
+          path: old
+          persist-credentials: false
+
+      - name: Select the pinned Xcode
+        uses: ./.github/actions/select-xcode
+
+      - name: The Go the old tag pins
+        id: pins
+        run: |
+          set -euo pipefail
+          . old/scripts/cores-pins.sh
+          echo "go=$GO_VERSION" >> "$GITHUB_OUTPUT"
+          echo "Go $GO_VERSION, sing-box $SINGBOX_VERSION, libXray $LIBXRAY_VERSION, olcrtc $OLCRTC_VERSION"
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version: ${{ steps.pins.outputs.go }}
+          cache: false
+
+      - name: The commit of the core
+        # A dispatch's `pin` input, else (a pull request) the line of
+        # scripts/bench-ios/core-commit.txt, else the pin of the app. The pin file is never changed.
+        run: |
+          set -euo pipefail
+          commit="$PIN"
+          if [ -z "$commit" ] && [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            key=commit
+            [ "$MODE" = nocap ] && key=nocap
+            [ "$BENCH_WHICH" = before ] && key=before
+            commit="$(sed -n "s/^$key=//p" scripts/bench-ios/core-commit.txt)"
+          fi
+          echo "CORE_PIN=$commit" >> "$GITHUB_ENV"
+          bash scripts/ghostlane-core-resolve.sh "$commit" >> "$GITHUB_ENV"
+
+      - name: Restore the darwin library
+        id: core-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: out/apple
+          key: core-build-apple-${{ env.GHOSTLANE_CORE_COMMIT }}-rust-${{ env.GHOSTLANE_CORE_TOOLCHAIN }}-${{ hashFiles('scripts/build-ghostlane-core-host.sh') }}-xc${{ hashFiles('scripts/xcode-pin.sh') }}
+          restore-keys: rust-ios-darwin-${{ env.GHOSTLANE_CORE_COMMIT }}-rust-${{ env.GHOSTLANE_CORE_TOOLCHAIN }}-${{ hashFiles('scripts/build-ghostlane-core-host.sh') }}-xc${{ hashFiles('scripts/xcode-pin.sh') }}
+
+      - name: The darwin library (kept when it came from a cache)
+        id: core
+        env:
+          GHOSTLANE_CORE_PIN_OVERRIDE: ${{ env.CORE_PIN }}
+          GHOSTLANE_CORE_SRC: ${{ runner.temp }}/core-src
+        run: |
+          set +e -uo pipefail
+          bash scripts/build-ghostlane-core-host.sh out/apple aarch64-apple-darwin > out-core.log 2>&1
+          rc=$?
+          grep -E '^(PIN|KEPT|COMPILED|BUILD|SIZE|BORING|FAILED) ' out-core.log out/apple/report.txt
+          [ "$rc" -eq 0 ] || { tail -n 80 out-core.log; exit "$rc"; }
+          set -e
+          echo "compiled=$(cat out/apple/compiled.txt)" >> "$GITHUB_OUTPUT"
+          ls -l out/apple/lib/aarch64-apple-darwin/libghostlane_core.a
+
+      - name: Keep the darwin library this run built
+        if: steps.core.outputs.compiled != '0'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: out/apple
+          key: rust-ios-darwin-${{ env.GHOSTLANE_CORE_COMMIT }}-rust-${{ env.GHOSTLANE_CORE_TOOLCHAIN }}-${{ hashFiles('scripts/build-ghostlane-core-host.sh') }}-xc${{ hashFiles('scripts/xcode-pin.sh') }}
+
+      - name: Restore the UniFFI bindings
+        id: bindings-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: out/apple/bindings
+          key: rust-ios-uniffi-${{ env.GHOSTLANE_CORE_COMMIT }}-rust-${{ env.GHOSTLANE_CORE_TOOLCHAIN }}-v1
+
+      - name: The UniFFI bindings (olc-ffi's uniffi-bindgen, once per commit)
+        env:
+          GHOSTLANE_CORE_SRC: ${{ runner.temp }}/core-src
+        run: bash scripts/test-ios-engine-on-mac.sh bindings out/apple
+
+      - name: Keep the UniFFI bindings
+        if: steps.bindings-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: out/apple/bindings
+          key: rust-ios-uniffi-${{ env.GHOSTLANE_CORE_COMMIT }}-rust-${{ env.GHOSTLANE_CORE_TOOLCHAIN }}-v1
+
+      - name: The official Xray servers for macOS, by hash
+        run: bash scripts/test-ios-engine-on-mac.sh xray "$RUNNER_TEMP/xray"
+
+      - name: The Go cores of the old tag, as a program
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/go-host" bench-out
+          bash scripts/bench-ios/build-go-host.sh old "$RUNNER_TEMP/go-host" 2>&1 | tee bench-out/go-build.log | tail -n 40
+          cp "$RUNNER_TEMP/go-host/pins.txt" bench-out/pins-go.txt
+          ls -l "$RUNNER_TEMP/go-host/gohost"
+
+      - name: The runs
+        run: |
+          set -euo pipefail
+          mkdir -p bench-out
+          python3 scripts/bench-ios/report.py env bench-out/env.json \
+            benchmark_commit="$GITHUB_SHA" mode="$MODE" xray_server="$XRAY_VERSION" \
+            rust_core_commit="$GHOSTLANE_CORE_COMMIT" rust_toolchain="$GHOSTLANE_CORE_TOOLCHAIN" > /dev/null
+          rc=0
+          bash scripts/bench-ios/run-engines.sh "$RUNNER_TEMP/bench" out/apple "$RUNNER_TEMP/xray" "$RUNNER_TEMP/go-host/gohost" "$MODE" 2>&1 | tee bench-out/engines.log || rc=$?
+          cp "$RUNNER_TEMP/bench/results.jsonl" "bench-out/results-$BENCH_LINES-$BENCH_WHICH.jsonl" || true
+          cp "$RUNNER_TEMP/bench/profile-proof.json" "bench-out/profile-proof-$BENCH_LINES-$BENCH_WHICH.json" || true
+          cp -R "$RUNNER_TEMP/bench/evidence/." bench-out/ || true
+          mv bench-out/engines.log "bench-out/engines-$BENCH_LINES-$BENCH_WHICH.log" || true
+          mv bench-out/go-build.log "bench-out/go-build-$BENCH_LINES-$BENCH_WHICH.log" || true
+          exit "$rc"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: ${{ !cancelled() }}
+        with:
+          name: bench-ios-engines-${{ matrix.line }}-${{ matrix.which }}
+          path: bench-out
+          if-no-files-found: warn
+
+  sizes-new:
+    name: Part B, the app of this tree
+    needs: plan
+    if: contains(fromJSON('["all","sizes","sizes-new"]'), needs.plan.outputs.parts)
+    runs-on: xcode-27
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: The external module (none here, there is no secret)
+        run: bash scripts/ext-module.sh fetch build/ext-module
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Select the pinned Xcode
+        uses: ./.github/actions/select-xcode
+
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
+
+      # The core's cache of the app job of rust-ios.yml; built by the project's
+      # own build phase when it is not there.
+      - name: Restore ghostlane-core
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: sharedUI/build/generated/rust-core/ios
+          key: ghostlane-core-ios-${{ hashFiles('scripts/ghostlane-core-pin.sh', 'scripts/build-ghostlane-core-ios.sh') }}-xc${{ hashFiles('scripts/xcode-pin.sh') }}
+
+      # A Release build refuses to start without the key that opens crypt1 lists
+      # (a secret of the release). None is given here: a random one of the same
+      # length stands in. It is a constant of 32 bytes in the app, so it changes
+      # no size.
+      - name: A throwaway crypt key
+        run: echo "OLCBOX_CRYPT_KEY_V1=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+
+      - name: Build the unsigned app, Release, for a device
+        env:
+          OLCBOX_VERSION: 1.0.538
+          OLCBOX_VERSION_CODE: '538'
+        run: |
+          set -euo pipefail
+          xcodebuild \
+            -project iosApp/iosApp.xcodeproj \
+            -scheme iosApp \
+            -sdk iphoneos \
+            -configuration Release \
+            -derivedDataPath build/ios-ipa/DerivedData \
+            MARKETING_VERSION="${OLCBOX_VERSION}" \
+            CURRENT_PROJECT_VERSION="${OLCBOX_VERSION_CODE}" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build > build-app.log 2>&1 || { tail -n 80 build-app.log; exit 1; }
+          grep -E '\*\* BUILD (SUCCEEDED|FAILED) \*\*' build-app.log
+
+      - name: The sizes
+        run: |
+          set -euo pipefail
+          mkdir -p bench-out
+          app="build/ios-ipa/DerivedData/Build/Products/Release-iphoneos/iosApp.app"
+          [ -d "$app" ] || { echo "::error::no app at $app"; exit 1; }
+          python3 scripts/bench-ios/sizes.py "this tree $(git rev-parse --short HEAD)" "$app" bench-out/sizes-new.json sharedUI/build
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: ${{ !cancelled() }}
+        with:
+          name: bench-ios-sizes-new
+          path: bench-out
+          if-no-files-found: warn
+
+  sizes-old:
+    name: Part B, the app of v1.0.472
+    needs: plan
+    if: contains(fromJSON('["all","sizes","sizes-old"]'), needs.plan.outputs.parts)
+    runs-on: xcode-27
+    timeout-minutes: 150
+    env:
+      OLCBOX_VERSION: 1.0.472
+      OLCBOX_VERSION_CODE: '472'
+    steps:
+      # This tree, for the Xcode pin, the action and the size script.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          path: bench
+          persist-credentials: false
+
+      # The old tag, whose own steps follow (release.yml's build-ios at the tag).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ env.OLD_TAG }}
+          path: olcbox
+          persist-credentials: false
+
+      - name: The engine revision the tag pins
+        id: pin
+        working-directory: olcbox
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          scripts/olcrtc-pin.sh > "$RUNNER_TEMP/pin.out"
+          cat "$RUNNER_TEMP/pin.out" >> "$GITHUB_OUTPUT"
+          . scripts/cores-pins.sh
+          echo "go=$GO_VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout olcrtc
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: ghostlane-project/olcrtc
+          ref: ${{ steps.pin.outputs.olcrtc_sha }}
+          path: olcrtc
+          submodules: recursive
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Select the pinned Xcode
+        uses: ./bench/.github/actions/select-xcode
+        with:
+          root: bench
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version: ${{ steps.pin.outputs.go }}
+          cache-dependency-path: olcrtc/go.sum
+
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
+
+      - name: Go mobile tooling
+        run: |
+          set -euo pipefail
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+          go install golang.org/x/mobile/cmd/gomobile@latest
+          "$(go env GOPATH)/bin/gomobile" version || true
+
+      - name: Initialize gomobile
+        working-directory: olcrtc
+        run: gomobile init
+
+      # A Release build refuses to start without the key that opens crypt1 lists
+      # (a secret of the release). None is given here: a random one of the same
+      # length stands in. It is a constant of 32 bytes in the app, so it changes
+      # no size.
+      - name: A throwaway crypt key
+        run: echo "OLCBOX_CRYPT_KEY_V1=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+
+      # The tag's settings.gradle.kts fetches the Kotlin and Compose development
+      # builds it pins (kotlin 2.4.10-375, compose 1.12.0-beta03) from two
+      # JetBrains Space addresses that no longer answer. The same builds are
+      # served by their successors; only the address is changed.
+      - name: Where the tag's development builds are served now
+        working-directory: olcbox
+        run: |
+          set -euo pipefail
+          sed -i '' \
+            -e 's|https://maven.pkg.jetbrains.space/public/p/compose/dev|https://redirector.kotlinlang.org/maven/compose-dev|' \
+            -e 's|https://maven.pkg.jetbrains.space/kotlin/p/kotlin/dev|https://redirector.kotlinlang.org/maven/dev|' \
+            settings.gradle.kts
+          # Kotlin/Native's compiler for that development build (2.4.10-375) is
+          # served nowhere any more; the release of the same version is.
+          printf '\nkotlin.native.version=2.4.10\n' >> gradle.properties
+          git diff --stat
+
+      - name: Build the unsigned app, Release, for a device
+        working-directory: olcbox
+        run: |
+          set -euo pipefail
+          export OLCRTC_REPO="${{ github.workspace }}/olcrtc"
+          xcodebuild \
+            -project iosApp/iosApp.xcodeproj \
+            -scheme iosApp \
+            -sdk iphoneos \
+            -configuration Release \
+            -derivedDataPath build/ios-ipa/DerivedData \
+            MARKETING_VERSION="${OLCBOX_VERSION}" \
+            CURRENT_PROJECT_VERSION="${OLCBOX_VERSION_CODE}" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build > build-app.log 2>&1 || { tail -n 80 build-app.log; exit 1; }
+          grep -E '\*\* BUILD (SUCCEEDED|FAILED) \*\*' build-app.log
+
+      - name: The sizes
+        working-directory: olcbox
+        run: |
+          set -euo pipefail
+          mkdir -p "$GITHUB_WORKSPACE/bench-out"
+          app="build/ios-ipa/DerivedData/Build/Products/Release-iphoneos/iosApp.app"
+          [ -d "$app" ] || { echo "::error::no app at $app"; exit 1; }
+          python3 "$GITHUB_WORKSPACE/bench/scripts/bench-ios/sizes.py" "$OLD_TAG" "$app" "$GITHUB_WORKSPACE/bench-out/sizes-old.json" sharedUI/build
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: ${{ !cancelled() }}
+        with:
+          name: bench-ios-sizes-old
+          path: bench-out
+          if-no-files-found: warn
+
+  report:
+    name: The report
+    needs: [plan, engines, sizes-new, sizes-old]
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: bench-ios-*
+          path: bench-in
+
+      - name: Put the parts together
+        run: |
+          set -euo pipefail
+          mkdir -p bench-work
+          find bench-in -type f | sort
+          for f in $(find bench-in -type f); do cp "$f" bench-work/; done
+          python3 scripts/bench-ios/report.py render bench-work bench-ios-results > /dev/null
+          cat bench-ios-results.md >> "$GITHUB_STEP_SUMMARY"
+          ls -l bench-ios-results.json bench-ios-results.md
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: bench-ios-results
+          path: |
+            bench-ios-results.json
+            bench-ios-results.md
