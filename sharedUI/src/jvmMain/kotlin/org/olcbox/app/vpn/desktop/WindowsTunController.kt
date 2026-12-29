@@ -13,6 +13,21 @@ import java.nio.file.Path
 /** How the machine leaves now: the interface of its default route and the next hop. */
 internal data class PhysicalRoute(val alias: String, val index: Int, val gateway: String)
 
+/**
+ * One IPv4 default route whose adapter is not the tunnel's. [metric] is the
+ * route's and the adapter's together, as Windows adds them up. An adapter that
+ * is not [connected] may keep its route in the table, and Windows passes it
+ * over. [dead] is a gateway Windows found silent. [system] marks the way the
+ * machine's own connections take now.
+ */
+internal data class DefaultWay(
+    val route: PhysicalRoute,
+    val metric: Int,
+    val connected: Boolean,
+    val dead: Boolean = false,
+    val system: Boolean = false,
+)
+
 /** What the hev tunnel is told. */
 internal data class WindowsTunPlan(
     val socksPort: Int,
@@ -107,12 +122,18 @@ internal class WindowsTunController(
         private set
 
     /**
-     * The interface the machine leaves by, with the address of its next hop.
-     * Asked before the tunnel's routes are in: afterwards the tunnel's own
-     * adapter is not counted (the filter names ours and the old tun's).
+     * The interface the machine leaves by, with the address of its next hop,
+     * as [wayOut] chooses it. Asked before the tunnel's routes are in, and
+     * again while the tunnel is up: its own adapter is not counted (the script
+     * names ours and the old tun's). It throws when there is none. With [say]
+     * the log is told the answer and every way that was passed over.
      */
-    suspend fun physicalRoute(): PhysicalRoute =
-        parsePhysicalRoute(windowsPowerShell(psScript(PHYSICAL_ROUTE_SCRIPT), timeoutSeconds = 60).trim().lines().last())
+    suspend fun physicalRoute(say: Boolean = false): PhysicalRoute {
+        val ways = parseDefaultWays(windowsPowerShell(psScript(PHYSICAL_ROUTE_SCRIPT), timeoutSeconds = 60))
+        val way = wayOut(ways, inUse = physical?.alias)
+        if (say) addLog(wayOutSaid(ways, way))
+        return checkNotNull(way) { "No physical IPv4 default route" }
+    }
 
     /**
      * Brings the tunnel up: what an earlier run left is swept first, then hev
@@ -260,20 +281,6 @@ internal class WindowsTunController(
         leaveForAnotherCopy()
     }
 
-    suspend fun physicalInterface(): String = runPowerShell("""
-        ${'$'}ErrorActionPreference = 'Stop'
-        [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
-        ${'$'}route = Get-NetRoute -DestinationPrefix '0.0.0.0/0' |
-          Where-Object {
-            ${'$'}_.InterfaceAlias -ne '$TUN_NAME' -and
-            ${'$'}_.InterfaceAlias -notlike 'Ghostlane-*'
-          } |
-          Sort-Object @{Expression={ ${'$'}_.RouteMetric + (Get-NetIPInterface -InterfaceIndex ${'$'}_.InterfaceIndex -AddressFamily IPv4).InterfaceMetric }} |
-          Select-Object -First 1
-        if (${'$'}null -eq ${'$'}route) { throw 'No physical IPv4 default route' }
-        ${'$'}route.InterfaceAlias
-    """.trimIndent()).trim().also { require(it.isNotBlank()) { "No physical interface" } }
-
     /**
      * Whether sing-box's auto-route has taken the machine's IPv4 traffic onto
      * the tun's adapter ([coversDefaultRoute] says what counts as that).
@@ -370,20 +377,26 @@ internal class WindowsTunController(
 
     internal companion object {
         /**
-         * The way out, as `physicalRoute` asks for it and the interface watch
-         * asks again: the IPv4 default route with the lowest metric whose
-         * adapter is neither the tunnel's (the old Olcbox name, nor
-         * `Ghostlane-*`). The tunnel's own routes are two halves (/1), so
-         * this is the same answer before and after the tunnel is up.
+         * The ways out, as `physicalRoute` asks for them and the interface
+         * watch asks again: a line for each IPv4 default route whose adapter is
+         * not the tunnel's (the old Olcbox name, nor `Ghostlane-*`),
+         * `alias|index|gateway|metric|connection|state|system`. [wayOut]
+         * chooses among them.
+         *
+         * The last field says which one Windows itself takes, for an address
+         * nobody has a route of its own for; nothing is sent. With the tunnel
+         * up Windows answers the tunnel's adapter, whose two halves (/1) come
+         * before every default route, and the field is True for none.
          */
         const val PHYSICAL_ROUTE_SCRIPT = """
             §ErrorActionPreference = 'Stop'
-            §route = Get-NetRoute -DestinationPrefix '0.0.0.0/0' |
+            §system = (Find-NetRoute -RemoteIPAddress '192.0.2.1' -ErrorAction SilentlyContinue | Select-Object -Last 1).InterfaceIndex
+            Get-NetRoute -DestinationPrefix '0.0.0.0/0' |
               Where-Object { §_.InterfaceAlias -ne 'Olcbox' -and §_.InterfaceAlias -notlike 'Ghostlane-*' } |
-              Sort-Object { §_.RouteMetric + (Get-NetIPInterface -InterfaceIndex §_.InterfaceIndex -AddressFamily IPv4).InterfaceMetric } |
-              Select-Object -First 1
-            if (§null -eq §route) { throw 'No physical IPv4 default route' }
-            (§route.InterfaceAlias, §route.InterfaceIndex, §route.NextHop) -join '|'
+              ForEach-Object {
+                §ip = Get-NetIPInterface -InterfaceIndex §_.InterfaceIndex -AddressFamily IPv4
+                (§_.InterfaceAlias, §_.InterfaceIndex, §_.NextHop, (§_.RouteMetric + §ip.InterfaceMetric), §ip.ConnectionState, §_.State, (§_.InterfaceIndex -eq §system)) -join '|'
+              }
         """
 
         /**
@@ -400,10 +413,57 @@ internal class WindowsTunController(
               ForEach-Object { §_.InterfaceAlias + '|' + (§_.ServerAddresses -join ',') }
         """
 
-        /** The alias of [PHYSICAL_ROUTE_SCRIPT]'s answer, or null when the system gave none. */
-        fun physicalAliasNow(): String? = runCatching {
-            parsePhysicalRoute(windowsPowerShellBlocking(psScript(PHYSICAL_ROUTE_SCRIPT), timeoutSeconds = 12).lines().last()).alias
+        /** The alias of the way out now, for a line that leaves by [inUse]; null when there is none or the system did not answer. */
+        fun physicalAliasNow(inUse: String? = null): String? = runCatching {
+            wayOut(parseDefaultWays(windowsPowerShellBlocking(psScript(PHYSICAL_ROUTE_SCRIPT), timeoutSeconds = 12)), inUse)?.alias
         }.getOrNull()
+
+        /** The lines of [PHYSICAL_ROUTE_SCRIPT]; whatever else was printed with them is left out. */
+        fun parseDefaultWays(output: String): List<DefaultWay> = output.lines().mapNotNull { line ->
+            val parts = line.trim().split('|')
+            if (parts.size != 7 || parts[0].isBlank()) return@mapNotNull null
+            DefaultWay(
+                route = PhysicalRoute(parts[0], parts[1].toIntOrNull() ?: return@mapNotNull null, parts[2]),
+                metric = parts[3].toIntOrNull() ?: return@mapNotNull null,
+                connected = parts[4] == "Connected",
+                dead = parts[5] == "Dead",
+                system = parts[6] == "True",
+            )
+        }
+
+        /**
+         * The way out among [ways]: the one Windows itself takes. Where it does
+         * not say, because the tunnel is up, it is the lowest metric, a silent
+         * gateway last; of several alike the one [inUse], for nothing has moved
+         * then, or else the first.
+         *
+         * An adapter that is not connected is never the way out, whatever its
+         * metric: Windows refuses a socket held to it at once, as an
+         * unreachable host (10065).
+         */
+        fun wayOut(ways: List<DefaultWay>, inUse: String? = null): PhysicalRoute? {
+            val connected = ways.filter { it.connected }
+            val order = compareBy<DefaultWay>({ it.dead }, { it.metric })
+            val best = connected.minWithOrNull(order) ?: return null
+            val chosen = connected.firstOrNull { it.system }
+                ?: connected.firstOrNull { it.route.alias == inUse && order.compare(it, best) == 0 }
+                ?: best
+            return chosen.route
+        }
+
+        /** The log's line: the way out [chosen], its gateway, and the other default routes there are. */
+        fun wayOutSaid(ways: List<DefaultWay>, chosen: PhysicalRoute?): String {
+            val others = ways.filter { it.route != chosen }.joinToString { way ->
+                val why = when {
+                    !way.connected -> ", not connected"
+                    way.dead -> ", its gateway does not answer"
+                    else -> ""
+                }
+                "${way.route.alias} (${way.route.gateway}$why)"
+            }
+            val leaves = chosen?.let { "Windows leaves by ${it.alias} (${it.gateway})" } ?: "Windows has no way out"
+            return if (others.isEmpty()) leaves else "$leaves; passed over: $others"
+        }
 
         /** Whether [alias] is an adapter of the tunnel: ours, or the old one's. */
         fun isTunAdapter(alias: String): Boolean =
@@ -437,12 +497,6 @@ internal class WindowsTunController(
         const val MAPDNS_NETWORK = "100.64.0.0"
         const val MAPDNS_NETMASK = "255.192.0.0"
         private val IPV4 = Regex("""(\d{1,3}\.){3}\d{1,3}""")
-
-        fun parsePhysicalRoute(line: String): PhysicalRoute {
-            val parts = line.trim().split('|')
-            require(parts.size == 3 && parts[0].isNotBlank()) { "No physical interface: '$line'" }
-            return PhysicalRoute(alias = parts[0], index = parts[1].toInt(), gateway = parts[2])
-        }
 
         /** hev's file. In front of ghostlane-engine its datagrams go on the FWD UDP lane. */
         fun hevConfig(plan: WindowsTunPlan): String = buildString {

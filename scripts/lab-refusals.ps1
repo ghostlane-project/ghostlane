@@ -5,5 +5,5 @@ if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne '07c256185d6ee3652e09fa55c0b6
 Expand-Archive $zip -DestinationPath $env:RUNNER_TEMP
 $main = (Get-NetRoute -DestinationPrefix '0.0.0.0/0' | Select-Object -First 1).InterfaceAlias
 Write-Host "main $main"
-python scripts/lab-down.py (Join-Path $env:RUNNER_TEMP 'wintun\bin\amd64\wintun.dll') $main
+python scripts/lab-down.py (Join-Path $env:RUNNER_TEMP 'wintun\bin\amd64\wintun.dll')
 exit 0
