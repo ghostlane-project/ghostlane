@@ -28,41 +28,6 @@ let termination = DispatchSource.makeSignalSource(signal: SIGTERM, queue: Dispat
 termination.setEventHandler { daemon.shutDown() }
 termination.resume()
 
-/// Read until the newline that ends a request.
-///
-/// Not one `recv`: a stream socket may hand over a request in pieces, and a
-/// config with a dozen route exclusions is comfortably large enough for that to
-/// happen. A single read would parse half a request as a whole one and answer
-/// "unparseable" to something perfectly well formed.
-///
-/// Up to 4 MiB: a start under "only blocked sites through the tunnel" carries the
-/// blocked lists, about 860 KB in base64 today, and they grow. Older daemons stop
-/// at 1 MiB, which the app keeps a start under (MacOsTunControllerTest).
-func readRequest(_ fd: Int32) -> String? {
-    var collected = Data()
-    var chunk = [UInt8](repeating: 0, count: 16 * 1024)
-    while collected.count < 4 * 1_048_576 {
-        let read = recv(fd, &chunk, chunk.count, 0)
-        if read <= 0 { break }
-        collected.append(contentsOf: chunk[0..<read])
-        if collected.last == UInt8(ascii: "\n") { break }
-        if collected.contains(UInt8(ascii: "\n")) { break }
-    }
-    guard !collected.isEmpty else { return nil }
-    return String(data: collected, encoding: .utf8)
-}
-
-func send(_ data: Data, to fd: Int32) {
-    data.withUnsafeBytes { buffer in
-        var offset = 0
-        while offset < buffer.count {
-            let written = write(fd, buffer.baseAddress!.advanced(by: offset), buffer.count - offset)
-            if written <= 0 { return }
-            offset += written
-        }
-    }
-}
-
 // launchd does not remove a socket left behind by a killed daemon, and bind()
 // on an existing path fails with EADDRINUSE — which reads as "already running"
 // and is not.
@@ -92,20 +57,26 @@ chmod(socketPath, 0o666)
 /// One client: whose program it is, what it asks, the reply.
 func serve(_ client: Int32) {
     defer { close(client) }
+    limitWaits(client, to: requestPatience.step)
     guard PeerAuthority.isTrusted(fd: client) else {
-        send(Data("{\"ok\":false,\"error\":\"unauthorized\",\"logTail\":\"\"}\n".utf8), to: client)
+        sendReply(Data("{\"ok\":false,\"error\":\"unauthorized\",\"logTail\":\"\"}\n".utf8), to: client)
         return
     }
+    let app = peerProcess(client)
     guard let line = readRequest(client) else { return }
     // The user behind the socket, by the kernel's word: who a line's program is run as.
     var user: uid_t = 0
     var group: gid_t = 0
     let named = getpeereid(client, &user, &group) == 0
-    send(
-        daemon.handle(line.trimmingCharacters(in: .whitespacesAndNewlines), from: named ? user : nil),
+    sendReply(
+        daemon.handle(line.trimmingCharacters(in: .whitespacesAndNewlines), from: named ? user : nil, app: app),
         to: client
     )
 }
+
+/// Each client on a thread of its own, so that one that says nothing holds up
+/// nobody; only so many at a time.
+let clients = DispatchSemaphore(value: 32)
 
 while true {
     let client = accept(listener, nil, nil)
@@ -115,9 +86,15 @@ while true {
         if errno != EINTR { usleep(100_000) }
         continue
     }
-    // This thread never leaves the loop, and nothing else empties a pool for it
-    // (Daemon.handle).
-    autoreleasepool { serve(client) }
-    // KeepAlive: launchd starts the binary now on disk in this one's place.
-    if daemon.quitAfterReply { exit(0) }
+    if clients.wait(timeout: .now()) != .success {
+        close(client)
+        continue
+    }
+    Thread {
+        // This thread's own pool (Daemon.handle).
+        autoreleasepool { serve(client) }
+        clients.signal()
+        // KeepAlive: launchd starts the binary now on disk in this one's place.
+        if daemon.quitAfterReply { exit(0) }
+    }.start()
 }

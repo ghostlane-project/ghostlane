@@ -39,11 +39,13 @@ final class Daemon {
     // `start`; 3 = `names` and `hold` on `start`, `hold` on `stop`, `release`,
     // and `hold` in every reply; 4 = `line` and `line-stop`, and `line` in
     // every reply; 5 = `tun` (hev, from fields, and the routes it takes),
-    // `routes` in every reply and `tunnel` while one runs. The numbers keep
+    // `routes` in every reply and `tunnel` while one runs; 6 = `keep` in a
+    // `hold` (a hold that goes with its tunnel), `release` of a kill switch
+    // under a tunnel that stays held, and `passing` in every reply. The numbers keep
     // their meaning: `start` of 2 to 4 is the verb that was deleted, and the
     // app reads the number back to tell this daemon from an older one that
     // would silently drop a field.
-    static let protocolVersion = 5
+    static let protocolVersion = 6
 
     private let child: TunnelChild
     private let line: LineChild
@@ -64,22 +66,54 @@ final class Daemon {
     /// Set by a request that found a newer daemon on disk: the caller sends the reply and exits.
     private(set) var quitAfterReply = false
 
+    /// How long a passing hold stands with no tunnel under it: long enough for
+    /// an app that is there to see its tunnel die and take the session down
+    /// (its watch asks twice, seconds apart), so that nothing leaves while the
+    /// app still says connected.
+    private let grace: TimeInterval
+    /// Counts the tunnels, so that a release that waited for one does not take another's hold.
+    private var tunnels = 0
+    /// The app that asked last for what stands, and the watch on its end.
+    private var app: pid_t?
+    private var appWatch: DispatchSourceProcess?
+
     init(
         child: TunnelChild = TunnelChild(),
         line: LineChild = LineChild(),
         hold: TrafficHold = TrafficHold(),
-        consoleUser: @escaping () -> uid_t? = CallerPolicy.consoleUser
+        consoleUser: @escaping () -> uid_t? = CallerPolicy.consoleUser,
+        grace: TimeInterval = 20
     ) {
+        self.grace = grace
         self.consoleUser = consoleUser
         self.child = child
         self.line = line
         self.hold = hold
+        // A daemon that was killed may have left its programs running: a tunnel
+        // and a line nobody holds. Theirs are paths only this daemon fills.
+        Self.endLeftovers()
         // What an earlier build left in root's directory, before anybody is answered.
         Sweep.run()
         // A daemon that was killed left its key where it was, pointing the
         // system's lookups at a tunnel that died with it.
         SystemNames.restore()
         child.onDeath = { [weak self] in self?.tunnelDied() }
+        // A hold of a session without the switch, left with no tunnel: an app
+        // that is there asks for one or takes it away; else it goes.
+        if hold.stands && hold.passing { releaseLater() }
+    }
+
+    private static func endLeftovers() {
+        for pattern in [
+            "^" + TunnelChild.stateDir.appendingPathComponent("bin/hev-socks5-tunnel").path + " ",
+            "^" + LineChild.directory.path + "/",
+        ] {
+            let task = Process()
+            task.executableURL = URL(fileURLWithPath: "/usr/bin/pkill")
+            task.arguments = ["-9", "-f", pattern]
+            guard (try? task.run()) != nil else { continue }
+            task.waitUntilExit()
+        }
     }
 
     /// [user] is who asks, as the socket names its peer: the user a line's
@@ -89,11 +123,11 @@ final class Daemon {
     /// leaves, and what Foundation hands out on the way (the pipe of every
     /// program run here among it) stayed open for as long as the daemon lived:
     /// one file for each pfctl and each hev, of the 256 launchd lets it have.
-    func handle(_ request: String, from user: uid_t? = nil) -> Data {
-        autoreleasepool { answer(request, from: user) }
+    func handle(_ request: String, from user: uid_t? = nil, app pid: pid_t? = nil) -> Data {
+        autoreleasepool { answer(request, from: user, app: pid) }
     }
 
-    private func answer(_ request: String, from user: uid_t?) -> Data {
+    private func answer(_ request: String, from user: uid_t?, app pid: pid_t?) -> Data {
         lock.lock()
         defer { lock.unlock() }
 
@@ -131,20 +165,28 @@ final class Daemon {
 
         switch verb {
         case "tun":
+            watch(pid)
             return startHev(object, as: user)
         case "stop":
             stopTunnel()
             if !keepsHold(object) { hold.release() }
             return reply(["ok": true, "state": "idle", "logTail": child.logTail])
         case "line":
+            watch(pid)
             return startLine(object, as: user)
         case "line-stop":
             line.stop()
             return status()
         case "release":
-            // The block alone: a tunnel that runs goes on running, beside
-            // traffic that is no longer held when it stops.
-            hold.release()
+            // The kill switch turned off. Under a tunnel that runs the hold
+            // stays and goes with it from now on; with none it goes at once.
+            // An app before this one says nothing of a tunnel, and runs lines
+            // itself that the hold would refuse: the rules go.
+            if object["hold"] as? String == "passing" && child.isRunning && hold.stands {
+                hold.mark(passing: true)
+            } else {
+                hold.release()
+            }
             return status()
         case "status":
             return status()
@@ -212,10 +254,11 @@ final class Daemon {
             return failure("the block is written for the tunnel's own interface, \(request.name)")
         }
         do {
+            tunnels += 1
             stopTunnel()
-            // The block first, so that the tunnel comes up behind it. A tun that
-            // asks for none is a session without the switch, and takes away one
-            // that stood: its tunnel is in no rule of it.
+            // The hold first, so that the routes are laid behind it. A tun that
+            // asks for none is an older app's session without the switch, and
+            // takes away one that stood: its line is in no rule of it.
             if let wanted {
                 try hold.arm(wanted)
             } else if hold.stands {
@@ -283,7 +326,47 @@ final class Daemon {
         if !child.isRunning {
             routes.takeAway()
             SystemNames.restore()
+            if hold.stands && hold.passing { releaseLater() }
         }
+    }
+
+    /// Takes a passing hold away after [grace], unless a tunnel has been asked for since.
+    private func releaseLater() {
+        let asked = tunnels
+        DispatchQueue.global().asyncAfter(deadline: .now() + grace) { [weak self] in
+            guard let self else { return }
+            self.lock.lock()
+            defer { self.lock.unlock() }
+            if asked == self.tunnels && !self.child.isRunning && self.hold.stands && self.hold.passing {
+                self.hold.release()
+            }
+        }
+    }
+
+    /// Watches the app that asks. A session without the kill switch lives no
+    /// longer than its app: killed, crashed, logged out or deleted, it leaves a
+    /// Mac with its own network. Under the switch everything stays as it is.
+    private func watch(_ pid: pid_t?) {
+        guard let pid, pid > 1, pid != app else { return }
+        app = pid
+        appWatch?.cancel()
+        let source = DispatchSource.makeProcessSource(identifier: pid, eventMask: .exit, queue: DispatchQueue.global())
+        source.setEventHandler { [weak self] in self?.appGone(pid) }
+        appWatch = source
+        source.resume()
+    }
+
+    private func appGone(_ pid: pid_t) {
+        lock.lock()
+        defer { lock.unlock() }
+        guard app == pid else { return }
+        app = nil
+        appWatch?.cancel()
+        appWatch = nil
+        if hold.stands && !hold.passing { return }
+        stopTunnel()
+        line.stop()
+        hold.release()
     }
 
     private func keepsHold(_ object: [String: Any]) -> Bool {
@@ -307,6 +390,7 @@ final class Daemon {
         // machine's traffic held?), and the rules can have gone without this
         // process having been told, by a hand or by another program.
         object["hold"] = child.isRunning ? hold.stands : hold.look()
+        object["passing"] = hold.stands && hold.passing
         object["line"] = Int(line.pid ?? 0)
         if let kind = child.kind { object["tunnel"] = kind.rawValue }
         object["routes"] = routes.laid.count

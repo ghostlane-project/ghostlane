@@ -41,7 +41,9 @@ let daemon = Daemon(
     }),
     line: LineChild(isTrusted: { _, names in names == ["org.olcbox.app.engine", "org.olcbox.app.ext"] }),
     // The one who asks is taken as the user at the console, as at their word.
-    consoleUser: { asker }
+    consoleUser: { asker },
+    // How long a session's hold outlives its tunnel, shortened by a check that waits for it.
+    grace: ProcessInfo.processInfo.environment["HELPER_GRACE"].flatMap(TimeInterval.init) ?? 20
 )
 
 signal(SIGTERM, SIG_IGN)
@@ -49,6 +51,12 @@ let termination = DispatchSource.makeSignalSource(signal: SIGTERM, queue: Dispat
 termination.setEventHandler { daemon.shutDown() }
 termination.resume()
 
-while let line = readLine(strippingNewline: true) {
-    FileHandle.standardOutput.write(daemon.handle(line, from: asker))
+// A line that begins "@<pid> " is asked by that process, as the socket would name it.
+while var line = readLine(strippingNewline: true) {
+    var app: pid_t?
+    if line.hasPrefix("@"), let space = line.firstIndex(of: " ") {
+        app = pid_t(line[line.index(after: line.startIndex)..<space])
+        line = String(line[line.index(after: space)...])
+    }
+    FileHandle.standardOutput.write(daemon.handle(line, from: asker, app: app))
 }

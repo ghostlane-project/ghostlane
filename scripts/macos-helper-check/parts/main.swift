@@ -182,6 +182,49 @@ expect("it is a failure", said("{\"verb\":\"stop\"}", from: other), "\"ok\":fals
 expect("another user's release of the block", said("{\"verb\":\"release\"}", from: other), "\"error\":\"refused: only the user at the console")
 expect("another user's tun", said("{\"verb\":\"tun\"}", from: other), "\"error\":\"refused: only the user at the console")
 expect("a status is answered", said("{\"verb\":\"status\"}", from: other), "\"ok\":true")
+expect("in the sixth protocol", said("{\"verb\":\"status\"}", from: other), "\"protocol\":6")
+
+print("\n== the hold: which kind is asked for, and what it lets out")
+func hold(_ object: [String: Any]) -> HoldRequest? {
+    (try? HoldRequest.parse(object)) ?? nil
+}
+expect("a hold that says nothing is a kill switch's", "\(hold(["interface": "utun225"])?.keep ?? false)", "^true$")
+expect("a session's hold goes with its tunnel", "\(hold(["interface": "utun225", "keep": false])?.keep ?? true)", "^false$")
+let rules = TrafficHold.rules(for: HoldRequest(interface: "utun225", passes: []))
+func line(of text: String) -> Int {
+    rules.components(separatedBy: "\n").firstIndex { $0.contains(text) } ?? -1
+}
+expect("names are refused beside the tunnel, on both ports", rules, "block return out quick proto \\{ tcp, udp \\} from any to any port \\{ 53, 853 \\}")
+expect("the tunnel's resolver is refused beside it", rules, "block return out quick inet from any to 172\\.19\\.0\\.2")
+expect("both before the local network is let out",
+       "\(line(of: "port { 53, 853 }") < line(of: "10.0.0.0/8")) \(line(of: "to 172.19.0.2") < line(of: "172.16.0.0/12"))", "^true true$")
+expect("a public range is not in the local network", "\(rules.contains("203.0.113") || rules.contains("198.51.100"))", "^false$")
+expect("and it ends refusing", rules, "block return out quick all\n?$")
+
+print("\n== a client that says nothing costs a while, not the daemon")
+func pair() -> (Int32, Int32) {
+    var fds: [Int32] = [0, 0]
+    precondition(socketpair(AF_UNIX, SOCK_STREAM, 0, &fds) == 0)
+    return (fds[0], fds[1])
+}
+func taken(_ sent: String?, closing: Bool) -> String {
+    let (ours, theirs) = pair()
+    defer { close(ours); if !closing { close(theirs) } }
+    if let sent { _ = sent.withCString { write(theirs, $0, strlen($0)) } }
+    if closing { close(theirs) }
+    let started = Date()
+    let read = readRequest(ours, within: (0.3, 0.6))
+    let seconds = Date().timeIntervalSince(started)
+    return "\(read?.trimmingCharacters(in: .newlines) ?? "nothing") \(seconds < 2 ? "soon" : "late")"
+}
+expect("silent", taken(nil, closing: false), "^nothing soon$")
+expect("half a request and no more", taken("{\"verb\":", closing: false), "^nothing soon$")
+expect("a whole request", taken("{\"verb\":\"status\"}\n", closing: false), "^\\{\"verb\":\"status\"\\} soon$")
+expect("a request ended by hanging up", taken("{}", closing: true), "^\\{\\} soon$")
+let named = pair()
+expect("the peer's process is named by the kernel", "\(peerProcess(named.0) ?? 0)", "^\(getpid())$")
+close(named.0)
+close(named.1)
 
 print("\n== the requirements name our own identifiers, not the team alone")
 let team = "^anchor apple generic and certificate leaf\\[subject\\.OU\\] = \"3QJG3J7L66\" and "
