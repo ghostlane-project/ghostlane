@@ -46,6 +46,7 @@ import org.olcbox.app.data.importer.PhoneImportPage
 import org.olcbox.app.data.importer.PhoneImportServer
 import org.olcbox.app.ui.activities.createQrBitmap
 import org.olcbox.app.ui.components.kit.PkBottomSheet
+import org.olcbox.app.ui.components.kit.PkSecretScreen
 import org.olcbox.app.ui.features.home.components.PkSheetButton
 import org.olcbox.app.ui.theme.LocalPkPalette
 import org.olcbox.app.ui.components.kit.pkMono
@@ -99,6 +100,7 @@ fun PhoneImportSheet(onLink: (String) -> Unit, onDismiss: () -> Unit) {
         subtitle = null,
         onDismiss = onDismiss
     ) {
+        PkSecretScreen()
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text(
                 stringResource(Res.string.phone_import_steps),

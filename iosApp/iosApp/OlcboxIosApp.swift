@@ -124,6 +124,8 @@ final class ComposeSceneHost: UIViewController {
     private let collectGarbage: () -> Void
     private var compose: UIViewController?
     private var placeholder: UIView?
+    /// Over the window while the app switcher could keep a picture of a key.
+    private var cover: UIView?
     // Written once in viewDidLoad on the main actor and read by deinit, which
     // is nonisolated and may not touch main-actor state of a non-Sendable
     // type; the tokens are only ever handed back to NotificationCenter.
@@ -157,6 +159,13 @@ final class ComposeSceneHost: UIViewController {
         attachCompose()
         let centre = NotificationCenter.default
         observers = [
+            // Before the system takes its picture for the app switcher.
+            centre.addObserver(
+                forName: UIApplication.willResignActiveNotification, object: nil, queue: nil
+            ) { [weak self] _ in MainActor.assumeIsolated { self?.coverSecrets() } },
+            centre.addObserver(
+                forName: UIApplication.didBecomeActiveNotification, object: nil, queue: nil
+            ) { [weak self] _ in MainActor.assumeIsolated { self?.uncover() } },
             centre.addObserver(
                 forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: nil
             ) { [weak self] _ in MainActor.assumeIsolated { self?.detachCompose() } },
@@ -177,6 +186,20 @@ final class ComposeSceneHost: UIViewController {
     override func viewIsAppearing(_ animated: Bool) {
         super.viewIsAppearing(animated)
         if let window = view.window { dressWindow(window) }
+    }
+
+    private func coverSecrets() {
+        guard cover == nil, SecretScreens.shared.shown, let window = view.window else { return }
+        let cover = UIView(frame: window.bounds)
+        cover.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        cover.backgroundColor = .systemBackground
+        window.addSubview(cover)
+        self.cover = cover
+    }
+
+    private func uncover() {
+        cover?.removeFromSuperview()
+        cover = nil
     }
 
     private func attachCompose() {

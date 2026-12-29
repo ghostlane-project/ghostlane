@@ -28,6 +28,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.jetbrains.compose.resources.stringResource
+import org.olcbox.app.ui.components.kit.PkSecretScreen
 import org.olcbox.app.ui.components.kit.pkTvFocus
 import org.olcbox.app.data.share.SubscriptionShareItem
 import org.olcbox.app.net.LinkParser
@@ -77,6 +78,7 @@ fun RouterExportSheet(entries: List<RouterEntry>, onCopy: (String) -> Unit, onDi
         subtitle = null,
         onDismiss = onDismiss
     ) {
+        PkSecretScreen()
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             // The note and the servers scroll together in what the button under
             // them leaves; the button closes the sheet and is always there.

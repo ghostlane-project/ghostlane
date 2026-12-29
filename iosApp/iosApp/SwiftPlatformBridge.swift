@@ -22,7 +22,12 @@ final class SwiftPlatformBridge: NSObject, @preconcurrency IosPlatformBridge, UI
 
     func writeClipboard(text: String) {
         DispatchQueue.main.async {
-            UIPasteboard.general.string = text
+            // What is copied is often a key or a list's address: it stays on
+            // this phone (no Universal Clipboard) and does not stay for good.
+            UIPasteboard.general.setItems(
+                [[UTType.utf8PlainText.identifier: text]],
+                options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(10 * 60)]
+            )
         }
     }
 
