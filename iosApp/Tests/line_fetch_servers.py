@@ -6,6 +6,7 @@ are written into once both listen, and the file each request's path goes into.
 Runs until killed."""
 
 import socket
+import socketserver
 import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -114,10 +115,17 @@ def serve(conn, web_port):
         conn.close()
 
 
+class Server(ThreadingHTTPServer):
+    def server_bind(self):
+        """Without the library's question for this machine's own name, which a Mac can take a minute to answer."""
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
+
+
 def main():
     ready, Web.hits = sys.argv[1], sys.argv[2]
     open(Web.hits, "w", encoding="utf-8").close()
-    web = ThreadingHTTPServer((ADDRESS, 0), Web)
+    web = Server((ADDRESS, 0), Web)
     threading.Thread(target=web.serve_forever, daemon=True).start()
     socks = socket.create_server(("127.0.0.1", 0))
     with open(ready + ".tmp", "w", encoding="utf-8") as out:
