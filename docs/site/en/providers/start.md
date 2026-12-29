@@ -2,11 +2,11 @@
 
 This page takes you from a server list to a button your customers press. Ghostlane is a client. It runs the list you serve. There is nothing to register and no provider id.
 
-1. **Serve your list at an `https://` address.** One address for each customer. A list made for another client usually works as it is.
-2. **Try it.** In the app press **+**, then **Paste a link**. Check that your servers are there.
-3. **Send a name and an end date**, the headers `profile-title` and `subscription-userinfo`. Remnawave sends both. 3x-ui sends the second; for the name, fill in the title in its subscription settings.
-4. **Put a button on your page or in your bot.** Its link is `ghostlane://add/` and then the list's address.
-5. **Tell your customers what to press.** Copy [the text at the end](customer-text.md).
+1. Serve your list at an `https://` address. One address for each customer. A list made for another client usually works as it is.
+2. Try it. In the app press **+**, then **Paste a link**. Check that your servers are there.
+3. Send a name and an end date, the headers `profile-title` and `subscription-userinfo`. Remnawave sends both. 3x-ui sends the second; for the name, fill in the title in its subscription settings.
+4. Put a button on your page or in your bot. Its link is `ghostlane://add/` and then the list's address.
+5. Tell your customers what to press. Copy [the text at the end](customer-text.md).
 
 To check the headers, ask your list as the app does:
 

@@ -20,17 +20,17 @@ Android shows a notification with a **Stop** button while connected (not on TV):
 
 Android phones can also warn you that a list is about to expire.
 
-- **Android tile:** open Quick Settings, press the edit button, add **Ghostlane**. Until you have allowed the VPN, it opens the app.
-- **iPhone and iPad, iOS 18 and newer:** add the **Ghostlane** switch to Control Centre, the Lock Screen or the Action button.
-- **Computers:** the tray or menu bar icon offers the state, **Open**, **Connect** or **Disconnect**, **Settings** and **Quit**. Closing the window keeps Ghostlane running there. Where there is no tray, closing while connected asks **Disconnect and quit** or **Keep running**, and **Quit** is in Settings. Windows and Linux notify you if the VPN drops while the window is hidden.
+- Android tile: open Quick Settings, press the edit button, add **Ghostlane**. Until you have allowed the VPN, it opens the app.
+- iPhone and iPad, iOS 18 and newer: add the **Ghostlane** switch to Control Centre, the Lock Screen or the Action button.
+- Computers: the tray or menu bar icon offers the state, **Open**, **Connect** or **Disconnect**, **Settings** and **Quit**. Closing the window keeps Ghostlane running there. Where there is no tray, closing while connected asks **Disconnect and quit** or **Keep running**, and **Quit** is in Settings. Windows and Linux notify you if the VPN drops while the window is hidden.
 
 ## iPhone: Shortcuts and Siri
 
 On iOS 16.4 and later the Shortcuts app has three actions under Ghostlane, with nothing to turn on: **Connect**, **Disconnect** and **Connect or disconnect**.
 
-- **By itself.** In Shortcuts, Automation, make one that runs Connect when you open an app and Disconnect when you close it, or one for a Wi-Fi network or a time of day. Choose "Run Immediately" so that it does not ask.
-- **By voice.** "Connect Ghostlane", "Disconnect Ghostlane".
-- **By a button.** Put "Connect or disconnect" on the Action button, on Back Tap or on the home screen.
+- By itself. In Shortcuts, Automation, make one that runs Connect when you open an app and Disconnect when you close it, or one for a Wi-Fi network or a time of day. Choose "Run Immediately" so that it does not ask.
+- By voice. "Connect Ghostlane", "Disconnect Ghostlane".
+- By a button. Put "Connect or disconnect" on the Action button, on Back Tap or on the home screen.
 
 **Connect** does what the big button does: the server selected in the app, with [smart connect](main-screen.md) when it is on. The app stays closed. The action answers "Connected", or says why it did not connect, and a shortcut stops at that. When a connection takes longer than twenty seconds the action answers "Still connecting" and the app goes on in the background.
 

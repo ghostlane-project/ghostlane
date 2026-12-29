@@ -4,13 +4,13 @@ What you can tell a customer under the list, how to say that it has ended and ho
 
 ## Notices, the block and reminders
 
-**A note.** `announce` is at most 200 characters, plain or `base64:`. It stands under the list on Android and computers, and is hidden while the list is folded. `0` takes it down. A note that stops being sent stays.
+A note. `announce` is at most 200 characters, plain or `base64:`. It stands under the list on Android and computers, and is hidden while the list is folded. `0` takes it down. A note that stops being sent stays.
 
-**The block.** `sub-info-text` puts a coloured block under the list, at most 200 characters, shown as plain text. A button needs both `sub-info-button-text` (at most 25 characters) and `sub-info-button-link`, an `https://` address with no user name in it; it opens in the browser. The text, the colour and the button are one thing: each answer with `sub-info-text` replaces all of them. `0` or an empty value takes the block down.
+The block. `sub-info-text` puts a coloured block under the list, at most 200 characters, shown as plain text. A button needs both `sub-info-button-text` (at most 25 characters) and `sub-info-button-link`, an `https://` address with no user name in it; it opens in the browser. The text, the colour and the button are one thing: each answer with `sub-info-text` replaces all of them. `0` or an empty value takes the block down.
 
-**The end of the list.** With `sub-expire: true` the app takes the end date from `subscription-userinfo`. In the last three days, and after the end, the block says so in the app's own words, in place of yours. `sub-expire-button-link` adds **Renew**.
+The end of the list. With `sub-expire: true` the app takes the end date from `subscription-userinfo`. In the last three days, and after the end, the block says so in the app's own words, in place of yours. `sub-expire-button-link` adds **Renew**.
 
-**A reminder on Android.** With `notification-subs-expire: true` the app posts a notice in each of the last three days, once a day. It needs the app to be open or connected, notifications allowed, and a list fetched within the last day. There is none on a television, iPhone or computers.
+A reminder on Android. With `notification-subs-expire: true` the app posts a notice in each of the last three days, once a day. It needs the app to be open or connected, notifications allowed, and a list fetched within the last day. There is none on a television, iPhone or computers.
 
 ## A list that is closed
 
@@ -18,10 +18,10 @@ When a list serves nobody, say why with one header, on any status:
 
 | Header and value | What the customer reads |
 | --- | --- |
-| `sub-closed: ended` | **This list has ended. Ask your provider.** |
-| `sub-closed: traffic` | **This list's traffic is used up. Ask your provider.** |
-| `sub-closed: paused` | **Your provider has paused this list.** With `sub-closed-until` (Unix time in seconds) the date is added. |
-| `sub-closed: suspended`, or any other word | **Your provider has closed access to this list. Ask your provider.** |
+| `sub-closed: ended` | This list has ended. Ask your provider. |
+| `sub-closed: traffic` | This list's traffic is used up. Ask your provider. |
+| `sub-closed: paused` | Your provider has paused this list. With `sub-closed-until` (Unix time in seconds) the date is added. |
+| `sub-closed: suspended`, or any other word | Your provider has closed access to this list. Ask your provider. |
 | `sub-closed: 0` | The same as no header. |
 
 The list stays in the app under its name, with no servers. On Android and computers your `announce` stands in place of these words. `support-url` gives the customer the way to you. The first answer with servers and without the header opens the list again.

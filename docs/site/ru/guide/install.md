@@ -9,33 +9,33 @@
 
 Android 7 и новее, Android TV: [Google Play](https://play.google.com/store/apps/details?id=org.proofkit.app) или [APK](https://github.com/ghostlane-project/ghostlane/releases/latest/download/Ghostlane-universal.apk) (разрешите браузеру устанавливать приложения).
 
-**Разрешение.** Прочитайте **Как работает VPN-подключение**, нажмите **Понятно**, затем «ОК» в окне Android. После первого подключения Android 13 и новее спросит и про уведомления.
+Разрешение. Прочитайте **Как работает VPN-подключение**, нажмите **Понятно**, затем «ОК» в окне Android. После первого подключения Android 13 и новее спросит и про уведомления.
 
-**Android TV.** Как на Android, но про уведомления не спрашивает.
+Android TV. Как на Android, но про уведомления не спрашивает.
 
 #### iPhone
 
 iPhone и iPad, iOS 15 и новее: [App Store](https://apps.apple.com/app/id6795355210).
 
-**Разрешение.** Нажмите **Понятно**, затем «Разрешить» в окне системы.
+Разрешение. Нажмите **Понятно**, затем «Разрешить» в окне системы.
 
 #### Mac
 
 Mac, macOS 11 и новее: [процессоры Apple](https://github.com/ghostlane-project/ghostlane/releases/latest/download/Ghostlane-mac-arm64.dmg) или [Intel](https://github.com/ghostlane-project/ghostlane/releases/latest/download/Ghostlane-mac-x64.dmg): откройте файл и перетащите Ghostlane в «Программы».
 
-**Разрешение.** Сначала приложение работает как прокси. Чтобы защитить весь Mac (нужна macOS 13 или новее), откройте **Настройки**, **Режим подключения**, нажмите **Туннель для всей системы** и, если попросит, включите Ghostlane в «Системных настройках › Основные › Объекты входа». Затем выберите **Туннель для всей системы**.
+Разрешение. Сначала приложение работает как прокси. Чтобы защитить весь Mac (нужна macOS 13 или новее), откройте **Настройки**, **Режим подключения**, нажмите **Туннель для всей системы** и, если попросит, включите Ghostlane в «Системных настройках › Основные › Объекты входа». Затем выберите **Туннель для всей системы**.
 
 #### Windows
 
 Windows: [Установщик](https://github.com/ghostlane-project/ghostlane/releases/latest/download/Ghostlane-win-x64.exe).
 
-**Разрешение.** Нажмите **Продолжить**. Windows спросит права администратора, и Ghostlane откроется заново.
+Разрешение. Нажмите **Продолжить**. Windows спросит права администратора, и Ghostlane откроется заново.
 
 #### Linux
 
 Linux: [AppImage](https://github.com/ghostlane-project/ghostlane/releases/latest/download/Ghostlane-linux-x64.AppImage): разрешите запуск (в свойствах файла или `chmod +x`) и откройте.
 
-**Разрешение.** Нажмите **Продолжить**. Система спросит ваш пароль.
+Разрешение. Нажмите **Продолжить**. Система спросит ваш пароль.
 <!-- /tabs -->
 
 Остальные файлы на [странице релизов](https://github.com/ghostlane-project/ghostlane/releases). Для сервера без экрана и для роутера есть [командная строка](../../../cli.md) и [роутеры](../../../routers.md).

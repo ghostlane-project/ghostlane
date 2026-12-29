@@ -10,8 +10,8 @@ Since Remnawave 2.4.0 (December 2025) the subscription page takes its apps from 
 
 Outside the app, the file is Remnawave's default config as it stood on 2026-12-01: the page's own words, its settings and the icons of the platforms and blocks. Tried on 2026-12-01: a panel 3.4.11 took the file, and its page 8.0.1 showed the app with its three blocks on each of the six platforms.
 
-- **To show Ghostlane alone:** in the config's editor press "Import config", choose the file and take "Import platforms". That replaces the page's apps, languages and words and adds the file's icons to yours; your branding stays. "Full import" replaces the branding too.
-- **To show Ghostlane beside the apps you already have:** press "Download config" in the editor. Copy Ghostlane's object from each platform's `apps` in this file into the same platform's `apps` in yours, and the `Ghostlane` icon from `svgLibrary` into yours. Bring your file back with "Import config" and "Full import", and set `featured` as you like. The panel wants every text in each of the page's languages: if your page has a language this file lacks, add that language to the copied texts.
+- To show Ghostlane alone: in the config's editor press "Import config", choose the file and take "Import platforms". That replaces the page's apps, languages and words and adds the file's icons to yours; your branding stays. "Full import" replaces the branding too.
+- To show Ghostlane beside the apps you already have: press "Download config" in the editor. Copy Ghostlane's object from each platform's `apps` in this file into the same platform's `apps` in yours, and the `Ghostlane` icon from `svgLibrary` into yours. Bring your file back with "Import config" and "Full import", and set `featured` as you like. The panel wants every text in each of the page's languages: if your page has a language this file lacks, add that language to the copied texts.
 
 Save, and restart the subscription page's container as the panel then asks.
 

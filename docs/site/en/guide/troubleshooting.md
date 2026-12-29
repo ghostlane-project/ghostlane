@@ -16,11 +16,11 @@ The reason stands under the name of the list: it has ended, its traffic is used 
 
 ## How to remove
 
-- **A list:** press the trash button on the list's title row and confirm **Remove**.
-- **Android and iPhone:** remove the app as any other. Its data goes with it, though a backup of the device can bring it back.
-- **Mac:** turn the kill switch off first, then move Ghostlane.app to the Trash. The helper of the system-wide tunnel goes with it.
-- **Windows:** remove Ghostlane in the system's list of installed apps. Your lists and settings stay in `%APPDATA%\Olcbox`; delete that folder if you want them gone.
-- **Linux:** turn the kill switch off, quit, delete the AppImage. Your lists and settings are in `~/.olcbox`.
+- A list: press the trash button on the list's title row and confirm **Remove**.
+- Android and iPhone: remove the app as any other. Its data goes with it, though a backup of the device can bring it back.
+- Mac: turn the kill switch off first, then move Ghostlane.app to the Trash. The helper of the system-wide tunnel goes with it.
+- Windows: remove Ghostlane in the system's list of installed apps. Your lists and settings stay in `%APPDATA%\Olcbox`; delete that folder if you want them gone.
+- Linux: turn the kill switch off, quit, delete the AppImage. Your lists and settings are in `~/.olcbox`.
 
 ## Connecting
 

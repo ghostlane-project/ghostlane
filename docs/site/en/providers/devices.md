@@ -14,9 +14,9 @@ A panel that limits devices refuses with one header, on any status:
 
 | Header | What the customer reads |
 | --- | --- |
-| `x-hwid-max-devices-reached: true` | **This list has no place for this device. Ask your provider.** |
-| `x-hwid-not-supported: true` | **The provider could not read this device's id. Refresh the list; if it stays so, ask your provider.** |
-| `x-hwid-blocked: true` | **Your provider has blocked this device. Ask your provider.** |
+| `x-hwid-max-devices-reached: true` | This list has no place for this device. Ask your provider. |
+| `x-hwid-not-supported: true` | The provider could not read this device's id. Refresh the list; if it stays so, ask your provider. |
+| `x-hwid-blocked: true` | Your provider has blocked this device. Ask your provider. |
 
 On Android and computers your `announce` replaces these words. Then the list shows no servers until a later answer gives them back. When several flags come, `x-hwid-blocked` is read first, then the limit.
 

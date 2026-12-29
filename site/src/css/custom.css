@@ -210,7 +210,7 @@ div[class*='codeBlockContainer'] { border: 1px solid var(--gl-line); box-shadow:
 .markdown table th, .markdown table td {
   border: 0;
   border-bottom: 1px solid var(--gl-line);
-  min-width: 9rem;
+  min-width: 5rem;
   max-width: 26rem;
   text-align: left;
   vertical-align: top;

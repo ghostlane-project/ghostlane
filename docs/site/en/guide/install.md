@@ -9,33 +9,33 @@ Get the app for your system, add your list and press Connect. Ghostlane is a fre
 
 Android 7 and newer, Android TV: [Google Play](https://play.google.com/store/apps/details?id=org.proofkit.app) or the [APK](https://github.com/ghostlane-project/ghostlane/releases/latest/download/Ghostlane-universal.apk) (allow your browser to install apps).
 
-**Permission.** Read **How the VPN connection works**, press **I understand**, then **OK** in Android's window. After the first connection, Android 13 and newer also asks whether the app may show notifications.
+Permission. Read **How the VPN connection works**, press **I understand**, then **OK** in Android's window. After the first connection, Android 13 and newer also asks whether the app may show notifications.
 
-**Android TV.** As on Android, without the notification question.
+Android TV. As on Android, without the notification question.
 
 #### iPhone
 
 iPhone and iPad, iOS 15 and newer: [App Store](https://apps.apple.com/app/id6795355210).
 
-**Permission.** Press **I understand**, then **Allow** in the system's window.
+Permission. Press **I understand**, then **Allow** in the system's window.
 
 #### Mac
 
 Mac, macOS 11 and newer: [Apple chips](https://github.com/ghostlane-project/ghostlane/releases/latest/download/Ghostlane-mac-arm64.dmg) or [Intel](https://github.com/ghostlane-project/ghostlane/releases/latest/download/Ghostlane-mac-x64.dmg): open the file and drag Ghostlane to Applications.
 
-**Permission.** At first the app works as a proxy. To protect the whole Mac (macOS 13 and newer): open **Settings**, **Connection mode**, press **System-wide tunnel**, and if asked, switch Ghostlane on in System Settings › General › Login Items. Then choose **System-wide tunnel**.
+Permission. At first the app works as a proxy. To protect the whole Mac (macOS 13 and newer): open **Settings**, **Connection mode**, press **System-wide tunnel**, and if asked, switch Ghostlane on in System Settings › General › Login Items. Then choose **System-wide tunnel**.
 
 #### Windows
 
 Windows: [Installer](https://github.com/ghostlane-project/ghostlane/releases/latest/download/Ghostlane-win-x64.exe).
 
-**Permission.** Press **Continue**. Windows asks for administrator rights and Ghostlane opens again.
+Permission. Press **Continue**. Windows asks for administrator rights and Ghostlane opens again.
 
 #### Linux
 
 Linux: [AppImage](https://github.com/ghostlane-project/ghostlane/releases/latest/download/Ghostlane-linux-x64.AppImage): allow it to run (Properties, or `chmod +x`) and open it.
 
-**Permission.** Press **Continue**. Your system asks for your password.
+Permission. Press **Continue**. Your system asks for your password.
 <!-- /tabs -->
 
 Other files are on the [releases page](https://github.com/ghostlane-project/ghostlane/releases). For a server without a screen or a router, see [the command line](../../../cli.md) and [routers](../../../routers.md).

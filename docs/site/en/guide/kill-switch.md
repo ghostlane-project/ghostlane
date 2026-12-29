@@ -18,7 +18,7 @@ On Mac and Linux the block does not survive a restart of the computer. On Linux 
 
 ## Apps outside the VPN
 
-On Android, **Settings**, **Split tunneling**: **All apps**, **Selected apps only** or **Bypass selected**, with **Show system apps** and **Bypass RU apps** in the list. It applies when settings close, in VPN mode. On Windows, press **Apps outside the VPN** (the shield button, or in Settings), then pick running or installed programs, or **Choose a file...** or **Choose a folder...**. It works with the system-wide tunnel. Those programs show your real address.
+On Android, **Settings**, **Split tunneling**: **All apps**, **Selected apps only** or **Bypass selected**, with **Show system apps** and **Bypass RU apps** in the list. It applies when settings close, in VPN mode. On Windows, press **Apps outside the VPN** (the shield button, or in Settings), then pick running or installed programs, or Choose a file... or Choose a folder.... It works with the system-wide tunnel. Those programs show your real address.
 
 ## What a proxy does not cover
 

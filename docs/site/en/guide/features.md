@@ -28,12 +28,12 @@ What Ghostlane does on each system, in one table. How to do each thing is on the
 
 ## Notes
 
-- **Lists.** A list can be made for another app: see [add your servers](add-servers.md). What the provider says about your plan (traffic, end date, a note, support and website links) shows with the list, and a list with no servers says why. Encrypted links open only in released builds. A list with a hidden or encrypted address has no router copy.
-- **Rooms.** olcRTC rooms show how many seats are free, and say when one is full or its key is no longer valid. Rooms are not measured until you are connected to one.
-- **Servers you do not want.** You can search, filter by protocol, sort by latency or name, pin a server, fold a list, and remove a server or a list.
-- **Languages.** English, Russian, Chinese and Persian, following the system. Persian is laid out right to left on Android. Dark, light or system theme.
-- **Log.** A log you can save or share. Server addresses are replaced by short tags.
-- **Privacy.** No account, no analytics. See the [privacy policy](../../../privacy.md).
+- Lists. A list can be made for another app: see [add your servers](add-servers.md). What the provider says about your plan (traffic, end date, a note, support and website links) shows with the list, and a list with no servers says why. Encrypted links open only in released builds. A list with a hidden or encrypted address has no router copy.
+- Rooms. olcRTC rooms show how many seats are free, and say when one is full or its key is no longer valid. Rooms are not measured until you are connected to one.
+- Servers you do not want. You can search, filter by protocol, sort by latency or name, pin a server, fold a list, and remove a server or a list.
+- Languages. English, Russian, Chinese and Persian, following the system. Persian is laid out right to left on Android. Dark, light or system theme.
+- Log. A log you can save or share. Server addresses are replaced by short tags.
+- Privacy. No account, no analytics. See the [privacy policy](../../../privacy.md).
 
 ## Phones and TV
 
@@ -46,4 +46,4 @@ What Ghostlane does on each system, in one table. How to do each thing is on the
 - A core or engine that stops is restarted behind the tunnel, and another server chosen while connected is started behind it too, so there is no moment when traffic goes out directly. Changing the connection mode, routing or proxy settings restarts the connection.
 - With smart connect on, a server that stays down or falls silent is replaced by another of the same country. In Proxy mode a server that only falls silent is not noticed.
 - Closing the window leaves the app in the tray or menu bar. On a Mac it can also leave the Dock.
-- **Linux kill switch:** programs running as root, containers and virtual machines are not held, and the block does not outlast a restart. The `ghostlane` command has its own ([the command line](../../../cli.md)).
+- Linux kill switch: programs running as root, containers and virtual machines are not held, and the block does not outlast a restart. The `ghostlane` command has its own ([the command line](../../../cli.md)).
