@@ -445,7 +445,6 @@
     <string name="seller_renew">Продлить</string>
     <string name="server_list_added">Список серверов добавлен</string>
     <string name="server_list_loading">Загружаем список серверов…</string>
-    <string name="server_list_not_found">Список серверов не найден</string>
     <string name="share_no_server_list">В этом тексте нет списка серверов.</string>
     <string name="server_list_qr">QR-код списка серверов</string>
     <string name="server_list_removed">Список серверов удалён</string>
@@ -476,6 +475,7 @@
     <string name="show_password">Показать пароль</string>
     <string name="show_system_apps">Показывать системные</string>
     <string name="session_moved_to">Сервер перестал отвечать. Переключились на %1$s</string>
+    <string name="hysteria2_blocked_switched">Hysteria2 в этой сети не работает. Переключено на %1$s.</string>
     <string name="connect_failed_because">Не удалось подключиться: %1$s</string>
     <string name="smart_blocked_checking">%1$s здесь заблокирован, проверяем %2$s…</string>
     <string name="smart_checking">Проверяем %1$s…</string>
@@ -548,6 +548,7 @@
     <string name="sub_smart_connect">Умное подключение</string>
     <string name="sub_smart_connect_note">Если к серверу есть несколько способов подключения, берётся первый рабочий, а olcRTC той же страны пробуется последним. Если сервер не отвечает, может быть взят другой из того же списка.</string>
     <string name="sub_smart_connect_session_note">Во время сеанса, если сервер перестал отвечать, приложение переходит на другой сервер той же страны из того же списка и сообщает об этом.</string>
+    <string name="sub_smart_connect_session_note_ios">Во время сеанса, если сервер перестал отвечать, туннель переходит на другой сервер той же страны из того же списка. Приложение сообщает, на какой, когда вы его откроете.</string>
     <string name="sub_update_interval">Как часто обновлять</string>
     <string name="sub_update_on_open">Обновлять при открытии</string>
     <string name="sub_updating">Обновление</string>
@@ -566,7 +567,6 @@
     <string name="close_ask_quit">Отключиться и выйти</string>
     <string name="close_ask_keep">Продолжать работу</string>
     <string name="settings_quit_note">Отключает VPN и закрывает Ghostlane</string>
-    <string name="unknown_error">неизвестная ошибка</string>
     <string name="unpinned_named">Откреплено: %1$s</string>
     <string name="unsaved_change">Изменение не сохранено</string>
     <string name="update_allow_install">Разрешите Ghostlane устанавливать обновления и снова нажмите «Скачать»</string>
@@ -577,6 +577,7 @@
     <string name="update_check_failed">Не удалось проверить обновления</string>
     <string name="update_checking">Проверяем обновления...</string>
     <string name="update_download_failed">Не удалось скачать: %1$s</string>
+    <string name="update_download_unchecked">Не удалось скачать и проверить обновление. Проверьте сеть и попробуйте ещё раз.</string>
     <string name="update_downloading">Скачиваем %1$s…</string>
     <string name="update_installing">Устанавливаем %1$s</string>
     <string name="update_not_this_app">Скачанный файл не является новой сборкой этого приложения, поэтому он не установлен.</string>
@@ -678,6 +679,10 @@
     <string name="import_confirm_own_list_body">Добавить список серверов из:\n%1$s</string>
     <string name="import_confirm_unprotected">Этот адрес не защищён: любой по пути может подменить серверы в этом списке.</string>
     <string name="import_left_out">Добавлены только первые %1$d серверов. В списке их больше.</string>
+    <string name="import_added_left_out">Добавлено: %1$d. Пропущено: %2$d (%3$s).</string>
+    <string name="left_out_not_supported">не поддерживается: %1$d</string>
+    <string name="left_out_damaged">повреждено: %1$d</string>
+    <string name="left_out_this_device">указывает на это устройство: %1$d</string>
     <string name="import_restore_title">Восстановить сохранённые серверы?</string>
     <string name="import_restore_confirm">Восстановить</string>
     <string name="import_restore_body">Это сохранённая копия списка серверов, в нём %1$d:\n%2$s\nВосстановление может заменить ваши нынешние серверы и сохраняет адреса списков и их правила маршрутизации. Восстанавливайте только файл, который сохранили сами.</string>

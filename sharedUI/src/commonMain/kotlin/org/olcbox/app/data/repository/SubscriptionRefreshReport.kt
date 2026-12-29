@@ -201,5 +201,21 @@ data class ImportReport(
     /** Why a link that was asked for gave no list, when the answer says. Null for a text that holds no link. */
     val failure: SubscriptionRefreshFailure? = null,
     /** The list named more servers than one list may bring, and the rest were left out. */
-    val leftOut: Boolean = false
+    val leftOut: Boolean = false,
+    /** Lines with a link that brought no server, by why. */
+    val refusedLines: RefusedLines = RefusedLines(),
+    /** How many servers the import brought, where [refusedLines] counts any. */
+    val added: Int = 0
 )
+
+/** Lines of an import that are links and brought no server: counts only, never what a line says. */
+data class RefusedLines(
+    /** A kind of link the app does not read. */
+    val notSupported: Int = 0,
+    /** A kind it reads, written so that it cannot be read. */
+    val damaged: Int = 0,
+    /** A server on this device, which a list may not name. */
+    val thisDevice: Int = 0
+) {
+    val total: Int get() = notSupported + damaged + thisDevice
+}

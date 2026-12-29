@@ -1,5 +1,9 @@
 package org.olcbox.app.update
 
+import multiplatform_app.sharedui.generated.resources.Res
+import multiplatform_app.sharedui.generated.resources.update_download_failed
+import multiplatform_app.sharedui.generated.resources.update_download_unchecked
+import org.jetbrains.compose.resources.getString
 import java.io.InputStream
 import java.io.OutputStream
 import java.net.HttpURLConnection
@@ -7,7 +11,24 @@ import java.net.URI
 import java.net.URL
 
 /** An update that is not installed, and why. The text is shown to the person. */
-class UpdateRefused(message: String) : Exception(message)
+class UpdateRefused(
+    message: String,
+    /** [message] is in the app's language and says it to a person; otherwise it is for a log. */
+    val forPeople: Boolean = false
+) : Exception(message)
+
+/**
+ * What the screen says when an update did not arrive. The system's own words
+ * ("Unable to resolve host", an HTTP number) are for a log, not for a person.
+ */
+suspend fun updateDownloadProblem(error: Throwable): String {
+    val said = (error as? UpdateRefused)?.takeIf { it.forPeople }?.message
+    return if (said != null) {
+        getString(Res.string.update_download_failed, said)
+    } else {
+        getString(Res.string.update_download_unchecked)
+    }
+}
 
 /** Where both updaters may fetch a file from, what its name may be and how large. */
 object ReleaseFiles {
