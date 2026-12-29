@@ -1,4 +1,4 @@
-use gl_links::{is_this_device, plain_name, MAX_LIST_SERVERS};
+use gl_links::{is_local_network, is_this_device, plain_name, MAX_LIST_SERVERS};
 
 #[test]
 fn the_addresses_of_this_machine_are_told() {
@@ -24,6 +24,34 @@ fn the_addresses_of_this_machine_are_told() {
         "128.0.0.1",
     ] {
         assert!(!is_this_device(host), "{host}");
+    }
+}
+
+#[test]
+fn the_addresses_of_the_network_around_are_told() {
+    for host in [
+        "192.168.1.5",
+        "10.0.0.2",
+        "172.31.0.1",
+        "169.254.3.3",
+        "[fd00::5]",
+        "fe80::1%eth0",
+        "::ffff:192.168.1.5",
+        "nas",
+        "panel.lan",
+        "router.home.arpa.",
+    ] {
+        assert!(is_local_network(host), "{host}");
+    }
+    for host in [
+        "198.51.100.7",
+        "172.32.0.1",
+        "example.test",
+        "2001:db8::1",
+        "lan.example.test",
+        "",
+    ] {
+        assert!(!is_local_network(host), "{host}");
     }
 }
 

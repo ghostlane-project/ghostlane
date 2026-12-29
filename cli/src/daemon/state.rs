@@ -61,6 +61,23 @@ fn not_opened(sub_url: &str, body: &[u8], decrypt: links::DecryptRef<'_>) -> boo
     decrypt.and_then(|decrypt| decrypt(&compact)).is_none()
 }
 
+/// Whether the host of the list at `url` is this machine or on the network
+/// around it, by its address as written.
+fn is_near(url: &str) -> bool {
+    let authority = url
+        .split_once("://")
+        .map_or("", |(_, rest)| rest)
+        .split(['/', '?', '#', '\\'])
+        .next()
+        .unwrap_or("");
+    let host = authority.rsplit('@').next().unwrap_or("");
+    let host = match host.strip_prefix('[') {
+        Some(six) => six.split(']').next().unwrap_or(""),
+        None => host.split(':').next().unwrap_or(""),
+    };
+    gl_links::is_this_device(host) || gl_links::is_local_network(host)
+}
+
 /// What to say of a list that names more servers than one list brings in.
 fn left_out(lines: &[String]) -> String {
     let most = gl_links::MAX_LIST_SERVERS;
@@ -603,8 +620,11 @@ impl Daemon {
             .map(|cache| cache.headers.seller)
             .unwrap_or_default();
         let device = self.device();
-        // While a line is up the list is asked through it, never beside it.
-        let via = self.cur.as_ref().map(|live| super::Via {
+        // While a line is up the list is asked through it, never beside it. One
+        // on this machine or on the network around it the far end cannot reach,
+        // and asking it leaves neither.
+        let via = self.cur.as_ref().filter(|_| !is_near(sub_url));
+        let via = via.map(|live| super::Via {
             address: live.probe_addr.clone(),
             user: live.probe_user.clone(),
             pass: live.probe_pass.clone(),
@@ -1598,6 +1618,27 @@ fn millis_to_time(at: i64) -> Timestamp {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_list_of_the_network_around_is_told_by_its_address() {
+        for near in [
+            "https://192.168.1.5/sub",
+            "https://192.168.1.5:8443/sub",
+            "https://user:secret@nas.lan/sub",
+            "https://[fd00::5]:8443/sub",
+            "https://127.0.0.1:2096/sub",
+        ] {
+            assert!(is_near(near), "{near}");
+        }
+        for far in [
+            "https://lists.example.test/a",
+            "https://192.168.1.5@lists.example.test/a",
+            "https://lists.example.test/?at=192.168.1.5",
+            "https://[2001:db8::1]/a",
+        ] {
+            assert!(!is_near(far), "{far}");
+        }
+    }
 
     #[test]
     fn a_list_asked_for_encrypted_is_taken_only_when_it_opens() {

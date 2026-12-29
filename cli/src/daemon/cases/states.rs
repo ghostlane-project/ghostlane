@@ -165,7 +165,8 @@ pub fn xhttp_line_in_tun_mode_is_one_core_after_its_preflight() {
     rig.call("disconnect");
     rig.wait_state("idle");
     assert!(
-        rig.events().ends_with("front-close watch-stop routes:tun-off routes:clear"),
+        rig.events()
+            .ends_with("front-close watch-stop routes:tun-off routes:clear"),
         "{}",
         rig.events()
     );
@@ -372,4 +373,18 @@ fn a_list_is_asked_through_the_line_that_is_up() {
         "{:?}",
         world.vias
     );
+}
+
+#[test]
+fn a_list_at_home_is_asked_directly_with_a_line_up() {
+    let home = "https://192.168.1.5:8443/sub";
+    let mut rig = Rig::partner();
+    rig.d.run();
+    assert!(rig.add(home).ok);
+    rig.connect("DE", "proxy");
+    rig.wait_state("up");
+    rig.call("refresh");
+    let world = rig.world.lock().expect("world");
+    assert!(world.vias.len() > 1, "{:?}", world.vias);
+    assert!(world.vias.iter().all(Option::is_none), "{:?}", world.vias);
 }

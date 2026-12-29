@@ -24,4 +24,4 @@ pub use list::{
 };
 pub use olcrtc::{normalize_provider, normalize_transport, parse_olcrtc, OlcrtcLine};
 pub use share::{parse_hy2, parse_vless, Hy2Line, Relay, Transport, VlessLine};
-pub use text::{is_direction_mark, is_this_device, plain_name, MAX_LIST_SERVERS};
+pub use text::{is_direction_mark, is_local_network, is_this_device, plain_name, MAX_LIST_SERVERS};

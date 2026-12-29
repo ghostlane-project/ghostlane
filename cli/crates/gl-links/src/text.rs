@@ -46,7 +46,7 @@ pub fn is_this_device(host: &str) -> bool {
     if name == "localhost" || name.ends_with(".localhost") || name == "localhost.localdomain" {
         return true;
     }
-    if let Some(first) = ipv4_first_octet(&name) {
+    if let Some([first, ..]) = ipv4_octets(&name) {
         return first == 127 || first == 0;
     }
     match name
@@ -66,9 +66,51 @@ pub fn is_this_device(host: &str) -> bool {
     }
 }
 
-/// The first octet of an IPv4 address in any form a resolver reads as a number:
-/// one to four parts, decimal, octal or hexadecimal, the last filling the rest.
-fn ipv4_first_octet(name: &str) -> Option<u8> {
+/// Whether `host`, as written, means something only on the network around the
+/// machine: a private or link-local address, a name with no dot or under a
+/// suffix of home networks, as the app's `isLocalNetwork`. Nothing is looked up.
+pub fn is_local_network(host: &str) -> bool {
+    let name = host
+        .trim()
+        .trim_start_matches('[')
+        .trim_end_matches(']')
+        .trim_end_matches('.')
+        .to_ascii_lowercase();
+    let local_v4 = |octets: [u8; 4]| {
+        let [a, b, ..] = octets;
+        a == 10
+            || (a == 172 && (16..=31).contains(&b))
+            || (a == 192 && b == 168)
+            || (a == 169 && b == 254)
+            || (a == 100 && (64..=127).contains(&b))
+    };
+    if let Some(octets) = ipv4_octets(&name) {
+        return local_v4(octets);
+    }
+    if let Ok(address) = name
+        .split('%')
+        .next()
+        .unwrap_or("")
+        .parse::<std::net::Ipv6Addr>()
+    {
+        if let Some(v4) = address.to_ipv4_mapped() {
+            return local_v4(v4.octets());
+        }
+        let first = address.segments()[0];
+        return first & 0xfe00 == 0xfc00 || first & 0xffc0 == 0xfe80;
+    }
+    if name.is_empty() || name.contains(':') {
+        return false;
+    }
+    !name.contains('.')
+        || [".local", ".lan", ".home.arpa", ".internal"]
+            .iter()
+            .any(|suffix| name.ends_with(suffix))
+}
+
+/// The octets of an IPv4 address in any form a resolver reads as a number: one
+/// to four parts, decimal, octal or hexadecimal, the last filling the rest.
+fn ipv4_octets(name: &str) -> Option<[u8; 4]> {
     let mut numbers = Vec::new();
     for part in name.split('.') {
         let number = if let Some(hex) = part.strip_prefix("0x") {
@@ -92,7 +134,7 @@ fn ipv4_first_octet(name: &str) -> Option<u8> {
         .iter()
         .enumerate()
         .fold(*last, |value, (at, &n)| value | n << (24 - 8 * at as u32));
-    u8::try_from(value >> 24).ok()
+    u32::try_from(value).ok().map(u32::to_be_bytes)
 }
 
 /// Percent and `+` decoding, as the app's `urlDecode`: a `%XX` is a byte, a
