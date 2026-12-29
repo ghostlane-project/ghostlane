@@ -31,11 +31,13 @@ Windows: [Installer](https://github.com/ghostlane-project/ghostlane/releases/lat
 
 Permission. Press **Continue**. Windows asks for administrator rights and Ghostlane opens again.
 
+The installer makes a folder named Ghostlane inside the folder you choose, and only an administrator can write there.
+
 #### Linux
 
 Linux: [AppImage](https://github.com/ghostlane-project/ghostlane/releases/latest/download/Ghostlane-linux-x64.AppImage): allow it to run (Properties, or `chmod +x`) and open it.
 
-Permission. Press **Continue**. Your system asks for your password.
+Permission. Press **Continue**. Your system asks for your password. The system-wide tunnel needs nftables (the `nftables` package).
 <!-- /tabs -->
 
 Other files are on the [releases page](https://github.com/ghostlane-project/ghostlane/releases). For a server without a screen or a router, see [the command line](../../../cli.md) and [routers](../../../routers.md).

@@ -31,11 +31,13 @@ Windows: [Установщик](https://github.com/ghostlane-project/ghostlane/r
 
 Разрешение. Нажмите **Продолжить**. Windows спросит права администратора, и Ghostlane откроется заново.
 
+Установщик создаёт папку Ghostlane внутри выбранной вами папки, и записывать в неё может только администратор.
+
 #### Linux
 
 Linux: [AppImage](https://github.com/ghostlane-project/ghostlane/releases/latest/download/Ghostlane-linux-x64.AppImage): разрешите запуск (в свойствах файла или `chmod +x`) и откройте.
 
-Разрешение. Нажмите **Продолжить**. Система спросит ваш пароль.
+Разрешение. Нажмите **Продолжить**. Система спросит ваш пароль. Туннелю для всей системы нужен nftables (пакет `nftables`).
 <!-- /tabs -->
 
 Остальные файлы на [странице релизов](https://github.com/ghostlane-project/ghostlane/releases). Для сервера без экрана и для роутера есть [командная строка](../../../cli.md) и [роутеры](../../../routers.md).

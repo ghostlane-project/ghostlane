@@ -17,7 +17,7 @@ The reason stands under the name of the list: it has ended, its traffic is used 
 ## How to remove
 
 - **A list:** press the trash button on the list's title row and confirm **Remove**.
-- **Android and iPhone:** remove the app as any other. Its data goes with it, though a backup of the device can bring it back.
+- **Android and iPhone:** remove the app as any other. Its data goes with it. Device backups do not hold your lists; moving to a new Android phone with Android's transfer tool carries them over.
 - **Mac:** turn the kill switch off first, then move Ghostlane.app to the Trash. The helper of the system-wide tunnel goes with it.
 - **Windows:** remove Ghostlane in the system's list of installed apps. Your lists and settings stay in `%APPDATA%\Olcbox`; delete that folder if you want them gone.
 - **Linux:** turn the kill switch off, quit, delete the AppImage. Your lists and settings are in `~/.olcbox`.
@@ -184,6 +184,14 @@ Windows: the administrator question was answered with No. Press **Connect** and 
 
 Linux: the password window was closed or refused. Press **Connect** again and type your password.
 
+### A Java options variable is set for this user, so the tunnel was not started with administrator rights. Remove JAVA_TOOL_OPTIONS, _JAVA_OPTIONS and JDK_JAVA_OPTIONS from your environment variables, then start Ghostlane again.
+
+Windows: a variable that hands options to Java is set among your own environment variables, so the tunnel was not started. Remove `JAVA_TOOL_OPTIONS`, `_JAVA_OPTIONS` and `JDK_JAVA_OPTIONS`, then start Ghostlane again. A variable an administrator set for the whole computer does not stop it.
+
+### nft is not installed (the nftables package), and without it names could leave outside the tunnel
+
+Linux: the system-wide tunnel needs nftables. Install the `nftables` package and connect again.
+
 ### Your system will ask for your password. Ghostlane needs it to turn the VPN on.
 
 Linux says this before it asks for your password, which the app needs to turn the VPN on. Type it in the system's window.
@@ -227,6 +235,10 @@ Linux: the VPN is down and the kill switch holds all traffic. Connect again, or 
 ### The VPN is down and the kill switch is blocking traffic. Connect again, or turn the kill switch off in the connection settings to unblock it.
 
 Mac: the same, without a password: connect again, or switch the kill switch off.
+
+### The VPN is down and the kill switch is blocking traffic on this PC. Connect again, or turn the kill switch off in the connection settings to unblock it.
+
+Windows: the VPN is down and the kill switch holds the traffic. Connect again, switch it off in **More connection settings**, or quit Ghostlane.
 
 ## A list is refused or empty
 
@@ -343,6 +355,18 @@ Android: what was shared with the app holds no server list.
 ### Another link is waiting for your answer. Answer it first, then open this one again.
 
 The app is still asking about another link. Answer it, then open this one again.
+
+### This address is not protected: anyone on the way can change the servers in this list.
+
+The list's address begins with `http://`. Add it only if you trust the way it takes; better ask your provider for an `https://` address.
+
+### Added: …. Left out: … (…).
+
+Some entries of the list were not added: the words in brackets say why (not supported, damaged, or naming this device).
+
+### Only the first … servers were added. The list names more.
+
+A list brings at most 2000 servers. Ask your provider for a shorter one.
 
 ### The camera cannot be used on this device. Go back and paste the link instead.
 
