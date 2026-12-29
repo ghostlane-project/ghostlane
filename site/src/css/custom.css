@@ -42,7 +42,9 @@ html[data-theme='light'] {
   --gl-warn: #9a5600;
 }
 
-html, html[data-theme='dark'], html[data-theme='light'] {
+/* :root and not html: without scripts there is no data-theme, and the
+   framework's own :root would win over a weaker selector. */
+:root, html[data-theme='dark'], html[data-theme='light'] {
   --ifm-font-family-base: 'GL Sans', system-ui, sans-serif;
   --ifm-font-family-monospace: 'GL Mono', ui-monospace, monospace;
   /* Space Grotesk has no Cyrillic: Plex Sans takes those headings. */
@@ -98,7 +100,7 @@ h1, h2, h3 { letter-spacing: -0.01em; }
 .navbar__link { text-decoration: none; min-height: 44px; display: inline-flex; align-items: center; }
 .navbar__link--active { color: var(--gl-text); }
 .navbar__toggle { min-width: 44px; min-height: 44px; align-items: center; justify-content: center; }
-.gl-version > .navbar__link {
+.navbar__link.gl-version {
   font-family: var(--ifm-font-family-monospace);
   font-size: .8rem;
   border: 1px solid var(--gl-line-strong);
@@ -116,10 +118,13 @@ h1, h2, h3 { letter-spacing: -0.01em; }
 
 /* The version must be in the head on a phone too. */
 @media (max-width: 996px) {
-  .navbar__items .navbar__item.gl-version { display: inline-block; }
-  .navbar__items .navbar__item.gl-version > .navbar__link { min-height: 44px; }
+  .navbar__items .navbar__item.gl-version { display: inline-flex; align-items: center; }
+  .navbar__items .navbar__item.navbar__link.gl-version { min-height: 44px; }
   .navbar-sidebar .menu__link { min-height: 44px; align-items: center; }
   .footer__link-separator { visibility: hidden; margin: 0 .25rem; }
+  /* room for the search button, which lies over the right end of the header */
+  .navbar__items--right { padding-right: 3.5rem; }
+  .markdown table th, .markdown table td { min-width: 7.5rem; }
 }
 @media (max-width: 480px) {
   .navbar { padding-left: .5rem; padding-right: .5rem; }
@@ -150,10 +155,10 @@ button[class*='tocCollapsibleButton'] { min-height: 44px; }
 [class*='docs-doc-id-providers/'] .theme-doc-markdown header h1::before { content: 'For providers'; }
 [class*='docs-doc-id-dev/'] .theme-doc-markdown header h1::before { content: 'For builders'; }
 [class*='docs-doc-id-whats-new/'] .theme-doc-markdown header h1::before { content: "What's new"; }
-html[lang='ru'] [class*='docs-doc-id-guide/'] .theme-doc-markdown header h1::before { content: 'Для людей'; }
-html[lang='ru'] [class*='docs-doc-id-providers/'] .theme-doc-markdown header h1::before { content: 'Провайдерам'; }
-html[lang='ru'] [class*='docs-doc-id-dev/'] .theme-doc-markdown header h1::before { content: 'Разработчикам'; }
-html[lang='ru'] [class*='docs-doc-id-whats-new/'] .theme-doc-markdown header h1::before { content: 'Что нового'; }
+html[lang='ru'][class*='docs-doc-id-guide/'] .theme-doc-markdown header h1::before { content: 'Для людей'; }
+html[lang='ru'][class*='docs-doc-id-providers/'] .theme-doc-markdown header h1::before { content: 'Провайдерам'; }
+html[lang='ru'][class*='docs-doc-id-dev/'] .theme-doc-markdown header h1::before { content: 'Разработчикам'; }
+html[lang='ru'][class*='docs-doc-id-whats-new/'] .theme-doc-markdown header h1::before { content: 'Что нового'; }
 
 /* Text */
 .markdown { --ifm-h1-font-size: 2.25rem; }
@@ -223,6 +228,8 @@ div[class*='codeBlockContainer'] { border: 1px solid var(--gl-line); box-shadow:
 .tabs { border-bottom: 1px solid var(--gl-line); }
 .tabs__item { min-height: 44px; }
 .tabs__item--active { color: var(--gl-text); border-bottom-color: var(--gl-accent); }
+
+.gl-tabname { display: none; }
 
 /* Previous, next, edit */
 .pagination-nav__link { border: 1px solid var(--gl-line); background: var(--gl-card); text-decoration: none; }

@@ -18,6 +18,7 @@ const ONLY_ENGLISH = {
   dev: 'Эта страница есть только на английском.',
   other: 'Эта страница пока есть только на английском.',
 };
+const PRIVACY_LABEL = { en: 'Privacy', ru: 'Конфиденциальность' };
 const ALERTS = { NOTE: 'note', TIP: 'tip', IMPORTANT: 'warning', WARNING: 'warning', CAUTION: 'warning' };
 const IMAGE = /\.(png|jpe?g|webp|gif|svg)$/i;
 
@@ -277,7 +278,8 @@ function collectState(source, list, outputs, warn) {
           if (section !== 'dev' && from !== PRIVACY) warn(`${section}/${page}: no ${lang} text, English is shown`);
         }
         if (!source.exists(from)) throw new Error(`${from} is missing`);
-        const text = put(lang, section, page, from, {}, note);
+        const label = from === PRIVACY ? { sidebar_label: PRIVACY_LABEL[lang] } : {};
+        const text = put(lang, section, page, from, label, note);
         if (section === 'whats-new') releases[lang].push({ version: page, points: firstPoints(text) });
       }
       written.push(page);

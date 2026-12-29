@@ -16,7 +16,7 @@ test('headings between the marks become tabs', () => {
   const [block] = tree.children;
   assert.equal(block.name, 'Tabs');
   assert.deepEqual(block.children.map((c) => c.attributes[1].value), ['Android', 'iPhone']);
-  assert.equal(block.children[1].children[0].children[0].value, 'b');
+  assert.equal(block.children[1].children[1].children[0].value, 'b');
 });
 
 test('a block that is not closed is an error', () => {

@@ -16,6 +16,8 @@ const mark = (node, pattern) => node.type === 'html' && pattern.test(node.value.
 const words = (node) => node.value ?? (node.children ?? []).map(words).join('');
 const attribute = (name, value) => ({ type: 'mdxJsxAttribute', name, value });
 const element = (name, attributes, children) => ({ type: 'mdxJsxFlowElement', name, attributes, children });
+// The tab's name again inside it, shown only where there are no scripts.
+const tabName = (label) => element('p', [attribute('className', 'gl-tabname')], [{ type: 'text', value: label }]);
 
 function group(nodes, file) {
   const first = nodes[0];
@@ -31,7 +33,8 @@ function group(nodes, file) {
   }
   return element('Tabs', [attribute('groupId', 'system'), attribute('className', 'gl-tabs')],
     items.map(({ label, children }) =>
-      element('TabItem', [attribute('value', label.toLowerCase()), attribute('label', label)], children)));
+      element('TabItem', [attribute('value', label.toLowerCase()), attribute('label', label)],
+        [tabName(label), ...children])));
 }
 
 function walk(parent, file) {

@@ -48,13 +48,15 @@ const config: Config = {
   },
   markdown: {
     format: 'detect',
+    // The comments that mark the tabs must reach the remark plugin.
+    mdx1Compat: { comments: false },
     hooks: { onBrokenMarkdownLinks: 'throw', onBrokenMarkdownImages: 'throw' },
   },
   // Without scripts every tab's text is on the page, one after another.
   headTags: [{
     tagName: 'noscript',
     attributes: {},
-    innerHTML: '<style>[role="tabpanel"][hidden]{display:block !important}[role="tablist"]{display:none}</style>',
+    innerHTML: '<style>[role="tabpanel"][hidden]{display:block !important}[role="tablist"]{display:none !important}.gl-tabname{display:block !important;font-weight:600}</style>',
   }],
   presets: [[
     'classic',
