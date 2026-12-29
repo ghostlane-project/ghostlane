@@ -54,7 +54,7 @@ xcrun swiftc \
 
 python3 -I "$root/iosApp/Tests/line_fetch_servers.py" "$test_dir/ready" "$test_dir/hits" &
 servers=$!
-for _ in $(seq 100); do
+for _ in $(seq 300); do
   [ -s "$test_dir/ready" ] && break
   sleep 0.1
 done
