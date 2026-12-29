@@ -1633,7 +1633,7 @@ class DesktopVpnManager private constructor(
      * besides the system: the machine's own, read before the tun came up, null
      * in proxy mode. They are for Windows and macOS, where the system's list
      * is the tun's once it is up; under [besideTun] they are read again every
-     * time. [byHelper] is a Mac's kill switch ([MacKillSwitch]).
+     * time. [byHelper] is a Mac's tunnel: the helper runs the line ([MacKillSwitch]).
      */
     private suspend fun startDesktopCore(
         location: LocationConfig,
@@ -3406,8 +3406,8 @@ class DesktopVpnManager private constructor(
      * A core line is probed by a core of its own first ([probePasses]), so a
      * dead one costs a probe and leaves the session's line as it was. An
      * olcRTC room is connected, which is its only test, and so is a core line
-     * behind a Mac's kill switch: a probe's core is the app's own, and the
-     * block refuses it. In a Windows tunnel where another program takes the
+     * in a Mac's tunnel: a probe's core is the app's own, and the tunnel's
+     * hold refuses it beside the tunnel. In a Windows tunnel where another program takes the
      * connections over a core line is connected too: a probe has no route past
      * the tunnel for that program, and every server would fail it.
      */
@@ -3890,7 +3890,7 @@ class DesktopVpnManager private constructor(
         }
     }
 
-    /** Whether this line's program is the Mac helper's to run: the kill switch is on, or its block stands. */
+    /** Whether this line's program is the Mac helper's to run: in a tunnel, so that the hold lets it out. */
     private fun SessionLine.runByHelper(): Boolean = desktopMode == DesktopMode.MacTun
 
     /** What a restart leaves in place, as the log names it. */
