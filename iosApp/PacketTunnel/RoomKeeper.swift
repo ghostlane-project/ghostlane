@@ -445,7 +445,7 @@ enum RoomMemory {
             at: Date().timeIntervalSince1970
         )
         if let data = try? JSONEncoder().encode(record) {
-            try? data.write(to: file, options: .atomic)
+            try? SecretFile.write(data, to: file)
         }
     }
 }

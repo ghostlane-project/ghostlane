@@ -2,8 +2,9 @@
 # What the iPhone's tunnel hands to iOS, and the one request its extension makes
 # by itself. On a Mac (NetworkExtension and Network are Apple's).
 #
-#   1. The tun's routes and names (TunPlatform) and the profile's flags
-#      (ProfileFlags).
+#   1. The tun's routes and names (TunPlatform), the profile's flags
+#      (ProfileFlags), and that a file with keys stays out of backups
+#      (SecretFile).
 #   2. The room keeper's request (LineFetch) against a line and a web server on
 #      this machine: it arrives through the line's SOCKS port and nowhere else.
 #      With LINE_FETCH_DIRECT=1 the test makes the request the system's usual
@@ -27,6 +28,7 @@ xcrun swiftc \
   "$root/iosApp/PacketTunnel/TunPlatform.swift" \
   "$root/iosApp/PacketTunnel/NetworkDiagnostics.swift" \
   "$root/iosApp/PacketTunnel/ProfileFlags.swift" \
+  "$root/iosApp/PacketTunnel/SecretFile.swift" \
   "$root/iosApp/Tests/TunnelSettingsTests.swift" \
   -o "$test_dir/tunnel-settings-tests"
 "$test_dir/tunnel-settings-tests"

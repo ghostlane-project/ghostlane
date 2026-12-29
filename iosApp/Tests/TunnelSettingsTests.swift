@@ -42,6 +42,19 @@ enum TunnelSettingsTests {
             check(flags.isWritten(in: profile), "read back")
             check(!ProfileFlags(killSwitch: !killSwitch).isWritten(in: profile), "the other setting is another profile")
         }
+        // A file with keys: out of the backups, and still so after it is
+        // written again, which leaves a new file under the old name.
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try! FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("core.json")
+        for text in ["one", "two"] {
+            try! SecretFile.write(Data(text.utf8), to: file)
+            let read = URL(fileURLWithPath: file.path)
+            check((try? read.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup) == true,
+                  "out of the backups after writing \(text)")
+            check((try? String(contentsOf: read, encoding: .utf8)) == text, "written")
+        }
         print("tunnel settings: ok")
     }
 }

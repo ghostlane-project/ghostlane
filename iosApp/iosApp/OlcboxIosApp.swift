@@ -1149,7 +1149,7 @@ final class SwiftPacketTunnelBridge: NSObject, @unchecked Sendable, IosPacketTun
     /// Writes the file, or removes it when there is nothing to write.
     private static func handOver(_ contents: String?, to url: URL) throws {
         if let contents, !contents.isEmpty {
-            try Data(contents.utf8).write(to: url, options: .atomic)
+            try SecretFile.write(Data(contents.utf8), to: url)
         } else if FileManager.default.fileExists(atPath: url.path) {
             try FileManager.default.removeItem(at: url)
         }
