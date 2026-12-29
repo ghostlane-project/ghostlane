@@ -23,7 +23,7 @@ import org.olcbox.app.net.SocksLogin
  * answer. That has already been worth more than the framing it gives up.
  */
 internal sealed interface DaemonReply {
-    /** Whether the kill switch's block stands (`MacKillSwitch`), which either reply says. */
+    /** Whether the helper's hold stands (`MacKillSwitch`), which either reply says. */
     val holds: Boolean
 
     data class Ok(
@@ -34,6 +34,8 @@ internal sealed interface DaemonReply {
         val protocol: Int = TunnelDaemonProtocol.PROTOCOL_FIRST,
         /** A daemon from before the block has none. */
         override val holds: Boolean = false,
+        /** The hold that stands is a session's without the kill switch: it goes with its tunnel. */
+        val passing: Boolean = false,
         /** The process of the line's program the daemon runs for the app; 0 for none. */
         val line: Long = 0,
         /** Where the daemon's copy of that program lies, in the reply to the request that started it. */
@@ -61,7 +63,12 @@ internal sealed interface DaemonReply {
  * rule can name it before it exists, and the addresses let out beside the
  * tunnel, which are the ones the tun keeps out of itself.
  */
-internal data class DaemonHold(val interfaceName: String, val passes: List<String> = emptyList())
+internal data class DaemonHold(
+    val interfaceName: String,
+    /** The kill switch's: it stays when the tunnel dies or the app is gone. */
+    val keep: Boolean = true,
+    val passes: List<String> = emptyList()
+)
 
 /**
  * hev's tun as the fifth daemon runs it (`tun`): fields, never a config. hev's
@@ -120,7 +127,8 @@ internal object TunnelDaemonProtocol {
     /**
      * Mirror of the daemon's `protocolVersion` history: 1 said nothing, 2 took
      * rule files (the verb that took them is gone), 3 points the system's resolver at the tun and holds the kill
-     * switch's block, 4 runs a line's own program for the app, 5 runs hev.
+     * switch's block, 4 runs a line's own program for the app, 5 runs hev, 6 holds
+     * the traffic with every tunnel ([DaemonHold.keep]).
      */
     const val PROTOCOL_FIRST = 1
     const val PROTOCOL_HOLD = 3
@@ -139,6 +147,13 @@ internal object TunnelDaemonProtocol {
      * ([tunRequest]), and its routes laid by the daemon around what it keeps out.
      */
     const val PROTOCOL_HEV = 5
+
+    /**
+     * A hold that goes with its tunnel (`keep` false), the `release` of a kill
+     * switch that leaves a running tunnel held, and `passing` in every reply.
+     * A helper from before it would keep a session's hold for good.
+     */
+    const val PROTOCOL_PASSING = 6
 
     /** hev's tunnel. One line, as every request; the daemon reads only the fields named here. */
     fun tunRequest(tun: DaemonTun): String =
@@ -175,6 +190,7 @@ internal object TunnelDaemonProtocol {
                 if (tun.hold != null) {
                     putJsonObject("hold") {
                         put("interface", tun.hold.interfaceName)
+                        put("keep", tun.hold.keep)
                         putJsonArray("pass") { tun.hold.passes.forEach { add(it) } }
                     }
                 }
@@ -212,8 +228,16 @@ internal object TunnelDaemonProtocol {
             }
         )
 
-    /** The block alone is taken away; a tunnel that runs goes on running. */
-    fun releaseRequest(): String = line(buildJsonObject { put("verb", "release") })
+    /**
+     * The kill switch turned off: its hold goes, or under a tunnel that runs
+     * stays until that tunnel is stopped. A tunnel that runs goes on running.
+     */
+    fun releaseRequest(): String = line(
+        buildJsonObject {
+            put("verb", "release")
+            put("hold", "passing")
+        }
+    )
 
     fun statusRequest(): String = line(buildJsonObject { put("verb", "status") })
 
@@ -246,6 +270,7 @@ internal object TunnelDaemonProtocol {
             tail,
             protocol = (obj["protocol"] as? JsonPrimitive)?.intOrNull ?: PROTOCOL_FIRST,
             holds = holds,
+            passing = (obj["passing"] as? JsonPrimitive)?.booleanOrNull ?: false,
             line = (obj["line"] as? JsonPrimitive)?.longOrNull ?: 0,
             program = obj.str("program")
         )

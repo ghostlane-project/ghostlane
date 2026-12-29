@@ -31,13 +31,4 @@ internal object DesktopTunNames {
      * the question enters the tun, where it is answered.
      */
     const val RESOLVER = "172.19.0.2"
-
-    /**
-     * A name that is answered, with [NAMES_PROGRAMS_ANSWER], only to the one
-     * program that is named for it, and does not exist for anybody else. It is
-     * how the app learns that a tun has begun to name the programs behind its
-     * connections.
-     */
-    const val NAMES_PROGRAMS_PROBE = "names-its-programs.ghostlane.invalid"
-    const val NAMES_PROGRAMS_ANSWER = "127.0.0.53"
 }

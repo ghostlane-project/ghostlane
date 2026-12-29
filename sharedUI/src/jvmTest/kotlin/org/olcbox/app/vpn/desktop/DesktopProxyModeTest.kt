@@ -197,7 +197,10 @@ class DesktopProxyModeTest {
             listOf(
                 listOf("networksetup", "-setsocksfirewallproxy", "Wi-Fi", "127.0.0.1", "10810", "off"),
                 listOf("networksetup", "-setsocksfirewallproxystate", "Wi-Fi", "on"),
-                listOf("networksetup", "-setautoproxystate", "Wi-Fi", "off")
+                listOf("networksetup", "-setwebproxystate", "Wi-Fi", "off"),
+                listOf("networksetup", "-setsecurewebproxystate", "Wi-Fi", "off"),
+                listOf("networksetup", "-setautoproxystate", "Wi-Fi", "off"),
+                listOf("networksetup", "-setproxyautodiscovery", "Wi-Fi", "off")
             ),
             enable
         )
@@ -225,8 +228,8 @@ class DesktopProxyModeTest {
     fun macOsRestoreClearsOurSocksAndPutsBackAnyPreviousPac() {
         val restore = MacOsProxyController.restoreCommands(
             listOf(
-                MacOsAutoProxyState("Wi-Fi", enabled = true, url = "http://old/proxy.pac"),
-                MacOsAutoProxyState("USB", enabled = false, url = null)
+                MacOsServiceProxies("Wi-Fi", pacEnabled = true, pacUrl = "http://old/proxy.pac"),
+                MacOsServiceProxies("USB")
             )
         )
         assertEquals(
@@ -290,8 +293,8 @@ class DesktopProxyModeTest {
     fun macOsRestoreNeverPutsBackAPacUrlOfOurs() {
         val restore = MacOsProxyController.restoreCommands(
             listOf(
-                MacOsAutoProxyState("Wi-Fi", enabled = true, url = "http://127.0.0.1:10809/proxy.pac"),
-                MacOsAutoProxyState("USB", enabled = true, url = "http://old/proxy.pac")
+                MacOsServiceProxies("Wi-Fi", pacEnabled = true, pacUrl = "http://127.0.0.1:10809/proxy.pac"),
+                MacOsServiceProxies("USB", pacEnabled = true, pacUrl = "http://old/proxy.pac")
             )
         )
         assertEquals(

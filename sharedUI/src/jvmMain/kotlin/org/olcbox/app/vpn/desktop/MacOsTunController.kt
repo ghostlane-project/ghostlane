@@ -14,9 +14,6 @@ import java.net.InetAddress
 import java.net.NetworkInterface
 import java.net.StandardProtocolFamily
 import java.net.UnixDomainSocketAddress
-import java.util.Hashtable
-import javax.naming.Context
-import javax.naming.directory.InitialDirContext
 import kotlin.io.path.exists
 
 /**
@@ -31,10 +28,11 @@ import kotlin.io.path.exists
  * Windows one carries.
  *
  * Two things only root can hold are the daemon's, asked for here: who the system
- * asks for names while the tunnel runs, and the kill switch's block
- * ([MacKillSwitch]). What this class keeps of the block is whether it is being
- * held, which is the app's to decide: the daemon only loads the rules and takes
- * them away.
+ * asks for names while the tunnel runs, and the hold, which every tunnel has
+ * behind it: nothing leaves beside the tunnel while it runs. The kill switch
+ * ([MacKillSwitch]) is the hold that stays when the tunnel is gone. What this
+ * class keeps of it is whether it is being held, which is the app's to decide:
+ * the daemon only loads the rules and takes them away.
  */
 internal class MacOsTunController(
     private val addLog: (String) -> Unit,
@@ -42,8 +40,8 @@ internal class MacOsTunController(
     private val resolve: (String) -> List<String> = ::resolveAllAddresses,
     /** A name for the tun that no interface has: the block is written for it before it exists. */
     private val tunName: () -> String = ::freeTunName,
-    /** The addresses the tun's own resolver gives for a name; empty for none. */
-    private val askTun: (String) -> List<String> = ::askTheTun,
+    /** The interface that carries the internet, which the engine binds to; null behind another VPN. */
+    private val wayOut: () -> String? = { defaultInterfaceName() },
     /** The current helper's `tun` verb, over the same socket as the other verbs. */
     private val tunClient: MacTunDaemonClient = MacTunDaemonClient(),
 ) : LineRunner {
@@ -79,17 +77,8 @@ internal class MacOsTunController(
     @Volatile override var blockStands = false
         private set
 
-    /** What the helper last said it can do ([helperNow]): run a line's own program, and hold a block. */
+    /** What the helper last said it can do ([helperNow]): run a line's own program, and hold the traffic. */
     @Volatile private var runsLines = false
-    @Volatile private var canHold = false
-
-    /**
-     * Whether a line's program is the helper's to run: it can run one, and the
-     * kill switch is on or its block stands. The block lets out what runs in
-     * the tunnel's group, and only the helper can put a program there
-     * ([TunnelDaemonProtocol.PROTOCOL_LINE]).
-     */
-    fun runsLineUnder(killSwitch: Boolean): Boolean = runsLines && (blockStands || (killSwitch && canHold))
 
     /** Where the helper's copy of a line's program lies, which is the name a tun knows it by. */
     fun lineProgram(binary: Path): String = "${TunnelDaemonProtocol.LINES_DIR}/${binary.fileName}"
@@ -113,7 +102,7 @@ internal class MacOsTunController(
             addLog("the tunnel helper was updated; waiting for the new one to come up")
             val helper = awaitDaemon()
             if (helper != null) {
-                if (helper < TunnelDaemonProtocol.PROTOCOL_LINE) {
+                if (helper < TunnelDaemonProtocol.PROTOCOL_PASSING) {
                     error("the tunnel helper that came up cannot run a line's program")
                 }
                 reply = ask()
@@ -154,9 +143,12 @@ internal class MacOsTunController(
      * takes the SOCKS login [username]/[password] (empty for none): hev, asked
      * of the helper in fields ([DaemonTun]), and the helper has to be the
      * current one: a helper from before it makes way for the one on disk.
-     * [serverHost] is kept out of the tunnel: by [serverAddress], the one the
-     * line dials, when the line was given one, else by every address it
-     * resolves to. Null for a line that is started after the tunnel, behind it.
+     * [serverHost] needs no way around the tunnel: the line runs in the group
+     * the hold lets out, bound to the interface that carries the internet.
+     * Only where there is no such interface (another VPN holds the default
+     * route) is the server kept out of the tunnel: by [serverAddress], the one
+     * the line dials, when the line was given one, else by every address it
+     * resolves to.
      *
      * True: the engine's lines leave by the interface they are bound to, which
      * needs no rule on a program, so every line of the session can get out.
@@ -167,15 +159,16 @@ internal class MacOsTunController(
         password: String,
         serverHost: String?,
         serverAddress: String? = null,
-        /** The tunnel is started behind the kill switch's block ([MacKillSwitch]). */
+        /** The kill switch is on: the hold stays when the tunnel is gone ([MacKillSwitch]). */
         killSwitch: Boolean = false,
     ): Boolean {
         // What the daemon speaks decides what it is handed. One that does not
         // answer is told so by the start below, in its own words.
         val helper = (client.status() as? DaemonReply.Ok)?.protocol
 
-        val addresses = serverHost?.let { host -> serverAddress?.let(::listOf) ?: resolve(host) }.orEmpty()
-        if (serverHost != null && addresses.isEmpty()) {
+        val keptOut = serverHost?.takeIf { wayOut() == null }
+        val addresses = keptOut?.let { host -> serverAddress?.let(::listOf) ?: resolve(host) }.orEmpty()
+        if (keptOut != null && addresses.isEmpty()) {
             // Starting anyway would put the engine's own packets into the tunnel the
             // engine is dialling through. That does not degrade: it deadlocks, and it reads
             // as a broken server rather than as a missing route.
@@ -215,11 +208,11 @@ internal class MacOsTunController(
         firstHelper: Int?
     ): DaemonReply {
         var helper = firstHelper
-        if (helper != null && helper < TunnelDaemonProtocol.PROTOCOL_HEV) {
-            addLog("the tunnel helper is from an older build; waiting for the one that runs hev")
+        if (helper != null && helper < TunnelDaemonProtocol.PROTOCOL_PASSING) {
+            addLog("the tunnel helper is from an older build; waiting for the one of this build")
             client.stop(keepHold = true)
             helper = awaitDaemon()
-            if (helper == null || helper < TunnelDaemonProtocol.PROTOCOL_HEV) {
+            if (helper == null || helper < TunnelDaemonProtocol.PROTOCOL_PASSING) {
                 error(
                     "restart the tunnel helper (sudo launchctl kickstart -k system/${TunnelDaemonProtocol.LABEL}) " +
                         "or the Mac, then connect again"
@@ -229,29 +222,28 @@ internal class MacOsTunController(
 
         val interfaceName = tunName()
         engineTunName = interfaceName
-        suspend fun ask(protocol: Int): DaemonReply {
-            val names = protocol >= TunnelDaemonProtocol.PROTOCOL_HOLD
+        suspend fun ask(): DaemonReply {
             val tun = DaemonTun(
                 interfaceName = interfaceName,
                 socksPort = corePort,
                 login = SocksLogin(username, password).takeIf { username.isNotBlank() || password.isNotBlank() },
                 exclude = excludeCidrs(addresses),
-                names = DesktopTunNames.RESOLVER.takeIf { names },
-                hold = if (killSwitch) DaemonHold(interfaceName = interfaceName, passes = addresses) else null,
+                names = DesktopTunNames.RESOLVER,
+                hold = DaemonHold(interfaceName = interfaceName, keep = killSwitch),
             )
-            answersNames = names
+            answersNames = true
             return tunClient.tun(tun)
         }
 
-        var reply = ask(helper ?: TunnelDaemonProtocol.PROTOCOL_FIRST)
+        var reply = ask()
         if (reply is DaemonReply.Failure && reply.restarting) {
             addLog("the tunnel helper was updated; waiting for the new one to come up")
             val newer = awaitDaemon()
             if (newer != null) {
-                if (newer < TunnelDaemonProtocol.PROTOCOL_HEV) {
-                    error("the tunnel helper that came up cannot run an engine's tunnel")
+                if (newer < TunnelDaemonProtocol.PROTOCOL_PASSING) {
+                    error("the tunnel helper that came up is from an older build")
                 }
-                reply = ask(newer)
+                reply = ask()
             }
         }
         return reply
@@ -259,18 +251,18 @@ internal class MacOsTunController(
 
     /** What a start said, whatever the tunnel was made of. */
     private suspend fun reportStart(reply: DaemonReply, killSwitch: Boolean) {
-        if (reply is DaemonReply.Ok && killSwitch && !reply.holds) {
-            // Asked for behind the block and up without one. Not the tunnel
-            // that was asked for, so not one to call a session over: the
-            // status would promise a hold that is not there.
-            addLog("macOS TUN: the tunnel came up with no kill switch behind it; stopping it")
+        if (reply is DaemonReply.Ok && !reply.holds) {
+            // Asked for behind the hold and up without one. Not the tunnel
+            // that was asked for, so not one to call a session over: traffic
+            // would leave beside it while the app said connected.
+            addLog("macOS TUN: the tunnel came up with nothing holding traffic behind it; stopping it")
             blockStands = client.stop().holds
-            error("the kill switch could not be put in place, so the tunnel was not started")
+            error("nothing could hold this Mac's traffic to the tunnel, so it was not started")
         }
         when (reply) {
             is DaemonReply.Ok -> {
                 tunUp = true
-                armed = reply.holds
+                armed = reply.holds && killSwitch
                 blockStands = reply.holds
                 addLog("macOS TUN running (pid ${reply.pid})")
                 if (answersNames) addLog("macOS TUN: the system asks the tunnel for names while it runs")
@@ -355,9 +347,10 @@ internal class MacOsTunController(
     }
 
     /**
-     * Takes the block away and leaves a tunnel that runs running: the switch
-     * turned off. The daemon needs no password for it, so unlike on Linux it
-     * is done at once, under a session too.
+     * The kill switch turned off: a tunnel that runs keeps running, and keeps
+     * its hold until it is stopped; with none the hold goes at once. The daemon
+     * needs no password for it, so unlike on Linux it is done under a session
+     * too.
      */
     suspend fun release() {
         held = false
@@ -365,7 +358,10 @@ internal class MacOsTunController(
         when (val reply = client.release()) {
             is DaemonReply.Ok -> {
                 blockStands = reply.holds
-                addLog("macOS TUN: the kill switch's block is removed")
+                addLog(
+                    if (reply.holds) "macOS TUN: the kill switch is off; traffic stays held only while the tunnel runs"
+                    else "macOS TUN: the kill switch's block is removed"
+                )
             }
             // A daemon from before the block knows no such verb, and has no block.
             is DaemonReply.Failure -> blockStands = reply.holds
@@ -376,80 +372,57 @@ internal class MacOsTunController(
     data class Leftover(val tunnelRuns: Boolean, val blockStands: Boolean)
 
     /**
-     * Asked once, when the app starts. A block that stands is held from here,
-     * like any other: the app was killed, or quit, while it stood, and what
-     * held the Mac's traffic then holds it still.
+     * Asked once, when the app starts. A kill switch's block that stands is held
+     * from here, like any other: the app was killed, or quit, while it stood,
+     * and what held the Mac's traffic then holds it still. A hold of a session
+     * without the switch is nobody's now and goes.
      */
     suspend fun findLeftover(): Leftover {
         val status = client.status() as? DaemonReply.Ok ?: return Leftover(tunnelRuns = false, blockStands = false)
         blockStands = status.holds
-        if (status.holds) held = true
+        val kept = status.holds && !status.passing
+        if (kept) held = true
         // A line's program the helper ran for a run of the app that is gone: nobody reads it now.
         if (status.line != 0L) client.lineStop()
-        return Leftover(tunnelRuns = status.state == DaemonReply.STATE_RUNNING, blockStands = status.holds)
+        val running = status.state == DaemonReply.STATE_RUNNING
+        // Under a tunnel that still runs, the stop of that tunnel takes it.
+        if (status.holds && status.passing && !running) release()
+        return Leftover(tunnelRuns = running, blockStands = kept)
     }
 
-    /** What the daemon says of itself, for a connect about to choose its order. */
+    /** What the daemon says of itself, for a connect. */
     data class Helper(
-        /** The kill switch's block stands now. */
+        /** The hold stands now. */
         val blockStands: Boolean,
-        /** It can be asked for a block, and to have the system ask the tun for names. */
-        val canHold: Boolean,
-        /** It can be asked to run a line's own program, in the group its block lets out. */
-        val runsLines: Boolean = false
+        /** It is this build's: it holds the traffic with every tunnel and runs a line's program. */
+        val current: Boolean
     )
 
     /**
      * Asks the daemon, with no tunnel of this app's up. One that does not
-     * answer has no block and can hold none.
+     * answer has no block and can do nothing.
      *
-     * A daemon from before the block is first given the chance to make way.
+     * A daemon from an older build is first given the chance to make way.
      * After an update of the app the previous build's daemon is still the one
      * running, and it steps aside for the one on disk when it is told to start
-     * or to stop. Left to the start, that would be after the connect had
-     * chosen its order by what the old one can do: a room under the switch
-     * joined first and then cut off by a block the new one loaded. A stop
-     * costs a daemon with no tunnel nothing, and a daemon this old has no
-     * block for it to take away.
+     * or to stop. Left to the start, that would be after the line had been
+     * started by the old one.
      */
     suspend fun helperNow(): Helper {
-        var status = client.status() as? DaemonReply.Ok ?: return Helper(blockStands = blockStands, canHold = false)
-        // The helper on disk runs hev now; one from before it would silently
-        // drop a `tun` request and carry a different tunnel. With no tunnel of
-        // its own to lose it makes way here, as one from before lines did.
-        if (status.protocol < TunnelDaemonProtocol.PROTOCOL_HEV && status.state != DaemonReply.STATE_RUNNING) {
+        var status = client.status() as? DaemonReply.Ok ?: return Helper(blockStands = blockStands, current = false)
+        if (status.protocol < TunnelDaemonProtocol.PROTOCOL_PASSING && status.state != DaemonReply.STATE_RUNNING) {
             // Its block, where it holds one, is left where it is: the daemon
             // that comes next finds it standing.
             val stopped = client.stop(keepHold = true)
             if (stopped is DaemonReply.Failure && stopped.restarting) {
                 addLog("the tunnel helper was updated; waiting for the new one to come up")
                 awaitDaemon()
-                status = client.status() as? DaemonReply.Ok ?: return Helper(blockStands = false, canHold = false)
+                status = client.status() as? DaemonReply.Ok ?: return Helper(blockStands = false, current = false)
             }
         }
         blockStands = status.holds
-        canHold = status.protocol >= TunnelDaemonProtocol.PROTOCOL_HOLD
-        runsLines = status.protocol >= TunnelDaemonProtocol.PROTOCOL_LINE
-        return Helper(blockStands = status.holds, canHold = canHold, runsLines = runsLines)
-    }
-
-    /**
-     * Waits until the tun names the program behind a connection, which it does
-     * not do in its first moments ([DesktopTunNames.NAMES_PROGRAMS_PROBE]). True
-     * when it said so within [timeoutMs]. A line is started either way: a tun
-     * that never answers is one whose lines will say what is wrong with it.
-     */
-    suspend fun awaitNamesPrograms(timeoutMs: Long = NAMES_PROGRAMS_TIMEOUT_MS): Boolean {
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (true) {
-            val answered = withContext(Dispatchers.IO) { askTun(DesktopTunNames.NAMES_PROGRAMS_PROBE) }
-            if (DesktopTunNames.NAMES_PROGRAMS_ANSWER in answered) return true
-            if (System.currentTimeMillis() >= deadline) {
-                addLog("macOS TUN: the tunnel has not begun to tell programs apart; starting the line anyway")
-                return false
-            }
-            delay(NAMES_PROGRAMS_POLL_MS)
-        }
+        runsLines = status.protocol >= TunnelDaemonProtocol.PROTOCOL_PASSING
+        return Helper(blockStands = status.holds, current = runsLines)
     }
 
     suspend fun isRunning(): Boolean =
@@ -464,8 +437,6 @@ internal class MacOsTunController(
     internal companion object {
         private const val RESTART_ATTEMPTS = 10
         private const val RESTART_POLL_MS = 1_000L
-        private const val NAMES_PROGRAMS_TIMEOUT_MS = 12_000L
-        private const val NAMES_PROGRAMS_POLL_MS = 300L
 
         /**
          * Every address the server resolves to, not the first one.
@@ -526,28 +497,6 @@ internal class MacOsTunController(
         private fun interfaceNames(): Set<String> = runCatching {
             NetworkInterface.getNetworkInterfaces().asSequence().map { it.name }.toSet()
         }.getOrDefault(emptySet())
-
-        /**
-         * Asks the tun's own resolver for [name]'s addresses, from this process
-         * and by datagram, so that the question is this program's own when the
-         * tun looks for who asked. Not the system's resolver: that one asks on
-         * every program's behalf, and the tun would see it and not us.
-         */
-        private fun askTheTun(name: String): List<String> = runCatching {
-            val environment = Hashtable<String, String>().apply {
-                put(Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.dns.DnsContextFactory")
-                put(Context.PROVIDER_URL, "dns://${DesktopTunNames.RESOLVER}")
-                put("com.sun.jndi.dns.timeout.initial", "400")
-                put("com.sun.jndi.dns.timeout.retries", "1")
-            }
-            val context = InitialDirContext(environment)
-            try {
-                val answers = context.getAttributes(name, arrayOf("A")).get("A") ?: return@runCatching emptyList()
-                (0 until answers.size()).map { answers.get(it).toString() }
-            } finally {
-                context.close()
-            }
-        }.getOrDefault(emptyList())
     }
 }
 
