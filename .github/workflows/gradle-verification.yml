@@ -1,0 +1,80 @@
+name: Gradle verification
+
+# Writes gradle/verification-metadata.xml anew: the SHA-256 of every file Gradle
+# takes from Maven Central, Google and the plugin portal. With that file in the
+# repository Gradle refuses a file with another sum by itself, in every build.
+# No one machine resolves them all: each system has libraries and compilers of
+# its own, so each writes its part and the last job puts them together.
+#
+# To move a dependency: push the change to a branch named
+# rust/t/gradle-verification-<something>, take the artifact
+# gradle-verification-metadata, look at what is new in it and commit it with the
+# change. scripts/gradle-verification.py has the rest.
+
+on:
+  push:
+    branches: ['rust/t/gradle-verification*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gradle-verification-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  write:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-15, macos-15-intel]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-jdk
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        if: runner.os != 'Windows'
+        with:
+          packages: platform-tools
+      - name: What this system's builds take
+        shell: bash
+        run: bash scripts/gradle-verification.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: gradle-verification-part-${{ matrix.os }}
+          path: gradle/verification-metadata.xml
+          if-no-files-found: error
+          retention-days: 7
+
+  merge:
+    name: One file
+    needs: [write]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: gradle-verification-part-*
+          path: parts
+      - name: Put the parts together
+        run: |
+          set -euo pipefail
+          python3 -I scripts/gradle-verification.py merge out.xml parts/*/verification-metadata.xml
+          mkdir -p dist && cp out.xml dist/verification-metadata.xml
+          if [ -f gradle/verification-metadata.xml ]; then
+            python3 -I scripts/gradle-verification.py diff gradle/verification-metadata.xml out.xml | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: gradle-verification-metadata
+          path: dist/verification-metadata.xml
+          if-no-files-found: error
+          retention-days: 30
