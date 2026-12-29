@@ -12,7 +12,8 @@
 #   up         closed: and the questions reached the line's far side
 #   changed    closed: the start the app makes for another server, on a session that is up
 #   gone       closed: the line's server answers nothing for 30 s
-#   network    closed: Wi-Fi off, mobile data only
+#   network    closed: Wi-Fi off, mobile data only; where the capture does not see Wi-Fi,
+#              mobile data off and on again
 #   crashed    noted: `am crash`, what goes out before Android acts
 #   restarted  closed: the start Android makes (always-on, or again after a death),
 #              with the line still dead: the interface must be up first
@@ -54,8 +55,29 @@ session_open "$1" "$dir" leak
 
 # The system's own checks of the network under a VPN (captive portal, Private
 # DNS probes) go beside every VPN by Android's design: they are not the app's.
+# A network reads these once, when it comes up, so both come up again. A newer
+# emulator's Wi-Fi goes a way that `-tcpdump` does not see (API 35 does, API 29
+# does not): there the phone stays on mobile data.
 dev settings put global captive_portal_mode 0 > /dev/null
 dev settings put global private_dns_mode off > /dev/null
+api=$(dev getprop ro.build.version.sdk | tr -d '\r')
+wifi=yes
+[ "${api:-0}" -le 30 ] || wifi=
+# on_net <interface pattern>: waits until what the phone sends goes there
+on_net() {
+  for _ in $(seq 1 40); do
+    dev ip route get 198.51.100.13 2> /dev/null | grep -qE " dev ($1)" && return 0
+    sleep 1
+  done
+  dev ip route get 198.51.100.13
+  fail "the phone has no network ($1)"
+}
+dev svc wifi disable > /dev/null
+dev svc data disable > /dev/null
+sleep 3
+dev svc data enable > /dev/null
+on_net 'eth|radio|rmnet'
+[ -z "$wifi" ] || { dev svc wifi enable > /dev/null; on_net wlan; }
 
 ipv6=
 dev ip -6 route get 2001:db8::7 | grep -q ' dev ' || ipv6=--no-ipv6
@@ -121,13 +143,18 @@ ask_in gone
 line_goes_on
 sleep 15
 
-dev svc data enable > /dev/null
-dev svc wifi disable > /dev/null
+if [ -n "$wifi" ]; then
+  dev svc wifi disable > /dev/null
+else
+  dev svc data disable > /dev/null
+  sleep 3
+  dev svc data enable > /dev/null
+fi
 sleep 2
 ask_in network
 sleep 20
 ask_in network
-dev svc wifi enable > /dev/null
+[ -z "$wifi" ] || dev svc wifi enable > /dev/null
 sleep 20
 
 line_stops
