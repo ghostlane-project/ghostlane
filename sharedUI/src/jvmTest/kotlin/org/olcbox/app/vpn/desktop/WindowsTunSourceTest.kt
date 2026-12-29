@@ -33,12 +33,28 @@ class WindowsTunSourceTest {
             "a line that runs already, when that program was heard of later"
         )
         val spare = part("private suspend fun spareServerPastTun(", "\n    }\n")
-        assertTrue("if (takenOver == null) return" in spare, "nobody else waits for a route")
+        assertTrue("if (!takeoverKnown) return" in spare, "nobody else waits for a route")
         assertTrue("windowsTunController.spare(address)" in spare)
 
         val look = part("for (step in toTry.steps) {", "when (tryBehindTun(")
         assertTrue("!(line.desktopMode == DesktopMode.WindowsTun && takenOver != null)" in look, "a probe has no route past the tunnel")
         assertTrue("roomTakenOver = takenOver != null && location.kind == LocationKind.Olcrtc" in manager)
+    }
+
+    /**
+     * A source test, as the one above. A core line dials for the first time in the check of its tunnel, so that
+     * is when the program is first heard of: the check is made again with the server let past, and what was heard
+     * outlives the session, or no connect after it would come up either.
+     */
+    @Test fun aFirstConnectIsCheckedAgainOnceThatProgramIsHeardOf() {
+        val manager = File("src/jvmMain/kotlin/org/olcbox/app/vpn/DesktopVpnManager.kt").readText().replace("\r\n", "\n")
+        val start = manager.substringAfter("private suspend fun startDesktopMode(").substringBefore("private suspend fun startLinuxTun(")
+        val check = start.substringAfter("var exit = verify()").substringBefore("val transport = when (desktopMode)")
+        assertTrue("exit == null && desktopMode == DesktopMode.WindowsTun && takeoverKnown && !spareAtStart" in check)
+        val spared = check.indexOf("windowsSpared(location).forEach { spareServerPastTun(it, location) }")
+        assertTrue(spared in 0 until check.indexOf("exit = verify()"), "the way first, then the check")
+        assertTrue("takeoverKnown = false" !in manager.substringAfter("private var takeoverKnown = false"), "a new session forgets nothing")
+        assertTrue("if (!takeoverKnown) return emptyList()" in manager, "the next tunnel is made with the way from the start")
     }
 
     /**

@@ -328,6 +328,14 @@ class DesktopVpnManager private constructor(
     /** What the engine's log said last, since this start, of a program that takes its connections over; null for nothing. */
     @Volatile private var takenOver: OlcrtcFailure.TakenOver? = null
 
+    /**
+     * Whether an engine has said so since the app was opened. The program that
+     * does it is the computer's and outlives a session, while a line says it
+     * only once it has dialled: the next tunnel is made with the way to its
+     * server from the start.
+     */
+    @Volatile private var takeoverKnown = false
+
     /** Whether this session has said that nothing gets out past that program ([tellOfTakenOver]). */
     private val saidTakenOver = AtomicBoolean()
 
@@ -1195,12 +1203,22 @@ class DesktopVpnManager private constructor(
                 checkUser,
                 checkPassword
             )
-            val exit = org.olcbox.app.net.TunnelVerifier.verify(
+            val spareAtStart = takeoverKnown
+            suspend fun verify() = org.olcbox.app.net.TunnelVerifier.verify(
                 socksHost = socksSettings.host,
                 socksPort = frontPort ?: effectiveSocksPort,
                 username = checkUser,
                 password = checkPassword
             )
+            var exit = verify()
+            // A core line dials for the first time here, so the first word of a
+            // program that takes its connections over comes with this check: the
+            // server gets its way past the tunnel now, and the check is made again.
+            if (exit == null && desktopMode == DesktopMode.WindowsTun && takeoverKnown && !spareAtStart) {
+                if (requestGeneration != generation) throw CancellationException("Desktop start superseded")
+                windowsSpared(location).forEach { spareServerPastTun(it, location) }
+                exit = verify()
+            }
             if (requestGeneration != generation) {
                 throw CancellationException("Desktop start superseded")
             }
@@ -1474,12 +1492,13 @@ class DesktopVpnManager private constructor(
 
     /**
      * The server's IPv4 address, the one the line at hand dials: its link's, or
-     * the one its name was given. Only where the engine's log has said another
-     * program takes its connections over: the route past the tunnel and the way
-     * past the hold are that program's, and a name alone must not earn them.
+     * the one its name was given. Only where an engine's log has said another
+     * program takes its connections over ([takeoverKnown]): the route past the
+     * tunnel and the way past the hold are that program's, and a name alone
+     * must not earn them.
      */
     private fun windowsSpared(location: LocationConfig): List<String> {
-        if (takenOver == null) return emptyList()
+        if (!takeoverKnown) return emptyList()
         val server = serverEndpoint(location)?.first ?: return emptyList()
         return listOfNotNull(if (XrayConfig.isIpLiteral(server)) server else lineServer).filter { ':' !in it }
     }
@@ -1495,7 +1514,7 @@ class DesktopVpnManager private constructor(
      * the engine says then what stands in its way.
      */
     private suspend fun spareServerPastTun(address: String, location: LocationConfig) {
-        if (takenOver == null) return
+        if (!takeoverKnown) return
         try {
             windowsTunController.spare(address)
             windowsTunController.permitServer(heldServer(location.rawLink, address))
@@ -4138,8 +4157,9 @@ class DesktopVpnManager private constructor(
     /** [addLog] of what an engine printed, a line's or a room's: some of it explains a failure that comes later. */
     private fun addEngineLog(message: String) {
         addLog(message)
-        val heard = takenOver != null
+        val heard = takeoverKnown
         takenOver = OlcrtcFailure.takenOver(message) ?: return
+        takeoverKnown = true
         tellOfTakenOver()
         // Heard of inside a Windows tunnel's session: the line's server gets its way past from now.
         val line = sessionLine
