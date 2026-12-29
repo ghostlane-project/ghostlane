@@ -62,6 +62,7 @@ const config: Config = {
     attributes: {},
     innerHTML: '<style>[role="tabpanel"][hidden]{display:block !important}[role="tablist"]{display:none !important}.gl-tabname{display:block !important;font-weight:600}</style>',
   }],
+  clientModules: [require.resolve('./src/search-landmark.js')],
   presets: [[
     'classic',
     {
@@ -99,9 +100,9 @@ const config: Config = {
       title: 'Ghostlane',
       logo: { alt: '', src: 'img/icon.png', width: 28, height: 28 },
       items: [
-        { type: 'docSidebar', sidebarId: 'guide', label: 'For people', position: 'left' },
-        { type: 'docSidebar', sidebarId: 'providers', label: 'For providers', position: 'left' },
-        { type: 'docSidebar', sidebarId: 'dev', label: 'For builders', position: 'left' },
+        { type: 'docSidebar', sidebarId: 'guide', label: 'Users', position: 'left' },
+        { type: 'docSidebar', sidebarId: 'providers', label: 'Providers', position: 'left' },
+        { type: 'docSidebar', sidebarId: 'dev', label: 'Developers', position: 'left' },
         { type: 'docSidebar', sidebarId: 'whats-new', label: "What's new", position: 'left' },
         { type: 'docsVersionDropdown', position: 'right', className: 'gl-version' },
         { type: 'localeDropdown', position: 'right' },
@@ -110,7 +111,7 @@ const config: Config = {
     footer: {
       links: [
         ...[
-          ['For people', links.guide], ['For providers', links.providers], ['For builders', links.dev],
+          ['Users', links.guide], ['Providers', links.providers], ['Developers', links.dev],
           ["What's new", links['whats-new']], ['Privacy', links.privacy],
         ].filter(([, to]) => to).map(([label, to]) => ({ label: label as string, to })),
         { label: 'GitHub', href: GITHUB },

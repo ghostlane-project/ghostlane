@@ -96,6 +96,8 @@ h1, h2, h3 { letter-spacing: -0.01em; }
 
 /* Header and footer */
 .navbar { border-bottom: 1px solid var(--gl-line); }
+/* The name is the way home, not a link in a sentence. */
+.navbar__brand, .navbar__brand:hover { text-decoration: none; }
 .navbar__title { font-family: var(--ifm-heading-font-family); font-weight: 700; }
 .navbar__link { text-decoration: none; min-height: 44px; display: inline-flex; align-items: center; }
 .navbar__link--active { color: var(--gl-text); }
@@ -156,12 +158,12 @@ button[class*='tocCollapsibleButton'] { min-height: 44px; }
   color: var(--gl-accent);
   margin-bottom: .6rem;
 }
-[class*='docs-doc-id-guide/'] .theme-doc-markdown header h1::before { content: 'For people'; }
-[class*='docs-doc-id-providers/'] .theme-doc-markdown header h1::before { content: 'For providers'; }
-[class*='docs-doc-id-dev/'] .theme-doc-markdown header h1::before { content: 'For builders'; }
+[class*='docs-doc-id-guide/'] .theme-doc-markdown header h1::before { content: 'Users'; }
+[class*='docs-doc-id-providers/'] .theme-doc-markdown header h1::before { content: 'Providers'; }
+[class*='docs-doc-id-dev/'] .theme-doc-markdown header h1::before { content: 'Developers'; }
 [class*='docs-doc-id-whats-new/'] .theme-doc-markdown header h1::before { content: "What's new"; }
-html[lang='ru'][class*='docs-doc-id-guide/'] .theme-doc-markdown header h1::before { content: 'Для людей'; }
-html[lang='ru'][class*='docs-doc-id-providers/'] .theme-doc-markdown header h1::before { content: 'Провайдерам'; }
+html[lang='ru'][class*='docs-doc-id-guide/'] .theme-doc-markdown header h1::before { content: 'Пользователям'; }
+html[lang='ru'][class*='docs-doc-id-providers/'] .theme-doc-markdown header h1::before { content: 'Продавцам'; }
 html[lang='ru'][class*='docs-doc-id-dev/'] .theme-doc-markdown header h1::before { content: 'Разработчикам'; }
 html[lang='ru'][class*='docs-doc-id-whats-new/'] .theme-doc-markdown header h1::before { content: 'Что нового'; }
 
@@ -254,15 +256,40 @@ div[class*='codeBlockContainer'] { border: 1px solid var(--gl-line); box-shadow:
 /* Home and the 404 */
 .gl-home section { padding-top: 2.5rem; padding-bottom: 1rem; scroll-margin-top: 4rem; }
 .gl-home h2.gl-label { font-size: .8rem; }
-.gl-hero { display: grid; grid-template-columns: 1.3fr 1fr; gap: 3rem; align-items: center; }
+.gl-hero { display: grid; grid-template-columns: 1fr 1.15fr; gap: 3rem; align-items: center; }
 .gl-hero h1 { display: flex; align-items: center; gap: 1rem; font-size: clamp(2.5rem, 8vw, 4rem); margin-bottom: 1rem; }
 .gl-hero h1 img { border-radius: 16px; }
 .gl-lead { font-size: 1.25rem; color: var(--gl-dim); max-width: 32rem; }
-.gl-phone { justify-self: center; width: min(300px, 100%); }
-.gl-phone img { display: block; width: 100%; height: auto; border: 1px solid var(--gl-line-strong); border-radius: 36px; }
-.gl-phone img[class*='themedComponent--light'] { display: none; }
-html[data-theme='light'] .gl-phone img[class*='themedComponent--light'] { display: block; }
-html[data-theme='light'] .gl-phone img[class*='themedComponent--dark'] { display: none; }
+/* The phone, and on a wide screen a computer's window behind it. */
+.gl-devices { position: relative; justify-self: center; width: min(300px, 100%); }
+.gl-phone { position: relative; }
+.gl-devices img { display: block; width: 100%; height: auto; border: 1px solid var(--gl-line-strong); }
+.gl-phone img { border-radius: 36px; }
+.gl-window { display: none; }
+.gl-window img { border-radius: 14px; }
+@media (min-width: 997px) {
+  .gl-devices { width: 100%; padding: 3rem 0 0; }
+  .gl-window { display: block; }
+  .gl-phone { width: 40%; margin: -48% 0 0 -1.5rem; }
+  .gl-phone img { box-shadow: 0 24px 60px rgb(0 0 0 / .4); }
+}
+/* One picture for each look: the dark one, unless the look is light. */
+.gl-devices img[class*='themedComponent--light'], .markdown img[src*='-light'] { display: none; }
+html[data-theme='light'] .gl-devices img[class*='themedComponent--light'] { display: block; }
+html[data-theme='light'] .gl-devices img[class*='themedComponent--dark'], html[data-theme='light'] .markdown img[src*='-dark'] { display: none; }
+html[data-theme='light'] .markdown img[src*='-light'] { display: inline-block; }
+/* A screen of the app beside the text that speaks of it. */
+.markdown img { width: min(240px, 100%); height: auto; border: 1px solid var(--gl-line-strong); border-radius: 24px; }
+.gl-icon { color: var(--gl-accent); margin-bottom: .75rem; }
+.gl-question { background: var(--gl-card); border: 1px solid var(--gl-line); border-radius: 12px; margin-bottom: .6rem; }
+.gl-question summary { cursor: pointer; font-weight: 600; min-height: 48px; padding: .75rem 1.25rem; }
+.gl-question p { padding: 0 1.25rem 1rem; margin: 0; color: var(--gl-dim); }
+@media (prefers-reduced-motion: no-preference) {
+  .gl-devices { animation: gl-rise .7s ease-out both; }
+  .gl-card { transition: border-color .2s, translate .2s; }
+  .gl-card--link:hover { translate: 0 -3px; }
+}
+@keyframes gl-rise { from { opacity: 0; translate: 0 16px; } }
 .gl-actions { display: flex; flex-wrap: wrap; gap: .75rem; }
 .gl-button {
   display: inline-flex;
@@ -294,7 +321,10 @@ html[data-theme='light'] .gl-phone img[class*='themedComponent--dark'] { display
 .gl-news { margin: 0; }
 .gl-news li + li { margin-top: .5rem; }
 .gl-404 { padding-top: 4rem; padding-bottom: 4rem; max-width: 40rem; }
+@media (max-width: 996px) {
+  .gl-hero { grid-template-columns: 1.3fr 1fr; }
+}
 @media (max-width: 800px) {
   .gl-hero, .gl-cards--three { grid-template-columns: minmax(0, 1fr); }
-  .gl-phone { width: min(260px, 100%); }
+  .gl-devices { width: min(260px, 100%); }
 }
