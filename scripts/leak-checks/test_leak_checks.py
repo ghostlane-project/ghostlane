@@ -10,13 +10,16 @@ import struct
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import ask  # noqa: E402
 import judge  # noqa: E402
+import mac_browsers  # noqa: E402
 import marks  # noqa: E402
 import sink  # noqa: E402
 
@@ -407,6 +410,36 @@ class Verdicts(Judged):
         for blob in (b"nonsense", pcap([]), pcap([leak("udp", "ctl")])[:20] + struct.pack("<I", 147) + b"\0" * 16):
             code, text = self.judge(asked, [], blob=blob)
             self.assertEqual(2, code, text)
+
+
+class Browsers(unittest.TestCase):
+    """On a slow machine a browser is taken down only when its question has been seen."""
+
+    def test_its_mark_is_found_in_a_capture_and_in_the_far_sides_record(self):
+        mark = marks.make_mark("http", "ctl", "r1", "chrome")
+        with tempfile.TemporaryDirectory() as folder:
+            way, sunk = folder + "/way.pcap", folder + "/sink.jsonl"
+            self.assertTrue(mac_browsers.stands_in(None, mark), "with no file named nothing is waited for")
+            self.assertFalse(mac_browsers.stands_in(way, mark), "no capture yet")
+            other = (NOW, ip_packet("udp", "192.0.2.1", ask.dns_packet(NAME("http-ctl-r1-firefox")), dport=53))
+            with open(way, "wb") as f:
+                f.write(pcap([other]))
+            self.assertFalse(mac_browsers.stands_in(way, mark))
+            with open(way, "wb") as f:
+                f.write(pcap([other, (NOW, ip_packet("udp", "192.0.2.1", ask.dns_packet(NAME(mark).upper()), dport=53))]))
+            self.assertTrue(mac_browsers.stands_in(way, mark))
+            with open(sunk, "w", encoding="utf-8") as f:
+                f.write(json.dumps({"mark": mark}) + "\n")
+            self.assertTrue(mac_browsers.stands_in(sunk, mark))
+
+    def test_it_stays_until_then_and_no_longer(self):
+        seen = threading.Event()
+        threading.Timer(1.0, seen.set).start()
+        started = time.time()
+        with mock.patch.multiple(mac_browsers, SECONDS=0.1, AT_MOST=30):
+            mac_browsers.run_for([sys.executable, "-c", "import time; time.sleep(60)"], seen.is_set)
+        self.assertGreater(time.time() - started, 0.9)
+        self.assertLess(time.time() - started, 20)
 
 
 class Asked(unittest.TestCase):

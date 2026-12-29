@@ -174,17 +174,18 @@ ask() {
     --physical "$ME" --kinds mdns
   echo "$moment" >&4
 }
-# With "arrives" a browser stays until its page has reached the far side: only then is silence outside an answer.
-browsers() { py "$here/mac_browsers.py" --run "$RUN" --moment "$1" --out "$work/asked.jsonl" ${2:+--sink "$work/sink.jsonl"}; }
+# browsers <moment> [mac_browsers.py's options]. Each stays until its question is seen: in a control on the
+# way out, in the tunnel at the far side. Where nothing may be seen (held) they get longer than a start takes.
+browsers() { py "$here/mac_browsers.py" --run "$RUN" --moment "$1" --out "$work/asked.jsonl" "${@:2}"; }
 
 # Their first start on a new Mac takes longer than a moment has.
 py "$here/mac_browsers.py" --run "$RUN" --moment warm --out "$work/warm.jsonl" --seconds 90
 capture "$work/way.pcap"
 ask ctl
-browsers ctl
+browsers ctl --seen-in "$work/way.pcap"
 
 # Whatever happens to this run, the Mac gets its network back.
-( sleep 600; network_back ) &
+( sleep 900; network_back ) &
 WATCHDOG=$!
 
 ( while [ ! -f "$work/connected" ]; do
@@ -196,7 +197,7 @@ touch "$work/connected"
 wait "$LOOP" || true
 sleep 3
 ask tun
-browsers tun arrives
+browsers tun --seen-in "$work/sink.jsonl"
 
 sudo route -n add -net 203.0.113.0/24 "$GW" > /dev/null
 sudo route -n add -host 172.19.0.2 "$GW" > /dev/null
@@ -227,7 +228,7 @@ sleep 2
 sudo pkill -9 -f "org.olcbox.app/bin/hev-socks5-tunnel" || die "no hev to kill"
 sleep 2
 ask held
-browsers held
+browsers held --seconds 45
 sleep 15
 RELEASED=$(date +%s)
 drive stop
@@ -237,15 +238,15 @@ capture_end
 
 # Proxy mode. The person's web proxy is left set, to an address that nobody may be sent to.
 : > "$work/asked-proxy.jsonl"
-proxy_browsers() { py "$here/mac_browsers.py" --run "$RUN" --moment "$1" --out "$work/asked-proxy.jsonl" ${2:+--sink "$work/sink.jsonl"}; }
+proxy_browsers() { py "$here/mac_browsers.py" --run "$RUN" --moment "$1" --out "$work/asked-proxy.jsonl" "${@:2}"; }
 capture "$work/proxy.pcap"
-proxy_browsers pctl
+proxy_browsers pctl --seen-in "$work/proxy.pcap"
 sudo arp -s "$CANARY_PROXY" "$GWMAC" > /dev/null 2>&1 || true
 networksetup -setwebproxy "$SERVICE" "$CANARY_PROXY" 3128
 networksetup -setsecurewebproxy "$SERVICE" "$CANARY_PROXY" 3128
 drive proxy-on
 sleep 3
-proxy_browsers proxy arrives
+proxy_browsers proxy --seen-in "$work/sink.jsonl"
 sleep 10
 drive proxy-off
 back="$(networksetup -getwebproxy "$SERVICE" | tr '\n' ' ')"
@@ -253,7 +254,7 @@ back="$(networksetup -getwebproxy "$SERVICE" | tr '\n' ' ')"
 networksetup -setwebproxystate "$SERVICE" off
 networksetup -setsecurewebproxystate "$SERVICE" off
 sleep 2
-proxy_browsers pafter
+proxy_browsers pafter --seen-in "$work/proxy.pcap"
 capture_end
 
 drive end

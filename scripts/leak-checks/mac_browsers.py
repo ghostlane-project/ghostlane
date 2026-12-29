@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A real Safari, Chrome and Firefox each open a page of a name of their own, for one moment of a leak check.
 
-    mac_browsers.py --run m1 --moment tun --out asked.jsonl [--seconds 90] [--sink sink.jsonl]
+    mac_browsers.py --run m1 --moment tun --out asked.jsonl [--seconds 90] [--seen-in sink.jsonl]
 
 Writes a line of asked.jsonl for each, as ask.py writes them (kind http, as safari, chrome, firefox). The
 browsers take the system's settings, its proxy included. `safaridriver --enable` once before, as root.
@@ -26,23 +26,23 @@ import marks  # noqa: E402
 CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 FIREFOX = "/Applications/Firefox.app/Contents/MacOS/firefox"
 SECONDS = 15
-AT_MOST = 60
+AT_MOST = 120
 
 
-def arrived(sink, mark):
-    """Whether the far side has written [mark] down; with no far side named, nothing is waited for."""
-    if not sink:
+def stands_in(file, mark):
+    """Whether [mark] stands in [file], the far side's record or a capture; with none named, nothing is waited for."""
+    if not file:
         return True
     try:
-        with open(sink, encoding="utf-8") as rows:
-            return mark in rows.read()
+        with open(file, "rb") as rows:
+            return mark.encode() in rows.read().lower()
     except OSError:
         return False
 
 
 def run_for(command, there):
-    """Runs a browser; one still running after SECONDS has asked what it was going to ask, unless its page
-    has to arrive somewhere and is not [there] yet: a first start can be slower than that."""
+    """Runs a browser; one still running after SECONDS has asked what it was going to ask, unless its question
+    has to be seen somewhere and is not [there] yet: on a slow machine a start can take longer than that."""
     process = subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         process.wait(SECONDS)
@@ -89,10 +89,13 @@ def safari(url, scratch, there):
                 time.sleep(0.5)
         session = call("POST", "/session", {"capabilities": {"alwaysMatch": {"browserName": "safari"}}}, AT_MOST)
         session = session["value"]["sessionId"]
+        until = time.time() + AT_MOST
         try:
             call("POST", "/session/%s/url" % session, {"url": url})
         except OSError:
             pass  # a page that never comes: the question was asked
+        while not there() and time.time() < until:
+            time.sleep(0.5)
         try:
             call("DELETE", "/session/%s" % session)
         except (OSError, http.client.HTTPException):
@@ -108,7 +111,7 @@ def main():
     parser.add_argument("--moment", required=True)
     parser.add_argument("--out", required=True)
     parser.add_argument("--seconds", type=int, default=SECONDS, help="how long a browser may take (a first start is slow)")
-    parser.add_argument("--sink", help="the far side's file: a browser stays until its page has arrived there")
+    parser.add_argument("--seen-in", help="a browser stays until its mark stands in this file: the far side's, or a capture")
     args = parser.parse_args()
     globals()["SECONDS"] = args.seconds
     lock = threading.Lock()
@@ -120,7 +123,7 @@ def main():
             reason = None
             try:
                 with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as scratch:
-                    open_page("http://%s.%s/" % (mark, marks.SUFFIX), scratch, lambda: arrived(args.sink, mark))
+                    open_page("http://%s.%s/" % (mark, marks.SUFFIX), scratch, lambda: stands_in(args.seen_in, mark))
                 break
             except Exception as error:  # said in the record; the judge decides
                 reason = "%s: %s" % (type(error).__name__, error)
