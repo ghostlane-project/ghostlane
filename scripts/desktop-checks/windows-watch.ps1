@@ -20,8 +20,9 @@
 #     held to it gets nothing through, and one held to the way out does;
 #   - a machine with no default route reads as no way out, and a question that
 #     fails as a failure;
-#   - of two adapters with one metric the way out is the one Windows takes, and
-#     with the tun up, when Windows names the tun, it does not change;
+#   - of two adapters with one metric the way out is the one Windows takes to
+#     the address the app asks about, and with the tun up, when Windows names
+#     the tun, it does not change;
 #   - WR: with the tun up on a real engine and one spared /32, the move makes
 #     the /32's next hop and interface the new route's (one route, none on the
 #     old interface), the move back makes them the old one's, and after the

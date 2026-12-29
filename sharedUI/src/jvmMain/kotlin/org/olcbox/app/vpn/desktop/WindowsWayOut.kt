@@ -28,7 +28,8 @@ internal data class DefaultWay(
  * connected keeps its route, and a socket held to it is refused at once
  * (10065, unreachable host). A gateway that does not answer is left within
  * seconds, and nothing in the table says so. Of two with one metric Windows
- * takes either.
+ * takes one for some addresses and the other for the rest; the question is
+ * always about the same address, so its answer stays.
  *
  * With the tunnel up Windows names the tunnel. The way in use then stays the
  * answer until another one has a lower metric; one that had it already when

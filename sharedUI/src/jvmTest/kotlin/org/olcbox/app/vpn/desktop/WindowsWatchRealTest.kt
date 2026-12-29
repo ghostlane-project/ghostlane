@@ -104,9 +104,15 @@ class WindowsWatchRealTest {
     private fun ways(): List<DefaultWay> =
         WindowsWayOut.parse(powershell(psScript(WindowsTunController.PHYSICAL_ROUTE_SCRIPT)))
 
-    /** The adapter Windows itself takes to a public address. */
-    private fun systemsOwn(): String =
-        powershell("(Find-NetRoute -RemoteIPAddress '1.1.1.1' | Select-Object -Last 1).InterfaceAlias").trim()
+    /**
+     * The adapter Windows itself takes to the address the app asks about. Of two
+     * with one metric it takes one for some addresses and the other for the
+     * rest, so a question about another address may have the other answer.
+     */
+    private fun systemsOwn(): String {
+        val asked = Regex("-RemoteIPAddress '([0-9.]+)'").find(WindowsTunController.PHYSICAL_ROUTE_SCRIPT)!!.groupValues[1]
+        return powershell("(Find-NetRoute -RemoteIPAddress '$asked' | Select-Object -Last 1).InterfaceAlias").trim()
+    }
 
     /** The first line a web server answers through an engine held to [wayOut]; null when nothing came back. */
     private fun answeredBy(wayOut: String): String? {
