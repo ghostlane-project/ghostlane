@@ -29,7 +29,7 @@ need no ceremony: send the pull request.
   named in `scripts/ghostlane-core-pin.sh`; a change that puts a Go program or
   library into a shipped file fails `scripts/check-no-go.sh`. A change to the
   core, the pin or the branch it moves on follows
-  [docs/rust-core.md](docs/rust-core.md).
+  [docs/dev/rust-core.md](docs/dev/rust-core.md).
 - **Never commit credentials.** Not a server list, not a subscription URL, not a
   token, not a keystore, not a room id. The history is public and permanent.
 

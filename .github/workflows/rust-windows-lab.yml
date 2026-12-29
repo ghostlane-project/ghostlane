@@ -9,7 +9,6 @@ on:
     branches: [rust/all, main, ghostlane]
     paths:
       - .github/workflows/rust-windows-lab.yml
-      - docs/spikes/windows-hev.md
 permissions:
   contents: read
 
@@ -22,8 +21,9 @@ jobs:
     name: hev.exe with Wintun (${{ matrix.variant }})
     runs-on: windows-latest
     timeout-minutes: 30
-    # The MSYS2 build of the vendored tree is a control that stays red (see
-    # docs/spikes/windows-hev.md): it must not hide the two native variants.
+    # The MSYS2 build of the vendored tree is a control that stays red: it brings
+    # the adapter up and carries nothing, because every SOCKS5 connection stalls
+    # after the handshake. It must not hide the two native variants.
     continue-on-error: ${{ matrix.variant == 'msys-intree' }}
     strategy:
       fail-fast: false

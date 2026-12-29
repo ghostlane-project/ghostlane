@@ -86,7 +86,7 @@ board.latency.olcrtc-room            | a,i,m,l,w | docs/features.md::has no addr
 location.manual-edit                 | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/ui/features/locations/LocationSettingsScreen.kt::LocationSettingsScreen | Add or edit a room by hand (the configurator)
 room.check                           | a,m,l,w | sharedUI/src/androidMain/kotlin/org/olcbox/app/vpn/OlcRtcConnectionChecker.kt::OlcRtcConnectionChecker | Check an olcRTC room without connecting to it
 room.failover.engine                 | a,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/data/model/LocationConfig.kt::failoverRoomIds | The engine moves to the next room of a failover group while the session is live
-room.failover.ios                    | i | docs/ios-room-failover.md::room | On iOS the tunnel extension reads the next room off the list's header and hands it to the engine, through the tunnel
+room.failover.ios                    | i | docs/dev/ios-room-failover.md::room | On iOS the tunnel extension reads the next room off the list's header and hands it to the engine, through the tunnel
 room.failure-reasons                 | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/vpn/OlcrtcFailure.kt::OlcrtcFailure | A failed room says why: a dead key, an empty room, a full room, a tunnel that carried nothing
 carrier.telemost                     | a,m,l,w,c | sharedUI/src/commonMain/kotlin/org/olcbox/app/data/model/LocationConfig.kt::PROVIDER_TELEMOST | olcRTC over Yandex Telemost
 carrier.wbstream                     | a,m,l,w,c | sharedUI/src/commonMain/kotlin/org/olcbox/app/data/model/LocationConfig.kt::PROVIDER_WB_STREAM | olcRTC over WB Stream
@@ -160,7 +160,7 @@ android.min-sdk                      | a | androidApp/build.gradle.kts::minSdk |
 killswitch.ios                       | i | docs/features.md::iPhone: a kill switch | The iPhone's kill switch, off by default
 killswitch.linux                     | l | docs/features.md::Linux desktop: a kill switch | The Linux tunnel's kill switch on a dummy device, off by default
 killswitch.macos                     | m | sharedUI/src/commonMain/kotlin/org/olcbox/app/vpn/KillSwitchNotice.kt::isKillSwitchHold | The Mac's kill switch (pf), off by default
-macos.daemon                         | m | docs/macos-tunnel-daemon.md::daemon | The root tunnel daemon the user approves in System Settings
+macos.daemon                         | m | docs/dev/macos-tunnel-daemon.md::daemon | The root tunnel daemon the user approves in System Settings
 linux.privilege-prompt               | l | docs/building.md::OLCBOX_LINUX_PRIVILEGE | The tunnel asks for the administrator's password (pkexec or sudo)
 linux.own-frame                      | l | docs/building.md::OLCBOX_LINUX_FRAME | The window's title bar and border are the app's own, and a variable gives the desktop's back
 linux.resolved-revert                | l | docs/building.md::reverts `systemd-resolved` settings | Stopping the tunnel removes the policy routes and reverts systemd-resolved

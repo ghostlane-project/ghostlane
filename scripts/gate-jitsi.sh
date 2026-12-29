@@ -15,7 +15,7 @@
 #                     what it is sent
 #
 # It needs sudo and Docker, so the jitsi leg runs on GitHub's machines alone
-# (gate-resolve.sh). docs/release-gate.md, "The jitsi leg's own server".
+# (gate-resolve.sh). docs/dev/release-gate.md, "The jitsi leg's own server".
 # The host is an sslip.io name of the runner's own private address, so every
 # resolver answers it and the certificate has a name to match.
 set -euo pipefail

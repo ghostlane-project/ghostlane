@@ -86,7 +86,7 @@ readonly DEFAULT_PROVIDERS=(jitsi mtslink)
 readonly RUST_ONLY_PROVIDERS=(dion ktalk vkteams bitrix24)
 
 # Where a leg runs. GitHub's runners reach the Russian meeting services over a
-# path that is several times slower than the one from Europe (docs/release-gate.md,
+# path that is several times slower than the one from Europe (docs/dev/release-gate.md,
 # "Where the legs run"), so the project keeps a runner of its own for the legs
 # the repository variable GATE_OWN_RUNNER_PROVIDERS names. That runner takes a
 # job only from the workflows in its list (scripts/gate-runner/allowed-workflows):
@@ -284,7 +284,7 @@ resolve() {
       case "${code}" in
         200) ;;
         404)
-          die "engine ${sha:0:12} (${version}) has no ${path}: it predates the release gate. Re-pin to an engine commit that carries internal/gate (OLCRTC_VERSION in scripts/cores-pins.sh; docs/release-gate.md, Re-pinning). Until then a release passes only with gate: skip and a reason."
+          die "engine ${sha:0:12} (${version}) has no ${path}: it predates the release gate. Re-pin to an engine commit that carries internal/gate (OLCRTC_VERSION in scripts/cores-pins.sh; docs/dev/release-gate.md, Re-pinning). Until then a release passes only with gate: skip and a reason."
           ;;
         *) die "could not tell whether engine ${sha:0:12} carries ${path} (HTTP ${code})" ;;
       esac
