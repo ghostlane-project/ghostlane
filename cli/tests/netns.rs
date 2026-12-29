@@ -694,8 +694,8 @@ fn netns_tun_end_to_end() {
     assert!(device_exists(TUN_NAME), "tun device");
     assert_eq!(
         rules_with_priority("-4", OWN_ADDRESS_PRIORITY),
-        [format!("from {HOST} lookup main")],
-        "own-address rule"
+        [LAN_HOST, HOST].map(|ip| format!("from {ip} lookup main")),
+        "a rule for each own address"
     );
 
     // 1. Inbound survives: the far client still reaches the host through the tun's rules.
