@@ -15,6 +15,11 @@ Everything below is for building the app yourself; the [downloads](../README.MD#
 | Linux: TUN | `hev-socks5-tunnel` + policy routes; an optional kill switch on a dummy device | `ghostlane-engine`, a child of the app |
 | Linux CLI | the same hev and policy routes, or a local proxy | `ghostlane-engine`, a child of the CLI |
 
+On Windows the system-wide tunnel asks for UAC elevation when it starts and uses the bundled
+Wintun. On Linux it asks for the password through `pkexec` and needs `iproute2` and
+`/dev/net/tun`; a server other than an olcRTC room needs Linux 5.7 or later, and the kill switch
+needs the kernel's `dummy` device.
+
 No package carries a Go program; `scripts/check-no-go.sh` reads every package for one. The
 Rust core is built at the commit in `scripts/ghostlane-core-pin.sh`
 ([how the pin works](dev/rust-core.md)). On iPhone the packet tunnel gets about 50 MB, so it
