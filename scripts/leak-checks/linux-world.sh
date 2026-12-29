@@ -178,7 +178,10 @@ def inbound(port):
                 "shortIds": ["ab12cd34"]}}}
 json.dump({"log": {"loglevel": "warning"}, "inbounds": [inbound(8444), inbound(8445)],
            "outbounds": [{"protocol": "freedom", "settings": {
-               "redirect": "192.0.2.30:0", "finalRules": [{"action": "allow"}]}}]}, open(path, "w"))
+               "redirect": "192.0.2.30:0",
+               # the sink's address is a reserved one, which this Xray refuses by itself: up to 26.4 by the
+               # first key, from 26.7 on by the second
+               "ipsBlocked": [], "finalRules": [{"action": "allow", "ip": ["192.0.2.30/32"]}]}}]}, open(path, "w"))
 PY
   world_server_up
   local rest="?security=reality&encryption=none&pbk=$public&sid=ab12cd34&fp=chrome&sni=reality.test&flow=xtls-rprx-vision&type=tcp"
