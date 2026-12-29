@@ -9,6 +9,8 @@ export async function browser(command) {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'pictures-browser-'));
   const child = spawn(command, [
     '--headless=new', '--no-sandbox', '--disable-gpu', '--hide-scrollbars', '--allow-file-access-from-files',
+    // One tile for the largest picture: a wide shadow is drawn tile by tile, and the seams showed.
+    '--default-tile-width=6144', '--default-tile-height=6144',
     '--force-color-profile=srgb', '--remote-debugging-address=127.0.0.1', '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank',
   ], { stdio: ['ignore', 'ignore', 'pipe'] });
   const address = await new Promise((found, failed) => {
