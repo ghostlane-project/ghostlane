@@ -26,7 +26,7 @@ import xml.etree.ElementTree
 # Documents whose links are followed. Not the vendored READMEs under androidApp.
 DOCUMENTS = ("*.md", "*.MD", "docs/**/*.md", "cli/*.md", "cli/packaging/**/*.md", ".github/**/*.md")
 
-PAIRS = (("README.en.md", "README.MD"), ("docs/support.md", "docs/support.ru.md"), ("docs/providers.md", "docs/providers.ru.md"))
+PAIRS = (("README.MD", "README.ru.md"), ("docs/support.md", "docs/support.ru.md"), ("docs/providers.md", "docs/providers.ru.md"))
 # The documentation site's pages for people and for providers: one of each in every language.
 SITE_PAIRED = ("guide", "providers")
 # The Users section is in Persian too; the other sections are shown in English there.

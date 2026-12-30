@@ -42,8 +42,8 @@ class Tree(unittest.TestCase):
         self.write("docs/a.md", "# A\n\n## Two words, `code`\n\n## Twice\n\n## Twice\n\n## Где что\n")
         self.write("docs/pic.png", "x")
         self.write("docs/site/en/whats-new/1.0.2.md", "# 1.0.2\n")
-        self.write("README.en.md", "[a](docs/a.md)\n")
-        self.write("README.MD", "[a](docs/a.md#two-words-code) [b](docs/a.md#twice-1) [c](docs/a.md#где-что)\n"
+        self.write("README.MD", "[a](docs/a.md)\n")
+        self.write("README.ru.md", "[a](docs/a.md#two-words-code) [b](docs/a.md#twice-1) [c](docs/a.md#где-что)\n"
                                 '<img src="docs/pic.png"> ![p](docs/pic.png) [w](https://example.com/x) [s](ghostlane://add)\n'
                                 "```\n[not](read.md)\n```\n`[nor](this.md)`\n")
 
@@ -104,8 +104,8 @@ class Tree(unittest.TestCase):
         self.one(docs.check_site_addresses, "docs/b.md: the site has no page whats-new/")
 
     def test_a_heading_of_one_readme_only_fails(self):
-        self.write("README.en.md", "## Download\n")
-        self.one(docs.check_pairs, "README.en.md and README.MD differ in their headings")
+        self.write("README.MD", "## Download\n")
+        self.one(docs.check_pairs, "README.MD and README.ru.md differ in their headings")
 
     def test_an_address_of_no_heading_fails(self):
         self.write("docs/b.md", "[x](https://ghostlane-project.github.io/guide/settings/#gone)\n")

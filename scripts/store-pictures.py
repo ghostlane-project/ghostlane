@@ -18,7 +18,7 @@ gallery together:
     docs/readme/support-*.webp        the card in its part about money
     docs/badges/{guide,support-project}*.webp
 
-The README's are in two languages: `-ru` for README.MD, none for README.en.md.
+The README's are in two languages: `-ru` for README.ru.md, none for README.MD.
 Everything else, the App Store's sets among it, is drawn again when a store wants
 it and is not kept. Needs Pillow.
 """

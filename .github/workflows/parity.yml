@@ -28,7 +28,7 @@ on:
       - docs/rust-parity/**
       - scripts/parity-ledger.py
       - .github/workflows/parity.yml
-      - README.en.md
+      - README.MD
       - docs/*.md
       - docs/dev/*.md
       - .github/workflows/*.yml

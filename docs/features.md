@@ -1,6 +1,6 @@
 # What Ghostlane does
 
-A free, open-source VPN app that opens the server list your provider gave you. The table of what works on which system is on the site: <https://ghostlane-project.github.io/guide/features/>. [Back to the README](../README.en.md).
+A free, open-source VPN app that opens the server list your provider gave you. The table of what works on which system is on the site: <https://ghostlane-project.github.io/guide/features/>. [Back to the README](../README.MD).
 
 - Android, Android TV, iPhone, iPad, Mac, Windows, Linux, and a command for servers and routers.
 - VLESS with Reality, XHTTP, WebTunnel, Hysteria2, Trojan, Shadowsocks, VMess, SOCKS5 and olcRTC rooms inside a video call.
