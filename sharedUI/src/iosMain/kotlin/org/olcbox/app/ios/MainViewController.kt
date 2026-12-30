@@ -34,6 +34,8 @@ import multiplatform_app.sharedui.generated.resources.system_vpn_summary
 import org.jetbrains.compose.resources.getString
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -43,6 +45,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.window.ComposeUIViewController
@@ -56,6 +59,7 @@ import org.olcbox.app.data.sets.IosProviderSets
 import org.olcbox.app.data.share.ConfigShareService
 import org.olcbox.app.ui.OlcboxAppContent
 import org.olcbox.app.ui.components.ApplicationSettingsSheet
+import org.olcbox.app.ui.components.ExpiryNoticeAskDialog
 import org.olcbox.app.ui.components.selectedServerProviderRoutingCard
 import org.olcbox.app.ui.features.home.HomeScreenViewModel
 import org.olcbox.app.ui.features.locations.LocationViewModel
@@ -68,6 +72,7 @@ import org.olcbox.app.net.TransportGroup
 import org.olcbox.app.net.transportKind
 import org.olcbox.app.update.AppUpdateSettings
 import org.olcbox.app.vpn.CommandOutcome
+import org.olcbox.app.vpn.ExpiryNoticePlanner
 import org.olcbox.app.vpn.IosVpnManager
 import org.olcbox.app.vpn.OutsideCommand
 import platform.UIKit.UIUserInterfaceStyle
@@ -75,6 +80,9 @@ import platform.UIKit.UIViewController
 import platform.UIKit.UIWindow
 import kotlin.native.runtime.GC
 import kotlin.native.runtime.NativeRuntimeApi
+
+/** What one refresh of several lists takes to save them all, so that the notices are planned once. */
+private const val NOTICES_SETTLE_MILLIS = 1_000L
 
 class IosAppFactory {
     fun createSession(
@@ -257,6 +265,21 @@ private class IosAppDependencies(
     )
     val locationViewModel = LocationViewModel(locationsRepository, ownRequestWay = { vpnManager.ownRequestWay() })
 
+    /** The last days of a list whose provider asked for notices of them. */
+    val expiryNotices = ExpiryNoticePlanner(locationsRepository::getBundle, IosNoticeBoard(platformBridge))
+
+    init {
+        // Planned anew after every saved change of the lists, a screen up or not: a
+        // refresh brings the provider's newest date, and a list that is gone takes
+        // its notices with it, also when the app is left the moment after.
+        homeViewModel.viewModelScope.launch {
+            locationsRepository.changes.collectLatest {
+                delay(NOTICES_SETTLE_MILLIS)
+                expiryNotices.update()
+            }
+        }
+    }
+
     fun close() {
         vpnManager.close()
     }
@@ -288,6 +311,10 @@ private fun IosApp(
         dependencies.locationViewModel.loadLocations()
         dependencies.homeViewModel.loadCurrentConfig()
     }
+
+    // The screen is made anew every time the app is come back to: the permission may
+    // have changed in Settings meanwhile, and the notices that came have been seen.
+    LaunchedEffect(Unit) { dependencies.expiryNotices.update() }
 
     AppTheme {
         val homeState by dependencies.homeViewModel.state.collectAsState()
@@ -322,6 +349,13 @@ private fun IosApp(
         val cameraOffText = stringResource(Res.string.camera_off)
         val cameraUnavailableText = stringResource(Res.string.camera_unavailable)
         val fileUnreadableText = stringResource(Res.string.import_read_failed)
+        val noticesToAsk by dependencies.expiryNotices.toAsk.collectAsState()
+        val scope = rememberCoroutineScope()
+        // Once a line is up: the list has shown what it is for, and the system is
+        // not asking anything else.
+        if (noticesToAsk && homeState.isVpnConnected) {
+            ExpiryNoticeAskDialog(onContinue = { scope.launch { dependencies.expiryNotices.ask() } })
+        }
         fun sayProblem(problem: IosTextProblem) {
             when (problem) {
                 // Only the person can turn it on again, and only in Settings.

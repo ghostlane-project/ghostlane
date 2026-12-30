@@ -246,6 +246,8 @@
     <string name="not_refreshed_yet">هنوز به‌روز نشده</string>
     <string name="notification_ask">اعلان، وضعیت اتصال را نشان می‌دهد و دکمه «توقف» دارد.</string>
     <string name="notification_channel_list_expiry">انقضای فهرست سرورها</string>
+    <string name="expiry_notice_ask">ارائه‌دهندهٔ شما خواسته است پیش از پایان اعتبار فهرست سرورها به شما یادآوری شود: در سه روز آخر، روزی یک اعلان. سپس سیستم از شما اجازه می‌خواهد.</string>
+    <string name="expiry_notice_check_date">برای بررسی تاریخ، برنامه را باز کنید.</string>
     <string name="notification_connected_to">متصل به %1$s</string>
     <string name="notification_channel_description">نشان می‌دهد VPN متصل است یا نه، همراه با دکمه «توقف».</string>
     <string name="notification_connecting">در حال اتصال…</string>

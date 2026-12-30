@@ -392,7 +392,7 @@ The provider paused the list until the time shown. Refresh it after that.
 
 ### This server list has expired.
 
-Under a list whose provider asks the app to warn about the end date, once that date has passed. Not shown on the iPhone. Renew with your provider.
+Under a list whose provider asks the app to warn about the end date, once that date has passed. Renew with your provider.
 
 ### This list has no servers. Ask your provider.
 

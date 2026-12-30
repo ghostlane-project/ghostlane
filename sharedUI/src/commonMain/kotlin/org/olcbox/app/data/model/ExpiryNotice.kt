@@ -54,6 +54,70 @@ internal fun expiryNoticesDue(
     return due
 }
 
+/** The local hour a notice planned ahead comes at: in the day, whatever hour the list ends at. */
+internal const val EXPIRY_NOTICE_HOUR = 11
+
+/** The most notices planned at once. iOS keeps an app's next 64 and drops the rest without a word. */
+internal const val EXPIRY_NOTICES_PLANNED_MAX = 60
+
+/** A [notice] for a system that is told ahead and shows it by itself at [atEpochMs]. */
+internal data class PlannedExpiryNotice(val notice: ExpiryNotice, val atEpochMs: Long)
+
+/**
+ * The notices to hand to a system that shows them by itself, the app closed or not
+ * (the iPhone): those [expiryNoticesDue] would post in a list's last three days, each
+ * at the time [noticeTime] gives for a day so many days before the end date's own.
+ *
+ * The same lists as there, but for the answer's age: a notice is planned from the date
+ * the provider gave last, weeks ahead, and an app that is not opened asks for no newer
+ * one. So the caller plans anew after each change of the lists, and the notice itself
+ * asks to open the app. The day count is the one the board shows at the time the notice
+ * comes. What is past, or would come once the list has ended, is not planned.
+ */
+internal fun expiryNoticesPlanned(
+    lists: List<ExpiryCandidate>,
+    nowEpochMs: Long,
+    noticeTime: (expiresAtEpochMs: Long, daysBefore: Int) -> Long
+): List<PlannedExpiryNotice> {
+    val seen = HashSet<String>()
+    val planned = ArrayList<PlannedExpiryNotice>()
+    for (list in lists) {
+        val url = list.listUrl.trim()
+        if (url.isEmpty() || !seen.add(url)) continue
+        val subscription = list.subscription ?: continue
+        if (subscription.expireNotification != true) continue
+        val expiresAt = subscription.expiresAtEpochMs ?: continue
+        val title = list.title?.trim()?.ifBlank { null }
+        val said = HashSet<Int>()
+        // A list that ends before the hour has its first notice three dates earlier.
+        for (daysBefore in EXPIRY_NOTICE_DAYS downTo 0) {
+            val at = noticeTime(expiresAt, daysBefore)
+            val left = expiresAt - at
+            if (at <= nowEpochMs || left <= 0 || left >= EXPIRY_NOTICE_DAYS * EXPIRY_NOTICE_DAY_MILLIS) continue
+            val daysLeft = (left / EXPIRY_NOTICE_DAY_MILLIS).toInt()
+            // Two dates an hour's change of the clock apart may count the same.
+            if (said.add(daysLeft)) planned += PlannedExpiryNotice(ExpiryNotice(url, title, expiresAt, daysLeft), at)
+        }
+    }
+    return planned.sortedBy { it.atEpochMs }.take(EXPIRY_NOTICES_PLANNED_MAX)
+}
+
+/**
+ * The lists of a store as the rules above see them, each address once: by what its
+ * servers' entries say of it, or by what is kept of a list its host refused.
+ */
+internal fun LocationBundleV4.expiryCandidates(): List<ExpiryCandidate> {
+    val subscriptions = LinkedHashMap<String, SubscriptionMetadata?>()
+    fun note(url: String?, subscription: SubscriptionMetadata?) {
+        val key = url?.trim().orEmpty()
+        if (key.isEmpty()) return
+        if (subscriptions[key] == null) subscriptions[key] = subscription
+    }
+    locations.forEach { note(it.subscriptionUrl, it.metadata?.subscription) }
+    refusedLists.forEach { note(it.subscriptionUrl, it.subscription) }
+    return subscriptions.map { (url, subscription) -> ExpiryCandidate(url, subscription?.name, subscription) }
+}
+
 /** `expiresAtEpochMs|daysLeft|listUrl`: the address last, as it may hold a `|`. */
 internal fun ExpiryMark.encode(listUrl: String): String = "$expiresAtEpochMs|$daysLeft|$listUrl"
 
