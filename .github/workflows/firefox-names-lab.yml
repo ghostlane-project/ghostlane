@@ -1,0 +1,32 @@
+name: Firefox and the system's proxy (lab)
+on:
+  push:
+    branches: [rust/t/firefox-names-lab]
+permissions:
+  contents: read
+jobs:
+  look:
+    runs-on: macos-15-intel
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Look
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/ff"; mkdir -p "$work"
+          openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=example.com" -addext "subjectAltName=DNS:*.example.com" \
+            -keyout "$RUNNER_TEMP/k.pem" -out "$RUNNER_TEMP/c.pem" 2> /dev/null
+          python3 -I lab/ffproxy.py 18080 "$RUNNER_TEMP/c.pem" "$RUNNER_TEMP/k.pem" "$work/asked.jsonl" & proxy=$!
+          way="$(route -n get default | awk '/interface:/{print $2}')"
+          sudo tcpdump -i "$way" -U -w "$work/names.pcap" 'port 53' 2> "$work/tcpdump.log" & sleep 3
+          python3 -I lab/fflab.py "$work" 18080 | tee "$work/table.txt"
+          sudo pkill -TERM tcpdump || true; kill "$proxy" || true; ls -la "$work" | head -40
+          gzip -9 "$work"/log-* || true
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ff
+          path: ${{ runner.temp }}/ff
+          retention-days: 3
