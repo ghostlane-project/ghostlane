@@ -6,18 +6,18 @@ import NetworkExtension
 struct ProfileFlags: Equatable {
     /// Everything is the tunnel's, and nothing goes while it is down.
     let includeAllNetworks: Bool
-    /// The network the phone stands on stays reachable, for printers and
-    /// AirPlay.
+    /// With everything included, the network the phone stands on stays
+    /// reachable, for printers and AirPlay.
     let excludeLocalNetworks: Bool
-    /// Without `includeAllNetworks` the tunnel's routes are held all the same,
-    /// so an app cannot go around them by naming the interface it wants. The
-    /// system takes no notice of it when everything is included.
+    /// Never. 1.0.561 had the system hold the tunnel's routes, and a live phone
+    /// (iOS 27.2.1) was connected with no request reaching the engine. It is
+    /// written all the same, so that a profile of that version is put right.
     let enforceRoutes: Bool
 
     init(killSwitch: Bool) {
         includeAllNetworks = killSwitch
-        excludeLocalNetworks = true
-        enforceRoutes = !killSwitch
+        excludeLocalNetworks = killSwitch
+        enforceRoutes = false
     }
 
     func write(to profile: NEVPNProtocol) {
