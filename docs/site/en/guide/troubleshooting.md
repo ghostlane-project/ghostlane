@@ -22,6 +22,8 @@ The reason stands under the name of the list: it has ended, its traffic is used 
 - **Windows:** remove Ghostlane in the system's list of installed apps. Your lists and settings stay in `%APPDATA%\Olcbox`; delete that folder if you want them gone.
 - **Linux:** turn the kill switch off, quit, delete the AppImage. Your lists and settings are in `~/.olcbox`.
 
+The folder has the app's former name, so that an update does not lose your lists.
+
 ## Connecting
 
 <a id="line-carries-nothing"></a>

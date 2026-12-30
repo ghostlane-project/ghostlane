@@ -7,7 +7,7 @@ Which protocols the app connects over, and how it moves from one to another when
 | olcRTC: a tunnel inside a WebRTC video call |
 | VLESS + Reality, over TCP, gRPC or HTTP/2 (`type=http`) |
 | [WebTunnel](#webtunnel): a tunnel that looks like a visit to an ordinary website |
-| VLESS over TLS, incl. behind a CDN, over TCP, WebSocket, HTTPUpgrade or HTTP/2; a link's `allowInsecure` is honoured, and `security=none` is VLESS with no TLS |
+| VLESS over TLS, incl. behind a CDN, over TCP, WebSocket, HTTPUpgrade or HTTP/2; a link's `allowInsecure` is honoured, and `security=none` is VLESS with no TLS, only to a server on a private network or to one with VLESS Encryption |
 | Hysteria2, with Salamander obfuscation or its newer form, Gecko |
 | Trojan |
 | Shadowsocks, AEAD and 2022 |
@@ -17,7 +17,9 @@ Which protocols the app connects over, and how it moves from one to another when
 
 A link that asks for something the app cannot carry is left out at import
 rather than added as a server that can never connect: a Shadowsocks plugin or
-stream cipher, Trojan over Reality, VMess over mKCP or QUIC, SOCKS5 over TLS.
+stream cipher, Trojan over Reality or XHTTP, VMess over XHTTP, mKCP or QUIC, SOCKS5 over TLS.
+Every parameter a link may have, and the ones the app does not read, are on
+[Link parameters](../providers/links.md).
 
 A link may put a `/` between the port and the `?`, as Hysteria 2's own links do. A
 Hysteria2 link with no port means 443.
@@ -84,7 +86,7 @@ gets all of them tried as one server by smart connect.
 
 olcRTC opens a WebRTC media session to a public meeting service and moves
 traffic inside it, so what stays on the wire is a call the network already
-carries. Its rooms hold a fixed number of seats, and the app shows how full each one is
+carries. Its rooms hold a fixed number of seats. For the rooms of the project's own servers the app shows how full each one is
 before you join. We maintain the engine at
 [ghostlane-project/olcrtc](https://github.com/ghostlane-project/olcrtc).
 
@@ -114,9 +116,10 @@ filters by protocol, and remembers the exit last used.
 
 Hysteria2 rides QUIC, and a carrier that throttles or drops UDP leaves it
 connected and carrying nothing. On iOS the app asks the tunnel twice whether a
-few hundred bytes reach a well-known endpoint, and on two failures moves to the
-same exit over a transport that rides TCP: once per connect, never to another
-exit, and it says so in the log.
+few hundred bytes reach a well-known endpoint. On two failures it moves, once
+per connect, to a VLESS server that rides TCP: the same exit first, otherwise another
+one of the same country in the same list, never another country. It says so in
+the log.
 
 ## Smart connect
 

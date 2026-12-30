@@ -18,11 +18,13 @@ A change reconnects.
 
 A site that goes directly sees your own address. So does the operator of your server, when that operator runs the site.
 
+The names of sites that go directly are asked of your network's own DNS servers, and of public ones when those do not answer. There is nothing to set.
+
 ## Your own rules and your provider's
 
 Your rules: choose **Direct** or **Through tunnel**, type a site or paste a list, press <kbd>+</kbd>. A site covers its subdomains. An address or a prefix is accepted too: what you add always goes direct or always through the tunnel. Yours come before all others, in any mode.
 
-From your provider: rules that came with the list. They can add rules, block sites, carry their own site lists and choose a mode. You can switch them off for that list. Your own rules come first. Site lists are downloaded after the server list and apply from the next connection after the download. When a list's rules send some traffic directly, the first screen says **Part of the traffic goes directly, by this list's rules**, or **Everything except listed sites goes directly, by this list's rules**.
+From your provider: rules that came with the list. They can add rules, block sites, carry their own site lists and choose a mode. You can switch them off for that list. Your own rules come first. Site lists are downloaded after the server list and apply from the next connection after the download. Such rules come only with a list: a routing profile cannot be pasted or opened as a file. When a list's rules send some traffic directly, the first screen says **Part of the traffic goes directly, by this list's rules**, or **Everything except listed sites goes directly, by this list's rules**.
 
 ## The mode a new install starts with
 
