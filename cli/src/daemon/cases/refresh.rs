@@ -45,8 +45,8 @@ pub fn refresh_reconnects_on_rotated_room() {
     let rotated = String::from_utf8(body)
         .unwrap()
         .replacen(
-            "https://telemost.yandex.ru/j/5092358972",
-            "https://telemost.yandex.ru/j/1111111111",
+            "https://my.mts-link.ru/j/1/5092358972",
+            "https://my.mts-link.ru/j/1/1111111111",
             1,
         )
         .into_bytes();
@@ -55,7 +55,7 @@ pub fn refresh_reconnects_on_rotated_room() {
     for _ in 0..4_000 {
         if rig
             .events()
-            .contains("engine:telemost@https://telemost.yandex.ru/j/1111111111")
+            .contains("engine:mtslink@https://my.mts-link.ru/j/1/1111111111")
         {
             return;
         }
@@ -186,7 +186,7 @@ pub fn crypt1_links() {
         "{response:?}"
     );
     let lines = format!(
-        "olcrtc://wbstream?vp8channel@room_q#{}$JP · WB\nolcrtc://salutejazz?datachannel@a:b#{}$JP · SJ\n",
+        "olcrtc://dion?vp8channel@room_q#{}$JP · WB\nolcrtc://salutejazz?datachannel@a:b#{}$JP · SJ\n",
         "cd".repeat(32),
         "cd".repeat(32)
     );
@@ -663,7 +663,7 @@ pub fn a_selection_stays_in_its_list_while_its_host_refuses_the_device() {
 pub fn scrub() {
     let key = "ab".repeat(32);
     let text = format!(
-        "joined olcrtc://telemost?vp8channel@room#{key} from https://sub.x/sub/j7k9e/4gg96t28380ot6es?c=olcbox and https://proofkit.org/sub/abcdefghijklmnop/unified token=zzz"
+        "joined olcrtc://mtslink?vp8channel@room#{key} from https://sub.x/sub/j7k9e/4gg96t28380ot6es?c=olcbox and https://proofkit.org/sub/abcdefghijklmnop/unified token=zzz"
     );
     let got = scrub_text(&text);
     for bad in [key.as_str(), "4gg96t28380ot6es", "abcdefghijklmnop", "zzz"] {

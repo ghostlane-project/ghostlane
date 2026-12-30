@@ -39,7 +39,7 @@ pub fn connect_replaces_running() {
     let events = rig.events();
     assert!(
         events.contains(
-            "front-close engine-stop watch-stop routes:tun-off routes:clear engine:telemost@https://telemost.yandex.ru/j/1479206118"
+            "front-close engine-stop watch-stop routes:tun-off routes:clear engine:mtslink@https://my.mts-link.ru/j/1/1479206118"
         ),
         "{events}"
     );
@@ -218,7 +218,7 @@ pub fn kill_switch_lifecycle() {
         d.state == "up"
             && d.cur
                 .as_ref()
-                .is_some_and(|l| carrier(&l.entry) != "telemost")
+                .is_some_and(|l| carrier(&l.entry) != "mtslink")
     });
     let events = rig.events();
     assert!(

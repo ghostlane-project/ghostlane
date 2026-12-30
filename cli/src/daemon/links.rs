@@ -247,11 +247,12 @@ pub fn entries(sub_url: &str, lines: &[String]) -> Vec<Entry> {
     let fetched = !sub_url.starts_with("inline:");
     for raw in lines.iter().take(gl_links::MAX_LIST_SERVERS) {
         let (kind, label, parsed, problem) = if let Some(room) = parse_olcrtc(raw) {
+            let problem = no_way_into(&room).to_string();
             (
                 Kind::Olcrtc,
                 room.label.clone(),
                 Parsed::Olcrtc(room),
-                String::new(),
+                problem,
             )
         } else if raw.starts_with("olcrtc://crypt1/") {
             (
@@ -339,6 +340,18 @@ enum Parsed {
     Hy2(Hy2Line),
 }
 
+/// Why a room that is read cannot be joined, or nothing. The engine has no way into these services nor
+/// over this lane (the app's `RustCarriers` refuses the same). A sentence names the refused service and
+/// no other: one named as the way out may close too.
+fn no_way_into(room: &OlcrtcLine) -> &'static str {
+    match (room.provider.as_str(), room.transport.as_str()) {
+        ("telemost", _) => "Telemost rooms are no longer carried",
+        ("wbstream", _) => "WB Stream rooms are no longer carried",
+        (provider, "seichannel") if is_carried(provider) => "the SEI lane is no longer carried",
+        _ => "",
+    }
+}
+
 fn parse_olcrtc(raw: &str) -> Option<OlcrtcLine> {
     let body = raw.strip_prefix("olcrtc://")?;
     if body.starts_with("crypt1/") {
@@ -407,8 +420,8 @@ pub fn module_accepts(provider: &str) -> bool {
             .is_some_and(|probe| probe(&name))
 }
 
-/// Whether the program itself carries `provider`: any provider but one that only
-/// the external module takes.
+/// Whether `provider` is one the program itself knows, and not one that only the
+/// external module takes. Of those it knows, it has no way into some ([`no_way_into`]).
 pub fn is_carried(provider: &str) -> bool {
     carried_provider(provider).is_some()
 }
@@ -961,6 +974,56 @@ mod module_tests {
     use super::*;
 
     const KEY: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+    #[test]
+    fn a_room_the_engine_has_no_way_into_is_listed_and_not_offered() {
+        for (line, name, problem) in [
+            (
+                "telemost?vp8channel@1",
+                "telemost",
+                "Telemost rooms are no longer carried",
+            ),
+            (
+                "yandex?vp8channel@1",
+                "telemost",
+                "Telemost rooms are no longer carried",
+            ),
+            (
+                "wbstream?datachannel@r",
+                "wbstream",
+                "WB Stream rooms are no longer carried",
+            ),
+            (
+                "mtslink?seichannel@r",
+                "mtslink",
+                "the SEI lane is no longer carried",
+            ),
+        ] {
+            let entry = entries("u", &[format!("olcrtc://{line}#{KEY}$DE \u{b7} x")]).remove(0);
+            assert_eq!(entry.kind, Kind::Olcrtc, "{line}");
+            assert_eq!(entry.label, "DE \u{b7} x", "{line}");
+            assert_eq!(
+                entry.olcrtc.as_ref().map(|l| l.provider.as_str()),
+                Some(name),
+                "{line}"
+            );
+            assert_eq!(entry.problem, problem, "{line}");
+            assert!(!entry.connectable(), "{line}");
+        }
+        for name in [
+            "jitsi",
+            "salutejazz",
+            "vkcalls",
+            "mtslink",
+            "dion",
+            "ktalk",
+            "vkteams",
+            "bitrix24",
+        ] {
+            let entry = entries("u", &[format!("olcrtc://{name}?vp8channel@r#{KEY}$DE")]).remove(0);
+            assert!(entry.connectable(), "{name}: {}", entry.problem);
+        }
+    }
 
     /// One test holds the slot from start to end: it is the process's.
     #[test]

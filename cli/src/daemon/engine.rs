@@ -108,11 +108,20 @@ pub fn logged(world: &World, part: &str) -> bool {
         .any(|line| line.contains(part))
 }
 
+/// A recorded list. Its rooms are of the days when Telemost and WB Stream could be joined: the
+/// daemon's cases need rooms that can be, so the same rooms stand on two other services here.
 pub fn fixture(name: &str) -> Vec<u8> {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("testdata/links")
         .join(name);
-    std::fs::read(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+    std::fs::read_to_string(&path)
+        .unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+        .replace(
+            "olcrtc://telemost?vp8channel@https://telemost.yandex.ru/j/",
+            "olcrtc://mtslink?vp8channel@https://my.mts-link.ru/j/1/",
+        )
+        .replace("olcrtc://wbstream?", "olcrtc://dion?")
+        .into_bytes()
 }
 
 /// A word counts as one event; `count` is the Go test's spaced-token count.

@@ -378,7 +378,8 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
                     }
                 },
                 onFailure = { error ->
-                    updateMessage = error.message ?: DesktopText.UpdateCheckFailed.load()
+                    System.err.println("Update check failed: $error")
+                    updateMessage = DesktopText.UpdateCheckFailed.load()
                 }
             )
         }

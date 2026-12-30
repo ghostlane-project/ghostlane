@@ -21,7 +21,7 @@ pub fn add_list_connect_status_disconnect() {
     let status = rig.wait_state("up");
     let line = status.line.as_ref().expect("a line");
     assert_eq!(line.country, "DE");
-    assert_eq!(line.carrier, "telemost");
+    assert_eq!(line.carrier, "mtslink");
     assert_eq!(status.mode, "proxy");
     assert_eq!(
         status.proxy.as_ref().expect("a proxy").socks,
@@ -30,7 +30,7 @@ pub fn add_list_connect_status_disconnect() {
 
     let events = rig.events();
     assert!(
-        events.starts_with("routes:cleanup engine:telemost@")
+        events.starts_with("routes:cleanup engine:mtslink@")
             && events
                 .split_whitespace()
                 .any(|word| word == "front:proxy:socks"),
@@ -58,13 +58,13 @@ pub fn add_inline_line_and_connect_by_index() {
     let mut rig = Rig::partner();
     rig.d.run();
     let line = format!(
-        "olcrtc://wbstream?vp8channel@room_q#{}$🇯🇵 JP · VP8 · WB",
+        "olcrtc://dion?vp8channel@room_q#{}$🇯🇵 JP · VP8 · WB",
         "cd".repeat(32)
     );
     assert!(rig.add(&line).ok);
     let entries = rig.entries();
     assert_eq!(entries.len(), 1);
-    assert_eq!(entries[0].carrier, "wbstream");
+    assert_eq!(entries[0].carrier, "dion");
     assert!(rig.connect("1", "proxy").ok);
     let status = rig.wait_state("up");
     assert_eq!(status.line.expect("a line").label, "🇯🇵 JP · VP8 · WB");
@@ -157,7 +157,7 @@ pub fn global_indices() {
     rig.connect("2", "proxy");
     let line = rig.wait_state("up").line.expect("a line");
     assert_eq!(line.country, "CA");
-    assert_eq!(line.carrier, "telemost");
+    assert_eq!(line.carrier, "mtslink");
 }
 
 #[test]
@@ -189,7 +189,7 @@ pub fn listen_checks() {
 #[test]
 pub fn inline_line_added_once() {
     let mut rig = Rig::partner();
-    let line = format!("olcrtc://wbstream?vp8channel@room_q#{}$JP", "cd".repeat(32));
+    let line = format!("olcrtc://dion?vp8channel@room_q#{}$JP", "cd".repeat(32));
     assert!(rig.add(&line).ok);
     let response = rig.add(&line);
     assert!(

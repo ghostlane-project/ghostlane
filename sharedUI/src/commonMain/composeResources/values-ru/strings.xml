@@ -581,7 +581,7 @@
     <string name="update_available">Доступно обновление</string>
     <string name="update_downloading_percent">Скачивание: %1$d %</string>
     <string name="update_available_version">Доступна версия %1$s</string>
-    <string name="update_check_failed">Не удалось проверить обновления</string>
+    <string name="update_check_failed">Не удалось проверить обновления. Проверьте сеть и попробуйте ещё раз.</string>
     <string name="update_checking">Проверяем обновления...</string>
     <string name="update_download_failed">Не удалось скачать: %1$s</string>
     <string name="update_download_unchecked">Не удалось скачать и проверить обновление. Проверьте сеть и попробуйте ещё раз.</string>

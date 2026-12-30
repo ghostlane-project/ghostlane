@@ -581,7 +581,7 @@
     <string name="update_available">به‌روزرسانی موجود است</string>
     <string name="update_downloading_percent">در حال دانلود: %1$d٪</string>
     <string name="update_available_version">نسخهٔ %1$s در دسترس است</string>
-    <string name="update_check_failed">بررسی به‌روزرسانی ناموفق بود</string>
+    <string name="update_check_failed">بررسی به‌روزرسانی ناموفق بود. شبکه را بررسی کنید و دوباره امتحان کنید.</string>
     <string name="update_checking">در حال بررسی به‌روزرسانی...</string>
     <string name="update_download_failed">دانلود ناموفق بود: %1$s</string>
     <string name="update_download_unchecked">به‌روزرسانی دانلود و بررسی نشد. شبکه را بررسی کنید و دوباره امتحان کنید.</string>
