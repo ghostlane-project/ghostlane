@@ -11,7 +11,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
  * distributes lead its user to a payment outside the store, and a seller's
  * button most often leads to the page where its list is paid for. That build
  * draws the block's words and no button; the build on the releases page and the
- * desktop apps draw both. The iPhone draws nothing of the block at all
- * ([providerTextShown]).
+ * desktop apps draw both. The iPhone has no button of a seller's either, nor its
+ * words: there the block is the app's own expiry line alone ([providerTextShown]).
  */
 internal val LocalSellerButtons = staticCompositionLocalOf { true }

@@ -18,9 +18,9 @@ If one protocol does not work, try another. **WebTunnel** looks like a visit to 
 
 ## Your plan and your provider
 
-When your provider sends them, a list shows the traffic used and the end date, and buttons on its title row open the provider's site and its support. There can also be a note from the provider, and a list near its end can say so and offer **Renew**. The note and the reminder are not shown on an iPhone, and the app from Google Play shows the reminder without the button.
+When your provider sends them, a list shows the traffic used and the end date, and buttons on its title row open the provider's site and its support. There can also be a note from the provider, and a list near its end can say so and offer **Renew**. The note is not shown on an iPhone. There, and in the app from Google Play, the line about the end has no button.
 
-On an Android phone a notification can warn you in the last three days before a list ends, if your provider asks for it.
+On a phone, a notification can warn you in the last three days before a list ends, if your provider asks for it. iPhone asks for your permission first, and shows the notification even when the app is closed.
 
 ## Rooms
 

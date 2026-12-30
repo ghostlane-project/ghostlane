@@ -246,6 +246,8 @@
     <string name="not_refreshed_yet">not refreshed yet</string>
     <string name="notification_ask">A notification shows the connection and has a Stop button.</string>
     <string name="notification_channel_list_expiry">Server list expiry</string>
+    <string name="expiry_notice_ask">Your provider asks the app to remind you before your server list ends: one notification a day in its last three days. Next, the system asks for your permission.</string>
+    <string name="expiry_notice_check_date">Open the app to check the date.</string>
     <string name="notification_connected_to">Connected to %1$s</string>
     <string name="notification_channel_description">Shows whether the VPN is connected, with a Stop button.</string>
     <string name="notification_connecting">Connecting...</string>

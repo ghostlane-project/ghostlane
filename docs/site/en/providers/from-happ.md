@@ -9,7 +9,7 @@ Ghostlane reads the same headers under the same names. It needs no provider id, 
 | What you send | In Ghostlane |
 | --- | --- |
 | `profile-title`, `subscription-userinfo`, `profile-update-interval`, `support-url`, `profile-web-page-url` | [The same](headers.md) |
-| `announce`, `sub-info-*`, `sub-expire`, `sub-expire-button-link`, `notification-subs-expire` | [The same](notices.md). On iPhone the app shows no notes and no block |
+| `announce`, `sub-info-*`, `sub-expire`, `sub-expire-button-link`, `notification-subs-expire` | [The same](notices.md). On iPhone the app shows no notes, and of the block only the line about the end, without its button |
 | `new-url`, `new-domain`, `fallback-url` | [The same](headers.md#when-your-address-changes) |
 | `hide-settings` | [The same](encrypted.md) |
 | `routing` with a `happ://routing/…` link, `routing-enable` | [The same](routing.md), your own geo files included. DNS, the hosts table and FakeDNS of a profile are not read |

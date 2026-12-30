@@ -246,6 +246,8 @@
     <string name="not_refreshed_yet">尚未刷新</string>
     <string name="notification_ask">通知会显示连接状态，并带有“停止”按钮。</string>
     <string name="notification_channel_list_expiry">服务器列表到期</string>
+    <string name="expiry_notice_ask">服务商希望应用在您的服务器列表到期前提醒您：最后三天每天一条通知。接下来，系统会征求您的许可。</string>
+    <string name="expiry_notice_check_date">打开应用即可核对日期。</string>
     <string name="notification_connected_to">已连接到 %1$s</string>
     <string name="notification_channel_description">显示 VPN 是否已连接，并带有“停止”按钮。</string>
     <string name="notification_connecting">正在连接…</string>

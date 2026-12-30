@@ -46,6 +46,7 @@ A clearer app
 • One calm column and one button: Connect, Connected, Disconnect.
 • With no server yet, the screen says what to add and opens the guide on how. Adding a list says whether it worked, and if not, why.
 • A connection that fails says in your language what happened, and What to do opens the guide at that very message.
+• A list near its end can say so under its name and, with your permission, remind you in its last three days.
 • Settings are in four plain groups: General, Connection, Server lists, Help. Help opens the guide.
 • The camera screen speaks your language.
 • VoiceOver reads the buttons of every question by name.

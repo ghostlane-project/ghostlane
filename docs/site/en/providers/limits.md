@@ -15,7 +15,8 @@ Sizes, waits and what differs between platforms.
 | | iPhone | Android from Google Play | Android from the releases page, and computers | Command line, routers |
 | --- | --- | --- | --- | --- |
 | `announce` | not shown | shown | shown | only in a refusal |
-| The block under the list | not shown | without its button | with its button | none |
+| The block under the list | only the line about the end, without a button | without its button | with its button | none |
+| Reminder before the end (`notification-subs-expire`) | yes | phones and tablets | phones and tablets | none |
 | Your words in a refusal | the app's words instead | shown | shown | shown |
 | Support and site buttons | shown | shown | shown | none |
 | Captions under servers | shown | shown | shown | in `ghostlane list` |
@@ -23,4 +24,4 @@ Sizes, waits and what differs between platforms.
 | "Only blocked sites through the tunnel" mode | yes | yes | yes; on Windows in proxy mode, not on Linux | none |
 | Another server when one stops working | yes | yes; not for a silent server in proxy mode | the same | yes, among the lines the customer picked |
 
-These are store rules and what each system allows. For customers on iPhone, say what matters with `sub-closed` and the support button.
+These are store rules and what each system allows. For customers on iPhone, say what matters with `sub-expire`, `sub-closed` and the support button.
