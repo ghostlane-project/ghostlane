@@ -1,6 +1,8 @@
 package org.olcbox.app.net
 
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
@@ -8,6 +10,19 @@ import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
 
 object LinkParser {
+    /** The longest value of a link that is read into a config, and the deepest an `extra` object goes. */
+    private const val MAX_VALUE = 2048
+    private const val MAX_EXTRA = 16_384
+    private const val MAX_EXTRA_DEPTH = 16
+    private val JSON_WORDS = setOf("true", "false", "null")
+    private val JSON_NUMBER = Regex("-?(0|[1-9][0-9]*)(\\.[0-9]+)?([eE][+-]?[0-9]+)?")
+
+    /** Shadowsocks ciphers under their other names. */
+    private val SHADOWSOCKS_NAMES = mapOf(
+        "chacha20-poly1305" to "chacha20-ietf-poly1305",
+        "xchacha20-poly1305" to "xchacha20-ietf-poly1305",
+    )
+
     /** The schemes [parse] reads; the importer takes a line only when it starts with one. */
     val SCHEMES = listOf("vless://", "hysteria2://", "hy2://", "trojan://", "ss://", "vmess://", "socks://", "socks5://")
 
@@ -32,7 +47,7 @@ object LinkParser {
         val userinfo: String,
         val host: String,
         val port: Int,
-        val query: Map<String, String>,
+        val query: Query,
         val tag: String,
         /** Hysteria 2's list of ports as the authority writes it, null for one port. */
         val portList: String? = null,
@@ -45,7 +60,7 @@ object LinkParser {
         val beforeHash = if (hashIdx >= 0) body.substring(0, hashIdx) else body
         val qIdx = beforeHash.indexOf('?')
         val authority = if (qIdx >= 0) beforeHash.substring(0, qIdx) else beforeHash
-        val query = if (qIdx >= 0) parseQuery(beforeHash.substring(qIdx + 1)) else emptyMap()
+        val query = if (qIdx >= 0) parseQuery(beforeHash.substring(qIdx + 1)) else Query(emptyList())
         val atIdx = authority.lastIndexOf('@')
         if (atIdx < 0) return null
         val userinfo = authority.substring(0, atIdx)
@@ -84,16 +99,15 @@ object LinkParser {
     private fun parseVless(s: String): OutboundSpec.Vless? {
         val p = splitLink(s, "vless://") ?: return null
         val type = transportName(p.query["type"].orEmpty()).ifEmpty { "tcp" }
+        val extra = xhttpExtra(p.query["extra"].takeIf { type == "xhttp" })
         val transport = when (type) {
             "xhttp" -> TransportSpec.Xhttp(
                 path = p.query["path"] ?: "/",
                 host = p.query["host"] ?: p.query["sni"].orEmpty(),
                 mode = p.query["mode"] ?: "auto",
+                extra = extra.json,
             )
-            "grpc" -> TransportSpec.Grpc(
-                p.query["serviceName"] ?: p.query["servicename"].orEmpty()
-            )
-            "ws", "httpupgrade", "http", "h2" -> streamTransport(type, p.query)!!
+            "grpc", "ws", "httpupgrade", "http", "h2" -> streamTransport(type, p.query)!!
             // Anything else is kept readable and stored, so the row does not
             // vanish, and is refused at connect (`unsupported`).
             else -> TransportSpec.Tcp
@@ -101,18 +115,21 @@ object LinkParser {
         val publicKey = p.query["pbk"].orEmpty()
         // What a link says about its TLS matters only where there is ordinary TLS
         // to say it about: with Reality keys there is no certificate to waive and
-        // no way to do without the handshake. `alpn` is read for WebSocket and
-        // HTTP upgrade alone, where ProofKit's WebTunnel links carry a browser's
-        // offer (`h2,http/1.1`); each core writes only what keeps those
-        // handshakes HTTP/1.1 (OutboundSpec.Vless.alpn).
+        // no way to do without the handshake. HTTP/2 offers `h2` alone and reads
+        // no `alpn`; WebSocket and HTTP upgrade keep theirs whatever the
+        // security says, as they always have.
         val ordinaryTls = tlsOf(p.query, fallbackSni = "")
         val upgrade = transport is TransportSpec.Ws || transport is TransportSpec.HttpUpgrade
+        val plain = publicKey.isBlank() && p.query["security"]?.trim()?.lowercase() == "none"
+        val certificate = publicKey.isBlank() && !plain
+        val reality = publicKey.isNotBlank()
         // VLESS Encryption is known by its own scheme, and its keys by their
         // case; any other word means a line without it, as it always has.
         val encryption = p.query["encryption"]?.takeIf { it.startsWith("mlkem768x25519plus.") }
         // Vision runs on raw TCP, and an encrypted line carries it on the other
         // stream transports too; HTTP/2 has no place for it.
         val flows = transport is TransportSpec.Tcp || (encryption != null && transport !is TransportSpec.Http)
+        val header = headerOf(p.query, transport)
         return OutboundSpec.Vless(
             uuid = p.userinfo,
             host = p.host,
@@ -124,12 +141,94 @@ object LinkParser {
             flow = if (flows) p.query["flow"]?.takeIf { it.isNotBlank() } else null,
             transport = transport,
             tag = p.tag.ifBlank { p.host },
-            plain = publicKey.isBlank() && p.query["security"]?.trim()?.lowercase() == "none",
+            plain = plain,
             insecure = publicKey.isBlank() && ordinaryTls.insecure,
-            alpn = if (publicKey.isBlank() && upgrade) ordinaryTls.alpn else emptyList(),
+            alpn = if (publicKey.isBlank() && (upgrade || !plain && transport !is TransportSpec.Http)) {
+                ordinaryTls.alpn
+            } else {
+                emptyList()
+            },
             encryption = encryption,
-            unsupported = unknownTransport(type) ?: OutboundSpec.UNCARRIED_MASK.takeIf { masksOf(p.query, hysteria = false) == null },
+            unsupported = unknownTransport(type)
+                ?: OutboundSpec.UNCARRIED_MASK.takeIf { masksOf(p.query, hysteria = false) == null }
+                ?: OutboundSpec.UNREADABLE_EXTRA.takeIf { extra.unreadable }
+                ?: header.refusal,
+            disguise = header.disguise,
+            // An empty value is not written, and a path that is not absolute is
+            // the client's own to drop: the core refuses the whole config for it.
+            spiderX = p.query["spx"]?.takeIf { reality && it.startsWith("/") && it.length <= MAX_VALUE },
+            mldsa65Verify = p.query["pqv"]?.takeIf { reality && it.isNotBlank() },
+            pin = ordinaryTls.pin.takeIf { certificate },
+            verifyName = ordinaryTls.verifyName.takeIf { certificate },
         )
+    }
+
+    /** What a link's `headerType` asks of a TCP line: the header to send, or why the line is not dialled. */
+    private class Header(val disguise: HttpDisguise? = null, val refusal: String? = null)
+
+    private fun headerOf(query: Query, transport: TransportSpec): Header {
+        if (transport != TransportSpec.Tcp) return Header()
+        return headerOf(query["headerType"].orEmpty(), query["host"].orEmpty(), query["path"].orEmpty())
+    }
+
+    private fun headerOf(type: String, host: String, path: String): Header {
+        val refused = Header(refusal = OutboundSpec.UNCARRIED_HEADER)
+        return when (type.trim().lowercase()) {
+            "", "none" -> Header()
+            // The core refuses a line break in a head, and a head of any length is no head.
+            "http" -> if (listOf(host, path).any { text -> text.length > MAX_VALUE || text.any { it.isISOControl() } }) {
+                refused
+            } else {
+                Header(HttpDisguise(commaList(host), commaList(path)))
+            }
+            else -> refused
+        }
+    }
+
+    private fun commaList(text: String): List<String> = text.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+
+    /** XHTTP's `extra`: [json] the object to write, null for none; [unreadable] when the link's is no object. */
+    private class Extra(val json: String? = null, val unreadable: Boolean = false)
+
+    private fun xhttpExtra(written: String?): Extra {
+        if (written.isNullOrBlank()) return Extra()
+        // Some links percent-encode the object twice.
+        val compact = compactObject(written) ?: compactObject(percentDecode(written)) ?: return Extra(unreadable = true)
+        // An empty object changes nothing, and is not written.
+        return Extra(compact.takeIf { it != "{}" })
+    }
+
+    /** [text] as a JSON object written without spaces, or null when it is none, too long or too deep. */
+    private fun compactObject(text: String): String? {
+        if (text.length > MAX_EXTRA || depthOf(text) > MAX_EXTRA_DEPTH) return null
+        val parsed = runCatching { Json.parseToJsonElement(text) }.getOrNull() as? JsonObject ?: return null
+        return parsed.takeIf(::isStrictJson)?.toString()
+    }
+
+    /** How many objects and arrays stand inside one another at most, counted before anything recurses over them. */
+    private fun depthOf(text: String): Int {
+        var depth = 0
+        var deepest = 0
+        var quoted = false
+        var escaped = false
+        for (c in text) {
+            when {
+                escaped -> escaped = false
+                quoted && c == '\\' -> escaped = true
+                c == '"' -> quoted = !quoted
+                quoted -> Unit
+                c == '{' || c == '[' -> deepest = maxOf(deepest, ++depth)
+                c == '}' || c == ']' -> depth--
+            }
+        }
+        return deepest
+    }
+
+    /** The reader takes a bare word as a value; JSON does not, and neither does the core. */
+    private fun isStrictJson(element: JsonElement): Boolean = when (element) {
+        is JsonObject -> element.values.all(::isStrictJson)
+        is JsonArray -> element.all(::isStrictJson)
+        is JsonPrimitive -> element.isString || element.content in JSON_WORDS || JSON_NUMBER.matches(element.content)
     }
 
     /** A transport's name as this app writes it: Xray and sing-box each take a second name for three of them. */
@@ -153,7 +252,7 @@ object LinkParser {
      * a config's are; none for text that is no JSON object, and null when the
      * server asks for one the app does not carry.
      */
-    private fun masksOf(query: Map<String, String>, hysteria: Boolean): ServerConfigs.Masks? {
+    private fun masksOf(query: Query, hysteria: Boolean): ServerConfigs.Masks? {
         val finalmask = query["fm"]?.let { runCatching { Json.parseToJsonElement(it) }.getOrNull() } as? JsonObject
         return ServerConfigs.masksOf(finalmask ?: JsonObject(emptyMap()), hysteria)
     }
@@ -170,13 +269,13 @@ object LinkParser {
             password = percentDecode(p.userinfo),
             host = p.host,
             port = p.port,
-            sni = p.query["sni"].orEmpty(),
+            sni = p.query["sni"].orEmpty().ifEmpty { p.query["peer"].orEmpty() },
             obfsPassword = obfsPassword,
             // A pinSHA256 in the link means the operator runs a self-signed cert and
             // expects verification by fingerprint, so system-CA verification would
             // reject that certificate every time; the core's writers turn it into a pin.
             certPinSha256 = p.query["pinSHA256"]?.takeIf { it.isNotBlank() },
-            insecure = p.query["insecure"] == "1" || p.query["insecure"] == "true",
+            insecure = flag(p.query, "insecure", "allowInsecure", "allow_insecure"),
             tag = p.tag.ifBlank { p.host },
             // The link's own word, and fm's sizes where it speaks of the same password.
             gecko = obfsPassword != null &&
@@ -209,6 +308,7 @@ object LinkParser {
         // Reality on Trojan is not what sing-box's Trojan speaks: refused, not dialled as TLS.
         if (p.query["security"]?.lowercase() == "reality") return null
         val transport = streamTransport(transportName(p.query["type"].orEmpty()), p.query) ?: return null
+        val header = headerOf(p.query, transport)
         return OutboundSpec.Trojan(
             password = percentDecode(p.userinfo),
             host = p.host,
@@ -216,7 +316,8 @@ object LinkParser {
             tls = tlsOf(p.query, fallbackSni = p.host),
             transport = transport,
             tag = p.tag.ifBlank { p.host },
-            unsupported = OutboundSpec.UNCARRIED_MASK.takeIf { masksOf(p.query, hysteria = false) == null },
+            unsupported = OutboundSpec.UNCARRIED_MASK.takeIf { masksOf(p.query, hysteria = false) == null } ?: header.refusal,
+            disguise = header.disguise,
         )
     }
 
@@ -246,7 +347,8 @@ object LinkParser {
             val at = decoded.lastIndexOf('@').takeIf { it > 0 } ?: return null
             decoded.substring(0, at) to decoded.substring(at + 1)
         }
-        val method = credentials.substringBefore(':').trim().lowercase()
+        val written = credentials.substringBefore(':').trim().lowercase()
+        val method = SHADOWSOCKS_NAMES[written] ?: written
         val password = credentials.substringAfter(':', "")
         if (method !in OutboundSpec.Shadowsocks.METHODS || password.isEmpty()) return null
         val colon = hostPort.lastIndexOf(':')
@@ -259,10 +361,11 @@ object LinkParser {
 
     /**
      * `vmess://base64(json)` in v2rayN's shape: `add`, `port`, `id`, `aid`, `scy`,
-     * `net`, `host`, `path`, `tls`, `sni`, `alpn`, `fp`, `ps`. Numbers arrive as
-     * strings or numbers, depending on who wrote the link. `tcp` with an HTTP
-     * header disguise and the transports sing-box has no counterpart for (kcp,
-     * quic) are refused.
+     * `net`, `type`, `host`, `path`, `tls`, `sni`, `alpn`, `fp`, `pcs`, `vcn`,
+     * `ps`. Numbers arrive as strings or numbers, depending on who wrote the
+     * link. `type` is the header of a `tcp` line and the mode of a gRPC one,
+     * whose `host` is the authority. The transports sing-box has no counterpart
+     * for (kcp, quic) are refused.
      */
     private fun parseVmess(s: String): OutboundSpec.Vmess? {
         val json = decodeBase64(s.removePrefix("vmess://").trim())?.trim() ?: return null
@@ -273,30 +376,31 @@ object LinkParser {
         val uuid = str("id")
         if (host.isBlank() || uuid.isBlank()) return null
         val net = transportName(str("net")).ifEmpty { "tcp" }
-        if (net == "tcp" && str("type").lowercase().let { it.isNotEmpty() && it != "none" }) return null
-        val query = mapOf("path" to str("path"), "host" to str("host"), "serviceName" to str("path"))
+        val query = Query(listOf("path" to str("path"), "host" to str("host")))
         val transport = when (net) {
-            "grpc" -> TransportSpec.Grpc(str("path"))
+            "grpc" -> TransportSpec.Grpc(str("path"), multi = str("type").lowercase() == "multi", authority = str("host"))
             else -> streamTransport(net, query) ?: return null
         }
-        val tls = if (str("tls").lowercase() == "tls") {
-            tlsOf(
-                mapOf("sni" to str("sni").ifEmpty { str("host") }, "alpn" to str("alpn"), "fp" to str("fp")),
-                fallbackSni = host
-            )
-        } else {
-            null
-        }
+        val header = if (transport == TransportSpec.Tcp) headerOf(str("type"), str("host"), str("path")) else Header()
         return OutboundSpec.Vmess(
             uuid = uuid,
             host = host,
             port = port,
             alterId = str("aid").toIntOrNull() ?: 0,
             security = str("scy").ifEmpty { "auto" },
-            tls = tls,
+            tls = if (str("tls").lowercase() == "tls") vmessTls(::str, host) else null,
             transport = transport,
             tag = str("ps").ifBlank { host },
+            unsupported = header.refusal,
+            disguise = header.disguise,
         )
+    }
+
+    private fun vmessTls(str: (String) -> String, host: String): TlsSpec {
+        val waived = listOf("allowInsecure", "insecure", "skip-cert-verify").any { str(it).lowercase() in setOf("1", "true") }
+        val fields = listOf("alpn", "fp", "pcs", "pinSHA256", "vcn").map { it to str(it) }
+        val named = listOf("sni" to str("sni").ifEmpty { str("host") }, "insecure" to if (waived) "1" else "")
+        return tlsOf(Query(fields + named), fallbackSni = host)
     }
 
     /**
@@ -341,11 +445,15 @@ object LinkParser {
     }
 
     /** tcp, ws, httpupgrade and http, the transports a link can ask for by `type`; null for any other. */
-    private fun streamTransport(type: String, query: Map<String, String>): TransportSpec? = when (type) {
+    private fun streamTransport(type: String, query: Query): TransportSpec? = when (type) {
         "tcp", "raw", "" -> TransportSpec.Tcp
         "ws" -> TransportSpec.Ws(path = query["path"].orEmpty().ifEmpty { "/" }, host = query["host"].orEmpty())
         "httpupgrade" -> TransportSpec.HttpUpgrade(path = query["path"].orEmpty().ifEmpty { "/" }, host = query["host"].orEmpty())
-        "grpc" -> TransportSpec.Grpc(query["serviceName"] ?: query["servicename"].orEmpty())
+        "grpc" -> TransportSpec.Grpc(
+            query["serviceName"].orEmpty(),
+            multi = query["mode"]?.trim()?.lowercase() == "multi",
+            authority = query["authority"].orEmpty(),
+        )
         // sing-box panels write `http`, older links `h2`; several hosts are comma-separated.
         // It used to fall through to plain TCP, which a server on this transport answers
         // with its HTTP/2 preface: the tunnel "came up" and carried nothing.
@@ -356,10 +464,14 @@ object LinkParser {
         else -> null
     }
 
-    private fun tlsOf(query: Map<String, String>, fallbackSni: String): TlsSpec = TlsSpec(
+    /** Whether any of [keys] is set, as `1` or `true`. */
+    private fun flag(query: Query, vararg keys: String): Boolean = keys.any { query[it] == "1" || query[it] == "true" }
+
+    private fun tlsOf(query: Query, fallbackSni: String): TlsSpec = TlsSpec(
         sni = query["sni"].orEmpty().ifEmpty { query["peer"].orEmpty() }.ifEmpty { fallbackSni },
-        insecure = query["allowInsecure"] == "1" || query["allowInsecure"] == "true" ||
-            query["insecure"] == "1" || query["insecure"] == "true",
+        insecure = flag(query, "allowInsecure", "insecure"),
+        pin = (query["pcs"]?.takeIf { it.isNotBlank() } ?: query["pinSHA256"])?.trim()?.takeIf { it.isNotEmpty() },
+        verifyName = query["vcn"]?.trim()?.takeIf { it.isNotEmpty() },
         fingerprint = query["fp"]?.trim()?.takeIf { it.isNotEmpty() },
         alpn = query["alpn"].orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() },
     )
@@ -375,7 +487,14 @@ object LinkParser {
         }.getOrNull()
     }
 
-    private fun parseQuery(q: String): Map<String, String> =
+    /** A link's query by key, in any case, as the core reads them. A key written twice keeps its last value. */
+    private class Query(pairs: List<Pair<String, String>>) {
+        private val values = pairs.associate { (key, value) -> key.lowercase() to value }
+
+        operator fun get(key: String): String? = values[key.lowercase()]
+    }
+
+    private fun parseQuery(q: String): Query = Query(
         q.split('&').mapNotNull {
             val eq = it.indexOf('=')
             if (eq < 0) {
@@ -383,7 +502,8 @@ object LinkParser {
             } else {
                 urlDecode(it.substring(0, eq)) to urlDecode(it.substring(eq + 1))
             }
-        }.toMap()
+        },
+    )
 
     /**
      * Percent-decoding that survives anything outside ASCII.

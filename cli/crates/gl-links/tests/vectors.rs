@@ -120,14 +120,30 @@ fn every_link_case_is_parsed_or_refused_as_the_vector_says() {
             _ => continue,
         };
         // A hop or a relay the vector does not say is one the port must not read.
-        for key in ["hop", "relay"] {
-            if group == "hy2" && got.get(key) != want.get(key) {
+        let extras: &[&str] = match group {
+            "hy2" => &["hop", "relay"],
+            "vless" => &[
+                "disguise",
+                "spiderX",
+                "mldsa65Verify",
+                "pin",
+                "verifyName",
+                "alpn",
+            ],
+            _ => &[],
+        };
+        for key in extras {
+            if got.get(key) != want.get(key) {
                 failures.push(format!(
                     "{name}: {key} is {:?} in the port and {:?} in the vector",
                     got.get(key),
                     want.get(key)
                 ));
             }
+        }
+        let extra = |of: &Value| of.pointer("/transport/extra").cloned();
+        if group == "vless" && extra(&got) != extra(want) {
+            failures.push(format!("{name}: extra is {:?}", extra(&got)));
         }
         for (key, expected) in want.as_object().expect("an object of expected fields") {
             if got.get(key) != Some(expected) {

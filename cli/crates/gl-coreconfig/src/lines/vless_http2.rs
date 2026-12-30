@@ -7,7 +7,8 @@ use super::{not_mine, Line};
 use crate::json::{strings, Object};
 use crate::spec::{Spec, Transport, Vless};
 use crate::support::{
-    encryption_refusal, hello_name, pin_vless, put_reality, put_tls, put_vless, TlsOut,
+    certificate_refusal, encryption_refusal, hello_name, mldsa_refusal, pin_vless, put_link_tls,
+    put_reality, put_vless, TlsOut,
 };
 use crate::text::is_blank;
 
@@ -70,6 +71,14 @@ impl Line for VlessHttp2 {
         if reality && s.insecure {
             return Some(crate::WAIVED_CHECKS.to_string());
         }
+        let certificate = if reality {
+            mldsa_refusal(s.mldsa65_verify.as_deref())
+        } else {
+            certificate_refusal(s.pin.as_deref(), s.verify_name.as_deref())
+        };
+        if certificate.is_some() {
+            return certificate;
+        }
         (reality && is_blank(&s.sni)).then(|| "a Reality line with no server name".to_string())
     }
 
@@ -94,13 +103,15 @@ impl Line for VlessHttp2 {
         settings.put("path", path);
         stream.put("httpSettings", settings);
         if is_blank(&s.public_key) {
-            put_tls(
+            put_link_tls(
                 TlsOut {
                     server_name: &s.sni,
                     fingerprint: Some(hello_name(Some(&s.fingerprint))),
                     insecure: s.insecure,
+                    verify_name: s.verify_name.as_deref(),
                     ..TlsOut::default()
                 },
+                s.pin.as_deref(),
                 &mut stream,
             );
         } else {
@@ -109,6 +120,8 @@ impl Line for VlessHttp2 {
                 &super::reality_hello(Some(&s.fingerprint)),
                 &s.public_key,
                 &s.short_id,
+                s.spider_x.as_deref(),
+                s.mldsa65_verify.as_deref(),
                 &mut stream,
             );
         }

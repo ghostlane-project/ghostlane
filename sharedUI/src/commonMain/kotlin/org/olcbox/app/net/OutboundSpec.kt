@@ -7,8 +7,10 @@ enum class LocationKind { Olcrtc, Vless, Hysteria2, Trojan, Shadowsocks, Vmess, 
 
 sealed interface TransportSpec {
     data object Tcp : TransportSpec
-    data class Grpc(val serviceName: String) : TransportSpec
-    data class Xhttp(val path: String, val host: String, val mode: String) : TransportSpec
+    /** gRPC; [multi] is `mode=multi`, and [authority] is empty for the core's own. */
+    data class Grpc(val serviceName: String, val multi: Boolean = false, val authority: String = "") : TransportSpec
+    /** XHTTP; [extra] is the link's `extra` object as compact JSON, or null. */
+    data class Xhttp(val path: String, val host: String, val mode: String, val extra: String? = null) : TransportSpec
     /** WebSocket (`type=ws`); [host] is the Host header, empty for the server's own name. */
     data class Ws(val path: String, val host: String) : TransportSpec
     /** HTTP upgrade (`type=httpupgrade`), the lighter WebSocket handshake. */
@@ -20,6 +22,12 @@ sealed interface TransportSpec {
     data class Http(val path: String, val hosts: List<String>) : TransportSpec
 }
 
+/**
+ * The HTTP header a TCP line is disguised as (`headerType=http`): the request
+ * the core sends before its first bytes. Empty lists leave the core's own.
+ */
+data class HttpDisguise(val hosts: List<String>, val paths: List<String>)
+
 /** Ordinary TLS as a Trojan or VMess link spells it (`sni`, `allowInsecure`, `fp`, `alpn`). */
 data class TlsSpec(
     val sni: String,
@@ -27,6 +35,10 @@ data class TlsSpec(
     /** uTLS fingerprint; null leaves the core's own ClientHello. */
     val fingerprint: String? = null,
     val alpn: List<String> = emptyList(),
+    /** `pcs`: the SHA-256 of the certificates the server may show, as the link writes it. */
+    val pin: String? = null,
+    /** `vcn`: the names the server's certificate may be for, comma separated. */
+    val verifyName: String? = null,
 )
 
 sealed interface OutboundSpec {
@@ -45,6 +57,10 @@ sealed interface OutboundSpec {
             "the link asks for a disguise (finalmask) the app does not carry, and the server would not understand a line without it"
         const val UNCARRIED_RELAY =
             "the link asks for a relay the app does not know, or names no room for it, and a line that went past the relay is not dialled"
+        const val UNREADABLE_EXTRA =
+            "the link's XHTTP settings (extra) are not a JSON object the app can read, and the server would not understand a line without them"
+        const val UNCARRIED_HEADER =
+            "the link asks for a header disguise (headerType) the app does not carry, and the server would not understand a line without it"
     }
 
     data class Vless(
@@ -67,11 +83,11 @@ sealed interface OutboundSpec {
         /** `allowInsecure=1` on ordinary TLS. Never set with Reality keys: there is no certificate to waive. */
         val insecure: Boolean = false,
         /**
-         * The link's `alpn`, read for WebSocket and HTTP upgrade over ordinary
-         * TLS only (empty for anything else): ProofKit's WebTunnel links say
-         * `h2,http/1.1`, a browser's offer, because `http/1.1` alone is the
-         * fingerprint of such a line. What each core writes of it is its own
-         * rule ([IosCore]). Last and defaulted, as the two above.
+         * The link's `alpn`, on every line over ordinary TLS but HTTP/2 (empty
+         * for anything else): ProofKit's WebTunnel links say `h2,http/1.1`, a
+         * browser's offer, because `http/1.1` alone is the fingerprint of such a
+         * line. What each core writes of it is its own rule ([IosCore]). Last
+         * and defaulted, as the two above.
          */
         val alpn: List<String> = emptyList(),
         /**
@@ -83,6 +99,16 @@ sealed interface OutboundSpec {
          */
         val encryption: String? = null,
         override val unsupported: String? = null,
+        /** The HTTP header of a TCP line, or null. This and the ones below are last and defaulted. */
+        val disguise: HttpDisguise? = null,
+        /** Reality's `spx`, an absolute path, or null. */
+        val spiderX: String? = null,
+        /** Reality's `pqv`, the server's ML-DSA-65 key, or null. */
+        val mldsa65Verify: String? = null,
+        /** `pcs` of an ordinary TLS line ([TlsSpec.pin]). */
+        val pin: String? = null,
+        /** `vcn` of an ordinary TLS line ([TlsSpec.verifyName]). */
+        val verifyName: String? = null,
     ) : OutboundSpec
 
     data class Hysteria2(
@@ -131,6 +157,8 @@ sealed interface OutboundSpec {
         val transport: TransportSpec,
         override val tag: String,
         override val unsupported: String? = null,
+        /** The HTTP header of a TCP line, or null. Last and defaulted. */
+        val disguise: HttpDisguise? = null,
     ) : OutboundSpec
 
     /** SIP002 Shadowsocks: an AEAD or 2022 [method] (see [Shadowsocks.METHODS]), no plugin. */
@@ -142,7 +170,11 @@ sealed interface OutboundSpec {
         override val tag: String,
     ) : OutboundSpec {
         companion object {
-            /** What sing-box 1.13 speaks and providers still hand out; the stream ciphers are gone. */
+            /**
+             * What sing-box 1.13 speaks and providers still hand out; the
+             * stream ciphers are gone. aes-192-gcm is kept so that a line of it
+             * is shown and told why it is not dialled.
+             */
             val METHODS = setOf(
                 "aes-128-gcm", "aes-192-gcm", "aes-256-gcm",
                 "chacha20-ietf-poly1305", "xchacha20-ietf-poly1305",
@@ -161,6 +193,9 @@ sealed interface OutboundSpec {
         val tls: TlsSpec?,
         val transport: TransportSpec,
         override val tag: String,
+        override val unsupported: String? = null,
+        /** The HTTP header of a TCP line, or null. Last and defaulted. */
+        val disguise: HttpDisguise? = null,
     ) : OutboundSpec
 
     /**

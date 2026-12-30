@@ -15,6 +15,29 @@ pub struct Transport {
     pub path: String,
     pub host: String,
     pub mode: String,
+    /// XHTTP's `extra` object as compact JSON.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub extra: Option<String>,
+}
+
+impl Transport {
+    fn tcp() -> Transport {
+        Transport {
+            kind: "tcp".to_string(),
+            path: String::new(),
+            host: String::new(),
+            mode: String::new(),
+            extra: None,
+        }
+    }
+}
+
+/// The HTTP header a TCP line is disguised as (`headerType=http`), the app's
+/// `HttpDisguise`. Empty lists leave the core's own.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct HttpDisguise {
+    pub hosts: Vec<String>,
+    pub paths: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -38,6 +61,24 @@ pub struct VlessLine {
     /// line is refused and never dialled without it.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub encryption: String,
+    /// The header of a TCP line.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub disguise: Option<HttpDisguise>,
+    /// Reality's `spx`, an absolute path.
+    #[serde(rename = "spiderX", skip_serializing_if = "Option::is_none")]
+    pub spider_x: Option<String>,
+    /// Reality's `pqv`, the server's ML-DSA-65 key.
+    #[serde(rename = "mldsa65Verify", skip_serializing_if = "Option::is_none")]
+    pub mldsa65_verify: Option<String>,
+    /// `pcs` of an ordinary TLS line, as the link writes it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pin: Option<String>,
+    /// `vcn` of an ordinary TLS line.
+    #[serde(rename = "verifyName", skip_serializing_if = "Option::is_none")]
+    pub verify_name: Option<String>,
+    /// The ALPN of an ordinary TLS line.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub alpn: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -110,6 +151,141 @@ pub fn link_relay(asked: Option<&str>, fm: &str) -> Result<Option<Relay>, &'stat
 /// The app's words for a line whose server asks for a mask nobody here carries.
 pub const UNCARRIED_MASK: &str =
     "the link asks for a disguise (finalmask) the app does not carry, and the server would not understand a line without it";
+
+/// The app's words for a line whose XHTTP `extra` cannot be read.
+pub const UNREADABLE_EXTRA: &str =
+    "the link's XHTTP settings (extra) are not a JSON object the app can read, and the server would not understand a line without them";
+
+/// The app's words for a line disguised in a way nobody here carries.
+pub const UNCARRIED_HEADER: &str =
+    "the link asks for a header disguise (headerType) the app does not carry, and the server would not understand a line without it";
+
+/// The longest value of a link that is read into a config, the longest `extra`
+/// object, and how deep one may go: the app's bounds.
+const MAX_VALUE: usize = 2048;
+const MAX_EXTRA: usize = 16_384;
+const MAX_EXTRA_DEPTH: i32 = 16;
+
+/// A length as the app counts it, in UTF-16 units.
+fn length(text: &str) -> usize {
+    text.encode_utf16().count()
+}
+
+/// XHTTP's `extra` as compact JSON: none for none and for an empty object, an
+/// error when the link's is no object. Some links percent-encode it twice.
+fn xhttp_extra(written: &str) -> Result<Option<String>, &'static str> {
+    if written.trim().is_empty() {
+        return Ok(None);
+    }
+    let compact = compact_object(written)
+        .or_else(|| compact_object(&percent_decode(written)))
+        .ok_or(UNREADABLE_EXTRA)?;
+    Ok(Some(compact).filter(|object| object != "{}"))
+}
+
+/// `text` as a JSON object written without spaces, its keys in their own order
+/// and its strings escaped as the app writes them; none when it is no object,
+/// too long or too deep.
+fn compact_object(text: &str) -> Option<String> {
+    if length(text) > MAX_EXTRA || depth_of(text) > MAX_EXTRA_DEPTH {
+        return None;
+    }
+    if !serde_json::from_str::<Value>(text).ok()?.is_object() {
+        return None;
+    }
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(c) = rest.chars().next() {
+        if c == '"' {
+            let end = string_end(rest)?;
+            let value: String = serde_json::from_str(&rest[..end]).ok()?;
+            out.push_str(&serde_json::to_string(&value).ok()?);
+            rest = &rest[end..];
+            continue;
+        }
+        if !c.is_ascii_whitespace() {
+            out.push(c);
+        }
+        rest = &rest[c.len_utf8()..];
+    }
+    Some(out)
+}
+
+/// Where the JSON string that `text` starts with ends, past its closing quote.
+fn string_end(text: &str) -> Option<usize> {
+    let mut escaped = false;
+    for (at, c) in text.char_indices().skip(1) {
+        match c {
+            _ if escaped => escaped = false,
+            '\\' => escaped = true,
+            '"' => return Some(at + 1),
+            _ => {}
+        }
+    }
+    None
+}
+
+/// How many objects and arrays stand inside one another at most.
+fn depth_of(text: &str) -> i32 {
+    let (mut depth, mut deepest) = (0i32, 0i32);
+    let (mut quoted, mut escaped) = (false, false);
+    for c in text.chars() {
+        match c {
+            _ if escaped => escaped = false,
+            '\\' if quoted => escaped = true,
+            '"' => quoted = !quoted,
+            _ if quoted => {}
+            '{' | '[' => {
+                depth += 1;
+                deepest = deepest.max(depth);
+            }
+            '}' | ']' => depth -= 1,
+            _ => {}
+        }
+    }
+    deepest
+}
+
+fn comma_list(text: &str) -> Vec<String> {
+    text.split(',')
+        .map(str::trim)
+        .filter(|part| !part.is_empty())
+        .map(str::to_string)
+        .collect()
+}
+
+/// What a link's `headerType` asks of a TCP line.
+fn header_of(kind: &str, host: &str, path: &str) -> Result<Option<HttpDisguise>, &'static str> {
+    match kind.trim().to_lowercase().as_str() {
+        "" | "none" => Ok(None),
+        // The core refuses a line break in a head, and a head of any length is no head.
+        "http"
+            if [host, path]
+                .iter()
+                .all(|text| length(text) <= MAX_VALUE && !text.chars().any(char::is_control)) =>
+        {
+            Ok(Some(HttpDisguise {
+                hosts: comma_list(host),
+                paths: comma_list(path),
+            }))
+        }
+        _ => Err(UNCARRIED_HEADER),
+    }
+}
+
+/// Why a VLESS link over `transport` (`tcp` or `xhttp`) is not dialled for its
+/// XHTTP settings or its header, or nothing. `value` reads the link's query by
+/// a lower-case key.
+pub fn params_refusal<'a>(
+    transport: &str,
+    value: impl Fn(&str) -> &'a str,
+) -> Option<&'static str> {
+    match transport {
+        "xhttp" => xhttp_extra(value("extra")).err(),
+        "tcp" => header_of(value("headertype"), value("host"), value("path")).err(),
+        _ => None,
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Refusal {
@@ -209,8 +385,15 @@ fn split_link(s: &str, scheme: &str, hysteria: bool) -> Result<Parts, String> {
         Some((before, tag)) => (before, url_decode(tag).trim().to_string()),
         None => (body, String::new()),
     };
+    // Keys in any case, as the core reads them.
     let (body, query) = match body.split_once('?') {
-        Some((before, q)) => (before, parse_query(q)),
+        Some((before, q)) => (
+            before,
+            parse_query(q)
+                .into_iter()
+                .map(|(key, value)| (key.to_lowercase(), value))
+                .collect(),
+        ),
         None => (body, Vec::new()),
     };
     let at = body.rfind('@').ok_or("no credentials before @")?;
@@ -257,6 +440,7 @@ pub fn parse_vless(line: &str) -> Result<VlessLine, Refusal> {
     let p = split_link(line, "vless://", false)
         .map_err(|why| Refusal::Line(format!("vless line: {why}")))?;
     let q = &p.query;
+    let value = |key: &str| query_value(q, key);
     let typ = transport_name(query_value(q, "type"));
     let typ = if typ.is_empty() { "tcp" } else { &typ };
     let mut fingerprint = query_value(q, "fp").to_string();
@@ -267,24 +451,17 @@ pub fn parse_vless(line: &str) -> Result<VlessLine, Refusal> {
     if label.is_empty() {
         label = p.host.clone();
     }
-    let public_key = query_value(q, "pbk").to_string();
+    let public_key = value("pbk").to_string();
     let (plain, insecure) = if public_key.is_empty() {
         (
-            query_value(q, "security")
-                .trim()
-                .eq_ignore_ascii_case("none"),
-            truthy(query_value(q, "allowInsecure")) || truthy(query_value(q, "insecure")),
+            value("security").trim().eq_ignore_ascii_case("none"),
+            truthy(value("allowinsecure")) || truthy(value("insecure")),
         )
     } else {
         (false, false)
     };
-    let transport = match typ {
-        "tcp" | "raw" => Transport {
-            kind: "tcp".to_string(),
-            path: String::new(),
-            host: String::new(),
-            mode: String::new(),
-        },
+    let mut transport = match typ {
+        "tcp" | "raw" => Transport::tcp(),
         "xhttp" => {
             let host = {
                 let h = query_value(q, "host");
@@ -307,6 +484,7 @@ pub fn parse_vless(line: &str) -> Result<VlessLine, Refusal> {
                 path,
                 host,
                 mode,
+                extra: None,
             }
         }
         other => return Err(Refusal::UnsupportedTransport(other.to_string())),
@@ -314,6 +492,34 @@ pub fn parse_vless(line: &str) -> Result<VlessLine, Refusal> {
     if uncarried_mask(query_value(q, "fm"), false) {
         return Err(Refusal::Line(UNCARRIED_MASK.to_string()));
     }
+    let refused = |why: &str| Refusal::Line(why.to_string());
+    let mut disguise = None;
+    if transport.kind == "xhttp" {
+        transport.extra = xhttp_extra(value("extra")).map_err(refused)?;
+    } else {
+        disguise = header_of(value("headertype"), value("host"), value("path")).map_err(refused)?;
+    }
+    // What is said of a certificate matters only where there is one to check.
+    let certificate = public_key.is_empty() && !plain;
+    let reality = !public_key.is_empty();
+    let said = |text: &str| Some(text.trim().to_string()).filter(|t| certificate && !t.is_empty());
+    let pin = said(
+        Some(value("pcs"))
+            .filter(|text| !text.trim().is_empty())
+            .unwrap_or_else(|| value("pinsha256")),
+    );
+    let verify_name = said(value("vcn"));
+    let alpn = if certificate {
+        comma_list(value("alpn"))
+    } else {
+        Vec::new()
+    };
+    let spider_x = Some(value("spx"))
+        .filter(|path| reality && path.starts_with('/') && length(path) <= MAX_VALUE)
+        .map(str::to_string);
+    let mldsa65_verify = Some(value("pqv"))
+        .filter(|key| reality && !key.trim().is_empty())
+        .map(str::to_string);
     // VLESS Encryption is known by its own scheme, and its keys by their case;
     // any other word means a line without it.
     let encryption = Some(query_value(q, "encryption"))
@@ -340,6 +546,12 @@ pub fn parse_vless(line: &str) -> Result<VlessLine, Refusal> {
         plain,
         insecure,
         encryption,
+        disguise,
+        spider_x,
+        mldsa65_verify,
+        pin,
+        verify_name,
+        alpn,
     })
 }
 
@@ -365,6 +577,13 @@ pub fn parse_hy2(line: &str) -> Result<Hy2Line, Refusal> {
     // The link's own password goes first, then fm's.
     let link_obfs = Some(query_value(q, "obfs-password")).filter(|o| !o.trim().is_empty());
     let obfs_password = link_obfs.unwrap_or(&masks.obfs).to_string();
+    let sni = Some(query_value(q, "sni"))
+        .filter(|sni| !sni.is_empty())
+        .unwrap_or_else(|| query_value(q, "peer"))
+        .to_string();
+    let insecure = ["insecure", "allowinsecure", "allow_insecure"]
+        .iter()
+        .any(|key| truthy(query_value(q, key)));
     // The link's own word, and fm's sizes where it speaks of the same password.
     let said = link_obfs.is_some() && query_value(q, "obfs").trim().eq_ignore_ascii_case("gecko");
     let gecko = !obfs_password.is_empty() && (said || masks.gecko && obfs_password == masks.obfs);
@@ -388,13 +607,13 @@ pub fn parse_hy2(line: &str) -> Result<Hy2Line, Refusal> {
         password: percent_decode(&p.userinfo),
         host: p.host,
         port: p.port,
-        sni: query_value(q, "sni").to_string(),
+        sni,
         obfs_password,
         gecko,
         hop,
         relay,
-        pin_sha256: query_value(q, "pinSHA256").to_string(),
-        insecure: truthy(query_value(q, "insecure")),
+        pin_sha256: query_value(q, "pinsha256").to_string(),
+        insecure,
         label,
     })
 }

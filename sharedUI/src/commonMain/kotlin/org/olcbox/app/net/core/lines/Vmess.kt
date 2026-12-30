@@ -9,7 +9,7 @@ import org.olcbox.app.net.OutboundSpec
 import org.olcbox.app.net.TransportSpec
 import org.olcbox.app.net.core.CoreLine
 import org.olcbox.app.net.core.CoreSupport
-import org.olcbox.app.net.core.putTls
+import org.olcbox.app.net.core.putLinkTls
 import org.olcbox.app.net.core.putTransport
 
 /**
@@ -66,7 +66,7 @@ internal object Vmess : CoreLine {
         return when {
             !readsId(spec.uuid) -> ID
             spec.port !in 1..65535 -> PORT
-            else -> null
+            else -> spec.tls?.let { CoreSupport.certificateRefusal(it.pin, it.verifyName) }
         }
     }
 
@@ -111,12 +111,14 @@ internal object Vmess : CoreLine {
             }
         }
         putJsonObject("streamSettings") {
-            putTransport(spec.transport)
+            putTransport(spec.transport, spec.disguise)
             spec.tls?.let { tls ->
-                putTls(
+                putLinkTls(
                     serverName = tls.sni,
                     fingerprint = CoreSupport.helloName(tls.fingerprint),
                     alpn = tls.alpn,
+                    pin = tls.pin,
+                    verifyName = tls.verifyName,
                     insecure = tls.insecure,
                 )
             }

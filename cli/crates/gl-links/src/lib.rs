@@ -31,6 +31,6 @@ pub use olcrtc::{
     normalize_provider, normalize_transport, parse_olcrtc, server_key_of, split_transport,
     OlcrtcLine,
 };
-pub use share::{parse_hy2, parse_vless, Hy2Line, Relay, Transport, VlessLine};
+pub use share::{parse_hy2, parse_vless, HttpDisguise, Hy2Line, Relay, Transport, VlessLine};
 pub use text::{is_direction_mark, is_local_network, is_this_device, plain_name, MAX_LIST_SERVERS};
 pub use words::{list_words, said_with, says_of_the_list};

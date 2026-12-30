@@ -8,6 +8,7 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import org.olcbox.app.net.OutboundSpec
+import org.olcbox.app.net.TlsSpec
 import org.olcbox.app.net.TransportSpec
 
 /** What more than one kind of line reads or writes the same way. */
@@ -25,15 +26,18 @@ internal object CoreSupport {
     /**
      * [WAIVER_NOTE] when the config written for [spec] carries `allowInsecure`
      * on ordinary TLS (VLESS, Trojan, VMess), or null: a link that waives
-     * nothing, a Reality line (the key means nothing there and is not
+     * nothing, one that also pins or names the certificate, a Reality line (the key means nothing there and is not
      * written), a link with no TLS, and Hysteria2 (the core warns itself).
      * Any caller may ask it about every line.
      */
     fun waiverNote(spec: OutboundSpec): String? {
+        // Beside a pin or a name to check the certificate by, nothing is waived.
+        fun TlsSpec.waives() = insecure && pin == null && verifyName == null
         val waives = when (spec) {
-            is OutboundSpec.Vless -> spec.insecure && !spec.plain && spec.publicKey.isBlank()
-            is OutboundSpec.Trojan -> spec.tls.insecure
-            is OutboundSpec.Vmess -> spec.tls?.insecure == true
+            is OutboundSpec.Vless ->
+                spec.insecure && spec.pin == null && spec.verifyName == null && !spec.plain && spec.publicKey.isBlank()
+            is OutboundSpec.Trojan -> spec.tls.waives()
+            is OutboundSpec.Vmess -> spec.tls?.waives() == true
             else -> false
         }
         return if (waives) WAIVER_NOTE else null
@@ -79,6 +83,46 @@ internal object CoreSupport {
     fun pin(raw: String): String? {
         val hex = raw.trim().replace(":", "").lowercase()
         return hex.takeIf { it.length == 64 && it.all { c -> c in '0'..'9' || c in 'a'..'f' } }
+    }
+
+    /**
+     * The pins of [raw], a comma separated list of them, as the core reads
+     * `pinnedPeerCertSha256`, or null when one of them is no SHA-256 in hex.
+     */
+    fun pins(raw: String): String? {
+        if (raw.length > MAX_CHECKED) return null
+        val each = raw.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+        return each.map { pin(it) ?: return null }.takeIf { it.isNotEmpty() }?.joinToString(",")
+    }
+
+    /** Why the core would refuse what a link says of the server's certificate, or null. */
+    fun certificateRefusal(pin: String?, verifyName: String?): String? = when {
+        pin != null && pins(pin) == null -> BROKEN_PIN
+        verifyName != null && verifyName.length > MAX_CHECKED -> "the certificate's names are longer than the app reads"
+        verifyName != null && verifyName.split(',').any { it.trim().lowercase() == FROM_MITM } -> NEEDS_MITM
+        else -> null
+    }
+
+    const val BROKEN_PIN = "the certificate pin is not a SHA-256 in hex"
+
+    /** Xray's name for a value taken from its MITM inbound, which the core refuses. */
+    const val FROM_MITM = "frommitm"
+    const val NEEDS_MITM = "the link asks for fromMitm, which only Xray's MITM inbound gives"
+
+    private const val MAX_CHECKED = 2048
+
+    const val BROKEN_MLDSA = "the link's post-quantum server key (pqv) is not one the core reads"
+
+    const val DISGUISE_WITH_VISION =
+        "the link asks for Vision with an HTTP header disguise (headerType=http), and Vision cannot run inside one"
+
+    /** Reality's `pqv`: an ML-DSA-65 public key, 1952 bytes in unpadded URL-safe base64. */
+    @OptIn(ExperimentalEncodingApi::class)
+    fun mldsaRefusal(key: String?): String? {
+        if (key == null) return null
+        val codec = Base64.UrlSafe.withPadding(Base64.PaddingOption.ABSENT)
+        val bytes = if (key.length == 2603) runCatching { codec.decode(key) }.getOrNull() else null
+        return if (bytes != null && bytes.size == 1952 && codec.encode(bytes) == key) null else BROKEN_MLDSA
     }
 
     /** Why the core would refuse a VLESS link's [flow], or null: it knows Vision and no other. */
@@ -188,6 +232,29 @@ internal object CoreSupport {
             },
         )
     }
+}
+
+/**
+ * Ordinary TLS as a link asks for it: its pins as the core reads them, and
+ * `allowInsecure` only where no pin and no name check the certificate instead,
+ * the core ignoring it beside either. A pin the kind has not refused is read.
+ */
+internal fun JsonObjectBuilder.putLinkTls(
+    serverName: String,
+    fingerprint: String?,
+    alpn: List<String>,
+    pin: String?,
+    verifyName: String?,
+    insecure: Boolean,
+) {
+    putTls(
+        serverName = serverName,
+        fingerprint = fingerprint,
+        alpn = alpn,
+        pin = pin?.let { requireNotNull(CoreSupport.pins(it)) },
+        verifyName = verifyName,
+        insecure = insecure && pin == null && verifyName == null,
+    )
 }
 
 /** A VLESS outbound's `protocol` and `settings`: one server, one user. */

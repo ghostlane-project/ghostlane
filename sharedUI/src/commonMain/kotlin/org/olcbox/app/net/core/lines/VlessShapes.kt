@@ -7,7 +7,7 @@ import org.olcbox.app.net.OutboundSpec
 import org.olcbox.app.net.TransportSpec
 import org.olcbox.app.net.core.CoreLine
 import org.olcbox.app.net.core.CoreSupport
-import org.olcbox.app.net.core.putTls
+import org.olcbox.app.net.core.putLinkTls
 import org.olcbox.app.net.core.putTransport
 import org.olcbox.app.net.core.putVless
 
@@ -85,8 +85,11 @@ internal object VlessShapes : CoreLine {
         spec as OutboundSpec.Vless
         val unreadable = CoreSupport.flowRefusal(spec.flow) ?: CoreSupport.encryptionRefusal(spec.encryption)
         val inTheClear = spec.plain && spec.encryption == null
+        val certificate = if (spec.plain) null else CoreSupport.certificateRefusal(spec.pin, spec.verifyName)
         return when {
             unreadable != null -> unreadable
+            certificate != null -> certificate
+            spec.disguise != null && spec.flow != null -> CoreSupport.DISGUISE_WITH_VISION
             inTheClear && spec.flow != null -> VISION_NEEDS_TLS
             inTheClear && !isPrivateServer(spec.host) -> PLAIN_NEEDS_PRIVATE_SERVER
             else -> null
@@ -172,18 +175,25 @@ internal object VlessShapes : CoreLine {
      * of TLS. Otherwise ordinary TLS with the link's server name and hello,
      * and `allowInsecure` exactly when the link asks to waive the
      * certificate check (`allowInsecure` or `insecure`, as `1` or `true`).
-     * No ALPN: the app reads a link's only for WebSocket and HTTP upgrade,
-     * and the core offers what gRPC and XHTTP need (h2) itself.
+     * The link's ALPN, pins and names as it gives them; with no ALPN the core
+     * offers what gRPC and XHTTP need (h2) itself.
      */
     override fun JsonObjectBuilder.putOutbound(spec: OutboundSpec) {
         spec as OutboundSpec.Vless
         putVless(spec)
         putJsonObject("streamSettings") {
-            putTransport(spec.transport)
+            putTransport(spec.transport, spec.disguise)
             if (spec.plain) {
                 put("security", "none")
             } else {
-                putTls(serverName = spec.sni, fingerprint = CoreSupport.helloName(spec.fingerprint), insecure = spec.insecure)
+                putLinkTls(
+                    serverName = spec.sni,
+                    fingerprint = CoreSupport.helloName(spec.fingerprint),
+                    alpn = spec.alpn,
+                    pin = spec.pin,
+                    verifyName = spec.verifyName,
+                    insecure = spec.insecure,
+                )
             }
         }
     }

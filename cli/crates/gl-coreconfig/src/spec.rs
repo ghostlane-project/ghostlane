@@ -92,13 +92,21 @@ impl Spec {
 )]
 pub enum Transport {
     Tcp,
+    /// gRPC; `multi` is `mode=multi`, and `authority` is empty for the core's own.
     Grpc {
         service_name: String,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        multi: bool,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        authority: String,
     },
+    /// XHTTP; `extra` is the link's `extra` object as compact JSON.
     Xhttp {
         path: String,
         host: String,
         mode: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        extra: Option<String>,
     },
     /// WebSocket; `host` is the Host header, empty for the server's own name.
     Ws {
@@ -117,6 +125,14 @@ pub enum Transport {
     },
 }
 
+/// The HTTP header a TCP line is disguised as, the app's `HttpDisguise`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HttpDisguise {
+    pub hosts: Vec<String>,
+    pub paths: Vec<String>,
+}
+
 /// Ordinary TLS as a Trojan or VMess link spells it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -126,6 +142,12 @@ pub struct Tls {
     /// The hello's name as the link gives it; null leaves the core's own.
     pub fingerprint: Option<String>,
     pub alpn: Vec<String>,
+    /// `pcs`, the pinned certificates.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pin: Option<String>,
+    /// `vcn`, the names the certificate may be for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub verify_name: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -154,6 +176,21 @@ pub struct Vless {
     /// absent for a line without it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub encryption: Option<String>,
+    /// The header of a TCP line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub disguise: Option<HttpDisguise>,
+    /// Reality's `spx`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spider_x: Option<String>,
+    /// Reality's `pqv`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mldsa65_verify: Option<String>,
+    /// `pcs` of an ordinary TLS line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pin: Option<String>,
+    /// `vcn` of an ordinary TLS line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub verify_name: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -212,6 +249,9 @@ pub struct Trojan {
     pub tls: Tls,
     pub transport: Transport,
     pub tag: String,
+    /// The header of a TCP line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub disguise: Option<HttpDisguise>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -237,6 +277,9 @@ pub struct Vmess {
     pub tls: Option<Tls>,
     pub transport: Transport,
     pub tag: String,
+    /// The header of a TCP line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub disguise: Option<HttpDisguise>,
 }
 
 /// A plain SOCKS5 proxy, reached over TCP with no TLS.

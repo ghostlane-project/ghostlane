@@ -1,5 +1,6 @@
 package org.olcbox.app.net.core
 
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArrayBuilder
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.add
@@ -7,6 +8,7 @@ import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
+import org.olcbox.app.net.HttpDisguise
 import org.olcbox.app.net.PortHop
 import org.olcbox.app.net.TransportSpec
 
@@ -17,13 +19,20 @@ import org.olcbox.app.net.TransportSpec
  * its own rule.
  */
 
-/** `network` and the transport's own settings. */
-internal fun JsonObjectBuilder.putTransport(transport: TransportSpec) {
+/** `network` and the transport's own settings. [disguise] is the header a TCP line starts with. */
+internal fun JsonObjectBuilder.putTransport(transport: TransportSpec, disguise: HttpDisguise? = null) {
     when (transport) {
-        TransportSpec.Tcp -> put("network", "raw")
+        TransportSpec.Tcp -> {
+            put("network", "raw")
+            if (disguise != null) putRawHeader(disguise)
+        }
         is TransportSpec.Grpc -> {
             put("network", "grpc")
-            putJsonObject("grpcSettings") { put("serviceName", transport.serviceName) }
+            putJsonObject("grpcSettings") {
+                put("serviceName", transport.serviceName)
+                if (transport.authority.isNotBlank()) put("authority", transport.authority)
+                if (transport.multi) put("multiMode", true)
+            }
         }
         is TransportSpec.Ws -> {
             put("network", "ws")
@@ -45,6 +54,8 @@ internal fun JsonObjectBuilder.putTransport(transport: TransportSpec) {
                 put("path", transport.path)
                 put("host", transport.host)
                 put("mode", transport.mode)
+                // The link's own object, which the parser has read as one.
+                if (transport.extra != null) put("extra", Json.parseToJsonElement(transport.extra))
                 // No size of ours. Without `scMaxEachPostBytes` the transport
                 // sizes its own upload pipe, and without `h2StreamReceiveWindow`
                 // the window of each download, both from what the process may
@@ -53,6 +64,27 @@ internal fun JsonObjectBuilder.putTransport(transport: TransportSpec) {
             }
         }
         is TransportSpec.Http -> error("no kind of line writes HTTP/2 (type=http) for the core")
+    }
+}
+
+/**
+ * `rawSettings.header`: the HTTP request the core sends before the line's first
+ * bytes. What a link leaves unsaid is the core's own (the path `/`, a
+ * browser's headers).
+ */
+private fun JsonObjectBuilder.putRawHeader(disguise: HttpDisguise) {
+    putJsonObject("rawSettings") {
+        putJsonObject("header") {
+            put("type", "http")
+            if (disguise.hosts.isNotEmpty() || disguise.paths.isNotEmpty()) {
+                putJsonObject("request") {
+                    if (disguise.paths.isNotEmpty()) putJsonArray("path") { disguise.paths.forEach { add(it) } }
+                    if (disguise.hosts.isNotEmpty()) {
+                        putJsonObject("headers") { putJsonArray("Host") { disguise.hosts.forEach { add(it) } } }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -78,6 +110,7 @@ internal fun JsonObjectBuilder.putTls(
     alpn: List<String> = emptyList(),
     pin: String? = null,
     insecure: Boolean = false,
+    verifyName: String? = null,
 ) {
     put("security", "tls")
     putJsonObject("tlsSettings") {
@@ -86,6 +119,7 @@ internal fun JsonObjectBuilder.putTls(
         if (fingerprint != null) put("fingerprint", fingerprint)
         if (alpn.isNotEmpty()) putJsonArray("alpn") { alpn.forEach { add(it) } }
         if (pin != null) put("pinnedPeerCertSha256", pin)
+        if (verifyName != null) put("verifyPeerCertByName", verifyName)
     }
 }
 
@@ -106,12 +140,21 @@ internal fun JsonArrayBuilder.addUdpHop(hop: PortHop) {
 }
 
 /** `security: reality` and `realitySettings`. */
-internal fun JsonObjectBuilder.putReality(serverName: String, fingerprint: String, publicKey: String, shortId: String) {
+internal fun JsonObjectBuilder.putReality(
+    serverName: String,
+    fingerprint: String,
+    publicKey: String,
+    shortId: String,
+    spiderX: String? = null,
+    mldsa65Verify: String? = null,
+) {
     put("security", "reality")
     putJsonObject("realitySettings") {
         put("serverName", serverName)
         put("fingerprint", fingerprint)
         put("publicKey", publicKey)
         put("shortId", shortId)
+        if (spiderX != null) put("spiderX", spiderX)
+        if (mldsa65Verify != null) put("mldsa65Verify", mldsa65Verify)
     }
 }

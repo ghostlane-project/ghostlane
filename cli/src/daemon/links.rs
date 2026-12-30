@@ -533,7 +533,8 @@ fn split_share(raw: &str, scheme: &str, hysteria: bool) -> Result<Share, String>
     if let Some(at) = body.find('?') {
         for pair in body[at + 1..].split('&') {
             let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
-            query.insert(form_unescape(key), form_unescape(value));
+            // Keys in any case, as the core reads them.
+            query.insert(form_unescape(key).to_lowercase(), form_unescape(value));
         }
         body = &body[..at];
     }
@@ -618,6 +619,10 @@ fn parse_vless(raw: &str) -> Result<VlessLine, String> {
     };
     if uncarried(&share, false) {
         return Err(format!("vless line: {}", gl_links::share::UNCARRIED_MASK));
+    }
+    let value = |key: &str| share.query.get(key).map_or("", String::as_str);
+    if let Some(why) = gl_links::share::params_refusal(&transport, value) {
+        return Err(format!("vless line: {why}"));
     }
     let label = if share.label.is_empty() {
         share.host.clone()

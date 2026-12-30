@@ -4,7 +4,9 @@
 use super::{not_mine, Line};
 use crate::json::{Json, Object};
 use crate::spec::{Spec, Transport};
-use crate::support::{hello_name, put_tls, put_transport, upgrade_host_or, TlsOut};
+use crate::support::{
+    certificate_refusal, hello_name, put_link_tls, put_transport, upgrade_host_or, TlsOut,
+};
 use crate::text::{if_blank, trim};
 
 pub struct Vmess;
@@ -113,7 +115,8 @@ impl Line for Vmess {
         } else if !(1..=65535).contains(&s.port) {
             PORT
         } else {
-            return None;
+            let tls = s.tls.as_ref()?;
+            return certificate_refusal(tls.pin.as_deref(), tls.verify_name.as_deref());
         };
         Some(why.to_string())
     }
@@ -149,16 +152,18 @@ impl Line for Vmess {
         settings.put("vnext", Json::Array(vec![server.into()]));
         out.put("settings", settings);
         let mut stream = Object::new();
-        put_transport(&s.transport, &mut stream);
+        put_transport(&s.transport, s.disguise.as_ref(), &mut stream);
         if let Some(tls) = &s.tls {
-            put_tls(
+            put_link_tls(
                 TlsOut {
                     server_name: &tls.sni,
                     fingerprint: Some(hello_name(tls.fingerprint.as_deref())),
                     alpn: &tls.alpn,
                     insecure: tls.insecure,
+                    verify_name: tls.verify_name.as_deref(),
                     ..TlsOut::default()
                 },
+                tls.pin.as_deref(),
                 &mut stream,
             );
         }
@@ -181,6 +186,7 @@ mod tests {
             tls: None,
             transport: Transport::Tcp,
             tag: "vm".to_string(),
+            disguise: None,
         })
     }
 

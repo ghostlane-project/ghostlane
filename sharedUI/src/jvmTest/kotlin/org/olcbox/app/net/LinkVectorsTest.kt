@@ -89,7 +89,7 @@ class LinkVectorsTest {
             "providers", "transports", "labels",
         )
         assertEquals(emptySet<String>(), expected - names, "a Go link case is missing from links.json")
-        assertEquals(97, names.count { !it.startsWith("envelope-") }, "the number of exported link cases")
+        assertEquals(116, names.count { !it.startsWith("envelope-") }, "the number of exported link cases")
     }
 
     @Test fun theAppsParserOpensEveryParsedShareLink() {
@@ -107,7 +107,7 @@ class LinkVectorsTest {
             val name = vector.str("name")
             val expect = (vector["expect"] as? JsonObject) ?: continue
             val refusal = (expect["refusal"] as? JsonPrimitive)?.content
-            if (refusal == OutboundSpec.UNCARRIED_MASK || refusal == OutboundSpec.UNCARRIED_RELAY) {
+            if (refusal != null && refusal.startsWith("the link ")) {
                 assertEquals(refusal, LinkParser.parse(vector.str("line"))?.unsupported, name)
             }
             if (vector.str("group") != "hy2" || "refusal" in expect) continue
@@ -122,6 +122,31 @@ class LinkVectorsTest {
             assertEquals(hop, spec.hop, name)
             val relay = (expect["relay"] as? JsonObject)?.let { Relay(it.str("service"), it.str("room")) }
             assertEquals(relay, spec.relay, name)
+        }
+    }
+
+    /** Nor are a VLESS link's further parameters the port's alone: the app reads what the vectors say. */
+    @Test fun theAppReadsFurtherParametersAsTheVectorsSay() {
+        for (vector in links.list("cases").filter { it.str("group") == "vless" }) {
+            val name = vector.str("name")
+            val expect = vector.getValue("expect").jsonObject
+            if ("refusal" in expect) continue
+            val spec = LinkParser.parse(vector.str("line")) as OutboundSpec.Vless
+            fun said(key: String) = (expect[key] as? JsonPrimitive)?.content
+            assertEquals(said("spiderX"), spec.spiderX, name)
+            assertEquals(said("mldsa65Verify"), spec.mldsa65Verify, name)
+            assertEquals(said("pin"), spec.pin, name)
+            assertEquals(said("verifyName"), spec.verifyName, name)
+            (expect["alpn"] as? JsonArray)?.let { alpn -> assertEquals(alpn.map { it.jsonPrimitive.content }, spec.alpn, name) }
+            val disguise = (expect["disguise"] as? JsonObject)?.let { header ->
+                HttpDisguise(
+                    header.getValue("hosts").jsonArray.map { it.jsonPrimitive.content },
+                    header.getValue("paths").jsonArray.map { it.jsonPrimitive.content },
+                )
+            }
+            assertEquals(disguise, spec.disguise, name)
+            val extra = ((expect["transport"] as? JsonObject)?.get("extra") as? JsonPrimitive)?.content
+            assertEquals(extra, (spec.transport as? TransportSpec.Xhttp)?.extra, name)
         }
     }
 
@@ -144,7 +169,7 @@ class LinkVectorsTest {
      */
     @Test fun everyConfigIsReadAsTheLinksTheVectorSays() {
         val cases = read("configs.json").list("cases")
-        assertEquals(37, cases.size)
+        assertEquals(43, cases.size)
         for (vector in cases) {
             val name = vector.str("name")
             val body = if ("text" in vector) vector.str("text") else vector.getValue("config").toString()

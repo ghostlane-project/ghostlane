@@ -76,7 +76,9 @@ impl Line for Shadowsocks {
         }
         if method == "aes-192-gcm" {
             return Some(
-                "the Shadowsocks method aes-192-gcm, which the core does not speak".to_string(),
+                "Ghostlane does not support the Shadowsocks cipher aes-192-gcm; \
+                 the provider has to offer aes-256-gcm or aes-128-gcm"
+                    .to_string(),
             );
         }
         match KEY_BYTES.iter().find(|(m, _)| *m == method) {

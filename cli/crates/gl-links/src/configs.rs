@@ -219,6 +219,7 @@ fn xray_server(outbound: &Object) -> Option<Server> {
                     .or_else(|| filled(text(keys, "password")))?,
                 short_id: text(keys, "shortId"),
                 spider_x: text(keys, "spiderX"),
+                mldsa65_verify: text(keys, "mldsa65Verify"),
                 ..Tls::default()
             })
         }
@@ -267,10 +268,8 @@ fn xray_tls(tls: &Object) -> Tls {
         fingerprint: text(tls, "fingerprint"),
         alpn: texts(tls, "alpn"),
         insecure: flag(tls, "allowInsecure"),
-        pin: texts(tls, "pinnedPeerCertSha256")
-            .into_iter()
-            .next()
-            .unwrap_or_default(),
+        pin: texts(tls, "pinnedPeerCertSha256").join(","),
+        verify_name: texts(tls, "verifyPeerCertByName").join(","),
         ..Tls::default()
     }
 }
@@ -284,23 +283,109 @@ fn xray_transport(stream: &Object) -> Option<Transport> {
             .unwrap_or(nothing())
     };
     Some(match lower(stream, "network").as_str() {
-        "" | "tcp" | "raw" => {
-            let disguise = lower(obj(settings(&["tcp", "raw"]), "header"), "type");
-            if !matches!(disguise.as_str(), "" | "none") {
-                return None;
-            }
-            Transport::of("tcp")
-        }
+        // The core reads `rawSettings` over `tcpSettings`, its older name.
+        "" | "tcp" | "raw" => raw_transport(obj(settings(&["raw", "tcp"]), "header"))?,
         "ws" | "websocket" => Transport::at("ws", settings(&["ws"])),
         "httpupgrade" => Transport::at("httpupgrade", settings(&["httpupgrade"])),
         "http" | "h2" => Transport::http(settings(&["http"])),
-        "xhttp" | "splithttp" => Transport::at("xhttp", settings(&["xhttp", "splithttp"])),
-        "grpc" | "gun" => Transport {
-            service_name: text(settings(&["grpc"]), "serviceName"),
-            ..Transport::of("grpc")
-        },
+        "xhttp" | "splithttp" => {
+            let by = settings(&["xhttp", "splithttp"]);
+            if by
+                .values()
+                .any(|value| too_deep(value, MAX_XHTTP_DEPTH - 1))
+            {
+                return None;
+            }
+            Transport {
+                extra: xhttp_extra(by)?,
+                ..Transport::at("xhttp", by)
+            }
+        }
+        "grpc" | "gun" => {
+            let by = settings(&["grpc"]);
+            Transport {
+                mode: if flag(by, "multiMode") {
+                    "multi".to_string()
+                } else {
+                    String::new()
+                },
+                service_name: text(by, "serviceName"),
+                authority: text(by, "authority"),
+                ..Transport::of("grpc")
+            }
+        }
         _ => return None,
     })
+}
+
+/// A TCP stream as its `header` has it: bare, or disguised as HTTP with the
+/// names and paths of its request.
+fn raw_transport(header: &Object) -> Option<Transport> {
+    match lower(header, "type").as_str() {
+        "" | "none" => Some(Transport::of("tcp")),
+        "http" => {
+            let request = obj(header, "request");
+            let names = obj(request, "headers");
+            let host = names
+                .keys()
+                .find(|key| key.eq_ignore_ascii_case("host"))
+                .map(|key| texts(names, key))
+                .unwrap_or_default();
+            Some(Transport {
+                host: host.join(","),
+                path: texts(request, "path").join(","),
+                header_type: "http",
+                ..Transport::of("tcp")
+            })
+        }
+        _ => None,
+    }
+}
+
+/// The deepest XHTTP's settings are read: past the depth a link's `extra` is read at.
+const MAX_XHTTP_DEPTH: u32 = 32;
+
+/// XHTTP's settings beyond host, path and mode, as the JSON of a link's
+/// `extra`, as the app's `xhttpExtra`: the config's own `extra` when it has
+/// one, and otherwise the fields beside them. Empty for none, none for an
+/// `extra` that is no object. The map keeps its keys sorted.
+fn xhttp_extra(settings: &Object) -> Option<String> {
+    let fields = match settings.get("extra") {
+        Some(Value::Object(given)) => given.clone(),
+        None | Some(Value::Null) => beside(settings),
+        Some(_) => return None,
+    };
+    Some(if fields.is_empty() {
+        String::new()
+    } else {
+        Value::Object(fields).to_string()
+    })
+}
+
+/// The fields beside host, path and mode. The Host header is the link's
+/// `host`, and the core refuses it here.
+fn beside(settings: &Object) -> Object {
+    let mut rest = settings.clone();
+    for key in ["host", "path", "mode", "extra", "headers"] {
+        rest.remove(key);
+    }
+    let mut headers = obj(settings, "headers").clone();
+    headers.retain(|name, _| !name.eq_ignore_ascii_case("host"));
+    if !headers.is_empty() {
+        rest.insert("headers".to_string(), Value::Object(headers));
+    }
+    rest
+}
+
+/// Whether objects and arrays stand more than `levels` inside one another; it
+/// looks no further.
+fn too_deep(value: &Value, levels: u32) -> bool {
+    let mut inner: Box<dyn Iterator<Item = &Value>> = match value {
+        Value::Object(object) => Box::new(object.values()),
+        Value::Array(items) => Box::new(items.iter()),
+        _ => return false,
+    };
+    levels == 0 || inner.any(|value| too_deep(value, levels - 1))
 }
 
 /// What a link can say of Xray's `finalmask`.
@@ -726,6 +811,9 @@ struct Tls {
     public_key: String,
     short_id: String,
     spider_x: String,
+    mldsa65_verify: String,
+    /// The names the certificate may be for, comma separated.
+    verify_name: String,
 }
 
 #[derive(Default)]
@@ -735,6 +823,11 @@ struct Transport {
     path: String,
     mode: String,
     service_name: String,
+    authority: String,
+    /// `http` for a TCP stream disguised as it.
+    header_type: &'static str,
+    /// XHTTP's further settings, as JSON.
+    extra: String,
 }
 
 impl Transport {
@@ -801,7 +894,10 @@ impl Server {
         let can = !self.host.is_empty()
             && match self.protocol {
                 "ss" => {
-                    !self.method.is_empty() && self.tls.is_none() && self.transport.kind == "tcp"
+                    !self.method.is_empty()
+                        && self.tls.is_none()
+                        && self.transport.kind == "tcp"
+                        && self.transport.header_type.is_empty()
                 }
                 "vmess" => !self.is_reality(),
                 _ => true,
@@ -827,6 +923,8 @@ impl Server {
         let tls = self.tls.as_ref().unwrap_or(&bare);
         let one = |set: bool| if set { "1" } else { "" };
         let alpn = tls.alpn.join(",");
+        // A Hysteria 2 link names one pin.
+        let first_pin = tls.pin.split(',').next().unwrap_or("");
         let mport = self.hop.as_ref().map_or("", |hop| hop.ports.as_str());
         // `mport` has no place for the interval: it goes as the mask.
         let fm = self
@@ -859,7 +957,7 @@ impl Server {
                 ),
                 ("obfs-password", &self.obfs),
                 ("insecure", one(tls.insecure)),
-                ("pinSHA256", &tls.pin),
+                ("pinSHA256", first_pin),
                 ("mport", mport),
                 ("fm", &fm),
                 ("relay", &relay),
@@ -888,6 +986,9 @@ impl Server {
                 ("pbk", &tls.public_key),
                 ("sid", &tls.short_id),
                 ("spx", &tls.spider_x),
+                ("pqv", &tls.mldsa65_verify),
+                ("pcs", if self.is_reality() { "" } else { &tls.pin }),
+                ("vcn", &tls.verify_name),
                 (
                     "flow",
                     if self.protocol == "vless" {
@@ -897,10 +998,13 @@ impl Server {
                     },
                 ),
                 ("type", self.transport.kind),
+                ("headerType", self.transport.header_type),
                 ("host", &self.transport.host),
                 ("path", &self.transport.path),
                 ("mode", &self.transport.mode),
                 ("serviceName", &self.transport.service_name),
+                ("authority", &self.transport.authority),
+                ("extra", &self.transport.extra),
             ],
         };
         let query: Vec<String> = fields
@@ -931,7 +1035,15 @@ impl Server {
                 value.to_string()
             }
         };
-        let fields = [
+        // v2rayN keeps a TCP line's header in `type`, and a gRPC one's mode
+        // and authority in `type` and `host`.
+        let grpc_mode = if self.transport.kind == "grpc" {
+            self.transport.mode.as_str()
+        } else {
+            ""
+        };
+        let header = or(self.transport.header_type, &or(grpc_mode, "none"));
+        let mut fields = vec![
             ("v", "2".to_string()),
             ("ps", name.to_string()),
             ("add", self.host.clone()),
@@ -940,8 +1052,8 @@ impl Server {
             ("aid", or(&self.alter_id, "0")),
             ("scy", or(&self.method, "auto")),
             ("net", self.transport.kind.to_string()),
-            ("type", "none".to_string()),
-            ("host", self.transport.host.clone()),
+            ("type", header),
+            ("host", or(&self.transport.host, &self.transport.authority)),
             (
                 "path",
                 or(&self.transport.path, &self.transport.service_name),
@@ -951,6 +1063,13 @@ impl Server {
             ("alpn", tls.alpn.join(",")),
             ("fp", tls.fingerprint.clone()),
         ];
+        let certificate = [("pcs", &tls.pin), ("vcn", &tls.verify_name)];
+        fields.extend(
+            certificate
+                .into_iter()
+                .filter(|(_, value)| !value.is_empty())
+                .map(|(key, value)| (key, value.clone())),
+        );
         let json: Vec<String> = fields
             .iter()
             .map(|(key, value)| format!("\"{key}\":{}", Value::from(value.as_str())))

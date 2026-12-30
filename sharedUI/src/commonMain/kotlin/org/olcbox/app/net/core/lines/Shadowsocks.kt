@@ -54,7 +54,8 @@ internal object Shadowsocks : CoreLine {
         val method = method(spec)
         return when {
             method in AEAD_METHODS -> if (spec.password.isEmpty()) "a Shadowsocks password the core does not send" else null
-            method == "aes-192-gcm" -> "the Shadowsocks method aes-192-gcm, which the core does not speak"
+            method == "aes-192-gcm" ->
+                "Ghostlane does not support the Shadowsocks cipher aes-192-gcm; the provider has to offer aes-256-gcm or aes-128-gcm"
             method in KEY_BYTES -> keyRefusal(method, spec.password)
             else -> "the Shadowsocks cipher $method is a stream cipher or one the core does not speak: it speaks the AEAD ciphers and the 2022 ones"
         }

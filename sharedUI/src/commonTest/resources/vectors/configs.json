@@ -273,7 +273,7 @@
     }
    ],
    "links": [
-    "vless://b831381d-6324-4d53-ad4f-8cda48b30811@x.example:443?encryption=none&security=reality&sni=b.example&fp=chrome&pbk=K&sid=01&type=xhttp&host=h.example&path=%2Fup&mode=packet-up#X",
+    "vless://b831381d-6324-4d53-ad4f-8cda48b30811@x.example:443?encryption=none&security=reality&sni=b.example&fp=chrome&pbk=K&sid=01&type=xhttp&host=h.example&path=%2Fup&mode=packet-up&extra=%7B%22xPaddingBytes%22%3A%22100-1000%22%7D#X",
     "vless://b831381d-6324-4d53-ad4f-8cda48b30811@g.example:443?encryption=none&security=tls&sni=g.example&allowInsecure=1&type=grpc&serviceName=svc%2Fone#G"
    ]
   },
@@ -1690,6 +1690,7 @@
     }
    ],
    "links": [
+    "vless://b831381d-6324-4d53-ad4f-8cda48b30811@a.example:443?encryption=none&security=none&type=tcp&headerType=http#disguise",
     "vless://b831381d-6324-4d53-ad4f-8cda48b30811@ok.example:443?encryption=none&security=reality&sni=www.example.org&fp=firefox&pbk=PUBKEY_-1&sid=0a1b&spx=%2Fx&type=tcp#fragment"
    ]
   },
@@ -2361,6 +2362,513 @@
    ],
    "links": [
     "hysteria2://a@hy.example:443?sni=hy.example&obfs=salamander&obfs-password=pw12&relay=dion%3Aroom-abc#Relay"
+   ]
+  },
+  {
+   "name": "xray-xhttp-settings-become-extra",
+   "config": [
+    {
+     "remarks": "Beside",
+     "outbounds": [
+      {
+       "tag": "proxy",
+       "protocol": "vless",
+       "settings": {
+        "vnext": [
+         {
+          "address": "x.example",
+          "port": 443,
+          "users": [
+           {
+            "id": "b831381d-6324-4d53-ad4f-8cda48b30811"
+           }
+          ]
+         }
+        ]
+       },
+       "streamSettings": {
+        "network": "xhttp",
+        "security": "tls",
+        "tlsSettings": {
+         "serverName": "s.example"
+        },
+        "xhttpSettings": {
+         "path": "/up",
+         "mode": "auto",
+         "xPaddingBytes": "100-1000",
+         "xmux": {
+          "maxConcurrency": "16-32",
+          "cMaxReuseTimes": 0
+         },
+         "noGRPCHeader": true,
+         "headers": {
+          "Host": "h.example",
+          "X-B": "2",
+          "A-A": "1"
+         },
+         "scMaxEachPostBytes": 1000000
+        }
+       }
+      }
+     ]
+    },
+    {
+     "remarks": "Given",
+     "outbounds": [
+      {
+       "tag": "proxy",
+       "protocol": "vless",
+       "settings": {
+        "vnext": [
+         {
+          "address": "y.example",
+          "port": 443,
+          "users": [
+           {
+            "id": "b831381d-6324-4d53-ad4f-8cda48b30811"
+           }
+          ]
+         }
+        ]
+       },
+       "streamSettings": {
+        "network": "splithttp",
+        "security": "tls",
+        "tlsSettings": {
+         "serverName": "s.example"
+        },
+        "splithttpSettings": {
+         "path": "/up",
+         "host": "h.example",
+         "xPaddingBytes": "1-2",
+         "extra": {
+          "downloadSettings": {
+           "address": "d.example",
+           "port": 443,
+           "network": "xhttp"
+          },
+          "host": "ignored"
+         }
+        }
+       }
+      }
+     ]
+    },
+    {
+     "remarks": "Host",
+     "outbounds": [
+      {
+       "tag": "proxy",
+       "protocol": "vless",
+       "settings": {
+        "vnext": [
+         {
+          "address": "z.example",
+          "port": 443,
+          "users": [
+           {
+            "id": "b831381d-6324-4d53-ad4f-8cda48b30811"
+           }
+          ]
+         }
+        ]
+       },
+       "streamSettings": {
+        "network": "xhttp",
+        "security": "tls",
+        "tlsSettings": {
+         "serverName": "s.example"
+        },
+        "xhttpSettings": {
+         "path": "/up",
+         "headers": {
+          "host": "h.example"
+         }
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "links": [
+    "vless://b831381d-6324-4d53-ad4f-8cda48b30811@x.example:443?encryption=none&security=tls&sni=s.example&type=xhttp&host=h.example&path=%2Fup&mode=auto&extra=%7B%22headers%22%3A%7B%22A-A%22%3A%221%22%2C%22X-B%22%3A%222%22%7D%2C%22noGRPCHeader%22%3Atrue%2C%22scMaxEachPostBytes%22%3A1000000%2C%22xPaddingBytes%22%3A%22100-1000%22%2C%22xmux%22%3A%7B%22cMaxReuseTimes%22%3A0%2C%22maxConcurrency%22%3A%2216-32%22%7D%7D#Beside",
+    "vless://b831381d-6324-4d53-ad4f-8cda48b30811@y.example:443?encryption=none&security=tls&sni=s.example&type=xhttp&host=h.example&path=%2Fup&extra=%7B%22downloadSettings%22%3A%7B%22address%22%3A%22d.example%22%2C%22network%22%3A%22xhttp%22%2C%22port%22%3A443%7D%2C%22host%22%3A%22ignored%22%7D#Given",
+    "vless://b831381d-6324-4d53-ad4f-8cda48b30811@z.example:443?encryption=none&security=tls&sni=s.example&type=xhttp&host=h.example&path=%2Fup#Host"
+   ]
+  },
+  {
+   "name": "xray-grpc-multi-and-authority",
+   "config": [
+    {
+     "remarks": "R",
+     "outbounds": [
+      {
+       "tag": "proxy",
+       "protocol": "vless",
+       "settings": {
+        "vnext": [
+         {
+          "address": "g.example",
+          "port": 443,
+          "users": [
+           {
+            "id": "b831381d-6324-4d53-ad4f-8cda48b30811"
+           }
+          ]
+         }
+        ]
+       },
+       "streamSettings": {
+        "network": "grpc",
+        "security": "reality",
+        "realitySettings": {
+         "serverName": "s.example",
+         "publicKey": "K",
+         "spiderX": "/a",
+         "mldsa65Verify": "Qq-_"
+        },
+        "grpcSettings": {
+         "serviceName": "svc",
+         "multiMode": true,
+         "authority": "a.example"
+        }
+       }
+      }
+     ]
+    },
+    {
+     "remarks": "T",
+     "outbounds": [
+      {
+       "tag": "proxy",
+       "protocol": "trojan",
+       "settings": {
+        "servers": [
+         {
+          "address": "t.example",
+          "port": 443,
+          "password": "pw"
+         }
+        ]
+       },
+       "streamSettings": {
+        "network": "grpc",
+        "security": "tls",
+        "grpcSettings": {
+         "serviceName": "svc",
+         "multiMode": true,
+         "authority": "a.example"
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "links": [
+    "vless://b831381d-6324-4d53-ad4f-8cda48b30811@g.example:443?encryption=none&security=reality&sni=s.example&pbk=K&spx=%2Fa&pqv=Qq-_&type=grpc&mode=multi&serviceName=svc&authority=a.example#R",
+    "trojan://pw@t.example:443?security=tls&type=grpc&mode=multi&serviceName=svc&authority=a.example#T"
+   ]
+  },
+  {
+   "name": "xray-tls-pins-and-names",
+   "config": [
+    {
+     "remarks": "V",
+     "outbounds": [
+      {
+       "tag": "proxy",
+       "protocol": "vless",
+       "settings": {
+        "vnext": [
+         {
+          "address": "p.example",
+          "port": 443,
+          "users": [
+           {
+            "id": "b831381d-6324-4d53-ad4f-8cda48b30811"
+           }
+          ]
+         }
+        ]
+       },
+       "streamSettings": {
+        "network": "tcp",
+        "security": "tls",
+        "tlsSettings": {
+         "serverName": "s.example",
+         "alpn": [
+          "h2"
+         ],
+         "pinnedPeerCertSha256": "abababababababababababababababababababababababababababababababab,cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+         "verifyPeerCertByName": [
+          "a.example",
+          "b.example"
+         ]
+        }
+       }
+      }
+     ]
+    },
+    {
+     "remarks": "T",
+     "outbounds": [
+      {
+       "tag": "proxy",
+       "protocol": "trojan",
+       "settings": {
+        "servers": [
+         {
+          "address": "t.example",
+          "port": 443,
+          "password": "pw"
+         }
+        ]
+       },
+       "streamSettings": {
+        "network": "tcp",
+        "security": "tls",
+        "tlsSettings": {
+         "serverName": "s.example",
+         "alpn": [
+          "h2"
+         ],
+         "pinnedPeerCertSha256": "abababababababababababababababababababababababababababababababab,cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+         "verifyPeerCertByName": [
+          "a.example",
+          "b.example"
+         ]
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "links": [
+    "vless://b831381d-6324-4d53-ad4f-8cda48b30811@p.example:443?encryption=none&security=tls&sni=s.example&alpn=h2&pcs=abababababababababababababababababababababababababababababababab%2Ccdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd&vcn=a.example%2Cb.example&type=tcp#V",
+    "trojan://pw@t.example:443?security=tls&sni=s.example&alpn=h2&pcs=abababababababababababababababababababababababababababababababab%2Ccdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd&vcn=a.example%2Cb.example&type=tcp#T"
+   ]
+  },
+  {
+   "name": "xray-tcp-http-header",
+   "config": [
+    {
+     "remarks": "V",
+     "outbounds": [
+      {
+       "tag": "proxy",
+       "protocol": "vless",
+       "settings": {
+        "vnext": [
+         {
+          "address": "h.example",
+          "port": 443,
+          "users": [
+           {
+            "id": "b831381d-6324-4d53-ad4f-8cda48b30811"
+           }
+          ]
+         }
+        ]
+       },
+       "streamSettings": {
+        "network": "raw",
+        "security": "none",
+        "rawSettings": {
+         "header": {
+          "type": "http",
+          "request": {
+           "version": "1.1",
+           "method": "GET",
+           "path": [
+            "/a",
+            "/b"
+           ],
+           "headers": {
+            "User-Agent": [
+             "x"
+            ],
+            "Host": [
+             "a.example",
+             "b.example"
+            ]
+           }
+          }
+         }
+        },
+        "tcpSettings": {
+         "header": {
+          "type": "none"
+         }
+        }
+       }
+      }
+     ]
+    },
+    {
+     "remarks": "T",
+     "outbounds": [
+      {
+       "tag": "proxy",
+       "protocol": "trojan",
+       "settings": {
+        "servers": [
+         {
+          "address": "t.example",
+          "port": 443,
+          "password": "pw"
+         }
+        ]
+       },
+       "streamSettings": {
+        "network": "tcp",
+        "security": "tls",
+        "tlsSettings": {
+         "serverName": "s.example"
+        },
+        "tcpSettings": {
+         "header": {
+          "type": "http",
+          "request": {
+           "path": "/c",
+           "headers": {
+            "host": "c.example"
+           }
+          }
+         }
+        }
+       }
+      }
+     ]
+    },
+    {
+     "remarks": "M",
+     "outbounds": [
+      {
+       "tag": "proxy",
+       "protocol": "vmess",
+       "settings": {
+        "vnext": [
+         {
+          "address": "m.example",
+          "port": 443,
+          "users": [
+           {
+            "id": "b831381d-6324-4d53-ad4f-8cda48b30811"
+           }
+          ]
+         }
+        ]
+       },
+       "streamSettings": {
+        "network": "tcp",
+        "security": "tls",
+        "tlsSettings": {
+         "serverName": "s.example"
+        },
+        "tcpSettings": {
+         "header": {
+          "type": "http",
+          "request": {
+           "path": "/c",
+           "headers": {
+            "host": "c.example"
+           }
+          }
+         }
+        }
+       }
+      }
+     ]
+    },
+    {
+     "remarks": "O",
+     "outbounds": [
+      {
+       "tag": "proxy",
+       "protocol": "vless",
+       "settings": {
+        "vnext": [
+         {
+          "address": "o.example",
+          "port": 443,
+          "users": [
+           {
+            "id": "b831381d-6324-4d53-ad4f-8cda48b30811"
+           }
+          ]
+         }
+        ]
+       },
+       "streamSettings": {
+        "network": "tcp",
+        "tcpSettings": {
+         "header": {
+          "type": "wechat"
+         }
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "links": [
+    "vless://b831381d-6324-4d53-ad4f-8cda48b30811@h.example:443?encryption=none&security=none&type=tcp&headerType=http&host=a.example%2Cb.example&path=%2Fa%2C%2Fb#V",
+    "trojan://pw@t.example:443?security=tls&sni=s.example&type=tcp&headerType=http&host=c.example&path=%2Fc#T",
+    "vmess://eyJ2IjoiMiIsInBzIjoiTSIsImFkZCI6Im0uZXhhbXBsZSIsInBvcnQiOiI0NDMiLCJpZCI6ImI4MzEzODFkLTYzMjQtNGQ1My1hZDRmLThjZGE0OGIzMDgxMSIsImFpZCI6IjAiLCJzY3kiOiJhdXRvIiwibmV0IjoidGNwIiwidHlwZSI6Imh0dHAiLCJob3N0IjoiYy5leGFtcGxlIiwicGF0aCI6Ii9jIiwidGxzIjoidGxzIiwic25pIjoicy5leGFtcGxlIiwiYWxwbiI6IiIsImZwIjoiIn0="
+   ]
+  },
+  {
+   "name": "xray-vmess-grpc-multi-and-pins",
+   "config": [
+    {
+     "remarks": "G",
+     "outbounds": [
+      {
+       "tag": "proxy",
+       "protocol": "vmess",
+       "settings": {
+        "vnext": [
+         {
+          "address": "m.example",
+          "port": 443,
+          "users": [
+           {
+            "id": "b831381d-6324-4d53-ad4f-8cda48b30811"
+           }
+          ]
+         }
+        ]
+       },
+       "streamSettings": {
+        "network": "grpc",
+        "security": "tls",
+        "tlsSettings": {
+         "serverName": "s.example",
+         "alpn": [
+          "h2"
+         ],
+         "pinnedPeerCertSha256": "abababababababababababababababababababababababababababababababab",
+         "verifyPeerCertByName": "a.example"
+        },
+        "grpcSettings": {
+         "serviceName": "svc",
+         "multiMode": true,
+         "authority": "a.example"
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "links": [
+    "vmess://eyJ2IjoiMiIsInBzIjoiRyIsImFkZCI6Im0uZXhhbXBsZSIsInBvcnQiOiI0NDMiLCJpZCI6ImI4MzEzODFkLTYzMjQtNGQ1My1hZDRmLThjZGE0OGIzMDgxMSIsImFpZCI6IjAiLCJzY3kiOiJhdXRvIiwibmV0IjoiZ3JwYyIsInR5cGUiOiJtdWx0aSIsImhvc3QiOiJhLmV4YW1wbGUiLCJwYXRoIjoic3ZjIiwidGxzIjoidGxzIiwic25pIjoicy5leGFtcGxlIiwiYWxwbiI6ImgyIiwiZnAiOiIiLCJwY3MiOiJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiIiwidmNuIjoiYS5leGFtcGxlIn0="
+   ]
+  },
+  {
+   "name": "clash-certificate-fingerprint",
+   "text": "proxies:\n  - {name: V, type: vless, server: c.example, port: 443, uuid: b831381d-6324-4d53-ad4f-8cda48b30811, tls: true, servername: s.example, fingerprint: abababababababababababababababababababababababababababababababab}\n",
+   "links": [
+    "vless://b831381d-6324-4d53-ad4f-8cda48b30811@c.example:443?encryption=none&security=tls&sni=s.example&pcs=abababababababababababababababababababababababababababababababab&type=tcp#V"
    ]
   }
  ]
