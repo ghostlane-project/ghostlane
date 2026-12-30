@@ -5,6 +5,7 @@ large the calls of both are.
   probe.py --engines <dir> --ghostlane <ghostlane-engine> [--lab <ghostlane-engine>] --lines a,b [--rounds 3]
 """
 import argparse
+import json
 import os
 import re
 import resource
@@ -20,19 +21,18 @@ import speed  # noqa: E402
 CALLS = ("write", "writev", "sendto", "sendmsg", "sendmmsg", "read", "readv", "recvfrom", "recvmsg", "recvmmsg", "splice", "epoll_wait",
          "epoll_pwait", "futex", "getrandom", "nanosleep")
 # what the lab's engine is told, by the direction and by the line
+# (BUFFER is the relay's own, in KiB; RMEM and WMEM are the most the kernel lets a socket's queues grow to, everybody's)
 KNOBS = {
-    "U": ["", "GL_NOTSENT=131072", "GL_INLOWAT=65536", "GL_SNDBUF=262144"],
+    "U": [""],
     "D": ["", "GL_RCVLOWAT=32768", "GL_RCVLOWAT=65536", "GL_RCVLOWAT=131072", "GL_RCVLOWAT=262144", "GL_RCVLOWAT=65536 GL_INNOTSENT=131072"],
 }
 MORE = {
-    ("grpc", "U"): ["GL_GRPC=16367", "GL_H2=16375", "GL_H2BUF=65536", "GL_H2BUF=131072", "GL_GRPC_TRUST=1", "GL_GRPC_TRUST=1 GL_H2BUF=65536",
-                    "GL_GRPC_TRUST=1 GL_H2BUF=65536 GL_H2=16375"],
-    ("xhttp", "U"): ["GL_H2=16375", "GL_H2BUF=65536", "GL_H2BUF=131072"],
-    ("websocket", "U"): ["GL_WS=1048576", "GL_WS=1048576 GL_WSHEAD=1", "GL_WS=1048576 GL_WSHEAD=1 GL_NOTSENT=131072"],
-    ("vmess", "U"): ["GL_BATCH=65536"],
-    ("shadowsocks", "U"): ["GL_BATCH=65536"],
-    ("reality", "U"): ["GL_TURN=131072", "GL_TURN=4194304", "XRAY_BUF_SPLICE=no"],
-    ("reality", "D"): ["GL_TURN=131072", "GL_TURN=4194304"],
+    ("grpc", "U"): ["GL_GRPC=16367 GL_GRPC_TRUST=1", "GL_GRPC=16367 GL_GRPC_TRUST=1 GL_H2BUF=65536", "GL_GRPC=16367 GL_GRPC_TRUST=1 GL_H2BUF=131072",
+                    "GL_GRPC=16367 GL_GRPC_TRUST=1 GL_H2BUF=262144", "GL_GRPC_TRUST=1 GL_H2BUF=131072"],
+    ("httpupgrade", "U"): ["BUFFER=64", "BUFFER=32", "BUFFER=16", "RMEM=1048576 WMEM=1048576"],
+    ("plain", "U"): ["BUFFER=64", "BUFFER=32", "RMEM=1048576 WMEM=1048576"],
+    ("reality", "U"): ["XRAY_BUF_SPLICE=no", "RMEM=524288 WMEM=524288", "XRAY_BUF_SPLICE=no RMEM=524288 WMEM=524288", "RMEM=1048576 WMEM=4194304",
+                       "RMEM=6291456 WMEM=524288"],
 }
 
 
@@ -57,7 +57,50 @@ def traced(client, server, seconds):
     return found
 
 
-def one(line, order, command, port, engine_cpu, log, server, trace, quota):
+def by_function(group, seconds):
+    """What share of the group's processor time each function takes."""
+    data = "/tmp/probe-perf.data"
+    subprocess.run(["perf", "record", "-q", "-F", "2999", "-e", "cpu-clock", "-p", ",".join(str(pid) for pid in group.pids()), "-o", data,
+                    "--", "sleep", str(seconds)], check=True, capture_output=True)
+    r = subprocess.run(["perf", "report", "-i", data, "--stdio", "--no-children", "-g", "none", "--sort", "symbol", "--percent-limit", "0.3"],
+                       capture_output=True, text=True)
+    return {" ".join(row.split()[1:]): float(row.split()[0].rstrip("%")) / 100 for row in r.stdout.splitlines() if re.match(r"\s+[\d.]+%", row)}
+
+
+def compare(title, shares, cost):
+    """A table of seconds per GB, by function and variant, the widest differences first."""
+    names = sorted({f for v in shares.values() for f in v}, key=lambda f: -max(shares[v].get(f, 0) * cost[v] for v in shares))[:60]
+    print("\n--- %s, ms a GB by function" % title)
+    for number, variant in enumerate(shares):
+        print("   (%d) %s, %.0f in all" % (number, " ".join(variant), cost[variant] * 1000))
+    print("   " + " ".join("%6s" % ("(%d)" % n) for n in range(len(shares))))
+    for f in names:
+        print("   " + " ".join("%6.0f" % (shares[v].get(f, 0) * cost[v] * 1000) for v in shares) + "  " + f[:90])
+
+
+def queues(told):
+    """Sets the kernel's limits for one variant; returns what puts them back."""
+    was = {}
+    for word in told.split():
+        name, _, value = word.partition("=")
+        if name in ("RMEM", "WMEM"):
+            key = "net.ipv4.tcp_" + name.lower()
+            was[key] = subprocess.run(["sysctl", "-n", key], check=True, capture_output=True, text=True).stdout.split()
+            subprocess.run(["sysctl", "-qw", "%s=%s %s %s" % (key, was[key][0], was[key][1], value)], check=True)
+    return was
+
+
+def with_buffer(path, kib):
+    """The relay's buffer, as a server's owner sets it in the policy."""
+    with open(path) as f:
+        session = json.load(f)
+    core = session if "outbounds" in session else next(v for v in session.values() if isinstance(v, dict) and "outbounds" in v)
+    core.setdefault("policy", {}).setdefault("levels", {}).setdefault("0", {})["bufferSize"] = kib
+    with open(path, "w") as f:
+        json.dump(session, f)
+
+
+def one(line, order, command, port, engine_cpu, log, server, trace, quota, profile):
     group, _, _ = speed.started(command, port, engine_cpu, log)
     try:
         if quota:
@@ -69,10 +112,11 @@ def one(line, order, command, port, engine_cpu, log, server, trace, quota):
         time.sleep(3)
         t1, m1, c1, s1 = time.monotonic(), sum(load.moved), cpu(group), cpu(server)
         calls = traced(group, server, 2) if trace else {}
+        shares = by_function(server, 4) if trace and profile else {}
         load.stop()
         took, moved = t1 - t0, max((m1 - m0) / 1e9, 1e-9)
         return dict({"gbit": moved * 8 / took, "busy": (c1["usage_usec"] - c0["usage_usec"]) / took, "server_busy": (s1["usage_usec"] - s0["usage_usec"]) / took},
-                    **{"c_" + k[:4]: (c1[k] - c0[k]) / moved for k in c0}, **{"s_" + k[:4]: (s1[k] - s0[k]) / moved for k in s0}), calls
+                    **{"c_" + k[:4]: (c1[k] - c0[k]) / moved for k in c0}, **{"s_" + k[:4]: (s1[k] - s0[k]) / moved for k in s0}), calls, shares
     finally:
         group.end()
 
@@ -86,6 +130,7 @@ def main():
     p.add_argument("--rounds", type=int, default=3)
     p.add_argument("--orders", default="U")
     p.add_argument("--quota", type=int, default=0, help="per cent of its processor the engine may use")
+    p.add_argument("--profile", action="store_true", help="the server's time by function")
     p.add_argument("--work", default="probe-work")
     args = p.parse_args()
     speed.fit()
@@ -115,21 +160,31 @@ def main():
             variants = [("released", "")] + [("lab", told) for told in KNOBS[order] + MORE.get((line, order), [])]
             if line not in speed_lines.OWN:
                 variants += [(n, "") for n in ("singbox", "xray", "mihomo")]
-            found, seen = {v: [] for v in variants}, {}
+            found, seen, shares = {v: [] for v in variants}, {}, {}
             for number in range(args.rounds):
                 first = number * 2 % len(variants)
                 for name, told in variants[first:] + variants[:first]:
                     log = "%s/%s-%s.log" % (folder, line, name)
                     kind = "ghostlane" if name in ("released", "lab") else name
                     command = speed_lines.command(kind, programs[name], line, server_port, keys, socks_port, folder, folder)
-                    if told:
-                        command = ["env"] + told.split() + command
+                    env = [w for w in told.split() if not w.startswith(("BUFFER=", "RMEM=", "WMEM="))]
+                    for word in told.split():
+                        if word.startswith("BUFFER="):
+                            with_buffer(command[-1], int(word[7:]))
+                    if env:
+                        command = ["env"] + env + command
                     speed.give(folder)
+                    was = queues(told)
                     try:
-                        result, calls = one(line, order, command, ports[0], engine_cpu, log, server, number == args.rounds - 1, args.quota)
+                        result, calls, by = one(line, order, command, ports[0], engine_cpu, log, server, number == args.rounds - 1, args.quota, args.profile)
                     except RuntimeError as e:
                         print("%s, %s: %s" % (line, name, e))
                         continue
+                    finally:
+                        for key, value in was.items():
+                            subprocess.run(["sysctl", "-qw", "%s=%s" % (key, " ".join(value))], check=True)
+                    if by:
+                        shares[(name, told)] = by
                     found[(name, told)].append(result)
                     if calls:
                         seen[(name, told)] = calls
@@ -146,6 +201,8 @@ def main():
                            for (of, call), v in sorted(seen.get(variant, {}).items(), key=lambda i: -i[1].get("n", 0)) if of == side and v.get("n", 0) > 100]
                     if row:
                         print("            %s: %s" % ("client" if side == "c" else "server", ", ".join(row)))
+            if shares:
+                compare("%s, %s: the server" % (line, order), shares, {v: statistics.median(t["s_usag"] for t in found[v]) for v in shares})
             sys.stdout.flush()
         server.end()
 
