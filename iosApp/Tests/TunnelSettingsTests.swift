@@ -30,15 +30,18 @@ enum TunnelSettingsTests {
         for killSwitch in [false, true] {
             let flags = ProfileFlags(killSwitch: killSwitch)
             check(flags.includeAllNetworks == killSwitch, "everything is included with the switch on")
-            check(flags.excludeLocalNetworks, "the local network stays reachable")
-            check(flags.enforceRoutes == !killSwitch, "the routes are held when not everything is included")
+            check(flags.excludeLocalNetworks == killSwitch, "the local network stays reachable with everything included")
+            check(!flags.enforceRoutes, "the routes are not held: with that nothing reached the engine on a live phone")
 
+            // A profile of 1.0.561, which had them held.
             let profile = NETunnelProviderProtocol()
-            check(!ProfileFlags(killSwitch: killSwitch).isWritten(in: profile), "a new profile says none of it")
+            flags.write(to: profile)
+            profile.enforceRoutes = true
+            check(!flags.isWritten(in: profile), "a profile with the routes held is written anew")
             flags.write(to: profile)
             check(profile.includeAllNetworks == flags.includeAllNetworks, "written: includeAllNetworks")
-            check(profile.excludeLocalNetworks, "written: excludeLocalNetworks")
-            check(profile.enforceRoutes == flags.enforceRoutes, "written: enforceRoutes")
+            check(profile.excludeLocalNetworks == flags.excludeLocalNetworks, "written: excludeLocalNetworks")
+            check(!profile.enforceRoutes, "written: enforceRoutes")
             check(flags.isWritten(in: profile), "read back")
             check(!ProfileFlags(killSwitch: !killSwitch).isWritten(in: profile), "the other setting is another profile")
         }

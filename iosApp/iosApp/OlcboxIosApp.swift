@@ -480,8 +480,7 @@ final class PacketTunnelController: ObservableObject {
             // Shown in Settings → VPN. Not a real address; the tunnel decides
             // where it goes once a transport exists.
             proto.serverAddress = Self.profileName
-            // The switch's own state is written by `apply` before a start; the
-            // routes are held from the first.
+            // The switch's own state is written by `apply` before a start.
             ProfileFlags(killSwitch: false).write(to: proto)
 
             manager.protocolConfiguration = proto
@@ -723,11 +722,10 @@ final class PacketTunnelController: ObservableObject {
     /// `includeAllNetworks` sends every route into the tunnel, so that with the
     /// tunnel gone traffic is dropped instead of leaving directly, and the
     /// on-demand rule has the system bring the tunnel back by itself, from the
-    /// files the last start left in the App Group. Off, the tunnel's routes are
-    /// still held against apps that name another interface. The local network
-    /// stays reachable either way (`ProfileFlags`). What it costs is in the switch's own note: a tunnel that
-    /// cannot come back is a phone without network until the VPN is turned off
-    /// in Settings.
+    /// files the last start left in the App Group. The local network stays
+    /// reachable (`ProfileFlags`). What it costs is in the switch's own note: a
+    /// tunnel that cannot come back is a phone without network until the VPN is
+    /// turned off in Settings.
     ///
     /// Written into the profile before every start and only when it differs:
     /// a save raises nothing here, but it is not free, and `prepare()` never
