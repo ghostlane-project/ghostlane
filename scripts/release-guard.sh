@@ -181,8 +181,8 @@ notes() {
 }
 
 # The profile, the tunnel's settings, what stands behind hev and what hev is
-# told, and what the extension may do.
-readonly PHONE_FILES=(ProfileFlags.swift TunPlatform.swift TunArrangement.swift HevConfiguration.swift HevTunnel.swift Info.plist PacketTunnel.entitlements)
+# told, what the extension may do, and which hev it is.
+readonly PHONE_FILES=(ProfileFlags.swift TunPlatform.swift TunArrangement.swift HevConfiguration.swift HevTunnel.swift Info.plist PacketTunnel.entitlements ../../scripts/hev-pins.sh)
 
 phone_sum() {
   (cd "${here}/../iosApp/PacketTunnel" && sha256sum -- "${PHONE_FILES[@]}") | sha256sum | cut -d' ' -f1

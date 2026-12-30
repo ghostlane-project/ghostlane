@@ -33,6 +33,7 @@ on:
       - scripts/desktop-checks/windows-leaks-browser.py
       - scripts/leak-checks/**
       - scripts/build-hev-windows.sh
+      - scripts/apply-hev-patches.sh
       - scripts/hev-patches/**
       - scripts/ghostlane-core-pin.sh
       - sharedUI/src/jvmMain/kotlin/org/olcbox/app/vpn/desktop/Windows*.kt

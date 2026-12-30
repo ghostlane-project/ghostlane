@@ -770,7 +770,7 @@ def check_phone(scripts):
         return []
     bad = []
     tunnel = ("ProfileFlags.swift", "TunPlatform.swift", "TunArrangement.swift", "HevConfiguration.swift", "HevTunnel.swift",
-              "Info.plist", "PacketTunnel.entitlements")
+              "Info.plist", "PacketTunnel.entitlements", "../../scripts/hev-pins.sh")
     # what, GUARD_SIGNED, GUARD_PLATFORMS, the file changed after the phone, a record -> exit, a word of what it says
     cases = [
         ("what a phone tried goes out with the rest", "true", "all", None, True, 0, "1.0.998"),

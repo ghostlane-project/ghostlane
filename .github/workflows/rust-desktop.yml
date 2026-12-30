@@ -41,6 +41,7 @@ on:
       - scripts/build-ghostlane-core-host.sh
       - scripts/build-hev-linux.sh
       - scripts/build-hev-windows.sh
+      - scripts/apply-hev-patches.sh
       - scripts/hev-patches/**
       - desktopApp/gradle/native-windows.gradle.kts
       - sharedUI/src/jvmMain/kotlin/org/olcbox/app/vpn/desktop/Windows*.kt

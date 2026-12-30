@@ -17,9 +17,16 @@
 # hev_socks5_tunnel_quit, hev_socks5_tunnel_stats.
 HEV_COMMIT="${HEV_COMMIT:-941c758101385d145c66210ac88991daaf27d4b6}"
 
-# Bumped when the framework's shape changes while the commit does not (a slice
-# added or removed, different minimum OS versions).
-HEV_BUILD="${HEV_BUILD:-1}"
+# Bumped when the framework changes while the commit does not: another patch in
+# scripts/hev-patches-ios (0001 and 0002 came with 2), a slice added or removed,
+# different minimum OS versions.
+HEV_BUILD="${HEV_BUILD:-2}"
+
+# What the patches were at that build, by `cat scripts/hev-patches-ios/*.patch |
+# sha256sum`. A patch changed under the same build number would be in the tree
+# and not in the library the app takes: scripts/p6-tests/fetch-hev-ios.sh
+# compares the two.
+HEV_PATCHES_SHA256=a0e9b813f94bb24c4e8afe0f3c278dac2b3da8e98ea8b8649cfb6c5c858bfde7
 
 # The tag the workflow publishes to and fetch-hev-ios.sh downloads from. The
 # short commit keeps it readable; the build number keeps it distinct.

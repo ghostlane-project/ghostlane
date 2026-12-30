@@ -23,10 +23,23 @@ env:
   # A copy of scripts/hev-pins.sh, checked against it below: a job-level
   # cache key cannot be computed from a sourced shell file.
   HEV_COMMIT: 941c758101385d145c66210ac88991daaf27d4b6
-  HEV_BUILD: "1"
+  HEV_BUILD: "2"
 
 jobs:
+  names:
+    # The tree the library is made of, corrected as the build corrects it, on
+    # the cases about names: before a Mac is asked for.
+    name: The corrected tree answers names
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - run: env -u HEV_COMMIT -u HEV_BUILD scripts/test-hev-names.sh ios
+
   build:
+    needs: names
     name: HevSocks5Tunnel.xcframework
     runs-on: xcode-27
     timeout-minutes: 40
@@ -54,7 +67,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: dist/frameworks
-          key: hev-socks5-tunnel-${{ env.HEV_COMMIT }}-b${{ env.HEV_BUILD }}-${{ hashFiles('scripts/build-hev-ios.sh', 'scripts/hev-pins.sh') }}-xc${{ hashFiles('scripts/xcode-pin.sh') }}
+          key: hev-socks5-tunnel-${{ env.HEV_COMMIT }}-b${{ env.HEV_BUILD }}-${{ hashFiles('scripts/build-hev-ios.sh', 'scripts/hev-pins.sh', 'scripts/apply-hev-patches.sh', 'scripts/hev-patches-ios/*.patch') }}-xc${{ hashFiles('scripts/xcode-pin.sh') }}
 
       - name: Checkout hev-socks5-tunnel at the pin
         if: steps.cache.outputs.cache-hit != 'true'
@@ -104,5 +117,5 @@ jobs:
           . scripts/hev-pins.sh
           tag="${HEV_TAG}"
           gh release view "$tag" >/dev/null 2>&1 || \
-            gh release create "$tag" --prerelease --notes "hev-socks5-tunnel ${HEV_COMMIT} as one XCFramework of static libraries (iOS, iOS simulator, macOS), for the NetworkExtension in front of Xray and olcRTC."
+            gh release create "$tag" --prerelease --notes "hev-socks5-tunnel ${HEV_COMMIT} with the corrections of scripts/hev-patches-ios, as one XCFramework of static libraries (iOS, iOS simulator, macOS), for the NetworkExtension in front of Xray and olcRTC."
           gh release upload "$tag" dist/*.zip --clobber
