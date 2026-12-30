@@ -1,15 +1,15 @@
-name: Speed probe
+name: Speed profile
 
 on:
   push:
-    branches: [lab/speed-probe]
+    branches: [lab/speed-profile]
 
 permissions:
   contents: read
 
 jobs:
   build:
-    name: The lab's engine
+    name: The lab's engine with its symbols
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -21,6 +21,7 @@ jobs:
           GHOSTLANE_CORE_PIN_OVERRIDE: 321841587bb717ab80c4c8bb17f40ab3934f5b9f
           GHOSTLANE_CORE_SRC: ${{ runner.temp }}/core-src
           GHOSTLANE_MUSL_TOOLCHAIN_DIR: ${{ runner.temp }}/musl
+          RUSTFLAGS: -Cforce-frame-pointers=yes
         run: |
           set -euo pipefail
           sudo apt-get update -qq
@@ -28,34 +29,31 @@ jobs:
           bash scripts/build-ghostlane-core-host.sh out x86_64-unknown-linux-musl
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: speed-engine
-          path: out/bin/x86_64-unknown-linux-musl
+          name: profile-engine
+          path: out/symbols/x86_64-unknown-linux-musl
           if-no-files-found: error
           retention-days: 3
 
-  probe:
+  profile:
     needs: build
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - {lines: grpc}
-          - {lines: "grpc,websocket"}
-          - {lines: "websocket,httpupgrade"}
-          - {lines: "vmess,shadowsocks"}
-          - {lines: "shadowsocks,vmess"}
-          - {lines: relay, more: "--orders DU --quota 30 --rounds 5"}
-          - {lines: relay, more: "--orders DU --rounds 5"}
-    name: ${{ matrix.lines }} ${{ matrix.more }}
+        loads:
+          - reality:D,reality:U,reality:M,plain:D,plain:U,lists:S
+          - xhttp:D,xhttp:U,xhttp:M,hysteria2:D,hysteria2:U,hysteria2:M
+          - vmess:D,vmess:U,shadowsocks:U,shadowsocks:D,websocket:U,websocket:D
+          - grpc:D,grpc:U,trojan:D,trojan:U,httpupgrade:U,httpupgrade:D
+    name: ${{ matrix.loads }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          name: speed-engine
+          name: profile-engine
           path: lab
       - name: The programs
         env:
@@ -64,16 +62,10 @@ jobs:
           set -euo pipefail
           chmod +x lab/ghostlane-engine
           python3 -I scripts/speed/speed.py fetch engines
-          python3 -I scripts/speed/speed.py release now
           sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends bpftrace coturn
-          sudo systemctl disable --now coturn
-      - name: Probe
+          sudo apt-get install -y -qq --no-install-recommends "linux-tools-$(uname -r)"
+          sudo sysctl -qw kernel.kptr_restrict=0 kernel.perf_event_paranoid=-1
+      - name: Profile
         env:
-          MEASURED: ${{ matrix.lines }}
-          MORE: ${{ matrix.more }}
-        run: |
-          set -euo pipefail
-          # shellcheck disable=SC2086
-          sudo python3 scripts/speed/probe.py --engines engines --ghostlane "$(find now -name ghostlane-engine -type f)" \
-            --lab lab/ghostlane-engine --lines "$MEASURED" $MORE
+          LOADS: ${{ matrix.loads }}
+        run: sudo python3 scripts/speed/profile_lines.py --engines engines --ghostlane lab/ghostlane-engine --loads "$LOADS"
