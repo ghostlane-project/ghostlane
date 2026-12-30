@@ -17,9 +17,15 @@ on:
       PANELS_PROOFKIT_LIST:
         required: false
   workflow_dispatch:
+    inputs:
+      pin:
+        description: A commit of the core to dial with instead of the pin (empty = the pin)
+        type: string
+        default: ''
   pull_request:
     paths:
       - scripts/panels/**
+      - scripts/ghostlane-core-pin.sh
       - .github/workflows/panels.yml
       - sharedUI/src/commonMain/kotlin/org/olcbox/app/data/datasource/**
       - sharedUI/src/commonMain/kotlin/org/olcbox/app/net/**
@@ -45,13 +51,16 @@ jobs:
           persist-credentials: false
 
       - name: Which commit of the core
-        run: bash scripts/ghostlane-core-resolve.sh "" | tee -a "$GITHUB_ENV"
+        env:
+          PIN: ${{ inputs.pin }}
+        run: bash scripts/ghostlane-core-resolve.sh "$PIN" | tee -a "$GITHUB_ENV"
 
       # The pin's own code without the release's last pass over the whole
       # program: minutes instead of a quarter of an hour, and no speed is
       # measured here.
       - name: Build xray-rust's CLI at the commit
         env:
+          PIN: ${{ inputs.pin }}
           CARGO_TERM_COLOR: never
           CARGO_INCREMENTAL: "0"
           CARGO_NET_RETRY: "5"
@@ -59,7 +68,7 @@ jobs:
           CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
         run: |
           set -euo pipefail
-          src="$(bash scripts/rust-core-checkout.sh "$RUNNER_TEMP/xray-rust" "" | tail -n 1)"
+          src="$(bash scripts/rust-core-checkout.sh "$RUNNER_TEMP/xray-rust" "$PIN" | tail -n 1)"
           scripts/rustup-again.sh toolchain install "$GHOSTLANE_CORE_TOOLCHAIN" --profile minimal --no-self-update
           (cd "$src" && cargo "+$GHOSTLANE_CORE_TOOLCHAIN" build --locked --release -p xray-cli)
           install -D -m 0755 "$src/target/release/xray-rust" "$RUNNER_TEMP/core/xray-rust"
