@@ -1,0 +1,109 @@
+diff --git a/crates/xray-proxy/src/shadowsocks2022/stream.rs b/crates/xray-proxy/src/shadowsocks2022/stream.rs
+index 04dd2a8b..e0f17c23 100644
+--- a/crates/xray-proxy/src/shadowsocks2022/stream.rs
++++ b/crates/xray-proxy/src/shadowsocks2022/stream.rs
+@@ -257,7 +257,7 @@ impl<S: AsyncWrite + Unpin> AsyncWrite for ClientStream<S> {
+         if input.is_empty() {
+             return Poll::Ready(Ok(0));
+         }
+-        let n = input.len().min(MAX_WRITE_PAYLOAD);
++        let n = input.len().min(crate::write_batch::batch() - OVERHEAD);
+         // Reuse the owned pending frame. No plaintext temporary, growth during
+         // encryption, or eager per-connection buffer allocation.
+         crate::write_batch::reserve(&mut this.pending, OVERHEAD + n);
+diff --git a/crates/xray-proxy/src/vmess/records.rs b/crates/xray-proxy/src/vmess/records.rs
+index 8623bb39..151d5e7f 100644
+--- a/crates/xray-proxy/src/vmess/records.rs
++++ b/crates/xray-proxy/src/vmess/records.rs
+@@ -7,6 +7,7 @@ use sha3::{
+ /// The longest record this writer makes, as Xray's: one of its 8 KiB buffers.
+ const MAX_WIRE_RECORD: usize = 8192;
+ /// The most records one write seals.
++#[allow(dead_code)]
+ pub(super) const WRITE_BATCH_RECORDS: usize = crate::write_batch::MAX_BATCH / MAX_WIRE_RECORD;
+ 
+ /// One AEAD and SHAKE state per direction. No counter wraps are permitted.
+@@ -87,7 +88,9 @@ impl Records {
+             return Err(invalid("VMess pending frames must be drained"));
+         }
+         let max = self.max_payload();
+-        let n = payload.len().min(WRITE_BATCH_RECORDS * max);
++        let n = payload
++            .len()
++            .min(crate::write_batch::batch() / MAX_WIRE_RECORD * max);
+         // Reserve before copying plaintext, each record of 8 KiB at most.
+         let records = n.div_ceil(max);
+         if records != 0 {
+diff --git a/crates/xray-proxy/src/write_batch.rs b/crates/xray-proxy/src/write_batch.rs
+index c8cdfb8e..c99a746a 100644
+--- a/crates/xray-proxy/src/write_batch.rs
++++ b/crates/xray-proxy/src/write_batch.rs
+@@ -6,7 +6,17 @@ use std::cell::Cell;
+ /// What the records one write seals may come to, 32 KiB. Eight records of
+ /// 8 KiB (64 KiB) cut 4 more points of instructions from 8 uploading flows and
+ /// cost three times the peak memory.
+-pub(crate) const MAX_BATCH: usize = 32 * 1024;
++pub(crate) const MAX_BATCH: usize = 64 * 1024;
++/// Lab: how much of it one write takes.
++pub(crate) fn batch() -> usize {
++    static BATCH: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
++    *BATCH.get_or_init(|| {
++        std::env::var("GL_BATCH")
++            .ok()
++            .and_then(|v| v.parse().ok())
++            .unwrap_or(32 * 1024)
++    })
++}
+ /// The room a quiet stream may keep: one record of 8 KiB.
+ pub(crate) const MAX_KEPT: usize = 8 * 1024;
+ 
+diff --git a/crates/xray-transport/src/stream/grpc/stream.rs b/crates/xray-transport/src/stream/grpc/stream.rs
+index 5a0b130e..6c2f933d 100644
+--- a/crates/xray-transport/src/stream/grpc/stream.rs
++++ b/crates/xray-transport/src/stream/grpc/stream.rs
+@@ -912,7 +912,14 @@ impl AsyncWrite for GrpcStream {
+         // today's callers rather than of this transport. One that did would see
+         // its write split across two `Hunk`s, which is the only framing a peer
+         // capped at 4 MiB per message could have taken in the first place.
+-        let input = &input[..input.len().min(MAX_HUNK_PAYLOAD_LEN)];
++        static HUNK: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
++        let hunk = *HUNK.get_or_init(|| {
++            std::env::var("GL_GRPC")
++                .ok()
++                .and_then(|v| v.parse().ok())
++                .unwrap_or(MAX_HUNK_PAYLOAD_LEN)
++        });
++        let input = &input[..input.len().min(hunk)];
+ 
+         // One write, one `Hunk`: `HunkReaderWriter.Write` hands the whole
+         // buffer to a single `Send` (`hunkconn.go:131-141`), so the peer's
+diff --git a/crates/xray-transport/src/stream/websocket_frame.rs b/crates/xray-transport/src/stream/websocket_frame.rs
+index fdf111ba..4213232e 100644
+--- a/crates/xray-transport/src/stream/websocket_frame.rs
++++ b/crates/xray-transport/src/stream/websocket_frame.rs
+@@ -35,6 +35,16 @@ const LENGTH_MASK: u8 = 0x7f;
+ const MAX_CONTROL_PAYLOAD: usize = 125;
+ const MAX_INBOUND_PAYLOAD: u64 = 64 * 1024 * 1024;
+ 
++fn lab_frame() -> usize {
++    static FRAME: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
++    *FRAME.get_or_init(|| {
++        std::env::var("GL_WS")
++            .ok()
++            .and_then(|v| v.parse().ok())
++            .unwrap_or(MAX_FRAME_PAYLOAD)
++    })
++}
++
+ /// Encodes one write as a masked binary message, in frames of [`MAX_FRAME_PAYLOAD`] at most.
+ ///
+ /// An empty payload still produces one empty frame, matching gorilla's
+@@ -47,7 +57,7 @@ pub fn encode_client_frames(payload: &[u8]) -> Vec<u8> {
+         return out;
+     }
+ 
+-    let mut chunks = payload.chunks(MAX_FRAME_PAYLOAD).peekable();
++    let mut chunks = payload.chunks(lab_frame()).peekable();
+     let mut first = true;
+     while let Some(chunk) = chunks.next() {
+         let opcode = if first {

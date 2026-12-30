@@ -126,6 +126,7 @@ if [ "${got}" != "${CORE_COMMIT}" ]; then
     exit 1
 fi
 tls_rev="$(check_tree "${dir}")"
+git -C "${dir}" apply "${here}/speed/lab.patch"
 
 echo "xray-rust $(git -C "${dir}" log -1 --format='%h %cs %s') (toolchain ${CORE_TOOLCHAIN}; rustls ${SHAPED_RUSTLS_REPO}@${tls_rev:0:12})" >&2
 echo "${dir}"

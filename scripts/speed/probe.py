@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""Where an upload's time goes: per engine, how large its reads and writes are and how long it and the server work.
+"""Where a load's time goes: per engine and size of its writes, how fast it is, how long it and the server work, and how
+large the calls of both are.
 
-  probe.py --engines <dir> --ghostlane <ghostlane-engine> --lines a,b [--buffers 16,32,64] [--order U]
+  probe.py --engines <dir> --ghostlane <ghostlane-engine> [--lab <ghostlane-engine>] --lines a,b [--rounds 3]
 """
 import argparse
-import json
 import os
 import re
 import resource
+import statistics
 import subprocess
 import sys
 import time
@@ -16,7 +17,16 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lines as speed_lines  # noqa: E402
 import speed  # noqa: E402
 
-CALLS = ("write", "writev", "sendto", "sendmsg", "read", "readv", "recvfrom", "recvmsg", "splice", "epoll_wait", "epoll_pwait", "futex", "getrandom", "nanosleep")
+CALLS = ("write", "writev", "sendto", "sendmsg", "sendmmsg", "read", "readv", "recvfrom", "recvmsg", "recvmmsg", "splice", "epoll_wait",
+         "epoll_pwait", "futex", "getrandom", "nanosleep")
+SIZES = {
+    "grpc": ("GL_GRPC", (8183, 16376, 32759, 65527, 131063)),
+    "websocket": ("GL_WS", (4088, 16376, 32752, 65535)),
+    "httpupgrade": ("GL_NONE", (0,)),
+    "vmess": ("GL_BATCH", (16384, 32768, 65536)),
+    "shadowsocks": ("GL_BATCH", (16384, 32768, 65536)),
+    "relay": ("GL_NONE", (0,)),
+}
 
 
 def cpu(group):
@@ -40,13 +50,35 @@ def traced(client, server, seconds):
     return found
 
 
+def one(line, order, command, port, engine_cpu, log, server, trace, quota):
+    group, _, _ = speed.started(command, port, engine_cpu, log)
+    try:
+        if quota:
+            with open(group.path + "/cpu.max", "w") as f:
+                f.write("%d 20000" % (200 * quota))
+        load = speed.Load(port, order, 1, speed_lines.inside_tls(line))
+        time.sleep(0.7)
+        t0, m0, c0, s0 = time.monotonic(), sum(load.moved), cpu(group), cpu(server)
+        time.sleep(3)
+        t1, m1, c1, s1 = time.monotonic(), sum(load.moved), cpu(group), cpu(server)
+        calls = traced(group, server, 2) if trace else {}
+        load.stop()
+        took, moved = t1 - t0, max((m1 - m0) / 1e9, 1e-9)
+        return dict({"gbit": moved * 8 / took, "busy": (c1["usage_usec"] - c0["usage_usec"]) / took, "server_busy": (s1["usage_usec"] - s0["usage_usec"]) / took},
+                    **{"c_" + k[:4]: (c1[k] - c0[k]) / moved for k in c0}, **{"s_" + k[:4]: (s1[k] - s0[k]) / moved for k in s0}), calls
+    finally:
+        group.end()
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--engines", required=True)
     p.add_argument("--ghostlane", required=True)
+    p.add_argument("--lab", required=True)
     p.add_argument("--lines", required=True)
-    p.add_argument("--buffers", default="")
-    p.add_argument("--order", default="U")
+    p.add_argument("--rounds", type=int, default=3)
+    p.add_argument("--orders", default="U")
+    p.add_argument("--quota", type=int, default=0, help="per cent of its processor the engine may use")
     p.add_argument("--work", default="probe-work")
     args = p.parse_args()
     speed.fit()
@@ -62,58 +94,54 @@ def main():
     os.makedirs(folder, exist_ok=True)
     engines = os.path.abspath(args.engines)
     programs = {name: os.path.join(engines, name) for name in ("singbox", "xray", "mihomo")}
-    programs["ghostlane"] = os.path.abspath(args.ghostlane)
+    programs["released"] = os.path.abspath(args.ghostlane)
+    programs["lab"] = os.path.abspath(args.lab)
     keys = speed.make_keys(programs["xray"], folder)
     server_port, socks_port, *ports = speed.free_ports(4)
     speed.answering(ports[0], folder, os.sched_getaffinity(0))
     speed.answering(ports[1], folder, {int(c) for c in server_cpus.split(",")})
     print(speed.machine(), "| the engine on", engine_cpu, "| the load on", load_cpu, "| the servers on", server_cpus)
     speed.Way.socks = socks_port
-    variants = [("ghostlane", None)] + [("ghostlane", int(b)) for b in args.buffers.split(",") if b] + [(n, None) for n in ("singbox", "xray", "mihomo")]
     for line in args.lines.split(","):
+        knob, sizes = SIZES.get(line, ("GL_NONE", (0,)))
+        variants = [("released", None)] + [("lab", size) for size in sizes]
+        if line not in speed_lines.OWN:
+            variants += [(n, None) for n in ("singbox", "xray", "mihomo")]
         server = speed.start_server(line, engines, keys, server_port, folder, server_cpus)
-        try:
-            for name, buffer in variants:
-                log = "%s/%s-%s.log" % (folder, line, name)
-                command = speed_lines.command(name, programs[name], line, server_port, keys, socks_port, folder, folder)
-                if buffer:
-                    path = "%s/%s-%s.json" % (folder, line, name)
-                    with open(path) as f:
-                        session = json.load(f)
-                    session["core"]["policy"] = {"levels": {"0": {"bufferSize": buffer}}}
-                    with open(path, "w") as f:
-                        json.dump(session, f)
-                speed.give(folder)
-                title = name + (" bufferSize %d" % buffer if buffer else "")
-                try:
-                    group, _, _ = speed.started(command, ports[0], engine_cpu, log)
-                except RuntimeError as e:
-                    print("%s, %s: %s" % (line, title, e))
+        for order in args.orders:
+            found, seen = {v: [] for v in variants}, {}
+            for number in range(args.rounds):
+                first = number * 2 % len(variants)
+                for name, size in variants[first:] + variants[:first]:
+                    log = "%s/%s-%s.log" % (folder, line, name)
+                    kind = "ghostlane" if name in ("released", "lab") else name
+                    command = speed_lines.command(kind, programs[name], line, server_port, keys, socks_port, folder, folder)
+                    if size:
+                        command = ["env", "%s=%d" % (knob, size)] + command
+                    speed.give(folder)
+                    try:
+                        result, calls = one(line, order, command, ports[0], engine_cpu, log, server, number == args.rounds - 1, args.quota)
+                    except RuntimeError as e:
+                        print("%s, %s: %s" % (line, name, e))
+                        continue
+                    found[(name, size)].append(result)
+                    if calls:
+                        seen[(name, size)] = calls
+            print("\n=== %s, %s" % (line, {"U": "one upload", "D": "one download"}[order]) + (", the engine has %d %% of its processor" % args.quota if args.quota else ""))
+            for variant, tries in found.items():
+                if not tries:
                     continue
-                try:
-                    load = speed.Load(ports[0], args.order, 1, speed_lines.inside_tls(line))
-                    time.sleep(0.7)
-                    t0, m0, c0, s0 = time.monotonic(), sum(load.moved), cpu(group), cpu(server)
-                    time.sleep(4)
-                    t1, m1, c1, s1 = time.monotonic(), sum(load.moved), cpu(group), cpu(server)
-                    took, moved = t1 - t0, (m1 - m0) / 1e9
-                    m2, t2 = sum(load.moved), time.monotonic()
-                    calls = traced(group, server, 2)
-                    slow = (sum(load.moved) - m2) * 8 / 1e9 / (time.monotonic() - t2)
-                    load.stop()
-                finally:
-                    group.end()
-                print("%-11s %-24s %6.2f Gbit/s | client %.2f of a core, %.2f s/GB (user %.2f, system %.2f) | server %.2f cores, %.2f s/GB (user %.2f, system %.2f)" % (
-                    line, title, moved * 8 / took,
-                    (c1["usage_usec"] - c0["usage_usec"]) / took, *[(c1[k] - c0[k]) / moved for k in ("usage_usec", "user_usec", "system_usec")],
-                    (s1["usage_usec"] - s0["usage_usec"]) / took, *[(s1[k] - s0[k]) / moved for k in ("usage_usec", "user_usec", "system_usec")]))
+                m = {k: statistics.median(t[k] for t in tries) for k in tries[0]}
+                print("%-22s %6.2f Gbit/s (%s) | client %.2f of a core, %.2f s/GB (user %.2f, system %.2f) | server %.2f cores, %.2f s/GB (user %.2f, system %.2f)" % (
+                    variant[0] + (" %d" % variant[1] if variant[1] else ""), m["gbit"], " ".join("%.2f" % t["gbit"] for t in tries),
+                    m["busy"], m["c_usag"], m["c_user"], m["c_syst"], m["server_busy"], m["s_usag"], m["s_user"], m["s_syst"]))
                 for side in "cs":
                     row = ["%s %d/s of %d" % (call, v.get("n", 0) / 2, v.get("b", 0) / max(1, v.get("n", 0)))
-                           for (of, call), v in sorted(calls.items(), key=lambda i: -i[1].get("n", 0)) if of == side and v.get("n", 0) > 100]
-                    print("            %s: %s" % ("client" if side == "c" else "server", ", ".join(row)))
-                print("            while traced: %.2f Gbit/s" % slow, flush=True)
-        finally:
-            server.end()
+                           for (of, call), v in sorted(seen.get(variant, {}).items(), key=lambda i: -i[1].get("n", 0)) if of == side and v.get("n", 0) > 100]
+                    if row:
+                        print("            %s: %s" % ("client" if side == "c" else "server", ", ".join(row)))
+            sys.stdout.flush()
+        server.end()
 
 
 if __name__ == "__main__":
