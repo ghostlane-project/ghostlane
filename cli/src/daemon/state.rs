@@ -2,6 +2,7 @@
 //! it is supervised, and how a refresh reacts. It is driven one step at a
 //! time by `tick`, so the cases move time instead of waiting for it.
 
+use std::collections::BTreeMap;
 use std::net::IpAddr;
 use std::path::PathBuf;
 
@@ -10,7 +11,7 @@ use gocompat::time::Timestamp;
 use super::links::{self, Entry, FetchError, REFUSAL_NONE};
 use super::{BringUp, BringUpStage, Daemon, FrontParams, Live, LoopState, OlcrtcParams, Phase};
 use crate::ipc::{self, EntryView, ProxyView, Request, Response, Status, SubscriptionView};
-use crate::store::{self, Cache, Headers, Selection, Subscription};
+use crate::store::{self, Cache, Selection, Subscription};
 
 const INLINE: &str = "inline:";
 const CRYPT1_LINK: &str = "olcrtc://crypt1/";
@@ -18,9 +19,9 @@ const CRYPT1_LINK: &str = "olcrtc://crypt1/";
 const HIDDEN_LINK: &str = "ghostlane://crypt2/";
 
 #[derive(Clone, Debug)]
-struct Indexed {
+pub(super) struct Indexed {
     sub: String,
-    entry: Entry,
+    pub(super) entry: Entry,
 }
 
 fn entry_view(index: i64, entry: &Entry) -> EntryView {
@@ -28,6 +29,7 @@ fn entry_view(index: i64, entry: &Entry) -> EntryView {
         index,
         id: entry.id.clone(),
         label: entry.label.clone(),
+        caption: entry.caption.clone(),
         country: entry.country.clone(),
         kind: entry.kind.as_str().to_string(),
         carrier: entry
@@ -45,12 +47,18 @@ fn entry_view(index: i64, entry: &Entry) -> EntryView {
 }
 
 fn matches_sub(url: &str, needle: &str) -> bool {
+    // a list's address may be typed as its seller wrote it, `#` and all
+    let needle = if needle.starts_with("https://") {
+        needle.split('#').next().unwrap_or(needle)
+    } else {
+        needle
+    };
     url == needle || url.starts_with(needle) || store::mask_url(url).starts_with(needle)
 }
 
 /// Whether the list at `sub_url` was asked for encrypted and `body` does not
 /// open, so it is no list, as the app's `CryptCodec.asksEncryptedBody`.
-fn not_opened(sub_url: &str, body: &[u8], decrypt: links::DecryptRef<'_>) -> bool {
+pub(super) fn not_opened(sub_url: &str, body: &[u8], decrypt: links::DecryptRef<'_>) -> bool {
     if !sub_url.contains("crypt=1") {
         return false;
     }
@@ -63,7 +71,7 @@ fn not_opened(sub_url: &str, body: &[u8], decrypt: links::DecryptRef<'_>) -> boo
 
 /// Whether the host of the list at `url` is this machine or on the network
 /// around it, by its address as written.
-fn is_near(url: &str) -> bool {
+pub(super) fn is_near(url: &str) -> bool {
     let authority = url
         .split_once("://")
         .map_or("", |(_, rest)| rest)
@@ -88,7 +96,18 @@ fn left_out(lines: &[String]) -> String {
     }
 }
 
-fn inline_body(url: &str) -> Option<&str> {
+/// The host of an address, without what may be a password.
+fn host_of(url: &str) -> &str {
+    let authority = url
+        .split_once("://")
+        .map_or(url, |(_, rest)| rest)
+        .split(['/', '?'])
+        .next()
+        .unwrap_or("");
+    authority.rsplit('@').next().unwrap_or("")
+}
+
+pub(super) fn inline_body(url: &str) -> Option<&str> {
     url.strip_prefix(INLINE)
 }
 
@@ -104,6 +123,8 @@ pub(crate) struct Glance {
     status: Status,
     /// What is added, each with the error of its last fetch.
     added: Vec<(Subscription, String)>,
+    /// When each list is to be asked next, where the daemon has said so.
+    due: BTreeMap<String, i64>,
     state_dir: PathBuf,
 }
 
@@ -123,11 +144,14 @@ impl Glance {
             } else if let Ok(Some(cache)) = store::load_cache(&self.state_dir, &sub.url) {
                 view.fetched_at = cache.fetched_at.to_rfc3339();
                 let hours = sub.interval_hours.max(1);
-                view.next_refresh = Timestamp::from_unix(
-                    cache.fetched_at.unix() + hours * 3600,
-                    cache.fetched_at.subsec_nanos(),
-                )
-                .to_rfc3339();
+                let next = match self.due.get(&sub.url) {
+                    Some(&at) => millis_to_time(at),
+                    None => Timestamp::from_unix(
+                        cache.fetched_at.unix() + hours * 3600,
+                        cache.fetched_at.subsec_nanos(),
+                    ),
+                };
+                view.next_refresh = next.to_rfc3339();
                 view.user_info = cache.headers.user_info.clone();
                 let why = refusal_of(&cache);
                 if !why.is_empty() && view.error.is_empty() {
@@ -154,7 +178,7 @@ impl Daemon {
         }
     }
 
-    fn save_config(&self) {
+    pub(super) fn save_config(&self) {
         if let Err(err) = store::save(&self.deps.config_path, &self.cfg) {
             self.log(&format!("config: {err}"));
         }
@@ -166,13 +190,19 @@ impl Daemon {
         }
     }
 
-    fn decrypt(&self) -> links::DecryptRef<'_> {
+    pub(super) fn decrypt(&self) -> links::DecryptRef<'_> {
         self.deps.decrypt.as_deref()
     }
 
     /// What the daemon does for one control request.
     pub(crate) fn dispatch(&mut self, request: Request) -> Response {
         self.ensure_config();
+        let response = self.answer(request);
+        self.plan_refreshes();
+        response
+    }
+
+    fn answer(&mut self, request: Request) -> Response {
         match request.verb.as_str() {
             "version" => Response {
                 ok: true,
@@ -188,7 +218,7 @@ impl Daemon {
             "add" => self.add(&request.source),
             "remove" => self.remove(&request.subscription),
             "refresh" => {
-                self.refresh(true);
+                self.refresh_all();
                 Response {
                     ok: true,
                     message: self.refreshed(),
@@ -257,6 +287,11 @@ impl Daemon {
         Glance {
             status,
             added: added.collect(),
+            due: self
+                .due
+                .iter()
+                .map(|(url, due)| (url.clone(), due.at))
+                .collect(),
             state_dir: self.deps.state_dir.clone(),
         }
     }
@@ -373,54 +408,7 @@ impl Daemon {
             );
         }
         if payload.starts_with("https://") {
-            if self.cfg.subscriptions.iter().any(|s| s.url == payload) {
-                return Response {
-                    ok: true,
-                    message: "already added".to_string(),
-                    ..Response::default()
-                };
-            }
-            self.cfg.subscriptions.push(Subscription {
-                url: payload.to_string(),
-                added_at: millis_to_time(self.now_ms()),
-                ..Subscription::default()
-            });
-            let fetched = self.fetch_into(&payload);
-            let cache = match fetched {
-                Ok(cache) => cache,
-                Err(err) => {
-                    self.cfg.subscriptions.pop();
-                    return ipc::fail("fetch", scrub_string(&err.to_string()).as_str());
-                }
-            };
-            self.save_config();
-            let title = if cache.headers.title.is_empty() {
-                store::mask_url(&payload)
-            } else {
-                cache.headers.title.clone()
-            };
-            let why = refusal_of(&cache);
-            if !why.is_empty() {
-                return Response {
-                    ok: true,
-                    message: format!("{title}: {}{why}", ipc::DEVICE_REFUSED),
-                    ..Response::default()
-                };
-            }
-            let lines = links::decode_body(&cache.body.unwrap_or_default(), self.decrypt());
-            let entries = links::entries(&payload, &lines);
-            let countries = links::countries(&entries);
-            let usable = entries.iter().filter(|e| e.connectable()).count();
-            let mut message = format!("{title}: {} entries ({usable} usable now)", entries.len());
-            if !countries.is_empty() {
-                message.push_str(&format!("; countries: {}", countries.join(" ")));
-            }
-            message.push_str(&left_out(&lines));
-            return Response {
-                ok: true,
-                message,
-                ..Response::default()
-            };
+            return self.add_list(&payload);
         }
         if payload.starts_with("olcrtc://")
             || payload.starts_with("vless://")
@@ -438,6 +426,75 @@ impl Daemon {
                 "unsupported",
                 "this is not a link; add a list URL (https://...), or one olcrtc://, vless:// or hysteria2:// line",
             ),
+        }
+    }
+
+    /// A list by its address, with the spare one its seller wrote behind `#`.
+    fn add_list(&mut self, written: &str) -> Response {
+        let (url, spare) = gl_links::split_list_address(written);
+        let added = self
+            .cfg
+            .subscriptions
+            .iter_mut()
+            // one added before the part behind `#` was cut off has it still
+            .find(|s| s.url == url || s.url == written);
+        if let Some(sub) = added {
+            if !spare.is_empty() && sub.fallback_url != spare {
+                sub.fallback_url = spare;
+                self.save_config();
+            }
+            return Response {
+                ok: true,
+                message: "already added".to_string(),
+                ..Response::default()
+            };
+        }
+        self.cfg.subscriptions.push(Subscription {
+            url: url.clone(),
+            fallback_url: spare.clone(),
+            added_at: millis_to_time(self.now_ms()),
+            ..Subscription::default()
+        });
+        let cache = match self.fetch_into(&url) {
+            Ok(cache) => cache,
+            Err(err) => {
+                self.cfg.subscriptions.pop();
+                return ipc::fail("fetch", scrub_string(&err.to_string()).as_str());
+            }
+        };
+        self.save_config();
+        let title = if cache.headers.title.is_empty() {
+            store::mask_url(&url)
+        } else {
+            cache.headers.title.clone()
+        };
+        let why = refusal_of(&cache);
+        if !why.is_empty() {
+            return Response {
+                ok: true,
+                message: format!("{title}: {}{why}", ipc::DEVICE_REFUSED),
+                ..Response::default()
+            };
+        }
+        let lines = links::decode_body(&cache.body.unwrap_or_default(), self.decrypt());
+        let entries = links::entries(&url, &lines);
+        let countries = links::countries(&entries);
+        let usable = entries.iter().filter(|e| e.connectable()).count();
+        let mut message = format!("{title}: {} entries ({usable} usable now)", entries.len());
+        if !countries.is_empty() {
+            message.push_str(&format!("; countries: {}", countries.join(" ")));
+        }
+        message.push_str(&left_out(&lines));
+        if !spare.is_empty() {
+            let (main, other) = (host_of(&url), host_of(&spare));
+            message.push_str(&format!(
+                "; asked at {main}, and at {other} when that fails"
+            ));
+        }
+        Response {
+            ok: true,
+            message,
+            ..Response::default()
         }
     }
 
@@ -612,80 +669,7 @@ impl Daemon {
         ))
     }
 
-    fn fetch_into(&mut self, sub_url: &str) -> Result<Cache, FetchError> {
-        let mut headers = Headers::default();
-        let before = store::load_cache(&self.deps.state_dir, sub_url)
-            .ok()
-            .flatten()
-            .map(|cache| cache.headers.seller)
-            .unwrap_or_default();
-        let device = self.device();
-        // While a line is up the list is asked through it, never beside it. One
-        // on this machine or on the network around it the far end cannot reach,
-        // and asking it leaves neither.
-        let via = self.cur.as_ref().filter(|_| !is_near(sub_url));
-        let via = via.map(|live| super::Via {
-            address: live.probe_addr.clone(),
-            user: live.probe_user.clone(),
-            pass: live.probe_pass.clone(),
-        });
-        let (body, error) = match (self.deps.fetch)(sub_url, device, via.as_ref()) {
-            Ok((body, answer)) => {
-                headers = answer;
-                (Some(body), None)
-            }
-            Err(FetchError::Refused {
-                kind,
-                announce,
-                headers: answer,
-            }) => {
-                self.log(&format!(
-                    "list {}: device refused: {}",
-                    store::mask_url(sub_url),
-                    links::refusal_text(&kind, &announce)
-                ));
-                headers = *answer;
-                headers.refusal = kind;
-                headers.announce = announce;
-                (None, None)
-            }
-            Err(err) => (None, Some(err)),
-        };
-        // A list asked for encrypted that does not open is not the list: nothing
-        // of it is read or kept.
-        let error = error.or_else(|| {
-            not_opened(sub_url, body.as_deref()?, self.decrypt()).then(|| {
-                FetchError::other("list: it should come encrypted and does not open".to_string())
-            })
-        });
-        if let Some(err) = error {
-            self.sub_err
-                .insert(sub_url.to_string(), scrub_string(&err.to_string()));
-            return Err(err);
-        }
-        self.sub_err.remove(sub_url);
-        // What the seller's headers left before stays unless this answer says
-        // the control again.
-        headers.seller = std::mem::take(&mut headers.seller).over(&before);
-        let cache = Cache {
-            body,
-            headers: headers.clone(),
-            fetched_at: millis_to_time(self.now_ms()),
-        };
-        if let Err(err) = store::save_cache(&self.deps.state_dir, sub_url, &cache) {
-            return Err(FetchError::Other(err.to_string()));
-        }
-        for sub in &mut self.cfg.subscriptions {
-            if sub.url == sub_url {
-                sub.title = headers.title.clone();
-                sub.interval_hours = headers.update_interval_hours;
-            }
-        }
-        self.save_config();
-        Ok(cache)
-    }
-
-    fn all_entries(&mut self, only: &str) -> Result<Vec<Indexed>, FetchError> {
+    pub(super) fn all_entries(&mut self, only: &str) -> Result<Vec<Indexed>, FetchError> {
         let subs: Vec<Subscription> = self.cfg.subscriptions.clone();
         let mut out = Vec::new();
         let mut last_error = None;
@@ -846,7 +830,7 @@ impl Daemon {
 
     // ---- the connect loop -------------------------------------------------------
 
-    fn start_connect(&mut self, selection: Selection) {
+    pub(super) fn start_connect(&mut self, selection: Selection) {
         let was_up = self.cur.is_some() || self.loop_.is_some();
         let selection = self.stop_for(selection, was_up);
         self.sel = Some(selection.clone());
@@ -1498,73 +1482,6 @@ impl Daemon {
         }
     }
 
-    // ---- refreshing -------------------------------------------------------------
-
-    fn refresh(&mut self, force: bool) {
-        let subs: Vec<Subscription> = self.cfg.subscriptions.clone();
-        let mut longest = 0_i64;
-        for sub in &subs {
-            if inline_body(&sub.url).is_some() {
-                continue;
-            }
-            let cache = store::load_cache(&self.deps.state_dir, &sub.url)
-                .ok()
-                .flatten();
-            let hours = if sub.interval_hours <= 0 {
-                24
-            } else {
-                sub.interval_hours
-            };
-            let due = force
-                || cache.is_none()
-                || self.now_ms()
-                    >= cache.expect("a cache").fetched_at.unix() * 1000 + hours * 3_600_000;
-            if !due {
-                continue;
-            }
-            longest = longest.max(self.deps.fetch_delay_ms);
-            if let Err(err) = self.fetch_into(&sub.url) {
-                self.log(&format!("refresh {}: {err}", store::mask_url(&sub.url)));
-            }
-        }
-        // Four fetches of the same delay overlap: one wait, not four.
-        if longest > 0 {
-            (self.deps.advance)(longest);
-        }
-        self.after_refresh();
-    }
-
-    fn after_refresh(&mut self) {
-        let Some(stored) = self.cfg.selection.clone() else {
-            return;
-        };
-        if self.loop_.is_none() {
-            self.start_connect(stored);
-            return;
-        }
-        let Some(live) = self.cur.as_ref() else {
-            return;
-        };
-        let id = live.entry.id.clone();
-        let raw = live.entry.raw.clone();
-        let all = match self.all_entries(&stored.subscription) {
-            Ok(all) => all,
-            Err(_) => return,
-        };
-        if let Some(found) = all.iter().find(|i| i.entry.id == id) {
-            if found.entry.raw != raw {
-                self.log(&format!(
-                    "{}: the line changed (room, key or server), reconnecting",
-                    found.entry.label
-                ));
-                self.start_connect(stored);
-            }
-        } else {
-            self.last_err =
-                "the connected line is no longer in the list; still connected".to_string();
-        }
-    }
-
     pub(crate) fn start_run(&mut self) {
         self.run_active = true;
         self.ensure_config();
@@ -1578,6 +1495,7 @@ impl Daemon {
                 self.start_connect(selection);
             }
         }
+        self.plan_refreshes();
     }
 }
 
@@ -1610,11 +1528,11 @@ fn with_refusals(message: &str, refusals: &str) -> String {
     }
 }
 
-fn scrub_string(text: &str) -> String {
+pub(super) fn scrub_string(text: &str) -> String {
     super::scrub::scrub(text)
 }
 
-fn millis_to_time(at: i64) -> Timestamp {
+pub(super) fn millis_to_time(at: i64) -> Timestamp {
     Timestamp::from_unix(at / 1000, ((at % 1000) * 1_000_000) as u32)
 }
 
