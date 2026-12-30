@@ -1,12 +1,15 @@
 package org.olcbox.app.net.core.lines
 
 import kotlinx.serialization.json.add
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArrayBuilder
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import org.olcbox.app.net.OutboundSpec
+import org.olcbox.app.net.UdpNoise
 import org.olcbox.app.net.core.CoreLine
 import org.olcbox.app.net.core.CoreSupport
 import org.olcbox.app.net.core.addUdpHop
@@ -89,9 +92,12 @@ internal object Hysteria2 : CoreLine {
                 put("auth", spec.password)
             }
             val obfs = spec.obfsPassword
-            if (obfs != null || spec.hop != null || spec.relay != null) {
+            val noise = spec.noise
+            if (obfs != null || spec.hop != null || spec.relay != null || noise != null) {
                 putJsonObject("finalmask") {
                     putJsonArray("udp") {
+                        // Noise keeps the place it had beside Salamander.
+                        if (noise?.beforeSalamander == true) addNoise(noise)
                         if (obfs != null) {
                             addJsonObject {
                                 put("type", "salamander")
@@ -101,6 +107,7 @@ internal object Hysteria2 : CoreLine {
                                 }
                             }
                         }
+                        if (noise != null && !noise.beforeSalamander) addNoise(noise)
                         spec.hop?.let { addUdpHop(it) }
                         // The core's own mask, last: it stands for the socket.
                         spec.relay?.let { relay ->
@@ -119,5 +126,12 @@ internal object Hysteria2 : CoreLine {
                 }
             }
         }
+    }
+}
+
+private fun JsonArrayBuilder.addNoise(noise: UdpNoise) {
+    addJsonObject {
+        put("type", "noise")
+        put("settings", Json.parseToJsonElement(noise.settings))
     }
 }

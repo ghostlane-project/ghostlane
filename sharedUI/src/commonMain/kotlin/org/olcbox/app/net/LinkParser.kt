@@ -160,6 +160,7 @@ object LinkParser {
             mldsa65Verify = p.query["pqv"]?.takeIf { reality && it.isNotBlank() },
             pin = ordinaryTls.pin.takeIf { certificate },
             verifyName = ordinaryTls.verifyName.takeIf { certificate },
+            fragment = fragmentOf(p.query),
         )
     }
 
@@ -248,6 +249,15 @@ object LinkParser {
     }
 
     /**
+     * The mask that cuts a TCP line's first bytes: the link's own `fragment=`,
+     * or else the one its `fm=` asks for.
+     */
+    private fun fragmentOf(query: Query): String? {
+        val own = query["fragment"]
+        return if (own != null) Fragment.ofLink(own) else masksOf(query, hysteria = false)?.fragment
+    }
+
+    /**
      * The masks of the link's `fm=`, the `finalmask` of Xray as JSON, read as
      * a config's are; none for text that is no JSON object, and null when the
      * server asks for one the app does not carry.
@@ -265,6 +275,7 @@ object LinkParser {
         // `relay=service:room`, the link's own word before fm's mask.
         val asked = p.query["relay"]
         val relay = if (asked == null) masks?.relay else Relay.of(asked.substringBefore(':'), asked.substringAfter(':', ""))
+        val noises = p.query["noises"]
         return OutboundSpec.Hysteria2(
             password = percentDecode(p.userinfo),
             host = p.host,
@@ -293,6 +304,7 @@ object LinkParser {
                 else -> null
             },
             relay = relay,
+            noise = if (noises != null) Noise.ofLink(noises) else masks?.noise,
         )
     }
 
@@ -318,6 +330,7 @@ object LinkParser {
             tag = p.tag.ifBlank { p.host },
             unsupported = OutboundSpec.UNCARRIED_MASK.takeIf { masksOf(p.query, hysteria = false) == null } ?: header.refusal,
             disguise = header.disguise,
+            fragment = fragmentOf(p.query),
         )
     }
 
@@ -333,8 +346,11 @@ object LinkParser {
         val tag = if (hashIdx >= 0) urlDecode(body.substring(hashIdx + 1)) else ""
         var main = if (hashIdx >= 0) body.substring(0, hashIdx) else body
         val qIdx = main.indexOf('?')
+        var fragment: String? = null
         if (qIdx >= 0) {
-            if (!parseQuery(main.substring(qIdx + 1))["plugin"].isNullOrBlank()) return null
+            val query = parseQuery(main.substring(qIdx + 1))
+            if (!query["plugin"].isNullOrBlank()) return null
+            fragment = fragmentOf(query)
             main = main.substring(0, qIdx)
         }
         main = main.trimEnd('/')
@@ -356,7 +372,7 @@ object LinkParser {
         val host = hostPort.substring(0, colon).removePrefix("[").removeSuffix("]")
         val port = hostPort.substring(colon + 1).toIntOrNull() ?: return null
         if (host.isBlank()) return null
-        return OutboundSpec.Shadowsocks(method, password, host, port, tag.ifBlank { host })
+        return OutboundSpec.Shadowsocks(method, password, host, port, tag.ifBlank { host }, fragment)
     }
 
     /**
@@ -382,6 +398,8 @@ object LinkParser {
             else -> streamTransport(net, query) ?: return null
         }
         val header = if (transport == TransportSpec.Tcp) headerOf(str("type"), str("host"), str("path")) else Header()
+        // A VMess link has no query: what other links say there stands in its JSON.
+        val masks = Query(listOf("fragment", "fm").mapNotNull { key -> str(key).takeIf { it.isNotEmpty() }?.let { key to it } })
         return OutboundSpec.Vmess(
             uuid = uuid,
             host = host,
@@ -393,6 +411,7 @@ object LinkParser {
             tag = str("ps").ifBlank { host },
             unsupported = header.refusal,
             disguise = header.disguise,
+            fragment = fragmentOf(masks),
         )
     }
 
@@ -414,10 +433,12 @@ object LinkParser {
         val body = s.removePrefix(scheme)
         val tag = if ('#' in body) urlDecode(body.substringAfter('#')) else ""
         var main = body.substringBefore('#')
+        var fragment: String? = null
         if ('?' in main) {
             val query = parseQuery(main.substringAfter('?'))
             if (query["security"].orEmpty().lowercase() !in setOf("", "none")) return null
             if (query["type"].orEmpty().lowercase() !in setOf("", "tcp", "raw")) return null
+            fragment = fragmentOf(query)
             main = main.substringBefore('?')
         }
         // In base64 the login is as it is; in the open it is percent-encoded.
@@ -441,7 +462,7 @@ object LinkParser {
         val host = hostPort.substring(0, colon).removePrefix("[").removeSuffix("]")
         val port = hostPort.substring(colon + 1).toIntOrNull() ?: return null
         if (host.isBlank()) return null
-        return OutboundSpec.Socks(login, host, port, tag.ifBlank { host })
+        return OutboundSpec.Socks(login, host, port, tag.ifBlank { host }, fragment)
     }
 
     /** tcp, ws, httpupgrade and http, the transports a link can ask for by `type`; null for any other. */

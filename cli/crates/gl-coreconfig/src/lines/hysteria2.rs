@@ -106,8 +106,17 @@ impl Line for Hysteria2 {
         hysteria.put("version", 2);
         hysteria.put("auth", &s.password);
         stream.put("hysteriaSettings", hysteria);
-        if s.obfs_password.is_some() || s.hop.is_some() || s.relay.is_some() {
+        if s.obfs_password.is_some() || s.hop.is_some() || s.relay.is_some() || s.noise.is_some() {
             let mut udp: Vec<Json> = Vec::new();
+            // Noise keeps the place it had beside Salamander.
+            let noise = s.noise.as_ref().map(noise_mask);
+            let first = s
+                .noise
+                .as_ref()
+                .is_some_and(|noise| noise.before_salamander);
+            if first {
+                udp.extend(noise.clone());
+            }
             if let Some(obfs) = &s.obfs_password {
                 let mut salamander_settings = Object::new();
                 salamander_settings.put("password", obfs);
@@ -118,6 +127,9 @@ impl Line for Hysteria2 {
                 salamander.put("type", "salamander");
                 salamander.put("settings", salamander_settings);
                 udp.push(salamander.into());
+            }
+            if !first {
+                udp.extend(noise);
             }
             // Last of the UDP masks: the core dials only an outermost one.
             if let Some(hop) = &s.hop {
@@ -159,4 +171,11 @@ impl Line for Hysteria2 {
         }
         out.put("streamSettings", stream);
     }
+}
+
+fn noise_mask(noise: &crate::spec::Noise) -> Json {
+    let mut mask = Object::new();
+    mask.put("type", "noise");
+    mask.put("settings", Json::Raw(noise.settings.clone()));
+    mask.into()
 }

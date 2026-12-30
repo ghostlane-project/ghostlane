@@ -7,8 +7,8 @@ use super::{not_mine, Line};
 use crate::json::{strings, Object};
 use crate::spec::{Spec, Transport, Vless};
 use crate::support::{
-    certificate_refusal, encryption_refusal, hello_name, mldsa_refusal, pin_vless, put_link_tls,
-    put_reality, put_vless, TlsOut,
+    certificate_refusal, encryption_refusal, hello_name, mldsa_refusal, pin_vless, put_fragment,
+    put_link_tls, put_reality, put_vless, TlsOut,
 };
 use crate::text::is_blank;
 
@@ -125,6 +125,7 @@ impl Line for VlessHttp2 {
                 &mut stream,
             );
         }
+        put_fragment(spec, &mut stream);
         out.put("streamSettings", stream);
     }
 }

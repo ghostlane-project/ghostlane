@@ -89,7 +89,7 @@ class LinkVectorsTest {
             "providers", "transports", "labels",
         )
         assertEquals(emptySet<String>(), expected - names, "a Go link case is missing from links.json")
-        assertEquals(116, names.count { !it.startsWith("envelope-") }, "the number of exported link cases")
+        assertEquals(136, names.count { !it.startsWith("envelope-") }, "the number of exported link cases")
     }
 
     @Test fun theAppsParserOpensEveryParsedShareLink() {
@@ -122,6 +122,10 @@ class LinkVectorsTest {
             assertEquals(hop, spec.hop, name)
             val relay = (expect["relay"] as? JsonObject)?.let { Relay(it.str("service"), it.str("room")) }
             assertEquals(relay, spec.relay, name)
+            val noise = (expect["noise"] as? JsonObject)?.let {
+                UdpNoise(it.str("settings"), "beforeSalamander" in it && it.flag("beforeSalamander"))
+            }
+            assertEquals(noise, spec.noise, name)
         }
     }
 
@@ -137,6 +141,7 @@ class LinkVectorsTest {
             assertEquals(said("mldsa65Verify"), spec.mldsa65Verify, name)
             assertEquals(said("pin"), spec.pin, name)
             assertEquals(said("verifyName"), spec.verifyName, name)
+            assertEquals(said("fragment"), spec.fragment, name)
             (expect["alpn"] as? JsonArray)?.let { alpn -> assertEquals(alpn.map { it.jsonPrimitive.content }, spec.alpn, name) }
             val disguise = (expect["disguise"] as? JsonObject)?.let { header ->
                 HttpDisguise(
@@ -169,7 +174,7 @@ class LinkVectorsTest {
      */
     @Test fun everyConfigIsReadAsTheLinksTheVectorSays() {
         val cases = read("configs.json").list("cases")
-        assertEquals(43, cases.size)
+        assertEquals(50, cases.size)
         for (vector in cases) {
             val name = vector.str("name")
             val body = if ("text" in vector) vector.str("text") else vector.getValue("config").toString()

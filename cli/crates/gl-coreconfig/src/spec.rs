@@ -191,6 +191,9 @@ pub struct Vless {
     /// `vcn` of an ordinary TLS line.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub verify_name: Option<String>,
+    /// The settings of the mask that cuts the line's first bytes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fragment: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -216,6 +219,19 @@ pub struct Hysteria2 {
     /// The relay the line goes through; absent for a line that goes straight to the server.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub relay: Option<Relay>,
+    /// Datagrams of noise before the line's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub noise: Option<Noise>,
+}
+
+/// The app's `UdpNoise`: the settings of the core's `noise` mask.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Noise {
+    pub settings: String,
+    /// It stands before Salamander among the masks.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub before_salamander: bool,
 }
 
 /// The app's `Relay`, as the core's `relay` mask takes it.
@@ -252,6 +268,9 @@ pub struct Trojan {
     /// The header of a TCP line.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub disguise: Option<HttpDisguise>,
+    /// The settings of the mask that cuts the line's first bytes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fragment: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -262,6 +281,9 @@ pub struct Shadowsocks {
     pub host: String,
     pub port: i32,
     pub tag: String,
+    /// The settings of the mask that cuts the line's first bytes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fragment: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -280,6 +302,9 @@ pub struct Vmess {
     /// The header of a TCP line.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub disguise: Option<HttpDisguise>,
+    /// The settings of the mask that cuts the line's first bytes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fragment: Option<String>,
 }
 
 /// A plain SOCKS5 proxy, reached over TCP with no TLS.
@@ -291,6 +316,9 @@ pub struct Socks {
     pub host: String,
     pub port: i32,
     pub tag: String,
+    /// The settings of the mask that cuts the line's first bytes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fragment: Option<String>,
 }
 
 /// A SOCKS5 login: a username and a password.

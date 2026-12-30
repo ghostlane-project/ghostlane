@@ -4,6 +4,7 @@
 use super::{not_mine, Line};
 use crate::json::Object;
 use crate::spec::Spec;
+use crate::support::{fragment_for, put_fragment};
 
 pub struct Socks;
 
@@ -66,5 +67,10 @@ impl Line for Socks {
             settings.put("pass", &login.password);
         }
         out.put("settings", settings);
+        let mut stream = Object::new();
+        put_fragment(spec, &mut stream);
+        if fragment_for(spec).is_some() {
+            out.put("streamSettings", stream);
+        }
     }
 }

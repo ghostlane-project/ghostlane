@@ -109,6 +109,8 @@ sealed interface OutboundSpec {
         val pin: String? = null,
         /** `vcn` of an ordinary TLS line ([TlsSpec.verifyName]). */
         val verifyName: String? = null,
+        /** The mask that cuts the line's first bytes ([Fragment]), or null. */
+        val fragment: String? = null,
     ) : OutboundSpec
 
     data class Hysteria2(
@@ -138,6 +140,8 @@ sealed interface OutboundSpec {
         override val unsupported: String? = null,
         /** The relay the line goes through, or null for one that goes straight to the server. Last and defaulted. */
         val relay: Relay? = null,
+        /** Datagrams of noise before the line's own, or null. Last and defaulted. */
+        val noise: UdpNoise? = null,
     ) : OutboundSpec {
         companion object {
             /**
@@ -159,6 +163,8 @@ sealed interface OutboundSpec {
         override val unsupported: String? = null,
         /** The HTTP header of a TCP line, or null. Last and defaulted. */
         val disguise: HttpDisguise? = null,
+        /** As [Vless.fragment]. */
+        val fragment: String? = null,
     ) : OutboundSpec
 
     /** SIP002 Shadowsocks: an AEAD or 2022 [method] (see [Shadowsocks.METHODS]), no plugin. */
@@ -168,6 +174,8 @@ sealed interface OutboundSpec {
         override val host: String,
         override val port: Int,
         override val tag: String,
+        /** As [Vless.fragment]. */
+        val fragment: String? = null,
     ) : OutboundSpec {
         companion object {
             /**
@@ -196,6 +204,8 @@ sealed interface OutboundSpec {
         override val unsupported: String? = null,
         /** The HTTP header of a TCP line, or null. Last and defaulted. */
         val disguise: HttpDisguise? = null,
+        /** As [Vless.fragment]. */
+        val fragment: String? = null,
     ) : OutboundSpec
 
     /**
@@ -208,6 +218,8 @@ sealed interface OutboundSpec {
         override val host: String,
         override val port: Int,
         override val tag: String,
+        /** As [Vless.fragment]. */
+        val fragment: String? = null,
     ) : OutboundSpec
 }
 

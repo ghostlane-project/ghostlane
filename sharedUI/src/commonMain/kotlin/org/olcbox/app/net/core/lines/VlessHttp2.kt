@@ -8,6 +8,7 @@ import kotlinx.serialization.json.putJsonObject
 import org.olcbox.app.net.OutboundSpec
 import org.olcbox.app.net.TransportSpec
 import org.olcbox.app.net.core.CoreLine
+import org.olcbox.app.net.core.putFragment
 import org.olcbox.app.net.core.CoreRefusal
 import org.olcbox.app.net.core.CoreSupport
 import org.olcbox.app.net.core.putReality
@@ -112,6 +113,7 @@ internal object VlessHttp2 : CoreLine {
                     insecure = spec.insecure,
                 )
             }
+            putFragment(CoreSupport.fragmentFor(spec))
         }
     }
 }

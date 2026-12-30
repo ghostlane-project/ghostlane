@@ -2,11 +2,15 @@ package org.olcbox.app.net.core
 
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
+import org.olcbox.app.net.Fragment
 import org.olcbox.app.net.OutboundSpec
 import org.olcbox.app.net.TlsSpec
 import org.olcbox.app.net.TransportSpec
@@ -41,6 +45,31 @@ internal object CoreSupport {
             else -> false
         }
         return if (waives) WAIVER_NOTE else null
+    }
+
+    /**
+     * The fragment [spec]'s config is written with, or null: a line that has
+     * none, and one the core refuses it on, which is then dialled without it.
+     * The core cuts no TLS hello where there is no TLS, and nothing of an
+     * XHTTP line that runs over QUIC or downloads by a second connection.
+     */
+    fun fragmentFor(spec: OutboundSpec): String? = when (spec) {
+        is OutboundSpec.Vless -> {
+            val plain = spec.plain && spec.publicKey.isBlank()
+            spec.fragment?.takeUnless { plain && Fragment.cutsTlsHello(it) || splitsXhttp(spec) }
+        }
+        is OutboundSpec.Trojan -> spec.fragment
+        is OutboundSpec.Vmess -> spec.fragment?.takeUnless { spec.tls == null && Fragment.cutsTlsHello(it) }
+        is OutboundSpec.Shadowsocks -> spec.fragment?.takeUnless { Fragment.cutsTlsHello(it) }
+        is OutboundSpec.Socks -> spec.fragment?.takeUnless { Fragment.cutsTlsHello(it) }
+        is OutboundSpec.Hysteria2 -> null
+    }
+
+    private fun splitsXhttp(spec: OutboundSpec.Vless): Boolean {
+        val xhttp = spec.transport as? TransportSpec.Xhttp ?: return false
+        val overQuic = spec.publicKey.isBlank() && !spec.plain && spec.alpn == listOf("h3")
+        val extra = xhttp.extra?.let { Json.parseToJsonElement(it) as? JsonObject }
+        return overQuic || extra?.get("downloadSettings").let { it != null && it !is JsonNull }
     }
 
     /** Why a link with a VLESS encryption the core cannot read is refused. It names nothing of the value. */
@@ -255,6 +284,19 @@ internal fun JsonObjectBuilder.putLinkTls(
         verifyName = verifyName,
         insecure = insecure && pin == null && verifyName == null,
     )
+}
+
+/** `finalmask` with the one TCP mask, last under `streamSettings`; nothing without a [fragment]. */
+internal fun JsonObjectBuilder.putFragment(fragment: String?) {
+    if (fragment == null) return
+    putJsonObject("finalmask") {
+        putJsonArray("tcp") {
+            addJsonObject {
+                put("type", "fragment")
+                put("settings", Json.parseToJsonElement(fragment))
+            }
+        }
+    }
 }
 
 /** A VLESS outbound's `protocol` and `settings`: one server, one user. */

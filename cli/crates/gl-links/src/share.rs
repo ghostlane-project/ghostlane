@@ -7,6 +7,7 @@ use serde::Serialize;
 use serde_json::{Map, Value};
 
 use crate::configs::{masks_of, Masks, PortHop};
+use crate::masks::{fragment_of_link, noise_of_link, UdpNoise};
 use crate::text::{parse_query, percent_decode, query_value, truthy, url_decode};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -79,6 +80,9 @@ pub struct VlessLine {
     /// The ALPN of an ordinary TLS line.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub alpn: Vec<String>,
+    /// The mask that cuts the line's first bytes (`masks`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fragment: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -103,6 +107,9 @@ pub struct Hy2Line {
     /// The relay the line goes through; none for one that goes straight to the server.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub relay: Option<Relay>,
+    /// Datagrams of noise before the line's own.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub noise: Option<UdpNoise>,
 }
 
 /// The relay of a Hysteria 2 line, the app's `Relay`: the core asks `service`
@@ -532,6 +539,12 @@ pub fn parse_vless(line: &str) -> Result<VlessLine, Refusal> {
     } else {
         String::new()
     };
+    // The link's own word, or else the one `fm=` asks for.
+    let fragment = if q.iter().any(|(key, _)| key == "fragment") {
+        fragment_of_link(value("fragment"))
+    } else {
+        link_masks(value("fm"), false).and_then(|masks| masks.fragment)
+    };
     Ok(VlessLine {
         uuid: p.userinfo,
         host: p.host,
@@ -552,6 +565,7 @@ pub fn parse_vless(line: &str) -> Result<VlessLine, Refusal> {
         pin,
         verify_name,
         alpn,
+        fragment,
     })
 }
 
@@ -603,6 +617,11 @@ pub fn parse_hy2(line: &str) -> Result<Hy2Line, Refusal> {
                 .and_then(|list| PortHop::of(list, ""))
         })
         .filter(|_| relay.is_none());
+    let noise = if q.iter().any(|(key, _)| key == "noises") {
+        noise_of_link(query_value(q, "noises"))
+    } else {
+        masks.noise
+    };
     Ok(Hy2Line {
         password: percent_decode(&p.userinfo),
         host: p.host,
@@ -612,6 +631,7 @@ pub fn parse_hy2(line: &str) -> Result<Hy2Line, Refusal> {
         gecko,
         hop,
         relay,
+        noise,
         pin_sha256: query_value(q, "pinsha256").to_string(),
         insecure,
         label,

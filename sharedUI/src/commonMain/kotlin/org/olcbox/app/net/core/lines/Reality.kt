@@ -5,6 +5,7 @@ import kotlinx.serialization.json.putJsonObject
 import org.olcbox.app.net.OutboundSpec
 import org.olcbox.app.net.TransportSpec
 import org.olcbox.app.net.core.CoreLine
+import org.olcbox.app.net.core.putFragment
 import org.olcbox.app.net.core.CoreRefusal
 import org.olcbox.app.net.core.CoreSupport
 import org.olcbox.app.net.core.putReality
@@ -99,6 +100,7 @@ internal object Reality : CoreLine {
                 spiderX = spec.spiderX,
                 mldsa65Verify = spec.mldsa65Verify,
             )
+            putFragment(CoreSupport.fragmentFor(spec))
         }
     }
 }

@@ -25,6 +25,7 @@ import org.olcbox.app.net.Relay
 import org.olcbox.app.net.SocksLogin
 import org.olcbox.app.net.TlsSpec
 import org.olcbox.app.net.TransportSpec
+import org.olcbox.app.net.UdpNoise
 import org.olcbox.app.net.core.lines.Reality
 import java.io.File
 import java.security.MessageDigest
@@ -127,6 +128,7 @@ class CoreInputVectorsTest {
                 spec.mldsa65Verify?.let { put("mldsa65Verify", it) }
                 spec.pin?.let { put("pin", it) }
                 spec.verifyName?.let { put("verifyName", it) }
+                spec.fragment?.let { put("fragment", it) }
             }
             is OutboundSpec.Hysteria2 -> {
                 put("kind", "hysteria2"); put("password", spec.password); put("host", spec.host); put("port", spec.port)
@@ -142,15 +144,23 @@ class CoreInputVectorsTest {
                         if (relay.resolvers.isNotEmpty()) putJsonArray("resolvers") { relay.resolvers.forEach { add(it) } }
                     }
                 }
+                spec.noise?.let { noise ->
+                    putJsonObject("noise") {
+                        put("settings", noise.settings)
+                        if (noise.beforeSalamander) put("beforeSalamander", true)
+                    }
+                }
             }
             is OutboundSpec.Trojan -> {
                 put("kind", "trojan"); put("password", spec.password); put("host", spec.host); put("port", spec.port)
                 put("tls", encode(spec.tls)); put("transport", encode(spec.transport)); put("tag", spec.tag)
                 putDisguise(spec.disguise)
+                spec.fragment?.let { put("fragment", it) }
             }
             is OutboundSpec.Shadowsocks -> {
                 put("kind", "shadowsocks"); put("method", spec.method); put("password", spec.password)
                 put("host", spec.host); put("port", spec.port); put("tag", spec.tag)
+                spec.fragment?.let { put("fragment", it) }
             }
             is OutboundSpec.Vmess -> {
                 put("kind", "vmess"); put("uuid", spec.uuid); put("host", spec.host); put("port", spec.port)
@@ -158,11 +168,13 @@ class CoreInputVectorsTest {
                 put("tls", spec.tls?.let { encode(it) } ?: JsonNull)
                 put("transport", encode(spec.transport)); put("tag", spec.tag)
                 putDisguise(spec.disguise)
+                spec.fragment?.let { put("fragment", it) }
             }
             is OutboundSpec.Socks -> {
                 put("kind", "socks")
                 put("login", spec.login?.let { buildJsonObject { put("username", it.username); put("password", it.password) } } ?: JsonNull)
                 put("host", spec.host); put("port", spec.port); put("tag", spec.tag)
+                spec.fragment?.let { put("fragment", it) }
             }
         }
     }
@@ -190,7 +202,7 @@ class CoreInputVectorsTest {
             plain = o.flag("plain"), insecure = o.flag("insecure"), alpn = o.texts("alpn"),
             encryption = if ("encryption" in o) o.text("encryption") else null,
             disguise = disguise(o), spiderX = optional(o, "spiderX"), mldsa65Verify = optional(o, "mldsa65Verify"),
-            pin = optional(o, "pin"), verifyName = optional(o, "verifyName"),
+            pin = optional(o, "pin"), verifyName = optional(o, "verifyName"), fragment = optional(o, "fragment"),
         )
         "hysteria2" -> OutboundSpec.Hysteria2(
             password = o.text("password"), host = o.text("host"), port = o.number("port"), sni = o.text("sni"),
@@ -200,24 +212,28 @@ class CoreInputVectorsTest {
             relay = o["relay"]?.jsonObject?.let { r ->
                 Relay(r.text("service"), r.text("room"), r["resolvers"]?.jsonArray?.map { it.jsonPrimitive.content }.orEmpty())
             },
+            noise = o["noise"]?.jsonObject?.let { n ->
+                UdpNoise(n.text("settings"), "beforeSalamander" in n && n.flag("beforeSalamander"))
+            },
         )
         "trojan" -> OutboundSpec.Trojan(
             password = o.text("password"), host = o.text("host"), port = o.number("port"),
             tls = tls(o.getValue("tls").jsonObject), transport = transport(o.getValue("transport").jsonObject), tag = o.text("tag"),
-            disguise = disguise(o),
+            disguise = disguise(o), fragment = optional(o, "fragment"),
         )
         "shadowsocks" -> OutboundSpec.Shadowsocks(
             method = o.text("method"), password = o.text("password"), host = o.text("host"), port = o.number("port"), tag = o.text("tag"),
+            fragment = optional(o, "fragment"),
         )
         "vmess" -> OutboundSpec.Vmess(
             uuid = o.text("uuid"), host = o.text("host"), port = o.number("port"), alterId = o.number("alterId"),
             security = o.text("security"), tls = o.getValue("tls").let { if (it is JsonNull) null else tls(it.jsonObject) },
             transport = transport(o.getValue("transport").jsonObject), tag = o.text("tag"),
-            disguise = disguise(o),
+            disguise = disguise(o), fragment = optional(o, "fragment"),
         )
         "socks" -> OutboundSpec.Socks(
             login = o.getValue("login").let { if (it is JsonNull) null else login(it) },
-            host = o.text("host"), port = o.number("port"), tag = o.text("tag"),
+            host = o.text("host"), port = o.number("port"), tag = o.text("tag"), fragment = optional(o, "fragment"),
         )
         else -> error("no kind $kind")
     }

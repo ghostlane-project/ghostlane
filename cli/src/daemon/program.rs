@@ -24,7 +24,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use coreconfig::spec::{HttpDisguise, Hysteria2, PortHop, Relay, Vless};
+use coreconfig::spec::{HttpDisguise, Hysteria2, Noise, PortHop, Relay, Vless};
 use coreconfig::{
     build_plan, pin_host, text::is_ip_literal, Own, Plan, SocksLogin, Spec, Transport,
 };
@@ -126,6 +126,7 @@ pub fn spec_from_link(raw: &str) -> Result<Spec, String> {
             mldsa65_verify: line.mldsa65_verify,
             pin: line.pin,
             verify_name: line.verify_name,
+            fragment: line.fragment,
         }));
     }
     if raw.starts_with("hysteria2://") || raw.starts_with("hy2://") {
@@ -148,6 +149,10 @@ pub fn spec_from_link(raw: &str) -> Result<Spec, String> {
                 service: relay.service,
                 room: relay.room,
                 resolvers: Vec::new(),
+            }),
+            noise: line.noise.map(|noise| Noise {
+                settings: noise.settings,
+                before_salamander: noise.before_salamander,
             }),
         }));
     }
@@ -284,6 +289,7 @@ fn placeholder() -> Spec {
         mldsa65_verify: None,
         pin: None,
         verify_name: None,
+        fragment: None,
     })
 }
 

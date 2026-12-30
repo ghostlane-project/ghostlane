@@ -6,8 +6,8 @@ use super::{not_mine, Line};
 use crate::json::{Json, Object};
 use crate::spec::{Spec, Transport};
 use crate::support::{
-    certificate_refusal, hello_name, put_link_tls, put_transport, upgrade_host_or, TlsOut,
-    FROM_MITM, NEEDS_MITM,
+    certificate_refusal, hello_name, put_fragment, put_link_tls, put_transport, upgrade_host_or,
+    TlsOut, FROM_MITM, NEEDS_MITM,
 };
 use crate::text::if_blank;
 
@@ -109,6 +109,7 @@ impl Line for Trojan {
             s.tls.pin.as_deref(),
             &mut stream,
         );
+        put_fragment(spec, &mut stream);
         out.put("streamSettings", stream);
     }
 }
