@@ -5,7 +5,15 @@
 # build-ghostlane-core-ios.sh. Moving the core is a change of this one line
 # (the UniFFI Swift is generated from the library at each build).
 #
-# Now: ghostlane-project/xray-rust 134a802b (the head merged into the fork's ghostlane by #41):
+# Now: ghostlane-project/xray-rust fb762818 (the head merged into the fork's ghostlane by #42):
+# 134a802b + a room session runs under keys of its own from the server's answer on, and with
+# the server's public key named no other server is taken. The app calls setServerKey and
+# setRoomServerKey, so it does not build against an earlier core. The rooms' engine is olcrtc
+# 6af6e95e, whose servers prove themselves. iOS closure: changed (olc-client, olc-ffi,
+# olc-muxconn, olc-wire), the library is 265160 bytes larger (265464592; Core build
+# 52636176039): over the 131072 of one move, raised for this one by name
+# (IOS_SIZE_MAX_GROWTH=294912).
+# Before it: ghostlane-project/xray-rust 134a802b (the head merged into the fork's ghostlane by #41):
 # b1781527 + in a room a question for a name goes past the room only when a rule sends that
 # very name direct; while the room was joining again, one no rule names could be asked of a
 # resolver on the direct list. The rooms' engine is the same. iOS closure: changed (olc-client;
@@ -253,14 +261,6 @@
 # lines 0, 1, 2 (1.0.475: MTS Link refused "can't parse mid 7GO") + a peer's
 # end logged at info + ghostlane-core's `boring` feature (1.0.476: VK Calls'
 # SFU refused str0m's own DTLS hello with handshake_failure) + the VK, MTS and DTLS diagnostics at info (1.0.477: VK's hello unanswered; 1.0.478: no data channel opened, audio only; 1.0.479: none still) + sctp-proto vendored, reading the INIT ACK's Unrecognized Parameter VK's SFU sends (the channels open) + a VK signalling socket silent for 30 s is ended and the call rejoined; the debugging diagnostics back at debug (store build).
-# 26af98f9 (gl/room-proof, pin move for rooms' own session keys): 134a802b + names
-# stay in the room (PR 41) + a room session takes keys of its own from a server
-# that proves itself, and the server's public key as a setting of olc-ffi and the
-# engine's room half. The app calls setServerKey and setRoomServerKey, so it does
-# not build against an earlier core.
-# 9aae05d2 (gl/room-proof): 26af98f9 + a room session runs under its own keys alone from
-# the server's answer on, and with a server key set only that server's proven
-# answer ends the wait. The app's calls are the same.
 GHOSTLANE_CORE_REPO="${GHOSTLANE_CORE_REPO:-ghostlane-project/xray-rust}"
-GHOSTLANE_CORE_COMMIT=9aae05d29d885e4add09a92e98416b1b46a16794
+GHOSTLANE_CORE_COMMIT=fb76281891ca2ad7255f593428b3739bea48ac3d
 GHOSTLANE_CORE_TOOLCHAIN="${GHOSTLANE_CORE_TOOLCHAIN:-1.96.0}"
