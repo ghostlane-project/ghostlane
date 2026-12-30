@@ -53,6 +53,7 @@ A clearer app
 
 Connecting
 • When the server you tap does not answer, the app connects through another one from the same list, of the same country first, and says so.
+• When a Hysteria2 server connects and nothing comes through, the app goes on over TCP in the same country.
 • A server's country is also read from the flag in its name.
 • The app finds a DNS server that works by itself: for your server's address, for sites that go past the VPN, and inside a room whichever country its server is in.
 • A switch for Control Centre connects and disconnects without opening the app (iOS 18 and newer).
