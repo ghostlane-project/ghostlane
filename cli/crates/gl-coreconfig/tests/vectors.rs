@@ -113,6 +113,13 @@ fn every_relay_line_is_written_as_the_app_writes_it() {
     written_as_the_app_writes("relays");
 }
 
+/// Nor are the further parameters of a link: XHTTP's `extra`, a header
+/// disguise, pins and the rest.
+#[test]
+fn every_further_parameter_is_written_as_the_app_writes_it() {
+    written_as_the_app_writes("params");
+}
+
 fn written_as_the_app_writes(name: &str) {
     let v = vectors();
     let login = login(&v["login"]);

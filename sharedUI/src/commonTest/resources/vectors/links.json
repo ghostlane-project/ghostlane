@@ -75,6 +75,7 @@
     },
     {
       "expect": {
+        "alpn": ["h2"],
         "fingerprint": "chrome",
         "flow": "",
         "host": "cdn.example",
@@ -1726,6 +1727,395 @@
       "group": "envelope",
       "line": "clash://quit?url=https%3A%2F%2Fsub.example%2Fs%2FAbc",
       "name": "envelope-keep-other-action"
+    },
+    {
+      "expect": {
+        "fingerprint": "chrome",
+        "flow": "",
+        "host": "203.0.113.9",
+        "insecure": false,
+        "label": "E",
+        "plain": false,
+        "port": 443,
+        "publicKey": "",
+        "shortID": "",
+        "sni": "s.example",
+        "transport": {
+          "host": "s.example",
+          "kind": "xhttp",
+          "mode": "auto",
+          "path": "/x",
+          "extra": "{\"xPaddingBytes\":\"100-1000\",\"xmux\":{\"maxConcurrency\":\"16-32\"}}"
+        },
+        "uuid": "00000000-0000-4000-8000-000000000000"
+      },
+      "group": "vless",
+      "line": "vless://00000000-0000-4000-8000-000000000000@203.0.113.9:443?security=tls&sni=s.example&type=xhttp&path=%2Fx&extra=%7B%20%22xPaddingBytes%22%3A%20%22100-1000%22%2C%0A%20%22xmux%22%3A%20%7B%22maxConcurrency%22%3A%20%2216-32%22%7D%20%7D#E",
+      "name": "xhttp-extra"
+    },
+    {
+      "expect": {
+        "fingerprint": "chrome",
+        "flow": "",
+        "host": "203.0.113.9",
+        "insecure": false,
+        "label": "E",
+        "plain": false,
+        "port": 443,
+        "publicKey": "",
+        "shortID": "",
+        "sni": "s.example",
+        "transport": {
+          "host": "s.example",
+          "kind": "xhttp",
+          "mode": "auto",
+          "path": "/x",
+          "extra": "{\"xPaddingBytes\":\"100-1000\",\"xmux\":{\"maxConcurrency\":\"16-32\"}}"
+        },
+        "uuid": "00000000-0000-4000-8000-000000000000"
+      },
+      "group": "vless",
+      "line": "vless://00000000-0000-4000-8000-000000000000@203.0.113.9:443?security=tls&sni=s.example&type=xhttp&path=%2Fx&extra=%257B%2522xPaddingBytes%2522%253A%2522100-1000%2522%252C%2522xmux%2522%253A%257B%2522maxConcurrency%2522%253A%252216-32%2522%257D%257D#E",
+      "name": "xhttp-extra-encoded-twice"
+    },
+    {
+      "expect": {
+        "fingerprint": "chrome",
+        "flow": "",
+        "host": "203.0.113.9",
+        "insecure": false,
+        "label": "E",
+        "plain": false,
+        "port": 443,
+        "publicKey": "",
+        "shortID": "",
+        "sni": "s.example",
+        "transport": {
+          "host": "s.example",
+          "kind": "xhttp",
+          "mode": "auto",
+          "path": "/x"
+        },
+        "uuid": "00000000-0000-4000-8000-000000000000"
+      },
+      "group": "vless",
+      "line": "vless://00000000-0000-4000-8000-000000000000@203.0.113.9:443?security=tls&sni=s.example&type=xhttp&path=%2Fx&extra=%7B%7D#E",
+      "name": "xhttp-extra-empty-object"
+    },
+    {
+      "expect": {
+        "refusal": "the link's XHTTP settings (extra) are not a JSON object the app can read, and the server would not understand a line without them"
+      },
+      "group": "vless",
+      "line": "vless://00000000-0000-4000-8000-000000000000@203.0.113.9:443?security=tls&sni=s.example&type=xhttp&path=%2Fx&extra=%5B1%5D#E",
+      "name": "refuse-xhttp-extra-array"
+    },
+    {
+      "expect": {
+        "refusal": "the link's XHTTP settings (extra) are not a JSON object the app can read, and the server would not understand a line without them"
+      },
+      "group": "vless",
+      "line": "vless://00000000-0000-4000-8000-000000000000@203.0.113.9:443?security=tls&sni=s.example&type=xhttp&path=%2Fx&extra=%7B%22a%22%3Abare%7D#E",
+      "name": "refuse-xhttp-extra-broken"
+    },
+    {
+      "expect": {
+        "refusal": "the link's XHTTP settings (extra) are not a JSON object the app can read, and the server would not understand a line without them"
+      },
+      "group": "vless",
+      "line": "vless://00000000-0000-4000-8000-000000000000@203.0.113.9:443?security=tls&sni=s.example&type=xhttp&path=%2Fx&extra=%7B%22a%22%3A%5B%5B%5B%5B%5B%5B%5B%5B%5B%5B%5B%5B%5B%5B%5B%5B%5B%5B%5B%5B%5B%5B%5B%5B%5B%5B%5B%5B%5B%5B%5B%5B%5B%5B%5B%5B%5B%5B%5B%5B%5D%5D%5D%5D%5D%5D%5D%5D%5D%5D%5D%5D%5D%5D%5D%5D%5D%5D%5D%5D%5D%5D%5D%5D%5D%5D%5D%5D%5D%5D%5D%5D%5D%5D%5D%5D%5D%5D%5D%5D%7D#E",
+      "name": "refuse-xhttp-extra-too-deep"
+    },
+    {
+      "expect": {
+        "disguise": {
+          "hosts": [
+            "a.example",
+            "b.example"
+          ],
+          "paths": [
+            "/p"
+          ]
+        },
+        "fingerprint": "chrome",
+        "flow": "",
+        "host": "203.0.113.9",
+        "insecure": false,
+        "label": "E",
+        "plain": false,
+        "port": 443,
+        "publicKey": "",
+        "shortID": "",
+        "sni": "s.example",
+        "transport": {
+          "host": "",
+          "kind": "tcp",
+          "mode": "",
+          "path": ""
+        },
+        "uuid": "00000000-0000-4000-8000-000000000000"
+      },
+      "group": "vless",
+      "line": "vless://00000000-0000-4000-8000-000000000000@203.0.113.9:443?security=tls&sni=s.example&type=tcp&headerType=http&host=a.example%2C%20b.example&path=%2Fp#E",
+      "name": "header-http"
+    },
+    {
+      "expect": {
+        "disguise": {
+          "hosts": [],
+          "paths": []
+        },
+        "fingerprint": "chrome",
+        "flow": "",
+        "host": "203.0.113.9",
+        "insecure": false,
+        "label": "E",
+        "plain": false,
+        "port": 443,
+        "publicKey": "",
+        "shortID": "",
+        "sni": "s.example",
+        "transport": {
+          "host": "",
+          "kind": "tcp",
+          "mode": "",
+          "path": ""
+        },
+        "uuid": "00000000-0000-4000-8000-000000000000"
+      },
+      "group": "vless",
+      "line": "vless://00000000-0000-4000-8000-000000000000@203.0.113.9:443?security=tls&sni=s.example&type=raw&headerType=http#E",
+      "name": "header-http-bare"
+    },
+    {
+      "expect": {
+        "fingerprint": "chrome",
+        "flow": "",
+        "host": "203.0.113.9",
+        "insecure": false,
+        "label": "E",
+        "plain": false,
+        "port": 443,
+        "publicKey": "",
+        "shortID": "",
+        "sni": "s.example",
+        "transport": {
+          "host": "",
+          "kind": "tcp",
+          "mode": "",
+          "path": ""
+        },
+        "uuid": "00000000-0000-4000-8000-000000000000"
+      },
+      "group": "vless",
+      "line": "vless://00000000-0000-4000-8000-000000000000@203.0.113.9:443?security=tls&sni=s.example&headerType=none#E",
+      "name": "header-none"
+    },
+    {
+      "expect": {
+        "refusal": "the link asks for a header disguise (headerType) the app does not carry, and the server would not understand a line without it"
+      },
+      "group": "vless",
+      "line": "vless://00000000-0000-4000-8000-000000000000@203.0.113.9:443?security=tls&sni=s.example&type=tcp&headerType=wechat#E",
+      "name": "refuse-header-unknown"
+    },
+    {
+      "expect": {
+        "fingerprint": "chrome",
+        "flow": "",
+        "host": "203.0.113.9",
+        "insecure": false,
+        "label": "E",
+        "mldsa65Verify": "Qq-_",
+        "plain": false,
+        "port": 443,
+        "publicKey": "P",
+        "shortID": "",
+        "sni": "s.example",
+        "spiderX": "/a",
+        "transport": {
+          "host": "",
+          "kind": "tcp",
+          "mode": "",
+          "path": ""
+        },
+        "uuid": "00000000-0000-4000-8000-000000000000"
+      },
+      "group": "vless",
+      "line": "vless://00000000-0000-4000-8000-000000000000@203.0.113.9:443?security=reality&sni=s.example&pbk=P&spx=%2Fa&pqv=Qq-_#E",
+      "name": "reality-spx-pqv"
+    },
+    {
+      "expect": {
+        "fingerprint": "chrome",
+        "flow": "",
+        "host": "203.0.113.9",
+        "insecure": false,
+        "label": "E",
+        "plain": false,
+        "port": 443,
+        "publicKey": "P",
+        "shortID": "",
+        "sni": "s.example",
+        "transport": {
+          "host": "",
+          "kind": "tcp",
+          "mode": "",
+          "path": ""
+        },
+        "uuid": "00000000-0000-4000-8000-000000000000"
+      },
+      "group": "vless",
+      "line": "vless://00000000-0000-4000-8000-000000000000@203.0.113.9:443?security=reality&sni=s.example&pbk=P&spx=a&pqv=#E",
+      "name": "reality-spx-no-slash-and-empty-pqv"
+    },
+    {
+      "expect": {
+        "alpn": [
+          "h2",
+          "http/1.1"
+        ],
+        "fingerprint": "chrome",
+        "flow": "",
+        "host": "203.0.113.9",
+        "insecure": false,
+        "label": "E",
+        "pin": "AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB",
+        "plain": false,
+        "port": 443,
+        "publicKey": "",
+        "shortID": "",
+        "sni": "s.example",
+        "transport": {
+          "host": "",
+          "kind": "tcp",
+          "mode": "",
+          "path": ""
+        },
+        "uuid": "00000000-0000-4000-8000-000000000000",
+        "verifyName": "a.example,b.example"
+      },
+      "group": "vless",
+      "line": "vless://00000000-0000-4000-8000-000000000000@203.0.113.9:443?security=tls&sni=s.example&pcs=AB%3AAB%3AAB%3AAB%3AAB%3AAB%3AAB%3AAB%3AAB%3AAB%3AAB%3AAB%3AAB%3AAB%3AAB%3AAB%3AAB%3AAB%3AAB%3AAB%3AAB%3AAB%3AAB%3AAB%3AAB%3AAB%3AAB%3AAB%3AAB%3AAB%3AAB%3AAB&vcn=a.example%2Cb.example&alpn=h2%2Chttp%2F1.1#E",
+      "name": "tls-pins-names-alpn"
+    },
+    {
+      "expect": {
+        "fingerprint": "chrome",
+        "flow": "",
+        "host": "203.0.113.9",
+        "insecure": false,
+        "label": "E",
+        "pin": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+        "plain": false,
+        "port": 443,
+        "publicKey": "",
+        "shortID": "",
+        "sni": "s.example",
+        "transport": {
+          "host": "",
+          "kind": "tcp",
+          "mode": "",
+          "path": ""
+        },
+        "uuid": "00000000-0000-4000-8000-000000000000"
+      },
+      "group": "vless",
+      "line": "vless://00000000-0000-4000-8000-000000000000@203.0.113.9:443?security=tls&sni=s.example&pinSHA256=cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd#E",
+      "name": "tls-pin-second-name"
+    },
+    {
+      "expect": {
+        "fingerprint": "chrome",
+        "flow": "",
+        "host": "203.0.113.9",
+        "insecure": false,
+        "label": "E",
+        "plain": false,
+        "port": 443,
+        "publicKey": "P",
+        "shortID": "",
+        "sni": "s.example",
+        "transport": {
+          "host": "",
+          "kind": "tcp",
+          "mode": "",
+          "path": ""
+        },
+        "uuid": "00000000-0000-4000-8000-000000000000"
+      },
+      "group": "vless",
+      "line": "vless://00000000-0000-4000-8000-000000000000@203.0.113.9:443?security=reality&sni=s.example&pbk=P&pcs=cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd&vcn=a.example&alpn=h2#E",
+      "name": "reality-says-nothing-of-tls"
+    },
+    {
+      "expect": {
+        "fingerprint": "chrome",
+        "flow": "",
+        "host": "203.0.113.9",
+        "insecure": true,
+        "label": "E",
+        "plain": false,
+        "port": 443,
+        "publicKey": "",
+        "shortID": "",
+        "sni": "s.example",
+        "transport": {
+          "host": "h.example",
+          "kind": "xhttp",
+          "mode": "packet-up",
+          "path": "/x"
+        },
+        "uuid": "00000000-0000-4000-8000-000000000000"
+      },
+      "group": "vless",
+      "line": "vless://00000000-0000-4000-8000-000000000000@203.0.113.9:443?Security=tls&SNI=s.example&Type=xhttp&PATH=%2Fx&Mode=packet-up&AllowInsecure=1&Host=h.example#E",
+      "name": "query-keys-in-any-case"
+    },
+    {
+      "expect": {
+        "host": "203.0.113.9",
+        "insecure": true,
+        "label": "E",
+        "obfsPassword": "",
+        "password": "p",
+        "pinSHA256": "",
+        "port": 443,
+        "sni": "s.example"
+      },
+      "group": "hy2",
+      "line": "hysteria2://p@203.0.113.9:443?allowInsecure=1&peer=s.example#E",
+      "name": "hy2-allow-insecure-and-peer"
+    },
+    {
+      "expect": {
+        "host": "203.0.113.9",
+        "insecure": true,
+        "label": "E",
+        "obfsPassword": "",
+        "password": "p",
+        "pinSHA256": "",
+        "port": 443,
+        "sni": "s.example"
+      },
+      "group": "hy2",
+      "line": "hysteria2://p@203.0.113.9:443?allow_insecure=true&sni=s.example#E",
+      "name": "hy2-allow-insecure-underscored"
+    },
+    {
+      "expect": {
+        "host": "203.0.113.9",
+        "insecure": true,
+        "label": "E",
+        "obfsPassword": "",
+        "password": "p",
+        "pinSHA256": "ab",
+        "port": 443,
+        "sni": "s.example"
+      },
+      "group": "hy2",
+      "line": "hysteria2://p@203.0.113.9:443?SNI=s.example&Insecure=1&PINSHA256=ab#E",
+      "name": "hy2-keys-in-any-case"
     }
   ]
 }

@@ -144,6 +144,7 @@ object ServerConfigs {
                     publicKey = it.text("publicKey").ifEmpty { it.text("password") }.ifEmpty { return null },
                     shortId = it.text("shortId"),
                     spiderX = it.text("spiderX"),
+                    mldsa65Verify = it.text("mldsa65Verify"),
                 )
             }
             else -> return null
@@ -229,24 +230,81 @@ object ServerConfigs {
         fingerprint = tls.text("fingerprint"),
         alpn = tls.texts("alpn"),
         insecure = tls.flag("allowInsecure"),
-        pin = tls.texts("pinnedPeerCertSha256").firstOrNull().orEmpty(),
+        pin = tls.texts("pinnedPeerCertSha256").joinToString(","),
+        verifyName = tls.texts("verifyPeerCertByName").joinToString(","),
     )
 
     private fun xrayTransport(stream: JsonObject): Transport? {
         fun settings(vararg names: String) = names.map { stream.obj("${it}Settings") }.firstOrNull { it.isNotEmpty() } ?: NOTHING
         return when (stream.text("network").lowercase()) {
-            "", "tcp", "raw" -> Transport("tcp").takeIf {
-                settings("tcp", "raw").obj("header").text("type").lowercase() in setOf("", "none")
-            }
+            // The core reads `rawSettings` over `tcpSettings`, its older name.
+            "", "tcp", "raw" -> rawTransport(settings("raw", "tcp").obj("header"))
             "ws", "websocket" -> settings("ws").let { Transport("ws", it.hostHeader(), it.text("path")) }
             "httpupgrade" -> settings("httpupgrade").let { Transport("httpupgrade", it.hostHeader(), it.text("path")) }
             "http", "h2" -> settings("http").let { Transport("http", it.texts("host").joinToString(","), it.text("path")) }
             "xhttp", "splithttp" -> settings("xhttp", "splithttp").let {
-                Transport("xhttp", it.hostHeader(), it.text("path"), mode = it.text("mode"))
+                if (tooDeep(it, MAX_XHTTP_DEPTH)) return null
+                Transport("xhttp", it.hostHeader(), it.text("path"), mode = it.text("mode"), extra = xhttpExtra(it) ?: return null)
             }
-            "grpc", "gun" -> Transport("grpc", serviceName = settings("grpc").text("serviceName"))
+            "grpc", "gun" -> settings("grpc").let {
+                Transport(
+                    "grpc",
+                    mode = if (it.flag("multiMode")) "multi" else "",
+                    serviceName = it.text("serviceName"),
+                    authority = it.text("authority"),
+                )
+            }
             else -> null
         }
+    }
+
+    /** A TCP stream as its `header` has it: bare, or disguised as HTTP with the names and paths of its request. */
+    private fun rawTransport(header: JsonObject): Transport? = when (header.text("type").lowercase()) {
+        "", "none" -> Transport("tcp")
+        "http" -> header.obj("request").let { request ->
+            val names = request.obj("headers")
+            val host = names.keys.firstOrNull { it.equals("host", ignoreCase = true) }?.let { names.texts(it) }.orEmpty()
+            Transport("tcp", host.joinToString(","), request.texts("path").joinToString(","), headerType = "http")
+        }
+        else -> null
+    }
+
+    /**
+     * XHTTP's settings beyond host, path and mode, as the JSON of a link's
+     * `extra`: the config's own `extra` when it has one, which replaces the rest
+     * as it does in Xray, and otherwise the fields beside them. Empty for none,
+     * null for an `extra` that is no object. Keys are sorted, so that the CLI,
+     * whose JSON keeps them so, writes the same link.
+     */
+    private fun xhttpExtra(settings: JsonObject): String? {
+        val given = settings["extra"]
+        if (given != null && given !is JsonNull && given !is JsonObject) return null
+        val fields = given as? JsonObject ?: beside(settings)
+        return if (fields.isEmpty()) "" else sorted(fields).toString()
+    }
+
+    /** The fields beside host, path and mode. The Host header is the link's `host`, and the core refuses it here. */
+    private fun beside(settings: JsonObject): JsonObject {
+        val headers = JsonObject(settings.obj("headers").filterKeys { !it.equals("host", ignoreCase = true) })
+        val rest = settings.filterKeys { it !in setOf("host", "path", "mode", "extra", "headers") }
+        return JsonObject(if (headers.isEmpty()) rest else rest + ("headers" to headers))
+    }
+
+    /** Whether objects and arrays stand more than [levels] inside one another; it looks no further. */
+    private fun tooDeep(element: JsonElement, levels: Int): Boolean {
+        val inner = when (element) {
+            is JsonObject -> element.values
+            is JsonArray -> element
+            else -> return false
+        }
+        return levels == 0 || inner.any { tooDeep(it, levels - 1) }
+    }
+
+    /** [element] with the keys of every object in order. Only for one that is not [tooDeep]. */
+    private fun sorted(element: JsonElement): JsonElement = when (element) {
+        is JsonObject -> JsonObject(element.keys.sorted().associateWith { sorted(element.getValue(it)) })
+        is JsonArray -> JsonArray(element.map(::sorted))
+        else -> element
     }
 
     // sing-box
@@ -414,6 +472,9 @@ object ServerConfigs {
         val publicKey: String = "",
         val shortId: String = "",
         val spiderX: String = "",
+        val mldsa65Verify: String = "",
+        /** The names the certificate may be for, comma separated. */
+        val verifyName: String = "",
     )
 
     private class Transport(
@@ -422,6 +483,11 @@ object ServerConfigs {
         val path: String = "",
         val mode: String = "",
         val serviceName: String = "",
+        val authority: String = "",
+        /** `http` for a TCP stream disguised as it. */
+        val headerType: String = "",
+        /** XHTTP's further settings, as JSON. */
+        val extra: String = "",
     )
 
     private class Server(
@@ -447,7 +513,7 @@ object ServerConfigs {
     ) {
         /** A Shadowsocks link says neither a transport nor TLS, a VMess link no Reality. */
         fun canBeSaid(): Boolean = host.isNotEmpty() && when (protocol) {
-            "ss" -> method.isNotEmpty() && tls == null && transport.type == "tcp"
+            "ss" -> method.isNotEmpty() && tls == null && transport.type == "tcp" && transport.headerType.isEmpty()
             "vmess" -> tls?.publicKey.isNullOrEmpty()
             else -> true
         }
@@ -468,7 +534,8 @@ object ServerConfigs {
                     "obfs" to if (obfs.isEmpty()) "" else if (gecko) "gecko" else "salamander",
                     "obfs-password" to obfs,
                     "insecure" to if (tls?.insecure == true) "1" else "",
-                    "pinSHA256" to tls?.pin,
+                    // A Hysteria 2 link names one pin.
+                    "pinSHA256" to tls?.pin?.substringBefore(','),
                     "mport" to hop?.ports,
                     // `mport` has no place for the interval: it goes as the mask.
                     "fm" to hop?.interval?.let { interval ->
@@ -496,12 +563,18 @@ object ServerConfigs {
                 "pbk" to tls?.publicKey,
                 "sid" to tls?.shortId,
                 "spx" to tls?.spiderX,
+                "pqv" to tls?.mldsa65Verify,
+                "pcs" to if (reality) "" else tls?.pin,
+                "vcn" to tls?.verifyName,
                 "flow" to if (protocol == "vless") flow else "",
                 "type" to transport.type,
+                "headerType" to transport.headerType,
                 "host" to transport.host,
                 "path" to transport.path,
                 "mode" to transport.mode,
                 "serviceName" to transport.serviceName,
+                "authority" to transport.authority,
+                "extra" to transport.extra,
             )
         }
 
@@ -517,14 +590,16 @@ object ServerConfigs {
                 "aid" to alterId.ifEmpty { "0" },
                 "scy" to method.ifEmpty { "auto" },
                 "net" to transport.type,
-                "type" to "none",
-                "host" to transport.host,
+                // v2rayN keeps a TCP line's header here, and a gRPC one's mode and authority.
+                "type" to transport.headerType.ifEmpty { transport.mode.takeIf { transport.type == "grpc" }.orEmpty() }
+                    .ifEmpty { "none" },
+                "host" to transport.host.ifEmpty { transport.authority },
                 "path" to transport.path.ifEmpty { transport.serviceName },
                 "tls" to if (tls == null) "" else "tls",
                 "sni" to tls?.sni.orEmpty(),
                 "alpn" to tls?.alpn.orEmpty().joinToString(","),
                 "fp" to tls?.fingerprint.orEmpty(),
-            )
+            ) + listOf("pcs" to tls?.pin.orEmpty(), "vcn" to tls?.verifyName.orEmpty()).filter { it.second.isNotEmpty() }
             val json = fields.joinToString(",", "{", "}") { (key, value) -> "\"$key\":${JsonPrimitive(value)}" }
             return "vmess://" + Base64.Default.encode(json.encodeToByteArray())
         }
@@ -533,6 +608,9 @@ object ServerConfigs {
     // JSON, read leniently: a value of another kind than asked for is no value
 
     private val NOTHING = JsonObject(emptyMap())
+
+    /** The deepest XHTTP's settings are read: past the depth a link's `extra` is read at. */
+    private const val MAX_XHTTP_DEPTH = 32
 
     private fun JsonObject.obj(key: String): JsonObject = this[key] as? JsonObject ?: NOTHING
 

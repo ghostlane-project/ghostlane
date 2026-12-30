@@ -14,6 +14,8 @@ pub enum Json {
     Str(String),
     Array(Vec<Json>),
     Object(Object),
+    /// JSON already written, as it stands: an XHTTP `extra` the parser has read.
+    Raw(String),
 }
 
 /// An object whose keys keep the order they were put in.
@@ -121,6 +123,7 @@ impl Json {
             Json::Bool(v) => out.push_str(if *v { "true" } else { "false" }),
             Json::Int(v) => out.push_str(&v.to_string()),
             Json::Str(v) => quoted(v, out),
+            Json::Raw(v) => out.push_str(v),
             Json::Array(items) => {
                 out.push('[');
                 for (i, item) in items.iter().enumerate() {

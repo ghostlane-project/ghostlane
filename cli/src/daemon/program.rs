@@ -24,7 +24,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use coreconfig::spec::{Hysteria2, PortHop, Relay, Vless};
+use coreconfig::spec::{HttpDisguise, Hysteria2, PortHop, Relay, Vless};
 use coreconfig::{
     build_plan, pin_host, text::is_ip_literal, Own, Plan, SocksLogin, Spec, Transport,
 };
@@ -82,12 +82,13 @@ pub fn decryptor() -> Option<super::Decrypt> {
 // ---------------------------------------------------------------------------
 // The lines, as a core is started from them
 
-fn tcp_or_xhttp(kind: &str, path: &str, host: &str, mode: &str) -> Transport {
-    if kind == "xhttp" {
+fn tcp_or_xhttp(line: gl_links::Transport) -> Transport {
+    if line.kind == "xhttp" {
         Transport::Xhttp {
-            path: path.to_string(),
-            host: host.to_string(),
-            mode: mode.to_string(),
+            path: line.path,
+            host: line.host,
+            mode: line.mode,
+            extra: line.extra,
         }
     } else {
         Transport::Tcp
@@ -111,17 +112,20 @@ pub fn spec_from_link(raw: &str) -> Result<Spec, String> {
             short_id: line.short_id,
             fingerprint: line.fingerprint,
             flow: non_empty(&line.flow),
-            transport: tcp_or_xhttp(
-                &line.transport.kind,
-                &line.transport.path,
-                &line.transport.host,
-                &line.transport.mode,
-            ),
+            transport: tcp_or_xhttp(line.transport),
             tag: line.label,
             plain: line.plain,
             insecure: line.insecure,
-            alpn: Vec::new(),
+            alpn: line.alpn,
             encryption: non_empty(&line.encryption),
+            disguise: line.disguise.map(|header| HttpDisguise {
+                hosts: header.hosts,
+                paths: header.paths,
+            }),
+            spider_x: line.spider_x,
+            mldsa65_verify: line.mldsa65_verify,
+            pin: line.pin,
+            verify_name: line.verify_name,
         }));
     }
     if raw.starts_with("hysteria2://") || raw.starts_with("hy2://") {
@@ -275,6 +279,11 @@ fn placeholder() -> Spec {
         insecure: false,
         alpn: Vec::new(),
         encryption: None,
+        disguise: None,
+        spider_x: None,
+        mldsa65_verify: None,
+        pin: None,
+        verify_name: None,
     })
 }
 
