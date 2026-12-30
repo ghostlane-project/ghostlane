@@ -99,8 +99,9 @@ def compare(entry, item, seen):
             if tag in shown:
                 wrong.append(f"{tag}: the app carries it now; take it out of NOT_CARRIED in lab.py")
         wrong += [f"{s['name']!r}: a server the panel does not have" for s, tag in zip(seen["servers"], shown) if tag is None]
-        if seen["leftOut"]["notSupported"] != len(entry["leftOut"]):
-            wrong.append(f"{seen['leftOut']['notSupported']} lines left out as unknown, and the panel has {len(entry['leftOut'])} of such kinds")
+        lines = entry.get("leftOutLines", len(entry["leftOut"]))
+        if seen["leftOut"]["notSupported"] != lines:
+            wrong.append(f"{seen['leftOut']['notSupported']} lines left out as unknown, and the panel's list has {lines} of such kinds")
     return wrong
 
 

@@ -17,11 +17,12 @@ on:
       PANELS_PROOFKIT_LIST:
         required: false
   workflow_dispatch:
-  push:
-    branches: [rust/t/panels-check]
+  pull_request:
     paths:
       - scripts/panels/**
       - .github/workflows/panels.yml
+      - sharedUI/src/commonMain/kotlin/org/olcbox/app/data/datasource/**
+      - sharedUI/src/commonMain/kotlin/org/olcbox/app/net/**
       - sharedUI/src/jvmTest/kotlin/org/olcbox/app/data/datasource/LivePanelsTest.kt
 
 permissions:
@@ -153,6 +154,10 @@ jobs:
 
   proofkit:
     name: ProofKit
+    # A request from a fork, or from dependabot, is given no secret.
+    if: >-
+      github.event_name != 'pull_request' ||
+      (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')
     needs: core
     runs-on: ubuntu-latest
     timeout-minutes: 45

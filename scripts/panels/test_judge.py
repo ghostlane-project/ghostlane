@@ -63,6 +63,11 @@ class Compare(unittest.TestCase):
         self.assertEqual(1, len(self.wrong(lambda s: s["leftOut"].update(notSupported=0))))
         self.assertEqual(1, len(self.wrong(lambda s: s["leftOut"].update(damaged=1))))
 
+    def test_a_server_written_in_several_forms_is_as_many_lines(self):
+        three = {**ENTRY, "leftOutLines": 3}
+        self.assertEqual([], self.wrong(lambda s: s["leftOut"].update(notSupported=3), entry=three))
+        self.assertEqual(["1 lines left out as unknown, and the panel's list has 3 of such kinds"], self.wrong(entry=three))
+
     def test_a_list_that_was_not_added_is_wrong_once(self):
         self.assertEqual(["the app added nothing: Http 500"], self.wrong(lambda s: s.update(imported=False, failure="Http 500")))
 

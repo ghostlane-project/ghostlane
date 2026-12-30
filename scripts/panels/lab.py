@@ -243,7 +243,8 @@ def s_ui(lab):
         ("vless-ws", {"type": "vless", "transport": {"type": "ws", "path": "/lab"}}, "self"),
         ("vless-httpupgrade", {"type": "vless", "transport": {"type": "httpupgrade", "path": "/up"}}, "self"),
         ("trojan", {"type": "trojan"}, "self"),
-        ("vmess-ws", {"type": "vmess", "transport": {"type": "ws", "path": "/vm"}}, "self"),
+        # Its vmess links have no place for a certificate's pin, and ours is one it signed itself: without TLS then.
+        ("vmess-ws", {"type": "vmess", "transport": {"type": "ws", "path": "/vm"}}, None),
         ("ss-2022", {"type": "shadowsocks", "method": "2022-blake3-aes-128-gcm", "password": b64(secrets.token_bytes(16))}, None),
         ("hysteria2", {"type": "hysteria2", "obfs": {"type": "salamander", "password": "lab-obfs"}}, "self"),
         ("tuic", {"type": "tuic", "congestion_control": "bbr"}, "self"),
@@ -289,7 +290,7 @@ def s_ui(lab):
     address = f"https://{host}:{FRONT_PORT}/sub"
     return {"version": version, "host": host, "port": 12096, "servers": [k[0] for k in kinds], "lists": [
         {"id": "customer", "add": f"{address}/lab", "device": lab.phone, "expect": lab.expect("S-UI")},
-        {"id": "ended", "add": f"{address}/lab-ended", "device": lab.phone, "expect": {"failure": "Rejected"}},
+        {"id": "ended", "add": f"{address}/lab-ended", "device": lab.phone, "expect": {"failure": "Rejected 400"}},
     ]}
 
 
@@ -506,12 +507,12 @@ def rospanel(lab):
     for name, expiry in (("lab", lab.expires), ("lab-ended", ended)):
         people[name] = api("POST", "/v1/users", {"name": name, "data_limit": lab.total, "expire_at": expiry, "hwid_limit": 1})["data"]
     # It hands each app the lanes it knows that app to read: its own ones and ours, by the names in this app's list.
-    lines = listed(page, urllib.parse.urlsplit(people["lab"]["sub_url"]).path, lab.phone)[2]
+    status, _, lines = listed(Api(f"https://{host}", ca=ca), urllib.parse.urlsplit(people["lab"]["sub_url"]).path, lab.phone)
     named = {urllib.parse.unquote(line.rsplit("#", 1)[1]): line.split(":", 1)[0] for line in lines if "#" in line}
     print("RosPanel's lanes for this app, its own and ours:", named)
     missing = [tag for tag, _ in kinds if tag not in named]
     if missing:
-        raise LabError(f"opened, and not in the customer's list: {missing}")
+        raise LabError(f"opened, and not in the customer's list: {missing}; the list: {status}, {lines[:3]}")
 
     def address(name):
         return people[name]["sub_url"].replace(f"https://{host}", f"https://{host}:{FRONT_PORT}", 1)
@@ -595,7 +596,8 @@ def listed(api, path, device):
 
 
 def peek(entry, item, ca):
-    """The list as it comes, for the log: which lines there are, and which headers."""
+    """The list as it comes, for the log: which lines there are, and which headers. And how many of its lines are of a
+    scheme the app does not open: a panel may write one server in several forms, as S-UI does for naive."""
     u = urllib.parse.urlsplit(item["add"])
     status, headers, lines = listed(Api(f"{u.scheme}://{u.netloc}", ca=ca), u.path, item["device"])
     print(f"\n== {entry['panel']} {entry['version']}, {item['id']}: {status}")
@@ -604,6 +606,8 @@ def peek(entry, item, ca):
             print(f"   {k}: {v[:200]}")
     for line in lines[:30]:
         print("   |", line[:330])
+    if item["id"] == "customer":
+        entry["leftOutLines"] = sum("://" in line and line.split("://")[0] not in CARRIED_SCHEMES for line in lines)
 
 
 def start(lab, name):
