@@ -5,3 +5,7 @@
 ### Command line
 
 - Rooms on Telemost and WB Stream, and rooms over the SEI lane, are listed with a note. `connect` no longer tries them.
+
+### iPhone and iPad
+
+- When Hysteria2 carries nothing, the app moves to a line over TCP to the same country, also in lists that put the protocol in the middle of a name.

@@ -76,6 +76,43 @@ class UdpBlockedFailoverTest {
         assertNull(UdpBlockedFailover.tcpAlternative(failed, all))
     }
 
+    // A list whose names carry the transport in the middle, not at the end.
+
+    private fun at(host: String) = xhttp.replace("exit.example.test", host)
+
+    @Test
+    fun theSameServerOverTcpIsFoundWhateverTheListCallsIt() {
+        val failed = hysteria2("hy2", "Riga · Hy2 → 🇩🇪")
+        val all = listOf(
+            entry("elsewhere", "Vilnius · XHTTP → 🇩🇪", at("other.example.test")),
+            failed,
+            entry("finland", "Riga · XHTTP → 🇫🇮", xhttp),
+            entry("same", "Riga · XHTTP → 🇩🇪", xhttp)
+        )
+
+        assertEquals("same", UdpBlockedFailover.tcpAlternative(failed, all)?.storageId)
+    }
+
+    @Test
+    fun withNoTcpOnTheSameServerAnotherOneOfTheCountryIsTaken() {
+        val failed = hysteria2("hy2", "Riga · Hy2 → 🇩🇪")
+        val all = listOf(
+            failed,
+            entry("finland", "Riga · XHTTP → 🇫🇮", xhttp),
+            entry("elsewhere", "Vilnius · XHTTP → 🇩🇪", at("other.example.test"))
+        )
+
+        assertEquals("elsewhere", UdpBlockedFailover.tcpAlternative(failed, all)?.storageId)
+    }
+
+    @Test
+    fun theCountryIsNeverLeft() {
+        val failed = hysteria2("hy2", "Riga · Hy2 → 🇩🇪")
+        val all = listOf(failed, entry("finland", "Riga · XHTTP → 🇫🇮", xhttp), hysteria2("again", "Vilnius · Hy2 → 🇩🇪"))
+
+        assertNull(UdpBlockedFailover.tcpAlternative(failed, all))
+    }
+
     @Test
     fun aLoneHysteria2LocationHasNowhereToGo() {
         val failed = hysteria2("hy2", "Amsterdam · Hysteria2")
