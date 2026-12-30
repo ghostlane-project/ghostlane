@@ -287,9 +287,10 @@ provider asks (`profile-update-interval`), or every hour. `status` shows when th
 next refresh is due, and `ghostlane refresh` asks at once. A refresh that fails, or
 an answer with no servers in it, keeps the list you have; the service tries again
 after 5 minutes, then less and less often. A list that is due while a line is being
-connected waits for the line. A refresh never disconnects by itself: a new address,
-port, key or room of the running line connects it again, while a new name, a new
-caption and a new `sni`, `sid` or `spx` count from the next connection on.
+connected waits for the line; if that line fails, the list is asked before the next
+one is tried. A refresh never disconnects by itself: a new address, port, key or room
+of the running line connects it again, while a new name, a new caption and a new
+`sni`, `sid` or `spx` count from the next connection on.
 
 **The device id.** Every list fetch names the machine to the list's host, as
 the app does: `x-hwid` is the content of `device-id` in the state directory (a
