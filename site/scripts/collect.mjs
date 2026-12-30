@@ -209,7 +209,8 @@ export function links(text, { from, to, lang, source, assets }) {
       assets.set(name, at);
       return here(name);
     }
-    return `${GITHUB}/blob/${source.ref}/${at}${hash}`;
+    // GitHub knows a branch by its name alone, not by where this clone keeps it.
+    return `${GITHUB}/blob/${source.ref.replace(/^refs\/(heads|remotes\/origin)\//, '')}/${at}${hash}`;
   };
   return outsideFences(text, (line) => line
     // [text](target "title"), pictures too; code spans are left as they are
