@@ -30,10 +30,20 @@ pub fn import_payload(s: &str) -> String {
             };
         }
         if lower_rest.starts_with(&format!("{host}/")) {
-            return rest[host.len() + 1..].to_string();
+            return added_address(&rest[host.len() + 1..]);
         }
     }
     s.to_string()
+}
+
+/// What `add/` holds: the address as pages write it, whose escapes are the
+/// list's own, or percent-encoded whole.
+pub fn added_address(rest: &str) -> String {
+    if rest.contains("://") {
+        rest.to_string()
+    } else {
+        percent_decode(rest)
+    }
 }
 
 /// The list's address in a link written for another app, the app's
@@ -162,5 +172,24 @@ pub fn country_of(label: &str) -> String {
         first.to_string()
     } else {
         String::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_add_link_may_hold_its_address_percent_encoded() {
+        let list = "https://sub.example/s/a?c=1";
+        for link in [
+            "ghostlane://add/https%3A%2F%2Fsub.example%2Fs%2Fa%3Fc%3D1",
+            "ghostlane://add/https://sub.example/s/a?c=1",
+        ] {
+            assert_eq!(import_payload(link), list, "{link}");
+        }
+        // an escape of a raw address is the list's own
+        let raw = "ghostlane://add/https://sub.example/s/a%20b";
+        assert_eq!(import_payload(raw), "https://sub.example/s/a%20b");
     }
 }
