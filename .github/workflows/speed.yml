@@ -25,7 +25,7 @@ on:
         description: Only these lines of scripts/speed/lines.py, comma-separated, such as relay (every one when left empty)
         type: string
         required: false
-      core:
+      pin:
         description: A commit of the core, 40 digits, to measure in that release's place; the release is what it is held against
         type: string
         required: false
@@ -37,7 +37,7 @@ jobs:
   # Built the way the one that ships is.
   commit:
     name: The engine of a commit
-    if: inputs.core
+    if: inputs.pin
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -46,7 +46,7 @@ jobs:
           persist-credentials: false
       - name: Build
         env:
-          GHOSTLANE_CORE_PIN_OVERRIDE: ${{ inputs.core }}
+          GHOSTLANE_CORE_PIN_OVERRIDE: ${{ inputs.pin }}
           GHOSTLANE_CORE_SRC: ${{ runner.temp }}/core-src
           GHOSTLANE_MUSL_TOOLCHAIN_DIR: ${{ runner.temp }}/musl
         run: |
@@ -86,7 +86,7 @@ jobs:
           name: Ghostlane-cli-linux
           path: built
       - name: The engine of the commit
-        if: inputs.core
+        if: inputs.pin
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: speed-engine
@@ -165,7 +165,7 @@ jobs:
         id: core
         env:
           GH_TOKEN: ${{ github.token }}
-          COMMIT: ${{ inputs.core }}
+          COMMIT: ${{ inputs.pin }}
         run: |
           set -euo pipefail
           pin() {
