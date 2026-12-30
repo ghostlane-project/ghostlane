@@ -359,14 +359,6 @@ function frontMatter(text, extra) {
   return `---\n${lines.join('\n')}\n---\n\n${text}`;
 }
 
-function noteUnderTitle(text, note) {
-  const block = `\n\n:::note\n\n${note}\n\n:::\n`;
-  const title = /^# .*$/m.exec(text);
-  if (!title) return block + text;
-  const end = title.index + title[0].length;
-  return text.slice(0, end) + block + text.slice(end);
-}
-
 // The title and description a search engine shows for each page (seo.json).
 // A language without its own words for a page shows the English text there, and
 // takes the English words with it.
@@ -428,8 +420,11 @@ const OVERVIEW = {
 
 function overview(lang, versions) {
   const words = OVERVIEW[lang];
-  const blocks = versions.map(({ version, points }) =>
-    `## [${words.version} ${version}](./${version}.md)\n\n${points.map((p) => `- ${p}`).join('\n')}`);
+  const blocks = versions.map(({ version, points, english }) => {
+    const list = points.map((p) => `- ${p}`).join('\n');
+    // English points among Persian headings keep the direction they are read in.
+    return `## [${words.version} ${version}](./${version}.md)\n\n${english ? `<div lang="en" dir="ltr">\n\n${list}\n\n</div>` : list}`;
+  });
   return `# ${words.title}\n\n${words.lead}\n\n${blocks.join('\n\n')}\n`;
 }
 
@@ -446,11 +441,12 @@ function collectState(source, list, outputs, warn, version = null) {
   const assets = Object.fromEntries(LANGS.map((l) => [l, new Map()]));
   const releases = Object.fromEntries(LANGS.map((l) => [l, []]));
 
-  const put = (lang, section, page, from, extra, note, cut = null) => {
+  // `english` is what a reader of `lang` is told of a page shown in English:
+  // src/theme/DocItem/Content says it above the text, and sets the text left to right.
+  const put = (lang, section, page, from, extra, english, cut = null) => {
     const to = `${section}/${page}.md`;
     let text = cut ?? source.read(from).toString('utf8').replace(/\r\n/g, '\n');
     text = filled(alerts(links(text, { from, to, lang, source, assets: assets[lang], cuts })), version);
-    if (note) text = noteUnderTitle(text, note);
     // A page without a date would send Docusaurus to ask git about a file git
     // has never seen; a document not committed yet is dated now.
     const date = source.date(from) ?? new Date().toISOString();
@@ -458,6 +454,8 @@ function collectState(source, list, outputs, warn, version = null) {
       ...seoOf(lang, section, page, text),
       custom_edit_url: `${GITHUB}/edit/main/${from}`,
       last_update: { date },
+      // The menu's lines of What's new are numbers, which read the same in every language.
+      ...(english ? { only_english: english, sidebar_class_name: section === 'whats-new' ? undefined : 'gl-english' } : {}),
       ...extra,
     }));
     return text;
@@ -492,9 +490,10 @@ function collectState(source, list, outputs, warn, version = null) {
           if (!ENGLISH_ON_PURPOSE[lang].includes(section) && from !== PRIVACY) warn(`${section}/${page}: no ${lang} text, English is shown`);
         }
         if (!source.exists(from)) throw new Error(`${from} is missing`);
-        const label = from === PRIVACY ? { sidebar_label: PRIVACY_LABEL[lang] } : {};
+        // The menu's word for it is in the reader's language, whatever the page is in.
+        const label = from === PRIVACY ? { sidebar_label: PRIVACY_LABEL[lang], sidebar_class_name: undefined } : {};
         const text = put(lang, section, page, from, label, note);
-        if (section === 'whats-new') releases[lang].push({ version: page, points: firstPoints(text) });
+        if (section === 'whats-new') releases[lang].push({ version: page, points: firstPoints(text), english: note !== null });
       }
       written.push(page);
     }

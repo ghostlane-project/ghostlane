@@ -8,6 +8,10 @@
    "How to add a server list or VLESS link",
    "Paste a link, scan a QR code or open a file: every way to add servers, and which list formats the app reads."
   ],
+  "guide/from-clash": [
+   "From Clash or Mihomo to Ghostlane: what is taken",
+   "Bring your Clash subscription or config.yaml: which servers and rules the app takes, what works in another way and what is not there yet."
+  ],
   "guide/main-screen": [
    "How to choose a server and measure latency",
    "The main screen: search, sorting, Lowest latency, Smart connect and olcRTC rooms."
@@ -145,7 +149,7 @@
    "Two ways to keep your list address off the screen."
   ],
   "providers/panels": [
-   "Ghostlane with S-UI, Remnawave and 3x-ui panels",
+   "Ghostlane with S-UI, Remnawave, 3x-ui, RosPanel, ProofKit",
    "S-UI has a Ghostlane QR code built in. A config for the Remnawave page, and where the rest is set in each panel."
   ],
   "providers/routers": [
@@ -205,6 +209,10 @@
   "guide/add-servers": [
    "Как добавить список серверов или ссылку VLESS",
    "Вставить ссылку, отсканировать QR-код или открыть файл: все способы добавить серверы и какие списки читает приложение."
+  ],
+  "guide/from-clash": [
+   "Переход с Clash и Mihomo на Ghostlane",
+   "Как перенести подписку Clash или config.yaml: какие серверы и правила берёт приложение, что устроено иначе и чего пока нет."
   ],
   "guide/main-screen": [
    "Как выбрать сервер и измерить задержку",
@@ -343,7 +351,7 @@
    "Два способа не показывать адрес списка на экране."
   ],
   "providers/panels": [
-   "Ghostlane с панелями S-UI, Remnawave и 3x-ui",
+   "Ghostlane с S-UI, Remnawave, 3x-ui, RosPanel, ProofKit",
    "В S-UI уже есть QR-код для Ghostlane. Конфиг для страницы Remnawave и где настроить остальное в каждой панели."
   ],
   "providers/routers": [
@@ -379,6 +387,10 @@
   "guide/add-servers": [
    "چطور فهرست سرور یا پیوند VLESS اضافه کنیم",
    "پیوند بچسبانید، کد QR اسکن کنید یا فایل باز کنید: همهٔ راه‌های افزودن سرور و قالب‌هایی که برنامه می‌خواند."
+  ],
+  "guide/from-clash": [
+   "آمدن از Clash و Mihomo به Ghostlane",
+   "اشتراک Clash یا config.yaml را بیاورید: برنامه کدام سرورها و قاعده‌ها را برمی‌دارد و چه چیزی هنوز نیست."
   ],
   "guide/main-screen": [
    "چطور سرور انتخاب کنیم و تأخیر را بسنجیم",
