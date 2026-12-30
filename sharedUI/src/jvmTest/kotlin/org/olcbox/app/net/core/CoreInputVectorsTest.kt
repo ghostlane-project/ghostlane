@@ -440,6 +440,7 @@ class CoreInputVectorsTest {
             val spec = spec(vector.getValue("spec"))
             val hostname = CoreLines.downloadName(spec)
             if (hostname != vector.textOrNull("hostname")) return@mapNotNull "$name: its hostname is read as $hostname"
+            if (CoreLines.hostnames(spec) != listOfNotNull(hostname)) return@mapNotNull "$name: the names to look up are ${CoreLines.hostnames(spec)}"
             if (hostname == null) return@mapNotNull null
             val got = CoreLines.pinDownload(spec, vector.text("address"))
             if (got == spec(vector.getValue("pinned"))) null else "$name: the builder pins it as ${encode(got)}"

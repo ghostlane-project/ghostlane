@@ -22,6 +22,18 @@ internal fun serverName(label: String): ServerName {
     return ServerName(label.substring(0, at).trim(), captionOf(untilNextKey(said)))
 }
 
+/**
+ * [caption] as a link carries it behind the server's name: the base64 of its
+ * UTF-8. One so short that it would be read as the word it is written with
+ * ("5G+", which is `NUcr`) is marked for what it is.
+ */
+@OptIn(ExperimentalEncodingApi::class)
+internal fun writtenCaption(caption: String): String {
+    val encoded = Base64.Default.encode(caption.encodeToByteArray())
+    val mark = if (decodedCaption(encoded) == caption) "" else "base64:"
+    return CAPTION_MARK + mark + encoded
+}
+
 private const val CAPTION_MARK = "?serverDescription="
 private const val CAPTION_MAX = 60
 private const val BELL = '\u0007'

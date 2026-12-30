@@ -96,6 +96,10 @@ const BROWSERS: [&str; 10] = [
     "randomized",
 ];
 
+/// Those of them the core has no Reality hello of: Chrome's is sent instead, as
+/// for a line's own server.
+const NO_REALITY_HELLO: [&str; 2] = ["android", "360"];
+
 /// The names two settings had in Xray before the ones it has now.
 const OLDER_NAMES: [(&str, &str); 2] = [
     ("sessionPlacement", "sessionIDPlacement"),
@@ -174,7 +178,10 @@ fn download(said: &Object, plain: bool) -> Result<Object, &'static str> {
             out.insert("tlsSettings".to_string(), guard(tls, &TLS).into());
         }
         "reality" => {
-            let keys = guard(obj(said, "realitySettings"), &REALITY);
+            let mut keys = guard(obj(said, "realitySettings"), &REALITY);
+            if NO_REALITY_HELLO.contains(&text(&keys, "fingerprint").as_str()) {
+                keys.insert("fingerprint".to_string(), json!("chrome"));
+            }
             out.insert("security".to_string(), json!("reality"));
             out.insert("realitySettings".to_string(), keys.into());
         }

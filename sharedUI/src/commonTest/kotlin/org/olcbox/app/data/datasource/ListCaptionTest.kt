@@ -62,11 +62,15 @@ class ListCaptionTest {
         val settings = SubscriptionSettings(foldedSubscriptionUrls = setOf(brought), pinnedLocations = listOf(pin)).normalized()
         assertEquals(setOf(address), settings.foldedSubscriptionUrls)
         assertEquals(listOf(PinnedLocation(address, "vless", "DE")), settings.pinnedLocations)
-        assertEquals(address, RefusedList(subscriptionUrl = brought).normalized().subscriptionUrl)
+        val refused = RefusedList(subscriptionUrl = brought).normalized()
+        assertEquals(address, refused.subscriptionUrl)
+        assertEquals("https://spare.example.org/abc", refused.subscription?.fallbackUrl)
+        assertEquals(refused, refused.normalized())
 
         // A spare address the list's own answers named since stays.
         val known = LocationMetadata(subscription = SubscriptionMetadata(fallbackUrl = "https://later.example.org/abc"))
         assertEquals("https://later.example.org/abc", old.copy(metadata = known).normalized().metadata?.subscription?.fallbackUrl)
+        assertEquals(known.subscription, RefusedList(subscriptionUrl = brought, subscription = known.subscription).normalized().subscription)
     }
 
     @Test fun aRefusalsWordsGoWithoutTheCaption() {

@@ -213,7 +213,7 @@ class PhysicalInterfaceWatchTest {
         autoDetect: Boolean = true,
         bind: String? = null,
         runner: LineRunner? = null,
-        beforeLaunch: suspend (String) -> Unit = {},
+        beforeLaunch: suspend (String, String?) -> Unit = { _, _ -> },
     ) = LineRequest(
         spec = requireNotNull(LinkParser.parse(LINK)) { "the test's link does not parse" },
         kind = "Vless",
@@ -257,7 +257,7 @@ class PhysicalInterfaceWatchTest {
             override val blockStands = true
             override suspend fun startLine(binary: Path, arguments: List<String>, said: Path): Process = error("not asked here")
         }
-        val hears: suspend (String) -> Unit = {}
+        val hears: suspend (String, String?) -> Unit = { _, _ -> }
         session.connect(request(runner = helper, beforeLaunch = hears))
         val started = session.line.started.single()
         assertEquals("wlan0", started.bindInterface)

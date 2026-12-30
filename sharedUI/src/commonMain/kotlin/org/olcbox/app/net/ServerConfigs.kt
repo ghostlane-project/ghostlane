@@ -78,15 +78,14 @@ object ServerConfigs {
     /** [description] is Happ's `meta.serverDescription`, the caption under the server's name. */
     private class Config(val remarks: String, val servers: List<Server>, val description: String) {
         /**
-         * [name] and [number], with the caption as links carry it: `?serverDescription=` and the
-         * base64 of its UTF-8. The config's own goes before one that [name] was written with.
+         * [name] and [number], with the caption as links carry it. The config's own goes before one
+         * that [name] was written with.
          */
-        @OptIn(ExperimentalEncodingApi::class)
         fun described(name: String, number: String = ""): String {
             val said = serverName(name)
             val caption = description.ifEmpty { said.caption.orEmpty() }
             if (caption.isEmpty()) return said.name + number
-            return said.name + number + "?serverDescription=" + Base64.Default.encode(caption.encodeToByteArray())
+            return said.name + number + writtenCaption(caption)
         }
     }
 

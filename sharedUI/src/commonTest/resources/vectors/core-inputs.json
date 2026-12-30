@@ -5955,6 +5955,55 @@
       }
     },
     {
+      "name": "a-server-name-is-the-host-where-none-is-given",
+      "spec": {
+        "kind": "vless",
+        "uuid": "44444444-4444-4444-4444-444444444444",
+        "host": "127.0.0.1",
+        "port": 443,
+        "sni": "vless.example.com",
+        "publicKey": "",
+        "shortId": "",
+        "fingerprint": "chrome",
+        "flow": null,
+        "transport": {
+          "type": "xhttp",
+          "path": "/x",
+          "host": "vless.example.com",
+          "mode": "auto",
+          "extra": "{\"downloadSettings\":{\"address\":\"d.example.com\",\"network\":\"xhttp\",\"port\":443,\"security\":\"tls\",\"tlsSettings\":{\"serverName\":\"s.example.com\"},\"xhttpSettings\":{\"path\":\"/d\"}},\"xPaddingBytes\":\"1-2\"}"
+        },
+        "tag": "vless-tls-xhttp",
+        "plain": false,
+        "insecure": false,
+        "alpn": []
+      },
+      "hostname": "d.example.com",
+      "address": "192.0.2.20",
+      "pinned": {
+        "kind": "vless",
+        "uuid": "44444444-4444-4444-4444-444444444444",
+        "host": "127.0.0.1",
+        "port": 443,
+        "sni": "vless.example.com",
+        "publicKey": "",
+        "shortId": "",
+        "fingerprint": "chrome",
+        "flow": null,
+        "transport": {
+          "type": "xhttp",
+          "path": "/x",
+          "host": "vless.example.com",
+          "mode": "auto",
+          "extra": "{\"downloadSettings\":{\"address\":\"192.0.2.20\",\"network\":\"xhttp\",\"port\":443,\"security\":\"tls\",\"tlsSettings\":{\"serverName\":\"s.example.com\"},\"xhttpSettings\":{\"host\":\"s.example.com\",\"path\":\"/d\"}},\"xPaddingBytes\":\"1-2\"}"
+        },
+        "tag": "vless-tls-xhttp",
+        "plain": false,
+        "insecure": false,
+        "alpn": []
+      }
+    },
+    {
       "name": "its-hostname-where-no-name-is-given",
       "spec": {
         "kind": "vless",
@@ -6048,6 +6097,104 @@
         },
         "tag": "vless-tls-xhttp",
         "plain": false,
+        "insecure": false,
+        "alpn": []
+      }
+    },
+    {
+      "name": "reality-with-a-server-name-and-no-host",
+      "spec": {
+        "kind": "vless",
+        "uuid": "44444444-4444-4444-4444-444444444444",
+        "host": "127.0.0.1",
+        "port": 443,
+        "sni": "vless.example.com",
+        "publicKey": "",
+        "shortId": "",
+        "fingerprint": "chrome",
+        "flow": null,
+        "transport": {
+          "type": "xhttp",
+          "path": "/x",
+          "host": "vless.example.com",
+          "mode": "auto",
+          "extra": "{\"downloadSettings\":{\"address\":\"d.example.com\",\"network\":\"xhttp\",\"port\":443,\"realitySettings\":{\"publicKey\":\"K\",\"serverName\":\"r.example.com\"},\"security\":\"reality\",\"xhttpSettings\":{\"host\":\" \"}},\"xPaddingBytes\":\"1-2\"}"
+        },
+        "tag": "vless-tls-xhttp",
+        "plain": false,
+        "insecure": false,
+        "alpn": []
+      },
+      "hostname": "d.example.com",
+      "address": "192.0.2.20",
+      "pinned": {
+        "kind": "vless",
+        "uuid": "44444444-4444-4444-4444-444444444444",
+        "host": "127.0.0.1",
+        "port": 443,
+        "sni": "vless.example.com",
+        "publicKey": "",
+        "shortId": "",
+        "fingerprint": "chrome",
+        "flow": null,
+        "transport": {
+          "type": "xhttp",
+          "path": "/x",
+          "host": "vless.example.com",
+          "mode": "auto",
+          "extra": "{\"downloadSettings\":{\"address\":\"192.0.2.20\",\"network\":\"xhttp\",\"port\":443,\"realitySettings\":{\"publicKey\":\"K\",\"serverName\":\"r.example.com\"},\"security\":\"reality\",\"xhttpSettings\":{\"host\":\"r.example.com\"}},\"xPaddingBytes\":\"1-2\"}"
+        },
+        "tag": "vless-tls-xhttp",
+        "plain": false,
+        "insecure": false,
+        "alpn": []
+      }
+    },
+    {
+      "name": "plain-with-no-host",
+      "spec": {
+        "kind": "vless",
+        "uuid": "44444444-4444-4444-4444-444444444444",
+        "host": "127.0.0.1",
+        "port": 443,
+        "sni": "",
+        "publicKey": "",
+        "shortId": "",
+        "fingerprint": "chrome",
+        "flow": null,
+        "transport": {
+          "type": "xhttp",
+          "path": "/x",
+          "host": "vless.example.com",
+          "mode": "auto",
+          "extra": "{\"downloadSettings\":{\"address\":\"d.example.com\",\"network\":\"xhttp\",\"port\":443,\"xhttpSettings\":{\"path\":\"/d\"}},\"xPaddingBytes\":\"1-2\"}"
+        },
+        "tag": "vless-plain-xhttp",
+        "plain": true,
+        "insecure": false,
+        "alpn": []
+      },
+      "hostname": "d.example.com",
+      "address": "192.0.2.20",
+      "pinned": {
+        "kind": "vless",
+        "uuid": "44444444-4444-4444-4444-444444444444",
+        "host": "127.0.0.1",
+        "port": 443,
+        "sni": "",
+        "publicKey": "",
+        "shortId": "",
+        "fingerprint": "chrome",
+        "flow": null,
+        "transport": {
+          "type": "xhttp",
+          "path": "/x",
+          "host": "vless.example.com",
+          "mode": "auto",
+          "extra": "{\"downloadSettings\":{\"address\":\"192.0.2.20\",\"network\":\"xhttp\",\"port\":443,\"xhttpSettings\":{\"host\":\"d.example.com\",\"path\":\"/d\"}},\"xPaddingBytes\":\"1-2\"}"
+        },
+        "tag": "vless-plain-xhttp",
+        "plain": true,
         "insecure": false,
         "alpn": []
       }

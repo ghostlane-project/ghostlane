@@ -238,6 +238,10 @@ pub struct LoopState {
     pub candidates: Vec<Entry>,
     pub at: usize,
     pub any_up: bool,
+    /// Whether the last line tried did not come up.
+    pub failed: bool,
+    /// Whether a list has changed since `candidates` were taken from it.
+    pub renewed: bool,
     pub bringing: Option<BringUp>,
 }
 

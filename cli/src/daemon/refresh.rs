@@ -76,7 +76,8 @@ impl Daemon {
     /// The next time a list is due. None while a line is being stopped: a
     /// refresh then would start what is being taken down. None while one is
     /// being connected either: the list would be asked beside the line, and the
-    /// line would wait for the answer.
+    /// line would wait for the answer. Once a line has failed the list is asked
+    /// before the next: it may hold the servers that work.
     pub(crate) fn next_refresh_at(&self) -> Option<i64> {
         if !self.run_active || self.stop_until.is_some() || self.is_connecting() {
             return None;
@@ -85,12 +86,13 @@ impl Daemon {
     }
 
     fn is_connecting(&self) -> bool {
-        self.loop_.as_ref().is_some_and(|connect| {
-            matches!(
-                connect.phase,
-                Phase::Resolve | Phase::TryNext | Phase::Confirm
-            )
-        })
+        self.loop_
+            .as_ref()
+            .is_some_and(|connect| match connect.phase {
+                Phase::Confirm => true,
+                Phase::Resolve | Phase::TryNext => !connect.failed,
+                Phase::Up | Phase::Backoff(_) => false,
+            })
     }
 
     /// Fetches the one list that has waited longest past its time, if any: one
@@ -271,10 +273,11 @@ impl Daemon {
     }
 
     /// What a fetched list does to the connection. One that `changed` starts a
-    /// selection that stands still, or that waits before it tries again. The
-    /// line that is up is compared with the list each time, changed or not: it
-    /// may have been connected from the list before this one. A line whose room
-    /// or address is another one now is connected again.
+    /// selection that stands still, or that waits before it tries again, and is
+    /// where the next line comes from. The line that is up is compared with the
+    /// list each time, changed or not: it may have been connected from the list
+    /// before this one. A line whose room or address is another one now is
+    /// connected again.
     fn after_refresh(&mut self, changed: bool) {
         let Some(stored) = self.cfg.selection.clone() else {
             return;
@@ -289,6 +292,7 @@ impl Daemon {
             }
             return;
         };
+        connect.renewed |= changed;
         if changed && matches!(connect.phase, Phase::Backoff(_)) {
             connect.phase = Phase::Resolve;
             self.next_at = Some(now);

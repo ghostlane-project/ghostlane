@@ -865,12 +865,19 @@ class Resolver:
         self.sock.close()
 
 
+# A REALITY server puts its own certificate in the place of its target's, whose
+# length it keeps. With ML-DSA-65 there are 3309 bytes of a signature in it, so
+# its target has to answer with more than 3500, as sites with a chain do.
+TARGET_CERTIFICATE_BYTES = 3500
+
+
 def start_reality_target(work):
     """What a REALITY server mirrors, as a real site answers: TLS 1.3, h2
-    offered, a certificate larger than the server's own (an RSA one)."""
+    offered, a certificate larger than any the server puts in its place."""
     cert, key = os.path.join(work, "target.crt"), os.path.join(work, "target.key")
+    names = ["target.interop.test"] + ["site-%03d.target.interop.test" % n for n in range(120)]
     subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2",
-                    "-subj", "/CN=target.interop.test", "-addext", "subjectAltName=DNS:target.interop.test",
+                    "-subj", "/CN=target.interop.test", "-addext", "subjectAltName=" + ",".join("DNS:" + n for n in names),
                     "-keyout", key, "-out", cert], check=True, capture_output=True)
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.minimum_version = ssl.TLSVersion.TLSv1_3
@@ -913,6 +920,10 @@ def warm(target, page_port):
         with context.wrap_socket(raw, server_hostname="target.interop.test") as tls:
             if tls.version() != "TLSv1.3":
                 raise Refused("the REALITY target answers %s, not TLS 1.3" % tls.version())
+            size = len(tls.getpeercert(binary_form=True))
+            if size <= TARGET_CERTIFICATE_BYTES:
+                raise Refused("the REALITY target's certificate is %d bytes: a server that signs with ML-DSA-65 "
+                              "needs more than %d" % (size, TARGET_CERTIFICATE_BYTES))
     with socket.create_connection(("127.0.0.1", page_port), timeout=10) as raw:
         raw.sendall(b"GET / HTTP/1.0\r\n\r\n")
         if not raw.recv(64).startswith(b"HTTP/1."):

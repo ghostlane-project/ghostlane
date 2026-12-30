@@ -10,7 +10,7 @@ use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use base64::Engine;
 use serde_json::{Map, Value};
 
-use crate::caption::split_caption;
+use crate::caption::{split_caption, written_caption};
 use crate::masks::{
     fragment_link_value, fragment_of_freedom, fragment_of_mask, mask_list, noise_of_mask, UdpNoise,
 };
@@ -124,8 +124,7 @@ impl Config {
         if caption.is_empty() {
             format!("{name}{number}")
         } else {
-            let caption = STANDARD.encode(caption);
-            format!("{name}{number}?serverDescription={caption}")
+            format!("{name}{number}{}", written_caption(caption))
         }
     }
 }

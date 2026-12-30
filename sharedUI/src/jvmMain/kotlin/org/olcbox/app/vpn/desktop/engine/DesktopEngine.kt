@@ -142,8 +142,12 @@ internal class LineRequest(
     val anotherPort: (Int) -> Int,
     /** Who runs the line's program where this app cannot; null where it does itself. */
     val runner: LineRunner? = null,
-    /** Told the address the line will dial once it is known, and waited for before the line's program runs. */
-    val beforeLaunch: suspend (server: String) -> Unit = {}
+    /**
+     * Told the address the line will dial once it is known, and that of the
+     * second server its answers come from where it has one, and waited for
+     * before the line's program runs.
+     */
+    val beforeLaunch: suspend (server: String, second: String?) -> Unit = { _, _ -> }
 )
 
 /**

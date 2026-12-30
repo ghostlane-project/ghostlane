@@ -162,7 +162,7 @@ class WindowsLeakRealTest {
         holdPrograms = listOf(need("GHOSTLANE_ENGINE"), ProcessHandle.current().info().command().orElseThrow()) +
             // The runner's own programs, so that the job is not lost. In the check's plan only.
             need("LEAK_RUNNER").split(';').filter { it.isNotBlank() },
-        server = server,
+        servers = listOfNotNull(server),
     )
 
     @Test fun nothingLeavesBesideTheTunnel() = runBlocking {

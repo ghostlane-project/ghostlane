@@ -3420,6 +3420,115 @@
    ]
   },
   {
+   "name": "xray-short-captions",
+   "config": [
+    {
+     "remarks": "DE 1",
+     "meta": {
+      "serverDescription": "5G+"
+     },
+     "outbounds": [
+      {
+       "tag": "proxy",
+       "protocol": "vless",
+       "settings": {
+        "vnext": [
+         {
+          "address": "a.example",
+          "port": 443,
+          "users": [
+           {
+            "id": "b831381d-6324-4d53-ad4f-8cda48b30811",
+            "encryption": "none"
+           }
+          ]
+         }
+        ]
+       },
+       "streamSettings": {
+        "network": "tcp",
+        "security": "tls",
+        "tlsSettings": {
+         "serverName": "s.example"
+        }
+       }
+      }
+     ]
+    },
+    {
+     "remarks": "DE 2",
+     "meta": {
+      "serverDescription": "Fin"
+     },
+     "outbounds": [
+      {
+       "tag": "proxy",
+       "protocol": "vless",
+       "settings": {
+        "vnext": [
+         {
+          "address": "b.example",
+          "port": 443,
+          "users": [
+           {
+            "id": "b831381d-6324-4d53-ad4f-8cda48b30811",
+            "encryption": "none"
+           }
+          ]
+         }
+        ]
+       },
+       "streamSettings": {
+        "network": "tcp",
+        "security": "tls",
+        "tlsSettings": {
+         "serverName": "s.example"
+        }
+       }
+      }
+     ]
+    },
+    {
+     "remarks": "DE 3",
+     "meta": {
+      "serverDescription": "New"
+     },
+     "outbounds": [
+      {
+       "tag": "proxy",
+       "protocol": "vless",
+       "settings": {
+        "vnext": [
+         {
+          "address": "c.example",
+          "port": 443,
+          "users": [
+           {
+            "id": "b831381d-6324-4d53-ad4f-8cda48b30811",
+            "encryption": "none"
+           }
+          ]
+         }
+        ]
+       },
+       "streamSettings": {
+        "network": "tcp",
+        "security": "tls",
+        "tlsSettings": {
+         "serverName": "s.example"
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "links": [
+    "vless://b831381d-6324-4d53-ad4f-8cda48b30811@a.example:443?encryption=none&security=tls&sni=s.example&type=tcp#DE%201%3FserverDescription%3Dbase64%3ANUcr",
+    "vless://b831381d-6324-4d53-ad4f-8cda48b30811@b.example:443?encryption=none&security=tls&sni=s.example&type=tcp#DE%202%3FserverDescription%3Dbase64%3ARmlu",
+    "vless://b831381d-6324-4d53-ad4f-8cda48b30811@c.example:443?encryption=none&security=tls&sni=s.example&type=tcp#DE%203%3FserverDescription%3DTmV3"
+   ]
+  },
+  {
    "name": "xray-freedom-behind-a-server-is-a-chain",
    "config": [
     {

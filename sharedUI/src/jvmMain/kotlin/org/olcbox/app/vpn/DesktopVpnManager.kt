@@ -55,6 +55,7 @@ import org.olcbox.app.net.abandonable
 import org.olcbox.app.net.SmartConnect
 import org.olcbox.app.net.SocksLogin
 import org.olcbox.app.net.XrayConfig
+import org.olcbox.app.net.core.CoreLines
 import org.olcbox.app.data.repository.LocationsRepository
 import org.olcbox.app.data.repository.SubscriptionFetchProxy
 import org.olcbox.app.data.sets.DesktopProviderSets
@@ -106,7 +107,7 @@ import org.olcbox.app.vpn.desktop.engine.roomNeedsFront
 import org.olcbox.app.vpn.desktop.HeldServer
 import org.olcbox.app.vpn.desktop.WindowsKillSwitch
 import org.olcbox.app.vpn.desktop.WindowsTrafficHold
-import org.olcbox.app.vpn.desktop.heldServer
+import org.olcbox.app.vpn.desktop.heldServers
 import org.olcbox.app.vpn.desktop.engine.host.HostAssets
 import org.olcbox.app.vpn.desktop.engine.host.HostExternal
 import org.olcbox.app.vpn.olc.ExternalModule
@@ -569,6 +570,10 @@ class DesktopVpnManager private constructor(
             ?.let { LinkParser.parse(it) }
             ?.takeIf { it.host.isNotBlank() }
             ?.let { it.host to it.port }
+
+    /** The names somebody has to look up before [config]'s line is dialled; none for a room. */
+    private fun serverNames(config: LocationConfig): List<String> =
+        config.rawLink?.let { LinkParser.parse(it) }?.let(CoreLines::hostnames).orEmpty()
 
     override suspend fun ping(locationConfig: LocationConfig): Long? {
         // Other entries retain their address probes. Only the active entry
@@ -1099,7 +1104,7 @@ class DesktopVpnManager private constructor(
             }
 
             // A room's engine asks for its service's name, a line for its server's.
-            val asksForName = isOlcrtc || serverEndpoint(location)?.let { !XrayConfig.isIpLiteral(it.first) } == true
+            val asksForName = isOlcrtc || serverNames(location).isNotEmpty()
             if (desktopMode == DesktopMode.LinuxTun && asksForName) linuxTunController.letThisRunAsk()
 
             startFirstLine()
@@ -1226,7 +1231,7 @@ class DesktopVpnManager private constructor(
             // server gets its way past the tunnel now, and the check is made again.
             if (exit == null && desktopMode == DesktopMode.WindowsTun && takeoverKnown && !spareAtStart) {
                 if (requestGeneration != generation) throw CancellationException("Desktop start superseded")
-                windowsSpared(location).forEach { spareServerPastTun(it, location) }
+                spareServersPastTun(windowsSpared(location))
                 exit = verify()
             }
             if (requestGeneration != generation) {
@@ -1376,7 +1381,7 @@ class DesktopVpnManager private constructor(
      * ([windowsSpared]): it keeps the line's first packets off the tun while
      * the route table changes, and lets another program that takes the line's
      * connections over reach the server. A line that comes later has its own
-     * for that program alone ([spareServerPastTun]). A room has none.
+     * for that program alone ([spareServersPastTun]). A room has none.
      */
     private suspend fun startWindowsTun(
         socksPort: Int,
@@ -1396,13 +1401,13 @@ class DesktopVpnManager private constructor(
         // finds its carrier on a network that answers nobody else's.
         val plan = WindowsTunPlan(
             socksPort = socksPort,
-            spared = spared,
+            spared = spared.map { it.address },
             username = login?.username.orEmpty(),
             password = login?.password.orEmpty(),
             sourceInUsername = sourceInUsername,
             holdPrograms = lineBinaryPaths() +
                 listOfNotNull(ProcessHandle.current().info().command().orElse(null)),
-            server = spared.firstOrNull()?.let { heldServer(location.rawLink, it) }
+            servers = spared
         )
         val started = windowsTunController.startTunnel(hev, plan)
         tunProcess = started
@@ -1508,27 +1513,29 @@ class DesktopVpnManager private constructor(
      * ([takeoverKnown]): the route past the tunnel and the way past the hold are
      * that program's, and a name alone must not earn them.
      */
-    private fun windowsSpared(location: LocationConfig): List<String> {
+    private fun windowsSpared(location: LocationConfig): List<HeldServer> {
         if (!takeoverKnown) return emptyList()
         val server = serverEndpoint(location)?.first ?: return emptyList()
-        return listOfNotNull(if (XrayConfig.isIpLiteral(server)) server else lineServer, lineDownload).filter { ':' !in it }
+        val address = (if (XrayConfig.isIpLiteral(server)) server else lineServer) ?: return emptyList()
+        return heldServers(location.rawLink, address, lineDownload)
     }
 
     /**
-     * [address], the server of a line that comes later in a Windows tunnel's
-     * session, gets the route past the tunnel that the first line's was given
-     * when the tunnel came up. The engine needs none, its sockets are held to
-     * the card. A program that takes its connections over dials the server
-     * itself, and without the route what it dials enters the tunnel, so it is
-     * laid where the engine's log has said there is such a program, and nobody
-     * else waits for it. Not to be had, it costs the line and not the session:
-     * the engine says then what stands in its way.
+     * [servers], those of a line that comes later in a Windows tunnel's
+     * session, get the route past the tunnel that the first line's were given
+     * when the tunnel came up, in the place of the line's before. The engine
+     * needs none, its sockets are held to the card. A program that takes its
+     * connections over dials the server itself, and without the route what it
+     * dials enters the tunnel, so it is laid where the engine's log has said
+     * there is such a program, and nobody else waits for it. Not to be had, it
+     * costs the line and not the session: the engine says then what stands in
+     * its way.
      */
-    private suspend fun spareServerPastTun(address: String, location: LocationConfig) {
-        if (!takeoverKnown) return
+    private suspend fun spareServersPastTun(servers: List<HeldServer>) {
+        if (!takeoverKnown || servers.isEmpty()) return
         try {
-            windowsTunController.spare(address)
-            windowsTunController.permitServer(heldServer(location.rawLink, address))
+            windowsTunController.spare(servers.map { it.address })
+            windowsTunController.permitServers(servers)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -1748,7 +1755,7 @@ class DesktopVpnManager private constructor(
                 bindInterface = windowsWayOut,
                 anotherPort = ::allocateVerifyPort,
                 runner = macOsTunController.takeIf { byHelper },
-                beforeLaunch = { spareServerPastTun(it, location) }
+                beforeLaunch = { server, second -> spareServersPastTun(heldServers(location.rawLink, server, second)) }
             )
         )
         lineStartDone()
@@ -2783,7 +2790,7 @@ class DesktopVpnManager private constructor(
                 // and interface: lay it again on the new way out.
                 if (interfaceName != null && sessionLine?.desktopMode == DesktopMode.WindowsTun) {
                     runCatching {
-                        windowsTunController.followWayOut(windowsSpared(line.location).ifEmpty { null })
+                        windowsTunController.followWayOut(windowsSpared(line.location).map { it.address }.ifEmpty { null })
                     }.onFailure { addLog("Windows TUN: the spared routes did not follow the way out: ${it.message}") }
                 }
                 val running = process
@@ -2887,7 +2894,7 @@ class DesktopVpnManager private constructor(
 
             if (next.desktopMode == DesktopMode.LinuxTun && linuxTunController.namesStayInTunnel) {
                 // Once the old line is stopped nobody answers a question.
-                serverEndpoint(location)?.let { (host, _) -> engine.line.learnThroughTunnel(host) }
+                serverNames(location).forEach { engine.line.learnThroughTunnel(it) }
                 if (requestGeneration != generation) return false
             }
 
@@ -3323,7 +3330,7 @@ class DesktopVpnManager private constructor(
             }
             // For a line that runs and carries nothing: the program that takes
             // its connections over may have been heard of only since it started.
-            windowsSpared(line.location).forEach { spareServerPastTun(it, line.location) }
+            spareServersPastTun(windowsSpared(line.location))
             return true
         } catch (_: CancellationException) {
             // The steps shared with the connect say "superseded" by throwing
@@ -4185,7 +4192,7 @@ class DesktopVpnManager private constructor(
         // Heard of inside a Windows tunnel's session: the line's server gets its way past from now.
         val line = sessionLine
         if (!heard && line?.desktopMode == DesktopMode.WindowsTun) {
-            scope.launch { windowsSpared(line.location).forEach { spareServerPastTun(it, line.location) } }
+            scope.launch { spareServersPastTun(windowsSpared(line.location)) }
         }
     }
 

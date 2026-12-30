@@ -619,6 +619,10 @@ data class SubscriptionMetadata(
     }
 }
 
+/** What is known of a list, with [spare] for its spare address where it names none. */
+internal fun SubscriptionMetadata?.withSpare(spare: String?): SubscriptionMetadata? =
+    if (spare == null || !this?.fallbackUrl.isNullOrBlank()) this else (this ?: SubscriptionMetadata()).copy(fallbackUrl = spare)
+
 @Serializable
 data class LocationMetadata(
     val name: String? = null,
@@ -802,11 +806,8 @@ data class LocationEntry(
         )
     }
 
-    private fun LocationMetadata?.withSpare(spare: String?): LocationMetadata? {
-        val known = this?.subscription ?: SubscriptionMetadata()
-        if (spare == null || !known.fallbackUrl.isNullOrBlank()) return this
-        return (this ?: LocationMetadata()).copy(subscription = known.copy(fallbackUrl = spare))
-    }
+    private fun LocationMetadata?.withSpare(spare: String?): LocationMetadata? =
+        if (spare == null) this else (this ?: LocationMetadata()).copy(subscription = this?.subscription.withSpare(spare))
 
     companion object {
         fun from(

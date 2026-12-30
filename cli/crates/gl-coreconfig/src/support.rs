@@ -349,10 +349,11 @@ pub fn second_server(extra: &str) -> Option<String> {
 }
 
 /// `extra` with `address` for its second server. The name it had is the
-/// server's on the wire where nothing else was given: as the TLS server name
-/// and as the Host.
+/// server's on the wire where nothing else was given: as the TLS server name,
+/// and as the Host where there is none of those either. A Host that is not said
+/// is the server name, as Xray has it: the site behind a CDN's name.
 pub fn pin_second_server(extra: &str, address: &str) -> Option<String> {
-    let name = second_server(extra)?;
+    let mut name = second_server(extra)?;
     let mut whole = json_of(extra)?;
     let second = whole[DOWNLOAD].as_object_mut()?;
     for (settings, field) in [
@@ -361,9 +362,11 @@ pub fn pin_second_server(extra: &str, address: &str) -> Option<String> {
         ("xhttpSettings", "host"),
     ] {
         if let Some(by) = second.get_mut(settings).and_then(|by| by.as_object_mut()) {
-            let said = by.get(field).and_then(|said| said.as_str());
-            if said.is_none_or(|said| trim(said).is_empty()) {
-                by.insert(field.to_string(), name.clone().into());
+            match by.get(field).and_then(|said| said.as_str()).map(trim) {
+                Some(said) if !said.is_empty() => name = said.to_string(),
+                _ => {
+                    by.insert(field.to_string(), name.clone().into());
+                }
             }
         }
     }

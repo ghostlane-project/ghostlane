@@ -54,11 +54,14 @@ data class RefusedList(
     @SerialName("closed_until")
     val closedUntilEpochMs: Long? = null
 ) {
-    fun normalized(): RefusedList = copy(
-        subscriptionUrl = ListAddress.of(subscriptionUrl.trim()).address,
-        subscriptionOriginLink = subscriptionOriginLink?.trim()?.ifBlank { null },
-        subscription = subscription?.normalized()?.takeUnless { it.isEmpty() }
-    )
+    fun normalized(): RefusedList {
+        val list = ListAddress.of(subscriptionUrl.trim())
+        return copy(
+            subscriptionUrl = list.address,
+            subscriptionOriginLink = subscriptionOriginLink?.trim()?.ifBlank { null },
+            subscription = subscription.withSpare(list.spare)?.normalized()?.takeUnless { it.isEmpty() }
+        )
+    }
 }
 
 /**

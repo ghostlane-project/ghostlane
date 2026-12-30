@@ -2930,6 +2930,58 @@
       "group": "hy2",
       "line": "hysteria2://p@203.0.113.9:443?sni=s.example&insecure=1&vcn=%20#E",
       "name": "hy2-vcn-blank"
+    },
+    {
+      "expect": {
+        "fingerprint": "chrome",
+        "flow": "",
+        "host": "203.0.113.9",
+        "insecure": false,
+        "label": "E",
+        "plain": false,
+        "port": 443,
+        "publicKey": "",
+        "shortID": "",
+        "sni": "s.example",
+        "transport": {
+          "host": "s.example",
+          "kind": "xhttp",
+          "mode": "auto",
+          "path": "/x",
+          "extra": "{\"downloadSettings\":{\"address\":\"203.0.113.10\",\"network\":\"xhttp\",\"port\":443,\"realitySettings\":{\"fingerprint\":\"chrome\",\"publicKey\":\"K\",\"serverName\":\"r.example\"},\"security\":\"reality\",\"xhttpSettings\":{\"path\":\"/d\"}}}"
+        },
+        "uuid": "00000000-0000-4000-8000-000000000000"
+      },
+      "group": "vless",
+      "line": "vless://00000000-0000-4000-8000-000000000000@203.0.113.9:443?security=tls&sni=s.example&type=xhttp&path=%2Fx&extra=%7B%22downloadSettings%22%3A%7B%22address%22%3A%22203.0.113.10%22%2C%22port%22%3A443%2C%22network%22%3A%22xhttp%22%2C%22security%22%3A%22reality%22%2C%22realitySettings%22%3A%7B%22publicKey%22%3A%22K%22%2C%22serverName%22%3A%22r.example%22%2C%22fingerprint%22%3A%22android%22%7D%2C%22xhttpSettings%22%3A%7B%22path%22%3A%22%2Fd%22%7D%7D%7D#E",
+      "name": "xhttp-second-server-reality-android",
+      "note": "the core has no Reality hello of that name, as for the line itself"
+    },
+    {
+      "expect": {
+        "fingerprint": "chrome",
+        "flow": "",
+        "host": "203.0.113.9",
+        "insecure": false,
+        "label": "E",
+        "plain": false,
+        "port": 443,
+        "publicKey": "",
+        "shortID": "",
+        "sni": "s.example",
+        "transport": {
+          "host": "s.example",
+          "kind": "xhttp",
+          "mode": "auto",
+          "path": "/x",
+          "extra": "{\"downloadSettings\":{\"address\":\"203.0.113.10\",\"network\":\"xhttp\",\"port\":443,\"realitySettings\":{\"fingerprint\":\"chrome\",\"publicKey\":\"K\",\"serverName\":\"r.example\"},\"security\":\"reality\",\"xhttpSettings\":{\"path\":\"/d\"}}}"
+        },
+        "uuid": "00000000-0000-4000-8000-000000000000"
+      },
+      "group": "vless",
+      "line": "vless://00000000-0000-4000-8000-000000000000@203.0.113.9:443?security=tls&sni=s.example&type=xhttp&path=%2Fx&extra=%7B%22downloadSettings%22%3A%7B%22address%22%3A%22203.0.113.10%22%2C%22port%22%3A443%2C%22network%22%3A%22xhttp%22%2C%22security%22%3A%22reality%22%2C%22realitySettings%22%3A%7B%22publicKey%22%3A%22K%22%2C%22serverName%22%3A%22r.example%22%2C%22fingerprint%22%3A%22360%22%7D%2C%22xhttpSettings%22%3A%7B%22path%22%3A%22%2Fd%22%7D%7D%7D#E",
+      "name": "xhttp-second-server-reality-360",
+      "note": "the core has no Reality hello of that name, as for the line itself"
     }
   ]
 }

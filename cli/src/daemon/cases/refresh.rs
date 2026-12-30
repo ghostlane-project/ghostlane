@@ -858,6 +858,74 @@ fn a_line_connected_from_an_older_list_is_compared_with_every_later_one() {
     );
 }
 
+/// A list of three servers in one country, at addresses of `net`.
+fn three(net: &str) -> Vec<u8> {
+    (1..4)
+        .flat_map(|n| {
+            [
+                panel(&format!("{net}.{n}"), "one", "a.example"),
+                b"\n".to_vec(),
+            ]
+            .concat()
+        })
+        .collect()
+}
+
+/// A daemon connecting to the first of [`three`], which does not answer.
+fn on_a_dead_line() -> Rig {
+    let mut rig = Rig::new(three("203.0.113"));
+    rig.world
+        .lock()
+        .expect("world")
+        .dead_probe
+        .insert("front:1".to_string());
+    rig.d.run();
+    assert!(rig.add(LIST_URL).ok);
+    rig
+}
+
+fn address(rig: &Rig) -> String {
+    let live = rig.d.cur.as_ref().expect("a line that is up");
+    live.entry
+        .raw
+        .split(['@', ':'])
+        .nth(2)
+        .expect("a host")
+        .to_string()
+}
+
+#[test]
+fn after_a_line_that_failed_a_stale_list_is_asked_before_the_next() {
+    let mut rig = on_a_dead_line();
+    // The machine was off for longer than the list's hour, and the seller has
+    // moved every server.
+    rig.clock.advance(HOUR);
+    engine::with_body(&rig.world, three("198.51.100"));
+    assert!(rig.connect("DE", "proxy").ok);
+    while !rig.events().contains("front-close") {
+        assert_eq!(fetches(&rig), 1, "asked before a line had failed");
+        rig.step();
+    }
+    rig.wait_state("up");
+    assert_eq!(fetches(&rig), 2);
+    // the one behind the line that failed, as it stands in the new list
+    assert_eq!(address(&rig), "198.51.100.2", "{}", rig.events());
+}
+
+#[test]
+fn a_list_refreshed_by_hand_is_where_the_next_line_comes_from() {
+    let mut rig = on_a_dead_line();
+    assert!(rig.connect("DE", "proxy").ok);
+    while !matches!(rig.d.loop_.as_ref().map(|l| &l.phase), Some(Phase::Confirm)) {
+        rig.step();
+    }
+    engine::with_body(&rig.world, three("198.51.100"));
+    rig.call("refresh");
+    rig.wait_state("up");
+    // the one behind the line that failed, as it stands in the new list
+    assert_eq!(address(&rig), "198.51.100.2", "{}", rig.events());
+}
+
 #[test]
 fn a_refresh_that_fails_keeps_the_list_and_tries_again_later() {
     let mut rig = up();

@@ -1,7 +1,7 @@
 //! The words under a server's name, as other clients' lists write them:
 //! `#Name?serverDescription=<base64 or plain>`.
 
-use base64::engine::general_purpose::{STANDARD_NO_PAD, URL_SAFE_NO_PAD};
+use base64::engine::general_purpose::{STANDARD, STANDARD_NO_PAD, URL_SAFE_NO_PAD};
 use base64::Engine;
 
 use crate::text::one_line;
@@ -50,6 +50,19 @@ fn value_of(text: &str) -> &str {
     let value = next.map_or(text, |(at, _)| &text[..at]);
     let end = value.char_indices().nth(READ_MAX).map(|(at, _)| at);
     &value[..end.unwrap_or(value.len())]
+}
+
+/// `caption` as a link carries it behind the server's name: the base64 of its
+/// UTF-8. One so short that it would be read as the word it is written with
+/// ("5G+", which is `NUcr`) is marked for what it is.
+pub(crate) fn written_caption(caption: &str) -> String {
+    let encoded = STANDARD.encode(caption);
+    let mark = if decoded(&encoded) == caption {
+        ""
+    } else {
+        "base64:"
+    };
+    format!("?{KEY}{mark}{encoded}")
 }
 
 /// The words of a value written in base64 or plain, and none for one that says

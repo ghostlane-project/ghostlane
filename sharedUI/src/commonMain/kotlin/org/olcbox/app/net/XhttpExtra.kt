@@ -6,6 +6,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import org.olcbox.app.net.core.lines.Reality
 
 /**
  * XHTTP's `extra`: the settings of the transport beside host, path and mode,
@@ -45,6 +46,9 @@ internal object XhttpExtra {
     /** The browsers whose TLS hello the core sends by these names; it refuses a name it does not know. */
     private val BROWSERS = setOf("chrome", "firefox", "safari", "ios", "android", "edge", "360", "qq", "random", "randomized")
 
+    /** Those of them it has a Reality hello of, the ones a line's own server is asked with too. */
+    private val REALITY_BROWSERS = BROWSERS.filterTo(mutableSetOf()) { Reality.hello(it) == it }
+
     /** The names two settings had in Xray before the ones it has now. */
     private val OLDER_NAMES = mapOf("sessionPlacement" to "sessionIDPlacement", "sessionKey" to "sessionIDKey")
 
@@ -71,22 +75,28 @@ internal object XhttpExtra {
     fun downloadServer(extra: String?): String? =
         read(extra).obj(DOWNLOAD).text("address").ifEmpty { null }
 
+    /** The port of that second server. */
+    fun downloadPort(extra: String?): Int? = read(extra).obj(DOWNLOAD).text("port").toIntOrNull()
+
     /**
      * [extra] with [address] for its second server. The name it had is the
-     * server's on the wire where nothing else was given: as the TLS server name
-     * and as the Host.
+     * server's on the wire where nothing else was given: as the TLS server
+     * name, and as the Host where there is none of those either. A Host that is
+     * not said is the server name, as Xray has it: the site behind a CDN's name.
      */
     fun pinDownload(extra: String, address: String): String {
         val whole = read(extra)
         val second = whole.obj(DOWNLOAD)
-        val name = JsonPrimitive(second.text("address"))
-        fun named(key: String, field: String): JsonElement? {
+        fun named(key: String, field: String, name: String): JsonObject? {
             val settings = second[key] as? JsonObject ?: return null
-            return if (settings.text(field).isEmpty()) JsonObject(settings + (field to name)) else settings
+            return if (settings.text(field).isEmpty()) JsonObject(settings + (field to JsonPrimitive(name))) else settings
         }
-        val written = listOf("tlsSettings" to "serverName", "realitySettings" to "serverName", "xhttpSettings" to "host")
-            .mapNotNull { (key, field) -> named(key, field)?.let { key to it } }
-        val pinned = JsonObject(second + written + ("address" to JsonPrimitive(address)))
+        val hostname = second.text("address")
+        val guards = listOf("tlsSettings", "realitySettings")
+            .mapNotNull { key -> named(key, "serverName", hostname)?.let { key to it } }
+        val site = guards.firstOrNull()?.second?.text("serverName") ?: hostname
+        val transport = named("xhttpSettings", "host", site)?.let { mapOf("xhttpSettings" to it) }.orEmpty()
+        val pinned = JsonObject(second + guards + transport + ("address" to JsonPrimitive(address)))
         return sorted(JsonObject(whole + (DOWNLOAD to pinned))).toString()
     }
 
@@ -116,11 +126,11 @@ internal object XhttpExtra {
             "tls" -> {
                 if (tls.text("echConfigList").isNotEmpty()) return refused(HIDDEN_NAME)
                 out["security"] = JsonPrimitive(security)
-                out["tlsSettings"] = guard(tls, TLS)
+                out["tlsSettings"] = guard(tls, TLS, BROWSERS)
             }
             "reality" -> {
                 out["security"] = JsonPrimitive(security)
-                out["realitySettings"] = guard(said.obj("realitySettings"), REALITY)
+                out["realitySettings"] = guard(said.obj("realitySettings"), REALITY, REALITY_BROWSERS)
             }
             else -> if (!plain) return refused(UNPROTECTED)
         }
@@ -137,12 +147,12 @@ internal object XhttpExtra {
         return Half(JsonObject(out))
     }
 
-    /** TLS's or Reality's settings: of [said] what [keys] name, a browser the core does not know read as Chrome. */
-    private fun guard(said: JsonObject, keys: Set<String>): JsonObject {
+    /** TLS's or Reality's settings: of [said] what [keys] name, a browser that is none of [browsers] read as Chrome. */
+    private fun guard(said: JsonObject, keys: Set<String>, browsers: Set<String>): JsonObject {
         val kept = said.only(keys)
         val browser = kept.text("fingerprint").lowercase()
         if (browser.isEmpty()) return JsonObject(kept - "fingerprint")
-        return JsonObject(kept + ("fingerprint" to JsonPrimitive(browser.takeIf { it in BROWSERS } ?: "chrome")))
+        return JsonObject(kept + ("fingerprint" to JsonPrimitive(browser.takeIf { it in browsers } ?: "chrome")))
     }
 
     /** XHTTP's settings in [said] under the names the core reads. The Host header is the link's `host`: here it is refused. */

@@ -78,8 +78,17 @@ object CoreLines {
     }
 
     /** The address [spec]'s answers come from where that is a second server's (XHTTP's `downloadSettings`), or null. */
-    fun downloadServer(spec: OutboundSpec): String? =
-        XhttpExtra.downloadServer(((spec as? OutboundSpec.Vless)?.transport as? TransportSpec.Xhttp)?.extra)
+    fun downloadServer(spec: OutboundSpec): String? = XhttpExtra.downloadServer(extraOf(spec))
+
+    /** The port that second server is dialled at; null for none. */
+    fun downloadPort(spec: OutboundSpec): Int? = XhttpExtra.downloadPort(extraOf(spec))
+
+    private fun extraOf(spec: OutboundSpec): String? =
+        ((spec as? OutboundSpec.Vless)?.transport as? TransportSpec.Xhttp)?.extra
+
+    /** The hostnames somebody has to look up before [spec] is dialled: its server's, and its second server's. */
+    fun hostnames(spec: OutboundSpec): List<String> =
+        listOfNotNull(spec.host.takeIf { it.isNotBlank() && !XrayConfig.isIpLiteral(it) }, downloadName(spec)).distinct()
 
     /** That second server while it is a hostname, which the caller resolves as it does the first ([pinDownload]); null for none. */
     fun downloadName(spec: OutboundSpec): String? = downloadServer(spec)?.takeIf { !XrayConfig.isIpLiteral(it) }

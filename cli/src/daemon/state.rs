@@ -881,6 +881,8 @@ impl Daemon {
             candidates: Vec::new(),
             at: 0,
             any_up: false,
+            failed: false,
+            renewed: false,
             bringing: None,
         });
         self.state = "connecting".to_string();
@@ -1081,6 +1083,7 @@ impl Daemon {
                                     return;
                                 }
                                 loop_state.any_up = false;
+                                loop_state.renewed = false;
                                 loop_state.candidates = if loop_state.round == 0 {
                                     self.order_by_last_good(&loop_state.sel, candidates)
                                 } else {
@@ -1094,6 +1097,10 @@ impl Daemon {
                         }
                     }
                 }
+            }
+            Phase::TryNext if loop_state.renewed => {
+                loop_state.phase = Phase::Resolve;
+                self.next_at = Some(now);
             }
             Phase::TryNext => {
                 if loop_state.at >= loop_state.candidates.len() {
@@ -1133,6 +1140,7 @@ impl Daemon {
                         let selection = loop_state.sel.clone();
                         self.mark_up(&selection, live);
                         loop_state.any_up = true;
+                        loop_state.failed = false;
                         loop_state.bringing = None;
                         loop_state.phase = Phase::Up;
                         self.next_at = Some(now + self.deps.probe_interval_ms);
@@ -1148,6 +1156,7 @@ impl Daemon {
                         self.log(&format!("{}: {why}", bringing.entry.label));
                         self.set_state("connecting", &why, Some(&bringing.entry));
                         loop_state.bringing = None;
+                        loop_state.failed = true;
                         loop_state.at += 1;
                         loop_state.phase = Phase::TryNext;
                         self.next_at = Some(now);
