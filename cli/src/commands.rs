@@ -96,8 +96,8 @@ Adds a subscription and fetches it at once. <source> is one of:
   one line            'olcrtc://dion?vp8channel@…#<key>$DE · olcRTC', a vless:// or a
                       hysteria2:// (hy2://) line, as a provider hands them out
 
-The list is refreshed on the interval the provider announces (default every
-24 h) and on 'ghostlane refresh'. The URL is a credential: it is stored
+The list is refreshed by itself on the interval the provider announces (every
+hour when it announces none) and on 'ghostlane refresh'. The URL is a credential: it is stored
 root-only under /var/lib/ghostlane and never printed in full. Typed into the
 command it stays in the shell's history, and with sudo in the system's log:
 'ghostlane add -' and the menu keep it out of both.
@@ -113,8 +113,8 @@ Examples:
 const HELP_LIST: &str = r#"ghostlane list [--json]
 
 Shows every line of every subscription: its index (for 'connect <index>'),
-country, kind (olcrtc, vless, hysteria2), carrier and label; a column with
-nothing in it is left out. A line this version cannot connect (VLESS over
+country, kind (olcrtc, vless, hysteria2), carrier, label and the provider's
+description of it; a column with nothing in it is left out. A line this version cannot connect (VLESS over
 grpc/ws, trojan, shadowsocks, vmess, socks5) is listed with a note saying why.
 A list whose provider turned this device away has no lines, and the reason is
 printed under the table.
@@ -189,7 +189,8 @@ again) and clears the stored selection, so nothing reconnects at boot.
 
 const HELP_REFRESH: &str = r#"ghostlane refresh
 
-Re-fetches every subscription now. A refresh never disconnects by itself;
+Re-fetches every subscription now; the service also does so on its own at the
+times 'status' shows. A refresh never disconnects by itself;
 if the connected room or key was rotated, the daemon reconnects to the new one.
 A list that could not be fetched, or whose provider turned this device away,
 is named with the reason.
@@ -1142,11 +1143,20 @@ pub(crate) fn print_list(shell: &mut Shell<'_>, entries: &[EntryView], note: &st
                     entry.kind.clone(),
                     entry.carrier.clone(),
                     plain(&entry.label),
+                    plain(&entry.caption),
                     plain(&entry.problem),
                 ]
             })
             .collect();
-        let heading = ["#", "COUNTRY", "KIND", "CARRIER", "LABEL", "NOTE"];
+        let heading = [
+            "#",
+            "COUNTRY",
+            "KIND",
+            "CARRIER",
+            "LABEL",
+            "DESCRIPTION",
+            "NOTE",
+        ];
         for (at, line) in terminal::table(&heading, &rows).into_iter().enumerate() {
             let line = if at == 0 {
                 shell.paint(Tone::Strong, &line)
@@ -1451,6 +1461,33 @@ pub fn apply_proxy_env(
     Ok(true)
 }
 
+/// Puts the list the daemon starts with into the config, and gives the address
+/// it is filed under: without what stands behind `#`, where a spare one is.
+fn start_list(config: &mut Config, written: &str) -> String {
+    let (url, spare) = match written.starts_with("https://") {
+        true => gl_links::split_list_address(written),
+        false => (written.to_string(), String::new()),
+    };
+    let added = config
+        .subscriptions
+        .iter_mut()
+        .find(|list| list.url == url || list.url == written);
+    if let Some(list) = added {
+        if !spare.is_empty() {
+            list.fallback_url = spare;
+        }
+        return list.url.clone();
+    }
+    config.subscriptions.push(Subscription {
+        url: url.clone(),
+        fallback_url: spare,
+        added_at: Timestamp::now(),
+        interval_hours: 1,
+        ..Subscription::default()
+    });
+    url
+}
+
 /// The list the daemon starts with. The address is a credential, so besides
 /// `--subscription` (first, as it always was) it can come from a file
 /// (`--subscription-file`), from `GHOSTLANE_SUBSCRIPTION` or from the file
@@ -1577,21 +1614,10 @@ fn run_daemon(args: &[String], shell: &mut Shell<'_>) -> u8 {
     };
     let selector = flags.value("connect");
     if !subscription.is_empty() {
-        if !config
-            .subscriptions
-            .iter()
-            .any(|list| list.url == subscription)
-        {
-            config.subscriptions.push(Subscription {
-                url: subscription.to_string(),
-                added_at: Timestamp::now(),
-                interval_hours: 24,
-                ..Subscription::default()
-            });
-        }
+        let subscription = start_list(&mut config, &subscription);
         if !selector.is_empty() {
             config.selection = Some(Selection {
-                subscription: subscription.to_string(),
+                subscription,
                 selector: selector.to_string(),
                 mode: mode.to_string(),
                 kill_switch,
@@ -1656,5 +1682,34 @@ fn run_daemon(args: &[String], shell: &mut Shell<'_>) -> u8 {
             sayln!(stderr, "control socket: {err}");
             1
         }
+    }
+}
+
+#[cfg(test)]
+mod start_list_tests {
+    use super::*;
+
+    #[test]
+    fn a_list_the_daemon_starts_with_is_filed_without_what_stands_behind_the_hash() {
+        let mut config = Config::defaults();
+        let written = "https://sub.example/a#Acme?fallback-url=https%3A%2F%2Fspare.example%2Fa";
+        for _ in 0..2 {
+            assert_eq!(start_list(&mut config, written), "https://sub.example/a");
+        }
+        assert_eq!(config.subscriptions.len(), 1);
+        assert_eq!(
+            config.subscriptions[0].fallback_url,
+            "https://spare.example/a"
+        );
+
+        // one filed with its `#` by an earlier version stays as it is filed
+        let mut config = Config::defaults();
+        config.subscriptions.push(Subscription {
+            url: "https://sub.example/b#Acme".to_string(),
+            ..Subscription::default()
+        });
+        let filed = start_list(&mut config, "https://sub.example/b#Acme");
+        assert_eq!(filed, "https://sub.example/b#Acme");
+        assert_eq!(config.subscriptions.len(), 1);
     }
 }

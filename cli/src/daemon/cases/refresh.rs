@@ -681,3 +681,258 @@ pub fn scrub() {
         "{panel}"
     );
 }
+
+// ---- the list refreshed by itself ---------------------------------------
+
+const HOUR: i64 = 3_600_000;
+const MINUTE: i64 = 60_000;
+
+/// Moves time on and lets the daemon do what came due meanwhile.
+fn pass(rig: &mut Rig, ms: i64) {
+    rig.clock.advance(ms);
+    for _ in 0..8 {
+        rig.d.tick();
+    }
+}
+
+fn fetches(rig: &Rig) -> usize {
+    rig.world.lock().expect("world").fetches
+}
+
+/// A daemon with the partner's list added and its DE line up.
+fn up() -> Rig {
+    let mut rig = Rig::partner();
+    rig.d.run();
+    assert!(rig.add(LIST_URL).ok);
+    assert!(rig.connect("DE", "proxy").ok);
+    rig.wait_state("up");
+    rig
+}
+
+fn body_of(rig: &Rig) -> String {
+    String::from_utf8(rig.world.lock().expect("world").body.clone()).expect("text")
+}
+
+#[test]
+fn a_refresh_comes_by_itself_at_its_time_and_not_earlier() {
+    let mut rig = Rig::partner();
+    rig.d.run();
+    rig.add(LIST_URL);
+    assert_eq!(fetches(&rig), 1);
+    // the only thing an idle daemon with a list waits for
+    let due = rig.clock.millis() + HOUR;
+    assert_eq!(rig.d.next_deadline(), Some(due));
+    pass(&mut rig, HOUR - 1);
+    assert_eq!(fetches(&rig), 1);
+    pass(&mut rig, 1);
+    assert_eq!(fetches(&rig), 2);
+    pass(&mut rig, HOUR);
+    assert_eq!(fetches(&rig), 3);
+}
+
+#[test]
+fn a_daemon_that_starts_again_asks_a_stale_list_and_leaves_a_fresh_one() {
+    let mut rig = Rig::partner();
+    rig.d.run();
+    rig.add(LIST_URL);
+    rig.clock.advance(HOUR / 2);
+    rig.restart();
+    rig.d.run();
+    pass(&mut rig, 0);
+    assert_eq!(fetches(&rig), 1);
+    rig.clock.advance(HOUR);
+    rig.restart();
+    rig.d.run();
+    pass(&mut rig, 0);
+    assert_eq!(fetches(&rig), 2);
+}
+
+#[test]
+fn a_refresh_by_itself_keeps_a_line_that_did_not_change() {
+    let mut rig = up();
+    pass(&mut rig, HOUR);
+    assert_eq!(fetches(&rig), 2);
+    // only the words under the names are new: the line is the same one
+    let said: String = body_of(&rig)
+        .lines()
+        .map(|line| format!("{line}?serverDescription=new\n"))
+        .collect();
+    engine::with_body(&rig.world, said.into_bytes());
+    pass(&mut rig, HOUR);
+    pass(&mut rig, 1_000);
+    assert_eq!(fetches(&rig), 3);
+    assert_eq!(rig.status().state, "up");
+    assert!(!rig.events().contains("engine-stop"), "{}", rig.events());
+}
+
+#[test]
+fn a_refresh_by_itself_connects_a_rotated_room_again() {
+    let mut rig = up();
+    let rotated = body_of(&rig).replacen(
+        "https://my.mts-link.ru/j/1/5092358972",
+        "https://my.mts-link.ru/j/1/1111111111",
+        1,
+    );
+    engine::with_body(&rig.world, rotated.into_bytes());
+    pass(&mut rig, HOUR);
+    rig.pump_until(|d| d.state == "up");
+    assert!(
+        rig.events()
+            .contains("engine:mtslink@https://my.mts-link.ru/j/1/1111111111"),
+        "{}",
+        rig.events()
+    );
+}
+
+#[test]
+fn a_refresh_that_fails_keeps_the_list_and_tries_again_later() {
+    let mut rig = up();
+    engine::set_error(&rig.world, Some("list: HTTP 502".to_string()));
+    pass(&mut rig, HOUR);
+    assert_eq!(fetches(&rig), 2);
+    assert_eq!(rig.entries().len(), 64);
+    let sub = rig.status().subscriptions.remove(0);
+    assert!(sub.error.contains("502"), "{sub:?}");
+    // the next attempt is what status says, and it is ahead
+    assert_eq!(
+        sub.next_refresh,
+        engine::timestamp((rig.clock.millis() + 5 * MINUTE) / 1000).to_rfc3339()
+    );
+    pass(&mut rig, 5 * MINUTE - 1);
+    assert_eq!(fetches(&rig), 2);
+    pass(&mut rig, 1);
+    assert_eq!(fetches(&rig), 3);
+    // a list that stays dead is asked less often
+    pass(&mut rig, 5 * MINUTE);
+    assert_eq!(fetches(&rig), 3);
+    pass(&mut rig, 5 * MINUTE);
+    assert_eq!(fetches(&rig), 4);
+    engine::set_error(&rig.world, None);
+    pass(&mut rig, HOUR);
+    assert!(rig.status().subscriptions[0].error.is_empty());
+    assert!(!rig.events().contains("engine-stop"), "{}", rig.events());
+}
+
+#[test]
+fn an_answer_with_nothing_readable_keeps_the_list_that_was_there() {
+    for body in [
+        "",
+        "<html>\n<a href=\"https://panel.example\">502</a>\n</html>",
+        "{}",
+    ] {
+        let mut rig = up();
+        engine::with_body(&rig.world, body.as_bytes().to_vec());
+        let response = rig.call("refresh");
+        assert!(response.message.contains("not refreshed"), "{response:?}");
+        assert_eq!(rig.entries().len(), 64, "{body:?}");
+        pass(&mut rig, HOUR);
+        assert_eq!(rig.entries().len(), 64, "{body:?}");
+        assert_eq!(rig.status().state, "up");
+    }
+}
+
+#[test]
+fn a_list_of_configs_is_read_as_the_app_reads_it() {
+    let config = r#"{"outbounds":[{"type":"vless","tag":"DE box","server":"203.0.113.9",
+        "server_port":443,"uuid":"00000000-0000-4000-8000-000000000000"}]}"#;
+    for body in [
+        config.to_string(),
+        format!("#profile-title: Acme\n{config}"),
+    ] {
+        let mut rig = Rig::new(body.into_bytes());
+        let response = rig.add(LIST_URL);
+        assert!(response.ok, "{response:?}");
+        let entries = rig.entries();
+        assert_eq!(entries.len(), 1, "{entries:?}");
+        assert_eq!(
+            (entries[0].label.as_str(), entries[0].kind.as_str()),
+            ("DE box", "vless")
+        );
+    }
+}
+
+#[test]
+fn an_add_link_holds_the_address_percent_encoded_or_as_it_is() {
+    for link in [
+        "ghostlane://add/https%3A%2F%2Fsub.example%2Fsub%2Fa%2Fb%3Fc%3Dolcbox",
+        "Ghostlane://import/https%3a%2f%2fsub.example%2fsub%2fa%2fb%3fc%3dolcbox",
+        "ghostlane://add/https://sub.example/sub/a/b?c=olcbox",
+    ] {
+        let mut rig = Rig::partner();
+        let response = rig.add(link);
+        assert!(response.ok, "{link}: {response:?}");
+        assert_eq!(rig.d.cfg.subscriptions[0].url, LIST_URL, "{link}");
+    }
+}
+
+#[test]
+fn a_spare_address_is_asked_when_the_lists_own_gives_nothing() {
+    const SPARE: &str = "https://spare.example/x";
+    let written = format!("{LIST_URL}#Acme?fallback-url=https%3A%2F%2Fspare.example%2Fx");
+    let mut rig = Rig::partner();
+    engine::fetch_errs_lock(&rig.world)
+        .fetch_errs
+        .insert(LIST_URL.to_string(), "list: fetch: timeout".to_string());
+    rig.d.run();
+    let response = rig.add(&written);
+    assert!(
+        response.ok
+            && response.message.contains("64 entries")
+            && response.message.contains("sub.example")
+            && response.message.contains("spare.example"),
+        "{response:?}"
+    );
+    assert_eq!(fetches(&rig), 2);
+    let stored = store::load(&rig.dir.join("config.yaml")).expect("a config");
+    assert_eq!(stored.subscriptions[0].url, LIST_URL);
+    assert_eq!(stored.subscriptions[0].fallback_url, SPARE);
+    assert_eq!(rig.add(&written).message, "already added");
+
+    // the list stays filed under its own address, and the spare is kept
+    pass(&mut rig, HOUR);
+    assert_eq!(fetches(&rig), 4);
+    assert!(rig.status().subscriptions[0].error.is_empty());
+    assert_eq!(rig.d.cfg.subscriptions[0].fallback_url, SPARE);
+
+    // neither answers
+    engine::set_error(&rig.world, Some("list: HTTP 404".to_string()));
+    rig.call("refresh");
+    assert_eq!(rig.entries().len(), 64);
+    let sub = rig.status().subscriptions.remove(0);
+    assert!(!sub.error.is_empty(), "{sub:?}");
+    assert!(rig.remove(&written).ok);
+}
+
+#[test]
+fn a_refusal_is_an_answer_and_the_spare_is_not_asked() {
+    let mut rig = Rig::partner();
+    rig.world.lock().expect("world").refusal = Some(refusal(REFUSAL_LIMIT, LIMIT_SENTENCE));
+    rig.add(&format!(
+        "{LIST_URL}#?fallback-url=https%3A%2F%2Fspare.example%2Fx"
+    ));
+    assert_eq!(fetches(&rig), 1);
+}
+
+#[test]
+fn a_caption_stands_beside_the_name_and_is_no_part_of_it() {
+    let body = format!(
+        "{}\nolcrtc://dion?vp8channel@room#{}$\u{1f1eb}\u{1f1f7} Paris?serverDescription=UXVpY2s=\n",
+        VLESS_SOLO.replace("#solo", "#DE%20one?serverDescription=Fast%20one"),
+        "ab".repeat(32)
+    );
+    let mut rig = Rig::new(body.into_bytes());
+    rig.add(LIST_URL);
+    let entries = rig.entries();
+    let got: Vec<(&str, &str, &str)> = entries
+        .iter()
+        .map(|e| (e.label.as_str(), e.caption.as_str(), e.country.as_str()))
+        .collect();
+    assert_eq!(
+        got,
+        [
+            ("DE one", "Fast one", "DE"),
+            ("\u{1f1eb}\u{1f1f7} Paris", "Quick", "FR")
+        ]
+    );
+    assert!(rig.connect("DE one", "proxy").ok);
+}

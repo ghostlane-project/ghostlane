@@ -75,6 +75,8 @@ pub struct Hy2Line {
 pub struct Entry {
     pub id: String,
     pub label: String,
+    /// The words the list writes under the name, empty for none.
+    pub caption: String,
     pub country: String,
     pub kind: Kind,
     pub raw: String,
@@ -141,12 +143,55 @@ pub type DecryptRef<'a> = Option<&'a dyn Fn(&str) -> Option<Vec<u8>>>;
 /// when the build has a key. A list's own `#` and `##` lines say things about
 /// it and are no servers: they are not among them.
 pub fn decode_body(body: &[u8], decrypt: DecryptRef<'_>) -> Vec<String> {
+    let plain = decoded_text(body, decrypt);
+    if let Some(links) = configs_of(&plain) {
+        return links;
+    }
+    plain
+        .replace("\r\n", "\n")
+        .split('\n')
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .filter(|line| !gl_links::says_of_the_list(line))
+        .map(str::to_string)
+        .collect()
+}
+
+/// The links of a body that is whole configs of another client, as the app
+/// reads it. JSON has no comments: the lines a seller writes above it go first.
+fn configs_of(text: &str) -> Option<Vec<String>> {
+    gl_links::configs::links_of(text).or_else(|| {
+        let bare: Vec<&str> = text
+            .lines()
+            .filter(|line| !line.trim_start().starts_with('#'))
+            .collect();
+        gl_links::configs::links_of(&bare.join("\n"))
+    })
+}
+
+/// Whether the body names a server, of a kind this version connects or not. An
+/// error page, an empty body and a config without servers name none.
+pub fn names_a_server(body: &[u8], decrypt: DecryptRef<'_>) -> bool {
+    decode_body(body, decrypt).iter().any(|line| {
+        line.split_once("://").is_some_and(|(scheme, _)| {
+            scheme.starts_with(|c: char| c.is_ascii_alphabetic())
+                && scheme
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'))
+                && !scheme.eq_ignore_ascii_case("http")
+                && !scheme.eq_ignore_ascii_case("https")
+        })
+    })
+}
+
+/// The body as text: as it came, or out of its base64 or its encryption.
+pub fn decoded_text(body: &[u8], decrypt: DecryptRef<'_>) -> String {
     let text = String::from_utf8_lossy(body).into_owned();
     let compact: String = text
         .chars()
         .filter(|c| !matches!(c, '\n' | '\r' | ' ' | '\t'))
         .collect();
-    let plain = if text.contains("://") {
+    if text.contains("://") {
         text
     } else if let Some(verified) = decrypt.and_then(|d| d(&compact)) {
         String::from_utf8_lossy(&verified).into_owned()
@@ -154,14 +199,7 @@ pub fn decode_body(body: &[u8], decrypt: DecryptRef<'_>) -> Vec<String> {
         decoded
     } else {
         text
-    };
-    plain
-        .replace("\r\n", "\n")
-        .split('\n')
-        .map(str::trim)
-        .filter(|line| !line.is_empty() && !line.starts_with('#'))
-        .map(str::to_string)
-        .collect()
+    }
 }
 
 fn base64_text(text: &str) -> Option<String> {
@@ -298,11 +336,23 @@ pub fn entries(sub_url: &str, lines: &[String]) -> Vec<Entry> {
                 problem,
             )
         };
-        let label = gl_links::plain_name(&label);
+        let (name, caption) = gl_links::split_caption(&label);
         let host = match &parsed {
             Parsed::Vless(line) => Some(line.host.as_str()),
             Parsed::Hy2(line) => Some(line.host.as_str()),
             _ => None,
+        };
+        let label = gl_links::plain_name(&name);
+        // A line whose name is all caption is called as one with no name.
+        let label = if !label.is_empty() {
+            label
+        } else if let Parsed::Olcrtc(line) = &parsed {
+            line.room.clone()
+        } else {
+            host.map_or_else(
+                || fragment_label(raw.split('#').next().unwrap_or(raw)),
+                str::to_string,
+            )
         };
         let problem = if fetched && host.is_some_and(gl_links::is_this_device) {
             "a server on this machine is not taken from a list".to_string()
@@ -321,6 +371,7 @@ pub fn entries(sub_url: &str, lines: &[String]) -> Vec<Entry> {
         out.push(Entry {
             id: entry_id(sub_url, &label, *ordinal),
             label,
+            caption,
             country,
             kind,
             raw: raw.clone(),
@@ -736,7 +787,7 @@ pub fn import_payload(source: &str) -> String {
         }
         let prefix = format!("{host}/");
         if rest.len() >= prefix.len() && rest[..prefix.len()].eq_ignore_ascii_case(&prefix) {
-            return rest[prefix.len()..].to_string();
+            return gl_links::added_address(&rest[prefix.len()..]);
         }
     }
     text.to_string()

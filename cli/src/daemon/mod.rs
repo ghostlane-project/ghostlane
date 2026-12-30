@@ -13,6 +13,7 @@ pub mod engine;
 pub mod links;
 mod names;
 pub mod program;
+mod refresh;
 pub mod routes;
 pub mod scrub;
 mod state;
@@ -223,6 +224,8 @@ pub struct Daemon {
     /// The own-address rules are in, without the kill switch.
     pub(crate) own_rules: bool,
     pub(crate) names_outside: bool,
+    /// When each list is to be asked again, by its address.
+    pub(crate) due: BTreeMap<String, refresh::Due>,
 }
 
 /// One connection attempt, from resolving the selection to the next round.
@@ -301,6 +304,7 @@ impl Daemon {
             tun_watcher: None,
             own_rules: false,
             names_outside: false,
+            due: BTreeMap::new(),
         }
     }
 
@@ -344,14 +348,23 @@ impl Daemon {
         self.dispatch(request)
     }
 
-    /// One step at the current instant. Cases advance the clock to
-    /// `next_deadline()` and step again until the state they want is reached.
+    /// What is due at the current instant: a step of the connect loop, and one
+    /// list to fetch. Cases advance the clock to `next_deadline()` and tick
+    /// again until the state they want is reached.
     pub fn tick(&mut self) {
-        self.step();
+        let now = self.now_ms();
+        if self.next_at.is_some_and(|at| at <= now) {
+            self.step();
+        }
+        self.refresh_due();
+        self.plan_refreshes();
     }
 
     pub fn next_deadline(&self) -> Option<i64> {
-        self.next_at
+        [self.next_at, self.next_refresh_at()]
+            .into_iter()
+            .flatten()
+            .min()
     }
 
     pub fn run(&mut self) {
