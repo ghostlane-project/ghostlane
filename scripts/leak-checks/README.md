@@ -65,6 +65,10 @@ way, then one `FAIL` line each.
 | `was not seen ... take the exception out` | what `known.json` allows no longer happens |
 | `goes on to the end`, `keeps only the beginning`, `clock` | the capture itself cannot be trusted |
 
+A browser whose page has to be seen and was not is started anew with a fresh profile, up to three times
+(`browsers.py`): now and then a fresh Firefox opens no page at all. The log then says `start 1: its page was
+not seen`. A page that the tunnel loses is lost each time, and the run is red.
+
 A seen `system`, `http` or other TCP question may be its connection attempt alone: a connection nobody
 answers never carries its mark, so `judge.py` also knows a question by its sockets.
 
