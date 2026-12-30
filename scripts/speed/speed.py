@@ -13,7 +13,8 @@ The parts, as the release uses them:
   speed.py fetch <dir>                    the other engines, the servers and the routing lists of engines.json
   speed.py release <dir> [--version V] [--before]
                                           Ghostlane's engine of a release: the latest one, V, or the one before V
-  speed.py latest                         prints the version of the latest one
+  speed.py latest [--version V] [--before]
+                                          prints the version of the latest one, or of the one before it or before V
   speed.py measure --engines <dir> --ghostlane <ghostlane-engine> --out <file.json>
                    [--previous <ghostlane-engine>] [--lines reality,...] [--tries 5] [--seconds 4]
   speed.py pins                           engines.json with the newest release of each project, for a person to look at
@@ -82,6 +83,7 @@ RELEASE_KEY = os.path.join(HERE, "..", "..", "cli", "packaging", "cli-release.pu
 # a full TLS 1.3 record as it is on the wire: its head, 16 KB, the kind of what is in it and the tag
 RECORD = 5 + (1 << 14) + 17
 RECORDS = 64
+ROOM_HOST = "GATE_JITSI_HOSTS"  # where scripts/gate-jitsi.sh says its host is
 # out of the archive of sing-box's rule sets: the file it becomes, and its name there
 RULE_SETS = {"names.srs": "rule-set-geosite/geosite-%s.srs" % speed_lines.NAMES,
              "addresses.srs": "rule-set-geoip/geoip-%s.srs" % speed_lines.ADDRESSES}
@@ -645,7 +647,8 @@ def make_keys(xray, folder):
     with open(cert) as f:
         cert_sha256 = hashlib.sha256(ssl.PEM_cert_to_DER_cert(f.read())).hexdigest()
     return {"private": private, "public": public, "short_id": "ab12cd34", "uuid": str(uuid.uuid4()), "password": os.urandom(12).hex(),
-            "ss_key": base64.b64encode(os.urandom(16)).decode(), "relay_port": free_ports(1)[0], "cert": cert, "cert_key": cert_key, "cert_sha256": cert_sha256,
+            "ss_key": base64.b64encode(os.urandom(16)).decode(), "relay_port": free_ports(1)[0], "cert": cert,
+            "room": "https://%s/speed%s" % (os.environ.get(ROOM_HOST), os.urandom(6).hex()), "room_key": os.urandom(32).hex(), "cert_key": cert_key, "cert_sha256": cert_sha256,
             "target": borrowed_site(folder)}
 
 
@@ -665,6 +668,10 @@ def start_server(line, programs, keys, port, folder, cpus):
         settings = {"listen": "127.0.0.1:%d" % port, "tls": {"cert": keys["cert"], "key": keys["cert_key"]},
                     "auth": {"type": "password", "password": keys["password"]}}
         command = [programs + "/hysteria", "server", "-c", path]
+    elif kind == "olcrtc":
+        settings = speed_lines.room_server(keys)
+        # a build for tests alone goes to an address like the payload's, and only when it is told so
+        command = ["env", "OLCRTC_TEST_ALLOW_PRIVATE_TARGETS=1", programs + "/olcrtc", path]
     else:
         settings = {"log": {"loglevel": "error", "access": "none"}, "inbounds": [speed_lines.server_inbound(line, port, keys)],
                     # unless it is told so, an Xray server takes nobody to an address like the payload's
@@ -883,6 +890,9 @@ def run_lines(args, programs, keys, server_port, socks_port, ports, engine_cpu, 
     Way.socks = socks_port
     lists = os.path.join(os.path.abspath(args.engines), speed_lines.LISTS)
     for line in args.lines.split(","):
+        if line in speed_lines.OWN and line not in own_lines():
+            say("%s: left out, what it needs is not here (docs/speed.md)" % line)
+            continue
         clients = speed_lines.carriers(line, [name for name in CLIENTS if name in programs])
         table = results["lines"][line] = {name: {"tries": [], "failed": 0, "error": None} for name in clients}
         try:
@@ -950,15 +960,19 @@ def run(args):
 
 
 def own_lines():
-    """Ghostlane's own lines that can be measured here: the relay's needs coturn, which no project of engines.json has."""
-    return [line for line in speed_lines.OWN if line != "relay" or shutil.which("turnserver")]
+    """Ghostlane's own lines that can be measured here: the relay's needs coturn, olcRTC's a video call, and engines.json
+    has neither."""
+    here = {"relay": shutil.which("turnserver"), "olcrtc": os.environ.get(ROOM_HOST)}
+    return [line for line in speed_lines.OWN if here[line]]
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parts = parser.add_subparsers(dest="part", required=True)
     parts.add_parser("fetch").add_argument("folder")
-    parts.add_parser("latest")
+    newest = parts.add_parser("latest")
+    newest.add_argument("--version", help="take this one for the latest")
+    newest.add_argument("--before", action="store_true", help="the release before it")
     parts.add_parser("pins")
     reader = parts.add_parser("pages")  # what `measure` starts beside the eight downloads
     reader.add_argument("socks", type=int)
@@ -990,7 +1004,8 @@ def main():
     elif args.part == "pages":
         pages(args.socks, args.port, args.seconds, args.tls)
     elif args.part == "latest":
-        print(latest())
+        version = args.version or latest()
+        print(before(version, releases()) or "" if args.before else version)
     elif args.part == "run":
         run(args)
     elif args.part == "release":

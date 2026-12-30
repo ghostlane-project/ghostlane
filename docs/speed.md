@@ -72,6 +72,11 @@ what is encrypted already. The line *not HTTPS inside* is the same without it.
 they are held against the release before. *Hysteria 2 through a TURN relay* has
 [coturn](https://github.com/coturn/coturn) between the engine and the server, taken from the
 system's packages: `sudo apt install coturn` before the script, or the line is left out.
+*olcRTC inside a video call* needs a call and is measured on GitHub alone: the job starts a
+Jitsi Meet of its own, with a server of ours in the room. That Jitsi's certificate is the
+job's own, so both engines are built once more there, from the core their releases name, to
+trust it. The call's server stands between and sets the speed: read the processor time and
+the memory.
 
 The number in the table is the middle one of the tries. The best of a row is
 bold, whoever it belongs to, and so is every other within three per cent of it.

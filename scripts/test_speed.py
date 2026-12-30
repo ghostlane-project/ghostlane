@@ -19,7 +19,8 @@ import lines  # noqa: E402
 import speed  # noqa: E402
 
 KEYS = dict(private="PRIVATE", public="PUBLIC", short_id="ab12cd34", uuid="b831381d-6324-4d53-ad4f-8cda48b30811", password="secret",
-            ss_key="AAAAAAAAAAAAAAAAAAAAAA==", cert="/c", cert_key="/k", cert_sha256="ab" * 32, target="127.0.0.1:9", relay_port=3478)
+            ss_key="AAAAAAAAAAAAAAAAAAAAAA==", cert="/c", cert_key="/k", cert_sha256="ab" * 32, target="127.0.0.1:9", relay_port=3478,
+            room="https://room.example.com:4430/speed", room_key="cd" * 32)
 ONE = dict(many_gbit=3.0, down_gbit=3.0, up_gbit=3.0, page_ms=50.0, down_cpu=2.0, up_cpu=2.0, many_cpu=2.0, rest_mib=5.0, peak_mib=10.0,
            open_mib=20.0, starting_mib=6.0, start_ms=20.0)
 
@@ -223,6 +224,13 @@ class Releases(unittest.TestCase):
 
 
 class Settings(unittest.TestCase):
+    def test_both_ends_of_a_room_are_told_the_same(self):
+        server, client = lines.room_server(KEYS), lines.room_session(KEYS, 1080)["room"]
+        self.assertEqual([server["room"]["id"]], client["rooms"])
+        self.assertEqual((server["crypto"]["key"], server["auth"]["provider"], server["net"]["transport"]),
+                         (client["key"], client["provider"], client["transport"]))
+        self.assertEqual({"port": 1080}, client["socks"])
+
     def test_every_engine_has_settings_for_every_line(self):
         with tempfile.TemporaryDirectory() as folder:
             for line in [*lines.LINES, lines.PLAIN, lines.LISTS, *lines.OWN]:

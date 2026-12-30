@@ -32,6 +32,7 @@ LINES = {
 # Ghostlane's own: no other engine has them, so they are held against the release before and have a table of their own
 OWN = {
     "relay": ("Hysteria 2 through a TURN relay", "hysteria"),
+    "olcrtc": ("olcRTC inside a video call (Jitsi)", "olcrtc"),
 }
 RELAY_USER = "speed"
 # not protocols: the first line with the routing lists loaded, and the first line carrying what is not HTTPS
@@ -237,6 +238,25 @@ def mihomo_config(line, port, keys, socks_port, lists=None):
     return config
 
 
+def room(keys, **more):
+    """What both ends of a room are told: the same room, the same key, and the resolver that knows its host."""
+    return dict({"provider": "jitsi", "room": keys["room"], "key": keys["room_key"], "transport": "datachannel", "dns": "8.8.8.8:53"}, **more)
+
+
+def room_server(keys):
+    """The settings of olcRTC's server. It reads YAML, and JSON is YAML."""
+    told = room(keys)
+    return {"mode": "srv", "auth": {"provider": told["provider"]}, "room": {"id": told["room"]}, "crypto": {"key": told["key"]},
+            "net": {"transport": told["transport"], "dns": told["dns"]}}
+
+
+def room_session(keys, socks_port):
+    """The session file of a room, as the apps write it."""
+    told = room(keys, socks={"port": socks_port}, udp=False)
+    told["rooms"] = [told.pop("room")]
+    return {"version": 1, "room": told}
+
+
 def relay_command(port, keys, folder):
     """The relay between, coturn: it takes the engine in with a name and a password and sends its datagrams on."""
     return ["turnserver", "-n", "--listening-ip=127.0.0.1", "--relay-ip=127.0.0.1", "--listening-port=%d" % port,
@@ -254,7 +274,7 @@ def command(engine, program, line, port, keys, socks_port, folder, lists):
         lists = None
     line = server_line(line)
     with open(path, "w", opener=lambda name, flags: os.open(name, flags, 0o600)) as f:
-        json.dump(build(line, port, keys, socks_port, lists), f)
+        json.dump(room_session(keys, socks_port) if line == "olcrtc" else build(line, port, keys, socks_port, lists), f)
     if engine == "xray":
         return ["env", "XRAY_LOCATION_ASSET=%s" % (lists or folder), program, "run", "-c", path]
     if engine == "mihomo":
