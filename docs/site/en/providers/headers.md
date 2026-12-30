@@ -16,9 +16,9 @@ Send these with the list, as HTTP response headers. Where you cannot, write most
 | `sub-info-color` | `red`, `blue` or `green`, in lower case | The block's colour. Blue for any other word. | yes, not on iPhone | no |
 | `sub-info-button-text` | `Open` | The words on the block's button. | yes, see [platforms](limits.md#where-the-platforms-differ) | no |
 | `sub-info-button-link` | `https://example.com/renew` | Where that button leads. | the same | no |
-| `sub-expire` | `true` | The block says the list is ending. | yes, not on iPhone | no |
+| `sub-expire` | `true` | A line under the list says that it is [ending](notices.md#notices-the-block-and-reminders). | yes | no |
 | `sub-expire-button-link` | `https://example.com/renew` | A **Renew** button beside it. | yes, see [platforms](limits.md#where-the-platforms-differ) | no |
-| `notification-subs-expire` | `true` | A notice on Android before the list ends. | Android phones and tablets | no |
+| `notification-subs-expire` | `true` | A [reminder](notices.md#notices-the-block-and-reminders) in the last three days of the list. | iPhone, Android phones and tablets | no |
 | `hide-settings` | `true` | The list's address is [not shown](encrypted.md#hiding-the-address-and-the-settings). | yes | no |
 | `routing` | `happ://routing/onadd/<base64>` | Which sites go [direct or through the tunnel](routing.md). | yes | no |
 | `routing-enable` | `0` | Takes the routing back. | yes | no |

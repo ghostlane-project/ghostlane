@@ -246,6 +246,8 @@
     <string name="not_refreshed_yet">ещё не обновлялся</string>
     <string name="notification_ask">Уведомление показывает подключение и даёт кнопку «Остановить».</string>
     <string name="notification_channel_list_expiry">Срок списка серверов</string>
+    <string name="expiry_notice_ask">Провайдер просит напомнить вам, когда список серверов будет заканчиваться: по одному уведомлению в день в последние три дня. Дальше система спросит разрешение.</string>
+    <string name="expiry_notice_check_date">Откройте приложение, чтобы проверить дату.</string>
     <string name="notification_connected_to">Подключено: %1$s</string>
     <string name="notification_channel_description">Показывает, подключён ли VPN, и даёт кнопку «Остановить».</string>
     <string name="notification_connecting">Подключение…</string>

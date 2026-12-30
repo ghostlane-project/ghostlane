@@ -721,11 +721,11 @@ fun RoomBoard(
                     }
                 }
 
-                // The seller's own block, or its expiry line in its place: not on
-                // the iPhone (renewalBlock asks providerTextShown), and, like the
-                // note above, not on a folded list. A refused list has one too.
-                // Without its button in the build Google Play distributes
-                // (LocalSellerButtons).
+                // The seller's own block, or the app's expiry line in its place:
+                // on the iPhone the expiry line alone, with no button (renewalBlock
+                // asks providerTextShown). Like the note above, not on a folded
+                // list. A refused list has one too. Without its button in the build
+                // Google Play distributes (LocalSellerButtons).
                 if (!isCollapsed) {
                     SellerBlockUnderList(
                         block = renewalBlock(subscription, nowMillis(), providerTextShown(), LocalSellerButtons.current),
