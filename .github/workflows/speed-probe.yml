@@ -1,0 +1,38 @@
+name: Speed probe
+
+on:
+  push:
+    branches: [lab/speed-probe]
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        lines: ["httpupgrade,websocket", "grpc,plain", "vmess,shadowsocks"]
+    name: ${{ matrix.lines }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: The programs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 -I scripts/speed/speed.py fetch engines
+          python3 -I scripts/speed/speed.py release now
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends bpftrace
+      - name: Probe
+        env:
+          MEASURED: ${{ matrix.lines }}
+        run: |
+          set -euo pipefail
+          sudo python3 scripts/speed/probe.py --engines engines --ghostlane "$(find now -name ghostlane-engine -type f)" \
+            --lines "$MEASURED" --buffers 16,32,64
