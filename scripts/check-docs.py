@@ -17,6 +17,7 @@ Fails, naming the file, when
 Needs python 3 and nothing else. scripts/test_check_docs.py makes each rule fail.
 """
 import glob
+import json
 import os
 import re
 import subprocess
@@ -27,7 +28,8 @@ import xml.etree.ElementTree
 # Documents whose links are followed. Not the vendored READMEs under androidApp.
 DOCUMENTS = ("*.md", "*.MD", "docs/**/*.md", "cli/*.md", "cli/packaging/**/*.md", ".github/**/*.md")
 
-PAIRS = (("README.MD", "README.ru.md"), ("docs/support.md", "docs/support.ru.md"), ("docs/providers.md", "docs/providers.ru.md"))
+PAIRS = (("README.MD", "README.ru.md"), ("docs/support.md", "docs/support.ru.md"), ("docs/providers.md", "docs/providers.ru.md"),
+         ("docs/routers.md", "docs/routers.ru.md"), ("docs/cli.md", "docs/cli.ru.md"))
 # The documentation site's pages for people and for providers: one of each in every language.
 SITE_PAIRED = ("guide", "providers")
 # The Users section is in Persian too; the other sections are shown in English there.
@@ -71,6 +73,8 @@ NOTICE_PAGES = (("docs/site/en/guide/troubleshooting.md", "values"), ("docs/site
 SITE = re.compile(r"https://ghostlane-project\.github\.io/([^\s<>()\"'`]*)")
 # Pages the site makes from a file that is not under docs/site.
 SITE_MADE = {"guide/privacy": "docs/privacy.md"}
+# The page behind a provider's button in a messenger. What stands after its `#` is the list's address, not a heading.
+SITE_ADD = ("add", "site/src/pages/add.js")
 # Served at the same host and not by the documentation: the package repositories, the site map.
 SITE_BESIDE = re.compile(r"ghostlane(/|$)|sitemap\.xml$")
 
@@ -153,20 +157,36 @@ def check_links(root):
     return problems
 
 
-def site_file(root, page):
-    """The document behind a page of the site: in the language asked for, else the English one shown there."""
+def cut(root, entry, lang):
+    """One page's parts of a document that is shipped with the program as well (site/scripts/collect.mjs, `Cuts`)."""
+    english = read(root, entry["from"])
+    twin = re.sub(r"\.md$", ".%s.md" % lang, entry["from"])
+    shown = read(root, twin) if lang != "en" and os.path.exists(os.path.join(root, twin)) else english
+    names = [""] + [words for level, words in headings(english) if level == 2]
+    parts = re.split(r"^(?=## )", prose(shown), flags=re.M)
+    return "\n".join(parts[names.index(name)] for name in entry["parts"])
+
+
+def site_text(root, page):
+    """What a page of the site shows: in the language asked for, else the English one shown there. None: no such page."""
     lang, _, rest = page.partition("/")
     if lang not in ("ru", "fa"):
         lang, rest = "en", page
     rest = rest.strip("/")
     if not rest:
-        return "docs/site"
+        return ""
     # The list of versions is made by site/scripts/collect.mjs, out of the pages of them.
     if rest == "whats-new" and glob.glob(os.path.join(glob.escape(root), "docs", "site", "en", rest, "*.md")):
-        return "docs/site"
+        return ""
+    section, _, name = rest.partition("/")
+    listed = "docs/site/en/%s/_pages.json" % section
+    if os.path.exists(os.path.join(root, listed)):
+        for entry in json.loads(read(root, listed)):
+            if entry["page"] == name:
+                return cut(root, entry, lang)
     for rel in (SITE_MADE.get(rest), "docs/site/%s/%s.md" % (lang, rest), "docs/site/en/%s.md" % rest):
         if rel and os.path.exists(os.path.join(root, rel)):
-            return rel
+            return read(root, rel)
     return None
 
 
@@ -178,10 +198,12 @@ def check_site_addresses(root):
             page, _, anchor = address.rstrip(".,;:*").partition("#")
             if SITE_BESIDE.match(page):
                 continue
-            behind = site_file(root, page)
-            if behind is None:
+            if re.sub(r"^(ru|fa)/", "", page).strip("/") == SITE_ADD[0] and os.path.exists(os.path.join(root, SITE_ADD[1])):
+                continue
+            text = site_text(root, page)
+            if text is None:
                 problems.append("%s: the site has no page %s" % (rel, page))
-            elif anchor and urllib.parse.unquote(anchor) not in anchors(read(root, behind)):
+            elif anchor and urllib.parse.unquote(anchor) not in anchors(text):
                 problems.append("%s: the site's page %s has no heading #%s" % (rel, page, anchor))
     return problems
 

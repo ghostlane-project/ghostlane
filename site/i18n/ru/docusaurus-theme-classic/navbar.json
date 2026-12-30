@@ -2,6 +2,7 @@
   "title": { "message": "Ghostlane" },
   "logo.alt": { "message": "" },
   "item.label.Users": { "message": "Пользователям" },
+  "item.label.Routers": { "message": "Роутеры" },
   "item.label.Providers": { "message": "Продавцам" },
   "item.label.Developers": { "message": "Разработчикам" },
   "item.label.What's new": { "message": "Что нового" }
