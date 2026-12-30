@@ -59,6 +59,10 @@ FIRST_TABLE = (
     (LISTS, "start_ms", "From start to the first byte with that list, ms"),
 )
 FOLDED = ("down_gbit", "up_gbit", "page_ms", "down_cpu", "up_cpu", "many_cpu", "rest_mib", "peak_mib", "open_mib", "start_ms")
+# the table of Ghostlane's own transports, a column for each: the number, its heading, digits and what it is multiplied by
+OWN_TABLE = (("down_gbit", "One download, Mbit/s", 0, 1000), ("up_gbit", "Upload, Mbit/s", 0, 1000), ("many_gbit", "Eight downloads, Mbit/s", 0, 1000),
+             ("down_cpu", "Processor time for 1 GB down, seconds", 2, 1), ("up_cpu", "Processor time for 1 GB up, seconds", 2, 1),
+             ("peak_mib", "Memory with eight downloads, MB", 1, 1))
 AGAINST_BEFORE = ("many_gbit", "down_gbit", "up_gbit", "down_cpu", "up_cpu", "peak_mib", "open_mib")
 
 
@@ -118,6 +122,17 @@ def by_line(results, lines, number, short):
     return table([name] + short, rows)
 
 
+def own(results):
+    """Ghostlane's own transports, or None where none was measured."""
+    rows = []
+    for line in speed_lines.OWN:
+        values = [middle(results, line, COLUMNS[0], number) for number, *_ in OWN_TABLE]
+        if any(value is not None for value in values):
+            rows.append([speed_lines.title(line)] + [DASH if value is None else "%.*f" % (digits, value * times)
+                                                     for value, (_, _, digits, times) in zip(values, OWN_TABLE)])
+    return table(["Ghostlane's own"] + [name for _, name, _, _ in OWN_TABLE], rows) if rows else None
+
+
 def against_before(results, lines):
     """What changed since the release before, in per cent; nothing where it was not measured beside this one."""
     rows = []
@@ -156,6 +171,10 @@ def card(version, run_url, results, engines, most=None):
         parts += [table([speed_lines.LINES[FIRST][0]] + names, first), ""]
     if protocols:
         parts += [by_line(results, protocols, "many_gbit", short), ""]
+    if own(results):
+        parts += ["Ghostlane also has transports of its own, which go through the servers of video calls. There is no other engine to hold them "
+                  "against. What stands between, here on the same machine, has its part in the speed; the processor time and the memory are "
+                  "the engine's alone.", "", own(results), ""]
     parts += [
         "On a home connection every one of them is fast enough; what is left to feel is the processor time. Compare across a row, "
         "not down a column: the rows were measured on different machines." if run_url else
@@ -179,7 +198,7 @@ def card(version, run_url, results, engines, most=None):
     for number in FOLDED:
         more += [by_line(results, measured, number, short), ""]
     parts += folded("Every number by protocol", more[:-1])
-    before = against_before(results, measured)
+    before = against_before(results, measured + [line for line in speed_lines.OWN if carried(results, line)])
     if before:
         parts += folded("Against the release before", [
             before, "", "Speed: more is better. Processor time and memory: less is better. One number that differs by up to a fifth may be the measurement: the same program differs that much from one run to the next."])

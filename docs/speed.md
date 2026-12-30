@@ -68,6 +68,11 @@ what is encrypted already. The line *not HTTPS inside* is the same without it.
 - **Memory** is what the engine itself holds (anonymous memory). A phone counts
   that against a VPN: an iPhone gives it 50 MB and stops one that takes more.
 
+**Ghostlane's own transports** stand in a table of their own: no other engine has them, so
+they are held against the release before. *Hysteria 2 through a TURN relay* has
+[coturn](https://github.com/coturn/coturn) between the engine and the server, taken from the
+system's packages: `sudo apt install coturn` before the script, or the line is left out.
+
 The number in the table is the middle one of the tries. The best of a row is
 bold, whoever it belongs to, and so is every other within three per cent of it.
 A dash says that the engine does not have the protocol or did not start.

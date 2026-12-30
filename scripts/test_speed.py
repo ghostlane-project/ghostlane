@@ -19,7 +19,7 @@ import lines  # noqa: E402
 import speed  # noqa: E402
 
 KEYS = dict(private="PRIVATE", public="PUBLIC", short_id="ab12cd34", uuid="b831381d-6324-4d53-ad4f-8cda48b30811", password="secret",
-            ss_key="AAAAAAAAAAAAAAAAAAAAAA==", cert="/c", cert_key="/k", cert_sha256="ab" * 32, target="127.0.0.1:9")
+            ss_key="AAAAAAAAAAAAAAAAAAAAAA==", cert="/c", cert_key="/k", cert_sha256="ab" * 32, target="127.0.0.1:9", relay_port=3478)
 ONE = dict(many_gbit=3.0, down_gbit=3.0, up_gbit=3.0, page_ms=50.0, down_cpu=2.0, up_cpu=2.0, many_cpu=2.0, rest_mib=5.0, peak_mib=10.0,
            open_mib=20.0, starting_mib=6.0, start_ms=20.0)
 
@@ -92,6 +92,15 @@ class Card(unittest.TestCase):
         found["reality"]["xray"]["why"] = "<script>"
         self.assertNotIn("<script>", a_card(found))
 
+    def test_our_own_transports_have_a_table_of_their_own(self):
+        found = results()
+        self.assertNotIn("Ghostlane's own", a_card(found))
+        found["relay"] = {"ghostlane": engine(down_gbit=1.234, down_cpu=2.5), "previous": engine(down_gbit=1.0)}
+        text = a_card(found)
+        self.assertIn("| Hysteria 2 through a TURN relay | 1234 | 3000 | 3000 | 2.50 | 2.00 | 10.5 |", text)
+        self.assertEqual(2, text.count("| Hysteria 2 through a TURN relay |"), "its table, and against the release before")
+        self.assertIn("+23 %", text)
+
     def test_memory_is_told_in_megabytes(self):
         self.assertIn("| 5.2 |", self.row(a_card(results()), "Memory at rest, MB").replace("**", ""))
 
@@ -124,6 +133,9 @@ class Barometer(unittest.TestCase):
 
     def test_two_failed_tries_stop_the_release(self):
         self.assertTrue(barometer.summary(results(ghostlane=engine(failed=2, tries=3)))[1])
+
+    def test_our_own_line_that_the_release_before_carried_stops_the_release(self):
+        self.assertTrue(barometer.summary({"relay": {"ghostlane": {"tries": [], "failed": 2}, "previous": engine()}})[1])
 
     def test_a_line_nobody_carries_says_nothing_of_us(self):
         nothing = {"tries": [], "failed": 2}
@@ -213,8 +225,8 @@ class Releases(unittest.TestCase):
 class Settings(unittest.TestCase):
     def test_every_engine_has_settings_for_every_line(self):
         with tempfile.TemporaryDirectory() as folder:
-            for name in speed.CLIENTS:
-                for line in [*lines.LINES, lines.PLAIN, lines.LISTS]:
+            for line in [*lines.LINES, lines.PLAIN, lines.LISTS, *lines.OWN]:
+                for name in lines.carriers(line, speed.CLIENTS):
                     command = lines.command(name, "program", line, 4430, KEYS, 1080, folder, "/lists")
                     self.assertIn("program", command)
                     path = "%s/%s-%s.json" % (folder, line, name)

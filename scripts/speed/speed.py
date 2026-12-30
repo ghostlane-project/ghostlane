@@ -645,7 +645,7 @@ def make_keys(xray, folder):
     with open(cert) as f:
         cert_sha256 = hashlib.sha256(ssl.PEM_cert_to_DER_cert(f.read())).hexdigest()
     return {"private": private, "public": public, "short_id": "ab12cd34", "uuid": str(uuid.uuid4()), "password": os.urandom(12).hex(),
-            "ss_key": base64.b64encode(os.urandom(16)).decode(), "cert": cert, "cert_key": cert_key, "cert_sha256": cert_sha256,
+            "ss_key": base64.b64encode(os.urandom(16)).decode(), "relay_port": free_ports(1)[0], "cert": cert, "cert_key": cert_key, "cert_sha256": cert_sha256,
             "target": borrowed_site(folder)}
 
 
@@ -660,7 +660,7 @@ def free_ports(count):
 def start_server(line, programs, keys, port, folder, cpus):
     path, log = "%s/%s-server.json" % (folder, line), "%s/%s-server.log" % (folder, line)
     line = speed_lines.server_line(line)
-    kind = speed_lines.LINES[line][1]
+    kind = speed_lines.server_kind(line)
     if kind == "hysteria":
         settings = {"listen": "127.0.0.1:%d" % port, "tls": {"cert": keys["cert"], "key": keys["cert_key"]},
                     "auth": {"type": "password", "password": keys["password"]}}
@@ -674,9 +674,11 @@ def start_server(line, programs, keys, port, folder, cpus):
         json.dump(settings, f)
     give(folder)
     group = Group("server")
-    process = group.run(command, cpus, log)
+    processes = [group.run(command, cpus, log)]
+    if line == "relay":
+        processes.append(group.run(speed_lines.relay_command(keys["relay_port"], keys, folder), cpus, log))
     time.sleep(1.5)
-    if process.poll() is not None:
+    if any(process.poll() is not None for process in processes):
         group.end()
         raise RuntimeError("its server did not start: " + tail(log))
     return group
@@ -879,9 +881,9 @@ def ceiling(ports, seconds):
 def run_lines(args, programs, keys, server_port, socks_port, ports, engine_cpu, server_cpus, folder):
     results = {"machine": machine(), "tries": args.tries, "seconds": args.seconds, "ceiling": ceiling(ports, args.seconds), "lines": {}}
     Way.socks = socks_port
-    clients = [name for name in CLIENTS if name in programs]
     lists = os.path.join(os.path.abspath(args.engines), speed_lines.LISTS)
     for line in args.lines.split(","):
+        clients = speed_lines.carriers(line, [name for name in CLIENTS if name in programs])
         table = results["lines"][line] = {name: {"tries": [], "failed": 0, "error": None} for name in clients}
         try:
             server = start_server(line, os.path.abspath(args.engines), keys, server_port, folder, server_cpus)
@@ -947,6 +949,11 @@ def run(args):
     say("every try is in %s, the settings and the logs in %s" % (args.out, args.work))
 
 
+def own_lines():
+    """Ghostlane's own lines that can be measured here: the relay's needs coturn, which no project of engines.json has."""
+    return [line for line in speed_lines.OWN if line != "relay" or shutil.which("turnserver")]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parts = parser.add_subparsers(dest="part", required=True)
@@ -972,7 +979,7 @@ def main():
     part.add_argument("--out", required=True)
     part.add_argument("--work", default="speed-work")
     for one_of in (whole, part):
-        one_of.add_argument("--lines", default=",".join([*speed_lines.LINES, speed_lines.PLAIN, speed_lines.LISTS]))
+        one_of.add_argument("--lines", default=",".join([*speed_lines.LINES, speed_lines.PLAIN, speed_lines.LISTS, *own_lines()]))
         one_of.add_argument("--tries", type=int, default=5)
         one_of.add_argument("--seconds", type=float, default=4)
     args = parser.parse_args()
