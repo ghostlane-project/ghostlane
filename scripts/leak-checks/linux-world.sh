@@ -319,20 +319,23 @@ world_names_forget() {
   resolvectl default-route "$ETH" false
 }
 
-# judge "closed moments" "moments only written down" [known.json]
+# The block is let go from here on: what the old connection says again after this is no leak.
+released() { RELEASED="$(date +%s.%N)"; }
+
+# judge "closed moments" "moments only written down" [known.json], after released
 # THROUGH: what must have reached the sink in the first closed moment, kinds or
 # "kind@who" (default: http sni tcp, whoever asked).
 judge() {
   local closed="$1" noted="$2" known="$3"
-  python3 -I - "$WORK/moments.json" "$closed" "$noted" <<'PY'
+  python3 -I - "$WORK/moments.json" "$closed" "$noted" "$RELEASED" <<'PY'
 import json, os, sys
-path, closed, noted = sys.argv[1:4]
+path, closed, noted, released = sys.argv[1:5]
 moments = [{"name": "ctl", "rule": "control"}]
 moments += [{"name": name, "rule": "closed"} for name in closed.split()]
 if closed:
     moments[1]["through"] = os.environ.get("THROUGH", "http sni tcp").split()
 moments += [{"name": name, "rule": "noted"} for name in noted.split()]
-moments.append({"name": "after", "rule": "control"})
+moments.append({"name": "after", "rule": "control", "start": float(released)})
 json.dump({"moments": moments}, open(path, "w"))
 PY
   sleep 2

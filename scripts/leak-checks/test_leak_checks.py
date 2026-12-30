@@ -291,6 +291,22 @@ class Verdicts(Judged):
         late = [leak("sni", m) for m in ("ctl", "after")] + [leak("sni", "tun", at=again + 1)]
         self.fails(self.judge(asked, late), "LEAK sni in tun")
 
+    def test_what_an_old_connection_says_again_between_two_sessions_is_no_leak(self):
+        off = dict(MOMENTS, off=[{"start": NOW + 120, "end": NOW + 130}])
+        asked = [record("old-connection", m) for m in TIMES]
+        seen = [leak("old-connection", m) for m in ("ctl", "after")]
+        for at, moments, verdict in ((25, off, self.passes), (25, MOMENTS, self.fails),
+                                     (15, off, self.fails), (35, off, self.fails)):
+            with self.subTest(at=at, off="off" in moments):
+                verdict(self.judge(asked, seen + [leak("old-connection", "tun", at=at)], moments))
+        # a name asked again is told all the same
+        asked = [record("sni", m) for m in TIMES]
+        again = [leak("sni", m) for m in ("ctl", "after")] + [leak("sni", "tun", at=25)]
+        self.fails(self.judge(asked, again, off), "LEAK sni in tun")
+        for wrong in ([{"start": NOW}], [{"start": NOW, "end": NOW - 1}], {"start": NOW, "end": NOW}):
+            with self.subTest(wrong=wrong):
+                self.assertEqual(2, self.judge(asked, seen, dict(MOMENTS, off=wrong))[0])
+
     def test_the_word_that_an_old_connection_is_closed_is_no_leak(self):
         asked = [record("old-connection", m, flows=[dict(proto="tcp", sport=PORTS["old-connection"], dst="192.0.2.1", dport=80)])
                  for m in TIMES]
@@ -505,7 +521,7 @@ class Asked(unittest.TestCase):
             flow = next(f for f in asked_pushed.flows if f["proto"] == "tcp")
             syn = ip_packet("tcp", "127.0.0.1", b"", flow["sport"], flow["dport"], src="127.0.0.1")
             packet = judge.Packet("way", asked_pushed.start, 101, syn, len(syn))
-            judge.see(questions, [packet], {})
+            judge.see(questions, [packet], {}, [])
             self.assertEqual([packet], asked_pushed.seen)
 
     def test_a_far_side_that_closed_the_held_connection_is_noticed(self):

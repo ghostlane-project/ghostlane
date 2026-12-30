@@ -26,6 +26,8 @@ and judge. Python 3 standard library only, `python3 -I` on Linux and macOS, `pyt
    the engine killed, a line switched.
 6. Wait until the last closed moment is some 15 s old (a system resolver asks an unanswered name again,
    and after disconnect that would read as a leak). Disconnect, ask again as `after` (a control), stop the capture.
+   A run that disconnects between two closed moments names that time as `off` beside `moments`: an old
+   connection then sends what the tunnel held back.
 7. `judge.py --capture way.pcap --asked asked.jsonl --moments moments.json --sink sink.jsonl
    --allow ... --known known.json --summary "$GITHUB_STEP_SUMMARY"`.
 

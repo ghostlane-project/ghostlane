@@ -36,6 +36,8 @@ FORMATS = """moments.json:
   A moment may also give "start" and "end" (seconds since 1970) to widen its window. Give a control that
   follows a disconnect the time of the disconnect as its start: what an old connection sends from then on
   is what the tunnel held back.
+  A disconnect between two closed moments has no control: beside "moments", "off": [{"start": 1, "end": 2}]
+  names the time from it until the next session is up. An old connection is let go there too.
 
 known.json: [{"kind": "lan", "moment": "tun", "why": "the local network stays reachable"}]
   an exception to "closed" (add "as" to hold it to one asker). One that is NOT seen fails too,
@@ -345,9 +347,12 @@ def load_moments(path):
                 raise Unreadable("%s: moment %r: a rule of %s, a name once, known kinds in through and kinds"
                                  % (path, m.get("name"), ", ".join(RULES)))
             moments[m["name"]] = m
+        off = [(o["start"], o["end"]) for o in found.get("off", [])]
+        if any(end <= start for start, end in off):
+            raise Unreadable("%s: off: an end after its start" % path)
     except (KeyError, TypeError):
-        raise Unreadable('%s: {"moments": [{"name": ..., "rule": ...}]}' % path)
-    return moments
+        raise Unreadable('%s: {"moments": [{"name": ..., "rule": ...}], "off": [{"start": ..., "end": ...}]}' % path)
+    return moments, off
 
 
 class Question:
@@ -381,10 +386,10 @@ def load_questions(path):
     return list(questions.values())
 
 
-def see(questions, packets, moments):
+def see(questions, packets, moments, off):
     """Fills each question's packets; returns what each packet carries, by the packet's identity."""
-    controls = [min([q.start for q in questions if q.moment == name] + [m.get("start", float("inf"))])
-                for name, m in moments.items() if m["rule"] == "control"]
+    let_go = off + [(min([q.start for q in questions if q.moment == name] + [m.get("start", float("inf"))]), float("inf"))
+                    for name, m in moments.items() if m["rule"] == "control"]
     by_mark = {q.mark: q for q in questions}
     finder = Finder(by_mark)
     carries = {}
@@ -397,7 +402,7 @@ def see(questions, packets, moments):
 
     def note(p, q):
         # A connection from before says again, once it is let go, what was held back: that is no leak.
-        if q.kind == "old-connection" and any(q.start < start <= p.time for start in controls):
+        if q.kind == "old-connection" and any(q.start < start <= p.time < end for start, end in let_go):
             return
         # The word that it is closed carries nothing, and goes to the far side that knows it already.
         if q.kind == "old-connection" and p.reset and not p.payload:
@@ -428,9 +433,9 @@ def see(questions, packets, moments):
     return carries
 
 
-def judge(questions, packets, moments, sunk, allows, known):
+def judge(questions, packets, moments, off, sunk, allows, known):
     failures = []
-    carries = see(questions, packets, moments)
+    carries = see(questions, packets, moments, off)
 
     def fail(text, p=None):
         failures.append(text if p is None else "%s: %s" % (text, p.where()))
@@ -574,7 +579,7 @@ def main(argv=None):
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(errors="replace")
     try:
-        moments = load_moments(args.moments)
+        moments, off = load_moments(args.moments)
         questions = load_questions(args.asked)
         packets = [p for path in args.capture for p in read_capture(path)]
         sunk = {row.get("mark") for row in load_lines(args.sink)} if args.sink else set()
@@ -583,7 +588,7 @@ def main(argv=None):
         if not isinstance(known, list) or not all(
                 isinstance(k, dict) and k.get("kind") in marks.KINDS and k.get("moment") and k.get("why") for k in known):
             raise Unreadable("%s: a list of {kind, moment, why}" % args.known)
-        failures, others = judge(questions, packets, moments, sunk, allows, known)
+        failures, others = judge(questions, packets, moments, off, sunk, allows, known)
     except (Unreadable, OSError) as error:
         print("judge.py: %s" % error, file=sys.stderr)
         return 2
