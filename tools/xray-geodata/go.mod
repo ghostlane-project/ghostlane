@@ -4,7 +4,7 @@ go 1.26
 
 require (
 	github.com/xtls/xray-core v1.260327.1-0.20260711155151-50231eaff98c
-	google.golang.org/protobuf v1.36.11
+	google.golang.org/protobuf v1.36.12
 )
 
 require (
