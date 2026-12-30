@@ -376,6 +376,30 @@ html[data-theme='light'] .markdown img[src*='-light'] { display: inline-block; }
 [dir='rtl'] pre { text-align: left; }
 /*rtl:end:ignore*/
 [dir='rtl'] * { letter-spacing: normal !important; }
+/* English in the middle of it reads left to right: a page without a Persian
+   text (src/theme/DocItem/Content), its line in the menu and its contents, and
+   the points of a release's notes. The sides mirrored for Persian are put back
+   there, so what is mirrored for a new element of a page belongs here too. */
+/*rtl:begin:ignore*/
+[dir='rtl'] ul[dir='ltr'],
+[dir='rtl'] [dir='ltr'] ul:not(.tabs),
+[dir='rtl'] [dir='ltr'] ol { padding-left: var(--ifm-list-left-padding); padding-right: 0; }
+[dir='rtl'] [dir='ltr'] blockquote {
+  border-left: var(--ifm-blockquote-border-left-width) solid var(--ifm-blockquote-border-color);
+  border-right: 0;
+}
+[dir='rtl'] [dir='ltr'] table th,
+[dir='rtl'] [dir='ltr'] table td { text-align: left; }
+[dir='rtl'] [dir='ltr'] .hash-link { padding-left: .5rem; padding-right: 0; }
+[dir='rtl'] [dir='ltr'] .theme-admonition { border: 1px solid var(--gl-line); border-left: 3px solid var(--gl-link); }
+[dir='rtl'] [dir='ltr'] .theme-admonition-tip { border-left-color: var(--gl-accent); }
+[dir='rtl'] [dir='ltr'] .theme-admonition-warning { border-left-color: var(--gl-warn); }
+[dir='rtl'] [dir='ltr'] [class*='admonitionIcon'] { margin-left: 0; margin-right: .4em; }
+[dir='rtl'] .gl-english > .menu__link,
+[dir='rtl'].gl-english-page .table-of-contents { direction: ltr; text-align: left; }
+[dir='rtl'] .gl-english > .menu__link--active:not(.menu__link--sublist) { box-shadow: inset 2px 0 0 var(--gl-accent); }
+[dir='rtl'].gl-english-page .table-of-contents ul { padding-left: var(--ifm-toc-padding-horizontal); padding-right: 0; }
+/*rtl:end:ignore*/
 /* The search's list opens from the field towards the middle of the page: the
    field is at the left end of the bar, and mirroring would open it outwards. */
 @media (min-width: 997px) {
