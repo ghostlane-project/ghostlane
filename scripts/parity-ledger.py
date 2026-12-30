@@ -402,7 +402,7 @@ def self_test(root):
         for i, l in enumerate(lines):
             cells = [c.strip() for c in l.split("|")]
             if cells[0] == "import.link.vless":
-                cells[2] = "README.en.md::a feature the readme never had"
+                cells[2] = "README.MD::a feature the readme never had"
                 lines[i] = " | ".join(cells)
                 break
         open(path, "w", encoding="utf-8").write("\n".join(lines))

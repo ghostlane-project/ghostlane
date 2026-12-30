@@ -22,7 +22,7 @@ import xml.dom.minidom
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 CONFIG = ROOT / "docs" / "providers" / "remnawave-subpage-config.json"
-READMES = [ROOT / "README.MD", ROOT / "README.en.md"]
+READMES = [ROOT / "README.ru.md", ROOT / "README.MD"]
 SERVER_LISTS = ROOT / "docs" / "site" / "en" / "guide" / "add-servers.md"
 LINK_VECTORS = ROOT / "sharedUI" / "src" / "commonTest" / "resources" / "vectors" / "links.json"
 DESKTOP_DIR = ROOT / "sharedUI" / "src" / "jvmMain" / "kotlin" / "org" / "olcbox" / "app" / "desktop"
