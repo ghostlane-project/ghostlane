@@ -1,6 +1,7 @@
 import Foundation
 
-/// Compiled with the production TunArrangement by scripts/test-ios-tun-arrangement.sh.
+/// Compiled with the production TunArrangement and HevConfiguration by
+/// scripts/test-ios-tun-arrangement.sh.
 /// No Cores framework, signing identity or device is needed; a swift.org
 /// toolchain on Linux runs it as well as Xcode does.
 ///
@@ -28,6 +29,13 @@ enum TunArrangementTests {
     {"inbounds":[{"type":"socks","tag":"in","listen":"127.0.0.1","listen_port":10810,"users":[{"username":"u","password":"p"}]}],"outbounds":[{"type":"vless","tag":"out"}]}
     """#
     static let olcrtc = LoopbackSocks(port: 10810, username: "ou", password: "op")
+
+    /// The lines of one section of hev's YAML, nil when it has none.
+    static func section(_ name: String, of yaml: String) -> [String]? {
+        let lines = yaml.components(separatedBy: "\n")
+        guard let at = lines.firstIndex(of: name + ":") else { return nil }
+        return lines[(at + 1)...].prefix { $0.hasPrefix("  ") }.map { $0.trimmingCharacters(in: .whitespaces) }
+    }
 
     static func main() {
         // The core's SOCKS inbound: its port and login, in Xray's field names.
@@ -102,6 +110,31 @@ enum TunArrangementTests {
         check(TunArrangement.engineBehindHev(.olcrtc, olcrtc).engineLabel == "olcrtc+hev", "label: olcrtc+hev")
         check(refused.engineLabel == "none", "label: none")
 
+        // Who answers the system's questions about names: hev in front of a
+        // room, the engine everywhere else.
+        check(onRoom.hevAnswersNames, "a room: hev, with an address it made up")
+        check(!onCore.hevAnswersNames, "the core: its own, by the line's rules")
+        check(!onExt.hevAnswersNames && !refused.hevAnswersNames, "the external module: the module")
+
+        // What hev is told of it.
+        let room = HevConfiguration.yaml(socks: olcrtc, mtu: 9000, udp: onRoom.hevUdp, namesAt: "203.0.113.53")
+        check(section("mapdns", of: room) == ["address: 203.0.113.53", "port: 53", "network: 100.64.0.0",
+                                              "netmask: 255.192.0.0", "cache-size: 10000"],
+              "the resolver hev answers at, and the addresses it makes up")
+        let line = HevConfiguration.yaml(socks: coreSocks, mtu: 9000, udp: onCore.hevUdp, namesAt: nil)
+        check(section("mapdns", of: line) == nil, "nothing about names where the engine answers them")
+        for (yaml, socks, udp) in [(room, olcrtc, "udp"), (line, coreSocks, "tcp")] {
+            check(section("tunnel", of: yaml) == ["mtu: 9000"], "the tun's MTU and no interface to set up")
+            check(section("socks5", of: yaml) == ["port: 10810", "address: 127.0.0.1", "udp: '\(udp)'",
+                                                  "username: '\(socks.username!)'", "password: '\(socks.password!)'"],
+                  "the engine's port, its login and how it takes UDP")
+            check(section("misc", of: yaml)?.contains("max-session-count: 768") == true, "the phone's own bounds")
+        }
+        let quoted = HevConfiguration.yaml(socks: LoopbackSocks(port: 1, username: "o'u", password: "p'w"),
+                                           mtu: 9000, udp: "udp", namesAt: nil)
+        check(section("socks5", of: quoted)?.contains("username: 'o''u'") == true
+              && section("socks5", of: quoted)?.contains("password: 'p''w'") == true, "a quote in a login ends nothing")
+
         // The builder's own output, when the repository is at hand: every
         // core.json reference of the iPhone's, whatever kind of line it is.
         var read = 0
@@ -131,6 +164,19 @@ enum TunArrangementTests {
                 check(socks.username?.isEmpty == false && socks.password?.isEmpty == false, "\(name): the builder's login")
                 read += 1
             }
+
+            // The addresses hev makes up are Android's, and not the core's: one
+            // an app kept from a line of the core must name nothing in a room.
+            let kotlin = URL(fileURLWithPath: CommandLine.arguments[1]).appendingPathComponent("sharedUI/src")
+            let android = (try? String(contentsOf: kotlin.appendingPathComponent(
+                "jvmAndroidMain/kotlin/org/olcbox/app/vpn/HevTunnelConfig.kt"), encoding: .utf8)) ?? ""
+            check(android.contains("MAPDNS_NETWORK = \"\(HevConfiguration.namesNetwork)\"")
+                  && android.contains("MAPDNS_NETMASK = \"\(HevConfiguration.namesNetmask)\"")
+                  && android.contains("cache-size: \(HevConfiguration.namesHeld)\""),
+                  "the addresses Android's hev makes up")
+            let ofTheCore = (try? String(contentsOf: kotlin.appendingPathComponent(
+                "commonMain/kotlin/org/olcbox/app/net/core/CoreDns.kt"), encoding: .utf8)) ?? ""
+            check(ofTheCore.contains("FAKE_IP_POOL = \"198.18.0.0/15\""), "the core makes its own up elsewhere")
         }
 
         print("ok (\(read) reference configs)")

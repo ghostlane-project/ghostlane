@@ -180,8 +180,9 @@ notes() {
   echo "::notice title=Release guard::${finding}. This run is dry and goes on; a run that signs would stop here" >&2
 }
 
-# The profile, the tunnel's settings, hev's, and what the extension may do.
-readonly PHONE_FILES=(ProfileFlags.swift TunPlatform.swift HevTunnel.swift Info.plist PacketTunnel.entitlements)
+# The profile, the tunnel's settings, what stands behind hev and what hev is
+# told, and what the extension may do.
+readonly PHONE_FILES=(ProfileFlags.swift TunPlatform.swift TunArrangement.swift HevConfiguration.swift HevTunnel.swift Info.plist PacketTunnel.entitlements)
 
 phone_sum() {
   (cd "${here}/../iosApp/PacketTunnel" && sha256sum -- "${PHONE_FILES[@]}") | sha256sum | cut -d' ' -f1

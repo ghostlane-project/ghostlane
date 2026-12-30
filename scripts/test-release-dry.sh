@@ -769,7 +769,8 @@ def check_phone(scripts):
     if not os.path.isfile(guard):
         return []
     bad = []
-    tunnel = ("ProfileFlags.swift", "TunPlatform.swift", "HevTunnel.swift", "Info.plist", "PacketTunnel.entitlements")
+    tunnel = ("ProfileFlags.swift", "TunPlatform.swift", "TunArrangement.swift", "HevConfiguration.swift", "HevTunnel.swift",
+              "Info.plist", "PacketTunnel.entitlements")
     # what, GUARD_SIGNED, GUARD_PLATFORMS, the file changed after the phone, a record -> exit, a word of what it says
     cases = [
         ("what a phone tried goes out with the rest", "true", "all", None, True, 0, "1.0.998"),

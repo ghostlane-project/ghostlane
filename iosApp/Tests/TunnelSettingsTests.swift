@@ -14,7 +14,7 @@ enum TunnelSettingsTests {
     }
 
     static func main() {
-        let settings = TunPlatform.tunnelSettings()
+        let settings = TunPlatform.tunnelSettings(dns: TunPlatform.Tun.resolvers(hevAnswers: false))
         let v4 = settings.ipv4Settings?.includedRoutes ?? []
         check(v4.count == 1 && v4[0].destinationAddress == "0.0.0.0" && v4[0].destinationSubnetMask == "0.0.0.0",
               "every IPv4 address is the tunnel's")
@@ -25,6 +25,11 @@ enum TunnelSettingsTests {
         check((settings.ipv6Settings?.excludedRoutes ?? []).isEmpty, "no IPv6 route is left out")
         check(settings.dnsSettings?.servers == TunPlatform.Tun.dnsThroughSocks, "the tunnel's own resolvers")
         check(settings.dnsSettings?.matchDomains == [""], "every name is asked through the tunnel")
+        // Where hev answers names itself: the one resolver it answers at, and
+        // no second that would go past it.
+        let room = TunPlatform.tunnelSettings(dns: TunPlatform.Tun.resolvers(hevAnswers: true))
+        check(room.dnsSettings?.servers == [TunPlatform.Tun.dnsThroughSocks[0]], "a room: the resolver hev answers at, alone")
+        check(room.dnsSettings?.matchDomains == [""], "a room: every name is asked through the tunnel")
         check(settings.mtu?.intValue == TunPlatform.Tun.mtu, "the tun's MTU")
 
         for killSwitch in [false, true] {
