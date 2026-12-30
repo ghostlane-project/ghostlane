@@ -66,6 +66,12 @@ class Compare(unittest.TestCase):
     def test_a_list_that_was_not_added_is_wrong_once(self):
         self.assertEqual(["the app added nothing: Http 500"], self.wrong(lambda s: s.update(imported=False, failure="Http 500")))
 
+    def test_a_list_of_an_ended_customer_may_have_to_fail(self):
+        item = {"id": "ended", "expect": {"failure": "Rejected"}}
+        self.assertEqual([], self.wrong(lambda s: s.update(failure="Rejected", imported=False, servers=[]), item=item))
+        self.assertEqual(["this has to be a failure (Rejected), and the app says Empty"],
+                         self.wrong(lambda s: s.update(failure="Empty", imported=False, servers=[]), item=item))
+
     def test_a_second_device_has_to_be_refused(self):
         item = {"id": "second device", "expect": {"refused": "LimitReached"}}
 

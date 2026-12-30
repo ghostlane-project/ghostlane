@@ -67,12 +67,13 @@ def label(entry, server):
 def compare(entry, item, seen):
     """What is wrong with what the app made of a list, in words: nothing when it is what the panel was told."""
     wrong, expect, says = [], item["expect"], seen["says"]
-    if "refused" in expect:
-        if seen["refused"] != expect["refused"]:
-            wrong.append(f"this device has to be refused ({expect['refused']}), and the app says {seen['refused'] or seen['failure'] or 'nothing'}")
-        if seen["servers"]:
-            wrong.append(f"a refused device got {len(seen['servers'])} servers")
-        return wrong
+    for answer, what in (("refused", "a refusal"), ("failure", "a failure")):
+        if answer in expect:
+            if seen[answer] != expect[answer]:
+                wrong.append(f"this has to be {what} ({expect[answer]}), and the app says {seen['refused'] or seen['failure'] or 'nothing'}")
+            if seen["servers"]:
+                wrong.append(f"{what}, and {len(seen['servers'])} servers with it")
+            return wrong
     if not seen["imported"]:
         return [f"the app added nothing: {seen['refused'] or seen['failure'] or 'no reason given'}"]
     for key, what in SAID.items():

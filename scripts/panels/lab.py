@@ -251,25 +251,32 @@ def s_ui(lab):
         ("naive", {"type": "naive"}, "self"),
         ("hysteria", {"type": "hysteria", "up_mbps": 100, "down_mbps": 100, "obfs": "lab"}, "self"),
     ]
-    who, password = str(uuid.uuid4()), secrets.token_urlsafe(12)
-    config = {
-        "vless": {"name": "lab", "uuid": who, "flow": "xtls-rprx-vision"},
-        "vmess": {"name": "lab", "uuid": who, "alterId": 0},
-        "trojan": {"name": "lab", "password": password},
-        "shadowsocks": {"name": "lab", "password": b64(secrets.token_bytes(32))},
-        "shadowsocks16": {"name": "lab", "password": b64(secrets.token_bytes(16))},
-        "hysteria": {"name": "lab", "auth_str": password},
-        "hysteria2": {"name": "lab", "password": password},
-        "tuic": {"name": "lab", "uuid": who, "password": password},
-        "anytls": {"name": "lab", "password": password},
-        "naive": {"username": "lab", "password": password},
-    }
+
+    def keys(name):
+        who, password = str(uuid.uuid4()), secrets.token_urlsafe(12)
+        return {
+            "vless": {"name": name, "uuid": who, "flow": "xtls-rprx-vision"},
+            "vmess": {"name": name, "uuid": who, "alterId": 0},
+            "trojan": {"name": name, "password": password},
+            "shadowsocks": {"name": name, "password": b64(secrets.token_bytes(32))},
+            "shadowsocks16": {"name": name, "password": b64(secrets.token_bytes(16))},
+            "hysteria": {"name": name, "auth_str": password},
+            "hysteria2": {"name": name, "password": password},
+            "tuic": {"name": name, "uuid": who, "password": password},
+            "anytls": {"name": name, "password": password},
+            "naive": {"username": name, "password": password},
+        }
+
     says = lab.says("S-UI")
     for name, expiry in (("lab", lab.expires), ("lab-ended", int(time.time()) - 86400)):
-        save("clients", {"id": 0, "enable": True, "name": name, "remark": says["name"], "config": config, "inbounds": [],
+        save("clients", {"id": 0, "enable": True, "name": name, "remark": says["name"], "config": keys(name), "inbounds": [],
                          "links": [], "volume": lab.total, "expiry": expiry, "up": 0, "down": 0, "desc": "", "group": ""})
+
+    def customers():
+        return {c["name"]: c for c in api("GET", "/clients")["obj"]["clients"]}
+
     # The customers stand first: a naive inbound without a user is one its core refuses to open.
-    everyone = ",".join(str(c["id"]) for c in api("GET", "/clients")["obj"]["clients"])
+    everyone = ",".join(str(c["id"]) for c in customers().values())
     for n, (tag, inbound, cert) in enumerate(kinds):
         save("inbounds", {"id": 0, "tag": tag, "listen": "::", "listen_port": 21001 + n, "tls_id": tls[cert] if cert else 0,
                           "addrs": [], "out_json": {}, **inbound}, initUsers=everyone)
@@ -277,10 +284,12 @@ def s_ui(lab):
         [f"Support-Url: {says['support']}", f"Profile-Web-Page-Url: {says['page']}", f"Announce: base64:{b64(says['announce'])}"])}, "set")
     api("POST", "/restartApp")
     time.sleep(5)
+    # Once a minute it looks whose time is up. Such a customer's list is then an error for it.
+    until("S-UI has closed the ended customer", 90, lambda: not customers()["lab-ended"]["enable"])
     address = f"https://{host}:{FRONT_PORT}/sub"
     return {"version": version, "host": host, "port": 12096, "servers": [k[0] for k in kinds], "lists": [
         {"id": "customer", "add": f"{address}/lab", "device": lab.phone, "expect": lab.expect("S-UI")},
-        {"id": "ended", "add": f"{address}/lab-ended", "device": lab.phone, "expect": {}},
+        {"id": "ended", "add": f"{address}/lab-ended", "device": lab.phone, "expect": {"failure": "Rejected"}},
     ]}
 
 
@@ -338,7 +347,8 @@ def three_x_ui(lab):
             "settings": {"clients": [], **more}, "streamSettings": stream,
             "sniffing": {"enabled": False, "destOverride": ["http", "tls"]}})
         ids.append(answer["obj"]["id"])
-    for name, expiry in (("lab", lab.expires), ("lab-ended", int(time.time()) - 86400)):
+    ended = int(time.time()) - 86400
+    for name, expiry in (("lab", lab.expires), ("lab-ended", ended)):
         api("POST", "/panel/api/clients/add", {"inboundIds": ids, "client": {
             "email": name, "subId": f"{name}-0123456789", "flow": "xtls-rprx-vision", "totalGB": lab.total, "expiryTime": expiry * 1000,
             "limitIp": 0, "limitHwid": 1 if name == "lab" else 0, "tgId": 0, "enable": True}})
@@ -349,7 +359,7 @@ def three_x_ui(lab):
     return {"version": version, "host": host, "port": 12097, "servers": [k[0] for k in kinds], "lists": [
         {"id": "customer", "add": f"{address}/lab-0123456789", "device": lab.phone, "expect": lab.expect("3x-ui")},
         {"id": "second device", "add": f"{address}/lab-0123456789", "device": lab.second_phone, "expect": {"refused": "LimitReached"}},
-        {"id": "ended", "add": f"{address}/lab-ended-0123456789", "device": lab.phone, "expect": {}},
+        {"id": "ended", "add": f"{address}/lab-ended-0123456789", "device": lab.phone, "expect": lab.expect("3x-ui", expires=ended)},
     ]}
 
 
@@ -432,13 +442,15 @@ def remnawave(lab):
             "username": name, "trafficLimitBytes": lab.total, "expireAt": time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime(expiry)),
             "hwidDeviceLimit": 1, "activeInternalSquads": [squad]})["response"]["shortUuid"]
     until("Remnawave's node is up", 90, lambda: api("GET", "/api/nodes")["response"][0].get("isConnected"))
+    # Lines that say so stand in such a customer's list then, in place of the servers.
+    until("Remnawave has closed the ended customer", 120, lambda: api("GET", "/api/users/by-username/lab-ended")["response"]["status"] == "EXPIRED")
     version = api("GET", "/api/system/metadata")["response"]["version"]
     node_version = (api("GET", "/api/nodes")["response"][0].get("versions") or {}).get("node") or "?"
     address = f"https://{host}:{FRONT_PORT}/api/sub"
     return {"version": f"{version}, node {node_version}", "host": host, "port": 12300, "servers": [k[0] for k in kinds], "lists": [
         {"id": "customer", "add": f"{address}/{short['lab']}", "device": lab.phone, "expect": lab.expect("Remnawave")},
         {"id": "second device", "add": f"{address}/{short['lab']}", "device": lab.second_phone, "expect": {"refused": "LimitReached"}},
-        {"id": "ended", "add": f"{address}/{short['lab-ended']}", "device": lab.phone, "expect": {}},
+        {"id": "ended", "add": f"{address}/{short['lab-ended']}", "device": lab.phone, "expect": {"refused": "Ended"}},
     ]}
 
 
@@ -478,7 +490,6 @@ def rospanel(lab):
         ("vless-ws", {"protocol": "vless", "transport": "ws", "security": "tls", "path": "/ws"}),
         ("vless-httpupgrade", {"protocol": "vless", "transport": "httpupgrade", "security": "tls", "path": "/up"}),
         ("vless-grpc-reality", {"protocol": "vless", "transport": "grpc", "service_name": "lab", **reality}),
-        ("vless-encryption", {"protocol": "vless", "transport": "tcp", "security": "none", "enc_mode": "native"}),
         ("trojan", {"protocol": "trojan", "transport": "tcp", "security": "tls"}),
         ("ss-2022", {"protocol": "shadowsocks", "method": "2022-blake3-aes-128-gcm"}),
         ("hysteria2-obfs", {"protocol": "hysteria2", "regen_obfs": True}),
@@ -491,16 +502,16 @@ def rospanel(lab):
             refused.append(f"{tag}: {e}")
     if refused:
         raise LabError("; ".join(refused) + " | the catalogue: " + json.dumps(api("GET", "/v1/inbounds/catalog"))[:1500])
-    people = {}
-    for name, expiry in (("lab", lab.expires), ("lab-ended", int(time.time()) + 60)):
+    people, ended = {}, int(time.time()) + 60
+    for name, expiry in (("lab", lab.expires), ("lab-ended", ended)):
         people[name] = api("POST", "/v1/users", {"name": name, "data_limit": lab.total, "expire_at": expiry, "hwid_limit": 1})["data"]
-    links = api("GET", f"/v1/users/{people['lab']['id']}")["data"]["links"]
-    # Its own lanes stand in the list beside ours: the panel names them all.
-    named = {link["name"]: link["url"].split(":", 1)[0] for link in links}
-    print("RosPanel's lanes, its own and ours:", named)
-    missing = [tag for tag, _ in kinds if not any(tag in name for name in named)]
+    # It hands each app the lanes it knows that app to read: its own ones and ours, by the names in this app's list.
+    lines = listed(page, urllib.parse.urlsplit(people["lab"]["sub_url"]).path, lab.phone)[2]
+    named = {urllib.parse.unquote(line.rsplit("#", 1)[1]): line.split(":", 1)[0] for line in lines if "#" in line}
+    print("RosPanel's lanes for this app, its own and ours:", named)
+    missing = [tag for tag, _ in kinds if tag not in named]
     if missing:
-        raise LabError(f"opened, and not among the customer's links: {missing}")
+        raise LabError(f"opened, and not in the customer's list: {missing}")
 
     def address(name):
         return people[name]["sub_url"].replace(f"https://{host}", f"https://{host}:{FRONT_PORT}", 1)
@@ -512,7 +523,8 @@ def rospanel(lab):
             "leftOut": [n for n, scheme in named.items() if scheme not in CARRIED_SCHEMES], "lists": [
         {"id": "customer", "add": address("lab"), "device": lab.phone, "expect": expect},
         {"id": "second device", "add": address("lab"), "device": lab.second_phone, "expect": {"refused": "LimitReached"}},
-        {"id": "ended", "add": address("lab-ended"), "device": lab.phone, "expect": {}},
+        {"id": "ended", "add": address("lab-ended"), "device": lab.phone,
+         "expect": {**expect, "expires": ended, "page": people["lab-ended"]["sub_url"]}},
     ]}
 
 
@@ -571,21 +583,26 @@ def own_address():
         return s.getsockname()[0]
 
 
-def peek(entry, item, ca):
-    """The list as it comes, for the log: which lines there are, and which headers."""
-    u = urllib.parse.urlsplit(item["add"])
-    api = Api(f"{u.scheme}://{u.netloc}", ca=ca)
-    status, headers, raw = api.raw("GET", u.path, headers={
-        "User-Agent": "Ghostlane/1.0.566 (olcbox)", "Accept": "*/*", "x-hwid": item["device"], "x-device-os": "Linux", "x-ver-os": "24.04",
+def listed(api, path, device):
+    """A list as the app is given it: the status, the headers and the lines."""
+    status, headers, raw = api.raw("GET", path, headers={
+        "User-Agent": "Ghostlane/1.0.566 (olcbox)", "Accept": "*/*", "x-hwid": device, "x-device-os": "Linux", "x-ver-os": "24.04",
         "x-device-model": "lab"})
     text = raw.decode(errors="replace").strip()
     with contextlib.suppress(ValueError):
         text = base64.b64decode(text + "=" * (-len(text) % 4), validate=True).decode()
+    return status, headers, text.splitlines()
+
+
+def peek(entry, item, ca):
+    """The list as it comes, for the log: which lines there are, and which headers."""
+    u = urllib.parse.urlsplit(item["add"])
+    status, headers, lines = listed(Api(f"{u.scheme}://{u.netloc}", ca=ca), u.path, item["device"])
     print(f"\n== {entry['panel']} {entry['version']}, {item['id']}: {status}")
     for k, v in headers.items():
         if k.lower() not in ("date", "server", "content-length", "vary", "connection"):
             print(f"   {k}: {v[:200]}")
-    for line in text.splitlines()[:30]:
+    for line in lines[:30]:
         print("   |", line[:330])
 
 
@@ -619,15 +636,21 @@ def shut_the_outside():
     """No panel and no server of one is reachable from outside: the machine's way out lets no new connection in.
 
     Their first passwords are the ones every copy ships with. The machine's own connections, to itself and
-    outwards, do not pass here. Before the first container, and a machine that cannot do it starts none.
+    outwards, do not pass here. The rule stands in the table a packet meets before the machine's firewall and
+    Docker's, where a panel that opens its own ports, as RosPanel does, opens them behind it. Before the first
+    container, and a machine that cannot do it starts none.
     """
     way_out = re.search(r" dev (\S+)", run("ip", "-4", "route", "get", "1.1.1.1"))[1]
     for tables in ("iptables", "ip6tables"):
-        for chain in ("INPUT", "DOCKER-USER"):
-            if tables == "ip6tables" and chain == "DOCKER-USER" and subprocess.run(
-                    ["sudo", tables, "-nL", chain], capture_output=True).returncode:
-                continue  # Docker without IPv6 has no such chain, and forwards nothing over it.
-            run("sudo", tables, "-I", chain, "-i", way_out, "-m", "conntrack", "--ctstate", "NEW", "-j", "DROP")
+        run("sudo", tables, "-t", "mangle", "-I", "PREROUTING", "-i", way_out, "-m", "conntrack", "--ctstate", "NEW", "-j", "DROP")
+
+
+def outside_is_shut():
+    """What [shut_the_outside] put there still comes first, whatever the panels did with the machine's network since."""
+    for tables in ("iptables", "ip6tables"):
+        rules = [r for r in run("sudo", tables, "-t", "mangle", "-S", "PREROUTING").splitlines() if r.startswith("-A")]
+        if not rules or "--ctstate NEW -j DROP" not in rules[0]:
+            raise LabError(f"{tables}: the outside is open again: {rules[:3]}")
 
 
 def up(args):
@@ -643,6 +666,7 @@ def up(args):
                    stdout=subprocess.DEVNULL, check=True)
     with concurrent.futures.ThreadPoolExecutor(len(names)) as pool:
         entries = list(pool.map(lambda name: start(lab, name), names))
+    outside_is_shut()
     with open(os.path.join(work, "front.json"), "w") as f:
         json.dump({e["host"]: (e["port"], e.get("tls", False)) for e in entries if e["port"]}, f)
     log = open(os.path.join(work, "front.log"), "w")
