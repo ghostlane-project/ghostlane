@@ -1,4 +1,0 @@
-• When a connection fails, "What to do" under the message opens the guide where it is explained.
-• Rooms: each connection has keys of its own.
-• Rooms: a link can name the key of its server, and the app then takes no other server.
-• Rooms: a relay that has stopped answering is left sooner.

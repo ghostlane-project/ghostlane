@@ -8,7 +8,7 @@ How it is written, because two rejections were about this text:
 - It is what changed for an iPhone since the version that is **live on the
   store**, not since the last TestFlight build. The live one is in
   `curl -s "https://itunes.apple.com/lookup?bundleId=org.proofkit.app&country=us"`
-  (`version`, `releaseNotes`). When this was written (2026-12-29) it was
+  (`version`, `releaseNotes`). When this was written (2026-12-30) it was
   1.0.544, and the text below counts what came after that one.
 - Only what someone with an iPhone can see. Nothing about other platforms,
   and none of what the iOS build does not show.
@@ -23,6 +23,8 @@ Rooms
 • Rooms work over more meeting services.
 • A room no longer fills up with old guests of the same phone.
 • While a room reconnects, the names of the sites you open wait for it.
+• Each connection to a room has keys of its own when the room's server is new enough, so a key that leaks later opens nothing recorded before.
+• A room's link can name the key of its server. The app then takes no other.
 
 Servers
 • Servers that went missing from a list without a word now appear, and adding a list says how many were left out and why.
@@ -43,7 +45,7 @@ A clearer app
 • A light theme: Settings, Theme. It stays dark until you choose.
 • One calm column and one button: Connect, Connected, Disconnect.
 • With no server yet, the screen says what to add and opens the guide on how. Adding a list says whether it worked, and if not, why.
-• A connection that fails says in your language what happened and what to try.
+• A connection that fails says in your language what happened, and What to do opens the guide at that very message.
 • Settings are in four plain groups: General, Connection, Server lists, Help. Help opens the guide.
 • The camera screen speaks your language.
 • VoiceOver reads the buttons of every question by name.
