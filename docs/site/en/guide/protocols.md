@@ -32,8 +32,8 @@ Hysteria2 hops between the server's ports where the server says which: a link's
 left out, and the core's 30 used. The CLI reads a link the same way.
 
 A `vless`, `trojan` or `hysteria2` link may carry Xray's `finalmask` as JSON in
-`fm=`, as 3x-ui writes it. Salamander, Gecko and port hopping are read from it. A
-line whose server asks for another disguise, and a VLESS line with a transport
+`fm=`, as 3x-ui writes it. Salamander, Gecko, noise and port hopping are read from
+it, and on lines over TCP the first packet in pieces (`fragment`). A line whose server asks for another disguise, and a VLESS line with a transport
 the app does not have (`type=kcp`), is listed, and says why when you connect it
 instead of being tried without it.
 

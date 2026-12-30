@@ -517,7 +517,8 @@ A button is missing where that program cannot run the server:
   certificate check and has no pin.
 
 Where the server needs a newer program, the button names it, for example
-`Xray 26.3+` or `sing-box 1.14+`.
+`Xray 26.3+` or `sing-box 1.14+`. The first packet in pieces (`fragment` in a link)
+goes with the Xray form only; sing-box has settings of its own for it.
 
 olcRTC rooms and relay lines have no router form: they need Ghostlane. A list
 that hides its settings, and an encrypted one, has no **Router** button.

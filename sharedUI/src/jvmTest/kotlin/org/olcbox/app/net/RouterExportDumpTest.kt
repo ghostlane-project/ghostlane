@@ -42,6 +42,8 @@ class RouterExportDumpTest {
             "&type=tcp&headerType=http&host=a.example.com%2Cb.example.com&path=%2Fone%2C%2Ftwo#HD",
         "trojan-pinned" to "trojan://secret@127.0.0.1:443?sni=example.com&type=tcp&allowInsecure=1" +
             "&pcs=AB12CD34AB12CD34AB12CD34AB12CD34AB12CD34AB12CD34AB12CD34AB12CD34&vcn=other.example.com#TP",
+        "vless-fragment" to "vless://11111111-1111-1111-1111-111111111111@127.0.0.1:443?security=reality&encryption=none" +
+            "&pbk=jNXHt1yRo0vDuchQlIP6Z0ZvjT3KtzVI-T4E7RoLJS0&sid=ab12cd34&fp=chrome&sni=www.microsoft.com&type=tcp&fragment=50-100,10-20,tlshello#F",
         "vless-ws-tls" to "vless://11111111-1111-1111-1111-111111111111@127.0.0.1:443?security=tls&sni=cdn.example.com&type=ws&path=%2Fv&host=cdn.example.com#W",
         "hysteria2" to "hysteria2://PASSWORD123@127.0.0.1:443?sni=www.microsoft.com&obfs=salamander&obfs-password=OBFSPW&insecure=0" +
             "&pinSHA256=AB12CD34AB12CD34AB12CD34AB12CD34AB12CD34AB12CD34AB12CD34AB12CD34#H",
@@ -202,6 +204,20 @@ class RouterExportDumpTest {
         val reality = stream(links.getValue("vless-reality").replace("#R", "&spx=%2Fabout&pqv=$key#R"))["realitySettings"]!!.jsonObject
         assertEquals("/about", reality["spiderX"]!!.jsonPrimitive.content)
         assertEquals(key, reality["mldsa65Verify"]!!.jsonPrimitive.content)
+    }
+
+    /** The first packet in pieces, and noise before a Hysteria2 connection: both are masks to Xray. */
+    @Test fun aFragmentAndANoiseReachAnXrayRouter() {
+        assertEquals(
+            """{"tcp":[{"type":"fragment","settings":{"packets":"tlshello","length":"50-100","delay":"10-20"}}]}""",
+            stream(links.getValue("vless-fragment"))["finalmask"].toString(),
+        )
+        assertEquals(null, stream(links.getValue("vless-reality"))["finalmask"], "nothing asked, nothing written")
+        val masks = stream(links.getValue("hysteria2").replace("#H", "&noises=rand,10-20,10-16#H"))["finalmask"]!!.jsonObject["udp"]
+        assertEquals(
+            """[{"type":"salamander","settings":{"password":"OBFSPW"}},{"type":"noise","settings":{"noise":[{"rand":"10-20","delay":"10-16"}]}}]""",
+            masks.toString(),
+        )
     }
 
     /** What an Xray would refuse to start with, or could never connect, is not handed to a router. */

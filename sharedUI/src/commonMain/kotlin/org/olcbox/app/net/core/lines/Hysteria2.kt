@@ -129,7 +129,8 @@ internal object Hysteria2 : CoreLine {
     }
 }
 
-private fun JsonArrayBuilder.addNoise(noise: UdpNoise) {
+/** The `noise` mask: datagrams sent before the connection's own. */
+internal fun JsonArrayBuilder.addNoise(noise: UdpNoise) {
     addJsonObject {
         put("type", "noise")
         put("settings", Json.parseToJsonElement(noise.settings))

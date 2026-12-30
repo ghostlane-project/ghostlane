@@ -68,7 +68,8 @@ hysteria2://<password>@<server>:443?sni=example.com&obfs=salamander&obfs-passwor
 | `obfs` | `salamander` or `gecko` | `salamander` |
 | `mport` | The ports to hop between: `20000-30000` or `443,8443-8445`. The same list may stand in place of the port | One port |
 | `relay` | `dion:<room>`: go through a relay of that service ([List format](list.md#one-line-per-server)) | Straight to the server |
-| `fm` | Xray's `finalmask` as JSON. Salamander, Gecko and port hopping are read from it | Nothing |
+| `noises` | [Packets of noise](#the-first-packet-in-pieces) before the connection | No noise |
+| `fm` | Xray's `finalmask` as JSON. Salamander, Gecko, noise and port hopping are read from it | Nothing |
 
 The time between hops goes only into `fm`, in seconds, from 5 up; it is 30 when you do not set it: `{"udp":[{"type":"udphop","settings":{"remotePorts":"20000-30000","interval":"30"}}]}`, percent-encoded.
 
@@ -137,7 +138,7 @@ fragment=<length>,<pause>,<packets>,<most pieces>
 | Packets | `tlshello` cuts the TLS hello only; `1-3` cuts the first three packets |
 | Most pieces | May be left out. Up to 4096 |
 
-For example `fragment=100,10,tlshello`. It works on VLESS and Trojan lines over TCP. The same for all links of a list is asked for with [headers](headers.md#the-first-packet-in-pieces). Something the app cannot read here is dropped, and the line is dialled whole.
+For example `fragment=100,10,tlshello`. VLESS, Trojan, Shadowsocks and SOCKS5 links take it; in VMess it is a field of the JSON, `"fragment":"100,10,tlshello"`. A line without TLS or Reality has no TLS hello to cut: give it numbers. The same for all links of a list is asked for with [headers](headers.md#the-first-packet-in-pieces). Something the app cannot read here is dropped, and the line is dialled whole.
 
 `noises=<type>,<packet>,<pause>` sends packets of noise before a Hysteria2 connection: `rand,10-20,10-16`.
 

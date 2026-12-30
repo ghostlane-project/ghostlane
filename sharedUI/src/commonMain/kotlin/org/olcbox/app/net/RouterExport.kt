@@ -17,6 +17,8 @@ import kotlinx.serialization.json.putJsonObject
 import org.olcbox.app.net.core.CoreSupport
 import org.olcbox.app.net.core.addUdpHop
 import org.olcbox.app.net.core.lines.Vmess
+import org.olcbox.app.net.core.lines.addNoise
+import org.olcbox.app.net.core.putFragment
 import org.olcbox.app.net.core.putRawHeader
 
 /**
@@ -168,6 +170,7 @@ object RouterExport {
                     } else {
                         tlsOf(spec)?.let { putTls(it) } ?: put("security", "none")
                     }
+                    putFragment(CoreSupport.fragmentFor(spec))
                 }
             }
             is OutboundSpec.Trojan -> {
@@ -180,6 +183,7 @@ object RouterExport {
                 putJsonObject("streamSettings") {
                     putTransport(spec.transport, spec.disguise)
                     putTls(spec.tls)
+                    putFragment(CoreSupport.fragmentFor(spec))
                 }
             }
             is OutboundSpec.Shadowsocks -> {
@@ -192,6 +196,7 @@ object RouterExport {
                         }
                     }
                 }
+                CoreSupport.fragmentFor(spec)?.let { putJsonObject("streamSettings") { putFragment(it) } }
             }
             is OutboundSpec.Socks -> {
                 put("protocol", "socks")
@@ -207,6 +212,7 @@ object RouterExport {
                         }
                     }
                 }
+                CoreSupport.fragmentFor(spec)?.let { putJsonObject("streamSettings") { putFragment(it) } }
             }
             is OutboundSpec.Vmess -> {
                 put("protocol", "vmess")
@@ -223,6 +229,7 @@ object RouterExport {
                 putJsonObject("streamSettings") {
                     putTransport(spec.transport, spec.disguise)
                     spec.tls?.let { putTls(it) } ?: put("security", "none")
+                    putFragment(CoreSupport.fragmentFor(spec))
                 }
             }
             // Xray's native Hysteria2: the credential is hysteriaSettings.auth, Salamander
@@ -241,9 +248,11 @@ object RouterExport {
                         spec.certPinSha256?.takeIf { it.isNotBlank() }?.let { put("pinnedPeerCertSha256", it.lowercase()) }
                     }
                     val password = spec.obfsPassword?.takeIf { it.isNotBlank() }
-                    if (password != null || spec.hop != null) {
+                    val noise = spec.noise
+                    if (password != null || spec.hop != null || noise != null) {
                         putJsonObject("finalmask") {
                             putJsonArray("udp") {
+                                if (noise?.beforeSalamander == true) addNoise(noise)
                                 if (password != null) {
                                     addJsonObject {
                                         put("type", "salamander")
@@ -253,6 +262,7 @@ object RouterExport {
                                         }
                                     }
                                 }
+                                if (noise != null && !noise.beforeSalamander) addNoise(noise)
                                 spec.hop?.let { addUdpHop(it) }
                             }
                         }
