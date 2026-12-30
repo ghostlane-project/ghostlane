@@ -59,6 +59,8 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TESTS="$ROOT/iosApp/Tests/AppRoomCheck"
 APP_SWIFT="$ROOT/iosApp/iosApp/SwiftOlcRtcManager.swift"
+# The requests the app's Kotlin hands to its Swift.
+BRIDGE_KT="$ROOT/sharedUI/src/iosMain/kotlin/org/olcbox/app/ios/IosBridge.kt"
 # The line probe's, beside it.
 PROBE_SWIFT="$ROOT/iosApp/iosApp/SwiftLineProbe.swift
 $ROOT/iosApp/PacketTunnel/LineProbeClient.swift
@@ -403,6 +405,32 @@ selftest() {
   grep -q "products: \[.library(name: \"AppRoomCheck\", targets: \[\"AppRoomCheckBridge\"\])\]" "$work/out/app/Package.swift" ||
     die "the app package's product"
   echo "ok   the packages: the app's Swift byte for byte, the bindings, the tests, Swift 6, the link flags"
+
+  # Swift sees a Kotlin constructor without its default values: a field that is new in a request has to stand in the
+  # tests' call as well, or the Mac says so after half an hour of building.
+  "$PY" -I - "$BRIDGE_KT" "$TESTS/RoomCheckTests.swift" "$TESTS/LineProbeTests.swift" << 'PY' || die "a test builds a request of the app's Kotlin without all of its fields"
+import re
+import sys
+
+kotlin = open(sys.argv[1]).read()
+seen = 0
+for file in sys.argv[2:]:
+    swift = open(file).read()
+    for call in re.finditer(r"\b(Ios\w+Request)\(\n(.*?)\n\s*\)", swift, re.S):
+        name = call.group(1)
+        found = re.search(r"\bclass %s\(\n(.*?)\n\)" % name, kotlin, re.S)
+        if not found:
+            sys.exit("%s: no class %s" % (file, name))
+        fields = re.findall(r"^\s*va[lr] (\w+):", found.group(1), re.M)
+        given = re.findall(r"(?:^|,)\s*(\w+):", call.group(2), re.M)
+        if fields != given:
+            print("%s: %s takes %s, and the test gives %s" % (file, name, fields, given))
+            sys.exit(1)
+        seen += 1
+if seen < 2:
+    sys.exit("found %d requests in the tests, not two" % seen)
+PY
+  echo "ok   the tests give every field of the app's requests"
 
   # The scope: which Mac job a change reaches.
   while read -r file want; do

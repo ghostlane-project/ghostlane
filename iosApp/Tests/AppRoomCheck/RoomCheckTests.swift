@@ -19,7 +19,8 @@ final class RoomCheckTests: XCTestCase {
         _ room: String,
         carrier: String = "none",
         timeoutMillis: Int64 = 10_000,
-        dtlsProfile: String = "off"
+        dtlsProfile: String = "off",
+        serverKey: String = ""
     ) -> IosOlcRtcCheckRequest {
         IosOlcRtcCheckRequest(
             carrierName: carrier,
@@ -31,7 +32,8 @@ final class RoomCheckTests: XCTestCase {
             pingUrl: "https://www.google.com/generate_204",
             vp8Fps: 25,
             vp8BatchSize: 1,
-            dtlsProfile: dtlsProfile
+            dtlsProfile: dtlsProfile,
+            serverKey: serverKey
         )
     }
 
@@ -130,6 +132,24 @@ final class RoomCheckTests: XCTestCase {
         assertFailed(refused)
         XCTAssertTrue(refused.message?.contains("no-such-profile") ?? false, refused.message ?? "")
         XCTAssertEqual(hub.joined, ["app-profile-0", "app-profile-1"])
+    }
+
+    /// The server's key is the request's: with one named the room is reached
+    /// as before, and a text that is no key is refused before any room.
+    func testTheServersKeyIsTheRequests() throws {
+        let hub = try PipeHub(.ends("app room check: nobody here"))
+        defer { hub.stop() }
+        let manager = SwiftOlcRtcManager()
+        let (result, _) = timed("check with a server's key") {
+            manager.check(request: request(hub.url("app-server-key"), serverKey: Self.key))
+        }
+        assertFailed(result)
+        XCTAssertEqual(hub.joined, ["app-server-key"], result.message ?? "")
+        let (refused, _) = timed("check with a text that is no key") {
+            manager.check(request: request(hub.url("app-server-key-unread"), serverKey: "no key"))
+        }
+        assertFailed(refused)
+        XCTAssertEqual(hub.joined, ["app-server-key"])
     }
 
     /// The engine's lines reach the writer the app sets, one line each with
