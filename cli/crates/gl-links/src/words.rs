@@ -1,8 +1,6 @@
 //! What a list says of itself in its own lines, for a seller whose server
 //! cannot set headers: `#name: value`, and a bare routing link.
 
-use std::collections::HashSet;
-
 /// The names a list may write in its lines. `sub-info-` and `fragmentation-`
 /// stand for every name that begins so. A device's refusal is not among them:
 /// it is read from headers only.
@@ -25,10 +23,23 @@ const NAMES: [&str; 15] = [
 ];
 const FAMILIES: [&str; 2] = ["sub-info-", "fragmentation-"];
 
-/// No header of a list is longer; a longer line says nothing.
-const VALUE_MAX: usize = 32 * 1024;
-/// The families' names have no end: no list means more words than these.
-const WORDS_MAX: usize = 64;
+/// The most of these lines that are read, and the most bytes of them: a
+/// stranger's text. A comment nobody reads is not counted.
+const LINES_MAX: usize = 200;
+const LINES_MAX_BYTES: usize = 64 * 1024;
+
+/// The schemes of a server's line, as the app's `LinkParser` and its rooms.
+const SERVERS: [&str; 9] = [
+    "vless://",
+    "hysteria2://",
+    "hy2://",
+    "trojan://",
+    "ss://",
+    "vmess://",
+    "socks://",
+    "socks5://",
+    "olcrtc://",
+];
 
 /// The name and the value of one line that says something of the list.
 fn word(line: &str) -> Option<(String, &str)> {
@@ -50,17 +61,46 @@ fn is_routing_line(line: &str) -> bool {
     })
 }
 
-/// The headers these words stand for, as `(name, value)`, the first line of a
-/// name winning. The list's own headers go before them.
+/// What `text`, a list as it is read, says of itself: the names in lower case,
+/// the first line of a name. Only a list of links has such lines: in a config
+/// of another client a `#` is that client's comment.
 pub fn list_words(text: &str) -> Vec<(String, String)> {
-    let mut seen = HashSet::new();
-    text.lines()
-        .filter_map(word)
-        .filter(|(_, value)| value.len() <= VALUE_MAX)
-        .filter(|(name, _)| seen.insert(name.clone()))
-        .take(WORDS_MAX)
-        .map(|(name, value)| (name, value.to_string()))
-        .collect()
+    let mut said: Vec<(String, String)> = Vec::new();
+    if !text
+        .lines()
+        .any(|line| SERVERS.iter().any(|s| line.trim().starts_with(s)))
+    {
+        return said;
+    }
+    let mut bytes = 0;
+    let known = text
+        .lines()
+        .filter_map(|line| Some((line.trim().len(), word(line)?)));
+    for (size, (name, value)) in known.take(LINES_MAX) {
+        bytes += size;
+        if bytes > LINES_MAX_BYTES {
+            break;
+        }
+        if said.iter().all(|(n, _)| *n != name) {
+            said.push((name, value.to_string()));
+        }
+    }
+    said
+}
+
+/// `headers` with what the list's own lines say beside them. A header wins
+/// over a line of its name.
+pub fn said_with(headers: &[(&str, &str)], text: &str) -> Vec<(String, String)> {
+    let mut said: Vec<(String, String)> = headers
+        .iter()
+        .map(|(name, value)| (name.to_string(), value.to_string()))
+        .collect();
+    said.extend(
+        list_words(text)
+            .into_iter()
+            .filter(|(name, _)| !headers.iter().any(|(n, _)| n.eq_ignore_ascii_case(name))),
+    );
+    said
 }
 
 /// Whether a line of a list speaks of the list and is no server.
@@ -73,7 +113,7 @@ mod tests {
     use super::*;
 
     fn pairs(text: &str) -> Vec<(String, String)> {
-        list_words(text)
+        list_words(&format!("{text}\ntrojan://a@b:1#x"))
     }
 
     #[test]
@@ -97,6 +137,8 @@ mod tests {
         assert!(pairs(text).is_empty(), "{:?}", pairs(text));
         let long = format!("#profile-title: {}", "a".repeat(100_000));
         assert!(pairs(&long).is_empty());
+        // the same line in a config of another client is that client's comment
+        assert!(list_words("#profile-title: Acme\nproxies: []").is_empty());
     }
 
     #[test]

@@ -680,15 +680,9 @@ fn answer_of(
     }
     // a list may say in its own lines what its host's headers do not
     let decrypt = decryptor();
-    let words = gl_links::list_words(&links::decoded_text(&body, decrypt.as_deref()));
-    if !words.is_empty() {
-        let mut said = refs.clone();
-        said.extend(
-            words
-                .iter()
-                .filter(|(name, _)| !refs.iter().any(|(n, _)| n.eq_ignore_ascii_case(name)))
-                .map(|(name, value)| (name.as_str(), value.as_str())),
-        );
+    let said = gl_links::said_with(&refs, &links::decoded_text(&body, decrypt.as_deref()));
+    if said.len() > refs.len() {
+        let said: Vec<(&str, &str)> = said.iter().map(|(n, v)| (n.as_str(), v.as_str())).collect();
         headers = answer_headers(&said, secure);
     }
     Ok((body, headers))

@@ -263,11 +263,6 @@ class LinkVectorsTest {
         }
     }
 
-    /**
-     * What `vectors.sha256` beside the port has to read: the vector
-     * files, by their path from the repository's root, in sha256sum's format,
-     * sorted. Line ends are read as LF.
-     */
     @Test fun aServersNameAndItsCaptionAreReadApart() {
         for (case in read("server-names.json").list("cases")) {
             val said = serverName(case.str("label"))
@@ -277,7 +272,12 @@ class LinkVectorsTest {
         }
     }
 
-    private fun listing(): String = listOf("configs.json", "links.json", "crypt1.json", "lists.json", "panel-answers.json", "seller-controls.json")
+    /**
+     * What `vectors.sha256` beside the port has to read: the vector
+     * files, by their path from the repository's root, in sha256sum's format,
+     * sorted. Line ends are read as LF.
+     */
+    private fun listing(): String = listOf("configs.json", "links.json", "crypt1.json", "lists.json", "panel-answers.json", "seller-controls.json", "server-names.json")
         .map { "src/commonTest/resources/vectors/$it" }
         .sorted()
         .joinToString("") { path ->

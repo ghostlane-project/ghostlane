@@ -4,7 +4,8 @@
 
 use base64::Engine;
 
-use crate::text::{parse_query, percent_decode};
+use crate::address::split_list_address;
+use crate::text::{parse_query, percent_decode, percent_encode};
 
 pub fn import_payload(s: &str) -> String {
     let s = s.trim();
@@ -52,7 +53,7 @@ pub fn added_address(rest: &str) -> String {
 /// `sub://<base64 of the address>` and their kin. What the link asks for is
 /// read, not whose it is. None when it holds no http or https address, as a
 /// hidden link, a routing profile or a server does not; the address comes
-/// without its fragment, a name the other app reads.
+/// without its fragment, a name the other app reads, but for a spare address.
 pub fn list_address_of(text: &str) -> Option<String> {
     let link = text.trim();
     let (scheme, rest) = link.split_once("://")?;
@@ -132,7 +133,8 @@ fn encoded_address(value: &str) -> Option<String> {
     http_address(&String::from_utf8(bytes).ok()?)
 }
 
-/// An http or https address with a host, without its fragment.
+/// An http or https address with a host, without its fragment, but for the
+/// spare address a list writes there (`split_list_address`).
 fn http_address(value: &str) -> Option<String> {
     let address = value.trim().split('#').next().unwrap_or("");
     let rest = ["https://", "http://"].iter().find_map(|scheme| {
@@ -146,7 +148,14 @@ fn http_address(value: &str) -> Option<String> {
     if host.is_empty() || address.contains(char::is_whitespace) {
         return None;
     }
-    Some(address.to_string())
+    let (_, spare) = split_list_address(value.trim());
+    if spare.is_empty() {
+        return Some(address.to_string());
+    }
+    Some(format!(
+        "{address}#?fallback-url={}",
+        percent_encode(&spare)
+    ))
 }
 
 /// The country a label names, as the CLI's Go `country.go` reads it: a leading

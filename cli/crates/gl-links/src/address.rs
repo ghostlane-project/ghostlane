@@ -1,42 +1,49 @@
-//! A list's address as a seller writes it, with a spare one behind `#`:
-//! `https://sub.example/abc#Name?fallback-url=<percent-encoded address>`.
+//! What a seller writes behind the `#` of a list's address: the address to ask
+//! when the list's own one does not answer.
 
+use crate::list::https_link;
 use crate::text::percent_decode;
 
-/// A spare address longer than this is none.
-const SPARE_MAX: usize = 2048;
+/// The words behind `#` that are a client's own business. All but the first
+/// are not read.
+const WORDS: [&str; 4] = ["fallback-url", "insecure", "host", "resolve-address"];
 
-/// The address a list is asked at, and its spare one, empty for none. What
-/// stands behind `#` is never sent and is no part of the address: it is a name
-/// with `?key=value` parameters, of which only `fallback-url` is read.
+/// The address to ask and keep, and the spare one, empty when there is none.
+///
+/// `https://sub.example/abc#Name?fallback-url=<percent-encoded address>`. That
+/// part is never sent and never kept. A `#` that holds none of these words is
+/// a name, and the address stays as it was written.
 pub fn split_list_address(address: &str) -> (String, String) {
+    let as_written = || (address.to_string(), String::new());
+    let web = ["http://", "https://"].iter().any(|scheme| {
+        address
+            .get(..scheme.len())
+            .is_some_and(|head| head.eq_ignore_ascii_case(scheme))
+    });
     let Some((main, fragment)) = address.split_once('#') else {
-        return (address.to_string(), String::new());
+        return as_written();
     };
-    let spare = fragment
-        .split_once('?')
-        .and_then(|(_, query)| {
-            query
-                .split('&')
-                .filter_map(|pair| pair.split_once('='))
-                .find(|(key, _)| key.eq_ignore_ascii_case("fallback-url"))
-        })
+    if !web || address.contains('\n') {
+        return as_written();
+    }
+    let query = fragment.split_once('?').map_or("", |(_, query)| query);
+    let words: Vec<(String, &str)> = query
+        .split('&')
+        .map(|pair| pair.split_once('=').unwrap_or((pair, "")))
+        .map(|(key, value)| (key.to_ascii_lowercase(), value))
+        .filter(|(key, _)| WORDS.contains(&key.as_str()))
+        .collect();
+    if words.is_empty() {
+        return as_written();
+    }
+    let spare = words
+        .iter()
+        .find(|(key, _)| key == WORDS[0])
         .map(|(_, value)| percent_decode(value))
-        .filter(|spare| is_https_address(spare))
+        .map(|spare| https_link(spare.split('#').next().unwrap_or("")))
+        .filter(|spare| spare != main)
         .unwrap_or_default();
     (main.to_string(), spare)
-}
-
-/// An https address with a host, of a length and of characters an address has.
-fn is_https_address(address: &str) -> bool {
-    let rest = address
-        .get(..8)
-        .filter(|head| head.eq_ignore_ascii_case("https://"))
-        .map(|_| &address[8..]);
-    let host = rest.and_then(|rest| rest.split(['/', '?', '#']).next());
-    host.is_some_and(|host| !host.is_empty())
-        && address.len() <= SPARE_MAX
-        && !address.chars().any(|c| c.is_whitespace() || c.is_control())
 }
 
 #[cfg(test)]
@@ -52,10 +59,11 @@ mod tests {
     }
 
     #[test]
-    fn the_spare_is_read_from_behind_the_hash_and_the_hash_is_cut_off() {
+    fn a_name_behind_the_hash_stays_and_the_words_are_cut_off() {
         let main = "https://sub.example/abc?c=1";
         is(main, main, "");
-        is(&format!("{main}#Acme"), main, "");
+        is(&format!("{main}#Acme"), &format!("{main}#Acme"), "");
+        is(&format!("{main}#Acme?a=1"), &format!("{main}#Acme?a=1"), "");
         is(
             &format!("{main}#Acme?fallback-url=https%3A%2F%2Fspare.example%2Fa%3Fx%3D1%26y%3D2"),
             main,
@@ -66,6 +74,9 @@ mod tests {
             main,
             "https://spare.example/a",
         );
+        // only an address of a list has such words
+        let room = "olcrtc://jitsi?datachannel@room#key?fallback-url=https://spare.example/a";
+        is(room, room, "");
     }
 
     #[test]
@@ -74,7 +85,9 @@ mod tests {
             "http%3A%2F%2Fspare.example",
             "spare.example",
             "https%3A%2F%2F",
+            "https%3A%2F%2Fme%3Apw%40spare.example%2Fa",
             "https%3A%2F%2Fspare.example%2Fa%20b",
+            "https%3A%2F%2Fsub.example%2Fa",
             "",
         ] {
             is(

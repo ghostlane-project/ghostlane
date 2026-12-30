@@ -89,7 +89,8 @@ pub fn decode_body_with(body: &[u8], decrypt: Option<Decryptor<'_>>) -> Vec<Stri
     text.replace("\r\n", "\n")
         .split('\n')
         .map(str::trim)
-        .filter(|line| !line.is_empty() && !says_of_the_list(line))
+        // a `#` line is a comment, or says something of the list
+        .filter(|line| !line.is_empty() && !line.starts_with('#') && !says_of_the_list(line))
         .map(str::to_string)
         .collect()
 }
@@ -358,7 +359,7 @@ fn seller_text(raw: &str, limit: usize) -> Option<String> {
 /// A link a seller's button may open: `https://` (any case), a host, no
 /// credentials, no space or control character, ASCII only, at most `LINK_MAX`
 /// characters. Kept as it was sent; empty when it is not such a link.
-fn https_link(raw: &str) -> String {
+pub(crate) fn https_link(raw: &str) -> String {
     let raw = raw.trim();
     if raw.len() > LINK_MAX || raw.bytes().any(|b| b <= 0x20 || b >= 0x7f) {
         return String::new();

@@ -10,7 +10,10 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use gl_links::{configs, crypt1, import, list, olcrtc, share};
+use base64::Engine;
+use gl_links::{
+    configs, crypt1, import, list, olcrtc, said_with, share, split_caption, split_list_address,
+};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
@@ -20,6 +23,7 @@ const CRYPT1: &str = "sharedUI/src/commonTest/resources/vectors/crypt1.json";
 const LISTS: &str = "sharedUI/src/commonTest/resources/vectors/lists.json";
 const PANELS: &str = "sharedUI/src/commonTest/resources/vectors/panel-answers.json";
 const SELLER: &str = "sharedUI/src/commonTest/resources/vectors/seller-controls.json";
+const NAMES: &str = "sharedUI/src/commonTest/resources/vectors/server-names.json";
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..")
@@ -697,13 +701,107 @@ fn panel_answers_are_the_vectors() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
-fn header_pairs(v: &Value) -> Vec<(&str, &str)> {
-    v["headers"]
+/// What an answer says of its list: its headers, and the lines of its body.
+fn said(answer: &Value) -> Vec<(String, String)> {
+    let body = answer["body"].as_str().unwrap_or("");
+    let decoded = base64::engine::general_purpose::STANDARD
+        .decode(body.trim())
+        .ok()
+        .and_then(|bytes| String::from_utf8(bytes).ok());
+    let mut body = decoded.unwrap_or_else(|| body.to_string());
+    if let Some(repeat) = answer.get("repeat") {
+        let times = repeat["times"].as_u64().expect("times") as usize;
+        body = format!("{}\n", text(repeat, "line")).repeat(times) + &body;
+    }
+    let headers: Vec<(&str, &str)> = answer["headers"]
         .as_object()
-        .expect("headers")
-        .iter()
-        .map(|(k, v)| (k.as_str(), v.as_str().unwrap_or("")))
-        .collect()
+        .map(|all| {
+            all.iter()
+                .map(|(k, v)| (k.as_str(), v.as_str().unwrap_or("")))
+                .collect()
+        })
+        .unwrap_or_default();
+    said_with(&headers, &body)
+}
+
+/// A server's name and its caption, as the app parts them.
+#[test]
+fn every_name_is_parted_from_its_caption_as_the_vector_says() {
+    let v = vector(NAMES);
+    let mut failures = Vec::new();
+    for case in cases(&v) {
+        let got = split_caption(text(case, "label"));
+        let want = (
+            text(case, "name").to_string(),
+            case["caption"].as_str().unwrap_or("").to_string(),
+        );
+        if got != want {
+            failures.push(format!("{}: {got:?}, want {want:?}", text(case, "about")));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// The lines a list writes of itself, and the address with a spare one behind
+/// `#`: what of them this client reads.
+#[test]
+fn a_list_says_of_itself_what_the_vector_says() {
+    let v = vector(LISTS);
+    let mut failures = Vec::new();
+    let mut seen = 0;
+    for case in cases(&v) {
+        let name = text(case, "name");
+        let expect = &case["expect"];
+        match text(case, "group") {
+            "lines" => {
+                let said = said(case);
+                let said: Vec<(&str, &str)> =
+                    said.iter().map(|(n, v)| (n.as_str(), v.as_str())).collect();
+                let headers = list::parse_headers(&said);
+                let seller = list::seller_controls(&said, flag(case, "https"));
+                let info = seller.info.unwrap_or_default().text;
+                let expire = headers.user_info.map_or(0, |u| u.expire);
+                let servers = list::entries("u", &list::decode_body(text(case, "body").as_bytes()));
+                let refusal = headers.refusal;
+                for (field, got, want) in [
+                    ("title", headers.title, expect["title"].as_str()),
+                    ("info", info, expect["infoText"].as_str()),
+                    ("refusal", refusal, Some("")),
+                ] {
+                    if want.is_some_and(|want| want != got) {
+                        failures.push(format!("{name}: {field} is {got:?}, want {want:?}"));
+                    }
+                }
+                for (field, got, want) in [
+                    (
+                        "hours",
+                        headers.update_interval_hours as i64,
+                        &expect["updateIntervalHours"],
+                    ),
+                    ("expire", expire, &expect["expire"]),
+                    ("servers", servers.len() as i64, &expect["servers"]),
+                ] {
+                    if want.as_i64().is_some_and(|want| want != got) {
+                        failures.push(format!("{name}: {field} is {got}, want {want}"));
+                    }
+                }
+            }
+            "address" => {
+                let got = split_list_address(&import::import_payload(text(case, "line")));
+                let want = (
+                    text(expect, "address").to_string(),
+                    text(expect, "spare").to_string(),
+                );
+                if got != want {
+                    failures.push(format!("{name}: {got:?}, want {want:?}"));
+                }
+            }
+            _ => continue,
+        }
+        seen += 1;
+    }
+    assert!(seen > 20, "{seen} cases");
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
 /// What a seller's headers leave with the list: one answer, or one after an
@@ -717,7 +815,10 @@ fn seller_controls_are_the_vectors() {
         let name = text(case, "name");
         let mut kept = list::SellerControls::default();
         for answer in [case.get("before"), Some(case)].into_iter().flatten() {
-            kept = list::seller_controls(&header_pairs(answer), flag(answer, "https")).over(&kept);
+            let said = said(answer);
+            let said: Vec<(&str, &str)> =
+                said.iter().map(|(n, v)| (n.as_str(), v.as_str())).collect();
+            kept = list::seller_controls(&said, flag(answer, "https")).over(&kept);
         }
         let want = &case["expect"];
         let s = |v: &Value, key: &str| v[key].as_str().unwrap_or("").to_string();
@@ -832,6 +933,7 @@ fn listing() -> String {
     files.insert(LISTS.to_string());
     files.insert(PANELS.to_string());
     files.insert(SELLER.to_string());
+    files.insert(NAMES.to_string());
     files
         .iter()
         .map(|f| {

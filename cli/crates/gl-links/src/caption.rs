@@ -67,7 +67,10 @@ fn decoded(value: &str) -> String {
         .iter()
         .filter_map(|alphabet| alphabet.decode(encoded).ok())
         .filter_map(|bytes| String::from_utf8(bytes).ok())
-        .find(|text| text.chars().all(|c| !c.is_control() || c.is_whitespace()))
+        .find(|text| {
+            text.chars()
+                .all(|c| !c.is_control() || c.is_whitespace() || c == '\u{7}')
+        })
         .unwrap_or_else(|| value.to_string())
 }
 
