@@ -667,9 +667,9 @@ fn scheme_is_https(url: &str) -> bool {
 
 /// What a host's answer comes to: its list, a refusal of this device, or a
 /// failure. The flags of a refusal are read whatever the status (a panel writes
-/// them on a 404), and then its body is never read; the one placeholder line a
-/// panel writes in place of a list (`gl_links::answer_refusal`) is read from the
-/// body of a 2xx. A refusal is final: the caller asks nothing again.
+/// them on a 404), and then its body is never read; what a panel writes in place
+/// of a list, or in words on a 403 (`gl_links::answer_refusal`), is read from
+/// the body. A refusal is final: the caller asks nothing again.
 fn answer_of(
     status: u16,
     pairs: &[(String, String)],
@@ -689,8 +689,9 @@ fn answer_of(
             headers: Box::new(headers),
         });
     }
-    if status != 200 {
-        return Err(FetchError::other(format!("list: HTTP {status}")));
+    let failed = || Err(FetchError::other(format!("list: HTTP {status}")));
+    if status != 200 && status != 403 {
+        return failed();
     }
     let body = read_body()?;
     if let Some(refused) = gl_links::answer_refusal(status, &refs, &body) {
@@ -701,6 +702,9 @@ fn answer_of(
             announce: refused.reason,
             headers: Box::new(headers),
         });
+    }
+    if status != 200 {
+        return failed();
     }
     // a list may say in its own lines what its host's headers do not
     let decrypt = decryptor();

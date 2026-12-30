@@ -466,6 +466,21 @@
     },
     {
       "expect": {
+        "host": "203.0.113.101",
+        "insecure": false,
+        "label": "HYSTERIA-UDP",
+        "obfsPassword": "",
+        "password": "p",
+        "pinSHA256": "1223515cd1fb49cef17bcd8cf36722da82053a2bbdba621858f6c9b584b0ae79",
+        "port": 443,
+        "sni": "panel.example"
+      },
+      "group": "hy2",
+      "line": "hysteria2://p@203.0.113.101:443?alpn=h3&pcs=1223515cd1fb49cef17bcd8cf36722da82053a2bbdba621858f6c9b584b0ae79&security=tls&sni=panel.example&type=hysteria#HYSTERIA-UDP",
+      "name": "hy2-pin-as-xray-writes-it"
+    },
+    {
+      "expect": {
         "host": "h",
         "insecure": true,
         "label": "h",

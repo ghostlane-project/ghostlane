@@ -32,6 +32,8 @@ A second form is read as well: a successful answer with `x-hwid-active: true` wh
 
 These are the names Remnawave's device limit uses, so its stock settings need no extra rule for Ghostlane.
 
+A `403` in words is a refusal too, when it speaks of the device: plain text, or JSON with the sentence in `detail`, 4 KB at most. So RosPanel's and PasarGuard's device limits work as they are.
+
 Do not refuse with a bare `403` or an empty page. When an answer holds no list and none of these headers, the app asks once more with a browser's `User-Agent` and without `x-hwid`, and gets the list if that request is let through.
 
 A refusal takes the servers out of the app and does not end a connection that is already running.

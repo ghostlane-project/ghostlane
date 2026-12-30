@@ -427,6 +427,12 @@ fn closed_kind(header: &str) -> Option<&'static str> {
 /// one line that is a URI at a placeholder address (`0.0.0.0` or 192.0.2.0/24):
 /// the reason is the `announce`, else the line's fragment, and its kind is read
 /// from the reason. A body with a real server, or more lines, is a list.
+///
+/// Two more, of panels that have no flag: a 403 that speaks of the device
+/// ([`refused_device_words`]), and a body of nothing but placeholder lines when
+/// `subscription-userinfo` says that the time or the traffic has run out: the
+/// list is closed, and the lines are the reason. Without those numbers such a
+/// body is a list with no server in it.
 pub fn answer_refusal(status: u16, headers: &[(&str, &str)], body: &[u8]) -> Option<AnswerRefusal> {
     let parsed = parse_headers(headers);
     if !parsed.refusal.is_empty() {
@@ -435,8 +441,33 @@ pub fn answer_refusal(status: u16, headers: &[(&str, &str)], body: &[u8]) -> Opt
             reason: announce_reason(&parsed.announce),
         });
     }
+    if status == 403 {
+        return refused_device_words(body).map(|reason| AnswerRefusal {
+            kind: REFUSAL_LIMIT.to_string(),
+            reason,
+        });
+    }
     if !(200..=299).contains(&status) {
         return None;
+    }
+    if let Some(kind) = parsed.user_info.as_ref().and_then(run_out) {
+        let lines = decode_body(body);
+        if !lines.is_empty() && lines.iter().all(|line| is_placeholder_line(line)) {
+            let words: Vec<String> = lines
+                .iter()
+                .map(|line| {
+                    split_caption(&fragment_label_only(line))
+                        .0
+                        .trim()
+                        .to_string()
+                })
+                .filter(|words| !words.is_empty())
+                .collect();
+            return Some(AnswerRefusal {
+                kind: kind.to_string(),
+                reason: one_line(&words.join(" · "), 200),
+            });
+        }
     }
     let active = headers.iter().any(|(k, v)| {
         k.eq_ignore_ascii_case("x-hwid-active") && v.trim().eq_ignore_ascii_case("true")
@@ -464,6 +495,56 @@ pub fn answer_refusal(status: u16, headers: &[(&str, &str)], body: &[u8]) -> Opt
         kind: kind.to_string(),
         reason,
     })
+}
+
+/// What has run out by a list's own numbers: its time, or its traffic.
+fn run_out(info: &UserInfo) -> Option<&'static str> {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs() as i64);
+    if info.expire > 0 && info.expire <= now {
+        return Some(CLOSED_ENDED);
+    }
+    (info.total > 0 && info.upload.saturating_add(info.download) >= info.total)
+        .then_some(CLOSED_TRAFFIC)
+}
+
+/// The most of a 403 that is read for its words; a longer one is a page.
+const MAX_REFUSAL_BODY: usize = 4 * 1024;
+const DEVICE_WORDS: [&str; 8] = [
+    "device",
+    "hwid",
+    "устройств",
+    "دستگاه",
+    "设备",
+    "設備",
+    "جهاز",
+    "أجهز",
+];
+
+/// What a host wrote for the person whose device it turned away with a 403, or
+/// none: a sentence, or a JSON object with the sentence as its `detail`. It is
+/// taken when it speaks of the device, in one of the languages panels write it
+/// in. Any other 403 is a rejection, and may be a guard in front of the host.
+fn refused_device_words(body: &[u8]) -> Option<String> {
+    if body.len() > MAX_REFUSAL_BODY {
+        return None;
+    }
+    let text = String::from_utf8_lossy(body);
+    let text = text.trim();
+    let said = if text.starts_with('{') {
+        let answer: serde_json::Value = serde_json::from_str(text).ok()?;
+        answer.get("detail")?.as_str()?.to_string()
+    } else if text.contains('<') {
+        return None;
+    } else {
+        text.to_string()
+    };
+    let lower = said.to_lowercase();
+    DEVICE_WORDS
+        .iter()
+        .any(|word| lower.contains(word))
+        .then(|| one_line(&said, 200))
 }
 
 /// The provider's sentence in an `announce`, as it may be shown: empty for

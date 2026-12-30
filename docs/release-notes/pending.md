@@ -5,6 +5,7 @@
 - A provider can ask for the first packet to be sent in pieces.
 - When a connection fails, **Contact provider** opens the support of the list's provider.
 - A list with a traffic limit says when it ends. The ordinary log is shorter.
+- A list that has ended, or has no place for one more device, says so whichever panel it comes from.
 
 ### iPhone and iPad
 
