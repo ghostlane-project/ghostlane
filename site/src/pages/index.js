@@ -281,7 +281,7 @@ export default function Home() {
           <section className="container">
             <h2 className="gl-label">{words.news(news.version)}</h2>
             <div className="gl-card">
-              <ul className="gl-news" dir={currentLocale === 'fa' ? 'ltr' : undefined}>
+              <ul className="gl-news" {...(news.english ? { lang: 'en', dir: 'ltr' } : {})}>
                 {news.points.map((point) => <li key={point}>{point}</li>)}
               </ul>
               <p className="gl-files"><Link to={site.links['whats-new']}>{words.all}</Link></p>

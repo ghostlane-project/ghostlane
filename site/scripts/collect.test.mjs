@@ -65,16 +65,46 @@ test('the working state: order, privacy in its place, English where there is no 
   assert.match(read(path.join(site, 'docs/guide/install.md')), /\[privacy\]\(\.\/privacy\.md\)/);
   assert.match(read(path.join(site, 'docs/guide/privacy.md')), /edit\/main\/docs\/privacy\.md/);
   const ru = path.join(site, 'i18n/ru/docusaurus-plugin-content-docs/current');
-  assert.match(read(path.join(ru, 'dev/build.md')), /только на английском/);
+  assert.match(read(path.join(ru, 'dev/build.md')), /^only_english: "Эта страница есть только на английском\."$/m);
   assert.match(read(path.join(ru, 'guide/install.md')), /# Установка/);
   const fa = path.join(site, 'i18n/fa/docusaurus-plugin-content-docs/current');
   assert.match(read(path.join(fa, 'guide/install.md')), /فقط به انگلیسی/);
   assert.match(read(path.join(fa, 'providers/start.md')), /# Start/);
-  assert.deepEqual(news.en, { version: '1.0.10', points: ['ten'] });
+  assert.deepEqual(news.en, { version: '1.0.10', points: ['ten'], english: false });
   const { links: entry } = JSON.parse(read(path.join(site, 'src/data/site.json')));
   assert.equal(entry['whats-new'], '/whats-new/');
   assert.equal(entry.add, '/guide/install/');
   assert.equal(fs.existsSync(path.join(site, 'versions.json')), false);
+});
+
+test('a page shown in English says so to the site, and its text stays as it is', () => {
+  const { repo, site, commit } = scratch(DOCS);
+  commit();
+  collect({ repo, site, warn: () => {} });
+  const page = (lang, name) => read(path.join(site, `i18n/${lang}/docusaurus-plugin-content-docs/current/${name}.md`));
+  const start = page('fa', 'providers/start');
+  assert.match(start, /^only_english: ".+فقط به انگلیسی.+"$/m);
+  assert.match(start, /^sidebar_class_name: "gl-english"$/m);
+  const body = (text) => text.split('\n---\n')[1];
+  assert.equal(body(start), body(read(path.join(site, 'docs/providers/start.md'))));
+  // The menu says Privacy in the reader's language, over a page in English.
+  assert.match(page('fa', 'guide/privacy'), /^only_english: /m);
+  assert.doesNotMatch(page('fa', 'guide/privacy'), /sidebar_class_name/);
+  // The menu's line of a release is its number.
+  assert.match(page('fa', 'whats-new/1.0.10'), /^only_english: /m);
+  assert.doesNotMatch(page('fa', 'whats-new/1.0.10'), /sidebar_class_name/);
+  // A page in the reader's own language is not marked, nor an English one in English.
+  assert.doesNotMatch(page('ru', 'guide/install'), /only_english|sidebar_class_name/);
+  assert.doesNotMatch(read(path.join(site, 'docs/providers/start.md')), /only_english|sidebar_class_name/);
+});
+
+test("English points under a Persian heading of What's new read left to right", () => {
+  const { repo, site, commit } = scratch(DOCS);
+  commit();
+  collect({ repo, site, warn: () => {} });
+  const overview = (lang) => read(path.join(site, `i18n/${lang}/docusaurus-plugin-content-docs/current/whats-new/index.md`));
+  assert.match(overview('fa'), /^## \[نسخهٔ 1\.0\.10\]\(\.\/1\.0\.10\.md\)\n\n<div lang="en" dir="ltr">\n\n- ten\n\n<\/div>$/m);
+  assert.doesNotMatch(read(path.join(site, 'docs/whats-new/index.md')), /<div/);
 });
 
 test('versions come from the newest tags that have the documents, at most ten', () => {
