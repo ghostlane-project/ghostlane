@@ -19,6 +19,7 @@
     <string name="action_disconnect_caps">断开连接</string>
     <string name="action_dismiss">关闭</string>
     <string name="notice_what_to_do">怎么办</string>
+    <string name="notice_contact_provider">联系服务商</string>
     <string name="action_download">下载</string>
     <string name="action_expand">展开</string>
     <string name="action_hide_details">收起详情</string>
@@ -317,8 +318,10 @@
     <string name="ping_title">连通性检查</string>
     <string name="pings_stale">之前的网络测量结果 · 点按“测量”以刷新</string>
     <string name="pinned_named">已在列表中置顶：%1$s</string>
-    <string name="plan_resets_in">流量 · %1$d 天后重置</string>
-    <string name="plan_resets_today">流量 · 今天重置</string>
+    <string name="plan_ends_today">今天到期</string>
+    <plurals name="plan_ends_in_days">
+        <item quantity="other">%1$d 天后到期</item>
+    </plurals>
     <string name="plan_traffic">流量</string>
     <string name="port_range_hint">请使用 %1$s–%2$s</string>
     <string name="port_required">必须填写端口</string>

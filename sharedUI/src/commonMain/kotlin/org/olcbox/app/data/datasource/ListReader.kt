@@ -20,6 +20,7 @@ import org.olcbox.app.net.LocationKind
 import org.olcbox.app.net.OutboundSpec
 import org.olcbox.app.net.ServerAddress
 import org.olcbox.app.net.ServerConfigs
+import org.olcbox.app.net.serverName
 import org.olcbox.app.vpn.rooms.OlcrtcServerKey
 
 /** The most servers one list brings in; a list may name more, and the rest are left out. */
@@ -237,12 +238,16 @@ internal object ListReader {
             is OutboundSpec.Vmess -> LocationKind.Vmess
             is OutboundSpec.Socks -> LocationKind.Socks
         }
+        // A list made for another client may write a caption behind the name; a
+        // link that says the caption and no name is named by its host.
+        val said = serverName(spec.tag)
         return LocationConfig(
-            name = spec.tag,
+            name = said.name.ifBlank { spec.host },
             id = "${spec.host}:${spec.port}", // stable-ish identity for the storage slug
             key = "",
             kind = kind,
-            rawLink = rawLine.trim()
+            rawLink = rawLine.trim(),
+            caption = said.caption.orEmpty()
         )
     }
 

@@ -292,7 +292,9 @@ fun PkRoomCard(
      * interface can tell you about, and the only other way out was a settings
      * screen the admin gate hides.
      */
-    trailing: (@Composable () -> Unit)? = null
+    trailing: (@Composable () -> Unit)? = null,
+    /** The seller's line under the name: one line, cut where it does not fit. */
+    caption: String? = null
 ) {
     val palette = LocalPkPalette.current
     val background by animateColorAsState(
@@ -462,6 +464,17 @@ fun PkRoomCard(
                 }
             }
         )
+
+        if (caption != null) {
+            Text(
+                text = caption,
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.textDim,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.alpha(if (dim) 0.5f else 1f)
+            )
+        }
 
         // Said where the seats would be, because their absence is the symptom the
         // user sees first — and said at all, because silence here is what makes a

@@ -40,8 +40,8 @@ import multiplatform_app.sharedui.generated.resources.lowest_fastest_caps
 import multiplatform_app.sharedui.generated.resources.lowest_latency
 import multiplatform_app.sharedui.generated.resources.lowest_tag_caps
 import multiplatform_app.sharedui.generated.resources.pings_stale
-import multiplatform_app.sharedui.generated.resources.plan_resets_in
-import multiplatform_app.sharedui.generated.resources.plan_resets_today
+import multiplatform_app.sharedui.generated.resources.plan_ends_in_days
+import multiplatform_app.sharedui.generated.resources.plan_ends_today
 import multiplatform_app.sharedui.generated.resources.plan_traffic
 import multiplatform_app.sharedui.generated.resources.provider_site
 import multiplatform_app.sharedui.generated.resources.seller_expired
@@ -697,7 +697,7 @@ fun RoomBoard(
 
                 if (fraction != null && !isCollapsed) {
                     PkPlanBar(
-                        label = planLabel(subscription?.expiresAtEpochMs, nowMillis(), words),
+                        label = planLabel(subscription?.expiresAtEpochMs, nowMillis()),
                         value = quota.orEmpty(),
                         fraction = fraction
                     )
@@ -959,9 +959,13 @@ private fun BoardRoomCard(
     val connectedHere = selected && isConnected
     val seats = seatDisplay(slots, mine = connectedHere)
     val config = location.config
+    // A seller's caption stands where the protocol's name would; the server's
+    // own page still says the protocol.
+    val caption = config?.caption?.takeIf { it.isNotEmpty() }
     PkRoomCard(
         title = name,
-        tag = transportTag(config),
+        tag = transportTag(config).takeIf { caption == null },
+        caption = caption,
         emoji = emoji,
         selected = selected,
         connectedHere = connectedHere,
@@ -999,28 +1003,40 @@ private fun BoardRoomCard(
     )
 }
 
-/** A leap year: the longest period an allowance is given for. */
-private const val LONGEST_RESET_DAYS = 366L
+/** A leap year: the furthest end that is counted down to. */
+private const val LONGEST_COUNTED_DAYS = 366L
 
 /**
- * `TRAFFIC · RESETS IN 12D`, or just `TRAFFIC` where no expiry was reported.
+ * The whole days until a list's end, or null where there is no end to count to.
  *
- * The word is "traffic" and not "plan" on purpose. The figure comes from the
- * list's own `subscription-userinfo` header and says how much of an allowance
- * the provider reports; "plan" reads as something bought, and App Review has
- * twice taken a screen of this row as evidence that the app unlocks a purchase
- * made elsewhere (Guideline 3.1.1).
- *
- * No allowance starts again after more than a year. A provider that means "never"
+ * No list is sold for more than a year at a time. A provider that means "never"
  * sends a date many years away, and it is not counted down to.
  */
-internal fun planLabel(expiresAtEpochMs: Long?, nowEpochMs: Long, words: ListWords = ListWords()): String {
-    val days = expiresAtEpochMs
+internal fun planDaysLeft(expiresAtEpochMs: Long?, nowEpochMs: Long): Int? =
+    expiresAtEpochMs
         ?.let { (it - nowEpochMs) / DAY_MILLIS }
-        ?.takeIf { it in 0..LONGEST_RESET_DAYS }
-        ?: return words.traffic
-    return if (days == 0L) words.trafficResetsToday else words.trafficResetsIn.fill(days)
-}
+        ?.takeIf { it in 0..LONGEST_COUNTED_DAYS }
+        ?.toInt()
+
+/**
+ * `ENDS IN 12 DAYS`, or just `TRAFFIC` where no end was reported.
+ *
+ * The date of `subscription-userinfo` is where the list ends. Whether its
+ * allowance starts again then, no provider can say, so the bar does not.
+ *
+ * The word is "traffic" and not "plan" on purpose. The figure comes from the
+ * list's own header and says how much of an allowance the provider reports;
+ * "plan" reads as something bought, and App Review has twice taken a screen of
+ * this row as evidence that the app unlocks a purchase made elsewhere
+ * (Guideline 3.1.1).
+ */
+@Composable
+private fun planLabel(expiresAtEpochMs: Long?, nowEpochMs: Long): String =
+    when (val days = planDaysLeft(expiresAtEpochMs, nowEpochMs)) {
+        null -> stringResource(Res.string.plan_traffic)
+        0 -> stringResource(Res.string.plan_ends_today)
+        else -> pluralStringResource(Res.plurals.plan_ends_in_days, days, days)
+    }
 
 /**
  * [PkSellerBlock] for what [renewalBlock] decided; nothing for null. The tone is
@@ -1341,10 +1357,7 @@ data class ListWords(
     val now: String = "now",
     val minutes: String = "%1\$dm",
     val hours: String = "%1\$dh",
-    val days: String = "%1\$dd",
-    val traffic: String = "Traffic",
-    val trafficResetsToday: String = "Traffic · resets today",
-    val trafficResetsIn: String = "Traffic · resets in %1\$dd"
+    val days: String = "%1\$dd"
 )
 
 /** [ListWords] in the user's language. */
@@ -1359,8 +1372,5 @@ internal fun listWords(): ListWords = ListWords(
     now = stringResource(Res.string.age_now),
     minutes = stringResource(Res.string.age_minutes),
     hours = stringResource(Res.string.age_hours),
-    days = stringResource(Res.string.age_days),
-    traffic = stringResource(Res.string.plan_traffic),
-    trafficResetsToday = stringResource(Res.string.plan_resets_today),
-    trafficResetsIn = stringResource(Res.string.plan_resets_in)
+    days = stringResource(Res.string.age_days)
 )

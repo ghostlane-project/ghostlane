@@ -49,7 +49,14 @@ data class LocationConfig(
      * Nothing shows it: the core is handed it and a shared link carries it.
      */
     @SerialName("server_key")
-    val serverKey: String = ""
+    val serverKey: String = "",
+    /**
+     * The line a seller puts under the server's name (`serverDescription` in the
+     * link); empty when there is none. Shown only: nothing is chosen, grouped or
+     * pinned by it.
+     */
+    @SerialName("caption")
+    val caption: String = ""
 ) {
     fun normalized(): LocationConfig {
         val provider = normalizeProvider(bypassProvider)
@@ -59,6 +66,7 @@ data class LocationConfig(
             id = id.trim(),
             key = key.trim(),
             serverKey = serverKey.trim(),
+            caption = plainText(caption).trim(),
             bypassProvider = provider,
             transport = normalizedTransport,
             vp8Fps = sanitizeVp8Fps(vp8Fps),
@@ -703,7 +711,10 @@ data class LocationEntry(
     @SerialName("kind")
     val kind: LocationKind = LocationKind.Olcrtc,
     @SerialName("raw_link")
-    val rawLink: String? = null
+    val rawLink: String? = null,
+    /** [LocationConfig.caption]; left out of what is stored where there is none. */
+    @SerialName("caption")
+    val caption: String? = null
 ) {
     val location: LocationConfig
         get() {
@@ -733,7 +744,8 @@ data class LocationEntry(
                 kind = kind,
                 rawLink = rawLink,
                 failoverRoomIds = failoverRooms,
-                serverKey = endpoint?.serverKey.orEmpty()
+                serverKey = endpoint?.serverKey.orEmpty(),
+                caption = caption.orEmpty()
             ).normalized()
         }
 
@@ -759,7 +771,8 @@ data class LocationEntry(
                 ?.normalized()
                 ?.takeUnless { it.isEmpty() },
             kind = config.kind,
-            rawLink = config.rawLink
+            rawLink = config.rawLink,
+            caption = config.caption.ifEmpty { null }
         )
     }
 
@@ -787,7 +800,8 @@ data class LocationEntry(
                 transport = LocationTransportConfig.from(config),
                 metadata = metadata,
                 kind = config.kind,
-                rawLink = config.rawLink
+                rawLink = config.rawLink,
+                caption = config.caption.ifEmpty { null }
             ).normalized()
         }
 
