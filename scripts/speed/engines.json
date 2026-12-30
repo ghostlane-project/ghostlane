@@ -5,9 +5,9 @@
   "singbox": {
     "title": "sing-box",
     "repo": "SagerNet/sing-box",
-    "version": "1.14.11",
-    "url": "https://github.com/SagerNet/sing-box/releases/download/v1.14.11/sing-box-1.14.11-linux-amd64.tar.gz",
-    "sha256": "4ee312005becc6cdb9315508f42238d2908eac62cde895d2000aa278ec7feeec",
+    "version": "1.14.12",
+    "url": "https://github.com/SagerNet/sing-box/releases/download/v1.14.12/sing-box-1.14.12-linux-amd64.tar.gz",
+    "sha256": "46c37c49897680f296d2af2b142ddc02fce6f9db139ffbf51b61389f6c22be2a",
     "member": "sing-box"
   },
   "xray": {
@@ -37,12 +37,12 @@
   "lists": {
     "title": "the routing lists",
     "repo": "runetfreedom/russia-v2ray-rules-dat",
-    "version": "202612271038",
-    "url": "https://github.com/runetfreedom/russia-v2ray-rules-dat/releases/download/202612271038/",
+    "version": "202612302135",
+    "url": "https://github.com/runetfreedom/russia-v2ray-rules-dat/releases/download/202612302135/",
     "files": {
-      "geosite.dat": "6c67d7ef7e91c2f71c2609e67a82df7e7a50884e1925d604da92788adcd914ee",
-      "geoip.dat": "14389cea37c3b348e32a4ae1abe8d80ca44a1e1c8ec5fc00ea8d717aac717aa6",
-      "sing-box.zip": "7e571edb215d89e4efead2cf3b902cb1513215d8ba6833467a3b1c84be9ef1ae"
+      "geosite.dat": "7ed73557036cf012f48b593066cb9c951907fe707ff0c57981d9e34e16114f1a",
+      "geoip.dat": "52d387dae27c160348880e03edf25e85b727ab454eb00691ef6433bbc48c7b5a",
+      "sing-box.zip": "6b67eed5b3a1cd1fce7a0b37a14e69387db8134dafdb249b366a17331f23ce84"
     }
   }
 }
