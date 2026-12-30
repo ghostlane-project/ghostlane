@@ -2,6 +2,9 @@
   "link.item.label.Users": {
     "message": "کاربران"
   },
+  "link.item.label.Routers": {
+    "message": "روترها"
+  },
   "link.item.label.Providers": {
     "message": "ارائه‌دهندگان"
   },

@@ -14,7 +14,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const LANGS = ['en', 'ru', 'fa'];
-export const SECTIONS = ['guide', 'providers', 'dev', 'whats-new'];
+export const SECTIONS = ['guide', 'routers', 'providers', 'dev', 'whats-new'];
 export const MAX_VERSIONS = 10;
 const GITHUB = 'https://github.com/ghostlane-project/ghostlane';
 const PRIVACY = 'docs/privacy.md';
@@ -23,7 +23,7 @@ const ONLY_ENGLISH = {
   fa: { dev: 'این صفحه فقط به انگلیسی است.', other: 'این صفحه فعلاً فقط به انگلیسی است.' },
 };
 // Sections that are English on purpose in that language: no warning for them.
-const ENGLISH_ON_PURPOSE = { ru: ['dev'], fa: ['dev', 'providers', 'whats-new'] };
+const ENGLISH_ON_PURPOSE = { ru: ['dev'], fa: ['dev', 'routers', 'providers', 'whats-new'] };
 const PRIVACY_LABEL = { en: 'Privacy', ru: 'Конфиденциальность', fa: 'حریم خصوصی' };
 const ALERTS = { NOTE: 'note', TIP: 'tip', IMPORTANT: 'warning', WARNING: 'warning', CAUTION: 'warning' };
 const IMAGE = /\.(png|jpe?g|webp|gif|svg)$/i;
@@ -98,19 +98,20 @@ export function mainHolding(repo, version) {
   return null;
 }
 
-/** The anchors of a document's headings, in order, as the site makes them. */
-function anchorsOf(text) {
+/** A document's headings in order: their level, their words, the anchor the site makes of them, and their line. */
+function headingsOf(text) {
   const found = [];
-  outsideFences(text, (line) => {
-    const heading = /^#{1,6}[ \t]+(.*?)[ \t#]*$/.exec(line)?.[1];
-    if (heading !== undefined) {
-      found.push(heading.replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[`*]/g, '').toLowerCase()
-        .replace(/[^\p{L}\p{M}\p{N}\p{Pc}\- ]/gu, '').replace(/ /g, '-'));
-    }
-    return line;
+  linesOf(text).forEach(({ line, code }, at) => {
+    const [, marks, words] = (!code && /^(#{1,6})[ \t]+(.*?)[ \t#]*$/.exec(line)) || [];
+    if (words === undefined) return;
+    const anchor = words.replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[`*]/g, '').toLowerCase()
+      .replace(/[^\p{L}\p{M}\p{N}\p{Pc}\- ]/gu, '').replace(/ /g, '-');
+    found.push({ level: marks.length, words, anchor, at });
   });
   return found;
 }
+
+const anchorsOf = (text) => headingsOf(text).map((h) => h.anchor);
 
 /**
  * An English page shown in another language may lead into a translated one:
@@ -124,18 +125,138 @@ function translatedAnchor(source, lang, page, anchor) {
   return at < 0 ? anchor : anchorsOf(source.read(own).toString('utf8'))[at] ?? anchor;
 }
 
-/** Calls `edit` on every line that is not inside a code fence. */
-function outsideFences(text, edit) {
+/** The lines of a document, each with whether it belongs to a code fence. */
+function linesOf(text) {
   let fence = null;
   return text.split('\n').map((line) => {
     const mark = /^\s*(`{3,}|~{3,})/.exec(line)?.[1];
     if (fence) {
       if (mark && mark[0] === fence[0] && mark.length >= fence.length) fence = null;
-      return line;
+      return { line, code: true };
     }
-    if (mark) { fence = mark; return line; }
-    return edit(line);
-  }).join('\n');
+    if (mark) fence = mark;
+    return { line, code: Boolean(mark) };
+  });
+}
+
+/** Calls `edit` on every line that is not inside a code fence. */
+function outsideFences(text, edit) {
+  return linesOf(text).map(({ line, code }) => (code ? line : edit(line))).join('\n');
+}
+
+/**
+ * The commands of a release's pages name that release: `<version>` and `<tag>`
+ * inside a code fence. A sentence that says `<version>` speaks of any.
+ */
+function filled(text, version) {
+  if (!version) return text;
+  return linesOf(text)
+    .map(({ line, code }) => (code ? line.replaceAll('<version>', version).replaceAll('<tag>', `v${version}`) : line))
+    .join('\n');
+}
+
+/** The document in `lang` that stands beside the English one: `x.ru.md` beside `x.md`. */
+const twinOf = (file, lang) => (lang === 'en' ? file : file.replace(/\.md$/, `.${lang}.md`));
+const englishOf = (file) => file.replace(/\.(ru|fa)\.md$/, '.md');
+
+/**
+ * The pages that are parts of a document which is also shipped with the
+ * program (docs/routers.md is in the router's package), so that it is written
+ * once. A section's `_pages.json` lists them in the menu's order: the page,
+ * the document, and its parts: "" for what stands before the first `## `, and
+ * the words of a `## ` for that one. The first part gives the page its title,
+ * unless `title` has another. Every part is on exactly one page.
+ */
+export class Cuts {
+  constructor(source) {
+    this.source = source;
+    this.pages = new Map();
+    this.documents = new Map();
+    for (const section of SECTIONS) {
+      const file = `docs/site/en/${section}/_pages.json`;
+      if (!source.exists(file)) continue;
+      for (const entry of JSON.parse(source.read(file))) {
+        const to = `${section}/${entry.page}.md`;
+        const document = this.document(entry.from);
+        const parts = entry.parts.map((words) => {
+          const part = document.english.parts.findIndex((p) => p.words === words);
+          if (part < 0) throw new Error(`${entry.from} has no "${words}", which ${file} names`);
+          if (document.on.has(part)) throw new Error(`${entry.from}: "${words}" is on two pages`);
+          document.on.set(part, to);
+          return part;
+        });
+        this.pages.set(to, { ...entry, parts });
+      }
+    }
+    for (const [file, { english, on }] of this.documents) {
+      english.parts.forEach(({ words }, i) => {
+        if (!on.has(i)) throw new Error(`${file}: "${words}" is on no page of the site`);
+      });
+    }
+  }
+
+  document(file) {
+    if (!this.documents.has(file)) {
+      this.documents.set(file, { english: this.split(file), on: new Map(), twins: new Map() });
+    }
+    return this.documents.get(file);
+  }
+
+  /** Where a document's parts begin, and its headings with the part each is in. */
+  split(file) {
+    const lines = this.source.read(file).toString('utf8').replace(/\r\n/g, '\n').split('\n');
+    const parts = [{ words: '', from: 0 }];
+    const headings = headingsOf(lines.join('\n')).map((heading) => {
+      if (heading.level === 2) parts.push({ words: heading.words, from: heading.at });
+      return { ...heading, part: parts.length - 1 };
+    });
+    const anchors = headings.map((h) => h.anchor);
+    const twice = anchors.find((a, i) => anchors.indexOf(a) !== i);
+    if (twice) throw new Error(`${file}: two headings have the anchor #${twice}`);
+    return { lines, parts, headings };
+  }
+
+  /** The document as `lang` is shown it: its own twin, else the English one. */
+  shown(file, lang) {
+    const document = this.document(file);
+    const twin = twinOf(file, lang);
+    if (twin === file || !this.source.exists(twin)) return { file, ...document.english };
+    if (!document.twins.has(lang)) document.twins.set(lang, { file: twin, ...this.split(twin) });
+    return document.twins.get(lang);
+  }
+
+  /** The text of one page, and the file it is in. */
+  page(to, lang) {
+    const { from, parts, title } = this.pages.get(to);
+    const { file, lines, parts: all, headings } = this.shown(from, lang);
+    const cut = (part) => lines.slice(all[part].from, all[part + 1]?.from ?? lines.length);
+    const [first, ...rest] = parts;
+    const own = cut(first);
+    // A `## ` that opens a page is its title, and what is below it goes up with it.
+    if (first > 0) {
+      for (const h of headings.filter((x) => x.part === first)) own[h.at - all[first].from] = own[h.at - all[first].from].slice(1);
+    }
+    const words = title?.[file === from ? 'en' : lang];
+    if (words) own[own.findIndex((line) => line.startsWith('# '))] = `# ${words}`;
+    return { file, text: `${[own, ...rest.map(cut)].map((l) => l.join('\n').trim()).join('\n\n')}\n` };
+  }
+
+  /** Where `anchor` of the document `file` is on the site in `lang`: the page, and the heading on it. */
+  place(file, anchor, lang) {
+    const english = englishOf(file);
+    const { on } = this.document(english);
+    if (anchor === undefined) return { to: on.get(0), hash: '' };
+    const named = file === english ? this.document(english).english : this.split(file);
+    const at = named.headings.findIndex((h) => h.anchor === anchor);
+    if (at < 0) throw new Error(`broken link to ${file}#${anchor}`);
+    const { headings } = this.shown(english, lang);
+    const { part } = headings[at];
+    const to = on.get(part);
+    const isTitle = this.pages.get(to).parts[0] === part && (at === 0 || headings[at].level === 2);
+    return { to, hash: isTitle ? '' : `#${headings[at].anchor}` };
+  }
+
+  has(file) { return this.documents.has(englishOf(file)); }
 }
 
 /** GitHub's `> [!NOTE]` blocks become the site's notes. */
@@ -174,13 +295,21 @@ export function alerts(text) {
  *
  * `from` is where it lies in the repository, `to` where it is written below the
  * version's folder. A link to another page of the same language stays relative,
- * a picture is copied along, any other file of the repository is opened on
- * GitHub. A link to nothing is an error: it is broken on GitHub too.
+ * and so does one into a document the site shows as pages (`cuts`), a picture is
+ * copied along, any other file of the repository is opened on GitHub. A link to
+ * nothing is an error: it is broken on GitHub too.
  */
-export function links(text, { from, to, lang, source, assets }) {
+export function links(text, { from, to, lang, source, assets, cuts = null }) {
   const root = `docs/site/${lang}/`;
+  const intoCut = (file, anchor) => {
+    const { to: page, hash } = cuts.place(file, anchor && decodeURIComponent(anchor), lang);
+    if (page === to) return hash || '#';
+    const relative = path.posix.relative(path.posix.dirname(to), page);
+    return `${relative.startsWith('.') ? relative : `./${relative}`}${hash}`;
+  };
   const resolve = (target) => {
-    if (/^([a-z][a-z0-9+.-]*:|#|\/\/)/i.test(target)) return target;
+    if (/^([a-z][a-z0-9+.-]*:|\/\/)/i.test(target)) return target;
+    if (target.startsWith('#')) return cuts?.has(from) ? intoCut(from, target.slice(1)) : target;
     const [file, anchor] = target.split('#');
     let hash = anchor === undefined ? '' : `#${anchor}`;
     const at = path.posix.normalize(path.posix.join(path.posix.dirname(from), decodeURI(file)));
@@ -189,6 +318,7 @@ export function links(text, { from, to, lang, source, assets }) {
       return `${relative.startsWith('.') ? relative : `./${relative}`}${hash}`;
     };
     if (at === PRIVACY) return here('guide/privacy.md');
+    if (cuts?.has(at)) return intoCut(at, anchor);
     // A page of this language, or of English where the translation has none yet.
     for (const tree of [root, 'docs/site/en/']) {
       if (at.startsWith(tree) && at.endsWith('.md')) {
@@ -309,16 +439,17 @@ function write(file, data) {
 }
 
 /** Writes one state of the documents. Returns its menus and its latest news. */
-function collectState(source, list, outputs, warn) {
+function collectState(source, list, outputs, warn, version = null) {
+  const cuts = new Cuts(source);
   const menus = {};
   const news = {};
   const assets = Object.fromEntries(LANGS.map((l) => [l, new Map()]));
   const releases = Object.fromEntries(LANGS.map((l) => [l, []]));
 
-  const put = (lang, section, page, from, extra, note) => {
+  const put = (lang, section, page, from, extra, note, cut = null) => {
     const to = `${section}/${page}.md`;
-    let text = source.read(from).toString('utf8').replace(/\r\n/g, '\n');
-    text = alerts(links(text, { from, to, lang, source, assets: assets[lang] }));
+    let text = cut ?? source.read(from).toString('utf8').replace(/\r\n/g, '\n');
+    text = filled(alerts(links(text, { from, to, lang, source, assets: assets[lang], cuts })), version);
     if (note) text = noteUnderTitle(text, note);
     // A page without a date would send Docusaurus to ask git about a file git
     // has never seen; a document not committed yet is dated now.
@@ -333,12 +464,22 @@ function collectState(source, list, outputs, warn) {
   };
 
   for (const section of SECTIONS) {
-    let pages = pagesOf(source, list, section, warn);
+    const shipped = [...cuts.pages.keys()].filter((to) => to.startsWith(`${section}/`)).map((to) => path.posix.basename(to, '.md'));
+    let pages = [...shipped, ...pagesOf(source, list, section, warn)];
+    // A release from before the section was written has no menu for it.
+    if (!pages.length) continue;
     if (section === 'guide' && source.exists(PRIVACY) && !pages.includes('privacy')) pages = [...pages, 'privacy'];
     const written = [];
     for (const page of pages) {
       if (section === 'whats-new' && page === 'index') continue;
       for (const lang of LANGS) {
+        if (shipped.includes(page)) {
+          const { file, text } = cuts.page(`${section}/${page}.md`, lang);
+          const translated = lang === 'en' || file !== englishOf(file);
+          if (!translated && !ENGLISH_ON_PURPOSE[lang].includes(section)) warn(`${section}/${page}: no ${lang} text, English is shown`);
+          put(lang, section, page, file, {}, translated ? null : ONLY_ENGLISH[lang].other, text);
+          continue;
+        }
         const own = page === 'privacy' && section === 'guide'
           && !source.exists(`docs/site/en/guide/privacy.md`)
           ? PRIVACY
@@ -429,7 +570,7 @@ export function collect({ repo, site, warn = (m) => console.warn(`warning: ${m}`
   versions.forEach((version, index) => {
     const ref = (index === 0 && mainHolding(repo, version)) || `v${version}`;
     const state = collectState(tagSource(repo, ref), listTag(ref),
-      outputs(path.join(site, 'versioned_docs', `version-${version}`), `version-${version}`), warn);
+      outputs(path.join(site, 'versioned_docs', `version-${version}`), `version-${version}`), warn, version);
     write(path.join(site, 'versioned_sidebars', `version-${version}-sidebars.json`), JSON.stringify(state.menus, null, 2));
     if (index === 0) ({ news, menus } = state);
   });
