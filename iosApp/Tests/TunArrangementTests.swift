@@ -118,8 +118,8 @@ enum TunArrangementTests {
 
         // What hev is told of it.
         let room = HevConfiguration.yaml(socks: olcrtc, mtu: 9000, udp: onRoom.hevUdp, namesAt: "203.0.113.53")
-        check(section("mapdns", of: room) == ["address: 203.0.113.53", "port: 53", "network: 100.64.0.0",
-                                              "netmask: 255.192.0.0", "cache-size: 10000"],
+        check(section("mapdns", of: room) == ["address: 203.0.113.53", "port: 53", "network: 198.19.0.0",
+                                              "netmask: 255.255.0.0", "cache-size: 10000"],
               "the resolver hev answers at, and the addresses it makes up")
         let line = HevConfiguration.yaml(socks: coreSocks, mtu: 9000, udp: onCore.hevUdp, namesAt: nil)
         check(section("mapdns", of: line) == nil, "nothing about names where the engine answers them")
@@ -165,18 +165,17 @@ enum TunArrangementTests {
                 read += 1
             }
 
-            // The addresses hev makes up are Android's, and not the core's: one
-            // an app kept from a line of the core must name nothing in a room.
-            let kotlin = URL(fileURLWithPath: CommandLine.arguments[1]).appendingPathComponent("sharedUI/src")
-            let android = (try? String(contentsOf: kotlin.appendingPathComponent(
-                "jvmAndroidMain/kotlin/org/olcbox/app/vpn/HevTunnelConfig.kt"), encoding: .utf8)) ?? ""
-            check(android.contains("MAPDNS_NETWORK = \"\(HevConfiguration.namesNetwork)\"")
-                  && android.contains("MAPDNS_NETMASK = \"\(HevConfiguration.namesNetmask)\"")
-                  && android.contains("cache-size: \(HevConfiguration.namesHeld)\""),
-                  "the addresses Android's hev makes up")
-            let ofTheCore = (try? String(contentsOf: kotlin.appendingPathComponent(
-                "commonMain/kotlin/org/olcbox/app/net/core/CoreDns.kt"), encoding: .utf8)) ?? ""
-            check(ofTheCore.contains("FAKE_IP_POOL = \"198.18.0.0/15\""), "the core makes its own up elsewhere")
+            // The addresses hev makes up are of the core's block: no network
+            // gives one out, and a rule for the local network takes none of
+            // them past the room.
+            let kotlin = URL(fileURLWithPath: CommandLine.arguments[1])
+                .appendingPathComponent("sharedUI/src/commonMain/kotlin/org/olcbox/app/net")
+            let ofTheCore = (try? String(contentsOf: kotlin.appendingPathComponent("core/CoreDns.kt"), encoding: .utf8)) ?? ""
+            check(ofTheCore.contains("FAKE_IP_POOL = \"198.18.0.0/15\"")
+                  && HevConfiguration.namesNetwork == "198.19.0.0", "the block the core makes its own up in")
+            let ranges = (try? String(contentsOf: kotlin.appendingPathComponent("XrayConfig.kt"), encoding: .utf8)) ?? ""
+            check(ranges.contains("\"100.64.0.0/10\"") && !ranges.contains("\"198.18.0.0/15\""),
+                  "no address of the local network")
         }
 
         print("ok (\(read) reference configs)")

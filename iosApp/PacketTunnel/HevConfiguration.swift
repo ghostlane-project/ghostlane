@@ -10,12 +10,15 @@ import Foundation
 /// 768 of them is already more than a phone opens.
 enum HevConfiguration {
 
-    /// The addresses hev makes names up in: the block Android and the computers
-    /// use, and another than the core's own (198.18.0.0/15, CoreDns.kt), so an
-    /// address an app kept from a line of the core names nothing in a room
+    /// The addresses hev makes names up in: of the block the core makes its own
+    /// up in (198.18.0.0/15, CoreDns.kt), which every other line has shown to
+    /// enter the tunnel on a phone. Not Android's 100.64.0.0/10: a network's own
+    /// addresses win over the tunnel's default route here, and where a hotspot
+    /// gives out a carrier's, no site would open. The upper half, so that most
+    /// of what an app kept from a line of the core names nothing in a room
     /// rather than another site.
-    static let namesNetwork = "100.64.0.0"
-    static let namesNetmask = "255.192.0.0"
+    static let namesNetwork = "198.19.0.0"
+    static let namesNetmask = "255.255.0.0"
     /// Names held at once; past it the one unused the longest is forgotten.
     static let namesHeld = 10000
 
