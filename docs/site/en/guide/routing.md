@@ -20,7 +20,7 @@ A site that goes directly sees your own address. So does the operator of your se
 
 ## Your own rules and your provider's
 
-Your rules: choose **Direct** or **Through tunnel**, type a site or paste a list, press <kbd>+</kbd>. A site covers its subdomains. An address or a prefix is accepted too: what you add always goes direct or always through the tunnel. Yours come before all others, in any mode.
+Your rules: choose **Direct** or **Through tunnel**, type a site or paste a list, press <kbd>+</kbd>. A site covers its subdomains and is matched by its name. An address or a prefix is accepted too, for what an app opens by its address. What you add always goes direct or always through the tunnel. Yours come before all others, in any mode.
 
 From your provider: rules that came with the list. They can add rules, block sites, carry their own site lists and choose a mode. You can switch them off for that list. Your own rules come first. Site lists are downloaded after the server list and apply from the next connection after the download. When a list's rules send some traffic directly, the first screen says **Part of the traffic goes directly, by this list's rules**, or **Everything except listed sites goes directly, by this list's rules**.
 

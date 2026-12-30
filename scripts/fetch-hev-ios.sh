@@ -27,6 +27,7 @@ STAMP="${DEST}/HevSocks5Tunnel.xcframework.tag"
 # workflow has published it; HEV_IOS_ZIP_SHA256 overrides for a try-out.
 case "${TAG}" in
     hev-socks5-tunnel-941c75810138-b1) WANT_SHA256="e3290876223a6edc9c6a4650ee32f079cb0cf20e604a50f82064471af087a7c5" ;;
+    hev-socks5-tunnel-941c75810138-b2) WANT_SHA256="70b3dd786a2a354c629d0eb49611b8deb382298d456ee874ec388b03d95a05ef" ;;
     *) WANT_SHA256="" ;;
 esac
 WANT_SHA256="${HEV_IOS_ZIP_SHA256:-${WANT_SHA256}}"
