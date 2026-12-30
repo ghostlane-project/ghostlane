@@ -78,6 +78,7 @@
 ## Почему Ghostlane
 
 - **Туннель внутри видеозвонка.** olcRTC ведёт трафик через комнату сервиса встреч, и в сети виден обычный звонок. Сколько в комнате свободных мест, видно до входа.
+- **Hysteria2 через сервис встреч.** Приложение просит у сервиса сервер-ретранслятор и через него доходит до вашего сервера. Соединение идёт к сервису встреч, а [на сервере ничего не меняется](https://ghostlane-project.github.io/ru/guide/protocols/#hysteria2-через-ретранслятор).
 - **Туннель, похожий на сайт.** WebTunnel, Reality и XHTTP со стороны выглядят как заход на обычную страницу.
 - **Само находит рабочий сервер.** Если один способ не прошёл, [умное подключение](https://ghostlane-project.github.io/ru/guide/main-screen/) пробует следующий, потом другой сервер вашего списка, и говорит об этом.
 - **Быстрое.** Ядро написано на Rust. Таблица со скоростью и памятью каждого протокола лежит на странице [каждого выпуска](https://github.com/ghostlane-project/ghostlane/releases), а скрипт, которым её меряют, открыт: [docs/speed.md](docs/speed.md).
@@ -116,10 +117,11 @@
 | Протокол | На что похож |
 | --- | --- |
 | olcRTC | видеозвонок на сервисе встреч, [на каких](https://ghostlane-project.github.io/ru/guide/protocols/#olcrtc-и-сервисы-встреч) |
+| [Hysteria2 через ретранслятор](https://ghostlane-project.github.io/ru/guide/protocols/#hysteria2-через-ретранслятор) | QUIC к серверу-ретранслятору сервиса встреч |
 | [WebTunnel](https://ghostlane-project.github.io/ru/guide/protocols/#webtunnel) | заход на обычный сайт |
 | VLESS с Reality или TLS, XHTTP, Hysteria2, Trojan, Shadowsocks, VMess, SOCKS5 | протокол, который работает на вашем сервере |
 
-Приложение открывает и списки, сделанные для других клиентов: ссылки, Clash, JSON от sing-box и Xray. Что нужно каждому протоколу: [протоколы](https://ghostlane-project.github.io/ru/guide/protocols/).
+Приложение открывает и списки, сделанные для других клиентов: ссылки, JSON от sing-box и Xray, файлы Clash ([переход с Clash](https://ghostlane-project.github.io/ru/guide/from-clash/)). Что нужно каждому протоколу: [протоколы](https://ghostlane-project.github.io/ru/guide/protocols/).
 
 Ghostlane это клиент, а не сервис: своих серверов у него нет, список даёт провайдер.
 

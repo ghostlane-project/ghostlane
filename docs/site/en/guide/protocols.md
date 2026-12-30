@@ -6,6 +6,7 @@ Which protocols the app connects over, and how it moves from one to another when
 | --- |
 | olcRTC: a tunnel inside a WebRTC video call |
 | VLESS + Reality, over TCP, gRPC or HTTP/2 (`type=http`) |
+| [Relay](#hysteria2-through-a-relay): Hysteria2 that reaches its server through a meeting service |
 | [WebTunnel](#webtunnel): a tunnel that looks like a visit to an ordinary website |
 | VLESS over TLS, incl. behind a CDN, over TCP, WebSocket, HTTPUpgrade or HTTP/2; a link's `allowInsecure` is honoured, and `security=none` is VLESS with no TLS, only to a server on a private network or to one with VLESS Encryption |
 | Hysteria2, with Salamander obfuscation or its newer form, Gecko |
@@ -14,6 +15,11 @@ Which protocols the app connects over, and how it moves from one to another when
 | VMess |
 | SOCKS5, with a login or without; the app does not encrypt it |
 | XHTTP |
+
+Two of them are Ghostlane's own work. The [relay](#hysteria2-through-a-relay) was written here.
+[olcRTC](#olcrtc-and-the-meeting-services) was begun by another project that has since closed:
+we took it over, added meeting services to it and wrote its client anew in Rust. The rest are
+the protocols servers everywhere speak.
 
 A link that asks for something the app cannot carry is left out at import
 rather than added as a server that can never connect: a Shadowsocks plugin or
@@ -36,12 +42,6 @@ A `vless`, `trojan` or `hysteria2` link may carry Xray's `finalmask` as JSON in
 line whose server asks for another disguise, and a VLESS line with a transport
 the app does not have (`type=kcp`), is listed, and says why when you connect it
 instead of being tried without it.
-
-A Hysteria2 link may ask to go through a relay:
-`hysteria2://password@203.0.113.9:443?sni=example.com&relay=<service>:<room>`. The core asks the
-named service for a relay each time it dials, and the server is an ordinary Hysteria2 server.
-The room is as secret as the password. A link naming a service the app does not know, or no
-room, says so instead of being dialled without the relay. The service sees the address you connect from and how much traffic passes, not what is in it.
 
 A VMess link with an older panel's `aid` above 0, or with a cipher such as `none`, `zero`
 or `aes-128-cfb`, works where the server also takes VMess AEAD, which is what Ghostlane
@@ -108,6 +108,26 @@ whatever the app. That is so for VK Calls and SaluteJazz.
 An experimental switch on the **Log** page (**Chrome-like olcRTC handshake**)
 opens olcRTC's encrypted connection the way Chrome does, for networks that
 refuse the WebRTC library's own.
+
+## Hysteria2 through a relay
+
+A meeting service keeps relay servers for the callers whose networks do not let them reach
+each other. This line uses one: the app asks the service for a relay, and Hysteria2 goes through
+it to your server. Your connection goes to an address of the meeting service, and the server sees
+the relay's address, not yours. The requests to the relay are not encrypted, so a network that
+reads them can find your server's address there. What you send is encrypted by Hysteria2.
+
+`hysteria2://password@203.0.113.9:443?sni=example.com&relay=<service>:<room>`
+
+- The server is an ordinary Hysteria2 server. Nothing is installed or changed on it.
+- The core asks for a relay each time it dials. DION is the service it knows today.
+- The room is as secret as the password.
+- The service sees the address you connect from and how much traffic passes, not what is in it.
+- A link that names a service the app does not know, or no room, says so. It is not dialled
+  without the relay.
+- The app tries such a line after the direct ones of the same server.
+
+The app calls such a line Relay. It carries them since 1.0.559.
 
 ## Several transports in one list
 
