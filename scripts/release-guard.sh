@@ -4,6 +4,8 @@
 #   release-guard.sh decide   key=value lines for $GITHUB_OUTPUT (release.yml, plan)
 #   release-guard.sh pin      the core pin against the store line (release.yml, plan)
 #   release-guard.sh notes    what the version brings, written down (release.yml, plan)
+#   release-guard.sh phone    the iPhone's tunnel, tried on a phone (release.yml, plan)
+#   release-guard.sh phone-record 1.0.N   the line for scripts/iphone-tried.record
 #
 # Decide reads the run from the environment the workflow step sets:
 #   GUARD_REF          github.ref
@@ -44,6 +46,14 @@
 # the version in the documents, in English and in Russian: with a point to read,
 # and in Russian letters where it says it is Russian. The site shows what the
 # release holds, so a page written afterwards would never be on it.
+#
+# Phone reads GUARD_SIGNED and GUARD_PLATFORMS (inputs.platforms). What the
+# iPhone's system is told of the tunnel can be tried on a phone and nowhere
+# else: 1.0.561 had it hold the tunnel's routes, every check here was green,
+# and on a phone nothing got through. So while the files that say it are not the
+# ones scripts/iphone-tried.record names, a signed run builds the iPhone alone
+# (platforms: ios, which goes to TestFlight and no further). After a connect with
+# that build on a phone the record gets the line phone-record prints.
 #
 # scripts/test-release-dry.sh holds them, and what release.yml does with them.
 set -euo pipefail
@@ -170,9 +180,49 @@ notes() {
   echo "::notice title=Release guard::${finding}. This run is dry and goes on; a run that signs would stop here" >&2
 }
 
+# The profile, the tunnel's settings, hev's, and what the extension may do.
+readonly PHONE_FILES=(ProfileFlags.swift TunPlatform.swift HevTunnel.swift Info.plist PacketTunnel.entitlements)
+
+phone_sum() {
+  (cd "${here}/../iosApp/PacketTunnel" && sha256sum -- "${PHONE_FILES[@]}") | sha256sum | cut -d' ' -f1
+}
+
+phone_record() {
+  [[ "${1:-}" =~ ^1\.0\.[0-9]+$ ]] || die "phone-record needs the version the phone ran, 1.0.N"
+  echo "$(phone_sum) $1"
+}
+
+phone() {
+  local platforms="${GUARD_PLATFORMS:-}" record="${here}/iphone-tried.record" now tried="" version="" finding
+  case "${platforms}" in
+    all | mobile) ;;
+    ios)
+      echo "release guard: an iPhone build alone goes to TestFlight, where a phone tries it" >&2
+      return 0
+      ;;
+    test-macos | android | desktop | cli) return 0 ;;
+    *) die "platforms must be one of the choices of release.yml" ;;
+  esac
+  now="$(phone_sum)"
+  if [ -s "${record}" ]; then
+    read -r tried version < <(grep -v '^#' "${record}" | tail -1) || true
+  fi
+  if [ "${tried}" = "${now}" ]; then
+    echo "release guard: the iPhone's tunnel is as a phone tried it in ${version}" >&2
+    return 0
+  fi
+  finding="no phone has tried the iPhone's tunnel as it is now (${PHONE_FILES[*]}; last tried in ${version:-no version})"
+  if [ "${GUARD_SIGNED:-}" = true ]; then
+    die "${finding}. Run platforms: ios first, connect with that build on a phone, then put the line of scripts/release-guard.sh phone-record 1.0.N into scripts/iphone-tried.record"
+  fi
+  echo "::notice title=Release guard::${finding}. This run is dry and goes on; a run that signs would stop here" >&2
+}
+
 case "${1:-}" in
   decide) decide ;;
   pin) pin ;;
   notes) notes ;;
-  *) die "usage: release-guard.sh decide | pin | notes" ;;
+  phone) phone ;;
+  phone-record) phone_record "${2:-}" ;;
+  *) die "usage: release-guard.sh decide | pin | notes | phone | phone-record 1.0.N" ;;
 esac

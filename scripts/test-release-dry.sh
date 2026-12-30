@@ -443,6 +443,17 @@ def check_release(doc):
                 bad.append("%s: the notes step must run always and must be able to fail the run" % label)
             if "docs/site" not in str((steps[0].get("with") or {}).get("sparse-checkout", "docs/site")):
                 bad.append("%s: the plan job's checkout must hold docs/site, which the notes step reads" % label)
+        phones = [i for i, s in enumerate(steps) if "scripts/release-guard.sh phone" in str(s.get("run"))]
+        if len(phones) != 1 or phones[0] < at[0]:
+            bad.append("%s: the plan job needs one step after the guard that runs scripts/release-guard.sh phone" % label)
+        else:
+            phone = steps[phones[0]]
+            if phone.get("env") != {"GUARD_SIGNED": "${{ steps.guard.outputs.signed }}", "GUARD_PLATFORMS": "${{ inputs.platforms }}"}:
+                bad.append("%s: the phone step must be told whether the run signs and what it builds" % label)
+            if "if" in phone or phone.get("continue-on-error"):
+                bad.append("%s: the phone step must run always and must be able to fail the run" % label)
+            if "iosApp/PacketTunnel" not in str((steps[0].get("with") or {}).get("sparse-checkout", "iosApp/PacketTunnel")):
+                bad.append("%s: the plan job's checkout must hold iosApp/PacketTunnel, which the phone step reads" % label)
     outputs = plan.get("outputs") or {}
     for key in ("signed", "play_track"):
         if outputs.get(key) != "${{ steps.guard.outputs.%s }}" % key:
@@ -749,6 +760,48 @@ def check_notes(scripts):
                     env={"GUARD_SIGNED": signed, "GUARD_VERSION": version})
             if r.returncode != want or word not in r.stderr:
                 bad.append("release-guard.sh notes: %s (exit %d, said %r)" % (what, r.returncode, r.stderr.strip()))
+    return bad
+
+
+def check_phone(scripts):
+    """scripts/release-guard.sh phone: what the iPhone is told of the tunnel was tried on a phone first."""
+    guard = os.path.join(scripts, "release-guard.sh")
+    if not os.path.isfile(guard):
+        return []
+    bad = []
+    tunnel = ("ProfileFlags.swift", "TunPlatform.swift", "HevTunnel.swift", "Info.plist", "PacketTunnel.entitlements")
+    # what, GUARD_SIGNED, GUARD_PLATFORMS, the file changed after the phone, a record -> exit, a word of what it says
+    cases = [
+        ("what a phone tried goes out with the rest", "true", "all", None, True, 0, "1.0.998"),
+        ("no record refuses a run that signs", "true", "all", None, False, 1, "no phone has tried"),
+        ("Android and iPhone together are no trial", "true", "mobile", tunnel[0], True, 1, "no phone has tried"),
+        ("an iPhone build alone is the trial", "true", "ios", tunnel[0], True, 0, ""),
+        ("a desktop release has no iPhone in it", "true", "desktop", tunnel[0], True, 0, ""),
+        ("a console release has no iPhone in it", "true", "cli", tunnel[0], True, 0, ""),
+        ("a dry run only reports", "false", "all", tunnel[0], True, 0, "no phone has tried"),
+        ("a run that was not told it signs only reports", "", "all", tunnel[0], True, 0, "no phone has tried"),
+        ("platforms nobody knows are refused", "true", "everything", None, True, 1, "platforms"),
+        ("no platforms are refused", "true", "", None, True, 1, "platforms"),
+    ] + [("a change of %s refuses a run that signs" % name, "true", "all", name, True, 1, "no phone has tried") for name in tunnel]
+    for what, signed, platforms, changed, record, want, word in cases:
+        with tempfile.TemporaryDirectory() as tmp:
+            box = os.path.join(tmp, "scripts", "release-guard.sh")
+            os.makedirs(os.path.join(tmp, "iosApp", "PacketTunnel"))
+            os.mkdir(os.path.join(tmp, "scripts"))
+            shutil.copy2(guard, box)
+            for name in tunnel:
+                with open(os.path.join(tmp, "iosApp", "PacketTunnel", name), "w") as f:
+                    f.write("%s as the phone had it\n" % name)
+            if record:
+                line = run(box, "phone-record", "1.0.998", cwd=tmp, env={}).stdout
+                with open(os.path.join(tmp, "scripts", "iphone-tried.record"), "w") as f:
+                    f.write("# a word on the record\n" + line)
+            if changed:
+                with open(os.path.join(tmp, "iosApp", "PacketTunnel", changed), "a") as f:
+                    f.write("and one thing more\n")
+            r = run(box, "phone", cwd=tmp, env={"GUARD_SIGNED": signed, "GUARD_PLATFORMS": platforms})
+            if r.returncode != want or word not in r.stderr:
+                bad.append("release-guard.sh phone: %s (exit %d, said %r)" % (what, r.returncode, r.stderr.strip()))
     return bad
 
 
@@ -1399,6 +1452,9 @@ def selftest(release, gate, scripts):
         ("a pin step that may fail quietly",
          lambda d: next(s for s in j(d)["plan"]["steps"] if "release-guard.sh pin" in str(s.get("run"))).update({"continue-on-error": True}),
          "the pin step must run always"),
+        ("a phone step that may fail quietly",
+         lambda d: next(s for s in j(d)["plan"]["steps"] if "release-guard.sh phone" in str(s.get("run"))).update({"continue-on-error": True}),
+         "the phone step must run always"),
         ("a signed output from another step",
          lambda d: j(d)["plan"]["outputs"].update({"signed": "${{ steps.p.outputs.signed }}"}), "plan's output signed"),
         ("a build job that only a signed run reaches",
@@ -1525,6 +1581,7 @@ def selftest(release, gate, scripts):
     cuts = (
         ("gate-resolve.sh", "refs/heads/rust/*) dry=true ;;", "refs/heads/rust/*) ;;", check_resolve, "walks no leg"),
         ("release-guard.sh", '[ "${ref}" = refs/heads/main ]', '[ -n "${ref}" ]', check_decide, "off main is dry"),
+        ("release-guard.sh", '[ "${tried}" = "${now}" ]', '[ -n "${now}" ]', check_phone, "refuses a run that signs"),
     )
     twin_plants = (
         ("a twin named like the macOS asset the updater looks for",
@@ -1726,6 +1783,7 @@ for rel in CREDENTIALS:
 bad += check_decide(SCRIPTS)
 bad += check_pin(SCRIPTS)
 bad += check_notes(SCRIPTS)
+bad += check_phone(SCRIPTS)
 bad += check_resolve(SCRIPTS)
 bad += check_report(SCRIPTS)
 if not bad:

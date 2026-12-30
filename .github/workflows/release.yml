@@ -129,6 +129,7 @@ jobs:
           sparse-checkout: |
             scripts
             docs/site
+            iosApp/PacketTunnel
 
       # First, and nothing before it but the checkout of the commit being
       # built. A refusal (a signed_head that names another commit) stops the
@@ -166,6 +167,14 @@ jobs:
           set -euo pipefail
           patch=$((OLCBOX_RELEASE_PATCH_BASE + GITHUB_RUN_NUMBER - OLCBOX_RELEASE_RUN_NUMBER_BASE))
           GUARD_VERSION="1.0.${patch}" scripts/release-guard.sh notes
+
+      # What the iPhone is told of the tunnel only a phone can try: until one
+      # has, a signed run builds the iPhone alone, for TestFlight.
+      - name: The iPhone's tunnel was tried on a phone
+        env:
+          GUARD_SIGNED: ${{ steps.guard.outputs.signed }}
+          GUARD_PLATFORMS: ${{ inputs.platforms }}
+        run: scripts/release-guard.sh phone
 
       # `gate: skip` leaves out the leak checks with the gate: said on the run.
       - name: The leak checks are left out
