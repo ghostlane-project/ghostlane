@@ -80,7 +80,7 @@ const config: Config = {
     attributes: {},
     innerHTML: '<style>[role="tabpanel"][hidden]{display:block !important}[role="tablist"]{display:none !important}.gl-tabname{display:block !important;font-weight:600}</style>',
   }],
-  clientModules: [require.resolve('./src/search-landmark.js')],
+  clientModules: [require.resolve('./src/search-landmark.js'), require.resolve('./src/pictures-again.mjs')],
   presets: [[
     'classic',
     {
@@ -119,6 +119,8 @@ const config: Config = {
       logo: { alt: '', src: 'img/icon.png', width: 28, height: 28 },
       items: [
         { type: 'docSidebar', sidebarId: 'guide', label: 'Users', position: 'left' },
+        // A menu entry for a section the newest release does not have would stop the build.
+        ...(links.routers ? [{ type: 'docSidebar', sidebarId: 'routers', label: 'Routers', position: 'left' as const }] : []),
         { type: 'docSidebar', sidebarId: 'providers', label: 'Providers', position: 'left' },
         { type: 'docSidebar', sidebarId: 'dev', label: 'Developers', position: 'left' },
         { type: 'docSidebar', sidebarId: 'whats-new', label: "What's new", position: 'left' },
@@ -129,7 +131,7 @@ const config: Config = {
     footer: {
       links: [
         ...[
-          ['Users', links.guide], ['Providers', links.providers], ['Developers', links.dev],
+          ['Users', links.guide], ['Routers', links.routers], ['Providers', links.providers], ['Developers', links.dev],
           ["What's new", links['whats-new']], ['Privacy', links.privacy],
         ].filter(([, to]) => to).map(([label, to]) => ({ label: label as string, to })),
         { label: 'GitHub', href: GITHUB },

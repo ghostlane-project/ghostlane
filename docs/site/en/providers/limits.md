@@ -6,8 +6,8 @@ Sizes, waits and what differs between platforms.
 | --- | --- |
 | Size of the list | 8 MiB in the app, 4 MiB in the command-line client. |
 | Time to answer | The app allows 3 seconds to connect and 8 seconds for a request; the command-line client 30 seconds in all. |
-| Refresh | The app fetches a list every hour unless the customer chooses another time in **List updates**. Your `profile-update-interval` can only make it more often, and only while the app is running. The command-line client follows your header, or 24 hours. |
-| While connected | The app also fetches the list through the tunnel. Let your list's server answer requests that come from your exit servers' addresses. |
+| Refresh | The app fetches a list every hour unless the customer chooses another time in **List updates**. Your `profile-update-interval` can only make it more often, and only while the app is running. The command-line client does [not refresh by itself](routers.md#refreshing-the-list). |
+| While connected | The app also fetches every list each time it connects, through the tunnel, and [in an olcRTC room](rooms.md#what-the-app-does-with-your-rooms) every 5 minutes. Let your list's server answer requests that come from your exit servers' addresses, and leave room for them in a rate limit. |
 | Notes and button | `announce` and the block: 200 characters; the button: 25. |
 
 ## Where the platforms differ

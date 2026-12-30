@@ -9,16 +9,17 @@ If your provider's page has a Ghostlane button, press it. The app asks before it
 | What you have | Press |
 | --- | --- |
 | A link to a server list, one server link (`vless://`, `hysteria2://`, `trojan://` and others) or an olcRTC room link | **Paste a link** |
+| A config made for another app: Xray JSON, sing-box JSON or Clash YAML | Copy the whole text and press **Paste a link**, or save it as a file and press **Open a file** |
 | A QR code (phones) | **Scan a QR code**. The camera is on only on that screen. |
 | A list saved as a file | **Open a file** |
 | A TV or a device without a camera, and a phone in your hand | **From your phone**: scan the code with the phone on the same network, paste the link and press **Send** |
 | Lists you added before | **Update server lists** fetches them again |
 
-A link made for another app works too. Paste it as it is. On Android you can also share a link from a chat or browser to Ghostlane.
+A link made for another app works too. Paste it as it is. On Android you can also share a link, or the text of a config up to 64 KB, from another app to Ghostlane.
 
-Lists also refresh by themselves while the app runs, at your interval or a shorter one your provider asks for. A refresh that fails keeps the old list. To pass your list to another device, open **Settings**, **My server lists**, **QR/share**.
+A list added by its address also refreshes by itself while the app runs, at your interval or a shorter one your provider asks for. A refresh that fails keeps the old list. Text you pasted and files you opened are added once and do not refresh: when the provider changes them, add them again. To pass your list to another device, open **Settings**, **My server lists**, **QR/share** ([more](sharing.md#give-your-list-to-another-device)).
 
-Pasting, scanning, opening a file or pressing a link only adds: your other lists stay as they are. A file that is a saved copy of a list is asked about on its own (**Restore saved servers?**), and restoring it can replace servers you have, so restore only a file you saved yourself.
+Pasting, scanning, opening a file or pressing a link only adds: your other lists stay as they are. Older versions of the app could save a copy of your servers to a file. When you open one, the app asks on its own (**Restore saved servers?**): restoring can replace servers you have, so do it only with a file you saved yourself.
 
 One list brings at most 2000 servers, and none that points at your own device. The app says what it left out, and why. A list at an `http://` address outside your own network can be changed by anyone on the way: the app asks before adding it, and sends nothing about your device to it.
 
@@ -65,9 +66,11 @@ The [command-line client](../../../cli.md) does not open `ghostlane://crypt2` li
 | Format | Notes |
 | --- | --- |
 | Links, one to a line | `vless://`, `hysteria2://` or `hy2://`, `trojan://`, `ss://`, `vmess://`, `socks://`, `socks5://`, `olcrtc://`. Plain or base64. |
-| Xray JSON | One config or an array of them, such as 3x-ui's `/json/…` or Remnawave's Xray JSON. |
-| sing-box config | The servers are taken out of it. |
-| Clash config (YAML) | The servers and the rules. |
+| Xray config (JSON) | One config or an array of them, such as 3x-ui's `/json/…` or Remnawave's Xray JSON. |
+| sing-box config (JSON) | The servers are taken out of it. |
+| Clash config (YAML) | The servers, and the rules when the list comes from an `https://` address. |
+
+From a config of another app only the servers are taken: VLESS, VMess, Trojan, Shadowsocks and Hysteria2. Its DNS, inbounds and routing are not used, and a server the app cannot use is left out without a message. The JSON has to be a whole config with its `outbounds`; one outbound on its own is not read. The details are on [the providers' page](../providers/list.md#what-is-taken-from-a-whole-config).
 
 Which transports each link may use is on the [Protocols](protocols.md) page. A list the app can only partly read gives the servers it can read. The command-line client connects fewer kinds: see [the command line](../../../cli.md#what-a-list-may-hold).
 

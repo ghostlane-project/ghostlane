@@ -1,6 +1,30 @@
 # Panels
 
-A ready config that puts Ghostlane on your Remnawave subscription page, and where to set the rest in 3x-ui and Remnawave.
+What S-UI, Remnawave and 3x-ui do for Ghostlane by themselves, and what is left for you to set.
+
+| Panel | How the customer adds the list | What the panel sends by itself |
+| --- | --- | --- |
+| S-UI 1.6.10 and later | [Its own QR code for Ghostlane](#s-ui) | Name, traffic, end date, refresh interval |
+| Remnawave | [A button on its subscription page](#a-remnawave-page) | Name, traffic, end date |
+| 3x-ui | [Your button](button.md), or the address pasted into the app | Traffic, end date, and the name once you have set it |
+
+Every other panel works too when it serves a list of links: put [the button](button.md) on your page.
+
+## S-UI
+
+S-UI has a QR code for Ghostlane of its own. In the list of clients press the QR code button in the client's row. The last code on the subscription tab is **GHOSTLANE (scan only)**. The customer scans it with the phone's camera or with the app, and the app asks before it adds the list. The code holds the same [link](button.md) as a button: `ghostlane://add/` and the client's subscription address.
+
+![S-UI's window with a client's QR codes: the one for Ghostlane](../../pictures/s-ui-dark.webp) ![S-UI's window with a client's QR codes: the one for Ghostlane](../../pictures/s-ui-light.webp)
+
+The list's name is the client's remark, or the client's name where there is no remark. Everything else you want to say goes into the panel's settings, on the subscription tab, in the field "Custom HTTP Headers", one header to a line:
+
+```text
+support-url: https://example.com/help
+profile-web-page-url: https://example.com
+announce: Maintenance on Sunday
+```
+
+These headers are the same for every client, and the panel sends them after it restarts. All the names are on the [headers page](headers.md). Servers of a kind the app does not connect to are left out, and the app says so. Tried on 2026-12-30 with S-UI 1.7.2.
 
 ## A Remnawave page
 
@@ -19,6 +43,6 @@ The install buttons open the stores. Where there is no store build, and for the 
 
 ## 3x-ui and routing
 
-3x-ui sends `subscription-userinfo` already; for the list's name, fill in the title in its subscription settings. Where to set a routing profile in either panel: [routing profiles](routing-profiles.md#from-a-panel).
+3x-ui sends `subscription-userinfo` already; for the list's name, fill in the title in its subscription settings. Where to set a routing profile in each of the three panels: [routing profiles](routing-profiles.md#from-a-panel).
 
 A question, or something missing? [Open an issue](https://github.com/ghostlane-project/ghostlane/issues). Do not paste real list links there: they let anyone connect.

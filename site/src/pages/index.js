@@ -40,14 +40,16 @@ const WORDS = {
     who: 'Start here',
     doors: [
       ['guide', 'Users', 'Install the app, add your servers, connect, and what to do when it does not work.'],
+      ['routers', 'Routers and servers', 'Keenetic, ASUS, OpenWrt, MikroTik, a Linux server or Docker: the whole home behind one connection.'],
       ['providers', 'Providers', 'The button on your page, what the app reads from your list, and limits.'],
       ['dev', 'Developers', 'Build the app from source, and how its parts fit together.'],
     ],
     faq: 'Questions and answers',
     questions: [
       ['Where do I get servers?', 'From a provider. The app has no servers of its own.', '/guide/add-servers/', 'Add your servers'],
+      ['Can I put it on my router?', 'Yes: Keenetic, ASUS with Merlin firmware, OpenWrt and MikroTik. The whole home then uses the VPN.', '/routers/start/', 'Ghostlane on a router'],
       ['Do I have to pay?', 'The app is free and open source, with nothing to buy in it. Whether your provider charges is between you and the provider.', '/guide/features/', 'What the app does'],
-      ['Will a list made for another app work?', 'Usually yes: the app reads links, Xray, sing-box and Clash lists.', '/guide/add-servers/', 'What a list may hold'],
+      ['Will a list made for another app work?', 'Usually yes. The app reads links and whole configs of Xray, sing-box (JSON) and Clash (YAML), by address, as pasted text or as a file.', '/guide/add-servers/#what-a-list-may-hold', 'What a list may hold'],
       ['Connected, but nothing opens?', 'Try another server or protocol, refresh the list and check the routing.', '/guide/troubleshooting/', 'If something does not work'],
       ['What does the app collect?', 'There is no account and no analytics.', '/guide/privacy/', 'Privacy'],
       ['How do I remove it?', 'As any other app. On a Mac or Linux, turn the kill switch off first.', '/guide/troubleshooting/#how-to-remove', 'How to remove'],
@@ -59,7 +61,7 @@ const WORDS = {
       ['Mac', [['Apple chips', `${FILE}Ghostlane-mac-arm64.dmg`], ['Intel', `${FILE}Ghostlane-mac-x64.dmg`]]],
       ['Windows', [['Installer', `${FILE}Ghostlane-win-x64.exe`]]],
       ['Linux', [['AppImage', `${FILE}Ghostlane-linux-x64.AppImage`]]],
-      ['Routers and command line', [['All files', RELEASES]]],
+      ['Routers and command line', [['How to install', '/routers/start/'], ['All files', RELEASES]]],
     ],
     news: (v) => `New in ${v}`,
     all: 'All versions',
@@ -83,14 +85,16 @@ const WORDS = {
     who: 'С чего начать',
     doors: [
       ['guide', 'Пользователям', 'Установить, добавить серверы, подключиться и что делать, если не работает.'],
+      ['routers', 'Роутеры и серверы', 'Keenetic, ASUS, OpenWrt, MikroTik, сервер на Linux или Docker: одно подключение на весь дом.'],
       ['providers', 'Продавцам', 'Кнопка на вашей странице, что приложение читает из списка, лимиты.'],
       ['dev', 'Разработчикам', 'Как собрать приложение из исходного кода. Страницы на английском.'],
     ],
     faq: 'Вопросы и ответы',
     questions: [
       ['Где взять серверы?', 'У провайдера. Своих серверов у приложения нет.', '/guide/add-servers/', 'Добавить серверы'],
+      ['Можно поставить на роутер?', 'Да: Keenetic, ASUS с прошивкой Merlin, OpenWrt и MikroTik. Тогда через VPN работает весь дом.', '/routers/start/', 'Ghostlane на роутере'],
       ['Нужно ли платить?', 'Приложение бесплатное, с открытым кодом, покупать в нём нечего. Берёт ли деньги провайдер, это между вами и ним.', '/guide/features/', 'Что умеет приложение'],
-      ['Подойдёт ли список для другого приложения?', 'Обычно да: приложение читает ссылки и списки Xray, sing-box и Clash.', '/guide/add-servers/', 'Что может быть в списке'],
+      ['Подойдёт ли список для другого приложения?', 'Обычно да. Приложение читает ссылки и целые конфиги Xray, sing-box (JSON) и Clash (YAML): по адресу, вставленным текстом или файлом.', '/guide/add-servers/#что-может-быть-в-списке', 'Что может быть в списке'],
       ['Подключено, но ничего не открывается?', 'Попробуйте другой сервер или протокол, обновите список и проверьте маршрутизацию.', '/guide/troubleshooting/', 'Если не работает'],
       ['Что приложение собирает?', 'Аккаунта и аналитики нет.', '/guide/privacy/', 'Конфиденциальность'],
       ['Как удалить?', 'Как любое приложение. На Mac и Linux сначала выключите блокировку без VPN.', '/guide/troubleshooting/#как-удалить', 'Как удалить'],
@@ -102,7 +106,7 @@ const WORDS = {
       ['Mac', [['Процессоры Apple', `${FILE}Ghostlane-mac-arm64.dmg`], ['Intel', `${FILE}Ghostlane-mac-x64.dmg`]]],
       ['Windows', [['Установщик', `${FILE}Ghostlane-win-x64.exe`]]],
       ['Linux', [['AppImage', `${FILE}Ghostlane-linux-x64.AppImage`]]],
-      ['Роутеры и командная строка', [['Все файлы', RELEASES]]],
+      ['Роутеры и командная строка', [['Как установить', '/routers/start/'], ['Все файлы', RELEASES]]],
     ],
     news: (v) => `Новое в ${v}`,
     all: 'Все версии',
@@ -126,14 +130,16 @@ const WORDS = {
     who: 'از اینجا شروع کنید',
     doors: [
       ['guide', 'کاربران', 'نصب، افزودن سرورها، اتصال و این‌که اگر کار نکرد چه کنید.'],
+      ['routers', 'روترها و سرورها', 'Keenetic، ‏ASUS، ‏OpenWrt، ‏MikroTik، سرور لینوکس یا Docker: یک اتصال برای همهٔ خانه. صفحه‌ها انگلیسی‌اند.'],
       ['providers', 'ارائه‌دهندگان', 'دکمهٔ صفحهٔ شما، آنچه برنامه از فهرست می‌خواند و محدودیت‌ها. صفحه‌ها انگلیسی‌اند.'],
       ['dev', 'توسعه‌دهندگان', 'ساختن برنامه از کد منبع. صفحه‌ها انگلیسی‌اند.'],
     ],
     faq: 'پرسش و پاسخ',
     questions: [
       ['سرور را از کجا بیاورم؟', 'از یک ارائه‌دهنده. برنامه سرور خودش را ندارد.', '/guide/add-servers/', 'افزودن سرورها'],
+      ['می‌شود روی روتر نصبش کرد؟', 'بله: Keenetic، ‏ASUS با میان‌افزار Merlin، ‏OpenWrt و MikroTik. آن وقت همهٔ خانه از VPN استفاده می‌کند.', '/routers/start/', 'Ghostlane روی روتر'],
       ['باید پول بدهم؟', 'برنامه رایگان و متن‌باز است و چیزی برای خریدن ندارد. پول گرفتن یا نگرفتن ارائه‌دهنده بین شما و اوست.', '/guide/features/', 'برنامه چه می‌کند'],
-      ['فهرستی که برای برنامهٔ دیگری است کار می‌کند؟', 'معمولاً بله: برنامه پیوندها و فهرست‌های Xray، sing-box و Clash را می‌خواند.', '/guide/add-servers/', 'در فهرست چه می‌تواند باشد'],
+      ['فهرستی که برای برنامهٔ دیگری است کار می‌کند؟', 'معمولاً بله. برنامه پیوندها و پیکربندی‌های کامل Xray، ‏sing-box ‏(JSON) و Clash ‏(YAML) را می‌خواند: با نشانی، متن چسبانده‌شده یا فایل.', '/guide/add-servers/#در-فهرست-چه-میتواند-باشد', 'در فهرست چه می‌تواند باشد'],
       ['وصل است ولی چیزی باز نمی‌شود؟', 'سرور یا پروتکل دیگر را امتحان کنید، فهرست را به‌روز کنید و مسیریابی را بررسی کنید.', '/guide/troubleshooting/', 'اگر کار نمی‌کند'],
       ['برنامه چه چیزی جمع می‌کند؟', 'حساب کاربری و آمارگیری ندارد.', '/guide/privacy/', 'حریم خصوصی'],
       ['چطور حذفش کنم؟', 'مثل هر برنامهٔ دیگر. در مک و لینوکس اول «قطع اینترنت بدون VPN» را خاموش کنید.', '/guide/troubleshooting/#چگونه-حذف-کنیم', 'چگونه حذف کنیم'],
@@ -145,7 +151,7 @@ const WORDS = {
       ['مک', [['پردازندهٔ Apple', `${FILE}Ghostlane-mac-arm64.dmg`], ['Intel', `${FILE}Ghostlane-mac-x64.dmg`]]],
       ['ویندوز', [['فایل نصب', `${FILE}Ghostlane-win-x64.exe`]]],
       ['لینوکس', [['AppImage', `${FILE}Ghostlane-linux-x64.AppImage`]]],
-      ['روتر و خط فرمان', [['همهٔ فایل‌ها', RELEASES]]],
+      ['روتر و خط فرمان', [['روش نصب', '/routers/start/'], ['همهٔ فایل‌ها', RELEASES]]],
     ],
     news: (v) => `تازه‌های ${v}`,
     all: 'همهٔ نسخه‌ها',
@@ -243,7 +249,7 @@ export default function Home() {
 
         <section className="container">
           <h2 className="gl-label">{words.who}</h2>
-          <ul className="gl-cards gl-cards--three">
+          <ul className="gl-cards gl-cards--two">
             {words.doors.filter(([section]) => site.links[section]).map(([section, name, text]) => (
               <li key={section}>
                 <Link className="gl-card gl-card--link" to={site.links[section]}>
@@ -262,7 +268,9 @@ export default function Home() {
               <li key={name} className="gl-card">
                 <h3>{name}</h3>
                 <p className="gl-files">
-                  {files.map(([label, href]) => <a key={href} href={href}>{label}</a>)}
+                  {files.map(([label, href]) => (href.startsWith('/')
+                    ? <Link key={href} to={href}>{label}</Link>
+                    : <a key={href} href={href}>{label}</a>))}
                 </p>
               </li>
             ))}

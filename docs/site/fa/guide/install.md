@@ -38,9 +38,19 @@ Android TV: مثل اندروید، بدون پرسش اعلان.
 لینوکس: [AppImage](https://github.com/ghostlane-project/ghostlane/releases/latest/download/Ghostlane-linux-x64.AppImage): اجازهٔ اجرا بدهید (Properties یا `chmod +x`) و بازش کنید.
 
 اجازه: **ادامه** را بزنید. سیستم گذرواژه‌تان را می‌پرسد. تونل سراسری به nftables (بستهٔ `nftables`) نیاز دارد.
+
+#### روتر
+
+Keenetic، ‏ASUS با میان‌افزار Merlin، ‏OpenWrt و MikroTik با RouterOS 7: [Ghostlane روی روتر](../../../routers.md) (به انگلیسی). آن وقت همهٔ خانه از VPN استفاده می‌کند، حتی تلویزیون یا کنسولی که برنامه روی آن نصب نمی‌شود.
+
+اگر یک سرور کافی است، [آن را از برنامه کپی کنید](../../../routers.md#copy-one-server-from-the-app) و در ابزار خود روتر بچسبانید. در این حالت Ghostlane روی روتر لازم نیست.
+
+#### سرور لینوکس
+
+برای سرور بدون صفحه‌نمایش: [برنامهٔ خط فرمان](../../../cli.md) (به انگلیسی)، از مخزن بسته‌ها، به شکل بسته یا [در Docker](../../../cli.md#containers).
 <!-- /tabs -->
 
-فایل‌های دیگر در [صفحهٔ نسخه‌ها](https://github.com/ghostlane-project/ghostlane/releases) هستند. برای سرور بدون صفحه‌نمایش یا روتر، [خط فرمان](../../../cli.md) و [روترها](../../../routers.md) را ببینید.
+فایل‌های دیگر در [صفحهٔ نسخه‌ها](https://github.com/ghostlane-project/ghostlane/releases) هستند.
 
 ## اتصال
 
