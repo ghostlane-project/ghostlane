@@ -38,6 +38,19 @@
   Для компьютера, телевизора и роутера: <a href="#скачать">все файлы</a>. Уже пользуетесь? <a href="https://ghostlane-project.github.io/ru/whats-new/">Что нового</a>
 </p>
 
+<!-- Провайдеры, которые проверяют приложение: значки и слова те же, что в репозиториях
+     olcRTC и ядра. Значки лежат в docs/badges/partners/, текст в них контурами, поэтому они
+     везде одинаковы. Ширина, а не высота, как у кнопок магазинов: 138 px и 159 px дают
+     40 px высоты. Обе ссылки ведут наружу, поэтому Marketing URL в App Store это
+     docs/features.md, а не эта страница. -->
+<p align="center">Спасибо провайдерам, которые помогают проверять Ghostlane: их списки открываются как есть.</p>
+
+<p align="center">
+  <a href="https://proofkit.org/?utm_source=github"><img src="docs/badges/partners/proofkit-testing-partner.svg" width="138" align="middle" alt="Партнёр по проверке: proofkit.org"></a>
+  &nbsp;
+  <a href="https://xrayreality.org"><img src="docs/badges/partners/xrayreality-testing-partner.svg" width="159" align="middle" alt="Партнёр по проверке: xrayreality.org"></a>
+</p>
+
 <!-- Значки лежат в этом репозитории: нарисованный чужим сервисом ломается вместе с ним.
      Номера версии среди них нет, GitHub показывает последний выпуск рядом с этой страницей. -->
 <p align="center">
@@ -116,19 +129,6 @@ Ghostlane это клиент, а не сервис: своих серверов
 поддержку. [Начать за пять шагов](https://ghostlane-project.github.io/ru/providers/start/),
 [панели](https://ghostlane-project.github.io/ru/providers/panels/),
 [кнопка для сайта и бота](https://ghostlane-project.github.io/ru/providers/button/).
-
-<!-- Провайдеры, которые проверяют приложение: значки и слова те же, что в репозиториях
-     olcRTC и ядра. Значки лежат в docs/badges/partners/, текст в них контурами, поэтому они
-     везде одинаковы. Ширина, а не высота, как у кнопок магазинов: 138 px и 159 px дают
-     40 px высоты. Обе ссылки ведут наружу, поэтому Marketing URL в App Store это
-     docs/features.md, а не эта страница. -->
-<p align="center">Спасибо провайдерам, которые помогают проверять Ghostlane: их списки открываются как есть.</p>
-
-<p align="center">
-  <a href="https://proofkit.org/?utm_source=github"><img src="docs/badges/partners/proofkit-testing-partner.svg" width="138" align="middle" alt="Партнёр по проверке: proofkit.org"></a>
-  &nbsp;
-  <a href="https://xrayreality.org"><img src="docs/badges/partners/xrayreality-testing-partner.svg" width="159" align="middle" alt="Партнёр по проверке: xrayreality.org"></a>
-</p>
 
 ## Безопасность и конфиденциальность
 
