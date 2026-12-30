@@ -670,6 +670,7 @@
     <string name="import_confirm_more">and %1$d more</string>
     <string name="import_confirm_room">a room on %1$s</string>
     <string name="import_confirm_own_list_body">Add the server list from:\n%1$s</string>
+    <string name="import_confirm_spare">If that address does not answer, the list is asked for at:\n%1$s</string>
     <string name="import_confirm_unprotected">This address is not protected: anyone on the way can change the servers in this list.</string>
     <string name="import_left_out">Only the first %1$d servers were added. The list names more.</string>
     <string name="import_added_left_out">Added: %1$d. Left out: %2$d (%3$s).</string>

@@ -56,6 +56,7 @@ import org.olcbox.app.data.repository.ImportReport
 import org.olcbox.app.data.repository.LocationsRepository
 import org.olcbox.app.net.HttpPartnerLinkResolver
 import org.olcbox.app.net.ImportLink
+import org.olcbox.app.net.ListAddress
 import org.olcbox.app.net.PartnerLinkResolver
 import org.olcbox.app.net.PartnerLinkResult
 import org.olcbox.app.net.isPartnerLink
@@ -137,6 +138,8 @@ class LocationsRepositoryImpl(
         val originLink: String? = null,
         val updateIntervalHours: Int? = null,
         val profile: SubscriptionProfile? = null,
+        /** The fragment the list asks for its links ([listFragment]). */
+        val fragment: String? = null,
         val requestMode: SubscriptionRequestMode = SubscriptionRequestMode.Identity
     )
 
@@ -145,7 +148,13 @@ class LocationsRepositoryImpl(
         val updateIntervalHours: Int?,
         val profile: SubscriptionProfile?,
         /** Whether the answer came over https: only such a one has a say in routing. */
-        val secure: Boolean = false
+        val secure: Boolean = false,
+        /**
+         * The headers and the address of an answer whose body is a list, so that
+         * the list's own lines can be read after them; null for any other.
+         */
+        val header: ((String) -> String?)? = null,
+        val here: Url? = null
     )
 
     /**
@@ -313,7 +322,9 @@ class LocationsRepositoryImpl(
             subscriptionProxy = subscriptionProxy,
             restore = restore,
             onFailure = { error, status ->
-                failure = SubscriptionRefreshFailure(text.trim(), error, status)
+                // Without a spare address written behind the list's own.
+                val address = ListAddress.of(ImportLink.unwrap(text.normalizedImportText())).address
+                failure = SubscriptionRefreshFailure(address, error, status)
             }
         ) ?: return ImportReport(imported = false, failure = failure)
 
@@ -1007,13 +1018,50 @@ class LocationsRepositoryImpl(
         // hid by itself, `ghostlane://crypt2/<blob>`.
         val effective = cryptCodec?.decryptLink(resolvedInput) ?: hiddenLinks?.open(resolvedInput) ?: resolvedInput
 
+        // The part behind # of a list's address may name a spare one, which is
+        // asked at once when the main one is not reached or fails.
+        val listed = ListAddress.of(effective)
+        var mainDown = false
+        suspend fun ask(address: String) = askList(
+            address = address,
+            filedAs = listed.address,
+            spare = listed.spare,
+            originLink = originLink,
+            fallbackSubscriptionInterval = fallbackSubscriptionInterval,
+            subscriptionProxy = subscriptionProxy,
+            restore = restore,
+            onFailure = onFailure,
+            onHostDown = { mainDown = true }
+        )
+        ask(listed.address)?.let { return it }
+        val spare = listed.spare?.takeIf { mainDown } ?: return null
+        return ask(spare)
+    }
+
+    /**
+     * What asking for the list at [address] came to; it is filed under
+     * [filedAs], and keeps [spare] as its spare address unless the answer
+     * names one. [onHostDown] is told that the host was not reached or failed.
+     */
+    private suspend fun askList(
+        address: String,
+        filedAs: String,
+        spare: String?,
+        originLink: String?,
+        fallbackSubscriptionInterval: Int?,
+        subscriptionProxy: SubscriptionFetchProxy?,
+        restore: Boolean,
+        onFailure: SubscriptionFailureSink?,
+        onHostDown: () -> Unit
+    ): Resolution? {
         // A host that failed said so to this device; what it then says to a
         // browser (often a 403, for being one) is not the reason to tell.
         var hostFailed = false
-        val identity = askAsThisDevice(effective, subscriptionProxy) { error, status ->
+        val identity = askAsThisDevice(address, subscriptionProxy) { error, status ->
             hostFailed = error == SubscriptionRefreshError.ServerError || error == SubscriptionRefreshError.Unreachable
             onFailure?.invoke(error, status)
-        }
+        }?.arranged(filedAs, spare)
+        if (hostFailed) onHostDown()
         // The host answered this device, and said no. That is the answer, and
         // the attempt ends on it. Asked again as a browser, without the id, a
         // provider that counts devices softly would serve the list uncounted and
@@ -1022,13 +1070,13 @@ class LocationsRepositoryImpl(
         if (identity?.profile?.deviceRefusal != null) return Resolution.Refused(identity, originLink)
 
         var source = identity ?: run {
-            if (effective.isHttpUrl()) {
+            if (address.isHttpUrl()) {
                 resolveImportSource(
-                    text = effective,
+                    text = address,
                     requestMode = SubscriptionRequestMode.Compatibility,
                     subscriptionProxy = subscriptionProxy,
                     onFailure = onFailure.takeUnless { hostFailed }
-                )?.unlessRefused()
+                )?.unlessRefused()?.arranged(filedAs, spare)
             } else {
                 null
             }
@@ -1036,16 +1084,16 @@ class LocationsRepositoryImpl(
 
         var parsed = parseImportSource(source, fallbackSubscriptionInterval, originLink, restore)
         var fallbackFailed = false
-        if (parsed == null && effective.isHttpUrl() && source.requestMode != SubscriptionRequestMode.Compatibility) {
+        if (parsed == null && address.isHttpUrl() && source.requestMode != SubscriptionRequestMode.Compatibility) {
             val fallbackSource = resolveImportSource(
-                text = effective,
+                text = address,
                 requestMode = SubscriptionRequestMode.Compatibility,
                 subscriptionProxy = subscriptionProxy,
                 onFailure = { error, status ->
                     fallbackFailed = true
                     onFailure?.invoke(error, status)
                 }
-            )?.unlessRefused()
+            )?.unlessRefused()?.arranged(filedAs, spare)
             if (fallbackSource != null) {
                 source = fallbackSource
                 parsed = parseImportSource(fallbackSource, fallbackSubscriptionInterval, originLink, restore)
@@ -1053,10 +1101,21 @@ class LocationsRepositoryImpl(
         }
 
         // The host answered and there is no server in what it sent.
-        if (parsed == null && effective.isHttpUrl() && !fallbackFailed) {
+        if (parsed == null && address.isHttpUrl() && !fallbackFailed) {
             onFailure?.invoke(SubscriptionRefreshError.Empty, null)
         }
         return parsed?.let { Resolution.Parsed(source, it) }
+    }
+
+    /** This answer filed under [filedAs], unless it says it has moved, with the address's own [spare] kept. */
+    private fun ImportSource.arranged(filedAs: String, spare: String?): ImportSource {
+        if (subscriptionUrl == null) return this
+        return copy(
+            subscriptionUrl = profile?.movedTo ?: filedAs,
+            profile = if (spare == null) profile else (profile ?: SubscriptionProfile()).let {
+                it.copy(fallbackUrl = it.fallbackUrl ?: spare)
+            }
+        )
     }
 
     /**
@@ -1162,7 +1221,8 @@ class LocationsRepositoryImpl(
             source.content.normalizedImportText(),
             source.subscriptionUrl,
             initialSubscriptionInterval,
-            restore
+            restore,
+            source.fragment
         )?.let { found ->
             val listUrl = source.subscriptionUrl
             when {
@@ -1327,19 +1387,27 @@ class LocationsRepositoryImpl(
         } else {
             rawContent
         }
-        return content
-            .takeIf { it.isNotBlank() }
-            ?.let {
-                ImportSource(
-                    content = it,
-                    // A list that says it has moved is stored at its new address
-                    // from its very first fetch (see subscriptionProfile).
-                    subscriptionUrl = downloaded.profile?.movedTo ?: text.trim(),
-                    updateIntervalHours = downloaded.updateIntervalHours,
-                    profile = if (downloaded.secure) downloaded.profile.withRoutingOf(it) else downloaded.profile,
-                    requestMode = requestMode
-                )
-            }
+        if (content.isBlank()) return null
+        // The list's own lines say what its headers did not.
+        val header = downloaded.header
+        val lines = if (header == null) emptyMap() else listLines(content)
+        val value: (String) -> String? = { name -> header?.invoke(name) ?: lines[name] }
+        val here = downloaded.here
+        val profile = if (lines.isEmpty() || header == null || here == null) {
+            downloaded.profile
+        } else {
+            subscriptionProfile(header, value, here)
+        }
+        return ImportSource(
+            content = content,
+            // A list that says it has moved is stored at its new address
+            // from its very first fetch (see subscriptionProfile).
+            subscriptionUrl = profile?.movedTo ?: text.trim(),
+            updateIntervalHours = updateIntervalHours(value),
+            profile = if (downloaded.secure) profile.withRoutingOf(content) else profile,
+            fragment = listFragment(value),
+            requestMode = requestMode
+        )
     }
 
     /** This profile with the rules of a list that is a Clash config, where the answer's headers say nothing of routing. */
@@ -1413,7 +1481,9 @@ class LocationsRepositoryImpl(
                 }
                 val response = fetched.response
 
-                val profile = response.subscriptionProfile()
+                val header: (String) -> String? = { name -> response.headers[name] }
+                // By the headers alone here: a refusal is read from nothing else.
+                val profile = subscriptionProfile(header, header, response.request.url)
                 if (response.status.value !in 200..299) {
                     // The refusal flags are read whatever the status: a panel
                     // writes them on a 404 with no body. That is the answer, and
@@ -1421,7 +1491,7 @@ class LocationsRepositoryImpl(
                     if (profile?.deviceRefusal != null) {
                         return@withProxyAuthentication DownloadedSubscription(
                             content = "",
-                            updateIntervalHours = response.profileUpdateIntervalHours(),
+                            updateIntervalHours = updateIntervalHours(header),
                             profile = profile
                         )
                     }
@@ -1444,7 +1514,7 @@ class LocationsRepositoryImpl(
                 if (profile?.deviceRefusal != null) {
                     return@withProxyAuthentication DownloadedSubscription(
                         content = "",
-                        updateIntervalHours = response.profileUpdateIntervalHours(),
+                        updateIntervalHours = updateIntervalHours(header),
                         profile = profile
                     )
                 }
@@ -1462,11 +1532,11 @@ class LocationsRepositoryImpl(
                 // A panel that answers a refused device with a line in place of the
                 // list says `x-hwid-active` and writes one placeholder line: that
                 // too is the answer, with the line's reason, and none of it a server.
-                if (response.flag("x-hwid-active")) {
+                if (header("x-hwid-active")?.trim().equals("true", ignoreCase = true)) {
                     placeholderRefusal(content, profile?.announce)?.let { refused ->
                         return@withProxyAuthentication DownloadedSubscription(
                             content = "",
-                            updateIntervalHours = response.profileUpdateIntervalHours(),
+                            updateIntervalHours = updateIntervalHours(header),
                             profile = (profile ?: SubscriptionProfile()).copy(
                                 announce = refused.reason,
                                 deviceRefusal = refused.kind
@@ -1477,9 +1547,11 @@ class LocationsRepositoryImpl(
 
                 DownloadedSubscription(
                     content = content,
-                    updateIntervalHours = response.profileUpdateIntervalHours(),
+                    updateIntervalHours = updateIntervalHours(header),
                     profile = profile,
-                    secure = response.request.url.protocol == URLProtocol.HTTPS
+                    secure = response.request.url.protocol == URLProtocol.HTTPS,
+                    header = header,
+                    here = response.request.url
                 )
             }
         } finally {
@@ -1650,9 +1722,18 @@ class LocationsRepositoryImpl(
      * http is believed. It takes the list's servers, which a later answer
      * gives back, and when one of them was selected it takes the selection
      * too, which no answer gives back: the person picks a server again.
+     *
+     * [header] gives an answer's header by its name; [value] the same, or the
+     * list's own line of that name ([listLines]). The refusals are read from
+     * [header] alone. [here] is the address that answered.
      */
-    private fun HttpResponse.subscriptionProfile(): SubscriptionProfile? {
-        val closed = DeviceRefusal.ofClosed(headers["sub-closed"])
+    private fun subscriptionProfile(
+        header: (String) -> String?,
+        value: (String) -> String?,
+        here: Url
+    ): SubscriptionProfile? {
+        fun flag(name: String): Boolean = header(name)?.trim()?.equals("true", ignoreCase = true) == true
+        val closed = DeviceRefusal.ofClosed(header("sub-closed"))
         val deviceRefusal = when {
             closed != null -> closed
             flag("x-hwid-blocked") -> DeviceRefusal.Blocked
@@ -1661,11 +1742,11 @@ class LocationsRepositoryImpl(
             else -> null
         }
 
-        val title = headers["profile-title"]?.trim()?.let(::headerText)?.takeIf { it.isNotBlank() }
+        val title = value("profile-title")?.trim()?.let(::headerText)?.takeIf { it.isNotBlank() }
 
         // `upload=..; download=..; total=..; expire=..` — used is what the two
         // directions add up to, and total 0 means unmetered rather than empty.
-        val info = headers["subscription-userinfo"]
+        val info = value("subscription-userinfo")
             ?.split(';')
             ?.mapNotNull { part ->
                 val (k, v) = part.split('=', limit = 2).takeIf { it.size == 2 } ?: return@mapNotNull null
@@ -1678,7 +1759,7 @@ class LocationsRepositoryImpl(
             .takeIf { it.isNotEmpty() }
             ?.sum()
 
-        val announce = headers["announce"]?.trim()?.let { raw ->
+        val announce = value("announce")?.trim()?.let { raw ->
             if (raw == "0") {
                 ""
             } else {
@@ -1686,13 +1767,12 @@ class LocationsRepositoryImpl(
             }
         }
 
-        val here = request.url
         val secure = here.protocol == URLProtocol.HTTPS
         val movedTo = if (!secure) {
             null
         } else {
-            (headers["new-url"]?.trim()?.let(::httpsUrlOrNull)
-                ?: headers["new-domain"]?.trim()?.let { domain -> onDomain(here, domain) })
+            (value("new-url")?.trim()?.let(::httpsUrlOrNull)
+                ?: value("new-domain")?.trim()?.let { domain -> onDomain(here, domain) })
                 ?.takeIf { it != here.toString() }
         }
 
@@ -1702,28 +1782,24 @@ class LocationsRepositoryImpl(
             totalBytes = info["total"]?.takeIf { it > 0 },
             // The header is in seconds, and 0 is the documented "never".
             expiresAtEpochMs = info["expire"]?.takeIf { it > 0 }?.let { it * 1000 },
-            supportUrl = headers["support-url"]?.trim()?.takeIf { it.isNotBlank() },
-            webPageUrl = headers["profile-web-page-url"]?.trim()?.takeIf { it.isNotBlank() },
+            supportUrl = value("support-url")?.trim()?.takeIf { it.isNotBlank() },
+            webPageUrl = value("profile-web-page-url")?.trim()?.takeIf { it.isNotBlank() },
             announce = announce,
             fallbackUrl = if (secure) {
-                headers["fallback-url"]?.trim()?.let { raw -> if (raw == "0") "" else httpsUrlOrNull(raw) }
+                value("fallback-url")?.trim()?.let { raw -> if (raw == "0") "" else httpsUrlOrNull(raw) }
             } else {
                 null
             },
             movedTo = movedTo,
             deviceRefusal = deviceRefusal,
-            closedUntilEpochMs = headers["sub-closed-until"]?.trim()?.toLongOrNull()
+            closedUntilEpochMs = header("sub-closed-until")?.trim()?.toLongOrNull()
                 ?.takeIf { closed == DeviceRefusal.Paused && it in 1..MAX_UNIX_SECONDS }
                 ?.let { it * 1000 },
             // Believed from an https answer only, as `new-url` is.
-            sellerControls = sellerControls({ name -> headers[name]?.trim() }, secure)
+            sellerControls = sellerControls({ name -> value(name)?.trim() }, secure)
         )
         return profile.takeUnless { it.isEmpty() }
     }
-
-    /** Whether the header [name] says `true`, as the `x-hwid-*` flags are written. */
-    private fun HttpResponse.flag(name: String): Boolean =
-        headers[name]?.trim()?.equals("true", ignoreCase = true) == true
 
     /** A header's text, plain or behind the `base64:` prefix providers use for anything non-ASCII. */
     @OptIn(ExperimentalEncodingApi::class)
@@ -1750,8 +1826,8 @@ class LocationsRepositoryImpl(
         return URLBuilder(url).apply { this.host = host }.buildString()
     }
 
-    private fun HttpResponse.profileUpdateIntervalHours(): Int? {
-        return headers["profile-update-interval"]
+    private fun updateIntervalHours(value: (String) -> String?): Int? {
+        return value("profile-update-interval")
             ?.trim()
             ?.toIntOrNull()
             ?.coerceIn(

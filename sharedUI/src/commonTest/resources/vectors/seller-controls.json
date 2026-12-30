@@ -1,5 +1,5 @@
 {
-  "about": "What a seller's headers say to the app, in Happ's spelling, and what the app keeps with the list. Each case is one answer (https: whether it came over https; headers) read after an optional earlier https or http answer (before), and expect is what is stored with the list afterwards: info (text, color, button_text, button_link; no text = no block), expire (on, button_link), expire_notifications, hide_settings. A key left out is empty or false. A header that is absent leaves what is stored; the take-down values (info text 0 or empty, a false value for a flag) clear it; an answer over plain http is ignored whole, the take-down values included. Texts are one line, cut by characters; a link is kept only if it is https with a host and no credentials. Names and values follow the inventory of 2026-11-29, items 17 to 23 and 72.",
+  "about": "What a seller's headers say to the app, in Happ's spelling, and what the app keeps with the list. Each case is one answer (https: whether it came over https; headers) read after an optional earlier https or http answer (before), and expect is what is stored with the list afterwards: info (text, color, button_text, button_link; no text = no block), expire (on, button_link), expire_notifications, hide_settings. A key left out is empty or false. A header that is absent leaves what is stored; the take-down values (info text 0 or empty, a false value for a flag) clear it; an answer over plain http is ignored whole, the take-down values included. Texts are one line, cut by characters; a link is kept only if it is https with a host and no credentials. Names and values follow the inventory of 2026-11-29, items 17 to 23 and 72. A case with a `body` of its own is answered with it instead of the file's: its `#name: value` lines say what the headers of that name say, and a header of the same name wins.",
   "body": "olcrtc://wbstream?vp8channel@first#cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc$First",
   "cases": [
     {
@@ -1001,6 +1001,49 @@
         "expire_notifications": true,
         "hide_settings": true
       }
+    },
+    {
+      "name": "lines-in-the-list-say-the-controls",
+      "https": true,
+      "headers": {},
+      "body": "#sub-info-text: From the list\n#sub-info-color: blue\n#sub-expire: true\n#hide-settings: 1\n#notification-subs-expire: true\nolcrtc://wbstream?vp8channel@first#cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc$First",
+      "expect": {
+        "info": {
+          "text": "From the list",
+          "color": "blue"
+        },
+        "expire": {
+          "on": true
+        },
+        "expire_notifications": true,
+        "hide_settings": true
+      }
+    },
+    {
+      "name": "lines-a-header-wins-over-its-line",
+      "https": true,
+      "headers": {
+        "sub-info-text": "From the header",
+        "hide-settings": "0"
+      },
+      "body": "#sub-info-text: From the list\n#sub-info-color: blue\n#sub-expire: true\n#hide-settings: 1\n#notification-subs-expire: true\nolcrtc://wbstream?vp8channel@first#cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc$First",
+      "expect": {
+        "info": {
+          "text": "From the header",
+          "color": "blue"
+        },
+        "expire": {
+          "on": true
+        },
+        "expire_notifications": true
+      }
+    },
+    {
+      "name": "lines-over-plain-http-say-no-controls",
+      "https": false,
+      "headers": {},
+      "body": "#sub-info-text: From the list\n#sub-info-color: blue\n#sub-expire: true\n#hide-settings: 1\n#notification-subs-expire: true\nolcrtc://wbstream?vp8channel@first#cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc$First",
+      "expect": {}
     }
   ]
 }

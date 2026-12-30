@@ -885,6 +885,27 @@
           }
         ]
       }
+    },
+    {
+      "name": "made-list-that-says-everything-in-its-lines",
+      "panel": "made",
+      "version": "",
+      "capture": "made",
+      "status": 200,
+      "headers": {
+        "Content-Type": "text/plain; charset=utf-8"
+      },
+      "body": "#profile-title: Lines\n#announce: Hello\nincy://routing/off\nvless://11111111-1111-1111-1111-111111111111@one.example:443?type=tcp#One\n",
+      "expect": {
+        "servers": [
+          {
+            "scheme": "vless",
+            "host": "one.example",
+            "port": 443,
+            "label": "One"
+          }
+        ]
+      }
     }
   ]
 }

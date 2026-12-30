@@ -663,6 +663,7 @@
     <string name="import_confirm_more">以及另外 %1$d 个</string>
     <string name="import_confirm_room">%1$s 上的房间</string>
     <string name="import_confirm_own_list_body">从以下地址添加服务器列表：\n%1$s</string>
+    <string name="import_confirm_spare">如果该地址没有响应，将从以下地址获取列表：\n%1$s</string>
     <string name="import_confirm_unprotected">此地址不受保护：传输途中的任何人都可以更改列表中的服务器。</string>
     <string name="import_left_out">只添加了前 %1$d 个服务器，列表中还有更多。</string>
     <string name="import_added_left_out">已添加：%1$d。已略过：%2$d（%3$s）。</string>

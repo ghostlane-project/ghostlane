@@ -37,8 +37,10 @@ internal sealed interface SellerRouting {
  */
 internal const val SELLER_ROUTING_LINK_MAX = 32768
 
-private const val ROUTING_OFF = "happ://routing/off"
-private val ROUTING_PREFIXES = listOf("happ://routing/onadd/", "happ://routing/add/")
+/** The apps whose routing links are read: the same profile under their two schemes. */
+private val ROUTING_SCHEMES = listOf("happ", "incy")
+private val ROUTING_OFF = ROUTING_SCHEMES.map { "$it://routing/off" }
+private val ROUTING_PREFIXES = ROUTING_SCHEMES.flatMap { listOf("$it://routing/onadd/", "$it://routing/add/") }
 private val ROUTING_LISTS = listOf("DirectSites", "DirectIp", "ProxySites", "ProxyIp", "BlockSites", "BlockIp")
 
 /** Names of the sets that stand for one region, and the mode that region is. */
@@ -85,12 +87,23 @@ internal fun sellerRouting(header: (String) -> String?, secure: Boolean): Seller
     val link = header("routing") ?: return SellerRouting.Silent
     val token = link.trim().split(Regex("\\s+")).first()
     if (token.isEmpty() || token.length > SELLER_ROUTING_LINK_MAX) return SellerRouting.Silent
-    if (token.equals(ROUTING_OFF, ignoreCase = true)) return SellerRouting.TakenDown
-    val prefix = ROUTING_PREFIXES.firstOrNull { token.startsWith(it, ignoreCase = true) } ?: return SellerRouting.Silent
-    val profile = routingProfile(token.substring(prefix.length)) ?: return SellerRouting.Silent
+    if (ROUTING_OFF.any { token.equals(it, ignoreCase = true) }) return SellerRouting.TakenDown
+    val profile = profileOf(token) ?: return SellerRouting.Silent
     val globalProxy = globalProxyOf(profile) ?: return SellerRouting.Silent
     val plan = routingPlan(profile, globalProxy) ?: return SellerRouting.TakenDown
     return SellerRouting.Plan(plan)
+}
+
+/**
+ * The profile [token] carries: behind a routing link, or the base64 alone, as
+ * INCY writes the header. Another app's routing under the same header is a JSON
+ * object too, so a bare one has to have one of this profile's own words, or it
+ * would read as a profile that asks for nothing and take the kept one down.
+ */
+private fun profileOf(token: String): JsonObject? {
+    val prefix = ROUTING_PREFIXES.firstOrNull { token.startsWith(it, ignoreCase = true) }
+    if (prefix != null) return routingProfile(token.substring(prefix.length))
+    return routingProfile(token)?.takeIf { profile -> "GlobalProxy" in profile || ROUTING_LISTS.any { it in profile } }
 }
 
 /** The JSON object [data] holds (base64, either alphabet, padding optional) with its lists checked; null when it is none. */

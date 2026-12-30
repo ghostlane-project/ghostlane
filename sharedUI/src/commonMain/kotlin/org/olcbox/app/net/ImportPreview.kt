@@ -29,7 +29,9 @@ data class ImportPreview(
      * A list address over plain `http://` that is not on the person's own
      * network: anyone on the way can change what it answers.
      */
-    val unprotected: Boolean = false
+    val unprotected: Boolean = false,
+    /** The host of the spare address a list's address names, asked when the first does not answer. */
+    val spareHost: String? = null
 ) {
     enum class Kind { List, Server, Hidden, Backup }
 
@@ -38,8 +40,13 @@ data class ImportPreview(
             val text = ImportLink.unwrap(payload.normalizedImportText()).normalizedImportText()
             if (CryptCodec.isCryptLink(text) || isPartnerLink(text)) return ImportPreview(Kind.Hidden, null)
             if (isAddress(text)) {
-                val host = addressOf(text)
-                return ImportPreview(Kind.List, host, unprotected = isUnprotected(text))
+                val listed = ListAddress.of(text)
+                return ImportPreview(
+                    Kind.List,
+                    addressOf(listed.address),
+                    unprotected = isUnprotected(text),
+                    spareHost = listed.spare?.let(::addressOf)
+                )
             }
             val read = ListReader.read(text) ?: return ImportPreview(Kind.Server, null)
             return of(read.bundle.locations, read.mode == ImportMode.Restore)

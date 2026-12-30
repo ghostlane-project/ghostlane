@@ -670,6 +670,7 @@
     <string name="import_confirm_more">و %1$d مورد دیگر</string>
     <string name="import_confirm_room">اتاقی در %1$s</string>
     <string name="import_confirm_own_list_body">فهرست سرورها از اینجا افزوده شود:\n%1$s</string>
+    <string name="import_confirm_spare">اگر این نشانی پاسخ ندهد، فهرست از این نشانی خواسته می‌شود:\n%1$s</string>
     <string name="import_confirm_unprotected">این نشانی محافظت‌شده نیست: هر کسی در مسیر می‌تواند سرورهای این فهرست را عوض کند.</string>
     <string name="import_left_out">فقط %1$d سرور نخست افزوده شد. فهرست سرورهای بیشتری دارد.</string>
     <string name="import_added_left_out">افزوده شد: %1$d. کنار گذاشته شد: %2$d (%3$s).</string>
