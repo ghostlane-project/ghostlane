@@ -19,6 +19,7 @@
     <string name="action_disconnect_caps">DISCONNECT</string>
     <string name="action_dismiss">Dismiss</string>
     <string name="notice_what_to_do">What to do</string>
+    <string name="notice_contact_provider">Contact provider</string>
     <string name="action_download">Download</string>
     <string name="action_expand">Expand</string>
     <string name="action_hide_details">Hide details</string>
@@ -317,8 +318,11 @@
     <string name="ping_title">Connection check</string>
     <string name="pings_stale">Previous network measurements · tap Measure to refresh</string>
     <string name="pinned_named">Pinned to the top of its list: %1$s</string>
-    <string name="plan_resets_in">Traffic · resets in %1$dd</string>
-    <string name="plan_resets_today">Traffic · resets today</string>
+    <string name="plan_ends_today">Ends today</string>
+    <plurals name="plan_ends_in_days">
+        <item quantity="one">Ends in %1$d day</item>
+        <item quantity="other">Ends in %1$d days</item>
+    </plurals>
     <string name="plan_traffic">Traffic</string>
     <string name="port_range_hint">Use %1$s-%2$s</string>
     <string name="port_required">Port is required</string>

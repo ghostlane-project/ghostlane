@@ -4,10 +4,12 @@ import multiplatform_app.sharedui.generated.resources.Res
 import org.jetbrains.compose.resources.stringResource
 import multiplatform_app.sharedui.generated.resources.action_dismiss
 import multiplatform_app.sharedui.generated.resources.notice_what_to_do
+import multiplatform_app.sharedui.generated.resources.notice_contact_provider
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -22,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import org.olcbox.app.ui.components.kit.pkTvFocus
@@ -43,16 +46,18 @@ import org.olcbox.app.ui.theme.LocalPkPalette
  * because an 18dp mark is a poor target and a 48dp button would make a one-line
  * notice twice as tall as its text.
  *
- * [onGuide] opens the guide at this message. It has a line of its own under the
- * words, as tall as a finger, and is a control of its own: pressing it leaves
- * the card where it is.
+ * [onGuide] opens the guide at this message and [onContact] the support of the
+ * server's provider. They share a line of their own under the words, as tall as a
+ * finger, and each is a control of its own: pressing it leaves the card where it
+ * is.
  */
 @Composable
 fun RelayNotice(
     text: String,
     modifier: Modifier = Modifier,
     onDismiss: (() -> Unit)? = null,
-    onGuide: (() -> Unit)? = null
+    onGuide: (() -> Unit)? = null,
+    onContact: (() -> Unit)? = null
 ) {
     val pk = LocalPkPalette.current
     val shape = RoundedCornerShape(14.dp)
@@ -66,30 +71,38 @@ fun RelayNotice(
             color = color,
             border = border
         ) {
-            NoticeBody(text, dismissible = true, onGuide = onGuide)
+            NoticeBody(text, dismissible = true, onGuide = onGuide, onContact = onContact)
         }
     } else {
         Surface(modifier = modifier.fillMaxWidth(), shape = shape, color = color, border = border) {
-            NoticeBody(text, dismissible = false, onGuide = onGuide)
+            NoticeBody(text, dismissible = false, onGuide = onGuide, onContact = onContact)
         }
     }
 }
 
 @Composable
-private fun NoticeBody(text: String, dismissible: Boolean, onGuide: (() -> Unit)?) {
+private fun NoticeBody(text: String, dismissible: Boolean, onGuide: (() -> Unit)?, onContact: (() -> Unit)?) {
+    val links = onGuide != null || onContact != null
     Column {
-        NoticeWords(text, dismissible, Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = if (onGuide == null) 12.dp else 0.dp))
-        // The words stand 28dp in, after the mark: the link starts with them, and the
-        // space around it is the room the card keeps below its text.
-        if (onGuide != null) NoticeGuideLink(onGuide, Modifier.padding(start = 34.dp, bottom = 2.dp))
+        NoticeWords(text, dismissible, Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = if (links) 0.dp else 12.dp))
+        // The words stand 28dp in, after the mark: the links start with them, and the
+        // space around them is the room the card keeps below its text. Side by side,
+        // and one under the other where the two do not fit.
+        if (links) FlowRow(
+            modifier = Modifier.padding(start = 34.dp, end = 14.dp, bottom = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            if (onGuide != null) NoticeLink(stringResource(Res.string.notice_what_to_do), PkIcons.OpenInNew, onGuide)
+            if (onContact != null) NoticeLink(stringResource(Res.string.notice_contact_provider), PkIcons.Send, onContact)
+        }
     }
 }
 
 @Composable
-private fun NoticeGuideLink(onClick: () -> Unit, modifier: Modifier) {
+private fun NoticeLink(label: String, icon: ImageVector, onClick: () -> Unit) {
     val color = MaterialTheme.colorScheme.onErrorContainer
     Row(
-        modifier = modifier
+        modifier = Modifier
             .clip(RoundedCornerShape(10.dp))
             .pkTvFocus()
             .clickable(role = Role.Button, onClick = onClick)
@@ -99,12 +112,12 @@ private fun NoticeGuideLink(onClick: () -> Unit, modifier: Modifier) {
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Text(
-            text = stringResource(Res.string.notice_what_to_do),
+            text = label,
             style = MaterialTheme.typography.labelLarge,
             color = color,
             modifier = Modifier.weight(1f, fill = false)
         )
-        Icon(PkIcons.OpenInNew, contentDescription = null, tint = color, modifier = Modifier.size(14.dp))
+        Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(14.dp))
     }
 }
 

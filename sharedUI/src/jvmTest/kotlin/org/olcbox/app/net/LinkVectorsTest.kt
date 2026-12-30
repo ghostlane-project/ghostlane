@@ -268,6 +268,15 @@ class LinkVectorsTest {
      * files, by their path from the repository's root, in sha256sum's format,
      * sorted. Line ends are read as LF.
      */
+    @Test fun aServersNameAndItsCaptionAreReadApart() {
+        for (case in read("server-names.json").list("cases")) {
+            val said = serverName(case.str("label"))
+            val about = case.str("about")
+            assertEquals(case.str("name"), said.name, about)
+            assertEquals(case["caption"]?.jsonPrimitive?.content, said.caption, about)
+        }
+    }
+
     private fun listing(): String = listOf("configs.json", "links.json", "crypt1.json", "lists.json", "panel-answers.json", "seller-controls.json")
         .map { "src/commonTest/resources/vectors/$it" }
         .sorted()

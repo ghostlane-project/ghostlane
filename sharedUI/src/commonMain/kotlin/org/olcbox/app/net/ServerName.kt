@@ -1,0 +1,66 @@
+package org.olcbox.app.net
+
+import org.olcbox.app.data.datasource.sellerText
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
+
+/**
+ * What a link has behind `#`, read apart: the server's name, and the line a
+ * seller puts under it.
+ *
+ * The line is how other clients write it, `Name?serverDescription=…`, plain or
+ * in base64. Only that key, right after the mark, is taken for one: a name that
+ * asks a question stays the name it was.
+ */
+internal data class ServerName(val name: String, val caption: String?)
+
+/** A list made for another client may name its servers so; [label] is already percent-decoded. */
+internal fun serverName(label: String): ServerName {
+    val at = label.indexOf(CAPTION_MARK, ignoreCase = true)
+    if (at < 0) return ServerName(label, null)
+    val said = label.substring(at + CAPTION_MARK.length)
+    return ServerName(label.substring(0, at).trim(), captionOf(untilNextKey(said)))
+}
+
+private const val CAPTION_MARK = "?serverDescription="
+private const val CAPTION_MAX = 60
+private const val BELL = '\u0007'
+
+/** A stranger's text: no more of it than a caption could ever need is read. */
+private const val CAPTION_READ_MAX = 4096
+
+/**
+ * [said] up to the next parameter, which is dropped with what follows it. An
+ * ampersand with no `key=` after it is one of the words ("Films & games").
+ */
+private fun untilNextKey(said: String): String {
+    val bounded = said.take(CAPTION_READ_MAX)
+    var at = bounded.indexOf('&')
+    while (at >= 0) {
+        var end = at + 1
+        while (end < bounded.length && (bounded[end].isLetterOrDigit() || bounded[end] == '_' || bounded[end] == '-')) end++
+        if (end > at + 1 && end < bounded.length && bounded[end] == '=') return bounded.substring(0, at)
+        at = bounded.indexOf('&', at + 1)
+    }
+    return bounded
+}
+
+private fun captionOf(value: String): String? =
+    sellerText(decodedCaption(value) ?: value, CAPTION_MAX)?.takeIf { it.isNotEmpty() }
+
+/**
+ * The words of a caption written in base64, or null where [value] is words
+ * already: it is base64 only when it decodes to text, which a plain word all
+ * but never does. A link's decoding turns `+` into a space, so it is put back.
+ */
+@OptIn(ExperimentalEncodingApi::class)
+private fun decodedCaption(value: String): String? {
+    val encoded = value.trim().replace(' ', '+')
+    if (encoded.isEmpty()) return null
+    val text = runCatching {
+        Base64.Default.withPadding(Base64.PaddingOption.PRESENT_OPTIONAL)
+            .decode(encoded)
+            .decodeToString(throwOnInvalidSequence = true)
+    }.getOrNull() ?: return null
+    return text.takeIf { decoded -> decoded.none { it.isISOControl() && !it.isWhitespace() && it != BELL } }
+}

@@ -597,6 +597,9 @@ fun HomeScreen(
     val loadingList = stringResource(Res.string.server_list_loading)
     val underWay = state.underWay?.let { localizedNotice(it) }
     val notice = state.notice(keyGone = selectedId != null && selectedId in locationViewModel.olcrtcRevoked)
+    // Read when the failure appears: the person may pick another list's server
+    // while the words of this one's failure are still up.
+    val contactUrl = remember(state.failure) { state.providerSupportUrl }
     HomeScreenContent(
         chrome = HomeChrome(
             tag = remember { headerTag(currentUpdatePlatform().os) },
@@ -644,6 +647,7 @@ fun HomeScreen(
             notice = notice?.let { localizedNotice(it) },
             noticeDismissible = state.noticeDismissible,
             noticeGuideUrl = notice?.let { noticeGuideUrl(it) },
+            noticeContactUrl = contactUrl,
             // The session's own answer: a proxy session is the one nothing
             // counts, since only the programs that use the proxy pass through it.
             modeNote = stringResource(Res.string.status_proxy_only)

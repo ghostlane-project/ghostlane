@@ -1460,6 +1460,14 @@ data class PendingImport(
     val restore: Boolean = false
 )
 
+/**
+ * Whether a list's provider can be of help with [failure]. Not with no network,
+ * nor with the kill switch holding it: the page would not open, and the cause is
+ * this device's.
+ */
+private fun providerCanHelp(failure: String): Boolean =
+    failure != OlcrtcFailure.NO_NETWORK && !failure.isKillSwitchHoldSentence()
+
 /** Text up to this long is read for the question at once; a longer one away from the screen's thread. */
 private const val PREVIEW_AT_ONCE_CHARS = 16 * 1024
 
@@ -1486,6 +1494,12 @@ data class HomeScreenState(
     /** The system is about to ask for the administrator's password, on a connect. */
     val asksPassword: Boolean = false
 ) {
+    /** Where the provider of the server that would not connect can be written to, or null. */
+    val providerSupportUrl: String?
+        get() = selectedLocation?.metadata?.subscription?.supportUrl
+            ?.takeIf { failure?.let(::providerCanHelp) == true }
+            ?.let(::browsableLink)
+
     /** Nothing to connect and no session on its way: the screen asks for a list, or for a pick. */
     val requiresSetup: Boolean
         get() = !canStartVpn && !isVpnConnected && !isVpnLoading

@@ -41,7 +41,7 @@ internal data class RenewalBlock(
  * [providerTextShown] is the platform's answer (`providerTextShown()`): where it
  * is false (the iPhone) nothing is drawn, no text, no expiry line, no button.
  * The expiry line (`sub-expire`, with a known date, expired or within
- * [RENEWAL_NOTICE_DAYS] days, counted in whole days as `planLabel` counts them)
+ * [RENEWAL_NOTICE_DAYS] days, counted in whole days as `planDaysLeft` counts them)
  * takes the place of the seller's own block. Stored links are checked again:
  * what was stored is not trusted twice.
  *
