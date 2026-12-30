@@ -360,7 +360,8 @@ class DesktopVpnManager private constructor(
             session = object : SessionHooks {
                 override fun lineDied(what: String) = restartBehindTunForEngine(what)
                 override fun wayOutChanged(interfaceName: String?) = restartBehindTunOnNewWayOut(interfaceName)
-            }
+            },
+            detailedLog = { locationsRepository.getRoutingSettings().verboseDebugLogs },
         )
     )
 

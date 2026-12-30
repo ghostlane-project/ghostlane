@@ -91,7 +91,7 @@ internal class HostEngine(
     )
     override val room: RoomEngine = HostRoom(binary, host.log, defaultInterface, module)
     override val probes: ProbeEngine =
-        HostProbe(binary, sessionParent, address, host.log).probes()
+        HostProbe(binary, sessionParent, address, host.log, detailedLog = host.detailedLog).probes()
 }
 
 private fun linuxDefaultInterface(): String? =
