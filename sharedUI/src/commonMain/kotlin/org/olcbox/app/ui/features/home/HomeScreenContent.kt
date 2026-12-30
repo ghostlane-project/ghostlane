@@ -103,6 +103,7 @@ import org.olcbox.app.ui.components.kit.PkStatusStrip
 import org.olcbox.app.ui.components.kit.PkModeNote
 import org.olcbox.app.ui.components.kit.PkVersionFooter
 import org.olcbox.app.ui.components.kit.ThroughputWindow
+import org.olcbox.app.ui.components.kit.pkNoPullByWheel
 import org.olcbox.app.ui.components.kit.pkPageMargins
 import org.olcbox.app.ui.components.kit.pkScreenBackground
 import org.olcbox.app.ui.components.kit.pkTopBarsPadding
@@ -437,7 +438,8 @@ private fun HomeBoardColumn(
 ) {
     // Pull down on the list to fetch the server lists again. It was reachable
     // only from a menu item inside the "+" sheet, which is not where anyone
-    // looks for it on a list of servers.
+    // looks for it on a list of servers. By a finger only: a wheel has the
+    // button beside each list.
     //
     // Not on a television: nobody pulls there, and its system keeps what a
     // remote stands on a third of the way down, which near the top of the list
@@ -451,7 +453,7 @@ private fun HomeBoardColumn(
             onRefresh = callbacks.onPullToRefresh
         )
     ) {
-        Column(modifier = Modifier.fillMaxSize().verticalScroll(scrollState)) {
+        Column(modifier = Modifier.fillMaxSize().pkNoPullByWheel().verticalScroll(scrollState)) {
             // Outside the board's own margins: the head carries its own, and its
             // rule runs the width of the screen.
             head?.invoke()
