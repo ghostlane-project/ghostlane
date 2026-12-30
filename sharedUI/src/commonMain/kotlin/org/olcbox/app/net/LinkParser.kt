@@ -99,7 +99,9 @@ object LinkParser {
     private fun parseVless(s: String): OutboundSpec.Vless? {
         val p = splitLink(s, "vless://") ?: return null
         val type = transportName(p.query["type"].orEmpty()).ifEmpty { "tcp" }
-        val extra = xhttpExtra(p.query["extra"].takeIf { type == "xhttp" })
+        val publicKey = p.query["pbk"].orEmpty()
+        val plain = publicKey.isBlank() && p.query["security"]?.trim()?.lowercase() == "none"
+        val extra = if (type == "xhttp") xhttpExtra(p.query, plain) else XhttpExtra.Held()
         val transport = when (type) {
             "xhttp" -> TransportSpec.Xhttp(
                 path = p.query["path"] ?: "/",
@@ -112,7 +114,6 @@ object LinkParser {
             // vanish, and is refused at connect (`unsupported`).
             else -> TransportSpec.Tcp
         }
-        val publicKey = p.query["pbk"].orEmpty()
         // What a link says about its TLS matters only where there is ordinary TLS
         // to say it about: with Reality keys there is no certificate to waive and
         // no way to do without the handshake. HTTP/2 offers `h2` alone and reads
@@ -120,9 +121,10 @@ object LinkParser {
         // security says, as they always have.
         val ordinaryTls = tlsOf(p.query, fallbackSni = "")
         val upgrade = transport is TransportSpec.Ws || transport is TransportSpec.HttpUpgrade
-        val plain = publicKey.isBlank() && p.query["security"]?.trim()?.lowercase() == "none"
         val certificate = publicKey.isBlank() && !plain
         val reality = publicKey.isNotBlank()
+        // XHTTP runs over QUIC where h3 is all the line offers, and a UDP mask is the server's too there.
+        val overQuic = type == "xhttp" && certificate && ordinaryTls.alpn == listOf("h3")
         // VLESS Encryption is known by its own scheme, and its keys by their
         // case; any other word means a line without it, as it always has.
         val encryption = p.query["encryption"]?.takeIf { it.startsWith("mlkem768x25519plus.") }
@@ -150,8 +152,8 @@ object LinkParser {
             },
             encryption = encryption,
             unsupported = unknownTransport(type)
-                ?: OutboundSpec.UNCARRIED_MASK.takeIf { masksOf(p.query, hysteria = false) == null }
-                ?: OutboundSpec.UNREADABLE_EXTRA.takeIf { extra.unreadable }
+                ?: OutboundSpec.UNCARRIED_MASK.takeIf { masksOf(p.query, hysteria = false, quic = overQuic) == null }
+                ?: extra.refusal
                 ?: header.refusal,
             disguise = header.disguise,
             // An empty value is not written, and a path that is not absolute is
@@ -188,22 +190,21 @@ object LinkParser {
 
     private fun commaList(text: String): List<String> = text.split(',').map { it.trim() }.filter { it.isNotEmpty() }
 
-    /** XHTTP's `extra`: [json] the object to write, null for none; [unreadable] when the link's is no object. */
-    private class Extra(val json: String? = null, val unreadable: Boolean = false)
-
-    private fun xhttpExtra(written: String?): Extra {
-        if (written.isNullOrBlank()) return Extra()
+    /** XHTTP's `extra` as the core takes it. An empty object changes nothing, and is not written. */
+    private fun xhttpExtra(query: Query, plain: Boolean): XhttpExtra.Held {
+        val written = query["extra"]
+        if (written.isNullOrBlank()) return XhttpExtra.Held()
         // Some links percent-encode the object twice.
-        val compact = compactObject(written) ?: compactObject(percentDecode(written)) ?: return Extra(unreadable = true)
-        // An empty object changes nothing, and is not written.
-        return Extra(compact.takeIf { it != "{}" })
+        val said = objectOf(written) ?: objectOf(percentDecode(written))
+            ?: return XhttpExtra.Held(refusal = OutboundSpec.UNREADABLE_EXTRA)
+        return XhttpExtra.held(said, mode = query["mode"].orEmpty(), plain = plain)
     }
 
-    /** [text] as a JSON object written without spaces, or null when it is none, too long or too deep. */
-    private fun compactObject(text: String): String? {
+    /** [text] as a JSON object, or null when it is none, too long or too deep. */
+    private fun objectOf(text: String): JsonObject? {
         if (text.length > MAX_EXTRA || depthOf(text) > MAX_EXTRA_DEPTH) return null
-        val parsed = runCatching { Json.parseToJsonElement(text) }.getOrNull() as? JsonObject ?: return null
-        return parsed.takeIf(::isStrictJson)?.toString()
+        val parsed = runCatching { Json.parseToJsonElement(text) }.getOrNull() as? JsonObject
+        return parsed?.takeIf(::isStrictJson)
     }
 
     /** How many objects and arrays stand inside one another at most, counted before anything recurses over them. */
@@ -262,10 +263,14 @@ object LinkParser {
      * a config's are; none for text that is no JSON object, and null when the
      * server asks for one the app does not carry.
      */
-    private fun masksOf(query: Query, hysteria: Boolean): ServerConfigs.Masks? {
+    private fun masksOf(query: Query, hysteria: Boolean, quic: Boolean = hysteria): ServerConfigs.Masks? {
         val finalmask = query["fm"]?.let { runCatching { Json.parseToJsonElement(it) }.getOrNull() } as? JsonObject
-        return ServerConfigs.masksOf(finalmask ?: JsonObject(emptyMap()), hysteria)
+        return ServerConfigs.masksOf(finalmask ?: JsonObject(emptyMap()), hysteria, quic)
     }
+
+    /** Why a TCP line of a kind that has no other refusal is not dialled: a mask its server has to know. */
+    private fun uncarriedMask(query: Query): String? =
+        OutboundSpec.UNCARRIED_MASK.takeIf { masksOf(query, hysteria = false) == null }
 
     private fun parseHy2(s: String, scheme: String): OutboundSpec.Hysteria2? {
         val p = splitLink(s, scheme, hysteria = true) ?: return null
@@ -286,6 +291,7 @@ object LinkParser {
             // expects verification by fingerprint, so system-CA verification would
             // reject that certificate every time; the core's writers turn it into a pin.
             certPinSha256 = p.query["pinSHA256"]?.takeIf { it.isNotBlank() },
+            verifyName = p.query["vcn"]?.trim()?.takeIf { it.isNotEmpty() },
             insecure = flag(p.query, "insecure", "allowInsecure", "allow_insecure"),
             tag = p.tag.ifBlank { p.host },
             // The link's own word, and fm's sizes where it speaks of the same password.
@@ -328,7 +334,7 @@ object LinkParser {
             tls = tlsOf(p.query, fallbackSni = p.host),
             transport = transport,
             tag = p.tag.ifBlank { p.host },
-            unsupported = OutboundSpec.UNCARRIED_MASK.takeIf { masksOf(p.query, hysteria = false) == null } ?: header.refusal,
+            unsupported = uncarriedMask(p.query) ?: header.refusal,
             disguise = header.disguise,
             fragment = fragmentOf(p.query),
         )
@@ -347,10 +353,12 @@ object LinkParser {
         var main = if (hashIdx >= 0) body.substring(0, hashIdx) else body
         val qIdx = main.indexOf('?')
         var fragment: String? = null
+        var unsupported: String? = null
         if (qIdx >= 0) {
             val query = parseQuery(main.substring(qIdx + 1))
             if (!query["plugin"].isNullOrBlank()) return null
             fragment = fragmentOf(query)
+            unsupported = uncarriedMask(query)
             main = main.substring(0, qIdx)
         }
         main = main.trimEnd('/')
@@ -372,7 +380,7 @@ object LinkParser {
         val host = hostPort.substring(0, colon).removePrefix("[").removeSuffix("]")
         val port = hostPort.substring(colon + 1).toIntOrNull() ?: return null
         if (host.isBlank()) return null
-        return OutboundSpec.Shadowsocks(method, password, host, port, tag.ifBlank { host }, fragment)
+        return OutboundSpec.Shadowsocks(method, password, host, port, tag.ifBlank { host }, fragment, unsupported)
     }
 
     /**
@@ -409,7 +417,7 @@ object LinkParser {
             tls = if (str("tls").lowercase() == "tls") vmessTls(::str, host) else null,
             transport = transport,
             tag = str("ps").ifBlank { host },
-            unsupported = header.refusal,
+            unsupported = uncarriedMask(masks) ?: header.refusal,
             disguise = header.disguise,
             fragment = fragmentOf(masks),
         )
@@ -434,11 +442,13 @@ object LinkParser {
         val tag = if ('#' in body) urlDecode(body.substringAfter('#')) else ""
         var main = body.substringBefore('#')
         var fragment: String? = null
+        var unsupported: String? = null
         if ('?' in main) {
             val query = parseQuery(main.substringAfter('?'))
             if (query["security"].orEmpty().lowercase() !in setOf("", "none")) return null
             if (query["type"].orEmpty().lowercase() !in setOf("", "tcp", "raw")) return null
             fragment = fragmentOf(query)
+            unsupported = uncarriedMask(query)
             main = main.substringBefore('?')
         }
         // In base64 the login is as it is; in the open it is percent-encoded.
@@ -462,7 +472,7 @@ object LinkParser {
         val host = hostPort.substring(0, colon).removePrefix("[").removeSuffix("]")
         val port = hostPort.substring(colon + 1).toIntOrNull() ?: return null
         if (host.isBlank()) return null
-        return OutboundSpec.Socks(login, host, port, tag.ifBlank { host }, fragment)
+        return OutboundSpec.Socks(login, host, port, tag.ifBlank { host }, fragment, unsupported)
     }
 
     /** tcp, ws, httpupgrade and http, the transports a link can ask for by `type`; null for any other. */

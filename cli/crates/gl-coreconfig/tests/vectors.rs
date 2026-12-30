@@ -15,7 +15,8 @@ use std::path::{Path, PathBuf};
 
 use coreconfig::lines::{self, LINES};
 use coreconfig::{
-    build, build_plan, hello_name, hello_note, inbound, pin_host, reality_hello, refusal,
+    build, build_plan, download_name, hello_name, hello_note, inbound, pin_download, pin_host,
+    reality_hello, refusal,
 };
 use coreconfig::{Own, Plan, SocksLogin, Spec};
 use serde_json::Value;
@@ -317,6 +318,28 @@ fn every_pin_is_the_apps() {
                 "{}: the port pins it as {got:?}",
                 text(vector, "name")
             ));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// The second server an XHTTP line may take its answers from is resolved and
+/// pinned as the first one is.
+#[test]
+fn every_second_server_is_pinned_as_the_app_pins_it() {
+    let v = vectors();
+    let mut failures = Vec::new();
+    for vector in list(&v, "downloads") {
+        let name = text(vector, "name");
+        let split = spec(&vector["spec"]);
+        let hostname = download_name(&split);
+        if hostname.as_deref() != optional(&vector["hostname"]) {
+            failures.push(format!("{name}: its hostname is read as {hostname:?}"));
+        } else if hostname.is_some() {
+            let got = pin_download(&split, text(vector, "address"));
+            if got != spec(&vector["pinned"]) {
+                failures.push(format!("{name}: the port pins it as {got:?}"));
+            }
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));

@@ -174,7 +174,7 @@ SING_BOX_DIR = os.path.join(HERE, "rust-core-interop", "sing-box-lines")
 ENGINES = ("xray", "sing-box")
 SUFFIX = ".server.json"
 NAME = re.compile(r"^[a-z0-9][a-z0-9-]*$")
-PLACEHOLDER = re.compile(r"\{([a-z_]+)\}")
+PLACEHOLDER = re.compile(r"\{([a-z0-9_]+)\}")
 RELEASE = re.compile(r"^[0-9]+(\.[0-9]+)+$")
 LINK_VALUES = ("port", "public_key", "other_public_key", "pin", "pin_colons", "other_pin_colons",
                "mldsa65_verify", "other_mldsa65_verify")
@@ -1489,7 +1489,7 @@ def parse_servers(text):
 # ---------------------------------------------------------------- selftest
 
 STUB = r'''#!/usr/bin/env python3
-# A stand-in for both ends: `x25519`, `version`, and `run -config <file>`.
+# A stand-in for both ends: `x25519`, `mldsa65`, `version`, and `run -config <file>`.
 # As a server (an inbound with clients) it takes a connection whose first line
 # is its client's id and relays the rest to its freedom redirect. As a client
 # (a SOCKS inbound with a login) it is a SOCKS5 server that routes each
@@ -1503,6 +1503,9 @@ import ipaddress, json, os, re, socket, struct, sys, threading
 if sys.argv[1] == "x25519":
     key = os.urandom(8).hex()
     print("PrivateKey: priv" + key); print("Password (PublicKey): pub" + key); sys.exit(0)
+if sys.argv[1] == "mldsa65":
+    key = os.urandom(8).hex()
+    print("Seed: seed" + key); print("Verify: verify" + key); sys.exit(0)
 if sys.argv[1] == "version":
     print("Stub 0.0.0"); sys.exit(0)
 config = json.load(open(sys.argv[3]))
@@ -1855,7 +1858,8 @@ def selftest():
         os.makedirs(lines_dir)
         server = [{"protocol": "vless", "listen": "127.0.0.1", "port": "{port}", "settings": {"clients": [{"id": "id-1"}]}}]
         stub_lines = {
-            "stub": {"shape": "stub-shape", "expect": "page", "link": "stub://id-1@127.0.0.1:{port}?k={public_key}",
+            "stub": {"shape": "stub-shape", "expect": "page",
+                     "link": "stub://id-1@127.0.0.1:{port}?q={mldsa65_verify}&o={other_mldsa65_verify}&k={public_key}",
                      "mutant": {"pointer": "/outbounds/0/settings/vnext/0/users/0/id", "value": "id-2"}, "inbounds": server},
             "stub-wrong": {"shape": "stub-shape", "expect": "refused", "against": "stub",
                            "link": "stub://id-9@127.0.0.1:{port}", "inbounds": server},
@@ -1882,7 +1886,8 @@ def selftest():
         check("prepare writes a link per line, with the run's port and key",
               sorted(e["name"] for e in links) == sorted(stub_lines)
               and all("{" not in e["link"] for e in links)
-              and re.search(r"k=pub[0-9a-f]{16}$", [e for e in links if e["name"] == "stub"][0]["link"]) is not None)
+              and re.search(r"\?q=(verify[0-9a-f]{16})&o=(?!\1)verify[0-9a-f]{16}&k=pub[0-9a-f]{16}$",
+                            [e for e in links if e["name"] == "stub"][0]["link"]) is not None)
         with open(os.path.join(work, "run.json")) as f:
             planned = json.load(f)["modes"]
         check("prepare writes each mode with its line and the resolver for the builder, and its names for the run",

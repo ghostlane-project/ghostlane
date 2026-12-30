@@ -39,6 +39,7 @@ internal object Hysteria2 : CoreLine {
         return when {
             spec.certPinSha256 != null && CoreSupport.pin(spec.certPinSha256) == null ->
                 "the certificate pin is not a SHA-256 in hex"
+            CoreSupport.certificateRefusal(null, spec.verifyName) != null -> CoreSupport.certificateRefusal(null, spec.verifyName)
             auth.isEmpty() || auth.encodeToByteArray().size > 4096 || auth.any { it < ' ' || it == '\u007f' } ->
                 "a Hysteria2 password the core does not send"
             obfs != null && obfs.encodeToByteArray().size !in 4..4096 ->
@@ -59,7 +60,7 @@ internal object Hysteria2 : CoreLine {
      * no ALPN (h3 is its default). A published pin is verified: sing-box
      * cannot pin and skips verification for such a server, the core checks
      * the certificate against the pin instead, and `insecure=1` beside a pin
-     * is not written. With no pin, `insecure=1` is `allowInsecure` and
+     * or a name to check it by is not written. With neither, `insecure=1` is `allowInsecure` and
      * nothing else: a link that does not say so is verified against the
      * public roots.
      *
@@ -85,7 +86,8 @@ internal object Hysteria2 : CoreLine {
             putTls(
                 serverName = spec.sni,
                 pin = spec.certPinSha256?.let { requireNotNull(CoreSupport.pin(it)) },
-                insecure = spec.insecure && spec.certPinSha256 == null,
+                insecure = spec.insecure && spec.certPinSha256 == null && spec.verifyName == null,
+                verifyName = spec.verifyName,
             )
             putJsonObject("hysteriaSettings") {
                 put("version", 2)

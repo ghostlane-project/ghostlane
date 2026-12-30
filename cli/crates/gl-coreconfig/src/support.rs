@@ -335,11 +335,40 @@ fn splits_xhttp(spec: &Vless) -> bool {
         return false;
     };
     let over_quic = crate::text::is_blank(&spec.public_key) && !spec.plain && spec.alpn == ["h3"];
-    let downloads = extra
-        .as_deref()
-        .and_then(json_of)
-        .is_some_and(|extra| !extra["downloadSettings"].is_null());
-    over_quic || downloads
+    over_quic || extra.as_deref().and_then(second_server).is_some()
+}
+
+const DOWNLOAD: &str = "downloadSettings";
+
+/// The address of the second server in XHTTP's `extra`; none where the answers
+/// come from the line's own.
+pub fn second_server(extra: &str) -> Option<String> {
+    let extra = json_of(extra)?;
+    let address = trim(extra[DOWNLOAD]["address"].as_str()?);
+    (!address.is_empty()).then(|| address.to_string())
+}
+
+/// `extra` with `address` for its second server. The name it had is the
+/// server's on the wire where nothing else was given: as the TLS server name
+/// and as the Host.
+pub fn pin_second_server(extra: &str, address: &str) -> Option<String> {
+    let name = second_server(extra)?;
+    let mut whole = json_of(extra)?;
+    let second = whole[DOWNLOAD].as_object_mut()?;
+    for (settings, field) in [
+        ("tlsSettings", "serverName"),
+        ("realitySettings", "serverName"),
+        ("xhttpSettings", "host"),
+    ] {
+        if let Some(by) = second.get_mut(settings).and_then(|by| by.as_object_mut()) {
+            let said = by.get(field).and_then(|said| said.as_str());
+            if said.is_none_or(|said| trim(said).is_empty()) {
+                by.insert(field.to_string(), name.clone().into());
+            }
+        }
+    }
+    second.insert("address".to_string(), address.into());
+    Some(whole.to_string())
 }
 
 /// `finalmask` with the one TCP mask, last under `streamSettings`; nothing

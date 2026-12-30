@@ -1,5 +1,6 @@
 package org.olcbox.app.net
 
+import io.ktor.http.encodeURLParameter
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
@@ -133,6 +134,38 @@ class IosStartHostPinTest {
         val vmess = stream("vmess")
         assertEquals("vm.example.com", vmess.obj("tlsSettings").str("serverName"))
         assertEquals("vm.example.com", vmess.obj("wsSettings").str("host"))
+    }
+
+    /** An XHTTP line on [host] whose answers come from [second]. */
+    private fun split(host: String, second: String) =
+        "vless://44444444-4444-4444-4444-444444444444@$host:443?security=tls&type=xhttp&path=%2Fx&extra=" +
+            ("{\"downloadSettings\":{\"address\":\"$second\",\"port\":8443,\"security\":\"tls\",\"xhttpSettings\":{\"path\":\"/d\"}}," +
+                "\"xPaddingBytes\":\"1-2\"}").encodeURLParameter() + "#split"
+
+    /** The extension resolves one name, so a second server has to be under it, or be an address. */
+    @Test fun aSecondServerIsKeptWhereTheExtensionsOneNameIsEnough() {
+        fun started(host: String, second: String): Pair<IosStart.Core, JsonObject> {
+            val start = assertIs<IosStart.Core>(IosCore.start(located(split(host, second))), "$host, $second")
+            val config = Json.parseToJsonElement(XrayConfig.buildIosCore(start.spec, login)).jsonObject
+            return start to config.out().obj("streamSettings").obj("xhttpSettings").obj("extra")
+        }
+        val (same, both) = started("cdn.example.com", "cdn.example.com")
+        assertEquals(placeholder, both.obj("downloadSettings").str("address"))
+        assertEquals("cdn.example.com", both.obj("downloadSettings").obj("xhttpSettings").str("host"))
+        assertEquals("cdn.example.com", same.hostPin?.server)
+        assertTrue(IosCore.DOWNLOAD_NOTE !in same.notes)
+
+        val (addressed, kept) = started("cdn.example.com", "203.0.113.8")
+        assertEquals("203.0.113.8", kept.obj("downloadSettings").str("address"))
+        assertTrue(IosCore.DOWNLOAD_NOTE !in addressed.notes)
+
+        // One name more than the extension resolves: the line's own server answers too.
+        for (host in listOf("cdn.example.com", "203.0.113.7")) {
+            val (start, left) = started(host, "down.example.com")
+            assertEquals("1-2", left.str("xPaddingBytes"), host)
+            assertTrue("downloadSettings" !in left, host)
+            assertTrue(IosCore.DOWNLOAD_NOTE in start.notes, host)
+        }
     }
 
     @Test fun aLineTheCoreRefusesForAnotherReasonIsRefusedForThatReason() {

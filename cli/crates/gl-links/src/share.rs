@@ -9,6 +9,7 @@ use serde_json::{Map, Value};
 use crate::configs::{masks_of, Masks, PortHop};
 use crate::masks::{fragment_of_link, noise_of_link, UdpNoise};
 use crate::text::{parse_query, percent_decode, query_value, truthy, url_decode};
+use crate::xhttp;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Transport {
@@ -110,6 +111,9 @@ pub struct Hy2Line {
     /// Datagrams of noise before the line's own.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub noise: Option<UdpNoise>,
+    /// `vcn`: the names the server's certificate may be for, comma separated.
+    #[serde(rename = "verifyName", skip_serializing_if = "Option::is_none")]
+    pub verify_name: Option<String>,
 }
 
 /// The relay of a Hysteria 2 line, the app's `Relay`: the core asks `service`
@@ -149,7 +153,7 @@ pub const UNCARRIED_RELAY: &str =
 /// An error is the refusal of the line.
 pub fn link_relay(asked: Option<&str>, fm: &str) -> Result<Option<Relay>, &'static str> {
     let Some(asked) = asked else {
-        return Ok(link_masks(fm, true).and_then(|masks| masks.relay));
+        return Ok(link_masks(fm, true, true).and_then(|masks| masks.relay));
     };
     let (service, room) = asked.split_once(':').unwrap_or((asked, ""));
     Relay::of(service, room).map(Some).ok_or(UNCARRIED_RELAY)
@@ -178,58 +182,28 @@ fn length(text: &str) -> usize {
     text.encode_utf16().count()
 }
 
-/// XHTTP's `extra` as compact JSON: none for none and for an empty object, an
-/// error when the link's is no object. Some links percent-encode it twice.
-fn xhttp_extra(written: &str) -> Result<Option<String>, &'static str> {
+/// XHTTP's `extra` as the core takes it: none for none and for one with
+/// nothing in it, an error when it is no object or cannot be carried. Some
+/// links percent-encode it twice.
+fn xhttp_extra(written: &str, mode: &str, plain: bool) -> Result<Option<String>, &'static str> {
     if written.trim().is_empty() {
         return Ok(None);
     }
-    let compact = compact_object(written)
-        .or_else(|| compact_object(&percent_decode(written)))
+    let said = object_of(written)
+        .or_else(|| object_of(&percent_decode(written)))
         .ok_or(UNREADABLE_EXTRA)?;
-    Ok(Some(compact).filter(|object| object != "{}"))
+    xhttp::held(&said, mode, plain)
 }
 
-/// `text` as a JSON object written without spaces, its keys in their own order
-/// and its strings escaped as the app writes them; none when it is no object,
-/// too long or too deep.
-fn compact_object(text: &str) -> Option<String> {
+/// `text` as a JSON object; none when it is none, too long or too deep.
+fn object_of(text: &str) -> Option<Map<String, Value>> {
     if length(text) > MAX_EXTRA || depth_of(text) > MAX_EXTRA_DEPTH {
         return None;
     }
-    if !serde_json::from_str::<Value>(text).ok()?.is_object() {
-        return None;
+    match serde_json::from_str(text) {
+        Ok(Value::Object(object)) => Some(object),
+        _ => None,
     }
-    let mut out = String::with_capacity(text.len());
-    let mut rest = text;
-    while let Some(c) = rest.chars().next() {
-        if c == '"' {
-            let end = string_end(rest)?;
-            let value: String = serde_json::from_str(&rest[..end]).ok()?;
-            out.push_str(&serde_json::to_string(&value).ok()?);
-            rest = &rest[end..];
-            continue;
-        }
-        if !c.is_ascii_whitespace() {
-            out.push(c);
-        }
-        rest = &rest[c.len_utf8()..];
-    }
-    Some(out)
-}
-
-/// Where the JSON string that `text` starts with ends, past its closing quote.
-fn string_end(text: &str) -> Option<usize> {
-    let mut escaped = false;
-    for (at, c) in text.char_indices().skip(1) {
-        match c {
-            _ if escaped => escaped = false,
-            '\\' => escaped = true,
-            '"' => return Some(at + 1),
-            _ => {}
-        }
-    }
-    None
 }
 
 /// How many objects and arrays stand inside one another at most.
@@ -280,15 +254,33 @@ fn header_of(kind: &str, host: &str, path: &str) -> Result<Option<HttpDisguise>,
     }
 }
 
+/// Whether a VLESS link asks for no protection at all: neither Reality's key
+/// nor TLS.
+fn is_plain<'a>(value: impl Fn(&str) -> &'a str) -> bool {
+    value("pbk").is_empty() && value("security").trim().eq_ignore_ascii_case("none")
+}
+
+/// Whether a VLESS link over `transport` runs over QUIC: XHTTP does where h3 is
+/// all its TLS offers.
+fn over_quic<'a>(transport: &str, value: impl Fn(&str) -> &'a str) -> bool {
+    transport == "xhttp"
+        && value("pbk").is_empty()
+        && !is_plain(&value)
+        && comma_list(value("alpn")) == ["h3"]
+}
+
 /// Why a VLESS link over `transport` (`tcp` or `xhttp`) is not dialled for its
-/// XHTTP settings or its header, or nothing. `value` reads the link's query by
-/// a lower-case key.
+/// masks, its XHTTP settings or its header, or nothing. `value` reads the
+/// link's query by a lower-case key.
 pub fn params_refusal<'a>(
     transport: &str,
     value: impl Fn(&str) -> &'a str,
 ) -> Option<&'static str> {
+    if link_masks(value("fm"), false, over_quic(transport, &value)).is_none() {
+        return Some(UNCARRIED_MASK);
+    }
     match transport {
-        "xhttp" => xhttp_extra(value("extra")).err(),
+        "xhttp" => xhttp_extra(value("extra"), value("mode"), is_plain(&value)).err(),
         "tcp" => header_of(value("headertype"), value("host"), value("path")).err(),
         _ => None,
     }
@@ -338,17 +330,18 @@ pub fn transport_name(written: &str) -> String {
 /// The masks of the link's `fm=`, the `finalmask` of Xray as JSON, read as a
 /// config's are; text that is no JSON object asks for none. None when the
 /// server asks for one that is not carried.
-fn link_masks(fm: &str, hysteria: bool) -> Option<Masks> {
+fn link_masks(fm: &str, hysteria: bool, quic: bool) -> Option<Masks> {
     let finalmask = match serde_json::from_str(fm) {
         Ok(Value::Object(finalmask)) => finalmask,
         _ => Map::new(),
     };
-    masks_of(&finalmask, hysteria)
+    masks_of(&finalmask, hysteria, quic)
 }
 
-/// Whether a link's `fm=` asks for a mask that is not carried.
-pub fn uncarried_mask(fm: &str, hysteria: bool) -> bool {
-    link_masks(fm, hysteria).is_none()
+/// Whether a Hysteria 2 link's `fm=` asks for a mask that is not carried
+/// ([`params_refusal`] says it of VLESS).
+pub fn uncarried_mask(fm: &str) -> bool {
+    link_masks(fm, true, true).is_none()
 }
 
 /// host:port as a link writes it, cut into the host and the port's text; none
@@ -433,6 +426,36 @@ fn split_link(s: &str, scheme: &str, hysteria: bool) -> Result<Parts, String> {
     })
 }
 
+/// What a connection to a line stands on: the server and its port, who dials,
+/// and by which protocol. None for a link that is not read.
+///
+/// The rest shapes the next connection and leaves this one as it is. Some
+/// panels write a part of it anew into every answer: a path for `spx`, and one
+/// of several `sni` and `sid`, which is XHTTP's Host too where the link has none.
+pub fn connection_of(line: &str) -> Option<String> {
+    if let Ok(line) = parse_vless(line) {
+        return Some(format!(
+            "{:?}",
+            (
+                (&line.uuid, &line.host, line.port),
+                (&line.public_key, line.plain, &line.encryption, &line.flow),
+                (&line.transport.kind, &line.transport.path),
+                &line.transport.mode,
+                xhttp::download_server(line.transport.extra.as_deref()),
+            )
+        ));
+    }
+    let line = parse_hy2(line).ok()?;
+    Some(format!(
+        "{:?}",
+        (
+            (&line.password, &line.host, line.port),
+            (&line.obfs_password, line.gecko),
+            (&line.hop, &line.relay),
+        )
+    ))
+}
+
 impl fmt::Display for Refusal {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&self.text())
@@ -461,7 +484,7 @@ pub fn parse_vless(line: &str) -> Result<VlessLine, Refusal> {
     let public_key = value("pbk").to_string();
     let (plain, insecure) = if public_key.is_empty() {
         (
-            value("security").trim().eq_ignore_ascii_case("none"),
+            is_plain(value),
             truthy(value("allowinsecure")) || truthy(value("insecure")),
         )
     } else {
@@ -496,13 +519,12 @@ pub fn parse_vless(line: &str) -> Result<VlessLine, Refusal> {
         }
         other => return Err(Refusal::UnsupportedTransport(other.to_string())),
     };
-    if uncarried_mask(query_value(q, "fm"), false) {
-        return Err(Refusal::Line(UNCARRIED_MASK.to_string()));
-    }
     let refused = |why: &str| Refusal::Line(why.to_string());
+    let quic = over_quic(&transport.kind, value);
+    let masks = link_masks(value("fm"), false, quic).ok_or_else(|| refused(UNCARRIED_MASK))?;
     let mut disguise = None;
     if transport.kind == "xhttp" {
-        transport.extra = xhttp_extra(value("extra")).map_err(refused)?;
+        transport.extra = xhttp_extra(value("extra"), value("mode"), plain).map_err(refused)?;
     } else {
         disguise = header_of(value("headertype"), value("host"), value("path")).map_err(refused)?;
     }
@@ -543,7 +565,7 @@ pub fn parse_vless(line: &str) -> Result<VlessLine, Refusal> {
     let fragment = if q.iter().any(|(key, _)| key == "fragment") {
         fragment_of_link(value("fragment"))
     } else {
-        link_masks(value("fm"), false).and_then(|masks| masks.fragment)
+        masks.fragment
     };
     Ok(VlessLine {
         uuid: p.userinfo,
@@ -586,7 +608,7 @@ pub fn parse_hy2(line: &str) -> Result<Hy2Line, Refusal> {
     } else {
         p.tag.clone()
     };
-    let masks = link_masks(query_value(q, "fm"), true)
+    let masks = link_masks(query_value(q, "fm"), true, true)
         .ok_or_else(|| Refusal::Line(UNCARRIED_MASK.to_string()))?;
     // The link's own password goes first, then fm's.
     let link_obfs = Some(query_value(q, "obfs-password")).filter(|o| !o.trim().is_empty());
@@ -633,6 +655,7 @@ pub fn parse_hy2(line: &str) -> Result<Hy2Line, Refusal> {
         relay,
         noise,
         pin_sha256: query_value(q, "pinsha256").to_string(),
+        verify_name: Some(query_value(q, "vcn").trim().to_string()).filter(|name| !name.is_empty()),
         insecure,
         label,
     })

@@ -222,6 +222,9 @@ pub struct Hysteria2 {
     /// Datagrams of noise before the line's own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub noise: Option<Noise>,
+    /// The names the server's certificate may be for (`vcn`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub verify_name: Option<String>,
 }
 
 /// The app's `UdpNoise`: the settings of the core's `noise` mask.

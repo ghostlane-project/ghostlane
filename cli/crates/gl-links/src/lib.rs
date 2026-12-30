@@ -17,6 +17,7 @@ pub mod olcrtc;
 pub mod share;
 pub mod text;
 pub mod words;
+pub mod xhttp;
 pub mod yaml;
 
 pub use address::split_list_address;

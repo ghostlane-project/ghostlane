@@ -342,6 +342,9 @@ class DesktopVpnManager private constructor(
     /** The address the last line was given for a server named by a hostname ([LineStarted.server]). */
     @Volatile private var lineServer: String? = null
 
+    /** The address the last line's answers come from where that is a second server's ([LineStarted.download]). */
+    @Volatile private var lineDownload: String? = null
+
     /**
      * The adapter of the Windows tun that passed its check. A check made later
      * in the session asks about the same adapter's routes, and the name is drawn
@@ -1500,15 +1503,15 @@ class DesktopVpnManager private constructor(
 
     /**
      * The server's IPv4 address, the one the line at hand dials: its link's, or
-     * the one its name was given. Only where an engine's log has said another
-     * program takes its connections over ([takeoverKnown]): the route past the
-     * tunnel and the way past the hold are that program's, and a name alone
-     * must not earn them.
+     * the one its name was given; and its second server's where it has one. Only
+     * where an engine's log has said another program takes its connections over
+     * ([takeoverKnown]): the route past the tunnel and the way past the hold are
+     * that program's, and a name alone must not earn them.
      */
     private fun windowsSpared(location: LocationConfig): List<String> {
         if (!takeoverKnown) return emptyList()
         val server = serverEndpoint(location)?.first ?: return emptyList()
-        return listOfNotNull(if (XrayConfig.isIpLiteral(server)) server else lineServer).filter { ':' !in it }
+        return listOfNotNull(if (XrayConfig.isIpLiteral(server)) server else lineServer, lineDownload).filter { ':' !in it }
     }
 
     /**
@@ -1593,6 +1596,7 @@ class DesktopVpnManager private constructor(
             password = if (isOlcrtc && !frontStands) socksSettings.password else "",
             serverHost = server,
             serverAddress = lineServer,
+            downloadAddress = lineDownload,
             killSwitch = _socksProxySettings.value.killSwitch,
         )
         macTunActive = true
@@ -1749,6 +1753,7 @@ class DesktopVpnManager private constructor(
         )
         lineStartDone()
         lineServer = started.server
+        lineDownload = started.download
         val alive = started.alive
         addLog(started.said)
         if (!waitForCoreSocks(port) || !alive()) {

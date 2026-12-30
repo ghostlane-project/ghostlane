@@ -154,7 +154,9 @@ internal object HostSession {
         val bind = request.bindInterface ?: if (request.autoDetectInterface) defaultInterface() else null
         val named = !XrayConfig.isIpLiteral(asked.host)
         val pinned = if (named) CoreLines.pinHost(asked, serverAddress(asked.host, request.serverResolver, bind)) else asked
-        val spec = CoreLines.relayResolvers(pinned, relayResolvers(request.serverResolver, bind))
+        val whole = CoreLines.downloadName(pinned)
+            ?.let { CoreLines.pinDownload(pinned, serverAddress(it, request.serverResolver, bind)) } ?: pinned
+        val spec = CoreLines.relayResolvers(whole, relayResolvers(request.serverResolver, bind))
         CoreRefusal.of(spec)?.let { refuse(it) }
         // The sets of the list in use are read from the engine's geodata directory, as Re:filter's
         // list is for "only blocked sites".
@@ -306,6 +308,7 @@ private class HostLine(
             alive = { run.isAlive() },
             exitCode = { run.exitCode() },
             server = line.spec.host.takeIf { line.pinned },
+            download = CoreLines.downloadServer(line.spec),
         )
     }
 

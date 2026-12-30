@@ -43,7 +43,7 @@ A server whose traffic rides inside a video call. The services, the server's own
 vless://<uuid>@203.0.113.9:443?type=tcp&security=reality&sni=www.example.com&pbk=<public key>#DE?serverDescription=For%20video
 ```
 
-Write `?serverDescription=` after the server's name, and your words stand under it in the list, where the protocol's name would be. Up to 60 characters, as plain text or in base64, percent-encoded like the name. In a `vmess://` link they go into `ps`, in a whole Xray config into `meta.serverDescription`. An `olcrtc://` line takes no caption.
+Write `?serverDescription=` after the server's name, and your words stand under it in the list, where the protocol's name would be. Up to 60 characters, as plain text or in base64, percent-encoded like the name. A base64 shorter than 8 characters may be taken for a plain word: begin it with `base64:`. In a `vmess://` link they go into `ps`, in a whole Xray config into `meta.serverDescription`. An `olcrtc://` line takes no caption.
 
 ## What a list says of itself
 
@@ -68,6 +68,7 @@ The app replaces the whole list at each refresh. What the customer had chosen is
 - **The chosen server.** A link is known by its address and port, so you can change its name, its id or its password. When the address changes, the app looks for the name it first got the server under. An `olcrtc://` line is known by its service, transport, room and key. A server that is not found again gives way to the first one of your list.
 - **A pinned server** is known by its name and protocol. A new name loses the pin, and so does a new address of the list.
 - Lines that share one address and port are told apart by their order: keep it.
+- A new name or caption does not touch a connection that is up.
 - So do not write what changes, such as the traffic left, into a server's name. On routers a customer connects by that name.
 
 A new customer starts on the first server of the list, and on the first olcRTC room where there is one. Put your best server first.

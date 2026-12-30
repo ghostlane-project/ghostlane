@@ -89,7 +89,7 @@ class LinkVectorsTest {
             "providers", "transports", "labels",
         )
         assertEquals(emptySet<String>(), expected - names, "a Go link case is missing from links.json")
-        assertEquals(136, names.count { !it.startsWith("envelope-") }, "the number of exported link cases")
+        assertEquals(158, names.count { !it.startsWith("envelope-") }, "the number of exported link cases")
     }
 
     @Test fun theAppsParserOpensEveryParsedShareLink() {
@@ -107,7 +107,7 @@ class LinkVectorsTest {
             val name = vector.str("name")
             val expect = (vector["expect"] as? JsonObject) ?: continue
             val refusal = (expect["refusal"] as? JsonPrimitive)?.content
-            if (refusal != null && refusal.startsWith("the link ")) {
+            if (refusal != null && refusal.startsWith("the link")) {
                 assertEquals(refusal, LinkParser.parse(vector.str("line"))?.unsupported, name)
             }
             if (vector.str("group") != "hy2" || "refusal" in expect) continue
@@ -126,6 +126,7 @@ class LinkVectorsTest {
                 UdpNoise(it.str("settings"), "beforeSalamander" in it && it.flag("beforeSalamander"))
             }
             assertEquals(noise, spec.noise, name)
+            assertEquals((expect["verifyName"] as? JsonPrimitive)?.content, spec.verifyName, name)
         }
     }
 
@@ -174,7 +175,7 @@ class LinkVectorsTest {
      */
     @Test fun everyConfigIsReadAsTheLinksTheVectorSays() {
         val cases = read("configs.json").list("cases")
-        assertEquals(50, cases.size)
+        assertEquals(59, cases.size)
         for (vector in cases) {
             val name = vector.str("name")
             val body = if ("text" in vector) vector.str("text") else vector.getValue("config").toString()

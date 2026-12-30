@@ -597,9 +597,7 @@ fun HomeScreen(
     val loadingList = stringResource(Res.string.server_list_loading)
     val underWay = state.underWay?.let { localizedNotice(it) }
     val notice = state.notice(keyGone = selectedId != null && selectedId in locationViewModel.olcrtcRevoked)
-    // Read when the failure appears: the person may pick another list's server
-    // while the words of this one's failure are still up.
-    val contactUrl = remember(state.failure) { state.providerSupportUrl }
+    val contactUrl = state.providerSupportUrl
     HomeScreenContent(
         chrome = HomeChrome(
             tag = remember { headerTag(currentUpdatePlatform().os) },

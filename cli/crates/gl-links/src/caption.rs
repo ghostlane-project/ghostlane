@@ -12,9 +12,12 @@ pub const CAPTION_MAX: usize = 60;
 /// What stands behind a `?` for it to end the name, in any case.
 const KEY: &str = "serverDescription=";
 
-/// No caption worth showing is written longer: a stranger's text is not all
-/// decoded to keep sixty characters of it.
-const WRITTEN_MAX: usize = 1024;
+/// A stranger's text: no more characters of it are read than a caption could
+/// ever need, the app's bound.
+const READ_MAX: usize = 4096;
+
+/// From this length on a plain word does not decode to text by chance.
+const SURE_BASE64: usize = 8;
 
 /// The name and the caption in what a line says after `#`, already percent
 /// decoded. The caption is empty when the line has none. A `?` that no known
@@ -45,15 +48,14 @@ fn value_of(text: &str) -> &str {
         })
     });
     let value = next.map_or(text, |(at, _)| &text[..at]);
-    let mut end = value.len().min(WRITTEN_MAX);
-    while !value.is_char_boundary(end) {
-        end -= 1;
-    }
-    &value[..end]
+    let end = value.char_indices().nth(READ_MAX).map(|(at, _)| at);
+    &value[..end.unwrap_or(value.len())]
 }
 
-/// The words of a value written in base64 or plain. It is base64 when it reads
-/// as text: a plain word that happens to decode gives bytes that are none.
+/// The words of a value written in base64 or plain, and none for one that says
+/// it is base64 and is not. It is base64 when it decodes to text. A short word
+/// may do so by chance ("LTE" to "-1", "WiFi" to "Z!b"), so what a short value
+/// decodes to has to be letters and digits.
 fn decoded(value: &str) -> String {
     let value = value.trim();
     let marked = value
@@ -62,6 +64,7 @@ fn decoded(value: &str) -> String {
     let written = if marked { &value[7..] } else { value };
     // the link's own decoding turns a `+` of base64 into a space
     let encoded = written.trim().replace(' ', "+");
+    let sure = marked || encoded.len() >= SURE_BASE64 || encoded.ends_with('=');
     let encoded = encoded.trim_end_matches('=');
     [STANDARD_NO_PAD, URL_SAFE_NO_PAD]
         .iter()
@@ -71,7 +74,28 @@ fn decoded(value: &str) -> String {
             text.chars()
                 .all(|c| !c.is_control() || c.is_whitespace() || c == '\u{7}')
         })
-        .unwrap_or_else(|| value.to_string())
+        .filter(|text| sure || !encoded.is_empty() && !is_word(encoded) && is_words(text))
+        .unwrap_or_else(|| {
+            if marked {
+                String::new()
+            } else {
+                value.to_string()
+            }
+        })
+}
+
+/// How words are written and base64 is not: small letters, behind a capital or
+/// none.
+fn is_word(encoded: &str) -> bool {
+    let rest = encoded
+        .strip_prefix(|c: char| c.is_ascii_uppercase())
+        .unwrap_or(encoded);
+    !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_lowercase())
+}
+
+fn is_words(text: &str) -> bool {
+    text.chars()
+        .all(|c| c.is_ascii_alphanumeric() || c == ' ' || !c.is_ascii())
 }
 
 #[cfg(test)]

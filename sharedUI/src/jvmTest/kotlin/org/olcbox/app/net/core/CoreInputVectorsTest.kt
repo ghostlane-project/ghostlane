@@ -150,6 +150,7 @@ class CoreInputVectorsTest {
                         if (noise.beforeSalamander) put("beforeSalamander", true)
                     }
                 }
+                spec.verifyName?.let { put("verifyName", it) }
             }
             is OutboundSpec.Trojan -> {
                 put("kind", "trojan"); put("password", spec.password); put("host", spec.host); put("port", spec.port)
@@ -215,6 +216,7 @@ class CoreInputVectorsTest {
             noise = o["noise"]?.jsonObject?.let { n ->
                 UdpNoise(n.text("settings"), "beforeSalamander" in n && n.flag("beforeSalamander"))
             },
+            verifyName = optional(o, "verifyName"),
         )
         "trojan" -> OutboundSpec.Trojan(
             password = o.text("password"), host = o.text("host"), port = o.number("port"),
@@ -427,6 +429,20 @@ class CoreInputVectorsTest {
         val failures = vectors.list("pins").mapNotNull { vector ->
             val got = CoreLines.pinHost(spec(vector.getValue("spec")), vector.text("address"))
             if (got == spec(vector.getValue("pinned"))) null else "${vector.text("name")}: the builder pins it as ${encode(got)}"
+        }
+        assertEquals(emptyList<String>(), failures)
+    }
+
+    /** The second server an XHTTP line may take its answers from is resolved and pinned as the first one is. */
+    @Test fun everySecondServerIsPinnedAsTheVectorSays() {
+        val failures = vectors.list("downloads").mapNotNull { vector ->
+            val name = vector.text("name")
+            val spec = spec(vector.getValue("spec"))
+            val hostname = CoreLines.downloadName(spec)
+            if (hostname != vector.textOrNull("hostname")) return@mapNotNull "$name: its hostname is read as $hostname"
+            if (hostname == null) return@mapNotNull null
+            val got = CoreLines.pinDownload(spec, vector.text("address"))
+            if (got == spec(vector.getValue("pinned"))) null else "$name: the builder pins it as ${encode(got)}"
         }
         assertEquals(emptyList<String>(), failures)
     }

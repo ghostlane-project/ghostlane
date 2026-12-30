@@ -2,6 +2,8 @@ package org.olcbox.app.net.core
 
 import kotlinx.serialization.json.JsonObjectBuilder
 import org.olcbox.app.net.OutboundSpec
+import org.olcbox.app.net.TransportSpec
+import org.olcbox.app.net.XhttpExtra
 import org.olcbox.app.net.XrayConfig
 import org.olcbox.app.net.core.index.coreLineIndex
 
@@ -73,6 +75,25 @@ object CoreLines {
     fun pinHost(spec: OutboundSpec, address: String): OutboundSpec {
         if (XrayConfig.isIpLiteral(spec.host)) return spec
         return of(spec)?.pinHost(spec, address) ?: spec
+    }
+
+    /** The address [spec]'s answers come from where that is a second server's (XHTTP's `downloadSettings`), or null. */
+    fun downloadServer(spec: OutboundSpec): String? =
+        XhttpExtra.downloadServer(((spec as? OutboundSpec.Vless)?.transport as? TransportSpec.Xhttp)?.extra)
+
+    /** That second server while it is a hostname, which the caller resolves as it does the first ([pinDownload]); null for none. */
+    fun downloadName(spec: OutboundSpec): String? = downloadServer(spec)?.takeIf { !XrayConfig.isIpLiteral(it) }
+
+    /** [spec] with [address] for the second server that [downloadName] named. */
+    fun pinDownload(spec: OutboundSpec, address: String): OutboundSpec =
+        withExtra(spec) { XhttpExtra.pinDownload(it, address) }
+
+    /** [spec] without its second server. Its own answers too: a session of XHTTP is read wherever it was begun. */
+    fun withoutDownload(spec: OutboundSpec): OutboundSpec = withExtra(spec) { XhttpExtra.withoutDownload(it) }
+
+    private fun withExtra(spec: OutboundSpec, change: (String) -> String?): OutboundSpec {
+        val xhttp = (spec as? OutboundSpec.Vless)?.transport as? TransportSpec.Xhttp ?: return spec
+        return spec.copy(transport = xhttp.copy(extra = xhttp.extra?.let(change)))
     }
 
     /** [spec] whose relay, when it goes through one, asks [resolvers] for the names on the way to it ([Relay.resolvers]). */

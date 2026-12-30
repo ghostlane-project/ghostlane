@@ -1640,6 +1640,17 @@ class LocationsRepositoryImplTest {
         assertEquals(listOf(url), source.stored!!.refusedLists.map { it.subscriptionUrl })
     }
 
+    /** Nor may a list's line take its answers from the machine itself, by the second server of XHTTP. */
+    @Test
+    fun aListsLineThatTakesItsAnswersFromThisDeviceIsNoServer() = runTest {
+        fun line(second: String) = "vless://u@203.0.113.9:443?type=xhttp&security=tls&sni=s.example&extra=" +
+            "{\"downloadSettings\":{\"address\":\"$second\",\"port\":443,\"security\":\"tls\"}}".encodeURLParameter() + "#$second"
+        val source = FakeLocationsDataSource()
+        val body = listOf("127.0.0.1", "localhost", "203.0.113.10").joinToString("\n", transform = ::line)
+        assertTrue(repoRespondingWith(source, MockEngine { respond(body) }).importText("https://example.test/partner"))
+        assertEquals(listOf("203.0.113.10"), source.stored!!.locations.map { it.location.name })
+    }
+
     @Test
     fun anUnsupportedDeviceAnswerIsARefusalToo() = runTest {
         val url = "https://example.test/alpha"
@@ -3265,29 +3276,33 @@ class LocationsRepositoryImplTest {
         assertFalse(report.selectionChanged, "a refresh that stored nothing said it changed the selection")
     }
 
-    // The selected server comes back as the same line, by its room and its key,
-    // and so keeps its place and its id. A refresh that brings it back as it
-    // was changed nothing a tunnel is built from; one that brings it back with
-    // anything else of its config changed did, with the selection where it was.
+    // The selected server comes back as the same line, by its address, and so
+    // keeps its place and its id. A refresh that brings it back as it was, or
+    // changed in what the screen alone shows of it, changed nothing a tunnel is
+    // built from: its name, the caption under it, and the `spx` some panels
+    // write anew into every answer. With anything else of its line changed it
+    // did, with the selection where it was.
     @Test
     fun aRefreshThatBringsTheSelectedServerBackChangedSaysSo() = runTest {
-        val url = "https://example.test/sub/two"
-        val source = sourceWithTwoServers(url)
-        val selected = source.stored!!.activeLocationId
-        var body = twoServers
+        fun line(name: String, sni: String = "a.example", spx: String = "%2Fone") =
+            "vless://11111111-1111-1111-1111-111111111111@203.0.113.1:443?security=reality&pbk=K&sid=01&sni=$sni&spx=$spx#$name"
+        val url = "https://example.test/sub/one"
+        val source = FakeLocationsDataSource()
+        var body = line("DE")
         val repo = repoRespondingWith(source, MockEngine { respond(body) })
+        assertTrue(repo.importText(url))
+        val selected = source.stored!!.activeLocationId
+        suspend fun refreshed(answer: String) = repo.also { body = answer }.refreshSubscription(url).also { report ->
+            assertEquals(1, report.updatedCount)
+            assertEquals(selected, source.stored!!.activeLocationId, "the selection stayed on its line")
+        }
 
-        val unchanged = repo.refreshSubscription(url)
+        val same = listOf(line("DE"), line("DE", spx = "%2Ftwo"), line("Germany"), line("Germany?serverDescription=load%2041"))
+        for (answer in same) assertFalse(refreshed(answer).selectionChanged, answer)
+        assertEquals("Germany", source.stored!!.locations.single().location.name)
+        assertEquals("load 41", source.stored!!.locations.single().location.caption)
 
-        assertEquals(1, unchanged.updatedCount)
-        assertFalse(unchanged.selectionChanged, "a list answered as it was changed the selected server")
-
-        body = twoServers.replace("\$DE", "\$Germany")
-        val changed = repo.refreshSubscription(url)
-
-        assertEquals(1, changed.updatedCount)
-        assertEquals(selected, source.stored!!.activeLocationId, "the selection stayed on its line")
-        assertEquals("Germany", source.stored!!.locations.first { it.storageId == selected }.location.name)
+        val changed = refreshed(line("Germany", sni = "b.example"))
         assertTrue(changed.selectionChanged, "the selected server came back changed, and the refresh did not say so")
     }
 

@@ -3,7 +3,7 @@
 
 use super::links::{self, Entry, FetchError};
 use super::state::{inline_body, is_near, millis_to_time, not_opened, scrub_string};
-use super::{Daemon, Device};
+use super::{Daemon, Device, Phase};
 use crate::store::{self, Cache, Headers};
 
 const HOUR_MS: i64 = 3_600_000;
@@ -74,12 +74,23 @@ impl Daemon {
     }
 
     /// The next time a list is due. None while a line is being stopped: a
-    /// refresh then would start what is being taken down.
+    /// refresh then would start what is being taken down. None while one is
+    /// being connected either: the list would be asked beside the line, and the
+    /// line would wait for the answer.
     pub(crate) fn next_refresh_at(&self) -> Option<i64> {
-        if !self.run_active || self.stop_until.is_some() {
+        if !self.run_active || self.stop_until.is_some() || self.is_connecting() {
             return None;
         }
         self.due.values().map(|due| due.at).min()
+    }
+
+    fn is_connecting(&self) -> bool {
+        self.loop_.as_ref().is_some_and(|connect| {
+            matches!(
+                connect.phase,
+                Phase::Resolve | Phase::TryNext | Phase::Confirm
+            )
+        })
     }
 
     /// Fetches the one list that has waited longest past its time, if any: one
@@ -103,8 +114,7 @@ impl Daemon {
             .flatten()
             .map(|cache| kept(&cache));
         match self.fetch_into(&url) {
-            Ok(cache) if before != Some(kept(&cache)) => self.after_refresh(),
-            Ok(_) => {}
+            Ok(cache) => self.after_refresh(before != Some(kept(&cache))),
             Err(err) => self.log(&format!("refresh {}: {err}", store::mask_url(&url))),
         }
     }
@@ -125,7 +135,7 @@ impl Daemon {
         if longest > 0 {
             (self.deps.advance)(longest);
         }
-        self.after_refresh();
+        self.after_refresh(true);
     }
 
     /// Fetches a list, keeps what came of it and says when to ask again.
@@ -260,17 +270,28 @@ impl Daemon {
         }
     }
 
-    /// A changed list: a selection that stands still is started, and a line
-    /// whose room or address changed is connected again.
-    fn after_refresh(&mut self) {
+    /// What a fetched list does to the connection. One that `changed` starts a
+    /// selection that stands still, or that waits before it tries again. The
+    /// line that is up is compared with the list each time, changed or not: it
+    /// may have been connected from the list before this one. A line whose room
+    /// or address is another one now is connected again.
+    fn after_refresh(&mut self, changed: bool) {
         let Some(stored) = self.cfg.selection.clone() else {
             return;
         };
         if self.stop_until.is_some() {
             return;
         }
-        if self.loop_.is_none() {
-            self.start_connect(stored);
+        let now = self.now_ms();
+        let Some(connect) = self.loop_.as_mut() else {
+            if changed {
+                self.start_connect(stored);
+            }
+            return;
+        };
+        if changed && matches!(connect.phase, Phase::Backoff(_)) {
+            connect.phase = Phase::Resolve;
+            self.next_at = Some(now);
             return;
         }
         let Some(live) = self.cur.as_ref() else {
@@ -298,7 +319,8 @@ impl Daemon {
 }
 
 /// What a connection to the line is made of. Its name and the words under it
-/// are not: a seller who rewrites those does not break the connection.
+/// are not, nor is what only shapes the next connection: a seller who rewrites
+/// those does not break this one.
 fn connection_of(entry: &Entry) -> String {
     match &entry.olcrtc {
         Some(line) => [
@@ -310,6 +332,7 @@ fn connection_of(entry: &Entry) -> String {
         ]
         .map(String::as_str)
         .join(" "),
-        None => entry.raw.split('#').next().unwrap_or("").to_string(),
+        None => gl_links::share::connection_of(&entry.raw)
+            .unwrap_or_else(|| entry.raw.split('#').next().unwrap_or("").to_string()),
     }
 }

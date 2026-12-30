@@ -26,7 +26,8 @@ use std::time::{Duration, Instant};
 
 use coreconfig::spec::{HttpDisguise, Hysteria2, Noise, PortHop, Relay, Vless};
 use coreconfig::{
-    build_plan, pin_host, text::is_ip_literal, Own, Plan, SocksLogin, Spec, Transport,
+    build_plan, download_name, pin_download, pin_host, text::is_ip_literal, Own, Plan, SocksLogin,
+    Spec, Transport,
 };
 use gl_routes::hev::HevParams;
 use gocompat::time::Timestamp;
@@ -154,6 +155,7 @@ pub fn spec_from_link(raw: &str) -> Result<Spec, String> {
                 settings: noise.settings,
                 before_salamander: noise.before_salamander,
             }),
+            verify_name: line.verify_name,
         }));
     }
     Err("this line cannot be connected by this version".to_string())
@@ -162,12 +164,19 @@ pub fn spec_from_link(raw: &str) -> Result<Spec, String> {
 /// A server named by a hostname is resolved here, on the network the machine
 /// has, and written by its address: the core would resolve it through the
 /// tunnel it is the other end of.
-fn resolved(spec: Spec) -> Result<Spec, String> {
-    if is_ip_literal(spec.host()) {
-        return Ok(spec);
+fn resolved(mut spec: Spec) -> Result<Spec, String> {
+    if !is_ip_literal(spec.host()) {
+        let address = names::address(spec.host()).ok_or("the server's name does not resolve")?;
+        spec = pin_host(&spec, &address.to_string());
     }
-    let address = names::address(spec.host()).ok_or("the server's name does not resolve")?;
-    Ok(pin_host(&spec, &address.to_string()))
+    // So is the second server an XHTTP line may take its answers from.
+    if let Some(name) = download_name(&spec) {
+        let address = names::address(&name).ok_or(
+            "the name of the line's second server, the one for downloads, does not resolve",
+        )?;
+        spec = pin_download(&spec, &address.to_string());
+    }
+    Ok(spec)
 }
 
 /// In a tunnel a relay's names are asked of the public resolvers: the engine's

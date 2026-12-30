@@ -89,6 +89,39 @@
     },
     {
       "expect": {
+        "body": "﻿vless://u@h:443?type=tcp#x\nvless://u@i:443?type=tcp#y\n",
+        "lines": [
+          "vless://u@h:443?type=tcp#x",
+          "vless://u@i:443?type=tcp#y"
+        ]
+      },
+      "group": "decode",
+      "name": "byte-order-mark"
+    },
+    {
+      "expect": {
+        "body": "﻿dmxlc3M6Ly91QGg6NDQzP3R5cGU9dGNwI3gKdmxlc3M6Ly91QGk6NDQzP3R5cGU9dGNwI3kK",
+        "lines": [
+          "vless://u@h:443?type=tcp#x",
+          "vless://u@i:443?type=tcp#y"
+        ]
+      },
+      "group": "decode",
+      "name": "byte-order-mark-before-base64"
+    },
+    {
+      "expect": {
+        "body": "77u/dmxlc3M6Ly91QGg6NDQzP3R5cGU9dGNwI3gKdmxlc3M6Ly91QGk6NDQzP3R5cGU9dGNwI3kK",
+        "lines": [
+          "vless://u@h:443?type=tcp#x",
+          "vless://u@i:443?type=tcp#y"
+        ]
+      },
+      "group": "decode",
+      "name": "byte-order-mark-inside-base64"
+    },
+    {
+      "expect": {
         "announce": "hello",
         "refusal": "",
         "supportURL": "https://t.me/x",

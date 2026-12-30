@@ -719,9 +719,12 @@ class LocationsRepositoryImpl(
             // the other. A screen cannot tell: a server picked during the
             // download is in the bundle read here, and is not this refresh's
             // change.
-            selectionChanged = merged.selectedConfig() != bundle.selectedConfig()
+            selectionChanged = !sameLine(merged.selectedConfig(), bundle.selectedConfig())
         )
     }
+
+    private fun sameLine(one: LocationConfig?, other: LocationConfig?): Boolean =
+        if (one == null || other == null) one == other else one.isSameLineAs(other)
 
     /** The config of the server selected in this bundle, which a tunnel started now is built from; none when nothing is selected. */
     private fun LocationBundleV4.selectedConfig(): LocationConfig? =

@@ -189,7 +189,15 @@ object IosCore {
         val asked = location.rawLink?.let { LinkParser.parse(it) }
             ?: return IosStart.Refused(refused(location, NO_LINK))
         val named = CoreLines.of(asked) != null && !XrayConfig.isIpLiteral(asked.host)
-        val pinned = if (named) CoreLines.pinHost(asked, HOST_PIN_PLACEHOLDER) else asked
+        val first = if (named) CoreLines.pinHost(asked, HOST_PIN_PLACEHOLDER) else asked
+        // The extension resolves one name. A second server under it has the same address; one
+        // under another name is left out, and the line's own server answers too.
+        val second = CoreLines.downloadName(first)
+        val pinned = when (second) {
+            null -> first
+            asked.host -> CoreLines.pinDownload(first, HOST_PIN_PLACEHOLDER)
+            else -> CoreLines.withoutDownload(first)
+        }
         // Inside the tunnel the system's resolver is the tunnel's own. The
         // placeholders are the extension's to fill in (`DirectResolver.substitute`).
         val spec = CoreLines.relayResolvers(pinned, CoreDns.directResolvers(DirectDns.Placeholder))
@@ -201,7 +209,10 @@ object IosCore {
             return IosStart.Refused(refused(location, said))
         }
         val pin = if (named) IosHostPin(asked.host, refused(location, HOST_UNRESOLVED)) else null
-        val notes = listOfNotNull(Reality.helloNote(spec), CoreSupport.waiverNote(spec), pin?.let { HOST_PIN_NOTE })
+        val notes = listOfNotNull(
+            Reality.helloNote(spec), CoreSupport.waiverNote(spec), pin?.let { HOST_PIN_NOTE },
+            DOWNLOAD_NOTE.takeIf { second != null && second != asked.host },
+        )
         return IosStart.Core(spec, line, notes, pin)
     }
 
@@ -223,6 +234,11 @@ object IosCore {
     const val HOST_PIN_NOTE =
         "the server is named by a hostname: the tunnel resolves it on the network underneath, " +
             "connects to its address and keeps the name as the TLS server name and the Host"
+
+    /** The log's line for a line whose second server is named by a hostname of its own. */
+    const val DOWNLOAD_NOTE =
+        "the link's second server, the one for downloads, is named by a hostname, and the tunnel resolves only the line's own: " +
+            "the line's own server answers too"
 
     /**
      * Why a line of VLESS with no TLS whose server is named by a hostname is

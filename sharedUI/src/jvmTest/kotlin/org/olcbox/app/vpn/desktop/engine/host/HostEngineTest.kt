@@ -499,6 +499,31 @@ class HostEngineTest {
         }
     }
 
+    /** The second server an XHTTP line may take its answers from is resolved as the first is, and named for who keeps it out of the tunnel. */
+    @Test
+    fun theSecondServersNameIsResolvedOutsideTheTunnelToo() = runTest {
+        if (!posix()) return@runTest
+        val names = mutableListOf<String>()
+        val addresses = mapOf("cdn.example.com" to "192.0.2.9", "down.example.com" to "192.0.2.10")
+        val engine = HostEngine(
+            host, binary = { standIn(protocol = 1, run = SERVES) },
+            serverAddress = { name, _, _ -> names += name; addresses.getValue(name) }, sessionParent = sessions,
+        )
+        fun split(server: String, second: String) = "vless://u@$server:443?security=tls&sni=s.example&type=xhttp&extra=" +
+            java.net.URLEncoder.encode("""{"downloadSettings":{"address":"$second","port":443,"security":"tls"}}""", Charsets.UTF_8)
+        for ((link, want) in listOf(
+            split("cdn.example.com", "down.example.com") to ("192.0.2.9" to "192.0.2.10"),
+            // A server given by its address is known from the link.
+            split("192.0.2.7", "192.0.2.8") to (null to "192.0.2.8"),
+            reality to (null to null),
+        )) {
+            val started = engine.line.start(request(link))
+            assertEquals(want, started.server to started.download, link)
+            engine.line.stopNow()
+        }
+        assertEquals(addresses.keys.toList(), names)
+    }
+
     /**
      * Under the Mac's kill switch the line's program is the helper's to run. The app reads it from the file it
      * named, events and other lines alike, and ends it without waiting for a stdin that is not its own to close.

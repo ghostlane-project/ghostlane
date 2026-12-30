@@ -48,9 +48,9 @@ object RouterExport {
 
     /**
      * Whether sing-box dials [spec] as its link asks. It has no header disguise and no
-     * gRPC authority of its own, and checks a certificate neither by its SHA-256 nor
-     * by other names than the `sni`: such a line would not connect, or would connect
-     * to a server nobody checked.
+     * gRPC authority of its own, checks a certificate neither by its SHA-256 nor by
+     * other names than the `sni`, and does not ask a Reality server for its `pqv`:
+     * such a line would not connect, or would connect to a server nobody checked.
      */
     private fun singBoxKeeps(spec: OutboundSpec): Boolean {
         val transport = transportOf(spec)
@@ -58,7 +58,8 @@ object RouterExport {
         return transport !is TransportSpec.Xhttp &&
             (spec as? OutboundSpec.Vless)?.encryption == null &&
             disguiseOf(spec) == null &&
-            tls?.pin == null && tls?.verifyName == null &&
+            tls?.pin == null && tls?.verifyName == null && (spec as? OutboundSpec.Hysteria2)?.verifyName == null &&
+            (spec as? OutboundSpec.Vless)?.mldsa65Verify == null &&
             (transport !is TransportSpec.Grpc || transport.authority.isBlank() || transport.authority == tls?.sni)
     }
 
@@ -73,7 +74,7 @@ object RouterExport {
     fun xrayOutbound(spec: OutboundSpec): String? = when {
         spec.unsupported != null || needsRelay(spec) -> null
         transportOf(spec) is TransportSpec.Http -> null
-        spec is OutboundSpec.Hysteria2 && spec.insecure && spec.certPinSha256.isNullOrBlank() -> null
+        spec is OutboundSpec.Hysteria2 && CoreSupport.checksNothing(spec) -> null
         tlsOf(spec)?.let { CoreSupport.certificateRefusal(it.pin, it.verifyName) } != null -> null
         spec is OutboundSpec.Vless && CoreSupport.mldsaRefusal(spec.mldsa65Verify) != null -> null
         spec is OutboundSpec.Vless && spec.disguise != null && !spec.flow.isNullOrBlank() -> null
@@ -246,6 +247,7 @@ object RouterExport {
                         put("serverName", spec.sni)
                         putJsonArray("alpn") { add("h3") }
                         spec.certPinSha256?.takeIf { it.isNotBlank() }?.let { put("pinnedPeerCertSha256", it.lowercase()) }
+                        spec.verifyName?.let { put("verifyPeerCertByName", it) }
                     }
                     val password = spec.obfsPassword?.takeIf { it.isNotBlank() }
                     val noise = spec.noise

@@ -327,7 +327,9 @@ esac
         file.writeText(
             "#!/bin/sh\ncase \"${'$'}1\" in\n  version)\n" +
                 "    echo '{\"event\":\"version\",\"engine\":\"0.10.0\",\"protocol\":1,\"pin\":\"0123456789abcdef0123456789abcdef01234567\",\"boringssl\":true,\"rooms\":true,\"target\":\"stand-in\"}' ;;\n" +
-                "  run)\n    [ \"${'$'}2\" = --session ] && [ -s \"${'$'}3\" ] || exit 2\n    cp \"${'$'}3\" '$log.run'\n" +
+                "  run)\n    [ \"${'$'}2\" = --session ] && [ -s \"${'$'}3\" ] || exit 2\n" +
+                // Several run at once: each writes a file of its own and puts it there whole.
+                "    cp \"${'$'}3\" '$log.run.'${'$'}${'$'} && mv -f '$log.run.'${'$'}${'$'} '$log.run'\n" +
                 run.joinToString("\n") { "    $it" } + "\n    ;;\n  *) exit 2 ;;\nesac\n"
         )
         file.setExecutable(true, true)

@@ -1007,15 +1007,17 @@ private fun BoardRoomCard(
 private const val LONGEST_COUNTED_DAYS = 366L
 
 /**
- * The whole days until a list's end, or null where there is no end to count to.
+ * The whole days until a list's end, or null where there is no end to count to
+ * and once it is past.
  *
  * No list is sold for more than a year at a time. A provider that means "never"
  * sends a date many years away, and it is not counted down to.
  */
 internal fun planDaysLeft(expiresAtEpochMs: Long?, nowEpochMs: Long): Int? =
     expiresAtEpochMs
+        ?.takeIf { it >= nowEpochMs }
         ?.let { (it - nowEpochMs) / DAY_MILLIS }
-        ?.takeIf { it in 0..LONGEST_COUNTED_DAYS }
+        ?.takeIf { it <= LONGEST_COUNTED_DAYS }
         ?.toInt()
 
 /**

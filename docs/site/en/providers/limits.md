@@ -18,6 +18,8 @@ Sizes, waits and what differs between platforms.
 | The block under the list | not shown | without its button | with its button | none |
 | Your words in a refusal | the app's words instead | shown | shown | shown |
 | Support and site buttons | shown | shown | shown | none |
+| Captions under servers | shown | shown | shown | in `ghostlane list` |
+| A second address for the answers of XHTTP (`downloadSettings`) | an IP address, or the server's own name | yes | yes | yes |
 | "Only blocked sites through the tunnel" mode | yes | yes | yes; on Windows in proxy mode, not on Linux | none |
 | Another server when one stops working | yes | yes; not for a silent server in proxy mode | the same | yes, among the lines the customer picked |
 

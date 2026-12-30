@@ -3,8 +3,6 @@ package org.olcbox.app.net.core
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonNull
-import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.put
@@ -14,6 +12,7 @@ import org.olcbox.app.net.Fragment
 import org.olcbox.app.net.OutboundSpec
 import org.olcbox.app.net.TlsSpec
 import org.olcbox.app.net.TransportSpec
+import org.olcbox.app.net.XhttpExtra
 
 /** What more than one kind of line reads or writes the same way. */
 internal object CoreSupport {
@@ -47,6 +46,10 @@ internal object CoreSupport {
         return if (waives) WAIVER_NOTE else null
     }
 
+    /** Whether nothing checks the certificate of [spec]'s server: [waiverNote]'s lines, and Hysteria2's of the same kind. */
+    fun checksNothing(spec: OutboundSpec): Boolean = waiverNote(spec) != null ||
+        spec is OutboundSpec.Hysteria2 && spec.insecure && spec.certPinSha256.isNullOrBlank() && spec.verifyName == null
+
     /**
      * The fragment [spec]'s config is written with, or null: a line that has
      * none, and one the core refuses it on, which is then dialled without it.
@@ -68,8 +71,7 @@ internal object CoreSupport {
     private fun splitsXhttp(spec: OutboundSpec.Vless): Boolean {
         val xhttp = spec.transport as? TransportSpec.Xhttp ?: return false
         val overQuic = spec.publicKey.isBlank() && !spec.plain && spec.alpn == listOf("h3")
-        val extra = xhttp.extra?.let { Json.parseToJsonElement(it) as? JsonObject }
-        return overQuic || extra?.get("downloadSettings").let { it != null && it !is JsonNull }
+        return overQuic || XhttpExtra.downloadServer(xhttp.extra) != null
     }
 
     /** Why a link with a VLESS encryption the core cannot read is refused. It names nothing of the value. */

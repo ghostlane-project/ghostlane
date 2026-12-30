@@ -48,10 +48,18 @@ private fun untilNextKey(said: String): String {
 private fun captionOf(value: String): String? =
     sellerText(decodedCaption(value) ?: value, CAPTION_MAX)?.takeIf { it.isNotEmpty() }
 
+/** From this length on a plain word does not decode to text by chance. */
+private const val SURE_BASE64 = 8
+
+/** How words are written and base64 is not. */
+private val PLAIN_WORD = Regex("[A-Z]?[a-z]+")
+
 /**
  * The words of a caption written in base64, or null where [value] is words
- * already: it is base64 only when it decodes to text, which a plain word all
- * but never does. A link's decoding turns `+` into a space, so it is put back.
+ * already: it is base64 only when it decodes to text. A short word may do so by
+ * chance ("LTE" to "-1", "WiFi" to "Z!b"), so what a short value decodes to has
+ * to be letters and digits. A link's decoding turns `+` into a space, so it is
+ * put back.
  */
 @OptIn(ExperimentalEncodingApi::class)
 private fun decodedCaption(value: String): String? {
@@ -62,5 +70,8 @@ private fun decodedCaption(value: String): String? {
             .decode(encoded)
             .decodeToString(throwOnInvalidSequence = true)
     }.getOrNull() ?: return null
-    return text.takeIf { decoded -> decoded.none { it.isISOControl() && !it.isWhitespace() && it != BELL } }
+    if (text.any { it.isISOControl() && !it.isWhitespace() && it != BELL }) return null
+    val sure = encoded.length >= SURE_BASE64 || encoded.endsWith('=')
+    val words = text.all { it.isLetterOrDigit() || it == ' ' || it.code > 127 } && !PLAIN_WORD.matches(encoded)
+    return text.takeIf { sure || words }
 }

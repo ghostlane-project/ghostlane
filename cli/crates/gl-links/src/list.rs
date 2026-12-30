@@ -10,7 +10,7 @@ use crate::crypt1;
 use crate::import::country_of;
 use crate::olcrtc;
 use crate::share;
-use crate::text::{ascii_header, one_line, url_decode};
+use crate::text::{ascii_header, one_line, url_decode, BYTE_ORDER_MARK};
 use crate::words::says_of_the_list;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
@@ -61,7 +61,7 @@ pub fn decode_body(body: &[u8]) -> Vec<String> {
 }
 
 pub fn decode_body_with(body: &[u8], decrypt: Option<Decryptor<'_>>) -> Vec<String> {
-    let text = String::from_utf8_lossy(body).into_owned();
+    let text = unmarked(&String::from_utf8_lossy(body));
     let compact: String = text
         .chars()
         .filter(|c| !matches!(c, '\n' | '\r' | ' ' | '\t'))
@@ -83,6 +83,7 @@ pub fn decode_body_with(body: &[u8], decrypt: Option<Decryptor<'_>>) -> Vec<Stri
             }
         }
     }
+    let text = unmarked(&text);
     if let Some(links) = configs::links_of(&text) {
         return links;
     }
@@ -93,6 +94,13 @@ pub fn decode_body_with(body: &[u8], decrypt: Option<Decryptor<'_>>) -> Vec<Stri
         .filter(|line| !line.is_empty() && !line.starts_with('#') && !says_of_the_list(line))
         .map(str::to_string)
         .collect()
+}
+
+/// `text` without the mark some editors put before one.
+fn unmarked(text: &str) -> String {
+    text.strip_prefix(BYTE_ORDER_MARK)
+        .unwrap_or(text)
+        .to_string()
 }
 
 fn try_base64(s: &str) -> Option<String> {

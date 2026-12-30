@@ -257,7 +257,7 @@ class HomeScreenViewModel(
                 throw e
             } catch (e: Exception) {
                 val failure = e.message ?: getString(Res.string.connect_select_failed)
-                _state.update { it.copy(isVpnLoading = false, failure = failure) }
+                _state.update { it.copy(isVpnLoading = false).failed(failure) }
             } finally {
                 // A cancelled old job must not clear a newer connection attempt.
                 if (selectionJob === currentCoroutineContext()[Job]) {
@@ -290,7 +290,7 @@ class HomeScreenViewModel(
             } catch (e: Exception) {
                 val failure = e.message ?: getString(Res.string.connect_start_failed)
                 _state.update {
-                    it.copy(isVpnLoading = false, progress = null, failure = failure)
+                    it.copy(isVpnLoading = false, progress = null).failed(failure)
                 }
             } finally {
                 if (selectionJob === currentCoroutineContext()[Job]) {
@@ -782,6 +782,8 @@ class HomeScreenViewModel(
             it.copy(
                 configData = normalized,
                 selectedLocation = locationItem,
+                // A connection that failed before this screen knew what was selected.
+                failedLocation = it.failedLocation ?: locationItem.takeIf { _ -> it.failure != null && it.selectedLocation == null },
                 canStartVpn = normalized.isComplete(),
                 startBlockedReason = blocked
             )
@@ -875,7 +877,7 @@ class HomeScreenViewModel(
                     // never speak this transport: the server is set up for
                     // the one the link named, and the fix is on the server.
                     TransportMismatch.explanation(active, getString(Res.string.mismatch_explanation))?.let { why ->
-                        _state.update { it.copy(isVpnLoading = false, failure = why) }
+                        _state.update { it.copy(isVpnLoading = false).failed(why) }
                         return@launch
                     }
                     val settings = locationsRepository.getSubscriptionSettings()
@@ -892,10 +894,7 @@ class HomeScreenViewModel(
             } catch (e: Exception) {
                 val failure = e.message ?: getString(Res.string.connect_start_failed)
                 _state.update {
-                    it.copy(
-                        isVpnLoading = false,
-                        failure = failure
-                    )
+                    it.copy(isVpnLoading = false).failed(failure)
                 }
             }
         }
@@ -1461,12 +1460,12 @@ data class PendingImport(
 )
 
 /**
- * Whether a list's provider can be of help with [failure]. Not with no network,
- * nor with the kill switch holding it: the page would not open, and the cause is
- * this device's.
+ * Whether a list's provider can be of help with [failure]. Not where the cause
+ * is this device's, and least of all with no network or with the kill switch
+ * holding it, when the page would not open either.
  */
 private fun providerCanHelp(failure: String): Boolean =
-    failure != OlcrtcFailure.NO_NETWORK && !failure.isKillSwitchHoldSentence()
+    failure !in OlcrtcFailure.OF_THIS_DEVICE && !failure.isKillSwitchHoldSentence()
 
 /** Text up to this long is read for the question at once; a longer one away from the screen's thread. */
 private const val PREVIEW_AT_ONCE_CHARS = 16 * 1024
@@ -1492,11 +1491,20 @@ data class HomeScreenState(
     /** A server list is being fetched or read: said in the strip, calmly, until the answer comes. */
     val importing: Boolean = false,
     /** The system is about to ask for the administrator's password, on a connect. */
-    val asksPassword: Boolean = false
+    val asksPassword: Boolean = false,
+    /** The server that [failure] tells of ([failed]). */
+    val failedLocation: LocationItem? = null
 ) {
+    /**
+     * The state after a connection failed with [why]. The failure is the server's that is
+     * selected now, and stays its when another is picked under the words.
+     */
+    fun failed(why: String): HomeScreenState =
+        copy(failure = why, failedLocation = failedLocation.takeIf { failure == why } ?: selectedLocation)
+
     /** Where the provider of the server that would not connect can be written to, or null. */
     val providerSupportUrl: String?
-        get() = selectedLocation?.metadata?.subscription?.supportUrl
+        get() = failedLocation?.metadata?.subscription?.supportUrl
             ?.takeIf { failure?.let(::providerCanHelp) == true }
             ?.let(::browsableLink)
 
@@ -1598,7 +1606,8 @@ data class HomeScreenState(
         // returns to START and says nothing. The commonest case of all is a
         // user who declined the VPN permission prompt.
         is VpnStatus.Error ->
-            copy(isVpnConnected = false, isVpnLoading = false, failure = OlcrtcFailure.describe(status.message), progress = null, heldForPick = false)
+            copy(isVpnConnected = false, isVpnLoading = false, progress = null, heldForPick = false)
+                .failed(OlcrtcFailure.describe(status.message))
     }
 }
 

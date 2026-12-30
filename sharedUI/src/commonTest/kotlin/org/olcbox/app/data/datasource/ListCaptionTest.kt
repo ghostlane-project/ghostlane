@@ -2,6 +2,11 @@ package org.olcbox.app.data.datasource
 
 import kotlinx.serialization.json.Json
 import org.olcbox.app.data.model.LocationEntry
+import org.olcbox.app.data.model.LocationMetadata
+import org.olcbox.app.data.model.PinnedLocation
+import org.olcbox.app.data.model.RefusedList
+import org.olcbox.app.data.model.SubscriptionMetadata
+import org.olcbox.app.data.model.SubscriptionSettings
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -37,6 +42,31 @@ class ListCaptionTest {
         val json = Json { encodeDefaults = true; explicitNulls = false }
         val stored = json.encodeToString(LocationEntry.serializer(), read(vless("Berlin")))
         assertEquals(false, "caption" in stored)
+    }
+
+    /** Names, pins and addresses that were stored before the app read what stands behind them. */
+    @Test fun whatWasStoredWithItsWordsBehindItIsReadApart() {
+        val written = "DE?serverDescription=RmFzdA=="
+        val address = "https://lists.example.org/abc"
+        val brought = "$address#Acme?fallback-url=https%3A%2F%2Fspare.example.org%2Fabc"
+        val old = read(vless("DE")).copy(name = written, subscriptionUrl = brought)
+        val pin = PinnedLocation(subscriptionUrl = brought, wire = "vless", name = written)
+
+        val entry = old.normalized()
+        assertEquals("DE", entry.name)
+        assertEquals("Fast", entry.caption)
+        assertEquals(address, entry.subscriptionUrl)
+        assertEquals("https://spare.example.org/abc", entry.metadata?.subscription?.fallbackUrl)
+        assertEquals(entry, entry.normalized())
+
+        val settings = SubscriptionSettings(foldedSubscriptionUrls = setOf(brought), pinnedLocations = listOf(pin)).normalized()
+        assertEquals(setOf(address), settings.foldedSubscriptionUrls)
+        assertEquals(listOf(PinnedLocation(address, "vless", "DE")), settings.pinnedLocations)
+        assertEquals(address, RefusedList(subscriptionUrl = brought).normalized().subscriptionUrl)
+
+        // A spare address the list's own answers named since stays.
+        val known = LocationMetadata(subscription = SubscriptionMetadata(fallbackUrl = "https://later.example.org/abc"))
+        assertEquals("https://later.example.org/abc", old.copy(metadata = known).normalized().metadata?.subscription?.fallbackUrl)
     }
 
     @Test fun aRefusalsWordsGoWithoutTheCaption() {

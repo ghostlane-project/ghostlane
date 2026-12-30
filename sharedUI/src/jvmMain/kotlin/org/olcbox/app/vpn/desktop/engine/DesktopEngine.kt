@@ -186,6 +186,8 @@ internal class LineStarted(
     val exitCode: () -> Int?,
     /** The address the line was given for a server named by a hostname; null for one given by its address. */
     val server: String? = null,
+    /** The address of the second server the line's answers come from; null for a line with one server. */
+    val download: String? = null,
 )
 
 internal interface LineEngine {

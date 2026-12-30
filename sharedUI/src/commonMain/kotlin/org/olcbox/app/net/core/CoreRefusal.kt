@@ -22,6 +22,10 @@ object CoreRefusal {
      */
     const val HOSTNAME = "the server is named by a hostname, which the core would resolve through the tunnel's own resolver"
 
+    /** The same of a line's second server, the one its answers come from ([CoreLines.pinDownload]). */
+    const val DOWNLOAD_HOSTNAME =
+        "the link's second server, the one for downloads, is named by a hostname, which the core would resolve through the tunnel's own resolver"
+
     /**
      * `allowInsecure` where it has no meaning, in the words every kind that
      * refuses it uses: on a Reality line, whose core verifies the server by
@@ -35,6 +39,7 @@ object CoreRefusal {
         spec.unsupported?.let { return it }
         val line = CoreLines.of(spec, lines) ?: return noLine(spec)
         if (!XrayConfig.isIpLiteral(spec.host)) return HOSTNAME
+        if (CoreLines.downloadName(spec) != null) return DOWNLOAD_HOSTNAME
         return line.refusal(spec)
     }
 

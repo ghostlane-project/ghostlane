@@ -103,6 +103,47 @@
    "label": "Berlin?serverDescription=Paid",
    "name": "Berlin",
    "caption": "Paid"
+  },
+  {
+   "about": "a short word that is base64 by chance",
+   "label": "Berlin?serverDescription=LTE",
+   "name": "Berlin",
+   "caption": "LTE"
+  },
+  {
+   "about": "another, of mixed case",
+   "label": "Berlin?serverDescription=WiFi",
+   "name": "Berlin",
+   "caption": "WiFi"
+  },
+  {
+   "about": "a word whose chance is of letters",
+   "label": "Berlin?serverDescription=Slow",
+   "name": "Berlin",
+   "caption": "Slow"
+  },
+  {
+   "about": "a short caption in base64",
+   "label": "Berlin?serverDescription=VklQ",
+   "name": "Berlin",
+   "caption": "VIP"
+  },
+  {
+   "about": "a short one with padding",
+   "label": "Berlin?serverDescription=NEc=",
+   "name": "Berlin",
+   "caption": "4G"
+  },
+  {
+   "about": "a prefix with no base64 behind it",
+   "label": "Berlin?serverDescription=base64:%%%",
+   "name": "Berlin"
+  },
+  {
+   "about": "a long one, read whole before it is cut",
+   "label": "Berlin?serverDescription=0JTQu9GPINCy0LjQtNC10L4g0Lgg0LjQs9GALCDQlNC70Y8g0LLQuNC00LXQviDQuCDQuNCz0YAsINCU0LvRjyDQstC40LTQtdC+INC4INC40LPRgCwg0JTQu9GPINCy0LjQtNC10L4g0Lgg0LjQs9GALCDQlNC70Y8g0LLQuNC00LXQviDQuCDQuNCz0YAsINCU0LvRjyDQstC40LTQtdC+INC4INC40LPRgCwg0JTQu9GPINCy0LjQtNC10L4g0Lgg0LjQs9GALCDQlNC70Y8g0LLQuNC00LXQviDQuCDQuNCz0YAsINCU0LvRjyDQstC40LTQtdC+INC4INC40LPRgCwg0JTQu9GPINCy0LjQtNC10L4g0Lgg0LjQs9GALCDQlNC70Y8g0LLQuNC00LXQviDQuCDQuNCz0YAsINCU0LvRjyDQstC40LTQtdC+INC4INC40LPRgCwg0JTQu9GPINCy0LjQtNC10L4g0Lgg0LjQs9GALCDQlNC70Y8g0LLQuNC00LXQviDQuCDQuNCz0YAsINCU0LvRjyDQstC40LTQtdC+INC4INC40LPRgCwg0JTQu9GPINCy0LjQtNC10L4g0Lgg0LjQs9GALCDQlNC70Y8g0LLQuNC00LXQviDQuCDQuNCz0YAsINCU0LvRjyDQstC40LTQtdC+INC4INC40LPRgCwg0JTQu9GPINCy0LjQtNC10L4g0Lgg0LjQs9GALCDQlNC70Y8g0LLQuNC00LXQviDQuCDQuNCz0YAsINCU0LvRjyDQstC40LTQtdC+INC4INC40LPRgCwg0JTQu9GPINCy0LjQtNC10L4g0Lgg0LjQs9GALCDQlNC70Y8g0LLQuNC00LXQviDQuCDQuNCz0YAsINCU0LvRjyDQstC40LTQtdC+INC4INC40LPRgCwg0JTQu9GPINCy0LjQtNC10L4g0Lgg0LjQs9GALCDQlNC70Y8g0LLQuNC00LXQviDQuCDQuNCz0YAsINCU0LvRjyDQstC40LTQtdC+INC4INC40LPRgCwg0JTQu9GPINCy0LjQtNC10L4g0Lgg0LjQs9GALCDQlNC70Y8g0LLQuNC00LXQviDQuCDQuNCz0YAsINCU0LvRjyDQstC40LTQtdC+INC4INC40LPRgCwg0JTQu9GPINCy0LjQtNC10L4g0Lgg0LjQs9GALCDQlNC70Y8g0LLQuNC00LXQviDQuCDQuNCz0YAsINCU0LvRjyDQstC40LTQtdC+INC4INC40LPRgCwg0JTQu9GPINCy0LjQtNC10L4g0Lgg0LjQs9GALCDQlNC70Y8g0LLQuNC00LXQviDQuCDQuNCz0YAsINCU0LvRjyDQstC40LTQtdC+INC4INC40LPRgCwg0JTQu9GPINCy0LjQtNC10L4g0Lgg0LjQs9GALCDQlNC70Y8g0LLQuNC00LXQviDQuCDQuNCz0YAsINCU0LvRjyDQstC40LTQtdC+INC4INC40LPRgCwg0JTQu9GPINCy0LjQtNC10L4g0Lgg0LjQs9GALCDQlNC70Y8g0LLQuNC00LXQviDQuCDQuNCz0YAsINCU0LvRjyDQstC40LTQtdC+INC4INC40LPRgCwg0JTQu9GPINCy0LjQtNC10L4g0Lgg0LjQs9GALCDQlNC70Y8g0LLQuNC00LXQviDQuCDQuNCz0YAsINCU0LvRjyDQstC40LTQtdC+INC4INC40LPRgCwg0JTQu9GPINCy0LjQtNC10L4g0Lgg0LjQs9GALCDQlNC70Y8g0LLQuNC00LXQviDQuCDQuNCz0YAsINCU0LvRjyDQstC40LTQtdC+INC4INC40LPRgCwg0JTQu9GPINCy0LjQtNC10L4g0Lgg0LjQs9GALCDQlNC70Y8g0LLQuNC00LXQviDQuCDQuNCz0YAsIA==",
+   "name": "Berlin",
+   "caption": "Для видео и игр, Для видео и игр, Для видео и игр, Для видео"
   }
  ]
 }

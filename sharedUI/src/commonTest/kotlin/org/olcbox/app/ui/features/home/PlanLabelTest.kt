@@ -20,4 +20,11 @@ class PlanLabelTest {
     fun aDateYearsAwayOrBehindIsNotCounted() {
         for (days in listOf(null, -1L, 367L, 2862L)) assertEquals(null, left(days))
     }
+
+    /** The day it ended on is not the day it ends: from the end on there is nothing to count to. */
+    @Test
+    fun anEndAnHourAgoIsNotToday() {
+        for (hours in listOf(1L, 23L)) assertEquals(null, planDaysLeft(now - hours * 3_600_000L, now))
+        assertEquals(0, planDaysLeft(now + 3_600_000L, now))
+    }
 }

@@ -142,6 +142,8 @@ sealed interface OutboundSpec {
         val relay: Relay? = null,
         /** Datagrams of noise before the line's own, or null. Last and defaulted. */
         val noise: UdpNoise? = null,
+        /** `vcn` ([TlsSpec.verifyName]). Last and defaulted. */
+        val verifyName: String? = null,
     ) : OutboundSpec {
         companion object {
             /**
@@ -176,6 +178,7 @@ sealed interface OutboundSpec {
         override val tag: String,
         /** As [Vless.fragment]. */
         val fragment: String? = null,
+        override val unsupported: String? = null,
     ) : OutboundSpec {
         companion object {
             /**
@@ -220,6 +223,7 @@ sealed interface OutboundSpec {
         override val tag: String,
         /** As [Vless.fragment]. */
         val fragment: String? = null,
+        override val unsupported: String? = null,
     ) : OutboundSpec
 }
 

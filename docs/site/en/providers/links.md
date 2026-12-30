@@ -33,7 +33,7 @@ vless://<uuid>@<server>:443?type=tcp&security=reality&sni=www.example.com&pbk=<p
 | `path`, `host` | For `ws`, `httpupgrade`, `http` and `xhttp` | `/` and the TLS name |
 | `serviceName`, `authority` | For `grpc` | Empty |
 | `mode` | For `xhttp`: `auto`, `packet-up`, `stream-up` or `stream-one`. For `grpc`: `multi` | `auto`; one stream |
-| `extra` | For `xhttp`: Xray's `extra` as JSON, percent-encoded, with padding, `xmux`, `downloadSettings` and the rest. Up to 16 KB | Xray's own defaults |
+| `extra` | For `xhttp`: Xray's `extra` as JSON, percent-encoded, with padding, `xmux`, `downloadSettings` and the rest, up to 16 KB ([what is read of it](#the-extra-of-xhttp)) | Xray's own defaults |
 | `headerType` | For `tcp`: `http`, a disguise as plain HTTP. `host` and `path` go into it, several of them through a comma | No disguise |
 | `alpn` | Over TLS: `h2%2Chttp%2F1.1`, the offer a browser makes. Not for `http` | `http/1.1` alone for `ws` and `httpupgrade`, what the transport needs for the others |
 | `allowInsecure` | `1` does not check the certificate. Not with Reality, and not beside `pcs` or `vcn` | The certificate is checked |
@@ -51,6 +51,16 @@ What goes together:
 - `headerType=http` goes with `tcp` over Reality, over TLS or alone, and without Vision.
 - `httpupgrade` with TLS is [WebTunnel](../guide/protocols.md#webtunnel).
 
+### The extra of XHTTP
+
+Copy `extra` from your panel as it is.
+
+- A key the app does not know is passed over, as in Xray. The older names `sessionPlacement` and `sessionKey` are read too.
+- The Host header is the link's `host`. A `Host` under `headers` is passed over.
+- `downloadSettings` names a second address, the one the answers come from. The app reads its `address`, `port`, `security`, `tlsSettings` or `realitySettings`, and `xhttpSettings`. It has to be reached over XHTTP and be protected as the line is, and its certificate is always checked. `echConfigList` there is not supported. A line that breaks one of these rules is listed and says why when it is connected.
+- With `mode=stream-one` the answers come the same way as the requests, and `downloadSettings` is not used.
+- On iPhone and iPad a second address given as another domain name than the server's is left out, and the server's own address answers instead. An IP address works.
+
 ## Hysteria2
 
 ```text
@@ -62,8 +72,9 @@ hysteria2://<password>@<server>:443?sni=example.com&obfs=salamander&obfs-passwor
 | Parameter | What to write | If you leave it out |
 | --- | --- | --- |
 | `sni` | The TLS name | The server's own domain |
-| `insecure` | `1` does not check the certificate | The certificate is checked |
+| `insecure` | `1` does not check the certificate. Not beside `pinSHA256` or `vcn` | The certificate is checked |
 | `pinSHA256` | The SHA-256 of a certificate of your own, 64 hex characters, colons allowed. Safer than `insecure=1`: the app connects to that certificate only | No pin |
+| `vcn` | The names the certificate may be for, through a comma, where they are not the `sni` | The `sni` |
 | `obfs-password` | The obfuscation password, 4 characters or more | No obfuscation, whatever `obfs` says |
 | `obfs` | `salamander` or `gecko` | `salamander` |
 | `mport` | The ports to hop between: `20000-30000` or `443,8443-8445`. The same list may stand in place of the port | One port |
@@ -144,7 +155,7 @@ For example `fragment=100,10,tlshello`. VLESS, Trojan, Shadowsocks and SOCKS5 li
 
 ## What the customer sees
 
-- **Certificate not checked**: the link turns the check off (`allowInsecure=1` or `insecure=1`) and gives no pin.
+- **Certificate not checked**: the link turns the check off (`allowInsecure=1` or `insecure=1`) and gives no pin and no `vcn`.
 - **Not encrypted**: SOCKS5, or VLESS with `security=none` and no VLESS Encryption.
 
 ## What is not read
@@ -156,6 +167,6 @@ The app connects without these, so a server that insists on one of them does not
 | `ech` | TLS connects without ECH |
 | `noises` outside Hysteria2 | Not applied |
 
-What the app knows it cannot do, it does not try: the server is listed and says why when it is connected. So it is with another `headerType`, an `extra` that is not a JSON object, a pin or a `pqv` that is not one, another mask in `fm`, `type=kcp` and other unknown transports.
+What the app knows it cannot do, it does not try: the server is listed and says why when it is connected. So it is with another `headerType`, an `extra` that is not a JSON object, a pin or a `pqv` that is not one, another mask in `fm` (Salamander over XHTTP with `alpn=h3` too), `type=kcp` and other unknown transports.
 
 The command-line client reads links the same way and [connects fewer kinds](routers.md).

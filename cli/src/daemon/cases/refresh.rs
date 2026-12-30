@@ -4,6 +4,7 @@
 use super::*;
 use crate::daemon::engine::{self, Refusal};
 use crate::daemon::links::{REFUSAL_LIMIT, REFUSAL_NO_DEVICE};
+use crate::daemon::Phase;
 use crate::store;
 use base64::Engine as _;
 use std::os::unix::fs::PermissionsExt as _;
@@ -774,6 +775,79 @@ fn a_refresh_by_itself_connects_a_rotated_room_again() {
         1,
     );
     engine::with_body(&rig.world, rotated.into_bytes());
+    pass(&mut rig, HOUR);
+    rig.pump_until(|d| d.state == "up");
+    assert!(
+        rig.events()
+            .contains("engine:mtslink@https://my.mts-link.ru/j/1/1111111111"),
+        "{}",
+        rig.events()
+    );
+}
+
+/// A list of one Reality line, as a panel answers that writes `spx`, and one of
+/// its server's names and ids, anew every time.
+fn panel(host: &str, path: &str, sni: &str) -> Vec<u8> {
+    format!(
+        "vless://00000000-0000-4000-8000-000000000000@{host}:443?security=reality&pbk=K&sid=01\
+         &type=xhttp&path=%2Fx&spx=%2F{path}&sni={sni}#DE box"
+    )
+    .into_bytes()
+}
+
+#[test]
+fn a_refresh_by_itself_keeps_a_line_whose_link_is_only_written_another_way() {
+    let mut rig = Rig::new(panel("203.0.113.9", "one", "a.example"));
+    rig.d.run();
+    assert!(rig.add(LIST_URL).ok);
+    assert!(rig.connect("DE", "proxy").ok);
+    rig.wait_state("up");
+    for (path, sni) in [("two", "a.example"), ("three", "b.example")] {
+        engine::with_body(&rig.world, panel("203.0.113.9", path, sni));
+        pass(&mut rig, HOUR);
+        assert_eq!(rig.status().state, "up");
+    }
+    assert!(!rig.events().contains("front-close"), "{}", rig.events());
+    // Another address is another line.
+    engine::with_body(&rig.world, panel("203.0.113.10", "four", "b.example"));
+    pass(&mut rig, HOUR);
+    rig.pump_until(|d| d.state == "up");
+    assert!(rig.events().contains("front-close"), "{}", rig.events());
+}
+
+#[test]
+fn a_stale_list_waits_for_the_line_and_is_asked_through_it() {
+    let mut rig = up();
+    rig.clock.advance(HOUR);
+    rig.restart();
+    rig.d.run();
+    // the line first, from the list that is there
+    while rig.d.state != "up" {
+        assert_eq!(fetches(&rig), 1, "asked while the line was connected");
+        rig.step();
+    }
+    pass(&mut rig, 0);
+    assert_eq!(fetches(&rig), 2);
+}
+
+#[test]
+fn a_line_connected_from_an_older_list_is_compared_with_every_later_one() {
+    let mut rig = up();
+    // The room rotates, and the new list is stored by a hand's `refresh` that
+    // came while the line was being connected.
+    let rotated = body_of(&rig).replacen(
+        "https://my.mts-link.ru/j/1/5092358972",
+        "https://my.mts-link.ru/j/1/1111111111",
+        1,
+    );
+    assert!(rig.connect("DE", "proxy").ok);
+    while !matches!(rig.d.loop_.as_ref().map(|l| &l.phase), Some(Phase::Confirm)) {
+        rig.step();
+    }
+    engine::with_body(&rig.world, rotated.into_bytes());
+    rig.call("refresh");
+    rig.wait_state("up");
+    // The list by itself is the same as the one stored, and the line is not in it.
     pass(&mut rig, HOUR);
     rig.pump_until(|d| d.state == "up");
     assert!(

@@ -10,6 +10,7 @@ use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use base64::Engine;
 use serde_json::{Map, Value};
 
+use crate::caption::split_caption;
 use crate::masks::{
     fragment_link_value, fragment_of_freedom, fragment_of_mask, mask_list, noise_of_mask, UdpNoise,
 };
@@ -78,7 +79,7 @@ fn links(configs: &[Config]) -> Vec<String> {
             } else {
                 &config.remarks
             };
-            out.push(only.link(&config.described(name)));
+            out.push(only.link(&config.described(name, "")));
             continue;
         }
         let mut numbered = 0;
@@ -86,16 +87,17 @@ fn links(configs: &[Config]) -> Vec<String> {
             if !taken.insert(server.link("")) {
                 continue;
             }
-            let mut name = server.name.clone();
-            if name.is_empty() {
-                numbered += 1;
-                name = if config.remarks.is_empty() || numbered == 1 {
-                    config.remarks.clone()
-                } else {
-                    format!("{} {numbered}", config.remarks)
-                };
+            if !server.name.is_empty() {
+                out.push(server.link(&config.described(&server.name, "")));
+                continue;
             }
-            out.push(server.link(&config.described(&name)));
+            numbered += 1;
+            let number = if config.remarks.is_empty() || numbered == 1 {
+                String::new()
+            } else {
+                format!(" {numbered}")
+            };
+            out.push(server.link(&config.described(&config.remarks, &number)));
         }
     }
     out
@@ -109,14 +111,21 @@ struct Config {
 }
 
 impl Config {
-    /// `name` with the caption as links carry it, `?serverDescription=` and
-    /// the base64 of its UTF-8.
-    fn described(&self, name: &str) -> String {
-        if self.description.is_empty() {
-            name.to_string()
+    /// `name` and `number`, with the caption as links carry it:
+    /// `?serverDescription=` and the base64 of its UTF-8. The config's own goes
+    /// before one that `name` was written with.
+    fn described(&self, name: &str, number: &str) -> String {
+        let (name, written) = split_caption(name);
+        let caption = if self.description.is_empty() {
+            &written
         } else {
-            let caption = STANDARD.encode(&self.description);
-            format!("{name}?serverDescription={caption}")
+            &self.description
+        };
+        if caption.is_empty() {
+            format!("{name}{number}")
+        } else {
+            let caption = STANDARD.encode(caption);
+            format!("{name}{number}?serverDescription={caption}")
         }
     }
 }
@@ -126,11 +135,7 @@ const MAX_DESCRIPTION: usize = 200;
 
 fn read_config(config: &Object) -> Config {
     let outbounds = objects(config, "outbounds");
-    let direct: HashSet<String> = outbounds
-        .iter()
-        .filter(|o| text(o, "protocol") == "freedom" || text(o, "type") == "direct")
-        .map(|o| text(o, "tag"))
-        .collect();
+    let direct = leaving_here(&outbounds);
     let hops: HashSet<String> = outbounds
         .iter()
         .map(|o| xray_hop(o))
@@ -165,12 +170,34 @@ fn read_config(config: &Object) -> Config {
     }
 }
 
+/// The tags of the outbounds that send straight out. One that dials through a
+/// server itself is a link of a chain, as any server is.
+fn leaving_here(outbounds: &[&Object]) -> HashSet<String> {
+    let hops: HashMap<String, String> = outbounds
+        .iter()
+        .filter(|o| text(o, "protocol") == "freedom" || text(o, "type") == "direct")
+        .map(|o| {
+            let hop = Some(xray_hop(o)).filter(|hop| !hop.is_empty());
+            (text(o, "tag"), hop.unwrap_or_else(|| text(o, "detour")))
+        })
+        .collect();
+    // As many steps as there are such outbounds: a circle among them leaves nowhere.
+    let leaves = |tag: &&String| {
+        std::iter::successors(Some(*tag), |at| hops.get(*at))
+            .take(hops.len())
+            .any(|at| hops.get(at).is_some_and(String::is_empty))
+    };
+    hops.keys().filter(leaves).cloned().collect()
+}
+
 /// The tag and the fragment of a freedom outbound that only cuts what goes
 /// through it: a server that dials through one is no chain, and the cutting is
-/// that server's line's. One that sends elsewhere does more than cut.
+/// that server's line's. One that sends elsewhere does more than cut, and one
+/// with no tag is dialled through by nobody.
 fn fragmenting(outbound: &Object) -> Option<(String, String)> {
     let settings = obj(outbound, "settings");
     if text(outbound, "protocol") != "freedom"
+        || text(outbound, "tag").is_empty()
         || !xray_hop(outbound).is_empty()
         || !text(settings, "redirect").is_empty()
         || !matches!(text(settings, "proxyProtocol").as_str(), "" | "0")
@@ -181,7 +208,10 @@ fn fragmenting(outbound: &Object) -> Option<(String, String)> {
         .get("fragment")
         .and_then(Value::as_object)
         .and_then(fragment_of_freedom)
-        .or_else(|| masks_of(obj(obj(outbound, "streamSettings"), "finalmask"), false)?.fragment)?;
+        .or_else(|| {
+            let finalmask = obj(obj(outbound, "streamSettings"), "finalmask");
+            masks_of(finalmask, false, false)?.fragment
+        })?;
     Some((text(outbound, "tag"), fragment))
 }
 
@@ -253,7 +283,6 @@ fn xray_server(outbound: &Object, dialed_through: Option<&String>) -> Option<Ser
     {
         return None;
     }
-    let masks = masks_of(obj(stream, "finalmask"), protocol == "hysteria2")?;
     let tls = match lower(stream, "security").as_str() {
         "" | "none" => (protocol == "hysteria2").then(|| xray_tls(obj(stream, "tlsSettings"))),
         "tls" => Some(xray_tls(obj(stream, "tlsSettings"))),
@@ -277,6 +306,13 @@ fn xray_server(outbound: &Object, dialed_through: Option<&String>) -> Option<Ser
     } else {
         xray_transport(stream)?
     };
+    let hysteria2 = protocol == "hysteria2";
+    let over_quic = hysteria2
+        || transport.kind == "xhttp"
+            && tls
+                .as_ref()
+                .is_some_and(|tls| tls.public_key.is_empty() && tls.alpn == ["h3"]);
+    let masks = masks_of(obj(stream, "finalmask"), hysteria2, over_quic)?;
     let credential = match protocol {
         "vless" | "vmess" => text(user, "id"),
         "hysteria2" => text(hysteria, "auth"),
@@ -455,9 +491,10 @@ pub(crate) struct Masks {
 /// The masks of an Xray `finalmask`, the app's `ServerConfigs.masksOf`; none
 /// when one of them is something the server has to know and a link does not
 /// say. For Hysteria 2 that is any UDP mask but Salamander, port hopping,
-/// noise and a relay of a service that is known (no hop with it); the other
-/// protocols' lines run over TCP.
-pub(crate) fn masks_of(finalmask: &Object, hysteria: bool) -> Option<Masks> {
+/// noise and a relay of a service that is known (no hop with it); for another
+/// line over QUIC, which is XHTTP's over h3, any but hopping and noise. The
+/// other lines run over TCP and never meet one.
+pub(crate) fn masks_of(finalmask: &Object, hysteria: bool, quic: bool) -> Option<Masks> {
     let mut masks = Masks {
         obfs: String::new(),
         gecko: false,
@@ -471,6 +508,7 @@ pub(crate) fn masks_of(finalmask: &Object, hysteria: bool) -> Option<Masks> {
     for mask in objects(finalmask, "udp") {
         let settings = obj(mask, "settings");
         match lower(mask, "type").as_str() {
+            "salamander" if quic && !hysteria => return None,
             "salamander" => {
                 salamander = true;
                 masks.obfs = text(settings, "password");
@@ -501,7 +539,7 @@ pub(crate) fn masks_of(finalmask: &Object, hysteria: bool) -> Option<Masks> {
                     &text(settings, "room"),
                 )?);
             }
-            _ if hysteria => return None,
+            _ if quic => return None,
             _ => {}
         }
     }
@@ -511,8 +549,8 @@ pub(crate) fn masks_of(finalmask: &Object, hysteria: bool) -> Option<Masks> {
         masks.hop = PortHop::of(&text(older, "ports"), &text(older, "interval"));
     }
     // A fragment is cut by the client alone; any other mask the server has to know.
-    // Hysteria 2 runs over QUIC and never meets a TCP one.
-    if !hysteria
+    // A line over QUIC never meets a TCP one.
+    if !quic
         && objects(finalmask, "tcp")
             .iter()
             .any(|mask| lower(mask, "type") != "fragment")
@@ -525,7 +563,7 @@ pub(crate) fn masks_of(finalmask: &Object, hysteria: bool) -> Option<Masks> {
     if let Some(noise) = &mut masks.noise {
         noise.before_salamander = noise_first && salamander;
     }
-    if !hysteria {
+    if !quic {
         masks.fragment = objects(finalmask, "tcp")
             .iter()
             .find(|mask| lower(mask, "type") == "fragment")
@@ -1039,6 +1077,7 @@ impl Server {
                 ("obfs-password", &self.obfs),
                 ("insecure", one(tls.insecure)),
                 ("pinSHA256", first_pin),
+                ("vcn", &tls.verify_name),
                 ("mport", mport),
                 ("fm", &fm),
                 ("relay", &relay),
@@ -1183,6 +1222,7 @@ impl Server {
             .filter(|_| said.is_none())
             .map(|fragment| mask_list("tcp", &[("fragment", fragment.to_string())]));
         let further = [
+            ("allowInsecure", or("", if tls.insecure { "1" } else { "" })),
             ("pcs", tls.pin.clone()),
             ("vcn", tls.verify_name.clone()),
             ("fragment", said.unwrap_or_default()),
@@ -1207,7 +1247,7 @@ fn nothing() -> &'static Object {
     NOTHING.get_or_init(Object::new)
 }
 
-fn obj<'a>(o: &'a Object, key: &str) -> &'a Object {
+pub(crate) fn obj<'a>(o: &'a Object, key: &str) -> &'a Object {
     o.get(key).and_then(Value::as_object).unwrap_or(nothing())
 }
 
@@ -1227,11 +1267,11 @@ fn scalar(value: &Value) -> String {
     }
 }
 
-fn text(o: &Object, key: &str) -> String {
+pub(crate) fn text(o: &Object, key: &str) -> String {
     o.get(key).map(scalar).unwrap_or_default()
 }
 
-fn lower(o: &Object, key: &str) -> String {
+pub(crate) fn lower(o: &Object, key: &str) -> String {
     text(o, key).to_lowercase()
 }
 
@@ -1244,7 +1284,7 @@ fn flag(o: &Object, key: &str) -> bool {
 }
 
 /// A list, or one text with commas in it.
-fn texts(o: &Object, key: &str) -> Vec<String> {
+pub(crate) fn texts(o: &Object, key: &str) -> Vec<String> {
     let all: Vec<String> = match o.get(key) {
         Some(Value::Array(items)) => items.iter().map(scalar).collect(),
         Some(value) => scalar(value)
