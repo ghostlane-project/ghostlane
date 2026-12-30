@@ -492,6 +492,38 @@ class Browsers(unittest.TestCase):
         self.assertGreater(time.time() - started, 0.9)
         self.assertLess(time.time() - started, 20)
 
+    def test_a_browser_that_goes_on_as_another_process_is_waited_for_and_ended(self):
+        with tempfile.TemporaryDirectory() as folder:
+            sign, pid = os.path.join(folder, "asked"), os.path.join(folder, "pid")
+            goes_on = ("import subprocess, sys; subprocess.Popen([sys.executable, '-c', \"\"\"import os, time\n"
+                       "open(%r, 'w').write(str(os.getpid())); time.sleep(1.5); open(%r, 'w').close(); time.sleep(60)\"\"\"])"
+                       % (pid, sign))
+            with mock.patch.multiple(mac_browsers, SECONDS=8, AT_MOST=30):
+                mac_browsers.run_for([sys.executable, "-c", goes_on], lambda: os.path.exists(sign))
+            self.assertTrue(os.path.exists(sign), "it had not asked yet")
+            with open(pid, encoding="utf-8") as f:
+                self.ended(int(f.read()))
+        started = time.time()
+        with mock.patch.multiple(mac_browsers, SECONDS=1.5, AT_MOST=30):
+            mac_browsers.run_for([sys.executable, "-c", "pass"], None)
+        self.assertGreater(time.time() - started, 1.4, "with nowhere to look it has its whole time")
+
+    def ended(self, pid):
+        for _ in range(50):
+            try:
+                with open("/proc/%d/stat" % pid, encoding="utf-8") as f:
+                    if f.read().rsplit(")", 1)[1].split()[0] == "Z":
+                        return
+            except FileNotFoundError:
+                if sys.platform.startswith("linux"):
+                    return
+                try:
+                    os.kill(pid, 0)
+                except ProcessLookupError:
+                    return
+            time.sleep(0.1)
+        self.fail("process %d is still there" % pid)
+
     def starts(self, seen_at, seen_in="sink.jsonl"):
         """How often the Mac's helper starts a browser whose page is seen at its start [seen_at], and the record."""
         with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()):
@@ -510,12 +542,12 @@ class Browsers(unittest.TestCase):
     def test_one_that_opened_no_page_is_started_anew(self):
         self.assertEqual((1, "sent"), self.starts(1))
         self.assertEqual((2, "sent"), self.starts(2))
-        self.assertEqual((3, "sent"), self.starts(None), "a page lost each time is left to the judge")
+        self.assertEqual((5, "sent"), self.starts(None), "a page lost each time is left to the judge")
         self.assertEqual((1, "sent"), self.starts(None, seen_in=None), "where nothing may be seen, once is enough")
 
     @unittest.skipUnless(sys.platform.startswith("linux"), "linux-world.sh is for Linux")
     def test_on_linux_as_well(self):
-        for moment, opens_at, starts in (("up", 1, 1), ("up", 2, 2), ("up", 0, 3), ("ctl", 2, 2), ("held", 0, 1)):
+        for moment, opens_at, starts in (("up", 1, 1), ("up", 2, 2), ("up", 0, 5), ("ctl", 2, 2), ("held", 0, 1)):
             with tempfile.TemporaryDirectory() as work:
                 firefox = os.path.join(work, "firefox")
                 with open(firefox, "w", encoding="utf-8") as f:
@@ -545,7 +577,7 @@ class Browsers(unittest.TestCase):
         spec = importlib.util.spec_from_file_location("windows_leaks_browser", path)
         helper = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(helper)
-        for opens_at, arrives, starts in ((1, True, 1), (2, True, 2), (None, True, 3), (1, False, 3)):
+        for opens_at, arrives, starts in ((1, None, 1), (2, None, 2), (None, None, 5), (1, True, 1), (1, False, 5)):
             count = []
 
             def browse(name, url, folder, seconds, there):
@@ -554,11 +586,20 @@ class Browsers(unittest.TestCase):
                     with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(url, timeout=10) as reply:
                         self.assertIn(b"http://m.example.com/p", reply.read())
 
-            with mock.patch.object(helper, "browse", browse), contextlib.redirect_stdout(io.StringIO()) as said:
-                helper.opened("firefox", helper.page("m", "s", True), 0, lambda: arrives)
+            with mock.patch.object(helper, "browse", browse), mock.patch.object(helper.Page, "SETTLES", 0), \
+                    contextlib.redirect_stdout(io.StringIO()) as said:
+                helper.opened("firefox", helper.page("m", "s", True), 0, arrives if arrives is None else lambda: arrives)
             self.assertEqual(starts, len(count), (opens_at, arrives))
             self.assertEqual(starts, len(set(count)), "each start has a profile of its own")
-            self.assertIn("lost on the way" if not arrives else "never opened" if starts > 1 else "", said.getvalue())
+            self.assertIn("lost on the way" if arrives is False else "never opened" if starts > 1 else "", said.getvalue())
+
+        with helper.Page("x") as shown, mock.patch.object(helper.Page, "SETTLES", 0.5):
+            self.assertFalse(shown.asked(), "nobody has opened it")
+            with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(shown.url, timeout=10) as reply:
+                reply.read()
+            self.assertFalse(shown.asked(), "a browser that has the page has not asked for its picture yet")
+            time.sleep(0.6)
+            self.assertTrue(shown.asked())
 
 
 class Asked(unittest.TestCase):

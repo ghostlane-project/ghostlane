@@ -277,7 +277,7 @@ seen_in() { # moment
 }
 
 # A browser as a person has it: it opens the moment's own name. A fresh Firefox now and then opens no page at
-# all (browsers.py), so one whose page has to be seen and was not is started anew, up to three times.
+# all (browsers.py), so one whose page has to be seen and was not is started anew, up to five times.
 browser() { # moment who command...
   local moment="$1" who="$2" mark start profile where number
   local -a command
@@ -286,7 +286,7 @@ browser() { # moment who command...
     "$LK_DIR" "$moment" "$RUN" "$who")"
   where="$(seen_in "$moment")"
   start="$(date +%s.%N)"
-  for number in 1 2 3; do
+  for number in 1 2 3 4 5; do
     # a profile of its own: a browser that finds another copy of itself at work hands it the page and goes
     profile="$(sudo -u "$ASKER" mktemp -d /tmp/gl-lk-browser.XXXXXX)"
     if [ "$who" = chrome ]; then command=("$@" "--user-data-dir=$profile"); else command=("$1" --no-remote --profile "$profile" "${@:2}"); fi

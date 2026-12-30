@@ -49,10 +49,14 @@ c.createOffer().then(o => c.setLocalDescription(o));
 
 
 class Page:
-    """A page on a port of this computer's own; [opened] once a browser has asked for it."""
+    """A page on a port of this computer's own. [opened] once a browser has asked for it, and [asked] when it has
+    had the time to ask for the picture as well."""
+    SETTLES = 5.0
 
     def __init__(self, text):
         self.opened = opened = threading.Event()
+        self.since = 0.0
+        page = self
 
         class Handler(http.server.BaseHTTPRequestHandler):
             def do_GET(self):
@@ -62,6 +66,7 @@ class Page:
                 self.end_headers()
                 if there:
                     self.wfile.write(text.encode())
+                    page.since = page.since or time.time()
                     opened.set()
 
             def log_message(self, *args):
@@ -69,6 +74,9 @@ class Page:
 
         self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self.url = "http://127.0.0.1:%d/" % self.server.server_address[1]
+
+    def asked(self):
+        return self.opened.is_set() and time.time() - self.since >= self.SETTLES
 
     def __enter__(self):
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
@@ -104,13 +112,18 @@ def browse(name, url, folder, seconds, there, at_most=30.0):
     finally:
         subprocess.run(["taskkill", "/T", "/F", "/PID", str(process.pid)],
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        if name == "firefox":  # it goes on as another process, which is known by its profile
+            subprocess.run(["powershell", "-NoProfile", "-Command",
+                            "Get-CimInstance Win32_Process -Filter \"Name='firefox.exe'\" | Where-Object "
+                            "{ $_.CommandLine -like '*%s*' } | ForEach-Object { Stop-Process -Force -Id $_.ProcessId }"
+                            % os.path.basename(folder)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
-def opened(name, text, seconds, arrived):
-    """Has the browser open the page: until the page was asked for here, and has [arrived] where it has to."""
+def opened(name, text, seconds, arrived=None):
+    """Has the browser open the page, until its question has [arrived] where it has to. Where nobody can tell
+    ([arrived] is not given), until the page was asked for here and had time to ask."""
     with Page(text) as shown:
-        def there():
-            return shown.opened.is_set() and arrived()
+        there = arrived or shown.asked
 
         def once():
             with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
@@ -157,7 +170,8 @@ def main():
         asked = ["http"]
     else:
         stun = marks.make_mark("udp", args.moment, args.run, args.browser)
-        opened(args.browser, page(mark, stun, not args.names_only), args.seconds, lambda: stands_in(args.sink, mark))
+        opened(args.browser, page(mark, stun, not args.names_only), args.seconds,
+               (lambda: stands_in(args.sink, mark)) if args.sink else None)
         asked = ["http"] if args.names_only else ["http", "udp"]
     for kind in asked:
         ask.write(args.out, ask.record_of(args.run, args.moment, kind, args.browser, start, []))
