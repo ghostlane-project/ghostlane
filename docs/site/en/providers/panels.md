@@ -1,6 +1,6 @@
 # Panels
 
-What S-UI, Remnawave, 3x-ui, RosPanel and ProofKit do for Ghostlane by themselves, and what is left for you to set.
+What S-UI, Remnawave, 3x-ui, RosPanel, Marzban and ProofKit do for Ghostlane by themselves, and what is left for you to set.
 
 | Panel | How the customer adds the list | What the panel sends by itself |
 | --- | --- | --- |
@@ -8,6 +8,7 @@ What S-UI, Remnawave, 3x-ui, RosPanel and ProofKit do for Ghostlane by themselve
 | Remnawave | [A button on its subscription page](#a-remnawave-page) | Name, traffic, end date |
 | 3x-ui | [Your button](button.md), or the address pasted into the app | Traffic, end date, and the name once you have set it |
 | RosPanel later than 5.20.0 | [A button on its subscription page](#rospanel) | Name, traffic, end date, refresh interval, and the customer's page as your site |
+| Marzban | [A button on the page of a ready template](#marzban) | Name, traffic, end date, refresh interval, support, and the customer's page as your site |
 | ProofKit | [A button on the customer's page](#proofkit), or a QR code | Name, traffic, end date, refresh interval, support, your site, the device limit, and why a list is closed |
 
 Every other panel works too when it serves a list of links: put [the button](button.md) on your page.
@@ -52,6 +53,12 @@ The install buttons open the stores. Where there is no store build, and for the 
 RosPanel has Ghostlane among the apps of its subscription page, in every release after 5.20.0. The customer opens their page and presses **Ghostlane**. In 5.20.0 and earlier add it yourself in Settings › Subscriptions: "Apps on the subscription page", "Add client", with the import link `ghostlane://add/{url}`.
 
 The panel sends the name, the traffic, the end date and the refresh interval, and the button to your site opens the customer's page. When the panel's Telegram bot for clients is on, the support button opens the bot. Two more are yours to set, in the same settings. "In-client announcement" is the [note](notices.md#notices-the-block-and-reminders) under the list. "Routing", with the address of the rules for Happ, gives the app your [routing profile](routing.md). Read in the panel's sources on 2026-12-30.
+
+## Marzban
+
+Opened in a browser, a customer's subscription address in Marzban is a page, and the page is made from a template. [marzban-templates](https://github.com/MuhammadAshouri/marzban-templates/tree/master/template-01) has Ghostlane among the apps of its `template-01`, for iPhone, Android and Windows, since 2026-12-30: the customer finds the app in the list, installs it, and presses "Auto Import" beside it. How to put the template in is written on its own page. If you took it before that day, download `index.html` again and restart Marzban; your own changes to the file, such as a logo, have to be made once more. On any other template put [the button](button.md) yourself, with `ghostlane://add/{{ user.subscription_url }}` as its link.
+
+The panel sends the name, the traffic, the end date, the refresh interval, a support link, and the customer's page as your site. Two of them are yours to set in the panel's `.env`: `SUB_PROFILE_TITLE` is the list's name, and `SUB_SUPPORT_URL` is where the support button leads, which goes nowhere useful until you set it. Read in the sources of the panel and of the template on 2026-12-30.
 
 ## ProofKit
 

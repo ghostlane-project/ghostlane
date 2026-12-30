@@ -149,7 +149,7 @@
    "Two ways to keep your list address off the screen."
   ],
   "providers/panels": [
-   "Ghostlane with S-UI, Remnawave, 3x-ui, RosPanel, ProofKit",
+   "Ghostlane with S-UI, Remnawave, 3x-ui, RosPanel, Marzban",
    "S-UI has a Ghostlane QR code built in. A config for the Remnawave page, and where the rest is set in each panel."
   ],
   "providers/routers": [
@@ -351,7 +351,7 @@
    "Два способа не показывать адрес списка на экране."
   ],
   "providers/panels": [
-   "Ghostlane с S-UI, Remnawave, 3x-ui, RosPanel, ProofKit",
+   "Ghostlane с S-UI, Remnawave, 3x-ui, RosPanel, Marzban",
    "В S-UI уже есть QR-код для Ghostlane. Конфиг для страницы Remnawave и где настроить остальное в каждой панели."
   ],
   "providers/routers": [
