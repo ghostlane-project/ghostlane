@@ -26,6 +26,9 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq --no-install-recommends cmake clang lld llvm libclang-dev >/dev/null
           bash scripts/build-ghostlane-core-host.sh out x86_64-unknown-linux-musl
+          for knob in GL_NOTSENT GL_RCVLOWAT GL_H2BUF GL_GRPC_TRUST GL_WSHEAD GL_BATCH; do
+            grep -a -q "$knob" out/bin/x86_64-unknown-linux-musl/ghostlane-engine || { echo "the engine has no $knob"; exit 1; }
+          done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: speed-engine

@@ -248,6 +248,7 @@ if [ "$(git -C "$src" rev-parse HEAD 2>/dev/null || true)" != "$GHOSTLANE_CORE_C
   git init -q "$src"
   git -C "$src" fetch -q --depth 1 "https://github.com/${GHOSTLANE_CORE_REPO}.git" "$GHOSTLANE_CORE_COMMIT"
   git -C "$src" -c advice.detachedHead=false checkout -q FETCH_HEAD
+  git -C "$src" apply "$HERE/speed/lab.patch"
 fi
 test "$(git -C "$src" rev-parse HEAD)" = "$GHOSTLANE_CORE_COMMIT"
 

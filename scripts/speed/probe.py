@@ -21,13 +21,16 @@ CALLS = ("write", "writev", "sendto", "sendmsg", "sendmmsg", "read", "readv", "r
          "epoll_pwait", "futex", "getrandom", "nanosleep")
 # what the lab's engine is told, by the direction and by the line
 KNOBS = {
-    "U": ["", "GL_NOTSENT=65536", "GL_NOTSENT=131072", "GL_NOTSENT=262144", "GL_INLOWAT=65536", "GL_NOTSENT=131072 GL_INLOWAT=65536", "GL_SNDBUF=262144", "GL_FLUSH=1"],
-    "D": ["", "GL_FLUSH=1", "GL_RCVLOWAT=32768", "GL_RCVLOWAT=65536", "GL_RCVLOWAT=131072", "GL_RCVLOWAT=262144", "GL_RCVLOWAT=65536 GL_INNOTSENT=131072"],
+    "U": ["", "GL_NOTSENT=131072", "GL_INLOWAT=65536", "GL_SNDBUF=262144"],
+    "D": ["", "GL_RCVLOWAT=32768", "GL_RCVLOWAT=65536", "GL_RCVLOWAT=131072", "GL_RCVLOWAT=262144", "GL_RCVLOWAT=65536 GL_INNOTSENT=131072"],
 }
 MORE = {
-    ("grpc", "U"): ["GL_GRPC=16367", "GL_GRPC=16367 GL_NOTSENT=131072", "GL_GRPC=32759 GL_H2=16375"],
-    ("xhttp", "U"): ["GL_H2=16375", "GL_H2=16375 GL_NOTSENT=131072"],
-    ("websocket", "U"): ["GL_WS=1048576", "GL_WS=1048576 GL_NOTSENT=131072"],
+    ("grpc", "U"): ["GL_GRPC=16367", "GL_H2=16375", "GL_H2BUF=65536", "GL_H2BUF=131072", "GL_GRPC_TRUST=1", "GL_GRPC_TRUST=1 GL_H2BUF=65536",
+                    "GL_GRPC_TRUST=1 GL_H2BUF=65536 GL_H2=16375"],
+    ("xhttp", "U"): ["GL_H2=16375", "GL_H2BUF=65536", "GL_H2BUF=131072"],
+    ("websocket", "U"): ["GL_WS=1048576", "GL_WS=1048576 GL_WSHEAD=1", "GL_WS=1048576 GL_WSHEAD=1 GL_NOTSENT=131072"],
+    ("vmess", "U"): ["GL_BATCH=65536"],
+    ("shadowsocks", "U"): ["GL_BATCH=65536"],
     ("reality", "U"): ["GL_TURN=131072", "GL_TURN=4194304", "XRAY_BUF_SPLICE=no"],
     ("reality", "D"): ["GL_TURN=131072", "GL_TURN=4194304"],
 }

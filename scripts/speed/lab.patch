@@ -146,10 +146,10 @@ index c8cdfb8e..c99a746a 100644
  
 diff --git a/crates/xray-transport/src/lab.rs b/crates/xray-transport/src/lab.rs
 new file mode 100644
-index 00000000..c9145de8
+index 00000000..3aaf30cf
 --- /dev/null
 +++ b/crates/xray-transport/src/lab.rs
-@@ -0,0 +1,91 @@
+@@ -0,0 +1,97 @@
 +//! Lab: sizes of the kernel's queues and wake-ups, from the environment.
 +use std::sync::atomic::{AtomicI32, Ordering};
 +use std::sync::OnceLock;
@@ -170,6 +170,12 @@ index 00000000..c9145de8
 +
 +pub fn flush_at_once() -> bool {
 +    knobs().flush != 0
++}
++
++/// Whether each part of a gathered write begins a record of its own.
++pub fn apart() -> bool {
++    static APART: OnceLock<bool> = OnceLock::new();
++    *APART.get_or_init(|| std::env::var_os("GL_WSHEAD").is_some())
 +}
 +
 +fn knobs() -> &'static Knobs {
@@ -264,10 +270,21 @@ index 3b5f3c6a..625f4287 100644
  }
  
 diff --git a/crates/xray-transport/src/stream/grpc/stream.rs b/crates/xray-transport/src/stream/grpc/stream.rs
-index 5a0b130e..6c2f933d 100644
+index 5a0b130e..8a5a47f6 100644
 --- a/crates/xray-transport/src/stream/grpc/stream.rs
 +++ b/crates/xray-transport/src/stream/grpc/stream.rs
-@@ -912,7 +912,14 @@ impl AsyncWrite for GrpcStream {
+@@ -296,6 +296,10 @@ impl GrpcStream {
+                 &self.pending_write[offset..]
+             }
+         };
++        static TRUST: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++        if *TRUST.get_or_init(|| std::env::var_os("GL_GRPC_TRUST").is_some()) {
++            return true;
++        }
+         input[..accepted] == *expected
+     }
+ 
+@@ -912,7 +916,14 @@ impl AsyncWrite for GrpcStream {
          // today's callers rather than of this transport. One that did would see
          // its write split across two `Hunk`s, which is the only framing a peer
          // capped at 4 MiB per message could have taken in the first place.
@@ -283,6 +300,33 @@ index 5a0b130e..6c2f933d 100644
  
          // One write, one `Hunk`: `HunkReaderWriter.Write` hands the whole
          // buffer to a single `Send` (`hunkconn.go:131-141`), so the peer's
+diff --git a/crates/xray-transport/src/stream/websocket.rs b/crates/xray-transport/src/stream/websocket.rs
+index b9836069..d59a98df 100644
+--- a/crates/xray-transport/src/stream/websocket.rs
++++ b/crates/xray-transport/src/stream/websocket.rs
+@@ -353,8 +353,20 @@ impl WebSocketStream {
+ 
+     fn poll_flush_out(&mut self, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+         while self.out_pos < self.out.len() {
+-            let written = match Pin::new(&mut self.inner).poll_write(cx, &self.out[self.out_pos..])
+-            {
++            let out = &self.out[self.out_pos..];
++            let polled = if self.out_pos == 0 && out.len() > 16 * 1024 && crate::lab::apart() {
++                let head = match out[1] & 0x7f {
++                    127 => 14,
++                    126 => 8,
++                    _ => 6,
++                };
++                let (head, payload) = out.split_at(head);
++                Pin::new(&mut self.inner)
++                    .poll_write_vectored(cx, &[io::IoSlice::new(head), io::IoSlice::new(payload)])
++            } else {
++                Pin::new(&mut self.inner).poll_write(cx, out)
++            };
++            let written = match polled {
+                 Poll::Ready(Ok(written)) => written,
+                 Poll::Ready(Err(error)) => return Poll::Ready(Err(error)),
+                 Poll::Pending => return Poll::Pending,
 diff --git a/crates/xray-transport/src/stream/websocket_frame.rs b/crates/xray-transport/src/stream/websocket_frame.rs
 index fdf111ba..4213232e 100644
 --- a/crates/xray-transport/src/stream/websocket_frame.rs
@@ -313,6 +357,62 @@ index fdf111ba..4213232e 100644
      let mut first = true;
      while let Some(chunk) = chunks.next() {
          let opcode = if first {
+diff --git a/crates/xray-transport/src/tls_stream.rs b/crates/xray-transport/src/tls_stream.rs
+index 7c7326fd..f3ceeec8 100644
+--- a/crates/xray-transport/src/tls_stream.rs
++++ b/crates/xray-transport/src/tls_stream.rs
+@@ -488,7 +488,16 @@ where
+             return Poll::Ready(Ok(0));
+         }
+         self.get_mut()
+-            .poll_write_with(cx, |writer| writer.write_vectored(inputs))
++            .poll_write_with(cx, |writer| {
++                if !crate::lab::apart() {
++                    return writer.write_vectored(inputs);
++                }
++                let mut written = 0;
++                for input in inputs {
++                    written += writer.write(input)?;
++                }
++                Ok(written)
++            })
+     }
+ 
+     fn is_write_vectored(&self) -> bool {
+diff --git a/vendor/h2/src/codec/framed_write.rs b/vendor/h2/src/codec/framed_write.rs
+index 2847e15a..84c8de0f 100644
+--- a/vendor/h2/src/codec/framed_write.rs
++++ b/vendor/h2/src/codec/framed_write.rs
+@@ -83,7 +83,17 @@ where
+     B: Buf,
+ {
+     pub fn new(inner: T) -> FramedWrite<T, B> {
+-        let chain_threshold = if inner.is_write_vectored() {
++        // Lab: DATA frames are copied into the codec's buffer, this many bytes a write.
++        static COALESCED: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
++        let coalesced = *COALESCED.get_or_init(|| {
++            std::env::var("GL_H2BUF")
++                .ok()
++                .and_then(|v| v.parse().ok())
++                .unwrap_or(0)
++        });
++        let chain_threshold = if coalesced > 0 {
++            frame::DEFAULT_MAX_FRAME_SIZE as usize + 1
++        } else if inner.is_write_vectored() {
+             CHAIN_THRESHOLD
+         } else {
+             CHAIN_THRESHOLD_WITHOUT_VECTORED_IO
+@@ -93,7 +103,9 @@ where
+             final_flush_done: false,
+             encoder: Encoder {
+                 hpack: hpack::Encoder::default(),
+-                buf: Cursor::new(BytesMut::with_capacity(DEFAULT_BUFFER_CAPACITY)),
++                buf: Cursor::new(BytesMut::with_capacity(
++                    DEFAULT_BUFFER_CAPACITY + coalesced + frame::HEADER_LEN + 1,
++                )),
+                 next: None,
+                 last_data_frame: None,
+                 max_frame_size: frame::DEFAULT_MAX_FRAME_SIZE,
 diff --git a/vendor/h2/src/proto/streams/prioritize.rs b/vendor/h2/src/proto/streams/prioritize.rs
 index 910b2573..dd1044b0 100644
 --- a/vendor/h2/src/proto/streams/prioritize.rs
