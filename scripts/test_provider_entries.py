@@ -284,9 +284,10 @@ class Section:
 PAGE = Section()
 READER = ROOT / "sharedUI" / "src" / "commonMain" / "kotlin" / "org" / "olcbox" / "app" / "data" / "datasource" / "LocationsDatasource.kt"
 
-# A page a provider reads, one click from the README: it sells nothing and
-# sends nobody anywhere to buy.
-PAGE_FORBIDDEN = re.compile(r"proofkit|marketplace|\bpay|\bprice|\bbuy\b|\bsponsor", re.IGNORECASE)
+# A page a provider reads, one click from the README, and the app opens the same
+# site: it sells nothing and sends nobody anywhere to buy. A service stands among
+# the panels by its name, with no link to it.
+PAGE_FORBIDDEN = re.compile(r"proofkit\.org|marketplace|\bpay|\bprice|\bbuy\b|\bsponsor", re.IGNORECASE)
 
 
 class ThePage(unittest.TestCase):

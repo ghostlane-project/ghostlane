@@ -1,12 +1,13 @@
 # Panels
 
-What S-UI, Remnawave and 3x-ui do for Ghostlane by themselves, and what is left for you to set.
+What S-UI, Remnawave, 3x-ui and ProofKit do for Ghostlane by themselves, and what is left for you to set.
 
 | Panel | How the customer adds the list | What the panel sends by itself |
 | --- | --- | --- |
 | S-UI 1.6.10 and later | [Its own QR code for Ghostlane](#s-ui) | Name, traffic, end date, refresh interval |
 | Remnawave | [A button on its subscription page](#a-remnawave-page) | Name, traffic, end date |
 | 3x-ui | [Your button](button.md), or the address pasted into the app | Traffic, end date, and the name once you have set it |
+| ProofKit | [A button on the customer's page](#proofkit), or a QR code | Name, traffic, end date, refresh interval, support, your site, the device limit, and why a list is closed |
 
 Every other panel works too when it serves a list of links: put [the button](button.md) on your page.
 
@@ -44,5 +45,11 @@ The install buttons open the stores. Where there is no store build, and for the 
 ## 3x-ui and routing
 
 3x-ui sends `subscription-userinfo` already; for the list's name, fill in the title in its subscription settings. Where to set a routing profile in each of the three panels: [routing profiles](routing-profiles.md#from-a-panel).
+
+## ProofKit
+
+ProofKit is not a panel you install. It is a service that runs the servers itself and gives you a dashboard and an API. Each of your customers has a link of their own there. Opened in a browser, it is a page with the button **Add to Ghostlane**. In your list of subscribers, **Ghostlane** copies the address the app reads, and **QR** shows the customer's link as a code: the phone's camera opens the same page from it.
+
+The list's name, the support link, your site and the refresh interval are set on the Partner page, tab **Subscription**. The traffic, the end date, the device limit and the reason why a list is closed are sent without any setting. When olcRTC rooms are on for you, the list the app reads holds them too.
 
 A question, or something missing? [Open an issue](https://github.com/ghostlane-project/ghostlane/issues). Do not paste real list links there: they let anyone connect.
