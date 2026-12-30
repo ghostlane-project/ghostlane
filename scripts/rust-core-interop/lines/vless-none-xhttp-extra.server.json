@@ -1,0 +1,41 @@
+{
+  "about": "VLESS over XHTTP whose server asks for its padding in a cookie of its own name (extra)",
+  "shape": "vless-none-xhttp",
+  "expect": "page",
+  "link": "vless://55555555-5555-5555-5555-555555555555@127.0.0.1:{port}?security=none&encryption=none&type=xhttp&path=%2Fx&host=none.interop.test&mode=packet-up&extra=%7B%22xPaddingObfsMode%22%3Atrue%2C%22xPaddingKey%22%3A%22interop_pad%22%2C%22xPaddingPlacement%22%3A%22cookie%22%2C%22xPaddingMethod%22%3A%22tokenish%22%2C%22xPaddingBytes%22%3A%22100-1000%22%7D#interop-vless-none-xhttp-extra",
+  "mutant": {
+    "pointer": "/outbounds/0/streamSettings/xhttpSettings/extra/xPaddingKey",
+    "value": "another_pad"
+  },
+  "inbounds": [
+    {
+      "tag": "in",
+      "listen": "127.0.0.1",
+      "port": "{port}",
+      "protocol": "vless",
+      "settings": {
+        "clients": [
+          {
+            "id": "55555555-5555-5555-5555-555555555555"
+          }
+        ],
+        "decryption": "none"
+      },
+      "streamSettings": {
+        "network": "xhttp",
+        "xhttpSettings": {
+          "path": "/x",
+          "mode": "auto",
+          "extra": {
+            "xPaddingObfsMode": true,
+            "xPaddingKey": "interop_pad",
+            "xPaddingPlacement": "cookie",
+            "xPaddingMethod": "tokenish",
+            "xPaddingBytes": "100-1000"
+          }
+        },
+        "security": "none"
+      }
+    }
+  ]
+}

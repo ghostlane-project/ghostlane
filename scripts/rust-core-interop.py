@@ -69,8 +69,10 @@ needs to know of the line:
 
 Placeholders. In the link: {port}, {public_key}, {other_public_key} (a
 public key whose private key no server holds), {pin} (the certificate's
-SHA-256, lower-case hex), {pin_colons} (the same in OpenSSL's spelling) and
-{other_pin_colons} (a SHA-256 of no certificate). In the inbounds, those and
+SHA-256, lower-case hex), {pin_colons} (the same in OpenSSL's spelling),
+{other_pin_colons} (a SHA-256 of no certificate), {mldsa65_verify} (the key a
+REALITY server proves itself with beside its own) and {other_mldsa65_verify}
+(that of no server). In the inbounds, those and {mldsa65_seed},
 {private_key}, {target} (the TLS 1.3 site a REALITY server mirrors, on
 loopback), {cert_file} and {key_file}. A string that is a placeholder alone,
 like "{port}", becomes the number. Anything else in braces is refused, and so
@@ -174,8 +176,9 @@ SUFFIX = ".server.json"
 NAME = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 PLACEHOLDER = re.compile(r"\{([a-z_]+)\}")
 RELEASE = re.compile(r"^[0-9]+(\.[0-9]+)+$")
-LINK_VALUES = ("port", "public_key", "other_public_key", "pin", "pin_colons", "other_pin_colons")
-SERVER_VALUES = LINK_VALUES + ("private_key", "target", "target_host", "target_port", "cert_file", "key_file")
+LINK_VALUES = ("port", "public_key", "other_public_key", "pin", "pin_colons", "other_pin_colons",
+               "mldsa65_verify", "other_mldsa65_verify")
+SERVER_VALUES = LINK_VALUES + ("private_key", "mldsa65_seed", "target", "target_host", "target_port", "cert_file", "key_file")
 KEYS = {"about", "shape", "link", "expect", "against", "mutant", "network", "tls_name", "trust", "inbounds", "udp", "known", "since"}
 LINE_OUTBOUND = "out"  # CoreConfig.LINE: the tag of the line's outbound in a dump
 VMESS = "vmess://"
@@ -584,13 +587,27 @@ def colons(hexdigest):
     return ":".join(hexdigest[i:i + 2] for i in range(0, len(hexdigest), 2)).upper()
 
 
-def reality_keys(xray):
-    """(private, public) from `xray x25519`: the values of its first two lines."""
-    out = subprocess.run([xray, "x25519"], check=True, capture_output=True, text=True).stdout
+def key_pair(xray, command):
+    """The values of the first two lines `xray <command>` prints: the server's half, then the client's."""
+    out = subprocess.run([xray, command], check=True, capture_output=True, text=True).stdout
     values = [line.split(":", 1)[1].strip() for line in out.splitlines() if ":" in line]
     if len(values) < 2 or not all(values[:2]):
-        raise Refused("cannot read `xray x25519`: %r" % out)
+        raise Refused("cannot read `xray %s`: %r" % (command, out))
     return values[0], values[1]
+
+
+def reality_keys(xray):
+    """(private, public) from `xray x25519`."""
+    return key_pair(xray, "x25519")
+
+
+def mldsa65_values(xray, lines):
+    """What the ML-DSA-65 placeholders stand for: nothing when no line asks for one."""
+    if not any("mldsa65_" in name for _, line in lines
+               for name in placeholders("a line", [line["link"], line["inbounds"]], SERVER_VALUES)):
+        return {}
+    seed, verify = key_pair(xray, "mldsa65")
+    return {"mldsa65_seed": seed, "mldsa65_verify": verify, "other_mldsa65_verify": key_pair(xray, "mldsa65")[1]}
 
 
 def plan_modes(lines, modes, geodata, resolver):
@@ -617,6 +634,7 @@ def prepare(work, xray, lines_dir, modes=None, geodata=GEODATA, resolver=None):
     if other_public == public:
         raise Refused("`xray x25519` gave the same key twice")
     other_pin = hashlib.sha256(b"no certificate of this run").hexdigest()
+    proofs = mldsa65_values(xray, lines)
     used, links, plan = set(), [], []
     certs = os.path.join(work, "certs")
     os.makedirs(certs, exist_ok=True)
@@ -624,7 +642,8 @@ def prepare(work, xray, lines_dir, modes=None, geodata=GEODATA, resolver=None):
         cert, key, pin = certificate(certs, name, line.get("tls_name", "interop.test"))
         values = {"port": free_port(used, line.get("network", "tcp")), "public_key": public,
                   "other_public_key": other_public, "pin": pin, "pin_colons": colons(pin),
-                  "other_pin_colons": colons(other_pin), "private_key": private, "cert_file": cert, "key_file": key}
+                  "other_pin_colons": colons(other_pin), "private_key": private, "cert_file": cert, "key_file": key,
+                  **proofs}
         socks = free_port(used, "tcp")
         link = shared(fill(line["link"], values))
         links.append({"name": name, "link": link, "socksPort": socks})

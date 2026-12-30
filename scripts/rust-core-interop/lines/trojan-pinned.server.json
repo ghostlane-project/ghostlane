@@ -1,0 +1,38 @@
+{
+  "about": "Trojan over TLS with the server's self-signed certificate pinned by the link (pcs)",
+  "shape": "trojan",
+  "expect": "page",
+  "tls_name": "trojan.interop.test",
+  "link": "trojan://trojan-interop-password@127.0.0.1:{port}?security=tls&sni=trojan.interop.test&fp=chrome&pcs={pin_colons}&type=tcp#interop-trojan-pinned",
+  "mutant": {
+    "pointer": "/outbounds/0/streamSettings/tlsSettings/pinnedPeerCertSha256",
+    "value": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "inbounds": [
+    {
+      "tag": "in",
+      "listen": "127.0.0.1",
+      "port": "{port}",
+      "protocol": "trojan",
+      "settings": {
+        "clients": [
+          {
+            "password": "trojan-interop-password"
+          }
+        ]
+      },
+      "streamSettings": {
+        "network": "raw",
+        "security": "tls",
+        "tlsSettings": {
+          "certificates": [
+            {
+              "certificateFile": "{cert_file}",
+              "keyFile": "{key_file}"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

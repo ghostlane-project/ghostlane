@@ -1,0 +1,43 @@
+{
+  "about": "VLESS with no TLS over raw TCP, disguised as an HTTP request (headerType=http); the server lets no other path in",
+  "shape": "vless-none",
+  "expect": "page",
+  "link": "vless://55555555-5555-5555-5555-555555555555@127.0.0.1:{port}?security=none&encryption=none&type=tcp&headerType=http&host=front.interop.test&path=%2Fnews#interop-vless-none-raw-http",
+  "mutant": {
+    "pointer": "/outbounds/0/streamSettings/rawSettings/header/request/path/0",
+    "value": "/other"
+  },
+  "inbounds": [
+    {
+      "tag": "in",
+      "listen": "127.0.0.1",
+      "port": "{port}",
+      "protocol": "vless",
+      "settings": {
+        "clients": [
+          {
+            "id": "55555555-5555-5555-5555-555555555555"
+          }
+        ],
+        "decryption": "none"
+      },
+      "streamSettings": {
+        "network": "raw",
+        "rawSettings": {
+          "header": {
+            "type": "http",
+            "request": {
+              "version": "1.1",
+              "method": "GET",
+              "path": [
+                "/news"
+              ],
+              "headers": {}
+            }
+          }
+        },
+        "security": "none"
+      }
+    }
+  ]
+}
