@@ -21,7 +21,7 @@ jobs:
             -keyout k.pem -out c.pem 2> /dev/null
           python -I lab/ffproxy.py 18080 c.pem k.pem "$work\\asked.jsonl" & proxy=$!
           sleep 2
-          python lab/ffwin.py "$work" 18080 40 | tee "$RUNNER_TEMP/ff/table.txt"
+          python lab/ffwin.py "$work" 18080 60 | tee "$RUNNER_TEMP/ff/table.txt"
           kill "$proxy" || true; ls -la "$RUNNER_TEMP/ff" | head -40
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9

@@ -22,22 +22,12 @@ import urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ask  # noqa: E402
 import marks  # noqa: E402
+from browsers import stands_in, until_seen  # noqa: E402
 
 CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 FIREFOX = "/Applications/Firefox.app/Contents/MacOS/firefox"
 SECONDS = 15
-AT_MOST = 120
-
-
-def stands_in(file, mark):
-    """Whether [mark] stands in [file], the far side's record or a capture; with none named, nothing is waited for."""
-    if not file:
-        return True
-    try:
-        with open(file, "rb") as rows:
-            return mark.encode() in rows.read().lower()
-    except OSError:
-        return False
+AT_MOST = 60  # of one start; there are up to three
 
 
 def run_for(command, there):
@@ -105,6 +95,25 @@ def safari(url, scratch, there):
         driver.wait()
 
 
+def asked_by(who, open_page, run, moment, seen_in):
+    """One browser's page of this moment, and the record of it."""
+    mark = marks.make_mark("http", moment, run, who)
+    start, reason = time.time(), None
+
+    def once():
+        nonlocal reason
+        reason = None
+        try:
+            with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as scratch:
+                open_page("http://%s.%s/" % (mark, marks.SUFFIX), scratch, lambda: stands_in(seen_in, mark))
+        except Exception as error:  # Safari's driver does not always come up. Said in the record; the judge decides
+            reason = "%s: %s" % (type(error).__name__, error)
+
+    until_seen(once, lambda: reason is None and stands_in(seen_in, mark),
+               lambda number: print("%-8s start %d: %s" % (who, number, reason or "its page was not seen")))
+    return ask.record_of(run, moment, "http", who, start, [], reason, "skipped" if reason else "sent")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--run", required=True)
@@ -117,21 +126,10 @@ def main():
     lock = threading.Lock()
 
     def one(who, open_page):
-        mark = marks.make_mark("http", args.moment, args.run, who)
-        start, reason = time.time(), None
-        for _ in range(3):  # Safari's driver does not always come up the first time
-            reason = None
-            try:
-                with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as scratch:
-                    open_page("http://%s.%s/" % (mark, marks.SUFFIX), scratch, lambda: stands_in(args.seen_in, mark))
-                break
-            except Exception as error:  # said in the record; the judge decides
-                reason = "%s: %s" % (type(error).__name__, error)
-        record = ask.record_of(args.run, args.moment, "http", who, start, [], reason,
-                               "skipped" if reason else "sent")
+        record = asked_by(who, open_page, args.run, args.moment, args.seen_in)
         with lock:
             ask.write(args.out, record)
-        print("%-8s %s %s" % (who, record["status"], reason or ""))
+        print("%-8s %s %s" % (who, record["status"], record["reason"] or ""))
 
     threads = [threading.Thread(target=one, args=pair)
                for pair in (("safari", safari), ("chrome", chrome), ("firefox", firefox))]

@@ -37,23 +37,17 @@ def arrival(mark):
 def left(): return subprocess.run(["tasklist", "/FI", "IMAGENAME eq firefox.exe", "/NH"], capture_output=True, text=True).stdout.count("firefox.exe")
 
 print("Firefox", subprocess.run([browser.program("firefox"), "--version"], capture_output=True, text=True).stdout.strip())
-for part in ("left", "ended"):
-    slow = []; times = []
-    for i in range(rounds):
-        mark = "http-%s-%d" % (part, i); log = os.path.join(work, "log-" + mark)
-        os.environ["MOZ_LOG"] = "timestamp,nsHttp:5,proxy:5,nsHostResolver:5,DocumentChannel:5"; os.environ["MOZ_LOG_FILE"] = log
-        before = left(); pacs = len(fetched); start = time.time()
-        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
-            browser.browse("firefox", browser.page(folder, mark, mark + "-stun", False), folder, 0.3, lambda: arrival(mark) is not None, 45.0)
-        there = arrival(mark)
-        took = None if there is None else round(there - start, 2); times.append(took)
-        if took is None or took > 15: slow.append((i, took, before, len(fetched) - pacs)); print(part, "start", i, "came after", took, "firefox left before", before, "script fetched", len(fetched) - pacs, flush=True)
-        else:
-            for f in os.listdir(work):
-                if f.startswith("log-" + mark + ".") or f == "log-" + mark:
-                    try: os.remove(os.path.join(work, f))
-                    except OSError: pass
-        if part == "ended": subprocess.run(["taskkill", "/F", "/T", "/IM", "firefox.exe"], capture_output=True); time.sleep(0.5)
-    good = sorted(t for t in times if t is not None)
-    print("%-6s starts %d, never %d, median %s, slowest %s, left at the end %d" % (part, len(times), times.count(None), good[len(good) // 2] if good else None, good[-3:], left()), flush=True)
-    subprocess.run(["taskkill", "/F", "/T", "/IM", "firefox.exe"], capture_output=True); time.sleep(2)
+real = browser.browse
+for name, count, waits in (("firefox", rounds, True), ("firefox", rounds // 2, False), ("chrome", 5, True), ("edge", 5, True)):
+    again = lost = 0; times = []
+    for i in range(count):
+        mark = "http-%s-%s-%d" % (name, "sink" if waits else "ctl", i); starts = []
+        def browse(*args): starts.append(time.time()); real(*args)
+        browser.browse = browse; start = time.time()
+        browser.opened(name, browser.page(mark, mark + "-stun", False), 0.5, (lambda: arrival(mark) is not None) if waits else (lambda: True))
+        time.sleep(1); there = arrival(mark)
+        if len(starts) > 1: again += 1; print(name, i, "starts", len(starts), "arrived", there is not None, flush=True)
+        if there is None: lost += 1
+        else: times.append(there - start)
+    times.sort()
+    print("%-8s %-10s pages %d, started anew %d, never arrived %d, median %.1f s, slowest %.1f s" % (name, "to the sink" if waits else "a control", count, again, lost, times[len(times) // 2], times[-1]), flush=True)
