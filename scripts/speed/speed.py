@@ -76,6 +76,7 @@ import lines as speed_lines  # noqa: E402
 PAYLOAD_IP = "198.51.100.7"  # TEST-NET-2 on lo: an address no engine takes for a private one
 CLIENTS = ("ghostlane", "previous", "singbox", "xray", "mihomo")
 PHASES = (("down", "D", 1), ("up", "U", 1), ("many", "D", 8))
+SLOW = 0.1  # Gbit/s: a line below it takes seconds to carry what was queued in it, and the next load would share it with that
 OPEN = 500  # connections held at once: a phone with a few busy apps has this many
 PAGE = 1 << 16
 REPO = "ghostlane-project/ghostlane"
@@ -748,6 +749,16 @@ def at_work(command, ports, cpus, seconds, log, page_cpus, line):
         group.end()
 
 
+def settle(cpu):
+    """Waits until the engine has carried what it still held of the load before, thirty seconds at most."""
+    until = time.monotonic() + 30
+    while time.monotonic() < until:
+        before = cpu()
+        time.sleep(0.5)
+        if cpu() - before < 0.004:
+            return
+
+
 def moving(group, ports, seconds, page_cpus, tls):
     """The load one way after another through whatever is there; without a group nothing is asked about it."""
     port, page_port = ports
@@ -777,6 +788,8 @@ def moving(group, ports, seconds, page_cpus, tls):
             raise RuntimeError("%s: %s" % (name, "; ".join(load.failed[:2]) or "nothing moved"))
         result[name + "_gbit"] = (moved1 - moved0) * 8 / 1e9 / (t1 - t0)
         result[name + "_cpu"] = (cpu1 - cpu0) / ((moved1 - moved0) / 1e9)
+        if group and result[name + "_gbit"] < SLOW:
+            settle(cpu)
     result["peak_mib"] = peak
     return result
 
