@@ -73,6 +73,8 @@ internal typealias SubscriptionFailureSink = (SubscriptionRefreshError, Int?) ->
 
 /** The most a list's answer may hold, counted while it is read; more fails the fetch. */
 internal const val MAX_LIST_BODY_BYTES = 8 * 1024 * 1024
+/** The most of a 403 that is read for the words it refuses a device with; a longer one is a page. */
+private const val MAX_REFUSAL_BODY_BYTES = 4 * 1024
 /** The longest a host that is not ready is waited for while one list is asked for. */
 private const val MAX_RETRY_AFTER_SECONDS = 30
 /** The year 9999, in seconds: a later time is no time. */
@@ -1475,7 +1477,11 @@ class LocationsRepositoryImpl(
                         // The body is counted as it is read, so a list past the
                         // cap is never held whole in memory.
                         val ok = answer.status.value in 200..299
-                        val text = if (ok) answer.textWithin(MAX_LIST_BODY_BYTES) else null
+                        val text = when {
+                            ok -> answer.textWithin(MAX_LIST_BODY_BYTES)
+                            answer.status == HttpStatusCode.Forbidden -> answer.textWithin(MAX_REFUSAL_BODY_BYTES)
+                            else -> null
+                        }
                         FetchedList(response = answer, body = text, tooLarge = ok && text == null)
                     }
                 }.onFailure { if (it is CancellationException) throw it }.getOrNull() ?: run {
@@ -1496,6 +1502,19 @@ class LocationsRepositoryImpl(
                             content = "",
                             updateIntervalHours = updateIntervalHours(header),
                             profile = profile
+                        )
+                    }
+                    // A panel with no flags says it in words. That is the answer
+                    // too: asked again as a browser, it would serve the list to a
+                    // device it does not count.
+                    fetched.body?.takeIf { requestMode == SubscriptionRequestMode.Identity }?.let(::refusedDeviceWords)?.let { words ->
+                        return@withProxyAuthentication DownloadedSubscription(
+                            content = "",
+                            updateIntervalHours = updateIntervalHours(header),
+                            profile = (profile ?: SubscriptionProfile()).copy(
+                                announce = words,
+                                deviceRefusal = if (hwid == null) DeviceRefusal.NotSupported else DeviceRefusal.LimitReached
+                            )
                         )
                     }
                     val status = response.status.value
@@ -1532,20 +1551,22 @@ class LocationsRepositoryImpl(
                         return@withProxyAuthentication null
                     }
 
-                // A panel that answers a refused device with a line in place of the
-                // list says `x-hwid-active` and writes one placeholder line: that
-                // too is the answer, with the line's reason, and none of it a server.
-                if (header("x-hwid-active")?.trim().equals("true", ignoreCase = true)) {
-                    placeholderRefusal(content, profile?.announce)?.let { refused ->
-                        return@withProxyAuthentication DownloadedSubscription(
-                            content = "",
-                            updateIntervalHours = updateIntervalHours(header),
-                            profile = (profile ?: SubscriptionProfile()).copy(
-                                announce = refused.reason,
-                                deviceRefusal = refused.kind
-                            )
+                // A panel that answers with lines in place of the list, which say
+                // that it has ended, or, with `x-hwid-active`, why it refuses this
+                // device: that too is the answer, with the lines' reason, and none
+                // of it a server.
+                val counted = header("x-hwid-active")?.trim().equals("true", ignoreCase = true)
+                val refused = placeholderClosing(content, profile?.usedBytes, profile?.totalBytes, profile?.expiresAtEpochMs, nowEpochMs())
+                    ?: if (counted) placeholderRefusal(content, profile?.announce) else null
+                if (refused != null) {
+                    return@withProxyAuthentication DownloadedSubscription(
+                        content = "",
+                        updateIntervalHours = updateIntervalHours(header),
+                        profile = (profile ?: SubscriptionProfile()).copy(
+                            announce = refused.reason,
+                            deviceRefusal = refused.kind
                         )
-                    }
+                    )
                 }
 
                 DownloadedSubscription(

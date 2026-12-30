@@ -1,0 +1,17 @@
+{
+  "s-ui": {
+    "s-ui": "alireza7/s-ui@sha256:f3a4991275c662da7c8964cc421c375e236dd12da4d64e210fcc4c2f67e99356"
+  },
+  "3x-ui": {
+    "3x-ui": "ghcr.io/mhsanaei/3x-ui@sha256:aff6305dcc8531dbb0dd2b54f45613f0555c5dcc70f803d91a7fad778f235702"
+  },
+  "remnawave": {
+    "rw-db": "postgres@sha256:a02db8cac496f15b094798a38254f14d6e00741f709360e5e00bb6668ea31636",
+    "rw-redis": "valkey/valkey@sha256:63acba13b60aa26caba528dd1db935fc635607daf043cd49f76162187059784c",
+    "rw-panel": "remnawave/backend@sha256:a5b9f81fe2cfacec1c41bd2bb43fa1a5980228b81aa2e744be4adffa3a00135b",
+    "rw-node": "remnawave/node@sha256:3d5fde656a36920f53c5c080f2dc821df8318f453803b07c4e5242752a549d69"
+  },
+  "rospanel": {
+    "rospanel": "ghcr.io/appsganin/rospanel@sha256:b58bb8634b75497f147b57654028dab8fc0d89495bb139bd0728c0b0fa42b020"
+  }
+}

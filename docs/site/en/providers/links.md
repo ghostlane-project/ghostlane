@@ -72,8 +72,8 @@ hysteria2://<password>@<server>:443?sni=example.com&obfs=salamander&obfs-passwor
 | Parameter | What to write | If you leave it out |
 | --- | --- | --- |
 | `sni` | The TLS name | The server's own domain |
-| `insecure` | `1` does not check the certificate. Not beside `pinSHA256` or `vcn` | The certificate is checked |
-| `pinSHA256` | The SHA-256 of a certificate of your own, 64 hex characters, colons allowed. Safer than `insecure=1`: the app connects to that certificate only | No pin |
+| `insecure` | `1` does not check the certificate. Not beside `pinSHA256`, `pcs` or `vcn` | The certificate is checked |
+| `pinSHA256` or `pcs` | The SHA-256 of a certificate of your own, 64 hex characters, colons allowed. Safer than `insecure=1`: the app connects to that certificate only | No pin |
 | `vcn` | The names the certificate may be for, through a comma, where they are not the `sni` | The `sni` |
 | `obfs-password` | The obfuscation password, 4 characters or more | No obfuscation, whatever `obfs` says |
 | `obfs` | `salamander` or `gecko` | `salamander` |

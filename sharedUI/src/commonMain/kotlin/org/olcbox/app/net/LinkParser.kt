@@ -290,7 +290,8 @@ object LinkParser {
             // A pinSHA256 in the link means the operator runs a self-signed cert and
             // expects verification by fingerprint, so system-CA verification would
             // reject that certificate every time; the core's writers turn it into a pin.
-            certPinSha256 = p.query["pinSHA256"]?.takeIf { it.isNotBlank() },
+            // Xray's own share links say it as `pcs`, as on every other line.
+            certPinSha256 = listOf("pinSHA256", "pcs").firstNotNullOfOrNull { name -> p.query[name]?.takeIf { it.isNotBlank() } },
             verifyName = p.query["vcn"]?.trim()?.takeIf { it.isNotEmpty() },
             insecure = flag(p.query, "insecure", "allowInsecure", "allow_insecure"),
             tag = p.tag.ifBlank { p.host },

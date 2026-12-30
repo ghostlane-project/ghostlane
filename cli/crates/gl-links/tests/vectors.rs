@@ -692,7 +692,11 @@ fn panel_answers_are_the_vectors() {
         let want = expect["servers"].as_array().expect("servers");
         let lines = list::decode_body(body);
         let entries = list::entries("https://panel.example/sub", &lines);
-        let served: Vec<_> = entries.iter().filter(|e| e.connectable()).collect();
+        // the program takes no server on this machine from a list
+        let served: Vec<_> = entries
+            .iter()
+            .filter(|e| e.connectable() && !gl_links::is_this_device(&server_parts(&e.raw).1))
+            .collect();
         if served.len() != want.len() {
             failures.push(format!(
                 "{name}: {} servers, want {}",
