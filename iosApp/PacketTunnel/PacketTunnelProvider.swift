@@ -106,6 +106,10 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         log.info("startTunnel")
         NetworkDiagnostics.reset()
         NetworkDiagnostics.record("start os=\(ProcessInfo.processInfo.operatingSystemVersionString)")
+        // What the system was told of this tunnel. In 1.0.561 it held the
+        // routes, nothing got through, and no trace said which profile it was.
+        let told = protocolConfiguration
+        NetworkDiagnostics.record("profile all=\(told.includeAllNetworks) lan=\(told.excludeLocalNetworks) routes=\(told.enforceRoutes)")
         // A process can outlive a session: nothing from the last one's path
         // or pins is evidence about this one.
         TunPlatform.noteSystemPath([])

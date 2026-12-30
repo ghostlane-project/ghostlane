@@ -734,33 +734,38 @@ final class PacketTunnelController: ObservableObject {
     /// Settings for as long as it lived.
     func apply(killSwitch: Bool) async {
         if manager == nil || manager?.isEnabled != true { await prepare() }
-        guard let manager,
-              let proto = manager.protocolConfiguration as? NETunnelProviderProtocol
-        else { return }
-        let named = manager.localizedDescription == Self.profileName
-        let flags = ProfileFlags(killSwitch: killSwitch)
-        if named && flags.isWritten(in: proto) && manager.isOnDemandEnabled == killSwitch { return }
+        // Twice at most, as in stop(): the load that follows a failed save
+        // makes the next one good. The second round finds a profile that was
+        // written as it wants it, and leaves.
+        for _ in 0..<2 {
+            guard let manager,
+                  let proto = manager.protocolConfiguration as? NETunnelProviderProtocol
+            else { return }
+            let named = manager.localizedDescription == Self.profileName
+            let flags = ProfileFlags(killSwitch: killSwitch)
+            if named && flags.isWritten(in: proto) && manager.isOnDemandEnabled == killSwitch { return }
 
-        manager.localizedDescription = Self.profileName
-        proto.serverAddress = Self.profileName
-        flags.write(to: proto)
-        manager.protocolConfiguration = proto
-        manager.onDemandRules = killSwitch ? [NEOnDemandRuleConnect()] : nil
-        manager.isOnDemandEnabled = killSwitch
-        do {
-            try await manager.saveToPreferences()
-            // As in prepare(): a start from the object that was just saved fails
-            // with a stale-configuration error.
-            try await manager.loadFromPreferences()
-            log.info("kill switch \(killSwitch ? "on" : "off", privacy: .public)")
-        } catch {
-            log.error("kill switch not applied: \(error.localizedDescription, privacy: .public)")
-            // As in stop(): what was not saved must not stay in this object,
-            // or the next start finds the profile already as it wants it and
-            // never writes it.
-            try? await manager.loadFromPreferences()
+            manager.localizedDescription = Self.profileName
+            proto.serverAddress = Self.profileName
+            flags.write(to: proto)
+            manager.protocolConfiguration = proto
+            manager.onDemandRules = killSwitch ? [NEOnDemandRuleConnect()] : nil
+            manager.isOnDemandEnabled = killSwitch
+            do {
+                try await manager.saveToPreferences()
+                // As in prepare(): a start from the object that was just saved
+                // fails with a stale-configuration error.
+                try await manager.loadFromPreferences()
+                log.info("kill switch \(killSwitch ? "on" : "off", privacy: .public)")
+            } catch {
+                log.error("kill switch not applied: \(error.localizedDescription, privacy: .public)")
+                // What was not saved must not stay in this object, or the next
+                // look finds the profile already as it wants it and never
+                // writes it.
+                try? await manager.loadFromPreferences()
+            }
+            noteProfile()
         }
-        noteProfile()
     }
 
     /// A message to the running extension, dropped when nothing is running:
