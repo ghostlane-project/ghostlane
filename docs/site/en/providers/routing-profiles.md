@@ -2,7 +2,7 @@
 
 What the app takes from a `routing` profile, rule by rule. The short form is on the [Routing page](routing.md). The headers are read by the app on Android, iOS and desktop; the command-line client and routers do not read them.
 
-The `routing` header holds a link in Happ's spelling: `happ://routing/onadd/<base64>` or `happ://routing/add/<base64>`, where the base64 is the profile's JSON, and at most 32768 characters in all. `happ://routing/off` takes a profile back that an earlier answer set, and so does `routing-enable: 0` (or `false`). An answer without either header leaves the list's routing as it was. A link that cannot be read says nothing, and the list keeps what it had. The headers are read only over https.
+The `routing` header holds a link in Happ's spelling: `happ://routing/onadd/<base64>` or `happ://routing/add/<base64>`, where the base64 is the profile's JSON, and at most 32768 characters in all. INCY's spelling of the same links, `incy://routing/…`, and the base64 alone are read too. `happ://routing/off` takes a profile back that an earlier answer set, and so does `routing-enable: 0` (or `false`). An answer without either header leaves the list's routing as it was. A link that cannot be read says nothing, and the list keeps what it had. The headers are read only over https.
 
 ## The fields
 

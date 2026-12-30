@@ -2,7 +2,7 @@
 
 Every header the app reads from the answer of your list, with an example of each.
 
-Send these with the list, as HTTP response headers. "Console" means the command-line client, which is also what runs on [routers](../../../routers.md).
+Send these with the list, as HTTP response headers. Where you cannot, write most of them [into the list itself](list.md#what-a-list-says-of-itself). "Console" means the command-line client, which is also what runs on [routers](../../../routers.md).
 
 | Header | Example | What the customer sees | App | Console |
 | --- | --- | --- | --- | --- |
@@ -23,6 +23,7 @@ Send these with the list, as HTTP response headers. "Console" means the command-
 | `routing` | `happ://routing/onadd/<base64>` | Which sites go [direct or through the tunnel](routing.md). | yes | no |
 | `routing-enable` | `0` | Takes the routing back. | yes | no |
 | `fallback-url` | `https://spare.example.com/abc123` | Nothing. A spare address for the list. `0` takes it back. | yes | no |
+| `fragmentation-enable`, `fragmentation-packets`, `fragmentation-length`, `fragmentation-interval`, `fragmentation-maxsplit` | `1`, `tlshello`, `100`, `10`, `6` | Nothing. The [first packet in pieces](#the-first-packet-in-pieces) for the links of the list. | yes | no |
 | `new-url` | `https://new.example.com/abc123` | Nothing. The list has moved. | yes | no |
 | `new-domain` | `new.example.com` | Nothing. The same, a new host name only. | yes | no |
 | `sub-closed` | `ended` | Why there are [no servers](notices.md#a-list-that-is-closed). | yes | yes |
@@ -44,15 +45,27 @@ Send them with a successful answer that holds a list. When the answer is an erro
 
 ## Traffic and the date
 
-With a limit (`total` above 0) the list shows a traffic bar, and the app reads `expire` as the day the traffic starts again: **Traffic · resets in 12d**. Without a limit it shows the date itself. To tell a customer that the list is ending, send `sub-expire: true`.
+With a limit (`total` above 0) the list shows a traffic bar and, from `expire`, when the list ends: **Ends in 12 days**. Without a limit it shows the date itself. To offer the customer a button at that moment, send `sub-expire: true`.
 
 The app counts a gigabyte as 1,073,741,824 bytes: `total=107374182400` is 100 GB. The command-line client counts 1,000,000,000 and shows 107.4 GB.
+
+## The first packet in pieces
+
+```text
+fragmentation-enable: 1
+fragmentation-packets: tlshello
+fragmentation-length: 100
+fragmentation-interval: 10
+```
+
+The same as [`fragment`](links.md#the-first-packet-in-pieces) in a link, for every VLESS and Trojan link of the list that says nothing of its own. All four are needed; `fragmentation-maxsplit` may be added. Send them every time: an answer without them ends it.
 
 ## When your address changes
 
 | What you want | What to send |
 | --- | --- |
 | A spare address, in case the main one is blocked | `fallback-url`. The app asks it when a refresh of the main address brings no list: no answer, an error, or no servers in it. Not after a refusal, and not when the list is first added. |
+| A spare address that works from the first day | Give it with the address itself, after `#`: `https://example.com/abc123#Example?fallback-url=https%3A%2F%2Fspare.example.com%2Fabc123`. The app and the command-line client ask it when the main address does not answer, the first time too. |
 | The list has moved for good | `new-url` with the whole new address, or `new-domain` with the new host name alone. Send it from the old address together with the list. The app moves the list at once and does not come back, so try the new address first. |
 
 All of them lead to `https://`. A redirect (`301`, `302`) is followed each time and never remembered, so it moves nothing.

@@ -10,7 +10,7 @@ A parameter that is not on this page is not read: the app connects without it. T
 <scheme>://<user or password>@<server>:<port>?<parameter>=<value>&<parameter>=<value>#<name>
 ```
 
-- Write the scheme and the parameters exactly as here, in the same capitals: `serviceName`, `pinSHA256`.
+- Write the scheme in small letters. The names of the parameters are read in any case: `serviceName`, `servicename`.
 - Percent-encode the name and the values. In them `+` is read as a space: write `%2B`.
 - In a password before `@` write `#` as `%23`, `?` as `%3F` and `%` as `%25`. `+` stays a plus there.
 - The server is an address or a domain. IPv6 goes in brackets: `[2001:db8::1]`. The app looks a domain up before it connects, and uses it as the TLS name and the `Host` where the link names none.
@@ -31,10 +31,16 @@ vless://<uuid>@<server>:443?type=tcp&security=reality&sni=www.example.com&pbk=<p
 | `fp` | The browser the TLS hello looks like: `chrome`, `firefox`, `safari`, `edge`, `ios`, `android`, `360`, `qq`, `random`, `randomized` | `chrome` |
 | `flow` | `xtls-rprx-vision` | No flow |
 | `path`, `host` | For `ws`, `httpupgrade`, `http` and `xhttp` | `/` and the TLS name |
-| `serviceName` | For `grpc` | Empty |
-| `mode` | For `xhttp`: `auto`, `packet-up`, `stream-up` or `stream-one` | `auto` |
-| `alpn` | For `ws` and `httpupgrade` over TLS: `h2%2Chttp%2F1.1`, the offer a browser makes | `http/1.1` alone |
-| `allowInsecure` | `1` does not check the certificate. Not with Reality | The certificate is checked |
+| `serviceName`, `authority` | For `grpc` | Empty |
+| `mode` | For `xhttp`: `auto`, `packet-up`, `stream-up` or `stream-one`. For `grpc`: `multi` | `auto`; one stream |
+| `extra` | For `xhttp`: Xray's `extra` as JSON, percent-encoded, with padding, `xmux`, `downloadSettings` and the rest. Up to 16 KB | Xray's own defaults |
+| `headerType` | For `tcp`: `http`, a disguise as plain HTTP. `host` and `path` go into it, several of them through a comma | No disguise |
+| `alpn` | Over TLS: `h2%2Chttp%2F1.1`, the offer a browser makes. Not for `http` | `http/1.1` alone for `ws` and `httpupgrade`, what the transport needs for the others |
+| `allowInsecure` | `1` does not check the certificate. Not with Reality, and not beside `pcs` or `vcn` | The certificate is checked |
+| `pcs` | The SHA-256 of a certificate of your own, 64 hex characters, several through a comma. The app connects to these certificates only | No pin |
+| `vcn` | The names the certificate may be for, through a comma, where they are not the `sni` | The `sni` |
+| `spx`, `pqv` | For Reality: the path of the page it opens, and the server's ML-DSA-65 key. With `pqv` the app connects only to a server that proves it | No path; the server is checked by `pbk` |
+| `fragment` | [The first packet in pieces](#the-first-packet-in-pieces) | One piece |
 | `encryption` | VLESS Encryption, `mlkem768x25519plus.…`, as Xray prints it | The line has none |
 
 What goes together:
@@ -42,6 +48,7 @@ What goes together:
 - Reality runs over `tcp`, `grpc`, `xhttp` and `http`. Over `ws` or `httpupgrade` the server is listed and does not connect.
 - `security=none` connects only to a server on a private network, such as `192.168.1.10`. To a public server use Reality, TLS or VLESS Encryption.
 - Vision (`flow`) runs on `tcp` with Reality or TLS. With VLESS Encryption it runs on the other transports too, except `http`. Elsewhere the app drops it.
+- `headerType=http` goes with `tcp` over Reality, over TLS or alone, and without Vision.
 - `httpupgrade` with TLS is [WebTunnel](../guide/protocols.md#webtunnel).
 
 ## Hysteria2
@@ -71,7 +78,7 @@ The time between hops goes only into `fm`, in seconds, from 5 up; it is 30 when 
 trojan://<password>@<server>:443?sni=example.com&type=ws&path=%2Fws#DE · Trojan
 ```
 
-Always over TLS. `type` is `tcp`, `ws`, `httpupgrade` or `grpc`. `sni`, `fp`, `alpn`, `path`, `host`, `serviceName` and `allowInsecure` are as in VLESS; `peer` is read as `sni`. Trojan over Reality, XHTTP, mKCP or QUIC is left out of the list; over HTTP/2 it is listed and does not connect.
+Always over TLS. `type` is `tcp`, `ws`, `httpupgrade` or `grpc`. `sni`, `fp`, `alpn`, `path`, `host`, `serviceName`, `authority`, `mode`, `headerType`, `pcs`, `vcn`, `fragment` and `allowInsecure` are as in VLESS; `peer` is read as `sni`. Trojan over Reality, XHTTP, mKCP or QUIC is left out of the list; over HTTP/2 it is listed and does not connect.
 
 ## Shadowsocks
 
@@ -85,7 +92,7 @@ ss://<method>:<password>@<server>:8388#DE
 | AEAD | `aes-128-gcm`, `aes-256-gcm`, `chacha20-ietf-poly1305`, `xchacha20-ietf-poly1305` |
 | 2022 | `2022-blake3-aes-128-gcm`, `2022-blake3-aes-256-gcm`, `2022-blake3-chacha20-poly1305` |
 
-The password of a 2022 method is a key in ordinary base64 with its `=`: 16 bytes for `aes-128`, 32 for the others. With the two `aes` methods several keys can be joined by `:`, eight at most. A line with another method or with a `plugin` is left out.
+The password of a 2022 method is a key in ordinary base64 with its `=`: 16 bytes for `aes-128`, 32 for the others. With the two `aes` methods several keys can be joined by `:`, eight at most. `aes-192-gcm` is listed and says when it is connected that the app does not support it. A line with another method or with a `plugin` is left out.
 
 ## VMess
 
@@ -100,12 +107,12 @@ The password of a 2022 method is a key in ordinary base64 with its `=`: 16 bytes
 | --- | --- | --- |
 | `add`, `port`, `id` | The server, its port and the user's id | The line is left out |
 | `net` | `tcp`, `ws`, `httpupgrade` or `grpc` | `tcp` |
-| `host`, `path` | As in VLESS. For `grpc` the service name goes into `path` | `/` |
+| `type` | For `tcp`: `http`, the disguise. For `grpc`: `multi` | No disguise, one stream |
+| `host`, `path` | As in VLESS. For `grpc` the service name goes into `path`, the authority into `host` | `/` |
 | `tls` | `tls` | No TLS |
-| `sni`, `alpn`, `fp` | As in VLESS | `sni` is `host`, then the server |
+| `sni`, `alpn`, `fp`, `pcs`, `vcn` | As in VLESS | `sni` is `host`, then the server |
+| `allowInsecure` | `1` does not check the certificate | The certificate is checked |
 | `scy` | `auto`, `aes-128-gcm` or `chacha20-poly1305` | `auto` |
-
-VMess cannot skip the certificate check: with TLS the server needs a valid certificate for that name.
 
 ## SOCKS5
 
@@ -115,9 +122,28 @@ socks5://<user>:<password>@<server>:1080#DE
 
 The login may be left out, or be the base64 of `user:password`. The app does not encrypt what goes to a SOCKS5 server and says so on its card, and Smart connect never picks one by itself.
 
+## The first packet in pieces
+
+`fragment` sends the first packet of the connection in several pieces. Some filters read the server's name in it and close the connection; whether pieces help depends on the network, so try it on the one your customers use before you send it to all.
+
+```text
+fragment=<length>,<pause>,<packets>,<most pieces>
+```
+
+| Part | What to write |
+| --- | --- |
+| Length | Bytes in a piece: `100` or `50-100`, up to 16384 |
+| Pause | Milliseconds between pieces: `10` or `10-20`, up to 1000 |
+| Packets | `tlshello` cuts the TLS hello only; `1-3` cuts the first three packets |
+| Most pieces | May be left out. Up to 4096 |
+
+For example `fragment=100,10,tlshello`. It works on VLESS and Trojan lines over TCP. The same for all links of a list is asked for with [headers](headers.md#the-first-packet-in-pieces). Something the app cannot read here is dropped, and the line is dialled whole.
+
+`noises=<type>,<packet>,<pause>` sends packets of noise before a Hysteria2 connection: `rand,10-20,10-16`.
+
 ## What the customer sees
 
-- **Certificate not checked**: the link turns the check off (`allowInsecure=1`, or `insecure=1` without a pin).
+- **Certificate not checked**: the link turns the check off (`allowInsecure=1` or `insecure=1`) and gives no pin.
 - **Not encrypted**: SOCKS5, or VLESS with `security=none` and no VLESS Encryption.
 
 ## What is not read
@@ -126,11 +152,9 @@ The app connects without these, so a server that insists on one of them does not
 
 | In the link | What happens |
 | --- | --- |
-| `headerType=http` (an HTTP disguise over TCP) | VLESS and Trojan connect without the disguise; a VMess line with it is left out |
-| `extra` of XHTTP | Only `path`, `host` and `mode` are used. Padding and a separate download server are not |
-| `fragment`, `noises`, and a TCP `fragment` mask in `fm` | Not applied |
-| `spx`, `pqv`, `ech` | Reality connects without the `pqv` check, TLS without ECH |
-| `allowInsecure`, `peer` in a Hysteria2 link; `allowInsecure` in VMess | Use `insecure` and `sni` for Hysteria2 |
-| Another mask in `fm`, `type=kcp` and other unknown transports | The server is listed and says why when it is connected |
+| `ech` | TLS connects without ECH |
+| `noises` outside Hysteria2 | Not applied |
+
+What the app knows it cannot do, it does not try: the server is listed and says why when it is connected. So it is with another `headerType`, an `extra` that is not a JSON object, a pin or a `pqv` that is not one, another mask in `fm`, `type=kcp` and other unknown transports.
 
 The command-line client reads links the same way and [connects fewer kinds](routers.md).

@@ -70,10 +70,11 @@ internal fun JsonObjectBuilder.putTransport(transport: TransportSpec, disguise: 
 /**
  * `rawSettings.header`: the HTTP request the core sends before the line's first
  * bytes. What a link leaves unsaid is the core's own (the path `/`, a
- * browser's headers).
+ * browser's headers). [block] is the name the settings had before
+ * (`tcpSettings`), which a router's older Xray knows alone.
  */
-private fun JsonObjectBuilder.putRawHeader(disguise: HttpDisguise) {
-    putJsonObject("rawSettings") {
+internal fun JsonObjectBuilder.putRawHeader(disguise: HttpDisguise, block: String = "rawSettings") {
+    putJsonObject(block) {
         putJsonObject("header") {
             put("type", "http")
             if (disguise.hosts.isNotEmpty() || disguise.paths.isNotEmpty()) {

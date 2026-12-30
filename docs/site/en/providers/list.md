@@ -37,7 +37,29 @@ olcrtc://<carrier>?<transport>@<room>#<key>$<name>
 
 A server whose traffic rides inside a video call. The services, the server's own key and the `##` lines with spare rooms are on the [olcRTC rooms](rooms.md) page.
 
-A line that begins with a single `#`, such as `#name:`, has no effect in a list the app downloads. Name the list with `profile-title`.
+## A caption under a name
+
+```text
+vless://<uuid>@203.0.113.9:443?type=tcp&security=reality&sni=www.example.com&pbk=<public key>#DE?serverDescription=For%20video
+```
+
+Write `?serverDescription=` after the server's name, and your words stand under it in the list, where the protocol's name would be. Up to 60 characters, as plain text or in base64, percent-encoded like the name. In a `vmess://` link they go into `ps`, in a whole Xray config into `meta.serverDescription`. An `olcrtc://` line takes no caption.
+
+## What a list says of itself
+
+Where you cannot send [headers](headers.md), write them into the list, one to a line:
+
+```text
+#profile-title: Example VPN
+#profile-update-interval: 12
+#support-url: https://example.com/help
+happ://routing/onadd/<base64>
+vless://…
+```
+
+- The names and the values are those of the headers, and where both are there the header wins. `sub-closed`, `sub-closed-until`, `x-hwid-…` and `Retry-After` work as headers only.
+- A [routing](routing.md) link may stand on a line of its own.
+- They are read in a list of links, plain or base64, that the app fetches from its address. Of two lines with one name the first counts, and at most 200 are read. Any other line with a single `#` is a comment.
 
 ## When you change the list
 
@@ -63,8 +85,8 @@ The servers are taken out of a whole config, under the names the config gives th
 
 - A config that holds several servers is a group of the other app's. Its servers are listed one by one, without those the list also names on their own.
 - VLESS, VMess, Trojan, Shadowsocks and Hysteria2 servers are taken. SOCKS, HTTP, WireGuard and TUIC entries are left out; a SOCKS5 proxy can be sent as a `socks5://` link.
-- A server is left out when a link could not say what it needs: a chain through another server, an HTTP disguise over TCP, mKCP, QUIC as a transport, a Shadowsocks plugin, ECH.
-- Some settings of a server are lost, and it is listed all the same: `extra` of XHTTP, a certificate pin (`pinnedPeerCertSha256`, Clash's `fingerprint`) of anything but Hysteria2, and `skip-cert-verify` of VMess. Give such servers a certificate that a public authority signed.
+- A server is left out when a link could not say what it needs: a chain through another server, mKCP, QUIC as a transport, a Shadowsocks plugin, ECH.
+- The rest comes with the server: `extra` of XHTTP, a header disguise, the mode of gRPC, a certificate pin (`pinnedPeerCertSha256`, Clash's `fingerprint`) and `skip-cert-verify`. An outbound that only cuts the first packet (`freedom` with `fragment`, named in `dialerProxy`) becomes the server's own [`fragment`](links.md#the-first-packet-in-pieces).
 - VLESS encryption is read from an Xray config and from a Clash one, as it is from a [link](../guide/protocols.md).
 - Of a Clash config the servers under `proxies` are read, anchors and merges (`<<`) included. Servers a `proxy-providers` entry points to are a list of their own: add its address.
 - The `rules` of a Clash config fetched over `https://` become the list's routing: [Rules of a Clash config](routing.md#rules-of-a-clash-config).

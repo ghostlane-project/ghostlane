@@ -282,7 +282,10 @@ class Section:
 
 
 PAGE = Section()
-READER = ROOT / "sharedUI" / "src" / "commonMain" / "kotlin" / "org" / "olcbox" / "app" / "data" / "datasource" / "LocationsDatasource.kt"
+DATASOURCE = ROOT / "sharedUI" / "src" / "commonMain" / "kotlin" / "org" / "olcbox" / "app" / "data" / "datasource"
+READER = DATASOURCE / "LocationsDatasource.kt"
+# What an answer says beside its body is read in these: a header, or the list's own line of that name.
+READERS = [READER, DATASOURCE / "SellerControls.kt", DATASOURCE / "ListFragment.kt"]
 
 # A page a provider reads, one click from the README: it sells nothing and
 # sends nobody anywhere to buy.
@@ -292,9 +295,14 @@ PAGE_FORBIDDEN = re.compile(r"proofkit|marketplace|\bpay|\bprice|\bbuy\b|\bspons
 class ThePage(unittest.TestCase):
     def test_the_page_names_every_header_the_reader_takes_and_sends(self):
         reader = READER.read_text(encoding="utf-8")
-        taken = set(re.findall(r'headers\["([a-z-]+)"\]', reader)) | set(re.findall(r'flag\("([a-z-]+)"\)', reader))
+        readers = "\n".join(p.read_text(encoding="utf-8") for p in READERS)
+        taken = set(re.findall(r'\b(?:header|value|flag|truth)\("([a-z-]+)"\)', readers))
+        taken |= {"fragmentation-" + name for name in re.findall(r'\bsaid\("([a-z]+)"\)', readers)}
+        lines = (DATASOURCE / "ListLines.kt").read_text(encoding="utf-8")
+        named = re.search(r"LIST_LINE_NAMES = setOf\((.*?)\)", lines, re.S).group(1)
+        taken |= set(re.findall(r'"([a-z-]+)"', named))
         sent = set(re.findall(r'append(?:DeviceHeader)?\("(x-[a-z-]+)"', reader))
-        self.assertGreaterEqual(len(taken), 11, "the reader's headers were found: %s" % sorted(taken))
+        self.assertGreaterEqual(len(taken), 26, "the reader's headers were found: %s" % sorted(taken))
         self.assertEqual({"x-hwid", "x-device-os", "x-ver-os", "x-device-model"}, sent)
         page = PAGE.read_text(encoding="utf-8")
         for name in sorted(taken | sent):

@@ -14,8 +14,10 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
+import org.olcbox.app.net.core.CoreSupport
 import org.olcbox.app.net.core.addUdpHop
 import org.olcbox.app.net.core.lines.Vmess
+import org.olcbox.app.net.core.putRawHeader
 
 /**
  * A location in the forms a router takes. OpenWrt's Podkop reads a share link (its
@@ -35,24 +37,44 @@ object RouterExport {
     /**
      * A sing-box outbound, exactly what the app's own sing-box would dial; null for
      * XHTTP, which sing-box does not speak (Podkop cannot carry it either — XKeen can),
-     * and for VLESS encryption, which is Xray's.
+     * for VLESS encryption, which is Xray's, and for what sing-box has no field for
+     * ([singBoxKeeps]).
      */
     fun singBoxOutbound(spec: OutboundSpec): String? =
-        if (spec.unsupported != null || needsRelay(spec) ||
-            spec is OutboundSpec.Vless && (spec.transport is TransportSpec.Xhttp || spec.encryption != null)
-        ) null
+        if (spec.unsupported != null || needsRelay(spec) || !singBoxKeeps(spec)) null
         else print(singBox(spec))
+
+    /**
+     * Whether sing-box dials [spec] as its link asks. It has no header disguise and no
+     * gRPC authority of its own, and checks a certificate neither by its SHA-256 nor
+     * by other names than the `sni`: such a line would not connect, or would connect
+     * to a server nobody checked.
+     */
+    private fun singBoxKeeps(spec: OutboundSpec): Boolean {
+        val transport = transportOf(spec)
+        val tls = tlsOf(spec)
+        return transport !is TransportSpec.Xhttp &&
+            (spec as? OutboundSpec.Vless)?.encryption == null &&
+            disguiseOf(spec) == null &&
+            tls?.pin == null && tls?.verifyName == null &&
+            (transport !is TransportSpec.Grpc || transport.authority.isBlank() || transport.authority == tls?.sni)
+    }
 
     /**
      * An Xray outbound for the same server; null for the HTTP transport, which
      * Xray dropped in favour of XHTTP and a router's Xray would refuse, and for a
      * Hysteria2 server whose certificate nothing vouches for: every Xray that speaks
      * Hysteria2 refuses to start without the check, and takes a pin in its place.
+     * Null too for a link no Xray runs: a pin, a name or a `pqv` it does not read, and
+     * Vision inside a header disguise.
      */
     fun xrayOutbound(spec: OutboundSpec): String? = when {
         spec.unsupported != null || needsRelay(spec) -> null
         transportOf(spec) is TransportSpec.Http -> null
         spec is OutboundSpec.Hysteria2 && spec.insecure && spec.certPinSha256.isNullOrBlank() -> null
+        tlsOf(spec)?.let { CoreSupport.certificateRefusal(it.pin, it.verifyName) } != null -> null
+        spec is OutboundSpec.Vless && CoreSupport.mldsaRefusal(spec.mldsa65Verify) != null -> null
+        spec is OutboundSpec.Vless && spec.disguise != null && !spec.flow.isNullOrBlank() -> null
         else -> print(xray(spec))
     }
 
@@ -63,6 +85,24 @@ object RouterExport {
      */
     internal fun needsRelay(spec: OutboundSpec): Boolean =
         spec is OutboundSpec.Hysteria2 && (spec.relay != null || spec.unsupported == OutboundSpec.UNCARRIED_RELAY)
+
+    /** The ordinary TLS a line runs over, or null for Reality, for none, and for what brings its own. */
+    private fun tlsOf(spec: OutboundSpec): TlsSpec? = when (spec) {
+        is OutboundSpec.Vless -> if (spec.plain || spec.publicKey.isNotBlank()) null else TlsSpec(
+            spec.sni, insecure = spec.insecure, fingerprint = spec.fingerprint, alpn = spec.alpn,
+            pin = spec.pin, verifyName = spec.verifyName,
+        )
+        is OutboundSpec.Trojan -> spec.tls
+        is OutboundSpec.Vmess -> spec.tls
+        is OutboundSpec.Hysteria2, is OutboundSpec.Shadowsocks, is OutboundSpec.Socks -> null
+    }
+
+    private fun disguiseOf(spec: OutboundSpec): HttpDisguise? = when (spec) {
+        is OutboundSpec.Vless -> spec.disguise
+        is OutboundSpec.Trojan -> spec.disguise
+        is OutboundSpec.Vmess -> spec.disguise
+        is OutboundSpec.Hysteria2, is OutboundSpec.Shadowsocks, is OutboundSpec.Socks -> null
+    }
 
     private fun transportOf(spec: OutboundSpec): TransportSpec? = when (spec) {
         is OutboundSpec.Vless -> spec.transport
@@ -114,7 +154,7 @@ object RouterExport {
                     }
                 }
                 putJsonObject("streamSettings") {
-                    putTransport(spec.transport)
+                    putTransport(spec.transport, spec.disguise)
                     if (spec.publicKey.isNotBlank()) {
                         put("security", "reality")
                         putJsonObject("realitySettings") {
@@ -122,11 +162,11 @@ object RouterExport {
                             put("fingerprint", spec.fingerprint)
                             put("publicKey", spec.publicKey)
                             put("shortId", spec.shortId)
+                            spec.spiderX?.let { put("spiderX", it) }
+                            spec.mldsa65Verify?.let { put("mldsa65Verify", it) }
                         }
-                    } else if (spec.plain) {
-                        put("security", "none")
                     } else {
-                        putTls(TlsSpec(spec.sni, insecure = spec.insecure, fingerprint = spec.fingerprint))
+                        tlsOf(spec)?.let { putTls(it) } ?: put("security", "none")
                     }
                 }
             }
@@ -138,7 +178,7 @@ object RouterExport {
                     }
                 }
                 putJsonObject("streamSettings") {
-                    putTransport(spec.transport)
+                    putTransport(spec.transport, spec.disguise)
                     putTls(spec.tls)
                 }
             }
@@ -181,7 +221,7 @@ object RouterExport {
                     }
                 }
                 putJsonObject("streamSettings") {
-                    putTransport(spec.transport)
+                    putTransport(spec.transport, spec.disguise)
                     spec.tls?.let { putTls(it) } ?: put("security", "none")
                 }
             }
@@ -222,12 +262,19 @@ object RouterExport {
         }
     }
 
-    private fun JsonObjectBuilder.putTransport(transport: TransportSpec) {
+    private fun JsonObjectBuilder.putTransport(transport: TransportSpec, disguise: HttpDisguise?) {
         when (transport) {
-            TransportSpec.Tcp -> put("network", "tcp")
+            TransportSpec.Tcp -> {
+                put("network", "tcp")
+                if (disguise != null) putRawHeader(disguise, block = "tcpSettings")
+            }
             is TransportSpec.Grpc -> {
                 put("network", "grpc")
-                putJsonObject("grpcSettings") { put("serviceName", transport.serviceName) }
+                putJsonObject("grpcSettings") {
+                    put("serviceName", transport.serviceName)
+                    if (transport.authority.isNotBlank()) put("authority", transport.authority)
+                    if (transport.multi) put("multiMode", true)
+                }
             }
             is TransportSpec.Ws -> {
                 put("network", "ws")
@@ -249,6 +296,7 @@ object RouterExport {
                     put("path", transport.path)
                     if (transport.host.isNotBlank()) put("host", transport.host)
                     put("mode", transport.mode)
+                    transport.extra?.let { put("extra", Json.parseToJsonElement(it)) }
                 }
             }
             is TransportSpec.Http -> error("Xray has no HTTP transport: xrayOutbound answers null for it")
@@ -261,7 +309,10 @@ object RouterExport {
             put("serverName", tls.sni)
             tls.fingerprint?.takeIf { it.isNotBlank() }?.let { put("fingerprint", it) }
             if (tls.alpn.isNotEmpty()) putJsonArray("alpn") { tls.alpn.forEach { add(it) } }
-            if (tls.insecure) put("allowInsecure", true)
+            // As the app dials it: beside a pin or a name to check by, nothing is waived.
+            if (tls.insecure && tls.pin == null && tls.verifyName == null) put("allowInsecure", true)
+            tls.pin?.let { put("pinnedPeerCertSha256", requireNotNull(CoreSupport.pins(it))) }
+            tls.verifyName?.let { put("verifyPeerCertByName", it) }
         }
     }
 
@@ -326,11 +377,12 @@ object RouterExport {
                     // `h2, http/1.1`. Written for exactly that list, as Xray
                     // and xray-rust keep it; any other stays unwritten, since
                     // sing-box would offer it as given and a server that picks
-                    // h2 would end the upgrade.
-                    if (spec.alpn == BROWSER_ALPN && spec.publicKey.isBlank() &&
-                        (spec.transport is TransportSpec.Ws || spec.transport is TransportSpec.HttpUpgrade)
-                    ) {
-                        putJsonArray("alpn") { BROWSER_ALPN.forEach { add(it) } }
+                    // h2 would end the upgrade. On TCP it goes as the link gives
+                    // it, and gRPC brings its own.
+                    val upgrade = spec.transport is TransportSpec.Ws || spec.transport is TransportSpec.HttpUpgrade
+                    val offered = spec.transport == TransportSpec.Tcp || upgrade && spec.alpn == BROWSER_ALPN
+                    if (offered && spec.alpn.isNotEmpty() && spec.publicKey.isBlank()) {
+                        putJsonArray("alpn") { spec.alpn.forEach { add(it) } }
                     }
                     putJsonObject("utls") { put("enabled", true); put("fingerprint", singBoxFingerprint(spec.fingerprint)) }
                     // Same rule as XrayConfig: a link without a public key is

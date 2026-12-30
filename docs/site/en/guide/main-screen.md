@@ -4,7 +4,7 @@ What you see, how to choose a server, and what happens when one stops working.
 
 ![The main screen: connected, with the list of servers below](../../pictures/main-en-dark.webp) ![The main screen: connected, with the list of servers below](../../pictures/main-en-light.webp)
 
-Pick a server and press **Connect**. The strip at the top shows the time, the traffic and the delay. When a connection fails, the reason stands there too: **What to do** under it opens [the page on messages](troubleshooting.md) where that one is explained, and a press on the message puts it away.
+Pick a server and press **Connect**. The strip at the top shows the time, the traffic and the delay. When a connection fails, the reason stands there too: **What to do** under it opens [the page on messages](troubleshooting.md) where that one is explained, **Contact provider** opens your provider's support where the list names one, and a press on the message puts it away.
 
 ## Find and choose
 

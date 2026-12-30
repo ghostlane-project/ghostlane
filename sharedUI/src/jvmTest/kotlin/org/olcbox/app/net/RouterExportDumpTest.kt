@@ -33,6 +33,15 @@ class RouterExportDumpTest {
             "&pbk=jNXHt1yRo0vDuchQlIP6Z0ZvjT3KtzVI-T4E7RoLJS0&sid=ab12cd34&fp=chrome&sni=www.microsoft.com&type=grpc&serviceName=svc#G",
         "vless-encryption" to "vless://11111111-1111-1111-1111-111111111111@192.0.2.1:443?security=none" +
             "&encryption=mlkem768x25519plus.native.0rtt.QJSw0V3u70mgqRGsIpGLfre2psc4D7dLYtWY94D3SVI&flow=xtls-rprx-vision&type=xhttp&path=%2Fx#E",
+        "vless-grpc-multi" to "vless://11111111-1111-1111-1111-111111111111@127.0.0.1:443?security=tls&sni=cdn.example.com" +
+            "&alpn=h2&type=grpc&serviceName=svc&mode=multi&authority=cdn.example.com#GM",
+        "vless-xhttp-extra" to "vless://11111111-1111-1111-1111-111111111111@127.0.0.1:443?security=tls&sni=cdn.example.com" +
+            "&alpn=h2%2Chttp%2F1.1&type=xhttp&path=%2Fx&mode=packet-up" +
+            "&extra=%7B%22xPaddingBytes%22%3A%22100-1000%22%2C%22xmux%22%3A%7B%22maxConcurrency%22%3A%2216-32%22%7D%7D#XE",
+        "vless-header" to "vless://11111111-1111-1111-1111-111111111111@127.0.0.1:443?security=none&encryption=none" +
+            "&type=tcp&headerType=http&host=a.example.com%2Cb.example.com&path=%2Fone%2C%2Ftwo#HD",
+        "trojan-pinned" to "trojan://secret@127.0.0.1:443?sni=example.com&type=tcp&allowInsecure=1" +
+            "&pcs=AB12CD34AB12CD34AB12CD34AB12CD34AB12CD34AB12CD34AB12CD34AB12CD34&vcn=other.example.com#TP",
         "vless-ws-tls" to "vless://11111111-1111-1111-1111-111111111111@127.0.0.1:443?security=tls&sni=cdn.example.com&type=ws&path=%2Fv&host=cdn.example.com#W",
         "hysteria2" to "hysteria2://PASSWORD123@127.0.0.1:443?sni=www.microsoft.com&obfs=salamander&obfs-password=OBFSPW&insecure=0" +
             "&pinSHA256=AB12CD34AB12CD34AB12CD34AB12CD34AB12CD34AB12CD34AB12CD34AB12CD34#H",
@@ -44,6 +53,9 @@ class RouterExportDumpTest {
             """{"add":"127.0.0.1","port":"443","id":"11111111-1111-1111-1111-111111111111","aid":"0","scy":"auto","net":"ws","path":"/vm","host":"cdn.example.com","tls":"tls","sni":"cdn.example.com","ps":"V"}""".toByteArray()
         ),
     )
+
+    /** XHTTP, VLESS encryption, a header disguise, and a certificate checked by its SHA-256 or by other names. */
+    private val noSingBox = setOf("vless-xhttp", "vless-xhttp-extra", "vless-encryption", "vless-header", "trojan-pinned")
 
     private fun write(dir: String, name: String, config: JsonElement) {
         File(dir).mkdirs()
@@ -88,8 +100,8 @@ class RouterExportDumpTest {
             })
 
             val singBoxText = RouterExport.singBoxOutbound(spec)
-            if (name == "vless-xhttp" || name == "vless-encryption") {
-                assertEquals(null, singBoxText, "sing-box has no XHTTP and no VLESS encryption")
+            if (name in noSingBox) {
+                assertEquals(null, singBoxText, "sing-box cannot run it as the link asks: $name")
                 continue
             }
             assertNotNull(singBoxText, name)
@@ -155,6 +167,62 @@ class RouterExportDumpTest {
         assertNotNull(RouterExport.xrayOutbound(tcp))
         // What a router's own form is filled in with: this line has no TLS.
         assertEquals("VLESS · No TLS · TCP", tcp.routerLabel())
+    }
+
+    private fun stream(link: String) =
+        Json.parseToJsonElement(assertNotNull(RouterExport.xrayOutbound(assertNotNull(LinkParser.parse(link), link)), link))
+            .jsonObject["streamSettings"]!!.jsonObject
+
+    /** Every parameter the app reads reaches an Xray router under Xray's own name. */
+    @Test fun whatALinkAsksOfItsTransportReachesAnXrayRouter() {
+        val grpc = stream(links.getValue("vless-grpc-multi"))
+        assertEquals(
+            """{"serviceName":"svc","authority":"cdn.example.com","multiMode":true}""", grpc["grpcSettings"].toString(),
+        )
+        assertEquals("""["h2"]""", grpc["tlsSettings"]!!.jsonObject["alpn"].toString())
+        val xhttp = stream(links.getValue("vless-xhttp-extra"))
+        assertEquals(
+            """{"xPaddingBytes":"100-1000","xmux":{"maxConcurrency":"16-32"}}""",
+            xhttp["xhttpSettings"]!!.jsonObject["extra"].toString(),
+        )
+        assertEquals("""["h2","http/1.1"]""", xhttp["tlsSettings"]!!.jsonObject["alpn"].toString())
+        assertEquals(
+            """{"header":{"type":"http","request":{"path":["/one","/two"],"headers":{"Host":["a.example.com","b.example.com"]}}}}""",
+            stream(links.getValue("vless-header"))["tcpSettings"].toString(),
+        )
+        assertEquals(null, stream(links.getValue("vless-reality"))["tcpSettings"], "no disguise, no block")
+    }
+
+    @Test fun whatALinkAsksOfTheServersProofReachesAnXrayRouter() {
+        val tls = stream(links.getValue("trojan-pinned"))["tlsSettings"]!!.jsonObject
+        assertEquals("ab12cd34".repeat(8), tls["pinnedPeerCertSha256"]!!.jsonPrimitive.content)
+        assertEquals("other.example.com", tls["verifyPeerCertByName"]!!.jsonPrimitive.content)
+        assertEquals(null, tls["allowInsecure"], "beside a pin nothing is waived, and a new Xray does not start over it")
+        val key = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(ByteArray(1952) { it.toByte() })
+        val reality = stream(links.getValue("vless-reality").replace("#R", "&spx=%2Fabout&pqv=$key#R"))["realitySettings"]!!.jsonObject
+        assertEquals("/about", reality["spiderX"]!!.jsonPrimitive.content)
+        assertEquals(key, reality["mldsa65Verify"]!!.jsonPrimitive.content)
+    }
+
+    /** What an Xray would refuse to start with, or could never connect, is not handed to a router. */
+    @Test fun aLineNoXrayCanRunHasNoXrayOutbound() {
+        for (broken in listOf("&pcs=nothex", "&vcn=fromMitm")) {
+            assertNull(RouterExport.xrayOutbound(LinkParser.parse("trojan://secret@127.0.0.1:443?sni=example.com$broken#B")!!), broken)
+        }
+        val reality = links.getValue("vless-reality")
+        assertNull(RouterExport.xrayOutbound(LinkParser.parse(reality.replace("#R", "&pqv=short#R"))!!))
+        val vision = LinkParser.parse(reality.replace("#R", "&headerType=http#R"))!!
+        assertNull(RouterExport.xrayOutbound(vision), "Vision cannot run inside a header disguise")
+    }
+
+    /** sing-box offers the list on TCP as it is given; a gRPC authority of its own it has no field for. */
+    @Test fun singBoxIsGivenOnlyWhatItCanKeep() {
+        val tcp = LinkParser.parse("vless://11111111-1111-1111-1111-111111111111@127.0.0.1:443?security=tls&sni=a.example.com&alpn=h2%2Chttp%2F1.1&type=tcp#A")!!
+        val tls = Json.parseToJsonElement(RouterExport.singBoxOutbound(tcp)!!).jsonObject["tls"]!!.jsonObject
+        assertEquals("""["h2","http/1.1"]""", tls["alpn"].toString())
+        val grpc = links.getValue("vless-grpc-multi")
+        assertNotNull(RouterExport.singBoxOutbound(LinkParser.parse(grpc)!!), "the authority is the sni, and a server of many streams takes one")
+        assertNull(RouterExport.singBoxOutbound(LinkParser.parse(grpc.replace("authority=cdn", "authority=front"))!!))
     }
 
     @Test fun hysteria2CarriesItsAuthPinAndSalamanderWhereXrayReadsThem() {

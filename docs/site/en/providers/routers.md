@@ -10,9 +10,10 @@ The [command-line client](../../../cli.md) runs on Linux servers and on [routers
 | --- | --- |
 | olcRTC rooms, Hysteria2, VLESS over TCP or XHTTP with Reality or TLS | Connects them |
 | VLESS over WebSocket, HTTPUpgrade (so WebTunnel), gRPC or HTTP/2, Trojan, Shadowsocks, VMess, SOCKS | Lists them with a note |
-| A whole Xray, sing-box or Clash config | Finds no servers in it: give this client a list of links |
-| `profile-title`, `subscription-userinfo`, every refusal | Shows them |
-| Notes, the block, reminders, buttons, routing, spare rooms, `fallback-url`, `new-url`, `new-domain` | Does not use them |
+| A whole Xray, sing-box or Clash config, as plain text | Takes the servers out of it |
+| `profile-title`, `subscription-userinfo`, every refusal, a [caption](list.md#a-caption-under-a-name) under a name | Shows them |
+| A spare address [inside the list's own](headers.md#when-your-address-changes) | Asks it when the main one fails |
+| Notes, the block, reminders, buttons, routing, `fragmentation-*`, spare rooms, the `fallback-url` header, `new-url`, `new-domain` | Does not use them |
 | `ghostlane://crypt2` links, and lists over `http://` | Does not open them |
 
 If your server chooses the format by `User-Agent`, give links to `Ghostlane-cli/`.
@@ -25,13 +26,10 @@ A customer can also pick one line by its name. Rename it, and the router no long
 
 ## Refreshing the list
 
-The client fetches your list when it is added and when the customer runs `ghostlane refresh`. It does not refresh by itself, whatever `profile-update-interval` says. If your servers or rooms change, ask these customers to run it once a day, for example from cron:
+The client fetches your list when it is added and then by itself: as often as `profile-update-interval` says, or every hour without it. `ghostlane refresh` asks at once.
 
-```text
-0 5 * * * ghostlane refresh
-```
-
-- An answer with status `200` always becomes the new list, so an error page or an empty answer with `200` takes the servers away. Send errors with another status, such as `503`: then the client keeps the list it has.
+- When a refresh fails, the client keeps the list it has and asks again after 5 minutes, then less and less often. An answer with status `200` and no servers in it takes nothing away either.
+- When the key or the address of the running line changes, the client connects again by itself.
 - While it is connected, the client fetches the list only through the tunnel. Let your list's server answer your exit servers' addresses.
 - A refusal does not stop a line that is already up. To cut a router off, close its key on your servers.
 

@@ -167,11 +167,14 @@ What the client takes from a list and its headers:
 |---|---|
 | olcRTC rooms, VLESS with Reality (tcp), XHTTP, Hysteria2 (also through a relay, `relay=`) | connects them |
 | Trojan, Shadowsocks, VMess, SOCKS, VLESS over WebSocket, gRPC or HTTPUpgrade (so WebTunnel) | lists them with a note |
-| Xray, sing-box and Clash configs | finds no servers in them: ask your provider for a list of links |
+| Xray, sing-box and Clash configs, as plain text | takes the servers out of them |
 | `profile-title`, `subscription-userinfo` | shows the name, and the traffic when there is a limit; no end date |
-| `profile-update-interval` | does not follow it: run `ghostlane refresh` ([The service](#the-service)) |
+| `profile-update-interval` | refreshes the list that often, or every hour without it ([The service](#the-service)) |
+| A caption behind a name (`?serverDescription=`) | shows it in the DESCRIPTION column of `ghostlane list` |
+| Lines such as `#profile-title: …` in the list | reads them like the headers; a header wins |
+| A spare address inside the list's own (`…#Name?fallback-url=…`) | asks it when the main one does not answer |
 | A refusal (`sub-closed`, `x-hwid-*`) | shows the provider's `announce`, or its own words, and keeps no lines |
-| Notes, buttons, the block, routing, spare rooms (`##rooms`), `fallback-url`, `new-url` | does not use them |
+| Notes, buttons, the block, routing, `fragmentation-*`, spare rooms (`##rooms`), the `fallback-url` header, `new-url` | does not use them |
 
 A list larger than 4 MiB is refused.
 
@@ -279,9 +282,11 @@ selection. The control socket is `/run/ghostlane/ghostlane.sock`, group
 `ghostlane`; root and members of that group may drive the daemon. Keys and
 list tokens never appear in logs or in `status`.
 
-The service fetches a list when you add it and on `ghostlane refresh`, and not by
-itself. If your provider changes its servers often, let cron run the command once a
-day: `0 5 * * * ghostlane refresh`. A refresh never disconnects by itself;
+The service fetches a list when you add it, and then by itself: as often as the
+provider asks (`profile-update-interval`), or every hour. `status` shows when the
+next refresh is due, and `ghostlane refresh` asks at once. A refresh that fails, or
+an answer with no servers in it, keeps the list you have; the service tries again
+after 5 minutes, then less and less often. A refresh never disconnects by itself;
 a rotated room or key reconnects the running line.
 
 **The device id.** Every list fetch names the machine to the list's host, as
