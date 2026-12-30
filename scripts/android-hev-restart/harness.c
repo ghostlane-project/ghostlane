@@ -11,6 +11,10 @@
 //
 //   harness <case>
 //
+// Built with UPSTREAM_HEV it drives a tree of hev that is not ours, as the
+// iPhone's library is one (HEV_TREE in the script): the cases that go through
+// the app's wrapper or the flow gate, which only our tree has, are left out.
+//
 // Each case is one thing a stop or a start has to leave right. It exits 0 when
 // it does, 1 with a line that says what was wrong, and by the signal when hev
 // aborts: lwIP's assertions are live in the app (LWIP_NOASSERT is not
@@ -52,6 +56,12 @@
 //                  question are each answered under their own name.
 //   by-name        A datagram to the address hev made up for a name is
 //                  answered from that address, whatever the stack held.
+//   own-address    An address the app has of its own is asked for as it is,
+//                  whichever name was given the one with the same low bits.
+//   two-senders    One socket writes to a name and to an address of its own,
+//                  as a call does. Each answer comes from where it came from:
+//                  the name's from the address made up for it, the other
+//                  side's from its own, whichever was written to last.
 //   short-datagram A datagram too short to be one, from the SOCKS server, ends
 //                  nothing.
 //   second-config  What the second run's configuration leaves out is not what
@@ -88,8 +98,10 @@
 #include "hev-main.h"
 #include "hev-mapped-dns.h"
 #include "hev-socks5-logger.h"
+#ifndef UPSTREAM_HEV
 #include "olcbox_flow_gate.h"
 #include "olcbox_tun2socks_run.h"
+#endif
 
 // hev's own header for it is not among those it installs.
 void hev_socks5_logger_log(HevSocks5LoggerLevel level, const char *format, ...);
@@ -124,6 +136,8 @@ static int udp_data_seen[PORTS];
 // four bytes.
 static uint8_t udp_source[PORTS][6];
 static uint8_t udp_tail[PORTS][4];
+// And the one before it.
+static uint8_t udp_source_before[PORTS][6];
 
 static void failed(const char *format, ...) {
     va_list args;
@@ -283,6 +297,7 @@ static void read_tun(int wait_ms) {
         wait_ms = 0;
         if (packet[9] == IPPROTO_UDP) {
             udp_data_seen[port] += (int)length - header - 8;
+            memcpy(udp_source_before[port], udp_source[port], 6);
             memcpy(udp_source[port], packet + 12, 4);
             memcpy(udp_source[port] + 4, tcp, 2);
             memcpy(udp_tail[port], packet + length - 4, 4);
@@ -448,6 +463,8 @@ static void nothing_is_left(const char *when) {
     }
     if (tcp_tw_pcbs || tcp_bound_pcbs || tcp_listen_pcbs.pcbs) failed("%s left a TCP listener or a closing connection listed", when);
     if (udp_pcbs) failed("%s left a UDP flow listed", when);
+    // The hev of the Windows bundle takes each from the heap: no pool to count.
+#if !MEMP_MEM_MALLOC
     for (int pool = 0; pool < MEMP_MAX; pool++) {
         const struct memp_desc *desc = memp_pools[pool];
         int in_pool = 0;
@@ -457,6 +474,7 @@ static void nothing_is_left(const char *when) {
                    when, pool, desc->size, in_pool > desc->num ? -1 : in_pool, desc->num);
         }
     }
+#endif
 }
 
 // A run with five handshakes begun back to back, four of them finished and
@@ -602,6 +620,32 @@ static void early_exit(void) {
 // whatever comes over either is sent back. One thread a connection, each for
 // as long as hev keeps its end open.
 static atomic_int short_one_first;
+// With it set, a datagram for a name is answered as a server out there does,
+// from the address the name has there.
+static atomic_int names_have_addresses;
+static const uint8_t address_of_names[4] = {203, 0, 113, 9};
+// The other side of a call, and whether it speaks each time a name is written to.
+static const uint8_t other_side[6] = {198, 51, 100, 7, 4500 >> 8, 4500 & 255};
+static atomic_int other_side_speaks;
+// What the last datagram was for: the kind of its address (1, 3 or 4) and, of
+// kind 1, the address.
+static atomic_int asked_kind;
+static atomic_uint asked_address;
+
+// Answers a datagram for a name: [bytes] is what hev sent, header and all.
+static void answer_for_a_name(int relay, const uint8_t *bytes, size_t length, const struct sockaddr_in *to) {
+    uint8_t answer[2048 + 10] = {0, 0, 0, 1};
+    size_t header = 4 + 1 + bytes[4] + 2u;
+    if (atomic_load(&other_side_speaks)) {
+        memcpy(answer + 4, other_side, 6);
+        memcpy(answer + 10, "pong", 4);
+        sendto(relay, answer, 14, 0, (const struct sockaddr *)to, sizeof *to);
+    }
+    memcpy(answer + 4, address_of_names, 4);
+    memcpy(answer + 8, bytes + header - 2, 2);
+    memcpy(answer + 10, bytes + header, length - header);
+    sendto(relay, answer, 10 + length - header, 0, (const struct sockaddr *)to, sizeof *to);
+}
 
 static void *socks_peer(void *arg) {
     int peer = (int)(intptr_t)arg;
@@ -643,7 +687,15 @@ static void *socks_peer(void *arg) {
                 socklen_t from_size = sizeof from;
                 ssize_t length = recvfrom(relay, bytes, sizeof bytes, 0, (struct sockaddr *)&from, &from_size);
                 if (atomic_load(&short_one_first)) sendto(relay, bytes, 3, 0, (struct sockaddr *)&from, from_size);
-                if (length > 0) sendto(relay, bytes, (size_t)length, 0, (struct sockaddr *)&from, from_size);
+                if (length > 10) {
+                    atomic_store(&asked_address, bytes[3] == 1 ? get32(bytes + 4) : 0);
+                    atomic_store(&asked_kind, bytes[3]);
+                }
+                if (length > 10 && bytes[3] == 3 && atomic_load(&names_have_addresses)) {
+                    answer_for_a_name(relay, bytes, (size_t)length, &from);
+                } else if (length > 0) {
+                    sendto(relay, bytes, (size_t)length, 0, (struct sockaddr *)&from, from_size);
+                }
             }
         }
         close(relay);
@@ -765,6 +817,7 @@ static void dead_tun(void) {
     stop(&run, "a tun whose reads fail");
 }
 
+#ifndef UPSTREAM_HEV
 // A run as the service starts one: through the wrapper, with the
 // configuration in a file and a descriptor that is the run's to close.
 static char config_path[512];
@@ -970,6 +1023,7 @@ static void gate_oldest(void) {
     if (olcbox_flow_gate_take(1, question) == 0 || (int)get32(question) != newer) failed("the newer question was lost");
     olcbox_flow_gate_close(1);
 }
+#endif
 
 // [bytes] at the very end of a page with nothing readable behind it: whoever
 // reads past the last of them crashes.
@@ -1031,24 +1085,75 @@ static void wait_for_datagram(int port, const uint8_t *from, int from_port) {
     }
 }
 
-static void by_name(void) {
-    static const uint8_t mapped_dns[4] = {1, 1, 1, 1};
+static const uint8_t mapped_dns[4] = {1, 1, 1, 1};
+
+// The address hev makes up for a name of five times [letter], asked from [port].
+static const uint8_t *app_asks(int port, char letter) {
     uint8_t question[64] = {0x12, 0x34, 1, 0, 0, 1};
+    size_t length = 12 + put_question(question + 12, letter, 5);
+    app_sends_datagram_to(mapped_dns, 53, port, question, length);
+    wait_for_datagram(port, mapped_dns, 53);
+    return udp_tail[port - FIRST_PORT];
+}
+
+static void by_name(void) {
     struct run run;
     start_socks_answers();
     start(&run);
     for (int i = 0; i < 8; i++) {
         int port = FIRST_PORT + 10 * i;
-        size_t length = 12 + put_question(question + 12, (char)('a' + i), 5);
-        app_sends_datagram_to(mapped_dns, 53, port + 1, question, length);
-        wait_for_datagram(port + 1, mapped_dns, 53);
-        const uint8_t *address = udp_tail[port + 1 - FIRST_PORT];
+        const uint8_t *address = app_asks(port + 1, (char)('a' + i));
         if (address[0] != 100 || address[1] != 64) failed("a name was given %d.%d", address[0], address[1]);
         app_sends_datagram_to(address, 4500, port + 2, "ping", 4);
         wait_for_datagram(port + 2, address, 4500);
         if (memcmp(udp_tail[port + 2 - FIRST_PORT], "ping", 4) != 0) failed("another datagram came back");
     }
     stop(&run, "eight datagrams by name, there and back");
+    nothing_is_left("the stop");
+}
+
+static void own_address(void) {
+    // The sixth name asked for has 100.64.0.5.
+    static const uint8_t own[4] = {93, 64, 0, 5};
+    struct run run;
+    start_socks_answers();
+    start(&run);
+    for (int i = 0; i < 8; i++) app_asks(FIRST_PORT + 1 + i, (char)('a' + i));
+    app_sends_datagram_to(own, 4500, FIRST_PORT + 11, "ping", 4);
+    wait_for_datagram(FIRST_PORT + 11, own, 4500);
+    if (atomic_load(&asked_kind) != 1 || atomic_load(&asked_address) != get32(own)) {
+        failed("a datagram to 93.64.0.5 was sent on to %s", atomic_load(&asked_kind) == 3 ? "a name" : "another address");
+    }
+    stop(&run, "a datagram to an address like a name's");
+}
+
+static void two_senders(void) {
+    int port = FIRST_PORT + 11, *seen = &udp_data_seen[port - FIRST_PORT];
+    struct run run;
+    atomic_store(&names_have_addresses, 1);
+    start_socks_answers();
+    start(&run);
+    uint8_t name[4];
+    memcpy(name, app_asks(FIRST_PORT + 1, 'a'), 4);
+
+    app_sends_datagram_to(name, 3478, port, "ping", 4);
+    wait_for_datagram(port, name, 3478);
+    *seen = 0;
+    app_sends_datagram_to(other_side, 4500, port, "ping", 4);
+    wait_for_datagram(port, other_side, 4500);
+
+    // The name is written to again, and the other side goes on speaking.
+    atomic_store(&other_side_speaks, 1);
+    *seen = 0;
+    app_sends_datagram_to(name, 3478, port, "ping", 4);
+    long long until = now_ms() + STEP_BOUND_MS;
+    while (*seen < 8) {
+        if (now_ms() > until) failed("%d of 8 bytes came back in %d ms", *seen, STEP_BOUND_MS);
+        read_tun(20);
+    }
+    if (memcmp(udp_source_before[port - FIRST_PORT], other_side, 6) != 0) failed("the other side's datagram came from another address");
+    wait_for_datagram(port, name, 3478);
+    stop(&run, "one socket that writes to a name and to an address");
     nothing_is_left("the stop");
 }
 
@@ -1134,13 +1239,17 @@ int main(int argc, char **argv) {
         {"early-exit", early_exit},
         {"fresh-session", fresh_session},
         {"dead-tun", dead_tun},
+#ifndef UPSTREAM_HEV
         {"second-start", second_start},
         {"gate-restart", gate_restart},
         {"gate-unanswered", gate_unanswered},
         {"gate-dropped", gate_dropped},
         {"gate-oldest", gate_oldest},
+#endif
         {"names", names},
         {"by-name", by_name},
+        {"own-address", own_address},
+        {"two-senders", two_senders},
         {"short-datagram", short_datagram},
         {"second-config", second_config},
         {"long-line", long_line},
@@ -1163,12 +1272,16 @@ int main(int argc, char **argv) {
 
     for (size_t i = 0; argc == 2 && i < sizeof cases / sizeof cases[0]; i++) {
         if (strcmp(argv[1], cases[i].name) != 0) continue;
+#ifndef UPSTREAM_HEV
         if (strncmp(cases[i].name, "gate-", 5) == 0) write_config_file();
+#endif
         cases[i].run();
+#ifndef UPSTREAM_HEV
         if (config_path[0]) unlink(config_path);
+#endif
         printf("ok: %s\n", cases[i].name);
         return 0;
     }
-    fprintf(stderr, "harness restart | reuse | first | leftover | many-runs | carrying | fragment | early-exit | fresh-session | dead-tun | second-start | names | by-name | short-datagram | second-config | long-line\n");
+    fprintf(stderr, "harness restart | reuse | first | leftover | many-runs | carrying | fragment | early-exit | fresh-session | dead-tun | second-start | names | by-name | own-address | two-senders | short-datagram | second-config | long-line\n");
     return 2;
 }
