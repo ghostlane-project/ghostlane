@@ -11,6 +11,7 @@ import argparse
 import http.client
 import json
 import os
+import signal
 import socket
 import subprocess
 import sys
@@ -27,20 +28,30 @@ from browsers import stands_in, until_seen  # noqa: E402
 CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 FIREFOX = "/Applications/Firefox.app/Contents/MacOS/firefox"
 SECONDS = 15
-AT_MOST = 60  # of one start; there are up to three
+AT_MOST = 60  # of one start
 
 
 def run_for(command, there):
-    """Runs a browser; one still running after SECONDS has asked what it was going to ask, unless its question
-    has to be seen somewhere and is not [there] yet: on a slow machine a start can take longer than that."""
-    process = subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    """Runs a browser for SECONDS, and longer while its question has to be seen somewhere ([there] is given) and is
+    not there yet: on a slow machine a start can take longer than that. The end of the process is not the end of the
+    browser: now and then Firefox goes on as another one, and asked the page of a control five seconds after the
+    first was gone, when the tunnel was up already. So all its processes are ended together, not before their time."""
+    process = subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    began = time.time()
     try:
-        process.wait(SECONDS)
-    except subprocess.TimeoutExpired:
-        until = time.time() + AT_MOST - SECONDS
-        while process.poll() is None and not there() and time.time() < until:
+        while True:
+            lived, over = time.time() - began, process.poll() is not None
+            if there is not None and there():
+                if over or lived >= SECONDS:
+                    break
+            elif lived >= (SECONDS if over or there is None else AT_MOST):
+                break
             time.sleep(0.5)
-        process.kill()
+    finally:
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except OSError:
+            pass  # nothing of it is left
         process.wait()
 
 
@@ -84,7 +95,7 @@ def safari(url, scratch, there):
             call("POST", "/session/%s/url" % session, {"url": url})
         except OSError:
             pass  # a page that never comes: the question was asked
-        while not there() and time.time() < until:
+        while there and not there() and time.time() < until:
             time.sleep(0.5)
         try:
             call("DELETE", "/session/%s" % session)
@@ -99,17 +110,18 @@ def asked_by(who, open_page, run, moment, seen_in):
     """One browser's page of this moment, and the record of it."""
     mark = marks.make_mark("http", moment, run, who)
     start, reason = time.time(), None
+    there = (lambda: stands_in(seen_in, mark)) if seen_in else None
 
     def once():
         nonlocal reason
         reason = None
         try:
             with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as scratch:
-                open_page("http://%s.%s/" % (mark, marks.SUFFIX), scratch, lambda: stands_in(seen_in, mark))
+                open_page("http://%s.%s/" % (mark, marks.SUFFIX), scratch, there)
         except Exception as error:  # Safari's driver does not always come up. Said in the record; the judge decides
             reason = "%s: %s" % (type(error).__name__, error)
 
-    until_seen(once, lambda: reason is None and stands_in(seen_in, mark),
+    until_seen(once, lambda: reason is None and (there is None or there()),
                lambda number: print("%-8s start %d: %s" % (who, number, reason or "its page was not seen")))
     return ask.record_of(run, moment, "http", who, start, [], reason, "skipped" if reason else "sent")
 
