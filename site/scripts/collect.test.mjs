@@ -135,6 +135,23 @@ test('the newest release is read from main while main holds its tag', () => {
   assert.match(add(site, '1.0.1'), /# Add\n/);
 });
 
+test('a file of the repository is linked by the name GitHub has for the branch or the tag', () => {
+  const { repo, site, put, git, commit } = scratch(DOCS);
+  commit('v1.0.1');
+  put('docs/site/en/guide/add.md', '# Add\n\n[the readme](../../../../README.md)\n');
+  commit('v1.0.2');
+  commit('v1.0.3');
+  const linked = (version) => /\]\((.*README\.md)\)/.exec(add(site, version))?.[1];
+  const github = 'https://github.com/ghostlane-project/ghostlane/blob';
+  collect({ repo, site, warn: () => {}, env: {} });
+  assert.equal(linked('1.0.3'), `${github}/main/README.md`);
+  assert.equal(linked('1.0.2'), `${github}/v1.0.2/README.md`);
+  // As a clone has it: the branch it fetched, beside its own.
+  git('update-ref', 'refs/remotes/origin/main', 'refs/heads/main');
+  collect({ repo, site, warn: () => {}, env: {} });
+  assert.equal(linked('1.0.3'), `${github}/main/README.md`);
+});
+
 test('a release main does not hold is read from its tag', () => {
   const { repo, site, put, git, commit } = scratch(DOCS);
   commit();

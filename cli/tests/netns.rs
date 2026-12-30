@@ -625,7 +625,7 @@ fn hev_binary() -> PathBuf {
 const LINE_KEY: &str = "abababababababababababababababababababababababababababababababab";
 
 fn config(dir: &Path, kill_switch: bool) -> store::Config {
-    let line = format!("olcrtc://telemost?vp8channel@room#{LINE_KEY}$DE \u{b7} olcRTC");
+    let line = format!("olcrtc://mtslink?vp8channel@room#{LINE_KEY}$DE \u{b7} olcRTC");
     let mut cfg = store::Config::defaults();
     cfg.subscriptions = vec![Subscription {
         url: format!("inline:{line}"),

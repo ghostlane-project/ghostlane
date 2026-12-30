@@ -581,7 +581,7 @@
     <string name="update_available">Update available</string>
     <string name="update_downloading_percent">Downloading %1$d%</string>
     <string name="update_available_version">Version %1$s is available</string>
-    <string name="update_check_failed">Update check failed</string>
+    <string name="update_check_failed">Could not check for updates. Check the network and try again.</string>
     <string name="update_checking">Checking for updates...</string>
     <string name="update_download_failed">Download failed: %1$s</string>
     <string name="update_download_unchecked">The update could not be downloaded and checked. Check the network and try again.</string>

@@ -2,7 +2,7 @@
 
 What each system runs, what a build needs, how to get one that connects, and where the files land.
 
-Everything below is for building the app yourself; the [downloads](../../../../README.en.md#download) need none of it.
+Everything below is for building the app yourself; the [downloads](../../../../README.MD#download) need none of it.
 
 ## Platform Matrix
 

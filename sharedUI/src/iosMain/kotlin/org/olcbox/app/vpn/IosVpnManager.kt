@@ -801,7 +801,7 @@ class IosVpnManager(
             UdpBlockedFailover.tcpAlternative(it, locationsRepository.getAllLocations())
         }
         if (failed == null || alternative == null) {
-            addLog("hy2 carried nothing for ${silence}s (udp likely blocked); no TCP transport for this exit")
+            addLog("hy2 carried nothing for ${silence}s (udp likely blocked); no line over TCP to this country in the list")
             return
         }
         // Spent before the switch, so a second verdict in this session cannot

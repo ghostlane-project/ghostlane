@@ -314,7 +314,8 @@ private fun AndroidMainScreenContent(
                     }
                 },
                 onFailure = { error ->
-                    updateStatusText = error.message ?: getString(Res.string.update_check_failed)
+                    android.util.Log.w("Update", "check failed", error)
+                    updateStatusText = getString(Res.string.update_check_failed)
                 }
             )
         }

@@ -6,14 +6,17 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.unit.LayoutDirection
+import java.io.File
 import java.net.UnknownHostException
 import java.util.Locale
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import multiplatform_app.sharedui.generated.resources.Res
 import multiplatform_app.sharedui.generated.resources.ping_ms
+import multiplatform_app.sharedui.generated.resources.update_check_failed
 import org.jetbrains.compose.resources.getString
 import org.olcbox.app.data.model.LocationConfig
 import org.olcbox.app.ui.components.kit.PkFilterChip
@@ -102,6 +105,23 @@ class SmallThingsTest {
                     updateDownloadProblem(UpdateRefused("Not this app.", forPeople = true))
                 )
             }
+        }
+    }
+
+    /** The two windows that ask cannot be opened here: their sources say what they show. */
+    @Test fun aCheckThatFailedIsSaidInASentenceAndNotInTheSystemsWords() {
+        assertEquals(
+            "Could not check for updates. Check the network and try again.",
+            inLanguage("en") { runBlocking { getString(Res.string.update_check_failed) } }
+        )
+        val root = generateSequence(File("").absoluteFile) { it.parentFile }.first { File(it, "desktopApp").isDirectory }
+        for (path in listOf(
+            "desktopApp/src/main/kotlin/main.kt",
+            "sharedUI/src/androidMain/kotlin/org/olcbox/app/ui/activities/AndroidMainScreen.kt"
+        )) {
+            val source = File(root, path).readText()
+            assertTrue("Service.check(" in source || "service.check(" in source, path)
+            assertFalse(Regex("(updateStatusText|updateMessage) = \\w+\\.message").containsMatchIn(source), path)
         }
     }
 }

@@ -483,6 +483,7 @@ class Browsers(unittest.TestCase):
                 f.write(json.dumps({"mark": mark}) + "\n")
             self.assertTrue(mac_browsers.stands_in(sunk, mark))
 
+    @unittest.skipUnless(hasattr(os, "killpg"), "the Mac's helper ends a group of processes")
     def test_it_stays_until_then_and_no_longer(self):
         seen = threading.Event()
         threading.Timer(1.0, seen.set).start()
@@ -492,6 +493,7 @@ class Browsers(unittest.TestCase):
         self.assertGreater(time.time() - started, 0.9)
         self.assertLess(time.time() - started, 20)
 
+    @unittest.skipUnless(hasattr(os, "killpg"), "the Mac's helper ends a group of processes")
     def test_a_browser_that_goes_on_as_another_process_is_waited_for_and_ended(self):
         with tempfile.TemporaryDirectory() as folder:
             sign, pid = os.path.join(folder, "asked"), os.path.join(folder, "pid")

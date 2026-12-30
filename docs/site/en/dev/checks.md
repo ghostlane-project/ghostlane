@@ -30,6 +30,6 @@ Every release also asks, for each system it builds (iPhone and iPad aside), whet
 | `windows-leaks.yml` | The real controller, hold and engine on a network that pushes its own routes, with browsers | The installer |
 | `android-leaks.yml` | Emulators of API 29 and 35, every app in the tunnel, the app killed and started again | A real phone |
 
-An iPhone or iPad needs a real phone, so no workflow checks it. `gate: skip` leaves the leak checks out with the gate, and the release says so. A signed release also needs its page of news in English and Russian (`scripts/release-guard.sh notes`).
+An iPhone or iPad needs a real phone, so no workflow checks it. A change of what the iPhone is told of the tunnel (its profile, the tunnel's settings, hev's) therefore goes to TestFlight alone first: a signed release of every system is refused until a phone has connected with that build and `scripts/iphone-tried.record` says so (`scripts/release-guard.sh phone`). `gate: skip` leaves the leak checks out with the gate, and the release says so. A signed release also needs its page of news in English and Russian (`scripts/release-guard.sh notes`).
 
 Where each check lives and how to read a red one: [the Rust core and the checks](../../../dev/rust-core.md), [the release gate](../../../dev/release-gate.md). Each release page also carries a [speed table](../../../speed.md) with how to repeat it.

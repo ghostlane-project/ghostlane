@@ -8,14 +8,14 @@ use crate::store;
 #[test]
 pub fn carrier_failover_and_last_good() {
     let mut rig = Rig::partner();
-    engine::set_engine_error(&rig.world, "telemost", Some("room full".to_string()));
+    engine::set_engine_error(&rig.world, "mtslink", Some("room full".to_string()));
     rig.d.run();
     rig.add(LIST_URL);
     rig.connect("DE", "proxy");
     let status = rig.wait_state("up");
     assert_eq!(
         status.line.as_ref().expect("a line").carrier.as_str(),
-        "wbstream"
+        "dion"
     );
 
     engine::set_probe_error(&rig.world, Some("dead".to_string()));
@@ -83,7 +83,7 @@ pub fn boot_before_network_retries() {
 #[test]
 pub fn watcher_stops_before_clear() {
     let mut rig = Rig::partner();
-    engine::set_engine_error(&rig.world, "telemost", Some("room full".to_string()));
+    engine::set_engine_error(&rig.world, "mtslink", Some("room full".to_string()));
     rig.d.run();
     rig.add(LIST_URL);
     rig.connect("DE", "tun");
@@ -123,7 +123,7 @@ pub fn engine_state_ends_line() {
     rig.wait_state("up");
     rig.world.lock().expect("world").eng_state = "stopped".to_string();
     for _ in 0..4_000 {
-        if rig.events().contains("engine-stop engine:wbstream@") {
+        if rig.events().contains("engine-stop engine:dion@") {
             rig.world.lock().expect("world").eng_state.clear();
             return;
         }
@@ -169,7 +169,7 @@ pub fn mixed_country_failover() {
     assert_eq!(status.line.as_ref().expect("a line").kind, "olcrtc");
     assert!(
         rig.events()
-            .contains("front:proxy:vless front-close engine:telemost@"),
+            .contains("front:proxy:vless front-close engine:mtslink@"),
         "{}",
         rig.events()
     );
@@ -208,12 +208,12 @@ pub fn failover_continues_after_wrap() {
     assert_eq!(
         order,
         vec![
-            "telemost",
-            "wbstream",
+            "mtslink",
+            "dion",
             "salutejazz",
             "vkcalls",
-            "telemost",
-            "wbstream"
+            "mtslink",
+            "dion"
         ],
         "{}",
         rig.events()
@@ -255,7 +255,7 @@ pub fn numeric_selection_sticks_to_its_line() {
     rig.add(LIST_URL);
     rig.connect("2", "proxy");
     let first = rig.wait_state("up").line.expect("a line").clone();
-    assert_eq!(first.carrier, "telemost");
+    assert_eq!(first.carrier, "mtslink");
 
     rig.d.stop();
     let _ = std::fs::remove_dir_all(rig.dir.join("lists"));
